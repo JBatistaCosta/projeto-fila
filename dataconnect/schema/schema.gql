@@ -1,0 +1,44 @@
+type User @table {
+  displayName: String!
+  createdAt: Timestamp!
+  email: String
+  photoUrl: String
+  phoneNumber: String
+}
+
+type Service @table {
+  name: String!
+  createdAt: Timestamp!
+  description: String
+  address: String
+  phoneNumber: String
+  website: String
+}
+
+type Queue @table {
+  service: Service!
+  name: String!
+  status: String!
+  createdAt: Timestamp!
+  description: String
+  estimatedServiceTimePerCustomer: Int
+  maxCapacity: Int
+}
+
+type QueueEntry @table {
+  user: User!
+  queue: Queue!
+  joinedAt: Timestamp!
+  status: String!
+  calledAt: Timestamp
+  servedAt: Timestamp
+  leftAt: Timestamp
+  position: Int
+}
+
+type QueueAdmin @table {
+  user: User!
+  service: Service!
+  role: String!
+  assignedAt: Timestamp!
+}

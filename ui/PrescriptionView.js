@@ -1,0 +1,418 @@
+// ui/PrescriptionView.js
+
+export const PrescriptionView = {
+
+    /**
+     * Gera o HTML principal do Modal (Mantido o original, focado na visualização de tela)
+     */
+    getModalHTML(patient, ageDisplay, medCatalog) {
+        const catalogOptions = medCatalog
+            .map(m => `<option value="${m.name} ${m.concentration}">`)
+            .join('');
+
+        const initialWeight = patient.weight || '';
+
+        return `
+            <div id="presc-modal-overlay" class="fixed inset-0 bg-black bg-opacity-60 flex justify-center items-center z-50 backdrop-blur-sm">
+                <div class="bg-white w-11/12 max-w-5xl h-[90vh] rounded-xl shadow-2xl flex flex-col animate-fade-in-up">
+                  
+                  <div class="flex-none flex justify-between items-center border-b p-4 bg-gray-50 rounded-t-xl">
+                    <h2 class="text-xl font-bold text-gray-800 flex items-center gap-2">📄 Nova Prescrição</h2>
+                    <button id="btn-close-modal" class="text-gray-400 hover:text-red-500 transition text-2xl font-bold">&times;</button>
+                  </div>
+
+                  <div class="flex-grow overflow-y-auto p-6 space-y-6 custom-scrollbar">
+                    
+                    <fieldset class="grid grid-cols-1 md:grid-cols-12 gap-3 border p-4 rounded-lg bg-white shadow-sm">
+                        <legend class="text-xs font-bold text-blue-600 px-2 uppercase tracking-wide">Identificação</legend>
+                        
+                        <div class="md:col-span-6">
+                            <label class="text-xs text-gray-500">Nome</label>
+                            <input type="text" id="presc-name" class="w-full border-b border-gray-300 focus:border-blue-500 outline-none py-1 font-medium" value="${patient.name || ''}">
+                        </div>
+                        
+                        <div class="md:col-span-2">
+                            <label class="text-xs text-gray-500">Peso (kg)</label>
+                            <input type="number" id="presc-weight" class="w-full border-b border-gray-300 focus:border-blue-500 outline-none py-1 font-bold text-blue-700" value="${initialWeight}" step="0.1" placeholder="00.0">
+                        </div>
+
+                        <div class="md:col-span-4">
+                            <label class="text-xs text-gray-500">Idade</label>
+                            <div class="text-sm text-gray-700 py-1 font-semibold flex items-center gap-2">
+                                <span>${ageDisplay}</span>
+                                <input type="hidden" id="presc-dob" value="${patient.birthdate || ''}">
+                            </div>
+                        </div>
+
+                        <div class="md:col-span-12">
+                            <label class="text-xs text-gray-500">Endereço</label>
+                            <input type="text" id="presc-address" class="w-full border-b border-gray-300 focus:border-blue-500 outline-none py-1 text-sm" placeholder="Rua, Número...">
+                        </div>
+                    </fieldset>
+
+                    <div class="bg-blue-50 p-4 rounded-lg border border-blue-100 shadow-inner">
+                        
+                        <div class="flex flex-wrap items-center gap-2 text-sm mb-4 border-b border-blue-200 pb-2">
+                            <span class="text-blue-600 font-bold">🧮 Calc Rápida:</span>
+                            <input type="number" id="calc-dose-ref" placeholder="Dose" class="border p-1 rounded w-20 text-center text-sm">
+                            <select id="calc-unit" class="border p-1 rounded bg-white text-sm"><option value="mg">mg/kg</option><option value="ml">ml/kg</option><option value="gotas">gotas/kg</option></select>
+                            <span class="text-gray-400">=</span>
+                            <strong id="calc-result" class="text-blue-800 text-lg min-w-[60px]">---</strong>
+                            <button id="btn-apply-calc" class="text-xs bg-white border border-blue-300 text-blue-600 px-2 py-1 rounded hover:bg-blue-100">Copiar</button>
+                        </div>
+
+                        <div class="grid grid-cols-1 md:grid-cols-12 gap-3 items-end">
+                            <div class="md:col-span-5">
+                                <label class="text-xs font-bold text-gray-600">Medicamento</label>
+                                <input list="catalog-list" id="input-med-name" class="w-full border p-2 rounded focus:ring-2 ring-blue-200 outline-none" placeholder="Busque ou digite...">
+                                <datalist id="catalog-list">${catalogOptions}</datalist>
+                            </div>
+                            <div class="md:col-span-5">
+                                <div class="flex justify-between items-center mb-1">
+                                    <label class="text-xs font-bold text-gray-600">Posologia</label>
+                                    <button type="button" id="btn-show-help" class="text-blue-500 hover:text-blue-700 text-xs underline font-bold">? Fórmulas</button>
+                                </div>
+                                <input type="text" id="input-med-usage" class="w-full border p-2 rounded focus:ring-2 ring-blue-200 outline-none font-mono text-sm" placeholder="Ex: Tomar \${teto(peso)} gotas...">
+                            </div>
+                            <div class="md:col-span-2">
+                                 <label class="text-xs font-bold text-gray-600">Total</label>
+                                 <input type="text" id="input-med-total" class="w-full border p-2 rounded text-center" placeholder="1cx">
+                            </div>
+                            <div class="md:col-span-12 mt-2">
+                                <button id="btn-add-med" class="w-full bg-blue-600 text-white font-bold py-2 rounded shadow hover:bg-blue-700 transition">+ Adicionar</button>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div>
+                        <h3 class="font-bold text-gray-700 mb-2 border-b pb-1">Itens da Receita</h3>
+                        <div id="medication-list" class="space-y-2 pb-4"></div>
+                    </div>
+                  </div>
+
+                  <div class="flex-none bg-gray-100 p-4 rounded-b-xl border-t flex flex-col md:flex-row justify-between items-center gap-4">
+                     <div class="flex items-center gap-2 w-full md:w-auto bg-white p-1 rounded border shadow-sm">
+                        <select id="template-selector" class="bg-transparent text-sm p-1 outline-none w-40">
+                            <option value="">Carregar Modelo...</option>
+                        </select>
+                        <button id="btn-load-template" class="text-blue-600 hover:bg-blue-50 px-2 py-1 rounded text-sm font-bold">Carregar</button>
+                        <div class="h-4 w-px bg-gray-300 mx-1"></div>
+                        <button id="btn-save-template" class="text-green-600 hover:bg-green-50 px-2 py-1 rounded text-sm font-bold">Salvar Novo</button>
+                     </div>
+                     <div class="flex gap-3 w-full md:w-auto">
+                        <button id="btn-cancel" class="flex-1 md:flex-none px-4 py-2 text-gray-600 hover:bg-gray-200 rounded font-medium">Cancelar</button>
+                        <button id="btn-print" class="flex-1 md:flex-none px-6 py-2 bg-blue-700 text-white font-bold rounded shadow hover:bg-blue-800 flex items-center justify-center gap-2">
+                            <span>🖨️</span> IMPRIMIR
+                        </button>
+                     </div>
+                  </div>
+                </div>
+            </div>
+        `;
+    },
+
+    /**
+     * Gera o HTML da Lista de Medicamentos (Visualização Tela)
+     */
+    getListHTML(items) {
+        if (items.length === 0) {
+            return '<div class="p-4 text-center border-2 border-dashed border-gray-300 rounded text-gray-400 bg-gray-50">Nenhum item na receita</div>';
+        }
+
+        return items.map((item, index) => `
+            <div class="flex items-center gap-3 bg-white p-3 rounded border shadow-sm hover:shadow-md transition group animate-fade-in">
+                <div class="flex flex-col gap-1">
+                    <button onclick="window.moveMedItem(${index}, -1)" class="p-1 hover:bg-gray-100 rounded ${index === 0 ? 'text-gray-300 cursor-not-allowed' : 'text-gray-600'}">▲</button>
+                    <button onclick="window.moveMedItem(${index}, 1)" class="p-1 hover:bg-gray-100 rounded ${index === items.length - 1 ? 'text-gray-300 cursor-not-allowed' : 'text-gray-600'}">▼</button>
+                </div>
+                <div class="flex-grow border-l pl-3">
+                    <div class="flex justify-between items-center">
+                        <span class="font-bold text-gray-800 text-lg">${index + 1}. ${item.name}</span>
+                        ${item.total ? `<span class="bg-blue-100 text-blue-800 text-xs px-2 py-1 rounded font-bold border border-blue-200">Qtd: ${item.total}</span>` : ''}
+                    </div>
+                    <div class="text-gray-600 mt-1 font-medium">${item.usage}</div>
+                </div>
+                <button onclick="window.removeMedItem(${index})" class="p-2 text-gray-400 hover:text-red-600 hover:bg-red-50 rounded transition" title="Remover">🗑️</button>
+            </div>
+        `).join('');
+    },
+
+    /**
+     * Gera o HTML completo para impressão usando os dados do banco
+     * @param {Object} data - Dados da prescrição (paciente, itens)
+     * @param {Object} config - Configurações da instituição (state.config)
+     * @param {Object} doctor - Dados do usuário logado (state.user)
+     * @param {string} type - 'SIMPLES' ou 'ESPECIAL'
+     */
+    getPrintHTML(data, config, doctor, type = 'SIMPLES') {
+        // Formata data atual
+        const now = new Date();
+        const dateString = now.toLocaleDateString('pt-BR', { day: '2-digit', month: 'long', year: 'numeric' });
+        const timeString = now.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+
+        // Prepara dados da instituição com fallbacks
+        const inst = {
+            logoLeft: config.logo1_url || '',
+            logoRight: config.logo2_url || '',
+            mantenedora: config.nomeMantenedora || 'PREFEITURA MUNICIPAL',
+            secundaria: config.nomeSecundaria || 'SECRETARIA DE SAÚDE',
+            nome: config.nomeInstituicao || 'UNIDADE DE SAÚDE',
+            endereco: `${config.endereco || ''} ${config.cidade ? '- ' + config.cidade : ''} ${config.uf ? '- ' + config.uf : ''}`,
+            contato: config.contato1 || config.contato2 || ''
+        };
+
+        const doctorName = doctor.displayName || doctor.email || 'Médico Responsável';
+        // Tenta pegar CRM se existir no objeto doctor (depende da sua implementação de user profile)
+        const doctorCRM = doctor.crm || doctor.councilNumber || '___'; 
+        const doctorUF = doctor.councilState || doctor.uf || 'UF';
+
+        // Paginação
+        const isSpecial = type === 'ESPECIAL';
+        const itemsPerPage = isSpecial ? 3 : 6; // Ajustado para o novo layout
+        
+        const pages = [];
+        for (let i = 0; i < data.items.length; i += itemsPerPage) {
+            pages.push(data.items.slice(i, i + itemsPerPage));
+        }
+        if (pages.length === 0) pages.push([]);
+
+        // Gera HTML
+        const pagesHTML = pages.map((pageItems, pageIndex) => {
+            return `
+                <div class="sheet">
+                    ${this.renderVia(data, pageItems, inst, doctorName, doctorCRM, doctorUF, dateString, timeString, isSpecial, 1, pageIndex + 1, pages.length)}
+                    
+                    <div class="cut-line"></div>
+
+                    ${this.renderVia(data, pageItems, inst, doctorName, doctorCRM, doctorUF, dateString, timeString, isSpecial, 2, pageIndex + 1, pages.length)}
+                </div>
+            `;
+        }).join('');
+
+        return `
+            <!DOCTYPE html>
+            <html lang="pt-BR">
+            <head>
+                <meta charset="UTF-8">
+                <title>Receita - ${data.name}</title>
+                <style>
+                    @page { size: A4 landscape; margin: 0; }
+                    
+                    /* CSS RESETS E GERAL */
+                    * { box-sizing: border-box; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+                    body { margin: 0; padding: 0; background-color: #eee; font-family: "Helvetica Neue", Helvetica, Arial, sans-serif; font-size: 10pt; color: #000; }
+                    
+                    /* FOLHA A4 (Conteiner das duas vias) */
+                    .sheet {
+                        background: white;
+                        width: 297mm;
+                        height: 210mm;
+                        display: flex;
+                        position: relative;
+                        margin: 0 auto 20px auto;
+                        box-shadow: 0 0 10px rgba(0,0,0,0.1);
+                    }
+
+                    @media print {
+                        body { background: none; margin: 0; }
+                        .sheet { margin: 0; box-shadow: none; page-break-after: always; }
+                        .sheet:last-child { page-break-after: auto; }
+                    }
+
+                    /* CADA VIA (A5 aprox) */
+                    .via {
+                        width: 50%;
+                        height: 100%;
+                        padding: 8mm 10mm;
+                        display: flex;
+                        flex-direction: column;
+                        position: relative;
+                    }
+
+                    /* LINHA DE CORTE */
+                    .cut-line {
+                        position: absolute;
+                        left: 50%;
+                        top: 0;
+                        bottom: 0;
+                        border-left: 1px dashed #ccc;
+                    }
+
+                    /* --- ESTILOS DO NOVO LAYOUT (Baseado no HTML enviado) --- */
+                    
+                    /* CABEÇALHO */
+                    .header-container { display: flex; justify-content: space-between; align-items: center; border-bottom: 2px solid #000; padding-bottom: 5px; margin-bottom: 8px; height: 50px; }
+                    .header-logo { height: 40px; width: 40px; object-fit: contain; }
+                    .header-text { text-align: center; line-height: 1.1; flex: 1; padding: 0 5px; }
+                    .header-mantenedora { font-size: 8pt; text-transform: uppercase; color: #444; margin-bottom: 2px; }
+                    .header-hospital { font-size: 9pt; font-weight: 900; text-transform: uppercase; color: #000; }
+
+                    /* TÍTULO */
+                    .rx-title { font-size: 11pt; font-weight: bold; text-transform: uppercase; border-left: 4px solid #000; padding-left: 6px; margin-bottom: 10px; color: #000; display: flex; justify-content: space-between; align-items: baseline; }
+                    .rx-subtitle { font-size: 7pt; font-weight: normal; color: #555; text-transform: none; }
+
+                    /* LABELS (Cinza Chumbo) */
+                    .section-label { font-size: 7.5pt; font-weight: bold; color: #36454F; text-transform: uppercase; margin-bottom: 2px; letter-spacing: 0.5px; }
+
+                    /* CAIXAS DE DADOS */
+                    .data-box { border: 1px solid #000; border-radius: 4px; padding: 5px 6px; margin-bottom: 8px; font-size: 9pt; background-color: #fff; line-height: 1.3; }
+
+                    /* CAIXA DE MEDICAMENTOS */
+                    .prescription-wrapper { flex: 1; display: flex; flex-direction: column; }
+                    .prescription-border { border: 1px solid #000; border-radius: 4px; padding: 10px; flex: 1; display: flex; flex-direction: column; justify-content: space-between; }
+                    
+                    /* LISTA MEDS */
+                    .med-list { list-style-type: decimal; padding-left: 20px; margin: 0; }
+                    .med-item { margin-bottom: 12px; }
+                    .med-line { display: flex; align-items: flex-end; font-weight: bold; font-size: 10pt; width: 100%; }
+                    .med-name { flex-shrink: 0; }
+                    .med-dots { flex-grow: 1; border-bottom: 1px dotted #000; margin: 0 4px; position: relative; bottom: 4px; }
+                    .med-qty { flex-shrink: 0; white-space: nowrap; }
+                    .med-instruction { display: block; font-size: 9pt; margin-top: 2px; color: #000; margin-left: 0; font-weight: normal; }
+
+                    /* ASSINATURA */
+                    .signature-area { margin-top: 20px; text-align: center; }
+                    .signature-line { border-top: 1px solid #000; width: 60%; margin: 0 auto 4px auto; }
+                    .location-date { margin-top: 4px; font-size: 9pt; }
+
+                    /* RODAPÉ DO SISTEMA */
+                    .system-footer { margin-top: 5px; padding-top: 3px; border-top: 1px dashed #999; font-size: 7pt; color: #555; display: flex; justify-content: space-between; }
+                    
+                    /* RODAPÉ RECEITA ESPECIAL */
+                    .special-footer { display: flex; border: 1px solid #000; margin-top: auto; margin-bottom: 10px; font-size: 8pt; height: 120px; }
+                    .sf-col { width: 50%; padding: 5px; display: flex; flex-direction: column; justify-content: space-between; }
+                    .sf-col:first-child { border-right: 1px solid #000; }
+                    .sf-title { font-weight: bold; text-align: center; margin-bottom: 5px; display: block; background: #ddd; font-size: 7pt; }
+                    .sf-line { border-bottom: 1px solid #ccc; height: 14px; margin-bottom: 4px; display: flex; align-items: flex-end; }
+                    .sf-label { margin-right: 5px; font-weight: bold; font-size: 7pt; }
+
+                </style>
+            </head>
+            <body>
+                ${pagesHTML}
+            </body>
+            </html>
+        `;
+    },
+
+    /**
+     * Renderiza o conteúdo de uma única via (metade da folha)
+     */
+    renderVia(data, items, inst, docName, docCRM, docUF, dateString, timeString, isSpecial, viaNumber, pageNum, totalPages) {
+        
+        const title = isSpecial ? "RECEITA DE CONTROLE ESPECIAL" : "RECEITUÁRIO MÉDICO";
+        const viaLabel = viaNumber === 1 ? "1ª VIA (FARMÁCIA)" : "2ª VIA (PACIENTE)";
+
+        // Calcula Idade
+        let ageStr = '';
+        if(data.birthdate) {
+            // Lógica simples de idade para impressão
+            // Idealmente usar a mesma função calculateAge do app.js
+            ageStr = `(${data.age || ''})`; 
+        }
+
+        return `
+            <div class="via">
+                
+                <div class="header-container">
+                    ${inst.logoLeft ? `<img src="${inst.logoLeft}" class="header-logo">` : '<div style="width:35px"></div>'}
+                    <div class="header-text">
+                        <div class="header-mantenedora">
+                            ${inst.mantenedora}<br>
+                            ${inst.secundaria}
+                        </div>
+                        <div class="header-hospital">${inst.nome}</div>
+                    </div>
+                    ${inst.logoRight ? `<img src="${inst.logoRight}" class="header-logo">` : '<div style="width:35px"></div>'}
+                </div>
+
+                <div class="rx-title">
+                    ${title}
+                    <span class="rx-subtitle">${viaLabel}</span>
+                </div>
+
+                <div class="section-label">EMITENTE</div>
+                <div class="data-box">
+                    <div><strong>Dr(a). ${docName}</strong> (CRM-${docUF} ${docCRM})</div>
+                    <div style="font-size: 8pt; margin-top: 2px; color:#444;">
+                        ${inst.endereco} &nbsp;|&nbsp; Tel: ${inst.contato}
+                    </div>
+                </div>
+
+                <div class="section-label">PACIENTE</div>
+                <div class="data-box">
+                    <div style="display: flex; justify-content: space-between; margin-bottom: 2px;">
+                        <span><strong>Nome:</strong> ${data.name}</span>
+                        <span><strong>CPF:</strong> ${data.cpf || '___.___.___-__'}</span>
+                    </div>
+                    <div style="display: flex; justify-content: space-between;">
+                         <span>${data.cns ? `<strong>CNS:</strong> ${data.cns}` : ''}</span>
+                         <span><strong>Nasc:</strong> ${data.birthdate || '--/--/----'} ${ageStr}</span>
+                    </div>
+                    ${data.address ? `<div style="margin-top: 2px;"><strong>End:</strong> ${data.address}</div>` : ''}
+                </div>
+
+                <div class="prescription-wrapper">
+                    <div class="section-label">PRESCRIÇÃO</div>
+                    
+                    <div class="prescription-border">
+                        
+                        <ol class="med-list">
+                            ${items.map(item => `
+                                <li class="med-item">
+                                    <div class="med-line">
+                                        <span class="med-name">${item.name}</span>
+                                        <div class="med-dots"></div>
+                                        <span class="med-qty">${item.total || '---'}</span>
+                                    </div>
+                                    <span class="med-instruction">${item.usage}</span>
+                                </li>
+                            `).join('')}
+                            ${items.length === 0 ? '<div style="text-align:center; padding:10px; color:#ccc;">--- Espaço Reservado ---</div>' : ''}
+                        </ol>
+
+                        <div class="signature-area">
+                            <div style="height: 20px;"></div>
+                            <div class="signature-line"></div>
+                            <div style="font-size: 8pt; color: #555;">Carimbo e Assinatura do Médico</div>
+                            
+                            <div class="location-date">
+                                ${inst.cidade || 'Local'}, ${dateString}.
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                ${isSpecial ? `
+                    <div style="height:5px"></div>
+                    <div class="special-footer">
+                        <div class="sf-col">
+                            <span class="sf-title">IDENTIFICAÇÃO DO COMPRADOR</span>
+                            <div class="sf-line"><span class="sf-label">Nome:</span></div>
+                            <div class="sf-line"><span class="sf-label">RG:</span> <span style="margin-left:auto">Órgão:</span></div>
+                            <div class="sf-line"><span class="sf-label">End:</span></div>
+                            <div class="sf-line"><span class="sf-label">Cidade:</span> <span style="margin-left:auto">UF:</span></div>
+                            <div class="sf-line"><span class="sf-label">Tel:</span></div>
+                        </div>
+                        <div class="sf-col">
+                            <span class="sf-title">IDENTIFICAÇÃO DO FORNECEDOR</span>
+                            <div class="sf-line" style="height:30px"></div>
+                            <div style="text-align:center; font-size:7pt; color:#666">Assinatura do Farmacêutico</div>
+                            <div class="sf-line" style="margin-top:auto"><span class="sf-label">Data:</span> ___/___/____</div>
+                        </div>
+                    </div>
+                ` : ''}
+
+                <div class="system-footer">
+                    <div>
+                        Impresso em ${dateString} às ${timeString} por ${docName}
+                    </div>
+                    <div>
+                        Pág. ${pageNum}/${totalPages}
+                    </div>
+                </div>
+
+            </div>
+        `;
+    }
+};

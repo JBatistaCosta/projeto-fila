@@ -1,0 +1,121 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Gerenciamento de Usuários</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <style>
+        body { font-family: 'Inter', sans-serif; }
+    </style>
+</head>
+<body class="bg-gray-100 text-gray-800">
+
+    <div id="app" class="max-w-7xl mx-auto p-4 sm:p-6 lg:p-8">
+        <header class="bg-white shadow-md rounded-lg p-4 mb-6">
+            <h1 class="text-2xl sm:text-3xl font-bold text-blue-600">Painel de Gerenciamento de Usuários</h1>
+            <p>Estabelecimento: <span id="establishment-name-display" class="font-semibold">Carregando...</span></p>
+             <a href="index.html" class="text-sm text-blue-600 hover:underline mt-2 inline-block">&larr; Voltar para a Fila</a>
+        </header>
+
+        <div id="main-content" class="hidden">
+            
+
+            <!-- Seção de Gerenciamento de Usuários -->
+            <div class="bg-white p-6 rounded-lg shadow-md">
+                <div class="flex justify-between items-center mb-4 border-b pb-2">
+                    <h2 class="text-xl font-semibold">Usuários do Sistema</h2>
+                    <button id="add-user-btn" class="bg-green-500 hover:bg-green-600 text-white font-bold py-2 px-4 rounded-lg">Novo Usuário</button>
+                </div>
+                <div id="users-table-container" class="overflow-x-auto">
+                    <!-- Tabela de usuários será renderizada aqui -->
+                </div>
+            </div>
+
+            <!-- Seção de Gerenciamento de Funções -->
+            <div class="bg-white p-6 rounded-lg shadow-md mb-8">
+                <h2 class="text-xl font-semibold mb-4 border-b pb-2">Gerenciar Funções</h2>
+                <div id="roles-list" class="space-y-2 mb-4"></div>
+                <form id="add-role-form" class="flex items-center gap-4">
+                    <input type="text" id="new-role-name" placeholder="Nome da nova função" required class="block w-full rounded-md border-gray-300 shadow-sm p-2">
+                    <button type="submit" class="bg-blue-500 hover:bg-blue-600 text-white font-bold py-2 px-4 rounded-lg">Adicionar Função</button>
+                </form>
+            </div>
+        </div>
+         <div id="auth-container" class="text-center p-8">
+            <p>Você precisa estar logado para gerenciar usuários.</p>
+        </div>
+    </div>
+
+    <!-- Modal para Adicionar/Editar Usuário -->
+    <div id="user-modal" class="fixed inset-0 bg-gray-600 bg-opacity-50 overflow-y-auto h-full w-full hidden z-50">
+        <div class="relative top-10 mx-auto p-5 border w-full max-w-3xl shadow-lg rounded-md bg-white">
+            <form id="user-form">
+                <h3 id="user-modal-title" class="text-xl font-semibold mb-6 text-center">Adicionar Novo Usuário</h3>
+                <input type="hidden" id="user-id">
+
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+                    <div>
+                        <label for="user-fullname" class="block text-sm font-medium text-gray-700">Nome Completo*</label>
+                        <input type="text" id="user-fullname" required class="mt-1 block w-full rounded-md border-gray-300 p-2">
+                    </div>
+                    <div>
+                         <label class="block text-sm font-medium text-gray-700">Sexo*</label>
+                         <div class="mt-2 flex items-center gap-x-6">
+                            <div class="flex items-center">
+                                <input id="user-sexo-m" name="sexo" type="radio" value="M" class="h-4 w-4 border-gray-300 text-blue-600 focus:ring-blue-500" required>
+                                <label for="user-sexo-m" class="ml-2 block text-sm font-medium leading-6 text-gray-900">Masculino</label>
+                            </div>
+                            <div class="flex items-center">
+                                <input id="user-sexo-f" name="sexo" type="radio" value="F" class="h-4 w-4 border-gray-300 text-blue-600 focus:ring-blue-500" required>
+                                <label for="user-sexo-f" class="ml-2 block text-sm font-medium leading-6 text-gray-900">Feminino</label>
+                            </div>
+                         </div>
+                    </div>
+                     <div>
+                        <label for="user-birthdate" class="block text-sm font-medium text-gray-700">Data de Nascimento</label>
+                        <input type="date" id="user-birthdate" class="mt-1 block w-full rounded-md border-gray-300 p-2">
+                    </div>
+                    <div>
+                        <label for="user-cpf" class="block text-sm font-medium text-gray-700">CPF</label>
+                        <input type="text" id="user-cpf" class="mt-1 block w-full rounded-md border-gray-300 p-2">
+                    </div>
+                    <div>
+                        <label for="user-councel-number" class="block text-sm font-medium text-gray-700">Nº do Conselho</label>
+                        <input type="text" id="user-councel-number" class="mt-1 block w-full rounded-md border-gray-300 p-2">
+                    </div>
+                     <div>
+                        <label for="user-councel-acronym" class="block text-sm font-medium text-gray-700">Sigla do Conselho</label>
+                        <input type="text" id="user-councel-acronym" class="mt-1 block w-full rounded-md border-gray-300 p-2">
+                    </div>
+                     <div class="md:col-span-2">
+                        <label class="block text-sm font-medium text-gray-700">Funções*</label>
+                        <div id="user-roles-checkboxes" class="mt-2 grid grid-cols-2 md:grid-cols-4 gap-2 border p-3 rounded-md">
+                            <!-- Checkboxes de funções serão renderizadas aqui -->
+                        </div>
+                    </div>
+                     <hr class="md:col-span-2 my-2">
+                    <div>
+                        <label for="user-email" class="block text-sm font-medium text-gray-700">Email (Login)*</label>
+                        <input type="email" id="user-email" required autocomplete="off" class="mt-1 block w-full rounded-md border-gray-300 p-2">
+                    </div>
+                    <div>
+                        <label for="user-password" class="block text-sm font-medium text-gray-700">Senha* (mín. 6 caracteres)</label>
+                        <input type="password" id="user-password" autocomplete="new-password" class="mt-1 block w-full rounded-md border-gray-300 p-2">
+                    </div>
+                </div>
+
+                <div class="mt-8 flex justify-end gap-4">
+                    <button type="button" id="modal-cancel-btn" class="px-6 py-2 bg-gray-200 rounded-md">Cancelar</button>
+                    <button type="submit" id="modal-save-btn" class="px-6 py-2 bg-green-600 text-white rounded-md">Salvar</button>
+                </div>
+            </form>
+        </div>
+    </div>
+    
+    <div id="toast-container" class="fixed top-5 right-5 z-[100] w-full max-w-xs space-y-2"></div>
+
+    <script type="module" src="users.js"></script>
+</body>
+</html>

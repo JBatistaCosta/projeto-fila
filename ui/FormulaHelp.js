@@ -1,0 +1,78 @@
+//ui/FormulaHelp.js
+
+export function showFormulaHelp() {
+    // Evita abrir duplicado se o usuário clicar freneticamente
+    if (document.getElementById('formula-help-overlay')) return;
+
+    const helpContent = `
+        <div class="space-y-6 font-sans text-gray-700">
+            <div class="bg-blue-50 border-l-4 border-blue-500 p-3 text-sm">
+                <p>Use <code>\${ ... }</code> para inserir cálculos automáticos. O sistema calculará os valores ao adicionar o item à lista.</p>
+            </div>
+
+            <div>
+                <h4 class="font-bold text-gray-800 border-b pb-1 mb-2 flex items-center gap-2"><span>👤</span> Variáveis do Paciente</h4>
+                <table class="w-full text-sm text-left border-collapse">
+                    <thead class="bg-gray-100 text-gray-600"><tr><th class="p-2 border-b">Variável</th><th class="p-2 border-b">Descrição</th></tr></thead>
+                    <tbody>
+                        <tr class="border-b"><td class="p-2 font-mono text-blue-600 font-bold">peso</td><td class="p-2">Peso em kg</td></tr>
+                        <tr class="border-b"><td class="p-2 font-mono text-blue-600 font-bold">anos</td><td class="p-2">Idade em anos</td></tr>
+                        <tr class="border-b"><td class="p-2 font-mono text-blue-600 font-bold">meses</td><td class="p-2">Idade total em meses</td></tr>
+                    </tbody>
+                </table>
+            </div>
+
+            <div>
+                <h4 class="font-bold text-gray-800 border-b pb-1 mb-2 flex items-center gap-2"><span>🧮</span> Funções</h4>
+                <table class="w-full text-sm text-left border-collapse">
+                    <thead class="bg-gray-100 text-gray-600"><tr><th class="p-2 border-b">Função</th><th class="p-2 border-b">O que faz</th></tr></thead>
+                    <tbody>
+                        <tr class="border-b"><td class="p-2 font-mono text-purple-600">teto(x)</td><td class="p-2">Arredonda p/ CIMA</td></tr>
+                        <tr class="border-b"><td class="p-2 font-mono text-purple-600">piso(x)</td><td class="p-2">Arredonda p/ BAIXO</td></tr>
+                        <tr class="border-b"><td class="p-2 font-mono text-purple-600">min(a,b)</td><td class="p-2">Usa o MENOR valor</td></tr>
+                        <tr class="border-b"><td class="p-2 font-mono text-purple-600">max(a,b)</td><td class="p-2">Usa o MAIOR valor</td></tr>
+                        <tr class="border-b"><td class="p-2 font-mono text-red-600">div(a,b)</td><td class="p-2">Divisão segura (evita erro zero)</td></tr>
+                        <tr class="border-b"><td class="p-2 font-mono text-red-600">se(cond,a,b)</td><td class="p-2">Condicional (Se... então...)</td></tr>
+                    </tbody>
+                </table>
+            </div>
+
+            <div>
+                <h4 class="font-bold text-gray-800 border-b pb-1 mb-2 flex items-center gap-2"><span>💊</span> Exemplos</h4>
+                <div class="mb-3">
+                    <p class="text-xs font-bold text-gray-500 mb-1">DIPIRONA (1 gota/kg)</p>
+                    <div class="bg-gray-800 text-green-400 p-2 rounded text-xs font-mono">Tomar \${ teto(peso) } gotas...</div>
+                </div>
+            </div>
+        </div>
+    `;
+
+    // Cria o overlay
+    const overlay = document.createElement('div');
+    overlay.id = 'formula-help-overlay'; // ID importante para controle
+    overlay.className = "fixed inset-0 bg-black bg-opacity-70 z-[60] flex justify-center items-center backdrop-blur-sm p-4 animate-fade-in";
+    
+    overlay.innerHTML = `
+        <div class="bg-white w-full max-w-lg max-h-[90vh] rounded-xl shadow-2xl flex flex-col relative">
+            <div class="flex-none flex justify-between items-center p-4 border-b bg-gray-50 rounded-t-xl">
+                <h3 class="text-lg font-bold text-gray-800">📘 Guia de Fórmulas</h3>
+                <button class="btn-close-help text-gray-400 hover:text-red-500 text-2xl font-bold">&times;</button>
+            </div>
+            <div class="flex-grow overflow-y-auto p-6 custom-scrollbar">
+                ${helpContent}
+            </div>
+            <div class="flex-none p-4 border-t bg-gray-50 rounded-b-xl text-center">
+                <button class="btn-close-help bg-blue-600 hover:bg-blue-700 text-white px-6 py-2 rounded-lg font-bold shadow">Entendi</button>
+            </div>
+        </div>
+    `;
+
+    document.body.appendChild(overlay);
+
+    // Função de fechar
+    const close = () => overlay.remove();
+
+    // Eventos
+    overlay.querySelectorAll('.btn-close-help').forEach(btn => btn.onclick = close);
+    overlay.onclick = (e) => { if (e.target === overlay) close(); };
+}

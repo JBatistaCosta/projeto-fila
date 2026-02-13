@@ -1,0 +1,443 @@
+
+import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+import { getAuth, onAuthStateChanged, signOut } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+import { getFirestore, collection, doc, getDoc, getDocs, setDoc, addDoc, deleteDoc, query, orderBy, serverTimestamp, runTransaction, onSnapshot } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+import { getFunctions, httpsCallable } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-functions.js";
+
+
+const firebaseConfig = {
+    apiKey: "AIzaSyB7vn_hqxOIbdi3NjF54_l_wUdHR166wxY",
+    authDomain: "fila-atendimento-472912.firebaseapp.com",
+    projectId: "fila-atendimento-472912",
+    storageBucket: "fila-atendimento-472912.firebasestorage.app",
+    messagingSenderId: "3576032082",
+    appId: "1:3576032082:web:82a9beeef02344889da88b",
+    measurementId: "G-MWVSPQWQBJ"
+};
+
+
+const app = initializeApp(firebaseConfig);
+const db = getFirestore(app);
+
+// --- ATIVAR PERSISTÊNCIA OFFLINE ---
+enableIndexedDbPersistence(db).catch((err) => {
+    if (err.code == 'failed-precondition') {
+        // Múltiplas abas abertas, a persistência só pode ser ativada em uma aba por vez.
+        console.warn("Persistência offline falhou: Múltiplas abas abertas.");
+    } else if (err.code == 'unimplemented') {
+        // O navegador atual não suporta todos os recursos necessários
+        console.warn("Persistência offline não suportada pelo navegador.");
+    }
+});
+
+const auth = getAuth(app);
+const functions = getFunctions(app);
+
+
+const state = {
+    user: null,
+    establishmentId: null,
+    roles: [],
+    users: [],
+    editingUserId: null,
+    rolesListener: null,
+    usersListener: null
+};
+
+const dom = {
+    mainContent: document.getElementById('main-content'),
+    authContainer: document.getElementById('auth-container'),
+    establishmentNameDisplay: document.getElementById('establishment-name-display'),
+    rolesList: document.getElementById('roles-list'),
+    addRoleForm: document.getElementById('add-role-form'),
+    newRoleNameInput: document.getElementById('new-role-name'),
+    usersTableContainer: document.getElementById('users-table-container'),
+    addUserBtn: document.getElementById('add-user-btn'),
+    userModal: document.getElementById('user-modal'),
+    userModalTitle: document.getElementById('user-modal-title'),
+    userForm: document.getElementById('user-form'),
+    modalCancelBtn: document.getElementById('modal-cancel-btn'),
+    passwordInput: document.getElementById('user-password'),
+};
+
+onAuthStateChanged(auth, async (user) => {
+    if (user && !user.isAnonymous) {
+        state.user = user;
+        state.establishmentId = user.uid;
+        dom.authContainer.style.display = 'none';
+        dom.mainContent.style.display = 'block';
+        await fetchEstablishmentName();
+        initializeManager();
+        initializeDefaultRoles();
+    } else {
+        state.user = null;
+        state.establishmentId = null;
+        dom.authContainer.style.display = 'block';
+        dom.mainContent.style.display = 'none';
+        if (state.rolesListener) state.rolesListener();
+        if (state.usersListener) state.usersListener();
+    }
+});
+
+async function fetchEstablishmentName() {
+    if (!state.establishmentId) return;
+    try {
+        const docRef = doc(db, 'establishments', state.establishmentId);
+        const docSnap = await getDoc(docRef);
+        if (docSnap.exists()) {
+            dom.establishmentNameDisplay.textContent = docSnap.data().name || 'Nome não encontrado';
+        } else {
+            dom.establishmentNameDisplay.textContent = 'Não Registrado';
+        }
+    } catch (error) {
+        console.error("Error fetching establishment name:", error);
+        dom.establishmentNameDisplay.textContent = 'Erro ao carregar';
+    }
+}
+
+function initializeManager() {
+    if (!state.establishmentId) return;
+
+    const rolesRef = collection(db, `establishments/${state.establishmentId}/roles`);
+    const usersRef = collection(db, `establishments/${state.establishmentId}/users`);
+
+    // Listener para Funções
+    state.rolesListener = onSnapshot(query(rolesRef, orderBy('name')), (snapshot) => {
+        state.roles = snapshot.docs.map(d => ({ id: d.id, ...d.data() }));
+        renderRoles();
+        renderUsersTable(); // Atualiza a tabela de usuários se as funções mudarem
+    });
+
+    // Listener para Usuários
+    state.usersListener = onSnapshot(query(usersRef, orderBy('fullName')), (snapshot) => {
+        state.users = snapshot.docs.map(d => ({ id: d.id, ...d.data() }));
+        renderUsersTable();
+    });
+}
+
+function escapeHtml(text) {
+    if (!text) return text;
+    return text
+        .toString()
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;")
+        .replace(/'/g, "&#039;");
+}
+
+// --- RENDERIZAÇÃO ---
+
+function renderRoles() {
+    dom.rolesList.innerHTML = state.roles.map(role => `
+        <div class="flex items-center justify-between p-2 bg-gray-50 rounded-md">
+            <span class="font-medium">${escapeHtml(role.name)}</span>
+            <button data-action="delete-role" data-id="${role.id}" class="text-gray-400 hover:text-red-600 p-1 rounded-full">
+                <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" viewBox="0 0 20 20" fill="currentColor"><path fill-rule="evenodd" d="M9 2a1 1 0 00-.894.553L7.382 4H4a1 1 0 000 2v10a2 2 0 002 2h8a2 2 0 002-2V6a1 1 0 100-2h-3.382l-.724-1.447A1 1 0 0011 2H9zM7 8a1 1 0 012 0v6a1 1 0 11-2 0V8zm4 0a1 1 0 012 0v6a1 1 0 11-2 0V8z" clip-rule="evenodd" /></svg>
+            </button>
+        </div>
+    `).join('') || '<p>Nenhuma função cadastrada.</p>';
+}
+
+function renderUsersTable() {
+    const tableHeader = `
+        <thead class="text-xs text-gray-700 uppercase bg-gray-50">
+            <tr>
+                <th class="py-3 px-4 text-left">Nome Completo</th>
+                <th class="py-3 px-4 text-left">Login (Email)</th>
+                <th class="py-3 px-4 text-left">Funções</th>
+                <th class="py-3 px-4 text-center">Ações</th>
+            </tr>
+        </thead>`;
+
+    const tableBody = state.users.map(user => {
+        const userRoles = user.roles.map(roleId => {
+            const role = state.roles.find(r => r.id === roleId);
+            if (!role) return '';
+            
+            // Lógica para ajustar o nome da função com base no sexo do usuário
+            let displayRoleName = role.name;
+            const parts = role.name.split('/'); 
+            
+            if (parts.length > 1) {
+                // Tenta extrair a abreviação entre parênteses para preservá-la
+                const abrevMatch = role.name.match(/\(([^)]+)\)$/);
+                const abrev = abrevMatch ? abrevMatch[1] : '';
+                
+                // Remove a abreviação da string original para processar os nomes
+                const namesOnly = role.name.replace(/\s*\([^)]+\)$/, '');
+                const namesParts = namesOnly.split('/');
+                
+                if (namesParts.length === 2) {
+                     const maleName = namesParts[0].trim();
+                     const femaleName = namesParts[1].trim();
+                     
+                     if (user.sexo === 'F') {
+                         displayRoleName = `${femaleName} (${abrev})`;
+                     } else {
+                         displayRoleName = `${maleName} (${abrev})`;
+                     }
+                }
+            }
+            
+            return `<span class="bg-blue-100 text-blue-800 text-xs font-semibold mr-2 px-2.5 py-0.5 rounded">${escapeHtml(displayRoleName)}</span>`;
+        }).join('');
+
+        return `
+            <tr class="bg-white border-b hover:bg-gray-50">
+                <td class="py-3 px-4 font-medium">${escapeHtml(user.fullName)}</td>
+                <td class="py-3 px-4 text-sm text-gray-600">${escapeHtml(user.email)}</td>
+                <td class="py-3 px-4">${userRoles}</td>
+                <td class="py-3 px-4 text-center space-x-2">
+                    <button data-action="edit-user" data-id="${user.id}" class="text-blue-600 hover:underline text-sm">Editar</button>
+                    <button data-action="delete-user" data-id="${user.id}" class="text-red-600 hover:underline text-sm">Excluir</button>
+                </td>
+            </tr>`;
+    }).join('');
+
+    dom.usersTableContainer.innerHTML = `
+        <table class="w-full text-sm">
+            ${tableHeader}
+            <tbody class="bg-white divide-y">${tableBody}</tbody>
+        </table>
+    `;
+}
+
+function renderRoleCheckboxes(selectedRoles = []) {
+    const container = document.getElementById('user-roles-checkboxes');
+    container.innerHTML = state.roles.map(role => `
+        <label class="flex items-center">
+            <input type="checkbox" name="role" value="${role.id}" class="h-4 w-4 text-blue-600 border-gray-300 rounded" ${selectedRoles.includes(role.id) ? 'checked' : ''}>
+            <span class="ml-2 text-sm text-gray-700">${escapeHtml(role.name)}</span>
+        </label>
+    `).join('');
+}
+
+// --- MANIPULAÇÃO DE DADOS (CRUD) ---
+
+async function handleAddRole(e) {
+    e.preventDefault();
+    const roleName = dom.newRoleNameInput.value.trim();
+    if (!roleName || !state.establishmentId) return;
+
+    try {
+        const rolesRef = collection(db, `establishments/${state.establishmentId}/roles`);
+        await addDoc(rolesRef, { name: roleName });
+        showToast(`Função "${roleName}" adicionada.`, 'success');
+        dom.newRoleNameInput.value = '';
+    } catch (error) {
+        console.error("Erro ao adicionar função:", error);
+        showToast("Erro ao adicionar função.", 'error');
+    }
+}
+
+async function handleDeleteRole(roleId) {
+    if (!confirm("Tem certeza que deseja excluir esta função? Isso pode afetar usuários existentes.")) return;
+
+    try {
+        const roleRef = doc(db, `establishments/${state.establishmentId}/roles`, roleId);
+        await deleteDoc(roleRef);
+        showToast("Função excluída.", 'info');
+    } catch (error) {
+        console.error("Erro ao excluir função:", error);
+        showToast("Erro ao excluir função.", 'error');
+    }
+}
+
+async function handleUserFormSubmit(e) {
+    e.preventDefault();
+    const form = e.target;
+    const userId = form.querySelector('#user-id').value;
+    const password = dom.passwordInput.value;
+
+    const selectedRoles = Array.from(form.querySelectorAll('input[name="role"]:checked')).map(cb => cb.value);
+    if (selectedRoles.length === 0) {
+        showToast('Selecione pelo menos uma função para o usuário.', 'error');
+        return;
+    }
+    
+    // Captura o sexo selecionado
+    const sexoElement = form.querySelector('input[name="sexo"]:checked');
+    const sexo = sexoElement ? sexoElement.value : 'M'; // Default Masculino se não selecionado (mas é required)
+
+    const userData = {
+        fullName: form.querySelector('#user-fullname').value,
+        birthDate: form.querySelector('#user-birthdate').value,
+        cpf: form.querySelector('#user-cpf').value,
+        councilNumber: form.querySelector('#user-councel-number').value,
+        councilAcronym: form.querySelector('#user-councel-acronym').value,
+        email: form.querySelector('#user-email').value,
+        sexo: sexo, // Salva o sexo
+        roles: selectedRoles
+    };
+
+    // Validação da senha apenas para novos usuários
+    if (!userId && (!password || password.length < 6)) {
+        showToast('A senha é obrigatória e deve ter no mínimo 6 caracteres.', 'error');
+        return;
+    }
+    
+    try {
+        const createUserInCloud = httpsCallable(functions, 'createUser');
+        await createUserInCloud({
+            ...userData, 
+            password: password, // Envia a senha apenas na criação/atualização
+            establishmentId: state.establishmentId,
+            userIdToUpdate: userId || null // Envia o ID para atualização
+        });
+
+        showToast(userId ? 'Usuário atualizado!' : 'Usuário criado!', 'success');
+        closeUserModal();
+    } catch (error) {
+        console.error('Erro ao salvar usuário:', error);
+        showToast(error.message || 'Erro ao salvar usuário.', 'error');
+    }
+}
+
+async function handleDeleteUser(userId) {
+     if (!confirm("Tem certeza que deseja excluir este usuário? Esta ação não pode ser desfeita.")) return;
+
+    try {
+        const deleteUserFromCloud = httpsCallable(functions, 'deleteUser');
+        await deleteUserFromCloud({ userId, establishmentId: state.establishmentId });
+        showToast("Usuário excluído com sucesso.", 'info');
+    } catch (error) {
+        console.error('Erro ao excluir usuário:', error);
+        showToast(error.message || 'Não foi possível excluir o usuário.', 'error');
+    }
+}
+
+// --- MODAL ---
+
+function openUserModal(userId = null) {
+    state.editingUserId = userId;
+    dom.userForm.reset();
+    document.getElementById('user-email').disabled = false;
+    dom.passwordInput.placeholder = "Obrigatório para novos usuários";
+    
+    if (userId) {
+        const user = state.users.find(u => u.id === userId);
+        if (user) {
+            dom.userModalTitle.textContent = 'Editar Usuário';
+            document.getElementById('user-id').value = user.id;
+            document.getElementById('user-fullname').value = user.fullName || '';
+            document.getElementById('user-birthdate').value = user.birthDate || '';
+            document.getElementById('user-cpf').value = user.cpf || '';
+            document.getElementById('user-councel-number').value = user.councilNumber || '';
+            document.getElementById('user-councel-acronym').value = user.councilAcronym || '';
+            document.getElementById('user-email').value = user.email || '';
+            document.getElementById('user-email').disabled = true; // Não permite alterar o email
+            
+             // Preenche o sexo
+            if (user.sexo) {
+                const sexoRadio = document.querySelector(`input[name="sexo"][value="${user.sexo}"]`);
+                if (sexoRadio) sexoRadio.checked = true;
+            } else {
+                 // Fallback para usuários antigos
+                 document.getElementById('user-sexo-m').checked = true;
+            }
+            
+            dom.passwordInput.placeholder = "Deixe em branco para não alterar";
+            renderRoleCheckboxes(user.roles);
+        }
+    } else {
+        dom.userModalTitle.textContent = 'Adicionar Novo Usuário';
+        document.getElementById('user-sexo-m').checked = true; // Default Masculino
+        renderRoleCheckboxes();
+    }
+    dom.userModal.classList.remove('hidden');
+}
+
+function closeUserModal() {
+    dom.userModal.classList.add('hidden');
+    state.editingUserId = null;
+}
+
+// --- EVENT LISTENERS ---
+
+dom.addRoleForm.addEventListener('submit', handleAddRole);
+dom.addUserBtn.addEventListener('click', () => openUserModal());
+dom.userForm.addEventListener('submit', handleUserFormSubmit);
+dom.modalCancelBtn.addEventListener('click', closeUserModal);
+
+document.getElementById('roles-list').addEventListener('click', e => {
+    const button = e.target.closest('button[data-action="delete-role"]');
+    if (button) {
+        handleDeleteRole(button.dataset.id);
+    }
+});
+
+document.getElementById('users-table-container').addEventListener('click', e => {
+    const button = e.target.closest('button');
+    if (!button) return;
+    const action = button.dataset.action;
+    const id = button.dataset.id;
+
+    if (action === 'edit-user') {
+        openUserModal(id);
+    }
+    if (action === 'delete-user') {
+        handleDeleteUser(id);
+    }
+});
+
+function showToast(message, type = 'info', duration = 4000) {
+    const container = document.getElementById('toast-container');
+    if (!container) return;
+    const toast = document.createElement('div');
+    const styles = {
+        success: { bg: 'bg-green-500', text: 'text-white' },
+        error: { bg: 'bg-red-500', text: 'text-white' },
+        info: { bg: 'bg-blue-500', text: 'text-white' }
+    };
+    const style = styles[type] || styles['info'];
+    toast.className = `w-full ${style.bg} ${style.text} rounded-lg shadow-lg p-4 transition-all duration-300 ease-in-out transform opacity-0 translate-x-10`;
+    toast.innerHTML = `<div class="flex items-start"><span class="flex-1">${message}</span><button class="ml-2 text-xl font-semibold leading-none outline-none focus:outline-none">&times;</button></div>`;
+
+    const removeToast = () => {
+        toast.classList.add('opacity-0');
+        toast.classList.remove('translate-x-10');
+        setTimeout(() => {
+            toast.remove();
+        }, 300);
+    };
+
+    container.appendChild(toast);
+    setTimeout(() => {
+        toast.classList.remove('opacity-0', 'translate-x-10');
+    }, 10);
+
+    toast.querySelector('button').addEventListener('click', removeToast);
+    setTimeout(removeToast, duration);
+}
+
+// --- INICIALIZANDO FUNÇÕES PADRÃO ---
+async function initializeDefaultRoles() {
+    if (!state.establishmentId) return;
+
+    const rolesRef = collection(db, `establishments/${state.establishmentId}/roles`);
+    const snapshot = await getDocs(rolesRef);
+    if (snapshot.empty) {
+        const defaultRoles = [
+            'Médico/Médica (MED)',
+            'Enfermeiro/Enfermeira (ENF)',
+            'Técnico de enfermagem / Técnica de enfermagem (TECENF)',
+            'Farmacêutico / Farmacêutica (FARM)',
+            'Técnico em Farmácia/ Técnica em Farmácia (TECFARM)',
+            'Auxiliar Administrativo / Auxiliar Administrativa (AUXADM)',
+            'Recepcionista (RECEP)',
+            'Coordenador / Coordenadora (COORD)',
+            'Diretor Administrativo (DIRADM)',
+            'Técnico em Radiologia /Técnica em Radiologia (TECRAD)',
+            'Motorista (MOT)',
+            'Fisioterapeuta (FISIOT)'
+        ];
+        
+        try {
+            await Promise.all(defaultRoles.map(name => addDoc(rolesRef, { name })));
+            console.log("Funções padrão inicializadas com sucesso.");
+        } catch (error) {
+            console.error("Erro ao inicializar funções padrão: ", error);
+        }
+    }
+}

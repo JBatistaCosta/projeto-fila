@@ -1,0 +1,11 @@
+rules_version = '2';
+
+service firebase.storage {
+  match /b/{bucket}/o {
+    // Permite que usuários autenticados leiam e escrevam arquivos
+    // no seu próprio diretório de logos.
+    match /establishments/{userId}/logos/{allPaths=**} {
+      allow read, write: if request.auth != null && request.auth.uid == userId;
+    }
+  }
+}

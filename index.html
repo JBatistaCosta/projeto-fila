@@ -1,0 +1,2172 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>GERENCIADOR DE ATENDIMENTOS</title>
+    
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/qrcode@1.4.4/build/qrcode.min.js"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css">
+    <link rel="stylesheet" type="text/css" href="https://cdn.jsdelivr.net/npm/toastify-js/src/toastify.min.css">
+    <script type="text/javascript" src="https://cdn.jsdelivr.net/npm/toastify-js"></script>
+    <link rel="icon" type="image/png" href="/src/img/logo-sistema.png">
+    
+    <style>
+        body { font-family: 'Inter', sans-serif; }
+        .view { display: none; }
+        .view.active { display: block; }
+        
+        /* Animação de Pulso para Paciente Chamado */
+        @keyframes pulse {
+            0%, 100% { transform: scale(1); box-shadow: 0 0 0 0 rgba(49, 130, 206, 0.7); }
+            50% { transform: scale(1.05); box-shadow: 0 0 20px 10px rgba(49, 130, 206, 0); }
+        }
+        .patient-called { animation: pulse 2s infinite; }
+        th, td { padding: 12px 16px; text-align: left; }
+
+        /* Teleprompter para Avisos */
+        .teleprompter-container {
+            overflow: hidden;
+            width: 100%;
+            background-color: #1a202c;
+            color: white;
+            padding: 1rem;
+            border-radius: 0.5rem;
+        }
+        .teleprompter-text {
+            white-space: nowrap;
+            display: inline-block;
+            animation: scroll-left 15s linear infinite;
+        }
+        @keyframes scroll-left {
+            0% { transform: translateX(100%); }
+            100% { transform: translateX(-100%); }
+        }
+        .search-results-list li { cursor: pointer; }
+        .search-results-list li:hover { background-color: #f0f4f8; }
+
+        /* Animação Anti-Burn-in (Pixel Shifting para o Painel) */
+        @keyframes pixel-orbit {
+            0% { transform: translate(0, 0); }
+            20% { transform: translate(3px, 0); }
+            40% { transform: translate(3px, 3px); }
+            60% { transform: translate(0, 3px); }
+            80% { transform: translate(-2px, 1px); }
+            100% { transform: translate(0, 0); }
+        }
+        .anti-burn-in {
+            animation: pixel-orbit 300s infinite linear;
+            will-change: transform; 
+        }
+    </style>
+</head>
+<body class="bg-gray-100 text-gray-800">
+
+    <div id="app" class="max-w-7xl mx-auto p-4 sm:p-6 lg:p-8">
+        
+        <div id="qr-scan-container" class="hidden">
+            <div class="bg-white p-8 rounded-lg shadow-md max-w-md mx-auto">
+                <h2 class="text-2xl font-bold text-center text-gray-800 mb-6">Identificação do Paciente</h2>
+                <p class="text-center mb-4">Por favor, insira o seu nome completo abaixo e clique em enviar.</p>
+                <form id="qr-form">
+                    <div class="mb-4">
+                        <label for="qr-patient-name" class="block text-sm font-medium text-gray-700">Nome Completo</label>
+                        <input type="text" id="qr-patient-name" required class="mt-1 block w-full rounded-md border-gray-300 shadow-sm p-2 text-lg">
+                    </div>
+                    <button type="submit" class="w-full bg-blue-600 hover:bg-blue-700 text-white font-bold py-3 px-4 rounded-lg">Enviar Nome</button>
+                </form>
+            </div>
+        </div>
+        
+        <div id="auth-container">
+            <div id="login-view">
+                <div class="bg-white p-8 rounded-lg shadow-md max-w-md mx-auto">
+                    <h2 class="text-2xl font-bold text-center text-gray-800 mb-6">Login do Estabelecimento</h2>
+                    <form id="login-form">
+                        <div class="mb-4">
+                            <label for="login-email" class="block text-sm font-medium text-gray-700">Email</label>
+                            <input type="email" id="login-email" required class="mt-1 block w-full rounded-md border-gray-300 shadow-sm p-2">
+                        </div>
+                        <div class="mb-6">
+                            <label for="login-password" class="block text-sm font-medium text-gray-700">Senha</label>
+                            <input type="password" id="login-password" required class="mt-1 block w-full rounded-md border-gray-300 shadow-sm p-2">
+                        </div>
+                        <button type="submit" class="w-full bg-blue-600 hover:bg-blue-700 text-white font-bold py-3 px-4 rounded-lg">Entrar</button>
+                    </form>
+                    <p id="login-error" class="text-red-500 text-sm mt-4 text-center"></p>
+                    <p class="text-sm text-center mt-4">Não tem uma conta? <a href="#" id="show-register" class="font-medium text-blue-600 hover:text-blue-500">Registre-se</a></p>
+                </div>
+            </div>
+
+            <div id="register-view" class="hidden">
+                 <div class="bg-white p-8 rounded-lg shadow-md max-w-md mx-auto">
+                    <h2 class="text-2xl font-bold text-center text-gray-800 mb-6">Registro de Novo Estabelecimento</h2>
+                    <form id="register-form">
+                         <div class="mb-4">
+                            <label for="register-name" class="block text-sm font-medium text-gray-700">Nome do Estabelecimento</label>
+                            <input type="text" id="register-name" required class="mt-1 block w-full rounded-md border-gray-300 shadow-sm p-2">
+                        </div>
+                        <div class="mb-4">
+                            <label for="register-email" class="block text-sm font-medium text-gray-700">Email</label>
+                            <input type="email" id="register-email" required class="mt-1 block w-full rounded-md border-gray-300 shadow-sm p-2">
+                        </div>
+                        <div class="mb-6">
+                            <label for="register-password" class="block text-sm font-medium text-gray-700">Senha (mínimo 6 caracteres)</label>
+                            <input type="password" id="register-password" required class="mt-1 block w-full rounded-md border-gray-300 shadow-sm p-2">
+                        </div>
+                        <button type="submit" class="w-full bg-green-600 hover:bg-green-700 text-white font-bold py-3 px-4 rounded-lg">Registrar</button>
+                    </form>
+                    <p id="register-error" class="text-red-500 text-sm mt-4 text-center"></p>
+                    <p class="text-sm text-center mt-4">Já tem uma conta? <a href="#" id="show-login" class="font-medium text-blue-600 hover:text-blue-500">Faça Login</a></p>
+                </div>
+            </div>
+        </div>
+
+        <div id="main-app-container" class="hidden">
+            
+            <header id="app-header" class="bg-white shadow-md rounded-lg p-4 mb-6">
+                <div class="flex flex-col sm:flex-row justify-between items-center">
+                    <div class="flex items-center">
+                        <img id="header-logo" class="h-28 mr-4 hidden" src="" alt="Logo da Instituição">
+                        <div>
+                            <h1 id="header-institution-name" class="text-2xl sm:text-3xl font-bold text-blue-600">Pronto Socorro - Gestão de Fila</h1>
+                            <p class="text-sm text-gray-600">Estabelecimento: <span id="establishment-name-display" class="font-semibold text-gray-800"></span></p>
+                        </div>
+                    </div>
+                    
+                    <nav id="navigation" class="mt-4 sm:mt-0 flex flex-wrap gap-2 justify-center">
+                        <button data-view="reception" class="nav-btn bg-blue-500 hover:bg-blue-600 text-white font-bold py-2 px-4 rounded-lg shadow-sm">Recepção</button>
+                        <button data-view="cadastro" class="nav-btn bg-fuchsia-500 hover:bg-fuchsia-600 text-white font-bold py-2 px-4 rounded-lg shadow-sm">Cadastro</button>
+                        <button data-view="triage" class="nav-btn bg-green-500 hover:bg-green-600 text-white font-bold py-2 px-4 rounded-lg shadow-sm">Triagem</button>
+                        <button data-view="doctor" class="nav-btn bg-red-500 hover:bg-red-600 text-white font-bold py-2 px-4 rounded-lg shadow-sm">Médico</button>
+                        <button data-view="radiology" class="nav-btn bg-indigo-500 hover:bg-indigo-600 text-white font-bold py-2 px-4 rounded-lg shadow-sm">Radiologia</button>
+                        <button data-view="panel" class="nav-btn bg-gray-700 hover:bg-gray-800 text-white font-bold py-2 px-4 rounded-lg shadow-sm">Painel</button>
+                        <button data-view="announcements" class="nav-btn bg-cyan-500 hover:bg-cyan-600 text-white font-bold py-2 px-4 rounded-lg shadow-sm">Avisos</button>
+                        <button data-view="monitoring" class="nav-btn bg-purple-500 hover:bg-purple-600 text-white font-bold py-2 px-4 rounded-lg shadow-sm">Acompanhamento</button>
+                        						
+                        <button data-view="indicadores" class="nav-btn bg-teal-500 hover:bg-teal-600 text-white font-bold py-2 px-4 rounded-lg shadow-sm">Indicadores</button>
+                        
+						<a href="users.html" class="nav-btn bg-yellow-500 hover:bg-yellow-600 text-white font-bold py-2 px-4 rounded-lg shadow-sm">Usuários</a>
+
+						
+                        <button data-view="config" class="nav-btn bg-gray-500 hover:bg-gray-600 text-white font-bold p-2 rounded-lg shadow-sm" title="Configurações">
+                            <svg class="h-5 w-5" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor"><path fill-rule="evenodd" d="M11.49 3.17c-.38-1.56-2.6-1.56-2.98 0l-.1.41a2 2 0 01-1.2 1.2l-.41.1c-1.56.38-1.56 2.6 0 2.98l.41.1a2 2 0 011.2 1.2l.1.41c.38 1.56 2.6 1.56 2.98 0l.1-.41a2 2 0 011.2-1.2l.41-.1c1.56-.38 1.56-2.6 0-2.98l-.41-.1a2 2 0 01-1.2-1.2l-.1-.41zM10 5a5 5 0 100 10 5 5 0 000-10z" clip-rule="evenodd" /></svg>
+                        </button>
+						
+                    </nav>
+                     <button id="logout-btn" class="mt-4 sm:mt-0 text-sm bg-red-100 hover:bg-red-200 text-red-700 font-semibold py-2 px-3 rounded-lg">Sair</button>
+                </div>
+            </header>
+            
+            <main id="reception-view" class="view"></main>
+            <main id="cadastro-view" class="view"></main>
+            <main id="triage-view" class="view"></main>
+            <main id="doctor-view" class="view"></main>
+            <main id="radiology-view" class="view"></main>
+            <main id="panel-view" class="view"></main>
+            <main id="announcements-view" class="view"></main>
+            <main id="monitoring-view" class="view"></main>
+            
+            <main id="indicadores-view" class="view"></main>
+            
+            <main id="config-view" class="view"></main>
+        </div>
+        
+        <div id="modal" class="fixed inset-0 bg-gray-600 bg-opacity-50 overflow-y-auto h-full w-full hidden z-50">
+            <div class="relative top-10 mx-auto p-5 border w-full max-w-2xl shadow-lg rounded-md bg-white">
+                <div id="modal-content" class="mt-3 text-center"></div>
+            </div>
+        </div>
+    </div>
+    
+    <div id="toast-container" class="fixed top-5 right-5 z-[100] w-full max-w-xs space-y-2"></div>
+
+    <footer id="footer-toggle" class="fixed bottom-4 right-4 z-50">
+        <button data-action="toggle-header" class="bg-gray-800 text-white p-3 rounded-full shadow-lg hover:bg-gray-700 focus:outline-none focus:ring-2 focus:ring-gray-500" title="Mostrar/Esconder Menu">
+            <svg id="toggle-header-icon" class="h-6 w-6" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+            </svg>
+        </button>
+    </footer>
+
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+        import { getAuth, onAuthStateChanged, createUserWithEmailAndPassword, signInWithEmailAndPassword, signOut, signInAnonymously } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+        import { getFirestore, collection, addDoc, onSnapshot, doc, updateDoc, setDoc, getDoc, serverTimestamp, query, orderBy, deleteDoc, where, getDocs, limit, startAt, endAt, runTransaction, increment } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+        import { getFunctions, httpsCallable } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-functions.js";
+        import { getStorage, ref, uploadBytes, getDownloadURL } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-storage.js";
+
+        // For Firebase JS SDK v7.20.0 and later, measurementId is optional
+        const firebaseConfig = {
+			apiKey: "AIzaSyB7vn_hqxOIbdi3NjF54_l_wUdHR166wxY",
+			authDomain: "fila-atendimento-472912.firebaseapp.com",
+			projectId: "fila-atendimento-472912",
+			storageBucket: "fila-atendimento-472912.firebasestorage.app",
+			messagingSenderId: "3576032082",
+			appId: "1:3576032082:web:82a9beeef02344889da88b",
+			measurementId: "G-MWVSPQWQBJ"
+		};
+        
+        const app = initializeApp(firebaseConfig);
+        const db = getFirestore(app);
+        const auth = getAuth(app);
+        const functions = getFunctions(app);
+        const storage = getStorage(app);
+
+        let audioContext = null;
+        let qrListenerUnsubscribe = null;
+        let announcementsUnsubscribe = null;
+        let currentAnnouncementUnsubscribe = null;
+        let attendedTodayUnsubscribe = null;
+
+        const defaultConfig = {
+            ttsVolume: 10,
+            bellVolume: 6,
+            logo1_url: '',
+            logo2_url: '',
+            nomeInstituicao: 'Pronto Socorro - Gestão de Fila',
+            endereco: '',
+            cidade: '',
+            uf: '',
+            contato1: '',
+            contato2: '',
+            roomCount: 5,
+            rooms: ['CONSULTÓRIO 1', 'CONSULTÓRIO 2', 'CONSULTÓRIO 3', 'CONSULTÓRIO 4', 'CONSULTÓRIO 5'],
+        };
+
+        const state = {
+            user: null,
+            patients: [],
+            attendedToday: [],
+            announcementTemplates: [],
+            currentAnnouncement: null,
+            currentView: 'reception',
+            lastCalledPatientId: null,
+            unsubscribe: null, 
+            isPanelAudioActive: false,
+            config: { ...defaultConfig },
+            cadastro: {
+                currentPatientId: null,
+                searchResults: [],
+                patientToLoad: null
+            }
+        };
+        // Função para limpar dados de entrada (Input Sanitization)
+        function sanitizeInput(text) {
+            if (!text || typeof text !== 'string') return text;
+            return text
+                .replace(/<script[^>]*?>.*?<\/script>/gi, "") // Remove tags de script completas
+                .replace(/<[^>]+>/g, "")      // Remove qualquer outra tag HTML (<br>, <div>, etc)
+                .replace(/&/g, "&amp;")       // Codifica E comercial
+                .replace(/"/g, "&quot;")      // Codifica aspas duplas
+                .replace(/'/g, "&#039;")      // Codifica aspas simples
+                .replace(/javascript:/gi, "") // Remove tentativas de injeção via URL
+                .trim();                      // Remove espaços extras no início e fim
+        }
+
+        const dom = {
+            app: document.getElementById('app'),
+            qrScanContainer: document.getElementById('qr-scan-container'),
+            authContainer: document.getElementById('auth-container'),
+            mainAppContainer: document.getElementById('main-app-container'),
+            loginView: document.getElementById('login-view'),
+            registerView: document.getElementById('register-view'),
+            loginForm: document.getElementById('login-form'),
+            registerForm: document.getElementById('register-form'),
+            showRegisterBtn: document.getElementById('show-register'),
+            showLoginBtn: document.getElementById('show-login'),
+            loginError: document.getElementById('login-error'),
+            registerError: document.getElementById('register-error'),
+            establishmentNameDisplay: document.getElementById('establishment-name-display'),
+            logoutBtn: document.getElementById('logout-btn'),
+            views: document.querySelectorAll('#main-app-container .view'),
+            navButtons: document.querySelectorAll('.nav-btn'),
+            modal: document.getElementById('modal'),
+            modalContent: document.getElementById('modal-content'),
+            
+            appHeader: document.getElementById('app-header')
+        };
+        
+        const renderTemplates = {
+            reception: () => {
+                const waitingForTriage = state.patients.filter(p => p.status === 'aguardando-triagem' || p.status === 'chamado-triagem');
+                return `
+                    <h2 class="text-2xl font-semibold mb-4 text-gray-700">Recepção - Admissão de Pacientes</h2>
+                    
+                        <div class="bg-white p-4 rounded-lg shadow-md mb-6">
+                            <label for="reception-search-input" class="block text-sm font-medium text-gray-700">Buscar Paciente Cadastrado (Nome, Prontuário, CPF ou CNS)</label>
+                            <div class="flex items-end gap-4 mt-1">
+                                <input type="text" id="reception-search-input" class="block w-full rounded-md border-gray-300 shadow-sm p-2">
+                                <button data-action="search-patient-reception" class="bg-blue-500 hover:bg-blue-600 text-white font-bold py-2 px-4 rounded-lg">Buscar</button>
+                            </div>
+                            <div id="reception-search-results" class="mt-2"></div>
+                        </div>
+
+                    <div class="bg-white p-6 rounded-lg shadow-md mb-6">
+                        <form id="add-patient-form" class="grid grid-cols-1 md:grid-cols-3 gap-6 items-start">
+                                <input type="hidden" id="imported-prontuario">
+                                <div class="md:col-span-2">
+                                    <label for="patient-name" class="block text-sm font-medium text-gray-700">Nome Completo</label>
+                                    <div class="flex items-center gap-2 mt-1">
+                                        <input type="text" id="patient-name" required class="block w-full rounded-md border-gray-300 shadow-sm p-2">
+                                        <button type="button" data-action="show-qr" class="p-2 bg-gray-200 hover:bg-gray-300 rounded-full" title="Gerar QR Code para paciente inserir nome">
+                                            <svg class="h-5 w-5 text-gray-600" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor"><path fill-rule="evenodd" d="M3 4a1 1 0 011-1h2a1 1 0 011 1v2a1 1 0 01-1 1H4a1 1 0 01-1-1V4zm2 2V4h2v2H5zM3 10a1 1 0 011-1h2a1 1 0 011 1v2a1 1 0 01-1 1H4a1 1 0 01-1-1v-2zm2 2v-2h2v2H5zM10 4a1 1 0 011-1h2a1 1 0 011 1v2a1 1 0 01-1 1h-2a1 1 0 01-1-1V4zm2 2V4h2v2h-2zM8 9a1 1 0 00-1 1v6a1 1 0 001 1h6a1 1 0 001-1v-6a1 1 0 00-1-1H8z" clip-rule="evenodd" /></svg>
+                                        </button>
+                                        <button type="button" data-action="listen-name" class="p-2 bg-gray-200 hover:bg-gray-300 rounded-full" title="Falar nome do paciente">
+                                            <svg class="h-5 w-5 text-gray-600" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor"><path d="M7 4a3 3 0 016 0v6a3 3 0 11-6 0V4z" /><path fill-rule="evenodd" d="M5.5 8.5A.5.5 0 016 9v1a4 4 0 004 4h.01a4 4 0 004-4V9a.5.5 0 011 0v1a5 5 0 01-4.5 4.975V17h1.5a.5.5 0 010 1h-5a.5.5 0 010-1H10v-2.025A5 5 0 015.5 10V9a.5.5 0 01.5-.5z" clip-rule="evenodd" /></svg>
+                                        </button>
+                                    </div>
+                                </div>
+                                <div>
+                                    <label for="patient-birthdate" class="block text-sm font-medium text-gray-700">Data de Nascimento</label>
+                                    <div class="flex items-center gap-2 mt-1">
+                                        <input type="date" id="patient-birthdate" required class="block w-full rounded-md border-gray-300 shadow-sm p-2">
+                                         <button type="button" data-action="listen-birthdate" class="p-2 bg-gray-200 hover:bg-gray-300 rounded-full" title="Falar data de nascimento">
+                                            <svg class="h-5 w-5 text-gray-600" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor"><path d="M7 4a3 3 0 016 0v6a3 3 0 11-6 0V4z" /><path fill-rule="evenodd" d="M5.5 8.5A.5.5 0 016 9v1a4 4 0 004 4h.01a4 4 0 004-4V9a.5.5 0 011 0v1a5 5 0 01-4.5 4.975V17h1.5a.5.5 0 010 1h-5a.5.5 0 010-1H10v-2.025A5 5 0 015.5 10V9a.5.5 0 01.5-.5z" clip-rule="evenodd" /></svg>
+                                        </button>
+                                        <button type="button" data-action="calculate-age" class="bg-indigo-500 hover:bg-indigo-600 text-white font-bold py-2 px-3 rounded-lg text-xs">Calcular</button>
+                                    </div>
+                                    <span id="calculated-age" class="text-sm font-medium text-gray-900 mt-1 inline-block"></span>
+                                </div>
+                                <div class="md:col-span-3 flex items-center gap-8 pt-4">
+                                   <div class="flex items-center">
+                                     <input id="is-priority" type="checkbox" class="h-4 w-4 text-blue-600 border-gray-300 rounded">
+                                     <label for="is-priority" class="ml-3 text-sm font-medium text-gray-700">Prioridade?</label>
+                                   </div>
+                                   <div class="flex items-center">
+                                     <input id="is-return" type="checkbox" class="h-4 w-4 text-blue-600 border-gray-300 rounded">
+                                     <label for="is-return" class="ml-3 text-sm font-medium text-gray-700">Paciente em Retorno?</label>
+                                   </div>
+                                </div>
+                                <div class="md:col-span-3 flex gap-4">
+                                    <button type="submit" class="flex-1 bg-blue-500 hover:bg-blue-600 text-white font-bold py-3 px-4 rounded-lg">Adicionar Paciente</button>
+                                    <button type="button" data-action="send-to-radiology" class="flex-1 bg-indigo-500 hover:bg-indigo-600 text-white font-bold py-3 px-4 rounded-lg">Exame RX</button>
+                                </div>
+                        </form>
+                    </div>
+                    <div class="bg-white p-6 rounded-lg shadow-md"><h3 class="text-xl font-semibold mb-2 border-b pb-2">Aguardando Triagem (${waitingForTriage.length})</h3><div class="overflow-x-auto"><table class="w-full text-sm">
+                        <thead class="text-xs text-gray-700 uppercase bg-gray-50"><tr><th>Cód. Atend.</th><th>Nº Prontuário</th><th>Nome</th><th>Tipo</th><th>Data Nasc.</th><th>Idade</th><th>Status</th><th>Ações</th></tr></thead>
+                        <tbody>${waitingForTriage.length > 0 ? waitingForTriage.map(p => `
+                            <tr class="bg-white border-b hover:bg-gray-50">
+                                <td>${p.visitId || '-'}</td>
+                                <td>${p.prontuario || '-'}</td>
+                                <td>${p.name}</td>
+                                <td class="text-center font-bold">${p.isPriority ? 'P' : 'C'}</td>
+                                <td>${formatBirthdateString(p.birthdate)}</td>
+                                <td>${p.age}</td>
+                                <td><span class="px-2 py-1 text-xs rounded-full ${p.status === 'chamado-triagem' ? 'bg-blue-100 text-blue-800' : 'bg-gray-100'}">${p.status === 'chamado-triagem' ? 'CHAMADO' : 'AGUARDANDO'}</span></td>
+                                <td><button data-action="delete-patient" data-id="${p.id}" class="text-gray-400 hover:text-red-600 p-1 rounded-full hover:bg-red-100" title="Excluir Cadastro"><svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" viewBox="0 0 20 20" fill="currentColor"><path fill-rule="evenodd" d="M9 2a1 1 0 00-.894.553L7.382 4H4a1 1 0 000 2v10a2 2 0 002 2h8a2 2 0 002-2V6a1 1 0 100-2h-3.382l-.724-1.447A1 1 0 0011 2H9zM7 8a1 1 0 012 0v6a1 1 0 11-2 0V8zm4 0a1 1 0 012 0v6a1 1 0 11-2 0V8z" clip-rule="evenodd" /></svg></button></td>
+                            </tr>`).join('') : '<tr><td colspan="8" class="text-center py-4">Nenhum paciente.</td></tr>'}
+                        </tbody></table></div></div>`;
+            },
+            cadastro: () => {
+                return `
+                    <h2 class="text-2xl font-semibold mb-4 text-gray-700">Cadastro de Pacientes</h2>
+                    
+                    <div class="bg-white p-4 rounded-lg shadow-md mb-6">
+                        <div class="grid grid-cols-1 md:grid-cols-4 gap-4 items-end">
+                            <div class="md:col-span-2">
+                                <label for="patient-search-input" class="block text-sm font-medium text-gray-700">Pesquisar por Nome, Prontuário, CPF ou CNS</label>
+                                <input type="text" id="patient-search-input" class="mt-1 block w-full rounded-md border-gray-300 shadow-sm p-2">
+                            </div>
+                            <div>
+                                <button data-action="search-patient" class="w-full bg-blue-500 hover:bg-blue-600 text-white font-bold py-2 px-4 rounded-lg">Pesquisar</button>
+                            </div>
+                            <div>
+                                <button data-action="new-patient-form" class="w-full bg-green-500 hover:bg-green-600 text-white font-bold py-2 px-4 rounded-lg">Novo Paciente</button>
+                            </div>
+                        </div>
+                        <div id="patient-search-results-container" class="mt-4"></div>
+                    </div>
+                    
+					<form id="permanent-patient-form" class="bg-white p-6 rounded-lg shadow-md">
+                        <div class="flex justify-between items-center border-b pb-4 mb-6">
+                            <h3 id="form-title" class="text-xl font-semibold">Novo Paciente</h3>
+                            <div id="form-buttons" class="flex gap-2"></div>
+                        </div>
+
+                        <div class="space-y-6">
+                            <fieldset class="border p-4 rounded-md">
+                                <legend class="text-lg font-semibold px-2">Dados Pessoais</legend>
+                                <div class="grid grid-cols-1 md:grid-cols-4 gap-4 mt-2">
+                                    <div class="md:col-span-1">
+                                        <label for="prontuario" class="block text-sm font-medium text-gray-700">Nº Prontuário</label>
+                                        <input type="text" id="prontuario" name="prontuario" readonly class="mt-1 block w-full rounded-md border-gray-300 bg-gray-100 p-2">
+                                    </div>
+                                    <div class="md:col-span-3">
+                                        <label for="nomeCompleto" class="block text-sm font-medium text-gray-700">Nome Completo*</label>
+                                        <input type="text" id="nomeCompleto" name="nomeCompleto" required class="mt-1 block w-full rounded-md border-gray-300 p-2">
+                                    </div>
+                                    <div class="md:col-span-2">
+                                        <label for="dataNascimento" class="block text-sm font-medium text-gray-700">Data de Nascimento</label>
+                                        <input type="date" id="dataNascimento" name="dataNascimento" class="mt-1 block w-full rounded-md border-gray-300 p-2">
+                                    </div>
+                                    <div class="md:col-span-2">
+                                         <label class="block text-sm font-medium text-gray-700">Sexo</label>
+                                         <div class="mt-2 flex items-center gap-x-6">
+                                            <div class="flex items-center">
+                                                <input id="sexo-m" name="sexo" type="radio" value="M" class="h-4 w-4 border-gray-300 text-blue-600 focus:ring-blue-500">
+                                                <label for="sexo-m" class="ml-2 block text-sm font-medium leading-6 text-gray-900">Masculino</label>
+                                            </div>
+                                            <div class="flex items-center">
+                                                <input id="sexo-f" name="sexo" type="radio" value="F" class="h-4 w-4 border-gray-300 text-blue-600 focus:ring-blue-500">
+                                                <label for="sexo-f" class="ml-2 block text-sm font-medium leading-6 text-gray-900">Feminino</label>
+                                            </div>
+                                         </div>
+                                    </div>
+                                    <div class="md:col-span-2">
+                                        <label for="cns" class="block text-sm font-medium text-gray-700">CNS</label>
+                                        <input type="text" id="cns" name="cns" data-mask="000 0000 0000 0000" class="mt-1 block w-full rounded-md border-gray-300 p-2">
+                                    </div>
+                                    <div class="md:col-span-2">
+                                        <label for="cpf" class="block text-sm font-medium text-gray-700">CPF</label>
+                                        <input type="text" id="cpf" name="cpf" data-mask="000.000.000-00" class="mt-1 block w-full rounded-md border-gray-300 p-2">
+                                    </div>
+                                    <div class="md:col-span-4">
+                                        <label for="nomeMae" class="block text-sm font-medium text-gray-700">Nome da Mãe</label>
+                                        <div class="flex items-center gap-4 mt-1">
+                                            <input type="text" id="nomeMae" name="nomeMae" class="block w-full rounded-md border-gray-300 p-2">
+                                            <input type="checkbox" id="mae-nao-consta" class="h-4 w-4"> <label for="mae-nao-consta" class="text-sm">Não consta</label>
+                                        </div>
+                                    </div>
+                                    <div class="md:col-span-4">
+                                        <label for="nomePai" class="block text-sm font-medium text-gray-700">Nome do Pai</label>
+                                        <div class="flex items-center gap-4 mt-1">
+                                            <input type="text" id="nomePai" name="nomePai" class="block w-full rounded-md border-gray-300 p-2">
+                                            <input type="checkbox" id="pai-nao-consta" class="h-4 w-4"> <label for="pai-nao-consta" class="text-sm">Não consta</label>
+                                        </div>
+                                    </div>
+                                     <div class="md:col-span-2">
+                                         <label for="nacionalidade" class="block text-sm font-medium text-gray-700">Nacionalidade</label>
+                                         <input list="nacionalidades" id="nacionalidade" name="nacionalidade" class="mt-1 block w-full rounded-md border-gray-300 p-2">
+                                         <datalist id="nacionalidades">
+                                             <option value="Brasileira">
+                                             <option value="Estrangeira">
+                                         </datalist>
+                                     </div>
+                                     <div class="md:col-span-1">
+                                         <label for="municipioNascimento" class="block text-sm font-medium text-gray-700">Município de Nascimento</label>
+                                         <input type="text" id="municipioNascimento" name="municipioNascimento" class="mt-1 block w-full rounded-md border-gray-300 p-2">
+                                     </div>
+                                     <div class="md:col-span-1">
+                                         <label for="ufNascimento" class="block text-sm font-medium text-gray-700">UF</label>
+                                         <input type="text" id="ufNascimento" name="ufNascimento" maxlength="2" class="mt-1 block w-full rounded-md border-gray-300 p-2">
+                                     </div>
+                                </div>
+                            </fieldset>
+
+                            <fieldset class="border p-4 rounded-md">
+                                <legend class="text-lg font-semibold px-2">Endereço</legend>
+                                <div class="grid grid-cols-1 md:grid-cols-4 gap-4 mt-2">
+                                    <div>
+                                        <label for="cep" class="block text-sm font-medium text-gray-700">CEP</label>
+                                        <input type="text" id="cep" name="cep" data-mask="00000-000" class="mt-1 block w-full rounded-md border-gray-300 p-2">
+                                    </div>
+                                    <div class="md:col-span-2">
+                                        <label for="logradouro" class="block text-sm font-medium text-gray-700">Logradouro</label>
+                                        <input type="text" id="logradouro" name="logradouro" class="mt-1 block w-full rounded-md border-gray-300 p-2">
+                                    </div>
+                                    <div>
+                                        <label for="numero" class="block text-sm font-medium text-gray-700">Número</label>
+                                         <div class="flex items-center gap-4 mt-1">
+                                            <input type="text" id="numero" name="numero" class="block w-full rounded-md border-gray-300 p-2">
+                                            <input type="checkbox" id="sem-numero" class="h-4 w-4"> <label for="sem-numero" class="text-sm">S/N</label>
+                                         </div>
+                                    </div>
+                                    <div class="md:col-span-2">
+                                        <label for="bairro" class="block text-sm font-medium text-gray-700">Bairro</label>
+                                        <input type="text" id="bairro" name="bairro" class="mt-1 block w-full rounded-md border-gray-300 p-2">
+                                    </div>
+                                    <div class="md:col-span-2">
+                                        <label for="complemento" class="block text-sm font-medium text-gray-700">Complemento</label>
+                                        <input type="text" id="complemento" name="complemento" class="mt-1 block w-full rounded-md border-gray-300 p-2">
+                                    </div>
+                                     <div>
+                                        <label for="cidade" class="block text-sm font-medium text-gray-700">Cidade</label>
+                                        <input type="text" id="cidade" name="cidade" class="mt-1 block w-full rounded-md border-gray-300 p-2">
+                                    </div>
+                                    <div>
+                                        <label for="uf" class="block text-sm font-medium text-gray-700">UF</label>
+                                        <input type="text" id="uf" name="uf" value="CE" maxlength="2" class="mt-1 block w-full rounded-md border-gray-300 p-2">
+                                    </div>
+                                </div>
+                            </fieldset>
+
+                            <fieldset class="border p-4 rounded-md">
+                                <legend class="text-lg font-semibold px-2">Contato</legend>
+                                <div class="grid grid-cols-1 md:grid-cols-3 gap-4 mt-2">
+                                    <div>
+                                        <label for="tel1" class="block text-sm font-medium text-gray-700">Telefone 1</label>
+                                        <input type="tel" id="tel1" name="tel1" data-mask="(00) 00000-0000" class="mt-1 block w-full rounded-md border-gray-300 p-2">
+                                    </div>
+                                    <div>
+                                        <label for="tel2" class="block text-sm font-medium text-gray-700">Telefone 2</label>
+                                        <input type="tel" id="tel2" name="tel2" data-mask="(00) 00000-0000" class="mt-1 block w-full rounded-md border-gray-300 p-2">
+                                    </div>
+                                    <div>
+                                        <label for="email" class="block text-sm font-medium text-gray-700">Email</label>
+                                        <input type="email" id="email" name="email" class="mt-1 block w-full rounded-md border-gray-300 p-2">
+                                    </div>
+                                </div>
+                            </fieldset>
+                        </div>
+                    </form>
+                    
+                    <div id="patient-visit-history" class="mt-6"></div>
+                `;
+            },
+            triage: () => { 
+                // 1. Lógica para pacientes AGUARDANDO TRIAGEM (Original)
+                const toTriage = state.patients.filter(p => p.status === 'aguardando-triagem' || p.status === 'chamado-triagem' || (p.status === 'em-triagem' && p.triagedBy === state.user.uid));
+                
+                // 2. Lógica para pacientes AGUARDANDO MÉDICO (Nova Lista)
+                // Usamos o mesmo ordenador da visão do médico para o enfermeiro ver a fila real
+                const sorter = (a, b) => {
+                    const riskDifference = (a.priority || 99) - (b.priority || 99);
+                    if (riskDifference !== 0) return riskDifference;
+                    const priorityA = a.isPriority ? 1 : 0;
+                    const priorityB = b.isPriority ? 1 : 0;
+                    const legalPriorityDifference = priorityB - priorityA;
+                    if (legalPriorityDifference !== 0) return legalPriorityDifference;
+                    return (a.triageTimestamp?.seconds || 0) - (b.triageTimestamp?.seconds || 0);
+                };
+                const waitingDoctor = state.patients.filter(p => p.status === 'aguardando-atendimento').sort(sorter);
+
+                // HTML da Primeira Tabela (Aguardando Triagem - Mantido igual)
+                let html = `<h2 class="text-2xl font-semibold mb-4 text-gray-700">Triagem</h2>
+                            <div class="bg-white p-6 rounded-lg shadow-md mb-8">
+                                <h3 class="text-xl font-semibold mb-2 border-b pb-2">Pacientes para Triar (${toTriage.length})</h3>
+                                <div class="overflow-x-auto">
+                                    <table class="w-full text-sm">
+                                        <thead class="text-xs text-gray-700 uppercase bg-gray-50">
+                                            <tr>
+                                                <th>Cód.</th>
+                                                <th>Nome</th>
+                                                <th>Chegada</th>
+                                                <th>Tipo</th>
+                                                <th>Idade</th>
+                                                <th>Ações</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody>
+                                            ${toTriage.length > 0 ? toTriage.map(p => {
+                                                let actionsHtml;
+                                                if (p.status === 'em-triagem') {
+                                                    actionsHtml = ` <span class="text-green-700 font-semibold">Em atendimento...</span> 
+                                                                    <button data-action="no-show-triage" data-id="${p.id}" class="bg-red-500 hover:bg-red-700 text-white font-bold py-1 px-2 rounded text-xs">Cancelar</button> `;
+                                                } else if (p.status === 'chamado-triagem') {
+                                                    actionsHtml = ` <button data-action="recall-triage" data-id="${p.id}" class="bg-blue-500 hover:bg-blue-600 text-white font-bold py-2 px-3 rounded text-xs">Chamar Novamente</button>
+                                                                    <button data-action="start-triage" data-id="${p.id}" class="bg-green-500 hover:bg-green-600 text-white font-bold py-2 px-3 rounded text-xs">Atender</button> `;
+                                                } else {
+                                                    actionsHtml = ` <button data-action="call-for-triage" data-id="${p.id}" class="bg-blue-500 hover:bg-blue-600 text-white font-bold py-2 px-3 rounded text-xs">Chamar</button>
+                                                                    <button data-action="start-triage" data-id="${p.id}" class="bg-green-500 hover:bg-green-600 text-white font-bold py-2 px-3 rounded text-xs">Atender</button>
+                                                                    <button data-action="no-show-triage" data-id="${p.id}" class="bg-gray-400 hover:bg-gray-500 text-white font-bold py-2 px-3 rounded text-xs">Faltou</button> `;
+                                                }
+                                                return `
+                                                    <tr class="bg-white border-b hover:bg-gray-50 ${p.status === 'em-triagem' ? 'bg-green-50' : ''}">
+                                                        <td>${p.visitId || '-'}</td>
+                                                        <td class="font-medium text-gray-900">${p.name}</td>
+                                                        <td>${formatTimestamp(p.receptionTimestamp)}</td>
+                                                        <td class="font-bold">${p.isPriority ? 'P' : 'C'}</td>
+                                                        <td>${p.age}</td>
+                                                        <td class="flex gap-2">${actionsHtml}</td>
+                                                    </tr>`
+                                            }).join('') : '<tr><td colspan="6" class="text-center py-4">Nenhum paciente na fila de triagem.</td></tr>'}
+                                        </tbody>
+                                    </table>
+                                </div>
+                            </div>`;
+
+                // HTML da Segunda Tabela (Fila do Médico - NOVA FUNCIONALIDADE)
+                html += `
+                    <div class="bg-white p-6 rounded-lg shadow-md border-l-4 border-indigo-500">
+                        <div class="flex justify-between items-center border-b pb-2 mb-2">
+                            <h3 class="text-xl font-semibold text-indigo-700">Aguardando Médico (Visualização e Reclassificação)</h3>
+                            <span class="bg-indigo-100 text-indigo-800 text-xs font-semibold px-2.5 py-0.5 rounded">${waitingDoctor.length} na fila</span>
+                        </div>
+                        <div class="overflow-x-auto">
+                            <table class="w-full text-sm">
+                                <thead class="text-xs text-gray-700 uppercase bg-gray-50">
+                                    <tr>
+                                        <th>Pos.</th>
+                                        <th>Risco Atual</th>
+                                        <th>Hora Chegada</th>
+                                        <th>Nome</th>
+                                        <th>Idade</th>
+                                        <th class="text-right">Ação</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    ${waitingDoctor.length > 0 ? waitingDoctor.map((p, index) => {
+                                        const prio = getPriorityClass(p.priority);
+                                        return `
+                                            <tr class="bg-white border-b hover:bg-gray-50">
+                                                <td class="font-bold text-gray-500">#${index + 1}</td>
+                                                <td><span class="px-2 py-1 text-xs rounded-full ${prio.bgc} ${prio.textc} font-bold">${prio.text}</span></td>
+                                                <td>${formatTimestamp(p.receptionTimestamp)}</td>
+                                                <td class="font-medium text-gray-900">${p.name}</td>
+                                                <td>${p.age}</td>
+                                                <td class="text-right">
+                                                    <button data-action="reclassify-risk" data-id="${p.id}" class="bg-indigo-100 hover:bg-indigo-200 text-indigo-700 border border-indigo-300 font-bold py-1 px-3 rounded text-xs">
+                                                        Reclassificar
+                                                    </button>
+                                                </td>
+                                            </tr>`
+                                    }).join('') : '<tr><td colspan="6" class="text-center py-4 text-gray-500">Fila médica vazia.</td></tr>'}
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                `;
+
+                return html;
+            },
+            doctor: () => { 
+                const sorter = (a, b) => {
+                    const riskDifference = (a.priority || 99) - (b.priority || 99);
+                    if (riskDifference !== 0) return riskDifference;
+                    const priorityA = a.isPriority ? 1 : 0;
+                    const priorityB = b.isPriority ? 1 : 0;
+                    const legalPriorityDifference = priorityB - priorityA;
+                    if (legalPriorityDifference !== 0) return legalPriorityDifference;
+                    return (a.receptionTimestamp?.seconds || 0) - (b.receptionTimestamp?.seconds || 0);
+                };
+                const waiting = state.patients.filter(p => p.status === 'aguardando-atendimento').sort(sorter); 
+                const returning = state.patients.filter(p => p.status === 'aguardando-retorno' || p.status === 'chamado-retorno').sort((a,b) => a.receptionTimestamp.seconds - b.receptionTimestamp.seconds);
+                const attended = state.patients.filter(p => (p.status === 'em-atendimento' || p.status === 'chamado-medico' || p.status === 'em-retorno') && p.attendedBy === state.user.uid); 
+                let html = `<h2 class="text-2xl font-semibold mb-4 text-gray-700">Atendimento Médico</h2><div class="bg-white p-6 rounded-lg shadow-md">`; 
+                if(attended.length > 0) { 
+                    html += attended.map(p => { 
+                        const prio = getPriorityClass(p.priority); 
+                        let actionButtonsHtml; 
+                        if (p.status === 'chamado-medico' || p.status === 'chamado-retorno') { 
+                            actionButtonsHtml = ` <button data-action="recall-doctor" data-id="${p.id}" class="bg-blue-500 hover:bg-blue-600 text-white font-bold py-2 px-4 rounded-lg text-sm">Chamar Novamente</button> <button data-action="cancel-call-doctor" data-id="${p.id}" class="bg-yellow-500 hover:bg-yellow-600 text-white font-bold py-2 px-4 rounded-lg text-sm">Cancelar</button> <button data-action="start-consultation" data-id="${p.id}" class="bg-green-500 hover:bg-green-600 text-white font-bold py-2 px-4 rounded-lg text-sm">Atender</button> <button data-action="no-show-doctor" data-id="${p.id}" class="bg-gray-400 hover:bg-gray-500 text-white font-bold py-2 px-4 rounded-lg text-sm">Não Compareceu</button> `; 
+                        } else { 
+                            actionButtonsHtml = ` <button data-action="finish-consultation" data-id="${p.id}" class="bg-green-500 hover:bg-green-600 text-white font-bold py-2 px-4 rounded-lg">Finalizar</button>
+                                                <button data-action="cancel-attendance" data-id="${p.id}" class="bg-yellow-500 hover:bg-yellow-600 text-white font-bold py-2 px-4 rounded-lg">Cancelar Atendimento</button>
+                                                <button data-action="no-show-doctor" data-id="${p.id}" class="bg-gray-400 hover:bg-gray-500 text-white font-bold py-2 px-4 rounded-lg text-sm">Não Compareceu</button> `; 
+                        }
+            
+                                            
+                                   
+                        return `<div class="bg-white p-4 rounded-lg shadow-md border-l-4 border-red-500 mb-6"> 
+                            <div class="flex justify-between items-start"> 
+                                <div>
+                                    <p class="font-bold text-lg">${p.name} <span class="text-sm text-gray-500 font-normal">#${p.visitId || 'N/A'}</span></p> 
+                                    <p class="text-sm text-gray-600"> DN: ${formatBirthdateString(p.birthdate)} (${p.age})</p> 
+                                    <p class="text-sm text-gray-600"></p> 
+                                    <span class="text-xs font-bold py-1 px-2 rounded-full ${prio.bgc} ${prio.textc}">${prio.text}</span> 
+                                    <span class="ml-2 text-sm font-bold text-gray-700">Tipo: ${p.isPriority ? 'P' : 'C'}</span> 
+                                    ${p.status.includes('chamado') ? `<p class="text-sm font-semibold text-red-700 mt-1">Chamado</p>` : ''}
+                                </div> 
+                                <div class="flex items-center gap-2"> 
+                                    ${actionButtonsHtml} 
+                                    <button data-action="delete-patient" data-id="${p.id}" class="text-gray-400 hover:text-red-600 p-1 rounded-full hover:bg-red-100" title="Excluir Cadastro"> 
+                                        <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" viewBox="0 0 20 20" fill="currentColor"><path fill-rule="evenodd" d="M9 2a1 1 0 00-.894.553L7.382 4H4a1 1 0 000 2v10a2 2 0 002 2h8a2 2 0 002-2V6a1 1 0 100-2h-3.382l-.724-1.447A1 1 0 0011 2H9zM7 8a1 1 0 012 0v6a1 1 0 11-2 0V8zm4 0a1 1 0 012 0v6a1 1 0 11-2 0V8z" clip-rule="evenodd" /></svg> 
+                                    </button> 
+                                </div> 
+                            </div> 
+                            
+                            <div class="mt-4 border-t pt-4"> 
+                                <textarea data-action="save-notes" data-id="${p.id}" class="mt-1 block w-full rounded-md p-2 border-gray-300 shadow-sm focus:border-red-500 focus:ring focus:ring-red-200 focus:ring-opacity-50" rows="4" placeholder="Anotações...">${p.doctorNotes || ''}</textarea> 
+                                
+                                <div class="mt-3 flex justify-end">
+                                    <button 
+                                        type="button"
+                                        class="bg-blue-600 hover:bg-blue-700 text-white font-bold py-2 px-4 rounded shadow-sm flex items-center gap-2 transition-colors duration-200"
+                                        data-nome="${p.name}"
+                                        data-nasc="${p.birthdate}"
+                                        onclick="window.abrirPrescricao(this)">
+                                        <span>💊 Prescrever</span>
+                                    </button>
+                                </div>
+                            </div>
+                        </div>`; 
+                    }).join(''); 
+                } 
+                
+                html += `<h3 class="text-xl font-semibold mb-2 border-b pb-2">Aguardando Atendimento (${waiting.length})</h3> <div class="overflow-x-auto"><table class="w-full text-sm"><thead class="text-xs text-gray-700 uppercase bg-gray-50"><tr><th>Cód. Atend.</th><th>Nº Prontuário</th><th>Triagem</th><th>Risco</th><th>Nome</th><th>Tipo</th><th>Data Nasc.</th><th>Idade</th><th>Ações</th></tr></thead><tbody>`; 
+                html += waiting.length > 0 ? waiting.map(p => { 
+                    const prio = getPriorityClass(p.priority); 
+                    return `<tr class="bg-white border-b hover:bg-gray-50"><td>${p.visitId || '-'}</td><td>${p.prontuario || '-'}</td><td>${formatTimestamp(p.receptionTimestamp)}</td><td><span class="px-2 py-1 text-xs rounded-full ${prio.bgc} ${prio.textc}">${prio.text}</span></td><td>${p.name}</td><td class="text-center font-bold">${p.isPriority ? 'P' : 'C'}</td><td>${formatBirthdateString(p.birthdate)}</td><td>${p.age}</td> <td class="flex items-center gap-2"> <button data-action="call-patient" data-id="${p.id}" class="bg-red-500 hover:bg-red-600 text-white font-bold py-2 px-3 rounded-lg text-xs">Chamar</button><button data-action="attend-patient-direct" data-id="${p.id}" class="bg-green-500 hover:bg-green-600 text-white font-bold py-2 px-3 rounded-lg text-xs">Atender</button> <button data-action="delete-patient" data-id="${p.id}" class="text-gray-400 hover:text-red-600 p-1 rounded-full hover:bg-red-100" title="Excluir Cadastro"> <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" viewBox="0 0 20 20" fill="currentColor"><path fill-rule="evenodd" d="M9 2a1 1 0 00-.894.553L7.382 4H4a1 1 0 000 2v10a2 2 0 002 2h8a2 2 0 002-2V6a1 1 0 100-2h-3.382l-.724-1.447A1 1 0 0011 2H9zM7 8a1 1 0 012 0v6a1 1 0 11-2 0V8zm4 0a1 1 0 012 0v6a1 1 0 11-2 0V8z" clip-rule="evenodd" /></svg> </button> </td></tr>`; 
+                }).join('') : '<tr><td colspan="9" class="text-center py-4">Nenhum paciente.</td></tr>'; 
+                html += `</tbody></table></div>`;
+                
+                html += `<h3 class="text-xl font-semibold mt-8 mb-2 border-b pb-2">Aguardando Retorno (${returning.length})</h3> <div class="overflow-x-auto"><table class="w-full text-sm"><thead class="text-xs text-gray-700 uppercase bg-gray-50"><tr><th>Cód. Atend.</th><th>Nº Prontuário</th><th>Nome</th><th>Tipo</th><th>Data Nasc.</th><th>Idade</th><th>Origem</th><th>Status</th><th>Ações</th></tr></thead><tbody>`; 
+                html += returning.length > 0 ? returning.map(p => {
+                    const statusText = p.status === 'chamado-retorno' ? 'CHAMADO' : 'AGUARDANDO';
+                    const statusClass = p.status === 'chamado-retorno' ? 'bg-blue-100 text-blue-800' : 'bg-gray-100';
+                    let actionsHtml;
+                    if (p.status === 'chamado-retorno') {
+                        actionsHtml = `<button data-action="recall-doctor" data-id="${p.id}" class="bg-blue-500 text-white py-1 px-2 text-xs rounded">Chamar Novamente</button> <button data-action="cancel-call-doctor" data-id="${p.id}" class="bg-yellow-500 text-white py-1 px-2 text-xs rounded">Cancelar</button> <button data-action="start-consultation" data-id="${p.id}" class="bg-green-500 text-white py-1 px-2 text-xs rounded">Atender</button>`;
+                    } else {
+                        actionsHtml = `<button data-action="call-patient" data-id="${p.id}" class="bg-red-500 text-white py-1 px-2 text-xs rounded">Chamar</button>`;
+                    }
+                    return `<tr class="bg-white border-b hover:bg-gray-50"><td>${p.visitId || '-'}</td><td>${p.prontuario || '-'}</td><td>${p.name}</td><td class="text-center font-bold">${p.isPriority ? 'P' : 'C'}</td><td>${formatBirthdateString(p.birthdate)}</td><td>${p.age}</td><td>${p.returnOrigin || 'Recepção'}</td><td><span class="px-2 py-1 text-xs rounded-full ${statusClass}">${statusText}</span></td><td class="flex items-center gap-2"> <div class="flex flex-wrap gap-1">${actionsHtml} <button data-action="no-show-doctor" data-id="${p.id}" class="bg-gray-400 text-white py-1 px-2 text-xs rounded">Não Compareceu</button> <button data-action="delete-patient" data-id="${p.id}" class="text-gray-400 hover:text-red-600 p-1 rounded-full" title="Excluir"><svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" viewBox="0 0 20 20" fill="currentColor"><path fill-rule="evenodd" d="M9 2a1 1 0 00-.894.553L7.382 4H4a1 1 0 000 2v10a2 2 0 002 2h8a2 2 0 002-2V6a1 1 0 100-2h-3.382l-.724-1.447A1 1 0 0011 2H9zM7 8a1 1 0 012 0v6a1 1 0 11-2 0V8zm4 0a1 1 0 012 0v6a1 1 0 11-2 0V8z" clip-rule="evenodd" /></svg></button></div></td></tr>`;
+                }).join('') : '<tr><td colspan="9" class="text-center py-4">Nenhum paciente em retorno.</td></tr>';
+                html += `</tbody></table></div></div>`;
+                
+                return html; 
+            },
+            radiology: () => {
+                const waitingAmbulatorial = state.patients.filter(p => ['aguardando-rx-ambulatorial', 'chamado-rx-ambulatorial', 'em-rx-ambulatorial'].includes(p.status));
+                const waitingHospitalar = state.patients.filter(p => ['aguardando-rx-hospitalar', 'chamado-rx-hospitalar', 'em-rx-hospitalar'].includes(p.status));
+
+                const renderPatientList = (patients) => {
+                    if (patients.length === 0) return '<tr><td colspan="7" class="text-center py-4">Nenhum paciente.</td></tr>';
+                    
+                    return patients.map(p => {
+                        let actionsHtml = '';
+                        if (p.status === 'aguardando-rx-ambulatorial') {
+                            actionsHtml = `<button data-action="call-radiology" data-id="${p.id}" class="bg-blue-500 text-white py-1 px-2 text-xs rounded">Chamar</button>
+                                           <button data-action="attend-radiology" data-id="${p.id}" class="bg-green-500 text-white py-1 px-2 text-xs rounded">Atender</button>`;
+                        } else if (p.status === 'chamado-rx-ambulatorial') {
+                            actionsHtml = `<button data-action="recall-radiology" data-id="${p.id}" class="bg-blue-500 text-white py-1 px-2 text-xs rounded">Chamar Novamente</button>
+                                           <button data-action="cancel-call-radiology" data-id="${p.id}" class="bg-yellow-500 text-white py-1 px-2 text-xs rounded">Cancelar</button>
+                                           <button data-action="attend-radiology" data-id="${p.id}" class="bg-green-500 text-white py-1 px-2 text-xs rounded">Atender</button>`;
+                        } else if (p.status === 'em-rx-ambulatorial') {
+                            actionsHtml = `<button data-action="cancel-attend-radiology" data-id="${p.id}" class="bg-yellow-500 text-white py-1 px-2 text-xs rounded">Cancelar</button>
+                                           <button data-action="finish-radiology" data-id="${p.id}" class="bg-green-600 text-white py-1 px-2 text-xs rounded">Finalizar Atendimento</button>`;
+                        }
+
+                        return `<tr class="bg-white border-b hover:bg-gray-50">
+                                    <td>${p.visitId || '-'}</td>
+                                    <td>${p.prontuario || '-'}</td>
+                                    <td>${p.name}</td>
+                                    <td class="text-center font-bold">${p.isPriority ? 'P' : 'C'}</td>
+                                    <td>${formatBirthdateString(p.birthdate)}</td>
+                                    <td>${p.age}</td>
+                                    <td class="flex items-center gap-2">
+                                        <div class="flex flex-wrap gap-1">${actionsHtml}</div>
+                                        <button data-action="delete-patient" data-id="${p.id}" class="text-gray-400 hover:text-red-600 p-1 rounded-full" title="Excluir"><svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" viewBox="0 0 20 20" fill="currentColor"><path fill-rule="evenodd" d="M9 2a1 1 0 00-.894.553L7.382 4H4a1 1 0 000 2v10a2 2 0 002 2h8a2 2 0 002-2V6a1 1 0 100-2h-3.382l-.724-1.447A1 1 0 0011 2H9zM7 8a1 1 0 012 0v6a1 1 0 11-2 0V8zm4 0a1 1 0 012 0v6a1 1 0 11-2 0V8z" clip-rule="evenodd" /></svg></button>
+                                    </td>
+                                </tr>`;
+                    }).join('');
+                };
+
+                return `<h2 class="text-2xl font-semibold mb-4 text-gray-700">Radiologia</h2>
+                            <div class="bg-white p-6 rounded-lg shadow-md mb-6">
+                                <h3 class="text-xl font-semibold mb-2 border-b pb-2">Exames Ambulatoriais (${waitingAmbulatorial.length})</h3>
+                                <div class="overflow-x-auto"><table class="w-full text-sm">
+                                    <thead class="text-xs text-gray-700 uppercase bg-gray-50"><tr><th>Cód. Atend.</th><th>Nº Prontuário</th><th>Nome</th><th>Tipo</th><th>Data Nasc.</th><th>Idade</th><th>Ações</th></tr></thead>
+                                    <tbody>${renderPatientList(waitingAmbulatorial)}</tbody>
+                                </table></div>
+                            </div>
+                            <div class="bg-white p-6 rounded-lg shadow-md">
+                                <h3 class="text-xl font-semibold mb-2 border-b pb-2">Atendimento Hospitalar (${waitingHospitalar.length})</h3>
+                                <div class="overflow-x-auto"><table class="w-full text-sm">
+                                    <thead class="text-xs text-gray-700 uppercase bg-gray-50"><tr><th>Cód. Atend.</th><th>Nº Prontuário</th><th>Nome</th><th>Tipo</th><th>Data Nasc.</th><th>Idade</th><th>Ações</th></tr></thead>
+                                    <tbody>${renderPatientList(waitingHospitalar)}</tbody>
+                                </table></div>
+                            </div>`;
+            },
+            panel: () => { 
+                if (!state.isPanelAudioActive) {
+                    return `
+                        <h2 class="text-3xl font-bold mb-6 text-center text-gray-800">Painel de Chamados</h2>
+                        <div class="bg-white p-8 rounded-lg shadow-xl text-center">
+                            <p class="text-xl font-semibold text-gray-700 mb-4">O som do painel está desativado.</p>
+                            <p class="text-gray-500 mb-6">Clique no botão abaixo para ativar os avisos sonoros neste dispositivo.</p>
+                            <button data-action="activate-panel-audio" class="bg-green-500 hover:bg-green-600 text-white font-bold py-3 px-6 rounded-lg text-lg">
+                                Ativar Som
+                            </button>
+                        </div>
+                    `;
+                }
+
+                let content = '<p class="text-2xl text-gray-500">Aguardando chamada...</p>';
+                if (state.currentAnnouncement && state.currentAnnouncement.text) {
+                    content = `
+                        <div class="text-center">
+                            <p class="text-3xl sm:text-4xl font-extrabold text-red-600 break-words mb-4">AVISO</p>
+                            <div class="teleprompter-container">
+                                <p class="text-2xl sm:text-3xl font-semibold teleprompter-text">${state.currentAnnouncement.text}</p>
+                            </div>
+                        </div>`;
+                } else {
+                    const called = state.patients.find(p => p.status.startsWith('chamado-'));
+                    if (called) {
+                        let destination = 'Atendimento';
+                        if (called.status.includes('triagem')) destination = 'Triagem';
+                        if (called.status.includes('medico') || called.status.includes('retorno')) destination = 'Consultório Médico';
+                        if (called.status.includes('rx')) destination = 'Radiologia';
+
+                        content = `<div class="p-6 rounded-lg bg-blue-50 border border-blue-200 patient-called">
+                                        <p class="text-4xl sm:text-5xl font-extrabold text-blue-700 break-words">${called.name}</p>
+                                        <p class="text-2xl sm:text-3xl font-semibold text-gray-700 mt-2">Dirija-se à ${destination}</p></div>`;
+                    }
+                }
+                
+                const panelHeaderHtml = `
+                    <div class="flex justify-between items-center mb-4 px-2 py-4 bg-white rounded-lg shadow-md">
+                        <div class="flex-1 text-left">
+                            ${state.config.logo1_url 
+                                ? `<img src="${state.config.logo1_url}" alt="Logo 1" class="h-30 max-h-60 object-contain inline-block">` 
+                                : '<div class="w-48 h-30 inline-block"></div>'
+                            }
+                        </div>
+                        <h1 class="flex-[2] text-xl lg:text-3xl font-bold text-gray-800 text-center mx-3 leading-tight break-words">
+                            ${state.config.nomeInstituicao || 'Pronto Socorro'}
+                        </h1>
+                        <div class="flex-1 text-right">
+                            ${state.config.logo2_url 
+                                ? `<img src="${state.config.logo2_url}" alt="Logo 2" class="h-30 max-h-60 object-contain inline-block">` 
+                                : '<div class="w-48 h-30 inline-block"></div>'
+                        }
+                        </div>
+                    </div>
+                `;
+
+                return `
+                    <div class="anti-burn-in p-2">
+                        ${panelHeaderHtml}
+                        <h2 class="text-2xl font-bold mt-6 mb-4 text-center text-gray-700">Painel de Chamados</h2>
+                        <div class="bg-white p-6 rounded-lg shadow-xl">
+                            <div id="panel-current-call" class="text-center py-8 min-h-[150px] flex items-center justify-center">${content}</div>
+                        </div>
+                    </div>
+                `;
+            },
+            announcements: () => {
+                const templatesHtml = state.announcementTemplates.map(template => `
+                    <div class="flex justify-between items-center bg-gray-50 p-3 rounded-lg">
+                        <p class="text-gray-700 text-left flex-1">${template.text}</p>
+                        <div class="flex items-center gap-2 ml-4">
+                            <button data-action="play-template-announcement" data-id="${template.id}" class="p-2 bg-green-500 hover:bg-green-600 text-white rounded-full" title="Reproduzir Modelo">
+                               <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" viewBox="0 0 20 20" fill="currentColor"><path d="M10 18a8 8 0 100-16 8 8 0 000 16zM9.555 7.168A1 1 0 008 8v4a1 1 0 001.555.832l3-2a1 1 0 000-1.664l-3-2z" /></svg>
+                            </button>
+                             <button data-action="delete-template-announcement" data-id="${template.id}" class="p-2 bg-red-500 hover:bg-red-600 text-white rounded-full" title="Excluir Modelo">
+                                 <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" viewBox="0 0 20 20" fill="currentColor"><path fill-rule="evenodd" d="M9 2a1 1 0 00-.894.553L7.382 4H4a1 1 0 000 2v10a2 2 0 002 2h8a2 2 0 002-2V6a1 1 0 100-2h-3.382l-.724-1.447A1 1 0 0011 2H9zM7 8a1 1 0 012 0v6a1 1 0 11-2 0V8zm4 0a1 1 0 012 0v6a1 1 0 11-2 0V8z" clip-rule="evenodd" /></svg>
+                            </button>
+                        </div>
+                    </div>
+                `).join('');
+
+                return `
+                    <h2 class="text-2xl font-semibold mb-4 text-gray-700">Avisos Sonoros</h2>
+                    <div class="bg-white p-6 rounded-lg shadow-md mb-6">
+                        <h3 class="text-xl font-semibold mb-4 border-b pb-2">Emitir Novo Aviso</h3>
+                        <div class="space-y-4">
+                            <textarea id="announcement-text" class="w-full p-2 border rounded-md" rows="3" placeholder="Digite a sua mensagem aqui..."></textarea>
+                            <div class="flex gap-4">
+                                <button data-action="play-announcement" class="flex-1 bg-cyan-500 hover:bg-cyan-600 text-white font-bold py-3 px-4 rounded-lg">Reproduzir</button>
+                                <button data-action="create-announcement-template" class="flex-1 bg-gray-500 hover:bg-gray-600 text-white font-bold py-3 px-4 rounded-lg">Criar Modelo</button>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="bg-white p-6 rounded-lg shadow-md">
+                        <h3 class="text-xl font-semibold mb-4 border-b pb-2">Modelos Salvos</h3>
+                        <div class="space-y-2">${templatesHtml || '<p class="text-gray-500">Nenhum modelo salvo.</p>'}</div>
+                    </div>
+                `;
+            },
+            monitoring: () => {
+                const sorter = (a, b) => {
+                    const riskDifference = (a.priority || 99) - (b.priority || 99);
+                    if (riskDifference !== 0) return riskDifference;
+                    const priorityA = a.isPriority ? 1 : 0;
+                    const priorityB = b.isPriority ? 1 : 0;
+                    const legalPriorityDifference = priorityB - priorityA;
+                    if (legalPriorityDifference !== 0) return legalPriorityDifference;
+                    return (a.receptionTimestamp?.seconds || 0) - (b.receptionTimestamp?.seconds || 0);
+                };
+                const waiting = state.patients.filter(p => p.status === 'aguardando-atendimento').sort(sorter);
+                const attendedToday = state.attendedToday;
+                return `
+                    <div class="flex flex-col md:flex-row md:items-center justify-between gap-4 mb-8">
+                        <div>
+                            <h2 class="text-2xl font-bold text-gray-800 flex items-center">
+                                <span class="bg-blue-600 w-2 h-8 mr-3 rounded-full"></span> 
+                                Acompanhamento do Dia
+                            </h2>
+                            <p class="text-sm text-gray-500 ml-5">Fluxo operacional de pacientes</p>
+                        </div>
+                        
+                        <div class="relative w-full md:w-96">
+                            <span class="absolute inset-y-0 left-0 flex items-center pl-3">
+                                <svg class="h-5 w-5 text-gray-400" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
+                                </svg>
+                            </span>
+                            <input 
+                                type="text" 
+                                id="searchPatient" 
+                                placeholder="Nome, prontuário ou código..." 
+                                class="block w-full pl-10 pr-3 py-2 border border-gray-300 rounded-lg bg-white focus:ring-2 focus:ring-blue-500 focus:border-blue-500 sm:text-sm transition-all shadow-sm"
+                            >
+                        </div>
+                    </div>
+                    
+                    <div class="flex flex-col gap-8">
+                        <div class="bg-white rounded-xl shadow-lg border-t-4 border-blue-500 overflow-hidden">
+                            <div class="p-4 bg-blue-50 border-b border-blue-100 flex justify-between items-center">
+                                <h3 class="text-lg font-bold text-blue-800 uppercase tracking-wider">Aguardando Atendimento</h3>
+                                <span class="bg-blue-500 text-white px-3 py-1 rounded-full text-xs font-bold">${waiting.length} Pacientes</span>
+                            </div>
+                            <div class="overflow-x-auto text-left">
+                                <table class="w-full text-sm">
+                                    <thead class="bg-gray-50 text-gray-600 uppercase text-xs font-semibold">
+                                        <tr>
+                                            <th class="px-6 py-3">Cód / Prontuário</th>
+                                            <th class="px-6 py-3">Nome do Paciente</th>
+                                            <th class="px-6 py-3">Nascimento (Idade)</th>
+                                            <th class="px-6 py-3 text-center">Classificação</th>
+                                            <th class="px-6 py-3 text-center">Tipo</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody class="divide-y divide-gray-100">
+                                        ${waiting.length > 0 ? waiting.map(p => {
+                                            const prio = getPriorityClass(p.priority);
+                                            return `
+                                            <tr class="hover:bg-blue-50/30 transition-colors">
+                                                <td class="px-6 py-4 font-mono text-xs">
+                                                    <div class="text-blue-600 font-bold">#${p.visitId || '-'}</div>
+                                                    <div class="text-gray-400 text-[10px]">Pront: ${p.prontuario || '-'}</div>
+                                                </td>
+                                                <td class="px-6 py-4 font-semibold text-gray-800 uppercase">${p.name}</td>
+                                                <td class="px-6 py-4 text-gray-500 whitespace-nowrap">
+                                                    ${formatBirthdateString(p.birthdate)} 
+                                                    <span class="text-gray-400 ml-1 font-medium">(${p.age})</span>
+                                                </td>
+                                                <td class="px-6 py-4 text-center">
+                                                    <span class="inline-block w-24 px-2 py-1 rounded text-[10px] font-black uppercase ${prio.bgc} ${prio.textc} shadow-sm border border-black/5">
+                                                        ${prio.text}
+                                                    </span>
+                                                </td>
+                                                <td class="px-6 py-4 text-center">
+                                                    <span class="text-lg ${p.isPriority ? 'text-orange-500' : 'text-gray-300'}" title="${p.isPriority ? 'Prioritário' : 'Normal'}">
+                                                        ${p.isPriority ? '★' : '○'}
+                                                    </span>
+                                                </td>
+                                            </tr>`
+                                        }).join('') : '<tr><td colspan="5" class="text-center py-12 text-gray-400 italic bg-gray-50/50">Nenhum registro encontrado.</td></tr>'}
+                                    </tbody>
+                                </table>
+                            </div>
+                        </div>
+
+                        <div class="bg-white rounded-xl shadow-lg border-t-4 border-green-500 overflow-hidden">
+                            <div class="p-4 bg-green-50 border-b border-green-100 flex justify-between items-center">
+                                <h3 class="text-lg font-bold text-green-800 uppercase tracking-wider">Atendimentos Concluídos</h3>
+                                <span class="bg-green-600 text-white px-3 py-1 rounded-full text-xs font-bold">${attendedToday.length} Finalizados</span>
+                            </div>
+                            <div class="overflow-x-auto text-left">
+                                <table class="w-full text-sm">
+                                    <thead class="bg-gray-50 text-gray-600 uppercase text-xs font-semibold">
+                                        <tr>
+                                            <th class="px-6 py-3">Paciente / Identificação</th>
+                                            <th class="px-6 py-3 text-center">Risco</th>
+                                            <th class="px-6 py-3 text-center">Fluxo Temporal</th>
+                                            <th class="px-6 py-3">Status Final</th>
+                                            <th class="px-6 py-3 text-center">RX</th>
+                                            <th class="px-6 py-3 text-right">Ações</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody class="divide-y divide-gray-100">
+                                        ${attendedToday.length > 0 ? attendedToday.map(p => {
+                                            const prio = getPriorityClass(p.priority);
+                                            return `
+                                            <tr class="hover:bg-green-50/30 transition-colors">
+                                                <td class="px-6 py-4">
+                                                    <div class="font-bold text-gray-800 uppercase">${p.name}</div>
+                                                    <div class="text-[11px] text-gray-500 font-medium">
+                                                        ${formatBirthdateString(p.birthdate)} 
+                                                        <span class="text-gray-400 italic">(${p.age})</span>
+                                                    </div>
+                                                </td>
+                                                <td class="px-6 py-4 text-center">
+                                                    <span class="px-2 py-0.5 rounded-full text-[10px] font-bold ${prio.bgc} ${prio.textc}">
+                                                        ${prio.text}
+                                                    </span>
+                                                </td>
+                                                <td class="px-6 py-4 text-center">
+                                                    <div class="text-[10px] text-gray-400 italic">Entrada: ${formatTimestamp(p.receptionTimestamp)}</div>
+                                                    <div class="text-[11px] text-green-600 font-bold">Saída: ${formatTimestamp(p.finishTimestamp)}</div>
+                                                </td>
+                                                <td class="px-6 py-4">
+                                                    <span class="text-[10px] font-bold px-2 py-1 bg-gray-100 rounded text-gray-500 uppercase tracking-tighter">${getFinalStatusText(p.status)}</span>
+                                                </td>
+                                                
+                                                <td class="px-6 py-4">
+                                                    <i class="fas fa-radiation" 
+                                                    style="cursor:pointer; color:#e67e22; font-size:1.2rem;"
+                                                    onclick="abrirPesquisaDrive('${p.name.replace(/'/g, "\\'")}')">
+                                                    </i>
+                                                </td>
+                                            
+                                                <td class="px-6 py-4 text-right">
+                                                    <button data-action="delete-patient" data-collection="history" data-id="${p.id}" class="text-gray-300 hover:text-red-600 p-2 rounded-lg hover:bg-red-50 transition-all shadow-sm border border-transparent hover:border-red-100">
+                                                        <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
+                                                        </svg>
+                                                    </button>
+                                                </td>
+                                            </tr>`
+                                        }).join('') : '<tr><td colspan="5" class="text-center py-12 text-gray-400 italic bg-gray-50/50">Nenhum atendimento finalizado hoje.</td></tr>'}
+                                    </tbody>
+                                </table>
+                            </div>
+                        </div>
+                    </div>
+                `},
+                /// código antigo tabelas
+              /*  return `<h2 class="text-2xl font-semibold mb-4 text-gray-700">Acompanhamento do Dia</h2>
+                        <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                            <div class="bg-white p-6 rounded-lg shadow-md">
+                                <h3 class="text-xl text-center border-b pb-2 mb-4">Fila de Atendimento Médico (${waiting.length})</h3>
+                                <div class="overflow-x-auto">
+                                    <table class="w-full text-sm">
+                                        <thead class="text-xs text-gray-700 uppercase bg-gray-50">
+                                            <tr><th>Cód. Atend.</th><th>Nº Prontuário</th><th>Risco</th><th>Nome</th><th>Tipo</th><th>Data Nasc.</th></tr>
+                                        </thead>
+                                        <tbody>
+                                            ${waiting.length > 0 ? waiting.map(p => {
+                                                const prio = getPriorityClass(p.priority);
+                                                return `<tr class="bg-white border-b">
+                                                            <td>${p.visitId || '-'}</td>
+                                                            <td>${p.prontuario || '-'}</td>
+                                                            <td class="font-medium ${prio.textc} ${prio.bgc}">${prio.text}</td>
+                                                            <td>${p.name}</td>
+                                                            <td class="text-center font-bold">${p.isPriority ? 'P' : 'C'}</td>
+                                                            <td>${formatBirthdateString(p.birthdate)}</td>
+                                                        </tr>`
+                                            }).join('') : '<tr><td colspan="6" class="text-center py-4">Fila vazia.</td></tr>'}
+                                        </tbody>
+                                    </table>
+                                </div>
+                            </div>
+                            <div class="bg-white p-6 rounded-lg shadow-md">
+                                <h3 class="text-xl text-center border-b pb-2 mb-4">Pacientes Atendidos Hoje (${attendedToday.length})</h3>
+                                <div class="overflow-x-auto">
+                                    <table class="w-full text-sm">
+                                        <thead class="text-xs text-gray-700 uppercase bg-gray-50">
+                                            <tr><th>Cód. Atend.</th><th>Nome</th><th>Risco</th><th>Chegada</th><th>Finalização</th><th>Status</th><th>Ações</th></tr>
+                                        </thead>
+                                        <tbody>
+                                            ${attendedToday.length > 0 ? attendedToday.map(p => {
+                                                const prio = getPriorityClass(p.priority);
+                                                return `<tr class="bg-white border-b">
+                                                    <td>${p.visitId || '-'}</td>
+                                                    <td>${p.name}</td>
+                                                    <td><span class="px-2 py-1 text-xs rounded-full ${prio.bgc} ${prio.textc} font-bold">${prio.text}</span></td>
+                                                    <td>${formatTimestamp(p.receptionTimestamp)}</td>
+                                                    <td>${formatTimestamp(p.finishTimestamp)}</td>
+                                                    <td>${getFinalStatusText(p.status)}</td>
+                                                    <td>
+                                                        <button data-action="delete-patient" data-collection="history" data-id="${p.id}" class="text-gray-400 hover:text-red-600 p-1 rounded-full hover:bg-red-100" title="Excluir do Histórico">
+                                                            <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" viewBox="0 0 20 20" fill="currentColor"><path fill-rule="evenodd" d="M9 2a1 1 0 00-.894.553L7.382 4H4a1 1 0 000 2v10a2 2 0 002 2h8a2 2 0 002-2V6a1 1 0 100-2h-3.382l-.724-1.447A1 1 0 0011 2H9zM7 8a1 1 0 012 0v6a1 1 0 11-2 0V8zm4 0a1 1 0 012 0v6a1 1 0 11-2 0V8z" clip-rule="evenodd" /></svg>
+                                                        </button>
+                                                    </td>
+                                                </tr>`
+                                                }).join('') : '<tr><td colspan="7" class="text-center py-4">Nenhum atendido hoje.</td></tr>'}
+                                        </tbody>
+                                    </table>
+                                </div>
+                            </div>
+                        </div>`;
+            },*/
+
+
+            config: () => {
+                const renderRoomInputs = () => {
+                    let inputsHtml = '';
+                    const count = state.config.roomCount || 0;
+                    const rooms = state.config.rooms || [];
+                    for (let i = 0; i < count; i++) {
+                        const roomName = rooms[i] || '';
+                        inputsHtml += `<div>
+                            <label for="room-name-${i}" class="block text-sm font-medium text-gray-700">Sala ${i + 1}</label>
+                            <input type="text" id="room-name-${i}" value="${roomName}" class="mt-1 block w-full rounded-md border-gray-300 shadow-sm p-2 room-name-input">
+                        </div>`;
+                    }
+                    return inputsHtml;
+                };
+
+                return `
+                    <h2 class="text-2xl font-semibold mb-4 text-gray-700">Configurações do Sistema</h2>
+                    <form id="config-form" class="bg-white p-6 rounded-lg shadow-md space-y-8">
+
+                        <fieldset class="border p-4 rounded-md">
+                            <legend class="text-lg font-semibold px-2">Configurações de Áudio</legend>
+                            <div class="grid grid-cols-1 md:grid-cols-2 gap-6 mt-2">
+                                <div>
+                                    <label for="tts-volume" class="block text-sm font-medium text-gray-700">Volume da Voz (<span id="tts-volume-label">${state.config.ttsVolume}</span>)</label>
+                                    <input type="range" id="tts-volume" min="0" max="10" value="${state.config.ttsVolume}" class="w-full h-2 bg-gray-200 rounded-lg appearance-none cursor-pointer">
+                                </div>
+                                <div>
+                                    <label for="bell-volume" class="block text-sm font-medium text-gray-700">Volume do Sino (<span id="bell-volume-label">${state.config.bellVolume}</span>)</label>
+                                    <input type="range" id="bell-volume" min="0" max="10" value="${state.config.bellVolume}" class="w-full h-2 bg-gray-200 rounded-lg appearance-none cursor-pointer">
+                                </div>
+                            </div>
+                        </fieldset>
+
+                        <fieldset class="border p-4 rounded-md">
+                             <legend class="text-lg font-semibold px-2">Identidade Visual</legend>
+                             <div class="grid grid-cols-1 md:grid-cols-2 gap-6 mt-2">
+                                <div>
+                                    <label for="logo1-upload" class="block text-sm font-medium text-gray-700">Logo 1 (Instituição)</label>
+                                    <input type="file" id="logo1-upload" accept="image/*" class="mt-1 block w-full text-sm text-gray-500 file:mr-4 file:py-2 file:px-4 file:rounded-full file:border-0 file:text-sm file:font-semibold file:bg-blue-50 file:text-blue-700 hover:file:bg-blue-100">
+                                    <img id="logo1-preview" src="${state.config.logo1_url}" class="mt-2 h-20 ${state.config.logo1_url ? '' : 'hidden'}">
+                                </div>
+                                <div>
+                                    <label for="logo2-upload" class="block text-sm font-medium text-gray-700">Logo 2 (Mantenedora)</label>
+                                    <input type="file" id="logo2-upload" accept="image/*" class="mt-1 block w-full text-sm text-gray-500 file:mr-4 file:py-2 file:px-4 file:rounded-full file:border-0 file:text-sm file:font-semibold file:bg-blue-50 file:text-blue-700 hover:file:bg-blue-100">
+                                    <img id="logo2-preview" src="${state.config.logo2_url}" class="mt-2 h-20 ${state.config.logo2_url ? '' : 'hidden'}">
+                                </div>
+                            </div>
+                        </fieldset>
+
+                        <fieldset class="border p-4 rounded-md">
+                             <legend class="text-lg font-semibold px-2">Informações da Instituição</legend>
+                             <div class="grid grid-cols-1 md:grid-cols-2 gap-6 mt-2">
+                                <div class="md:col-span-2">
+                                    <label for="config-nome" class="block text-sm font-medium text-gray-700">Nome da Instituição</label>
+                                    <input type="text" id="config-nome" value="${state.config.nomeInstituicao}" class="mt-1 block w-full rounded-md border-gray-300 shadow-sm p-2">
+                                </div>
+                                <div class="md:col-span-2">
+                                    <label for="config-endereco" class="block text-sm font-medium text-gray-700">Endereço</label>
+                                    <input type="text" id="config-endereco" value="${state.config.endereco}" class="mt-1 block w-full rounded-md border-gray-300 shadow-sm p-2">
+                                </div>
+                                <div>
+                                    <label for="config-cidade" class="block text-sm font-medium text-gray-700">Cidade</label>
+                                    <input type="text" id="config-cidade" value="${state.config.cidade}" class="mt-1 block w-full rounded-md border-gray-300 shadow-sm p-2">
+                                </div>
+                                 <div>
+                                    <label for="config-uf" class="block text-sm font-medium text-gray-700">UF</label>
+                                    <input type="text" id="config-uf" value="${state.config.uf}" class="mt-1 block w-full rounded-md border-gray-300 shadow-sm p-2">
+                                </div>
+                                <div>
+                                    <label for="config-contato1" class="block text-sm font-medium text-gray-700">Telefone de Contato 1</label>
+                                    <input type="text" id="config-contato1" value="${state.config.contato1}" class="mt-1 block w-full rounded-md border-gray-300 shadow-sm p-2">
+                                </div>
+                                 <div>
+                                    <label for="config-contato2" class="block text-sm font-medium text-gray-700">Telefone de Contato 2</label>
+                                    <input type="text" id="config-contato2" value="${state.config.contato2}" class="mt-1 block w-full rounded-md border-gray-300 shadow-sm p-2">
+                                </div>
+                                <div class="md:col-span-2">
+                                    <label for="config-mantenedora" class="block text-sm font-medium text-gray-700">Nome da Mantenedora</label>
+                                    <input type="text" id="config-mantenedora" value="${state.config.nomeMantenedora || ''}" class="mt-1 block w-full rounded-md border-gray-300 shadow-sm p-2">
+                                </div>
+                                <div class="md:col-span-2">
+                                    <label for="config-secundaria" class="block text-sm font-medium text-gray-700">Nome da Mantenedora Secundária</label>
+                                    <input type="text" id="config-secundaria" value="${state.config.nomeSecundaria || ''}" class="mt-1 block w-full rounded-md border-gray-300 shadow-sm p-2">
+                                </div>
+                             </div>
+                        </fieldset>
+
+                        <fieldset class="border p-4 rounded-md">
+                             <legend class="text-lg font-semibold px-2">Estrutura de Atendimento</legend>
+                             <div class="mt-2">
+                                <label for="room-count" class="block text-sm font-medium text-gray-700">Número de Salas de Atendimento</label>
+                                <input type="number" id="room-count" min="1" value="${state.config.roomCount}" class="mt-1 block w-32 rounded-md border-gray-300 shadow-sm p-2">
+                             </div>
+                             <div id="room-names-container" class="grid grid-cols-1 md:grid-cols-3 gap-4 mt-4">
+                                ${renderRoomInputs()}
+                             </div>
+                        </fieldset>
+                        
+                        <div>
+                            <button type="button" data-action="save-config" class="w-full bg-green-600 hover:bg-green-700 text-white font-bold py-3 px-4 rounded-lg">Salvar Configurações</button>
+                        </div>
+                    </form>
+                `;
+            },
+            
+            indicadores: () => {
+                return `
+                    <h2 class="text-2xl font-semibold mb-4 text-gray-700">Indicadores - Atendimentos por Triagem</h2>
+                    <div class="bg-white p-6 rounded-lg shadow-md mb-6">
+                        <div class="flex flex-wrap gap-4 items-end">
+                            <div>
+                                <label for="indicador-date" class="block text-sm font-medium text-gray-700">Pesquisar por Data</label>
+                                <input type="date" id="indicador-date" class="mt-1 block w-full rounded-md border-gray-300 shadow-sm p-2">
+                            </div>
+                            <div>
+                                <label for="indicador-month" class="block text-sm font-medium text-gray-700">Pesquisar por Mês</label>
+                                <input type="month" id="indicador-month" class="mt-1 block w-full rounded-md border-gray-300 shadow-sm p-2">
+                            </div>
+                            <button data-action="search-indicadores" class="bg-blue-500 hover:bg-blue-600 text-white font-bold py-2 px-4 rounded-lg">Pesquisar</button>
+                        </div>
+                    </div>
+                    <div id="indicadores-results-container" class="bg-white p-6 rounded-lg shadow-md overflow-x-auto">
+                        <p class="text-gray-500">Selecione uma data ou mês e clique em "Pesquisar".</p>
+                    </div>
+                `;
+            }
+        };
+        
+        // --- INICIALIZAÇÃO E ROTEAMENTO ---
+        const urlParams = new URLSearchParams(window.location.search);
+        const qrSessionId = urlParams.get('qrSessionId');
+        const establishmentId = urlParams.get('establishmentId');
+		if (qrSessionId && establishmentId) {
+            dom.authContainer.classList.add('hidden');
+            dom.mainAppContainer.classList.add('hidden');
+            dom.qrScanContainer.classList.remove('hidden');
+
+            const qrForm = document.getElementById('qr-form');
+            qrForm.addEventListener('submit', async (e) => {
+                e.preventDefault();
+                const submitBtn = qrForm.querySelector('button');
+                submitBtn.disabled = true;
+                submitBtn.textContent = 'A enviar...';
+
+                const rawName = document.getElementById('qr-patient-name').value;
+                const patientName = sanitizeInput(rawName).toUpperCase();
+                
+                if(patientName) {
+                    const sessionRef = doc(db, `establishments/${establishmentId}/qrSessions/${qrSessionId}`);
+                    try {
+                        await updateDoc(sessionRef, { name: patientName, status: 'completed' });
+                        dom.qrScanContainer.innerHTML = `<div class="bg-white p-8 rounded-lg shadow-md max-w-md mx-auto text-center"><h2 class="text-2xl font-bold text-green-600">Obrigado!</h2><p class="mt-2">O seu nome foi enviado para a recepção.</p></div>`;
+                    } catch(error) {
+                        console.error("Erro ao enviar nome:", error);
+                        submitBtn.disabled = false;
+                        submitBtn.textContent = 'Enviar Nome';
+                    }
+                }
+            });
+        } else {
+            onAuthStateChanged(auth, async (user) => {
+                if (user && !user.isAnonymous) {
+                    state.user = user;
+                    try {
+                        const userDoc = await getDoc(doc(db, "establishments", user.uid));
+                        if (userDoc.exists()) {
+                            dom.establishmentNameDisplay.textContent = userDoc.data().name;
+                        } else {
+                             dom.establishmentNameDisplay.textContent = "Nome não encontrado";
+                        }
+                        
+                        const configRef = doc(db, `establishments/${user.uid}/configurations/main`);
+                        const configSnap = await getDoc(configRef);
+                        if (configSnap.exists()) {
+                            state.config = { ...defaultConfig, ...configSnap.data() };
+                        }
+                        updateHeader();
+
+                        dom.authContainer.classList.add('hidden');
+                        dom.mainAppContainer.classList.remove('hidden');
+                        
+                        const savedView = localStorage.getItem('lastView');
+                        const targetView = (savedView && renderTemplates[savedView]) ? savedView : 'reception';
+
+                        navigateTo(targetView);
+                        setupAllListeners(); 
+                        setupAudioInitializer();
+                    } catch (error) {
+                        console.error("Erro ao buscar dados do estabelecimento:", error);
+                        showToast('Não foi possível conectar à base de dados.', 'error');
+                        await signOut(auth);
+                    }
+                } else {
+                    if (user && user.isAnonymous) await signOut(auth);
+                    state.user = null;
+                    if(state.unsubscribe) state.unsubscribe();
+                    if(attendedTodayUnsubscribe) attendedTodayUnsubscribe();
+                    state.patients = [];
+                    state.attendedToday = [];
+                    if(announcementsUnsubscribe) announcementsUnsubscribe();
+                    if(currentAnnouncementUnsubscribe) currentAnnouncementUnsubscribe();
+                    dom.loginForm.reset();
+                    dom.registerForm.reset();
+                    dom.loginError.textContent = '';
+                    dom.registerError.textContent = '';
+                    dom.authContainer.classList.remove('hidden');
+                    dom.mainAppContainer.classList.add('hidden');
+                }
+            });
+        }
+
+        function updateHeader() {
+            const headerName = document.getElementById('header-institution-name');
+            const headerLogo = document.getElementById('header-logo');
+            if(headerName) headerName.textContent = state.config.nomeInstituicao || 'Pronto Socorro - Gestão de Fila';
+            if(headerLogo) {
+                if(state.config.logo1_url) {
+                    headerLogo.src = state.config.logo1_url;
+                    headerLogo.classList.remove('hidden');
+                } else {
+                    headerLogo.classList.add('hidden');
+                }
+            }
+        }
+
+        // --- LÓGICA DE AUTENTICAÇÃO ---
+        dom.loginForm.addEventListener('submit', async (e) => {
+            e.preventDefault();
+            initAudioContext(); 
+            const email = dom.loginForm['login-email'].value;
+            const password = dom.loginForm['login-password'].value;
+            const submitButton = dom.loginForm.querySelector('button[type="submit"]');
+
+            dom.loginError.textContent = '';
+            submitButton.disabled = true;
+            submitButton.textContent = 'Efetuando o login...';
+
+            try {
+                await signInWithEmailAndPassword(auth, email, password);
+            } catch (error) {
+                const errorMessage = 'Credenciais inválidas. Verifique o seu email e senha.';
+                dom.loginError.textContent = errorMessage;
+                showToast(errorMessage, 'error');
+                console.error("Erro de login:", error.code, error.message);
+                submitButton.disabled = false;
+                submitButton.textContent = 'Entrar';
+            }
+        });
+
+        dom.registerForm.addEventListener('submit', async (e) => {
+            e.preventDefault();
+            initAudioContext();
+            const name = dom.registerForm['register-name'].value;
+            const email = dom.registerForm['register-email'].value;
+            const password = dom.registerForm['register-password'].value;
+            const submitButton = dom.registerForm.querySelector('button[type="submit"]');
+
+            dom.registerError.textContent = '';
+            submitButton.disabled = true;
+            submitButton.textContent = 'Registrando...';
+
+            try {
+                const userCredential = await createUserWithEmailAndPassword(auth, email, password);
+                await setDoc(doc(db, "establishments", userCredential.user.uid), { name, email, createdAt: serverTimestamp() });
+                showToast('Estabelecimento registrado com sucesso!', 'success');
+            } catch (error) {
+                 const errorMessage = 'Erro ao registrar. O email pode já estar em uso.';
+                 dom.registerError.textContent = errorMessage;
+                 showToast(errorMessage, 'error');
+                 console.error("Erro de registro:", error.code, error.message);
+                 submitButton.disabled = false;
+                 submitButton.textContent = 'Registrar';
+            }
+        });
+        
+        dom.logoutBtn.addEventListener('click', () => {
+             if (qrListenerUnsubscribe) { qrListenerUnsubscribe(); qrListenerUnsubscribe = null; }
+             if (attendedTodayUnsubscribe) { attendedTodayUnsubscribe(); attendedTodayUnsubscribe = null; }
+            signOut(auth);
+        });
+
+        dom.showRegisterBtn.addEventListener('click', (e) => { e.preventDefault(); dom.loginView.classList.add('hidden'); dom.registerView.classList.remove('hidden'); });
+        dom.showLoginBtn.addEventListener('click', (e) => { e.preventDefault(); dom.registerView.classList.add('hidden'); dom.loginView.classList.remove('hidden'); });
+        
+        // --- LÓGICA PRINCIPAL DA APLICAÇÃO ---
+        function setupAllListeners() {
+            setupPatientListener();
+            setupAnnouncementsListener();
+            setupCurrentAnnouncementListener();
+            setupAttendedTodayListener();
+        }
+
+        function setupPatientListener() {
+            if (state.unsubscribe) state.unsubscribe();
+            if (!state.user) return; 
+            const q = query(collection(db, `establishments/${state.user.uid}/patients`), orderBy("receptionTimestamp", "asc"));
+            state.unsubscribe = onSnapshot(q, (snapshot) => {
+                const newPatients = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
+                
+                const lastCalledOld = state.patients.find(p => p.id === state.lastCalledPatientId);
+                const lastCalledNew = newPatients.find(p => p.status.startsWith('chamado-'));
+
+                if (lastCalledNew && (!lastCalledOld || lastCalledNew.callTimestamp?.seconds > (lastCalledOld.callTimestamp?.seconds || 0))) {
+                    state.lastCalledPatientId = lastCalledNew.id;
+                    if (state.currentView === 'panel' && state.isPanelAudioActive) {
+                        playCallSound(lastCalledNew);
+                    }
+                }
+                
+                state.patients = newPatients;
+                render();
+            });
+        }
+
+        function setupAnnouncementsListener() {
+            if (announcementsUnsubscribe) announcementsUnsubscribe();
+            if (!state.user) return;
+            const q = query(collection(db, `establishments/${state.user.uid}/announcementTemplates`), orderBy("createdAt", "desc"));
+            announcementsUnsubscribe = onSnapshot(q, (snapshot) => {
+                state.announcementTemplates = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
+                if (state.currentView === 'announcements') render();
+            });
+        }
+
+        function setupCurrentAnnouncementListener() {
+            if (currentAnnouncementUnsubscribe) currentAnnouncementUnsubscribe();
+            if (!state.user) return;
+            const announcementRef = doc(db, `establishments/${state.user.uid}/currentAnnouncement/latest`);
+            currentAnnouncementUnsubscribe = onSnapshot(announcementRef, (docSnap) => {
+                if (docSnap.exists()) {
+                    const data = docSnap.data();
+                    if (state.currentView === 'panel' && state.isPanelAudioActive) {
+                        if ((!state.currentAnnouncement || state.currentAnnouncement.createdAt?.seconds !== data.createdAt?.seconds)) {
+                            state.currentAnnouncement = data;
+                            playGeminiTTS(data.text);
+                            render();
+                            setTimeout(() => {
+                                state.currentAnnouncement = null;
+                                render();
+                            }, 15000);
+                        }
+                    } else {
+                         state.currentAnnouncement = null;
+                    }
+                }
+            });
+        }
+
+        function render() {
+            if (!state.user || !state.currentView) return;
+            const activeViewElement = document.getElementById(`${state.currentView}-view`);
+            if (activeViewElement) {
+                const templateFunction = renderTemplates[state.currentView];
+                if (templateFunction) activeViewElement.innerHTML = templateFunction();
+            }
+        }
+        
+        async function loadPatientForEditing(prontuario) {
+            const docRef = doc(db, `establishments/${state.user.uid}/permanent_records`, prontuario);
+            const docSnap = await getDoc(docRef);
+            if (docSnap.exists()) {
+                const patientData = { id: docSnap.id, ...docSnap.data() };
+                state.cadastro.searchResults = [patientData];
+                await displayPatientData(patientData.id);
+            } else {
+                console.error("Paciente não encontrado para edição.");
+                showToast("Paciente não encontrado no cadastro permanente.", 'error');
+            }
+        }
+
+        function navigateTo(view) {
+            state.currentView = view;
+            localStorage.setItem('lastView', view);
+            dom.views.forEach(v => v.classList.remove('active'));
+            const viewEl = document.getElementById(`${view}-view`);
+            if (viewEl) viewEl.classList.add('active');
+            dom.navButtons.forEach(btn => btn.classList.toggle('ring-2', btn.dataset.view === view));
+            
+            render();
+
+            if (view === 'cadastro') {
+                if (state.cadastro.patientToLoad) {
+                    const prontuarioToLoad = state.cadastro.patientToLoad;
+                    state.cadastro.patientToLoad = null;
+                    loadPatientForEditing(prontuarioToLoad);
+                } else {
+                    handleNewPatientForm();
+                }
+            }
+            if (view === 'reception') {
+                 setTimeout(() => {
+                     const resultsDiv = document.getElementById('reception-search-results');
+                     if (resultsDiv) resultsDiv.innerHTML = '';
+                     const form = document.getElementById('add-patient-form');
+                     if (form) form.reset();
+                 }, 100);
+            }
+            if(view === 'config') {
+                renderRoomNameInputs(state.config.roomCount);
+            }
+        }
+        
+        dom.navButtons.forEach(btn => {
+             if (btn.dataset.action === 'open-popup') return;
+             btn.addEventListener('click', () => navigateTo(btn.dataset.view));
+        });
+
+        // --- SUBMIT DO FORMULÁRIO COM DEBUG E TRATAMENTO DE ERRO ---
+        document.body.addEventListener('submit', async e => {
+            if (e.target.id === 'add-patient-form') {
+                e.preventDefault();
+                
+                const nameInput = e.target['patient-name'];
+                const birthdateInput = e.target['patient-birthdate'];
+                const name = sanitizeInput(nameInput.value).toUpperCase();
+                const birthdate = birthdateInput.value;
+                const isReturn = e.target['is-return'].checked;
+                const isPriority = e.target['is-priority'].checked;
+                const age = calculateAge(birthdate);
+                const prontuario = e.target['imported-prontuario'].value || null;
+
+                if (!state.user) { alert("ERRO CRÍTICO: Usuário não autenticado."); return; }
+                if (!name || !birthdate) { alert("Erro: Nome e data são obrigatórios."); return; }
+
+                try {
+                    const btn = e.target.querySelector('button[type="submit"]');
+                    btn.disabled = true;
+                    btn.textContent = "Salvando...";
+
+                    const visitId = await generateVisitId();
+                    const patientStatus = isReturn ? 'aguardando-retorno' : 'aguardando-triagem';
+                    
+                    const patientData = { name: name.toUpperCase(), birthdate, age, isPriority, status: patientStatus, receptionTimestamp: serverTimestamp(), prontuario, visitId };
+                    if (isReturn) patientData.returnOrigin = 'Recepção';
+
+                    await addDoc(collection(db, `establishments/${state.user.uid}/patients`), patientData);
+                    
+                    showToast('Paciente adicionado à fila!', 'success');
+                    e.target.reset();
+                    document.getElementById('calculated-age').textContent = '';
+                    document.getElementById('reception-search-results').innerHTML = '';
+
+                } catch (error) {
+                    console.error("ERRO AO SALVAR NO FIRESTORE:", error);
+                    alert("Erro ao salvar paciente: " + error.message);
+                } finally {
+                    const btn = e.target.querySelector('button[type="submit"]');
+                    if(btn) { btn.disabled = false; btn.textContent = "Adicionar Paciente"; }
+                }
+            }
+        });
+        
+        async function triggerAnnouncement(text) {
+             if (!text || !state.user) return;
+             const announcementRef = doc(db, `establishments/${state.user.uid}/currentAnnouncement/latest`);
+             await setDoc(announcementRef, { text, createdAt: serverTimestamp() });
+             playGeminiTTS(text);
+        }
+        function setupAttendedTodayListener() {
+    if (attendedTodayUnsubscribe) attendedTodayUnsubscribe();
+    if (!state.user) return;
+
+    const todayStart = new Date();
+    todayStart.setHours(0, 0, 0, 0);
+
+    const todayEnd = new Date();
+    todayEnd.setHours(23, 59, 59, 999);
+
+    const q = query(
+        collection(db, `establishments/${state.user.uid}/atendimentos_historico`),
+        where("finishTimestamp", ">=", todayStart),
+        where("finishTimestamp", "<=", todayEnd),
+        orderBy("finishTimestamp", "desc")
+    );
+
+    attendedTodayUnsubscribe = onSnapshot(q, (snapshot) => {
+        state.attendedToday = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
+        if (state.currentView === 'monitoring') {
+            render();
+        }
+    });
+}
+
+
+
+        // --- LISTENER GLOBAL DE CLIQUES ---
+        document.body.addEventListener('click', async e => {
+            const button = e.target.closest('button');
+            if (!button) return;
+            const action = button.dataset.action;
+            if (!action) return;
+            if (action === 'print-sheet') { await handlePrintPatientSheet(); return; }
+            
+            // --- AÇÃO TOGGLE HEADER (Visível por padrão) ---
+            if (action === 'toggle-header') {
+                const header = document.getElementById('app-header');
+                const icon = document.getElementById('toggle-header-icon');
+                if (header) {
+                    if (header.style.display === 'block' || header.style.display === '') {
+                        header.style.display = 'none';
+                        if(icon) icon.innerHTML = '<path stroke-linecap="round" stroke-linejoin="round" d="M3.75 6.75h16.5M3.75 12h16.5m-16.5 5.25h16.5" />'; 
+                    } else {
+                        header.style.display = 'block';
+                        if(icon) icon.innerHTML = '<path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />'; 
+                    }
+                }
+                return;
+            }
+			
+			  // --- AÇÃO PESQUISAR INDICADORES (Com Cache) ---
+            if (action === 'search-indicadores') {
+                await handleSearchIndicadores();
+                return;
+            }
+            
+            // Ações do Cadastro Permanente
+            if (action === 'search-patient') { await handlePatientSearch('patient-search-input', 'patient-search-results-container'); return; }
+            if (action === 'new-patient-form') { await handleNewPatientForm(); return; }
+            if (action === 'save-new-patient' || action === 'save-patient-changes') { await handleSavePatient(action); return; }
+            if (action === 'delete-permanent-patient') { handleDeletePermanentPatient(); return; }
+            if (action === 'select-patient') { const patientId = button.closest('li').dataset.id; await displayPatientData(patientId); return; }
+            if (action === 'search-patient-reception') { await handlePatientSearch('reception-search-input', 'reception-search-results'); return; }
+            if (action === 'select-patient-reception') {
+                const patientId = button.closest('li').dataset.id;
+                const patient = state.cadastro.searchResults.find(p => p.id === patientId);
+                if(patient) {
+                    document.getElementById('patient-name').value = patient.nomeCompleto || '';
+                    document.getElementById('patient-birthdate').value = patient.dataNascimento || '';
+                    document.getElementById('imported-prontuario').value = patient.prontuario || '';
+                    document.getElementById('reception-search-results').innerHTML = `<div class="p-2 bg-green-100 text-green-800 rounded-md flex justify-between items-center"><span>Paciente <b>${patient.nomeCompleto}</b> importado.</span><button type="button" data-action="edit-imported-patient" data-id="${patient.prontuario}" class="bg-yellow-500 text-white text-xs font-bold py-1 px-3 rounded-md hover:bg-yellow-600">Editar Cadastro</button></div>`;
+                }
+                return;
+            }
+            if(action === 'edit-imported-patient') { const prontuario = button.dataset.id; state.cadastro.patientToLoad = prontuario; navigateTo('cadastro'); return; }
+            if(action === 'save-config') { await handleSaveConfig(); return; }
+
+            if (action === 'calculate-age') { const birthdate = document.getElementById('patient-birthdate').value; const ageDisplay = document.getElementById('calculated-age'); if (birthdate) ageDisplay.textContent = calculateAge(birthdate); else ageDisplay.textContent = 'Selecione uma data.'; return; }
+            if (action === 'listen-name') { startSpeechRecognition(document.getElementById('patient-name')); return; }
+            if (action === 'listen-birthdate') { startSpeechRecognition(document.getElementById('patient-birthdate'), 'date'); return; }
+            if (action === 'show-qr') { showQrModal(); return; }
+            if (action === 'open-popup') { window.open('https://www.google.com/search?q=bulário+digital', 'Consulta', 'width=800,height=600'); return; }
+            if (action === 'play-announcement') { const text = sanitizeInput(document.getElementById('announcement-text').value); await triggerAnnouncement(text); return; }
+            if (action === 'create-announcement-template') { const text = sanitizeInput(document.getElementById('announcement-text').value);  if(text) { await addDoc(collection(db, `establishments/${state.user.uid}/announcementTemplates`), { text, createdAt: serverTimestamp() }); document.getElementById('announcement-text').value = ''; showToast('Modelo de aviso salvo!', 'success'); } return; }
+            if (action === 'play-template-announcement') { const template = state.announcementTemplates.find(t => t.id === button.dataset.id); if (template) await triggerAnnouncement(template.text); return; }
+            if (action === 'delete-template-announcement') { const id = button.dataset.id; if(!id) return; showConfirmationModal('Tem a certeza que deseja excluir este modelo de aviso?', async () => { await deleteDoc(doc(db, `establishments/${state.user.uid}/announcementTemplates`, id)); hideModal(); showToast('Modelo excluído.', 'info'); }); return; }
+            
+            // --- CORREÇÃO DE ÁUDIO DO PAINEL ---
+            if (action === 'activate-panel-audio') { 
+                initAudioContext(); 
+                if ('speechSynthesis' in window) {
+                    const u = new SpeechSynthesisUtterance(' '); 
+                    u.volume = 0; 
+                    window.speechSynthesis.speak(u);
+                }
+                state.isPanelAudioActive = true; 
+                render(); 
+                return; 
+            }
+            
+            if(action === 'send-to-radiology') {
+                const form = document.getElementById('add-patient-form');
+                const name = form['patient-name'].value.trim();
+                const birthdate = form['patient-birthdate'].value;
+                const isPriority = form['is-priority'].checked;
+                const age = calculateAge(birthdate);
+                const prontuario = form['imported-prontuario'].value || null;
+                if (name && birthdate) {
+                    const visitId = await generateVisitId();
+                    await addDoc(collection(db, `establishments/${state.user.uid}/patients`), { name: name.toUpperCase(), birthdate, age, isPriority, status: 'aguardando-rx-ambulatorial', receptionTimestamp: serverTimestamp(), prontuario, visitId });
+                    showToast('Paciente enviado para Radiologia.', 'success');
+                    form.reset();
+                    document.getElementById('calculated-age').textContent = '';
+                    document.getElementById('reception-search-results').innerHTML = '';
+                } else {
+                    showToast('Preencha pelo menos o nome e a data de nascimento.', 'error');
+                }
+                return;
+            }
+
+            const id = button.dataset.id;
+            if (!id || !state.user) return;
+            const patientRef = doc(db, `establishments/${state.user.uid}/patients`, id);
+            
+            if (action === 'submit-triage-priority') {
+                const priority = parseInt(button.dataset.priority);
+                if(priority) { 
+                    await updateDoc(patientRef, { status: 'aguardando-atendimento', priority, triageTimestamp: serverTimestamp() }); 
+                    hideModal(); 
+                }
+                return;
+            }
+			
+			// --- AÇÃO DE RECLASSIFICAÇÃO (NOVA) ---
+            if (action === 'reclassify-risk') {
+                // Abre o mesmo modal de triagem, permitindo escolher a nova cor/risco
+                // Ao salvar, o status continuará 'aguardando-atendimento', mas a prioridade muda
+                showTriageModal(id);
+                return;
+            }
+
+            if (action === 'call-radiology' || action === 'recall-radiology') { await makeCall(id, 'radiology'); return; }
+            if (action === 'attend-radiology') { await updateDoc(patientRef, { status: 'em-rx-ambulatorial' }); return; }
+            if (action === 'cancel-call-radiology' || action === 'cancel-attend-radiology') { await updateDoc(patientRef, { status: 'aguardando-rx-ambulatorial' }); return; }
+            if (action === 'finish-radiology') { showRadiologyFinishModal(id); return; }
+            
+            // --- AÇÕES COM ARQUIVAMENTO ---
+            if (action === 'rx-finish-close') { await archiveAndRemovePatient(id, { status: 'atendido-rx' }); hideModal(); return; }
+            
+            if (action === 'rx-finish-to-triage') { await updateDoc(patientRef, { status: 'aguardando-triagem', priority: null, triageTimestamp: null }); hideModal(); return; }
+            if (action === 'rx-finish-to-doctor') { await updateDoc(patientRef, { status: 'aguardando-retorno', returnOrigin: 'Radiologia' }); hideModal(); return; }
+
+
+            switch(action) {
+                case 'delete-patient':
+                    showConfirmationModal('Tem certeza que deseja remover este paciente da fila? (O registro será arquivado)', async () => {
+                        // Marca como cancelado/excluido mas mantem o dado
+                        await archiveAndRemovePatient(id, { 
+                            status: 'cancelado-usuario', 
+                            deletedBy: state.user.uid,
+                            deleteReason: 'Remoção manual da fila' 
+                        });
+                        hideModal();
+                        showToast('Paciente removido da visualização.', 'info');
+                    });
+                    break;
+
+
+                case 'no-show-triage': showConfirmationModal('Confirmar não comparecimento?', async () => { await archiveAndRemovePatient(id, { status: 'nao-compareceu-triagem' }); hideModal(); }); break;
+                case 'no-show-doctor': showConfirmationModal('Confirmar não comparecimento?', async () => { await archiveAndRemovePatient(id, { status: 'nao-compareceu-medico' }); hideModal(); }); break;
+                case 'recall-triage': await makeCall(id, 'triage'); break;
+                case 'cancel-call-triage': await updateDoc(patientRef, { status: 'aguardando-triagem' }); break;
+                case 'recall-doctor': { const patient = state.patients.find(p => p.id === id); if (patient.status === 'chamado-retorno') await makeCall(id, 'return'); else await makeCall(id, 'doctor'); } break;
+                case 'cancel-call-doctor': { const patient = state.patients.find(p => p.id === id); const prevStatus = patient.status === 'chamado-retorno' ? 'aguardando-retorno' : 'aguardando-atendimento'; await updateDoc(patientRef, { status: prevStatus }); } break;
+                case 'start-consultation': { const patient = state.patients.find(p => p.id === id); const newStatus = patient.status.includes('retorno') ? 'em-retorno' : 'em-atendimento'; await updateDoc(patientRef, { status: newStatus, callTimestamp: serverTimestamp() }); } break;
+                case 'attend-patient-direct': await updateDoc(patientRef, { status: 'em-atendimento', attendedBy: state.user.uid, callTimestamp: serverTimestamp() }); break;
+                case 'call-for-triage': await makeCall(id, 'triage'); break;
+                case 'start-triage': await updateDoc(patientRef, { status: 'em-triagem', triagedBy: state.user.uid }); showTriageModal(id); break;
+                case 'call-patient': { const patient = state.patients.find(p => p.id === id); if (patient.status === 'aguardando-retorno') await makeCall(id, 'return'); else await makeCall(id, 'doctor'); } break;
+                case 'finish-consultation': await archiveAndRemovePatient(id, { status: 'atendido' }); break;
+                case 'cancel-attendance': { const patient = state.patients.find(p => p.id === id); if (!patient) break; const previousStatus = patient.status === 'em-retorno' ? 'aguardando-retorno' : 'aguardando-atendimento'; await updateDoc(patientRef, { status: previousStatus }); showToast('Atendimento cancelado.', 'info'); } break;
+            }
+        });
+
+        // --- LÓGICA DO MÓDULO DE CADASTRO (Funções Auxiliares) ---
+        async function handlePatientSearch(inputId, resultsId) {
+            const rawInput = document.getElementById(inputId).value;
+            const normalizedInput = normalizeText(rawInput); 
+            if (normalizedInput.length < 3) { showToast("Digite pelo menos 3 caracteres.", 'info'); return; }
+            const resultsContainer = document.getElementById(resultsId);
+            resultsContainer.innerHTML = '<p>Pesquisando...</p>';
+            const collectionRef = collection(db, `establishments/${state.user.uid}/permanent_records`);
+            const isNumericQuery = /^\d+$/.test(rawInput.replace(/[.-/]/g, ''));
+            let querySnapshot;
+            if (isNumericQuery) {
+                const prontuarioQuery = query(collectionRef, where("prontuario", "==", rawInput));
+                const cpfQuery = query(collectionRef, where("cpf", "==", rawInput));
+                const cnsQuery = query(collectionRef, where("cns", "==", rawInput));
+                const [prontuarioSnapshot, cpfSnapshot, cnsSnapshot] = await Promise.all([getDocs(prontuarioQuery), getDocs(cpfQuery), getDocs(cnsQuery)]);
+                const uniqueIds = new Set();
+                querySnapshot = [...prontuarioSnapshot.docs, ...cpfSnapshot.docs, ...cnsSnapshot.docs].filter(d => { if (uniqueIds.has(d.id)) return false; uniqueIds.add(d.id); return true; });
+            } else {
+                 const q = query(collectionRef, orderBy('nomeCompleto_normalized'), startAt(normalizedInput), endAt(normalizedInput + '\uf8ff'), limit(10));
+                 const snapshot = await getDocs(q);
+                 querySnapshot = snapshot.docs;
+            }
+            state.cadastro.searchResults = querySnapshot.map(doc => ({ id: doc.id, ...doc.data() }));
+            const isReceptionSearch = resultsId === 'reception-search-results';
+            const selectAction = isReceptionSearch ? 'select-patient-reception' : 'select-patient';
+            if (state.cadastro.searchResults.length > 0) {
+                 resultsContainer.innerHTML = `<h4 class="font-semibold my-2">${isReceptionSearch ? 'Selecione para importar:' : 'Resultados:'}</h4><ul class="border rounded-md divide-y search-results-list">${state.cadastro.searchResults.map(p => `<li data-id="${p.id}" class="p-3"><div class="grid grid-cols-1 md:grid-cols-3 gap-4 text-left"><div class="col-span-1 md:col-span-2"><p class="font-bold text-base text-blue-800">${p.nomeCompleto}</p><p class="text-sm text-gray-600"><strong>Mãe:</strong> ${p.nomeMae || 'N/A'}</p></div><div class="text-sm"><p><strong>Nasc:</strong> ${formatBirthdateString(p.dataNascimento)}</p><p><strong>CPF:</strong> ${p.cpf || 'N/A'}</p></div></div><div class="text-right mt-2"><button data-action="${selectAction}" class="bg-blue-100 text-blue-800 text-xs font-bold py-1 px-3 rounded-md hover:bg-blue-200">Selecionar</button></div></li>`).join('')}</ul>`;
+            } else {
+                resultsContainer.innerHTML = '<p class="text-gray-600 p-2">Nenhum paciente encontrado.</p>';
+            }
+        }
+        
+        async function displayPatientData(patientId) {
+            const patient = state.cadastro.searchResults.find(p => p.id === patientId);
+            if (!patient) return;
+            state.cadastro.currentPatientId = patient.id;
+            const form = document.getElementById('permanent-patient-form');
+            Object.keys(patient).forEach(key => { if(form.elements[key]) { if (form.elements[key].type === 'checkbox') { form.elements[key].checked = !!patient[key]; } else if (form.elements[key].type !== 'radio') { form.elements[key].value = patient[key] || ''; } } });
+            if (patient.sexo) { const sexoRadio = form.querySelector(`input[name="sexo"][value="${patient.sexo}"]`); if (sexoRadio) sexoRadio.checked = true; }
+            document.getElementById('mae-nao-consta').checked = patient.nomeMae === 'NÃO CONSTA';
+            document.getElementById('pai-nao-consta').checked = patient.nomePai === 'NÃO CONSTA';
+            document.getElementById('sem-numero').checked = patient.numero === 'S/N';
+            document.getElementById('nomeMae').disabled = document.getElementById('mae-nao-consta').checked;
+            document.getElementById('nomePai').disabled = document.getElementById('pai-nao-consta').checked;
+            document.getElementById('numero').disabled = document.getElementById('sem-numero').checked;
+            applyAllMasks();
+            document.getElementById('form-title').textContent = 'Editar Cadastro do Paciente';
+            document.getElementById('form-buttons').innerHTML = `<button type="button" data-action="save-patient-changes" class="bg-blue-500 hover:bg-blue-600 text-white font-bold py-2 px-4 rounded-lg">Salvar Alterações</button><button type="button" data-action="delete-permanent-patient" class="bg-red-500 hover:bg-red-600 text-white font-bold py-2 px-4 rounded-lg">Excluir</button><button type="button" data-action="print-sheet" class="bg-teal-500 hover:bg-teal-600 text-white font-bold py-2 px-4 rounded-lg">Imprimir Ficha</button>`;
+           
+            await loadVisitHistory(patient.prontuario);
+        }
+
+        async function loadVisitHistory(prontuario) {
+            const historyContainer = document.getElementById('patient-visit-history');
+            if (!historyContainer) return;
+            historyContainer.innerHTML = '<p>Carregando histórico...</p>';
+            const visitsRef = collection(db, `establishments/${state.user.uid}/atendimentos_historico`);
+            const q = query(visitsRef, where("prontuario", "==", prontuario), orderBy("receptionTimestamp", "desc"));
+            try {
+                const querySnapshot = await getDocs(q);
+                const visits = querySnapshot.docs.map(doc => doc.data());
+                if (visits.length > 0) {
+                     historyContainer.innerHTML = `<fieldset class="border p-4 rounded-md mt-6"><legend class="text-lg font-semibold px-2">Histórico de Atendimentos</legend><div class="overflow-x-auto mt-2"><table class="w-full text-sm"><thead class="text-xs text-gray-700 uppercase bg-gray-50"><tr><th>Cód. Atendimento</th><th>Data de Entrada</th><th>Status Final</th></tr></thead><tbody>${visits.map(v => `<tr class="bg-white border-b"><td>${v.visitId || '-'}</td><td>${formatFullTimestamp(v.receptionTimestamp)}</td><td>${getFinalStatusText(v.status) || v.status}</td></tr>`).join('')}</tbody></table></div></fieldset>`;
+                } else {
+                    historyContainer.innerHTML = '<p class="mt-4">Nenhum histórico de atendimento encontrado para este paciente.</p>';
+                }
+            } catch (error) {
+                console.error("Erro ao carregar histórico:", error);
+                historyContainer.innerHTML = '<p class="mt-4 text-red-600">Não foi possível carregar o histórico.</p>';
+            }
+        }
+
+        async function handleNewPatientForm() {
+            state.cadastro.currentPatientId = null;
+            document.getElementById('permanent-patient-form').reset();
+            document.getElementById('nomeMae').disabled = false;
+            document.getElementById('nomePai').disabled = false;
+            document.getElementById('numero').disabled = false;
+            document.getElementById('form-title').textContent = 'Novo Paciente';
+            document.getElementById('patient-search-results-container').innerHTML = '';
+            document.getElementById('patient-visit-history').innerHTML = '';
+            document.getElementById('uf').value = 'CE';
+            const prontuarioField = document.getElementById('prontuario');
+            prontuarioField.value = 'Gerando...';
+            const newProntuario = await generateUniqueProntuario();
+            prontuarioField.value = newProntuario;
+            document.getElementById('form-buttons').innerHTML = `<button type="button" data-action="save-new-patient" class="bg-green-500 hover:bg-green-600 text-white font-bold py-2 px-4 rounded-lg">Salvar Novo Paciente</button>`;
+        }
+
+        async function generateUniqueProntuario() {
+            const collectionRef = collection(db, `establishments/${state.user.uid}/permanent_records`);
+            let isUnique = false;
+            let prontuario;
+            while (!isUnique) {
+                prontuario = Math.floor(1000000 + Math.random() * 9000000).toString();
+                const docRef = doc(collectionRef, prontuario);
+                const docSnap = await getDoc(docRef);
+                if (!docSnap.exists()) isUnique = true;
+            }
+            return prontuario;
+        }
+        
+        async function getNextSequenceNumber(dateString) {
+            const counterRef = doc(db, `establishments/${state.user.uid}/daily_counters`, dateString);
+            let newCount = 1;
+            try {
+                await runTransaction(db, async (transaction) => {
+                    const counterDoc = await transaction.get(counterRef);
+                    if (!counterDoc.exists()) { transaction.set(counterRef, { count: 1 }); } else { newCount = counterDoc.data().count + 1; transaction.update(counterRef, { count: increment(1) }); }
+                });
+                return newCount;
+            } catch (e) { console.error(e); return Math.floor(100 + Math.random() * 899); }
+        }
+        
+        async function generateVisitId() {
+            const now = new Date();
+            const year = now.getFullYear().toString().slice(-2);
+            const month = (now.getMonth() + 1).toString().padStart(2, '0');
+            const day = now.getDate().toString().padStart(2, '0');
+            const datePart = `${year}${month}${day}`;
+            const randomLetter = String.fromCharCode(65 + Math.floor(Math.random() * 26));
+            const sequenceNumber = await getNextSequenceNumber(datePart);
+            return `${datePart}${randomLetter}${sequenceNumber.toString().padStart(3, '0')}`;
+        }
+
+        async function handleSavePatient(action) {
+            const form = document.getElementById('permanent-patient-form');
+            if (!form.reportValidity()) return;
+            const formData = new FormData(form);
+            const patientData = {};
+            // ---  Loop sanitizando cada campo ---
+            formData.forEach((value, key) => {
+                // Se for string, sanitiza. Se for arquivo ou outro, mantém.
+                if (typeof value === 'string') {
+                    patientData[key] = sanitizeInput(value).toUpperCase();
+                } else {
+                    patientData[key] = value;
+                }
+            });
+            patientData.nomeMae = document.getElementById('mae-nao-consta').checked ? 'NÃO CONSTA' : patientData.nomeMae;
+            patientData.nomePai = document.getElementById('pai-nao-consta').checked ? 'NÃO CONSTA' : patientData.nomePai;
+            patientData.numero = document.getElementById('sem-numero').checked ? 'S/N' : patientData.numero;
+            patientData.nomeCompleto_normalized = normalizeText(patientData.nomeCompleto);
+            for (const key in patientData) { if (typeof patientData[key] === 'string') { patientData[key] = patientData[key].toUpperCase(); } }
+            const collectionRef = collection(db, `establishments/${state.user.uid}/permanent_records`);
+            try {
+                const docRef = doc(collectionRef, patientData.prontuario);
+                await setDoc(docRef, patientData);
+                showToast(action === 'save-new-patient' ? 'Paciente cadastrado!' : 'Cadastro atualizado!', 'success');
+                await handleNewPatientForm();
+            } catch (error) { console.error(error); showToast("Erro ao salvar paciente.", 'error'); }
+        }
+
+        function handleDeletePermanentPatient() {
+            if (!state.cadastro.currentPatientId) return;
+            showConfirmationModal(`Excluir cadastro permanente?`, async () => {
+                try { await deleteDoc(doc(db, `establishments/${state.user.uid}/permanent_records`, state.cadastro.currentPatientId)); showToast('Excluído.', 'success'); await handleNewPatientForm(); hideModal(); } catch(error) { showToast('Erro ao excluir.', 'error'); hideModal(); }
+            });
+        }
+        
+        async function handlePrintPatientSheet() {
+            if (!state.cadastro.currentPatientId) {
+                showToast('Nenhum paciente selecionado.', 'error');
+                return;
+            }
+            const patient = state.cadastro.searchResults.find(p => p.id === state.cadastro.currentPatientId);
+            if (!patient) {
+                showToast('Dados do paciente não encontrados.', 'error');
+                return;
+            }
+
+            try {
+                const response = await fetch('docs/FICHA-ATEND.html');
+                if (!response.ok) {
+                    showToast('Erro ao carregar o modelo da ficha. Verifique se o arquivo /docs/FICHA-ATEND.html existe.', 'error');
+                    return;
+                }
+                const template = await response.text();
+                
+                const printWindow = window.open('', '_blank', 'height=800,width=800');
+                printWindow.document.write(template);
+                
+                // Preencher dados da instituição
+                printWindow.document.getElementById('ficha-logo1').src = state.config.logo1_url || '';
+                printWindow.document.getElementById('ficha-logo2').src = state.config.logo2_url || '';
+                printWindow.document.getElementById('ficha-nome-instituicao').textContent = state.config.nomeInstituicao || '';
+                printWindow.document.getElementById('ficha-nome-mantenedora').textContent = state.config.nomeMantenedora || '';
+                printWindow.document.getElementById('ficha-nome-mant-secundaria').textContent = state.config.nomeSecundaria || '';
+
+                const fullAddress = [state.config.endereco, state.config.cidade, state.config.uf].filter(Boolean).join(' - ');
+                const fullContact = [state.config.contato1, state.config.contato2].filter(Boolean).join(' / ');
+                printWindow.document.getElementById('ficha-endereco-instituicao').textContent = `${fullAddress} Fone: ${fullContact}`;
+
+                // Preencher dados do atendimento
+                const now = new Date();
+                printWindow.document.getElementById('ficha-data').value = now.toISOString().split('T')[0];
+                printWindow.document.getElementById('ficha-horario').value = now.toTimeString().split(' ')[0].substring(0, 5);
+                printWindow.document.getElementById('ficha-prontuario').value = patient.prontuario || '';
+
+                // Preencher dados do paciente
+                printWindow.document.getElementById('ficha-nome-paciente').value = patient.nomeCompleto || '';
+                if (patient.sexo === 'F') printWindow.document.getElementById('ficha-sexo-f').checked = true;
+                if (patient.sexo === 'M') printWindow.document.getElementById('ficha-sexo-m').checked = true;
+                printWindow.document.getElementById('ficha-data-nascimento').value = patient.dataNascimento || '';
+                if(patient.dataNascimento) printWindow.document.getElementById('ficha-idade').value = calculateAge(patient.dataNascimento);
+                printWindow.document.getElementById('ficha-cpf').value = patient.cpf || '';
+                printWindow.document.getElementById('ficha-cns').value = patient.cns || '';
+                printWindow.document.getElementById('ficha-nome-mae').value = patient.nomeMae || '';
+                printWindow.document.getElementById('ficha-telefone').value = patient.tel1 || patient.tel2 || '';
+                printWindow.document.getElementById('ficha-endereco').value = `${patient.logradouro || ''}, ${patient.numero || ''}`;
+                printWindow.document.getElementById('ficha-bairro').value = patient.bairro || '';
+                printWindow.document.getElementById('ficha-municipio').value = patient.cidade || '';
+
+                printWindow.document.close();
+                
+                printWindow.onload = function() {
+                    setTimeout(function() {
+                        printWindow.print();
+                        printWindow.close();
+                    }, 250); // Um pequeno atraso para garantir que as imagens carreguem
+                };
+
+            } catch (error) {
+                console.error("Erro ao imprimir ficha:", error);
+                showToast('Ocorreu um erro inesperado ao gerar a ficha.', 'error');
+            }
+        }
+
+
+        async function fetchAddressFromCEP(cep) {
+            cep = cep.replace(/\D/g, '');
+            if (cep.length !== 8) return;
+            try {
+                const response = await fetch(`https://viacep.com.br/ws/${cep}/json/`);
+                const data = await response.json();
+                if (!data.erro) {
+                    document.getElementById('logradouro').value = data.logradouro.toUpperCase();
+                    document.getElementById('bairro').value = data.bairro.toUpperCase();
+                    document.getElementById('cidade').value = data.localidade.toUpperCase();
+                    document.getElementById('uf').value = data.uf.toUpperCase();
+                    document.getElementById('numero').focus();
+                } else { showToast('CEP não encontrado.', 'error'); }
+            } catch (error) { console.error(error); showToast('Erro ao buscar CEP.', 'error'); }
+        }
+        
+        function applyMask(input, mask) {
+            let value = input.value.replace(/\D/g, '');
+            let maskedValue = '';
+            let k = 0;
+            for (let i = 0; i < mask.length; i++) { if (k >= value.length) break; if (mask[i] === '0') { maskedValue += value[k++]; } else { maskedValue += mask[i]; } }
+            input.value = maskedValue;
+        }
+        function applyAllMasks() { document.querySelectorAll('input[data-mask]').forEach(input => applyMask(input, input.dataset.mask)); }
+        
+        document.body.addEventListener('input', e => { if (e.target.matches('input[data-mask]')) { applyMask(e.target, e.target.dataset.mask); } if (e.target.matches('#tts-volume, #bell-volume')) { const label = document.getElementById(`${e.target.id}-label`); if (label) label.textContent = e.target.value; state.config[e.target.id.split('-')[0] + 'Volume'] = e.target.value; } });
+        document.body.addEventListener('change', e => { if (e.target.matches('#cep')) { fetchAddressFromCEP(e.target.value); } if (e.target.matches('#mae-nao-consta')) { document.getElementById('nomeMae').disabled = e.target.checked; if (e.target.checked) document.getElementById('nomeMae').value = ''; } if (e.target.matches('#pai-nao-consta')) { document.getElementById('nomePai').disabled = e.target.checked; if (e.target.checked) document.getElementById('nomePai').value = ''; } if (e.target.matches('#sem-numero')) { document.getElementById('numero').disabled = e.target.checked; if (e.target.checked) document.getElementById('numero').value = ''; } if(e.target.matches('#room-count')) { const count = parseInt(e.target.value, 10); state.config.roomCount = count; renderRoomNameInputs(count); } if(e.target.matches('#logo1-upload, #logo2-upload')) { const file = e.target.files[0]; if (file) { const previewId = e.target.id.replace('upload', 'preview'); document.getElementById(previewId).src = URL.createObjectURL(file); document.getElementById(previewId).classList.remove('hidden'); } } });
+        
+        // --- ARQUIVAMENTO E RELATÓRIOS ---
+        async function archiveAndRemovePatient(patientId, finalUpdates) {
+            if (!patientId || !state.user) return;
+            const livePatientRef = doc(db, `establishments/${state.user.uid}/patients`, patientId);
+            try {
+                const patientSnap = await getDoc(livePatientRef);
+                if (!patientSnap.exists()) return;
+                let patientData = patientSnap.data();
+                patientData = { ...patientData, ...finalUpdates, finishTimestamp: serverTimestamp() };
+                const historyPatientRef = doc(db, `establishments/${state.user.uid}/atendimentos_historico`, patientId);
+                await setDoc(historyPatientRef, patientData);
+                await deleteDoc(livePatientRef);
+            } catch (error) { console.error("Erro ao arquivar:", error); showToast('Erro ao finalizar.', 'error'); }
+        }
+
+        async function handleSearchIndicadores() {
+            const dateInput = document.getElementById('indicador-date');
+            const monthInput = document.getElementById('indicador-month');
+            const resultsContainer = document.getElementById('indicadores-results-container');
+            let dateVal = dateInput.value;
+            let monthVal = monthInput.value;
+
+            if (monthVal) {
+                dateInput.value = '';
+                resultsContainer.innerHTML = '<p class="text-gray-500">A pesquisar...</p>';
+                await runHotQueryForIndicadores(monthVal, 'month');
+                return;
+            }
+            if (dateVal) {
+                monthInput.value = '';
+                resultsContainer.innerHTML = '<p class="text-gray-500">A pesquisar...</p>';
+                const todayStr = new Date().toISOString().split('T')[0];
+                const isToday = (dateVal === todayStr);
+                if (isToday) {
+                    await runHotQueryForIndicadores(dateVal, 'day');
+                    return;
+                }
+                const cacheRef = doc(db, `establishments/${state.user.uid}/indicadores_historico`, dateVal);
+                try {
+                    const cacheSnap = await getDoc(cacheRef);
+                    if (cacheSnap.exists()) {
+                        const stats = cacheSnap.data().stats;
+                        const period = formatDate(new Date(dateVal + 'T12:00:00'), true);
+                        resultsContainer.innerHTML = renderIndicadoresTable(stats, period);
+                    } else {
+                        const stats = await runHotQueryForIndicadores(dateVal, 'day', false); 
+                        if (stats) {
+                            await setDoc(cacheRef, { stats: stats, createdAt: serverTimestamp() });
+                            const period = formatDate(new Date(dateVal + 'T12:00:00'), true);
+                            resultsContainer.innerHTML = renderIndicadoresTable(stats, period);
+                        } else {
+                            resultsContainer.innerHTML = '<p class="text-gray-500">Nenhum atendimento triado encontrado para este período.</p>';
+                        }
+                    }
+                } catch (error) {
+                    console.error(error);
+                    resultsContainer.innerHTML = '<p class="text-red-500">Ocorreu um erro ao buscar os dados.</p>';
+                }
+                return;
+            }
+            showToast('Por favor, selecione uma data ou um mês.', 'error');
+        }
+        
+        async function runHotQueryForIndicadores(queryVal, type, doRender = true) {
+            const resultsContainer = document.getElementById('indicadores-results-container');
+            let startDate, endDate, period;
+
+            if (type === 'day') {
+                startDate = new Date(queryVal + 'T00:00:00');
+                endDate = new Date(queryVal + 'T23:59:59');
+                period = formatDate(startDate, true);
+            } else {
+                const [year, month] = queryVal.split('-');
+                startDate = new Date(year, parseInt(month) - 1, 1, 0, 0, 0);
+                const lastDay = new Date(year, parseInt(month), 0).getDate();
+                endDate = new Date(year, parseInt(month) - 1, lastDay, 23, 59, 59);
+                period = formatMonth(startDate);
+            }
+
+            try {
+                const q = query(collection(db, `establishments/${state.user.uid}/atendimentos_historico`), where("triageTimestamp", ">=", startDate), where("triageTimestamp", "<=", endDate));
+                const querySnapshot = await getDocs(q);
+                const triagedPatients = querySnapshot.docs.map(doc => doc.data());
+
+                if (triagedPatients.length === 0) {
+                    if(doRender) resultsContainer.innerHTML = '<p class="text-gray-500">Nenhum atendimento triado encontrado para este período.</p>';
+                    return null;
+                }
+
+                const stats = { madrugada: { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0, total: 0 }, manha: { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0, total: 0 }, tarde: { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0, total: 0 }, noite: { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0, total: 0 }, total: { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0, total: 0 } };
+
+                triagedPatients.forEach(patient => {
+                    if (!patient.triageTimestamp || !patient.priority) return;
+                    const triageTime = patient.triageTimestamp.toDate();
+                    const timeStr = triageTime.toLocaleTimeString('pt-BR', { hour12: false, hour: '2-digit', minute: '2-digit', second: '2-digit' });
+                    const risk = patient.priority;
+                    let turno = null;
+                    if (timeStr >= '00:00:01' && timeStr <= '07:00:00') turno = 'madrugada';
+                    else if (timeStr >= '07:00:01' && timeStr <= '13:00:00') turno = 'manha';
+                    else if (timeStr >= '13:00:01' && timeStr <= '19:00:00') turno = 'tarde';
+                    else if (timeStr >= '19:00:01' || timeStr === '00:00:00') turno = 'noite';
+
+                    if (turno && stats[turno][risk] !== undefined) {
+                        stats[turno][risk]++; stats[turno].total++; stats.total[risk]++; stats.total.total++;
+                    }
+                });
+
+                if (doRender) { resultsContainer.innerHTML = renderIndicadoresTable(stats, period); return null; } else { return stats; }
+
+            } catch (error) {
+                console.error(error);
+                if(doRender) resultsContainer.innerHTML = '<p class="text-red-500">Ocorreu um erro ao buscar os dados.</p>';
+                return null;
+            }
+        }
+        
+        function renderIndicadoresTable(stats, period) {
+             const renderRow = (title, data) => ` <tr class="border-b"> <td class="py-3 px-4 font-semibold text-gray-800">${title}</td> <td class="py-3 px-4 text-center text-red-700 font-medium">${data[1]}</td> <td class="py-3 px-4 text-center text-orange-600 font-medium">${data[2]}</td> <td class="py-3 px-4 text-center text-yellow-600 font-medium">${data[3]}</td> <td class="py-3 px-4 text-center text-green-700 font-medium">${data[4]}</td> <td class="py-3 px-4 text-center text-blue-700 font-medium">${data[5]}</td> <td class="py-3 px-4 text-center font-bold">${data.total}</td> </tr> `;
+             return ` <h3 class="text-xl font-semibold mb-4">Resultados para: ${period}</h3> <table class="w-full text-sm min-w-[700px]"> <thead class="text-xs text-gray-700 uppercase bg-gray-50"> <tr> <th class="py-3 px-4 text-left">Turno</th> <th class="py-3 px-4 text-center">Risco 1</th> <th class="py-3 px-4 text-center">Risco 2</th> <th class="py-3 px-4 text-center">Risco 3</th> <th class="py-3 px-4 text-center">Risco 4</th> <th class="py-3 px-4 text-center">Risco 5</th> <th class="py-3 px-4 text-center">Total Turno</th> </tr> </thead> <tbody class="bg-white divide-y divide-gray-200"> ${renderRow('Madrugada', stats.madrugada)} ${renderRow('Manhã', stats.manha)} ${renderRow('Tarde', stats.tarde)} ${renderRow('Noite', stats.noite)} <tr class="bg-gray-100 font-bold text-gray-900"> <td class="py-3 px-4 text-left">TOTAL GERAL</td> <td class="py-3 px-4 text-center">${stats.total[1]}</td> <td class="py-3 px-4 text-center">${stats.total[2]}</td> <td class="py-3 px-4 text-center">${stats.total[3]}</td> <td class="py-3 px-4 text-center">${stats.total[4]}</td> <td class="py-3 px-4 text-center">${stats.total[5]}</td> <td class="py-3 px-4 text-center text-lg">${stats.total.total}</td> </tr> </tbody> </table> `;
+        }
+
+        async function handleSaveConfig() {
+            if (!state.user) return;
+            const saveButton = document.querySelector('[data-action="save-config"]');
+            saveButton.disabled = true; saveButton.textContent = 'Salvando...';
+            try {
+                const newConfig = { 
+                    ttsVolume: document.getElementById('tts-volume').value, 
+                    bellVolume: document.getElementById('bell-volume').value, 
+                    
+                    // --- ALTERAÇÃO AQUI: Sanitizando campos de texto ---
+                    nomeInstituicao: sanitizeInput(document.getElementById('config-nome').value),
+                    // ADICIONE ESTAS DUAS LINHAS ABAIXO:
+                    nomeMantenedora: sanitizeInput(document.getElementById('config-mantenedora').value),
+                    nomeSecundaria: sanitizeInput(document.getElementById('config-secundaria').value), 
+                    endereco: sanitizeInput(document.getElementById('config-endereco').value), 
+                    cidade: sanitizeInput(document.getElementById('config-cidade').value), 
+                    uf: sanitizeInput(document.getElementById('config-uf').value), 
+                    contato1: sanitizeInput(document.getElementById('config-contato1').value), 
+                    contato2: sanitizeInput(document.getElementById('config-contato2').value), 
+                    // ---------------------------------------------------
+
+                    roomCount: parseInt(document.getElementById('room-count').value, 10), 
+                    
+                    // --- ALTERAÇÃO AQUI: Sanitizando array de salas ---
+                    rooms: Array.from(document.querySelectorAll('.room-name-input'))
+                                .map(input => sanitizeInput(input.value)) 
+                    // --------------------------------------------------
+                };
+                
+                const logo1File = document.getElementById('logo1-upload').files[0];
+                const logo2File = document.getElementById('logo2-upload').files[0];
+                if (logo1File) newConfig.logo1_url = await uploadLogo(logo1File, 'logo1');
+                if (logo2File) newConfig.logo2_url = await uploadLogo(logo2File, 'logo2');
+                const configRef = doc(db, `establishments/${state.user.uid}/configurations/main`);
+                await setDoc(configRef, newConfig, { merge: true });
+                state.config = { ...state.config, ...newConfig };
+                updateHeader();
+                showToast('Configurações salvas!', 'success');
+            } catch (error) { console.error(error); showToast('Erro ao salvar.', 'error'); } finally { saveButton.disabled = false; saveButton.textContent = 'Salvar Configurações'; }
+        }
+
+        async function uploadLogo(file, logoName) {
+            if (!state.user) throw new Error("Usuário não autenticado");
+            const filePath = `establishments/${state.user.uid}/logos/${logoName}_${Date.now()}`;
+            const storageRef = ref(storage, filePath);
+            const snapshot = await uploadBytes(storageRef, file);
+            return await getDownloadURL(snapshot.ref);
+        }
+        function renderRoomNameInputs(count) { const container = document.getElementById('room-names-container'); if (!container) return; const currentRooms = Array.from(document.querySelectorAll('.room-name-input')).map(input => input.value); container.innerHTML = Array.from({ length: count }, (_, i) => `<div><label for="room-name-${i}" class="block text-sm font-medium text-gray-700">Sala ${i + 1}</label><input type="text" id="room-name-${i}" value="${currentRooms[i] || (state.config.rooms && state.config.rooms[i]) || ''}" class="mt-1 block w-full rounded-md border-gray-300 shadow-sm p-2 room-name-input"></div>`).join(''); }
+        function showToast(message, type = 'info', duration = 4000) { const container = document.getElementById('toast-container'); if (!container) return; const toast = document.createElement('div'); const styles = { success: { bg: 'bg-green-500', text: 'text-white' }, error: { bg: 'bg-red-500', text: 'text-white' }, info: { bg: 'bg-blue-500', text: 'text-white' } }; const style = styles[type] || styles['info']; toast.className = `w-full ${style.bg} ${style.text} rounded-lg shadow-lg p-4 transition-all duration-300 ease-in-out transform opacity-0 translate-x-10`; toast.innerHTML = `<div class="flex items-start"><span class="flex-1">${message}</span><button class="ml-2 text-xl font-semibold leading-none outline-none focus:outline-none">&times;</button></div>`; const removeToast = () => { toast.classList.add('opacity-0'); toast.classList.remove('translate-x-10'); setTimeout(() => { toast.remove(); }, 300); }; container.appendChild(toast); setTimeout(() => { toast.classList.remove('opacity-0', 'translate-x-10'); }, 10); toast.querySelector('button').addEventListener('click', removeToast); setTimeout(removeToast, duration); }
+        function normalizeText(text = '') { if (typeof text !== 'string') return ''; return text.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase().trim(); }
+        function setupAudioInitializer() { if (audioContext && audioContext.state === 'running') return; const initializer = () => { initAudioContext(); }; document.body.addEventListener('click', initializer, { once: true }); document.body.addEventListener('touchstart', initializer, { once: true }); }
+        function initAudioContext() { if (audioContext && audioContext.state !== 'closed') { if(audioContext.state === 'suspended') audioContext.resume(); return; }; try { audioContext = new (window.AudioContext || window.webkitAudioContext)(); if (audioContext.state === 'suspended') audioContext.resume(); } catch(e) { console.error(e); } }
+        async function playAudio(audioUrl) { if (!audioContext) return null; if (audioContext.state === 'suspended') await audioContext.resume(); const sound = new Audio(audioUrl); sound.volume = (state.config.bellVolume || 8) / 10; try { await sound.play(); return sound; } catch (err) { console.error(err); return null; } }
+        async function playGeminiTTS(text) { const ttsVolume = state.config.ttsVolume || 8; if (!text || text.trim() === '') return; if ('speechSynthesis' in window) { window.speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(text); u.lang = 'pt-BR'; u.volume = ttsVolume / 10; window.speechSynthesis.speak(u); } }
+        async function showQrModal() { const qrSessionId = 'qr_' + Math.random().toString(36).substr(2, 9); const qrSessionRef = doc(db, `establishments/${state.user.uid}/qrSessions/${qrSessionId}`); try { await setDoc(qrSessionRef, { status: 'pending', createdAt: serverTimestamp() }); const url = `${window.location.origin}${window.location.pathname}?establishmentId=${state.user.uid}&qrSessionId=${qrSessionId}`; const content = `<h3 class="text-lg font-medium text-gray-900">Leitura de QR Code</h3><p class="text-sm text-gray-600 mt-2">Peça ao paciente para ler o código com o telemóvel.</p><div class="flex justify-center my-4"><canvas id="qrcode-canvas"></canvas></div><button data-action="close-modal" class="mt-4 w-full px-4 py-2 bg-gray-200 text-gray-700 rounded-md">Cancelar</button>`; showModal(content); QRCode.toCanvas(document.getElementById('qrcode-canvas'), url, { width: 256 }); if (qrListenerUnsubscribe) qrListenerUnsubscribe(); qrListenerUnsubscribe = onSnapshot(qrSessionRef, (docSnap) => { if (docSnap.exists() && docSnap.data().status === 'completed') { document.getElementById('patient-name').value = docSnap.data().name.toUpperCase(); hideModal(); deleteDoc(qrSessionRef); } }); } catch (error) { console.error(error); showToast('Erro no QR.', 'error'); } }
+        function base64ToArrayBuffer(base64) { const b = window.atob(base64); const l = b.length; const u = new Uint8Array(l); for (let i = 0; i < l; i++) { u[i] = b.charCodeAt(i); } return u.buffer; }
+        function calculateAge(birthDateString) { if (!birthDateString) return ''; const birthDate = new Date(birthDateString); birthDate.setUTCHours(12); const today = new Date(); let years = today.getFullYear() - birthDate.getFullYear(); let months = today.getMonth() - birthDate.getMonth(); let days = today.getDate() - birthDate.getDate(); if (months < 0 || (months === 0 && days < 0)) { years--; months = (months + 12) % 12; } if (days < 0) { const p = new Date(today.getFullYear(), today.getMonth(), 0); days += p.getDate(); months--; if (months < 0) { months = 11; years--; } } if (years > 0) return `${years} ${years > 1 ? 'anos' : 'ano'}`; if (months > 0) return `${months} ${months > 1 ? 'meses' : 'mês'}`; return `${days} ${days > 1 ? 'dias' : 'dia'}`; }
+        function startSpeechRecognition(inputElement, type = 'text') { const SR = window.SpeechRecognition || window.webkitSpeechRecognition; if (!SR) { showToast('Navegador sem suporte.', 'error'); return; } const r = new SR(); r.lang = 'pt-BR'; r.interimResults = false; r.maxAlternatives = 1; const button = inputElement.closest('div').querySelector('button[data-action^="listen-"]'); const originalIcon = button.innerHTML; button.innerHTML = `<svg class="h-5 w-5 text-red-500 animate-pulse" viewBox="0 0 20 20" fill="currentColor"><path d="M7 4a3 3 0 016 0v6a3 3 0 11-6 0V4z" /><path fill-rule="evenodd" d="M5.5 8.5A.5.5 0 016 9v1a4 4 0 004 4h.01a4 4 0 004-4V9a.5.5 0 011 0v1a5 5 0 01-4.5 4.975V17h1.5a.5.5 0 010 1h-5a.5.5 0 010-1H10v-2.025A5 5 0 015.5 10V9a.5.5 0 01.5-.5z" clip-rule="evenodd" /></svg>`; r.start(); r.onresult = (e) => { const transcript = e.results[0][0].transcript; if (type === 'date') inputElement.value = parseSpokenDate(transcript); else inputElement.value = transcript; }; r.onspeechend = () => r.stop(); r.onend = () => button.innerHTML = originalIcon; r.onerror = () => { showToast('Erro na voz.', 'error'); button.innerHTML = originalIcon; }; }
+        function parseSpokenDate(text) { text = text.toLowerCase().replace(/ de /g, '/').replace(/ e /g, ''); const months = { 'janeiro': '01', 'fevereiro': '02', 'março': '03', 'abril': '04', 'maio': '05', 'junho': '06', 'julho': '07', 'agosto': '08', 'setembro': '09', 'outubro': '10', 'novembro': '11', 'dezembro': '12' }; for(const m in months) text = text.replace(m, months[m]); const parts = text.match(/(\d{1,2})\/(\d{1,2})\/(\d{2,4})/); if (parts) { let y = parts[3]; if (y.length === 2) y = (parseInt(y) > (new Date().getFullYear() % 100)) ? '19' + y : '20' + y; return `${y}-${parts[2].padStart(2,'0')}-${parts[1].padStart(2,'0')}`; } return text; }
+        function showModal(content) { dom.modal.classList.remove('hidden'); dom.modalContent.innerHTML = content; }
+        function hideModal() { if (qrListenerUnsubscribe) { qrListenerUnsubscribe(); qrListenerUnsubscribe = null; } dom.modal.classList.add('hidden'); dom.modalContent.innerHTML = ''; }
+        dom.modal.addEventListener('click', e => { if (e.target.id === 'modal' || e.target.matches('[data-action="close-modal"]')) hideModal(); });
+        function showConfirmationModal(message, onConfirm) { const c = ` <p class="text-lg font-medium text-gray-800">${message}</p> <div class="mt-6 flex justify-end gap-4"> <button id="modal-cancel-btn" class="px-4 py-2 bg-gray-200 rounded-md">Cancelar</button> <button id="modal-confirm-btn" class="px-4 py-2 bg-red-600 text-white rounded-md">Confirmar</button> </div> `; showModal(c); document.getElementById('modal-confirm-btn').onclick = onConfirm; document.getElementById('modal-cancel-btn').onclick = hideModal; }
+        function playCallSound(patient) { playAudio('audio/som-header.mp3').then(sound => { let dest = 'Atendimento'; if (patient.status.includes('triagem')) dest = 'Triagem'; if (patient.status.includes('medico') || patient.status.includes('retorno')) dest = 'Consultório Médico'; if (patient.status.includes('rx')) dest = 'Radiologia'; const text = `${patient.name}, dirija-se à ${dest}.`; if (sound) { sound.addEventListener('ended', () => playGeminiTTS(text)); } else { playGeminiTTS(text); } }); }
+        async function makeCall(patientId, callType) { const patient = state.patients.find(p => p.id === patientId); if (!patient) return; const collectionPath = `establishments/${state.user.uid}/patients`; const currentlyCalled = state.patients.find(p => p.status.startsWith('chamado-')); if (currentlyCalled && currentlyCalled.id !== patientId) { const prevStatusMap = { 'chamado-medico': 'aguardando-atendimento', 'chamado-triagem': 'aguardando-triagem', 'chamado-retorno': 'aguardando-retorno', 'chamado-rx-ambulatorial': 'aguardando-rx-ambulatorial' }; const prevStatus = prevStatusMap[currentlyCalled.status]; if(prevStatus) await updateDoc(doc(db, collectionPath, currentlyCalled.id), { status: prevStatus }); } const patientRef = doc(db, collectionPath, patientId); const updateData = { callTimestamp: serverTimestamp() }; switch(callType) { case 'doctor': updateData.status = 'chamado-medico'; updateData.attendedBy = state.user.uid; break; case 'triage': updateData.status = 'chamado-triagem'; break; case 'return': updateData.status = 'chamado-retorno'; updateData.attendedBy = state.user.uid; break; case 'radiology': updateData.status = 'chamado-rx-ambulatorial'; break; } await updateDoc(patientRef, updateData); playCallSound({...patient, status: updateData.status }); }
+        function showTriageModal(patientId) { const patient = state.patients.find(p => p.id === patientId); if (!patient) return; const content = `<h3 class="text-lg leading-6 font-medium text-gray-900">${patient.name}</h3><div class="mt-4"><label class="block text-sm font-medium text-gray-700 text-left mb-2">Selecione o Nível de Prioridade</label><div class="grid grid-cols-1 gap-2"><button data-action="submit-triage-priority" data-id="${patientId}" data-priority="1" class="w-full text-left p-3 rounded-lg font-bold bg-red-600 hover:bg-red-700 text-white">1 - EMERGÊNCIA</button><button data-action="submit-triage-priority" data-id="${patientId}" data-priority="2" class="w-full text-left p-3 rounded-lg font-bold bg-orange-500 hover:bg-orange-600 text-white">2 - MUITO URGENTE</button><button data-action="submit-triage-priority" data-id="${patientId}" data-priority="3" class="w-full text-left p-3 rounded-lg font-bold bg-yellow-400 hover:bg-yellow-500 text-black">3 - URGENTE</button><button data-action="submit-triage-priority" data-id="${patientId}" data-priority="4" class="w-full text-left p-3 rounded-lg font-bold bg-green-500 hover:bg-green-600 text-white">4 - POUCO URGENTE</button><button data-action="submit-triage-priority" data-id="${patientId}" data-priority="5" class="w-full text-left p-3 rounded-lg font-bold bg-blue-500 hover:bg-blue-600 text-white">5 - NÃO URGENTE</button></div></div><div class="mt-6"><button data-action="close-modal" class="w-full px-4 py-2 bg-gray-200 text-gray-700 rounded-md">Cancelar</button></div>`; showModal(content); }
+        function showRadiologyFinishModal(patientId) { const content = `<h3 class="text-lg leading-6 font-medium text-gray-900">Finalizar Atendimento de Radiologia</h3><p class="text-sm text-gray-600 mt-2">Qual o próximo passo para este paciente?</p><div class="mt-4 grid grid-cols-1 gap-3"><button data-action="rx-finish-close" data-id="${patientId}" class="w-full p-3 rounded-lg font-bold bg-gray-500 hover:bg-gray-600 text-white">Encerrar Atendimento</button><button data-action="rx-finish-to-triage" data-id="${patientId}" class="w-full p-3 rounded-lg font-bold bg-green-500 hover:bg-green-600 text-white">Retornar à Triagem</button><button data-action="rx-finish-to-doctor" data-id="${patientId}" class="w-full p-3 rounded-lg font-bold bg-red-500 hover:bg-red-600 text-white">Retornar ao Consultório Médico</button></div><div class="mt-6"><button data-action="close-modal" class="w-full px-4 py-2 bg-gray-200 text-gray-700 rounded-md">Cancelar</button></div>`; showModal(content); }
+        function formatTimestamp(ts) { if (!ts) return '-'; return new Date(ts.seconds * 1000).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }); }
+        function formatDate(ts, fromDateObject = false) { if (!ts) return '-'; const date = fromDateObject ? ts : new Date(ts.seconds * 1000); return date.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit', year: 'numeric' });}
+        function formatBirthdateString(dateStr) { if (!dateStr || !dateStr.includes('-')) return '-'; const [year, month, day] = dateStr.split('-'); return `${day}/${month}/${year}`; }
+        function formatMonth(date) { if (!date) return ''; return date.toLocaleDateString('pt-BR', { month: 'long', year: 'numeric' }).replace(/^\w/, c => c.toUpperCase());}
+        function formatFullTimestamp(ts) { if (!ts) return '-'; return new Date(ts.seconds * 1000).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }); }
+        function getPriorityClass(p) { switch(p) { case 1: return { text: 'EMERGÊNCIA', bgc: 'bg-red-100', textc: 'text-red-800' }; case 2: return { text: 'MUITO URGENTE', bgc: 'bg-orange-100', textc: 'text-orange-800' }; case 3: return { text: 'URGENTE', bgc: 'bg-yellow-100', textc: 'text-yellow-800' }; case 4: return { text: 'POUCO URGENTE', bgc: 'bg-green-100', textc: 'text-green-800' }; case 5: return { text: 'NÃO URGENTE', bgc: 'bg-blue-100', textc: 'text-blue-800' }; default: return { text: 'N/A', bgc: 'bg-gray-100', textc: 'text-gray-800' }; } }
+        function getFinalStatusText(status) { switch(status) { case 'atendido': return 'Atendido'; case 'atendido-rx': return 'Atendido (RX)'; case 'nao-compareceu-triagem': return 'Não Compareceu (Triagem)'; case 'nao-compareceu-medico': return 'Não Compareceu (Médico)'; case 'nao-compareceu-retorno': return 'Não Compareceu (Retorno)'; default: 'Finalizado'; } }
+    </script>
+    <script src="src/drive-search.js"></script>
+    <script type="module" src="./app.js"></script>
+</body>
+</html>	
