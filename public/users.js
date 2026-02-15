@@ -1,15 +1,16 @@
 // users.js
 
 // IMPORTAÇÃO CORRETA: Usa a instância já inicializada no config
-import { db, auth } from '../firebase-config.js'; 
-import { collection, getDocs, addDoc, deleteDoc, doc } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+import { db, auth, functions } from './src/config/firebase.js'; 
+import { collection, getDocs, addDoc, deleteDoc, doc, getDoc, updateDoc, setDoc, query, orderBy, onSnapshot, where, enableIndexedDbPersistence } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
 import { onAuthStateChanged } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+import { httpsCallable } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-functions.js";
 
 // Lógica de autenticação e banco de dados
 onAuthStateChanged(auth, async (user) => {
     if (user) {
         console.log("Usuário logado:", user.uid);
-        loadUsers(user.uid);
+        // loadUsers(user.uid); // Comentado pois loadUsers não existe, a lógica principal usa initializeManager
     } else {
         window.location.href = 'index.html';
     }
@@ -26,10 +27,6 @@ enableIndexedDbPersistence(db).catch((err) => {
         console.warn("Persistência offline não suportada pelo navegador.");
     }
 });
-
-const auth = getAuth(app);
-const functions = getFunctions(app);
-
 
 const state = {
     user: null,

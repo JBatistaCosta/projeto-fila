@@ -1,32 +1,63 @@
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
+
+    // --- FUNÇÕES AUXILIARES (HELPERS) ---
     
-    function isOwner(userId) {
-      return request.auth != null && request.auth.uid == userId;
+    // Verifica se o usuário está logado
+    function isAuthenticated() {
+      return request.auth != null;
     }
 
+    // Verifica se o usuário logado é dono do documento (pelo ID do caminho)
+    function isOwner(userId) {
+      return isAuthenticated() && request.auth.uid == userId;
+    }
+
+    // Verifica se o usuário é dono do recurso (pelo campo userId dentro do documento)
+    function isResourceOwner() {
+      return isAuthenticated() && resource.data.userId == request.auth.uid;
+    }
+
+    // --- 1. ESTABELECIMENTOS (CORE) ---
+    // Esta regra cobre TUDO que está dentro do estabelecimento do usuário:
+    // - Pacientes
+    // - Configurações (incluindo URLs de logotipos)
+    // - Histórico
     match /establishments/{userId} {
+      // O usuário dono pode ler/escrever no seu próprio documento principal
       allow read, write: if isOwner(userId);
-      
+
+      // REGRA RECURSIVA (**): 
+      // Permite acesso total a QUALQUER subcoleção (patients, config, logos, etc)
+      // desde que o userId do caminho corresponda ao usuário logado.
       match /{document=**} {
         allow read, write: if isOwner(userId);
       }
     }
-    
-    // COLEÇÃO DE MEDICAMENTOS (Catálogo)
-    // Leitura: Qualquer usuário autenticado (médico)
-    // Escrita: Apenas administradores (ou ninguém, se for estático)
+
+    // --- 2. MEDICAMENTOS (CATÁLOGO GLOBAL) ---
     match /medications/{medicationId} {
-      allow read: if request.auth != null;
-      allow write: if request.auth != null; // Cuidado: ideal restringir a admins
+      // Qualquer médico logado pode ler a lista para prescrever
+      allow read: if isAuthenticated();
+      
+      // BLOQUEADO PARA ESCRITA via App. 
+      // Isso impede que um usuário apague o catálogo de todos.
+      // Para editar medicamentos, use o Console do Firebase ou crie um script Admin.
+      allow write: if false; 
     }
 
-    // COLEÇÃO DE TEMPLATES DE PRESCRIÇÃO
-    // Usuário só pode ler/gravar seus próprios templates
+    // --- 3. TEMPLATES DE PRESCRIÇÃO (NA RAIZ) ---
     match /prescription_templates/{templateId} {
-      allow create: if request.auth != null && request.resource.data.userId == request.auth.uid;
-      allow read, update, delete: if request.auth != null && resource.data.userId == request.auth.uid;
+      // PERMITIR LER: Se o template for do usuário OU se for público (opcional)
+      // IMPORTANTE: No seu código JS, você DEVE usar .where('userId', '==', user.uid)
+      allow read: if isAuthenticated() && (resource.data.userId == request.auth.uid);
+
+      // PERMITIR CRIAR: Se o usuário estiver gravando o seu próprio UID no documento
+      allow create: if isAuthenticated() && request.resource.data.userId == request.auth.uid;
+
+      // PERMITIR EDITAR/APAGAR: Apenas se o template já pertencer ao usuário
+      allow update, delete: if isResourceOwner();
     }
   }
 }

@@ -157,11 +157,12 @@ export const PrescriptionView = {
 
         // Dados da Instituição
         const inst = {
-            logoLeft: config.logo2_url || '',
-            logoRight: config.logo1_url || '',
+            logoLeft: config?.logo2_base64 || config?.logo2_url || '',
+            logoRight: config?.logo1_base64 || config?.logo1_url || '',
             mantenedora: config.nomeMantenedora || 'PREFEITURA MUNICIPAL',
             secundaria: config.nomeSecundaria || 'SECRETARIA DE SAÚDE',
             nome: config.nomeInstituicao || 'UNIDADE DE SAÚDE',
+            cnes: config.cnes || '',
             endereco: `${config.endereco || ''} ${config.cidade ? '- ' + config.cidade : ''} ${config.uf ? '- ' + config.uf : ''}`,
             contato: config.contato1 || config.contato2 || '',
             cidade: config.cidade || '',

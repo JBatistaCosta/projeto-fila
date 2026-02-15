@@ -3,7 +3,7 @@
 export const AudioService = {
     context: null,
     
-    // Tenta iniciar o contexto. Se estiver suspenso (bloqueio do browser), tenta resumir.
+    // Inicializa ou retoma o AudioContext
     async init() {
         if (!this.context) {
             try {
@@ -19,31 +19,48 @@ export const AudioService = {
         }
     },
 
-    // NOVO MÉTODO: Configura o listener para destravar o áudio no primeiro clique
+    // Alias para manter compatibilidade com a chamada do botão
+    async resume() {
+        await this.init();
+        this.warmUpSpeech(); // "Acorda" a voz também
+    },
+
+    // Truque para "acordar" a síntese de voz no Chrome/Edge
+    warmUpSpeech() {
+        if ('speechSynthesis' in window) {
+            // Cria uma fala vazia para forçar o navegador a carregar o motor de voz
+            const empty = new SpeechSynthesisUtterance('');
+            empty.volume = 0;
+            window.speechSynthesis.speak(empty);
+        }
+    },
+
+    // Seu método de auto-unlock (Mantive pois é útil como backup)
     setupAutoUnlock() {
         const unlock = async () => {
-            await this.init();
-            // Se o contexto estiver a rodar, removemos os listeners para não gastar memória
+            await this.resume();
+            // Se o contexto estiver a rodar, removemos os listeners
             if (this.context && this.context.state === 'running') {
-                document.removeEventListener('click', unlock);
-                document.removeEventListener('touchstart', unlock);
-                document.removeEventListener('keydown', unlock);
+                ['click', 'touchstart', 'keydown'].forEach(evt => 
+                    document.removeEventListener(evt, unlock)
+                );
             }
         };
 
-        document.addEventListener('click', unlock);
-        document.addEventListener('touchstart', unlock);
-        document.addEventListener('keydown', unlock);
+        ['click', 'touchstart', 'keydown'].forEach(evt => 
+            document.addEventListener(evt, unlock)
+        );
     },
 
     async playFile(url, volume = 6) {
-        // Garante que tentamos inicializar antes de tocar
-        if (!this.context) await this.init(); 
+        if (!this.context) await this.init();
         
-        if (!this.context) return null;
+        if (!url) return null;
 
         const sound = new Audio(url);
-        sound.volume = volume / 10;
+        // Garante volume entre 0 e 1 (Math.min/max protege contra valores errados)
+        sound.volume = Math.min(Math.max(volume / 10, 0), 1); 
+        
         try {
             await sound.play();
             return sound;
@@ -55,11 +72,18 @@ export const AudioService = {
 
     speak(text, volume = 10) {
         if (!text || text.trim() === '') return;
+        
         if ('speechSynthesis' in window) {
-            window.speechSynthesis.cancel(); // Para a fala anterior
+            // Cancela falas anteriores para não encavalar
+            window.speechSynthesis.cancel(); 
+            
             const u = new SpeechSynthesisUtterance(text);
             u.lang = 'pt-BR';
-            u.volume = volume / 10;
+            u.volume = Math.min(Math.max(volume / 10, 0), 1);
+            
+            // Dica: Ajustar rate (velocidade) se necessário
+            u.rate = 1.1; 
+            
             window.speechSynthesis.speak(u);
         }
     }

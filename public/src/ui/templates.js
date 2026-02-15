@@ -4,11 +4,11 @@ import {
     formatTimestamp, 
     getPriorityClass, 
     getFinalStatusText, 
-    calculateAge 
+    calculateAge,
+    UFS 
 } from '../utils/helpers.js';
 
-export const Templates = {
-    
+export const Templates = {   
     reception(patients) {
         // Filtra pacientes para a tabela de visualização rápida
         const waitingForTriage = patients.filter(p => p.status === 'aguardando-triagem' || p.status === 'chamado-triagem');
@@ -362,7 +362,8 @@ export const Templates = {
             if (legalPriorityDifference !== 0) return legalPriorityDifference;
             return (a.receptionTimestamp?.seconds || 0) - (b.receptionTimestamp?.seconds || 0);
         };
-     
+     // Definição de logotipos :: pega primeiro do cache e só depois tenta do Storage.
+        
         const waiting = patients.filter(p => p.status === 'aguardando-atendimento').sort(sorter); 
         const returning = patients.filter(p => p.status === 'aguardando-retorno' || p.status === 'chamado-retorno').sort((a,b) => a.receptionTimestamp.seconds - b.receptionTimestamp.seconds);
         const attended = patients.filter(p => (p.status === 'em-atendimento' || p.status === 'chamado-medico' || p.status === 'em-retorno') && p.attendedBy === userUid); 
@@ -402,7 +403,14 @@ export const Templates = {
 
                     <div>
                         <label class="block text-xs font-bold text-gray-600 mb-1">UF CRM</label>
-                        <input type="text" id="local-doc-uf" class="w-full border rounded p-2 text-sm doctor-local-setting" placeholder="Ex: SP" maxlength="2">
+                        <select id="local-doc-uf" class="w-full border rounded p-2 text-sm doctor-local-setting">
+                            <option value="">UF</option>
+                            ${UFS.map(uf => `
+                                <option value="${uf}" ${uf === (config.uf || '') ? 'selected' : ''}>
+                                    ${uf}
+                                </option>
+                            `).join('')}
+                        </select>
                     </div>
 
                      <div>
@@ -541,75 +549,127 @@ export const Templates = {
     },
 
     panel(patients, config, currentAnnouncement, isPanelAudioActive) {
-        if (!isPanelAudioActive) {
-            return `
-                <h2 class="text-3xl font-bold mb-6 text-center text-gray-800">Painel de Chamados</h2>
-                <div class="bg-white p-8 rounded-lg shadow-xl text-center">
-                    <p class="text-xl font-semibold text-gray-700 mb-4">O som do painel está desativado.</p>
-                    <p class="text-gray-500 mb-6">Clique no botão abaixo para ativar os avisos sonoros neste dispositivo.</p>
-                    <button data-action="activate-panel-audio" class="bg-green-500 hover:bg-green-600 text-white font-bold py-3 px-6 rounded-lg text-lg">
-                        Ativar Som
-                    </button>
-                </div>
-            `;
-        }
+        // 1. Definição de logotipos (Prioridade: Cache Base64 > URL Online > Vazio)
+        const logo1 = config?.logo1_base64 || config?.logo1_url || '';
+        const logo2 = config?.logo2_base64 || config?.logo2_url || '';
 
-        let content = '<p class="text-2xl text-gray-500">Aguardando chamada...</p>';
-        if (currentAnnouncement && currentAnnouncement.text) {
-            content = `
-                <div class="text-center">
-                    <p class="text-3xl sm:text-4xl font-extrabold text-red-600 break-words mb-4">AVISO</p>
-                    <div class="teleprompter-container">
-                        <p class="text-2xl sm:text-3xl font-semibold teleprompter-text">${currentAnnouncement.text}</p>
-                    </div>
-                </div>`;
-        } else {
-            const called = patients.find(p => p.status.startsWith('chamado-'));
-            if (called) {
-                let destination = 'Atendimento';
-                if (called.status.includes('triagem')) destination = 'Triagem';
-                if (called.status.includes('medico') || called.status.includes('retorno')) destination = 'Consultório Médico';
-                if (called.status.includes('rx')) destination = 'Radiologia';
-
-                content = `<div class="p-6 rounded-lg bg-blue-50 border border-blue-200 patient-called">
-                                <p class="text-4xl sm:text-5xl font-extrabold text-blue-700 break-words">${called.name}</p>
-                                <p class="text-2xl sm:text-3xl font-semibold text-gray-700 mt-2">Dirija-se à ${destination}</p></div>`;
-            }
-        }
-        
+        // 2. HTML do Cabeçalho (Criado antes para ser usado em qualquer estado)
         const panelHeaderHtml = `
-            <div class="flex justify-between items-center mb-4 px-2 py-4 bg-white rounded-lg shadow-md">
+            <div class="flex justify-between items-center mb-4 px-4 py-4 bg-white rounded-lg shadow-md">
                 <div class="flex-1 text-left">
-                    ${config.logo1_url 
-                        ? `<img src="${config.logo1_url}" alt="Logo 1" class="h-30 max-h-60 object-contain inline-block">` 
-                        : '<div class="w-48 h-30 inline-block"></div>'
+                    ${logo1 
+                        ? `<img src="${logo1}" alt="Logo 1" class="h-24 object-contain inline-block">` 
+                        : '<div class="w-48 h-24 inline-block"></div>'
                     }
                 </div>
                 <h1 class="flex-[2] text-xl lg:text-3xl font-bold text-gray-800 text-center mx-3 leading-tight break-words">
                     ${config.nomeInstituicao || 'Pronto Socorro'}
                 </h1>
                 <div class="flex-1 text-right">
-                    ${config.logo2_url 
-                        ? `<img src="${config.logo2_url}" alt="Logo 2" class="h-30 max-h-60 object-contain inline-block">` 
-                        : '<div class="w-48 h-30 inline-block"></div>'
-                }
+                    ${logo2 
+                        ? `<img src="${logo2}" alt="Logo 2" class="h-24 object-contain inline-block">` 
+                        : '<div class="w-48 h-24 inline-block"></div>'
+                    }
                 </div>
             </div>
         `;
+        
+        // 3. Verifica se o áudio está ativo (Se não, mostra tela de ativação COM cabeçalho)
+        if (!isPanelAudioActive) {
+            return `
+                <div class="anti-burn-in p-4 h-screen flex flex-col bg-gray-50">
+                    ${panelHeaderHtml}
+                    
+                    <div class="flex-grow flex items-center justify-center">
+                        <div class="bg-white p-8 rounded-lg shadow-xl text-center max-w-2xl w-full">
+                            <div class="mb-6 text-yellow-500">
+                                <svg xmlns="http://www.w3.org/2000/svg" class="h-20 w-20 mx-auto" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15.536 8.464a5 5 0 010 7.072m2.828-9.9a9 9 0 010 12.728M5.586 15H4a1 1 0 01-1-1v-4a1 1 0 011-1h1.586l4.707-4.707C10.923 3.663 12 4.109 12 5v14c0 .891-1.077 1.337-1.707.707L5.586 15z" />
+                                </svg>
+                            </div>
+                            <h2 class="text-2xl font-bold text-gray-800 mb-2">Ativação Necessária</h2>
+                            <p class="text-gray-500 mb-8 text-lg">Para iniciar o painel com chamadas de voz, o navegador precisa da sua permissão.</p>
+                            <button data-action="activate-panel-audio" class="bg-blue-600 hover:bg-blue-700 text-white font-bold py-4 px-10 rounded-lg text-xl shadow-lg transition transform hover:scale-105">
+                                Iniciar Painel
+                            </button>
+                        </div>
+                    </div>
+                    
+                    <div class="text-center pb-4 opacity-50">
+                        <p class="text-[10px] text-gray-400 font-light tracking-widest uppercase">Sistema de Gerenciamento de Filas</p>
+                    </div>
+                </div>
+            `;
+        }
+
+        // 4. Lógica do Conteúdo Principal
+        let content = '<div class="flex flex-col items-center justify-center h-full"><p class="text-3xl text-gray-400 animate-pulse font-light">Aguardando chamada...</p></div>';
+        
+        if (currentAnnouncement && currentAnnouncement.text) {
+            content = `
+                <div class="text-center py-10 h-full flex flex-col justify-center">
+                    <div class="mb-8">
+                        <span class="px-6 py-2 bg-red-100 text-red-600 font-black text-2xl rounded-full border border-red-200 uppercase tracking-widest">Aviso Geral</span>
+                    </div>
+                    <div class="teleprompter-container px-8">
+                        <p class="text-4xl sm:text-6xl font-bold teleprompter-text text-gray-800 leading-tight">${currentAnnouncement.text}</p>
+                    </div>
+                </div>`;
+        } else {
+            const called = patients.find(p => p.status.startsWith('chamado-'));
+            if (called) {
+                let destination = 'Atendimento';
+                let destColor = 'text-gray-700';
+                
+                // Definição de Cores por Setor
+                if (called.status.includes('triagem')) { destination = 'Triagem'; destColor = 'text-orange-600'; }
+                if (called.status.includes('medico') || called.status.includes('retorno')) { destination = 'Consultório Médico'; destColor = 'text-blue-600'; }
+                if (called.status.includes('rx')) { destination = 'Radiologia'; destColor = 'text-purple-600'; }
+
+                content = `
+                    <div class="p-8 h-full flex flex-col justify-center items-center bg-blue-50/50">
+                        <div class="w-full max-w-4xl bg-white rounded-3xl shadow-sm border border-blue-100 p-10 text-center">
+                            <p class="text-sm font-bold text-gray-400 uppercase tracking-[0.3em] mb-6">Paciente Chamado</p>
+                            <p class="text-5xl sm:text-7xl md:text-8xl font-black text-gray-900 break-words leading-none mb-10 tracking-tight">${called.name}</p>
+                            
+                            <div class="inline-block px-8 py-4 rounded-xl bg-gray-50 border border-gray-100">
+                                <p class="text-2xl sm:text-4xl font-medium text-gray-500 mb-1">Dirija-se à</p>
+                                <p class="text-3xl sm:text-5xl font-bold ${destColor}">${destination}</p>
+                            </div>
+                        </div>
+                    </div>`;
+            }
+        }
 
         return `
-            <div class="anti-burn-in p-2">
+            <div class="anti-burn-in p-4 h-screen flex flex-col relative bg-gray-50 overflow-hidden">
                 ${panelHeaderHtml}
-                <h2 class="text-2xl font-bold mt-6 mb-4 text-center text-gray-700">Painel de Chamados</h2>
-                <div class="bg-white p-6 rounded-lg shadow-xl">
-                    <div id="panel-current-call" class="text-center py-8 min-h-[150px] flex items-center justify-center">${content}</div>
+                
+                <div class="bg-white rounded-xl shadow-2xl flex-grow flex flex-col mt-4 overflow-hidden relative border border-gray-100">
+                    <div id="panel-current-call" class="h-full w-full">
+                        ${content}
+                    </div>
+                </div>
+
+                <div class="fixed bottom-6 left-8 z-10">
+                    <div class="backdrop-blur-md bg-white/40 border border-white/60 shadow-lg rounded-lg px-3 py-1.5 flex items-center gap-3 transition hover:bg-white/60">
+                        <div class="h-7 w-7 bg-gradient-to-tr from-blue-600 to-indigo-600 rounded-md flex items-center justify-center text-white text-[10px] font-bold shadow-md">
+                            JB
+                        </div>
+                        <div class="flex flex-col">
+                            <span class="text-[9px] text-gray-500 font-medium leading-none mb-0.5">Solução Tecnológica</span>
+                            <span class="text-[11px] font-bold text-gray-800 leading-none">João Batista Costa</span>
+                        </div>
+                    </div>
                 </div>
             </div>
         `;
     },
 
-    announcements(templates) {
-        const templatesHtml = templates.map(template => `
+    announcements (patients, uid, attended, config, templates) {
+        
+        const templatesHtml = templates.map(template => {
+            return `
             <div class="flex justify-between items-center bg-gray-50 p-3 rounded-lg">
                 <p class="text-gray-700 text-left flex-1">${template.text}</p>
                 <div class="flex items-center gap-2 ml-4">
@@ -621,8 +681,8 @@ export const Templates = {
                     </button>
                 </div>
             </div>
-        `).join('');
-
+        `;
+        }).join('');
         return `
             <h2 class="text-2xl font-semibold mb-4 text-gray-700">Avisos Sonoros</h2>
             <div class="bg-white p-6 rounded-lg shadow-md mb-6">
@@ -642,7 +702,7 @@ export const Templates = {
         `;
     },
 
-    monitoring(patients, attendedToday) {
+    monitoring(patients, uid, attendedToday) {
         const sorter = (a, b) => {
             const riskDifference = (a.priority || 99) - (b.priority || 99);
             if (riskDifference !== 0) return riskDifference;
@@ -717,7 +777,7 @@ export const Templates = {
                                         </td>
                                         <td class="px-6 py-4 text-center">
                                             <span class="text-lg ${p.isPriority ? 'text-orange-500' : 'text-gray-300'}" title="${p.isPriority ? 'Prioritário' : 'Normal'}">
-                                                ${p.isPriority ? '★' : '○'}
+                                                ${p.isPriority ? 'P' : 'C'}
                                             </span>
                                         </td>
                                     </tr>`
@@ -745,7 +805,8 @@ export const Templates = {
                                 </tr>
                             </thead>
                             <tbody class="divide-y divide-gray-100">
-                                ${attendedToday.length > 0 ? attendedToday.map(p => {
+                            ${Array.isArray(attendedToday) && attendedToday.length > 0 
+                                ? attendedToday.map(p => {
                                     const prio = getPriorityClass(p.priority);
                                     return `
                                     <tr class="hover:bg-green-50/30 transition-colors">
@@ -832,40 +893,54 @@ export const Templates = {
                         <div>
                             <label for="logo1-upload" class="block text-sm font-medium text-gray-700">Logo 1 (Instituição)</label>
                             <input type="file" id="logo1-upload" accept="image/*" class="mt-1 block w-full text-sm text-gray-500 file:mr-4 file:py-2 file:px-4 file:rounded-full file:border-0 file:text-sm file:font-semibold file:bg-blue-50 file:text-blue-700 hover:file:bg-blue-100">
-                            <img id="logo1-preview" src="${state.config.logo1_url}" class="mt-2 h-20 ${state.config.logo1_url ? '' : 'hidden'}">
+                            <img id="logo1-preview" src="${config.logo1_url}" class="mt-2 h-20 ${config.logo1_url ? '' : 'hidden'}">
                         </div>
                         <div>
                             <label for="logo2-upload" class="block text-sm font-medium text-gray-700">Logo 2 (Mantenedora)</label>
                             <input type="file" id="logo2-upload" accept="image/*" class="mt-1 block w-full text-sm text-gray-500 file:mr-4 file:py-2 file:px-4 file:rounded-full file:border-0 file:text-sm file:font-semibold file:bg-blue-50 file:text-blue-700 hover:file:bg-blue-100">
-                            <img id="logo2-preview" src="${state.config.logo2_url}" class="mt-2 h-20 ${state.config.logo2_url ? '' : 'hidden'}">
+                            <img id="logo2-preview" src="${config.logo2_url}" class="mt-2 h-20 ${config.logo2_url ? '' : 'hidden'}">
                         </div>
                     </div>
                 </fieldset>
 
                 <fieldset class="border p-4 rounded-md">
                      <legend class="text-lg font-semibold px-2">Informações da Instituição</legend>
-                     <div class="grid grid-cols-1 md:grid-cols-2 gap-6 mt-2">
-                        <div class="md:col-span-2">
+                     <div class="grid grid-cols-1 md:grid-cols-4 gap-6 mt-2"> <div class="md:col-span-3">
                             <label for="config-nome" class="block text-sm font-medium text-gray-700">Nome da Instituição</label>
                             <input type="text" id="config-nome" value="${state.config.nomeInstituicao}" class="mt-1 block w-full rounded-md border-gray-300 shadow-sm p-2">
                         </div>
-                        <div class="md:col-span-2">
+
+                        <div class="md:col-span-1">
+                            <label for="config-cnes" class="block text-sm font-medium text-gray-700">CNES</label>
+                            <input type="text" id="config-cnes" value="${state.config.cnes || ''}" class="mt-1 block w-full rounded-md border-gray-300 shadow-sm p-2" placeholder="0000000">
+                        </div>
+                        <div class="md:col-span-4">
                             <label for="config-endereco" class="block text-sm font-medium text-gray-700">Endereço</label>
                             <input type="text" id="config-endereco" value="${state.config.endereco}" class="mt-1 block w-full rounded-md border-gray-300 shadow-sm p-2">
                         </div>
-                        <div>
+                        
+                        <div class="md:col-span-2">
                             <label for="config-cidade" class="block text-sm font-medium text-gray-700">Cidade</label>
                             <input type="text" id="config-cidade" value="${state.config.cidade}" class="mt-1 block w-full rounded-md border-gray-300 shadow-sm p-2">
                         </div>
-                         <div>
+                        
+                        <div class="md:col-span-2">
                             <label for="config-uf" class="block text-sm font-medium text-gray-700">UF</label>
-                            <input type="text" id="config-uf" value="${state.config.uf}" class="mt-1 block w-full rounded-md border-gray-300 shadow-sm p-2">
+                            <select id="config-uf" class="mt-1 block w-full rounded-md border-gray-300 shadow-sm p-2">
+                                <option value="">Selecione</option>
+                                ${UFS.map(uf => `
+                                    <option value="${uf}" ${uf === (state.config.uf || '') ? 'selected' : ''}>
+                                        ${uf}
+                                    </option>
+                                `).join('')}
+                            </select>
                         </div>
-                        <div>
+
+                        <div class="md:col-span-2">
                             <label for="config-contato1" class="block text-sm font-medium text-gray-700">Telefone de Contato 1</label>
                             <input type="text" id="config-contato1" value="${state.config.contato1}" class="mt-1 block w-full rounded-md border-gray-300 shadow-sm p-2">
                         </div>
-                         <div>
+                         <div class="md:col-span-2">
                             <label for="config-contato2" class="block text-sm font-medium text-gray-700">Telefone de Contato 2</label>
                             <input type="text" id="config-contato2" value="${state.config.contato2}" class="mt-1 block w-full rounded-md border-gray-300 shadow-sm p-2">
                         </div>

@@ -75,3 +75,39 @@ export function normalizeText(text = '') {
     if (typeof text !== 'string') return '';
     return text.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase().trim();
 }
+
+export function formatDate(date, fromDateObject = false) {
+    if (!date) return '-';
+    // Se o input for um Timestamp do Firestore (tem .seconds), converte. 
+    // Se for Date JS (fromDateObject=true), usa direto.
+    const d = (fromDateObject || date instanceof Date) ? date : new Date(date.seconds * 1000);
+    
+    return d.toLocaleDateString('pt-BR', { 
+        day: '2-digit', 
+        month: '2-digit', 
+        year: 'numeric' 
+    });
+}
+
+export const UFS = [
+    'AC', 'AL', 'AP', 'AM', 'BA', 'CE', 'DF', 'ES', 'GO', 'MA', 
+    'MT', 'MS', 'MG', 'PA', 'PB', 'PR', 'PE', 'PI', 'RJ', 'RN', 
+    'RS', 'RO', 'RR', 'SC', 'SP', 'SE', 'TO'
+];
+
+export async function convertImageUrlToBase64(url) {
+    if (!url) return '';
+    try {
+        const response = await fetch(url);
+        const blob = await response.blob();
+        return new Promise((resolve, reject) => {
+            const reader = new FileReader();
+            reader.onloadend = () => resolve(reader.result);
+            reader.onerror = reject;
+            reader.readAsDataURL(blob);
+        });
+    } catch (error) {
+        console.error("Erro ao converter imagem para cache:", error);
+        return url; // Retorna a URL original em caso de falha (fallback)
+    }
+}

@@ -76,7 +76,7 @@ exports.createUser = onCall(async (request) => {
         throw new HttpsError('unauthenticated', 'The function must be called while authenticated.');
     }
 
-    const { fullName, email, password, roles, establishmentId, userIdToUpdate, birthDate, cpf, councilNumber, councilAcronym } = request.data;
+    const { fullName, email, password, roles, establishmentId, userIdToUpdate, birthDate, cpf, councilNumber, councilAcronym, sexo } = request.data;
 
     // Authorization check: Only allow if the caller's UID matches the establishmentId
     // This assumes the establishmentId is the owner's UID.
@@ -119,6 +119,7 @@ exports.createUser = onCall(async (request) => {
             cpf: cpf || null,
             councilNumber: councilNumber || null,
             councilAcronym: councilAcronym || null,
+            sexo: sexo || null,
             updatedAt: new Date(),
             createdAt: userIdToUpdate ? undefined : new Date() // Only set created at for new
         };
@@ -188,5 +189,3 @@ exports.onPatientStatusChange = onDocumentUpdated(
         return archivePatientData(event.data, event);
     }
 );
-
-
