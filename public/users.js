@@ -1,7 +1,7 @@
 // users.js
 
 // IMPORTAÇÃO CORRETA: Usa a instância já inicializada no config
-import { db, auth } from './firebase-config.js'; 
+import { db, auth } from '../firebase-config.js'; 
 import { collection, getDocs, addDoc, deleteDoc, doc } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
 import { onAuthStateChanged } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
 

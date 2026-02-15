@@ -4,7 +4,7 @@
 import { onAuthStateChanged } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
 // Importa a instância de auth e o app configurados
 import { auth } from "./firebase-config.js"; 
-import { PrescriptionModal } from './src/ui/PrescriptionModal.js';
+import { PrescriptionModal } from './public/src/ui/PrescriptionModal.js';
 
 let prescModal = null; 
 
