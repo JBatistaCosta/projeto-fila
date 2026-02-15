@@ -1,12 +1,10 @@
 // app.js
 
-// Importar apenas o observador da CDN
+// Importa apenas o observador da CDN
 import { onAuthStateChanged } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
-
-// Importar a instância de auth e o app configurados
+// Importa a instância de auth e o app configurados
 import { auth } from "./firebase-config.js"; 
-
-import { PrescriptionModal } from './ui/PrescriptionModal.js';
+import { PrescriptionModal } from './src/ui/PrescriptionModal.js';
 
 let prescModal = null; 
 
@@ -39,6 +37,8 @@ window.abrirPrescricao = function(elementoBotao) {
         birthdate: nasc,
         weight: peso // Passa o peso para o modal
     });
+
+    console.log("Abrindo prescrição para:", elementoBotao.dataset.nome);
 };
 
 /**

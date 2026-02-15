@@ -1,4 +1,7 @@
-// ui/PrescriptionModal.js
+// /src/ui/PrescriptionModal.js
+
+import { db } from '../config/firebase.js';
+import { collection, addDoc, serverTimestamp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
 
 // 1. Adicionamos 'getInstitutionData' aos imports
 import { getMedicationCatalog, savePrescriptionTemplate, getUserTemplates, getInstitutionData } from '../services/prescriptionService.js';
@@ -119,6 +122,15 @@ export class PrescriptionModal {
         let type = tipoReceitaPreDefinido || await this.askPrescriptionType();
         if (!type) return;
 
+        // --- LER DADOS DO MÉDICO DO LOCALSTORAGE ---
+        const doctorSettings = JSON.parse(localStorage.getItem('doctorSettings') || '{}');
+    
+        // Usa estes dados para preencher o cabeçalho/rodapé
+        const doctorName = doctorSettings.name || 'Médico Responsável';
+        const doctorCRM = doctorSettings.crm || '-----';
+        const doctorUF = doctorSettings.uf || '';
+        const doctorRoom = doctorSettings.room || '';
+        
         // Captura elementos com segurança
         const elName = document.getElementById('presc-name');
         const elWeight = document.getElementById('presc-weight');

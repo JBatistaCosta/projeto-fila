@@ -1,18 +1,18 @@
-// services/prescriptionService.js
+// src/services/prescriptionService.js
 
 // 1. Importar funções do Firestore (CDN versão 11.6.1)
+import { db } from '../config/firebase.js'; // Ajuste o caminho se necessário (ex: '../src/config/firebase.js' se o arquivo estiver na raiz services)
 import { 
-  getFirestore, 
-  doc, 
-  getDoc, 
-  setDoc, 
-  collection, 
-  addDoc, 
-  serverTimestamp 
+    collection, 
+    getDocs, 
+    addDoc, 
+    query, 
+    where, 
+    orderBy,
+    serverTimestamp,
+    doc,
+    getDoc
 } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
-
-// 2. Importar o 'db' JÁ CONFIGURADO do seu arquivo
-import { db } from "../firebase-config.js";
 
 export async function getInstitutionData(establishmentId) {
   const docRef = doc(db, "establishments", establishmentId);

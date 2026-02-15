@@ -1,16 +1,12 @@
 // src/config/firebase.js
-import { initializeApp } from "firebase/app";
-import { getAuth } from "firebase/auth";
-import { getFirestore } from "firebase/firestore";
-import { getFunctions } from "firebase/functions";
-import { getStorage } from "firebase/storage";
+import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+import { getAuth } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+import { getFirestore } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+import { getStorage } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-storage.js";
+import { getFunctions } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-functions.js";
 
-// TODO: Add SDKs for Firebase products that you want to use
-// https://firebase.google.com/docs/web/setup#available-libraries
-
-// Your web app's Firebase configuration
-// For Firebase JS SDK v7.20.0 and later, measurementId is optional
 const firebaseConfig = {
+    // ... Mantém as chaves/configuração aqui ...
     apiKey: "AIzaSyB7vn_hqxOIbdi3NjF54_l_wUdHR166wxY",
     authDomain: "fila-atendimento-472912.firebaseapp.com",
     projectId: "fila-atendimento-472912",
@@ -22,7 +18,8 @@ const firebaseConfig = {
 
 const app = initializeApp(firebaseConfig);
 
-export const auth = getAuth(app);
+// Exportar para usar nos outros arquivos
 export const db = getFirestore(app);
-export const functions = getFunctions(app);
+export const auth = getAuth(app);
 export const storage = getStorage(app);
+export const functions = getFunctions(app);

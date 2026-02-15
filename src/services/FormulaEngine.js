@@ -1,4 +1,4 @@
-// Arquivo: src/services/FormulaEngine.js
+// src/services/FormulaEngine.js
 // (Ajuste o caminho do import conforme seu projeto: node_modules ou CDN)
 import { create, all } from 'https://cdn.jsdelivr.net/npm/mathjs@14.0.0/+esm';
 

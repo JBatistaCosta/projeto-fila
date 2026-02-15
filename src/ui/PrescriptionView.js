@@ -1,9 +1,9 @@
-// ui/PrescriptionView.js
+// src/ui/PrescriptionView.js
 
 export const PrescriptionView = {
 
     /**
-     * Gera o HTML principal do Modal (Mantido o original, focado na visualização de tela)
+     * Gera o HTML principal do Modal
      */
     getModalHTML(patient, ageDisplay, medCatalog) {
         const catalogOptions = medCatalog
@@ -138,37 +138,39 @@ export const PrescriptionView = {
     },
 
     /**
-     * Gera o HTML completo para impressão usando os dados do banco
-     * @param {Object} data - Dados da prescrição (paciente, itens)
-     * @param {Object} config - Configurações da instituição (state.config)
-     * @param {Object} doctor - Dados do usuário logado (state.user)
-     * @param {string} type - 'SIMPLES' ou 'ESPECIAL'
+     * Gera o HTML completo para impressão
      */
-    getPrintHTML(data, config, doctor, type = 'SIMPLES') {
-        // Formata data atual
+    getPrintHTML(data, config, authUser, type = 'SIMPLES') {
         const now = new Date();
         const dateString = now.toLocaleDateString('pt-BR', { day: '2-digit', month: 'long', year: 'numeric' });
         const timeString = now.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
 
-        // Prepara dados da instituição com fallbacks
+        // --- INTEGRAÇÃO COM CONFIGURAÇÃO LOCAL (Passo Importante) ---
+        // Tenta ler as configurações salvas neste computador (para sala e overrides)
+        const localSettings = JSON.parse(localStorage.getItem('doctorSettings') || '{}');
+
+        // Dados do Médico: Prioridade para o local, depois para o Auth
+        const doctorName = localSettings.name || authUser.displayName || 'Médico Responsável';
+        const doctorCRM = localSettings.crm || authUser.crm || '___';
+        const doctorUF = localSettings.uf || authUser.uf || 'UF';
+        const doctorRoom = localSettings.room || ''; // Sala (ex: "Consultório 1")
+
+        // Dados da Instituição
         const inst = {
-            logoLeft: config.logo1_url || '',
-            logoRight: config.logo2_url || '',
+            logoLeft: config.logo2_url || '',
+            logoRight: config.logo1_url || '',
             mantenedora: config.nomeMantenedora || 'PREFEITURA MUNICIPAL',
             secundaria: config.nomeSecundaria || 'SECRETARIA DE SAÚDE',
             nome: config.nomeInstituicao || 'UNIDADE DE SAÚDE',
             endereco: `${config.endereco || ''} ${config.cidade ? '- ' + config.cidade : ''} ${config.uf ? '- ' + config.uf : ''}`,
-            contato: config.contato1 || config.contato2 || ''
+            contato: config.contato1 || config.contato2 || '',
+            cidade: config.cidade || '',
+            uf: config.uf || ''
         };
-
-        const doctorName = doctor.displayName || doctor.email || 'Médico Responsável';
-        // Tenta pegar CRM se existir no objeto doctor (depende da sua implementação de user profile)
-        const doctorCRM = doctor.crm || doctor.councilNumber || '___'; 
-        const doctorUF = doctor.councilState || doctor.uf || 'UF';
 
         // Paginação
         const isSpecial = type === 'ESPECIAL';
-        const itemsPerPage = isSpecial ? 3 : 6; // Ajustado para o novo layout
+        const itemsPerPage = isSpecial ? 3 : 6;
         
         const pages = [];
         for (let i = 0; i < data.items.length; i += itemsPerPage) {
@@ -176,15 +178,15 @@ export const PrescriptionView = {
         }
         if (pages.length === 0) pages.push([]);
 
-        // Gera HTML
+        // Gera HTML das páginas
         const pagesHTML = pages.map((pageItems, pageIndex) => {
             return `
                 <div class="sheet">
-                    ${this.renderVia(data, pageItems, inst, doctorName, doctorCRM, doctorUF, dateString, timeString, isSpecial, 1, pageIndex + 1, pages.length)}
+                    ${this.renderVia(data, pageItems, inst, doctorName, doctorCRM, doctorUF, doctorRoom, dateString, timeString, isSpecial, 1, pageIndex + 1, pages.length)}
                     
                     <div class="cut-line"></div>
 
-                    ${this.renderVia(data, pageItems, inst, doctorName, doctorCRM, doctorUF, dateString, timeString, isSpecial, 2, pageIndex + 1, pages.length)}
+                    ${this.renderVia(data, pageItems, inst, doctorName, doctorCRM, doctorUF, doctorRoom, dateString, timeString, isSpecial, 2, pageIndex + 1, pages.length)}
                 </div>
             `;
         }).join('');
@@ -238,11 +240,9 @@ export const PrescriptionView = {
                         border-left: 1px dashed #ccc;
                     }
 
-                    /* --- ESTILOS DO NOVO LAYOUT (Baseado no HTML enviado) --- */
-                    
                     /* CABEÇALHO */
                     .header-container { display: flex; justify-content: space-between; align-items: center; border-bottom: 2px solid #000; padding-bottom: 5px; margin-bottom: 8px; height: 50px; }
-                    .header-logo { height: 40px; width: 40px; object-fit: contain; }
+                    .header-logo { height: 40px; width: auto; max-width: 100px; object-fit: contain; }
                     .header-text { text-align: center; line-height: 1.1; flex: 1; padding: 0 5px; }
                     .header-mantenedora { font-size: 8pt; text-transform: uppercase; color: #444; margin-bottom: 2px; }
                     .header-hospital { font-size: 9pt; font-weight: 900; text-transform: uppercase; color: #000; }
@@ -298,18 +298,19 @@ export const PrescriptionView = {
     /**
      * Renderiza o conteúdo de uma única via (metade da folha)
      */
-    renderVia(data, items, inst, docName, docCRM, docUF, dateString, timeString, isSpecial, viaNumber, pageNum, totalPages) {
+    renderVia(data, items, inst, docName, docCRM, docUF, docRoom, dateString, timeString, isSpecial, viaNumber, pageNum, totalPages) {
         
         const title = isSpecial ? "RECEITA DE CONTROLE ESPECIAL" : "RECEITUÁRIO MÉDICO";
         const viaLabel = viaNumber === 1 ? "1ª VIA (FARMÁCIA)" : "2ª VIA (PACIENTE)";
 
-        // Calcula Idade
         let ageStr = '';
         if(data.birthdate) {
-            // Lógica simples de idade para impressão
-            // Idealmente usar a mesma função calculateAge do app.js
             ageStr = `(${data.age || ''})`; 
         }
+
+        // Formatação do endereço do emitente com Sala
+        const emitenteLinha2 = `${inst.endereco} &nbsp;|&nbsp; Tel: ${inst.contato}`;
+        // const emitenteSala = docRoom ? `<br><span style="font-weight:bold; color:#000;">${docRoom}</span>` : '';
 
         return `
             <div class="via">
@@ -335,7 +336,7 @@ export const PrescriptionView = {
                 <div class="data-box">
                     <div><strong>Dr(a). ${docName}</strong> (CRM-${docUF} ${docCRM})</div>
                     <div style="font-size: 8pt; margin-top: 2px; color:#444;">
-                        ${inst.endereco} &nbsp;|&nbsp; Tel: ${inst.contato}
+                        ${emitenteLinha2}
                     </div>
                 </div>
 
@@ -377,7 +378,7 @@ export const PrescriptionView = {
                             <div style="font-size: 8pt; color: #555;">Carimbo e Assinatura do Médico</div>
                             
                             <div class="location-date">
-                                ${inst.cidade || 'Local'}, ${dateString}.
+                                ${inst.cidade || 'Local'} ${inst.uf ? '- ' + inst.uf : ''}, ${dateString}.
                             </div>
                         </div>
                     </div>
@@ -405,7 +406,7 @@ export const PrescriptionView = {
 
                 <div class="system-footer">
                     <div>
-                        Impresso em ${dateString} às ${timeString} por ${docName}
+                        Impresso em ${dateString} às ${timeString} por ${docName} ${docRoom ? `(${docRoom})` : ''}
                     </div>
                     <div>
                         Pág. ${pageNum}/${totalPages}

@@ -7,15 +7,13 @@ service cloud.firestore {
     }
 
     match /establishments/{userId} {
-      // Permite leitura e escrita no documento do próprio estabelecimento
       allow read, write: if isOwner(userId);
       
-      // Permite acesso total recursivamente a todas as subcoleções do usuário
       match /{document=**} {
         allow read, write: if isOwner(userId);
       }
     }
-
+    
     // COLEÇÃO DE MEDICAMENTOS (Catálogo)
     // Leitura: Qualquer usuário autenticado (médico)
     // Escrita: Apenas administradores (ou ninguém, se for estático)

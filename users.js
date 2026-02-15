@@ -1,23 +1,20 @@
+// users.js
 
-import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
-import { getAuth, onAuthStateChanged, signOut } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
-import { getFirestore, collection, doc, getDoc, getDocs, setDoc, addDoc, deleteDoc, query, orderBy, serverTimestamp, runTransaction, onSnapshot } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
-import { getFunctions, httpsCallable } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-functions.js";
+// IMPORTAÇÃO CORRETA: Usa a instância já inicializada no config
+import { db, auth } from './firebase-config.js'; 
+import { collection, getDocs, addDoc, deleteDoc, doc } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+import { onAuthStateChanged } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
 
+// Lógica de autenticação e banco de dados
+onAuthStateChanged(auth, async (user) => {
+    if (user) {
+        console.log("Usuário logado:", user.uid);
+        loadUsers(user.uid);
+    } else {
+        window.location.href = 'index.html';
+    }
+});
 
-const firebaseConfig = {
-    apiKey: "AIzaSyB7vn_hqxOIbdi3NjF54_l_wUdHR166wxY",
-    authDomain: "fila-atendimento-472912.firebaseapp.com",
-    projectId: "fila-atendimento-472912",
-    storageBucket: "fila-atendimento-472912.firebasestorage.app",
-    messagingSenderId: "3576032082",
-    appId: "1:3576032082:web:82a9beeef02344889da88b",
-    measurementId: "G-MWVSPQWQBJ"
-};
-
-
-const app = initializeApp(firebaseConfig);
-const db = getFirestore(app);
 
 // --- ATIVAR PERSISTÊNCIA OFFLINE ---
 enableIndexedDbPersistence(db).catch((err) => {
