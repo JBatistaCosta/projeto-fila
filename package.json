@@ -1,6 +1,6 @@
 {
   "dependencies": {
-    "firebase-functions": "^7.0.5",
+    "firebase-functions": "^11.x",
     "mathjs": "^15.1.0"
   }
 }

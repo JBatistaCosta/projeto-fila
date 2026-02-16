@@ -549,9 +549,9 @@ export const Templates = {
     },
 
     panel(patients, config, currentAnnouncement, isPanelAudioActive) {
-        // 1. Definição de logotipos (Prioridade: Cache Base64 > URL Online > Vazio)
-        const logo1 = config?.logo1_base64 || config?.logo1_url || '';
-        const logo2 = config?.logo2_base64 || config?.logo2_url || '';
+        // 1. Definição de logotipos (Prioridade:  URL Online > Vazio)
+        const logo1 = config?.logo1_url || '';
+        const logo2 = config?.logo2_url || '';
 
         // 2. HTML do Cabeçalho (Criado antes para ser usado em qualquer estado)
         const panelHeaderHtml = `

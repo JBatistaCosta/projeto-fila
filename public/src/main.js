@@ -129,24 +129,6 @@ async function handleUserLogin(user) {
         if (configSnap.exists()) {
             const data = configSnap.data();
             state.config = { ...defaultConfig, ...data };
-
-            // --- LÓGICA DE CACHE PERSISTENTE ---
-            // Carrega do LocalStorage ou baixa e converte se necessário
-            const logoPromises = [];
-            
-            if (state.config.logo1_url) {
-                logoPromises.push(loadAndCacheLogo('logo1', state.config.logo1_url)
-                    .then(b64 => state.config.logo1_base64 = b64));
-            }
-            
-            if (state.config.logo2_url) {
-                logoPromises.push(loadAndCacheLogo('logo2', state.config.logo2_url)
-                    .then(b64 => state.config.logo2_base64 = b64));
-            }
-
-            // Aguarda o processamento das imagens (opcional, mas evita "flash" na UI)
-            await Promise.all(logoPromises);
-            // -----------------------------------
         }
         updateHeaderUI();
 
@@ -592,16 +574,14 @@ document.body.addEventListener('change', async (e) => {
             if (state.user && state.user.uid) {
                 const configRef = doc(db, `establishments/${state.user.uid}/configurations/main`);
                 
+                // Salva apenas a URL, o navegador gerencia o cache da imagem
                 await updateDoc(configRef, {
-                    [`${logoKey}_url`]: downloadURL,
-                    [`${logoKey}_base64`]: null // Força limpar o cache antigo
+                    [`${logoKey}_url`]: downloadURL
                 });
-
-                // 5. Atualiza o estado local imediatamente
+            
                 state.config[`${logoKey}_url`] = downloadURL;
-                state.config[`${logoKey}_base64`] = null;
-
-                Toast.success("Salvo com sucesso! ✅");
+                updateHeaderUI(); // Atualiza a logo no cabeçalho imediatamente
+                Toast.success("Logo atualizada com sucesso!");
             }
 
         } catch (error) {
@@ -760,17 +740,7 @@ async function handleSaveConfig() {
         if(file1) newConfig.logo1_url = await uploadLogo(file1, 'logo1');
         if(file2) newConfig.logo2_url = await uploadLogo(file2, 'logo2');
 
-        await setDoc(doc(db, `establishments/${state.user.uid}/configurations/main`), newConfig, { merge: true });
-        // --- ATUALIZAÇÃO IMEDIATA DO CACHE ---
-        // Se mudou a URL, forçamos a atualização do cache local
-        if (newConfig.logo1_url) {
-            state.config.logo1_base64 = await loadAndCacheLogo('logo1', newConfig.logo1_url);
-        }
-        if (newConfig.logo2_url) {
-            state.config.logo2_base64 = await loadAndCacheLogo('logo2', newConfig.logo2_url);
-        }
-        // -------------------------------------
-        state.config = { ...state.config, ...newConfig };
+        await setDoc(doc(db, `establishments/${state.user.uid}/configurations/main`), newConfig, { merge: true });        state.config = { ...state.config, ...newConfig };
 
         updateHeaderUI();
         Toast.success('Configurações salvas!');
@@ -1039,36 +1009,37 @@ function toggleHeader() {
 }
 
 function updateHeaderUI() {
-    const hName = document.getElementById('header-institution-name');
     const hLogo = document.getElementById('header-logo');
+    const hLogo2 = document.getElementById('header-logo2');
+    const hName = document.getElementById('header-institution-name');
     
-    // Atualiza o Nome
-    if(hName) hName.textContent = state.config.nomeInstituicao || 'Nome da Instituição';
+    if(hName) hName.textContent = state.config?.nomeInstituicao ?? 'Sistema de Atendimento';
 
-    // Atualiza o Logo 1 (Prioridade: Cache Base64 -> URL Online)
     if(hLogo) {
-        // Tenta pegar o Base64 primeiro. Se não tiver, pega a URL.
-        const logoSrc = state.config.logo1_base64 || state.config.logo1_url;
+        // Tentamos a URL do Firebase; se não existir, hLogo recebe undefined.
+        const logoUrl = state.config?.logo1_url;
         
-        if (logoSrc) {
-            hLogo.src = logoSrc;
+        if (logoUrl) {
+            hLogo.src = logoUrl;
             hLogo.classList.remove('hidden');
         } else {
-            // Se não houver logo configurado, esconde o elemento
+            // Fallback: esconde ou usa imagem padrão.
             hLogo.classList.add('hidden');
             hLogo.src = ''; 
         }
     }
 
-    // (Opcional) Se você tiver um elemento para o segundo logo no seu HTML
-    const hLogo2 = document.getElementById('header-logo-2'); 
     if(hLogo2) {
-        const logo2Src = state.config.logo2_base64 || state.config.logo2_url;
-        if (logo2Src) {
-            hLogo2.src = logo2Src;
-            hLogo2.classList.remove('hidden');
+        // Tentamos a URL do Firebase; se não existir, hLogo2 recebe undefined.
+        const logoUrl = state.config?.logo2_url;
+        
+        if (logoUrl) {
+            hLogo2.src = logoUrl;
+            hLogo.classList.remove('hidden');
         } else {
+            // Fallback: esconde ou usa imagem padrão.
             hLogo2.classList.add('hidden');
+            hLogo2.src = ''; 
         }
     }
 }
@@ -1313,7 +1284,7 @@ async function handlePrintPatientSheet() {
     }
 
     try {
-        const response = await fetch('docs/FICHA-ATEND.html');
+        const response = await fetch('src/docs/FICHA-ATEND.html');
         if (!response.ok) {
             showToast('Erro ao carregar o modelo da ficha. Verifique se o arquivo /docs/FICHA-ATEND.html existe.', 'error');
             return;
@@ -1324,8 +1295,8 @@ async function handlePrintPatientSheet() {
         printWindow.document.write(template);
         
         // Preencher dados da instituição
-        printWindow.document.getElementById('ficha-logo1').src = state.config.logo1_url || '';
-        printWindow.document.getElementById('ficha-logo2').src = state.config.logo2_url || '';
+        printWindow.document.getElementById('ficha-logo1').src = state.config?.logo1_url || '';
+        printWindow.document.getElementById('ficha-logo2').src = state.config?.logo2_url || '';
         printWindow.document.getElementById('ficha-nome-instituicao').textContent = state.config.nomeInstituicao || '';
         printWindow.document.getElementById('ficha-nome-mantenedora').textContent = state.config.nomeMantenedora || '';
         printWindow.document.getElementById('ficha-nome-mant-secundaria').textContent = state.config.nomeSecundaria || '';
@@ -1399,52 +1370,3 @@ window.abrirPrescricao = function(btn) {
     if (!state.prescModal) return;
     state.prescModal.open({ name: btn.dataset.nome, birthdate: btn.dataset.nasc, weight: btn.dataset.peso });
 };
-
-// Função de Gestão de Cache: gere toda a lógica de verificar, salvar e carregar do localStorage.
-async function loadAndCacheLogo(logoKey, firebaseUrl) {
-    // 1. Validação inicial
-    if (!firebaseUrl || typeof firebaseUrl !== 'string') return '';
-
-    const cacheKeyData = `cached_${logoKey}_data`; 
-    const cacheKeyUrl = `cached_${logoKey}_url`;   
-
-    const cachedUrl = localStorage.getItem(cacheKeyUrl);
-    const cachedData = localStorage.getItem(cacheKeyData);
-
-    // 2. CACHE HIT (Sucesso: Já temos a imagem certa)
-    if (cachedData && cachedUrl === firebaseUrl) {
-        console.log(`[Cache] Usando versão local para ${logoKey}`);
-        return cachedData;
-    }
-
-    // 3. CACHE MISS (Tentar baixar e converter)
-    console.log(`[Cache] Baixando e convertendo ${logoKey}...`);
-    
-    try {
-        // Tenta converter. Se der 404 no helper, ele deve lançar erro ou retornar null.
-        const base64 = await Helpers.convertImageUrlToBase64(firebaseUrl);
-        
-        // Se a conversão retornou algo inválido, paramos aqui.
-        if (!base64 || !base64.startsWith('data:image')) {
-            console.warn(`[Cache] A URL de ${logoKey} parece inválida ou inacessível.`);
-            return ''; // Retorna vazio para esconder a imagem
-        }
-
-        // Se chegou aqui, a imagem é boa! Tenta salvar.
-        try {
-            localStorage.setItem(cacheKeyData, base64);
-            localStorage.setItem(cacheKeyUrl, firebaseUrl);
-        } catch (e) {
-            console.warn("Quota do LocalStorage excedida. Usando imagem sem salvar no cache.");
-        }
-        
-        return base64;
-
-    } catch (error) {
-        console.error(`[Cache] Erro ao processar ${logoKey}:`, error);
-        // CORREÇÃO CRÍTICA:
-        // Se deu erro (ex: 404, CORS), retornamos vazio.
-        // Não retornamos a URL original, pois sabemos que ela está a causar problemas.
-        return ''; 
-    }
-}

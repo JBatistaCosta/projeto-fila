@@ -157,8 +157,8 @@ export const PrescriptionView = {
 
         // Dados da Instituição
         const inst = {
-            logoLeft: config?.logo2_base64 || config?.logo2_url || '',
-            logoRight: config?.logo1_base64 || config?.logo1_url || '',
+            logoLeft: config.logo2_url || '',
+            logoRight:config.logo1_url || '',
             mantenedora: config.nomeMantenedora || 'PREFEITURA MUNICIPAL',
             secundaria: config.nomeSecundaria || 'SECRETARIA DE SAÚDE',
             nome: config.nomeInstituicao || 'UNIDADE DE SAÚDE',

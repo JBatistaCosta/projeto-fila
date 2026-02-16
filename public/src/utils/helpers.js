@@ -94,20 +94,3 @@ export const UFS = [
     'MT', 'MS', 'MG', 'PA', 'PB', 'PR', 'PE', 'PI', 'RJ', 'RN', 
     'RS', 'RO', 'RR', 'SC', 'SP', 'SE', 'TO'
 ];
-
-export async function convertImageUrlToBase64(url) {
-    if (!url) return '';
-    try {
-        const response = await fetch(url);
-        const blob = await response.blob();
-        return new Promise((resolve, reject) => {
-            const reader = new FileReader();
-            reader.onloadend = () => resolve(reader.result);
-            reader.onerror = reject;
-            reader.readAsDataURL(blob);
-        });
-    } catch (error) {
-        console.error("Erro ao converter imagem para cache:", error);
-        return url; // Retorna a URL original em caso de falha (fallback)
-    }
-}

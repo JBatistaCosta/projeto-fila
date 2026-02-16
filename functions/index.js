@@ -78,11 +78,19 @@ exports.createUser = onCall(async (request) => {
 
     const { fullName, email, password, roles, establishmentId, userIdToUpdate, birthDate, cpf, councilNumber, councilAcronym, sexo } = request.data;
 
-    // Authorization check: Only allow if the caller's UID matches the establishmentId
-    // This assumes the establishmentId is the owner's UID.
-    if (request.auth.uid !== establishmentId) {
-        throw new HttpsError('permission-denied', 'Only the establishment owner can manage users.');
+    // --- NOVA VALIDAÇÃO DE ROLE ---
+    // Busca o documento do usuário que está chamando a função
+    const callerDoc = await db.doc(`establishments/${establishmentId}/users/${request.auth.uid}`).get();
+    const callerData = callerDoc.data();
+
+    // Permite se for o dono do estabelecimento OU se tiver a role 'admin'
+    const isOwner = request.auth.uid === establishmentId;
+    const isAdmin = callerData && callerData.roles && callerData.roles.includes('admin');
+
+    if (!isOwner && !isAdmin) {
+        throw new HttpsError('permission-denied', 'Only admins or the establishment owner can manage users.');
     }
+    // ------------------------------
 
     const auth = getAuth();
     const db = getFirestore();
