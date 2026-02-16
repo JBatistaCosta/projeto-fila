@@ -1,90 +1,92 @@
-// src/services/audioService.js
+// public/src/services/audioService.js
+import { Toast } from '../ui/toast.js';
 
 export const AudioService = {
     context: null,
-    
-    // Inicializa ou retoma o AudioContext
-    async init() {
-        if (!this.context) {
-            try {
-                this.context = new (window.AudioContext || window.webkitAudioContext)();
-            } catch(e) {
-                console.error("AudioContext não suportado", e);
-                return;
-            }
-        }
-        
-        if (this.context.state === 'suspended') {
-            await this.context.resume();
-        }
-    },
+    audioBuffers: new Map(),
 
-    // Alias para manter compatibilidade com a chamada do botão
-    async resume() {
-        await this.init();
-        this.warmUpSpeech(); // "Acorda" a voz também
-    },
-
-    // Truque para "acordar" a síntese de voz no Chrome/Edge
-    warmUpSpeech() {
-        if ('speechSynthesis' in window) {
-            // Cria uma fala vazia para forçar o navegador a carregar o motor de voz
-            const empty = new SpeechSynthesisUtterance('');
-            empty.volume = 0;
-            window.speechSynthesis.speak(empty);
-        }
-    },
-
-    // Seu método de auto-unlock (Mantive pois é útil como backup)
-    setupAutoUnlock() {
-        const unlock = async () => {
-            await this.resume();
-            // Se o contexto estiver a rodar, removemos os listeners
-            if (this.context && this.context.state === 'running') {
-                ['click', 'touchstart', 'keydown'].forEach(evt => 
-                    document.removeEventListener(evt, unlock)
-                );
-            }
-        };
-
-        ['click', 'touchstart', 'keydown'].forEach(evt => 
-            document.addEventListener(evt, unlock)
-        );
-    },
-
-    async playFile(url, volume = 6) {
-        if (!this.context) await this.init();
-        
-        if (!url) return null;
-
-        const sound = new Audio(url);
-        // Garante volume entre 0 e 1 (Math.min/max protege contra valores errados)
-        sound.volume = Math.min(Math.max(volume / 10, 0), 1); 
+    /**
+     * Inicializa o AudioContext apenas após um gesto do utilizador.
+     * Isto evita o erro de bloqueio de autoplay dos navegadores.
+     */
+    init() {
+        if (this.context) return;
         
         try {
-            await sound.play();
-            return sound;
-        } catch (err) {
-            console.warn("Autoplay bloqueado ou erro de áudio:", err);
+            this.context = new (window.AudioContext || window.webkitAudioContext)();
+            console.log("AudioContext inicializado com sucesso.");
+        } catch (e) {
+            console.error("Erro ao criar AudioContext:", e);
+            Toast.error("Erro ao inicializar sistema de áudio.");
+        }
+    },
+
+    /**
+     * Configura o desbloqueio automático do áudio no primeiro clique ou toque na página.
+     */
+    setupAutoUnlock() {
+        const unlock = () => {
+            this.init();
+            if (this.context?.state === 'suspended') {
+                this.context.resume();
+            }
+            // Remove os listeners após o primeiro desbloqueio de sucesso
+            window.removeEventListener('click', unlock);
+            window.removeEventListener('touchstart', unlock);
+        };
+
+        window.addEventListener('click', unlock);
+        window.addEventListener('touchstart', unlock);
+    },
+
+    /**
+     * Reproduz um ficheiro de áudio local (ex: som de campainha).
+     */
+    async playFile(path, volume = 1) {
+        this.init(); // Garante que o contexto existe
+        
+        try {
+            let buffer = this.audioBuffers.get(path);
+            
+            if (!buffer) {
+                const response = await fetch(path);
+                const arrayBuffer = await response.arrayBuffer();
+                buffer = await this.context.decodeAudioData(arrayBuffer);
+                this.audioBuffers.set(path, buffer);
+            }
+
+            const source = this.context.createBufferSource();
+            const gainNode = this.context.createGain();
+            
+            source.buffer = buffer;
+            gainNode.gain.value = volume / 10; // Normaliza escala 0-10 para 0-1
+            
+            source.connect(gainNode);
+            gainNode.connect(this.context.destination);
+            
+            source.start(0);
+            return source;
+        } catch (e) {
+            console.error("Erro ao reproduzir ficheiro de áudio:", e);
             return null;
         }
     },
 
+    /**
+     * Sintetiza voz a partir de texto utilizando a Web Speech API.
+     * Integrado com o volume das configurações.
+     */
     speak(text, volume = 10) {
-        if (!text || text.trim() === '') return;
-        
-        if ('speechSynthesis' in window) {
-            // Cancela falas anteriores para não encavalar
-            window.speechSynthesis.cancel(); 
-            
-            const u = new SpeechSynthesisUtterance(text);
-            u.lang = 'pt-BR';
-            u.volume = Math.min(Math.max(volume / 10, 0), 1);
-            
-            // Dica: Ajustar rate (velocidade) se necessário
-            u.rate = 1.1; 
-            
-            window.speechSynthesis.speak(u);
-        }
+        if (!text) return;
+
+        // Cancela falas anteriores para não encavalar
+        window.speechSynthesis.cancel();
+
+        const utterance = new SpeechSynthesisUtterance(text);
+        utterance.lang = 'pt-BR';
+        utterance.volume = volume / 10;
+        utterance.rate = 1.0;
+
+        window.speechSynthesis.speak(utterance);
     }
 };

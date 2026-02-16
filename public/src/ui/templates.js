@@ -548,71 +548,72 @@ export const Templates = {
                     </div>`;
     },
 
-    panel(patients, config, currentAnnouncement, isPanelAudioActive) {
-        // 1. Definição de logotipos (Prioridade:  URL Online > Vazio)
-        const logo1 = config?.logo1_url || '';
-        const logo2 = config?.logo2_url || '';
+    panel(patients, uid, attendedToday, config, announcementTemplates, currentAnnouncement, isPanelAudioActive) {        console.log("--- DEBUG PAINEL ---");
+        console.log("Config recebida:", config);
+        // ---------------------------------------------------------
 
-        // 2. HTML do Cabeçalho (Criado antes para ser usado em qualquer estado)
+        // DEFINIÇÃO DE VARIÁVEIS SEGURAS
+        // Se config for nulo, usa um objeto vazio para não dar erro
+        const safeConfig = config || {}; 
+        
+        // Define valores padrão se não existirem
+        const nomeInstituicao = safeConfig.nomeInstituicao || 'Instituição (Nome não definido)';
+        // Corrigindo a classe de altura: h-30 não existe no tailwind padrão, usamos h-24 ou style fixo
+    
+        // 1. DEFINIÇÃO DO CABEÇALHO
+        // Usamos 'config?.parametro' para evitar erros se a configuração estiver vazia
         const panelHeaderHtml = `
-            <div class="flex justify-between items-center mb-4 px-4 py-4 bg-white rounded-lg shadow-md">
-                <div class="flex-1 text-left">
-                    ${logo1 
-                        ? `<img src="${logo1}" alt="Logo 1" class="h-24 object-contain inline-block">` 
-                        : '<div class="w-48 h-24 inline-block"></div>'
+            <div style="background-color: white; padding: 10px; border-radius: 8px; box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1); display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px;">
+                
+                <div style="flex: 1; text-align: left;">
+                    ${safeConfig.logo1_url 
+                        ? `<img src="${safeConfig.logo1_url}" alt="Logo 1" style="height: 80px; width: auto; max-width: 100%; object-fit: contain;">` 
+                        : '<div style="height: 80px; width: 80px; background-color: #f0f0f0; display: flex; align-items: center; justify-content: center; color: #999; font-size: 10px;">Sem Logo 1</div>'
                     }
                 </div>
-                <h1 class="flex-[2] text-xl lg:text-3xl font-bold text-gray-800 text-center mx-3 leading-tight break-words">
-                    ${config.nomeInstituicao || 'Pronto Socorro'}
-                </h1>
-                <div class="flex-1 text-right">
-                    ${logo2 
-                        ? `<img src="${logo2}" alt="Logo 2" class="h-24 object-contain inline-block">` 
-                        : '<div class="w-48 h-24 inline-block"></div>'
+
+                <div style="flex: 2; text-align: center; padding: 0 10px;">
+                    <h1 style="font-size: 24px; font-weight: bold; color: #1f2937; line-height: 1.2;">
+                        ${nomeInstituicao}
+                    </h1>
+                </div>
+
+                <div style="flex: 1; text-align: right;">
+                    ${safeConfig.logo2_url 
+                        ? `<img src="${safeConfig.logo2_url}" alt="Logo 2" style="height: 80px; width: auto; max-width: 100%; object-fit: contain; margin-left: auto;">` 
+                        : '<div style="height: 80px; width: 80px; background-color: #f0f0f0; display: flex; align-items: center; justify-content: center; color: #999; font-size: 10px; margin-left: auto;">Sem Logo 2</div>'
                     }
                 </div>
             </div>
         `;
-        
-        // 3. Verifica se o áudio está ativo (Se não, mostra tela de ativação COM cabeçalho)
+    
+        // 2. TELA DE BLOQUEIO DE SOM (Se o áudio não estiver ativo)
         if (!isPanelAudioActive) {
             return `
-                <div class="anti-burn-in p-4 h-screen flex flex-col bg-gray-50">
-                    ${panelHeaderHtml}
-                    
-                    <div class="flex-grow flex items-center justify-center">
-                        <div class="bg-white p-8 rounded-lg shadow-xl text-center max-w-2xl w-full">
-                            <div class="mb-6 text-yellow-500">
-                                <svg xmlns="http://www.w3.org/2000/svg" class="h-20 w-20 mx-auto" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15.536 8.464a5 5 0 010 7.072m2.828-9.9a9 9 0 010 12.728M5.586 15H4a1 1 0 01-1-1v-4a1 1 0 011-1h1.586l4.707-4.707C10.923 3.663 12 4.109 12 5v14c0 .891-1.077 1.337-1.707.707L5.586 15z" />
-                                </svg>
-                            </div>
-                            <h2 class="text-2xl font-bold text-gray-800 mb-2">Ativação Necessária</h2>
-                            <p class="text-gray-500 mb-8 text-lg">Para iniciar o painel com chamadas de voz, o navegador precisa da sua permissão.</p>
-                            <button data-action="activate-panel-audio" class="bg-blue-600 hover:bg-blue-700 text-white font-bold py-4 px-10 rounded-lg text-xl shadow-lg transition transform hover:scale-105">
-                                Iniciar Painel
+                <div class="anti-burn-in p-2 h-screen flex flex-col">
+                    ${panelHeaderHtml} <div class="flex-grow flex flex-col justify-center">
+                        <h2 class="text-3xl font-bold mb-6 text-center text-gray-800">Painel de Chamados</h2>
+                        <div class="bg-white p-8 rounded-lg shadow-xl text-center mx-auto max-w-2xl w-full">
+                            <p class="text-xl font-semibold text-gray-700 mb-4">O som do painel está desativado.</p>
+                            <p class="text-gray-500 mb-6">Clique no botão abaixo para ativar os avisos sonoros neste dispositivo.</p>
+                            <button data-action="activate-panel-audio" class="bg-green-500 hover:bg-green-600 text-white font-bold py-3 px-6 rounded-lg text-lg transition duration-200">
+                                Ativar Som
                             </button>
                         </div>
-                    </div>
-                    
-                    <div class="text-center pb-4 opacity-50">
-                        <p class="text-[10px] text-gray-400 font-light tracking-widest uppercase">Sistema de Gerenciamento de Filas</p>
                     </div>
                 </div>
             `;
         }
-
-        // 4. Lógica do Conteúdo Principal
+    
+        // 3. LÓGICA DE CONTEÚDO NORMAL
         let content = '<div class="flex flex-col items-center justify-center h-full"><p class="text-3xl text-gray-400 animate-pulse font-light">Aguardando chamada...</p></div>';
         
         if (currentAnnouncement && currentAnnouncement.text) {
             content = `
-                <div class="text-center py-10 h-full flex flex-col justify-center">
-                    <div class="mb-8">
-                        <span class="px-6 py-2 bg-red-100 text-red-600 font-black text-2xl rounded-full border border-red-200 uppercase tracking-widest">Aviso Geral</span>
-                    </div>
-                    <div class="teleprompter-container px-8">
-                        <p class="text-4xl sm:text-6xl font-bold teleprompter-text text-gray-800 leading-tight">${currentAnnouncement.text}</p>
+                <div class="text-center">
+                    <p class="text-3xl sm:text-4xl font-extrabold text-red-600 break-words mb-4">AVISO</p>
+                    <div class="teleprompter-container">
+                        <p class="text-2xl sm:text-3xl font-semibold teleprompter-text">${currentAnnouncement.text}</p>
                     </div>
                 </div>`;
         } else {
@@ -623,42 +624,39 @@ export const Templates = {
                 
                 // Definição de Cores por Setor
                 if (called.status.includes('triagem')) { destination = 'Triagem'; destColor = 'text-orange-600'; }
-                if (called.status.includes('medico') || called.status.includes('retorno')) { destination = 'Consultório Médico'; destColor = 'text-blue-600'; }
-                if (called.status.includes('rx')) { destination = 'Radiologia'; destColor = 'text-purple-600'; }
-
+                else if (called.status.includes('medico') || called.status.includes('retorno')) { destination = 'Consultório Médico'; destColor = 'text-blue-600'; }
+                else if (called.status.includes('rx')) { destination = 'Radiologia'; destColor = 'text-purple-600'; }
+    
                 content = `
-                    <div class="p-8 h-full flex flex-col justify-center items-center bg-blue-50/50">
-                        <div class="w-full max-w-4xl bg-white rounded-3xl shadow-sm border border-blue-100 p-10 text-center">
-                            <p class="text-sm font-bold text-gray-400 uppercase tracking-[0.3em] mb-6">Paciente Chamado</p>
-                            <p class="text-5xl sm:text-7xl md:text-8xl font-black text-gray-900 break-words leading-none mb-10 tracking-tight">${called.name}</p>
-                            
-                            <div class="inline-block px-8 py-4 rounded-xl bg-gray-50 border border-gray-100">
-                                <p class="text-2xl sm:text-4xl font-medium text-gray-500 mb-1">Dirija-se à</p>
-                                <p class="text-3xl sm:text-5xl font-bold ${destColor}">${destination}</p>
-                            </div>
-                        </div>
+                    <div class="p-6 rounded-lg bg-blue-50 border border-blue-200 patient-called h-full flex flex-col justify-center">
+                        <p class="text-4xl sm:text-6xl font-extrabold text-blue-700 break-words mb-4">${called.name}</p>
+                        <p class="text-2xl sm:text-3xl font-semibold text-gray-700 mb-2">Dirija-se à</p>
+                        <p class="text-3xl sm:text-5xl font-bold ${destColor}">${destination}</p>
                     </div>`;
             }
         }
-
+    
+        // 4. RETORNO FINAL (Tela Principal)
         return `
-            <div class="anti-burn-in p-4 h-screen flex flex-col relative bg-gray-50 overflow-hidden">
+            <div class="anti-burn-in p-2 min-h-screen flex flex-col">
                 ${panelHeaderHtml}
                 
-                <div class="bg-white rounded-xl shadow-2xl flex-grow flex flex-col mt-4 overflow-hidden relative border border-gray-100">
-                    <div id="panel-current-call" class="h-full w-full">
+                <h2 class="text-2xl font-bold mt-4 mb-2 text-center text-gray-700">Painel de Chamados</h2>
+                
+                <div class="bg-white p-4 rounded-lg shadow-xl flex-grow flex flex-col">
+                    <div id="panel-current-call" class="text-center py-4 flex-grow flex items-center justify-center">
                         ${content}
                     </div>
                 </div>
-
-                <div class="fixed bottom-6 left-8 z-10">
-                    <div class="backdrop-blur-md bg-white/40 border border-white/60 shadow-lg rounded-lg px-3 py-1.5 flex items-center gap-3 transition hover:bg-white/60">
-                        <div class="h-7 w-7 bg-gradient-to-tr from-blue-600 to-indigo-600 rounded-md flex items-center justify-center text-white text-[10px] font-bold shadow-md">
-                            JB
+    
+                <div class="fixed bottom-4 left-6 z-10 opacity-80 hover:opacity-100 transition-opacity">
+                    <div class="backdrop-blur-md bg-white/30 border border-white/40 shadow-lg rounded-lg px-3 py-1.5 flex items-center gap-2">
+                        <div class="h-6 w-6 bg-gradient-to-tr from-blue-500 to-purple-600 rounded-md flex items-center justify-center text-white text-[10px] font-bold">
+                            drJB
                         </div>
-                        <div class="flex flex-col">
-                            <span class="text-[9px] text-gray-500 font-medium leading-none mb-0.5">Solução Tecnológica</span>
-                            <span class="text-[11px] font-bold text-gray-800 leading-none">João Batista Costa</span>
+                        <div class="flex flex-col text-left">
+                            <span class="text-[9px] text-gray-600 leading-none">Solução tecnológica</span>
+                            <span class="text-[10px] font-bold text-gray-800 leading-none">João Batista Costa</span>
                         </div>
                     </div>
                 </div>
@@ -854,7 +852,7 @@ export const Templates = {
         `;
     },
 
-    config(config) {
+    config (patients, uid, attendedToday, config, announcementTemplates, currentAnnouncement, isPanelAudioActive) {
         const renderRoomInputs = () => {
             let inputsHtml = '';
             const count = state.config.roomCount || 0;

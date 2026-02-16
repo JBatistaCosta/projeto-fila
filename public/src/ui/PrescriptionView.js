@@ -63,7 +63,12 @@ export const PrescriptionView = {
 
                         <div class="grid grid-cols-1 md:grid-cols-12 gap-3 items-end">
                             <div class="md:col-span-5">
-                                <label class="text-xs font-bold text-gray-600">Medicamento</label>
+                                <div class="flex justify-between items-center mb-1">
+                                    <label class="text-xs font-bold text-gray-600">Medicamento</label>
+                                    <button id="btn-manage-meds" class="text-[10px] bg-gray-100 hover:bg-gray-200 text-gray-600 px-2 py-0.5 rounded border border-gray-300 font-bold transition">
+                                        ⚙️ Gerenciar
+                                    </button>
+                                </div>
                                 <input list="catalog-list" id="input-med-name" class="w-full border p-2 rounded focus:ring-2 ring-blue-200 outline-none" placeholder="Busque ou digite...">
                                 <datalist id="catalog-list">${catalogOptions}</datalist>
                             </div>

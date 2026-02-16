@@ -3,8 +3,16 @@
 import { db } from '../config/firebase.js';
 import { collection, addDoc, serverTimestamp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
 
-// 1. Adicionamos 'getInstitutionData' aos imports
-import { getMedicationCatalog, savePrescriptionTemplate, getUserTemplates, getInstitutionData } from '../services/prescriptionService.js';
+// 1. ATUALIZAÇÃO: Adicionamos 'incrementMedicationUsage' aos imports
+import { 
+    getMedicationCatalog, 
+    savePrescriptionTemplate, 
+    getUserTemplates, 
+    getInstitutionData, 
+    incrementMedicationUsage // <--- NOVO IMPORT
+} from '../services/prescriptionService.js';
+
+import { MedicationManager } from './MedicationManager.js'; 
 import { formulaEngine } from '../services/FormulaEngine.js';
 import { showFormulaHelp } from './FormulaHelp.js';
 import { PrescriptionView } from './PrescriptionView.js';
@@ -16,17 +24,29 @@ export class PrescriptionModal {
         this.medCatalog = [];
         this.templates = [];
         this.container = null;
-        this.institutionData = {}; // Inicializa vazio para evitar erros
+        this.institutionData = {}; 
     }
 
     async init() {
+        // Carrega o catálogo bruto
         this.medCatalog = await getMedicationCatalog();
+
+        // 2. ATUALIZAÇÃO: Lógica de Ordenação Inteligente
+        // Ordena: Quem tem mais 'usageCount' fica em cima. Empate? Ordem alfabética.
+        this.medCatalog.sort((a, b) => {
+            const countA = a.usageCount || 0;
+            const countB = b.usageCount || 0;
+            
+            // Se as contagens forem diferentes, o maior ganha (decrescente)
+            if (countA !== countB) return countB - countA;
+            
+            // Se forem iguais (ex: ambos 0), desempata pelo nome (crescente)
+            return a.name.localeCompare(b.name);
+        });
+
         await this.refreshTemplatesList();
         
-        // 2. Carrega os dados da instituição ao iniciar
         try {
-            // Nota: Assume que o userId é o ID do estabelecimento. 
-            // Se for um funcionário, precisaria passar o ID do dono aqui.
             const data = await getInstitutionData(this.userId);
             if (data) this.institutionData = data;
         } catch (error) {
@@ -58,8 +78,6 @@ export class PrescriptionModal {
     // --- RENDERIZAÇÃO DA UI ---
     render(p) {
         const ageDisplay = p.birthdate ? this.calculateDisplayAge(p.birthdate) : '';
-        
-        // Obtém o HTML da View
         const html = PrescriptionView.getModalHTML(p, ageDisplay, this.medCatalog);
         
         this.container = document.createElement('div');
@@ -67,14 +85,10 @@ export class PrescriptionModal {
         document.body.appendChild(this.container);
 
         this.bindEvents();
-        this.setupCalculator(); // Calculadora rápida visual
+        this.setupCalculator(); 
         this.refreshList();
     }
 
-    /**
-     * Exibe um modal perguntando o tipo de receita.
-     * Retorna uma Promise que resolve com 'comum', 'especial' ou null (cancelar).
-     */
     askPrescriptionType() {
         return new Promise((resolve) => {
             const modalHtml = `
@@ -117,27 +131,21 @@ export class PrescriptionModal {
         });
     }
 
-    // 3. MÉTODO DE IMPRESSÃO ATUALIZADO
     async printPrescription(tipoReceitaPreDefinido = null) {
         let type = tipoReceitaPreDefinido || await this.askPrescriptionType();
         if (!type) return;
 
-        // --- LER DADOS DO MÉDICO DO LOCALSTORAGE ---
         const doctorSettings = JSON.parse(localStorage.getItem('doctorSettings') || '{}');
-    
-        // Usa estes dados para preencher o cabeçalho/rodapé
         const doctorName = doctorSettings.name || 'Médico Responsável';
         const doctorCRM = doctorSettings.crm || '-----';
         const doctorUF = doctorSettings.uf || '';
         const doctorRoom = doctorSettings.room || '';
         
-        // Captura elementos com segurança
         const elName = document.getElementById('presc-name');
         const elWeight = document.getElementById('presc-weight');
         const elAddress = document.getElementById('presc-address');
         const elDob = document.getElementById('presc-dob');
 
-        // Captura os dados atuais do modal e INJETA a configuração global (institution)
         const pData = {
             name: elName ? elName.value : '',
             weight: elWeight ? elWeight.value : '',
@@ -146,7 +154,6 @@ export class PrescriptionModal {
                 ? new Date(elDob.value).toLocaleDateString('pt-BR') 
                 : '',
             items: this.items,
-            // AQUI ESTÁ A MÁGICA: Passa os dados do Firestore para a View
             institution: this.institutionData 
         };
 
@@ -156,7 +163,6 @@ export class PrescriptionModal {
             printWindow.document.write(html);
             printWindow.document.close();
             
-            // Aguarda carregamento do CSS antes de imprimir
             printWindow.onload = () => {
                 setTimeout(() => { 
                     printWindow.print(); 
@@ -184,7 +190,6 @@ export class PrescriptionModal {
 
         this.container.querySelector('#btn-add-med').onclick = () => this.handleAddMedication();
 
-        // Botão Imprimir
         this.container.querySelector('#btn-print').onclick = async () => {
             const tipo = await this.askPrescriptionType();
             if (tipo) this.printPrescription(tipo);
@@ -192,6 +197,13 @@ export class PrescriptionModal {
         
         this.container.querySelector('#btn-save-template').onclick = () => this.handleSaveTemplate();
         this.container.querySelector('#btn-load-template').onclick = () => this.handleLoadTemplate();
+        
+        this.container.querySelector('#btn-manage-meds').onclick = () => {
+            const manager = new MedicationManager();
+            manager.open();
+            // Recarrega o catálogo ao fechar para atualizar edições
+            manager.onClose = () => this.init(); // Dica: pode ser necessário implementar onClose no Manager
+        };
     }
 
     // Lógica de Adicionar Medicamento
@@ -208,6 +220,23 @@ export class PrescriptionModal {
         const total = totalInput.value;
 
         if (name && usage) {
+            
+            // 3. ATUALIZAÇÃO: Incrementar Frequência
+            // Verifica se o nome digitado existe no catálogo
+            const medInCatalog = this.medCatalog.find(m => 
+                m.name.toLowerCase() === name.toLowerCase() || 
+                `${m.name} ${m.concentration || ''}`.trim().toLowerCase() === name.toLowerCase()
+            );
+
+            if (medInCatalog) {
+                // Manda o incremento para o Firebase (sem esperar, para não travar a UI)
+                incrementMedicationUsage(medInCatalog.id).catch(console.error);
+                
+                // Atualiza localmente para refletir na próxima ordenação
+                if(!medInCatalog.usageCount) medInCatalog.usageCount = 0;
+                medInCatalog.usageCount++;
+            }
+
             const contextData = this.prepareContext(weightVal, dobVal);
             
             let processedUsage = usage;
