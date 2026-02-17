@@ -99,8 +99,8 @@ export class MedicationManager {
 
                                     <div class="bg-white p-3 rounded border shadow-sm">
                                         <label class="label-sm text-blue-800">Posologia Padrão (Texto/Fórmula)</label>
-                                        <textarea id="m-usage" rows="2" class="input-std font-mono text-sm bg-blue-50" placeholder="Ex: Tomar ${teto(peso * 0.25)}ml de 12/12h..."></textarea>
-                                        <p class="text-[10px] text-gray-400 mt-1 text-right">Use \${peso} para automação simples</p>
+                                        <textarea id="m-usage" rows="2" class="input-std font-mono text-sm bg-blue-50" placeholder="Ex: Tomar \${teto(peso * 0.25)}ml de 12/12h..."></textarea>
+                                        <p class="text-[10px] text-gray-400 mt-1 text-right">Use <code>\${peso}</code> para automação simples</p>
                                     </div>
 
                                     <button type="button" id="btn-toggle-advanced" class="w-full py-2 text-xs font-bold text-blue-600 bg-blue-50 hover:bg-blue-100 rounded border border-blue-200 dashed flex justify-center items-center gap-2">
