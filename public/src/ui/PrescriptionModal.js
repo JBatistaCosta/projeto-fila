@@ -1,7 +1,14 @@
-// /src/ui/PrescriptionModal.js
+// src/ui/PrescriptionModal.js
 
 import { db } from '../config/firebase.js';
-import { getMedicationCatalog, savePrescriptionTemplate, getUserTemplates, getInstitutionData, incrementMedicationUsage } from '../services/prescriptionService.js';
+import { 
+    getMedicationCatalog, 
+    savePrescriptionTemplate, 
+    getUserTemplates, 
+    getInstitutionData, 
+    incrementMedicationUsage, 
+    updateMedicationInCatalog 
+} from '../services/prescriptionService.js';
 import { MedicationManager } from './MedicationManager.js'; 
 import { formulaEngine } from '../services/FormulaEngine.js';
 import { showFormulaHelp } from './FormulaHelp.js';
@@ -15,12 +22,13 @@ export class PrescriptionModal {
         this.templates = [];
         this.container = null;
         this.institutionData = {}; 
+        this.selectedMedication = null; // Armazena o med atual para gerir protocolos
     }
 
     async init() {
         this.medCatalog = await getMedicationCatalog();
-
-        // Ordenação Inteligente: Mais usados > Alfabética
+        
+        // Ordena catálogo: Mais usados primeiro -> Depois ordem alfabética
         this.medCatalog.sort((a, b) => {
             const countA = a.usageCount || 0;
             const countB = b.usageCount || 0;
@@ -70,60 +78,28 @@ export class PrescriptionModal {
         this.bindEvents();
         this.setupCalculator(); 
         this.refreshList();
+
+        // ATIVA O EDITOR INTELIGENTE NOS CAMPOS DE FÓRMULA
+        // Fecha parênteses automaticamente ao digitar '('
+        this.enableAutoClose(this.container.querySelector('#input-med-usage'));
+        this.enableAutoClose(this.container.querySelector('#input-med-total'));
     }
 
-    askPrescriptionType() {
-        return new Promise((resolve) => {
-            const modalHtml = `
-                <div id="type-selection-overlay" class="fixed inset-0 bg-black bg-opacity-60 flex justify-center items-center z-[60] backdrop-blur-sm animate-fade-in">
-                    <div class="bg-white p-6 rounded-xl shadow-2xl max-w-sm w-full text-center border border-gray-200">
-                        <div class="mb-4 text-blue-600 text-5xl">📄</div>
-                        <h3 class="text-xl font-bold text-gray-800 mb-2">Qual o modelo de impressão?</h3>
-                        <div class="flex flex-col gap-3">
-                            <button id="btn-type-common" class="w-full bg-blue-50 text-blue-700 font-bold py-3 px-4 rounded-lg border border-blue-200 hover:bg-blue-100 transition">Receita Simples</button>
-                            <button id="btn-type-special" class="w-full bg-yellow-50 text-yellow-700 font-bold py-3 px-4 rounded-lg border border-yellow-200 hover:bg-yellow-100 transition">Controle Especial (C1/C5)</button>
-                        </div>
-                        <button id="btn-type-cancel" class="mt-4 text-gray-400 text-sm hover:text-red-500 underline">Cancelar</button>
-                    </div>
-                </div>
-            `;
-            const wrapper = document.createElement('div');
-            wrapper.innerHTML = modalHtml;
-            document.body.appendChild(wrapper);
-            const close = (value) => { wrapper.remove(); resolve(value); };
-            wrapper.querySelector('#btn-type-common').onclick = () => close('comum');
-            wrapper.querySelector('#btn-type-special').onclick = () => close('especial');
-            wrapper.querySelector('#btn-type-cancel').onclick = () => close(null);
-            wrapper.querySelector('#type-selection-overlay').onclick = (e) => { if(e.target.id === 'type-selection-overlay') close(null); }
+    // --- EDITOR INTELIGENTE (AUTO-CLOSE) ---
+    enableAutoClose(input) {
+        if (!input) return;
+        input.addEventListener('keydown', (e) => {
+            if (e.key === '(') {
+                e.preventDefault();
+                const start = input.selectionStart;
+                const end = input.selectionEnd;
+                const val = input.value;
+                
+                // Insere '()' e coloca o cursor no meio
+                input.value = val.substring(0, start) + "()" + val.substring(end);
+                input.selectionStart = input.selectionEnd = start + 1;
+            }
         });
-    }
-
-    async printPrescription(tipoReceitaPreDefinido = null) {
-        let type = tipoReceitaPreDefinido || await this.askPrescriptionType();
-        if (!type) return;
-
-        const doctorSettings = JSON.parse(localStorage.getItem('doctorSettings') || '{}');
-        const elName = document.getElementById('presc-name');
-        const elWeight = document.getElementById('presc-weight');
-        const elAddress = document.getElementById('presc-address');
-        const elDob = document.getElementById('presc-dob');
-
-        const pData = {
-            name: elName ? elName.value : '',
-            weight: elWeight ? elWeight.value : '',
-            address: elAddress ? elAddress.value : '',
-            birthdate: elDob && elDob.value ? new Date(elDob.value).toLocaleDateString('pt-BR') : '',
-            items: this.items,
-            institution: this.institutionData 
-        };
-
-        if (typeof PrescriptionView !== 'undefined') {
-            const html = PrescriptionView.getPrintHTML(pData, state.config, state.user, type);
-            const printWindow = window.open('', '', 'height=800,width=1200');
-            printWindow.document.write(html);
-            printWindow.document.close();
-            printWindow.onload = () => { setTimeout(() => { printWindow.print(); printWindow.close(); }, 500); };
-        }
     }
 
     bindEvents() {
@@ -132,43 +108,161 @@ export class PrescriptionModal {
         this.container.querySelector('#btn-cancel').onclick = close;
         this.container.querySelector('#presc-modal-overlay').onclick = (e) => { if(e.target.id === 'presc-modal-overlay') close(); };
         
-        const btnHelp = this.container.querySelector('#btn-show-help');
-        if (btnHelp) btnHelp.onclick = (e) => { e.preventDefault(); showFormulaHelp(); };
-
+        this.container.querySelector('#btn-show-help').onclick = (e) => { e.preventDefault(); showFormulaHelp(); };
+        
         this.container.querySelector('#btn-add-med').onclick = () => this.handleAddMedication();
+        
         this.container.querySelector('#btn-print').onclick = async () => {
-            const tipo = await this.askPrescriptionType();
-            if (tipo) this.printPrescription(tipo);
+            await this.printPrescription();
         };        
+        
         this.container.querySelector('#btn-save-template').onclick = () => this.handleSaveTemplate();
         this.container.querySelector('#btn-load-template').onclick = () => this.handleLoadTemplate();
         
         this.container.querySelector('#btn-manage-meds').onclick = () => {
             const manager = new MedicationManager();
             manager.open();
+            // Recarrega catálogo ao fechar para atualizar lista
             manager.onClose = () => this.init(); 
         };
 
-        // --- NOVO: Auto-preenchimento ao selecionar no Datalist ---
+        // --- LÓGICA DE SELEÇÃO E LISTA FLUTUANTE DE PROTOCOLOS ---
         const nameInput = this.container.querySelector('#input-med-name');
+        
+        // Dispara quando seleciona uma opção do datalist ou termina de digitar
         nameInput.addEventListener('change', () => {
-            const val = nameInput.value;
-            // Tenta achar no catálogo pelo nome exato (que é o value do option)
-            const med = this.medCatalog.find(m => m.name === val);
-            if (med && med.usage) {
-                // Se achou e tem posologia salva, preenche automaticamente
-                const usageInput = this.container.querySelector('#input-med-usage');
-                if (!usageInput.value) { // Só preenche se estiver vazio
-                    usageInput.value = med.usage;
-                }
+            this.handleMedicationSelect(nameInput.value);
+        });
+
+        // Fecha a lista flutuante se clicar fora
+        document.addEventListener('click', (e) => {
+            if (!e.target.closest('.protocol-dropdown') && !e.target.closest('#input-med-name')) {
+                this.closeProtocolDropdown();
             }
         });
+    }
+
+    handleMedicationSelect(val) {
+        this.closeProtocolDropdown();
+        
+        // Busca exata ou pelo nome da marca
+        this.selectedMedication = this.medCatalog.find(m => 
+            m.name === val || (m.brandName && m.brandName === val)
+        );
+        
+        if (this.selectedMedication) {
+            // Se tiver protocolos múltiplos, mostra a lista flutuante
+            if (this.selectedMedication.protocols && this.selectedMedication.protocols.length > 0) {
+                this.showProtocolDropdown(this.selectedMedication.protocols);
+            } else if (this.selectedMedication.usage) {
+                // Legado: Só tem um uso simples, preenche direto
+                this.setUsageInputValue(this.selectedMedication.usage);
+            }
+        }
+    }
+
+    showProtocolDropdown(protocols) {
+        // Ordena protocolos por uso (decrescente) para os mais comuns aparecerem primeiro
+        const sortedProtos = [...protocols].sort((a, b) => (b.count || 0) - (a.count || 0));
+
+        // Cria o elemento flutuante
+        const dropdown = document.createElement('div');
+        dropdown.className = "protocol-dropdown absolute z-50 bg-white border border-gray-200 rounded-lg shadow-xl animate-fade-in custom-scrollbar";
+        // Estilização inline para garantir o look
+        dropdown.style.width = document.getElementById('input-med-usage').offsetWidth + 'px';
+        dropdown.style.maxHeight = '200px';
+        dropdown.style.overflowY = 'auto';
+        
+        // Posicionamento (abaixo do campo de posologia)
+        const usageInput = document.getElementById('input-med-usage');
+        
+        // Anexar ao parent relativo do input para posicionamento correto
+        const parent = usageInput.parentElement;
+        parent.style.position = 'relative'; 
+        dropdown.style.top = '100%'; // Logo abaixo
+        dropdown.style.left = '0';
+        dropdown.style.marginTop = '4px';
+
+        dropdown.innerHTML = sortedProtos.map((p, idx) => `
+            <div class="p-3 border-b hover:bg-blue-50 cursor-pointer transition group last:border-0" data-idx="${idx}">
+                <div class="font-mono text-sm text-gray-800 mb-1 leading-snug">${p.text}</div>
+                <div class="flex justify-between items-center mt-1">
+                    <span class="text-[10px] font-bold text-gray-500 uppercase tracking-wider bg-gray-100 px-2 py-0.5 rounded border border-gray-200 group-hover:bg-white">
+                        ${p.label || 'Padrão'}
+                    </span>
+                    <span class="text-[9px] text-gray-300 group-hover:text-blue-400 transition">
+                        ${p.count || 0} usos
+                    </span>
+                </div>
+            </div>
+        `).join('');
+
+        // Eventos de clique na lista
+        dropdown.querySelectorAll('div[data-idx]').forEach(item => {
+            item.onclick = () => {
+                const idx = item.getAttribute('data-idx');
+                const selectedProto = sortedProtos[idx];
+                
+                this.setUsageInputValue(selectedProto.text);
+                
+                // Atualiza o contador de uso deste protocolo específico
+                if (!selectedProto.count) selectedProto.count = 0;
+                selectedProto.count++;
+                
+                // Salva o incremento no banco de dados
+                this.incrementProtocolUsage(this.selectedMedication, selectedProto);
+                
+                this.closeProtocolDropdown();
+            };
+        });
+
+        parent.appendChild(dropdown);
+    }
+
+    closeProtocolDropdown() {
+        const existing = document.querySelector('.protocol-dropdown');
+        if (existing) existing.remove();
+    }
+
+    setUsageInputValue(text) {
+        const input = document.getElementById('input-med-usage');
+        if (input) {
+            input.value = text;
+            input.focus();
+            // Dispara input event para o auto-resize se houvesse, ou apenas validação
+            input.dispatchEvent(new Event('input'));
+        }
+    }
+
+    // Incrementa uso de um protocolo específico dentro do array
+    async incrementProtocolUsage(med, proto) {
+        if (!med || !med.protocols) return;
+        
+        // Encontra o index do protocolo original para atualizar
+        const protoIndex = med.protocols.findIndex(p => p.text === proto.text && p.label === proto.label);
+        
+        if (protoIndex !== -1) {
+            // Atualiza localmente
+            med.protocols[protoIndex].count = (med.protocols[protoIndex].count || 0) + 1;
+            med.usageCount = (med.usageCount || 0) + 1; // Incrementa uso global também
+            
+            // Atualiza no Firebase
+            try {
+                await updateMedicationInCatalog(med.id, { 
+                    protocols: med.protocols,
+                    usageCount: med.usageCount 
+                });
+            } catch (e) { 
+                console.error("Erro ao salvar contagem de protocolo", e); 
+            }
+        }
     }
 
     handleAddMedication() {
         const nameInput = document.getElementById('input-med-name');
         const usageInput = document.getElementById('input-med-usage');
         const totalInput = document.getElementById('input-med-total');
+        
         const weightVal = document.getElementById('presc-weight').value;
         const dobVal = document.getElementById('presc-dob').value;
 
@@ -177,47 +271,62 @@ export class PrescriptionModal {
         const total = totalInput.value;
 
         if (name && usage) {
-            // --- ATUALIZAÇÃO: Busca Robusta para Contagem ---
-            const medInCatalog = this.medCatalog.find(m => 
-                m.name === name || 
-                (m.brandName && m.brandName === name)
-            );
-
-            if (medInCatalog) {
-                incrementMedicationUsage(medInCatalog.id).catch(console.error);
-                if(!medInCatalog.usageCount) medInCatalog.usageCount = 0;
-                medInCatalog.usageCount++;
+            // Se não foi selecionado via lista flutuante (digitou manualmente), 
+            // tentamos incrementar o uso global do medicamento se ele existir no catálogo.
+            if (!this.selectedMedication) {
+                 const medInCatalog = this.medCatalog.find(m => m.name === name);
+                 if (medInCatalog) {
+                     incrementMedicationUsage(medInCatalog.id).catch(console.error);
+                 }
             }
-            // ------------------------------------------------
 
             const contextData = this.prepareContext(weightVal, dobVal);
+            
             let processedUsage = usage;
             let processedTotal = total;
 
+            // Processa fórmulas matemáticas ${...}
             if (usage.includes('${')) {
                 processedUsage = formulaEngine.parseText(usage, contextData);
-                if (processedUsage.includes("[Erro")) return this.notify("Erro na fórmula.", "error");
+                if (processedUsage.includes("[Erro")) return this.notify("Erro na fórmula da posologia.", "error");
             }
-            if (total.includes('${')) processedTotal = formulaEngine.parseText(total, contextData);
+            
+            if (total.includes('${')) {
+                processedTotal = formulaEngine.parseText(total, contextData);
+            }
 
-            this.items.push({ name, usage: processedUsage, originalUsage: usage, total: processedTotal, originalTotal: total });
+            this.items.push({
+                name,
+                usage: processedUsage,
+                originalUsage: usage,
+                total: processedTotal,
+                originalTotal: total
+            });
+
             this.refreshList();
             this.notify("Adicionado!");
             
-            nameInput.value = ''; usageInput.value = ''; totalInput.value = '';
+            // Limpa campos para o próximo
+            nameInput.value = ''; 
+            usageInput.value = ''; 
+            totalInput.value = '';
+            this.selectedMedication = null;
             nameInput.focus();
         } else {
             this.notify("Preencha nome e posologia", "error");
         }
     }
 
-    handleSaveTemplate() {
-        if (this.items.length === 0) return this.notify("Vazia!", "error");
-        const name = prompt("Nome do modelo:");
+    async handleSaveTemplate() {
+        if (this.items.length === 0) return this.notify("Receita vazia!", "error");
+        const name = prompt("Nome do modelo para salvar:");
         if (name) {
-            savePrescriptionTemplate(this.userId, name, this.items)
-                .then(() => { this.notify("Salvo!"); this.refreshTemplatesList(); this.updateTemplateSelect(); })
-                .catch(() => this.notify("Erro ao salvar", "error"));
+            try {
+                await savePrescriptionTemplate(this.userId, name, this.items);
+                this.notify("Modelo salvo com sucesso!");
+                await this.refreshTemplatesList();
+                this.updateTemplateSelect();
+            } catch (e) { this.notify("Erro ao salvar", "error"); }
         }
     }
 
@@ -227,13 +336,100 @@ export class PrescriptionModal {
         if (t) {
             this.items = [...t.items];
             this.refreshList();
-            this.notify("Carregado!");
+            this.notify("Modelo carregado!");
         }
     }
 
+    // --- MÉTODOS DE IMPRESSÃO ---
+
+    askPrescriptionType() {
+        return new Promise((resolve) => {
+            const modalHtml = `
+                <div id="type-selection-overlay" class="fixed inset-0 bg-black bg-opacity-60 flex justify-center items-center z-[60] backdrop-blur-sm animate-fade-in">
+                    <div class="bg-white p-6 rounded-xl shadow-2xl max-w-sm w-full text-center border border-gray-200 transform transition-all scale-100">
+                        <div class="mb-4 text-blue-600 text-5xl">📄</div>
+                        <h3 class="text-xl font-bold text-gray-800 mb-2">Qual o modelo de impressão?</h3>
+                        <p class="text-gray-500 text-sm mb-6">Selecione o layout adequado para os medicamentos prescritos.</p>
+                        
+                        <div class="flex flex-col gap-3">
+                            <button id="btn-type-common" class="w-full bg-blue-50 text-blue-700 font-bold py-3 px-4 rounded-lg border border-blue-200 hover:bg-blue-100 transition flex items-center justify-center gap-2 group">
+                                <span>Receita Simples (Comum)</span>
+                                <span class="group-hover:translate-x-1 transition-transform">→</span>
+                            </button>
+                            <button id="btn-type-special" class="w-full bg-yellow-50 text-yellow-700 font-bold py-3 px-4 rounded-lg border border-yellow-200 hover:bg-yellow-100 transition flex items-center justify-center gap-2 group">
+                                <span>Receita de Controle Especial</span>
+                                <span class="text-xs bg-yellow-200 px-2 py-0.5 rounded text-yellow-800 uppercase tracking-wider">C1/C5</span>
+                            </button>
+                        </div>
+                        <button id="btn-type-cancel" class="mt-4 text-gray-400 text-sm hover:text-red-500 underline decoration-dotted">Cancelar Impressão</button>
+                    </div>
+                </div>
+            `;
+
+            const wrapper = document.createElement('div');
+            wrapper.innerHTML = modalHtml;
+            document.body.appendChild(wrapper);
+
+            const close = (value) => {
+                wrapper.remove();
+                resolve(value);
+            };
+
+            wrapper.querySelector('#btn-type-common').onclick = () => close('comum');
+            wrapper.querySelector('#btn-type-special').onclick = () => close('especial');
+            wrapper.querySelector('#btn-type-cancel').onclick = () => close(null);
+            wrapper.querySelector('#type-selection-overlay').onclick = (e) => {
+                if(e.target.id === 'type-selection-overlay') close(null);
+            }
+        });
+    }
+
+    async printPrescription(tipoReceitaPreDefinido = null) {
+        let type = tipoReceitaPreDefinido || await this.askPrescriptionType();
+        if (!type) return;
+
+        const elName = document.getElementById('presc-name');
+        const elWeight = document.getElementById('presc-weight');
+        const elAddress = document.getElementById('presc-address');
+        const elDob = document.getElementById('presc-dob');
+
+        const pData = {
+            name: elName ? elName.value : '',
+            weight: elWeight ? elWeight.value : '',
+            address: elAddress ? elAddress.value : '',
+            birthdate: elDob && elDob.value 
+                ? new Date(elDob.value).toLocaleDateString('pt-BR') 
+                : '',
+            items: this.items,
+            institution: this.institutionData 
+        };
+
+        if (typeof PrescriptionView !== 'undefined' && typeof PrescriptionView.getPrintHTML === 'function') {
+            // state.config e state.user vêm do contexto global (window.state)
+            const html = PrescriptionView.getPrintHTML(pData, window.state.config, window.state.user, type);
+            
+            const printWindow = window.open('', '', 'height=800,width=1200');
+            printWindow.document.write(html);
+            printWindow.document.close();
+            
+            printWindow.onload = () => {
+                setTimeout(() => { 
+                    printWindow.print(); 
+                    printWindow.close(); 
+                }, 500);
+            };
+        } else {
+            console.error("Classe PrescriptionView não encontrada!");
+            alert("Erro interno: Visualizador de impressão não configurado.");
+        }
+    }
+
+    // --- HELPERS LÓGICOS ---
     prepareContext(weightString, birthDateString) {
-        const weight = parseFloat(weightString ? weightString.toString().replace(',', '.') : '0') || 0;
+        const safeWeight = weightString ? weightString.toString().replace(',', '.') : '0';
+        const weight = parseFloat(safeWeight) || 0;
         let anos = 0; let meses = 0;
+        
         if (birthDateString) {
             const today = new Date(); const birth = new Date(birthDateString);
             anos = today.getFullYear() - birth.getFullYear();
@@ -255,18 +451,21 @@ export class PrescriptionModal {
 
     updateTemplateSelect() {
         const select = this.container.querySelector('#template-selector');
-        if(select) select.innerHTML = '<option value="">Carregar Modelo...</option>' + this.templates.map(t => `<option value="${t.id}">${t.templateName}</option>`).join('');
+        if(select) select.innerHTML = '<option value="">Carregar Modelo...</option>' + 
+            this.templates.map(t => `<option value="${t.id}">${t.templateName}</option>`).join('');
     }
 
     refreshList() {
         const listEl = document.getElementById('medication-list');
         if (!listEl) return;
+        
         listEl.innerHTML = PrescriptionView.getListHTML(this.items);
+
         window.removeMedItem = (idx) => { this.items.splice(idx, 1); this.refreshList(); };
-        window.moveMedItem = (idx, dir) => {
-            const n = idx + dir;
-            if (n < 0 || n >= this.items.length) return;
-            [this.items[idx], this.items[n]] = [this.items[n], this.items[idx]];
+        window.moveMedItem = (idx, direction) => {
+            const newIdx = idx + direction;
+            if (newIdx < 0 || newIdx >= this.items.length) return;
+            [this.items[idx], this.items[newIdx]] = [this.items[newIdx], this.items[idx]];
             this.refreshList();
         };
     }
@@ -283,14 +482,20 @@ export class PrescriptionModal {
             if(weight && dose) r.innerText = `${(weight * dose).toFixed(1).replace('.', ',')} ${u.value}`;
             else r.innerText = "---";
         };
-        w.oninput = calc; d.oninput = calc; u.onchange = calc;
-        btn.onclick = () => {
-            if(r.innerText !== "---") {
-                const inp = this.container.querySelector('#input-med-usage');
-                const txt = `Tomar ${r.innerText}`;
-                inp.value = inp.value ? `${inp.value} - ${txt}` : txt;
-                inp.focus();
-            }
-        };
+        if(w) w.oninput = calc; 
+        if(d) d.oninput = calc; 
+        if(u) u.onchange = calc;
+        
+        if(btn) {
+            btn.onclick = () => {
+                if(r.innerText !== "---") {
+                    const inp = this.container.querySelector('#input-med-usage');
+                    const txt = `Tomar ${r.innerText}`;
+                    // Adiciona ao final se já tiver texto
+                    inp.value = inp.value ? `${inp.value} - ${txt}` : txt;
+                    inp.focus();
+                }
+            };
+        }
     }
 }

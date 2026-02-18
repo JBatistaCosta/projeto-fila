@@ -38,13 +38,8 @@ service cloud.firestore {
 
     // --- 2. MEDICAMENTOS (CATÁLOGO GLOBAL) ---
     match /medications/{medicationId} {
-      // Qualquer médico logado pode ler a lista para prescrever
-      allow read: if isAuthenticated();
-      
-      // BLOQUEADO PARA ESCRITA via App. 
-      // Isso impede que um usuário apague o catálogo de todos.
-      // Para editar medicamentos, use o Console do Firebase ou crie um script Admin.
-      allow write: if false; 
+      // Qualquer médico logado pode ler e escrever no catálogo
+      allow read, write: if isAuthenticated();
     }
 
     // --- 3. TEMPLATES DE PRESCRIÇÃO (NA RAIZ) ---

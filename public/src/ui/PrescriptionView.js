@@ -6,7 +6,7 @@ export const PrescriptionView = {
      * Gera o HTML principal do Modal
      */
     getModalHTML(patient, ageDisplay, medCatalog) {
-        // --- ATUALIZAÇÃO: Busca Inteligente ---
+        // --- Busca Inteligente ---
         const catalogOptions = medCatalog
             .map(m => {
                 let ingredientsStr = '';
@@ -23,7 +23,6 @@ export const PrescriptionView = {
                 return `<option value="${displayValue}" label="${searchText}">`;
             })
             .join('');
-        // --------------------------------------
 
         const initialWeight = patient.weight || '';
 
@@ -40,17 +39,14 @@ export const PrescriptionView = {
                     
                     <fieldset class="grid grid-cols-1 md:grid-cols-12 gap-3 border p-4 rounded-lg bg-white shadow-sm">
                         <legend class="text-xs font-bold text-blue-600 px-2 uppercase tracking-wide">Identificação</legend>
-                        
                         <div class="md:col-span-6">
                             <label class="text-xs text-gray-500">Nome</label>
                             <input type="text" id="presc-name" class="w-full border-b border-gray-300 focus:border-blue-500 outline-none py-1 font-medium" value="${patient.name || ''}">
                         </div>
-                        
                         <div class="md:col-span-2">
                             <label class="text-xs text-gray-500">Peso (kg)</label>
                             <input type="number" id="presc-weight" class="w-full border-b border-gray-300 focus:border-blue-500 outline-none py-1 font-bold text-blue-700" value="${initialWeight}" step="0.1" placeholder="00.0">
                         </div>
-
                         <div class="md:col-span-4">
                             <label class="text-xs text-gray-500">Idade</label>
                             <div class="text-sm text-gray-700 py-1 font-semibold flex items-center gap-2">
@@ -58,7 +54,6 @@ export const PrescriptionView = {
                                 <input type="hidden" id="presc-dob" value="${patient.birthdate || ''}">
                             </div>
                         </div>
-
                         <div class="md:col-span-12">
                             <label class="text-xs text-gray-500">Endereço</label>
                             <input type="text" id="presc-address" class="w-full border-b border-gray-300 focus:border-blue-500 outline-none py-1 text-sm" placeholder="Rua, Número...">
@@ -66,7 +61,6 @@ export const PrescriptionView = {
                     </fieldset>
 
                     <div class="bg-blue-50 p-4 rounded-lg border border-blue-100 shadow-inner">
-                        
                         <div class="flex flex-wrap items-center gap-2 text-sm mb-4 border-b border-blue-200 pb-2">
                             <span class="text-blue-600 font-bold">🧮 Calc Rápida:</span>
                             <input type="number" id="calc-dose-ref" placeholder="Dose" class="border p-1 rounded w-20 text-center text-sm">
@@ -79,17 +73,15 @@ export const PrescriptionView = {
                         <div class="grid grid-cols-1 md:grid-cols-12 gap-3 items-end">
                             <div class="md:col-span-5">
                                 <div class="flex justify-between items-center mb-1">
-                                    <label class="text-xs font-bold text-gray-600">Medicamento</label>
-                                    <button id="btn-manage-meds" class="text-[10px] bg-gray-100 hover:bg-gray-200 text-gray-600 px-2 py-0.5 rounded border border-gray-300 font-bold transition">
-                                        ⚙️ Catálogo
-                                    </button>
+                                    <label class="text-xs font-bold text-gray-600">Medicamento / Título</label>
+                                    <button id="btn-manage-meds" class="text-[10px] bg-gray-100 hover:bg-gray-200 text-gray-600 px-2 py-0.5 rounded border border-gray-300 font-bold transition">⚙️ Catálogo</button>
                                 </div>
                                 <input list="catalog-list" id="input-med-name" class="w-full border p-2 rounded focus:ring-2 ring-blue-200 outline-none" placeholder="Busque ou digite...">
                                 <datalist id="catalog-list">${catalogOptions}</datalist>
                             </div>
                             <div class="md:col-span-5">
                                 <div class="flex justify-between items-center mb-1">
-                                    <label class="text-xs font-bold text-gray-600">Posologia</label>
+                                    <label class="text-xs font-bold text-gray-600">Posologia / Texto</label>
                                     <button type="button" id="btn-show-help" class="text-blue-500 hover:text-blue-700 text-xs underline font-bold">? Fórmulas</button>
                                 </div>
                                 <input type="text" id="input-med-usage" class="w-full border p-2 rounded focus:ring-2 ring-blue-200 outline-none font-mono text-sm" placeholder="Ex: Tomar \${teto(peso)} gotas...">
@@ -98,8 +90,14 @@ export const PrescriptionView = {
                                  <label class="text-xs font-bold text-gray-600">Total</label>
                                  <input type="text" id="input-med-total" class="w-full border p-2 rounded text-center" placeholder="1cx">
                             </div>
-                            <div class="md:col-span-12 mt-2">
-                                <button id="btn-add-med" class="w-full bg-blue-600 text-white font-bold py-2 rounded shadow hover:bg-blue-700 transition">+ Adicionar</button>
+                            
+                            <div class="md:col-span-12 mt-2 flex gap-2">
+                                <button id="btn-add-med" class="flex-grow bg-blue-600 text-white font-bold py-2 rounded shadow hover:bg-blue-700 transition flex items-center justify-center gap-2">
+                                    <span>💊</span> Adicionar Item
+                                </button>
+                                <button id="btn-add-obs" class="w-1/4 bg-gray-100 text-gray-700 font-bold py-2 rounded border border-gray-300 hover:bg-gray-200 transition flex items-center justify-center gap-2" title="Adiciona um texto sem numeração">
+                                    <span>📝</span> Obs
+                                </button>
                             </div>
                         </div>
                     </div>
@@ -112,18 +110,14 @@ export const PrescriptionView = {
 
                   <div class="flex-none bg-gray-100 p-4 rounded-b-xl border-t flex flex-col md:flex-row justify-between items-center gap-4">
                      <div class="flex items-center gap-2 w-full md:w-auto bg-white p-1 rounded border shadow-sm">
-                        <select id="template-selector" class="bg-transparent text-sm p-1 outline-none w-40">
-                            <option value="">Carregar Modelo...</option>
-                        </select>
+                        <select id="template-selector" class="bg-transparent text-sm p-1 outline-none w-40"><option value="">Carregar Modelo...</option></select>
                         <button id="btn-load-template" class="text-blue-600 hover:bg-blue-50 px-2 py-1 rounded text-sm font-bold">Carregar</button>
                         <div class="h-4 w-px bg-gray-300 mx-1"></div>
                         <button id="btn-save-template" class="text-green-600 hover:bg-green-50 px-2 py-1 rounded text-sm font-bold">Salvar Novo</button>
                      </div>
                      <div class="flex gap-3 w-full md:w-auto">
                         <button id="btn-cancel" class="flex-1 md:flex-none px-4 py-2 text-gray-600 hover:bg-gray-200 rounded font-medium">Cancelar</button>
-                        <button id="btn-print" class="flex-1 md:flex-none px-6 py-2 bg-blue-700 text-white font-bold rounded shadow hover:bg-blue-800 flex items-center justify-center gap-2">
-                            <span>🖨️</span> IMPRIMIR
-                        </button>
+                        <button id="btn-print" class="flex-1 md:flex-none px-6 py-2 bg-blue-700 text-white font-bold rounded shadow hover:bg-blue-800 flex items-center justify-center gap-2"><span>🖨️</span> IMPRIMIR</button>
                      </div>
                   </div>
                 </div>
@@ -139,22 +133,47 @@ export const PrescriptionView = {
             return '<div class="p-4 text-center border-2 border-dashed border-gray-300 rounded text-gray-400 bg-gray-50">Nenhum item na receita</div>';
         }
 
-        return items.map((item, index) => `
-            <div class="flex items-center gap-3 bg-white p-3 rounded border shadow-sm hover:shadow-md transition group animate-fade-in">
-                <div class="flex flex-col gap-1">
-                    <button onclick="window.moveMedItem(${index}, -1)" class="p-1 hover:bg-gray-100 rounded ${index === 0 ? 'text-gray-300 cursor-not-allowed' : 'text-gray-600'}">▲</button>
-                    <button onclick="window.moveMedItem(${index}, 1)" class="p-1 hover:bg-gray-100 rounded ${index === items.length - 1 ? 'text-gray-300 cursor-not-allowed' : 'text-gray-600'}">▼</button>
+        // Contador visual apenas para itens numerados (ignora OBS)
+        let medCounter = 0;
+
+        return items.map((item, index) => {
+            const isObs = item.isObs;
+            if (!isObs) medCounter++;
+
+            // Estilos diferentes para Med vs Obs
+            const containerClass = isObs 
+                ? "flex items-start gap-3 bg-yellow-50 p-3 rounded border border-yellow-100 shadow-sm transition group"
+                : "flex items-center gap-3 bg-white p-3 rounded border shadow-sm hover:shadow-md transition group";
+
+            const numberDisplay = isObs 
+                ? `<span class="text-xl opacity-50 w-6 text-center">📝</span>`
+                : `<span class="font-bold text-gray-400 text-lg w-6 text-center">${medCounter}.</span>`;
+
+            return `
+            <div class="${containerClass} animate-fade-in">
+                <div class="flex flex-col gap-1 pt-1">
+                    <button onclick="window.moveMedItem(${index}, -1)" class="p-1 hover:bg-black hover:bg-opacity-5 rounded text-gray-400 text-[10px]">▲</button>
+                    <button onclick="window.moveMedItem(${index}, 1)" class="p-1 hover:bg-black hover:bg-opacity-5 rounded text-gray-400 text-[10px]">▼</button>
                 </div>
-                <div class="flex-grow border-l pl-3">
-                    <div class="flex justify-between items-center">
-                        <span class="font-bold text-gray-800 text-lg">${index + 1}. ${item.name}</span>
+                
+                <div class="flex-none">
+                    ${numberDisplay}
+                </div>
+
+                <div class="flex-grow border-l pl-3 ${isObs ? 'border-yellow-200' : ''}">
+                    ${item.name ? `<div class="flex justify-between items-center">
+                        <span class="font-bold text-gray-800 ${isObs ? 'text-sm uppercase tracking-wide text-yellow-800' : 'text-lg'}">${item.name}</span>
                         ${item.total ? `<span class="bg-blue-100 text-blue-800 text-xs px-2 py-1 rounded font-bold border border-blue-200">Qtd: ${item.total}</span>` : ''}
-                    </div>
-                    <div class="text-gray-600 mt-1 font-medium">${item.usage}</div>
+                    </div>` : ''}
+                    <div class="text-gray-600 mt-1 font-medium ${isObs ? 'italic text-sm' : ''}">${item.usage}</div>
                 </div>
-                <button onclick="window.removeMedItem(${index})" class="p-2 text-gray-400 hover:text-red-600 hover:bg-red-50 rounded transition" title="Remover">🗑️</button>
+                
+                <div class="flex flex-col gap-1">
+                    <button onclick="window.editMedItem(${index})" class="p-2 text-blue-400 hover:text-blue-600 hover:bg-blue-50 rounded transition" title="Editar">✏️</button>
+                    <button onclick="window.removeMedItem(${index})" class="p-2 text-gray-400 hover:text-red-600 hover:bg-red-50 rounded transition" title="Remover">🗑️</button>
+                </div>
             </div>
-        `).join('');
+        `}).join('');
     },
 
     /**
@@ -185,6 +204,7 @@ export const PrescriptionView = {
         };
 
         const isSpecial = type === 'ESPECIAL';
+        // Ajuste dinâmico: Observações ocupam menos espaço visual, mas vamos manter fixo por segurança
         const itemsPerPage = isSpecial ? 3 : 6;
         
         const pages = [];
@@ -193,12 +213,23 @@ export const PrescriptionView = {
         }
         if (pages.length === 0) pages.push([]);
 
+        // Lógica de numeração global (para continuar a numeração entre páginas)
+        // No entanto, como passamos o startIndex, vamos calcular isso dentro do renderVia
+        let globalCounter = 1;
+
         const pagesHTML = pages.map((pageItems, pageIndex) => {
+            // Salva o contador atual para esta página
+            const startCount = globalCounter;
+            
+            // Avança o contador global baseado em quantos itens numerados existem nesta página
+            const numberedItemsInPage = pageItems.filter(i => !i.isObs).length;
+            globalCounter += numberedItemsInPage;
+
             return `
                 <div class="sheet">
-                    ${this.renderVia(data, pageItems, inst, doctorName, doctorCRM, doctorUF, doctorRoom, dateString, timeString, isSpecial, 1, pageIndex + 1, pages.length)}
+                    ${this.renderVia(data, pageItems, inst, doctorName, doctorCRM, doctorUF, doctorRoom, dateString, timeString, isSpecial, 1, pageIndex + 1, pages.length, startCount)}
                     <div class="cut-line"></div>
-                    ${this.renderVia(data, pageItems, inst, doctorName, doctorCRM, doctorUF, doctorRoom, dateString, timeString, isSpecial, 2, pageIndex + 1, pages.length)}
+                    ${this.renderVia(data, pageItems, inst, doctorName, doctorCRM, doctorUF, doctorRoom, dateString, timeString, isSpecial, 2, pageIndex + 1, pages.length, startCount)}
                 </div>
             `;
         }).join('');
@@ -217,6 +248,8 @@ export const PrescriptionView = {
                     @media print { body { background: none; margin: 0; } .sheet { margin: 0; box-shadow: none; page-break-after: always; } .sheet:last-child { page-break-after: auto; } }
                     .via { width: 50%; height: 100%; padding: 8mm 10mm; display: flex; flex-direction: column; position: relative; }
                     .cut-line { position: absolute; left: 50%; top: 0; bottom: 0; border-left: 1px dashed #ccc; }
+                    
+                    /* Header & Footer */
                     .header-container { display: flex; justify-content: space-between; align-items: center; border-bottom: 2px solid #000; padding-bottom: 5px; margin-bottom: 8px; height: 50px; }
                     .header-logo { height: 40px; width: auto; max-width: 100px; object-fit: contain; }
                     .header-text { text-align: center; line-height: 1.1; flex: 1; padding: 0 5px; }
@@ -226,19 +259,33 @@ export const PrescriptionView = {
                     .rx-subtitle { font-size: 7pt; font-weight: normal; color: #555; text-transform: none; }
                     .section-label { font-size: 7.5pt; font-weight: bold; color: #36454F; text-transform: uppercase; margin-bottom: 2px; letter-spacing: 0.5px; }
                     .data-box { border: 1px solid #000; border-radius: 4px; padding: 5px 6px; margin-bottom: 8px; font-size: 9pt; background-color: #fff; line-height: 1.3; }
+                    
+                    /* PRESCRIÇÃO */
                     .prescription-wrapper { flex: 1; display: flex; flex-direction: column; }
                     .prescription-border { border: 1px solid #000; border-radius: 4px; padding: 10px; flex: 1; display: flex; flex-direction: column; justify-content: space-between; }
-                    .med-list { list-style-type: decimal; padding-left: 20px; margin: 0; }
-                    .med-item { margin-bottom: 12px; }
+                    
+                    /* ITENS DA LISTA */
+                    .med-item-container { margin-bottom: 14px; page-break-inside: avoid; }
+                    
+                    /* ITEM NUMERADO */
                     .med-line { display: flex; align-items: flex-end; font-weight: bold; font-size: 10pt; width: 100%; }
+                    .med-num { margin-right: 5px; min-width: 20px; }
                     .med-name { flex-shrink: 0; }
                     .med-dots { flex-grow: 1; border-bottom: 1px dotted #000; margin: 0 4px; position: relative; bottom: 4px; }
                     .med-qty { flex-shrink: 0; white-space: nowrap; }
-                    .med-instruction { display: block; font-size: 9pt; margin-top: 2px; color: #000; margin-left: 0; font-weight: normal; }
+                    .med-instruction { display: block; font-size: 9pt; margin-top: 2px; color: #000; margin-left: 25px; font-weight: normal; text-align: justify; }
+                    
+                    /* ITEM OBSERVAÇÃO */
+                    .obs-line { margin-top: 10px; margin-bottom: 10px; font-size: 9pt; color: #000; padding-left: 10px; border-left: 2px solid #ccc; font-style: italic; }
+                    .obs-title { font-weight: bold; font-size: 8pt; text-transform: uppercase; margin-bottom: 2px; display:block; color: #444; }
+
+                    /* ASSINATURA */
                     .signature-area { margin-top: 20px; text-align: center; }
                     .signature-line { border-top: 1px solid #000; width: 60%; margin: 0 auto 4px auto; }
                     .location-date { margin-top: 4px; font-size: 9pt; }
+                    
                     .system-footer { margin-top: 5px; padding-top: 3px; border-top: 1px dashed #999; font-size: 7pt; color: #555; display: flex; justify-content: space-between; }
+                    
                     .special-footer { display: flex; border: 1px solid #000; margin-top: auto; margin-bottom: 10px; font-size: 8pt; height: 120px; }
                     .sf-col { width: 50%; padding: 5px; display: flex; flex-direction: column; justify-content: space-between; }
                     .sf-col:first-child { border-right: 1px solid #000; }
@@ -254,12 +301,44 @@ export const PrescriptionView = {
         `;
     },
 
-    renderVia(data, items, inst, docName, docCRM, docUF, docRoom, dateString, timeString, isSpecial, viaNumber, pageNum, totalPages) {
+    renderVia(data, items, inst, docName, docCRM, docUF, docRoom, dateString, timeString, isSpecial, viaNumber, pageNum, totalPages, startIndex) {
         const title = isSpecial ? "RECEITA DE CONTROLE ESPECIAL" : "RECEITUÁRIO MÉDICO";
         const viaLabel = viaNumber === 1 ? "1ª VIA (FARMÁCIA)" : "2ª VIA (PACIENTE)";
         let ageStr = '';
         if(data.birthdate) ageStr = `(${data.age || ''})`; 
         const emitenteLinha2 = `${inst.endereco} &nbsp;|&nbsp; Tel: ${inst.contato}`;
+
+        // RENDERIZAÇÃO DOS ITENS MANUALMENTE
+        let currentCounter = startIndex;
+        
+        const itemsHtml = items.map(item => {
+            if (item.isObs) {
+                // Item de Observação (sem número)
+                return `
+                    <div class="med-item-container">
+                        <div class="obs-line">
+                            ${item.name ? `<span class="obs-title">${item.name}</span>` : ''}
+                            ${item.usage.replace(/\n/g, '<br>')}
+                        </div>
+                    </div>
+                `;
+            } else {
+                // Item de Medicamento (com número)
+                const html = `
+                    <div class="med-item-container">
+                        <div class="med-line">
+                            <span class="med-num">${currentCounter}.</span>
+                            <span class="med-name">${item.name}</span>
+                            <div class="med-dots"></div>
+                            <span class="med-qty">${item.total || '---'}</span>
+                        </div>
+                        <span class="med-instruction">${item.usage.replace(/\n/g, '<br>')}</span>
+                    </div>
+                `;
+                currentCounter++;
+                return html;
+            }
+        }).join('');
 
         return `
             <div class="via">
@@ -292,19 +371,10 @@ export const PrescriptionView = {
                 <div class="prescription-wrapper">
                     <div class="section-label">PRESCRIÇÃO</div>
                     <div class="prescription-border">
-                        <ol class="med-list">
-                            ${items.map(item => `
-                                <li class="med-item">
-                                    <div class="med-line">
-                                        <span class="med-name">${item.name}</span>
-                                        <div class="med-dots"></div>
-                                        <span class="med-qty">${item.total || '---'}</span>
-                                    </div>
-                                    <span class="med-instruction">${item.usage}</span>
-                                </li>
-                            `).join('')}
+                        <div class="med-list-container">
+                            ${itemsHtml}
                             ${items.length === 0 ? '<div style="text-align:center; padding:10px; color:#ccc;">--- Espaço Reservado ---</div>' : ''}
-                        </ol>
+                        </div>
                         <div class="signature-area">
                             <div style="height: 20px;"></div>
                             <div class="signature-line"></div>
