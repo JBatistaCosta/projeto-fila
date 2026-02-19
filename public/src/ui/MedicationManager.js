@@ -13,8 +13,7 @@ export class MedicationManager {
         this.medications = [];
         this.currentEditId = null;
         this.container = null;
-        this.ingredients = [];
-        this.protocols = []; 
+        this.onClose = null; // Callback para sincronização com outros modais
     }
 
     async open() {
@@ -104,8 +103,7 @@ export class MedicationManager {
                                             <label class="label-sm text-green-800">Protocolos (Posologia + Total)</label>
                                             <button type="button" id="btn-add-protocol" class="text-[10px] bg-green-100 text-green-700 px-2 py-0.5 rounded font-bold hover:bg-green-200">+ Opção</button>
                                         </div>
-                                        <div id="protocols-list" class="space-y-3">
-                                            </div>
+                                        <div id="protocols-list" class="space-y-3"></div>
                                         <p class="text-[9px] text-gray-400 mt-2 text-right">O campo Total também aceita fórmulas (ex: <code>\${dias}</code> frascos)</p>
                                     </div>
 
@@ -115,7 +113,6 @@ export class MedicationManager {
                                     </button>
 
                                     <div id="advanced-section" class="hidden space-y-4 animate-fade-in">
-                                        
                                         <div class="bg-white p-3 rounded border shadow-sm border-l-4 border-l-purple-500">
                                             <div class="flex justify-between items-center mb-2">
                                                 <label class="label-sm text-purple-800">Composição (Substâncias)</label>
@@ -126,7 +123,6 @@ export class MedicationManager {
 
                                         <div class="bg-white p-3 rounded border shadow-sm">
                                             <h4 class="text-xs font-bold text-gray-500 uppercase mb-2 border-b pb-1">Parâmetros Clínicos</h4>
-                                            
                                             <div class="grid grid-cols-2 gap-3 mb-3">
                                                 <div>
                                                     <label class="label-sm">Dose Padrão (mg/kg)</label>
@@ -152,7 +148,6 @@ export class MedicationManager {
                                                     </select>
                                                 </div>
                                             </div>
-
                                             <div>
                                                 <label class="label-sm">Indicações / Interações</label>
                                                 <textarea id="m-indications" rows="2" class="input-std" placeholder="Resumo clínico..."></textarea>
@@ -203,33 +198,28 @@ export class MedicationManager {
         document.body.appendChild(this.container);
         this.bindEvents();
         
-        // Se estiver criando novo, inicia com um protocolo vazio
         if (!this.currentEditId) {
             this.addProtocolRow({ label: 'Padrão', text: '', total: '' });
         }
     }
 
-    // --- PROTOCOLOS (Inclui lógica do campo Total) ---
     addProtocolRow(data = { label: '', text: '', total: '', count: 0 }) {
         const container = document.getElementById('protocols-list');
         const id = Date.now() + Math.random();
-        
         const row = document.createElement('div');
         row.className = "bg-gray-50 p-2 rounded border border-gray-200 animate-fade-in protocol-row";
         row.id = `proto-row-${id}`;
         
         row.innerHTML = `
             <div class="flex justify-between items-center mb-1 gap-2">
-                <input type="text" class="bg-transparent border-b border-gray-300 text-xs font-bold text-gray-700 w-2/5 focus:outline-none focus:border-green-500 proto-label" placeholder="Etiqueta (ex: Otite)" value="${data.label}">
-                
-                <input type="text" class="bg-white border border-gray-300 rounded px-2 py-0.5 text-[10px] text-gray-600 w-1/4 focus:outline-none focus:border-green-500 proto-total" placeholder="Total (ex: 1 Fr)" value="${data.total || ''}">
-                
+                <input type="text" class="bg-transparent border-b border-gray-300 text-xs font-bold text-gray-700 w-2/5 focus:outline-none focus:border-green-500 proto-label" placeholder="Etiqueta" value="${data.label}">
+                <input type="text" class="bg-white border border-gray-300 rounded px-2 py-0.5 text-[10px] text-gray-600 w-1/4 focus:outline-none focus:border-green-500 proto-total" placeholder="Total" value="${data.total || ''}">
                 <div class="flex items-center gap-2">
                     <span class="text-[9px] text-gray-400">Usado: <span class="proto-count">${data.count || 0}</span>x</span>
                     <button type="button" onclick="document.getElementById('proto-row-${id}').remove()" class="text-red-400 hover:text-red-600 font-bold px-1">✕</button>
                 </div>
             </div>
-            <textarea class="w-full text-xs border rounded p-1 font-mono focus:ring-1 ring-green-200 outline-none proto-text" rows="2" placeholder="Fórmula: Tomar \${teto(peso)}ml...">${data.text}</textarea>
+            <textarea class="w-full text-xs border rounded p-1 font-mono focus:ring-1 ring-green-200 outline-none proto-text" rows="2" placeholder="Fórmula...">${data.text}</textarea>
         `;
         container.appendChild(row);
     }
@@ -240,20 +230,18 @@ export class MedicationManager {
         rows.forEach(row => {
             const label = row.querySelector('.proto-label').value.trim();
             const text = row.querySelector('.proto-text').value.trim();
-            const total = row.querySelector('.proto-total').value.trim(); // Captura o total
+            const total = row.querySelector('.proto-total').value.trim();
             const count = parseInt(row.querySelector('.proto-count').innerText) || 0;
             if (text) protos.push({ label: label || 'Geral', text, total, count });
         });
         return protos;
     }
 
-    // --- LÓGICA DE INGREDIENTES DINÂMICOS ---
     addIngredientRow(data = { name: '', conc: '', unit: 'mg/mL' }) {
         const container = document.getElementById('ingredients-list');
-        const id = Date.now() + Math.random(); // ID temporário para o DOM
-        
+        const id = Date.now() + Math.random();
         const row = document.createElement('div');
-        row.className = "flex gap-2 items-end animate-fade-in";
+        row.className = "flex gap-2 items-end animate-fade-in ingredient-row";
         row.id = `ing-row-${id}`;
         
         row.innerHTML = `
@@ -265,18 +253,9 @@ export class MedicationManager {
             </div>
             <div class="w-20">
                 <select class="input-std ing-unit">
-                    <option value="mg" ${data.unit === 'mg' ? 'selected' : ''}>mg</option>
-                    <option value="mg/mL" ${data.unit === 'mg/mL' ? 'selected' : ''}>mg/mL</option>
-                    <option value="mg/g" ${data.unit === 'mg/g' ? 'selected' : ''}>mg/g</option>
-                    <option value="g" ${data.unit === 'g' ? 'selected' : ''}>g</option>
-                    <option value="g" ${data.unit === 'g' ? 'selected' : ''}>g</option>
-                    <option value="mcg" ${data.unit === 'mcg' ? 'selected' : ''}>mcg</option>
-                    <option value="mcg" ${data.unit === 'mcg/mL' ? 'selected' : ''}>mcg/mL</option>
-                    <option value="mcg/mL" ${data.unit === 'mcg/g' ? 'selected' : ''}>mcg/g</option>
-                    <option value="UI" ${data.unit === 'UI' ? 'selected' : ''}>UI</option>
-                    <option value="UI/mL" ${data.unit === 'UI/mL' ? 'selected' : ''}>UI/mL</option>
-                    <option value="UI/g" ${data.unit === 'UI/g' ? 'selected' : ''}>UI/g</option>
-                    <option value="%" ${data.unit === '%' ? 'selected' : ''}>%</option>
+                    ${['mg', 'mg/mL', 'mg/g', 'g', 'mcg', 'UI', 'UI/mL', '%'].map(u => 
+                        `<option value="${u}" ${data.unit === u ? 'selected' : ''}>${u}</option>`
+                    ).join('')}
                 </select>
             </div>
             <button type="button" onclick="document.getElementById('ing-row-${id}').remove()" class="text-red-500 hover:bg-red-50 p-1 rounded">✕</button>
@@ -284,29 +263,19 @@ export class MedicationManager {
         container.appendChild(row);
     }
     
+    // CORREÇÃO: Recupera corretamente nome, concentração e unidade de cada ingrediente
     getIngredientsFromUI() {
-        const rows = document.querySelectorAll('#ingredients-list > div');
+        const rows = document.querySelectorAll('.ingredient-row');
         const ings = [];
         rows.forEach(row => {
             const name = row.querySelector('.ing-name').value.trim();
             const conc = row.querySelector('.ing-conc').value.trim();
             const unit = row.querySelector('.ing-unit').value;
             if (name) ings.push({ name, conc, unit });
-        })
-        .map(i => ({ name: i.value.trim() }))
-        .filter(i => i.name);
+        });
         return ings;
     }
 
-    /* versão antiga de getIngredients
-    getIngredientsFromUI() {
-        return Array.from(document.querySelectorAll('.ing-name'))
-            .map(i => ({ name: i.value.trim() }))
-            .filter(i => i.name);
-    }
-           /  -------- */ 
-
-    // --- LISTA E AÇÕES ---
     updateListUI(meds, isLoading = false) {
         const tbody = document.getElementById('med-table-body');
         if (!tbody) return;
@@ -327,13 +296,11 @@ export class MedicationManager {
                         ${m.manufacturer ? `<span class="text-gray-400">• ${m.manufacturer}</span>` : ''}
                     </div>
                 </td>
-                
                 <td class="px-4 py-2 text-xs text-gray-600 align-middle">
                     ${protoCount > 0 
                         ? `<span class="bg-green-100 text-green-800 px-2 py-0.5 rounded-full font-bold border border-green-200 shadow-sm">${protoCount} opções</span>` 
                         : '<span class="text-gray-300">-</span>'}
                 </td>
-                
                 <td class="px-4 py-2 text-center align-middle w-24">
                     <div class="flex justify-center gap-1 opacity-60 group-hover:opacity-100 transition">
                         <button onclick="window._medMgrEdit('${m.id}')" class="p-1.5 text-blue-600 hover:bg-blue-100 rounded" title="Editar">✏️</button>
@@ -348,7 +315,14 @@ export class MedicationManager {
     }
 
     bindEvents() {
-        const close = () => { this.container.remove(); delete window._medMgrEdit; delete window._medMgrDel; };
+        // CORREÇÃO: Adicionada chamada ao callback onClose para sincronizar com o PrescriptionModal
+        const close = () => { 
+            if (this.onClose) this.onClose(); 
+            this.container.remove(); 
+            delete window._medMgrEdit; 
+            delete window._medMgrDel; 
+        };
+        
         document.getElementById('btn-close-manager').onclick = close;
         document.getElementById('med-manager-overlay').onclick = (e) => { if (e.target.id === 'med-manager-overlay') close(); };
         document.getElementById('btn-cancel-edit').onclick = () => { this.resetForm(); };
@@ -356,10 +330,8 @@ export class MedicationManager {
         document.getElementById('btn-add-protocol').onclick = () => this.addProtocolRow();
         document.getElementById('btn-add-ingredient').onclick = () => this.addIngredientRow();
         
-
         document.getElementById('btn-toggle-advanced').onclick = () => {
-            const el = document.getElementById('advanced-section');
-            el.classList.toggle('hidden');
+            document.getElementById('advanced-section').classList.toggle('hidden');
         };
 
         document.getElementById('med-form').onsubmit = async (e) => { e.preventDefault(); await this.handleSubmit(); };
@@ -412,7 +384,7 @@ export class MedicationManager {
                 Toast.success("Criado!");
                 this.medications.push({ id: docRef.id, ...data, usageCount: 0 });
             }
-            // Reordena
+            
             this.medications.sort((a, b) => {
                 const countA = a.usageCount || 0;
                 const countB = b.usageCount || 0;
@@ -437,23 +409,18 @@ export class MedicationManager {
         document.getElementById('m-presentation').value = med.presentation || '';
         document.getElementById('m-volume').value = med.volume || '';
         
-        // Protocolos
         document.getElementById('protocols-list').innerHTML = '';
         if (med.protocols && med.protocols.length > 0) {
-            // Garante que o campo TOTAL seja preenchido se existir
             med.protocols.forEach(p => this.addProtocolRow(p));
         } else if (med.usage) {
-            // Compatibilidade
             this.addProtocolRow({ label: 'Padrão', text: med.usage, total: '', count: med.usageCount || 0 });
         } else {
             this.addProtocolRow();
         }
 
-        // Ingredientes
         document.getElementById('ingredients-list').innerHTML = '';
         if (med.ingredients) med.ingredients.forEach(i => this.addIngredientRow(i));
 
-        // Clínicos
         if (med.clinical) {
             document.getElementById('m-std-dose').value = med.clinical.stdDose || '';
             document.getElementById('m-max-dose').value = med.clinical.maxDose || '';
@@ -466,7 +433,6 @@ export class MedicationManager {
         document.getElementById('btn-cancel-edit').classList.remove('hidden');
         document.getElementById('advanced-section').classList.remove('hidden');
         
-        // Rola para o topo
         this.container.querySelector('.overflow-y-auto').scrollTop = 0;
         document.getElementById('m-name').focus();
     }
