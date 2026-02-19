@@ -77,23 +77,32 @@ exports.createUser = onCall(async (request) => {
     }
 
     const { fullName, email, password, roles, establishmentId, userIdToUpdate, birthDate, cpf, councilNumber, councilAcronym, sexo } = request.data;
+    
+    const db = getFirestore();
+    const auth = getAuth();
 
     // --- NOVA VALIDAÇÃO DE ROLE ---
     // Busca o documento do usuário que está chamando a função
+    // Precisamos garantir que establishmentId venha do request.data
+    if (!establishmentId) {
+         throw new HttpsError('invalid-argument', 'Establishment ID is required.');
+    }
+
     const callerDoc = await db.doc(`establishments/${establishmentId}/users/${request.auth.uid}`).get();
     const callerData = callerDoc.data();
 
     // Permite se for o dono do estabelecimento OU se tiver a role 'admin'
+    // O 'dono' é definido como o UID sendo igual ao establishmentId (padrão do sistema multi-tenant simples ou convenção adotada)
+    // Se essa convenção não for verdadeira, essa lógica precisaria ser revista.
     const isOwner = request.auth.uid === establishmentId;
+    
+    // Verifica se callerData existe antes de acessar roles
     const isAdmin = callerData && callerData.roles && callerData.roles.includes('admin');
 
     if (!isOwner && !isAdmin) {
         throw new HttpsError('permission-denied', 'Only admins or the establishment owner can manage users.');
     }
     // ------------------------------
-
-    const auth = getAuth();
-    const db = getFirestore();
 
     try {
         let uid;
