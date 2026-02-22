@@ -416,7 +416,11 @@ function clearAllListeners() {
 
 
             // Finalização
-            case 'finish-consultation': await archiveAndRemovePatient(id, { status: 'atendido' }); break;
+            case 'finish-consultation': 
+                await archiveAndRemovePatient(id, { status: 'atendido' }); 
+                isAttendanceFinalized = true;
+                if (typeof renderPrescriptions === 'function') renderPrescriptions();
+                break;
             case 'delete-patient': showConfirmationModal('Remover da fila?', async () => { 
                 await archiveAndRemovePatient(id, { status: 'cancelado-usuario', deletedBy: state.user.uid }); 
                 hideModal(); 
@@ -1370,3 +1374,87 @@ window.abrirPrescricao = function(btn) {
     if (!state.prescModal) return;
     state.prescModal.open({ name: btn.dataset.nome, birthdate: btn.dataset.nasc, weight: btn.dataset.peso });
 };
+
+// LÓGICA DAS RECEITAS --- SALVAR E EDITAR
+
+let savedPrescriptions = []; // Aqui guardas o array das receitas do Firestore
+let isAttendanceFinalized = false; // Flag que indica se o atendimento acabou
+
+// Renderiza a lista na tela
+function renderPrescriptions() {
+    const list = document.getElementById('prescription-history-list');
+    
+    if (savedPrescriptions.length === 0) {
+        list.innerHTML = '<p class="text-sm text-gray-500 italic">Nenhuma receita gerada ainda.</p>';
+        return;
+    }
+
+    list.innerHTML = savedPrescriptions.map((p, index) => `
+        <div class="flex justify-between items-center bg-white p-3 border rounded shadow-sm hover:shadow transition">
+            <div class="flex items-center gap-3">
+                <span class="text-2xl bg-blue-50 p-2 rounded-lg text-blue-600">📄</span>
+                <div>
+                    <div class="text-xs text-gray-400">${p.date} às ${p.time}</div>
+                    <div class="font-bold text-sm text-gray-800 line-clamp-1">${p.summary || 'Receita Médica'}</div>
+                </div>
+            </div>
+            <div class="flex gap-2">
+                <button onclick="viewPrescription(${index})" class="text-blue-500 hover:text-blue-700 p-2 bg-blue-50 rounded" title="Ver / Imprimir">👁️</button>
+                ${!isAttendanceFinalized ? `
+                    <button onclick="editPrescription(${index})" class="text-yellow-600 hover:text-yellow-700 p-2 bg-yellow-50 rounded" title="Editar">✏️</button>
+                    <button onclick="deletePrescription(${index})" class="text-red-500 hover:text-red-700 p-2 bg-red-50 rounded" title="Excluir">🗑️</button>
+                ` : ''}
+            </div>
+        </div>
+    `).join('');
+}
+
+// Quando o médico clica em "+ Nova Receita"
+document.getElementById('btn-open-prescription').onclick = () => {
+    const modal = new PrescriptionModal(user.uid);
+    // CONFIGURA O QUE ACONTECE AO SALVAR!
+    modal.onSave = (prescriptionData) => {
+        savedPrescriptions.push(prescriptionData); // Guarda no array (Deves salvar no Firestore também!)
+        renderPrescriptions();
+    };
+    modal.open(currentPatientData); 
+};
+
+// Funções dos botões da lista
+window.viewPrescription = (index) => {
+    const p = savedPrescriptions[index];
+    const modal = new PrescriptionModal(user.uid);
+    // Carrega como apenas visualização
+    modal.open(currentPatientData);
+    modal.items = [...p.items];
+    modal.refreshList();
+    // Podes esconder os botões de edição via CSS aqui se desejares.
+};
+
+window.editPrescription = (index) => {
+    const p = savedPrescriptions[index];
+    const modal = new PrescriptionModal(user.uid);
+    modal.onSave = (updatedData) => {
+        savedPrescriptions[index] = updatedData;
+        renderPrescriptions();
+    };
+    modal.open(currentPatientData);
+    modal.items = [...p.items]; // Joga os itens de volta para a tela!
+    modal.refreshList();
+};
+
+window.deletePrescription = (index) => {
+    if(confirm("Tem certeza que deseja excluir esta receita?")) {
+        savedPrescriptions.splice(index, 1);
+        renderPrescriptions();
+    }
+};
+
+// Lógica de Finalização de Atendimento
+function handleFinalizeAttendance() {
+    if (confirm("Deseja finalizar o atendimento? Não será possível editar ou excluir receitas geradas após a finalização.")) {
+        isAttendanceFinalized = true;
+        renderPrescriptions(); // Vai redesenhar a lista ocultando os botões de Lápis(✏️) e Lixo(🗑️)
+        // Salva tudo no Firebase...
+    }
+}

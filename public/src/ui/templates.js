@@ -466,7 +466,20 @@ export const Templates = {
                                 <span>💊 Prescrever</span>
                             </button>
                         </div>
+                        
+                        <div class="mt-6 border rounded-lg p-4 bg-gray-50 shadow-sm">
+                            <div class="flex justify-between items-center mb-4 border-b pb-2">
+                                <h3 class="font-bold text-gray-700">📄 Receitas do Atendimento</h3>
+                                <button id="btn-open-prescription" class="bg-blue-600 hover:bg-blue-700 text-white font-bold py-1 px-3 rounded shadow transition">
+                                    + Nova Receita
+                                </button>
+                            </div>
+                            <div id="prescription-history-list" class="space-y-2">
+                                </div>
+                        </div>
+
                     </div>
+
                 </div>`; 
             }).join(''); 
         } 

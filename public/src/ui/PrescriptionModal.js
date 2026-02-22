@@ -54,8 +54,23 @@ export class PrescriptionModal {
     }
 
     open(patientData) {
+        this.patientData = patientData; // Guarda os dados do paciente atual
         this.items = [];
+        
         this.render(patientData);
+        
+        // RECUPERAÇÃO DE RASCUNHO: Verifica se há algo guardado para este paciente
+        const draftKey = `draft_presc_${patientData.id || 'novo'}`;
+        const draft = localStorage.getItem(draftKey);
+        
+        if (draft) {
+            try {
+                this.items = JSON.parse(draft);
+                this.refreshList(); // Carrega os itens na tela
+                this.notify("Rascunho anterior recuperado!", "info");
+            } catch(e) { console.error("Erro ao ler rascunho", e); }
+        }
+
         this.updateTemplateSelect();
     }
 
@@ -214,6 +229,30 @@ export class PrescriptionModal {
                 usageInput.selectionStart = usageInput.selectionEnd = start + bullet.length;
                 usageInput.dispatchEvent(new Event('input')); // Dispara refresh (Fórmulas/Layout)
             };
+
+            // Salvar prescrição 22/02/2026
+            this.container.querySelector('#btn-save-presc').onclick = () => {
+                if (this.items.length === 0) return this.notify("A receita está vazia!", "error");
+                
+                // onSave será configurada pela tela de Atendimento
+                if (typeof this.onSave === 'function') {
+                    const summary = this.items.filter(i => !i.isObs).map(i => i.name).join(', ');
+                    this.onSave({
+                        id: 'presc_' + Date.now(), // Gera um ID único
+                        items: [...this.items],
+                        summary: summary,
+                        date: new Date().toLocaleDateString('pt-BR'),
+                        time: new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })
+                    });
+                    
+                    // Limpa o rascunho porque já foi salvo!
+                    localStorage.removeItem(`draft_presc_${this.patientData?.id || 'novo'}`);
+                    close();
+                } else {
+                    this.notify("Função de salvamento não configurada.", "info");
+                }
+            };
+
         }
 
 
@@ -684,10 +723,15 @@ export class PrescriptionModal {
 
         const pData = {
             name: document.getElementById('presc-name')?.value || '',
+            gender: document.getElementById('presc-gender')?.value || '', // NOVO 22/02/26
+            cpf: document.getElementById('presc-cpf')?.value || '',       // NOVO 22/02/26
             weight: document.getElementById('presc-weight')?.value || '',
             address: document.getElementById('presc-address')?.value || '',
             birthdate: document.getElementById('presc-dob')?.value 
                 ? new Date(document.getElementById('presc-dob').value).toLocaleDateString('pt-BR') 
+                : '',
+            age: document.getElementById('presc-dob')?.value 
+                ? this.calculateDisplayAge(document.getElementById('presc-dob').value) // NOVO CÁLCULO 22/02/26
                 : '',
             items: this.items,
             institution: this.institutionData 
@@ -750,6 +794,15 @@ export class PrescriptionModal {
         const listEl = document.getElementById('medication-list');
         if (!listEl) return;
         
+        // NOVO 22/02/2026: Salvar Rascunho Automático
+        const draftKey = `draft_presc_${this.patientData?.id || 'novo'}`;
+        if (this.items.length > 0) {
+            localStorage.setItem(draftKey, JSON.stringify(this.items));
+        } else {
+            localStorage.removeItem(draftKey);
+        }
+
+
         listEl.innerHTML = PrescriptionView.getListHTML(this.items);
 
         // FUNÇÕES GLOBAIS PARA A VIEW (EDITAR / REMOVER / MOVER)

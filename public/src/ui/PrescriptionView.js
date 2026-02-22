@@ -39,15 +39,28 @@ export const PrescriptionView = {
                     
                     <fieldset class="grid grid-cols-1 md:grid-cols-12 gap-3 border p-4 rounded-lg bg-white shadow-sm">
                         <legend class="text-xs font-bold text-blue-600 px-2 uppercase tracking-wide">Identificação</legend>
-                        <div class="md:col-span-6">
+                        <div class="md:col-span-5">
                             <label class="text-xs text-gray-500">Nome</label>
                             <input type="text" id="presc-name" class="w-full border-b border-gray-300 focus:border-blue-500 outline-none py-1 font-medium" value="${patient.name || ''}">
                         </div>
                         <div class="md:col-span-2">
-                            <label class="text-xs text-gray-500">Peso (kg)</label>
+                            <label class="text-xs text-gray-500">Sexo</label>
+                            <select id="presc-gender" class="w-full border-b border-gray-300 focus:border-blue-500 outline-none py-1 text-sm bg-white">
+                                <option value="" ${!patient.gender ? 'selected' : ''}>Selecione</option>
+                                <option value="Masculino" ${patient.gender === 'Masculino' ? 'selected' : ''}>Masculino</option>
+                                <option value="Feminino" ${patient.gender === 'Feminino' ? 'selected' : ''}>Feminino</option>
+                                <option value="Indeterminado" ${patient.gender === 'Indeterminado' ? 'selected' : ''}>Indeterminado</option>
+                            </select>
+                        </div>
+                        <div class="md:col-span-2">
+                            <label class="text-xs text-gray-500">CPF</label>
+                            <input type="text" id="presc-cpf" class="w-full border-b border-gray-300 focus:border-blue-500 outline-none py-1 font-medium text-sm" value="${patient.cpf || ''}" placeholder="000.000.000-00">
+                        </div>
+                        <div class="md:col-span-1">
+                            <label class="text-xs text-gray-500">Peso(kg)</label>
                             <input type="number" id="presc-weight" class="w-full border-b border-gray-300 focus:border-blue-500 outline-none py-1 font-bold text-blue-700" value="${initialWeight}" step="0.1" placeholder="00.0">
                         </div>
-                        <div class="md:col-span-4">
+                        <div class="md:col-span-2">
                             <label class="text-xs text-gray-500">Idade</label>
                             <div class="text-sm text-gray-700 py-1 font-semibold flex items-center gap-2">
                                 <span>${ageDisplay}</span>
@@ -56,7 +69,7 @@ export const PrescriptionView = {
                         </div>
                         <div class="md:col-span-12">
                             <label class="text-xs text-gray-500">Endereço</label>
-                            <input type="text" id="presc-address" class="w-full border-b border-gray-300 focus:border-blue-500 outline-none py-1 text-sm" placeholder="Rua, Número...">
+                            <input type="text" id="presc-address" class="w-full border-b border-gray-300 focus:border-blue-500 outline-none py-1 text-sm" placeholder="Rua, Número..." value="${patient.address || ''}">
                         </div>
                     </fieldset>
 
@@ -121,6 +134,7 @@ export const PrescriptionView = {
                      </div>
                      <div class="flex gap-3 w-full md:w-auto">
                         <button id="btn-cancel" class="flex-1 md:flex-none px-4 py-2 text-gray-600 hover:bg-gray-200 rounded font-medium">Cancelar</button>
+                        <button id="btn-save-presc" class="flex-1 md:flex-none px-4 py-2 bg-green-600 text-white font-bold rounded shadow hover:bg-green-700 flex items-center justify-center gap-2"><span>💾</span> SALVAR NO ATEND.</button>
                         <button id="btn-print" class="flex-1 md:flex-none px-6 py-2 bg-blue-700 text-white font-bold rounded shadow hover:bg-blue-800 flex items-center justify-center gap-2"><span>🖨️</span> IMPRIMIR</button>
                      </div>
                   </div>
@@ -370,11 +384,11 @@ export const PrescriptionView = {
                 <div class="data-box">
                     <div style="display: flex; justify-content: space-between; margin-bottom: 2px;">
                         <span><strong>Nome:</strong> ${data.name}</span>
-                        <span><strong>CPF:</strong> ${data.cpf || '___.___.___-__'}</span>
+                        ${data.cpf ? `<span><strong>CPF:</strong> ${data.cpf}</span>` : ''}
                     </div>
                     <div style="display: flex; justify-content: space-between;">
                          <span>${data.cns ? `<strong>CNS:</strong> ${data.cns}` : ''}</span>
-                         <span><strong>Nasc:</strong> ${data.birthdate || '--/--/----'} ${ageStr}</span>
+                         <span><strong>Nasc:</strong> ${data.birthdate || '--/--/----'} ${data.age ? `(${data.age})` : ''} ${data.gender ? `<span style="margin-left: 10px;"><strong>Sexo:</strong> ${data.gender}</span>` : ''}</span>
                     </div>
                     ${data.address ? `<div style="margin-top: 2px;"><strong>End:</strong> ${data.address}</div>` : ''}
                 </div>
