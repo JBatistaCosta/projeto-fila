@@ -13,6 +13,7 @@ import { MedicationManager } from './MedicationManager.js';
 import { formulaEngine } from '../services/FormulaEngine.js';
 import { showFormulaHelp } from './FormulaHelp.js';
 import { PrescriptionView } from './PrescriptionView.js';
+import { Toast } from './toast.js';
 
 export class PrescriptionModal {
     constructor(firebaseUserId) {
@@ -196,7 +197,30 @@ export class PrescriptionModal {
             manager.open();
         };
 
+        // NOVO 22/02/26: Ação do Botão de Inserir Marcador (•)
+        const btnBullet = this.container.querySelector('#btn-insert-bullet');
+        if (btnBullet) {
+            btnBullet.onclick = () => {
+                const usageInput = document.getElementById('input-med-usage');
+                const start = usageInput.selectionStart;
+                const end = usageInput.selectionEnd;
+                const val = usageInput.value;
+                const bullet = "• ";
+                
+                // Insere o marcador exatamente onde o cursor do médico estiver
+                usageInput.value = val.substring(0, start) + bullet + val.substring(end);
+                usageInput.focus();
+                // Move o cursor imediatamente pra frente do marcador
+                usageInput.selectionStart = usageInput.selectionEnd = start + bullet.length;
+                usageInput.dispatchEvent(new Event('input')); // Dispara refresh (Fórmulas/Layout)
+            };
+        }
+
+
+
         // --- LÓGICA DE SELEÇÃO E LISTA FLUTUANTE DE PROTOCOLOS ---
+        // (Adaptado para Textarea Multilinha) 
+        
         const nameInput = this.container.querySelector('#input-med-name');
                 
         // Dispara quando seleciona uma opção do datalist ou termina de digitar
@@ -208,17 +232,45 @@ export class PrescriptionModal {
             this.handleMedicationSelect(nameInput.value);
         });
 
+        nameInput.addEventListener('input', (e) => {
+            const val = e.target.value;
+            this.closeCatalogDropdown(); // Remove busca antiga da tela
+            
+            // Só ativa a busca de catálogo na primeira linha (Evita poluição ao criar longos textos de observação)
+            if (val.length > 1 && !val.includes('\n')) {
+                const matches = this.medCatalog.filter(m => 
+                    m.name.toLowerCase().includes(val.toLowerCase()) || 
+                    (m.brandName && m.brandName.toLowerCase().includes(val.toLowerCase()))
+                ).slice(0, 8); // Top 8 sugestões
+                
+                if (matches.length > 0) {
+                    this.showCatalogDropdown(matches);
+                }
+            }
+        });
+
         this._outsideClickListener = (e) => {
-            if (!e.target.closest('.protocol-dropdown') && !e.target.closest('#input-med-name')) {
+            if (
+                !e.target.closest('.protocol-dropdown') && 
+                !e.target.closest('.catalog-dropdown') && 
+                !e.target.closest('#input-med-name') &&
+                !e.target.closest('#input-med-usage') // NOVO 22/02/2026: Ignora cliques na caixa de posologia!
+            ) {
                 this.closeProtocolDropdown();
+                this.closeCatalogDropdown();
             }
         };
         document.addEventListener('click', this._outsideClickListener);
 
-        // Fecha a lista flutuante se clicar fora
-        document.addEventListener('click', (e) => {
-            if (!e.target.closest('.protocol-dropdown') && !e.target.closest('#input-med-name')) {
-                this.closeProtocolDropdown();
+        // NOVO 22/02/2026: Fazer a lista de protocolos reaparecer ao clicar na caixa de posologia
+        const usageInput = this.container.querySelector('#input-med-usage');
+        usageInput.addEventListener('click', () => {
+            // Verifica se há um medicamento selecionado e se ele tem protocolos
+            if (this.selectedMedication && this.selectedMedication.protocols && this.selectedMedication.protocols.length > 0) {
+                // Só abre se a lista já não estiver no ecrã
+                if (!document.querySelector('.protocol-dropdown')) {
+                    this.showProtocolDropdown(this.selectedMedication.protocols);
+                }
             }
         });
     }
@@ -244,6 +296,49 @@ export class PrescriptionModal {
                 }
             }
         }
+    }
+
+
+        // --- MÉTODOS NOVOS (Insira dentro da classe PrescriptionModal) ---
+    
+    // Mostra o Dropdown customizado de busca de Medicamentos
+    showCatalogDropdown(matches) {
+        const nameInput = document.getElementById('input-med-name');
+        const parent = nameInput.parentElement;
+        parent.style.position = 'relative'; 
+        
+        const dropdown = document.createElement('div');
+        dropdown.className = "catalog-dropdown absolute z-[60] bg-white border border-gray-200 rounded-lg shadow-xl w-full max-h-48 overflow-y-auto mt-1 custom-scrollbar";
+        dropdown.style.top = '100%';
+        dropdown.style.left = '0';
+        
+        dropdown.innerHTML = matches.map((m, idx) => `
+            <div class="p-3 border-b hover:bg-blue-50 cursor-pointer transition text-sm flex justify-between items-center" data-idx="${idx}">
+                <div>
+                    <div class="font-bold text-gray-800">${m.name}</div>
+                    ${m.brandName && m.brandName !== m.name ? `<div class="text-xs text-blue-600">Marca: ${m.brandName}</div>` : ''}
+                </div>
+                <div class="text-[10px] text-gray-400 bg-gray-100 px-2 py-1 rounded">Selecionar</div>
+            </div>
+        `).join('');
+        
+        dropdown.querySelectorAll('div[data-idx]').forEach(item => {
+            item.onclick = (e) => {
+                e.stopPropagation(); // Impede que o clique suba e feche a próxima janela instantaneamente
+                
+                const m = matches[item.getAttribute('data-idx')];
+                nameInput.value = m.name; 
+                this.closeCatalogDropdown();
+                this.handleMedicationSelect(m.name); // Desencadeia Fórmulas e Protocolos
+            };
+        });
+        
+        parent.appendChild(dropdown);
+    }
+
+    closeCatalogDropdown() {
+        const existing = document.querySelector('.catalog-dropdown');
+        if (existing) existing.remove();
     }
 
     showProtocolDropdown(protocols) {
@@ -487,10 +582,51 @@ export class PrescriptionModal {
     handleLoadTemplate() {
         const id = document.getElementById('template-selector').value;
         const t = this.templates.find(temp => temp.id === id);
+        
         if (t) {
-            this.items = [...t.items];
+            // 1. Capta o peso e data de nascimento do paciente atual na tela
+            const weightVal = document.getElementById('presc-weight').value;
+            const dobVal = document.getElementById('presc-dob').value;
+            const contextData = this.prepareContext(weightVal, dobVal);
+
+            // 2. Mapeia os itens do modelo, recalculando as fórmulas para o paciente atual
+            this.items = t.items.map(item => {
+                // Se for observação, apenas copia o item como está
+                if (item.isObs) return { ...item };
+
+                // Recupera a fórmula original (se existir) ou o texto estático
+                const baseUsage = item.originalUsage || item.usage || '';
+                const baseTotal = item.originalTotal || item.total || '';
+
+                let processedUsage = baseUsage;
+                let processedTotal = baseTotal;
+
+                // Reprocessa as fórmulas matemáticas ${...} usando o contexto atual
+                if (baseUsage.includes('${')) {
+                    processedUsage = formulaEngine.parseText(baseUsage, contextData);
+                    // Se der erro por falta de peso, mantém uma indicação clara
+                    if (processedUsage.includes("[Erro")) {
+                        this.notify(`Atenção: Falta peso para calcular ${item.name}`, "error");
+                    }
+                }
+                
+                if (baseTotal.includes('${')) {
+                    processedTotal = formulaEngine.parseText(baseTotal, contextData);
+                }
+
+                // Devolve o item atualizado
+                return {
+                    name: item.name,
+                    usage: processedUsage,
+                    originalUsage: baseUsage, // Mantém a fórmula salva para futuras edições
+                    total: processedTotal,
+                    originalTotal: baseTotal,
+                    isObs: item.isObs
+                };
+            });
+
             this.refreshList();
-            this.notify("Modelo carregado!");
+            Toast.info("Modelo carregado e recalculado!");
         }
     }
 

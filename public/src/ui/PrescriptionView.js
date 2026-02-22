@@ -70,25 +70,29 @@ export const PrescriptionView = {
                             <button id="btn-apply-calc" class="text-xs bg-white border border-blue-300 text-blue-600 px-2 py-1 rounded hover:bg-blue-100">Copiar</button>
                         </div>
 
-                        <div class="grid grid-cols-1 md:grid-cols-12 gap-3 items-end">
-                            <div class="md:col-span-5">
+                        <div class="grid grid-cols-1 md:grid-cols-12 gap-3 items-start relative">
+                            <div class="md:col-span-9 relative">
                                 <div class="flex justify-between items-center mb-1">
-                                    <label class="text-xs font-bold text-gray-600">Medicamento / Título</label>
+                                    <label class="text-xs font-bold text-gray-600">Medicamento / Título (Permite Múltiplas Linhas)</label>
                                     <button id="btn-manage-meds" class="text-[10px] bg-gray-100 hover:bg-gray-200 text-gray-600 px-2 py-0.5 rounded border border-gray-300 font-bold transition">⚙️ Catálogo</button>
                                 </div>
-                                <input list="catalog-list" id="input-med-name" class="w-full border p-2 rounded focus:ring-2 ring-blue-200 outline-none" placeholder="Busque ou digite...">
-                                <datalist id="catalog-list">${catalogOptions}</datalist>
+                                <textarea id="input-med-name" rows="1" class="w-full border p-2 rounded focus:ring-2 ring-blue-200 outline-none resize-y text-sm" placeholder="Busque no catálogo ou digite..."></textarea>
                             </div>
-                            <div class="md:col-span-5">
-                                <div class="flex justify-between items-center mb-1">
-                                    <label class="text-xs font-bold text-gray-600">Posologia / Texto</label>
-                                    <button type="button" id="btn-show-help" class="text-blue-500 hover:text-blue-700 text-xs underline font-bold">? Fórmulas</button>
-                                </div>
-                                <input type="text" id="input-med-usage" class="w-full border p-2 rounded focus:ring-2 ring-blue-200 outline-none font-mono text-sm" placeholder="Ex: Tomar \${teto(peso)} gotas...">
-                            </div>
-                            <div class="md:col-span-2">
+                            
+                            <div class="md:col-span-3">
                                  <label class="text-xs font-bold text-gray-600">Total</label>
-                                 <input type="text" id="input-med-total" class="w-full border p-2 rounded text-center" placeholder="1cx">
+                                 <input type="text" id="input-med-total" class="w-full border p-2 rounded text-center text-sm focus:ring-2 ring-blue-200 outline-none" placeholder="1cx">
+                            </div>
+                            
+                            <div class="md:col-span-12 relative mt-2">
+                                <div class="flex justify-between items-center mb-1">
+                                    <label class="text-xs font-bold text-gray-600">Posologia / Texto Livre / Observação</label>
+                                    <div class="flex gap-2">
+                                        <button type="button" id="btn-insert-bullet" class="text-[10px] bg-gray-200 hover:bg-gray-300 text-gray-800 px-2 py-0.5 rounded border border-gray-400 font-bold transition">Inserir Marcador (•)</button>
+                                        <button type="button" id="btn-show-help" class="text-blue-500 hover:text-blue-700 text-xs underline font-bold">? Fórmulas</button>
+                                    </div>
+                                </div>
+                                <textarea id="input-med-usage" rows="1" class="w-full border p-2 rounded focus:ring-2 ring-blue-200 outline-none font-mono text-sm resize-y leading-relaxed" placeholder="Ex: Tomar \${teto(peso)} gotas... ou Use o botão Marcador (•) para criar listas"></textarea>
                             </div>
                             
                             <div class="md:col-span-12 mt-2 flex gap-2">
@@ -161,11 +165,11 @@ export const PrescriptionView = {
                 </div>
 
                 <div class="flex-grow border-l pl-3 ${isObs ? 'border-yellow-200' : ''}">
-                    ${item.name ? `<div class="flex justify-between items-center">
+                    ${item.name ? `<div class="flex justify-between items-start">
                         <span class="font-bold text-gray-800 ${isObs ? 'text-sm uppercase tracking-wide text-yellow-800' : 'text-lg'}">${item.name}</span>
                         ${item.total ? `<span class="bg-blue-100 text-blue-800 text-xs px-2 py-1 rounded font-bold border border-blue-200">Qtd: ${item.total}</span>` : ''}
                     </div>` : ''}
-                    <div class="text-gray-600 mt-1 font-medium ${isObs ? 'italic text-sm' : ''}">${item.usage}</div>
+                    <div class="text-gray-600 mt-1 font-medium whitespace-pre-wrap ${isObs ? 'text-sm leading-relaxed' : 'leading-relaxed'}">${item.usage}</div>
                 </div>
                 
                 <div class="flex flex-col gap-1">
@@ -203,7 +207,7 @@ export const PrescriptionView = {
             uf: config?.uf || ''
         };
 
-        const isSpecial = type === 'ESPECIAL';
+        const isSpecial = type && type.toUpperCase() === 'ESPECIAL';
         // Ajuste dinâmico: Observações ocupam menos espaço visual, mas vamos manter fixo por segurança
         const itemsPerPage = isSpecial ? 3 : 6;
         
@@ -270,14 +274,15 @@ export const PrescriptionView = {
                     /* ITEM NUMERADO */
                     .med-line { display: flex; align-items: flex-end; font-weight: bold; font-size: 10pt; width: 100%; }
                     .med-num { margin-right: 5px; min-width: 20px; }
-                    .med-name { flex-shrink: 0; }
+                    .med-name { flex-shrink: 0; white-space: pre-wrap; max-width: 85%; line-height: 1.2; } /* Suporte Multilinha */
                     .med-dots { flex-grow: 1; border-bottom: 1px dotted #000; margin: 0 4px; position: relative; bottom: 4px; }
                     .med-qty { flex-shrink: 0; white-space: nowrap; }
-                    .med-instruction { display: block; font-size: 9pt; margin-top: 2px; color: #000; margin-left: 25px; font-weight: normal; text-align: justify; }
+                    .med-instruction { display: block; font-size: 9pt; margin-top: 2px; color: #000; margin-left: 25px; font-weight: normal; text-align: justify; white-space: pre-wrap; line-height: 1.3; }
                     
                     /* ITEM OBSERVAÇÃO */
-                    .obs-line { margin-top: 10px; margin-bottom: 10px; font-size: 9pt; color: #000; padding-left: 10px; border-left: 2px solid #ccc; font-style: italic; }
-                    .obs-title { font-weight: bold; font-size: 8pt; text-transform: uppercase; margin-bottom: 2px; display:block; color: #444; }
+                    /* .obs-line { margin-top: 0px; margin-bottom: 0px; font-size: 9pt; color: #000; padding-left: 0px; border-left: 0px solid #ccc; white-space: pre-wrap; line-height: 1.3; } */
+                    .obs-line { display: flex; align-items: flex-end; font-weight: bold; font-size: 9pt; margin-top: 0px; color: #000; margin-left: 25px; font-weight: normal; text-align: justify; white-space: pre-wrap; line-height: 1.3; }
+                    .obs-title { font-weight: bold; font-size: 8pt; text-transform: uppercase; margin-bottom: 0px; display:block; color: #444; white-space: pre-wrap; }
 
                     /* ASSINATURA */
                     .signature-area { margin-top: 20px; text-align: center; }
@@ -313,17 +318,22 @@ export const PrescriptionView = {
         
         const itemsHtml = items.map(item => {
             if (item.isObs) {
-                // Item de Observação (sem número)
+                // Item de Observação: Mantém a mesma estrutura de classes,
+                // mas remove o número, o tracejado e o campo total.
+                // O <span class="med-num"> vazio serve para manter o texto alinhado com as medicações!
                 return `
                     <div class="med-item-container">
-                        <div class="obs-line">
-                            ${item.name ? `<span class="obs-title">${item.name}</span>` : ''}
-                            ${item.usage.replace(/\n/g, '<br>')}
+                        ${item.name ? `
+                        <div class="med-line">
+                            <span class="med-num"></span>
+                            <span class="med-name">${item.name}</span>
                         </div>
+                        ` : ''}
+                        <span class="med-instruction">${item.usage}</span>
                     </div>
                 `;
             } else {
-                // Item de Medicamento (com número)
+                // Item de Medicação (Padrão Completo)
                 const html = `
                     <div class="med-item-container">
                         <div class="med-line">
@@ -332,10 +342,10 @@ export const PrescriptionView = {
                             <div class="med-dots"></div>
                             <span class="med-qty">${item.total || '---'}</span>
                         </div>
-                        <span class="med-instruction">${item.usage.replace(/\n/g, '<br>')}</span>
+                        <span class="med-instruction">${item.usage}</span>
                     </div>
                 `;
-                currentCounter++;
+                currentCounter++; // O incremento deve ocorrer ANTES do return
                 return html;
             }
         }).join('');
@@ -389,9 +399,15 @@ export const PrescriptionView = {
                         <div class="sf-col">
                             <span class="sf-title">IDENTIFICAÇÃO DO COMPRADOR</span>
                             <div class="sf-line"><span class="sf-label">Nome:</span></div>
-                            <div class="sf-line"><span class="sf-label">RG:</span> <span style="margin-left:auto">Órgão:</span></div>
+                            <div class="sf-line">
+                                <span class="sf-label">RG:</span> 
+                                <span class="sf-label" style="margin-left:auto; margin-right: 25%;">Órgão:</span>
+                            </div>
                             <div class="sf-line"><span class="sf-label">End:</span></div>
-                            <div class="sf-line"><span class="sf-label">Cidade:</span> <span style="margin-left:auto">UF:</span></div>
+                            <div class="sf-line">
+                                <span class="sf-label">Cidade:</span> 
+                                <span class="sf-label" style="margin-left:auto; margin-right: 15%;">UF:</span>
+                            </div>
                             <div class="sf-line"><span class="sf-label">Tel:</span></div>
                         </div>
                         <div class="sf-col">
