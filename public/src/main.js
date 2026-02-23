@@ -417,9 +417,19 @@ function clearAllListeners() {
 
             // Finalização
             case 'finish-consultation': 
-                await archiveAndRemovePatient(id, { status: 'atendido' }); 
-                isAttendanceFinalized = true;
-                if (typeof renderPrescriptions === 'function') renderPrescriptions();
+                showConfirmationModal('Deseja finalizar o atendimento? Não será possível editar ou excluir receitas após a finalização.', async () => { 
+                    window.isAttendanceFinalized = true;
+                    if (typeof window.renderPrescriptions === 'function') window.renderPrescriptions();
+                    
+                    // NOVO: Adicionamos a lista de receitas ao pacote final que vai para o histórico
+                    await archiveAndRemovePatient(id, { 
+                        status: 'atendido',
+                        receitas: window.savedPrescriptions // <-- ESTA LINHA SALVA TUDO NO HISTÓRICO!
+                    }); 
+                    
+                    window.savedPrescriptions = [];
+                    hideModal(); 
+                }); 
                 break;
             case 'delete-patient': showConfirmationModal('Remover da fila?', async () => { 
                 await archiveAndRemovePatient(id, { status: 'cancelado-usuario', deletedBy: state.user.uid }); 
@@ -1370,27 +1380,23 @@ function applyMask(input, mask) {
 function applyAllMasks() { document.querySelectorAll('input[data-mask]').forEach(input => applyMask(input, input.dataset.mask)); }
 
 // Global para prescrição
-window.abrirPrescricao = function(btn) {
-    if (!state.prescModal) return;
-    state.prescModal.open({ name: btn.dataset.nome, birthdate: btn.dataset.nasc, weight: btn.dataset.peso });
-};
-
 // LÓGICA DAS RECEITAS --- SALVAR E EDITAR
+// --- GERENCIAMENTO DE RECEITAS NO ATENDIMENTO ---
+window.savedPrescriptions = []; 
+window.isAttendanceFinalized = false;
 
-let savedPrescriptions = []; // Aqui guardas o array das receitas do Firestore
-let isAttendanceFinalized = false; // Flag que indica se o atendimento acabou
-
-// Renderiza a lista na tela
-function renderPrescriptions() {
+// Função para desenhar a lista de receitas na tela do médico
+window.renderPrescriptions = function() {
     const list = document.getElementById('prescription-history-list');
+    if (!list) return; // Se não estiver na tela do médico, ignora
     
-    if (savedPrescriptions.length === 0) {
+    if (window.savedPrescriptions.length === 0) {
         list.innerHTML = '<p class="text-sm text-gray-500 italic">Nenhuma receita gerada ainda.</p>';
         return;
     }
 
-    list.innerHTML = savedPrescriptions.map((p, index) => `
-        <div class="flex justify-between items-center bg-white p-3 border rounded shadow-sm hover:shadow transition">
+    list.innerHTML = window.savedPrescriptions.map((p, index) => `
+        <div class="flex justify-between items-center bg-white p-3 border rounded shadow-sm hover:shadow transition mb-2">
             <div class="flex items-center gap-3">
                 <span class="text-2xl bg-blue-50 p-2 rounded-lg text-blue-600">📄</span>
                 <div>
@@ -1399,55 +1405,133 @@ function renderPrescriptions() {
                 </div>
             </div>
             <div class="flex gap-2">
-                <button onclick="viewPrescription(${index})" class="text-blue-500 hover:text-blue-700 p-2 bg-blue-50 rounded" title="Ver / Imprimir">👁️</button>
-                ${!isAttendanceFinalized ? `
-                    <button onclick="editPrescription(${index})" class="text-yellow-600 hover:text-yellow-700 p-2 bg-yellow-50 rounded" title="Editar">✏️</button>
-                    <button onclick="deletePrescription(${index})" class="text-red-500 hover:text-red-700 p-2 bg-red-50 rounded" title="Excluir">🗑️</button>
+                <button onclick="window.viewPrescription(${index})" class="text-blue-500 hover:text-blue-700 p-2 bg-blue-50 rounded" title="Ver / Imprimir">👁️</button>
+                ${!window.isAttendanceFinalized ? `
+                    <button onclick="window.editPrescription(${index})" class="text-yellow-600 hover:text-yellow-700 p-2 bg-yellow-50 rounded" title="Editar">✏️</button>
+                    <button onclick="window.deletePrescription(${index})" class="text-red-500 hover:text-red-700 p-2 bg-red-50 rounded" title="Excluir">🗑️</button>
                 ` : ''}
             </div>
         </div>
     `).join('');
-}
+};
 
-// Quando o médico clica em "+ Nova Receita"
-document.getElementById('btn-open-prescription').onclick = () => {
-    const modal = new PrescriptionModal(user.uid);
-    // CONFIGURA O QUE ACONTECE AO SALVAR!
-    modal.onSave = (prescriptionData) => {
-        savedPrescriptions.push(prescriptionData); // Guarda no array (Deves salvar no Firestore também!)
-        renderPrescriptions();
+// NOVO 22/02/2026:: LÓGICA DE CRIAÇÃO, VISUALIZAÇÃO, EDIÇÃO E EXCLUSÃO DE RECEITAS
+window.abrirPrescricao = function(btn) {
+    if (!state.prescModal) return;
+    
+    // 1. Capturamos os dados básicos do paciente a partir do botão
+    const patientData = { 
+        id: btn.dataset.id || 'novo', 
+        name: btn.dataset.nome || '', 
+        birthdate: btn.dataset.nasc || '', 
+        weight: btn.dataset.peso || '' 
     };
-    modal.open(currentPatientData); 
-};
 
-// Funções dos botões da lista
-window.viewPrescription = (index) => {
-    const p = savedPrescriptions[index];
-    const modal = new PrescriptionModal(user.uid);
-    // Carrega como apenas visualização
-    modal.open(currentPatientData);
-    modal.items = [...p.items];
-    modal.refreshList();
-    // Podes esconder os botões de edição via CSS aqui se desejares.
-};
+    state.prescModal.onSave = async (prescriptionData) => {
+        prescriptionData.patient = patientData; 
+        
+        window.savedPrescriptions.push(prescriptionData);
+        window.renderPrescriptions();
+        
+        // Converte para texto e de volta para objeto. 
+        // Isto apaga qualquer campo que seja 'undefined'!
+        const receitasLimpas = JSON.parse(JSON.stringify(window.savedPrescriptions));
 
-window.editPrescription = (index) => {
-    const p = savedPrescriptions[index];
-    const modal = new PrescriptionModal(user.uid);
-    modal.onSave = (updatedData) => {
-        savedPrescriptions[index] = updatedData;
-        renderPrescriptions();
+        // NOVO: Salva a lista de receitas diretamente no documento do paciente no Firebase!
+        try {
+            // Importante: assumes que db, doc e updateDoc já estão importados no topo do ficheiro
+            await updateDoc(doc(db, `establishments/${state.user.uid}/patients`, patientData.id), {
+                receitas: receitasLimpas
+            });
+            Toast.success("Receita salva no atendimento e no banco de dados!");
+        } catch (error) {
+            console.error("Erro ao salvar receita no Firebase:", error);
+            Toast.error("Erro ao sincronizar com o servidor.");
+        }
     };
-    modal.open(currentPatientData);
-    modal.items = [...p.items]; // Joga os itens de volta para a tela!
-    modal.refreshList();
+
+    state.prescModal.open(patientData);
 };
 
-window.deletePrescription = (index) => {
-    if(confirm("Tem certeza que deseja excluir esta receita?")) {
-        savedPrescriptions.splice(index, 1);
-        renderPrescriptions();
-    }
+window.viewPrescription = function(index) {
+    if (!state.prescModal) return;
+    const p = window.savedPrescriptions[index];
+    
+    // Limpa a função de salvar, pois é só visualização
+    state.prescModal.onSave = null; 
+    
+    // 3. ABRIR COM DADOS REAIS: Passamos o "p.patient" em vez do texto genérico
+    state.prescModal.open(p.patient); 
+    
+    state.prescModal.items = [...p.items]; // Injeta os itens salvos
+    state.prescModal.refreshList();
+    
+    // Esconde o botão de salvar durante a visualização
+    const btnSave = document.getElementById('btn-save-presc');
+    if (btnSave) btnSave.style.display = 'none';
+};
+
+window.editPrescription = function(index) {
+    if (!state.prescModal) return;
+    const p = window.savedPrescriptions[index];
+    
+    // Adicionamos o 'async' aqui para poder usar o 'await updateDoc'
+    state.prescModal.onSave = async (updatedData) => {
+        updatedData.id = p.id; 
+        updatedData.patient = p.patient; 
+        
+        window.savedPrescriptions[index] = updatedData;
+        window.renderPrescriptions();
+        
+        const receitasLimpas = JSON.parse(JSON.stringify(window.savedPrescriptions));
+
+        // --- NOVO: SALVA A EDIÇÃO NO FIREBASE ---
+        try {
+            await updateDoc(doc(db, `establishments/${state.user.uid}/patients`, p.patient.id), {
+                receitas: receitasLimpas
+            });
+            Toast.success("Receita atualizada e salva no servidor!");
+        } catch (error) {
+            console.error("Erro ao atualizar receita no Firebase:", error);
+            Toast.error("Erro ao sincronizar com o servidor.");
+        }
+        // ----------------------------------------
+    };
+    
+    const patientDataParaEdicao = { ...p.patient, receitaId: p.id };
+    
+    state.prescModal.open(patientDataParaEdicao); 
+    state.prescModal.items = [...p.items];
+    state.prescModal.refreshList();
+};
+
+window.deletePrescription = function(index) {
+    // Capturamos o paciente ANTES de deletar a receita para sabermos o ID dele
+    const patientId = window.savedPrescriptions[index].patient.id;
+
+    // Adicionamos o 'async' na função de confirmação do modal
+    showConfirmationModal("Tem certeza que deseja excluir esta receita?", async () => {
+        
+        // Remove a receita da lista temporária
+        window.savedPrescriptions.splice(index, 1);
+        window.renderPrescriptions();
+
+        const receitasLimpas = JSON.parse(JSON.stringify(window.savedPrescriptions));
+        
+        // --- NOVO: SALVA A EXCLUSÃO NO FIREBASE ---
+        try {
+            await updateDoc(doc(db, `establishments/${state.user.uid}/patients`, patientId), {
+                receitas: receitasLimpas
+            });
+            Toast.success("Receita excluída com sucesso!");
+        } catch (error) {
+            console.error("Erro ao excluir receita no Firebase:", error);
+            Toast.error("Erro ao sincronizar com o servidor.");
+        }
+        // ----------------------------------------
+
+        hideModal();
+    });
 };
 
 // Lógica de Finalização de Atendimento

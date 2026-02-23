@@ -436,6 +436,30 @@ export const Templates = {
                                         <button data-action="no-show-doctor" data-id="${p.id}" class="bg-gray-400 hover:bg-gray-500 text-white font-bold py-2 px-4 rounded-lg text-sm">Não Compareceu</button> `; 
                 }
     
+                // --- NOVO: SINCRONIZA AS RECEITAS COM A TELA EM TEMPO REAL ---
+                if (typeof window !== 'undefined') {
+                    window.savedPrescriptions = p.receitas || []; // Atualiza a variável global para edição
+                }
+
+                const receitasList = p.receitas || [];
+                const receitasHtml = receitasList.length > 0 ? receitasList.map((receita, index) => `
+                    <div class="flex justify-between items-center bg-gray-50 p-3 border rounded shadow-sm hover:shadow transition mb-2">
+                        <div class="flex items-center gap-3">
+                            <span class="text-2xl bg-blue-100 p-2 rounded-lg text-blue-600">📄</span>
+                            <div>
+                                <div class="text-xs text-gray-400">${receita.date} às ${receita.time}</div>
+                                <div class="font-bold text-sm text-gray-800 line-clamp-1">${receita.summary || 'Receita Médica'}</div>
+                            </div>
+                        </div>
+                        <div class="flex gap-2">
+                            <button onclick="window.viewPrescription(${index})" class="text-blue-500 hover:text-blue-700 p-2 bg-blue-100 rounded" title="Ver / Imprimir">👁️</button>
+                            <button onclick="window.editPrescription(${index})" class="text-yellow-600 hover:text-yellow-700 p-2 bg-yellow-100 rounded" title="Editar">✏️</button>
+                            <button onclick="window.deletePrescription(${index})" class="text-red-500 hover:text-red-700 p-2 bg-red-100 rounded" title="Excluir">🗑️</button>
+                        </div>
+                    </div>
+                `).join('') : '<p class="text-sm text-gray-500 italic">Nenhuma receita gerada ainda.</p>';
+                // -------------------------------------------------------------
+
                 return `<div class="bg-white p-4 rounded-lg shadow-md border-l-4 border-red-500 mb-6"> 
                     <div class="flex justify-between items-start"> 
                         <div>
@@ -456,28 +480,25 @@ export const Templates = {
                     <div class="mt-4 border-t pt-4"> 
                         <textarea data-action="save-notes" data-id="${p.id}" class="mt-1 block w-full rounded-md p-2 border-gray-300 shadow-sm focus:border-red-500 focus:ring focus:ring-red-200 focus:ring-opacity-50" rows="4" placeholder="Anotações...">${p.doctorNotes || ''}</textarea> 
                         
+                        <div class="mt-4">
+                            <h4 class="text-sm font-bold text-gray-700 mb-2 flex items-center gap-2">📄 Receitas do Atendimento</h4>
+                            <div id="prescription-history-list" class="space-y-2">
+                                ${receitasHtml}
+                            </div>
+                        </div>
+
                         <div class="mt-3 flex justify-end">
                             <button 
                                 type="button"
                                 class="bg-blue-600 hover:bg-blue-700 text-white font-bold py-2 px-4 rounded shadow-sm flex items-center gap-2 transition-colors duration-200"
+                                data-id="${p.id}"
                                 data-nome="${p.name}"
                                 data-nasc="${p.birthdate}"
+                                data-peso="${p.weight || ''}"
                                 onclick="window.abrirPrescricao(this)">
                                 <span>💊 Prescrever</span>
                             </button>
                         </div>
-                        
-                        <div class="mt-6 border rounded-lg p-4 bg-gray-50 shadow-sm">
-                            <div class="flex justify-between items-center mb-4 border-b pb-2">
-                                <h3 class="font-bold text-gray-700">📄 Receitas do Atendimento</h3>
-                                <button id="btn-open-prescription" class="bg-blue-600 hover:bg-blue-700 text-white font-bold py-1 px-3 rounded shadow transition">
-                                    + Nova Receita
-                                </button>
-                            </div>
-                            <div id="prescription-history-list" class="space-y-2">
-                                </div>
-                        </div>
-
                     </div>
 
                 </div>`; 

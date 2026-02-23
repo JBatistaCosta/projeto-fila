@@ -234,15 +234,32 @@ export class PrescriptionModal {
             this.container.querySelector('#btn-save-presc').onclick = () => {
                 if (this.items.length === 0) return this.notify("A receita está vazia!", "error");
                 
-                // onSave será configurada pela tela de Atendimento
                 if (typeof this.onSave === 'function') {
                     const summary = this.items.filter(i => !i.isObs).map(i => i.name).join(', ');
+                    
+                    // NOVO: Lê tudo o que o médico preencheu no cabeçalho antes de salvar
+                    const updatedPatientData = {
+                        id: this.patientData?.id || 'novo',
+                        name: document.getElementById('presc-name')?.value || '',
+                        gender: document.getElementById('presc-gender')?.value || '',
+                        cpf: document.getElementById('presc-cpf')?.value || '',
+                        weight: document.getElementById('presc-weight')?.value || '',
+                        address: document.getElementById('presc-address')?.value || '',
+                        birthdate: document.getElementById('presc-dob')?.value || ''
+                    };
+
+                    // 2. GERAÇÃO DE ID SEGURO
+                    // Se o paciente já tiver um ID de receita (edição), usamos esse. 
+                    // Se não, criamos um novo com a data atual + uma string aleatória.
+                    const receitaId = this.patientData?.receitaId || ('rec_' + Date.now() + '_' + Math.random().toString(36).substr(2, 9));
+    
                     this.onSave({
-                        id: 'presc_' + Date.now(), // Gera um ID único
+                        id: receitaId, 
                         items: [...this.items],
                         summary: summary,
                         date: new Date().toLocaleDateString('pt-BR'),
-                        time: new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })
+                        time: new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }),
+                        patient: updatedPatientData // Anexa os dados do paciente atualizados à receita!
                     });
                     
                     // Limpa o rascunho porque já foi salvo!
