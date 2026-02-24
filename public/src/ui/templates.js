@@ -452,7 +452,9 @@ export const Templates = {
                             </div>
                         </div>
                         <div class="flex gap-2">
-                            <button onclick="window.viewPrescription(${index})" class="text-blue-500 hover:text-blue-700 p-2 bg-blue-100 rounded" title="Ver / Imprimir">👁️</button>
+                            <button onclick="window.printSavedPrescription(${index})" class="text-purple-600 hover:text-purple-800 p-2 bg-purple-100 hover:bg-purple-200 rounded transition" title="Imprimir Receita">🖨️</button>
+                            
+                            <button onclick="window.viewPrescription(${index})" class="text-blue-500 hover:text-blue-700 p-2 bg-blue-100 rounded" title="Visualizar">👁️</button>
                             <button onclick="window.editPrescription(${index})" class="text-yellow-600 hover:text-yellow-700 p-2 bg-yellow-100 rounded" title="Editar">✏️</button>
                             <button onclick="window.deletePrescription(${index})" class="text-red-500 hover:text-red-700 p-2 bg-red-100 rounded" title="Excluir">🗑️</button>
                         </div>
@@ -495,6 +497,9 @@ export const Templates = {
                                 data-nome="${p.name}"
                                 data-nasc="${p.birthdate}"
                                 data-peso="${p.weight || ''}"
+                                data-cpf="${p.cpf || ''}"
+                                data-endereco="${p.address || ''}"
+                                data-gender="${p.gender || ''}"
                                 onclick="window.abrirPrescricao(this)">
                                 <span>💊 Prescrever</span>
                             </button>

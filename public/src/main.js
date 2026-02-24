@@ -1386,9 +1386,10 @@ window.savedPrescriptions = [];
 window.isAttendanceFinalized = false;
 
 // Função para desenhar a lista de receitas na tela do médico
+// Função para desenhar a lista de receitas (Agora com botão de Imprimir)
 window.renderPrescriptions = function() {
     const list = document.getElementById('prescription-history-list');
-    if (!list) return; // Se não estiver na tela do médico, ignora
+    if (!list) return;
     
     if (window.savedPrescriptions.length === 0) {
         list.innerHTML = '<p class="text-sm text-gray-500 italic">Nenhuma receita gerada ainda.</p>';
@@ -1396,56 +1397,68 @@ window.renderPrescriptions = function() {
     }
 
     list.innerHTML = window.savedPrescriptions.map((p, index) => `
-        <div class="flex justify-between items-center bg-white p-3 border rounded shadow-sm hover:shadow transition mb-2">
+        <div class="flex justify-between items-center bg-gray-50 p-3 border rounded shadow-sm hover:shadow transition mb-2">
             <div class="flex items-center gap-3">
-                <span class="text-2xl bg-blue-50 p-2 rounded-lg text-blue-600">📄</span>
+                <span class="text-2xl bg-blue-100 p-2 rounded-lg text-blue-600">📄</span>
                 <div>
                     <div class="text-xs text-gray-400">${p.date} às ${p.time}</div>
                     <div class="font-bold text-sm text-gray-800 line-clamp-1">${p.summary || 'Receita Médica'}</div>
                 </div>
             </div>
             <div class="flex gap-2">
-                <button onclick="window.viewPrescription(${index})" class="text-blue-500 hover:text-blue-700 p-2 bg-blue-50 rounded" title="Ver / Imprimir">👁️</button>
-                ${!window.isAttendanceFinalized ? `
-                    <button onclick="window.editPrescription(${index})" class="text-yellow-600 hover:text-yellow-700 p-2 bg-yellow-50 rounded" title="Editar">✏️</button>
-                    <button onclick="window.deletePrescription(${index})" class="text-red-500 hover:text-red-700 p-2 bg-red-50 rounded" title="Excluir">🗑️</button>
-                ` : ''}
+                <button onclick="window.printSavedPrescription(${index})" class="text-purple-600 hover:text-purple-800 p-2 bg-purple-100 hover:bg-purple-200 rounded transition" title="Imprimir Receita">🖨️</button>
+                
+                <button onclick="window.viewPrescription(${index})" class="text-blue-500 hover:text-blue-700 p-2 bg-blue-100 rounded" title="Visualizar">👁️</button>
+                <button onclick="window.editPrescription(${index})" class="text-yellow-600 hover:text-yellow-700 p-2 bg-yellow-100 rounded" title="Editar">✏️</button>
+                <button onclick="window.deletePrescription(${index})" class="text-red-500 hover:text-red-700 p-2 bg-red-100 rounded" title="Excluir">🗑️</button>
             </div>
         </div>
     `).join('');
 };
 
 // NOVO 22/02/2026:: LÓGICA DE CRIAÇÃO, VISUALIZAÇÃO, EDIÇÃO E EXCLUSÃO DE RECEITAS
+// Modificada 23/02/26: incluir os dados dos pacientes  
 window.abrirPrescricao = function(btn) {
     if (!state.prescModal) return;
     
-    // 1. Capturamos os dados básicos do paciente a partir do botão
+    // Lemos TODOS os dados (incluindo os novos)
     const patientData = { 
         id: btn.dataset.id || 'novo', 
         name: btn.dataset.nome || '', 
         birthdate: btn.dataset.nasc || '', 
-        weight: btn.dataset.peso || '' 
+        weight: btn.dataset.peso || '',
+        cpf: btn.dataset.cpf || '',
+        address: btn.dataset.endereco || '',
+        gender: btn.dataset.gender || ''
     };
 
     state.prescModal.onSave = async (prescriptionData) => {
-        prescriptionData.patient = patientData; 
-        
         window.savedPrescriptions.push(prescriptionData);
         window.renderPrescriptions();
         
-        // Converte para texto e de volta para objeto. 
-        // Isto apaga qualquer campo que seja 'undefined'!
         const receitasLimpas = JSON.parse(JSON.stringify(window.savedPrescriptions));
+        const pData = prescriptionData.patient;
 
-        // NOVO: Salva a lista de receitas diretamente no documento do paciente no Firebase!
+        // PREPARAMOS OS DADOS PARA ATUALIZAR O PACIENTE
+        const updates = { receitas: receitasLimpas };
+        if (pData.weight) updates.weight = pData.weight;
+        if (pData.cpf) updates.cpf = pData.cpf;
+        if (pData.address) updates.address = pData.address;
+        if (pData.gender) updates.gender = pData.gender;
+
         try {
-            // Importante: assumes que db, doc e updateDoc já estão importados no topo do ficheiro
-            await updateDoc(doc(db, `establishments/${state.user.uid}/patients`, patientData.id), {
-                receitas: receitasLimpas
-            });
-            Toast.success("Receita salva no atendimento e no banco de dados!");
+            // GRAVA AS RECEITAS E OS DADOS DO PACIENTE AO MESMO TEMPO!
+            await updateDoc(doc(db, `establishments/${state.user.uid}/patients`, patientData.id), updates);
+            
+            // Atualiza os dados no botão atual para que, se ele clicar de novo, já tenha os dados
+            btn.dataset.peso = pData.weight || '';
+            btn.dataset.cpf = pData.cpf || '';
+            btn.dataset.endereco = pData.address || '';
+            btn.dataset.gender = pData.gender || '';
+
+            Toast.success("Receita e dados do paciente salvos!");
         } catch (error) {
-            console.error("Erro ao salvar receita no Firebase:", error);
+            console.error("Erro ao salvar:", error);
             Toast.error("Erro ao sincronizar com o servidor.");
         }
     };
@@ -1475,61 +1488,53 @@ window.editPrescription = function(index) {
     if (!state.prescModal) return;
     const p = window.savedPrescriptions[index];
     
-    // Adicionamos o 'async' aqui para poder usar o 'await updateDoc'
     state.prescModal.onSave = async (updatedData) => {
         updatedData.id = p.id; 
-        updatedData.patient = p.patient; 
         
         window.savedPrescriptions[index] = updatedData;
         window.renderPrescriptions();
         
         const receitasLimpas = JSON.parse(JSON.stringify(window.savedPrescriptions));
-
-        // --- NOVO: SALVA A EDIÇÃO NO FIREBASE ---
+        const pData = updatedData.patient;
+        
+        // Na edição, também atualizamos o paciente caso ele tenha corrigido o CPF/Endereço
+        const updates = { receitas: receitasLimpas };
+        if (pData.weight) updates.weight = pData.weight;
+        if (pData.cpf) updates.cpf = pData.cpf;
+        if (pData.address) updates.address = pData.address;
+        if (pData.gender) updates.gender = pData.gender;
+        
         try {
-            await updateDoc(doc(db, `establishments/${state.user.uid}/patients`, p.patient.id), {
-                receitas: receitasLimpas
-            });
-            Toast.success("Receita atualizada e salva no servidor!");
+            await updateDoc(doc(db, `establishments/${state.user.uid}/patients`, p.patient.id), updates);
+            Toast.success("Receita atualizada com sucesso!");
         } catch (error) {
-            console.error("Erro ao atualizar receita no Firebase:", error);
+            console.error(error);
             Toast.error("Erro ao sincronizar com o servidor.");
         }
-        // ----------------------------------------
     };
     
     const patientDataParaEdicao = { ...p.patient, receitaId: p.id };
-    
     state.prescModal.open(patientDataParaEdicao); 
     state.prescModal.items = [...p.items];
     state.prescModal.refreshList();
 };
 
 window.deletePrescription = function(index) {
-    // Capturamos o paciente ANTES de deletar a receita para sabermos o ID dele
     const patientId = window.savedPrescriptions[index].patient.id;
-
-    // Adicionamos o 'async' na função de confirmação do modal
     showConfirmationModal("Tem certeza que deseja excluir esta receita?", async () => {
-        
-        // Remove a receita da lista temporária
         window.savedPrescriptions.splice(index, 1);
         window.renderPrescriptions();
-
-        const receitasLimpas = JSON.parse(JSON.stringify(window.savedPrescriptions));
         
-        // --- NOVO: SALVA A EXCLUSÃO NO FIREBASE ---
+        const receitasLimpas = JSON.parse(JSON.stringify(window.savedPrescriptions));
         try {
             await updateDoc(doc(db, `establishments/${state.user.uid}/patients`, patientId), {
                 receitas: receitasLimpas
             });
-            Toast.success("Receita excluída com sucesso!");
+            Toast.success("Receita excluída!");
         } catch (error) {
-            console.error("Erro ao excluir receita no Firebase:", error);
+            console.error(error);
             Toast.error("Erro ao sincronizar com o servidor.");
         }
-        // ----------------------------------------
-
         hideModal();
     });
 };
@@ -1542,3 +1547,32 @@ function handleFinalizeAttendance() {
         // Salva tudo no Firebase...
     }
 }
+
+// --- NOVA FUNÇÃO: IMPRESSÃO DIRETA ---
+// --- NOVA FUNÇÃO: IMPRESSÃO DIRETA (Plano Infalível) ---
+window.printSavedPrescription = function(index) {
+    if (!state.prescModal) return;
+    
+    // 1. Pegamos a receita salva
+    const p = window.savedPrescriptions[index];
+    
+    // 2. Abrimos o modal com os dados do paciente (como se fôssemos visualizar)
+    state.prescModal.open(p.patient); 
+    state.prescModal.items = [...p.items];
+    state.prescModal.refreshList();
+    
+    // Escondemos o botão de salvar para evitar acidentes
+    const btnSave = document.getElementById('btn-save-presc');
+    if (btnSave) btnSave.style.display = 'none';
+
+    // 3. A MÁGICA: Simulamos o clique no botão "Imprimir" nativo do Modal!
+    // Usamos um pequeno timeout (300ms) para dar tempo de a janela abrir perfeitamente.
+    setTimeout(() => {
+        const btnPrint = document.getElementById('btn-print');
+        if (btnPrint) {
+            btnPrint.click(); // O Modal vai perguntar o tipo e imprimir sozinho!
+        } else {
+            Toast.error("Erro ao localizar a impressora.");
+        }
+    }, 300);
+};
