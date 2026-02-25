@@ -350,7 +350,6 @@ export const Templates = {
         `;
         return html;
     },
-
     doctor(patients, userUid, attendedToday, config) {
         // Lógica de ordenação idêntica à da triagem
         const sorter = (a, b) => {
@@ -362,7 +361,6 @@ export const Templates = {
             if (legalPriorityDifference !== 0) return legalPriorityDifference;
             return (a.receptionTimestamp?.seconds || 0) - (b.receptionTimestamp?.seconds || 0);
         };
-     // Definição de logotipos :: pega primeiro do cache e só depois tenta do Storage.
         
         const waiting = patients.filter(p => p.status === 'aguardando-atendimento').sort(sorter); 
         const returning = patients.filter(p => p.status === 'aguardando-retorno' || p.status === 'chamado-retorno').sort((a,b) => a.receptionTimestamp.seconds - b.receptionTimestamp.seconds);
@@ -436,11 +434,12 @@ export const Templates = {
                                         <button data-action="no-show-doctor" data-id="${p.id}" class="bg-gray-400 hover:bg-gray-500 text-white font-bold py-2 px-4 rounded-lg text-sm">Não Compareceu</button> `; 
                 }
     
-                // --- NOVO: SINCRONIZA AS RECEITAS COM A TELA EM TEMPO REAL ---
                 if (typeof window !== 'undefined') {
-                    window.savedPrescriptions = p.receitas || []; // Atualiza a variável global para edição
+                    window.savedPrescriptions = p.receitas || []; 
+                    window.savedCertificates = p.atestados || []; // Garante a injeção dos atestados na janela global
                 }
 
+                // Render das Receitas
                 const receitasList = p.receitas || [];
                 const receitasHtml = receitasList.length > 0 ? receitasList.map((receita, index) => `
                     <div class="flex justify-between items-center bg-gray-50 p-3 border rounded shadow-sm hover:shadow transition mb-2">
@@ -453,15 +452,33 @@ export const Templates = {
                         </div>
                         <div class="flex gap-2">
                             <button onclick="window.printSavedPrescription(${index})" class="text-purple-600 hover:text-purple-800 p-2 bg-purple-100 hover:bg-purple-200 rounded transition" title="Imprimir Receita">🖨️</button>
-                            
                             <button onclick="window.viewPrescription(${index})" class="text-blue-500 hover:text-blue-700 p-2 bg-blue-100 rounded" title="Visualizar">👁️</button>
                             <button onclick="window.editPrescription(${index})" class="text-yellow-600 hover:text-yellow-700 p-2 bg-yellow-100 rounded" title="Editar">✏️</button>
                             <button onclick="window.deletePrescription(${index})" class="text-red-500 hover:text-red-700 p-2 bg-red-100 rounded" title="Excluir">🗑️</button>
                         </div>
                     </div>
                 `).join('') : '<p class="text-sm text-gray-500 italic">Nenhuma receita gerada ainda.</p>';
-                // -------------------------------------------------------------
 
+                // Render dos Atestados (NOVO)
+                const atestadosList = p.atestados || [];
+                const atestadosHtml = atestadosList.length > 0 ? atestadosList.map((atestado, index) => `
+                    <div class="flex justify-between items-center bg-gray-50 p-3 border rounded shadow-sm hover:shadow transition mb-2 border-l-4 border-l-green-500">
+                        <div class="flex items-center gap-3">
+                            <span class="text-2xl bg-green-100 p-2 rounded-lg text-green-600">📝</span>
+                            <div>
+                                <div class="text-xs text-gray-400">${atestado.date} às ${atestado.time}</div>
+                                <div class="font-bold text-sm text-gray-800 line-clamp-1">${atestado.summary || 'Atestado Médico'}</div>
+                            </div>
+                        </div>
+                        <div class="flex gap-2">
+                            <button onclick="window.printSavedCertificate(${index})" class="text-purple-600 hover:text-purple-800 p-2 bg-purple-100 hover:bg-purple-200 rounded transition" title="Imprimir Atestado">🖨️</button>
+                            <button onclick="window.viewCertificate(${index})" class="text-blue-500 hover:text-blue-700 p-2 bg-blue-100 rounded" title="Visualizar">👁️</button>
+                            <button onclick="window.editCertificate(${index})" class="text-yellow-600 hover:text-yellow-700 p-2 bg-yellow-100 rounded" title="Editar">✏️</button>
+                            <button onclick="window.deleteCertificate(${index})" class="text-red-500 hover:text-red-700 p-2 bg-red-100 rounded" title="Excluir">🗑️</button>
+                        </div>
+                    </div>
+                `).join('') : '<p class="text-sm text-gray-500 italic">Nenhum atestado gerado ainda.</p>';
+                
                 return `<div class="bg-white p-4 rounded-lg shadow-md border-l-4 border-red-500 mb-6"> 
                     <div class="flex justify-between items-start"> 
                         <div>
@@ -482,30 +499,38 @@ export const Templates = {
                     <div class="mt-4 border-t pt-4"> 
                         <textarea data-action="save-notes" data-id="${p.id}" class="mt-1 block w-full rounded-md p-2 border-gray-300 shadow-sm focus:border-red-500 focus:ring focus:ring-red-200 focus:ring-opacity-50" rows="4" placeholder="Anotações...">${p.doctorNotes || ''}</textarea> 
                         
-                        <div class="mt-4">
-                            <h4 class="text-sm font-bold text-gray-700 mb-2 flex items-center gap-2">📄 Receitas do Atendimento</h4>
-                            <div id="prescription-history-list" class="space-y-2">
-                                ${receitasHtml}
+                        <div class="mt-6 grid grid-cols-1 md:grid-cols-2 gap-6">
+                            
+                            <div class="bg-blue-50/30 p-3 rounded-lg border border-blue-100">
+                                <div class="flex justify-between items-center mb-3">
+                                    <h4 class="text-sm font-bold text-blue-800 flex items-center gap-2">📄 Receitas</h4>
+                                    <button type="button" class="bg-blue-600 hover:bg-blue-700 text-white font-bold py-1.5 px-3 rounded text-xs shadow-sm flex items-center gap-2 transition"
+                                        data-id="${p.id}" data-nome="${p.name}" data-nasc="${p.birthdate}" data-peso="${p.weight || ''}" data-cpf="${p.cpf || ''}" data-endereco="${p.address || ''}" data-gender="${p.gender || ''}"
+                                        onclick="window.abrirPrescricao(this)">
+                                        <span>+ Nova Receita</span>
+                                    </button>
+                                </div>
+                                <div id="prescription-history-list" class="space-y-2">
+                                    ${receitasHtml}
+                                </div>
                             </div>
-                        </div>
 
-                        <div class="mt-3 flex justify-end">
-                            <button 
-                                type="button"
-                                class="bg-blue-600 hover:bg-blue-700 text-white font-bold py-2 px-4 rounded shadow-sm flex items-center gap-2 transition-colors duration-200"
-                                data-id="${p.id}"
-                                data-nome="${p.name}"
-                                data-nasc="${p.birthdate}"
-                                data-peso="${p.weight || ''}"
-                                data-cpf="${p.cpf || ''}"
-                                data-endereco="${p.address || ''}"
-                                data-gender="${p.gender || ''}"
-                                onclick="window.abrirPrescricao(this)">
-                                <span>💊 Prescrever</span>
-                            </button>
+                            <div class="bg-green-50/30 p-3 rounded-lg border border-green-100">
+                                <div class="flex justify-between items-center mb-3">
+                                    <h4 class="text-sm font-bold text-green-800 flex items-center gap-2">📝 Atestados</h4>
+                                    <button type="button" class="bg-green-600 hover:bg-green-700 text-white font-bold py-1.5 px-3 rounded text-xs shadow-sm flex items-center gap-2 transition"
+                                        data-id="${p.id}" data-nome="${p.name}" data-nasc="${p.birthdate}" data-peso="${p.weight || ''}" data-cpf="${p.cpf || ''}" data-endereco="${p.address || ''}" data-gender="${p.gender || ''}"
+                                        onclick="window.openCertificate(this)">
+                                        <span>+ Novo Atestado</span>
+                                    </button>
+                                </div>
+                                <div id="certificate-history-list" class="space-y-2">
+                                    ${atestadosHtml}
+                                </div>
+                            </div>
+
                         </div>
                     </div>
-
                 </div>`; 
             }).join(''); 
         } 
