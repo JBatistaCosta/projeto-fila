@@ -147,6 +147,10 @@ async function handleUserLogin(user) {
         
         // Configura o desbloqueio de áudio no primeiro clique
         AudioService.setupAutoUnlock();
+        // Pré-carregamento das logo.
+        if (typeof window.preloadInstitutionLogo === 'function') {
+            window.preloadInstitutionLogo();
+        }
 
     } catch (error) {
         console.error("Erro setup inicial:", error);
@@ -1576,3 +1580,38 @@ window.printSavedPrescription = function(index) {
         }
     }, 300);
 };
+
+// Adiciona esta função no teu main.js
+window.preloadInstitutionLogo = async function() {
+    try {
+        // Vai buscar os dados da clínica
+        const docRef = doc(db, 'establishments', state.user.uid);
+        const docSnap = await getDoc(docRef);
+        
+        if (docSnap.exists()) {
+            const data = docSnap.data();
+            // Se existir um URL de logotipo, carrega-o invisivelmente na memória
+            if (data.logoUrl) {
+                const img = new Image();
+                img.src = data.logoUrl;
+            }
+            if (data.signatureUrl) {
+                const img2 = new Image();
+                img2.src = data.signatureUrl;
+            }
+        }
+    } catch (e) {
+        console.log("Preload de imagens ignorado.");
+    }
+};
+
+// Assim que a página estiver totalmente carregada, a função espera 2 segundos (para não atrapalhar o sistema) e faz o download invisível.
+/*
+window.addEventListener('load', () => {
+    setTimeout(() => {
+        if (state && state.user && typeof window.preloadInstitutionLogo === 'function') {
+            window.preloadInstitutionLogo();
+        }
+    }, 2000); 
+});
+*/

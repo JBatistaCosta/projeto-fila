@@ -1,6 +1,15 @@
 // src/ui/PrescriptionModal.js
 
 import { db } from '../config/firebase.js';
+import {
+    collection,
+    getDocs, 
+    doc, 
+    updateDoc, 
+    increment,
+    deleteDoc // Adicionado para permitir exclusão no Manager
+} from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
 import { 
     getMedicationCatalog, 
     savePrescriptionTemplate, 
@@ -23,13 +32,19 @@ export class PrescriptionModal {
         this.templates = [];
         this.container = null;
         this.institutionData = {}; 
-        this.selectedMedication = null; // Armazena o med atual para gerir protocolos
+        this.selectedMedication = null; 
         this._outsideClickListener = null;
     }
 
-    
     async init() {
-        this.medCatalog = await getMedicationCatalog();
+        // Dispara o carregamento do Catálogo, dos Protocolos e da Instituição EM PARALELO!
+        const [catalogData, _, instData] = await Promise.all([
+            getMedicationCatalog().catch(() => []),
+            this.loadTemplates(), // Chama os templates sem travar o resto
+            getInstitutionData(this.userId).catch(() => null)
+        ]);
+
+        this.medCatalog = catalogData || [];
         
         // Ordena catálogo: Mais usados primeiro -> Depois ordem alfabética
         this.medCatalog.sort((a, b) => {
@@ -39,49 +54,25 @@ export class PrescriptionModal {
             return a.name.localeCompare(b.name);
         });
 
-        await this.refreshTemplatesList();
-        
-        try {
-            const data = await getInstitutionData(this.userId);
-            if (data) this.institutionData = data;
-        } catch (error) {
-            console.error("Erro ao carregar dados da instituição:", error);
-        }
-    }
-
-    async refreshTemplatesList() {
-        this.templates = await getUserTemplates(this.userId);
+        if (instData) this.institutionData = instData;
     }
 
     open(patientData) {
-        this.patientData = patientData; // Guarda os dados do paciente atual
+        this.patientData = patientData; 
         this.items = [];
         
         this.render(patientData);
         
-        // RECUPERAÇÃO DE RASCUNHO: Verifica se há algo guardado para este paciente
+        // RECUPERAÇÃO DE RASCUNHO
         const draftKey = `draft_presc_${patientData.id || 'novo'}`;
         const draft = localStorage.getItem(draftKey);
         
         if (draft) {
             try {
                 this.items = JSON.parse(draft);
-                this.refreshList(); // Carrega os itens na tela
-                this.notify("Rascunho anterior recuperado!", "info");
+                this.refreshList(); 
+                Toast.info("Rascunho anterior recuperado!");
             } catch(e) { console.error("Erro ao ler rascunho", e); }
-        }
-
-        this.updateTemplateSelect();
-    }
-
-    notify(msg, type = 'success') {
-        if (typeof Toastify === 'function') {
-            const color = type === 'error' ? "#ff5f6d" : "#00b09b";
-            Toastify({
-                text: msg, duration: 3000, gravity: "top", position: "right", style: { background: color }
-            }).showToast();
-        } else {
-            alert(msg);
         }
     }
 
@@ -97,11 +88,11 @@ export class PrescriptionModal {
         this.setupCalculator(); 
         this.refreshList();
 
+        this.renderTemplateSidebar();
+        
         // ATIVA O EDITOR INTELIGENTE NOS CAMPOS DE FÓRMULA
-        // Fecha parênteses automaticamente ao digitar '('
         const usageInput = this.container.querySelector('#input-med-usage');
         const totalInput = this.container.querySelector('#input-med-total');
-        
         
         this.enableAutoClose(usageInput);
         this.enableAutoClose(totalInput);
@@ -111,7 +102,6 @@ export class PrescriptionModal {
         this.enableFormulaPreview(totalInput, 'preview-total');
     }
 
-    // --- EDITOR INTELIGENTE (AUTO-CLOSE) ---
     enableAutoClose(input) {
         if (!input) return;
         input.addEventListener('keydown', (e) => {
@@ -121,21 +111,17 @@ export class PrescriptionModal {
                 const end = input.selectionEnd;
                 const val = input.value;
                 
-                // Insere '()' e coloca o cursor no meio
                 input.value = val.substring(0, start) + "()" + val.substring(end);
                 input.selectionStart = input.selectionEnd = start + 1;
                 
-                // Dispara input event para atualizar previews
                 input.dispatchEvent(new Event('input'));
             }
         });
     }
 
-    // --- PREVIEW DE FÓRMULAS ---
     enableFormulaPreview(input, previewId) {
         if (!input) return;
         
-        // Cria elemento de preview se não existir
         let previewEl = document.getElementById(previewId);
         if (!previewEl) {
             previewEl = document.createElement('div');
@@ -150,7 +136,6 @@ export class PrescriptionModal {
                 const weightVal = document.getElementById('presc-weight').value;
                 const dobVal = document.getElementById('presc-dob').value;
                 
-                // Prepara contexto
                 let weight = parseFloat(weightVal) || 0;
                 let age = 0;
                 if (dobVal) {
@@ -175,12 +160,10 @@ export class PrescriptionModal {
         };
 
         input.addEventListener('input', updatePreview);
-        // Atualiza ao focar também, caso os dados de peso/idade tenham mudado
         input.addEventListener('focus', updatePreview); 
     }
 
     bindEvents() {
-        // CORREÇÃO: Função de fecho agora remove o listener global para evitar memory leaks
         const close = () => {
             if (this._outsideClickListener) {
                 document.removeEventListener('click', this._outsideClickListener);
@@ -195,7 +178,6 @@ export class PrescriptionModal {
         this.container.querySelector('#btn-show-help').onclick = (e) => { e.preventDefault(); showFormulaHelp(); };
         
         this.container.querySelector('#btn-add-med').onclick = () => this.handleAddMedication();
-        // NOVO: BOTÃO DE OBSERVAÇÃO
         this.container.querySelector('#btn-add-obs').onclick = () => this.handleAddObservation();
 
         this.container.querySelector('#btn-print').onclick = async () => {
@@ -203,16 +185,13 @@ export class PrescriptionModal {
         };        
         
         this.container.querySelector('#btn-save-template').onclick = () => this.handleSaveTemplate();
-        this.container.querySelector('#btn-load-template').onclick = () => this.handleLoadTemplate();
         
         this.container.querySelector('#btn-manage-meds').onclick = () => {
             const manager = new MedicationManager();
-            // CORREÇÃO: Agora o MedicationManager executa este callback ao fechar
             manager.onClose = () => this.init(); 
             manager.open();
         };
 
-        // NOVO 22/02/26: Ação do Botão de Inserir Marcador (•)
         const btnBullet = this.container.querySelector('#btn-insert-bullet');
         if (btnBullet) {
             btnBullet.onclick = () => {
@@ -222,64 +201,50 @@ export class PrescriptionModal {
                 const val = usageInput.value;
                 const bullet = "• ";
                 
-                // Insere o marcador exatamente onde o cursor do médico estiver
                 usageInput.value = val.substring(0, start) + bullet + val.substring(end);
                 usageInput.focus();
-                // Move o cursor imediatamente pra frente do marcador
                 usageInput.selectionStart = usageInput.selectionEnd = start + bullet.length;
-                usageInput.dispatchEvent(new Event('input')); // Dispara refresh (Fórmulas/Layout)
+                usageInput.dispatchEvent(new Event('input')); 
             };
-
-            // Salvar prescrição 22/02/2026
-            this.container.querySelector('#btn-save-presc').onclick = () => {
-                if (this.items.length === 0) return this.notify("A receita está vazia!", "error");
-                
-                if (typeof this.onSave === 'function') {
-                    const summary = this.items.filter(i => !i.isObs).map(i => i.name).join(', ');
-                    
-                    // NOVO: Lê tudo o que o médico preencheu no cabeçalho antes de salvar
-                    const updatedPatientData = {
-                        id: this.patientData?.id || 'novo',
-                        name: document.getElementById('presc-name')?.value || '',
-                        gender: document.getElementById('presc-gender')?.value || '',
-                        cpf: document.getElementById('presc-cpf')?.value || '',
-                        weight: document.getElementById('presc-weight')?.value || '',
-                        address: document.getElementById('presc-address')?.value || '',
-                        birthdate: document.getElementById('presc-dob')?.value || ''
-                    };
-
-                    // 2. GERAÇÃO DE ID SEGURO
-                    // Se o paciente já tiver um ID de receita (edição), usamos esse. 
-                    // Se não, criamos um novo com a data atual + uma string aleatória.
-                    const receitaId = this.patientData?.receitaId || ('rec_' + Date.now() + '_' + Math.random().toString(36).substr(2, 9));
-    
-                    this.onSave({
-                        id: receitaId, 
-                        items: [...this.items],
-                        summary: summary,
-                        date: new Date().toLocaleDateString('pt-BR'),
-                        time: new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }),
-                        patient: updatedPatientData // Anexa os dados do paciente atualizados à receita!
-                    });
-                    
-                    // Limpa o rascunho porque já foi salvo!
-                    localStorage.removeItem(`draft_presc_${this.patientData?.id || 'novo'}`);
-                    close();
-                } else {
-                    this.notify("Função de salvamento não configurada.", "info");
-                }
-            };
-
         }
 
+        // Salvar prescrição
+        this.container.querySelector('#btn-save-presc').onclick = () => {
+            if (this.items.length === 0) return Toast.error("A receita está vazia!");
+            
+            if (typeof this.onSave === 'function') {
+                const summary = this.items.filter(i => !i.isObs).map(i => i.name).join(', ');
+                
+                const updatedPatientData = {
+                    id: this.patientData?.id || 'novo',
+                    name: document.getElementById('presc-name')?.value || '',
+                    gender: document.getElementById('presc-gender')?.value || '',
+                    cpf: document.getElementById('presc-cpf')?.value || '',
+                    weight: document.getElementById('presc-weight')?.value || '',
+                    address: document.getElementById('presc-address')?.value || '',
+                    birthdate: document.getElementById('presc-dob')?.value || ''
+                };
 
+                const receitaId = this.patientData?.receitaId || ('rx_' + Date.now() + '_' + Math.random().toString(36).substr(2, 9));
 
-        // --- LÓGICA DE SELEÇÃO E LISTA FLUTUANTE DE PROTOCOLOS ---
-        // (Adaptado para Textarea Multilinha) 
-        
+                this.onSave({
+                    id: receitaId, 
+                    items: [...this.items],
+                    summary: summary,
+                    date: new Date().toLocaleDateString('pt-BR'),
+                    time: new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }),
+                    patient: updatedPatientData 
+                });
+                
+                localStorage.removeItem(`draft_presc_${this.patientData?.id || 'novo'}`);
+                close();
+            } else {
+                Toast.info("Função de salvamento não configurada.");
+            }
+        };
+
         const nameInput = this.container.querySelector('#input-med-name');
                 
-        // Dispara quando seleciona uma opção do datalist ou termina de digitar
         nameInput.addEventListener('change', () => {
             this.handleMedicationSelect(nameInput.value);
         });
@@ -290,14 +255,13 @@ export class PrescriptionModal {
 
         nameInput.addEventListener('input', (e) => {
             const val = e.target.value;
-            this.closeCatalogDropdown(); // Remove busca antiga da tela
+            this.closeCatalogDropdown(); 
             
-            // Só ativa a busca de catálogo na primeira linha (Evita poluição ao criar longos textos de observação)
             if (val.length > 1 && !val.includes('\n')) {
                 const matches = this.medCatalog.filter(m => 
                     m.name.toLowerCase().includes(val.toLowerCase()) || 
                     (m.brandName && m.brandName.toLowerCase().includes(val.toLowerCase()))
-                ).slice(0, 8); // Top 8 sugestões
+                ).slice(0, 8); 
                 
                 if (matches.length > 0) {
                     this.showCatalogDropdown(matches);
@@ -310,7 +274,8 @@ export class PrescriptionModal {
                 !e.target.closest('.protocol-dropdown') && 
                 !e.target.closest('.catalog-dropdown') && 
                 !e.target.closest('#input-med-name') &&
-                !e.target.closest('#input-med-usage') // NOVO 22/02/2026: Ignora cliques na caixa de posologia!
+                !e.target.closest('#input-med-usage') &&
+                !e.target.closest('#template-sidebar') 
             ) {
                 this.closeProtocolDropdown();
                 this.closeCatalogDropdown();
@@ -318,35 +283,120 @@ export class PrescriptionModal {
         };
         document.addEventListener('click', this._outsideClickListener);
 
-        // NOVO 22/02/2026: Fazer a lista de protocolos reaparecer ao clicar na caixa de posologia
         const usageInput = this.container.querySelector('#input-med-usage');
         usageInput.addEventListener('click', () => {
-            // Verifica se há um medicamento selecionado e se ele tem protocolos
             if (this.selectedMedication && this.selectedMedication.protocols && this.selectedMedication.protocols.length > 0) {
-                // Só abre se a lista já não estiver no ecrã
                 if (!document.querySelector('.protocol-dropdown')) {
                     this.showProtocolDropdown(this.selectedMedication.protocols);
                 }
             }
         });
+
+        const sidebar = this.container.querySelector('#template-sidebar');
+        const backdrop = this.container.querySelector('#template-sidebar-backdrop');
+        
+        const openSidebar = () => {
+            if(sidebar) sidebar.classList.remove('translate-x-full');
+            if(backdrop) backdrop.classList.remove('hidden');
+
+            this.renderTemplateSidebar();
+        };
+        
+        const closeSidebar = () => {
+            if(sidebar) sidebar.classList.add('translate-x-full');
+            if(backdrop) backdrop.classList.add('hidden');
+        };
+
+        this.container.querySelector('#btn-open-templates')?.addEventListener('click', (e) => {
+            e.preventDefault();
+            openSidebar();
+        });
+        
+        this.container.querySelector('#btn-close-templates')?.addEventListener('click', closeSidebar);
+        backdrop?.addEventListener('click', closeSidebar);
+
+
+        this.container.querySelector('#btn-manage-templates')?.addEventListener('click', () => {
+            this.openTemplateManager();
+        });
+        
+        const searchInput = this.container.querySelector('#input-search-templates');
+        if (searchInput) {
+            searchInput.addEventListener('input', (e) => {
+                this.renderTemplateSidebar(e.target.value);
+            });
+        }
+
+        this.container.querySelector('#template-list-container')?.addEventListener('click', async (e) => {
+            const row = e.target.closest('.template-row');
+            if (!row) return;
+
+            if (e.target.closest('.template-header') && !e.target.closest('.btn-apply-template')) {
+                const preview = row.querySelector('.template-preview');
+                const icon = row.querySelector('.icon-expand');
+                
+                if (preview.classList.contains('hidden')) {
+                    preview.classList.remove('hidden');
+                    icon.classList.add('rotate-180');
+                } else {
+                    preview.classList.add('hidden');
+                    icon.classList.remove('rotate-180');
+                }
+                return; 
+            }
+
+            if (e.target.closest('.btn-apply-template')) {
+                const templateId = row.dataset.id;
+                const t = this.templates.find(temp => temp.id === templateId);
+                if (!t || !t.items) return;
+
+                const weightVal = document.getElementById('presc-weight')?.value || '';
+                const dobVal = document.getElementById('presc-dob')?.value || '';
+                const contextData = this.prepareContext(weightVal, dobVal);
+
+                const newItems = t.items.map(item => {
+                    if (item.isObs) return { ...item };
+                    const baseUsage = item.originalUsage || item.usage || '';
+                    const baseTotal = item.originalTotal || item.total || '';
+                    let processedUsage = baseUsage;
+                    let processedTotal = baseTotal;
+
+                    if (baseUsage.includes('${')) {
+                        processedUsage = formulaEngine.parseText(baseUsage, contextData);
+                        if (processedUsage.includes("[Erro")) Toast.error(`Falta peso para: ${item.name}`);
+                    }
+                    if (baseTotal.includes('${')) {
+                        processedTotal = formulaEngine.parseText(baseTotal, contextData);
+                    }
+                    return { ...item, usage: processedUsage, originalUsage: baseUsage, total: processedTotal, originalTotal: baseTotal };
+                });
+
+                this.items = [...this.items, ...newItems];
+                this.refreshList();
+                Toast.success(`Protocolo aplicado!`);
+                closeSidebar();
+
+                try {
+                    await updateDoc(doc(db, t.dbPath, templateId), { usageCount: increment(1) });
+                    this.loadTemplates(); 
+                } catch (error) { console.error("Erro ao atualizar ranking", error); }
+            }
+        });
+
     }
 
     handleMedicationSelect(val) {
         this.closeProtocolDropdown();
         
-        // Busca exata ou pelo nome da marca
         this.selectedMedication = this.medCatalog.find(m => 
             m.name === val || (m.brandName && m.brandName === val)
         );
         
         if (this.selectedMedication) {
-            // Se tiver protocolos múltiplos, mostra a lista flutuante
             if (this.selectedMedication.protocols && this.selectedMedication.protocols.length > 0) {
                 this.showProtocolDropdown(this.selectedMedication.protocols);
             } else if (this.selectedMedication.usage) {
-                // Legado: Só tem um uso simples, preenche direto
                 this.setUsageInputValue(this.selectedMedication.usage);
-                // Tenta preencher total se houver (compatibilidade legada)
                 if (this.selectedMedication.volume) {
                     this.setTotalInputValue(this.selectedMedication.volume);
                 }
@@ -354,10 +404,260 @@ export class PrescriptionModal {
         }
     }
 
+    async loadTemplates() {
+        try {
+            const templates = [];
+            
+            // Cria as promessas de busca sem usar 'await' ainda
+            const promises = [
+                getDocs(collection(db, 'system_templates')).catch(() => null),
+                getDocs(collection(db, `establishments/${state.user.uid}/establishment_templates`)).catch(() => null),
+                getDocs(collection(db, `establishments/${this.userId}/user_templates`)).catch(() => null),
+                getUserTemplates(this.userId).catch(() => null) // Modelos legados
+            ];
 
-        // --- MÉTODOS NOVOS (Insira dentro da classe PrescriptionModal) ---
-    
-    // Mostra o Dropdown customizado de busca de Medicamentos
+            // A MÁGICA: Executa as 4 buscas no Firebase ao mesmo tempo!
+            const [sysSnap, estSnap, userSnap, legacySnap] = await Promise.all(promises);
+
+            // Processa as respostas que chegaram com sucesso
+            if (sysSnap) {
+                sysSnap.forEach(doc => templates.push({ id: doc.id, ...doc.data(), scope: 'Sistema', color: 'bg-purple-100 text-purple-700 border-purple-200', dbPath: 'system_templates' }));
+            }
+            if (estSnap) {
+                estSnap.forEach(doc => templates.push({ id: doc.id, ...doc.data(), scope: 'Clínica', color: 'bg-blue-100 text-blue-700 border-blue-200', dbPath: `establishments/${state.user.uid}/establishment_templates` }));
+            }
+            if (userSnap) {
+                userSnap.forEach(doc => templates.push({ id: doc.id, ...doc.data(), scope: 'Pessoal', color: 'bg-green-100 text-green-700 border-green-200', dbPath: `establishments/${this.userId}/user_templates` }));
+            }
+            if (legacySnap) {
+                legacySnap.forEach(t => {
+                    if (!templates.find(x => x.id === t.id)) {
+                        templates.push({ id: t.id, ...t, scope: 'Meu', color: 'bg-gray-100 text-gray-600 border-gray-200', dbPath: 'legacy' });
+                    }
+                });
+            }
+
+            // ORDENAÇÃO: Do mais usado para o menos usado
+            this.templates = templates.sort((a, b) => (b.usageCount || 0) - (a.usageCount || 0));
+
+            // Atualiza a interface visualmente
+            this.renderTemplateSidebar();
+        } catch (error) {
+            console.error("Erro geral ao carregar protocolos:", error);
+        }
+    }
+
+    renderTemplateSidebar(searchTerm = '') {
+        const container = document.getElementById('template-list-container');
+        if (!container) return;
+
+        const filteredTemplates = this.templates.filter(t => 
+            (t.name || t.templateName || '').toLowerCase().includes(searchTerm.toLowerCase()) ||
+            (t.items || []).some(i => i.name.toLowerCase().includes(searchTerm.toLowerCase()))
+        );
+
+        if (filteredTemplates.length === 0) {
+            container.innerHTML = '<p class="text-sm text-gray-500 italic text-center mt-5">Nenhum modelo encontrado.</p>';
+            return;
+        }
+
+        const getBadge = (scope) => {
+            if (scope === 'Sistema') return '<span class="text-[10px] bg-purple-100 text-purple-700 border border-purple-200 px-2 py-0.5 rounded-full flex items-center gap-1">🌐 Global</span>';
+            if (scope === 'Clínica') return '<span class="text-[10px] bg-blue-100 text-blue-700 border border-blue-200 px-2 py-0.5 rounded-full flex items-center gap-1">🏥 Local</span>';
+            return '<span class="text-[10px] bg-gray-100 text-gray-600 border border-gray-200 px-2 py-0.5 rounded-full flex items-center gap-1">👤 Meu</span>';
+        };
+
+        container.innerHTML = filteredTemplates.map(t => `
+            <div class="template-row bg-white border border-gray-200 rounded-lg shadow-sm overflow-hidden mb-2" data-id="${t.id}">
+                <div class="p-3 flex justify-between items-center hover:bg-gray-50 transition cursor-pointer template-header">
+                    <div class="flex-1">
+                        <div class="flex items-center gap-2 mb-1">
+                            <h4 class="font-bold text-sm text-gray-800">${t.name || t.templateName || 'Sem Nome'}</h4>
+                            ${getBadge(t.scope)}
+                        </div>
+                        <div class="text-[10px] text-gray-400 font-medium">Usado ${t.usageCount || 0} vezes</div>
+                    </div>
+                    <div class="flex items-center gap-3">
+                        <button class="btn-apply-template text-xs font-bold bg-blue-50 text-blue-600 px-3 py-1.5 rounded hover:bg-blue-600 hover:text-white transition">Aplicar</button>
+                        <span class="transform transition-transform duration-200 text-gray-400 text-sm icon-expand">▼</span>
+                    </div>
+                </div>
+                
+                <div class="template-preview hidden bg-gray-50 p-3 border-t border-gray-100 text-xs text-gray-600">
+                    <ul class="space-y-2">
+                        ${(t.items || []).map(i => `
+                            <li class="pl-2 border-l-2 ${i.isObs ? 'border-yellow-400' : 'border-blue-400'}">
+                                <strong>${i.name}</strong><br>
+                                <span class="text-gray-500">${i.usage || i.originalUsage || ''}</span>
+                            </li>
+                        `).join('')}
+                    </ul>
+                </div>
+            </div>
+        `).join('');
+    }
+
+    openTemplateManager() {
+        const managerHtml = `
+            <div id="template-manager-overlay" class="fixed inset-0 bg-black bg-opacity-60 flex justify-center items-center z-[90] backdrop-blur-sm animate-fade-in">
+                <div class="bg-white rounded-xl shadow-2xl w-full max-w-3xl max-h-[85vh] flex flex-col overflow-hidden border border-gray-200">
+                    <div class="p-4 border-b bg-gray-50 flex justify-between items-center">
+                        <div>
+                            <h2 class="text-lg font-bold text-gray-800 flex items-center gap-2">⚙️ Gerenciar Protocolos</h2>
+                            <p class="text-xs text-gray-500 mt-1">Visualize, edite o nome ou exclua os protocolos cadastrados.</p>
+                        </div>
+                        <button id="btn-close-manager" class="text-gray-400 hover:text-red-500 font-bold text-2xl p-2 rounded-full hover:bg-red-50 transition">✕</button>
+                    </div>
+                    
+                    <div class="p-0 overflow-y-auto flex-1 bg-white custom-scrollbar">
+                        <table class="w-full text-left border-collapse">
+                            <thead class="bg-gray-50 sticky top-0 border-b border-gray-200 z-10 text-xs text-gray-500 uppercase">
+                                <tr>
+                                    <th class="py-3 px-4 font-bold">Nome do Modelo</th>
+                                    <th class="py-3 px-4 font-bold w-24">Escopo</th>
+                                    <th class="py-3 px-4 font-bold w-20 text-center">Itens</th>
+                                    <th class="py-3 px-4 font-bold w-32 text-right">Ações</th>
+                                </tr>
+                            </thead>
+                            <tbody id="manager-list-body" class="text-sm">
+                                </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+        `;
+
+        document.body.insertAdjacentHTML('beforeend', managerHtml);
+        const overlay = document.getElementById('template-manager-overlay');
+        const tbody = document.getElementById('manager-list-body');
+
+        const getBadge = (scope) => {
+            if (scope === 'Sistema') return '<span class="text-[10px] bg-purple-100 text-purple-700 border border-purple-200 px-2 py-0.5 rounded-full">🌐 Global</span>';
+            if (scope === 'Clínica') return '<span class="text-[10px] bg-blue-100 text-blue-700 border border-blue-200 px-2 py-0.5 rounded-full">🏥 Local</span>';
+            return '<span class="text-[10px] bg-gray-100 text-gray-600 border border-gray-200 px-2 py-0.5 rounded-full">👤 Meu</span>';
+        };
+
+        const renderTable = () => {
+            tbody.innerHTML = this.templates.map((t, index) => {
+                const isSystem = t.scope === 'Sistema'; 
+                
+                return `
+                <tr class="hover:bg-blue-50/50 transition group border-b border-gray-100" data-index="${index}">
+                    <td class="py-3 px-4">
+                        <div class="flex items-center gap-2">
+                            <span class="text-gray-400">📄</span>
+                            <span class="template-name-display font-medium text-gray-800">${t.name || t.templateName || 'Sem Nome'}</span>
+                            <input type="text" class="template-name-input hidden w-full border-b border-blue-500 outline-none bg-transparent py-1 text-gray-800 font-medium" value="${t.name || t.templateName || ''}">
+                        </div>
+                    </td>
+                    <td class="py-3 px-4">${getBadge(t.scope)}</td>
+                    <td class="py-3 px-4 text-center text-gray-500 font-mono text-xs">${t.items ? t.items.length : 0}</td>
+                    <td class="py-3 px-4 text-right">
+                        <div class="flex justify-end gap-1">
+                            <button class="btn-view-details text-purple-500 hover:text-purple-700 p-1.5 rounded hover:bg-purple-100 transition" title="Ver Detalhes do Modelo">👁️</button>
+                            
+                            ${!isSystem ? `
+                                <button class="btn-edit-name text-blue-500 hover:text-blue-700 p-1.5 rounded hover:bg-blue-100 transition" title="Renomear">✏️</button>
+                                <button class="btn-save-name hidden text-green-600 hover:text-green-800 p-1.5 rounded hover:bg-green-100 transition" title="Confirmar">💾</button>
+                                <button class="btn-delete-template text-red-500 hover:text-red-700 p-1.5 rounded hover:bg-red-100 transition" title="Excluir Modelo">🗑️</button>
+                            ` : `<span class="text-[10px] text-gray-400 italic flex items-center ml-2">Bloqueado</span>`}
+                        </div>
+                    </td>
+                </tr>
+                
+                <tr class="template-details-row hidden bg-gray-50/80 shadow-inner border-b border-gray-200" data-details-index="${index}">
+                    <td colspan="4" class="p-4">
+                        <div class="border-l-2 border-purple-400 pl-4 ml-2">
+                            <h5 class="text-xs font-bold text-gray-500 uppercase tracking-wider mb-2">Conteúdo do Protocolo</h5>
+                            <ul class="space-y-2 text-sm">
+                                ${(t.items || []).map(i => `
+                                    <li class="flex flex-col">
+                                        <div class="flex items-baseline gap-2">
+                                            <span class="font-bold ${i.isObs ? 'text-yellow-600' : 'text-gray-800'}">${i.name || 'Observação'}</span>
+                                            ${i.originalTotal || i.total ? `<span class="text-[10px] font-mono bg-white border border-gray-200 px-1.5 py-0.5 rounded text-gray-500">Qtd: ${i.originalTotal || i.total}</span>` : ''}
+                                        </div>
+                                        <span class="text-gray-600 text-xs mt-0.5">${i.originalUsage || i.usage || ''}</span>
+                                    </li>
+                                `).join('')}
+                            </ul>
+                        </div>
+                    </td>
+                </tr>
+            `}).join('');
+        };
+
+        renderTable();
+
+        document.getElementById('btn-close-manager').onclick = () => overlay.remove();
+        overlay.onclick = (e) => { if (e.target.id === 'template-manager-overlay') overlay.remove(); };
+
+        tbody.addEventListener('click', async (e) => {
+            const btnExpand = e.target.closest('.btn-view-details');
+            const row = e.target.closest('tr[data-index]');
+            
+            if (!row && !btnExpand) return; 
+
+            const index = row ? row.dataset.index : e.target.closest('tr').previousElementSibling.dataset.index;
+            const t = this.templates[index];
+
+            if (btnExpand) {
+                const detailsRow = tbody.querySelector(`tr[data-details-index="${index}"]`);
+                if (detailsRow) {
+                    detailsRow.classList.toggle('hidden');
+                    if(detailsRow.classList.contains('hidden')) {
+                        btnExpand.classList.remove('bg-purple-100', 'ring-2', 'ring-purple-300');
+                    } else {
+                        btnExpand.classList.add('bg-purple-100', 'ring-2', 'ring-purple-300');
+                    }
+                }
+                return; 
+            }
+
+            if (e.target.closest('.btn-edit-name')) {
+                row.querySelector('.template-name-display').classList.add('hidden');
+                row.querySelector('.btn-edit-name').classList.add('hidden');
+                
+                const input = row.querySelector('.template-name-input');
+                const btnSave = row.querySelector('.btn-save-name');
+                
+                input.classList.remove('hidden');
+                btnSave.classList.remove('hidden');
+                input.focus();
+            }
+
+            if (e.target.closest('.btn-save-name')) {
+                const newName = row.querySelector('.template-name-input').value.trim();
+                if (!newName) return Toast.error("O nome não pode ser vazio");
+
+                try {
+                    await updateDoc(doc(db, t.dbPath, t.id), { name: newName, templateName: newName });
+                    t.name = newName; 
+                    renderTable(); 
+                    this.renderTemplateSidebar(); 
+                    Toast.success("Nome atualizado!");
+                } catch (error) {
+                    console.error("Erro ao renomear:", error);
+                    Toast.error("Erro ao renomear");
+                }
+            }
+
+            if (e.target.closest('.btn-delete-template')) {
+                if (confirm(`Tem a certeza que deseja excluir o modelo "${t.name || t.templateName}" permanentemente?`)) {
+                    try {
+                        await deleteDoc(doc(db, t.dbPath, t.id));
+                        this.templates.splice(index, 1); 
+                        renderTable(); 
+                        this.renderTemplateSidebar(); 
+                        Toast.success("Modelo excluído com sucesso!");
+                    } catch (error) {
+                        console.error("Erro ao excluir:", error);
+                        Toast.error("Erro ao excluir o modelo");
+                    }
+                }
+            }
+        });
+    }
+
     showCatalogDropdown(matches) {
         const nameInput = document.getElementById('input-med-name');
         const parent = nameInput.parentElement;
@@ -380,12 +680,12 @@ export class PrescriptionModal {
         
         dropdown.querySelectorAll('div[data-idx]').forEach(item => {
             item.onclick = (e) => {
-                e.stopPropagation(); // Impede que o clique suba e feche a próxima janela instantaneamente
+                e.stopPropagation(); 
                 
                 const m = matches[item.getAttribute('data-idx')];
                 nameInput.value = m.name; 
                 this.closeCatalogDropdown();
-                this.handleMedicationSelect(m.name); // Desencadeia Fórmulas e Protocolos
+                this.handleMedicationSelect(m.name); 
             };
         });
         
@@ -398,24 +698,19 @@ export class PrescriptionModal {
     }
 
     showProtocolDropdown(protocols) {
-        // Ordena protocolos por uso (decrescente) para os mais comuns aparecerem primeiro
         const sortedProtos = [...protocols].sort((a, b) => (b.count || 0) - (a.count || 0));
 
-        // Cria o elemento flutuante
         const dropdown = document.createElement('div');
         dropdown.className = "protocol-dropdown absolute z-50 bg-white border border-gray-200 rounded-lg shadow-xl animate-fade-in custom-scrollbar";
-        // Estilização inline para garantir o look
         dropdown.style.width = document.getElementById('input-med-usage').offsetWidth + 'px';
         dropdown.style.maxHeight = '200px';
         dropdown.style.overflowY = 'auto';
         
-        // Posicionamento (abaixo do campo de posologia)
         const usageInput = document.getElementById('input-med-usage');
         
-        // Anexar ao parent relativo do input para posicionamento correto
         const parent = usageInput.parentElement;
         parent.style.position = 'relative'; 
-        dropdown.style.top = '100%'; // Logo abaixo
+        dropdown.style.top = '100%'; 
         dropdown.style.left = '0';
         dropdown.style.marginTop = '4px';
 
@@ -436,7 +731,6 @@ export class PrescriptionModal {
             </div>
         `).join('');
 
-        // Eventos de clique na lista
         dropdown.querySelectorAll('div[data-idx]').forEach(item => {
             item.onclick = () => {
                 const idx = item.getAttribute('data-idx');
@@ -444,41 +738,26 @@ export class PrescriptionModal {
                 
                 this.setUsageInputValue(selectedProto.text);
                 
-                // Preenche o Total inteligentemente
                 let finalTotal = '';
                 
                 if (selectedProto.qty) {
-                    // Se tiver Qty e Unit separados (Novo padrão)
-                    // Se qty for fórmula, ela será processada depois no handleAddMedication
-                    // Aqui só preenchemos o template no input
                     const unit = selectedProto.unit || '';
-                    
-                    // Se qty for fórmula, a gente insere como está
-                    // Se unit existir, anexa ela
                     finalTotal = unit ? `${selectedProto.qty} ${unit}` : selectedProto.qty;
-
                 } else if (selectedProto.total) {
-                    // Fallback para campo total (legado ou pré-processado)
                     finalTotal = selectedProto.total;
                 } else if (this.selectedMedication.volume) {
-                    // Fallback para volume do medicamento
                     finalTotal = this.selectedMedication.volume;
                 }
 
-                // Se não tem total definido no protocolo e nem volume no medicamento,
-                // mas tem unidade de fornecimento (supply), usa ela
                 if (!finalTotal && this.selectedMedication.supply && this.selectedMedication.supply.unit) {
-                    // Ex: "Frasco"
                     finalTotal = this.selectedMedication.supply.unit;
                 }
 
                 if (finalTotal) this.setTotalInputValue(finalTotal);
 
-                // Atualiza o contador de uso deste protocolo específico
                 if (!selectedProto.count) selectedProto.count = 0;
                 selectedProto.count++;
                 
-                // Salva o incremento no banco de dados
                 this.incrementProtocolUsage(this.selectedMedication, selectedProto);
                 
                 this.closeProtocolDropdown();
@@ -498,7 +777,6 @@ export class PrescriptionModal {
         if (input) {
             input.value = text;
             input.focus();
-            // Dispara input event para o auto-resize se houvesse, ou apenas validação/preview
             input.dispatchEvent(new Event('input'));
         }
     }
@@ -507,24 +785,19 @@ export class PrescriptionModal {
         const input = document.getElementById('input-med-total');
         if (input) {
             input.value = text;
-            // Dispara input event para validação/preview
             input.dispatchEvent(new Event('input'));
         }
     }
 
-    // Incrementa uso de um protocolo específico dentro do array
     async incrementProtocolUsage(med, proto) {
         if (!med || !med.protocols) return;
         
-        // Encontra o index do protocolo original para atualizar
         const protoIndex = med.protocols.findIndex(p => p.text === proto.text && p.label === proto.label);
         
         if (protoIndex !== -1) {
-            // Atualiza localmente
             med.protocols[protoIndex].count = (med.protocols[protoIndex].count || 0) + 1;
-            med.usageCount = (med.usageCount || 0) + 1; // Incrementa uso global também
+            med.usageCount = (med.usageCount || 0) + 1; 
             
-            // Atualiza no Firebase
             try {
                 await updateMedicationInCatalog(med.id, { 
                     protocols: med.protocols,
@@ -541,13 +814,13 @@ export class PrescriptionModal {
         const usageInput = document.getElementById('input-med-usage');
         
         const usage = usageInput.value;
-        const name = nameInput.value; // Pode ser um título ou estar vazio
+        const name = nameInput.value;
 
         if (usage) {
             this.items.push({
-                name: name, // Opcional
+                name: name,
                 usage: usage,
-                isObs: true // FLAG IMPORTANTE PARA DIFERENCIAR DE MEDICAÇÃO
+                isObs: true 
             });
             this.refreshList();
             
@@ -555,7 +828,7 @@ export class PrescriptionModal {
             document.getElementById('input-med-total').value = '';
             usageInput.focus();
         } else {
-            this.notify("Escreva o texto da observação no campo posologia.", "info");
+            Toast.info("Escreva o texto da observação no campo posologia.");
             usageInput.focus();
         }
     }
@@ -573,8 +846,6 @@ export class PrescriptionModal {
         const total = totalInput.value;
 
         if (name && usage) {
-            // Se não foi selecionado via lista flutuante (digitou manualmente), 
-            // tentamos incrementar o uso global do medicamento se ele existir no catálogo.
             if (!this.selectedMedication) {
                  const medInCatalog = this.medCatalog.find(m => m.name === name);
                  if (medInCatalog) {
@@ -587,10 +858,9 @@ export class PrescriptionModal {
             let processedUsage = usage;
             let processedTotal = total;
 
-            // Processa fórmulas matemáticas ${...}
             if (usage.includes('${')) {
                 processedUsage = formulaEngine.parseText(usage, contextData);
-                if (processedUsage.includes("[Erro")) return this.notify("Erro na fórmula da posologia.", "error");
+                if (processedUsage.includes("[Erro")) return Toast.error("Erro na fórmula da posologia.");
             }
             
             if (total.includes('${')) {
@@ -607,86 +877,88 @@ export class PrescriptionModal {
             });
 
             this.refreshList();
-            this.notify("Adicionado!");
+            Toast.success("Adicionado!");
             
-            // Limpa campos para o próximo
             nameInput.value = ''; 
             usageInput.value = ''; 
             totalInput.value = '';
             this.selectedMedication = null;
             nameInput.focus();
         } else {
-            this.notify("Preencha nome e posologia", "error");
+            Toast.error("Preencha nome e posologia");
         }
     }
-
-
 
     async handleSaveTemplate() {
-        if (this.items.length === 0) return this.notify("Receita vazia!", "error");
-        const name = prompt("Nome do modelo para salvar:");
-        if (name) {
+        if (this.items.length === 0) return Toast.error("A receita está vazia!");
+        
+        const sidebar = this.container.querySelector('#template-sidebar');
+        const backdrop = this.container.querySelector('#template-sidebar-backdrop');
+        if(sidebar) sidebar.classList.remove('translate-x-full');
+        if(backdrop) backdrop.classList.remove('hidden');
+
+        const existingInline = document.getElementById('inline-save-box');
+        if (existingInline) existingInline.remove();
+
+        const inlineHtml = `
+            <div id="inline-save-box" class="bg-blue-50 border-b border-blue-200 p-4 shadow-inner relative flex-shrink-0 animate-fade-in z-[80]">
+                <div id="save-balloon-tip" class="absolute -top-4 left-4 bg-gray-800 text-white text-xs px-3 py-1.5 rounded-md shadow-xl font-medium animate-bounce transition-opacity duration-300 pointer-events-none">
+                    Informe um nome para este modelo
+                    <svg class="absolute text-gray-800 h-2 w-full left-0 top-full" x="0px" y="0px" viewBox="0 0 255 255"><polygon class="fill-current" points="0,0 127.5,127.5 255,0"/></svg>
+                </div>
+                
+                <input type="text" id="inline-template-name" class="w-full bg-transparent border-b-2 border-blue-400 focus:border-blue-600 outline-none text-sm font-bold text-gray-800 py-1 mt-1" placeholder="Ex: Protocolo Amigdalite">
+                
+                <div class="flex justify-end gap-2 mt-3">
+                    <button id="btn-inline-cancel" class="text-xs text-gray-500 hover:text-red-500 font-medium px-2 transition">Cancelar</button>
+                    <button id="btn-inline-confirm" class="text-xs bg-blue-600 text-white px-4 py-1.5 rounded shadow hover:bg-blue-700 font-bold transition">Salvar Modelo</button>
+                </div>
+            </div>
+        `;
+
+        const listContainer = document.getElementById('template-list-container');
+        if (!listContainer) return;
+        listContainer.insertAdjacentHTML('beforebegin', inlineHtml);
+        
+        const input = document.getElementById('inline-template-name');
+        const balloon = document.getElementById('save-balloon-tip');
+        
+        input.focus();
+
+        input.addEventListener('input', () => {
+            if (input.value.trim().length > 0) {
+                balloon.classList.add('opacity-0'); 
+            } else {
+                balloon.classList.remove('opacity-0'); 
+            }
+        });
+
+        const saveAction = async () => {
+            const name = input.value.trim();
+            if (!name) return Toast.error("O nome não pode estar vazio.");
+            
+            input.disabled = true;
+            document.getElementById('btn-inline-confirm').innerText = "Salvando...";
+            
             try {
                 await savePrescriptionTemplate(this.userId, name, this.items);
-                this.notify("Modelo salvo com sucesso!");
-                await this.refreshTemplatesList();
-                this.updateTemplateSelect();
-            } catch (e) { this.notify("Erro ao salvar", "error"); }
-        }
-    }
+                Toast.success("Modelo salvo com sucesso!");
+                document.getElementById('inline-save-box').remove();
+                await this.loadTemplates(); 
+            } catch (e) { 
+                Toast.error("Erro ao salvar"); 
+                input.disabled = false;
+                document.getElementById('btn-inline-confirm').innerText = "Salvar Modelo";
+            }
+        };
 
-    handleLoadTemplate() {
-        const id = document.getElementById('template-selector').value;
-        const t = this.templates.find(temp => temp.id === id);
+        document.getElementById('btn-inline-confirm').onclick = saveAction;
+        document.getElementById('btn-inline-cancel').onclick = () => document.getElementById('inline-save-box').remove();
         
-        if (t) {
-            // 1. Capta o peso e data de nascimento do paciente atual na tela
-            const weightVal = document.getElementById('presc-weight').value;
-            const dobVal = document.getElementById('presc-dob').value;
-            const contextData = this.prepareContext(weightVal, dobVal);
-
-            // 2. Mapeia os itens do modelo, recalculando as fórmulas para o paciente atual
-            this.items = t.items.map(item => {
-                // Se for observação, apenas copia o item como está
-                if (item.isObs) return { ...item };
-
-                // Recupera a fórmula original (se existir) ou o texto estático
-                const baseUsage = item.originalUsage || item.usage || '';
-                const baseTotal = item.originalTotal || item.total || '';
-
-                let processedUsage = baseUsage;
-                let processedTotal = baseTotal;
-
-                // Reprocessa as fórmulas matemáticas ${...} usando o contexto atual
-                if (baseUsage.includes('${')) {
-                    processedUsage = formulaEngine.parseText(baseUsage, contextData);
-                    // Se der erro por falta de peso, mantém uma indicação clara
-                    if (processedUsage.includes("[Erro")) {
-                        this.notify(`Atenção: Falta peso para calcular ${item.name}`, "error");
-                    }
-                }
-                
-                if (baseTotal.includes('${')) {
-                    processedTotal = formulaEngine.parseText(baseTotal, contextData);
-                }
-
-                // Devolve o item atualizado
-                return {
-                    name: item.name,
-                    usage: processedUsage,
-                    originalUsage: baseUsage, // Mantém a fórmula salva para futuras edições
-                    total: processedTotal,
-                    originalTotal: baseTotal,
-                    isObs: item.isObs
-                };
-            });
-
-            this.refreshList();
-            Toast.info("Modelo carregado e recalculado!");
-        }
+        input.addEventListener('keypress', (e) => {
+            if (e.key === 'Enter') saveAction();
+        });
     }
-
-    // --- MÉTODOS DE IMPRESSÃO ---
 
     askPrescriptionType() {
         return new Promise((resolve) => {
@@ -734,28 +1006,26 @@ export class PrescriptionModal {
         let type = tipoReceitaPreDefinido || await this.askPrescriptionType();
         if (!type) return;
 
-        // CORREÇÃO: Verificação de segurança para o estado global antes da impressão
         const globalConfig = (window.state && window.state.config) ? window.state.config : {};
         const globalUser = (window.state && window.state.user) ? window.state.user : { uid: this.userId };
 
         const pData = {
             name: document.getElementById('presc-name')?.value || '',
-            gender: document.getElementById('presc-gender')?.value || '', // NOVO 22/02/26
-            cpf: document.getElementById('presc-cpf')?.value || '',       // NOVO 22/02/26
+            gender: document.getElementById('presc-gender')?.value || '',
+            cpf: document.getElementById('presc-cpf')?.value || '',
             weight: document.getElementById('presc-weight')?.value || '',
             address: document.getElementById('presc-address')?.value || '',
             birthdate: document.getElementById('presc-dob')?.value 
                 ? new Date(document.getElementById('presc-dob').value).toLocaleDateString('pt-BR') 
                 : '',
             age: document.getElementById('presc-dob')?.value 
-                ? this.calculateDisplayAge(document.getElementById('presc-dob').value) // NOVO CÁLCULO 22/02/26
+                ? this.calculateDisplayAge(document.getElementById('presc-dob').value)
                 : '',
             items: this.items,
             institution: this.institutionData 
         };
 
         if (typeof PrescriptionView !== 'undefined' && typeof PrescriptionView.getPrintHTML === 'function') {
-            // Usa as variáveis locais validadas em vez de window.state direto
             const html = PrescriptionView.getPrintHTML(pData, globalConfig, globalUser, type);
             
             const printWindow = window.open('', '', 'height=800,width=1200');
@@ -774,7 +1044,6 @@ export class PrescriptionModal {
         }
     }
 
-    // --- HELPERS LÓGICOS ---
     prepareContext(weightString, birthDateString) {
         const safeWeight = weightString ? weightString.toString().replace(',', '.') : '0';
         const weight = parseFloat(safeWeight) || 0;
@@ -799,19 +1068,10 @@ export class PrescriptionModal {
         return age + " anos";
     }
 
-    updateTemplateSelect() {
-        const select = this.container.querySelector('#template-selector');
-        if(select) select.innerHTML = '<option value="">Carregar Modelo...</option>' + 
-            this.templates.map(t => `<option value="${t.id}">${t.templateName}</option>`).join('');
-    }
-
-    // --- LISTA E EDIÇÃO ---
-
     refreshList() {
         const listEl = document.getElementById('medication-list');
         if (!listEl) return;
         
-        // NOVO 22/02/2026: Salvar Rascunho Automático
         const draftKey = `draft_presc_${this.patientData?.id || 'novo'}`;
         if (this.items.length > 0) {
             localStorage.setItem(draftKey, JSON.stringify(this.items));
@@ -819,10 +1079,8 @@ export class PrescriptionModal {
             localStorage.removeItem(draftKey);
         }
 
-
         listEl.innerHTML = PrescriptionView.getListHTML(this.items);
 
-        // FUNÇÕES GLOBAIS PARA A VIEW (EDITAR / REMOVER / MOVER)
         window.removeMedItem = (idx) => { this.items.splice(idx, 1); this.refreshList(); };
         window.moveMedItem = (idx, direction) => {
             const newIdx = idx + direction;
@@ -831,20 +1089,15 @@ export class PrescriptionModal {
             this.refreshList();
         };
         
-        // LÓGICA DE EDIÇÃO
         window.editMedItem = (idx) => {
             const item = this.items[idx];
-            // Joga valores de volta para os inputs
             document.getElementById('input-med-name').value = item.name;
-            // Prefere o original (com fórmula) se existir, senão o processado
             document.getElementById('input-med-usage').value = item.originalUsage || item.usage;
             document.getElementById('input-med-total').value = item.originalTotal || item.total || '';
             
-            // Remove da lista (para o usuário "re-adicionar" atualizado)
             this.items.splice(idx, 1);
             this.refreshList();
             
-            // Foca
             document.getElementById('input-med-usage').focus();
         };
     }
@@ -870,7 +1123,6 @@ export class PrescriptionModal {
                 if(r.innerText !== "---") {
                     const inp = this.container.querySelector('#input-med-usage');
                     const txt = `Tomar ${r.innerText}`;
-                    // Adiciona ao final se já tiver texto
                     inp.value = inp.value ? `${inp.value} - ${txt}` : txt;
                     inp.focus();
                 }

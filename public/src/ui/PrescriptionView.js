@@ -127,7 +127,9 @@ export const PrescriptionView = {
 
                   <div class="flex-none bg-gray-100 p-4 rounded-b-xl border-t flex flex-col md:flex-row justify-between items-center gap-4">
                      <div class="flex items-center gap-2 w-full md:w-auto bg-white p-1 rounded border shadow-sm">
-                        <select id="template-selector" class="bg-transparent text-sm p-1 outline-none w-40"><option value="">Carregar Modelo...</option></select>
+                        <button id="btn-open-templates" class="bg-indigo-50 hover:bg-indigo-100 text-indigo-700 font-bold py-1 px-3 rounded shadow-sm border border-indigo-200 flex items-center gap-2 transition">
+                            <span>📑</span> Abrir Protocolos
+                        </button>
                         <button id="btn-load-template" class="text-blue-600 hover:bg-blue-50 px-2 py-1 rounded text-sm font-bold">Carregar</button>
                         <div class="h-4 w-px bg-gray-300 mx-1"></div>
                         <button id="btn-save-template" class="text-green-600 hover:bg-green-50 px-2 py-1 rounded text-sm font-bold">Salvar Novo</button>
@@ -138,6 +140,29 @@ export const PrescriptionView = {
                         <button id="btn-print" class="flex-1 md:flex-none px-6 py-2 bg-blue-700 text-white font-bold rounded shadow hover:bg-blue-800 flex items-center justify-center gap-2"><span>🖨️</span> IMPRIMIR</button>
                      </div>
                   </div>
+                </div>
+                <div id="template-sidebar-backdrop" class="fixed inset-0 bg-black bg-opacity-30 z-[60] hidden transition-opacity"></div>
+
+                <div id="template-sidebar" class="fixed inset-y-0 right-0 w-80 md:w-96 bg-gray-50 shadow-2xl transform translate-x-full transition-transform duration-300 ease-in-out z-[70] flex flex-col border-l border-gray-200">
+                    <div class="p-4 border-b bg-white flex flex-col gap-3 shadow-sm z-10">
+                        <div class="flex justify-between items-center">
+                            <h3 class="font-bold text-gray-800 text-lg flex items-center gap-2"><span>📑</span> Protocolos</h3>
+                            <div class="flex items-center gap-2">
+                                <button id="btn-manage-templates" class="text-gray-500 hover:text-blue-600 transition p-1.5 rounded hover:bg-blue-50" title="Gerenciar Protocolos">
+                                    <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" viewBox="0 0 20 20" fill="currentColor"><path fill-rule="evenodd" d="M11.49 3.17c-.38-1.56-2.6-1.56-2.98 0a1.532 1.532 0 01-2.286.948c-1.372-.836-2.942.734-2.106 2.106.54.886.061 2.042-.947 2.287-1.561.379-1.561 2.6 0 2.978a1.532 1.532 0 01.947 2.287c-.836 1.372.734 2.942 2.106 2.106a1.532 1.532 0 012.287.947c.379 1.561 2.6 1.561 2.978 0a1.533 1.533 0 012.287-.947c1.372.836 2.942-.734 2.106-2.106a1.533 1.533 0 01.947-2.287c1.561-.379 1.561-2.6 0-2.978a1.532 1.532 0 01-.947-2.287c.836-1.372-.734-2.942-2.106-2.106a1.532 1.532 0 01-2.287-.947zM10 13a3 3 0 100-6 3 3 0 000 6z" clip-rule="evenodd" /></svg>
+                                </button>
+                                <button id="btn-close-templates" class="text-gray-400 hover:text-red-500 font-bold text-xl p-1 rounded hover:bg-red-50 transition">✕</button>
+                            </div>
+                        </div>
+                        <div class="relative">
+                            <span class="absolute inset-y-0 left-0 flex items-center pl-3 text-gray-400">🔍</span>
+                            <input type="text" id="input-search-templates" class="w-full pl-9 pr-3 py-2 border border-gray-300 rounded-lg text-sm focus:outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500 transition" placeholder="Pesquisar modelo...">
+                        </div>
+                    </div>
+                    
+                    <div id="template-list-container" class="flex-1 overflow-y-auto p-4 space-y-2 relative">
+                        <p class="text-sm text-gray-500 italic text-center mt-10">Carregando protocolos...</p>
+                    </div>
                 </div>
             </div>
         `;
