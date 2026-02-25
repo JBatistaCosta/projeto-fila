@@ -65,7 +65,21 @@ export class CertificateModal {
         const close = () => this.container.remove();
         this.container.querySelector('#btn-close-cert-modal').onclick = close;
         this.container.querySelector('#btn-cancel-cert').onclick = close;
-        
+
+        this.container.querySelector('#btn-save-cert').onclick = () => {
+            const text = document.getElementById('cert-final-text').value.trim();
+            const cid = document.getElementById('cert-cid').value.trim();
+            
+            if (!text) return Toast.error("O texto do atestado não pode estar vazio.");
+            
+            if (typeof this.onSave === 'function') {
+                this.onSave({ text, cid });
+                close(); // Fecha o modal após salvar
+            } else {
+                Toast.info("Função de salvamento não configurada.");
+            }
+        };     
+
         // Fechar ao clicar no fundo escuro
         const overlay = this.container.querySelector('#cert-modal-overlay');
         overlay.onclick = (e) => { if(e.target === overlay) close(); };

@@ -66,8 +66,13 @@ export class CertificateView {
                     <button id="btn-save-cert-template" class="text-sm text-blue-600 hover:text-blue-800 font-bold px-3 py-2 rounded hover:bg-blue-50 transition">💾 Salvar como Modelo</button>
                     <div class="flex gap-3">
                         <button id="btn-cancel-cert" class="px-4 py-2 text-sm font-bold text-gray-600 hover:bg-gray-100 rounded transition">Cancelar</button>
+                        
+                        <button id="btn-save-cert" class="px-4 py-2 bg-green-600 hover:bg-green-700 text-white text-sm font-bold rounded shadow transition flex items-center gap-2">
+                            💾 Salvar no Histórico
+                        </button>
+
                         <button id="btn-print-cert" class="px-6 py-2 bg-blue-600 hover:bg-blue-700 text-white text-sm font-bold rounded shadow transition flex items-center gap-2">
-                            <span>🖨️</span> Imprimir Atestado
+                            <span>🖨️</span> Imprimir
                         </button>
                     </div>
                 </div>
