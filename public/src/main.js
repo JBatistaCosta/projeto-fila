@@ -1728,6 +1728,13 @@ window.viewCertificate = async function(index) {
         const cidEl = document.getElementById('cert-cid');
         const cidContainer = document.getElementById('cid-container');
         
+        if (cert.days) document.getElementById('cert-days').value = cert.days;
+        if (cert.date) document.getElementById('cert-start-date').value = cert.date;
+        if (cert.companion) {
+            document.getElementById('companion-container').classList.remove('hidden');
+            document.getElementById('cert-companion').value = cert.companion;
+        }
+
         if (textEl) {
             textEl.value = cert.text || '';
             state.certModal.isManuallyEdited = true;
@@ -1738,8 +1745,10 @@ window.viewCertificate = async function(index) {
         }
 
         // Esconde botões desnecessários na visualização
-        const btnSave = document.getElementById('btn-save-cert-template');
-        if (btnSave) btnSave.style.display = 'none';
+        const btnSaveTemplate = document.getElementById('btn-save-cert-template');
+        const btnSaveHistory = document.getElementById('btn-save-cert');
+        if (btnSaveTemplate) btnSaveTemplate.style.display = 'none';
+        if (btnSaveHistory) btnSaveHistory.style.display = 'none'; // <-- NOVO
         
     }, 100);
 };
@@ -1756,9 +1765,15 @@ window.editCertificate = async function(index) {
     const cert = window.savedCertificates[index];
     
     state.certModal.onSave = async (updatedData) => {
-        // Atualiza a informação mantendo as datas originais
+        // Atualiza TODA a informação, mantendo as datas originais de criação
         window.savedCertificates[index].text = updatedData.text;
         window.savedCertificates[index].cid = updatedData.cid;
+        
+        // <-- NOVOS CAMPOS ADICIONADOS AQUI -->
+        window.savedCertificates[index].days = updatedData.days;
+        window.savedCertificates[index].date = updatedData.date;
+        window.savedCertificates[index].companion = updatedData.companion;
+
         window.savedCertificates[index].summary = `Atestado - ${updatedData.cid ? 'CID: ' + updatedData.cid : 'Sem CID'}`;
         
         window.renderCertificates();
@@ -1783,10 +1798,19 @@ window.editCertificate = async function(index) {
         const textEl = document.getElementById('cert-final-text');
         const cidEl = document.getElementById('cert-cid');
         const cidContainer = document.getElementById('cid-container');
-        
+                
+        if (cert.days) document.getElementById('cert-days').value = cert.days;
+        if (cert.date) document.getElementById('cert-start-date').value = cert.date;
+        if (cert.companion) {
+            document.getElementById('companion-container').classList.remove('hidden');
+            document.getElementById('cert-companion').value = cert.companion;
+        }
+
         if (textEl) {
             textEl.value = cert.text || '';
             state.certModal.isManuallyEdited = true;
+            // Atualiza a prévia visual logo ao abrir a edição
+            if (state.certModal.updatePreviewIfActive) state.certModal.updatePreviewIfActive(); 
         }
         if (cidEl && cert.cid) {
             cidContainer.classList.remove('hidden');
@@ -1794,7 +1818,6 @@ window.editCertificate = async function(index) {
         }
     }, 100);
 };
-
 
 // 4. IMPRESSÃO DIRETA
 window.printSavedCertificate = async function(index) {
