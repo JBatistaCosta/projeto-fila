@@ -14,6 +14,7 @@ import {
 import { ref, uploadBytes, getDownloadURL } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-storage.js";
 
 // UI e Serviços
+import { CertificateModal } from './ui/CertificateModal.js';
 import { PrescriptionModal } from './ui/PrescriptionModal.js';
 import { Templates } from './ui/templates.js';
 import { AudioService } from './services/audioService.js';
@@ -1420,6 +1421,37 @@ window.renderPrescriptions = function() {
     `).join('');
 };
 
+// 25/02/2026 17:39 - Função para desenhar a lista de receitas na tela do médico
+window.renderCertificates = function() {
+    // Aponta para o ID da lista de atestados que colocámos no templates.js
+    const list = document.getElementById('certificate-history-list');
+    if (!list) return;
+    
+    // Verifica se a array existe e se tem itens
+    if (!window.savedCertificates || window.savedCertificates.length === 0) {
+        list.innerHTML = '<p class="text-sm text-gray-500 italic">Nenhum atestado gerado ainda.</p>';
+        return;
+    }
+
+    list.innerHTML = window.savedCertificates.map((cert, index) => `
+        <div class="flex justify-between items-center bg-gray-50 p-3 border rounded shadow-sm hover:shadow transition mb-2 border-l-4 border-l-green-500">
+            <div class="flex items-center gap-3">
+                <span class="text-2xl bg-green-100 p-2 rounded-lg text-green-600">📝</span>
+                <div>
+                    <div class="text-xs text-gray-400">${cert.date} às ${cert.time}</div>
+                    <div class="font-bold text-sm text-gray-800 line-clamp-1">${cert.summary || 'Atestado Médico'}</div>
+                </div>
+            </div>
+            <div class="flex gap-2">
+                <button onclick="window.printSavedCertificate(${index})" class="text-purple-600 hover:text-purple-800 p-2 bg-purple-100 hover:bg-purple-200 rounded transition" title="Imprimir Atestado">🖨️</button>
+                <button onclick="window.viewCertificate(${index})" class="text-blue-500 hover:text-blue-700 p-2 bg-blue-100 rounded" title="Visualizar">👁️</button>
+                <button onclick="window.editCertificate(${index})" class="text-yellow-600 hover:text-yellow-700 p-2 bg-yellow-100 rounded" title="Editar">✏️</button>
+                <button onclick="window.deleteCertificate(${index})" class="text-red-500 hover:text-red-700 p-2 bg-red-100 rounded" title="Excluir">🗑️</button>
+            </div>
+        </div>
+    `).join('');
+};
+
 // NOVO 22/02/2026:: LÓGICA DE CRIAÇÃO, VISUALIZAÇÃO, EDIÇÃO E EXCLUSÃO DE RECEITAS
 // Modificada 23/02/26: incluir os dados dos pacientes  
 window.abrirPrescricao = function(btn) {
@@ -1620,6 +1652,7 @@ window.renderCertificates = window.renderCertificates || function() {
     // Ex: se o painel for atualizado inteiro: renderDoctorScreen();
     console.log("Lista de atestados atualizada localmente.");
 };
+
 
 // 1. ABRIR NOVO ATESTADO
 window.openCertificate = async function(btn) {
