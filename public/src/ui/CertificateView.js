@@ -126,50 +126,128 @@ export class CertificateView {
     }
 
     static getPrintHTML(certData, config, user) {
-        const inst = certData.institution || {};
+        // 1. Mapear configurações da instituição igual às Receitas
+        const inst = {
+            logoLeft: config?.logo2_url || '',
+            logoRight: config?.logo1_url || '',
+            mantenedora: config?.nomeMantenedora || 'PREFEITURA MUNICIPAL',
+            secundaria: config?.nomeSecundaria || 'SECRETARIA DE SAÚDE',
+            nome: config?.nomeInstituicao || 'UNIDADE DE SAÚDE',
+            endereco: `${config?.endereco || ''} ${config?.cidade ? '- ' + config?.cidade : ''} ${config?.uf ? '- ' + config?.uf : ''}`,
+            contato: config?.contato1 || config?.contato2 || '',
+            cidade: config?.cidade || '',
+            uf: config?.uf || ''
+        };
+
+        // 2. Extrair dados do médico
+        const localSettings = JSON.parse(localStorage.getItem('doctorSettings') || '{}');
+        const doctorName = localSettings.name || user.displayName || 'Médico Responsável';
+        const doctorCRM = localSettings.crm || user.crm || '___';
+        const doctorUF = localSettings.uf || user.uf || 'UF';
+
+        // 3. Formatar datas
+        const now = new Date();
+        const dateString = now.toLocaleDateString('pt-BR', { day: '2-digit', month: 'long', year: 'numeric' });
+        const timeString = now.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+
         const formattedText = certData.text.replace(/\n/g, '<br/>');
+        
         let cidBlockHTML = '';
         if (certData.cid && certData.cid.trim() !== '') {
-            cidBlockHTML = `<div style="margin-top: 40px; font-size: 10pt; text-align: center;"><p style="margin-bottom: 30px;">Desejo a divulgação do código CID-10 da doença:</p><div style="border-top: 1px solid #000; width: 60%; margin: 0 auto; padding-top: 5px;">Assinatura do paciente ou responsável</div></div>`;
+            cidBlockHTML = `
+                <div style="margin-top: 40px; font-size: 10pt; text-align: center;">
+                    <p style="margin-bottom: 30px;">Desejo a divulgação do código CID-10 da doença:</p>
+                    <div style="border-top: 1px solid #000; width: 60%; margin: 0 auto; padding-top: 5px;">Assinatura do paciente ou responsável</div>
+                </div>`;
         }
 
-        return `<html>
+        return `
+        <!DOCTYPE html>
+        <html lang="pt-BR">
         <head>
+            <meta charset="UTF-8">
             <title>Atestado Médico - ${certData.patientName}</title>
             <style>
-                @page { size: A4; margin: 0; }
-                body { font-family: Arial, sans-serif; margin: 0; padding: 0; background: #fff; color: #000; }
-                .print-container { width: 210mm; min-height: 297mm; padding: 20mm; box-sizing: border-box; position: relative; display: flex; flex-direction: column; }
-                .header { text-align: center; border-bottom: 2px solid #333; padding-bottom: 10px; margin-bottom: 30px; }
-                .header img { max-height: 70px; object-fit: contain; margin-bottom: 10px; }
-                .header-title { font-size: 16pt; font-weight: bold; margin: 0; }
-                .header-subtitle { font-size: 10pt; color: #555; margin: 5px 0 0 0; }
-                .doc-title { text-align: center; font-size: 18pt; font-weight: bold; margin-bottom: 40px; text-transform: uppercase; letter-spacing: 2px; }
-                .content { flex-grow: 1; font-size: 12pt; line-height: 1.8; text-align: justify; }
-                .footer { margin-top: 50px; border-top: 1px solid #ccc; padding-top: 15px; text-align: center; font-size: 9pt; color: #666; }
-                .signature-area { margin-top: 60px; text-align: center; }
-                .signature-line { border-top: 1px solid #000; width: 60%; margin: 0 auto; padding-top: 5px; }
+                @page { size: A4 portrait; margin: 0; }
+                * { box-sizing: border-box; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+                body { margin: 0; padding: 0; background-color: #eee; font-family: "Helvetica Neue", Helvetica, Arial, sans-serif; font-size: 11pt; color: #000; }
+                
+                /* Layout da Folha */
+                .sheet { background: white; width: 210mm; min-height: 297mm; display: flex; flex-direction: column; padding: 15mm 20mm; position: relative; margin: 0 auto; box-shadow: 0 0 10px rgba(0,0,0,0.1); }
+                @media print { body { background: none; margin: 0; } .sheet { margin: 0; box-shadow: none; page-break-after: always; } }
+                
+                /* Cabeçalho copiado da Prescrição */
+                .header-container { display: flex; justify-content: space-between; align-items: center; border-bottom: 2px solid #000; padding-bottom: 10px; margin-bottom: 15px; height: 70px; }
+                .header-logo { height: 50px; width: auto; max-width: 120px; object-fit: contain; }
+                .header-text { text-align: center; line-height: 1.2; flex: 1; padding: 0 10px; }
+                .header-mantenedora { font-size: 9pt; text-transform: uppercase; color: #444; margin-bottom: 2px; }
+                .header-hospital { font-size: 11pt; font-weight: 900; text-transform: uppercase; color: #000; }
+                
+                /* Títulos e Caixas (Data Boxes) */
+                .rx-title { font-size: 14pt; font-weight: bold; text-transform: uppercase; border-left: 4px solid #000; padding-left: 8px; margin-bottom: 15px; color: #000; text-align: left; }
+                .section-label { font-size: 8pt; font-weight: bold; color: #36454F; text-transform: uppercase; margin-bottom: 2px; letter-spacing: 0.5px; }
+                .data-box { border: 1px solid #000; border-radius: 4px; padding: 8px 10px; margin-bottom: 12px; font-size: 10pt; background-color: #fff; line-height: 1.4; }
+                
+                /* Área de Conteúdo (Atestado) */
+                .prescription-wrapper { flex: 1; display: flex; flex-direction: column; }
+                .prescription-border { border: 1px solid #000; border-radius: 4px; padding: 20px; flex: 1; display: flex; flex-direction: column; justify-content: space-between; }
+                .content-text { line-height: 1.8; text-align: justify; font-size: 12pt; }
+                
+                /* Assinatura */
+                .signature-area { margin-top: 40px; text-align: center; }
+                .signature-line { border-top: 1px solid #000; width: 60%; margin: 0 auto 5px auto; }
+                .location-date { margin-top: 5px; font-size: 10pt; }
+                
+                /* Rodapé do Sistema */
+                .system-footer { margin-top: 15px; padding-top: 5px; border-top: 1px dashed #999; font-size: 8pt; color: #555; display: flex; justify-content: space-between; }
             </style>
         </head>
         <body>
-            <div class="print-container">
-                <div class="header">
-                    ${inst.logoUrl ? `<img src="${inst.logoUrl}" alt="Logo">` : ''}
-                    <h1 class="header-title">${inst.name || 'Clínica Médica'}</h1>
-                    <p class="header-subtitle">${inst.address || ''} ${inst.phone ? ' | ' + inst.phone : ''}</p>
+            <div class="sheet">
+                <div class="header-container">
+                    ${inst.logoLeft ? `<img src="${inst.logoLeft}" class="header-logo">` : '<div style="width:50px"></div>'}
+                    <div class="header-text">
+                        <div class="header-mantenedora">${inst.mantenedora}<br>${inst.secundaria}</div>
+                        <div class="header-hospital">${inst.nome}</div>
+                    </div>
+                    ${inst.logoRight ? `<img src="${inst.logoRight}" class="header-logo">` : '<div style="width:50px"></div>'}
                 </div>
-                <div class="doc-title">Atestado Médico</div>
-                <div class="content">
-                    ${formattedText}
-                    ${certData.cid ? `<p style="margin-top: 20px;"><strong>CID-10:</strong> ${certData.cid}</p>` : ''}
-                    ${cidBlockHTML}
+                
+                <div class="rx-title">ATESTADO MÉDICO</div>
+                
+                <div class="section-label">EMITENTE</div>
+                <div class="data-box">
+                    <div><strong>Dr(a). ${doctorName}</strong> (CRM-${doctorUF} ${doctorCRM})</div>
+                    <div style="font-size: 9pt; margin-top: 2px; color:#444;">${inst.endereco} &nbsp;|&nbsp; Tel: ${inst.contato}</div>
                 </div>
-                <div class="signature-area">
-                    ${inst.signatureUrl ? `<img src="${inst.signatureUrl}" style="max-height: 60px; margin-bottom: 5px;">` : '<div style="height: 60px;"></div>'}
-                    <div class="signature-line">${user.displayName || 'Médico(a) Assistente'}<br>${inst.crm ? 'CRM: ' + inst.crm : ''}</div>
-                    <p style="margin-top: 20px;">Data: ${new Date().toLocaleDateString('pt-BR')}</p>
+                
+                <div class="section-label">PACIENTE</div>
+                <div class="data-box">
+                    <div><strong>Nome:</strong> ${certData.patientName || 'Não informado'}</div>
                 </div>
-                <div class="footer">Documento gerado eletronicamente.</div>
+                
+                <div class="prescription-wrapper">
+                    <div class="section-label">DECLARAÇÃO</div>
+                    <div class="prescription-border">
+                        <div class="content-text">
+                            ${formattedText}
+                            ${certData.cid ? `<p style="margin-top: 20px;"><strong>CID-10:</strong> ${certData.cid}</p>` : ''}
+                            ${cidBlockHTML}
+                        </div>
+                        
+                        <div class="signature-area">
+                            <div style="height: 40px;"></div>
+                            <div class="signature-line"></div>
+                            <div style="font-size: 9pt; color: #555;">Carimbo e Assinatura do Médico</div>
+                            <div class="location-date">${inst.cidade || 'Local'} ${inst.uf ? '- ' + inst.uf : ''}, ${dateString}.</div>
+                        </div>
+                    </div>
+                </div>
+                
+                <div class="system-footer">
+                    <div>Impresso em ${dateString} às ${timeString} por ${doctorName}</div>
+                    <div>Documento gerado eletronicamente</div>
+                </div>
             </div>
         </body>
         </html>`;
