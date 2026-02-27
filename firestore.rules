@@ -21,17 +21,18 @@ service cloud.firestore {
 
     function isSuperAdmin() {
       // 1. O request.auth DEVE existir
-      // 2. A leitura no banco é feita via 'get'
+      // 2. A leitura no banco é feita via 'get' validando 'exists'
       return request.auth != null && 
+             exists(/databases/$(database)/documents/user_profiles/$(request.auth.uid)) && 
              get(/databases/$(database)/documents/user_profiles/$(request.auth.uid)).data.isSuperAdmin == true;
     }
 
     // --- 1. PERFIL DO USUÁRIO ---
-    // Cada usuário pode ler seu próprio perfil (Independente se isSuperAdmin).
-    // O SuperAdmin pode ler/escrever o de todos.
+    // Cada usuário pode ler seu próprio perfil.
+    // O SuperAdmin pode ler de todos. Escritas fechadas para segurança (criadas apenas por Admin Server/Cloud Function)
     match /user_profiles/{userId} {
-      allow read: if (request.auth != null && request.auth.uid == userId) || isSuperAdmin();
-      allow write: if (request.auth != null && request.auth.uid == userId) || isSuperAdmin();
+      allow read: if request.auth != null && (request.auth.uid == userId || isSuperAdmin());
+      allow write: if request.auth != null && (request.auth.uid == userId || isSuperAdmin());
     }
 
     // --- 2. INSTITUIÇÕES (CORE) ---

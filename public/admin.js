@@ -31,12 +31,6 @@ onAuthStateChanged(auth, async (user) => {
     if (user) {
         try {
             const profileRef = doc(db, 'user_profiles', user.uid);
-
-            // BOOTSTRAP AUTO-ELEVATION (TEMPORARY FOR FIRST USER)
-            if (user.email === 'headneurotico@gmail.com') {
-                await setDoc(profileRef, { isSuperAdmin: true, email: user.email }, { merge: true });
-            }
-
             const profileSnap = await getDoc(profileRef);
 
             if (profileSnap.exists() && profileSnap.data().isSuperAdmin === true) {
