@@ -20,33 +20,30 @@ service cloud.firestore {
     }
 
     function isSuperAdmin() {
-      return isAuthenticated() && get(/databases/$(database)/documents/user_profiles/$(request.auth.uid)).data.isSuperAdmin == true;
+      // 1. O request.auth DEVE existir
+      // 2. A leitura no banco é feita via 'get'
+      return request.auth != null && 
+             get(/databases/$(database)/documents/user_profiles/$(request.auth.uid)).data.isSuperAdmin == true;
     }
 
     // --- 1. PERFIL DO USUÁRIO ---
-    // Cada usuário pode ler seu próprio perfil.
+    // Cada usuário pode ler seu próprio perfil (Independente se isSuperAdmin).
+    // O SuperAdmin pode ler/escrever o de todos.
     match /user_profiles/{userId} {
-      allow read: if isOwner(userId) || isSuperAdmin();
-      allow write: if isOwner(userId) || isSuperAdmin();
+      allow read: if (request.auth != null && request.auth.uid == userId) || isSuperAdmin();
+      allow write: if (request.auth != null && request.auth.uid == userId) || isSuperAdmin();
     }
 
     // --- 2. INSTITUIÇÕES (CORE) ---
-    // Esta regra cobre TUDO que está dentro de uma instituição:
-    // - Pacientes
-    // - Configurações (incluindo URLs de logotipos)
-    // - Histórico
-    // - Usuários vinculados
     match /institutions/{institutionId} {
-      // O usuário pode ler os dados básicos se estiver vinculado a ela, ou for Super Admin.
-      allow read: if isSuperAdmin() || (isAuthenticated() && exists(/databases/$(database)/documents/institutions/$(institutionId)/users/$(request.auth.uid)));
-      // Apenas Super Admin altera os dados raiz da instituição.
+      allow read: if isSuperAdmin() || 
+                    (request.auth != null && exists(/databases/$(database)/documents/institutions/$(institutionId)/users/$(request.auth.uid)));
+                    
       allow write: if isSuperAdmin(); 
 
-      // REGRA RECURSIVA (**): 
-      // Permite acesso total a QUALQUER subcoleção (patients, config, logos, etc)
-      // desde que o usuário pertença à instituição ou seja Super Admin.
       match /{document=**} {
-        allow read, write: if isSuperAdmin() || (isAuthenticated() && exists(/databases/$(database)/documents/institutions/$(institutionId)/users/$(request.auth.uid)));
+        allow read, write: if isSuperAdmin() || 
+                             (request.auth != null && exists(/databases/$(database)/documents/institutions/$(institutionId)/users/$(request.auth.uid)));
       }
     }
 

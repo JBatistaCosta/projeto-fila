@@ -89,6 +89,7 @@ dom.cancelBtn.addEventListener('click', () => dom.modal.classList.add('hidden'))
 async function loadInstitutions() {
     dom.tableContainer.innerHTML = '<div class="p-8 text-center text-gray-500">Coletando instituições...</div>';
     try {
+        // Traz as instituições. O Backend Firestore bloqueia se não for Super Admin.
         const querySnapshot = await getDocs(collection(db, 'institutions'));
         let html = `
             <table class="min-w-full divide-y divide-gray-200">
@@ -107,12 +108,19 @@ async function loadInstitutions() {
         } else {
             querySnapshot.forEach((doc) => {
                 const data = doc.data();
-                const dataStr = data.createdAt ? new Date(data.createdAt.seconds * 1000).toLocaleDateString('pt-BR') : 'Desconhecida';
+                // O script de migração usa migratedAt, criar via UI usa createdAt. Tratamos ambos.
+                let dateStr = 'MIGRADO DA CLÍNICA LEGADO';
+                if (data.createdAt) {
+                    dateStr = new Date(data.createdAt.seconds * 1000).toLocaleDateString('pt-BR');
+                } else if (data.migratedAt) {
+                    dateStr = new Date(data.migratedAt.seconds * 1000).toLocaleDateString('pt-BR') + ' (Migração)';
+                }
+
                 html += `
                     <tr class="hover:bg-blue-50 transition">
                         <td class="px-6 py-4 whitespace-nowrap text-sm font-mono text-gray-500">${doc.id}</td>
                         <td class="px-6 py-4 whitespace-nowrap text-sm font-semibold text-gray-900">${data.name || 'Sem Nome'}</td>
-                        <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-500">${dataStr}</td>
+                        <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-500">${dateStr}</td>
                     </tr>
                 `;
             });
@@ -122,7 +130,7 @@ async function loadInstitutions() {
         dom.tableContainer.innerHTML = html;
     } catch (error) {
         console.error("Erro ao carregar instituições:", error);
-        dom.tableContainer.innerHTML = '<div class="p-8 text-center text-red-500 font-semibold">Erro de permissão ao carregar instituições.</div>';
+        dom.tableContainer.innerHTML = '<div class="p-8 text-center text-red-500 font-semibold">Erro de permissão ao carregar instituições. Aguardando sincronia do banco... Tente recarregar a página (F5).</div>';
     }
 }
 
