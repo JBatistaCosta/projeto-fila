@@ -12,6 +12,20 @@ let currentInstId = null;
 let currentUserId = null;
 let userRoles = [];
 
+// --- HELPERS PARA MODAIS ---
+window.openModal = function (modalId) {
+    document.getElementById('dynamic-modal').classList.remove('hidden');
+    document.getElementById('dynamic-modal').classList.add('flex');
+    document.querySelectorAll('#dynamic-modal > div').forEach(el => el.classList.add('hidden'));
+    document.getElementById(modalId).classList.remove('hidden');
+}
+
+window.closeModal = function (modalId) {
+    document.getElementById('dynamic-modal').classList.add('hidden');
+    document.getElementById('dynamic-modal').classList.remove('flex');
+    if (modalId) document.getElementById(modalId).classList.add('hidden');
+}
+
 function showToast(text, type = 'success') {
     Toastify({
         text: text,
@@ -190,47 +204,276 @@ window.loadLocalAudit = async function () {
 };
 
 // --- ESTRUTURA FÍSICA ---
+import { addDoc, updateDoc, deleteDoc } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+window.openLocationModal = function (parentId = null, editLoc = null) {
+    document.getElementById('form-location').reset();
+    document.getElementById('loc-parent-id').value = parentId || '';
+    document.getElementById('loc-edit-id').value = '';
+
+    if (editLoc) {
+        document.getElementById('loc-edit-id').value = editLoc.id;
+        document.getElementById('loc-type').value = editLoc.type_code;
+        document.getElementById('loc-name').value = editLoc.name;
+        document.getElementById('loc-capacity').value = editLoc.capacity || '';
+        document.getElementById('modal-location-title').innerHTML = '<i data-lucide="edit" class="w-5 h-5 text-emerald-500"></i> Editar Localização';
+    } else {
+        document.getElementById('modal-location-title').innerHTML = '<i data-lucide="map-pin" class="w-5 h-5 text-emerald-500"></i> Nova Localização';
+    }
+
+    window.openModal('modal-location');
+    if (window.lucide) window.lucide.createIcons();
+}
+
+document.getElementById('form-location')?.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    if (!currentInstId) return;
+
+    const btn = document.getElementById('btn-save-loc');
+    const oldHtml = btn.innerHTML;
+    btn.disabled = true;
+    btn.innerHTML = `<i data-lucide="loader-2" class="w-4 h-4 animate-spin"></i> Salvando...`;
+    if (window.lucide) window.lucide.createIcons();
+
+    const editId = document.getElementById('loc-edit-id').value;
+    const parentId = document.getElementById('loc-parent-id').value || null;
+
+    const data = {
+        institution_id: currentInstId,
+        parent_id: parentId,
+        type_code: document.getElementById('loc-type').value,
+        name: document.getElementById('loc-name').value,
+        capacity: document.getElementById('loc-capacity').value ? parseInt(document.getElementById('loc-capacity').value) : null,
+        updated_at: new Date()
+    };
+
+    try {
+        const _collection = collection;
+        if (editId) {
+            await updateDoc(doc(db, 'hospital_locations', editId), data);
+            showToast('Localização atualizada com sucesso.');
+        } else {
+            data.created_at = new Date();
+            await addDoc(_collection(db, 'hospital_locations'), data);
+            showToast('Localização criada com sucesso.');
+        }
+        window.closeModal('modal-location');
+        window.loadStructure();
+    } catch (err) {
+        console.error(err);
+        showToast('Erro ao salvar localização.', 'error');
+    } finally {
+        btn.disabled = false;
+        btn.innerHTML = oldHtml;
+    }
+});
+
 window.loadStructure = async function () {
     if (!currentInstId) return;
     const treeContainer = document.getElementById('locations-tree');
-    treeContainer.innerHTML = `<div class="p-4 text-emerald-400">Desenvolvimento da árvore Hierárquica pendente (Firebase locations)...</div>`;
-    // TODO: Fetch from hospital_locations grouped by parent_id
-}
-
-// --- CARGOS (ROLES) ---
-window.loadRoles = async function () {
-    if (!currentInstId) return;
-    const rolesContainer = document.getElementById('roles-list');
-    rolesContainer.innerHTML = `<div class="p-4 text-emerald-400">Carregando cargos (app_roles)...</div>`;
+    treeContainer.innerHTML = `<div class="p-4 text-emerald-400">Carregando mapa físico...</div>`;
 
     try {
         const _query = query;
         const _collection = collection;
-        const q = _query(_collection(db, 'app_roles')); // Idealmente filtrando por currentInstId ou roles globais
+        const q = _query(_collection(db, 'hospital_locations'));
         const querySnapshot = await getDocs(q);
 
-        rolesContainer.innerHTML = '';
-        if (querySnapshot.empty) {
-            rolesContainer.innerHTML = `<p class="text-xs text-slate-500 p-4">Nenhum cargo personalizado.</p>`;
-        } else {
-            querySnapshot.forEach(doc => {
-                // Placeholder
-                const data = doc.data();
-                if (data.institution_id && data.institution_id !== currentInstId) return;
-                rolesContainer.innerHTML += `
-                    <div class="p-3 bg-slate-800/50 hover:bg-slate-800 rounded-lg cursor-pointer border border-transparent hover:border-emerald-500/30 transition-colors">
-                        <div class="font-bold text-sm text-slate-300">${data.name || doc.id}</div>
-                        <div class="text-[10px] text-slate-500 mt-1">${data.cbo || 'Sem CBO'}</div>
-                    </div>
-                 `;
-            });
+        let locations = [];
+        querySnapshot.forEach(doc => {
+            const data = doc.data();
+            if (data.institution_id === currentInstId) {
+                locations.push({ id: doc.id, ...data });
+            }
+        });
+
+        if (locations.length === 0) {
+            treeContainer.innerHTML = `<div class="text-slate-500 text-center p-8 border-2 border-dashed border-slate-800 rounded-xl">Nenhuma localização cadastrada. Clique em "Prédio / Área" para começar.</div>`;
+            return;
         }
+
+        let html = `<div class="space-y-3">`;
+        locations.forEach(loc => {
+            const iconMap = { 'building': 'building', 'floor': 'layers', 'sector': 'grid', 'room': 'door-open', 'bed': 'bed' };
+            const icon = iconMap[loc.type_code] || 'map-pin';
+            html += `
+                <div class="bg-slate-900 border border-slate-700 p-4 rounded-xl flex justify-between items-center hover:border-emerald-500/30 transition-colors">
+                    <div class="flex items-center gap-3">
+                        <div class="bg-slate-800 p-2 rounded-lg text-slate-400"><i data-lucide="${icon}" class="w-5 h-5"></i></div>
+                        <div>
+                            <div class="font-bold text-white">${loc.name}</div>
+                            <div class="text-xs text-slate-500 uppercase tracking-widest">${loc.type_code} ${loc.capacity ? `• Cap: ${loc.capacity}` : ''}</div>
+                        </div>
+                    </div>
+                </div>
+             `;
+        });
+        html += `</div>`;
+        treeContainer.innerHTML = html;
+        if (window.lucide) window.lucide.createIcons();
+
     } catch (err) {
         console.error(err);
+        treeContainer.innerHTML = `<div class="p-4 text-red-400">Erro ao carregar locais.</div>`;
+    }
+}
+
+// --- CARGOS (ROLES) ---
+window.createNewRole = function () {
+    document.getElementById('form-role').reset();
+    document.getElementById('role-edit-id').value = '';
+    document.getElementById('modal-role-title').innerHTML = '<i data-lucide="briefcase" class="w-5 h-5 text-emerald-500"></i> Novo Cargo (CBO)';
+    window.openModal('modal-role');
+    if (window.lucide) window.lucide.createIcons();
+}
+
+document.getElementById('form-role')?.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    if (!currentInstId) return;
+
+    const btn = document.getElementById('btn-save-role');
+    const oldHtml = btn.innerHTML;
+    btn.disabled = true;
+    btn.innerHTML = `<i data-lucide="loader-2" class="w-4 h-4 animate-spin"></i> Salvando...`;
+
+    const editId = document.getElementById('role-edit-id').value;
+    const data = {
+        institution_id: currentInstId,
+        name: document.getElementById('role-name').value,
+        cbo: document.getElementById('role-cbo').value || null,
+        acronym: document.getElementById('role-acronym').value || null,
+        updated_at: new Date()
+    };
+
+    try {
+        const _collection = collection;
+        if (editId) {
+            await updateDoc(doc(db, 'app_roles', editId), data);
+            showToast('Cargo atualizado com sucesso.');
+        } else {
+            data.created_at = new Date();
+            await addDoc(_collection(db, 'app_roles'), data);
+            showToast('Cargo criado com sucesso.');
+        }
+        window.closeModal('modal-role');
+        window.loadRoles();
+    } catch (err) {
+        console.error(err);
+        showToast('Erro ao salvar cargo.', 'error');
+    } finally {
+        btn.disabled = false;
+        btn.innerHTML = oldHtml;
+    }
+});
+
+window.loadRoles = async function () {
+    if (!currentInstId) return;
+    const rolesContainer = document.getElementById('roles-list');
+    rolesContainer.innerHTML = `<div class="p-4 text-center"><i data-lucide="loader-2" class="w-6 h-6 animate-spin text-emerald-500 mx-auto"></i></div>`;
+
+    try {
+        const _query = query;
+        const _collection = collection;
+        const q = _query(_collection(db, 'app_roles'));
+        const querySnapshot = await getDocs(q);
+
+        let html = '';
+        let count = 0;
+
+        querySnapshot.forEach(doc => {
+            const data = doc.data();
+            if (data.institution_id === currentInstId || data.institution_id === null) {
+                count++;
+                const isGlobal = data.institution_id === null;
+                html += `
+                    <div class="p-3 bg-slate-800/50 hover:bg-slate-800 rounded-lg cursor-pointer border border-transparent hover:border-emerald-500/30 transition-colors relative group">
+                        <div class="font-bold text-sm text-slate-300 pr-8">${data.name || doc.id}</div>
+                        <div class="text-[10px] text-slate-500 mt-1">${data.cbo || 'Sem CBO'} ${isGlobal ? '<span class="text-indigo-400 ml-2 border border-indigo-400/20 px-1 rounded bg-indigo-500/10">GLOBAL</span>' : ''}</div>
+                    </div>
+                 `;
+            }
+        });
+
+        if (count === 0) {
+            html = `<p class="text-xs text-slate-500 p-4 text-center">Nenhum cargo. Crie o primeiro.</p>`;
+        }
+
+        rolesContainer.innerHTML = html;
+        if (window.lucide) window.lucide.createIcons();
+    } catch (err) {
+        console.error(err);
+        rolesContainer.innerHTML = `<p class="text-xs text-red-500 p-4">Erro ao carregar.</p>`;
     }
 }
 
 // --- EQUIPE LOCAL (USERS) ---
+window.openInviteModal = async function () {
+    document.getElementById('form-invite').reset();
+    window.openModal('modal-invite');
+
+    // Load available roles to check
+    const rolesContainer = document.getElementById('invite-roles-container');
+    rolesContainer.innerHTML = `<div class="text-slate-500 text-xs text-center col-span-2 py-4">Carregando...</div>`;
+
+    try {
+        const q = query(collection(db, 'app_roles'));
+        const querySnapshot = await getDocs(q);
+        let html = '';
+        querySnapshot.forEach(doc => {
+            const data = doc.data();
+            if (data.institution_id === currentInstId || data.institution_id === null) {
+                html += `
+                    <label class="flex items-start gap-2 p-2 rounded-lg border border-slate-700 bg-slate-900 cursor-pointer hover:border-emerald-500/50 transition-colors">
+                        <input type="checkbox" name="invite-roles" value="${doc.id}" class="mt-0.5 rounded border-slate-600 text-emerald-600 focus:ring-emerald-600 bg-slate-800">
+                        <div>
+                            <div class="text-xs font-bold text-white">${data.name}</div>
+                            <div class="text-[9px] text-slate-500 uppercase">${data.cbo || data.acronym || 'Sem Especialidade'}</div>
+                        </div>
+                    </label>
+                `;
+            }
+        });
+        rolesContainer.innerHTML = html;
+    } catch (err) {
+        rolesContainer.innerHTML = `<div class="text-red-500 text-xs text-center col-span-2 py-4">Erro ao carregar cargos.</div>`;
+    }
+}
+
+document.getElementById('form-invite')?.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    if (!currentInstId) return;
+
+    const btn = document.getElementById('btn-send-invite');
+    const oldHtml = btn.innerHTML;
+    btn.disabled = true;
+    btn.innerHTML = `<i data-lucide="loader-2" class="w-4 h-4 animate-spin"></i> Enviando...`;
+
+    const selectedRoles = Array.from(document.querySelectorAll('input[name="invite-roles"]:checked')).map(cb => cb.value);
+
+    const payload = {
+        establishmentId: currentInstId,
+        email: document.getElementById('invite-email').value,
+        fullName: document.getElementById('invite-name').value,
+        cpf: document.getElementById('invite-cpf').value || null,
+        roles: selectedRoles,
+        observation: 'Convidado via Painel Local'
+    };
+
+    try {
+        const secureInviteUser = httpsCallable(functions, 'secureInviteUser');
+        const res = await secureInviteUser(payload);
+        showToast(`Convite enviado! Usuário ${res.data.isNewUser ? 'Criado.' : 'Atualizado.'}`);
+        window.closeModal('modal-invite');
+        window.loadLocalUsers();
+    } catch (err) {
+        console.error(err);
+        showToast(err.message || 'Erro ao convidar usuário.', 'error');
+    } finally {
+        btn.disabled = false;
+        btn.innerHTML = oldHtml;
+    }
+});
+
 window.loadLocalUsers = async function () {
     if (!currentInstId) return;
     const tbody = document.getElementById('users-table-body');
@@ -247,7 +490,8 @@ window.loadLocalUsers = async function () {
         } else {
             querySnapshot.forEach(doc => {
                 const data = doc.data();
-                const rolesStr = data.roles ? data.roles.join(', ') : 'Nenhum';
+                const uid = doc.id;
+                const rolesStr = data.roles && data.roles.length ? data.roles.join(', ') : 'Nenhum';
 
                 let statusBadge = `<span class="bg-slate-800 text-slate-400 px-2 py-1 rounded text-[10px] font-bold">DESCONHECIDO</span>`;
                 if (data.status === 'ACTIVE' || !data.status) statusBadge = `<span class="bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 px-2 py-1 rounded text-[10px] font-bold">ATIVO</span>`;
@@ -269,9 +513,14 @@ window.loadLocalUsers = async function () {
                          <td class="p-5 text-sm font-mono text-emerald-400">${rolesStr}</td>
                          <td class="p-5">${statusBadge}</td>
                          <td class="p-5 text-right">
-                             <button class="p-2 text-slate-500 hover:text-white hover:bg-slate-800 rounded transition" title="Editar">
-                                <i data-lucide="edit-2" class="w-4 h-4"></i>
-                             </button>
+                             ${data.status === 'REVOKED' ?
+                        `<button onclick="toggleUserStatus('${uid}', '${data.email}', 'RESTORE')" class="p-2 text-emerald-500 hover:text-white hover:bg-emerald-600 rounded transition" title="Restaurar Acesso">
+                                    <i data-lucide="check-circle" class="w-4 h-4"></i>
+                                </button>` :
+                        `<button onclick="toggleUserStatus('${uid}', '${data.email}', 'REVOKE')" class="p-2 text-red-500 hover:text-white hover:bg-red-600 rounded transition" title="Revogar Acesso">
+                                    <i data-lucide="ban" class="w-4 h-4"></i>
+                                </button>`
+                    }
                          </td>
                      </tr>
                  `;
@@ -283,5 +532,20 @@ window.loadLocalUsers = async function () {
     } catch (err) {
         console.error(err);
         tbody.innerHTML = `<tr><td colspan="4" class="p-8 text-center text-red-400">Erro ao carregar usuários.</td></tr>`;
+    }
+}
+
+window.toggleUserStatus = async function (uid, email, action) {
+    if (!confirm(`Tem certeza que deseja ${action === 'REVOKE' ? 'REVOGAR' : 'RESTAURAR'} o acesso de ${email}?`)) return;
+
+    try {
+        showToast('Processando...', 'success');
+        const manageStaffStatus = httpsCallable(functions, 'manageStaffStatus');
+        await manageStaffStatus({ action, userId: uid, targetEmail: email, establishmentId: currentInstId });
+        showToast('Status atualizado com sucesso!');
+        loadLocalUsers();
+    } catch (err) {
+        console.error(err);
+        showToast('Erro ao atualizar status', 'error');
     }
 }

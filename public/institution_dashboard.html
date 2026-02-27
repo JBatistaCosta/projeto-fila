@@ -257,8 +257,148 @@
 
     <!-- Modal Auxiliar (Estrutura/Cargos/Convite) será gerenciado dinamicamente pelo JS -->
     <div id="dynamic-modal"
-        class="hidden fixed inset-0 bg-black/80 backdrop-blur-sm items-center justify-center z-50 p-4">
-        <!-- JS insere conteúdo aqui -->
+        class="hidden fixed inset-0 bg-black/80 backdrop-blur-sm items-center justify-center z-50 p-4 overflow-y-auto">
+        <!-- MODAL: NOVA LOCALIZAÇÃO -->
+        <div id="modal-location"
+            class="hidden bg-slate-900 border border-slate-700 rounded-2xl w-full max-w-md shadow-2xl relative my-8 mx-auto">
+            <div class="p-6 border-b border-slate-800 flex justify-between items-center">
+                <h3 class="text-xl font-bold text-white flex items-center gap-2" id="modal-location-title">
+                    <i data-lucide="map-pin" class="w-5 h-5 text-emerald-500"></i> Nova Localização
+                </h3>
+                <button type="button" onclick="closeModal('modal-location')"
+                    class="text-slate-400 hover:text-white transition-colors">
+                    <i data-lucide="x" class="w-6 h-6"></i>
+                </button>
+            </div>
+            <form id="form-location" class="p-6 space-y-4">
+                <input type="hidden" id="loc-parent-id">
+                <input type="hidden" id="loc-edit-id">
+                <div>
+                    <label class="block text-xs uppercase font-bold text-slate-500 mb-1">Tipo</label>
+                    <select id="loc-type" required
+                        class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2.5 text-sm text-white focus:border-emerald-500 outline-none transition-colors">
+                        <option value="building">Prédio / Bloco</option>
+                        <option value="floor">Andar</option>
+                        <option value="sector">Setor / Ala</option>
+                        <option value="room">Quarto / Enfermaria</option>
+                        <option value="bed">Leito</option>
+                    </select>
+                </div>
+                <div>
+                    <label class="block text-xs uppercase font-bold text-slate-500 mb-1">Nome / Identificação</label>
+                    <input type="text" id="loc-name" required placeholder="Ex: UTI Adulto, Leito 01..."
+                        class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2.5 text-sm text-white focus:border-emerald-500 outline-none transition-colors">
+                </div>
+                <div>
+                    <label class="block text-xs uppercase font-bold text-slate-500 mb-1">Capacidade (Opcional)</label>
+                    <input type="number" id="loc-capacity" min="1" placeholder="Ex: Qtd. Máxima de Pacientes"
+                        class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2.5 text-sm text-white focus:border-emerald-500 outline-none transition-colors">
+                </div>
+                <div class="pt-4 flex justify-end gap-3 border-t border-slate-800 mt-6">
+                    <button type="button" onclick="closeModal('modal-location')"
+                        class="px-4 py-2 rounded-lg text-sm font-bold text-slate-400 hover:text-white hover:bg-slate-800 transition-colors">Cancelar</button>
+                    <button type="submit" id="btn-save-loc"
+                        class="bg-emerald-600 hover:bg-emerald-500 text-white px-6 py-2 rounded-lg text-sm font-bold flex items-center gap-2 transition-colors">
+                        Salvar
+                    </button>
+                </div>
+            </form>
+        </div>
+
+        <!-- MODAL: NOVO CARGO -->
+        <div id="modal-role"
+            class="hidden bg-slate-900 border border-slate-700 rounded-2xl w-full max-w-md shadow-2xl relative my-8 mx-auto">
+            <div class="p-6 border-b border-slate-800 flex justify-between items-center">
+                <h3 class="text-xl font-bold text-white flex items-center gap-2" id="modal-role-title">
+                    <i data-lucide="briefcase" class="w-5 h-5 text-emerald-500"></i> Novo Cargo (CBO)
+                </h3>
+                <button type="button" onclick="closeModal('modal-role')"
+                    class="text-slate-400 hover:text-white transition-colors">
+                    <i data-lucide="x" class="w-6 h-6"></i>
+                </button>
+            </div>
+            <form id="form-role" class="p-6 space-y-4">
+                <input type="hidden" id="role-edit-id">
+                <div>
+                    <label class="block text-xs uppercase font-bold text-slate-500 mb-1">Nome do Cargo</label>
+                    <input type="text" id="role-name" required placeholder="Ex: Enfermeiro(a) Chefe"
+                        class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2.5 text-sm text-white focus:border-emerald-500 outline-none transition-colors">
+                </div>
+                <div>
+                    <label class="block text-xs uppercase font-bold text-slate-500 mb-1">Código CBO (Opcional)</label>
+                    <input type="text" id="role-cbo" placeholder="Ex: 2235-05"
+                        class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2.5 text-sm text-white focus:border-emerald-500 outline-none transition-colors font-mono">
+                </div>
+                <div>
+                    <label class="block text-xs uppercase font-bold text-slate-500 mb-1">Sigla / Conselho
+                        (Opcional)</label>
+                    <input type="text" id="role-acronym" placeholder="Ex: COREN, CRM..."
+                        class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2.5 text-sm text-white focus:border-emerald-500 outline-none transition-colors uppercase">
+                </div>
+                <div class="pt-4 flex justify-end gap-3 border-t border-slate-800 mt-6">
+                    <button type="button" onclick="closeModal('modal-role')"
+                        class="px-4 py-2 rounded-lg text-sm font-bold text-slate-400 hover:text-white hover:bg-slate-800 transition-colors">Cancelar</button>
+                    <button type="submit" id="btn-save-role"
+                        class="bg-emerald-600 hover:bg-emerald-500 text-white px-6 py-2 rounded-lg text-sm font-bold flex items-center gap-2 transition-colors">
+                        Salvar Cargo
+                    </button>
+                </div>
+            </form>
+        </div>
+
+        <!-- MODAL: CONVITE DE EQUIPE -->
+        <div id="modal-invite"
+            class="hidden bg-slate-900 border border-slate-700 rounded-2xl w-full max-w-lg shadow-2xl relative my-8 mx-auto">
+            <div class="p-6 border-b border-slate-800 flex justify-between items-center">
+                <h3 class="text-xl font-bold text-white flex items-center gap-2">
+                    <i data-lucide="user-plus" class="w-5 h-5 text-emerald-500"></i> Convidar Membro
+                </h3>
+                <button type="button" onclick="closeModal('modal-invite')"
+                    class="text-slate-400 hover:text-white transition-colors">
+                    <i data-lucide="x" class="w-6 h-6"></i>
+                </button>
+            </div>
+            <form id="form-invite" class="p-6 space-y-4">
+                <div>
+                    <label class="block text-xs uppercase font-bold text-slate-500 mb-1">Nome Completo</label>
+                    <input type="text" id="invite-name" required placeholder="Nome do profissional"
+                        class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2.5 text-sm text-white focus:border-emerald-500 outline-none transition-colors">
+                </div>
+
+                <div class="grid grid-cols-2 gap-4">
+                    <div class="col-span-2 md:col-span-1">
+                        <label class="block text-xs uppercase font-bold text-slate-500 mb-1">E-mail (Acesso)</label>
+                        <input type="email" id="invite-email" required placeholder="email@exemplo.com"
+                            class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2.5 text-sm text-white focus:border-emerald-500 outline-none transition-colors">
+                    </div>
+                    <div class="col-span-2 md:col-span-1">
+                        <label class="block text-xs uppercase font-bold text-slate-500 mb-1">CPF (Opcional)</label>
+                        <input type="text" id="invite-cpf" placeholder="000.000.000-00"
+                            class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2.5 text-sm text-white focus:border-emerald-500 outline-none transition-colors font-mono">
+                    </div>
+                </div>
+
+                <div>
+                    <label class="block text-xs uppercase font-bold text-slate-500 mb-2 mt-4">Atribuir Cargos
+                        (Acesso)</label>
+                    <div id="invite-roles-container"
+                        class="grid grid-cols-2 gap-2 max-h-40 overflow-y-auto custom-scrollbar p-3 bg-slate-950 border border-slate-800 rounded-lg">
+                        <!-- Renderizado via JS -->
+                        <div class="text-slate-500 text-xs text-center col-span-2 py-4">Carregando cargos...</div>
+                    </div>
+                </div>
+
+                <div class="pt-4 flex justify-end gap-3 border-t border-slate-800 mt-6">
+                    <button type="button" onclick="closeModal('modal-invite')"
+                        class="px-4 py-2 rounded-lg text-sm font-bold text-slate-400 hover:text-white hover:bg-slate-800 transition-colors">Cancelar</button>
+                    <button type="submit" id="btn-send-invite"
+                        class="bg-emerald-600 hover:bg-emerald-500 text-white px-6 py-2 rounded-lg text-sm font-bold flex items-center gap-2 transition-colors">
+                        <i data-lucide="send" class="w-4 h-4"></i> Enviar Convite
+                    </button>
+                </div>
+            </form>
+        </div>
+
     </div>
 
     <!-- Inicializa os ícones do Lucide no Body e Script principal -->
