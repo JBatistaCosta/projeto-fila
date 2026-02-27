@@ -227,3 +227,919 @@ Try running "npm install" in your functions directory before deploying. {"metada
     at GetAddrInfoReqWrap.onlookupall [as oncomplete] (node:dns:134:8)
 [error] 
 [error] Error: An unexpected error has occurred.
+[debug] [2026-02-27T03:56:36.879Z] ----------------------------------------------------------------------
+[debug] [2026-02-27T03:56:36.882Z] Command:       C:\Program Files\nodejs\node.exe C:\Users\jbati\AppData\Roaming\npm\node_modules\firebase-tools\lib\bin\firebase.js serve --only hosting,functions
+[debug] [2026-02-27T03:56:36.882Z] CLI Version:   14.22.0
+[debug] [2026-02-27T03:56:36.882Z] Platform:      win32
+[debug] [2026-02-27T03:56:36.882Z] Node Version:  v22.19.0
+[debug] [2026-02-27T03:56:36.883Z] Time:          Fri Feb 27 2026 00:56:36 GMT-0300 (Horário Padrão de Brasília)
+[debug] [2026-02-27T03:56:36.883Z] ----------------------------------------------------------------------
+[debug] 
+[debug] [2026-02-27T03:56:37.398Z] > command requires scopes: ["email","openid","https://www.googleapis.com/auth/cloudplatformprojects.readonly","https://www.googleapis.com/auth/firebase","https://www.googleapis.com/auth/cloud-platform"]
+[debug] [2026-02-27T03:56:37.399Z] > authorizing via signed-in user (headneurotico@gmail.com)
+[debug] [2026-02-27T03:56:37.400Z] [iam] checking project fila-atendimento-472912 for permissions ["firebase.projects.get"]
+[debug] [2026-02-27T03:56:37.402Z] Checked if tokens are valid: true, expires at: 1772167070531
+[debug] [2026-02-27T03:56:37.402Z] Checked if tokens are valid: true, expires at: 1772167070531
+[debug] [2026-02-27T03:56:37.404Z] >>> [apiv2][query] POST https://cloudresourcemanager.googleapis.com/v1/projects/fila-atendimento-472912:testIamPermissions [none]
+[debug] [2026-02-27T03:56:37.405Z] >>> [apiv2][(partial)header] POST https://cloudresourcemanager.googleapis.com/v1/projects/fila-atendimento-472912:testIamPermissions x-goog-quota-user=projects/fila-atendimento-472912
+[debug] [2026-02-27T03:56:37.405Z] >>> [apiv2][body] POST https://cloudresourcemanager.googleapis.com/v1/projects/fila-atendimento-472912:testIamPermissions {"permissions":["firebase.projects.get"]}
+[debug] [2026-02-27T03:56:40.117Z] <<< [apiv2][status] POST https://cloudresourcemanager.googleapis.com/v1/projects/fila-atendimento-472912:testIamPermissions 200
+[debug] [2026-02-27T03:56:40.118Z] <<< [apiv2][body] POST https://cloudresourcemanager.googleapis.com/v1/projects/fila-atendimento-472912:testIamPermissions {"permissions":["firebase.projects.get"]}
+[debug] [2026-02-27T03:56:40.119Z] Checked if tokens are valid: true, expires at: 1772167070531
+[debug] [2026-02-27T03:56:40.120Z] Checked if tokens are valid: true, expires at: 1772167070531
+[debug] [2026-02-27T03:56:40.120Z] >>> [apiv2][query] GET https://cloudresourcemanager.googleapis.com/v1/projects/fila-atendimento-472912 [none]
+[debug] [2026-02-27T03:56:40.429Z] <<< [apiv2][status] GET https://cloudresourcemanager.googleapis.com/v1/projects/fila-atendimento-472912 200
+[debug] [2026-02-27T03:56:40.430Z] <<< [apiv2][body] GET https://cloudresourcemanager.googleapis.com/v1/projects/fila-atendimento-472912 {"projectNumber":"3576032082","projectId":"fila-atendimento-472912","lifecycleState":"ACTIVE","name":"Fila-Atendimento","labels":{"generative-language":"enabled","firebase":"enabled","firebase-core":"disabled"},"createTime":"2025-09-22T12:59:20.238301Z"}
+[debug] [2026-02-27T03:56:40.437Z] Checked if tokens are valid: true, expires at: 1772167070531
+[debug] [2026-02-27T03:56:40.437Z] Checked if tokens are valid: true, expires at: 1772167070531
+[debug] [2026-02-27T03:56:40.452Z] >>> [apiv2][query] GET https://firebasehosting.googleapis.com/v1beta1/projects/fila-atendimento-472912/sites 
+[debug] [2026-02-27T03:56:40.466Z] defaultcredentials: writing to file C:\Users\jbati\AppData\Roaming\firebase\headneurotico_gmail_com_application_default_credentials.json
+[debug] [2026-02-27T03:56:40.468Z] Setting GAC to C:\Users\jbati\AppData\Roaming\firebase\headneurotico_gmail_com_application_default_credentials.json {"metadata":{"emulator":{"name":"functions"},"message":"Setting GAC to C:\\Users\\jbati\\AppData\\Roaming\\firebase\\headneurotico_gmail_com_application_default_credentials.json"}}
+[debug] [2026-02-27T03:56:40.469Z] Checked if tokens are valid: true, expires at: 1772167070531
+[debug] [2026-02-27T03:56:40.469Z] Checked if tokens are valid: true, expires at: 1772167070531
+[debug] [2026-02-27T03:56:40.469Z] >>> [apiv2][query] GET https://firebase.googleapis.com/v1beta1/projects/fila-atendimento-472912/adminSdkConfig [none]
+[debug] [2026-02-27T03:56:41.337Z] <<< [apiv2][status] GET https://firebase.googleapis.com/v1beta1/projects/fila-atendimento-472912/adminSdkConfig 200
+[debug] [2026-02-27T03:56:41.338Z] <<< [apiv2][body] GET https://firebase.googleapis.com/v1beta1/projects/fila-atendimento-472912/adminSdkConfig {"projectId":"fila-atendimento-472912","storageBucket":"fila-atendimento-472912.firebasestorage.app"}
+[debug] [2026-02-27T03:56:42.250Z] <<< [apiv2][status] GET https://firebasehosting.googleapis.com/v1beta1/projects/fila-atendimento-472912/sites 200
+[debug] [2026-02-27T03:56:42.250Z] <<< [apiv2][body] GET https://firebasehosting.googleapis.com/v1beta1/projects/fila-atendimento-472912/sites {"sites":[{"name":"projects/fila-atendimento-472912/sites/fila-atendimento-472912","defaultUrl":"https://fila-atendimento-472912.web.app","appId":"1:3576032082:web:82a9beeef02344889da88b","type":"DEFAULT_SITE"}]}
+[debug] [2026-02-27T03:56:42.251Z] Checked if tokens are valid: true, expires at: 1772167070531
+[debug] [2026-02-27T03:56:42.251Z] Checked if tokens are valid: true, expires at: 1772167070531
+[debug] [2026-02-27T03:56:42.251Z] >>> [apiv2][query] GET https://firebase.googleapis.com/v1beta1/projects/fila-atendimento-472912/webApps/1:3576032082:web:82a9beeef02344889da88b/config [none]
+[debug] [2026-02-27T03:56:43.348Z] <<< [apiv2][status] GET https://firebase.googleapis.com/v1beta1/projects/fila-atendimento-472912/webApps/1:3576032082:web:82a9beeef02344889da88b/config 200
+[debug] [2026-02-27T03:56:43.348Z] <<< [apiv2][body] GET https://firebase.googleapis.com/v1beta1/projects/fila-atendimento-472912/webApps/1:3576032082:web:82a9beeef02344889da88b/config {"projectId":"fila-atendimento-472912","appId":"1:3576032082:web:82a9beeef02344889da88b","storageBucket":"fila-atendimento-472912.firebasestorage.app","apiKey":"AIzaSyB7vn_hqxOIbdi3NjF54_l_wUdHR166wxY","authDomain":"fila-atendimento-472912.firebaseapp.com","messagingSenderId":"3576032082","measurementId":"G-MWVSPQWQBJ","projectNumber":"3576032082","version":"2"}
+[debug] [2026-02-27T03:56:43.355Z] Checked if tokens are valid: true, expires at: 1772167070531
+[debug] [2026-02-27T03:56:43.355Z] Checked if tokens are valid: true, expires at: 1772167070531
+[debug] [2026-02-27T03:56:43.355Z] >>> [apiv2][query] GET https://firebase.googleapis.com/v1beta1/projects/fila-atendimento-472912 [none]
+[debug] [2026-02-27T03:56:43.763Z] <<< [apiv2][status] GET https://firebase.googleapis.com/v1beta1/projects/fila-atendimento-472912 200
+[debug] [2026-02-27T03:56:43.764Z] <<< [apiv2][body] GET https://firebase.googleapis.com/v1beta1/projects/fila-atendimento-472912 {"projectId":"fila-atendimento-472912","projectNumber":"3576032082","displayName":"Fila-Atendimento","name":"projects/fila-atendimento-472912","resources":{"hostingSite":"fila-atendimento-472912"},"state":"ACTIVE","etag":"1_2e390b99-4180-4014-8bdc-c3df4160e51e"}
+[info] i  functions: Watching "C:\Users\jbati\AntiGravity\projeto-fila\functions" for Cloud Functions... {"metadata":{"emulator":{"name":"functions"},"message":"Watching \"C:\\Users\\jbati\\AntiGravity\\projeto-fila\\functions\" for Cloud Functions..."}}
+[info] i  hosting[fila-atendimento-472912]: Serving hosting files from: public {"metadata":{"emulator":{"name":"hosting"},"message":"Serving hosting files from: \u001b[1mpublic\u001b[22m"}}
+[info] +  hosting[fila-atendimento-472912]: Local server: http://localhost:5000 {"metadata":{"emulator":{"name":"hosting"},"message":"Local server: \u001b[4m\u001b[1mhttp://localhost:5000\u001b[22m\u001b[24m"}}
+[debug] [2026-02-27T03:56:43.793Z] Validating nodejs source
+[warn] !  functions: package.json indicates an outdated version of firebase-functions. Please upgrade using npm install --save firebase-functions@latest in your functions directory. 
+[debug] [2026-02-27T03:56:45.865Z] > [functions] package.json contents: {
+  "name": "functions",
+  "description": "Cloud Functions for Firebase",
+  "scripts": {
+    "serve": "firebase emulators:start --only functions",
+    "shell": "firebase functions:shell",
+    "start": "npm run shell",
+    "deploy": "firebase deploy --only functions",
+    "logs": "firebase functions:log"
+  },
+  "engines": {
+    "node": "22"
+  },
+  "main": "index.js",
+  "dependencies": {
+    "@google-cloud/text-to-speech": "^5.3.0",
+    "@google/generative-ai": "^0.15.0",
+    "firebase-admin": "^11.11.1",
+    "firebase-functions": "^7.0.5"
+  },
+  "devDependencies": {
+    "firebase-functions-test": "^3.1.0"
+  },
+  "private": true
+}
+[debug] [2026-02-27T03:56:45.866Z] Building nodejs source
+[debug] [2026-02-27T03:56:45.866Z] Failed to find version of module node: reached end of search path C:\Users\jbati\AntiGravity\projeto-fila\functions\node_modules
+[info] +  functions: Using node@22 from host. 
+[debug] [2026-02-27T03:56:45.868Z] Could not find functions.yaml. Must use http discovery
+[debug] [2026-02-27T03:56:45.877Z] Found firebase-functions binary at 'C:\Users\jbati\AntiGravity\projeto-fila\functions\node_modules\.bin\firebase-functions'
+[info] Serving at port 8516
+
+[debug] [2026-02-27T03:56:47.117Z] Got response from /__/functions.yaml {"endpoints":{"generateSpeech":{"availableMemoryMb":null,"timeoutSeconds":null,"minInstances":null,"maxInstances":null,"ingressSettings":null,"concurrency":null,"serviceAccountEmail":null,"vpc":null,"platform":"gcfv2","labels":{},"httpsTrigger":{},"entryPoint":"generateSpeech"},"createInstitution":{"availableMemoryMb":null,"timeoutSeconds":null,"minInstances":null,"maxInstances":null,"ingressSettings":null,"concurrency":null,"serviceAccountEmail":null,"vpc":null,"platform":"gcfv2","labels":{},"callableTrigger":{},"entryPoint":"createInstitution"},"createUser":{"availableMemoryMb":null,"timeoutSeconds":null,"minInstances":null,"maxInstances":null,"ingressSettings":null,"concurrency":null,"serviceAccountEmail":null,"vpc":null,"platform":"gcfv2","labels":{},"callableTrigger":{},"entryPoint":"createUser"},"deleteUser":{"availableMemoryMb":null,"timeoutSeconds":null,"minInstances":null,"maxInstances":null,"ingressSettings":null,"concurrency":null,"serviceAccountEmail":null,"vpc":null,"platform":"gcfv2","labels":{},"callableTrigger":{},"entryPoint":"deleteUser"},"onPatientStatusChange":{"availableMemoryMb":null,"timeoutSeconds":null,"minInstances":null,"maxInstances":null,"ingressSettings":null,"concurrency":null,"serviceAccountEmail":null,"vpc":null,"platform":"gcfv2","labels":{},"eventTrigger":{"eventType":"google.cloud.firestore.document.v1.updated","eventFilters":{"database":"(default)","namespace":"(default)"},"eventFilterPathPatterns":{"document":"institutions/{establishmentId}/patients/{patientId}"},"retry":false},"entryPoint":"onPatientStatusChange"}},"specVersion":"v1alpha1","requiredAPIs":[],"extensions":{}}
+[info] +  functions: Loaded functions definitions from source: generateSpeech, createInstitution, createUser, deleteUser, onPatientStatusChange. {"metadata":{"emulator":{"name":"functions"},"message":"Loaded functions definitions from source: generateSpeech, createInstitution, createUser, deleteUser, onPatientStatusChange."}}
+[info] +  functions[us-central1-generateSpeech]: http function initialized (http://localhost:5001/fila-atendimento-472912/us-central1/generateSpeech). {"metadata":{"emulator":{"name":"functions"},"message":"\u001b[1mhttp\u001b[22m function initialized (http://localhost:5001/fila-atendimento-472912/us-central1/generateSpeech)."}}
+[info] +  functions[us-central1-createInstitution]: http function initialized (http://localhost:5001/fila-atendimento-472912/us-central1/createInstitution). {"metadata":{"emulator":{"name":"functions"},"message":"\u001b[1mhttp\u001b[22m function initialized (http://localhost:5001/fila-atendimento-472912/us-central1/createInstitution)."}}
+[info] +  functions[us-central1-createUser]: http function initialized (http://localhost:5001/fila-atendimento-472912/us-central1/createUser). {"metadata":{"emulator":{"name":"functions"},"message":"\u001b[1mhttp\u001b[22m function initialized (http://localhost:5001/fila-atendimento-472912/us-central1/createUser)."}}
+[info] +  functions[us-central1-deleteUser]: http function initialized (http://localhost:5001/fila-atendimento-472912/us-central1/deleteUser). {"metadata":{"emulator":{"name":"functions"},"message":"\u001b[1mhttp\u001b[22m function initialized (http://localhost:5001/fila-atendimento-472912/us-central1/deleteUser)."}}
+[info] i  functions[us-central1-onPatientStatusChange]: function ignored because the firestore emulator does not exist or is not running. {"metadata":{"emulator":{"name":"functions"},"message":"function ignored because the firestore emulator does not exist or is not running."}}
+[info] i  hosting: ::1 - - [27/Feb/2026:03:57:39 +0000] "GET / HTTP/1.1" 200 - "-" "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/145.0.0.0 Safari/537.36" {"metadata":{"emulator":{"name":"hosting"},"message":"::1 - - [27/Feb/2026:03:57:39 +0000] \"GET / HTTP/1.1\" 200 - \"-\" \"Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/145.0.0.0 Safari/537.36\""}}
+[info] i  hosting: ::1 - - [27/Feb/2026:03:57:39 +0000] "GET /css/print.css HTTP/1.1" 200 - "http://localhost:5000/" "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/145.0.0.0 Safari/537.36" {"metadata":{"emulator":{"name":"hosting"},"message":"::1 - - [27/Feb/2026:03:57:39 +0000] \"GET /css/print.css HTTP/1.1\" 200 - \"http://localhost:5000/\" \"Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/145.0.0.0 Safari/537.36\""}}
+[info] i  hosting: ::1 - - [27/Feb/2026:03:57:39 +0000] "GET /src/drive-search.js HTTP/1.1" 200 - "http://localhost:5000/" "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/145.0.0.0 Safari/537.36" {"metadata":{"emulator":{"name":"hosting"},"message":"::1 - - [27/Feb/2026:03:57:39 +0000] \"GET /src/drive-search.js HTTP/1.1\" 200 - \"http://localhost:5000/\" \"Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/145.0.0.0 Safari/537.36\""}}
+[info] i  hosting: ::1 - - [27/Feb/2026:03:57:39 +0000] "GET /css/global.css HTTP/1.1" 200 - "http://localhost:5000/" "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/145.0.0.0 Safari/537.36" {"metadata":{"emulator":{"name":"hosting"},"message":"::1 - - [27/Feb/2026:03:57:39 +0000] \"GET /css/global.css HTTP/1.1\" 200 - \"http://localhost:5000/\" \"Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/145.0.0.0 Safari/537.36\""}}
+[info] i  hosting: ::1 - - [27/Feb/2026:03:57:39 +0000] "GET /src/main.js HTTP/1.1" 200 - "http://localhost:5000/" "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/145.0.0.0 Safari/537.36" {"metadata":{"emulator":{"name":"hosting"},"message":"::1 - - [27/Feb/2026:03:57:39 +0000] \"GET /src/main.js HTTP/1.1\" 200 - \"http://localhost:5000/\" \"Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/145.0.0.0 Safari/537.36\""}}
+[info] i  hosting: ::1 - - [27/Feb/2026:03:57:40 +0000] "GET /src/config/firebase.js HTTP/1.1" 200 - "http://localhost:5000/src/main.js" "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/145.0.0.0 Safari/537.36" {"metadata":{"emulator":{"name":"hosting"},"message":"::1 - - [27/Feb/2026:03:57:40 +0000] \"GET /src/config/firebase.js HTTP/1.1\" 200 - \"http://localhost:5000/src/main.js\" \"Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/145.0.0.0 Safari/537.36\""}}
+[info] i  hosting: ::1 - - [27/Feb/2026:03:57:40 +0000] "GET /src/ui/CertificateModal.js HTTP/1.1" 200 - "http://localhost:5000/src/main.js" "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/145.0.0.0 Safari/537.36" {"metadata":{"emulator":{"name":"hosting"},"message":"::1 - - [27/Feb/2026:03:57:40 +0000] \"GET /src/ui/CertificateModal.js HTTP/1.1\" 200 - \"http://localhost:5000/src/main.js\" \"Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/145.0.0.0 Safari/537.36\""}}
+[info] i  hosting: ::1 - - [27/Feb/2026:03:57:40 +0000] "GET /src/utils/helpers.js HTTP/1.1" 200 - "http://localhost:5000/src/main.js" "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/145.0.0.0 Safari/537.36" {"metadata":{"emulator":{"name":"hosting"},"message":"::1 - - [27/Feb/2026:03:57:40 +0000] \"GET /src/utils/helpers.js HTTP/1.1\" 200 - \"http://localhost:5000/src/main.js\" \"Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/145.0.0.0 Safari/537.36\""}}
+[info] i  hosting: ::1 - - [27/Feb/2026:03:57:40 +0000] "GET /src/services/audioService.js HTTP/1.1" 200 - "http://localhost:5000/src/main.js" "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/145.0.0.0 Safari/537.36" {"metadata":{"emulator":{"name":"hosting"},"message":"::1 - - [27/Feb/2026:03:57:40 +0000] \"GET /src/services/audioService.js HTTP/1.1\" 200 - \"http://localhost:5000/src/main.js\" \"Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/145.0.0.0 Safari/537.36\""}}
+[info] i  hosting: ::1 - - [27/Feb/2026:03:57:40 +0000] "GET /src/ui/PrescriptionModal.js HTTP/1.1" 200 - "http://localhost:5000/src/main.js" "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/145.0.0.0 Safari/537.36" {"metadata":{"emulator":{"name":"hosting"},"message":"::1 - - [27/Feb/2026:03:57:40 +0000] \"GET /src/ui/PrescriptionModal.js HTTP/1.1\" 200 - \"http://localhost:5000/src/main.js\" \"Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/145.0.0.0 Safari/537.36\""}}
+[info] i  hosting: ::1 - - [27/Feb/2026:03:57:40 +0000] "GET /src/ui/templates.js HTTP/1.1" 200 - "http://localhost:5000/src/main.js" "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/145.0.0.0 Safari/537.36" {"metadata":{"emulator":{"name":"hosting"},"message":"::1 - - [27/Feb/2026:03:57:40 +0000] \"GET /src/ui/templates.js HTTP/1.1\" 200 - \"http://localhost:5000/src/main.js\" \"Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/145.0.0.0 Safari/537.36\""}}
+[info] i  hosting: ::1 - - [27/Feb/2026:03:57:40 +0000] "GET /src/ui/layout.js HTTP/1.1" 200 - "http://localhost:5000/src/main.js" "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/145.0.0.0 Safari/537.36" {"metadata":{"emulator":{"name":"hosting"},"message":"::1 - - [27/Feb/2026:03:57:40 +0000] \"GET /src/ui/layout.js HTTP/1.1\" 200 - \"http://localhost:5000/src/main.js\" \"Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/145.0.0.0 Safari/537.36\""}}
+[info] i  hosting: ::1 - - [27/Feb/2026:03:57:40 +0000] "GET /src/ui/toast.js HTTP/1.1" 200 - "http://localhost:5000/src/main.js" "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/145.0.0.0 Safari/537.36" {"metadata":{"emulator":{"name":"hosting"},"message":"::1 - - [27/Feb/2026:03:57:40 +0000] \"GET /src/ui/toast.js HTTP/1.1\" 200 - \"http://localhost:5000/src/main.js\" \"Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/145.0.0.0 Safari/537.36\""}}
+[info] i  hosting: ::1 - - [27/Feb/2026:03:57:40 +0000] "GET /src/ui/CertificateView.js HTTP/1.1" 200 - "http://localhost:5000/src/ui/CertificateModal.js" "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/145.0.0.0 Safari/537.36" {"metadata":{"emulator":{"name":"hosting"},"message":"::1 - - [27/Feb/2026:03:57:40 +0000] \"GET /src/ui/CertificateView.js HTTP/1.1\" 200 - \"http://localhost:5000/src/ui/CertificateModal.js\" \"Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/145.0.0.0 Safari/537.36\""}}
+[info] i  hosting: ::1 - - [27/Feb/2026:03:57:40 +0000] "GET /src/services/prescriptionService.js HTTP/1.1" 200 - "http://localhost:5000/src/ui/CertificateModal.js" "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/145.0.0.0 Safari/537.36" {"metadata":{"emulator":{"name":"hosting"},"message":"::1 - - [27/Feb/2026:03:57:40 +0000] \"GET /src/services/prescriptionService.js HTTP/1.1\" 200 - \"http://localhost:5000/src/ui/CertificateModal.js\" \"Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/145.0.0.0 Safari/537.36\""}}
+[info] i  hosting: ::1 - - [27/Feb/2026:03:57:40 +0000] "GET /src/ui/MedicationManager.js HTTP/1.1" 200 - "http://localhost:5000/src/ui/PrescriptionModal.js" "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/145.0.0.0 Safari/537.36" {"metadata":{"emulator":{"name":"hosting"},"message":"::1 - - [27/Feb/2026:03:57:40 +0000] \"GET /src/ui/MedicationManager.js HTTP/1.1\" 200 - \"http://localhost:5000/src/ui/PrescriptionModal.js\" \"Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/145.0.0.0 Safari/537.36\""}}
+[info] i  hosting: ::1 - - [27/Feb/2026:03:57:40 +0000] "GET /src/services/FormulaEngine.js HTTP/1.1" 200 - "http://localhost:5000/src/ui/PrescriptionModal.js" "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/145.0.0.0 Safari/537.36" {"metadata":{"emulator":{"name":"hosting"},"message":"::1 - - [27/Feb/2026:03:57:40 +0000] \"GET /src/services/FormulaEngine.js HTTP/1.1\" 200 - \"http://localhost:5000/src/ui/PrescriptionModal.js\" \"Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/145.0.0.0 Safari/537.36\""}}
+[info] i  hosting: ::1 - - [27/Feb/2026:03:57:40 +0000] "GET /src/ui/FormulaHelp.js HTTP/1.1" 200 - "http://localhost:5000/src/ui/PrescriptionModal.js" "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/145.0.0.0 Safari/537.36" {"metadata":{"emulator":{"name":"hosting"},"message":"::1 - - [27/Feb/2026:03:57:40 +0000] \"GET /src/ui/FormulaHelp.js HTTP/1.1\" 200 - \"http://localhost:5000/src/ui/PrescriptionModal.js\" \"Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/145.0.0.0 Safari/537.36\""}}
+[info] i  hosting: ::1 - - [27/Feb/2026:03:57:40 +0000] "GET /src/ui/PrescriptionView.js HTTP/1.1" 200 - "http://localhost:5000/src/ui/PrescriptionModal.js" "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/145.0.0.0 Safari/537.36" {"metadata":{"emulator":{"name":"hosting"},"message":"::1 - - [27/Feb/2026:03:57:40 +0000] \"GET /src/ui/PrescriptionView.js HTTP/1.1\" 200 - \"http://localhost:5000/src/ui/PrescriptionModal.js\" \"Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/145.0.0.0 Safari/537.36\""}}
+[info] i  hosting: ::1 - - [27/Feb/2026:03:57:41 +0000] "GET /src/img/logo-sistema.png HTTP/1.1" 200 254358 "http://localhost:5000/" "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/145.0.0.0 Safari/537.36" {"metadata":{"emulator":{"name":"hosting"},"message":"::1 - - [27/Feb/2026:03:57:41 +0000] \"GET /src/img/logo-sistema.png HTTP/1.1\" 200 254358 \"http://localhost:5000/\" \"Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/145.0.0.0 Safari/537.36\""}}
+[debug] [2026-02-27T04:07:48.379Z] File C:\Users\jbati\AntiGravity\projeto-fila\functions\index.js changed, reloading triggers {"metadata":{"emulator":{"name":"functions"},"message":"File C:\\Users\\jbati\\AntiGravity\\projeto-fila\\functions\\index.js changed, reloading triggers"}}
+[debug] [2026-02-27T04:07:49.393Z] Validating nodejs source
+[warn] !  functions: package.json indicates an outdated version of firebase-functions. Please upgrade using npm install --save firebase-functions@latest in your functions directory. 
+[debug] [2026-02-27T04:07:51.572Z] > [functions] package.json contents: {
+  "name": "functions",
+  "description": "Cloud Functions for Firebase",
+  "scripts": {
+    "serve": "firebase emulators:start --only functions",
+    "shell": "firebase functions:shell",
+    "start": "npm run shell",
+    "deploy": "firebase deploy --only functions",
+    "logs": "firebase functions:log"
+  },
+  "engines": {
+    "node": "22"
+  },
+  "main": "index.js",
+  "dependencies": {
+    "@google-cloud/text-to-speech": "^5.3.0",
+    "@google/generative-ai": "^0.15.0",
+    "firebase-admin": "^11.11.1",
+    "firebase-functions": "^7.0.5"
+  },
+  "devDependencies": {
+    "firebase-functions-test": "^3.1.0"
+  },
+  "private": true
+}
+[debug] [2026-02-27T04:07:51.572Z] Building nodejs source
+[debug] [2026-02-27T04:07:51.573Z] Failed to find version of module node: reached end of search path C:\Users\jbati\AntiGravity\projeto-fila\functions\node_modules
+[info] +  functions: Using node@22 from host. 
+[debug] [2026-02-27T04:07:51.574Z] Could not find functions.yaml. Must use http discovery
+[debug] [2026-02-27T04:07:51.590Z] Found firebase-functions binary at 'C:\Users\jbati\AntiGravity\projeto-fila\functions\node_modules\.bin\firebase-functions'
+[info] Serving at port 8962
+
+[debug] [2026-02-27T04:07:52.620Z] Got response from /__/functions.yaml {"endpoints":{"generateSpeech":{"availableMemoryMb":null,"timeoutSeconds":null,"minInstances":null,"maxInstances":null,"ingressSettings":null,"concurrency":null,"serviceAccountEmail":null,"vpc":null,"platform":"gcfv2","labels":{},"httpsTrigger":{},"entryPoint":"generateSpeech"},"createInstitution":{"availableMemoryMb":null,"timeoutSeconds":null,"minInstances":null,"maxInstances":null,"ingressSettings":null,"concurrency":null,"serviceAccountEmail":null,"vpc":null,"platform":"gcfv2","labels":{},"callableTrigger":{},"entryPoint":"createInstitution"},"createUser":{"availableMemoryMb":null,"timeoutSeconds":null,"minInstances":null,"maxInstances":null,"ingressSettings":null,"concurrency":null,"serviceAccountEmail":null,"vpc":null,"platform":"gcfv2","labels":{},"callableTrigger":{},"entryPoint":"createUser"},"deleteUser":{"availableMemoryMb":null,"timeoutSeconds":null,"minInstances":null,"maxInstances":null,"ingressSettings":null,"concurrency":null,"serviceAccountEmail":null,"vpc":null,"platform":"gcfv2","labels":{},"callableTrigger":{},"entryPoint":"deleteUser"},"onPatientStatusChange":{"availableMemoryMb":null,"timeoutSeconds":null,"minInstances":null,"maxInstances":null,"ingressSettings":null,"concurrency":null,"serviceAccountEmail":null,"vpc":null,"platform":"gcfv2","labels":{},"eventTrigger":{"eventType":"google.cloud.firestore.document.v1.updated","eventFilters":{"database":"(default)","namespace":"(default)"},"eventFilterPathPatterns":{"document":"institutions/{establishmentId}/patients/{patientId}"},"retry":false},"entryPoint":"onPatientStatusChange"}},"specVersion":"v1alpha1","requiredAPIs":[],"extensions":{}}
+[info] +  functions: Loaded functions definitions from source: generateSpeech, createInstitution, createUser, deleteUser, onPatientStatusChange. {"metadata":{"emulator":{"name":"functions"},"message":"Loaded functions definitions from source: generateSpeech, createInstitution, createUser, deleteUser, onPatientStatusChange."}}
+[debug] [2026-02-27T04:08:05.015Z] File C:\Users\jbati\AntiGravity\projeto-fila\functions\makesa.js changed, reloading triggers {"metadata":{"emulator":{"name":"functions"},"message":"File C:\\Users\\jbati\\AntiGravity\\projeto-fila\\functions\\makesa.js changed, reloading triggers"}}
+[debug] [2026-02-27T04:08:06.028Z] Validating nodejs source
+[warn] !  functions: package.json indicates an outdated version of firebase-functions. Please upgrade using npm install --save firebase-functions@latest in your functions directory. 
+[debug] [2026-02-27T04:08:07.650Z] > [functions] package.json contents: {
+  "name": "functions",
+  "description": "Cloud Functions for Firebase",
+  "scripts": {
+    "serve": "firebase emulators:start --only functions",
+    "shell": "firebase functions:shell",
+    "start": "npm run shell",
+    "deploy": "firebase deploy --only functions",
+    "logs": "firebase functions:log"
+  },
+  "engines": {
+    "node": "22"
+  },
+  "main": "index.js",
+  "dependencies": {
+    "@google-cloud/text-to-speech": "^5.3.0",
+    "@google/generative-ai": "^0.15.0",
+    "firebase-admin": "^11.11.1",
+    "firebase-functions": "^7.0.5"
+  },
+  "devDependencies": {
+    "firebase-functions-test": "^3.1.0"
+  },
+  "private": true
+}
+[debug] [2026-02-27T04:08:07.651Z] Building nodejs source
+[debug] [2026-02-27T04:08:07.651Z] Failed to find version of module node: reached end of search path C:\Users\jbati\AntiGravity\projeto-fila\functions\node_modules
+[info] +  functions: Using node@22 from host. 
+[debug] [2026-02-27T04:08:07.654Z] Could not find functions.yaml. Must use http discovery
+[debug] [2026-02-27T04:08:07.668Z] Found firebase-functions binary at 'C:\Users\jbati\AntiGravity\projeto-fila\functions\node_modules\.bin\firebase-functions'
+[info] Serving at port 8040
+
+[debug] [2026-02-27T04:08:08.747Z] Got response from /__/functions.yaml {"endpoints":{"generateSpeech":{"availableMemoryMb":null,"timeoutSeconds":null,"minInstances":null,"maxInstances":null,"ingressSettings":null,"concurrency":null,"serviceAccountEmail":null,"vpc":null,"platform":"gcfv2","labels":{},"httpsTrigger":{},"entryPoint":"generateSpeech"},"createInstitution":{"availableMemoryMb":null,"timeoutSeconds":null,"minInstances":null,"maxInstances":null,"ingressSettings":null,"concurrency":null,"serviceAccountEmail":null,"vpc":null,"platform":"gcfv2","labels":{},"callableTrigger":{},"entryPoint":"createInstitution"},"createUser":{"availableMemoryMb":null,"timeoutSeconds":null,"minInstances":null,"maxInstances":null,"ingressSettings":null,"concurrency":null,"serviceAccountEmail":null,"vpc":null,"platform":"gcfv2","labels":{},"callableTrigger":{},"entryPoint":"createUser"},"deleteUser":{"availableMemoryMb":null,"timeoutSeconds":null,"minInstances":null,"maxInstances":null,"ingressSettings":null,"concurrency":null,"serviceAccountEmail":null,"vpc":null,"platform":"gcfv2","labels":{},"callableTrigger":{},"entryPoint":"deleteUser"},"onPatientStatusChange":{"availableMemoryMb":null,"timeoutSeconds":null,"minInstances":null,"maxInstances":null,"ingressSettings":null,"concurrency":null,"serviceAccountEmail":null,"vpc":null,"platform":"gcfv2","labels":{},"eventTrigger":{"eventType":"google.cloud.firestore.document.v1.updated","eventFilters":{"database":"(default)","namespace":"(default)"},"eventFilterPathPatterns":{"document":"institutions/{establishmentId}/patients/{patientId}"},"retry":false},"entryPoint":"onPatientStatusChange"}},"specVersion":"v1alpha1","requiredAPIs":[],"extensions":{}}
+[info] +  functions: Loaded functions definitions from source: generateSpeech, createInstitution, createUser, deleteUser, onPatientStatusChange. {"metadata":{"emulator":{"name":"functions"},"message":"Loaded functions definitions from source: generateSpeech, createInstitution, createUser, deleteUser, onPatientStatusChange."}}
+[debug] [2026-02-27T04:08:50.129Z] File C:\Users\jbati\AntiGravity\projeto-fila\functions\makesa.js changed, reloading triggers {"metadata":{"emulator":{"name":"functions"},"message":"File C:\\Users\\jbati\\AntiGravity\\projeto-fila\\functions\\makesa.js changed, reloading triggers"}}
+[debug] [2026-02-27T04:08:51.134Z] Validating nodejs source
+[warn] !  functions: package.json indicates an outdated version of firebase-functions. Please upgrade using npm install --save firebase-functions@latest in your functions directory. 
+[debug] [2026-02-27T04:08:52.860Z] > [functions] package.json contents: {
+  "name": "functions",
+  "description": "Cloud Functions for Firebase",
+  "scripts": {
+    "serve": "firebase emulators:start --only functions",
+    "shell": "firebase functions:shell",
+    "start": "npm run shell",
+    "deploy": "firebase deploy --only functions",
+    "logs": "firebase functions:log"
+  },
+  "engines": {
+    "node": "22"
+  },
+  "main": "index.js",
+  "dependencies": {
+    "@google-cloud/text-to-speech": "^5.3.0",
+    "@google/generative-ai": "^0.15.0",
+    "firebase-admin": "^11.11.1",
+    "firebase-functions": "^7.0.5"
+  },
+  "devDependencies": {
+    "firebase-functions-test": "^3.1.0"
+  },
+  "private": true
+}
+[debug] [2026-02-27T04:08:52.860Z] Building nodejs source
+[debug] [2026-02-27T04:08:52.860Z] Failed to find version of module node: reached end of search path C:\Users\jbati\AntiGravity\projeto-fila\functions\node_modules
+[info] +  functions: Using node@22 from host. 
+[debug] [2026-02-27T04:08:52.861Z] Could not find functions.yaml. Must use http discovery
+[debug] [2026-02-27T04:08:52.867Z] Found firebase-functions binary at 'C:\Users\jbati\AntiGravity\projeto-fila\functions\node_modules\.bin\firebase-functions'
+[info] Serving at port 8796
+
+[debug] [2026-02-27T04:08:53.842Z] Got response from /__/functions.yaml {"endpoints":{"generateSpeech":{"availableMemoryMb":null,"timeoutSeconds":null,"minInstances":null,"maxInstances":null,"ingressSettings":null,"concurrency":null,"serviceAccountEmail":null,"vpc":null,"platform":"gcfv2","labels":{},"httpsTrigger":{},"entryPoint":"generateSpeech"},"createInstitution":{"availableMemoryMb":null,"timeoutSeconds":null,"minInstances":null,"maxInstances":null,"ingressSettings":null,"concurrency":null,"serviceAccountEmail":null,"vpc":null,"platform":"gcfv2","labels":{},"callableTrigger":{},"entryPoint":"createInstitution"},"createUser":{"availableMemoryMb":null,"timeoutSeconds":null,"minInstances":null,"maxInstances":null,"ingressSettings":null,"concurrency":null,"serviceAccountEmail":null,"vpc":null,"platform":"gcfv2","labels":{},"callableTrigger":{},"entryPoint":"createUser"},"deleteUser":{"availableMemoryMb":null,"timeoutSeconds":null,"minInstances":null,"maxInstances":null,"ingressSettings":null,"concurrency":null,"serviceAccountEmail":null,"vpc":null,"platform":"gcfv2","labels":{},"callableTrigger":{},"entryPoint":"deleteUser"},"onPatientStatusChange":{"availableMemoryMb":null,"timeoutSeconds":null,"minInstances":null,"maxInstances":null,"ingressSettings":null,"concurrency":null,"serviceAccountEmail":null,"vpc":null,"platform":"gcfv2","labels":{},"eventTrigger":{"eventType":"google.cloud.firestore.document.v1.updated","eventFilters":{"database":"(default)","namespace":"(default)"},"eventFilterPathPatterns":{"document":"institutions/{establishmentId}/patients/{patientId}"},"retry":false},"entryPoint":"onPatientStatusChange"}},"specVersion":"v1alpha1","requiredAPIs":[],"extensions":{}}
+[info] +  functions: Loaded functions definitions from source: generateSpeech, createInstitution, createUser, deleteUser, onPatientStatusChange. {"metadata":{"emulator":{"name":"functions"},"message":"Loaded functions definitions from source: generateSpeech, createInstitution, createUser, deleteUser, onPatientStatusChange."}}
+[debug] [2026-02-27T04:09:59.379Z] ----------------------------------------------------------------------
+[debug] [2026-02-27T04:09:59.383Z] Command:       C:\Program Files\nodejs\node.exe C:\Users\jbati\AppData\Roaming\npm\node_modules\firebase-tools\lib\bin\firebase.js serve --only hosting,functions
+[debug] [2026-02-27T04:09:59.383Z] CLI Version:   14.22.0
+[debug] [2026-02-27T04:09:59.384Z] Platform:      win32
+[debug] [2026-02-27T04:09:59.384Z] Node Version:  v22.19.0
+[debug] [2026-02-27T04:09:59.384Z] Time:          Fri Feb 27 2026 01:09:59 GMT-0300 (Horário Padrão de Brasília)
+[debug] [2026-02-27T04:09:59.384Z] ----------------------------------------------------------------------
+[debug] 
+[debug] [2026-02-27T04:09:59.711Z] > command requires scopes: ["email","openid","https://www.googleapis.com/auth/cloudplatformprojects.readonly","https://www.googleapis.com/auth/firebase","https://www.googleapis.com/auth/cloud-platform"]
+[debug] [2026-02-27T04:09:59.712Z] > authorizing via signed-in user (headneurotico@gmail.com)
+[debug] [2026-02-27T04:09:59.713Z] [iam] checking project fila-atendimento-472912 for permissions ["firebase.projects.get"]
+[debug] [2026-02-27T04:09:59.714Z] Checked if tokens are valid: true, expires at: 1772167070531
+[debug] [2026-02-27T04:09:59.714Z] Checked if tokens are valid: true, expires at: 1772167070531
+[debug] [2026-02-27T04:09:59.716Z] >>> [apiv2][query] POST https://cloudresourcemanager.googleapis.com/v1/projects/fila-atendimento-472912:testIamPermissions [none]
+[debug] [2026-02-27T04:09:59.717Z] >>> [apiv2][(partial)header] POST https://cloudresourcemanager.googleapis.com/v1/projects/fila-atendimento-472912:testIamPermissions x-goog-quota-user=projects/fila-atendimento-472912
+[debug] [2026-02-27T04:09:59.717Z] >>> [apiv2][body] POST https://cloudresourcemanager.googleapis.com/v1/projects/fila-atendimento-472912:testIamPermissions {"permissions":["firebase.projects.get"]}
+[debug] [2026-02-27T04:10:01.280Z] <<< [apiv2][status] POST https://cloudresourcemanager.googleapis.com/v1/projects/fila-atendimento-472912:testIamPermissions 200
+[debug] [2026-02-27T04:10:01.281Z] <<< [apiv2][body] POST https://cloudresourcemanager.googleapis.com/v1/projects/fila-atendimento-472912:testIamPermissions {"permissions":["firebase.projects.get"]}
+[debug] [2026-02-27T04:10:01.283Z] Checked if tokens are valid: true, expires at: 1772167070531
+[debug] [2026-02-27T04:10:01.283Z] Checked if tokens are valid: true, expires at: 1772167070531
+[debug] [2026-02-27T04:10:01.283Z] >>> [apiv2][query] GET https://cloudresourcemanager.googleapis.com/v1/projects/fila-atendimento-472912 [none]
+[debug] [2026-02-27T04:10:01.586Z] <<< [apiv2][status] GET https://cloudresourcemanager.googleapis.com/v1/projects/fila-atendimento-472912 200
+[debug] [2026-02-27T04:10:01.587Z] <<< [apiv2][body] GET https://cloudresourcemanager.googleapis.com/v1/projects/fila-atendimento-472912 {"projectNumber":"3576032082","projectId":"fila-atendimento-472912","lifecycleState":"ACTIVE","name":"Fila-Atendimento","labels":{"generative-language":"enabled","firebase":"enabled","firebase-core":"disabled"},"createTime":"2025-09-22T12:59:20.238301Z"}
+[debug] [2026-02-27T04:10:01.594Z] Checked if tokens are valid: true, expires at: 1772167070531
+[debug] [2026-02-27T04:10:01.594Z] Checked if tokens are valid: true, expires at: 1772167070531
+[debug] [2026-02-27T04:10:01.611Z] >>> [apiv2][query] GET https://firebasehosting.googleapis.com/v1beta1/projects/fila-atendimento-472912/sites 
+[debug] [2026-02-27T04:10:01.627Z] defaultcredentials: writing to file C:\Users\jbati\AppData\Roaming\firebase\headneurotico_gmail_com_application_default_credentials.json
+[debug] [2026-02-27T04:10:01.630Z] Setting GAC to C:\Users\jbati\AppData\Roaming\firebase\headneurotico_gmail_com_application_default_credentials.json {"metadata":{"emulator":{"name":"functions"},"message":"Setting GAC to C:\\Users\\jbati\\AppData\\Roaming\\firebase\\headneurotico_gmail_com_application_default_credentials.json"}}
+[debug] [2026-02-27T04:10:01.631Z] Checked if tokens are valid: true, expires at: 1772167070531
+[debug] [2026-02-27T04:10:01.631Z] Checked if tokens are valid: true, expires at: 1772167070531
+[debug] [2026-02-27T04:10:01.632Z] >>> [apiv2][query] GET https://firebase.googleapis.com/v1beta1/projects/fila-atendimento-472912/adminSdkConfig [none]
+[debug] [2026-02-27T04:10:02.720Z] <<< [apiv2][status] GET https://firebase.googleapis.com/v1beta1/projects/fila-atendimento-472912/adminSdkConfig 200
+[debug] [2026-02-27T04:10:02.720Z] <<< [apiv2][body] GET https://firebase.googleapis.com/v1beta1/projects/fila-atendimento-472912/adminSdkConfig {"projectId":"fila-atendimento-472912","storageBucket":"fila-atendimento-472912.firebasestorage.app"}
+[debug] [2026-02-27T04:10:02.742Z] Error: listen EADDRINUSE: address already in use ::1:5001
+    at Server.setupListenHandle [as _listen2] (node:net:1940:16)
+    at listenInCluster (node:net:1997:12)
+    at GetAddrInfoReqWrap.callback (node:net:2206:7)
+    at GetAddrInfoReqWrap.onlookupall [as oncomplete] (node:dns:134:8)
+[error] 
+[error] Error: An unexpected error has occurred.
+[debug] [2026-02-27T04:10:57.958Z] ----------------------------------------------------------------------
+[debug] [2026-02-27T04:10:57.962Z] Command:       C:\Program Files\nodejs\node.exe C:\Users\jbati\AppData\Roaming\npm\node_modules\firebase-tools\lib\bin\firebase.js serve --only hosting,functions
+[debug] [2026-02-27T04:10:57.963Z] CLI Version:   14.22.0
+[debug] [2026-02-27T04:10:57.963Z] Platform:      win32
+[debug] [2026-02-27T04:10:57.963Z] Node Version:  v22.19.0
+[debug] [2026-02-27T04:10:57.964Z] Time:          Fri Feb 27 2026 01:10:57 GMT-0300 (Horário Padrão de Brasília)
+[debug] [2026-02-27T04:10:57.964Z] ----------------------------------------------------------------------
+[debug] 
+[debug] [2026-02-27T04:10:58.403Z] > command requires scopes: ["email","openid","https://www.googleapis.com/auth/cloudplatformprojects.readonly","https://www.googleapis.com/auth/firebase","https://www.googleapis.com/auth/cloud-platform"]
+[debug] [2026-02-27T04:10:58.404Z] > authorizing via signed-in user (headneurotico@gmail.com)
+[debug] [2026-02-27T04:10:58.404Z] [iam] checking project fila-atendimento-472912 for permissions ["firebase.projects.get"]
+[debug] [2026-02-27T04:10:58.406Z] Checked if tokens are valid: true, expires at: 1772167070531
+[debug] [2026-02-27T04:10:58.406Z] Checked if tokens are valid: true, expires at: 1772167070531
+[debug] [2026-02-27T04:10:58.408Z] >>> [apiv2][query] POST https://cloudresourcemanager.googleapis.com/v1/projects/fila-atendimento-472912:testIamPermissions [none]
+[debug] [2026-02-27T04:10:58.408Z] >>> [apiv2][(partial)header] POST https://cloudresourcemanager.googleapis.com/v1/projects/fila-atendimento-472912:testIamPermissions x-goog-quota-user=projects/fila-atendimento-472912
+[debug] [2026-02-27T04:10:58.408Z] >>> [apiv2][body] POST https://cloudresourcemanager.googleapis.com/v1/projects/fila-atendimento-472912:testIamPermissions {"permissions":["firebase.projects.get"]}
+[debug] [2026-02-27T04:10:59.529Z] <<< [apiv2][status] POST https://cloudresourcemanager.googleapis.com/v1/projects/fila-atendimento-472912:testIamPermissions 200
+[debug] [2026-02-27T04:10:59.529Z] <<< [apiv2][body] POST https://cloudresourcemanager.googleapis.com/v1/projects/fila-atendimento-472912:testIamPermissions {"permissions":["firebase.projects.get"]}
+[debug] [2026-02-27T04:10:59.531Z] Checked if tokens are valid: true, expires at: 1772167070531
+[debug] [2026-02-27T04:10:59.531Z] Checked if tokens are valid: true, expires at: 1772167070531
+[debug] [2026-02-27T04:10:59.531Z] >>> [apiv2][query] GET https://cloudresourcemanager.googleapis.com/v1/projects/fila-atendimento-472912 [none]
+[debug] [2026-02-27T04:10:59.831Z] <<< [apiv2][status] GET https://cloudresourcemanager.googleapis.com/v1/projects/fila-atendimento-472912 200
+[debug] [2026-02-27T04:10:59.831Z] <<< [apiv2][body] GET https://cloudresourcemanager.googleapis.com/v1/projects/fila-atendimento-472912 {"projectNumber":"3576032082","projectId":"fila-atendimento-472912","lifecycleState":"ACTIVE","name":"Fila-Atendimento","labels":{"generative-language":"enabled","firebase":"enabled","firebase-core":"disabled"},"createTime":"2025-09-22T12:59:20.238301Z"}
+[debug] [2026-02-27T04:10:59.835Z] Checked if tokens are valid: true, expires at: 1772167070531
+[debug] [2026-02-27T04:10:59.835Z] Checked if tokens are valid: true, expires at: 1772167070531
+[debug] [2026-02-27T04:10:59.848Z] >>> [apiv2][query] GET https://firebasehosting.googleapis.com/v1beta1/projects/fila-atendimento-472912/sites 
+[debug] [2026-02-27T04:10:59.865Z] defaultcredentials: writing to file C:\Users\jbati\AppData\Roaming\firebase\headneurotico_gmail_com_application_default_credentials.json
+[debug] [2026-02-27T04:10:59.869Z] Setting GAC to C:\Users\jbati\AppData\Roaming\firebase\headneurotico_gmail_com_application_default_credentials.json {"metadata":{"emulator":{"name":"functions"},"message":"Setting GAC to C:\\Users\\jbati\\AppData\\Roaming\\firebase\\headneurotico_gmail_com_application_default_credentials.json"}}
+[debug] [2026-02-27T04:10:59.870Z] Checked if tokens are valid: true, expires at: 1772167070531
+[debug] [2026-02-27T04:10:59.870Z] Checked if tokens are valid: true, expires at: 1772167070531
+[debug] [2026-02-27T04:10:59.870Z] >>> [apiv2][query] GET https://firebase.googleapis.com/v1beta1/projects/fila-atendimento-472912/adminSdkConfig [none]
+[debug] [2026-02-27T04:11:00.578Z] <<< [apiv2][status] GET https://firebase.googleapis.com/v1beta1/projects/fila-atendimento-472912/adminSdkConfig 200
+[debug] [2026-02-27T04:11:00.578Z] <<< [apiv2][body] GET https://firebase.googleapis.com/v1beta1/projects/fila-atendimento-472912/adminSdkConfig {"projectId":"fila-atendimento-472912","storageBucket":"fila-atendimento-472912.firebasestorage.app"}
+[debug] [2026-02-27T04:11:01.374Z] <<< [apiv2][status] GET https://firebasehosting.googleapis.com/v1beta1/projects/fila-atendimento-472912/sites 200
+[debug] [2026-02-27T04:11:01.374Z] <<< [apiv2][body] GET https://firebasehosting.googleapis.com/v1beta1/projects/fila-atendimento-472912/sites {"sites":[{"name":"projects/fila-atendimento-472912/sites/fila-atendimento-472912","defaultUrl":"https://fila-atendimento-472912.web.app","appId":"1:3576032082:web:82a9beeef02344889da88b","type":"DEFAULT_SITE"}]}
+[debug] [2026-02-27T04:11:01.375Z] Checked if tokens are valid: true, expires at: 1772167070531
+[debug] [2026-02-27T04:11:01.375Z] Checked if tokens are valid: true, expires at: 1772167070531
+[debug] [2026-02-27T04:11:01.375Z] >>> [apiv2][query] GET https://firebase.googleapis.com/v1beta1/projects/fila-atendimento-472912/webApps/1:3576032082:web:82a9beeef02344889da88b/config [none]
+[debug] [2026-02-27T04:11:02.375Z] <<< [apiv2][status] GET https://firebase.googleapis.com/v1beta1/projects/fila-atendimento-472912/webApps/1:3576032082:web:82a9beeef02344889da88b/config 200
+[debug] [2026-02-27T04:11:02.375Z] <<< [apiv2][body] GET https://firebase.googleapis.com/v1beta1/projects/fila-atendimento-472912/webApps/1:3576032082:web:82a9beeef02344889da88b/config {"projectId":"fila-atendimento-472912","appId":"1:3576032082:web:82a9beeef02344889da88b","storageBucket":"fila-atendimento-472912.firebasestorage.app","apiKey":"AIzaSyB7vn_hqxOIbdi3NjF54_l_wUdHR166wxY","authDomain":"fila-atendimento-472912.firebaseapp.com","messagingSenderId":"3576032082","measurementId":"G-MWVSPQWQBJ","projectNumber":"3576032082","version":"2"}
+[debug] [2026-02-27T04:11:02.384Z] Checked if tokens are valid: true, expires at: 1772167070531
+[debug] [2026-02-27T04:11:02.385Z] Checked if tokens are valid: true, expires at: 1772167070531
+[debug] [2026-02-27T04:11:02.385Z] >>> [apiv2][query] GET https://firebase.googleapis.com/v1beta1/projects/fila-atendimento-472912 [none]
+[debug] [2026-02-27T04:11:02.777Z] <<< [apiv2][status] GET https://firebase.googleapis.com/v1beta1/projects/fila-atendimento-472912 200
+[debug] [2026-02-27T04:11:02.777Z] <<< [apiv2][body] GET https://firebase.googleapis.com/v1beta1/projects/fila-atendimento-472912 {"projectId":"fila-atendimento-472912","projectNumber":"3576032082","displayName":"Fila-Atendimento","name":"projects/fila-atendimento-472912","resources":{"hostingSite":"fila-atendimento-472912"},"state":"ACTIVE","etag":"1_2e390b99-4180-4014-8bdc-c3df4160e51e"}
+[info] i  functions: Watching "C:\Users\jbati\AntiGravity\projeto-fila\functions" for Cloud Functions... {"metadata":{"emulator":{"name":"functions"},"message":"Watching \"C:\\Users\\jbati\\AntiGravity\\projeto-fila\\functions\" for Cloud Functions..."}}
+[info] i  hosting[fila-atendimento-472912]: Serving hosting files from: public {"metadata":{"emulator":{"name":"hosting"},"message":"Serving hosting files from: \u001b[1mpublic\u001b[22m"}}
+[info] +  hosting[fila-atendimento-472912]: Local server: http://localhost:5000 {"metadata":{"emulator":{"name":"hosting"},"message":"Local server: \u001b[4m\u001b[1mhttp://localhost:5000\u001b[22m\u001b[24m"}}
+[debug] [2026-02-27T04:11:02.812Z] Validating nodejs source
+[warn] !  functions: package.json indicates an outdated version of firebase-functions. Please upgrade using npm install --save firebase-functions@latest in your functions directory. 
+[debug] [2026-02-27T04:11:04.740Z] > [functions] package.json contents: {
+  "name": "functions",
+  "description": "Cloud Functions for Firebase",
+  "scripts": {
+    "serve": "firebase emulators:start --only functions",
+    "shell": "firebase functions:shell",
+    "start": "npm run shell",
+    "deploy": "firebase deploy --only functions",
+    "logs": "firebase functions:log"
+  },
+  "engines": {
+    "node": "22"
+  },
+  "main": "index.js",
+  "dependencies": {
+    "@google-cloud/text-to-speech": "^5.3.0",
+    "@google/generative-ai": "^0.15.0",
+    "firebase-admin": "^11.11.1",
+    "firebase-functions": "^7.0.5"
+  },
+  "devDependencies": {
+    "firebase-functions-test": "^3.1.0"
+  },
+  "private": true
+}
+[debug] [2026-02-27T04:11:04.740Z] Building nodejs source
+[debug] [2026-02-27T04:11:04.741Z] Failed to find version of module node: reached end of search path C:\Users\jbati\AntiGravity\projeto-fila\functions\node_modules
+[info] +  functions: Using node@22 from host. 
+[debug] [2026-02-27T04:11:04.745Z] Could not find functions.yaml. Must use http discovery
+[debug] [2026-02-27T04:11:04.757Z] Found firebase-functions binary at 'C:\Users\jbati\AntiGravity\projeto-fila\functions\node_modules\.bin\firebase-functions'
+[info] Serving at port 8406
+
+[debug] [2026-02-27T04:11:05.744Z] Got response from /__/functions.yaml {"endpoints":{"generateSpeech":{"availableMemoryMb":null,"timeoutSeconds":null,"minInstances":null,"maxInstances":null,"ingressSettings":null,"concurrency":null,"serviceAccountEmail":null,"vpc":null,"platform":"gcfv2","labels":{},"httpsTrigger":{},"entryPoint":"generateSpeech"},"createInstitution":{"availableMemoryMb":null,"timeoutSeconds":null,"minInstances":null,"maxInstances":null,"ingressSettings":null,"concurrency":null,"serviceAccountEmail":null,"vpc":null,"platform":"gcfv2","labels":{},"callableTrigger":{},"entryPoint":"createInstitution"},"createUser":{"availableMemoryMb":null,"timeoutSeconds":null,"minInstances":null,"maxInstances":null,"ingressSettings":null,"concurrency":null,"serviceAccountEmail":null,"vpc":null,"platform":"gcfv2","labels":{},"callableTrigger":{},"entryPoint":"createUser"},"deleteUser":{"availableMemoryMb":null,"timeoutSeconds":null,"minInstances":null,"maxInstances":null,"ingressSettings":null,"concurrency":null,"serviceAccountEmail":null,"vpc":null,"platform":"gcfv2","labels":{},"callableTrigger":{},"entryPoint":"deleteUser"},"onPatientStatusChange":{"availableMemoryMb":null,"timeoutSeconds":null,"minInstances":null,"maxInstances":null,"ingressSettings":null,"concurrency":null,"serviceAccountEmail":null,"vpc":null,"platform":"gcfv2","labels":{},"eventTrigger":{"eventType":"google.cloud.firestore.document.v1.updated","eventFilters":{"database":"(default)","namespace":"(default)"},"eventFilterPathPatterns":{"document":"institutions/{establishmentId}/patients/{patientId}"},"retry":false},"entryPoint":"onPatientStatusChange"}},"specVersion":"v1alpha1","requiredAPIs":[],"extensions":{}}
+[info] +  functions: Loaded functions definitions from source: generateSpeech, createInstitution, createUser, deleteUser, onPatientStatusChange. {"metadata":{"emulator":{"name":"functions"},"message":"Loaded functions definitions from source: generateSpeech, createInstitution, createUser, deleteUser, onPatientStatusChange."}}
+[info] +  functions[us-central1-generateSpeech]: http function initialized (http://localhost:5001/fila-atendimento-472912/us-central1/generateSpeech). {"metadata":{"emulator":{"name":"functions"},"message":"\u001b[1mhttp\u001b[22m function initialized (http://localhost:5001/fila-atendimento-472912/us-central1/generateSpeech)."}}
+[info] +  functions[us-central1-createInstitution]: http function initialized (http://localhost:5001/fila-atendimento-472912/us-central1/createInstitution). {"metadata":{"emulator":{"name":"functions"},"message":"\u001b[1mhttp\u001b[22m function initialized (http://localhost:5001/fila-atendimento-472912/us-central1/createInstitution)."}}
+[info] +  functions[us-central1-createUser]: http function initialized (http://localhost:5001/fila-atendimento-472912/us-central1/createUser). {"metadata":{"emulator":{"name":"functions"},"message":"\u001b[1mhttp\u001b[22m function initialized (http://localhost:5001/fila-atendimento-472912/us-central1/createUser)."}}
+[info] +  functions[us-central1-deleteUser]: http function initialized (http://localhost:5001/fila-atendimento-472912/us-central1/deleteUser). {"metadata":{"emulator":{"name":"functions"},"message":"\u001b[1mhttp\u001b[22m function initialized (http://localhost:5001/fila-atendimento-472912/us-central1/deleteUser)."}}
+[info] i  functions[us-central1-onPatientStatusChange]: function ignored because the firestore emulator does not exist or is not running. {"metadata":{"emulator":{"name":"functions"},"message":"function ignored because the firestore emulator does not exist or is not running."}}
+[info] i  hosting: ::1 - - [27/Feb/2026:04:11:44 +0000] "GET /admin.html HTTP/1.1" 200 - "-" "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/145.0.0.0 Safari/537.36" {"metadata":{"emulator":{"name":"hosting"},"message":"::1 - - [27/Feb/2026:04:11:44 +0000] \"GET /admin.html HTTP/1.1\" 200 - \"-\" \"Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/145.0.0.0 Safari/537.36\""}}
+[info] i  hosting: ::1 - - [27/Feb/2026:04:11:44 +0000] "GET /admin.js HTTP/1.1" 200 - "http://localhost:5000/admin.html" "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/145.0.0.0 Safari/537.36" {"metadata":{"emulator":{"name":"hosting"},"message":"::1 - - [27/Feb/2026:04:11:44 +0000] \"GET /admin.js HTTP/1.1\" 200 - \"http://localhost:5000/admin.html\" \"Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/145.0.0.0 Safari/537.36\""}}
+[info] i  hosting: ::1 - - [27/Feb/2026:04:11:45 +0000] "GET /favicon.ico HTTP/1.1" 404 150 "http://localhost:5000/admin.html" "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/145.0.0.0 Safari/537.36" {"metadata":{"emulator":{"name":"hosting"},"message":"::1 - - [27/Feb/2026:04:11:45 +0000] \"GET /favicon.ico HTTP/1.1\" 404 150 \"http://localhost:5000/admin.html\" \"Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/145.0.0.0 Safari/537.36\""}}
+[info] i  hosting: ::1 - - [27/Feb/2026:04:12:29 +0000] "GET /admin.html HTTP/1.1" 200 - "-" "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/145.0.0.0 Safari/537.36" {"metadata":{"emulator":{"name":"hosting"},"message":"::1 - - [27/Feb/2026:04:12:29 +0000] \"GET /admin.html HTTP/1.1\" 200 - \"-\" \"Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/145.0.0.0 Safari/537.36\""}}
+[info] i  hosting: ::1 - - [27/Feb/2026:04:12:29 +0000] "GET /admin.js HTTP/1.1" 200 - "http://localhost:5000/admin.html" "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/145.0.0.0 Safari/537.36" {"metadata":{"emulator":{"name":"hosting"},"message":"::1 - - [27/Feb/2026:04:12:29 +0000] \"GET /admin.js HTTP/1.1\" 200 - \"http://localhost:5000/admin.html\" \"Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/145.0.0.0 Safari/537.36\""}}
+[info] i  hosting: ::1 - - [27/Feb/2026:04:13:17 +0000] "GET /admin.js HTTP/1.1" 200 - "-" "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/145.0.0.0 Safari/537.36" {"metadata":{"emulator":{"name":"hosting"},"message":"::1 - - [27/Feb/2026:04:13:17 +0000] \"GET /admin.js HTTP/1.1\" 200 - \"-\" \"Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/145.0.0.0 Safari/537.36\""}}
+[info] i  hosting: ::1 - - [27/Feb/2026:04:13:33 +0000] "GET /admin.html HTTP/1.1" 200 - "-" "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/145.0.0.0 Safari/537.36" {"metadata":{"emulator":{"name":"hosting"},"message":"::1 - - [27/Feb/2026:04:13:33 +0000] \"GET /admin.html HTTP/1.1\" 200 - \"-\" \"Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/145.0.0.0 Safari/537.36\""}}
+[info] i  hosting: ::1 - - [27/Feb/2026:04:14:56 +0000] "GET /src/main.js HTTP/1.1" 200 - "http://localhost:5000/" "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/145.0.0.0 Safari/537.36" {"metadata":{"emulator":{"name":"hosting"},"message":"::1 - - [27/Feb/2026:04:14:56 +0000] \"GET /src/main.js HTTP/1.1\" 200 - \"http://localhost:5000/\" \"Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/145.0.0.0 Safari/537.36\""}}
+[info] i  hosting: ::1 - - [27/Feb/2026:04:14:56 +0000] "GET /src/ui/CertificateModal.js HTTP/1.1" 200 - "http://localhost:5000/src/main.js" "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/145.0.0.0 Safari/537.36" {"metadata":{"emulator":{"name":"hosting"},"message":"::1 - - [27/Feb/2026:04:14:56 +0000] \"GET /src/ui/CertificateModal.js HTTP/1.1\" 200 - \"http://localhost:5000/src/main.js\" \"Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/145.0.0.0 Safari/537.36\""}}
+[info] i  hosting: ::1 - - [27/Feb/2026:04:14:56 +0000] "GET /src/ui/PrescriptionModal.js HTTP/1.1" 200 - "http://localhost:5000/src/main.js" "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/145.0.0.0 Safari/537.36" {"metadata":{"emulator":{"name":"hosting"},"message":"::1 - - [27/Feb/2026:04:14:56 +0000] \"GET /src/ui/PrescriptionModal.js HTTP/1.1\" 200 - \"http://localhost:5000/src/main.js\" \"Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/145.0.0.0 Safari/537.36\""}}
+[info] i  hosting: ::1 - - [27/Feb/2026:04:14:56 +0000] "GET /src/ui/layout.js HTTP/1.1" 200 - "http://localhost:5000/src/main.js" "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/145.0.0.0 Safari/537.36" {"metadata":{"emulator":{"name":"hosting"},"message":"::1 - - [27/Feb/2026:04:14:56 +0000] \"GET /src/ui/layout.js HTTP/1.1\" 200 - \"http://localhost:5000/src/main.js\" \"Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/145.0.0.0 Safari/537.36\""}}
+[info] i  hosting: ::1 - - [27/Feb/2026:04:15:00 +0000] "GET /index.html HTTP/1.1" 200 - "-" "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/145.0.0.0 Safari/537.36" {"metadata":{"emulator":{"name":"hosting"},"message":"::1 - - [27/Feb/2026:04:15:00 +0000] \"GET /index.html HTTP/1.1\" 200 - \"-\" \"Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/145.0.0.0 Safari/537.36\""}}
+[debug] [2026-02-27T04:15:11.621Z] Functions emulator received unknown request at path /
+[debug] [2026-02-27T04:15:11.678Z] Functions emulator received unknown request at path /favicon.ico
+[info] i  hosting: ::1 - - [27/Feb/2026:04:15:52 +0000] "GET /makesa.js HTTP/1.1" 404 148 "-" "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/145.0.0.0 Safari/537.36" {"metadata":{"emulator":{"name":"hosting"},"message":"::1 - - [27/Feb/2026:04:15:52 +0000] \"GET /makesa.js HTTP/1.1\" 404 148 \"-\" \"Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/145.0.0.0 Safari/537.36\""}}
+[info] i  hosting: ::1 - - [27/Feb/2026:04:16:03 +0000] "GET /users.html HTTP/1.1" 200 - "-" "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/145.0.0.0 Safari/537.36" {"metadata":{"emulator":{"name":"hosting"},"message":"::1 - - [27/Feb/2026:04:16:03 +0000] \"GET /users.html HTTP/1.1\" 200 - \"-\" \"Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/145.0.0.0 Safari/537.36\""}}
+[info] i  hosting: ::1 - - [27/Feb/2026:04:16:03 +0000] "GET /users.js HTTP/1.1" 200 - "http://localhost:5000/users.html" "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/145.0.0.0 Safari/537.36" {"metadata":{"emulator":{"name":"hosting"},"message":"::1 - - [27/Feb/2026:04:16:03 +0000] \"GET /users.js HTTP/1.1\" 200 - \"http://localhost:5000/users.html\" \"Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/145.0.0.0 Safari/537.36\""}}
+[debug] [2026-02-27T04:30:15.939Z] File C:\Users\jbati\AntiGravity\projeto-fila\functions\migrate_data.js changed, reloading triggers {"metadata":{"emulator":{"name":"functions"},"message":"File C:\\Users\\jbati\\AntiGravity\\projeto-fila\\functions\\migrate_data.js changed, reloading triggers"}}
+[debug] [2026-02-27T04:30:16.948Z] Validating nodejs source
+[warn] !  functions: package.json indicates an outdated version of firebase-functions. Please upgrade using npm install --save firebase-functions@latest in your functions directory. 
+[debug] [2026-02-27T04:30:19.786Z] > [functions] package.json contents: {
+  "name": "functions",
+  "description": "Cloud Functions for Firebase",
+  "scripts": {
+    "serve": "firebase emulators:start --only functions",
+    "shell": "firebase functions:shell",
+    "start": "npm run shell",
+    "deploy": "firebase deploy --only functions",
+    "logs": "firebase functions:log"
+  },
+  "engines": {
+    "node": "22"
+  },
+  "main": "index.js",
+  "dependencies": {
+    "@google-cloud/text-to-speech": "^5.3.0",
+    "@google/generative-ai": "^0.15.0",
+    "firebase-admin": "^11.11.1",
+    "firebase-functions": "^7.0.5"
+  },
+  "devDependencies": {
+    "firebase-functions-test": "^3.1.0"
+  },
+  "private": true
+}
+[debug] [2026-02-27T04:30:19.786Z] Building nodejs source
+[debug] [2026-02-27T04:30:19.786Z] Failed to find version of module node: reached end of search path C:\Users\jbati\AntiGravity\projeto-fila\functions\node_modules
+[info] +  functions: Using node@22 from host. 
+[debug] [2026-02-27T04:30:19.787Z] Could not find functions.yaml. Must use http discovery
+[debug] [2026-02-27T04:30:19.794Z] Found firebase-functions binary at 'C:\Users\jbati\AntiGravity\projeto-fila\functions\node_modules\.bin\firebase-functions'
+[info] Serving at port 8928
+
+[debug] [2026-02-27T04:30:20.665Z] Got response from /__/functions.yaml {"endpoints":{"generateSpeech":{"availableMemoryMb":null,"timeoutSeconds":null,"minInstances":null,"maxInstances":null,"ingressSettings":null,"concurrency":null,"serviceAccountEmail":null,"vpc":null,"platform":"gcfv2","labels":{},"httpsTrigger":{},"entryPoint":"generateSpeech"},"createInstitution":{"availableMemoryMb":null,"timeoutSeconds":null,"minInstances":null,"maxInstances":null,"ingressSettings":null,"concurrency":null,"serviceAccountEmail":null,"vpc":null,"platform":"gcfv2","labels":{},"callableTrigger":{},"entryPoint":"createInstitution"},"createUser":{"availableMemoryMb":null,"timeoutSeconds":null,"minInstances":null,"maxInstances":null,"ingressSettings":null,"concurrency":null,"serviceAccountEmail":null,"vpc":null,"platform":"gcfv2","labels":{},"callableTrigger":{},"entryPoint":"createUser"},"deleteUser":{"availableMemoryMb":null,"timeoutSeconds":null,"minInstances":null,"maxInstances":null,"ingressSettings":null,"concurrency":null,"serviceAccountEmail":null,"vpc":null,"platform":"gcfv2","labels":{},"callableTrigger":{},"entryPoint":"deleteUser"},"onPatientStatusChange":{"availableMemoryMb":null,"timeoutSeconds":null,"minInstances":null,"maxInstances":null,"ingressSettings":null,"concurrency":null,"serviceAccountEmail":null,"vpc":null,"platform":"gcfv2","labels":{},"eventTrigger":{"eventType":"google.cloud.firestore.document.v1.updated","eventFilters":{"database":"(default)","namespace":"(default)"},"eventFilterPathPatterns":{"document":"institutions/{establishmentId}/patients/{patientId}"},"retry":false},"entryPoint":"onPatientStatusChange"}},"specVersion":"v1alpha1","requiredAPIs":[],"extensions":{}}
+[info] +  functions: Loaded functions definitions from source: generateSpeech, createInstitution, createUser, deleteUser, onPatientStatusChange. {"metadata":{"emulator":{"name":"functions"},"message":"Loaded functions definitions from source: generateSpeech, createInstitution, createUser, deleteUser, onPatientStatusChange."}}
+[debug] [2026-02-27T04:35:11.610Z] File C:\Users\jbati\AntiGravity\projeto-fila\functions\serviceAccountKey.json changed, reloading triggers {"metadata":{"emulator":{"name":"functions"},"message":"File C:\\Users\\jbati\\AntiGravity\\projeto-fila\\functions\\serviceAccountKey.json changed, reloading triggers"}}
+[debug] [2026-02-27T04:35:12.620Z] Validating nodejs source
+[warn] !  functions: package.json indicates an outdated version of firebase-functions. Please upgrade using npm install --save firebase-functions@latest in your functions directory. 
+[debug] [2026-02-27T04:35:14.733Z] > [functions] package.json contents: {
+  "name": "functions",
+  "description": "Cloud Functions for Firebase",
+  "scripts": {
+    "serve": "firebase emulators:start --only functions",
+    "shell": "firebase functions:shell",
+    "start": "npm run shell",
+    "deploy": "firebase deploy --only functions",
+    "logs": "firebase functions:log"
+  },
+  "engines": {
+    "node": "22"
+  },
+  "main": "index.js",
+  "dependencies": {
+    "@google-cloud/text-to-speech": "^5.3.0",
+    "@google/generative-ai": "^0.15.0",
+    "firebase-admin": "^11.11.1",
+    "firebase-functions": "^7.0.5"
+  },
+  "devDependencies": {
+    "firebase-functions-test": "^3.1.0"
+  },
+  "private": true
+}
+[debug] [2026-02-27T04:35:14.734Z] Building nodejs source
+[debug] [2026-02-27T04:35:14.734Z] Failed to find version of module node: reached end of search path C:\Users\jbati\AntiGravity\projeto-fila\functions\node_modules
+[info] +  functions: Using node@22 from host. 
+[debug] [2026-02-27T04:35:14.735Z] Could not find functions.yaml. Must use http discovery
+[debug] [2026-02-27T04:35:14.751Z] Found firebase-functions binary at 'C:\Users\jbati\AntiGravity\projeto-fila\functions\node_modules\.bin\firebase-functions'
+[info] Serving at port 8974
+
+[debug] [2026-02-27T04:35:15.740Z] Got response from /__/functions.yaml {"endpoints":{"generateSpeech":{"availableMemoryMb":null,"timeoutSeconds":null,"minInstances":null,"maxInstances":null,"ingressSettings":null,"concurrency":null,"serviceAccountEmail":null,"vpc":null,"platform":"gcfv2","labels":{},"httpsTrigger":{},"entryPoint":"generateSpeech"},"createInstitution":{"availableMemoryMb":null,"timeoutSeconds":null,"minInstances":null,"maxInstances":null,"ingressSettings":null,"concurrency":null,"serviceAccountEmail":null,"vpc":null,"platform":"gcfv2","labels":{},"callableTrigger":{},"entryPoint":"createInstitution"},"createUser":{"availableMemoryMb":null,"timeoutSeconds":null,"minInstances":null,"maxInstances":null,"ingressSettings":null,"concurrency":null,"serviceAccountEmail":null,"vpc":null,"platform":"gcfv2","labels":{},"callableTrigger":{},"entryPoint":"createUser"},"deleteUser":{"availableMemoryMb":null,"timeoutSeconds":null,"minInstances":null,"maxInstances":null,"ingressSettings":null,"concurrency":null,"serviceAccountEmail":null,"vpc":null,"platform":"gcfv2","labels":{},"callableTrigger":{},"entryPoint":"deleteUser"},"onPatientStatusChange":{"availableMemoryMb":null,"timeoutSeconds":null,"minInstances":null,"maxInstances":null,"ingressSettings":null,"concurrency":null,"serviceAccountEmail":null,"vpc":null,"platform":"gcfv2","labels":{},"eventTrigger":{"eventType":"google.cloud.firestore.document.v1.updated","eventFilters":{"database":"(default)","namespace":"(default)"},"eventFilterPathPatterns":{"document":"institutions/{establishmentId}/patients/{patientId}"},"retry":false},"entryPoint":"onPatientStatusChange"}},"specVersion":"v1alpha1","requiredAPIs":[],"extensions":{}}
+[info] +  functions: Loaded functions definitions from source: generateSpeech, createInstitution, createUser, deleteUser, onPatientStatusChange. {"metadata":{"emulator":{"name":"functions"},"message":"Loaded functions definitions from source: generateSpeech, createInstitution, createUser, deleteUser, onPatientStatusChange."}}
+[debug] [2026-02-27T04:36:23.656Z] File C:\Users\jbati\AntiGravity\projeto-fila\functions\migrate_data.js changed, reloading triggers {"metadata":{"emulator":{"name":"functions"},"message":"File C:\\Users\\jbati\\AntiGravity\\projeto-fila\\functions\\migrate_data.js changed, reloading triggers"}}
+[debug] [2026-02-27T04:36:24.667Z] Validating nodejs source
+[warn] !  functions: package.json indicates an outdated version of firebase-functions. Please upgrade using npm install --save firebase-functions@latest in your functions directory. 
+[debug] [2026-02-27T04:36:26.554Z] > [functions] package.json contents: {
+  "name": "functions",
+  "description": "Cloud Functions for Firebase",
+  "scripts": {
+    "serve": "firebase emulators:start --only functions",
+    "shell": "firebase functions:shell",
+    "start": "npm run shell",
+    "deploy": "firebase deploy --only functions",
+    "logs": "firebase functions:log"
+  },
+  "engines": {
+    "node": "22"
+  },
+  "main": "index.js",
+  "dependencies": {
+    "@google-cloud/text-to-speech": "^5.3.0",
+    "@google/generative-ai": "^0.15.0",
+    "firebase-admin": "^11.11.1",
+    "firebase-functions": "^7.0.5"
+  },
+  "devDependencies": {
+    "firebase-functions-test": "^3.1.0"
+  },
+  "private": true
+}
+[debug] [2026-02-27T04:36:26.554Z] Building nodejs source
+[debug] [2026-02-27T04:36:26.554Z] Failed to find version of module node: reached end of search path C:\Users\jbati\AntiGravity\projeto-fila\functions\node_modules
+[info] +  functions: Using node@22 from host. 
+[debug] [2026-02-27T04:36:26.555Z] Could not find functions.yaml. Must use http discovery
+[debug] [2026-02-27T04:36:26.562Z] Found firebase-functions binary at 'C:\Users\jbati\AntiGravity\projeto-fila\functions\node_modules\.bin\firebase-functions'
+[info] Serving at port 8113
+
+[debug] [2026-02-27T04:36:27.621Z] Got response from /__/functions.yaml {"endpoints":{"generateSpeech":{"availableMemoryMb":null,"timeoutSeconds":null,"minInstances":null,"maxInstances":null,"ingressSettings":null,"concurrency":null,"serviceAccountEmail":null,"vpc":null,"platform":"gcfv2","labels":{},"httpsTrigger":{},"entryPoint":"generateSpeech"},"createInstitution":{"availableMemoryMb":null,"timeoutSeconds":null,"minInstances":null,"maxInstances":null,"ingressSettings":null,"concurrency":null,"serviceAccountEmail":null,"vpc":null,"platform":"gcfv2","labels":{},"callableTrigger":{},"entryPoint":"createInstitution"},"createUser":{"availableMemoryMb":null,"timeoutSeconds":null,"minInstances":null,"maxInstances":null,"ingressSettings":null,"concurrency":null,"serviceAccountEmail":null,"vpc":null,"platform":"gcfv2","labels":{},"callableTrigger":{},"entryPoint":"createUser"},"deleteUser":{"availableMemoryMb":null,"timeoutSeconds":null,"minInstances":null,"maxInstances":null,"ingressSettings":null,"concurrency":null,"serviceAccountEmail":null,"vpc":null,"platform":"gcfv2","labels":{},"callableTrigger":{},"entryPoint":"deleteUser"},"onPatientStatusChange":{"availableMemoryMb":null,"timeoutSeconds":null,"minInstances":null,"maxInstances":null,"ingressSettings":null,"concurrency":null,"serviceAccountEmail":null,"vpc":null,"platform":"gcfv2","labels":{},"eventTrigger":{"eventType":"google.cloud.firestore.document.v1.updated","eventFilters":{"database":"(default)","namespace":"(default)"},"eventFilterPathPatterns":{"document":"institutions/{establishmentId}/patients/{patientId}"},"retry":false},"entryPoint":"onPatientStatusChange"}},"specVersion":"v1alpha1","requiredAPIs":[],"extensions":{}}
+[info] +  functions: Loaded functions definitions from source: generateSpeech, createInstitution, createUser, deleteUser, onPatientStatusChange. {"metadata":{"emulator":{"name":"functions"},"message":"Loaded functions definitions from source: generateSpeech, createInstitution, createUser, deleteUser, onPatientStatusChange."}}
+[debug] [2026-02-27T04:38:54.928Z] ----------------------------------------------------------------------
+[debug] [2026-02-27T04:38:54.932Z] Command:       C:\Program Files\nodejs\node.exe C:\Users\jbati\AppData\Roaming\npm\node_modules\firebase-tools\lib\bin\firebase.js serve --only hosting,functions
+[debug] [2026-02-27T04:38:54.933Z] CLI Version:   14.22.0
+[debug] [2026-02-27T04:38:54.933Z] Platform:      win32
+[debug] [2026-02-27T04:38:54.933Z] Node Version:  v22.19.0
+[debug] [2026-02-27T04:38:54.934Z] Time:          Fri Feb 27 2026 01:38:54 GMT-0300 (Horário Padrão de Brasília)
+[debug] [2026-02-27T04:38:54.934Z] ----------------------------------------------------------------------
+[debug] 
+[debug] [2026-02-27T04:38:55.384Z] > command requires scopes: ["email","openid","https://www.googleapis.com/auth/cloudplatformprojects.readonly","https://www.googleapis.com/auth/firebase","https://www.googleapis.com/auth/cloud-platform"]
+[debug] [2026-02-27T04:38:55.384Z] > authorizing via signed-in user (headneurotico@gmail.com)
+[debug] [2026-02-27T04:38:55.385Z] [iam] checking project fila-atendimento-472912 for permissions ["firebase.projects.get"]
+[debug] [2026-02-27T04:38:55.385Z] Checked if tokens are valid: false, expires at: 1772167070531
+[debug] [2026-02-27T04:38:55.385Z] Checked if tokens are valid: false, expires at: 1772167070531
+[debug] [2026-02-27T04:38:55.386Z] > refreshing access token with scopes: []
+[debug] [2026-02-27T04:38:55.388Z] >>> [apiv2][query] POST https://www.googleapis.com/oauth2/v3/token [none]
+[debug] [2026-02-27T04:38:55.388Z] >>> [apiv2][body] POST https://www.googleapis.com/oauth2/v3/token [omitted]
+[debug] [2026-02-27T04:38:56.093Z] <<< [apiv2][status] POST https://www.googleapis.com/oauth2/v3/token 200
+[debug] [2026-02-27T04:38:56.093Z] <<< [apiv2][body] POST https://www.googleapis.com/oauth2/v3/token [omitted]
+[debug] [2026-02-27T04:38:56.108Z] >>> [apiv2][query] POST https://cloudresourcemanager.googleapis.com/v1/projects/fila-atendimento-472912:testIamPermissions [none]
+[debug] [2026-02-27T04:38:56.108Z] >>> [apiv2][(partial)header] POST https://cloudresourcemanager.googleapis.com/v1/projects/fila-atendimento-472912:testIamPermissions x-goog-quota-user=projects/fila-atendimento-472912
+[debug] [2026-02-27T04:38:56.108Z] >>> [apiv2][body] POST https://cloudresourcemanager.googleapis.com/v1/projects/fila-atendimento-472912:testIamPermissions {"permissions":["firebase.projects.get"]}
+[debug] [2026-02-27T04:38:57.727Z] <<< [apiv2][status] POST https://cloudresourcemanager.googleapis.com/v1/projects/fila-atendimento-472912:testIamPermissions 200
+[debug] [2026-02-27T04:38:57.727Z] <<< [apiv2][body] POST https://cloudresourcemanager.googleapis.com/v1/projects/fila-atendimento-472912:testIamPermissions {"permissions":["firebase.projects.get"]}
+[debug] [2026-02-27T04:38:57.729Z] Checked if tokens are valid: true, expires at: 1772170735093
+[debug] [2026-02-27T04:38:57.730Z] Checked if tokens are valid: true, expires at: 1772170735093
+[debug] [2026-02-27T04:38:57.730Z] >>> [apiv2][query] GET https://cloudresourcemanager.googleapis.com/v1/projects/fila-atendimento-472912 [none]
+[debug] [2026-02-27T04:38:58.061Z] <<< [apiv2][status] GET https://cloudresourcemanager.googleapis.com/v1/projects/fila-atendimento-472912 200
+[debug] [2026-02-27T04:38:58.061Z] <<< [apiv2][body] GET https://cloudresourcemanager.googleapis.com/v1/projects/fila-atendimento-472912 {"projectNumber":"3576032082","projectId":"fila-atendimento-472912","lifecycleState":"ACTIVE","name":"Fila-Atendimento","labels":{"generative-language":"enabled","firebase":"enabled","firebase-core":"disabled"},"createTime":"2025-09-22T12:59:20.238301Z"}
+[debug] [2026-02-27T04:38:58.072Z] Checked if tokens are valid: true, expires at: 1772170735093
+[debug] [2026-02-27T04:38:58.073Z] Checked if tokens are valid: true, expires at: 1772170735093
+[debug] [2026-02-27T04:38:58.091Z] >>> [apiv2][query] GET https://firebasehosting.googleapis.com/v1beta1/projects/fila-atendimento-472912/sites 
+[debug] [2026-02-27T04:38:58.106Z] defaultcredentials: writing to file C:\Users\jbati\AppData\Roaming\firebase\headneurotico_gmail_com_application_default_credentials.json
+[debug] [2026-02-27T04:38:58.109Z] Setting GAC to C:\Users\jbati\AppData\Roaming\firebase\headneurotico_gmail_com_application_default_credentials.json {"metadata":{"emulator":{"name":"functions"},"message":"Setting GAC to C:\\Users\\jbati\\AppData\\Roaming\\firebase\\headneurotico_gmail_com_application_default_credentials.json"}}
+[debug] [2026-02-27T04:38:58.110Z] Checked if tokens are valid: true, expires at: 1772170735093
+[debug] [2026-02-27T04:38:58.110Z] Checked if tokens are valid: true, expires at: 1772170735093
+[debug] [2026-02-27T04:38:58.110Z] >>> [apiv2][query] GET https://firebase.googleapis.com/v1beta1/projects/fila-atendimento-472912/adminSdkConfig [none]
+[debug] [2026-02-27T04:38:59.107Z] <<< [apiv2][status] GET https://firebase.googleapis.com/v1beta1/projects/fila-atendimento-472912/adminSdkConfig 200
+[debug] [2026-02-27T04:38:59.107Z] <<< [apiv2][body] GET https://firebase.googleapis.com/v1beta1/projects/fila-atendimento-472912/adminSdkConfig {"projectId":"fila-atendimento-472912","storageBucket":"fila-atendimento-472912.firebasestorage.app"}
+[debug] [2026-02-27T04:39:00.276Z] <<< [apiv2][status] GET https://firebasehosting.googleapis.com/v1beta1/projects/fila-atendimento-472912/sites 200
+[debug] [2026-02-27T04:39:00.276Z] <<< [apiv2][body] GET https://firebasehosting.googleapis.com/v1beta1/projects/fila-atendimento-472912/sites {"sites":[{"name":"projects/fila-atendimento-472912/sites/fila-atendimento-472912","defaultUrl":"https://fila-atendimento-472912.web.app","appId":"1:3576032082:web:82a9beeef02344889da88b","type":"DEFAULT_SITE"}]}
+[debug] [2026-02-27T04:39:00.276Z] Checked if tokens are valid: true, expires at: 1772170735093
+[debug] [2026-02-27T04:39:00.277Z] Checked if tokens are valid: true, expires at: 1772170735093
+[debug] [2026-02-27T04:39:00.277Z] >>> [apiv2][query] GET https://firebase.googleapis.com/v1beta1/projects/fila-atendimento-472912/webApps/1:3576032082:web:82a9beeef02344889da88b/config [none]
+[debug] [2026-02-27T04:39:02.211Z] <<< [apiv2][status] GET https://firebase.googleapis.com/v1beta1/projects/fila-atendimento-472912/webApps/1:3576032082:web:82a9beeef02344889da88b/config 200
+[debug] [2026-02-27T04:39:02.211Z] <<< [apiv2][body] GET https://firebase.googleapis.com/v1beta1/projects/fila-atendimento-472912/webApps/1:3576032082:web:82a9beeef02344889da88b/config {"projectId":"fila-atendimento-472912","appId":"1:3576032082:web:82a9beeef02344889da88b","storageBucket":"fila-atendimento-472912.firebasestorage.app","apiKey":"AIzaSyB7vn_hqxOIbdi3NjF54_l_wUdHR166wxY","authDomain":"fila-atendimento-472912.firebaseapp.com","messagingSenderId":"3576032082","measurementId":"G-MWVSPQWQBJ","projectNumber":"3576032082","version":"2"}
+[debug] [2026-02-27T04:39:02.221Z] Checked if tokens are valid: true, expires at: 1772170735093
+[debug] [2026-02-27T04:39:02.221Z] Checked if tokens are valid: true, expires at: 1772170735093
+[debug] [2026-02-27T04:39:02.222Z] >>> [apiv2][query] GET https://firebase.googleapis.com/v1beta1/projects/fila-atendimento-472912 [none]
+[debug] [2026-02-27T04:39:02.660Z] <<< [apiv2][status] GET https://firebase.googleapis.com/v1beta1/projects/fila-atendimento-472912 200
+[debug] [2026-02-27T04:39:02.661Z] <<< [apiv2][body] GET https://firebase.googleapis.com/v1beta1/projects/fila-atendimento-472912 {"projectId":"fila-atendimento-472912","projectNumber":"3576032082","displayName":"Fila-Atendimento","name":"projects/fila-atendimento-472912","resources":{"hostingSite":"fila-atendimento-472912"},"state":"ACTIVE","etag":"1_2e390b99-4180-4014-8bdc-c3df4160e51e"}
+[info] i  functions: Watching "C:\Users\jbati\AntiGravity\projeto-fila\functions" for Cloud Functions... {"metadata":{"emulator":{"name":"functions"},"message":"Watching \"C:\\Users\\jbati\\AntiGravity\\projeto-fila\\functions\" for Cloud Functions..."}}
+[info] i  hosting[fila-atendimento-472912]: Serving hosting files from: public {"metadata":{"emulator":{"name":"hosting"},"message":"Serving hosting files from: \u001b[1mpublic\u001b[22m"}}
+[info] +  hosting[fila-atendimento-472912]: Local server: http://localhost:5000 {"metadata":{"emulator":{"name":"hosting"},"message":"Local server: \u001b[4m\u001b[1mhttp://localhost:5000\u001b[22m\u001b[24m"}}
+[debug] [2026-02-27T04:39:02.704Z] Validating nodejs source
+[warn] !  functions: package.json indicates an outdated version of firebase-functions. Please upgrade using npm install --save firebase-functions@latest in your functions directory. 
+[debug] [2026-02-27T04:39:04.383Z] > [functions] package.json contents: {
+  "name": "functions",
+  "description": "Cloud Functions for Firebase",
+  "scripts": {
+    "serve": "firebase emulators:start --only functions",
+    "shell": "firebase functions:shell",
+    "start": "npm run shell",
+    "deploy": "firebase deploy --only functions",
+    "logs": "firebase functions:log"
+  },
+  "engines": {
+    "node": "22"
+  },
+  "main": "index.js",
+  "dependencies": {
+    "@google-cloud/text-to-speech": "^5.3.0",
+    "@google/generative-ai": "^0.15.0",
+    "firebase-admin": "^11.11.1",
+    "firebase-functions": "^7.0.5"
+  },
+  "devDependencies": {
+    "firebase-functions-test": "^3.1.0"
+  },
+  "private": true
+}
+[debug] [2026-02-27T04:39:04.383Z] Building nodejs source
+[debug] [2026-02-27T04:39:04.383Z] Failed to find version of module node: reached end of search path C:\Users\jbati\AntiGravity\projeto-fila\functions\node_modules
+[info] +  functions: Using node@22 from host. 
+[debug] [2026-02-27T04:39:04.386Z] Could not find functions.yaml. Must use http discovery
+[debug] [2026-02-27T04:39:04.394Z] Found firebase-functions binary at 'C:\Users\jbati\AntiGravity\projeto-fila\functions\node_modules\.bin\firebase-functions'
+[info] Serving at port 8944
+
+[debug] [2026-02-27T04:39:05.634Z] Got response from /__/functions.yaml {"endpoints":{"generateSpeech":{"availableMemoryMb":null,"timeoutSeconds":null,"minInstances":null,"maxInstances":null,"ingressSettings":null,"concurrency":null,"serviceAccountEmail":null,"vpc":null,"platform":"gcfv2","labels":{},"httpsTrigger":{},"entryPoint":"generateSpeech"},"createInstitution":{"availableMemoryMb":null,"timeoutSeconds":null,"minInstances":null,"maxInstances":null,"ingressSettings":null,"concurrency":null,"serviceAccountEmail":null,"vpc":null,"platform":"gcfv2","labels":{},"callableTrigger":{},"entryPoint":"createInstitution"},"createUser":{"availableMemoryMb":null,"timeoutSeconds":null,"minInstances":null,"maxInstances":null,"ingressSettings":null,"concurrency":null,"serviceAccountEmail":null,"vpc":null,"platform":"gcfv2","labels":{},"callableTrigger":{},"entryPoint":"createUser"},"deleteUser":{"availableMemoryMb":null,"timeoutSeconds":null,"minInstances":null,"maxInstances":null,"ingressSettings":null,"concurrency":null,"serviceAccountEmail":null,"vpc":null,"platform":"gcfv2","labels":{},"callableTrigger":{},"entryPoint":"deleteUser"},"onPatientStatusChange":{"availableMemoryMb":null,"timeoutSeconds":null,"minInstances":null,"maxInstances":null,"ingressSettings":null,"concurrency":null,"serviceAccountEmail":null,"vpc":null,"platform":"gcfv2","labels":{},"eventTrigger":{"eventType":"google.cloud.firestore.document.v1.updated","eventFilters":{"database":"(default)","namespace":"(default)"},"eventFilterPathPatterns":{"document":"institutions/{establishmentId}/patients/{patientId}"},"retry":false},"entryPoint":"onPatientStatusChange"}},"specVersion":"v1alpha1","requiredAPIs":[],"extensions":{}}
+[info] +  functions: Loaded functions definitions from source: generateSpeech, createInstitution, createUser, deleteUser, onPatientStatusChange. {"metadata":{"emulator":{"name":"functions"},"message":"Loaded functions definitions from source: generateSpeech, createInstitution, createUser, deleteUser, onPatientStatusChange."}}
+[info] +  functions[us-central1-generateSpeech]: http function initialized (http://localhost:5001/fila-atendimento-472912/us-central1/generateSpeech). {"metadata":{"emulator":{"name":"functions"},"message":"\u001b[1mhttp\u001b[22m function initialized (http://localhost:5001/fila-atendimento-472912/us-central1/generateSpeech)."}}
+[info] +  functions[us-central1-createInstitution]: http function initialized (http://localhost:5001/fila-atendimento-472912/us-central1/createInstitution). {"metadata":{"emulator":{"name":"functions"},"message":"\u001b[1mhttp\u001b[22m function initialized (http://localhost:5001/fila-atendimento-472912/us-central1/createInstitution)."}}
+[info] +  functions[us-central1-createUser]: http function initialized (http://localhost:5001/fila-atendimento-472912/us-central1/createUser). {"metadata":{"emulator":{"name":"functions"},"message":"\u001b[1mhttp\u001b[22m function initialized (http://localhost:5001/fila-atendimento-472912/us-central1/createUser)."}}
+[info] +  functions[us-central1-deleteUser]: http function initialized (http://localhost:5001/fila-atendimento-472912/us-central1/deleteUser). {"metadata":{"emulator":{"name":"functions"},"message":"\u001b[1mhttp\u001b[22m function initialized (http://localhost:5001/fila-atendimento-472912/us-central1/deleteUser)."}}
+[info] i  functions[us-central1-onPatientStatusChange]: function ignored because the firestore emulator does not exist or is not running. {"metadata":{"emulator":{"name":"functions"},"message":"function ignored because the firestore emulator does not exist or is not running."}}
+[info] i  hosting: ::1 - - [27/Feb/2026:04:40:07 +0000] "GET /admin.html HTTP/1.1" 200 - "-" "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/145.0.0.0 Safari/537.36" {"metadata":{"emulator":{"name":"hosting"},"message":"::1 - - [27/Feb/2026:04:40:07 +0000] \"GET /admin.html HTTP/1.1\" 200 - \"-\" \"Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/145.0.0.0 Safari/537.36\""}}
+[info] i  hosting: ::1 - - [27/Feb/2026:04:40:07 +0000] "GET /admin.js HTTP/1.1" 200 - "http://localhost:5000/admin.html" "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/145.0.0.0 Safari/537.36" {"metadata":{"emulator":{"name":"hosting"},"message":"::1 - - [27/Feb/2026:04:40:07 +0000] \"GET /admin.js HTTP/1.1\" 200 - \"http://localhost:5000/admin.html\" \"Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/145.0.0.0 Safari/537.36\""}}
+[info] i  hosting: ::1 - - [27/Feb/2026:04:40:07 +0000] "GET /src/config/firebase.js HTTP/1.1" 200 - "http://localhost:5000/admin.js" "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/145.0.0.0 Safari/537.36" {"metadata":{"emulator":{"name":"hosting"},"message":"::1 - - [27/Feb/2026:04:40:07 +0000] \"GET /src/config/firebase.js HTTP/1.1\" 200 - \"http://localhost:5000/admin.js\" \"Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/145.0.0.0 Safari/537.36\""}}
+[debug] [2026-02-27T04:41:11.043Z] File C:\Users\jbati\AntiGravity\projeto-fila\functions\set_admin_password.js changed, reloading triggers {"metadata":{"emulator":{"name":"functions"},"message":"File C:\\Users\\jbati\\AntiGravity\\projeto-fila\\functions\\set_admin_password.js changed, reloading triggers"}}
+[debug] [2026-02-27T04:41:12.045Z] Validating nodejs source
+[warn] !  functions: package.json indicates an outdated version of firebase-functions. Please upgrade using npm install --save firebase-functions@latest in your functions directory. 
+[debug] [2026-02-27T04:41:13.595Z] > [functions] package.json contents: {
+  "name": "functions",
+  "description": "Cloud Functions for Firebase",
+  "scripts": {
+    "serve": "firebase emulators:start --only functions",
+    "shell": "firebase functions:shell",
+    "start": "npm run shell",
+    "deploy": "firebase deploy --only functions",
+    "logs": "firebase functions:log"
+  },
+  "engines": {
+    "node": "22"
+  },
+  "main": "index.js",
+  "dependencies": {
+    "@google-cloud/text-to-speech": "^5.3.0",
+    "@google/generative-ai": "^0.15.0",
+    "firebase-admin": "^11.11.1",
+    "firebase-functions": "^7.0.5"
+  },
+  "devDependencies": {
+    "firebase-functions-test": "^3.1.0"
+  },
+  "private": true
+}
+[debug] [2026-02-27T04:41:13.596Z] Building nodejs source
+[debug] [2026-02-27T04:41:13.596Z] Failed to find version of module node: reached end of search path C:\Users\jbati\AntiGravity\projeto-fila\functions\node_modules
+[info] +  functions: Using node@22 from host. 
+[debug] [2026-02-27T04:41:13.597Z] Could not find functions.yaml. Must use http discovery
+[debug] [2026-02-27T04:41:13.603Z] Found firebase-functions binary at 'C:\Users\jbati\AntiGravity\projeto-fila\functions\node_modules\.bin\firebase-functions'
+[info] Serving at port 8575
+
+[debug] [2026-02-27T04:41:14.766Z] Got response from /__/functions.yaml {"endpoints":{"generateSpeech":{"availableMemoryMb":null,"timeoutSeconds":null,"minInstances":null,"maxInstances":null,"ingressSettings":null,"concurrency":null,"serviceAccountEmail":null,"vpc":null,"platform":"gcfv2","labels":{},"httpsTrigger":{},"entryPoint":"generateSpeech"},"createInstitution":{"availableMemoryMb":null,"timeoutSeconds":null,"minInstances":null,"maxInstances":null,"ingressSettings":null,"concurrency":null,"serviceAccountEmail":null,"vpc":null,"platform":"gcfv2","labels":{},"callableTrigger":{},"entryPoint":"createInstitution"},"createUser":{"availableMemoryMb":null,"timeoutSeconds":null,"minInstances":null,"maxInstances":null,"ingressSettings":null,"concurrency":null,"serviceAccountEmail":null,"vpc":null,"platform":"gcfv2","labels":{},"callableTrigger":{},"entryPoint":"createUser"},"deleteUser":{"availableMemoryMb":null,"timeoutSeconds":null,"minInstances":null,"maxInstances":null,"ingressSettings":null,"concurrency":null,"serviceAccountEmail":null,"vpc":null,"platform":"gcfv2","labels":{},"callableTrigger":{},"entryPoint":"deleteUser"},"onPatientStatusChange":{"availableMemoryMb":null,"timeoutSeconds":null,"minInstances":null,"maxInstances":null,"ingressSettings":null,"concurrency":null,"serviceAccountEmail":null,"vpc":null,"platform":"gcfv2","labels":{},"eventTrigger":{"eventType":"google.cloud.firestore.document.v1.updated","eventFilters":{"database":"(default)","namespace":"(default)"},"eventFilterPathPatterns":{"document":"institutions/{establishmentId}/patients/{patientId}"},"retry":false},"entryPoint":"onPatientStatusChange"}},"specVersion":"v1alpha1","requiredAPIs":[],"extensions":{}}
+[info] +  functions: Loaded functions definitions from source: generateSpeech, createInstitution, createUser, deleteUser, onPatientStatusChange. {"metadata":{"emulator":{"name":"functions"},"message":"Loaded functions definitions from source: generateSpeech, createInstitution, createUser, deleteUser, onPatientStatusChange."}}
+[debug] [2026-02-27T04:41:49.169Z] File C:\Users\jbati\AntiGravity\projeto-fila\functions\set_admin_password.js changed, reloading triggers {"metadata":{"emulator":{"name":"functions"},"message":"File C:\\Users\\jbati\\AntiGravity\\projeto-fila\\functions\\set_admin_password.js changed, reloading triggers"}}
+[debug] [2026-02-27T04:41:50.173Z] Validating nodejs source
+[warn] !  functions: package.json indicates an outdated version of firebase-functions. Please upgrade using npm install --save firebase-functions@latest in your functions directory. 
+[debug] [2026-02-27T04:41:52.836Z] > [functions] package.json contents: {
+  "name": "functions",
+  "description": "Cloud Functions for Firebase",
+  "scripts": {
+    "serve": "firebase emulators:start --only functions",
+    "shell": "firebase functions:shell",
+    "start": "npm run shell",
+    "deploy": "firebase deploy --only functions",
+    "logs": "firebase functions:log"
+  },
+  "engines": {
+    "node": "22"
+  },
+  "main": "index.js",
+  "dependencies": {
+    "@google-cloud/text-to-speech": "^5.3.0",
+    "@google/generative-ai": "^0.15.0",
+    "firebase-admin": "^11.11.1",
+    "firebase-functions": "^7.0.5"
+  },
+  "devDependencies": {
+    "firebase-functions-test": "^3.1.0"
+  },
+  "private": true
+}
+[debug] [2026-02-27T04:41:52.837Z] Building nodejs source
+[debug] [2026-02-27T04:41:52.837Z] Failed to find version of module node: reached end of search path C:\Users\jbati\AntiGravity\projeto-fila\functions\node_modules
+[info] +  functions: Using node@22 from host. 
+[debug] [2026-02-27T04:41:52.838Z] Could not find functions.yaml. Must use http discovery
+[debug] [2026-02-27T04:41:52.852Z] Found firebase-functions binary at 'C:\Users\jbati\AntiGravity\projeto-fila\functions\node_modules\.bin\firebase-functions'
+[info] Serving at port 8559
+
+[debug] [2026-02-27T04:41:53.819Z] Got response from /__/functions.yaml {"endpoints":{"generateSpeech":{"availableMemoryMb":null,"timeoutSeconds":null,"minInstances":null,"maxInstances":null,"ingressSettings":null,"concurrency":null,"serviceAccountEmail":null,"vpc":null,"platform":"gcfv2","labels":{},"httpsTrigger":{},"entryPoint":"generateSpeech"},"createInstitution":{"availableMemoryMb":null,"timeoutSeconds":null,"minInstances":null,"maxInstances":null,"ingressSettings":null,"concurrency":null,"serviceAccountEmail":null,"vpc":null,"platform":"gcfv2","labels":{},"callableTrigger":{},"entryPoint":"createInstitution"},"createUser":{"availableMemoryMb":null,"timeoutSeconds":null,"minInstances":null,"maxInstances":null,"ingressSettings":null,"concurrency":null,"serviceAccountEmail":null,"vpc":null,"platform":"gcfv2","labels":{},"callableTrigger":{},"entryPoint":"createUser"},"deleteUser":{"availableMemoryMb":null,"timeoutSeconds":null,"minInstances":null,"maxInstances":null,"ingressSettings":null,"concurrency":null,"serviceAccountEmail":null,"vpc":null,"platform":"gcfv2","labels":{},"callableTrigger":{},"entryPoint":"deleteUser"},"onPatientStatusChange":{"availableMemoryMb":null,"timeoutSeconds":null,"minInstances":null,"maxInstances":null,"ingressSettings":null,"concurrency":null,"serviceAccountEmail":null,"vpc":null,"platform":"gcfv2","labels":{},"eventTrigger":{"eventType":"google.cloud.firestore.document.v1.updated","eventFilters":{"database":"(default)","namespace":"(default)"},"eventFilterPathPatterns":{"document":"institutions/{establishmentId}/patients/{patientId}"},"retry":false},"entryPoint":"onPatientStatusChange"}},"specVersion":"v1alpha1","requiredAPIs":[],"extensions":{}}
+[info] +  functions: Loaded functions definitions from source: generateSpeech, createInstitution, createUser, deleteUser, onPatientStatusChange. {"metadata":{"emulator":{"name":"functions"},"message":"Loaded functions definitions from source: generateSpeech, createInstitution, createUser, deleteUser, onPatientStatusChange."}}
+[debug] [2026-02-27T04:44:15.317Z] ----------------------------------------------------------------------
+[debug] [2026-02-27T04:44:15.324Z] Command:       C:\Program Files\nodejs\node.exe C:\Users\jbati\AppData\Roaming\npm\node_modules\firebase-tools\lib\bin\firebase.js serve --only hosting,functions
+[debug] [2026-02-27T04:44:15.325Z] CLI Version:   14.22.0
+[debug] [2026-02-27T04:44:15.325Z] Platform:      win32
+[debug] [2026-02-27T04:44:15.326Z] Node Version:  v22.19.0
+[debug] [2026-02-27T04:44:15.326Z] Time:          Fri Feb 27 2026 01:44:15 GMT-0300 (Horário Padrão de Brasília)
+[debug] [2026-02-27T04:44:15.327Z] ----------------------------------------------------------------------
+[debug] 
+[debug] [2026-02-27T04:44:15.721Z] > command requires scopes: ["email","openid","https://www.googleapis.com/auth/cloudplatformprojects.readonly","https://www.googleapis.com/auth/firebase","https://www.googleapis.com/auth/cloud-platform"]
+[debug] [2026-02-27T04:44:15.722Z] > authorizing via signed-in user (headneurotico@gmail.com)
+[debug] [2026-02-27T04:44:15.722Z] [iam] checking project fila-atendimento-472912 for permissions ["firebase.projects.get"]
+[debug] [2026-02-27T04:44:15.724Z] Checked if tokens are valid: true, expires at: 1772170735093
+[debug] [2026-02-27T04:44:15.724Z] Checked if tokens are valid: true, expires at: 1772170735093
+[debug] [2026-02-27T04:44:15.726Z] >>> [apiv2][query] POST https://cloudresourcemanager.googleapis.com/v1/projects/fila-atendimento-472912:testIamPermissions [none]
+[debug] [2026-02-27T04:44:15.726Z] >>> [apiv2][(partial)header] POST https://cloudresourcemanager.googleapis.com/v1/projects/fila-atendimento-472912:testIamPermissions x-goog-quota-user=projects/fila-atendimento-472912
+[debug] [2026-02-27T04:44:15.726Z] >>> [apiv2][body] POST https://cloudresourcemanager.googleapis.com/v1/projects/fila-atendimento-472912:testIamPermissions {"permissions":["firebase.projects.get"]}
+[debug] [2026-02-27T04:44:17.086Z] <<< [apiv2][status] POST https://cloudresourcemanager.googleapis.com/v1/projects/fila-atendimento-472912:testIamPermissions 200
+[debug] [2026-02-27T04:44:17.087Z] <<< [apiv2][body] POST https://cloudresourcemanager.googleapis.com/v1/projects/fila-atendimento-472912:testIamPermissions {"permissions":["firebase.projects.get"]}
+[debug] [2026-02-27T04:44:17.088Z] Checked if tokens are valid: true, expires at: 1772170735093
+[debug] [2026-02-27T04:44:17.088Z] Checked if tokens are valid: true, expires at: 1772170735093
+[debug] [2026-02-27T04:44:17.089Z] >>> [apiv2][query] GET https://cloudresourcemanager.googleapis.com/v1/projects/fila-atendimento-472912 [none]
+[debug] [2026-02-27T04:44:17.383Z] <<< [apiv2][status] GET https://cloudresourcemanager.googleapis.com/v1/projects/fila-atendimento-472912 200
+[debug] [2026-02-27T04:44:17.384Z] <<< [apiv2][body] GET https://cloudresourcemanager.googleapis.com/v1/projects/fila-atendimento-472912 {"projectNumber":"3576032082","projectId":"fila-atendimento-472912","lifecycleState":"ACTIVE","name":"Fila-Atendimento","labels":{"generative-language":"enabled","firebase":"enabled","firebase-core":"disabled"},"createTime":"2025-09-22T12:59:20.238301Z"}
+[debug] [2026-02-27T04:44:17.390Z] Checked if tokens are valid: true, expires at: 1772170735093
+[debug] [2026-02-27T04:44:17.390Z] Checked if tokens are valid: true, expires at: 1772170735093
+[debug] [2026-02-27T04:44:17.407Z] >>> [apiv2][query] GET https://firebasehosting.googleapis.com/v1beta1/projects/fila-atendimento-472912/sites 
+[debug] [2026-02-27T04:44:17.424Z] defaultcredentials: writing to file C:\Users\jbati\AppData\Roaming\firebase\headneurotico_gmail_com_application_default_credentials.json
+[debug] [2026-02-27T04:44:17.427Z] Setting GAC to C:\Users\jbati\AppData\Roaming\firebase\headneurotico_gmail_com_application_default_credentials.json {"metadata":{"emulator":{"name":"functions"},"message":"Setting GAC to C:\\Users\\jbati\\AppData\\Roaming\\firebase\\headneurotico_gmail_com_application_default_credentials.json"}}
+[debug] [2026-02-27T04:44:17.428Z] Checked if tokens are valid: true, expires at: 1772170735093
+[debug] [2026-02-27T04:44:17.429Z] Checked if tokens are valid: true, expires at: 1772170735093
+[debug] [2026-02-27T04:44:17.429Z] >>> [apiv2][query] GET https://firebase.googleapis.com/v1beta1/projects/fila-atendimento-472912/adminSdkConfig [none]
+[debug] [2026-02-27T04:44:18.194Z] <<< [apiv2][status] GET https://firebase.googleapis.com/v1beta1/projects/fila-atendimento-472912/adminSdkConfig 200
+[debug] [2026-02-27T04:44:18.194Z] <<< [apiv2][body] GET https://firebase.googleapis.com/v1beta1/projects/fila-atendimento-472912/adminSdkConfig {"projectId":"fila-atendimento-472912","storageBucket":"fila-atendimento-472912.firebasestorage.app"}
+[debug] [2026-02-27T04:44:19.113Z] <<< [apiv2][status] GET https://firebasehosting.googleapis.com/v1beta1/projects/fila-atendimento-472912/sites 200
+[debug] [2026-02-27T04:44:19.113Z] <<< [apiv2][body] GET https://firebasehosting.googleapis.com/v1beta1/projects/fila-atendimento-472912/sites {"sites":[{"name":"projects/fila-atendimento-472912/sites/fila-atendimento-472912","defaultUrl":"https://fila-atendimento-472912.web.app","appId":"1:3576032082:web:82a9beeef02344889da88b","type":"DEFAULT_SITE"}]}
+[debug] [2026-02-27T04:44:19.113Z] Checked if tokens are valid: true, expires at: 1772170735093
+[debug] [2026-02-27T04:44:19.114Z] Checked if tokens are valid: true, expires at: 1772170735093
+[debug] [2026-02-27T04:44:19.114Z] >>> [apiv2][query] GET https://firebase.googleapis.com/v1beta1/projects/fila-atendimento-472912/webApps/1:3576032082:web:82a9beeef02344889da88b/config [none]
+[debug] [2026-02-27T04:44:20.194Z] <<< [apiv2][status] GET https://firebase.googleapis.com/v1beta1/projects/fila-atendimento-472912/webApps/1:3576032082:web:82a9beeef02344889da88b/config 200
+[debug] [2026-02-27T04:44:20.194Z] <<< [apiv2][body] GET https://firebase.googleapis.com/v1beta1/projects/fila-atendimento-472912/webApps/1:3576032082:web:82a9beeef02344889da88b/config {"projectId":"fila-atendimento-472912","appId":"1:3576032082:web:82a9beeef02344889da88b","storageBucket":"fila-atendimento-472912.firebasestorage.app","apiKey":"AIzaSyB7vn_hqxOIbdi3NjF54_l_wUdHR166wxY","authDomain":"fila-atendimento-472912.firebaseapp.com","messagingSenderId":"3576032082","measurementId":"G-MWVSPQWQBJ","projectNumber":"3576032082","version":"2"}
+[debug] [2026-02-27T04:44:20.200Z] Checked if tokens are valid: true, expires at: 1772170735093
+[debug] [2026-02-27T04:44:20.201Z] Checked if tokens are valid: true, expires at: 1772170735093
+[debug] [2026-02-27T04:44:20.201Z] >>> [apiv2][query] GET https://firebase.googleapis.com/v1beta1/projects/fila-atendimento-472912 [none]
+[debug] [2026-02-27T04:44:20.630Z] <<< [apiv2][status] GET https://firebase.googleapis.com/v1beta1/projects/fila-atendimento-472912 200
+[debug] [2026-02-27T04:44:20.631Z] <<< [apiv2][body] GET https://firebase.googleapis.com/v1beta1/projects/fila-atendimento-472912 {"projectId":"fila-atendimento-472912","projectNumber":"3576032082","displayName":"Fila-Atendimento","name":"projects/fila-atendimento-472912","resources":{"hostingSite":"fila-atendimento-472912"},"state":"ACTIVE","etag":"1_2e390b99-4180-4014-8bdc-c3df4160e51e"}
+[info] i  functions: Watching "C:\Users\jbati\AntiGravity\projeto-fila\functions" for Cloud Functions... {"metadata":{"emulator":{"name":"functions"},"message":"Watching \"C:\\Users\\jbati\\AntiGravity\\projeto-fila\\functions\" for Cloud Functions..."}}
+[info] i  hosting[fila-atendimento-472912]: Serving hosting files from: public {"metadata":{"emulator":{"name":"hosting"},"message":"Serving hosting files from: \u001b[1mpublic\u001b[22m"}}
+[info] +  hosting[fila-atendimento-472912]: Local server: http://localhost:5000 {"metadata":{"emulator":{"name":"hosting"},"message":"Local server: \u001b[4m\u001b[1mhttp://localhost:5000\u001b[22m\u001b[24m"}}
+[debug] [2026-02-27T04:44:20.672Z] Validating nodejs source
+[warn] !  functions: package.json indicates an outdated version of firebase-functions. Please upgrade using npm install --save firebase-functions@latest in your functions directory. 
+[debug] [2026-02-27T04:44:22.435Z] > [functions] package.json contents: {
+  "name": "functions",
+  "description": "Cloud Functions for Firebase",
+  "scripts": {
+    "serve": "firebase emulators:start --only functions",
+    "shell": "firebase functions:shell",
+    "start": "npm run shell",
+    "deploy": "firebase deploy --only functions",
+    "logs": "firebase functions:log"
+  },
+  "engines": {
+    "node": "22"
+  },
+  "main": "index.js",
+  "dependencies": {
+    "@google-cloud/text-to-speech": "^5.3.0",
+    "@google/generative-ai": "^0.15.0",
+    "firebase-admin": "^11.11.1",
+    "firebase-functions": "^7.0.5"
+  },
+  "devDependencies": {
+    "firebase-functions-test": "^3.1.0"
+  },
+  "private": true
+}
+[debug] [2026-02-27T04:44:22.435Z] Building nodejs source
+[debug] [2026-02-27T04:44:22.436Z] Failed to find version of module node: reached end of search path C:\Users\jbati\AntiGravity\projeto-fila\functions\node_modules
+[info] +  functions: Using node@22 from host. 
+[debug] [2026-02-27T04:44:22.438Z] Could not find functions.yaml. Must use http discovery
+[debug] [2026-02-27T04:44:22.447Z] Found firebase-functions binary at 'C:\Users\jbati\AntiGravity\projeto-fila\functions\node_modules\.bin\firebase-functions'
+[info] Serving at port 8850
+
+[debug] [2026-02-27T04:44:23.604Z] Got response from /__/functions.yaml {"endpoints":{"generateSpeech":{"availableMemoryMb":null,"timeoutSeconds":null,"minInstances":null,"maxInstances":null,"ingressSettings":null,"concurrency":null,"serviceAccountEmail":null,"vpc":null,"platform":"gcfv2","labels":{},"httpsTrigger":{},"entryPoint":"generateSpeech"},"createInstitution":{"availableMemoryMb":null,"timeoutSeconds":null,"minInstances":null,"maxInstances":null,"ingressSettings":null,"concurrency":null,"serviceAccountEmail":null,"vpc":null,"platform":"gcfv2","labels":{},"callableTrigger":{},"entryPoint":"createInstitution"},"createUser":{"availableMemoryMb":null,"timeoutSeconds":null,"minInstances":null,"maxInstances":null,"ingressSettings":null,"concurrency":null,"serviceAccountEmail":null,"vpc":null,"platform":"gcfv2","labels":{},"callableTrigger":{},"entryPoint":"createUser"},"deleteUser":{"availableMemoryMb":null,"timeoutSeconds":null,"minInstances":null,"maxInstances":null,"ingressSettings":null,"concurrency":null,"serviceAccountEmail":null,"vpc":null,"platform":"gcfv2","labels":{},"callableTrigger":{},"entryPoint":"deleteUser"},"onPatientStatusChange":{"availableMemoryMb":null,"timeoutSeconds":null,"minInstances":null,"maxInstances":null,"ingressSettings":null,"concurrency":null,"serviceAccountEmail":null,"vpc":null,"platform":"gcfv2","labels":{},"eventTrigger":{"eventType":"google.cloud.firestore.document.v1.updated","eventFilters":{"database":"(default)","namespace":"(default)"},"eventFilterPathPatterns":{"document":"institutions/{establishmentId}/patients/{patientId}"},"retry":false},"entryPoint":"onPatientStatusChange"}},"specVersion":"v1alpha1","requiredAPIs":[],"extensions":{}}
+[info] +  functions: Loaded functions definitions from source: generateSpeech, createInstitution, createUser, deleteUser, onPatientStatusChange. {"metadata":{"emulator":{"name":"functions"},"message":"Loaded functions definitions from source: generateSpeech, createInstitution, createUser, deleteUser, onPatientStatusChange."}}
+[info] +  functions[us-central1-generateSpeech]: http function initialized (http://localhost:5001/fila-atendimento-472912/us-central1/generateSpeech). {"metadata":{"emulator":{"name":"functions"},"message":"\u001b[1mhttp\u001b[22m function initialized (http://localhost:5001/fila-atendimento-472912/us-central1/generateSpeech)."}}
+[info] +  functions[us-central1-createInstitution]: http function initialized (http://localhost:5001/fila-atendimento-472912/us-central1/createInstitution). {"metadata":{"emulator":{"name":"functions"},"message":"\u001b[1mhttp\u001b[22m function initialized (http://localhost:5001/fila-atendimento-472912/us-central1/createInstitution)."}}
+[info] +  functions[us-central1-createUser]: http function initialized (http://localhost:5001/fila-atendimento-472912/us-central1/createUser). {"metadata":{"emulator":{"name":"functions"},"message":"\u001b[1mhttp\u001b[22m function initialized (http://localhost:5001/fila-atendimento-472912/us-central1/createUser)."}}
+[info] +  functions[us-central1-deleteUser]: http function initialized (http://localhost:5001/fila-atendimento-472912/us-central1/deleteUser). {"metadata":{"emulator":{"name":"functions"},"message":"\u001b[1mhttp\u001b[22m function initialized (http://localhost:5001/fila-atendimento-472912/us-central1/deleteUser)."}}
+[info] i  functions[us-central1-onPatientStatusChange]: function ignored because the firestore emulator does not exist or is not running. {"metadata":{"emulator":{"name":"functions"},"message":"function ignored because the firestore emulator does not exist or is not running."}}
+[debug] [2026-02-27T04:47:11.717Z] ----------------------------------------------------------------------
+[debug] [2026-02-27T04:47:11.720Z] Command:       C:\Program Files\nodejs\node.exe C:\Users\jbati\AppData\Roaming\npm\node_modules\firebase-tools\lib\bin\firebase.js serve
+[debug] [2026-02-27T04:47:11.720Z] CLI Version:   14.22.0
+[debug] [2026-02-27T04:47:11.720Z] Platform:      win32
+[debug] [2026-02-27T04:47:11.720Z] Node Version:  v22.19.0
+[debug] [2026-02-27T04:47:11.721Z] Time:          Fri Feb 27 2026 01:47:11 GMT-0300 (Horário Padrão de Brasília)
+[debug] [2026-02-27T04:47:11.721Z] ----------------------------------------------------------------------
+[debug] 
+[debug] [2026-02-27T04:47:12.060Z] > command requires scopes: ["email","openid","https://www.googleapis.com/auth/cloudplatformprojects.readonly","https://www.googleapis.com/auth/firebase","https://www.googleapis.com/auth/cloud-platform"]
+[debug] [2026-02-27T04:47:12.060Z] > authorizing via signed-in user (headneurotico@gmail.com)
+[debug] [2026-02-27T04:47:12.060Z] [iam] checking project fila-atendimento-472912 for permissions ["firebase.projects.get"]
+[debug] [2026-02-27T04:47:12.061Z] Checked if tokens are valid: true, expires at: 1772170735093
+[debug] [2026-02-27T04:47:12.061Z] Checked if tokens are valid: true, expires at: 1772170735093
+[debug] [2026-02-27T04:47:12.062Z] >>> [apiv2][query] POST https://cloudresourcemanager.googleapis.com/v1/projects/fila-atendimento-472912:testIamPermissions [none]
+[debug] [2026-02-27T04:47:12.063Z] >>> [apiv2][(partial)header] POST https://cloudresourcemanager.googleapis.com/v1/projects/fila-atendimento-472912:testIamPermissions x-goog-quota-user=projects/fila-atendimento-472912
+[debug] [2026-02-27T04:47:12.063Z] >>> [apiv2][body] POST https://cloudresourcemanager.googleapis.com/v1/projects/fila-atendimento-472912:testIamPermissions {"permissions":["firebase.projects.get"]}
+[debug] [2026-02-27T04:47:13.176Z] <<< [apiv2][status] POST https://cloudresourcemanager.googleapis.com/v1/projects/fila-atendimento-472912:testIamPermissions 200
+[debug] [2026-02-27T04:47:13.177Z] <<< [apiv2][body] POST https://cloudresourcemanager.googleapis.com/v1/projects/fila-atendimento-472912:testIamPermissions {"permissions":["firebase.projects.get"]}
+[debug] [2026-02-27T04:47:13.178Z] Checked if tokens are valid: true, expires at: 1772170735093
+[debug] [2026-02-27T04:47:13.178Z] Checked if tokens are valid: true, expires at: 1772170735093
+[debug] [2026-02-27T04:47:13.178Z] >>> [apiv2][query] GET https://cloudresourcemanager.googleapis.com/v1/projects/fila-atendimento-472912 [none]
+[debug] [2026-02-27T04:47:13.467Z] <<< [apiv2][status] GET https://cloudresourcemanager.googleapis.com/v1/projects/fila-atendimento-472912 200
+[debug] [2026-02-27T04:47:13.468Z] <<< [apiv2][body] GET https://cloudresourcemanager.googleapis.com/v1/projects/fila-atendimento-472912 {"projectNumber":"3576032082","projectId":"fila-atendimento-472912","lifecycleState":"ACTIVE","name":"Fila-Atendimento","labels":{"generative-language":"enabled","firebase":"enabled","firebase-core":"disabled"},"createTime":"2025-09-22T12:59:20.238301Z"}
+[info] 
+[info] === Serving from 'C:\Users\jbati\AntiGravity\projeto-fila'...
+[info] 
+[debug] [2026-02-27T04:47:13.477Z] Checked if tokens are valid: true, expires at: 1772170735093
+[debug] [2026-02-27T04:47:13.478Z] Checked if tokens are valid: true, expires at: 1772170735093
+[debug] [2026-02-27T04:47:13.492Z] >>> [apiv2][query] GET https://firebasehosting.googleapis.com/v1beta1/projects/fila-atendimento-472912/sites 
+[debug] [2026-02-27T04:47:13.507Z] defaultcredentials: writing to file C:\Users\jbati\AppData\Roaming\firebase\headneurotico_gmail_com_application_default_credentials.json
+[debug] [2026-02-27T04:47:13.509Z] Setting GAC to C:\Users\jbati\AppData\Roaming\firebase\headneurotico_gmail_com_application_default_credentials.json {"metadata":{"emulator":{"name":"functions"},"message":"Setting GAC to C:\\Users\\jbati\\AppData\\Roaming\\firebase\\headneurotico_gmail_com_application_default_credentials.json"}}
+[debug] [2026-02-27T04:47:13.510Z] Checked if tokens are valid: true, expires at: 1772170735093
+[debug] [2026-02-27T04:47:13.510Z] Checked if tokens are valid: true, expires at: 1772170735093
+[debug] [2026-02-27T04:47:13.511Z] >>> [apiv2][query] GET https://firebase.googleapis.com/v1beta1/projects/fila-atendimento-472912/adminSdkConfig [none]
+[debug] [2026-02-27T04:47:14.317Z] <<< [apiv2][status] GET https://firebase.googleapis.com/v1beta1/projects/fila-atendimento-472912/adminSdkConfig 200
+[debug] [2026-02-27T04:47:14.317Z] <<< [apiv2][body] GET https://firebase.googleapis.com/v1beta1/projects/fila-atendimento-472912/adminSdkConfig {"projectId":"fila-atendimento-472912","storageBucket":"fila-atendimento-472912.firebasestorage.app"}
+[debug] [2026-02-27T04:47:14.339Z] Error: listen EADDRINUSE: address already in use ::1:5001
+    at Server.setupListenHandle [as _listen2] (node:net:1940:16)
+    at listenInCluster (node:net:1997:12)
+    at GetAddrInfoReqWrap.callback (node:net:2206:7)
+    at GetAddrInfoReqWrap.onlookupall [as oncomplete] (node:dns:134:8)
+[error] 
+[error] Error: An unexpected error has occurred.
+[debug] [2026-02-27T04:50:42.380Z] ----------------------------------------------------------------------
+[debug] [2026-02-27T04:50:42.383Z] Command:       C:\Program Files\nodejs\node.exe C:\Users\jbati\AppData\Roaming\npm\node_modules\firebase-tools\lib\bin\firebase.js serve --debug
+[debug] [2026-02-27T04:50:42.383Z] CLI Version:   14.22.0
+[debug] [2026-02-27T04:50:42.384Z] Platform:      win32
+[debug] [2026-02-27T04:50:42.384Z] Node Version:  v22.19.0
+[debug] [2026-02-27T04:50:42.384Z] Time:          Fri Feb 27 2026 01:50:42 GMT-0300 (Horário Padrão de Brasília)
+[debug] [2026-02-27T04:50:42.384Z] ----------------------------------------------------------------------
+[debug] 
+[debug] [2026-02-27T04:50:42.726Z] > command requires scopes: ["email","openid","https://www.googleapis.com/auth/cloudplatformprojects.readonly","https://www.googleapis.com/auth/firebase","https://www.googleapis.com/auth/cloud-platform"]
+[debug] [2026-02-27T04:50:42.728Z] > authorizing via signed-in user (headneurotico@gmail.com)
+[debug] [2026-02-27T04:50:42.729Z] [iam] checking project fila-atendimento-472912 for permissions ["firebase.projects.get"]
+[debug] [2026-02-27T04:50:42.730Z] Checked if tokens are valid: true, expires at: 1772170735093
+[debug] [2026-02-27T04:50:42.730Z] Checked if tokens are valid: true, expires at: 1772170735093
+[debug] [2026-02-27T04:50:42.732Z] >>> [apiv2][query] POST https://cloudresourcemanager.googleapis.com/v1/projects/fila-atendimento-472912:testIamPermissions [none]
+[debug] [2026-02-27T04:50:42.732Z] >>> [apiv2][(partial)header] POST https://cloudresourcemanager.googleapis.com/v1/projects/fila-atendimento-472912:testIamPermissions x-goog-quota-user=projects/fila-atendimento-472912
+[debug] [2026-02-27T04:50:42.733Z] >>> [apiv2][body] POST https://cloudresourcemanager.googleapis.com/v1/projects/fila-atendimento-472912:testIamPermissions {"permissions":["firebase.projects.get"]}
+[debug] [2026-02-27T04:50:44.459Z] <<< [apiv2][status] POST https://cloudresourcemanager.googleapis.com/v1/projects/fila-atendimento-472912:testIamPermissions 200
+[debug] [2026-02-27T04:50:44.460Z] <<< [apiv2][body] POST https://cloudresourcemanager.googleapis.com/v1/projects/fila-atendimento-472912:testIamPermissions {"permissions":["firebase.projects.get"]}
+[debug] [2026-02-27T04:50:44.462Z] Checked if tokens are valid: true, expires at: 1772170735093
+[debug] [2026-02-27T04:50:44.462Z] Checked if tokens are valid: true, expires at: 1772170735093
+[debug] [2026-02-27T04:50:44.463Z] >>> [apiv2][query] GET https://cloudresourcemanager.googleapis.com/v1/projects/fila-atendimento-472912 [none]
+[debug] [2026-02-27T04:50:44.753Z] <<< [apiv2][status] GET https://cloudresourcemanager.googleapis.com/v1/projects/fila-atendimento-472912 200
+[debug] [2026-02-27T04:50:44.753Z] <<< [apiv2][body] GET https://cloudresourcemanager.googleapis.com/v1/projects/fila-atendimento-472912 {"projectNumber":"3576032082","projectId":"fila-atendimento-472912","lifecycleState":"ACTIVE","name":"Fila-Atendimento","labels":{"generative-language":"enabled","firebase":"enabled","firebase-core":"disabled"},"createTime":"2025-09-22T12:59:20.238301Z"}
+[info] 
+[info] === Serving from 'C:\Users\jbati\AntiGravity\projeto-fila'...
+[info] 
+[debug] [2026-02-27T04:50:44.763Z] Checked if tokens are valid: true, expires at: 1772170735093
+[debug] [2026-02-27T04:50:44.763Z] Checked if tokens are valid: true, expires at: 1772170735093
+[debug] [2026-02-27T04:50:44.779Z] >>> [apiv2][query] GET https://firebasehosting.googleapis.com/v1beta1/projects/fila-atendimento-472912/sites 
+[debug] [2026-02-27T04:50:44.796Z] defaultcredentials: writing to file C:\Users\jbati\AppData\Roaming\firebase\headneurotico_gmail_com_application_default_credentials.json
+[debug] [2026-02-27T04:50:44.800Z] Setting GAC to C:\Users\jbati\AppData\Roaming\firebase\headneurotico_gmail_com_application_default_credentials.json {"metadata":{"emulator":{"name":"functions"},"message":"Setting GAC to C:\\Users\\jbati\\AppData\\Roaming\\firebase\\headneurotico_gmail_com_application_default_credentials.json"}}
+[debug] [2026-02-27T04:50:44.801Z] Checked if tokens are valid: true, expires at: 1772170735093
+[debug] [2026-02-27T04:50:44.801Z] Checked if tokens are valid: true, expires at: 1772170735093
+[debug] [2026-02-27T04:50:44.802Z] >>> [apiv2][query] GET https://firebase.googleapis.com/v1beta1/projects/fila-atendimento-472912/adminSdkConfig [none]
+[debug] [2026-02-27T04:50:45.602Z] <<< [apiv2][status] GET https://firebase.googleapis.com/v1beta1/projects/fila-atendimento-472912/adminSdkConfig 200
+[debug] [2026-02-27T04:50:45.603Z] <<< [apiv2][body] GET https://firebase.googleapis.com/v1beta1/projects/fila-atendimento-472912/adminSdkConfig {"projectId":"fila-atendimento-472912","storageBucket":"fila-atendimento-472912.firebasestorage.app"}
+[debug] [2026-02-27T04:50:46.919Z] <<< [apiv2][status] GET https://firebasehosting.googleapis.com/v1beta1/projects/fila-atendimento-472912/sites 200
+[debug] [2026-02-27T04:50:46.919Z] <<< [apiv2][body] GET https://firebasehosting.googleapis.com/v1beta1/projects/fila-atendimento-472912/sites {"sites":[{"name":"projects/fila-atendimento-472912/sites/fila-atendimento-472912","defaultUrl":"https://fila-atendimento-472912.web.app","appId":"1:3576032082:web:82a9beeef02344889da88b","type":"DEFAULT_SITE"}]}
+[debug] [2026-02-27T04:50:46.920Z] Checked if tokens are valid: true, expires at: 1772170735093
+[debug] [2026-02-27T04:50:46.920Z] Checked if tokens are valid: true, expires at: 1772170735093
+[debug] [2026-02-27T04:50:46.921Z] >>> [apiv2][query] GET https://firebase.googleapis.com/v1beta1/projects/fila-atendimento-472912/webApps/1:3576032082:web:82a9beeef02344889da88b/config [none]
+[debug] [2026-02-27T04:50:48.015Z] <<< [apiv2][status] GET https://firebase.googleapis.com/v1beta1/projects/fila-atendimento-472912/webApps/1:3576032082:web:82a9beeef02344889da88b/config 200
+[debug] [2026-02-27T04:50:48.015Z] <<< [apiv2][body] GET https://firebase.googleapis.com/v1beta1/projects/fila-atendimento-472912/webApps/1:3576032082:web:82a9beeef02344889da88b/config {"projectId":"fila-atendimento-472912","appId":"1:3576032082:web:82a9beeef02344889da88b","storageBucket":"fila-atendimento-472912.firebasestorage.app","apiKey":"AIzaSyB7vn_hqxOIbdi3NjF54_l_wUdHR166wxY","authDomain":"fila-atendimento-472912.firebaseapp.com","messagingSenderId":"3576032082","measurementId":"G-MWVSPQWQBJ","projectNumber":"3576032082","version":"2"}
+[debug] [2026-02-27T04:50:48.024Z] Checked if tokens are valid: true, expires at: 1772170735093
+[debug] [2026-02-27T04:50:48.024Z] Checked if tokens are valid: true, expires at: 1772170735093
+[debug] [2026-02-27T04:50:48.025Z] >>> [apiv2][query] GET https://firebase.googleapis.com/v1beta1/projects/fila-atendimento-472912 [none]
+[debug] [2026-02-27T04:50:48.446Z] <<< [apiv2][status] GET https://firebase.googleapis.com/v1beta1/projects/fila-atendimento-472912 200
+[debug] [2026-02-27T04:50:48.446Z] <<< [apiv2][body] GET https://firebase.googleapis.com/v1beta1/projects/fila-atendimento-472912 {"projectId":"fila-atendimento-472912","projectNumber":"3576032082","displayName":"Fila-Atendimento","name":"projects/fila-atendimento-472912","resources":{"hostingSite":"fila-atendimento-472912"},"state":"ACTIVE","etag":"1_2e390b99-4180-4014-8bdc-c3df4160e51e"}
+[info] i  functions: Watching "C:\Users\jbati\AntiGravity\projeto-fila\functions" for Cloud Functions... {"metadata":{"emulator":{"name":"functions"},"message":"Watching \"C:\\Users\\jbati\\AntiGravity\\projeto-fila\\functions\" for Cloud Functions..."}}
+[info] i  hosting[fila-atendimento-472912]: Serving hosting files from: public {"metadata":{"emulator":{"name":"hosting"},"message":"Serving hosting files from: \u001b[1mpublic\u001b[22m"}}
+[info] +  hosting[fila-atendimento-472912]: Local server: http://localhost:5000 {"metadata":{"emulator":{"name":"hosting"},"message":"Local server: \u001b[4m\u001b[1mhttp://localhost:5000\u001b[22m\u001b[24m"}}
+[debug] [2026-02-27T04:50:48.482Z] Validating nodejs source
+[warn] !  functions: package.json indicates an outdated version of firebase-functions. Please upgrade using npm install --save firebase-functions@latest in your functions directory. 
+[debug] [2026-02-27T04:50:50.482Z] > [functions] package.json contents: {
+  "name": "functions",
+  "description": "Cloud Functions for Firebase",
+  "scripts": {
+    "serve": "firebase emulators:start --only functions",
+    "shell": "firebase functions:shell",
+    "start": "npm run shell",
+    "deploy": "firebase deploy --only functions",
+    "logs": "firebase functions:log"
+  },
+  "engines": {
+    "node": "22"
+  },
+  "main": "index.js",
+  "dependencies": {
+    "@google-cloud/text-to-speech": "^5.3.0",
+    "@google/generative-ai": "^0.15.0",
+    "firebase-admin": "^11.11.1",
+    "firebase-functions": "^7.0.5"
+  },
+  "devDependencies": {
+    "firebase-functions-test": "^3.1.0"
+  },
+  "private": true
+}
+[debug] [2026-02-27T04:50:50.483Z] Building nodejs source
+[debug] [2026-02-27T04:50:50.483Z] Failed to find version of module node: reached end of search path C:\Users\jbati\AntiGravity\projeto-fila\functions\node_modules
+[info] +  functions: Using node@22 from host. 
+[debug] [2026-02-27T04:50:50.485Z] Could not find functions.yaml. Must use http discovery
+[debug] [2026-02-27T04:50:50.493Z] Found firebase-functions binary at 'C:\Users\jbati\AntiGravity\projeto-fila\functions\node_modules\.bin\firebase-functions'
+[info] Serving at port 8108
+
+[debug] [2026-02-27T04:50:51.484Z] Got response from /__/functions.yaml {"endpoints":{"generateSpeech":{"availableMemoryMb":null,"timeoutSeconds":null,"minInstances":null,"maxInstances":null,"ingressSettings":null,"concurrency":null,"serviceAccountEmail":null,"vpc":null,"platform":"gcfv2","labels":{},"httpsTrigger":{},"entryPoint":"generateSpeech"},"createInstitution":{"availableMemoryMb":null,"timeoutSeconds":null,"minInstances":null,"maxInstances":null,"ingressSettings":null,"concurrency":null,"serviceAccountEmail":null,"vpc":null,"platform":"gcfv2","labels":{},"callableTrigger":{},"entryPoint":"createInstitution"},"createUser":{"availableMemoryMb":null,"timeoutSeconds":null,"minInstances":null,"maxInstances":null,"ingressSettings":null,"concurrency":null,"serviceAccountEmail":null,"vpc":null,"platform":"gcfv2","labels":{},"callableTrigger":{},"entryPoint":"createUser"},"deleteUser":{"availableMemoryMb":null,"timeoutSeconds":null,"minInstances":null,"maxInstances":null,"ingressSettings":null,"concurrency":null,"serviceAccountEmail":null,"vpc":null,"platform":"gcfv2","labels":{},"callableTrigger":{},"entryPoint":"deleteUser"},"onPatientStatusChange":{"availableMemoryMb":null,"timeoutSeconds":null,"minInstances":null,"maxInstances":null,"ingressSettings":null,"concurrency":null,"serviceAccountEmail":null,"vpc":null,"platform":"gcfv2","labels":{},"eventTrigger":{"eventType":"google.cloud.firestore.document.v1.updated","eventFilters":{"database":"(default)","namespace":"(default)"},"eventFilterPathPatterns":{"document":"institutions/{establishmentId}/patients/{patientId}"},"retry":false},"entryPoint":"onPatientStatusChange"}},"specVersion":"v1alpha1","requiredAPIs":[],"extensions":{}}
+[info] +  functions: Loaded functions definitions from source: generateSpeech, createInstitution, createUser, deleteUser, onPatientStatusChange. {"metadata":{"emulator":{"name":"functions"},"message":"Loaded functions definitions from source: generateSpeech, createInstitution, createUser, deleteUser, onPatientStatusChange."}}
+[info] +  functions[us-central1-generateSpeech]: http function initialized (http://localhost:5001/fila-atendimento-472912/us-central1/generateSpeech). {"metadata":{"emulator":{"name":"functions"},"message":"\u001b[1mhttp\u001b[22m function initialized (http://localhost:5001/fila-atendimento-472912/us-central1/generateSpeech)."}}
+[info] +  functions[us-central1-createInstitution]: http function initialized (http://localhost:5001/fila-atendimento-472912/us-central1/createInstitution). {"metadata":{"emulator":{"name":"functions"},"message":"\u001b[1mhttp\u001b[22m function initialized (http://localhost:5001/fila-atendimento-472912/us-central1/createInstitution)."}}
+[info] +  functions[us-central1-createUser]: http function initialized (http://localhost:5001/fila-atendimento-472912/us-central1/createUser). {"metadata":{"emulator":{"name":"functions"},"message":"\u001b[1mhttp\u001b[22m function initialized (http://localhost:5001/fila-atendimento-472912/us-central1/createUser)."}}
+[info] +  functions[us-central1-deleteUser]: http function initialized (http://localhost:5001/fila-atendimento-472912/us-central1/deleteUser). {"metadata":{"emulator":{"name":"functions"},"message":"\u001b[1mhttp\u001b[22m function initialized (http://localhost:5001/fila-atendimento-472912/us-central1/deleteUser)."}}
+[info] i  functions[us-central1-onPatientStatusChange]: function ignored because the firestore emulator does not exist or is not running. {"metadata":{"emulator":{"name":"functions"},"message":"function ignored because the firestore emulator does not exist or is not running."}}
+[debug] [2026-02-27T04:53:59.321Z] Functions emulator received unknown request at path /admin.html
+[debug] [2026-02-27T04:54:30.562Z] ----------------------------------------------------------------------
+[debug] [2026-02-27T04:54:30.566Z] Command:       C:\Program Files\nodejs\node.exe C:\Users\jbati\AppData\Roaming\npm\node_modules\firebase-tools\lib\bin\firebase.js serve
+[debug] [2026-02-27T04:54:30.567Z] CLI Version:   14.22.0
+[debug] [2026-02-27T04:54:30.567Z] Platform:      win32
+[debug] [2026-02-27T04:54:30.567Z] Node Version:  v22.19.0
+[debug] [2026-02-27T04:54:30.568Z] Time:          Fri Feb 27 2026 01:54:30 GMT-0300 (Horário Padrão de Brasília)
+[debug] [2026-02-27T04:54:30.568Z] ----------------------------------------------------------------------
+[debug] 
+[debug] [2026-02-27T04:54:31.032Z] > command requires scopes: ["email","openid","https://www.googleapis.com/auth/cloudplatformprojects.readonly","https://www.googleapis.com/auth/firebase","https://www.googleapis.com/auth/cloud-platform"]
+[debug] [2026-02-27T04:54:31.033Z] > authorizing via signed-in user (headneurotico@gmail.com)
+[debug] [2026-02-27T04:54:31.033Z] [iam] checking project fila-atendimento-472912 for permissions ["firebase.projects.get"]
+[debug] [2026-02-27T04:54:31.035Z] Checked if tokens are valid: true, expires at: 1772170735093
+[debug] [2026-02-27T04:54:31.036Z] Checked if tokens are valid: true, expires at: 1772170735093
+[debug] [2026-02-27T04:54:31.038Z] >>> [apiv2][query] POST https://cloudresourcemanager.googleapis.com/v1/projects/fila-atendimento-472912:testIamPermissions [none]
+[debug] [2026-02-27T04:54:31.038Z] >>> [apiv2][(partial)header] POST https://cloudresourcemanager.googleapis.com/v1/projects/fila-atendimento-472912:testIamPermissions x-goog-quota-user=projects/fila-atendimento-472912
+[debug] [2026-02-27T04:54:31.038Z] >>> [apiv2][body] POST https://cloudresourcemanager.googleapis.com/v1/projects/fila-atendimento-472912:testIamPermissions {"permissions":["firebase.projects.get"]}
+[debug] [2026-02-27T04:54:32.434Z] <<< [apiv2][status] POST https://cloudresourcemanager.googleapis.com/v1/projects/fila-atendimento-472912:testIamPermissions 200
+[debug] [2026-02-27T04:54:32.434Z] <<< [apiv2][body] POST https://cloudresourcemanager.googleapis.com/v1/projects/fila-atendimento-472912:testIamPermissions {"permissions":["firebase.projects.get"]}
+[debug] [2026-02-27T04:54:32.435Z] Checked if tokens are valid: true, expires at: 1772170735093
+[debug] [2026-02-27T04:54:32.436Z] Checked if tokens are valid: true, expires at: 1772170735093
+[debug] [2026-02-27T04:54:32.436Z] >>> [apiv2][query] GET https://cloudresourcemanager.googleapis.com/v1/projects/fila-atendimento-472912 [none]
+[debug] [2026-02-27T04:54:32.733Z] <<< [apiv2][status] GET https://cloudresourcemanager.googleapis.com/v1/projects/fila-atendimento-472912 200
+[debug] [2026-02-27T04:54:32.734Z] <<< [apiv2][body] GET https://cloudresourcemanager.googleapis.com/v1/projects/fila-atendimento-472912 {"projectNumber":"3576032082","projectId":"fila-atendimento-472912","lifecycleState":"ACTIVE","name":"Fila-Atendimento","labels":{"generative-language":"enabled","firebase":"enabled","firebase-core":"disabled"},"createTime":"2025-09-22T12:59:20.238301Z"}
+[info] 
+[info] === Serving from 'C:\Users\jbati\AntiGravity\projeto-fila'...
+[info] 
+[debug] [2026-02-27T04:54:32.741Z] Checked if tokens are valid: true, expires at: 1772170735093
+[debug] [2026-02-27T04:54:32.741Z] Checked if tokens are valid: true, expires at: 1772170735093
+[debug] [2026-02-27T04:54:32.749Z] >>> [apiv2][query] GET https://firebasehosting.googleapis.com/v1beta1/projects/fila-atendimento-472912/sites 
+[debug] [2026-02-27T04:54:32.816Z] defaultcredentials: writing to file C:\Users\jbati\AppData\Roaming\firebase\headneurotico_gmail_com_application_default_credentials.json
+[debug] [2026-02-27T04:54:32.818Z] Setting GAC to C:\Users\jbati\AppData\Roaming\firebase\headneurotico_gmail_com_application_default_credentials.json {"metadata":{"emulator":{"name":"functions"},"message":"Setting GAC to C:\\Users\\jbati\\AppData\\Roaming\\firebase\\headneurotico_gmail_com_application_default_credentials.json"}}
+[debug] [2026-02-27T04:54:32.819Z] Checked if tokens are valid: true, expires at: 1772170735093
+[debug] [2026-02-27T04:54:32.819Z] Checked if tokens are valid: true, expires at: 1772170735093
+[debug] [2026-02-27T04:54:32.819Z] >>> [apiv2][query] GET https://firebase.googleapis.com/v1beta1/projects/fila-atendimento-472912/adminSdkConfig [none]
+[debug] [2026-02-27T04:54:33.626Z] <<< [apiv2][status] GET https://firebase.googleapis.com/v1beta1/projects/fila-atendimento-472912/adminSdkConfig 200
+[debug] [2026-02-27T04:54:33.627Z] <<< [apiv2][body] GET https://firebase.googleapis.com/v1beta1/projects/fila-atendimento-472912/adminSdkConfig {"projectId":"fila-atendimento-472912","storageBucket":"fila-atendimento-472912.firebasestorage.app"}
+[debug] [2026-02-27T04:54:33.647Z] Error: listen EADDRINUSE: address already in use ::1:5001
+    at Server.setupListenHandle [as _listen2] (node:net:1940:16)
+    at listenInCluster (node:net:1997:12)
+    at GetAddrInfoReqWrap.callback (node:net:2206:7)
+    at GetAddrInfoReqWrap.onlookupall [as oncomplete] (node:dns:134:8)
+[error] 
+[error] Error: An unexpected error has occurred.

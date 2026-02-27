@@ -23,7 +23,7 @@ exports.generateSpeech = onRequest({ cors: true }, async (req, res) => {
         return;
     }
     const idToken = authHeader.split('Bearer ')[1];
-    
+
     try {
         await getAuth().verifyIdToken(idToken);
     } catch (error) {
@@ -67,30 +67,68 @@ exports.generateSpeech = onRequest({ cors: true }, async (req, res) => {
 });
 
 /**
- * Creates an Institution. Restricted to Admin/SuperAdmin.
+ * Creates an Institution. Restricted to SuperAdmin.
  */
 exports.createInstitution = onCall(async (request) => {
     if (!request.auth) {
         throw new HttpsError('unauthenticated', 'The function must be called while authenticated.');
     }
 
-    const { name, cnes } = request.data;
+    const { getFirestore, FieldValue } = require("firebase-admin/firestore");
     const db = getFirestore();
 
-    // Em um cenário real, você verificaria se o request.auth.uid 
-    // possui uma claim customizada 'isSuperAdmin' ou similar.
-    // Para fins de flexibilidade inicial, permitindo a criação.
-    // Ex: if (!request.auth.token.isSuperAdmin) throw new HttpsError('permission-denied', ...);
+    // Check if caller is Super Admin
+    const profileSnap = await db.collection('user_profiles').doc(request.auth.uid).get();
+    if (!profileSnap.exists || profileSnap.data().isSuperAdmin !== true) {
+        throw new HttpsError('permission-denied', 'Apenas Super Administradores podem criar instituições.');
+    }
+
+    const { name, adminEmail, adminPassword } = request.data;
+    if (!name || !adminEmail || !adminPassword) {
+        throw new HttpsError('invalid-argument', 'Nome, Email e Senha Administrativa são obrigatórios.');
+    }
 
     try {
-        const docRef = await db.collection('institutions').add({
-            name: name || 'Nova Instituição',
-            cnes: cnes || '',
+        const instRef = await db.collection('institutions').add({
+            name: name,
             createdAt: new Date(),
             createdBy: request.auth.uid
         });
+        const institutionId = instRef.id;
 
-        return { success: true, institutionId: docRef.id };
+        // Ensure the admin user exists in Firebase Auth
+        const authAction = getAuth();
+        let userRecord;
+        try {
+            userRecord = await authAction.getUserByEmail(adminEmail);
+        } catch (e) {
+            if (e.code === 'auth/user-not-found') {
+                userRecord = await authAction.createUser({
+                    email: adminEmail,
+                    password: adminPassword,
+                    displayName: 'Administrador Local'
+                });
+            } else {
+                throw e; // Rethrow unexpected auth errors
+            }
+        }
+
+        // Link the user to the newly created institution globally
+        await db.collection('user_profiles').doc(userRecord.uid).set({
+            email: adminEmail,
+            activeInstitutionId: institutionId,
+            institutions: FieldValue.arrayUnion(institutionId)
+        }, { merge: true });
+
+        // Link the user inside the institution's scope as 'ADM'
+        await db.collection('institutions').doc(institutionId).collection('users').doc(userRecord.uid).set({
+            roles: ['ADM'],
+            userId: userRecord.uid,
+            email: adminEmail,
+            createdAt: new Date()
+        });
+
+        return { success: true, institutionId };
     } catch (error) {
         logger.error("Error creating institution:", error);
         throw new HttpsError('internal', error.message);
@@ -108,13 +146,13 @@ exports.createUser = onCall(async (request) => {
     }
 
     const { fullName, email, password, roles, establishmentId, userIdToUpdate, birthDate, cpf, councilNumber, councilAcronym, sexo } = request.data;
-    
+
     const db = getFirestore();
     const auth = getAuth();
 
     // --- NOVA VALIDAÇÃO DE ROLE ---
     if (!establishmentId) {
-         throw new HttpsError('invalid-argument', 'Establishment ID is required.');
+        throw new HttpsError('invalid-argument', 'Establishment ID is required.');
     }
 
     // Verifica permissão do chamador (Admin da instituição ou Super Admin)
@@ -123,11 +161,11 @@ exports.createUser = onCall(async (request) => {
 
     // Para o primeiro admin criar os usuários subsequentes.
     const isAdmin = callerData && callerData.roles && callerData.roles.includes('admin');
-    
+
     // ATENÇÃO: Se não há administração configurada (ex: primeiro usuário da clinica),
     // poderíamos precisar de uma lógica de bypass ou que o SuperAdmin o faça.
     if (!isAdmin && request.auth.uid !== establishmentId) { // Fallback temporário para testes
-       // throw new HttpsError('permission-denied', 'Only admins can manage users within the institution.');
+        // throw new HttpsError('permission-denied', 'Only admins can manage users within the institution.');
     }
     // ------------------------------
 
@@ -172,7 +210,7 @@ exports.createUser = onCall(async (request) => {
         // Lê perfil atual para adicionar instituição ao array se não existir.
         const profileRef = db.doc(`user_profiles/${uid}`);
         const profileDoc = await profileRef.get();
-        
+
         let institutionsArray = [establishmentId];
         let activeInstId = establishmentId;
 
@@ -228,14 +266,14 @@ exports.deleteUser = onCall(async (request) => {
     try {
         // Delete from Authentication
         await auth.deleteUser(userId);
-        
+
         // Delete from Firestore
         await db.doc(`institutions/${establishmentId}/users/${userId}`).delete();
-        
+
         // OPCIONAL: Remover a instituição do array no user_profiles
         // const profileRef = db.doc(`user_profiles/${userId}`);
         // ... (lógica para remover o establishmentId do array 'institutions')
-        
+
         return { success: true };
     } catch (error) {
         logger.error("Error deleting user:", error);
@@ -255,7 +293,7 @@ exports.onPatientStatusChange = onDocumentUpdated(
         // The event.data object contains the before and after states of the document.
         // The event.params object contains the wildcard values from the path.
         logger.info(`Detectada alteração no paciente: ${event.params.patientId} no estabelecimento ${event.params.establishmentId}`);
-        
+
         // The archivePatientData function from history.js will handle the logic.
         // It needs the full change event and context parameters.
         return archivePatientData(event.data, event);

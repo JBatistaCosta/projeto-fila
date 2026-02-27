@@ -101,3 +101,46 @@
 [info] ✔  functions[us-central1-createUser]: http function initialized (http://localhost:5001/fila-atendimento-472912/us-central1/createUser). {"metadata":{"emulator":{"name":"functions"},"message":"\u001b[1mhttp\u001b[22m function initialized (http://localhost:5001/fila-atendimento-472912/us-central1/createUser)."}}
 [info] ✔  functions[us-central1-deleteUser]: http function initialized (http://localhost:5001/fila-atendimento-472912/us-central1/deleteUser). {"metadata":{"emulator":{"name":"functions"},"message":"\u001b[1mhttp\u001b[22m function initialized (http://localhost:5001/fila-atendimento-472912/us-central1/deleteUser)."}}
 [info] i  functions[us-central1-onPatientStatusChange]: function ignored because the firestore emulator does not exist or is not running. {"metadata":{"emulator":{"name":"functions"},"message":"function ignored because the firestore emulator does not exist or is not running."}}
+[debug] [2026-02-27T04:43:23.569Z] ----------------------------------------------------------------------
+[debug] [2026-02-27T04:43:23.574Z] Command:       C:\Program Files\nodejs\node.exe C:\Users\jbati\AppData\Roaming\npm\node_modules\firebase-tools\lib\bin\firebase.js serve
+[debug] [2026-02-27T04:43:23.575Z] CLI Version:   14.22.0
+[debug] [2026-02-27T04:43:23.575Z] Platform:      win32
+[debug] [2026-02-27T04:43:23.576Z] Node Version:  v22.19.0
+[debug] [2026-02-27T04:43:23.576Z] Time:          Fri Feb 27 2026 01:43:23 GMT-0300 (Horário Padrão de Brasília)
+[debug] [2026-02-27T04:43:23.577Z] ----------------------------------------------------------------------
+[debug] 
+[debug] [2026-02-27T04:43:23.973Z] > command requires scopes: ["email","openid","https://www.googleapis.com/auth/cloudplatformprojects.readonly","https://www.googleapis.com/auth/firebase","https://www.googleapis.com/auth/cloud-platform"]
+[debug] [2026-02-27T04:43:23.974Z] > authorizing via signed-in user (headneurotico@gmail.com)
+[debug] [2026-02-27T04:43:23.974Z] [iam] checking project fila-atendimento-472912 for permissions ["firebase.projects.get"]
+[debug] [2026-02-27T04:43:23.975Z] Checked if tokens are valid: true, expires at: 1772170735093
+[debug] [2026-02-27T04:43:23.975Z] Checked if tokens are valid: true, expires at: 1772170735093
+[debug] [2026-02-27T04:43:23.976Z] >>> [apiv2][query] POST https://cloudresourcemanager.googleapis.com/v1/projects/fila-atendimento-472912:testIamPermissions [none]
+[debug] [2026-02-27T04:43:23.976Z] >>> [apiv2][(partial)header] POST https://cloudresourcemanager.googleapis.com/v1/projects/fila-atendimento-472912:testIamPermissions x-goog-quota-user=projects/fila-atendimento-472912
+[debug] [2026-02-27T04:43:23.976Z] >>> [apiv2][body] POST https://cloudresourcemanager.googleapis.com/v1/projects/fila-atendimento-472912:testIamPermissions {"permissions":["firebase.projects.get"]}
+[debug] [2026-02-27T04:43:25.082Z] <<< [apiv2][status] POST https://cloudresourcemanager.googleapis.com/v1/projects/fila-atendimento-472912:testIamPermissions 200
+[debug] [2026-02-27T04:43:25.083Z] <<< [apiv2][body] POST https://cloudresourcemanager.googleapis.com/v1/projects/fila-atendimento-472912:testIamPermissions {"permissions":["firebase.projects.get"]}
+[debug] [2026-02-27T04:43:25.084Z] Checked if tokens are valid: true, expires at: 1772170735093
+[debug] [2026-02-27T04:43:25.085Z] Checked if tokens are valid: true, expires at: 1772170735093
+[debug] [2026-02-27T04:43:25.085Z] >>> [apiv2][query] GET https://cloudresourcemanager.googleapis.com/v1/projects/fila-atendimento-472912 [none]
+[debug] [2026-02-27T04:43:25.379Z] <<< [apiv2][status] GET https://cloudresourcemanager.googleapis.com/v1/projects/fila-atendimento-472912 200
+[debug] [2026-02-27T04:43:25.379Z] <<< [apiv2][body] GET https://cloudresourcemanager.googleapis.com/v1/projects/fila-atendimento-472912 {"projectNumber":"3576032082","projectId":"fila-atendimento-472912","lifecycleState":"ACTIVE","name":"Fila-Atendimento","labels":{"generative-language":"enabled","firebase":"enabled","firebase-core":"disabled"},"createTime":"2025-09-22T12:59:20.238301Z"}
+[info] 
+[info] === Serving from 'C:\Users\jbati\AntiGravity\projeto-fila'...
+[info] 
+[debug] [2026-02-27T04:43:25.385Z] Checked if tokens are valid: true, expires at: 1772170735093
+[debug] [2026-02-27T04:43:25.386Z] Checked if tokens are valid: true, expires at: 1772170735093
+[debug] [2026-02-27T04:43:25.401Z] >>> [apiv2][query] GET https://firebasehosting.googleapis.com/v1beta1/projects/fila-atendimento-472912/sites 
+[debug] [2026-02-27T04:43:25.415Z] defaultcredentials: writing to file C:\Users\jbati\AppData\Roaming\firebase\headneurotico_gmail_com_application_default_credentials.json
+[debug] [2026-02-27T04:43:25.417Z] Setting GAC to C:\Users\jbati\AppData\Roaming\firebase\headneurotico_gmail_com_application_default_credentials.json {"metadata":{"emulator":{"name":"functions"},"message":"Setting GAC to C:\\Users\\jbati\\AppData\\Roaming\\firebase\\headneurotico_gmail_com_application_default_credentials.json"}}
+[debug] [2026-02-27T04:43:25.417Z] Checked if tokens are valid: true, expires at: 1772170735093
+[debug] [2026-02-27T04:43:25.417Z] Checked if tokens are valid: true, expires at: 1772170735093
+[debug] [2026-02-27T04:43:25.418Z] >>> [apiv2][query] GET https://firebase.googleapis.com/v1beta1/projects/fila-atendimento-472912/adminSdkConfig [none]
+[debug] [2026-02-27T04:43:26.489Z] <<< [apiv2][status] GET https://firebase.googleapis.com/v1beta1/projects/fila-atendimento-472912/adminSdkConfig 200
+[debug] [2026-02-27T04:43:26.490Z] <<< [apiv2][body] GET https://firebase.googleapis.com/v1beta1/projects/fila-atendimento-472912/adminSdkConfig {"projectId":"fila-atendimento-472912","storageBucket":"fila-atendimento-472912.firebasestorage.app"}
+[debug] [2026-02-27T04:43:26.513Z] Error: listen EADDRINUSE: address already in use ::1:5001
+    at Server.setupListenHandle [as _listen2] (node:net:1940:16)
+    at listenInCluster (node:net:1997:12)
+    at GetAddrInfoReqWrap.callback (node:net:2206:7)
+    at GetAddrInfoReqWrap.onlookupall [as oncomplete] (node:dns:134:8)
+[error] 
+[error] Error: An unexpected error has occurred.
