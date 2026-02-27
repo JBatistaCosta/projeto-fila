@@ -1,89 +1,91 @@
-[debug] [2026-02-27T05:10:56.411Z] ----------------------------------------------------------------------
-[debug] [2026-02-27T05:10:56.414Z] Command:       C:\Program Files\nodejs\node.exe C:\Users\jbati\AppData\Roaming\npm\node_modules\firebase-tools\lib\bin\firebase.js serve --only hosting,functions
-[debug] [2026-02-27T05:10:56.415Z] CLI Version:   14.22.0
-[debug] [2026-02-27T05:10:56.415Z] Platform:      win32
-[debug] [2026-02-27T05:10:56.415Z] Node Version:  v22.19.0
-[debug] [2026-02-27T05:10:56.415Z] Time:          Fri Feb 27 2026 02:10:56 GMT-0300 (Horário Padrão de Brasília)
-[debug] [2026-02-27T05:10:56.415Z] ----------------------------------------------------------------------
+[debug] [2026-02-27T05:24:14.888Z] ----------------------------------------------------------------------
+[debug] [2026-02-27T05:24:14.891Z] Command:       C:\Program Files\nodejs\node.exe C:\Users\jbati\AppData\Roaming\npm\node_modules\firebase-tools\lib\bin\firebase.js serve
+[debug] [2026-02-27T05:24:14.892Z] CLI Version:   14.22.0
+[debug] [2026-02-27T05:24:14.892Z] Platform:      win32
+[debug] [2026-02-27T05:24:14.892Z] Node Version:  v22.19.0
+[debug] [2026-02-27T05:24:14.892Z] Time:          Fri Feb 27 2026 02:24:14 GMT-0300 (Horário Padrão de Brasília)
+[debug] [2026-02-27T05:24:14.892Z] ----------------------------------------------------------------------
 [debug] 
-[debug] [2026-02-27T05:10:56.774Z] > command requires scopes: ["email","openid","https://www.googleapis.com/auth/cloudplatformprojects.readonly","https://www.googleapis.com/auth/firebase","https://www.googleapis.com/auth/cloud-platform"]
-[debug] [2026-02-27T05:10:56.775Z] > authorizing via signed-in user (headneurotico@gmail.com)
-[debug] [2026-02-27T05:10:56.775Z] [iam] checking project fila-atendimento-472912 for permissions ["firebase.projects.get"]
-[debug] [2026-02-27T05:10:56.776Z] Checked if tokens are valid: true, expires at: 1772170735093
-[debug] [2026-02-27T05:10:56.776Z] Checked if tokens are valid: true, expires at: 1772170735093
-[debug] [2026-02-27T05:10:56.777Z] >>> [apiv2][query] POST https://cloudresourcemanager.googleapis.com/v1/projects/fila-atendimento-472912:testIamPermissions [none]
-[debug] [2026-02-27T05:10:56.777Z] >>> [apiv2][(partial)header] POST https://cloudresourcemanager.googleapis.com/v1/projects/fila-atendimento-472912:testIamPermissions x-goog-quota-user=projects/fila-atendimento-472912
-[debug] [2026-02-27T05:10:56.777Z] >>> [apiv2][body] POST https://cloudresourcemanager.googleapis.com/v1/projects/fila-atendimento-472912:testIamPermissions {"permissions":["firebase.projects.get"]}
-[debug] [2026-02-27T05:10:58.538Z] <<< [apiv2][status] POST https://cloudresourcemanager.googleapis.com/v1/projects/fila-atendimento-472912:testIamPermissions 200
-[debug] [2026-02-27T05:10:58.539Z] <<< [apiv2][body] POST https://cloudresourcemanager.googleapis.com/v1/projects/fila-atendimento-472912:testIamPermissions {"permissions":["firebase.projects.get"]}
-[debug] [2026-02-27T05:10:58.540Z] Checked if tokens are valid: true, expires at: 1772170735093
-[debug] [2026-02-27T05:10:58.540Z] Checked if tokens are valid: true, expires at: 1772170735093
-[debug] [2026-02-27T05:10:58.540Z] >>> [apiv2][query] GET https://cloudresourcemanager.googleapis.com/v1/projects/fila-atendimento-472912 [none]
-[debug] [2026-02-27T05:10:58.802Z] <<< [apiv2][status] GET https://cloudresourcemanager.googleapis.com/v1/projects/fila-atendimento-472912 200
-[debug] [2026-02-27T05:10:58.802Z] <<< [apiv2][body] GET https://cloudresourcemanager.googleapis.com/v1/projects/fila-atendimento-472912 {"projectNumber":"3576032082","projectId":"fila-atendimento-472912","lifecycleState":"ACTIVE","name":"Fila-Atendimento","labels":{"generative-language":"enabled","firebase":"enabled","firebase-core":"disabled"},"createTime":"2025-09-22T12:59:20.238301Z"}
-[debug] [2026-02-27T05:10:58.809Z] Checked if tokens are valid: true, expires at: 1772170735093
-[debug] [2026-02-27T05:10:58.809Z] Checked if tokens are valid: true, expires at: 1772170735093
-[debug] [2026-02-27T05:10:58.822Z] >>> [apiv2][query] GET https://firebasehosting.googleapis.com/v1beta1/projects/fila-atendimento-472912/sites 
-[debug] [2026-02-27T05:10:58.892Z] defaultcredentials: writing to file C:\Users\jbati\AppData\Roaming\firebase\headneurotico_gmail_com_application_default_credentials.json
-[debug] [2026-02-27T05:10:58.896Z] Setting GAC to C:\Users\jbati\AppData\Roaming\firebase\headneurotico_gmail_com_application_default_credentials.json {"metadata":{"emulator":{"name":"functions"},"message":"Setting GAC to C:\\Users\\jbati\\AppData\\Roaming\\firebase\\headneurotico_gmail_com_application_default_credentials.json"}}
-[debug] [2026-02-27T05:10:58.898Z] Checked if tokens are valid: true, expires at: 1772170735093
-[debug] [2026-02-27T05:10:58.898Z] Checked if tokens are valid: true, expires at: 1772170735093
-[debug] [2026-02-27T05:10:58.899Z] >>> [apiv2][query] GET https://firebase.googleapis.com/v1beta1/projects/fila-atendimento-472912/adminSdkConfig [none]
-[debug] [2026-02-27T05:10:59.958Z] <<< [apiv2][status] GET https://firebase.googleapis.com/v1beta1/projects/fila-atendimento-472912/adminSdkConfig 200
-[debug] [2026-02-27T05:10:59.958Z] <<< [apiv2][body] GET https://firebase.googleapis.com/v1beta1/projects/fila-atendimento-472912/adminSdkConfig {"projectId":"fila-atendimento-472912","storageBucket":"fila-atendimento-472912.firebasestorage.app"}
-[debug] [2026-02-27T05:11:00.529Z] <<< [apiv2][status] GET https://firebasehosting.googleapis.com/v1beta1/projects/fila-atendimento-472912/sites 200
-[debug] [2026-02-27T05:11:00.529Z] <<< [apiv2][body] GET https://firebasehosting.googleapis.com/v1beta1/projects/fila-atendimento-472912/sites {"sites":[{"name":"projects/fila-atendimento-472912/sites/fila-atendimento-472912","defaultUrl":"https://fila-atendimento-472912.web.app","appId":"1:3576032082:web:82a9beeef02344889da88b","type":"DEFAULT_SITE"}]}
-[debug] [2026-02-27T05:11:00.530Z] Checked if tokens are valid: true, expires at: 1772170735093
-[debug] [2026-02-27T05:11:00.530Z] Checked if tokens are valid: true, expires at: 1772170735093
-[debug] [2026-02-27T05:11:00.530Z] >>> [apiv2][query] GET https://firebase.googleapis.com/v1beta1/projects/fila-atendimento-472912/webApps/1:3576032082:web:82a9beeef02344889da88b/config [none]
-[debug] [2026-02-27T05:11:01.420Z] <<< [apiv2][status] GET https://firebase.googleapis.com/v1beta1/projects/fila-atendimento-472912/webApps/1:3576032082:web:82a9beeef02344889da88b/config 200
-[debug] [2026-02-27T05:11:01.420Z] <<< [apiv2][body] GET https://firebase.googleapis.com/v1beta1/projects/fila-atendimento-472912/webApps/1:3576032082:web:82a9beeef02344889da88b/config {"projectId":"fila-atendimento-472912","appId":"1:3576032082:web:82a9beeef02344889da88b","storageBucket":"fila-atendimento-472912.firebasestorage.app","apiKey":"AIzaSyB7vn_hqxOIbdi3NjF54_l_wUdHR166wxY","authDomain":"fila-atendimento-472912.firebaseapp.com","messagingSenderId":"3576032082","measurementId":"G-MWVSPQWQBJ","projectNumber":"3576032082","version":"2"}
-[debug] [2026-02-27T05:11:01.424Z] Checked if tokens are valid: true, expires at: 1772170735093
-[debug] [2026-02-27T05:11:01.425Z] Checked if tokens are valid: true, expires at: 1772170735093
-[debug] [2026-02-27T05:11:01.425Z] >>> [apiv2][query] GET https://firebase.googleapis.com/v1beta1/projects/fila-atendimento-472912 [none]
-[debug] [2026-02-27T05:11:01.817Z] <<< [apiv2][status] GET https://firebase.googleapis.com/v1beta1/projects/fila-atendimento-472912 200
-[debug] [2026-02-27T05:11:01.818Z] <<< [apiv2][body] GET https://firebase.googleapis.com/v1beta1/projects/fila-atendimento-472912 {"projectId":"fila-atendimento-472912","projectNumber":"3576032082","displayName":"Fila-Atendimento","name":"projects/fila-atendimento-472912","resources":{"hostingSite":"fila-atendimento-472912"},"state":"ACTIVE","etag":"1_2e390b99-4180-4014-8bdc-c3df4160e51e"}
-[info] i  functions: Watching "C:\Users\jbati\AntiGravity\projeto-fila\functions" for Cloud Functions... {"metadata":{"emulator":{"name":"functions"},"message":"Watching \"C:\\Users\\jbati\\AntiGravity\\projeto-fila\\functions\" for Cloud Functions..."}}
-[info] i  hosting[fila-atendimento-472912]: Serving hosting files from: public {"metadata":{"emulator":{"name":"hosting"},"message":"Serving hosting files from: \u001b[1mpublic\u001b[22m"}}
-[info] +  hosting[fila-atendimento-472912]: Local server: http://localhost:5000 {"metadata":{"emulator":{"name":"hosting"},"message":"Local server: \u001b[4m\u001b[1mhttp://localhost:5000\u001b[22m\u001b[24m"}}
-[debug] [2026-02-27T05:11:01.839Z] Validating nodejs source
-[warn] !  functions: package.json indicates an outdated version of firebase-functions. Please upgrade using npm install --save firebase-functions@latest in your functions directory. 
-[debug] [2026-02-27T05:11:03.634Z] > [functions] package.json contents: {
-  "name": "functions",
-  "description": "Cloud Functions for Firebase",
-  "scripts": {
-    "serve": "firebase emulators:start --only functions",
-    "shell": "firebase functions:shell",
-    "start": "npm run shell",
-    "deploy": "firebase deploy --only functions",
-    "logs": "firebase functions:log"
-  },
-  "engines": {
-    "node": "22"
-  },
-  "main": "index.js",
-  "dependencies": {
-    "@google-cloud/text-to-speech": "^5.3.0",
-    "@google/generative-ai": "^0.15.0",
-    "firebase-admin": "^11.11.1",
-    "firebase-functions": "^7.0.5"
-  },
-  "devDependencies": {
-    "firebase-functions-test": "^3.1.0"
-  },
-  "private": true
-}
-[debug] [2026-02-27T05:11:03.635Z] Building nodejs source
-[debug] [2026-02-27T05:11:03.635Z] Failed to find version of module node: reached end of search path C:\Users\jbati\AntiGravity\projeto-fila\functions\node_modules
-[info] +  functions: Using node@22 from host. 
-[debug] [2026-02-27T05:11:03.639Z] Could not find functions.yaml. Must use http discovery
-[debug] [2026-02-27T05:11:03.648Z] Found firebase-functions binary at 'C:\Users\jbati\AntiGravity\projeto-fila\functions\node_modules\.bin\firebase-functions'
-[info] Serving at port 8376
-
-[debug] [2026-02-27T05:11:04.673Z] Got response from /__/functions.yaml {"endpoints":{"generateSpeech":{"availableMemoryMb":null,"timeoutSeconds":null,"minInstances":null,"maxInstances":null,"ingressSettings":null,"concurrency":null,"serviceAccountEmail":null,"vpc":null,"platform":"gcfv2","labels":{},"httpsTrigger":{},"entryPoint":"generateSpeech"},"createInstitution":{"availableMemoryMb":null,"timeoutSeconds":null,"minInstances":null,"maxInstances":null,"ingressSettings":null,"concurrency":null,"serviceAccountEmail":null,"vpc":null,"platform":"gcfv2","labels":{},"callableTrigger":{},"entryPoint":"createInstitution"},"createUser":{"availableMemoryMb":null,"timeoutSeconds":null,"minInstances":null,"maxInstances":null,"ingressSettings":null,"concurrency":null,"serviceAccountEmail":null,"vpc":null,"platform":"gcfv2","labels":{},"callableTrigger":{},"entryPoint":"createUser"},"deleteUser":{"availableMemoryMb":null,"timeoutSeconds":null,"minInstances":null,"maxInstances":null,"ingressSettings":null,"concurrency":null,"serviceAccountEmail":null,"vpc":null,"platform":"gcfv2","labels":{},"callableTrigger":{},"entryPoint":"deleteUser"},"onPatientStatusChange":{"availableMemoryMb":null,"timeoutSeconds":null,"minInstances":null,"maxInstances":null,"ingressSettings":null,"concurrency":null,"serviceAccountEmail":null,"vpc":null,"platform":"gcfv2","labels":{},"eventTrigger":{"eventType":"google.cloud.firestore.document.v1.updated","eventFilters":{"database":"(default)","namespace":"(default)"},"eventFilterPathPatterns":{"document":"institutions/{establishmentId}/patients/{patientId}"},"retry":false},"entryPoint":"onPatientStatusChange"}},"specVersion":"v1alpha1","requiredAPIs":[],"extensions":{}}
-[info] +  functions: Loaded functions definitions from source: generateSpeech, createInstitution, createUser, deleteUser, onPatientStatusChange. {"metadata":{"emulator":{"name":"functions"},"message":"Loaded functions definitions from source: generateSpeech, createInstitution, createUser, deleteUser, onPatientStatusChange."}}
-[info] +  functions[us-central1-generateSpeech]: http function initialized (http://localhost:5001/fila-atendimento-472912/us-central1/generateSpeech). {"metadata":{"emulator":{"name":"functions"},"message":"\u001b[1mhttp\u001b[22m function initialized (http://localhost:5001/fila-atendimento-472912/us-central1/generateSpeech)."}}
-[info] +  functions[us-central1-createInstitution]: http function initialized (http://localhost:5001/fila-atendimento-472912/us-central1/createInstitution). {"metadata":{"emulator":{"name":"functions"},"message":"\u001b[1mhttp\u001b[22m function initialized (http://localhost:5001/fila-atendimento-472912/us-central1/createInstitution)."}}
-[info] +  functions[us-central1-createUser]: http function initialized (http://localhost:5001/fila-atendimento-472912/us-central1/createUser). {"metadata":{"emulator":{"name":"functions"},"message":"\u001b[1mhttp\u001b[22m function initialized (http://localhost:5001/fila-atendimento-472912/us-central1/createUser)."}}
-[info] +  functions[us-central1-deleteUser]: http function initialized (http://localhost:5001/fila-atendimento-472912/us-central1/deleteUser). {"metadata":{"emulator":{"name":"functions"},"message":"\u001b[1mhttp\u001b[22m function initialized (http://localhost:5001/fila-atendimento-472912/us-central1/deleteUser)."}}
-[info] i  functions[us-central1-onPatientStatusChange]: function ignored because the firestore emulator does not exist or is not running. {"metadata":{"emulator":{"name":"functions"},"message":"function ignored because the firestore emulator does not exist or is not running."}}
+[debug] [2026-02-27T05:24:15.255Z] > command requires scopes: ["email","openid","https://www.googleapis.com/auth/cloudplatformprojects.readonly","https://www.googleapis.com/auth/firebase","https://www.googleapis.com/auth/cloud-platform"]
+[debug] [2026-02-27T05:24:15.255Z] > authorizing via signed-in user (headneurotico@gmail.com)
+[debug] [2026-02-27T05:24:15.255Z] [iam] checking project fila-atendimento-472912 for permissions ["firebase.projects.get"]
+[debug] [2026-02-27T05:24:15.256Z] Checked if tokens are valid: false, expires at: 1772170735093
+[debug] [2026-02-27T05:24:15.256Z] Checked if tokens are valid: false, expires at: 1772170735093
+[debug] [2026-02-27T05:24:15.257Z] > refreshing access token with scopes: []
+[debug] [2026-02-27T05:24:15.259Z] >>> [apiv2][query] POST https://www.googleapis.com/oauth2/v3/token [none]
+[debug] [2026-02-27T05:24:15.259Z] >>> [apiv2][body] POST https://www.googleapis.com/oauth2/v3/token [omitted]
+[debug] [2026-02-27T05:24:17.382Z] <<< [apiv2][status] POST https://www.googleapis.com/oauth2/v3/token 200
+[debug] [2026-02-27T05:24:17.382Z] <<< [apiv2][body] POST https://www.googleapis.com/oauth2/v3/token [omitted]
+[debug] [2026-02-27T05:24:17.404Z] >>> [apiv2][query] POST https://cloudresourcemanager.googleapis.com/v1/projects/fila-atendimento-472912:testIamPermissions [none]
+[debug] [2026-02-27T05:24:17.405Z] >>> [apiv2][(partial)header] POST https://cloudresourcemanager.googleapis.com/v1/projects/fila-atendimento-472912:testIamPermissions x-goog-quota-user=projects/fila-atendimento-472912
+[debug] [2026-02-27T05:24:17.405Z] >>> [apiv2][body] POST https://cloudresourcemanager.googleapis.com/v1/projects/fila-atendimento-472912:testIamPermissions {"permissions":["firebase.projects.get"]}
+[debug] [2026-02-27T05:24:19.423Z] <<< [apiv2][status] POST https://cloudresourcemanager.googleapis.com/v1/projects/fila-atendimento-472912:testIamPermissions 200
+[debug] [2026-02-27T05:24:19.424Z] <<< [apiv2][body] POST https://cloudresourcemanager.googleapis.com/v1/projects/fila-atendimento-472912:testIamPermissions {"permissions":["firebase.projects.get"]}
+[debug] [2026-02-27T05:24:19.426Z] Checked if tokens are valid: true, expires at: 1772173456383
+[debug] [2026-02-27T05:24:19.427Z] Checked if tokens are valid: true, expires at: 1772173456383
+[debug] [2026-02-27T05:24:19.427Z] >>> [apiv2][query] GET https://cloudresourcemanager.googleapis.com/v1/projects/fila-atendimento-472912 [none]
+[debug] [2026-02-27T05:24:19.747Z] <<< [apiv2][status] GET https://cloudresourcemanager.googleapis.com/v1/projects/fila-atendimento-472912 200
+[debug] [2026-02-27T05:24:19.747Z] <<< [apiv2][body] GET https://cloudresourcemanager.googleapis.com/v1/projects/fila-atendimento-472912 {"projectNumber":"3576032082","projectId":"fila-atendimento-472912","lifecycleState":"ACTIVE","name":"Fila-Atendimento","labels":{"generative-language":"enabled","firebase":"enabled","firebase-core":"disabled"},"createTime":"2025-09-22T12:59:20.238301Z"}
+[info] 
+[info] === Serving from 'C:\Users\jbati\AntiGravity\projeto-fila'...
+[info] 
+[debug] [2026-02-27T05:24:19.763Z] Checked if tokens are valid: true, expires at: 1772173456383
+[debug] [2026-02-27T05:24:19.763Z] Checked if tokens are valid: true, expires at: 1772173456383
+[debug] [2026-02-27T05:24:19.789Z] >>> [apiv2][query] GET https://firebasehosting.googleapis.com/v1beta1/projects/fila-atendimento-472912/sites 
+[debug] [2026-02-27T05:24:19.818Z] defaultcredentials: writing to file C:\Users\jbati\AppData\Roaming\firebase\headneurotico_gmail_com_application_default_credentials.json
+[debug] [2026-02-27T05:24:19.821Z] Setting GAC to C:\Users\jbati\AppData\Roaming\firebase\headneurotico_gmail_com_application_default_credentials.json {"metadata":{"emulator":{"name":"functions"},"message":"Setting GAC to C:\\Users\\jbati\\AppData\\Roaming\\firebase\\headneurotico_gmail_com_application_default_credentials.json"}}
+[debug] [2026-02-27T05:24:19.824Z] Checked if tokens are valid: true, expires at: 1772173456383
+[debug] [2026-02-27T05:24:19.824Z] Checked if tokens are valid: true, expires at: 1772173456383
+[debug] [2026-02-27T05:24:19.825Z] >>> [apiv2][query] GET https://firebase.googleapis.com/v1beta1/projects/fila-atendimento-472912/adminSdkConfig [none]
+[debug] [2026-02-27T05:24:20.935Z] <<< [apiv2][status] GET https://firebase.googleapis.com/v1beta1/projects/fila-atendimento-472912/adminSdkConfig 200
+[debug] [2026-02-27T05:24:20.936Z] <<< [apiv2][body] GET https://firebase.googleapis.com/v1beta1/projects/fila-atendimento-472912/adminSdkConfig {"projectId":"fila-atendimento-472912","storageBucket":"fila-atendimento-472912.firebasestorage.app"}
+[debug] [2026-02-27T05:24:20.967Z] Error: listen EADDRINUSE: address already in use ::1:5001
+    at Server.setupListenHandle [as _listen2] (node:net:1940:16)
+    at listenInCluster (node:net:1997:12)
+    at GetAddrInfoReqWrap.callback (node:net:2206:7)
+    at GetAddrInfoReqWrap.onlookupall [as oncomplete] (node:dns:134:8)
+[error] 
+[error] Error: An unexpected error has occurred.
+[debug] [2026-02-27T05:24:32.138Z] ----------------------------------------------------------------------
+[debug] [2026-02-27T05:24:32.141Z] Command:       C:\Program Files\nodejs\node.exe C:\Users\jbati\AppData\Roaming\npm\node_modules\firebase-tools\lib\bin\firebase.js serve
+[debug] [2026-02-27T05:24:32.142Z] CLI Version:   14.22.0
+[debug] [2026-02-27T05:24:32.142Z] Platform:      win32
+[debug] [2026-02-27T05:24:32.142Z] Node Version:  v22.19.0
+[debug] [2026-02-27T05:24:32.142Z] Time:          Fri Feb 27 2026 02:24:32 GMT-0300 (Horário Padrão de Brasília)
+[debug] [2026-02-27T05:24:32.142Z] ----------------------------------------------------------------------
+[debug] 
+[debug] [2026-02-27T05:24:32.445Z] > command requires scopes: ["email","openid","https://www.googleapis.com/auth/cloudplatformprojects.readonly","https://www.googleapis.com/auth/firebase","https://www.googleapis.com/auth/cloud-platform"]
+[debug] [2026-02-27T05:24:32.446Z] > authorizing via signed-in user (headneurotico@gmail.com)
+[debug] [2026-02-27T05:24:32.446Z] [iam] checking project fila-atendimento-472912 for permissions ["firebase.projects.get"]
+[debug] [2026-02-27T05:24:32.447Z] Checked if tokens are valid: true, expires at: 1772173456383
+[debug] [2026-02-27T05:24:32.447Z] Checked if tokens are valid: true, expires at: 1772173456383
+[debug] [2026-02-27T05:24:32.448Z] >>> [apiv2][query] POST https://cloudresourcemanager.googleapis.com/v1/projects/fila-atendimento-472912:testIamPermissions [none]
+[debug] [2026-02-27T05:24:32.448Z] >>> [apiv2][(partial)header] POST https://cloudresourcemanager.googleapis.com/v1/projects/fila-atendimento-472912:testIamPermissions x-goog-quota-user=projects/fila-atendimento-472912
+[debug] [2026-02-27T05:24:32.448Z] >>> [apiv2][body] POST https://cloudresourcemanager.googleapis.com/v1/projects/fila-atendimento-472912:testIamPermissions {"permissions":["firebase.projects.get"]}
+[debug] [2026-02-27T05:24:33.980Z] <<< [apiv2][status] POST https://cloudresourcemanager.googleapis.com/v1/projects/fila-atendimento-472912:testIamPermissions 200
+[debug] [2026-02-27T05:24:33.980Z] <<< [apiv2][body] POST https://cloudresourcemanager.googleapis.com/v1/projects/fila-atendimento-472912:testIamPermissions {"permissions":["firebase.projects.get"]}
+[debug] [2026-02-27T05:24:33.982Z] Checked if tokens are valid: true, expires at: 1772173456383
+[debug] [2026-02-27T05:24:33.982Z] Checked if tokens are valid: true, expires at: 1772173456383
+[debug] [2026-02-27T05:24:33.982Z] >>> [apiv2][query] GET https://cloudresourcemanager.googleapis.com/v1/projects/fila-atendimento-472912 [none]
+[debug] [2026-02-27T05:24:34.519Z] <<< [apiv2][status] GET https://cloudresourcemanager.googleapis.com/v1/projects/fila-atendimento-472912 200
+[debug] [2026-02-27T05:24:34.519Z] <<< [apiv2][body] GET https://cloudresourcemanager.googleapis.com/v1/projects/fila-atendimento-472912 {"projectNumber":"3576032082","projectId":"fila-atendimento-472912","lifecycleState":"ACTIVE","name":"Fila-Atendimento","labels":{"generative-language":"enabled","firebase":"enabled","firebase-core":"disabled"},"createTime":"2025-09-22T12:59:20.238301Z"}
+[info] 
+[info] === Serving from 'C:\Users\jbati\AntiGravity\projeto-fila'...
+[info] 
+[debug] [2026-02-27T05:24:34.532Z] Checked if tokens are valid: true, expires at: 1772173456383
+[debug] [2026-02-27T05:24:34.532Z] Checked if tokens are valid: true, expires at: 1772173456383
+[debug] [2026-02-27T05:24:34.547Z] >>> [apiv2][query] GET https://firebasehosting.googleapis.com/v1beta1/projects/fila-atendimento-472912/sites 
+[debug] [2026-02-27T05:24:34.566Z] defaultcredentials: writing to file C:\Users\jbati\AppData\Roaming\firebase\headneurotico_gmail_com_application_default_credentials.json
+[debug] [2026-02-27T05:24:34.568Z] Setting GAC to C:\Users\jbati\AppData\Roaming\firebase\headneurotico_gmail_com_application_default_credentials.json {"metadata":{"emulator":{"name":"functions"},"message":"Setting GAC to C:\\Users\\jbati\\AppData\\Roaming\\firebase\\headneurotico_gmail_com_application_default_credentials.json"}}
+[debug] [2026-02-27T05:24:34.568Z] Checked if tokens are valid: true, expires at: 1772173456383
+[debug] [2026-02-27T05:24:34.569Z] Checked if tokens are valid: true, expires at: 1772173456383
+[debug] [2026-02-27T05:24:34.569Z] >>> [apiv2][query] GET https://firebase.googleapis.com/v1beta1/projects/fila-atendimento-472912/adminSdkConfig [none]
+[debug] [2026-02-27T05:24:35.352Z] <<< [apiv2][status] GET https://firebase.googleapis.com/v1beta1/projects/fila-atendimento-472912/adminSdkConfig 200
+[debug] [2026-02-27T05:24:35.352Z] <<< [apiv2][body] GET https://firebase.googleapis.com/v1beta1/projects/fila-atendimento-472912/adminSdkConfig {"projectId":"fila-atendimento-472912","storageBucket":"fila-atendimento-472912.firebasestorage.app"}
+[debug] [2026-02-27T05:24:35.373Z] Error: listen EADDRINUSE: address already in use ::1:5001
+    at Server.setupListenHandle [as _listen2] (node:net:1940:16)
+    at listenInCluster (node:net:1997:12)
+    at GetAddrInfoReqWrap.callback (node:net:2206:7)
+    at GetAddrInfoReqWrap.onlookupall [as oncomplete] (node:dns:134:8)
+[error] 
+[error] Error: An unexpected error has occurred.

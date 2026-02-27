@@ -54,7 +54,41 @@ service cloud.firestore {
       allow read, write: if isAuthenticated();
     }
 
-    // --- 3. TEMPLATES DE PRESCRIÇÃO (NA RAIZ) ---
+    // --- 3. AUDITORIA (AUDIT LOGS) ---
+    match /audit_logs/{logId} {
+      // SuperAdmins podem ler tudo.
+      // Admins locais podem ler logs do seu estabelecimento.
+      allow read: if isSuperAdmin() || 
+                    (request.auth != null && 
+                     exists(/databases/$(database)/documents/institutions/$(resource.data.establishment_id)/users/$(request.auth.uid)));
+      // Escrita controlada APENAS pelo backend (Cloud Functions). Ninguém grava direto do cliente.
+      allow write: if false; 
+    }
+
+    // --- 4. CARGOS E FUNÇÕES (APP ROLES) ---
+    match /app_roles/{roleId} {
+      // Leitura para usuários logados da mesma instituição
+      allow read: if isSuperAdmin() || 
+                    (request.auth != null && resource.data.institution_id == null) || // Roles globais/sistema
+                    (request.auth != null && exists(/databases/$(database)/documents/institutions/$(resource.data.institution_id)/users/$(request.auth.uid)));
+      
+      // Escrita para SuperAdmins ou Admins da instituição
+      allow write: if isSuperAdmin() || 
+                     (request.auth != null && exists(/databases/$(database)/documents/institutions/$(request.resource.data.institution_id)/users/$(request.auth.uid)));
+    }
+
+    // --- 5. ESTRUTURA FÍSICA (HOSPITAL LOCATIONS) ---
+    match /hospital_locations/{locationId} {
+      // Leitura para usuários da instituição
+      allow read: if isSuperAdmin() || 
+                    (request.auth != null && exists(/databases/$(database)/documents/institutions/$(resource.data.institution_id)/users/$(request.auth.uid)));
+      
+      // Escrita para Admins da instituição
+      allow write: if isSuperAdmin() || 
+                     (request.auth != null && exists(/databases/$(database)/documents/institutions/$(request.resource.data.institution_id)/users/$(request.auth.uid)));
+    }
+
+    // --- 6. TEMPLATES DE PRESCRIÇÃO (NA RAIZ) ---
     match /prescription_templates/{templateId} {
       // PERMITIR LER: Se o template for do usuário OU se for público (opcional)
       // IMPORTANTE: No seu código JS, você DEVE usar .where('userId', '==', user.uid)

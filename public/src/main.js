@@ -126,20 +126,22 @@ async function handleUserLogin(user) {
         const profileSnap = await getDoc(profileRef);
 
         if (profileSnap.exists()) {
-            state.establishmentId = profileSnap.data().activeInstitutionId;
-        } else {
-            // Fallback
-            state.establishmentId = user.uid;
+            const data = profileSnap.data();
+            // Suporte para o fallback do isSuperAdmin caso não tenha institution.
+            if (data.activeInstitutionId) {
+                state.establishmentId = data.activeInstitutionId;
+            } else if (data.institutions && data.institutions.length > 0) {
+                state.establishmentId = data.institutions[0]; // Pega a primeira que achar
+            }
         }
     } catch (e) {
         console.error("Erro lendo perfil global:", e);
-        state.establishmentId = user.uid;
     }
     // -----------------------------------------------------
 
     if (!state.establishmentId) {
-        console.error("Usuário sem Instituição vinculada.");
-        Toast.error('Usuário não vinculado. Contate adm.');
+        console.error("Usuário sem Instituição vinculada.", user.email);
+        Toast.error('Sua conta não possui uma instituição vinculada. Contate o Suporte.');
         await signOut(auth);
         return;
     }
@@ -192,9 +194,10 @@ function handleUserLogout(user) {
     clearAllListeners();
     state.patients = [];
 
-    dom.loginForm.reset();
-    dom.registerForm.reset();
+    if (dom.loginForm) dom.loginForm.reset();
+    if (dom.registerForm) dom.registerForm.reset();
     if (dom.loginError) dom.loginError.textContent = '';
+    if (dom.registerError) dom.registerError.textContent = '';
 
     dom.authContainer.classList.remove('hidden');
     dom.mainAppContainer.classList.add('hidden');

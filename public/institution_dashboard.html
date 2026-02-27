@@ -1,0 +1,313 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>IronHealth - Painel da Instituição</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    colors: {
+                        slate: { 800: '#1e293b', 900: '#0f172a', 950: '#020617' }
+                    }
+                }
+            }
+        }
+    </script>
+    <link rel="stylesheet" type="text/css" href="https://cdn.jsdelivr.net/npm/toastify-js/src/toastify.min.css">
+    <style>
+        .custom-scrollbar::-webkit-scrollbar {
+            width: 8px;
+        }
+
+        .custom-scrollbar::-webkit-scrollbar-track {
+            background: transparent;
+        }
+
+        .custom-scrollbar::-webkit-scrollbar-thumb {
+            background: #334155;
+            border-radius: 4px;
+        }
+
+        .custom-scrollbar::-webkit-scrollbar-thumb:hover {
+            background: #475569;
+        }
+    </style>
+</head>
+
+<body class="bg-slate-950 text-slate-100 font-sans h-screen flex overflow-hidden">
+
+    <!-- SIDEBAR -->
+    <aside class="w-64 border-r border-slate-800 flex flex-col bg-slate-950 z-20">
+        <div class="p-6 flex items-center gap-3 border-b border-slate-800">
+            <div class="bg-emerald-600 p-2 rounded-lg shadow-lg shadow-emerald-900/20">
+                <i data-lucide="activity" class="w-5 h-5 text-white"></i>
+            </div>
+            <div>
+                <h1 class="font-bold tracking-tight text-white whitespace-nowrap overflow-hidden text-ellipsis w-40"
+                    id="inst-name-display">Carregando...</h1>
+                <span
+                    class="text-[10px] uppercase text-emerald-400 font-bold tracking-widest bg-emerald-500/10 px-1.5 py-0.5 rounded border border-emerald-500/20">
+                    GESTÃO LOCAL
+                </span>
+            </div>
+        </div>
+
+        <nav class="flex-1 p-4 space-y-2 overflow-y-auto custom-scrollbar">
+            <button onclick="switchTab('details')" id="nav-details"
+                class="w-full flex items-center gap-3 px-4 py-3 rounded-lg text-sm font-medium transition-all duration-200 bg-emerald-600 text-white shadow-lg shadow-emerald-900/30 border border-emerald-500">
+                <i data-lucide="building" class="w-5 h-5"></i> Dados & Identidade
+            </button>
+            <button onclick="switchTab('structure')" id="nav-structure"
+                class="w-full flex items-center gap-3 px-4 py-3 rounded-lg text-sm font-medium transition-all duration-200 text-slate-400 hover:bg-slate-900 hover:text-white border border-transparent">
+                <i data-lucide="layout-grid" class="w-5 h-5 group-hover:text-emerald-400"></i> Estrutura Física
+            </button>
+            <button onclick="switchTab('roles')" id="nav-roles"
+                class="w-full flex items-center gap-3 px-4 py-3 rounded-lg text-sm font-medium transition-all duration-200 text-slate-400 hover:bg-slate-900 hover:text-white border border-transparent">
+                <i data-lucide="briefcase" class="w-5 h-5 group-hover:text-emerald-400"></i> Cargos (CBO)
+            </button>
+            <button onclick="switchTab('users')" id="nav-users"
+                class="w-full flex items-center gap-3 px-4 py-3 rounded-lg text-sm font-medium transition-all duration-200 text-slate-400 hover:bg-slate-900 hover:text-white border border-transparent">
+                <i data-lucide="users" class="w-5 h-5 group-hover:text-emerald-400"></i> Equipe Local
+            </button>
+            <button onclick="switchTab('audit')" id="nav-audit"
+                class="w-full flex items-center gap-3 px-4 py-3 rounded-lg text-sm font-medium transition-all duration-200 text-slate-400 hover:bg-slate-900 hover:text-white border border-transparent">
+                <i data-lucide="shield-alert" class="w-5 h-5 group-hover:text-emerald-400"></i> Auditoria Local
+            </button>
+        </nav>
+
+        <div class="p-4 border-t border-slate-800 bg-slate-900/30">
+            <a href="index.html"
+                class="flex items-center justify-center gap-2 text-slate-400 hover:text-white hover:bg-slate-800 text-xs w-full py-2.5 rounded-lg transition-colors border border-transparent font-bold">
+                <i data-lucide="arrow-left" class="w-4 h-4"></i> Voltar ao App
+            </a>
+        </div>
+    </aside>
+
+    <!-- CONTENT -->
+    <main class="flex-1 overflow-auto bg-slate-900 custom-scrollbar relative">
+        <div
+            class="absolute top-0 left-0 w-full h-96 bg-gradient-to-b from-slate-800/20 to-transparent pointer-events-none">
+        </div>
+
+        <div class="relative z-10 p-8 max-w-6xl mx-auto w-full">
+
+            <!-- HEADER -->
+            <div class="flex justify-between items-center mb-8 pb-6 border-b border-slate-800">
+                <div>
+                    <h2 class="text-3xl font-bold tracking-tight text-white flex items-center gap-3" id="page-title">
+                        Dados da Instituição</h2>
+                    <p class="text-slate-400 mt-1" id="page-subtitle">Gerencie as informações principais do seu
+                        estabelecimento.</p>
+                </div>
+            </div>
+
+            <!-- VIEWS -->
+
+            <!-- VIEW: DETAILS -->
+            <div id="view-details" class="block space-y-8 animate-in fade-in duration-500 pt-2">
+                <div class="bg-slate-900 border border-slate-800 p-6 rounded-2xl shadow-xl">
+                    <h3
+                        class="text-lg font-bold text-white mb-4 flex items-center gap-2 border-b border-slate-800 pb-4">
+                        <i data-lucide="file-text" class="w-5 h-5 text-emerald-400"></i> Informações Cadastrais
+                    </h3>
+                    <form id="details-form" class="space-y-4 pt-2">
+                        <div class="grid grid-cols-2 gap-4">
+                            <div class="col-span-2 md:col-span-1">
+                                <label class="block text-xs uppercase font-bold text-slate-500 mb-1">Nome
+                                    Fantasia</label>
+                                <input type="text" id="df-name"
+                                    class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2.5 text-sm text-white focus:border-emerald-500 outline-none transition-colors">
+                            </div>
+                            <div class="col-span-2 md:col-span-1">
+                                <label class="block text-xs uppercase font-bold text-slate-500 mb-1">Razão
+                                    Social</label>
+                                <input type="text" id="df-tradeName"
+                                    class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2.5 text-sm text-white focus:border-emerald-500 outline-none transition-colors">
+                            </div>
+                            <div>
+                                <label class="block text-xs uppercase font-bold text-slate-500 mb-1">CNPJ</label>
+                                <input type="text" id="df-cnpj"
+                                    class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2.5 text-sm text-white focus:border-emerald-500 outline-none transition-colors font-mono">
+                            </div>
+                            <div>
+                                <label class="block text-xs uppercase font-bold text-slate-500 mb-1">CNES</label>
+                                <input type="text" id="df-cnes"
+                                    class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2.5 text-sm text-white focus:border-emerald-500 outline-none transition-colors font-mono">
+                            </div>
+                        </div>
+                        <div class="flex justify-end pt-4 border-t border-slate-800 mt-6">
+                            <button type="submit"
+                                class="bg-emerald-600 hover:bg-emerald-500 text-white px-6 py-2.5 rounded-lg font-bold flex items-center gap-2 transition-colors">
+                                <i data-lucide="save" class="w-4 h-4"></i> Salvar Dados
+                            </button>
+                        </div>
+                    </form>
+                </div>
+            </div>
+
+            <!-- VIEW: STRUCTURE -->
+            <div id="view-structure" class="hidden animate-in fade-in duration-500 pt-2">
+                <div
+                    class="bg-slate-900 border border-slate-800 rounded-2xl overflow-hidden shadow-xl min-h-[400px] flex flex-col">
+                    <div class="p-6 border-b border-slate-800 flex justify-between items-center bg-slate-950/30">
+                        <h3 class="text-lg font-bold text-white flex items-center gap-2">Árvore de Localizações</h3>
+                        <button onclick="openLocationModal(null)"
+                            class="bg-emerald-600 hover:bg-emerald-500 text-white px-4 py-2 rounded-lg text-sm font-bold flex items-center gap-2">
+                            <i data-lucide="plus" class="w-4 h-4"></i> Prédio / Área
+                        </button>
+                    </div>
+                    <div class="p-6 flex-1 overflow-auto bg-slate-950/50" id="locations-tree">
+                        <!-- Renderizado via JS -->
+                        <div class="p-12 text-center text-slate-500 flex flex-col items-center">
+                            <i data-lucide="layout-dashboard" class="w-12 h-12 mb-4 opacity-50"></i>
+                            Carregando estrutura...
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- VIEW: ROLES -->
+            <div id="view-roles" class="hidden animate-in fade-in duration-500 pt-2">
+                <div class="flex gap-6 min-h-[500px]">
+                    <div
+                        class="w-1/3 min-w-[250px] bg-slate-900 border border-slate-800 rounded-2xl flex flex-col shadow-xl">
+                        <div class="p-4 border-b border-slate-800 flex justify-between items-center bg-slate-950/30">
+                            <h3 class="font-bold text-white">Cargos</h3>
+                            <button onclick="createNewRole()"
+                                class="p-1.5 hover:bg-emerald-500/20 text-emerald-400 rounded-lg transition-colors"><i
+                                    data-lucide="plus" class="w-4 h-4"></i></button>
+                        </div>
+                        <div class="flex-1 overflow-auto p-2 space-y-1" id="roles-list">
+                            <!-- Renderizado via JS -->
+                        </div>
+                    </div>
+                    <div class="flex-1 bg-slate-900 border border-slate-800 rounded-2xl shadow-xl flex flex-col"
+                        id="role-editor-container">
+                        <div
+                            class="flex-1 flex flex-col items-center justify-center text-slate-500 p-8 text-center border-2 border-dashed border-slate-800 m-8 rounded-2xl">
+                            <i data-lucide="briefcase" class="w-16 h-16 mb-4 opacity-20"></i>
+                            <p>Selecione um cargo na lista ao lado ou crie um novo.</p>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- VIEW: USERS -->
+            <div id="view-users" class="hidden animate-in fade-in duration-500 pt-2">
+                <div class="bg-slate-900 border border-slate-800 rounded-2xl overflow-hidden shadow-xl min-h-[400px]">
+                    <div class="p-6 border-b border-slate-800 flex justify-between items-center bg-slate-950/30">
+                        <h3 class="text-lg font-bold text-white flex items-center gap-2">
+                            <i data-lucide="users" class="w-5 h-5 text-slate-400"></i>
+                            Equipe Local
+                        </h3>
+                        <button onclick="openInviteModal()"
+                            class="bg-emerald-600 hover:bg-emerald-500 text-white px-4 py-2 rounded-lg text-sm font-bold flex items-center gap-2">
+                            <i data-lucide="user-plus" class="w-4 h-4"></i> Convidar Membro
+                        </button>
+                    </div>
+
+                    <div class="overflow-x-auto">
+                        <table class="w-full text-left">
+                            <thead class="bg-slate-950 text-slate-400 uppercase text-xs font-bold tracking-wider">
+                                <tr>
+                                    <th class="p-5">Nome / Email</th>
+                                    <th class="p-5">Cargos</th>
+                                    <th class="p-5">Status</th>
+                                    <th class="p-5 text-right">Ações</th>
+                                </tr>
+                            </thead>
+                            <tbody class="divide-y divide-slate-800" id="users-table-body">
+                                <!-- Render via JS -->
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+
+            <!-- VIEW: AUDIT -->
+            <div id="view-audit" class="hidden animate-in fade-in duration-500 pt-2">
+                <div class="bg-slate-900 border border-slate-800 rounded-2xl overflow-hidden shadow-xl min-h-[400px]">
+                    <div class="p-6 border-b border-slate-800 flex justify-between items-center bg-slate-950/30">
+                        <h3 class="text-lg font-bold text-white flex items-center gap-2">
+                            <i data-lucide="shield-alert" class="w-5 h-5 text-slate-400"></i>
+                            Auditoria Local
+                        </h3>
+                        <button onclick="loadLocalAudit()"
+                            class="p-2 text-slate-400 hover:text-white hover:bg-slate-800 rounded-lg transition-colors border border-transparent hover:border-slate-700">
+                            <i data-lucide="refresh-cw" class="w-4 h-4"></i>
+                        </button>
+                    </div>
+
+                    <div class="overflow-x-auto" id="local-audit-container">
+                        <div class="p-12 text-center text-slate-500 flex flex-col items-center">
+                            <i data-lucide="loader-2" class="w-8 h-8 animate-spin text-emerald-500 mb-4"></i>
+                            Carregando logs da instituição...
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+        </div>
+    </main>
+
+    <!-- Modal Auxiliar (Estrutura/Cargos/Convite) será gerenciado dinamicamente pelo JS -->
+    <div id="dynamic-modal"
+        class="hidden fixed inset-0 bg-black/80 backdrop-blur-sm items-center justify-center z-50 p-4">
+        <!-- JS insere conteúdo aqui -->
+    </div>
+
+    <!-- Inicializa os ícones do Lucide no Body e Script principal -->
+    <script>
+        lucide.createIcons();
+
+        function switchTab(tabId) {
+            const views = ['details', 'structure', 'roles', 'users', 'audit'];
+            views.forEach(v => {
+                document.getElementById('view-' + v).classList.add('hidden');
+
+                const nav = document.getElementById('nav-' + v);
+                nav.classList.remove('bg-emerald-600', 'text-white', 'shadow-lg', 'shadow-emerald-900/30', 'border-emerald-500');
+                nav.classList.add('text-slate-400', 'border-transparent');
+
+                // Reset icon color classes added dynamically via CSS/group-hover
+            });
+
+            document.getElementById('view-' + tabId).classList.remove('hidden');
+            const activeNav = document.getElementById('nav-' + tabId);
+            activeNav.classList.remove('text-slate-400', 'border-transparent');
+            activeNav.classList.add('bg-emerald-600', 'text-white', 'shadow-lg', 'shadow-emerald-900/30', 'border-emerald-500');
+
+            const titles = {
+                'details': ['Dados da Instituição', 'Gerencie as informações principais.'],
+                'structure': ['Estrutura Física', 'Mapeamento de prédios, alas e leitos.'],
+                'roles': ['Gestão de Cargos', 'Definição de funções profissionais e acessos.'],
+                'users': ['Equipe Local', 'Gerenciamento dos profissionais na unidade.'],
+                'audit': ['Auditoria Local', 'Rastreio de atividades nesta instituição.']
+            };
+
+            document.getElementById('page-title').innerHTML = titles[tabId][0];
+            document.getElementById('page-subtitle').innerHTML = titles[tabId][1];
+
+            if (tabId === 'audit' && typeof window.loadLocalAudit === 'function') {
+                window.loadLocalAudit();
+            } else if (tabId === 'roles' && typeof window.loadRoles === 'function') {
+                window.loadRoles();
+            } else if (tabId === 'structure' && typeof window.loadStructure === 'function') {
+                window.loadStructure();
+            } else if (tabId === 'users' && typeof window.loadLocalUsers === 'function') {
+                window.loadLocalUsers();
+            }
+
+            if (window.lucide) window.lucide.createIcons();
+        }
+    </script>
+    <script type="text/javascript" src="https://cdn.jsdelivr.net/npm/toastify-js"></script>
+    <script type="module" src="./institution_dashboard.js"></script>
+</body>
+
+</html>

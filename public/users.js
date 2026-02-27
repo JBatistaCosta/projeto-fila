@@ -64,20 +64,21 @@ onAuthStateChanged(auth, async (user) => {
             const profileSnap = await getDoc(profileRef);
 
             if (profileSnap.exists()) {
-                state.establishmentId = profileSnap.data().activeInstitutionId;
-            } else {
-                // Fallback de contingência / sistemas antigos
-                state.establishmentId = user.uid;
+                const data = profileSnap.data();
+                if (data.activeInstitutionId) {
+                    state.establishmentId = data.activeInstitutionId;
+                } else if (data.institutions && data.institutions.length > 0) {
+                    state.establishmentId = data.institutions[0];
+                }
             }
-        } catch (e) {
-            console.error("Erro lendo perfil global:", e);
-            state.establishmentId = user.uid; // fallback temporário
+        } catch (error) {
+            console.error("Erro ao buscar global user_profile:", error);
         }
-        // -----------------------------------------------------
 
         if (!state.establishmentId) {
-            console.error("Usuário sem Instituição vinculada.");
-            // Poderia mostrar um erro na UI bloqueando o acesso aqui.
+            console.error("Usuário sem Instituição vinculada.", user.email);
+            dom.establishmentNameDisplay.textContent = "Usuário sem vínculo institucional ativo.";
+            return;
         }
 
         dom.authContainer.style.display = 'none';

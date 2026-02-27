@@ -136,106 +136,129 @@ exports.createInstitution = onCall(async (request) => {
 });
 
 /**
- * Creates or updates a user in Firebase Auth and Firestore.
- * Callable function for the frontend 'users.js'.
+ * Creates or updates a user in Firebase Auth and Firestore, and logs the action.
+ * Callable function for the frontend 'users.js' and 'SaasStaffManager'.
  */
-exports.createUser = onCall(async (request) => {
-    // Check authentication
+exports.secureInviteUser = onCall(async (request) => {
     if (!request.auth) {
         throw new HttpsError('unauthenticated', 'The function must be called while authenticated.');
     }
 
-    const { fullName, email, password, roles, establishmentId, userIdToUpdate, birthDate, cpf, councilNumber, councilAcronym, sexo } = request.data;
+    const { email, fullName, roles, observation, cpf, establishmentId } = request.data;
+
+    // For SaaS super admin, establishmentId might be null.
+    // We adjust the rule: if creating a global SaaS user, only SuperAdmins can do it.
+    // If creating a local user, local admins can do it.
 
     const db = getFirestore();
     const auth = getAuth();
 
-    // --- NOVA VALIDAÇÃO DE ROLE ---
-    if (!establishmentId) {
-        throw new HttpsError('invalid-argument', 'Establishment ID is required.');
+    let isSuperAdmin = false;
+    const profileSnap = await db.collection('user_profiles').doc(request.auth.uid).get();
+    if (profileSnap.exists && profileSnap.data().isSuperAdmin === true) {
+        isSuperAdmin = true;
     }
 
-    // Verifica permissão do chamador (Admin da instituição ou Super Admin)
-    const callerDoc = await db.doc(`institutions/${establishmentId}/users/${request.auth.uid}`).get();
-    const callerData = callerDoc.data();
-
-    // Para o primeiro admin criar os usuários subsequentes.
-    const isAdmin = callerData && callerData.roles && callerData.roles.includes('admin');
-
-    // ATENÇÃO: Se não há administração configurada (ex: primeiro usuário da clinica),
-    // poderíamos precisar de uma lógica de bypass ou que o SuperAdmin o faça.
-    if (!isAdmin && request.auth.uid !== establishmentId) { // Fallback temporário para testes
-        // throw new HttpsError('permission-denied', 'Only admins can manage users within the institution.');
+    if (!establishmentId && !isSuperAdmin) {
+        throw new HttpsError('permission-denied', 'Apenas SuperAdmins podem convidar usuários globais SaaS.');
     }
-    // ------------------------------
+
+    if (establishmentId && !isSuperAdmin) {
+        const callerDoc = await db.doc(`institutions/${establishmentId}/users/${request.auth.uid}`).get();
+        const callerData = callerDoc.data();
+        const isAdmin = callerData && callerData.roles && (callerData.roles.includes('admin') || callerData.roles.includes('ADM'));
+        if (!isAdmin && request.auth.uid !== establishmentId) {
+            throw new HttpsError('permission-denied', 'Only admins can manage users within the institution.');
+        }
+    }
+
+    // Default password for new invites
+    const tempPassword = Math.random().toString(36).slice(-8) + 'A1!';
 
     try {
         let uid;
-        if (userIdToUpdate) {
-            // Update existing user Auth
-            uid = userIdToUpdate;
-            const updateParams = { email: email, displayName: fullName };
-            if (password && password.length >= 6) {
-                updateParams.password = password;
+        let isNewUser = false;
+        try {
+            const existingUser = await auth.getUserByEmail(email);
+            uid = existingUser.uid;
+        } catch (e) {
+            if (e.code === 'auth/user-not-found') {
+                const userRecord = await auth.createUser({
+                    email: email,
+                    password: tempPassword,
+                    displayName: fullName
+                });
+                uid = userRecord.uid;
+                isNewUser = true;
+            } else {
+                throw e;
             }
-            await auth.updateUser(uid, updateParams);
-        } else {
-            // Create new user Auth
-            const userRecord = await auth.createUser({
-                email: email,
-                password: password,
-                displayName: fullName
-            });
-            uid = userRecord.uid;
         }
 
-        // 1. Dados detalhados do usuário dentro da Instituição (institutions/{id}/users/{uid})
-        const userInstData = {
-            fullName,
-            email,
-            roles, // Array of role IDs (ex: 'MED', 'RECEP') na instituição
-            birthDate: birthDate || null,
-            cpf: cpf || null,
-            councilNumber: councilNumber || null,
-            councilAcronym: councilAcronym || null,
-            sexo: sexo || null,
-            updatedAt: new Date(),
-            createdAt: userIdToUpdate ? undefined : new Date()
-        };
+        const now = new Date();
 
-        Object.keys(userInstData).forEach(key => userInstData[key] === undefined && delete userInstData[key]);
-        await db.doc(`institutions/${establishmentId}/users/${uid}`).set(userInstData, { merge: true });
-
-        // 2. Perfil Global do Usuário (user_profiles/{uid})
-        // Lê perfil atual para adicionar instituição ao array se não existir.
+        // 1. Perfil Global do Usuário (user_profiles/{uid})
         const profileRef = db.doc(`user_profiles/${uid}`);
-        const profileDoc = await profileRef.get();
+        const userProfileSnap = await profileRef.get();
+        let institutionsArray = establishmentId ? [establishmentId] : [];
+        let activeInstId = establishmentId || null;
 
-        let institutionsArray = [establishmentId];
-        let activeInstId = establishmentId;
-
-        if (profileDoc.exists) {
-            const data = profileDoc.data();
+        if (userProfileSnap.exists) {
+            const data = userProfileSnap.data();
             institutionsArray = data.institutions || [];
-            if (!institutionsArray.includes(establishmentId)) {
+            if (establishmentId && !institutionsArray.includes(establishmentId)) {
                 institutionsArray.push(establishmentId);
             }
-            activeInstId = data.activeInstitutionId || establishmentId;
-        } else {
-            // Se o perfil global não existe, inicializa com a instituição atual
-            activeInstId = establishmentId;
+            activeInstId = data.activeInstitutionId || activeInstId;
         }
 
         const userGlobalData = {
             email,
             name: fullName,
+            cpf: cpf || null,
             activeInstitutionId: activeInstId,
-            institutions: institutionsArray
+            institutions: institutionsArray,
+            updatedAt: now
         };
+
+        // If it's a SaaS invite (no establishmentId), we might flag them or add SaaS roles
+        if (!establishmentId) {
+            userGlobalData.saasRoles = roles;
+            userGlobalData.status = 'ACTIVE';
+            userGlobalData.observation = observation;
+            if (isNewUser) userGlobalData.createdAt = now;
+        }
 
         await profileRef.set(userGlobalData, { merge: true });
 
-        return { success: true, uid: uid };
+        // 2. Dados locais na Instituição
+        if (establishmentId) {
+            const userInstData = {
+                fullName,
+                email,
+                roles, // Array of role strings
+                cpf: cpf || null,
+                status: 'ACTIVE',
+                updatedAt: now,
+                createdAt: isNewUser ? now : undefined
+            };
+            Object.keys(userInstData).forEach(key => userInstData[key] === undefined && delete userInstData[key]);
+            await db.doc(`institutions/${establishmentId}/users/${uid}`).set(userInstData, { merge: true });
+        }
+
+        // 3. Auditoria
+        await db.collection('audit_logs').add({
+            action_type: 'INVITE',
+            actor_uid: request.auth.uid,
+            actor_email: request.auth.token.email,
+            target_uid: uid,
+            target_email: email,
+            establishment_id: establishmentId || 'SAAS_GLOBAL',
+            details: `Convite enviado/atualizado. Cargos: ${roles.join(', ')}`,
+            created_at: now
+        });
+
+        return { success: true, uid: uid, isNewUser };
 
     } catch (error) {
         logger.error("Error managing user:", error);
@@ -244,41 +267,80 @@ exports.createUser = onCall(async (request) => {
 });
 
 /**
- * Deletes a user from Firebase Auth and Firestore.
- * Callable function for the frontend 'users.js'.
+ * Revokes or Restores user access and logs it.
  */
-exports.deleteUser = onCall(async (request) => {
-    // Check authentication
+exports.manageStaffStatus = onCall(async (request) => {
     if (!request.auth) {
         throw new HttpsError('unauthenticated', 'The function must be called while authenticated.');
     }
 
-    const { userId, establishmentId } = request.data;
+    const { action, userId, targetEmail, reason, establishmentId } = request.data;
 
-    // Authorization check
-    if (request.auth.uid !== establishmentId) {
-        throw new HttpsError('permission-denied', 'Only the establishment owner can delete users.');
+    if (action !== 'REVOKE' && action !== 'RESTORE') {
+        throw new HttpsError('invalid-argument', 'Invalid action.');
     }
 
-    const auth = getAuth();
     const db = getFirestore();
+    const auth = getAuth();
+
+    let isSuperAdmin = false;
+    const profileSnap = await db.collection('user_profiles').doc(request.auth.uid).get();
+    if (profileSnap.exists && profileSnap.data().isSuperAdmin === true) {
+        isSuperAdmin = true;
+    }
+
+    if (!establishmentId && !isSuperAdmin) {
+        throw new HttpsError('permission-denied', 'Apenas SuperAdmins podem alterar status de usuários globais SaaS.');
+    }
+
+    if (establishmentId && !isSuperAdmin) {
+        const callerDoc = await db.doc(`institutions/${establishmentId}/users/${request.auth.uid}`).get();
+        const callerData = callerDoc.data();
+        const isAdmin = callerData && callerData.roles && (callerData.roles.includes('admin') || callerData.roles.includes('ADM'));
+        if (!isAdmin) {
+            throw new HttpsError('permission-denied', 'Only admins can manage users within the institution.');
+        }
+    }
 
     try {
-        // Delete from Authentication
-        await auth.deleteUser(userId);
+        const newStatus = action === 'REVOKE' ? 'REVOKED' : 'ACTIVE';
+        const now = new Date();
 
-        // Delete from Firestore
-        await db.doc(`institutions/${establishmentId}/users/${userId}`).delete();
+        if (establishmentId) {
+            await db.doc(`institutions/${establishmentId}/users/${userId}`).update({
+                status: newStatus,
+                status_reason: reason || null,
+                updatedAt: now
+            });
+        } else {
+            // Se for SaaS Global
+            await db.doc(`user_profiles/${userId}`).update({
+                status: newStatus,
+                status_reason: reason || null,
+                updatedAt: now
+            });
 
-        // OPCIONAL: Remover a instituição do array no user_profiles
-        // const profileRef = db.doc(`user_profiles/${userId}`);
-        // ... (lógica para remover o establishmentId do array 'institutions')
+            // Opcional: Revogar os tokens no Auth para deslogar imediatamente
+            if (action === 'REVOKE') {
+                await auth.revokeRefreshTokens(userId);
+            }
+        }
+
+        // Auditoria
+        await db.collection('audit_logs').add({
+            action_type: action,
+            actor_uid: request.auth.uid,
+            actor_email: request.auth.token.email,
+            target_uid: userId,
+            target_email: targetEmail,
+            establishment_id: establishmentId || 'SAAS_GLOBAL',
+            details: `Acesso ${action === 'REVOKE' ? 'revogado' : 'restaurado'}. Motivo: ${reason || 'Não informado'}`,
+            created_at: now
+        });
 
         return { success: true };
     } catch (error) {
-        logger.error("Error deleting user:", error);
-        // If user not found in Auth but exists in Firestore, try to delete from Firestore anyway?
-        // For now, throw error.
+        logger.error(`Error ${action} user:`, error);
         throw new HttpsError('internal', error.message);
     }
 });
