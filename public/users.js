@@ -1,7 +1,7 @@
 // users.js
 
 // IMPORTAÇÃO CORRETA: Usa a instância já inicializada no config
-import { db, auth, functions } from './src/config/firebase.js'; 
+import { db, auth, functions } from './src/config/firebase.js';
 import { collection, getDocs, addDoc, deleteDoc, doc, getDoc, updateDoc, setDoc, query, orderBy, onSnapshot, where, enableIndexedDbPersistence } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
 import { onAuthStateChanged } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
 import { httpsCallable } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-functions.js";
@@ -57,7 +57,29 @@ const dom = {
 onAuthStateChanged(auth, async (user) => {
     if (user && !user.isAnonymous) {
         state.user = user;
-        state.establishmentId = user.uid;
+
+        // --- NOVA LÓGICA: Ler estabelecimento do Perfil Global ---
+        try {
+            const profileRef = doc(db, 'user_profiles', user.uid);
+            const profileSnap = await getDoc(profileRef);
+
+            if (profileSnap.exists()) {
+                state.establishmentId = profileSnap.data().activeInstitutionId;
+            } else {
+                // Fallback de contingência / sistemas antigos
+                state.establishmentId = user.uid;
+            }
+        } catch (e) {
+            console.error("Erro lendo perfil global:", e);
+            state.establishmentId = user.uid; // fallback temporário
+        }
+        // -----------------------------------------------------
+
+        if (!state.establishmentId) {
+            console.error("Usuário sem Instituição vinculada.");
+            // Poderia mostrar um erro na UI bloqueando o acesso aqui.
+        }
+
         dom.authContainer.style.display = 'none';
         dom.mainContent.style.display = 'block';
         await fetchEstablishmentName();
@@ -76,7 +98,7 @@ onAuthStateChanged(auth, async (user) => {
 async function fetchEstablishmentName() {
     if (!state.establishmentId) return;
     try {
-        const docRef = doc(db, 'establishments', state.establishmentId);
+        const docRef = doc(db, 'institutions', state.establishmentId);
         const docSnap = await getDoc(docRef);
         if (docSnap.exists()) {
             dom.establishmentNameDisplay.textContent = docSnap.data().name || 'Nome não encontrado';
@@ -92,8 +114,8 @@ async function fetchEstablishmentName() {
 function initializeManager() {
     if (!state.establishmentId) return;
 
-    const rolesRef = collection(db, `establishments/${state.establishmentId}/roles`);
-    const usersRef = collection(db, `establishments/${state.establishmentId}/users`);
+    const rolesRef = collection(db, `institutions/${state.establishmentId}/roles`);
+    const usersRef = collection(db, `institutions/${state.establishmentId}/users`);
 
     // Listener para Funções
     state.rolesListener = onSnapshot(query(rolesRef, orderBy('name')), (snapshot) => {
@@ -148,32 +170,32 @@ function renderUsersTable() {
         const userRoles = user.roles.map(roleId => {
             const role = state.roles.find(r => r.id === roleId);
             if (!role) return '';
-            
+
             // Lógica para ajustar o nome da função com base no sexo do usuário
             let displayRoleName = role.name;
-            const parts = role.name.split('/'); 
-            
+            const parts = role.name.split('/');
+
             if (parts.length > 1) {
                 // Tenta extrair a abreviação entre parênteses para preservá-la
                 const abrevMatch = role.name.match(/\(([^)]+)\)$/);
                 const abrev = abrevMatch ? abrevMatch[1] : '';
-                
+
                 // Remove a abreviação da string original para processar os nomes
                 const namesOnly = role.name.replace(/\s*\([^)]+\)$/, '');
                 const namesParts = namesOnly.split('/');
-                
+
                 if (namesParts.length === 2) {
-                     const maleName = namesParts[0].trim();
-                     const femaleName = namesParts[1].trim();
-                     
-                     if (user.sexo === 'F') {
-                         displayRoleName = `${femaleName} (${abrev})`;
-                     } else {
-                         displayRoleName = `${maleName} (${abrev})`;
-                     }
+                    const maleName = namesParts[0].trim();
+                    const femaleName = namesParts[1].trim();
+
+                    if (user.sexo === 'F') {
+                        displayRoleName = `${femaleName} (${abrev})`;
+                    } else {
+                        displayRoleName = `${maleName} (${abrev})`;
+                    }
                 }
             }
-            
+
             return `<span class="bg-blue-100 text-blue-800 text-xs font-semibold mr-2 px-2.5 py-0.5 rounded">${escapeHtml(displayRoleName)}</span>`;
         }).join('');
 
@@ -215,7 +237,7 @@ async function handleAddRole(e) {
     if (!roleName || !state.establishmentId) return;
 
     try {
-        const rolesRef = collection(db, `establishments/${state.establishmentId}/roles`);
+        const rolesRef = collection(db, `institutions/${state.establishmentId}/roles`);
         await addDoc(rolesRef, { name: roleName });
         showToast(`Função "${roleName}" adicionada.`, 'success');
         dom.newRoleNameInput.value = '';
@@ -229,7 +251,7 @@ async function handleDeleteRole(roleId) {
     if (!confirm("Tem certeza que deseja excluir esta função? Isso pode afetar usuários existentes.")) return;
 
     try {
-        const roleRef = doc(db, `establishments/${state.establishmentId}/roles`, roleId);
+        const roleRef = doc(db, `institutions/${state.establishmentId}/roles`, roleId);
         await deleteDoc(roleRef);
         showToast("Função excluída.", 'info');
     } catch (error) {
@@ -249,7 +271,7 @@ async function handleUserFormSubmit(e) {
         showToast('Selecione pelo menos uma função para o usuário.', 'error');
         return;
     }
-    
+
     // Captura o sexo selecionado
     const sexoElement = form.querySelector('input[name="sexo"]:checked');
     const sexo = sexoElement ? sexoElement.value : 'M'; // Default Masculino se não selecionado (mas é required)
@@ -270,11 +292,11 @@ async function handleUserFormSubmit(e) {
         showToast('A senha é obrigatória e deve ter no mínimo 6 caracteres.', 'error');
         return;
     }
-    
+
     try {
         const createUserInCloud = httpsCallable(functions, 'createUser');
         await createUserInCloud({
-            ...userData, 
+            ...userData,
             password: password, // Envia a senha apenas na criação/atualização
             establishmentId: state.establishmentId,
             userIdToUpdate: userId || null // Envia o ID para atualização
@@ -289,7 +311,7 @@ async function handleUserFormSubmit(e) {
 }
 
 async function handleDeleteUser(userId) {
-     if (!confirm("Tem certeza que deseja excluir este usuário? Esta ação não pode ser desfeita.")) return;
+    if (!confirm("Tem certeza que deseja excluir este usuário? Esta ação não pode ser desfeita.")) return;
 
     try {
         const deleteUserFromCloud = httpsCallable(functions, 'deleteUser');
@@ -308,7 +330,7 @@ function openUserModal(userId = null) {
     dom.userForm.reset();
     document.getElementById('user-email').disabled = false;
     dom.passwordInput.placeholder = "Obrigatório para novos usuários";
-    
+
     if (userId) {
         const user = state.users.find(u => u.id === userId);
         if (user) {
@@ -321,16 +343,16 @@ function openUserModal(userId = null) {
             document.getElementById('user-councel-acronym').value = user.councilAcronym || '';
             document.getElementById('user-email').value = user.email || '';
             document.getElementById('user-email').disabled = true; // Não permite alterar o email
-            
-             // Preenche o sexo
+
+            // Preenche o sexo
             if (user.sexo) {
                 const sexoRadio = document.querySelector(`input[name="sexo"][value="${user.sexo}"]`);
                 if (sexoRadio) sexoRadio.checked = true;
             } else {
-                 // Fallback para usuários antigos
-                 document.getElementById('user-sexo-m').checked = true;
+                // Fallback para usuários antigos
+                document.getElementById('user-sexo-m').checked = true;
             }
-            
+
             dom.passwordInput.placeholder = "Deixe em branco para não alterar";
             renderRoleCheckboxes(user.roles);
         }
@@ -409,7 +431,7 @@ function showToast(message, type = 'info', duration = 4000) {
 async function initializeDefaultRoles() {
     if (!state.establishmentId) return;
 
-    const rolesRef = collection(db, `establishments/${state.establishmentId}/roles`);
+    const rolesRef = collection(db, `institutions/${state.establishmentId}/roles`);
     const snapshot = await getDocs(rolesRef);
     if (snapshot.empty) {
         const defaultRoles = [
@@ -426,7 +448,7 @@ async function initializeDefaultRoles() {
             'Motorista (MOT)',
             'Fisioterapeuta (FISIOT)'
         ];
-        
+
         try {
             await Promise.all(defaultRoles.map(name => addDoc(rolesRef, { name })));
             console.log("Funções padrão inicializadas com sucesso.");

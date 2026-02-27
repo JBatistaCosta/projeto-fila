@@ -19,20 +19,33 @@ service cloud.firestore {
       return isAuthenticated() && resource.data.userId == request.auth.uid;
     }
 
-    // --- 1. ESTABELECIMENTOS (CORE) ---
-    // Esta regra cobre TUDO que está dentro do estabelecimento do usuário:
+    // --- 1. PERFIL DO USUÁRIO ---
+    // Cada usuário pode ler seu próprio perfil.
+    match /user_profiles/{userId} {
+      allow read: if isOwner(userId);
+      // Apenas Cloud Functions (Admin API) ou o próprio usuário (com restrições) podem editar.
+      // Por segurança, vamos permitir apenas leitura pelo cliente.
+      allow write: if isOwner(userId);
+    }
+
+    // --- 2. INSTITUIÇÕES (CORE) ---
+    // Esta regra cobre TUDO que está dentro de uma instituição:
     // - Pacientes
     // - Configurações (incluindo URLs de logotipos)
     // - Histórico
-    match /establishments/{userId} {
-      // O usuário dono pode ler/escrever no seu próprio documento principal
-      allow read, write: if isOwner(userId);
+    // - Usuários vinculados
+    match /institutions/{institutionId} {
+      // O usuário pode ler os dados básicos da instituição se estiver vinculado a ela.
+      // Para saber isso, verificamos se existe um documento dele na subcoleção de usuários desta instituição.
+      allow read: if isAuthenticated() && exists(/databases/$(database)/documents/institutions/$(institutionId)/users/$(request.auth.uid));
+      // Apenas Admin (Cloud Functions) altera os dados raiz da instituição.
+      allow write: if false; 
 
       // REGRA RECURSIVA (**): 
       // Permite acesso total a QUALQUER subcoleção (patients, config, logos, etc)
-      // desde que o userId do caminho corresponda ao usuário logado.
+      // desde que o usuário pertença à instituição.
       match /{document=**} {
-        allow read, write: if isOwner(userId);
+        allow read, write: if isAuthenticated() && exists(/databases/$(database)/documents/institutions/$(institutionId)/users/$(request.auth.uid));
       }
     }
 

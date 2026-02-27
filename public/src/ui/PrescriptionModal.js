@@ -3,22 +3,22 @@
 import { db } from '../config/firebase.js';
 import {
     collection,
-    getDocs, 
-    doc, 
-    updateDoc, 
+    getDocs,
+    doc,
+    updateDoc,
     increment,
     deleteDoc // Adicionado para permitir exclusão no Manager
 } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
 
-import { 
-    getMedicationCatalog, 
-    savePrescriptionTemplate, 
-    getUserTemplates, 
-    getInstitutionData, 
-    incrementMedicationUsage, 
-    updateMedicationInCatalog 
+import {
+    getMedicationCatalog,
+    savePrescriptionTemplate,
+    getUserTemplates,
+    getInstitutionData,
+    incrementMedicationUsage,
+    updateMedicationInCatalog
 } from '../services/prescriptionService.js';
-import { MedicationManager } from './MedicationManager.js'; 
+import { MedicationManager } from './MedicationManager.js';
 import { formulaEngine } from '../services/FormulaEngine.js';
 import { showFormulaHelp } from './FormulaHelp.js';
 import { PrescriptionView } from './PrescriptionView.js';
@@ -31,8 +31,8 @@ export class PrescriptionModal {
         this.medCatalog = [];
         this.templates = [];
         this.container = null;
-        this.institutionData = {}; 
-        this.selectedMedication = null; 
+        this.institutionData = {};
+        this.selectedMedication = null;
         this._outsideClickListener = null;
     }
 
@@ -45,7 +45,7 @@ export class PrescriptionModal {
         ]);
 
         this.medCatalog = catalogData || [];
-        
+
         // Ordena catálogo: Mais usados primeiro -> Depois ordem alfabética
         this.medCatalog.sort((a, b) => {
             const countA = a.usageCount || 0;
@@ -58,42 +58,42 @@ export class PrescriptionModal {
     }
 
     open(patientData) {
-        this.patientData = patientData; 
+        this.patientData = patientData;
         this.items = [];
-        
+
         this.render(patientData);
-        
+
         // RECUPERAÇÃO DE RASCUNHO
         const draftKey = `draft_presc_${patientData.id || 'novo'}`;
         const draft = localStorage.getItem(draftKey);
-        
+
         if (draft) {
             try {
                 this.items = JSON.parse(draft);
-                this.refreshList(); 
+                this.refreshList();
                 Toast.info("Rascunho anterior recuperado!");
-            } catch(e) { console.error("Erro ao ler rascunho", e); }
+            } catch (e) { console.error("Erro ao ler rascunho", e); }
         }
     }
 
     render(p) {
         const ageDisplay = p.birthdate ? this.calculateDisplayAge(p.birthdate) : '';
         const html = PrescriptionView.getModalHTML(p, ageDisplay, this.medCatalog);
-        
+
         this.container = document.createElement('div');
         this.container.innerHTML = html;
         document.body.appendChild(this.container);
 
         this.bindEvents();
-        this.setupCalculator(); 
+        this.setupCalculator();
         this.refreshList();
 
         this.renderTemplateSidebar();
-        
+
         // ATIVA O EDITOR INTELIGENTE NOS CAMPOS DE FÓRMULA
         const usageInput = this.container.querySelector('#input-med-usage');
         const totalInput = this.container.querySelector('#input-med-total');
-        
+
         this.enableAutoClose(usageInput);
         this.enableAutoClose(totalInput);
 
@@ -110,10 +110,10 @@ export class PrescriptionModal {
                 const start = input.selectionStart;
                 const end = input.selectionEnd;
                 const val = input.value;
-                
+
                 input.value = val.substring(0, start) + "()" + val.substring(end);
                 input.selectionStart = input.selectionEnd = start + 1;
-                
+
                 input.dispatchEvent(new Event('input'));
             }
         });
@@ -121,7 +121,7 @@ export class PrescriptionModal {
 
     enableFormulaPreview(input, previewId) {
         if (!input) return;
-        
+
         let previewEl = document.getElementById(previewId);
         if (!previewEl) {
             previewEl = document.createElement('div');
@@ -135,7 +135,7 @@ export class PrescriptionModal {
             if (val.includes('${')) {
                 const weightVal = document.getElementById('presc-weight').value;
                 const dobVal = document.getElementById('presc-dob').value;
-                
+
                 let weight = parseFloat(weightVal) || 0;
                 let age = 0;
                 if (dobVal) {
@@ -160,7 +160,7 @@ export class PrescriptionModal {
         };
 
         input.addEventListener('input', updatePreview);
-        input.addEventListener('focus', updatePreview); 
+        input.addEventListener('focus', updatePreview);
     }
 
     bindEvents() {
@@ -170,25 +170,25 @@ export class PrescriptionModal {
             }
             this.container.remove();
         };
-        
+
         this.container.querySelector('#btn-close-modal').onclick = close;
         this.container.querySelector('#btn-cancel').onclick = close;
-        this.container.querySelector('#presc-modal-overlay').onclick = (e) => { if(e.target.id === 'presc-modal-overlay') close(); };
-        
+        this.container.querySelector('#presc-modal-overlay').onclick = (e) => { if (e.target.id === 'presc-modal-overlay') close(); };
+
         this.container.querySelector('#btn-show-help').onclick = (e) => { e.preventDefault(); showFormulaHelp(); };
-        
+
         this.container.querySelector('#btn-add-med').onclick = () => this.handleAddMedication();
         this.container.querySelector('#btn-add-obs').onclick = () => this.handleAddObservation();
 
         this.container.querySelector('#btn-print').onclick = async () => {
             await this.printPrescription();
-        };        
-        
+        };
+
         this.container.querySelector('#btn-save-template').onclick = () => this.handleSaveTemplate();
-        
+
         this.container.querySelector('#btn-manage-meds').onclick = () => {
             const manager = new MedicationManager();
-            manager.onClose = () => this.init(); 
+            manager.onClose = () => this.init();
             manager.open();
         };
 
@@ -200,21 +200,21 @@ export class PrescriptionModal {
                 const end = usageInput.selectionEnd;
                 const val = usageInput.value;
                 const bullet = "• ";
-                
+
                 usageInput.value = val.substring(0, start) + bullet + val.substring(end);
                 usageInput.focus();
                 usageInput.selectionStart = usageInput.selectionEnd = start + bullet.length;
-                usageInput.dispatchEvent(new Event('input')); 
+                usageInput.dispatchEvent(new Event('input'));
             };
         }
 
         // Salvar prescrição
         this.container.querySelector('#btn-save-presc').onclick = () => {
             if (this.items.length === 0) return Toast.error("A receita está vazia!");
-            
+
             if (typeof this.onSave === 'function') {
                 const summary = this.items.filter(i => !i.isObs).map(i => i.name).join(', ');
-                
+
                 const updatedPatientData = {
                     id: this.patientData?.id || 'novo',
                     name: document.getElementById('presc-name')?.value || '',
@@ -228,14 +228,14 @@ export class PrescriptionModal {
                 const receitaId = this.patientData?.receitaId || ('rx_' + Date.now() + '_' + Math.random().toString(36).substr(2, 9));
 
                 this.onSave({
-                    id: receitaId, 
+                    id: receitaId,
                     items: [...this.items],
                     summary: summary,
                     date: new Date().toLocaleDateString('pt-BR'),
                     time: new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }),
-                    patient: updatedPatientData 
+                    patient: updatedPatientData
                 });
-                
+
                 localStorage.removeItem(`draft_presc_${this.patientData?.id || 'novo'}`);
                 close();
             } else {
@@ -244,7 +244,7 @@ export class PrescriptionModal {
         };
 
         const nameInput = this.container.querySelector('#input-med-name');
-                
+
         nameInput.addEventListener('change', () => {
             this.handleMedicationSelect(nameInput.value);
         });
@@ -255,14 +255,14 @@ export class PrescriptionModal {
 
         nameInput.addEventListener('input', (e) => {
             const val = e.target.value;
-            this.closeCatalogDropdown(); 
-            
+            this.closeCatalogDropdown();
+
             if (val.length > 1 && !val.includes('\n')) {
-                const matches = this.medCatalog.filter(m => 
-                    m.name.toLowerCase().includes(val.toLowerCase()) || 
+                const matches = this.medCatalog.filter(m =>
+                    m.name.toLowerCase().includes(val.toLowerCase()) ||
                     (m.brandName && m.brandName.toLowerCase().includes(val.toLowerCase()))
-                ).slice(0, 8); 
-                
+                ).slice(0, 8);
+
                 if (matches.length > 0) {
                     this.showCatalogDropdown(matches);
                 }
@@ -271,11 +271,11 @@ export class PrescriptionModal {
 
         this._outsideClickListener = (e) => {
             if (
-                !e.target.closest('.protocol-dropdown') && 
-                !e.target.closest('.catalog-dropdown') && 
+                !e.target.closest('.protocol-dropdown') &&
+                !e.target.closest('.catalog-dropdown') &&
                 !e.target.closest('#input-med-name') &&
                 !e.target.closest('#input-med-usage') &&
-                !e.target.closest('#template-sidebar') 
+                !e.target.closest('#template-sidebar')
             ) {
                 this.closeProtocolDropdown();
                 this.closeCatalogDropdown();
@@ -294,24 +294,24 @@ export class PrescriptionModal {
 
         const sidebar = this.container.querySelector('#template-sidebar');
         const backdrop = this.container.querySelector('#template-sidebar-backdrop');
-        
+
         const openSidebar = () => {
-            if(sidebar) sidebar.classList.remove('translate-x-full');
-            if(backdrop) backdrop.classList.remove('hidden');
+            if (sidebar) sidebar.classList.remove('translate-x-full');
+            if (backdrop) backdrop.classList.remove('hidden');
 
             this.renderTemplateSidebar();
         };
-        
+
         const closeSidebar = () => {
-            if(sidebar) sidebar.classList.add('translate-x-full');
-            if(backdrop) backdrop.classList.add('hidden');
+            if (sidebar) sidebar.classList.add('translate-x-full');
+            if (backdrop) backdrop.classList.add('hidden');
         };
 
         this.container.querySelector('#btn-open-templates')?.addEventListener('click', (e) => {
             e.preventDefault();
             openSidebar();
         });
-        
+
         this.container.querySelector('#btn-close-templates')?.addEventListener('click', closeSidebar);
         backdrop?.addEventListener('click', closeSidebar);
 
@@ -319,7 +319,7 @@ export class PrescriptionModal {
         this.container.querySelector('#btn-manage-templates')?.addEventListener('click', () => {
             this.openTemplateManager();
         });
-        
+
         const searchInput = this.container.querySelector('#input-search-templates');
         if (searchInput) {
             searchInput.addEventListener('input', (e) => {
@@ -334,7 +334,7 @@ export class PrescriptionModal {
             if (e.target.closest('.template-header') && !e.target.closest('.btn-apply-template')) {
                 const preview = row.querySelector('.template-preview');
                 const icon = row.querySelector('.icon-expand');
-                
+
                 if (preview.classList.contains('hidden')) {
                     preview.classList.remove('hidden');
                     icon.classList.add('rotate-180');
@@ -342,7 +342,7 @@ export class PrescriptionModal {
                     preview.classList.add('hidden');
                     icon.classList.remove('rotate-180');
                 }
-                return; 
+                return;
             }
 
             if (e.target.closest('.btn-apply-template')) {
@@ -378,7 +378,7 @@ export class PrescriptionModal {
 
                 try {
                     await updateDoc(doc(db, t.dbPath, templateId), { usageCount: increment(1) });
-                    this.loadTemplates(); 
+                    this.loadTemplates();
                 } catch (error) { console.error("Erro ao atualizar ranking", error); }
             }
         });
@@ -387,11 +387,11 @@ export class PrescriptionModal {
 
     handleMedicationSelect(val) {
         this.closeProtocolDropdown();
-        
-        this.selectedMedication = this.medCatalog.find(m => 
+
+        this.selectedMedication = this.medCatalog.find(m =>
             m.name === val || (m.brandName && m.brandName === val)
         );
-        
+
         if (this.selectedMedication) {
             if (this.selectedMedication.protocols && this.selectedMedication.protocols.length > 0) {
                 this.showProtocolDropdown(this.selectedMedication.protocols);
@@ -407,12 +407,12 @@ export class PrescriptionModal {
     async loadTemplates() {
         try {
             const templates = [];
-            
+
             // Cria as promessas de busca sem usar 'await' ainda
             const promises = [
                 getDocs(collection(db, 'system_templates')).catch(() => null),
-                getDocs(collection(db, `establishments/${state.user.uid}/establishment_templates`)).catch(() => null),
-                getDocs(collection(db, `establishments/${this.userId}/user_templates`)).catch(() => null),
+                getDocs(collection(db, `institutions/${state.establishmentId}/establishment_templates`)).catch(() => null),
+                getDocs(collection(db, `institutions/${this.userId}/user_templates`)).catch(() => null),
                 getUserTemplates(this.userId).catch(() => null) // Modelos legados
             ];
 
@@ -424,10 +424,10 @@ export class PrescriptionModal {
                 sysSnap.forEach(doc => templates.push({ id: doc.id, ...doc.data(), scope: 'Sistema', color: 'bg-purple-100 text-purple-700 border-purple-200', dbPath: 'system_templates' }));
             }
             if (estSnap) {
-                estSnap.forEach(doc => templates.push({ id: doc.id, ...doc.data(), scope: 'Clínica', color: 'bg-blue-100 text-blue-700 border-blue-200', dbPath: `establishments/${state.user.uid}/establishment_templates` }));
+                estSnap.forEach(doc => templates.push({ id: doc.id, ...doc.data(), scope: 'Clínica', color: 'bg-blue-100 text-blue-700 border-blue-200', dbPath: `institutions/${state.establishmentId}/establishment_templates` }));
             }
             if (userSnap) {
-                userSnap.forEach(doc => templates.push({ id: doc.id, ...doc.data(), scope: 'Pessoal', color: 'bg-green-100 text-green-700 border-green-200', dbPath: `establishments/${this.userId}/user_templates` }));
+                userSnap.forEach(doc => templates.push({ id: doc.id, ...doc.data(), scope: 'Pessoal', color: 'bg-green-100 text-green-700 border-green-200', dbPath: `institutions/${this.userId}/user_templates` }));
             }
             if (legacySnap) {
                 legacySnap.forEach(t => {
@@ -451,7 +451,7 @@ export class PrescriptionModal {
         const container = document.getElementById('template-list-container');
         if (!container) return;
 
-        const filteredTemplates = this.templates.filter(t => 
+        const filteredTemplates = this.templates.filter(t =>
             (t.name || t.templateName || '').toLowerCase().includes(searchTerm.toLowerCase()) ||
             (t.items || []).some(i => i.name.toLowerCase().includes(searchTerm.toLowerCase()))
         );
@@ -539,8 +539,8 @@ export class PrescriptionModal {
 
         const renderTable = () => {
             tbody.innerHTML = this.templates.map((t, index) => {
-                const isSystem = t.scope === 'Sistema'; 
-                
+                const isSystem = t.scope === 'Sistema';
+
                 return `
                 <tr class="hover:bg-blue-50/50 transition group border-b border-gray-100" data-index="${index}">
                     <td class="py-3 px-4">
@@ -594,8 +594,8 @@ export class PrescriptionModal {
         tbody.addEventListener('click', async (e) => {
             const btnExpand = e.target.closest('.btn-view-details');
             const row = e.target.closest('tr[data-index]');
-            
-            if (!row && !btnExpand) return; 
+
+            if (!row && !btnExpand) return;
 
             const index = row ? row.dataset.index : e.target.closest('tr').previousElementSibling.dataset.index;
             const t = this.templates[index];
@@ -604,22 +604,22 @@ export class PrescriptionModal {
                 const detailsRow = tbody.querySelector(`tr[data-details-index="${index}"]`);
                 if (detailsRow) {
                     detailsRow.classList.toggle('hidden');
-                    if(detailsRow.classList.contains('hidden')) {
+                    if (detailsRow.classList.contains('hidden')) {
                         btnExpand.classList.remove('bg-purple-100', 'ring-2', 'ring-purple-300');
                     } else {
                         btnExpand.classList.add('bg-purple-100', 'ring-2', 'ring-purple-300');
                     }
                 }
-                return; 
+                return;
             }
 
             if (e.target.closest('.btn-edit-name')) {
                 row.querySelector('.template-name-display').classList.add('hidden');
                 row.querySelector('.btn-edit-name').classList.add('hidden');
-                
+
                 const input = row.querySelector('.template-name-input');
                 const btnSave = row.querySelector('.btn-save-name');
-                
+
                 input.classList.remove('hidden');
                 btnSave.classList.remove('hidden');
                 input.focus();
@@ -631,9 +631,9 @@ export class PrescriptionModal {
 
                 try {
                     await updateDoc(doc(db, t.dbPath, t.id), { name: newName, templateName: newName });
-                    t.name = newName; 
-                    renderTable(); 
-                    this.renderTemplateSidebar(); 
+                    t.name = newName;
+                    renderTable();
+                    this.renderTemplateSidebar();
                     Toast.success("Nome atualizado!");
                 } catch (error) {
                     console.error("Erro ao renomear:", error);
@@ -645,9 +645,9 @@ export class PrescriptionModal {
                 if (confirm(`Tem a certeza que deseja excluir o modelo "${t.name || t.templateName}" permanentemente?`)) {
                     try {
                         await deleteDoc(doc(db, t.dbPath, t.id));
-                        this.templates.splice(index, 1); 
-                        renderTable(); 
-                        this.renderTemplateSidebar(); 
+                        this.templates.splice(index, 1);
+                        renderTable();
+                        this.renderTemplateSidebar();
                         Toast.success("Modelo excluído com sucesso!");
                     } catch (error) {
                         console.error("Erro ao excluir:", error);
@@ -661,13 +661,13 @@ export class PrescriptionModal {
     showCatalogDropdown(matches) {
         const nameInput = document.getElementById('input-med-name');
         const parent = nameInput.parentElement;
-        parent.style.position = 'relative'; 
-        
+        parent.style.position = 'relative';
+
         const dropdown = document.createElement('div');
         dropdown.className = "catalog-dropdown absolute z-[60] bg-white border border-gray-200 rounded-lg shadow-xl w-full max-h-48 overflow-y-auto mt-1 custom-scrollbar";
         dropdown.style.top = '100%';
         dropdown.style.left = '0';
-        
+
         dropdown.innerHTML = matches.map((m, idx) => `
             <div class="p-3 border-b hover:bg-blue-50 cursor-pointer transition text-sm flex justify-between items-center" data-idx="${idx}">
                 <div>
@@ -677,18 +677,18 @@ export class PrescriptionModal {
                 <div class="text-[10px] text-gray-400 bg-gray-100 px-2 py-1 rounded">Selecionar</div>
             </div>
         `).join('');
-        
+
         dropdown.querySelectorAll('div[data-idx]').forEach(item => {
             item.onclick = (e) => {
-                e.stopPropagation(); 
-                
+                e.stopPropagation();
+
                 const m = matches[item.getAttribute('data-idx')];
-                nameInput.value = m.name; 
+                nameInput.value = m.name;
                 this.closeCatalogDropdown();
-                this.handleMedicationSelect(m.name); 
+                this.handleMedicationSelect(m.name);
             };
         });
-        
+
         parent.appendChild(dropdown);
     }
 
@@ -705,12 +705,12 @@ export class PrescriptionModal {
         dropdown.style.width = document.getElementById('input-med-usage').offsetWidth + 'px';
         dropdown.style.maxHeight = '200px';
         dropdown.style.overflowY = 'auto';
-        
+
         const usageInput = document.getElementById('input-med-usage');
-        
+
         const parent = usageInput.parentElement;
-        parent.style.position = 'relative'; 
-        dropdown.style.top = '100%'; 
+        parent.style.position = 'relative';
+        dropdown.style.top = '100%';
         dropdown.style.left = '0';
         dropdown.style.marginTop = '4px';
 
@@ -735,11 +735,11 @@ export class PrescriptionModal {
             item.onclick = () => {
                 const idx = item.getAttribute('data-idx');
                 const selectedProto = sortedProtos[idx];
-                
+
                 this.setUsageInputValue(selectedProto.text);
-                
+
                 let finalTotal = '';
-                
+
                 if (selectedProto.qty) {
                     const unit = selectedProto.unit || '';
                     finalTotal = unit ? `${selectedProto.qty} ${unit}` : selectedProto.qty;
@@ -757,9 +757,9 @@ export class PrescriptionModal {
 
                 if (!selectedProto.count) selectedProto.count = 0;
                 selectedProto.count++;
-                
+
                 this.incrementProtocolUsage(this.selectedMedication, selectedProto);
-                
+
                 this.closeProtocolDropdown();
             };
         });
@@ -791,20 +791,20 @@ export class PrescriptionModal {
 
     async incrementProtocolUsage(med, proto) {
         if (!med || !med.protocols) return;
-        
+
         const protoIndex = med.protocols.findIndex(p => p.text === proto.text && p.label === proto.label);
-        
+
         if (protoIndex !== -1) {
             med.protocols[protoIndex].count = (med.protocols[protoIndex].count || 0) + 1;
-            med.usageCount = (med.usageCount || 0) + 1; 
-            
+            med.usageCount = (med.usageCount || 0) + 1;
+
             try {
-                await updateMedicationInCatalog(med.id, { 
+                await updateMedicationInCatalog(med.id, {
                     protocols: med.protocols,
-                    usageCount: med.usageCount 
+                    usageCount: med.usageCount
                 });
-            } catch (e) { 
-                console.error("Erro ao salvar contagem de protocolo", e); 
+            } catch (e) {
+                console.error("Erro ao salvar contagem de protocolo", e);
             }
         }
     }
@@ -812,7 +812,7 @@ export class PrescriptionModal {
     handleAddObservation() {
         const nameInput = document.getElementById('input-med-name');
         const usageInput = document.getElementById('input-med-usage');
-        
+
         const usage = usageInput.value;
         const name = nameInput.value;
 
@@ -820,11 +820,11 @@ export class PrescriptionModal {
             this.items.push({
                 name: name,
                 usage: usage,
-                isObs: true 
+                isObs: true
             });
             this.refreshList();
-            
-            nameInput.value = ''; usageInput.value = ''; 
+
+            nameInput.value = ''; usageInput.value = '';
             document.getElementById('input-med-total').value = '';
             usageInput.focus();
         } else {
@@ -837,7 +837,7 @@ export class PrescriptionModal {
         const nameInput = document.getElementById('input-med-name');
         const usageInput = document.getElementById('input-med-usage');
         const totalInput = document.getElementById('input-med-total');
-        
+
         const weightVal = document.getElementById('presc-weight').value;
         const dobVal = document.getElementById('presc-dob').value;
 
@@ -847,14 +847,14 @@ export class PrescriptionModal {
 
         if (name && usage) {
             if (!this.selectedMedication) {
-                 const medInCatalog = this.medCatalog.find(m => m.name === name);
-                 if (medInCatalog) {
-                     incrementMedicationUsage(medInCatalog.id).catch(console.error);
-                 }
+                const medInCatalog = this.medCatalog.find(m => m.name === name);
+                if (medInCatalog) {
+                    incrementMedicationUsage(medInCatalog.id).catch(console.error);
+                }
             }
 
             const contextData = this.prepareContext(weightVal, dobVal);
-            
+
             let processedUsage = usage;
             let processedTotal = total;
 
@@ -862,7 +862,7 @@ export class PrescriptionModal {
                 processedUsage = formulaEngine.parseText(usage, contextData);
                 if (processedUsage.includes("[Erro")) return Toast.error("Erro na fórmula da posologia.");
             }
-            
+
             if (total.includes('${')) {
                 processedTotal = formulaEngine.parseText(total, contextData);
             }
@@ -878,9 +878,9 @@ export class PrescriptionModal {
 
             this.refreshList();
             Toast.success("Adicionado!");
-            
-            nameInput.value = ''; 
-            usageInput.value = ''; 
+
+            nameInput.value = '';
+            usageInput.value = '';
             totalInput.value = '';
             this.selectedMedication = null;
             nameInput.focus();
@@ -891,11 +891,11 @@ export class PrescriptionModal {
 
     async handleSaveTemplate() {
         if (this.items.length === 0) return Toast.error("A receita está vazia!");
-        
+
         const sidebar = this.container.querySelector('#template-sidebar');
         const backdrop = this.container.querySelector('#template-sidebar-backdrop');
-        if(sidebar) sidebar.classList.remove('translate-x-full');
-        if(backdrop) backdrop.classList.remove('hidden');
+        if (sidebar) sidebar.classList.remove('translate-x-full');
+        if (backdrop) backdrop.classList.remove('hidden');
 
         const existingInline = document.getElementById('inline-save-box');
         if (existingInline) existingInline.remove();
@@ -919,34 +919,34 @@ export class PrescriptionModal {
         const listContainer = document.getElementById('template-list-container');
         if (!listContainer) return;
         listContainer.insertAdjacentHTML('beforebegin', inlineHtml);
-        
+
         const input = document.getElementById('inline-template-name');
         const balloon = document.getElementById('save-balloon-tip');
-        
+
         input.focus();
 
         input.addEventListener('input', () => {
             if (input.value.trim().length > 0) {
-                balloon.classList.add('opacity-0'); 
+                balloon.classList.add('opacity-0');
             } else {
-                balloon.classList.remove('opacity-0'); 
+                balloon.classList.remove('opacity-0');
             }
         });
 
         const saveAction = async () => {
             const name = input.value.trim();
             if (!name) return Toast.error("O nome não pode estar vazio.");
-            
+
             input.disabled = true;
             document.getElementById('btn-inline-confirm').innerText = "Salvando...";
-            
+
             try {
                 await savePrescriptionTemplate(this.userId, name, this.items);
                 Toast.success("Modelo salvo com sucesso!");
                 document.getElementById('inline-save-box').remove();
-                await this.loadTemplates(); 
-            } catch (e) { 
-                Toast.error("Erro ao salvar"); 
+                await this.loadTemplates();
+            } catch (e) {
+                Toast.error("Erro ao salvar");
                 input.disabled = false;
                 document.getElementById('btn-inline-confirm').innerText = "Salvar Modelo";
             }
@@ -954,7 +954,7 @@ export class PrescriptionModal {
 
         document.getElementById('btn-inline-confirm').onclick = saveAction;
         document.getElementById('btn-inline-cancel').onclick = () => document.getElementById('inline-save-box').remove();
-        
+
         input.addEventListener('keypress', (e) => {
             if (e.key === 'Enter') saveAction();
         });
@@ -997,7 +997,7 @@ export class PrescriptionModal {
             wrapper.querySelector('#btn-type-special').onclick = () => close('especial');
             wrapper.querySelector('#btn-type-cancel').onclick = () => close(null);
             wrapper.querySelector('#type-selection-overlay').onclick = (e) => {
-                if(e.target.id === 'type-selection-overlay') close(null);
+                if (e.target.id === 'type-selection-overlay') close(null);
             }
         });
     }
@@ -1015,27 +1015,27 @@ export class PrescriptionModal {
             cpf: document.getElementById('presc-cpf')?.value || '',
             weight: document.getElementById('presc-weight')?.value || '',
             address: document.getElementById('presc-address')?.value || '',
-            birthdate: document.getElementById('presc-dob')?.value 
-                ? new Date(document.getElementById('presc-dob').value).toLocaleDateString('pt-BR') 
+            birthdate: document.getElementById('presc-dob')?.value
+                ? new Date(document.getElementById('presc-dob').value).toLocaleDateString('pt-BR')
                 : '',
-            age: document.getElementById('presc-dob')?.value 
+            age: document.getElementById('presc-dob')?.value
                 ? this.calculateDisplayAge(document.getElementById('presc-dob').value)
                 : '',
             items: this.items,
-            institution: this.institutionData 
+            institution: this.institutionData
         };
 
         if (typeof PrescriptionView !== 'undefined' && typeof PrescriptionView.getPrintHTML === 'function') {
             const html = PrescriptionView.getPrintHTML(pData, globalConfig, globalUser, type);
-            
+
             const printWindow = window.open('', '', 'height=800,width=1200');
             printWindow.document.write(html);
             printWindow.document.close();
-            
+
             printWindow.onload = () => {
-                setTimeout(() => { 
-                    printWindow.print(); 
-                    printWindow.close(); 
+                setTimeout(() => {
+                    printWindow.print();
+                    printWindow.close();
                 }, 500);
             };
         } else {
@@ -1048,14 +1048,14 @@ export class PrescriptionModal {
         const safeWeight = weightString ? weightString.toString().replace(',', '.') : '0';
         const weight = parseFloat(safeWeight) || 0;
         let anos = 0; let meses = 0;
-        
+
         if (birthDateString) {
             const today = new Date(); const birth = new Date(birthDateString);
             anos = today.getFullYear() - birth.getFullYear();
             const m = today.getMonth() - birth.getMonth();
             if (m < 0 || (m === 0 && today.getDate() < birth.getDate())) anos--;
             meses = (anos * 12) + (today.getMonth() - birth.getMonth());
-            if (today.getDate() < birth.getDate()) meses--; 
+            if (today.getDate() < birth.getDate()) meses--;
             meses = Math.max(0, meses); anos = Math.max(0, anos);
         }
         return { peso: weight, weight: weight, anos, years: anos, meses, months: meses };
@@ -1071,7 +1071,7 @@ export class PrescriptionModal {
     refreshList() {
         const listEl = document.getElementById('medication-list');
         if (!listEl) return;
-        
+
         const draftKey = `draft_presc_${this.patientData?.id || 'novo'}`;
         if (this.items.length > 0) {
             localStorage.setItem(draftKey, JSON.stringify(this.items));
@@ -1088,16 +1088,16 @@ export class PrescriptionModal {
             [this.items[idx], this.items[newIdx]] = [this.items[newIdx], this.items[idx]];
             this.refreshList();
         };
-        
+
         window.editMedItem = (idx) => {
             const item = this.items[idx];
             document.getElementById('input-med-name').value = item.name;
             document.getElementById('input-med-usage').value = item.originalUsage || item.usage;
             document.getElementById('input-med-total').value = item.originalTotal || item.total || '';
-            
+
             this.items.splice(idx, 1);
             this.refreshList();
-            
+
             document.getElementById('input-med-usage').focus();
         };
     }
@@ -1111,16 +1111,16 @@ export class PrescriptionModal {
         const calc = () => {
             const weight = parseFloat(w.value.replace(',', '.'));
             const dose = parseFloat(d.value.replace(',', '.'));
-            if(weight && dose) r.innerText = `${(weight * dose).toFixed(1).replace('.', ',')} ${u.value}`;
+            if (weight && dose) r.innerText = `${(weight * dose).toFixed(1).replace('.', ',')} ${u.value}`;
             else r.innerText = "---";
         };
-        if(w) w.oninput = calc; 
-        if(d) d.oninput = calc; 
-        if(u) u.onchange = calc;
-        
-        if(btn) {
+        if (w) w.oninput = calc;
+        if (d) d.oninput = calc;
+        if (u) u.onchange = calc;
+
+        if (btn) {
             btn.onclick = () => {
-                if(r.innerText !== "---") {
+                if (r.innerText !== "---") {
                     const inp = this.container.querySelector('#input-med-usage');
                     const txt = `Tomar ${r.innerText}`;
                     inp.value = inp.value ? `${inp.value} - ${txt}` : txt;

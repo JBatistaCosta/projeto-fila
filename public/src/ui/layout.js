@@ -26,20 +26,12 @@ export const Layout = {
                         <button type="submit" class="w-full bg-blue-600 text-white font-bold py-3 rounded-lg hover:bg-blue-700">Entrar</button>
                     </form>
                     <p id="login-error" class="text-red-500 text-sm mt-4 text-center"></p>
-                    <p class="text-center mt-4 text-sm">Não tem conta? <a href="#" onclick="document.getElementById('login-view').classList.add('hidden');document.getElementById('register-view').classList.remove('hidden')" class="text-blue-600">Registre-se</a></p>
-                </div>
-            </div>
-            <div id="register-view" class="hidden">
-                <div class="bg-white p-8 rounded-lg shadow-md max-w-md mx-auto mt-10">
-                    <h2 class="text-2xl font-bold text-center mb-6">Novo Registro</h2>
-                    <form id="register-form">
-                        <div class="mb-4"><label class="text-sm font-medium">Estabelecimento</label><input type="text" id="register-name" required class="w-full rounded-md border p-2"></div>
-                        <div class="mb-4"><label class="text-sm font-medium">Email</label><input type="email" id="register-email" required class="w-full rounded-md border p-2"></div>
-                        <div class="mb-6"><label class="text-sm font-medium">Senha</label><input type="password" id="register-password" required class="w-full rounded-md border p-2"></div>
-                        <button type="submit" class="w-full bg-green-600 text-white font-bold py-3 rounded-lg hover:bg-green-700">Registrar</button>
-                    </form>
-                    <p id="register-error" class="text-red-500 text-sm mt-4 text-center"></p>
-                    <p class="text-center mt-4 text-sm">Já tem conta? <a href="#" onclick="document.getElementById('register-view').classList.add('hidden');document.getElementById('login-view').classList.remove('hidden')" class="text-blue-600">Faça Login</a></p>
+                    <div class="mt-6 border-t pt-4 text-center text-sm text-gray-600">
+                        <p>Ainda não possui acesso?</p>
+                        <p class="mt-2">O acesso ao sistema agora é gerenciado diretamente pela sua Instituição.</p>
+                        <p class="mt-1 font-semibold">Solicite o seu cadastro ao Administrador local.</p>
+                        <p class="mt-4 pt-4 border-t text-xs text-gray-400">Deseja cadastrar uma nova Instituição? <br> Entre em contato com o suporte técnico.</p>
+                    </div>
                 </div>
             </div>
         </div>

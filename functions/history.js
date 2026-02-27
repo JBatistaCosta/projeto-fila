@@ -68,8 +68,8 @@ exports.archivePatientData = async (change, context) => {
 
     if (finalStatus.includes(status)) {
         console.log(`Status final detectado ('${status}') para o paciente ${patientId}. Arquivando...`);
-        const oldPath = `establishments/${establishmentId}/patients`;
-        const newPath = `establishments/${establishmentId}/atendimentos_historico`;
+        const oldPath = `institutions/${establishmentId}/patients`;
+        const newPath = `institutions/${establishmentId}/atendimentos_historico`;
         await moveDoc(oldPath, newPath, patientId);
     }
     return null;

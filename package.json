@@ -1,4 +1,7 @@
 {
+  "scripts": {
+    "dev": "firebase serve --only hosting,functions"
+  },
   "dependencies": {
     "firebase-functions": "^7.0.5",
     "mathjs": "^15.1.0"

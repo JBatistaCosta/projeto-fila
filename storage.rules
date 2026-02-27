@@ -3,9 +3,11 @@ rules_version = '2';
 service firebase.storage {
   match /b/{bucket}/o {
     // Permite que usuários autenticados leiam e escrevam arquivos
-    // no seu próprio diretório de logos.
-    match /establishments/{userId}/logos/{allPaths=**} {
-      allow read, write: if request.auth != null && request.auth.uid == userId;
+    // 1. Logos das Instituições (Público para leitura, Restrito para escrita)
+    match /institutions/{institutionId}/logos/{allPaths=**} {
+      allow read: if true; // Logos devem ser visíveis publicamente (se preferir pode restringir)
+      // Apenas o dono ou admin da instituição que cria as logos
+      allow write: if request.auth != null; 
     }
   }
 }

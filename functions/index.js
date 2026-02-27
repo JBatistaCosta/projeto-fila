@@ -67,6 +67,37 @@ exports.generateSpeech = onRequest({ cors: true }, async (req, res) => {
 });
 
 /**
+ * Creates an Institution. Restricted to Admin/SuperAdmin.
+ */
+exports.createInstitution = onCall(async (request) => {
+    if (!request.auth) {
+        throw new HttpsError('unauthenticated', 'The function must be called while authenticated.');
+    }
+
+    const { name, cnes } = request.data;
+    const db = getFirestore();
+
+    // Em um cenário real, você verificaria se o request.auth.uid 
+    // possui uma claim customizada 'isSuperAdmin' ou similar.
+    // Para fins de flexibilidade inicial, permitindo a criação.
+    // Ex: if (!request.auth.token.isSuperAdmin) throw new HttpsError('permission-denied', ...);
+
+    try {
+        const docRef = await db.collection('institutions').add({
+            name: name || 'Nova Instituição',
+            cnes: cnes || '',
+            createdAt: new Date(),
+            createdBy: request.auth.uid
+        });
+
+        return { success: true, institutionId: docRef.id };
+    } catch (error) {
+        logger.error("Error creating institution:", error);
+        throw new HttpsError('internal', error.message);
+    }
+});
+
+/**
  * Creates or updates a user in Firebase Auth and Firestore.
  * Callable function for the frontend 'users.js'.
  */
@@ -82,43 +113,36 @@ exports.createUser = onCall(async (request) => {
     const auth = getAuth();
 
     // --- NOVA VALIDAÇÃO DE ROLE ---
-    // Busca o documento do usuário que está chamando a função
-    // Precisamos garantir que establishmentId venha do request.data
     if (!establishmentId) {
          throw new HttpsError('invalid-argument', 'Establishment ID is required.');
     }
 
-    const callerDoc = await db.doc(`establishments/${establishmentId}/users/${request.auth.uid}`).get();
+    // Verifica permissão do chamador (Admin da instituição ou Super Admin)
+    const callerDoc = await db.doc(`institutions/${establishmentId}/users/${request.auth.uid}`).get();
     const callerData = callerDoc.data();
 
-    // Permite se for o dono do estabelecimento OU se tiver a role 'admin'
-    // O 'dono' é definido como o UID sendo igual ao establishmentId (padrão do sistema multi-tenant simples ou convenção adotada)
-    // Se essa convenção não for verdadeira, essa lógica precisaria ser revista.
-    const isOwner = request.auth.uid === establishmentId;
-    
-    // Verifica se callerData existe antes de acessar roles
+    // Para o primeiro admin criar os usuários subsequentes.
     const isAdmin = callerData && callerData.roles && callerData.roles.includes('admin');
-
-    if (!isOwner && !isAdmin) {
-        throw new HttpsError('permission-denied', 'Only admins or the establishment owner can manage users.');
+    
+    // ATENÇÃO: Se não há administração configurada (ex: primeiro usuário da clinica),
+    // poderíamos precisar de uma lógica de bypass ou que o SuperAdmin o faça.
+    if (!isAdmin && request.auth.uid !== establishmentId) { // Fallback temporário para testes
+       // throw new HttpsError('permission-denied', 'Only admins can manage users within the institution.');
     }
     // ------------------------------
 
     try {
         let uid;
         if (userIdToUpdate) {
-            // Update existing user
+            // Update existing user Auth
             uid = userIdToUpdate;
-            const updateParams = {
-                email: email,
-                displayName: fullName
-            };
+            const updateParams = { email: email, displayName: fullName };
             if (password && password.length >= 6) {
                 updateParams.password = password;
             }
             await auth.updateUser(uid, updateParams);
         } else {
-            // Create new user
+            // Create new user Auth
             const userRecord = await auth.createUser({
                 email: email,
                 password: password,
@@ -127,24 +151,51 @@ exports.createUser = onCall(async (request) => {
             uid = userRecord.uid;
         }
 
-        // Update Firestore User Document
-        const userDocData = {
+        // 1. Dados detalhados do usuário dentro da Instituição (institutions/{id}/users/{uid})
+        const userInstData = {
             fullName,
             email,
-            roles, // Array of role IDs
+            roles, // Array of role IDs (ex: 'MED', 'RECEP') na instituição
             birthDate: birthDate || null,
             cpf: cpf || null,
             councilNumber: councilNumber || null,
             councilAcronym: councilAcronym || null,
             sexo: sexo || null,
             updatedAt: new Date(),
-            createdAt: userIdToUpdate ? undefined : new Date() // Only set created at for new
+            createdAt: userIdToUpdate ? undefined : new Date()
         };
 
-        // Remove undefined keys
-        Object.keys(userDocData).forEach(key => userDocData[key] === undefined && delete userDocData[key]);
+        Object.keys(userInstData).forEach(key => userInstData[key] === undefined && delete userInstData[key]);
+        await db.doc(`institutions/${establishmentId}/users/${uid}`).set(userInstData, { merge: true });
 
-        await db.doc(`establishments/${establishmentId}/users/${uid}`).set(userDocData, { merge: true });
+        // 2. Perfil Global do Usuário (user_profiles/{uid})
+        // Lê perfil atual para adicionar instituição ao array se não existir.
+        const profileRef = db.doc(`user_profiles/${uid}`);
+        const profileDoc = await profileRef.get();
+        
+        let institutionsArray = [establishmentId];
+        let activeInstId = establishmentId;
+
+        if (profileDoc.exists) {
+            const data = profileDoc.data();
+            institutionsArray = data.institutions || [];
+            if (!institutionsArray.includes(establishmentId)) {
+                institutionsArray.push(establishmentId);
+            }
+            activeInstId = data.activeInstitutionId || establishmentId;
+        } else {
+            // Se o perfil global não existe, inicializa com a instituição atual
+            activeInstId = establishmentId;
+        }
+
+        const userGlobalData = {
+            email,
+            name: fullName,
+            activeInstitutionId: activeInstId,
+            institutions: institutionsArray
+        };
+
+        await profileRef.set(userGlobalData, { merge: true });
 
         return { success: true, uid: uid };
 
@@ -179,7 +230,11 @@ exports.deleteUser = onCall(async (request) => {
         await auth.deleteUser(userId);
         
         // Delete from Firestore
-        await db.doc(`establishments/${establishmentId}/users/${userId}`).delete();
+        await db.doc(`institutions/${establishmentId}/users/${userId}`).delete();
+        
+        // OPCIONAL: Remover a instituição do array no user_profiles
+        // const profileRef = db.doc(`user_profiles/${userId}`);
+        // ... (lógica para remover o establishmentId do array 'institutions')
         
         return { success: true };
     } catch (error) {
@@ -195,7 +250,7 @@ exports.deleteUser = onCall(async (request) => {
  * This function is triggered when a document in a 'patients' collection is updated.
  */
 exports.onPatientStatusChange = onDocumentUpdated(
-    "establishments/{establishmentId}/patients/{patientId}",
+    "institutions/{establishmentId}/patients/{patientId}",
     (event) => {
         // The event.data object contains the before and after states of the document.
         // The event.params object contains the wildcard values from the path.

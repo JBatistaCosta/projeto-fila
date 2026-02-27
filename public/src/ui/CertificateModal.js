@@ -13,7 +13,7 @@ export class CertificateModal {
         this.patientData = null;
         this.institutionData = {};
         this.templates = [];
-        this.isManuallyEdited = false; 
+        this.isManuallyEdited = false;
         this.isPreviewMode = false;
     }
 
@@ -28,7 +28,7 @@ export class CertificateModal {
         document.body.appendChild(this.container);
 
         this.bindEvents();
-        this.generateDefaultText(); 
+        this.generateDefaultText();
 
         try {
             const data = await getInstitutionData(this.userId);
@@ -39,7 +39,7 @@ export class CertificateModal {
     }
 
     generateDefaultText() {
-        if (this.isManuallyEdited) return; 
+        if (this.isManuallyEdited) return;
         const textArea = document.getElementById('cert-final-text');
         if (!textArea) return;
         const text = `ATESTO PARA FINS DE JUSTIFICATIVA DE FALTA QUE @{Nome do paciente} NECESSITA DE @{Dias de afastamento} DE AFASTAMENTO DE SUAS ATIVIDADES LABORAIS/ EDUCACIONAIS POR MOTIVO DE DOENÇA A CONTAR DO DIA @{Dia de início do afastamento}.`;
@@ -49,7 +49,7 @@ export class CertificateModal {
 
     calculateDisplayAge(dateString) {
         if (!dateString) return '___';
-        const today = new Date(); 
+        const today = new Date();
         const birth = new Date(dateString);
         let age = today.getFullYear() - birth.getFullYear();
         if (today.getMonth() < birth.getMonth() || (today.getMonth() === birth.getMonth() && today.getDate() < birth.getDate())) {
@@ -66,14 +66,14 @@ export class CertificateModal {
 
         const patientName = this.patientData.name ? this.patientData.name.toUpperCase() : '__________________';
         const patientAge = this.patientData.birthdate ? this.calculateDisplayAge(this.patientData.birthdate) : '____ anos';
-        
+
         // Formata: "01 DIA" ou "02 DIAS"
         let days = '____ DIAS';
         if (daysInput) {
             const dInt = parseInt(daysInput, 10);
             days = dInt === 1 ? `${daysInput} DIA` : `${daysInput} DIAS`;
         }
-        
+
         let formattedDate = '____/____/______';
         if (dateInput) {
             const parts = dateInput.split('-');
@@ -84,7 +84,7 @@ export class CertificateModal {
 
         let text = rawText;
         text = text.replace(/@\{Nome do paciente\}/gi, patientName);
-        text = text.replace(/@\{Idade\}/gi, patientAge); 
+        text = text.replace(/@\{Idade\}/gi, patientAge);
         text = text.replace(/@\{CPF\}/gi, this.patientData.cpf || '__________________');
         text = text.replace(/@\{CNS\}/gi, this.patientData.cns || '__________________');
         text = text.replace(/@\{Dias de afastamento\}/gi, days);
@@ -107,9 +107,9 @@ export class CertificateModal {
         const close = () => this.container.remove();
         this.container.querySelector('#btn-close-cert-modal').onclick = close;
         this.container.querySelector('#btn-cancel-cert').onclick = close;
-        
+
         const overlay = this.container.querySelector('#cert-modal-overlay');
-        overlay.onclick = (e) => { if(e.target === overlay) close(); };
+        overlay.onclick = (e) => { if (e.target === overlay) close(); };
 
         this.container.querySelector('#btn-print-cert').onclick = () => this.printCertificate();
 
@@ -123,12 +123,12 @@ export class CertificateModal {
                 const date = document.getElementById('cert-start-date').value;
                 const companionEl = document.getElementById('cert-companion');
                 const companion = companionEl && !companionEl.parentElement.classList.contains('hidden') ? companionEl.value.trim() : '';
-                
+
                 if (!text) return Toast.error("O texto do atestado não pode estar vazio.");
                 if (typeof this.onSave === 'function') {
                     // Manda tudo estruturado para o main.js
                     this.onSave({ text, cid, days, date, companion });
-                    close(); 
+                    close();
                 } else {
                     Toast.info("Função de salvamento não configurada.");
                 }
@@ -139,7 +139,7 @@ export class CertificateModal {
         const textArea = this.container.querySelector('#cert-final-text');
         const previewBox = this.container.querySelector('#cert-preview-box');
         const editorTitle = this.container.querySelector('#editor-title');
-        
+
         btnTogglePreview.onclick = () => {
             this.isPreviewMode = !this.isPreviewMode;
             if (this.isPreviewMode) {
@@ -150,7 +150,7 @@ export class CertificateModal {
                 btnTogglePreview.classList.replace('bg-blue-50', 'bg-gray-800');
                 btnTogglePreview.classList.replace('text-blue-600', 'text-white');
                 btnTogglePreview.classList.replace('border-blue-200', 'border-gray-800');
-                if(editorTitle) {
+                if (editorTitle) {
                     editorTitle.innerText = "Pré-visualização Final (Apenas Leitura)";
                     editorTitle.classList.add('text-blue-600');
                 }
@@ -161,7 +161,7 @@ export class CertificateModal {
                 btnTogglePreview.classList.replace('bg-gray-800', 'bg-blue-50');
                 btnTogglePreview.classList.replace('text-white', 'text-blue-600');
                 btnTogglePreview.classList.replace('border-gray-800', 'border-blue-200');
-                if(editorTitle) {
+                if (editorTitle) {
                     editorTitle.innerText = "Texto do Atestado (Editável)";
                     editorTitle.classList.remove('text-blue-600');
                 }
@@ -180,10 +180,10 @@ export class CertificateModal {
             if (isNaN(current)) current = 0;
             let newVal = current + delta;
             if (newVal < 0) newVal = 0; // Impede números negativos
-            
+
             // Transforma em texto e preenche com '0' à esquerda se tiver apenas 1 dígito
             inputDays.value = String(newVal).padStart(2, '0');
-            
+
             this.updatePreviewIfActive();
             if (!this.isManuallyEdited) this.generateDefaultText();
         };
@@ -197,7 +197,7 @@ export class CertificateModal {
             tomorrow.setDate(tomorrow.getDate() + 1);
             const dateEl = this.container.querySelector('#cert-start-date');
             dateEl.value = tomorrow.toISOString().split('T')[0];
-            
+
             this.updatePreviewIfActive();
             if (!this.isManuallyEdited) this.generateDefaultText();
         };
@@ -214,7 +214,7 @@ export class CertificateModal {
         const companionContainer = this.container.querySelector('#companion-container');
         const iconCompanion = this.container.querySelector('#companion-toggle-icon');
         const companionEl = this.container.querySelector('#cert-companion');
-        
+
         if (btnCompanion) {
             btnCompanion.onclick = () => {
                 if (companionContainer.classList.contains('hidden')) {
@@ -224,7 +224,7 @@ export class CertificateModal {
                 } else {
                     companionContainer.classList.add('hidden');
                     iconCompanion.innerText = '➕';
-                    companionEl.value = ''; 
+                    companionEl.value = '';
                 }
                 this.updatePreviewIfActive();
             };
@@ -235,7 +235,7 @@ export class CertificateModal {
         const cidContainer = this.container.querySelector('#cid-container');
         const iconCid = this.container.querySelector('#cid-toggle-icon');
         const cidEl = this.container.querySelector('#cert-cid');
-        
+
         btnCid.onclick = () => {
             if (cidContainer.classList.contains('hidden')) {
                 cidContainer.classList.remove('hidden');
@@ -244,7 +244,7 @@ export class CertificateModal {
             } else {
                 cidContainer.classList.add('hidden');
                 iconCid.innerText = '➕';
-                cidEl.value = ''; 
+                cidEl.value = '';
             }
             this.updatePreviewIfActive();
         };
@@ -252,7 +252,7 @@ export class CertificateModal {
 
         const sidebar = this.container.querySelector('#cert-template-sidebar');
         const backdrop = this.container.querySelector('#cert-template-sidebar-backdrop');
-        
+
         const openSidebar = () => {
             sidebar.classList.remove('translate-x-full');
             backdrop.classList.remove('hidden');
@@ -273,13 +273,13 @@ export class CertificateModal {
         this.container.querySelector('#cert-template-list-container').addEventListener('click', (e) => {
             const row = e.target.closest('.template-row');
             if (!row) return;
-            
+
             const templateId = row.dataset.id;
             const t = this.templates.find(temp => temp.id === templateId);
             if (!t) return;
 
             textArea.value = t.text || '';
-            this.isManuallyEdited = true; 
+            this.isManuallyEdited = true;
             this.updatePreviewIfActive();
             Toast.success("Modelo aplicado!");
             closeSidebar();
@@ -288,8 +288,8 @@ export class CertificateModal {
 
     setupVariablesMenu(textarea) {
         const vars = [
-            '@{Nome do paciente}', '@{Idade}', '@{CPF}', '@{CNS}', 
-            '@{Dias de afastamento}', '@{Dia de início do afastamento}', 
+            '@{Nome do paciente}', '@{Idade}', '@{CPF}', '@{CNS}',
+            '@{Dias de afastamento}', '@{Dia de início do afastamento}',
             '@{Nome do Acompanhante}', '@{CID10}'
         ];
 
@@ -305,14 +305,14 @@ export class CertificateModal {
             const match = textBeforeCursor.match(/@([a-zA-Z0-9_ çãáéíóú]*)$/);
 
             if (match) {
-                const searchStr = match[0].toLowerCase(); 
+                const searchStr = match[0].toLowerCase();
                 const filtered = vars.filter(v => v.replace(/[{}]/g, '').toLowerCase().includes(searchStr));
 
                 if (filtered.length > 0) {
                     const coords = this.getCaretCoordinates(textarea, cursorPos);
                     menu.style.left = `${coords.left}px`;
-                    menu.style.top = `${Math.min(coords.top + 25, textarea.offsetHeight - 50)}px`; 
-                    
+                    menu.style.top = `${Math.min(coords.top + 25, textarea.offsetHeight - 50)}px`;
+
                     menu.classList.remove('hidden');
                     menu.classList.add('flex');
 
@@ -325,14 +325,14 @@ export class CertificateModal {
 
                     menu.querySelectorAll('div').forEach(item => {
                         item.onmousedown = (ev) => {
-                            ev.preventDefault(); 
+                            ev.preventDefault();
                             const selected = item.getAttribute('data-val');
                             const replaceStart = cursorPos - match[0].length;
                             textarea.value = val.substring(0, replaceStart) + selected + val.substring(cursorPos);
-                            
+
                             menu.classList.add('hidden');
                             menu.classList.remove('flex');
-                            
+
                             textarea.focus();
                             textarea.selectionStart = textarea.selectionEnd = replaceStart + selected.length;
                             this.isManuallyEdited = true;
@@ -391,19 +391,19 @@ export class CertificateModal {
     async loadTemplates() {
         try {
             const templates = [];
-            const safeUid = (window.state && window.state.user && window.state.user.uid) ? window.state.user.uid : this.userId;
+            const safeUid = (window.state && window.state.establishmentId) ? window.state.establishmentId : this.userId;
 
             const promises = [
                 getDocs(collection(db, 'system_cert_templates')).catch(() => null),
-                getDocs(collection(db, `establishments/${safeUid}/establishment_cert_templates`)).catch(() => null),
-                getDocs(collection(db, `establishments/${this.userId}/user_cert_templates`)).catch(() => null)
+                getDocs(collection(db, `institutions/${safeUid}/establishment_cert_templates`)).catch(() => null),
+                getDocs(collection(db, `institutions/${this.userId}/user_cert_templates`)).catch(() => null)
             ];
 
             const [sysSnap, estSnap, userSnap] = await Promise.all(promises);
 
             if (sysSnap) sysSnap.forEach(doc => templates.push({ id: doc.id, ...doc.data(), scope: 'Sistema', dbPath: 'system_cert_templates' }));
-            if (estSnap) estSnap.forEach(doc => templates.push({ id: doc.id, ...doc.data(), scope: 'Clínica', dbPath: `establishments/${safeUid}/establishment_cert_templates` }));
-            if (userSnap) userSnap.forEach(doc => templates.push({ id: doc.id, ...doc.data(), scope: 'Pessoal', dbPath: `establishments/${this.userId}/user_cert_templates` }));
+            if (estSnap) estSnap.forEach(doc => templates.push({ id: doc.id, ...doc.data(), scope: 'Clínica', dbPath: `institutions/${safeUid}/establishment_cert_templates` }));
+            if (userSnap) userSnap.forEach(doc => templates.push({ id: doc.id, ...doc.data(), scope: 'Pessoal', dbPath: `institutions/${this.userId}/user_cert_templates` }));
 
             this.templates = templates.sort((a, b) => (a.name || '').localeCompare(b.name || ''));
             this.renderTemplateSidebar();
@@ -444,8 +444,8 @@ export class CertificateModal {
 
         const sidebar = this.container.querySelector('#cert-template-sidebar');
         const backdrop = this.container.querySelector('#cert-template-sidebar-backdrop');
-        if(sidebar) sidebar.classList.remove('translate-x-full');
-        if(backdrop) backdrop.classList.remove('hidden');
+        if (sidebar) sidebar.classList.remove('translate-x-full');
+        if (backdrop) backdrop.classList.remove('hidden');
 
         const existingInline = document.getElementById('inline-save-cert-box');
         if (existingInline) existingInline.remove();
@@ -471,7 +471,7 @@ export class CertificateModal {
         const listContainer = document.getElementById('cert-template-list-container');
         if (!listContainer) return;
         listContainer.insertAdjacentHTML('beforebegin', inlineHtml);
-        
+
         const inputName = document.getElementById('inline-cert-name');
         const selectScope = document.getElementById('inline-cert-scope');
         inputName.focus();
@@ -480,9 +480,9 @@ export class CertificateModal {
             const name = inputName.value.trim();
             const scope = selectScope.value;
             if (!name) return Toast.error("Dê um nome ao modelo.");
-            
+
             const existingTemplate = this.templates.find(t => t.name.toLowerCase() === name.toLowerCase() && t.scope === scope);
-            
+
             if (existingTemplate) {
                 if (!confirm(`Já existe um modelo chamado "${name}" no escopo ${scope}. Deseja atualizá-lo com este novo texto?`)) {
                     return;
@@ -491,11 +491,11 @@ export class CertificateModal {
 
             inputName.disabled = true;
             document.getElementById('btn-inline-cert-confirm').innerText = "Salvando...";
-            
+
             try {
-                const safeUid = (window.state && window.state.user && window.state.user.uid) ? window.state.user.uid : this.userId;
-                const path = scope === 'Clínica' ? `establishments/${safeUid}/establishment_cert_templates` : `establishments/${this.userId}/user_cert_templates`;
-                
+                const safeUid = (window.state && window.state.establishmentId) ? window.state.establishmentId : this.userId;
+                const path = scope === 'Clínica' ? `institutions/${safeUid}/establishment_cert_templates` : `institutions/${this.userId}/user_cert_templates`;
+
                 if (existingTemplate) {
                     await updateDoc(doc(db, path, existingTemplate.id), { text: rawText });
                     Toast.success("Modelo atualizado!");
@@ -503,11 +503,11 @@ export class CertificateModal {
                     await setDoc(doc(collection(db, path)), { name, text: rawText });
                     Toast.success("Novo modelo salvo!");
                 }
-                
+
                 document.getElementById('inline-save-cert-box').remove();
-                this.loadTemplates(); 
-            } catch (e) { 
-                Toast.error("Erro ao salvar"); 
+                this.loadTemplates();
+            } catch (e) {
+                Toast.error("Erro ao salvar");
                 inputName.disabled = false;
                 document.getElementById('btn-inline-cert-confirm').innerText = "Salvar";
             }
@@ -552,8 +552,8 @@ export class CertificateModal {
 
         const renderTable = () => {
             tbody.innerHTML = this.templates.map((t, index) => {
-                const isSystem = t.scope === 'Sistema'; 
-                
+                const isSystem = t.scope === 'Sistema';
+
                 return `
                 <tr class="hover:bg-blue-50/50 transition group border-b border-gray-100" data-index="${index}">
                     <td class="py-3 px-4">
@@ -596,7 +596,7 @@ export class CertificateModal {
         tbody.addEventListener('click', async (e) => {
             const btnExpand = e.target.closest('.btn-view-details');
             const row = e.target.closest('tr[data-index]');
-            if (!row && !btnExpand) return; 
+            if (!row && !btnExpand) return;
 
             const index = row ? row.dataset.index : e.target.closest('tr').previousElementSibling.dataset.index;
             const t = this.templates[index];
@@ -605,13 +605,13 @@ export class CertificateModal {
                 const detailsRow = tbody.querySelector(`tr[data-details-index="${index}"]`);
                 if (detailsRow) {
                     detailsRow.classList.toggle('hidden');
-                    if(detailsRow.classList.contains('hidden')) {
+                    if (detailsRow.classList.contains('hidden')) {
                         btnExpand.classList.remove('bg-purple-100', 'ring-2', 'ring-purple-300');
                     } else {
                         btnExpand.classList.add('bg-purple-100', 'ring-2', 'ring-purple-300');
                     }
                 }
-                return; 
+                return;
             }
 
             if (e.target.closest('.btn-edit-name')) {
@@ -630,9 +630,9 @@ export class CertificateModal {
 
                 try {
                     await updateDoc(doc(db, t.dbPath, t.id), { name: newName });
-                    t.name = newName; 
-                    renderTable(); 
-                    this.renderTemplateSidebar(); 
+                    t.name = newName;
+                    renderTable();
+                    this.renderTemplateSidebar();
                     Toast.success("Nome atualizado!");
                 } catch (error) {
                     console.error("Erro ao renomear:", error);
@@ -644,9 +644,9 @@ export class CertificateModal {
                 if (confirm(`Excluir definitivamente o modelo "${t.name}"?`)) {
                     try {
                         await deleteDoc(doc(db, t.dbPath, t.id));
-                        this.templates.splice(index, 1); 
-                        renderTable(); 
-                        this.renderTemplateSidebar(); 
+                        this.templates.splice(index, 1);
+                        renderTable();
+                        this.renderTemplateSidebar();
                         Toast.success("Modelo excluído!");
                     } catch (error) {
                         console.error("Erro ao excluir:", error);

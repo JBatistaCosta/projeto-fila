@@ -1,15 +1,15 @@
 // src/main.js
 import { auth, db, storage } from './config/firebase.js';
-import { 
-    onAuthStateChanged, 
-    signInWithEmailAndPassword, 
-    createUserWithEmailAndPassword, 
-    signOut 
+import {
+    onAuthStateChanged,
+    signInWithEmailAndPassword,
+    createUserWithEmailAndPassword,
+    signOut
 } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
-import { 
-    collection, addDoc, onSnapshot, doc, updateDoc, setDoc, getDoc, 
-    serverTimestamp, query, orderBy, deleteDoc, where, getDocs, 
-    limit, startAt, endAt, runTransaction, increment 
+import {
+    collection, addDoc, onSnapshot, doc, updateDoc, setDoc, getDoc,
+    serverTimestamp, query, orderBy, deleteDoc, where, getDocs,
+    limit, startAt, endAt, runTransaction, increment
 } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
 import { ref, uploadBytes, getDownloadURL } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-storage.js";
 
@@ -43,7 +43,7 @@ const defaultConfig = {
 
 // --- ESTADO GLOBAL ---
 const state = {
-    prescModal: null, 
+    prescModal: null,
     user: null,
     patients: [],
     attendedToday: [],
@@ -51,7 +51,7 @@ const state = {
     currentAnnouncement: null,
     currentView: 'reception',
     lastCalledPatientId: null,
-    unsubscribe: null, 
+    unsubscribe: null,
     isPanelAudioActive: false,
     config: { ...defaultConfig },
     cadastro: {
@@ -119,13 +119,38 @@ if (qrSessionId && establishmentId) {
 
 async function handleUserLogin(user) {
     state.user = user;
+
+    // --- NOVA LÓGICA: Ler estabelecimento do Perfil Global ---
     try {
-        const userDoc = await getDoc(doc(db, "establishments", user.uid));
+        const profileRef = doc(db, 'user_profiles', user.uid);
+        const profileSnap = await getDoc(profileRef);
+
+        if (profileSnap.exists()) {
+            state.establishmentId = profileSnap.data().activeInstitutionId;
+        } else {
+            // Fallback
+            state.establishmentId = user.uid;
+        }
+    } catch (e) {
+        console.error("Erro lendo perfil global:", e);
+        state.establishmentId = user.uid;
+    }
+    // -----------------------------------------------------
+
+    if (!state.establishmentId) {
+        console.error("Usuário sem Instituição vinculada.");
+        Toast.error('Usuário não vinculado. Contate adm.');
+        await signOut(auth);
+        return;
+    }
+
+    try {
+        const userDoc = await getDoc(doc(db, "institutions", state.establishmentId));
         if (userDoc.exists()) {
             dom.establishmentNameDisplay.textContent = userDoc.data().name;
         }
 
-        const configRef = doc(db, `establishments/${user.uid}/configurations/main`);
+        const configRef = doc(db, `institutions/${state.establishmentId}/configurations/main`);
         const configSnap = await getDoc(configRef);
         if (configSnap.exists()) {
             const data = configSnap.data();
@@ -140,12 +165,12 @@ async function handleUserLogin(user) {
         const targetView = (savedView && Templates[savedView]) ? savedView : 'reception';
 
         // Inicializar Prescrição
-        state.prescModal = new PrescriptionModal(user.uid);
+        state.prescModal = new PrescriptionModal(state.establishmentId);
         state.prescModal.init();
 
         navigateTo(targetView);
         setupAllListeners();
-        
+
         // Configura o desbloqueio de áudio no primeiro clique
         AudioService.setupAutoUnlock();
         // Pré-carregamento das logo.
@@ -166,11 +191,11 @@ function handleUserLogout(user) {
     state.prescModal = null;
     clearAllListeners();
     state.patients = [];
-    
+
     dom.loginForm.reset();
     dom.registerForm.reset();
-    if(dom.loginError) dom.loginError.textContent = '';
-    
+    if (dom.loginError) dom.loginError.textContent = '';
+
     dom.authContainer.classList.remove('hidden');
     dom.mainAppContainer.classList.add('hidden');
 }
@@ -192,7 +217,7 @@ function handleQrCodeMode() {
             const patientName = Helpers.sanitizeInput(rawName).toUpperCase();
 
             if (patientName) {
-                const sessionRef = doc(db, `establishments/${establishmentId}/qrSessions/${qrSessionId}`);
+                const sessionRef = doc(db, `institutions/${establishmentId}/qrSessions/${qrSessionId}`);
                 try {
                     await updateDoc(sessionRef, { name: patientName, status: 'completed' });
                     dom.qrScanContainer.innerHTML = `<div class="bg-white p-8 rounded-lg shadow-md max-w-md mx-auto text-center"><h2 class="text-2xl font-bold text-green-600">Obrigado!</h2><p class="mt-2">O seu nome foi enviado para a recepção.</p></div>`;
@@ -210,34 +235,34 @@ function handleQrCodeMode() {
 
 function render() {
     if (!state.user || !state.currentView) return;
-    
+
     const activeViewElement = document.getElementById(`${state.currentView}-view`);
     if (activeViewElement && Templates[state.currentView]) {
         activeViewElement.innerHTML = Templates[state.currentView](
-            state.patients, 
-            state.user.uid, 
-            state.attendedToday, 
-            state.config, 
+            state.patients,
+            state.user.uid,
+            state.attendedToday,
+            state.config,
             state.announcementTemplates,
             state.currentAnnouncement,
             state.isPanelAudioActive,
-            state.cadastro 
+            state.cadastro
         );
     }
-    
+
     // Hooks pós-renderização
-    if(state.currentView === 'config') renderRoomNameInputs();
+    if (state.currentView === 'config') renderRoomNameInputs();
     if (state.currentView === 'doctor') setupDoctorLocalSettings();
 }
 
 function navigateTo(view) {
     state.currentView = view;
     localStorage.setItem('lastView', view);
-    
+
     dom.views.forEach(v => v.classList.remove('active'));
     const viewEl = document.getElementById(`${view}-view`);
     if (viewEl) viewEl.classList.add('active');
-    
+
     dom.navButtons.forEach(btn => btn.classList.toggle('ring-2', btn.dataset.view === view));
 
     if (view === 'cadastro') {
@@ -248,7 +273,7 @@ function navigateTo(view) {
             handleNewPatientForm();
         }
     }
-    
+
     render();
 }
 
@@ -257,10 +282,10 @@ function navigateTo(view) {
 function setupAllListeners() {
     // 1. Pacientes
     if (state.unsubscribe) state.unsubscribe();
-    const q = query(collection(db, `establishments/${state.user.uid}/patients`), orderBy("receptionTimestamp", "asc"));
+    const q = query(collection(db, `institutions/${state.establishmentId}/patients`), orderBy("receptionTimestamp", "asc"));
     state.unsubscribe = onSnapshot(q, (snapshot) => {
         const newPatients = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
-        
+
         // Verificar chamadas para som
         const lastCalledOld = state.patients.find(p => p.id === state.lastCalledPatientId);
         const lastCalledNew = newPatients.find(p => p.status.startsWith('chamado-'));
@@ -285,7 +310,7 @@ function setupAllListeners() {
 
 function setupAnnouncementsListener() {
     if (state.listeners.announcements) state.listeners.announcements();
-    const q = query(collection(db, `establishments/${state.user.uid}/announcementTemplates`), orderBy("createdAt", "desc"));
+    const q = query(collection(db, `institutions/${state.establishmentId}/announcementTemplates`), orderBy("createdAt", "desc"));
     state.listeners.announcements = onSnapshot(q, (snap) => {
         state.announcementTemplates = snap.docs.map(d => ({ id: d.id, ...d.data() }));
         if (state.currentView === 'announcements') render();
@@ -294,7 +319,7 @@ function setupAnnouncementsListener() {
 
 function setupCurrentAnnouncementListener() {
     if (state.listeners.currentAnnouncement) state.listeners.currentAnnouncement();
-    const ref = doc(db, `establishments/${state.user.uid}/currentAnnouncement/latest`);
+    const ref = doc(db, `institutions/${state.establishmentId}/currentAnnouncement/latest`);
     state.listeners.currentAnnouncement = onSnapshot(ref, (docSnap) => {
         if (docSnap.exists()) {
             const data = docSnap.data();
@@ -316,7 +341,7 @@ function setupAttendedTodayListener() {
     const todayEnd = new Date(); todayEnd.setHours(23, 59, 59, 999);
 
     const q = query(
-        collection(db, `establishments/${state.user.uid}/atendimentos_historico`),
+        collection(db, `institutions/${state.establishmentId}/atendimentos_historico`),
         where("finishTimestamp", ">=", todayStart),
         where("finishTimestamp", "<=", todayEnd),
         orderBy("finishTimestamp", "desc")
@@ -330,161 +355,161 @@ function setupAttendedTodayListener() {
 
 function clearAllListeners() {
     if (state.unsubscribe) state.unsubscribe();
-    Object.values(state.listeners).forEach(unsub => { if(unsub) unsub(); });
+    Object.values(state.listeners).forEach(unsub => { if (unsub) unsub(); });
 }
 
 // --- EVENTOS GLOBAIS (CLIQUES) ---
 
-    document.body.addEventListener('click', async (e) => {
-        // 1. Navegação
-        const navBtn = e.target.closest('.nav-btn');
-        if (navBtn) {
-            if (navBtn.dataset.action === 'open-popup') {
-                window.open('https://www.google.com/search?q=bulário+digital', 'Consulta', 'width=800,height=600');
-                return;
-            }
-            navigateTo(navBtn.dataset.view);
+document.body.addEventListener('click', async (e) => {
+    // 1. Navegação
+    const navBtn = e.target.closest('.nav-btn');
+    if (navBtn) {
+        if (navBtn.dataset.action === 'open-popup') {
+            window.open('https://www.google.com/search?q=bulário+digital', 'Consulta', 'width=800,height=600');
             return;
         }
+        navigateTo(navBtn.dataset.view);
+        return;
+    }
 
-        // 2. Ações Gerais
-        const btn = e.target.closest('button');
-        if (!btn) return;
-        const action = btn.dataset.action;
-        const id = btn.dataset.id;
-        if (!action) return;
+    // 2. Ações Gerais
+    const btn = e.target.closest('button');
+    if (!btn) return;
+    const action = btn.dataset.action;
+    const id = btn.dataset.id;
+    if (!action) return;
 
-        switch (action) {
-            case 'logout': signOut(auth); break;
-            case 'toggle-header': toggleHeader(); break;
-            case 'activate-panel-audio': 
-                AudioService.init(); 
-                AudioService.speak('ok', 0);
-                state.isPanelAudioActive = true; 
-                render(); 
-                break;
+    switch (action) {
+        case 'logout': signOut(auth); break;
+        case 'toggle-header': toggleHeader(); break;
+        case 'activate-panel-audio':
+            AudioService.init();
+            AudioService.speak('ok', 0);
+            state.isPanelAudioActive = true;
+            render();
+            break;
 
-            // Ações de Cadastro
-            case 'search-patient': handlePatientSearch('patient-search-input', 'patient-search-results-container'); break;
-            case 'new-patient-form': handleNewPatientForm(); break;
-            case 'save-new-patient':
-            case 'save-patient-changes': handleSavePatient(action); break;
-            case 'delete-permanent-patient': handleDeletePermanentPatient(); break;
-            case 'select-patient': displayPatientData(btn.closest('li').dataset.id); break;
+        // Ações de Cadastro
+        case 'search-patient': handlePatientSearch('patient-search-input', 'patient-search-results-container'); break;
+        case 'new-patient-form': handleNewPatientForm(); break;
+        case 'save-new-patient':
+        case 'save-patient-changes': handleSavePatient(action); break;
+        case 'delete-permanent-patient': handleDeletePermanentPatient(); break;
+        case 'select-patient': displayPatientData(btn.closest('li').dataset.id); break;
 
-            // Recepção
-            case 'search-patient-reception': handlePatientSearch('reception-search-input', 'reception-search-results'); break;
-            case 'select-patient-reception': importPatientToReception(btn.closest('li').dataset.id); break;
-            case 'edit-imported-patient': 
-                state.cadastro.patientToLoad = id; // id aqui é o prontuário no botão
-                navigateTo('cadastro'); 
-                break;
-            case 'show-qr': showQrModal(); break;
-            case 'listen-name': Helpers.startSpeechRecognition(document.getElementById('patient-name')); break;
-            case 'listen-birthdate': Helpers.startSpeechRecognition(document.getElementById('patient-birthdate'), 'date'); break;
-            case 'calculate-age': 
-                const bdate = document.getElementById('patient-birthdate').value;
-                document.getElementById('calculated-age').textContent = bdate ? Helpers.calculateAge(bdate) : '...';
-                break;
-            case 'send-to-radiology': await handleSendToRadiology(); break;
+        // Recepção
+        case 'search-patient-reception': handlePatientSearch('reception-search-input', 'reception-search-results'); break;
+        case 'select-patient-reception': importPatientToReception(btn.closest('li').dataset.id); break;
+        case 'edit-imported-patient':
+            state.cadastro.patientToLoad = id; // id aqui é o prontuário no botão
+            navigateTo('cadastro');
+            break;
+        case 'show-qr': showQrModal(); break;
+        case 'listen-name': Helpers.startSpeechRecognition(document.getElementById('patient-name')); break;
+        case 'listen-birthdate': Helpers.startSpeechRecognition(document.getElementById('patient-birthdate'), 'date'); break;
+        case 'calculate-age':
+            const bdate = document.getElementById('patient-birthdate').value;
+            document.getElementById('calculated-age').textContent = bdate ? Helpers.calculateAge(bdate) : '...';
+            break;
+        case 'send-to-radiology': await handleSendToRadiology(); break;
 
-            // Fila
-            case 'call-patient': 
-            case 'call-for-triage':
-            case 'recall-triage':
-            case 'recall-doctor':
-            case 'call-radiology':
-            case 'recall-radiology':
-                const typeMap = {
-                    'call-patient': 'doctor', 'call-for-triage': 'triage',
-                    'recall-triage': 'triage', 'recall-doctor': 'doctor',
-                    'call-radiology': 'radiology', 'recall-radiology': 'radiology'
-                };
-                await makeCall(id, typeMap[action] || 'doctor');
-                break;
-            
-            case 'start-triage': await updatePatientStatus(id, 'em-triagem', { triagedBy: state.user.uid }); showTriageModal(id); break;
-            case 'attend-patient-direct': await updatePatientStatus(id, 'em-atendimento', { attendedBy: state.user.uid, callTimestamp: serverTimestamp() }); break;
-            case 'start-consultation': 
-                const p = state.patients.find(pat => pat.id === id);
-                const status = p.status.includes('retorno') ? 'em-retorno' : 'em-atendimento';
-                await updatePatientStatus(id, status, { callTimestamp: serverTimestamp() });
-                break;
-            // atendimento radiologia
-                case 'attend-radiology': 
-                await updatePatientStatus(id, 'em-rx-ambulatorial', { 
-                    attendedBy: state.user.uid,
-                    startAttendanceTimestamp: serverTimestamp() 
-                }); 
-                break;
+        // Fila
+        case 'call-patient':
+        case 'call-for-triage':
+        case 'recall-triage':
+        case 'recall-doctor':
+        case 'call-radiology':
+        case 'recall-radiology':
+            const typeMap = {
+                'call-patient': 'doctor', 'call-for-triage': 'triage',
+                'recall-triage': 'triage', 'recall-doctor': 'doctor',
+                'call-radiology': 'radiology', 'recall-radiology': 'radiology'
+            };
+            await makeCall(id, typeMap[action] || 'doctor');
+            break;
+
+        case 'start-triage': await updatePatientStatus(id, 'em-triagem', { triagedBy: state.user.uid }); showTriageModal(id); break;
+        case 'attend-patient-direct': await updatePatientStatus(id, 'em-atendimento', { attendedBy: state.user.uid, callTimestamp: serverTimestamp() }); break;
+        case 'start-consultation':
+            const p = state.patients.find(pat => pat.id === id);
+            const status = p.status.includes('retorno') ? 'em-retorno' : 'em-atendimento';
+            await updatePatientStatus(id, status, { callTimestamp: serverTimestamp() });
+            break;
+        // atendimento radiologia
+        case 'attend-radiology':
+            await updatePatientStatus(id, 'em-rx-ambulatorial', {
+                attendedBy: state.user.uid,
+                startAttendanceTimestamp: serverTimestamp()
+            });
+            break;
 
 
 
-            // Finalização
-            case 'finish-consultation': 
-                showConfirmationModal('Deseja finalizar o atendimento? Não será possível editar ou excluir receitas após a finalização.', async () => { 
-                    window.isAttendanceFinalized = true;
-                    if (typeof window.renderPrescriptions === 'function') window.renderPrescriptions();
-                    
-                    // NOVO: Adicionamos a lista de receitas ao pacote final que vai para o histórico
-                    await archiveAndRemovePatient(id, { 
-                        status: 'atendido',
-                        receitas: window.savedPrescriptions // <-- ESTA LINHA SALVA TUDO NO HISTÓRICO!
-                    }); 
-                    
-                    window.savedPrescriptions = [];
-                    hideModal(); 
-                }); 
-                break;
-            case 'delete-patient': showConfirmationModal('Remover da fila?', async () => { 
-                await archiveAndRemovePatient(id, { status: 'cancelado-usuario', deletedBy: state.user.uid }); 
-                hideModal(); 
-            }); break;
-            case 'no-show-triage': showConfirmationModal('Não compareceu?', async () => { await archiveAndRemovePatient(id, { status: 'nao-compareceu-triagem' }); hideModal(); }); break;
-            case 'no-show-doctor': showConfirmationModal('Não compareceu?', async () => { await archiveAndRemovePatient(id, { status: 'nao-compareceu-medico' }); hideModal(); }); break;
-            
-            // Cancelamentos
-            case 'cancel-call-doctor': 
-            case 'cancel-call-triage': 
-            case 'cancel-attendance': 
-            case 'cancel-call-radiology': 
-            case 'cancel-attend-radiology': 
-                await revertPatientStatus(id); 
-                Toast.info('Chamada cancelada. Paciente retornou à fila.');
-                break;
+        // Finalização
+        case 'finish-consultation':
+            showConfirmationModal('Deseja finalizar o atendimento? Não será possível editar ou excluir receitas após a finalização.', async () => {
+                window.isAttendanceFinalized = true;
+                if (typeof window.renderPrescriptions === 'function') window.renderPrescriptions();
 
-            // Modais Específicos
-            case 'submit-triage-priority': 
-                const prio = parseInt(btn.dataset.priority);
-                await updatePatientStatus(id, 'aguardando-atendimento', { priority: prio, triageTimestamp: serverTimestamp() });
+                // NOVO: Adicionamos a lista de receitas ao pacote final que vai para o histórico
+                await archiveAndRemovePatient(id, {
+                    status: 'atendido',
+                    receitas: window.savedPrescriptions // <-- ESTA LINHA SALVA TUDO NO HISTÓRICO!
+                });
+
+                window.savedPrescriptions = [];
                 hideModal();
-                break;
-            case 'reclassify-risk': showTriageModal(id); break;
-            
-            case 'finish-radiology': showRadiologyFinishModal(id); break;
-            case 'rx-finish-close': await archiveAndRemovePatient(id, { status: 'atendido-rx' }); hideModal(); break;
-            case 'rx-finish-to-triage': await updatePatientStatus(id, 'aguardando-triagem', { priority: null }); hideModal(); break;
-            case 'rx-finish-to-doctor': await updatePatientStatus(id, 'aguardando-retorno', { returnOrigin: 'Radiologia' }); hideModal(); break;
+            });
+            break;
+        case 'delete-patient': showConfirmationModal('Remover da fila?', async () => {
+            await archiveAndRemovePatient(id, { status: 'cancelado-usuario', deletedBy: state.user.uid });
+            hideModal();
+        }); break;
+        case 'no-show-triage': showConfirmationModal('Não compareceu?', async () => { await archiveAndRemovePatient(id, { status: 'nao-compareceu-triagem' }); hideModal(); }); break;
+        case 'no-show-doctor': showConfirmationModal('Não compareceu?', async () => { await archiveAndRemovePatient(id, { status: 'nao-compareceu-medico' }); hideModal(); }); break;
 
-            // Config e Indicadores
-            case 'save-config': handleSaveConfig(); break;
-            case 'search-indicadores': handleSearchIndicadores(); break;
-            case 'print-sheet': handlePrintPatientSheet(); break;
-            case 'create-announcement-template': saveAnnouncementTemplate(); break;
-            case 'play-announcement': triggerAnnouncement(document.getElementById('announcement-text').value); break;
-            case 'play-template-announcement': 
-                const tmpl = state.announcementTemplates.find(t => t.id === id);
-                if(tmpl) triggerAnnouncement(tmpl.text);
-                break;
-            case 'delete-template-announcement': deleteAnnouncementTemplate(id); break;
+        // Cancelamentos
+        case 'cancel-call-doctor':
+        case 'cancel-call-triage':
+        case 'cancel-attendance':
+        case 'cancel-call-radiology':
+        case 'cancel-attend-radiology':
+            await revertPatientStatus(id);
+            Toast.info('Chamada cancelada. Paciente retornou à fila.');
+            break;
 
-            case 'close-modal': hideModal(); break;
-        }
-    });
+        // Modais Específicos
+        case 'submit-triage-priority':
+            const prio = parseInt(btn.dataset.priority);
+            await updatePatientStatus(id, 'aguardando-atendimento', { priority: prio, triageTimestamp: serverTimestamp() });
+            hideModal();
+            break;
+        case 'reclassify-risk': showTriageModal(id); break;
+
+        case 'finish-radiology': showRadiologyFinishModal(id); break;
+        case 'rx-finish-close': await archiveAndRemovePatient(id, { status: 'atendido-rx' }); hideModal(); break;
+        case 'rx-finish-to-triage': await updatePatientStatus(id, 'aguardando-triagem', { priority: null }); hideModal(); break;
+        case 'rx-finish-to-doctor': await updatePatientStatus(id, 'aguardando-retorno', { returnOrigin: 'Radiologia' }); hideModal(); break;
+
+        // Config e Indicadores
+        case 'save-config': handleSaveConfig(); break;
+        case 'search-indicadores': handleSearchIndicadores(); break;
+        case 'print-sheet': handlePrintPatientSheet(); break;
+        case 'create-announcement-template': saveAnnouncementTemplate(); break;
+        case 'play-announcement': triggerAnnouncement(document.getElementById('announcement-text').value); break;
+        case 'play-template-announcement':
+            const tmpl = state.announcementTemplates.find(t => t.id === id);
+            if (tmpl) triggerAnnouncement(tmpl.text);
+            break;
+        case 'delete-template-announcement': deleteAnnouncementTemplate(id); break;
+
+        case 'close-modal': hideModal(); break;
+    }
+});
 
 // --- SUBMITS ---
 document.body.addEventListener('submit', async (e) => {
-    if(e.target.id === 'add-patient-form') {
+    if (e.target.id === 'add-patient-form') {
         e.preventDefault();
         handleAddPatient(e.target);
     }
@@ -492,8 +517,8 @@ document.body.addEventListener('submit', async (e) => {
         e.preventDefault();
         const email = e.target['login-email'].value;
         const pass = e.target['login-password'].value;
-        try { await signInWithEmailAndPassword(auth, email, pass); } 
-        catch (err) { if(dom.loginError) dom.loginError.textContent = 'Erro de credenciais.'; }
+        try { await signInWithEmailAndPassword(auth, email, pass); }
+        catch (err) { if (dom.loginError) dom.loginError.textContent = 'Erro de credenciais.'; }
     }
     else if (e.target.id === 'register-form') {
         e.preventDefault();
@@ -502,9 +527,9 @@ document.body.addEventListener('submit', async (e) => {
         const name = e.target['register-name'].value;
         try {
             const cred = await createUserWithEmailAndPassword(auth, email, pass);
-            await setDoc(doc(db, "establishments", cred.user.uid), { name, email, createdAt: serverTimestamp() });
+            // setDoc(doc(db, "institutions", cred.user.uid), { name, email, createdAt: serverTimestamp() });
             Toast.success('Registado com sucesso!');
-        } catch (err) { if(dom.registerError) dom.registerError.textContent = err.message; }
+        } catch (err) { if (dom.registerError) dom.registerError.textContent = err.message; }
     }
 });
 
@@ -526,7 +551,7 @@ document.body.addEventListener('input', (e) => {
 
 // Adicione 'async' aqui para permitir o upload
 document.body.addEventListener('change', async (e) => {
-    
+
     // 1. Configuração: Atualização dinâmica das salas
     if (e.target.matches('#room-count')) {
         const count = parseInt(e.target.value, 10);
@@ -569,10 +594,10 @@ document.body.addEventListener('change', async (e) => {
         // 1. Preview Imediato (Visual)
         const img = document.getElementById(previewId);
         const span = img?.nextElementSibling; // O texto "Sem imagem"
-        if(img) {
+        if (img) {
             img.src = URL.createObjectURL(file);
             img.classList.remove('hidden');
-            if(span) span.classList.add('hidden');
+            if (span) span.classList.add('hidden');
         }
 
         // 2. Feedback de "Enviando..."
@@ -580,24 +605,24 @@ document.body.addEventListener('change', async (e) => {
 
         try {
             console.log(`Iniciando upload real do ${logoKey}...`);
-            
+
             // 3. Upload para o Storage
             // (Certifique-se que a função uploadLogo está importada/definida)
             const downloadURL = await uploadLogo(file, logoKey);
-            
+
             if (!downloadURL) throw new Error("URL de download vazia");
 
             console.log(`Sucesso! Nova URL: ${downloadURL}`);
 
             // 4. Salvar no Firestore (CRUCIAL)
-            if (state.user && state.user.uid) {
-                const configRef = doc(db, `establishments/${state.user.uid}/configurations/main`);
-                
+            if (state.user && state.establishmentId) {
+                const configRef = doc(db, `institutions/${state.establishmentId}/configurations/main`);
+
                 // Salva apenas a URL, o navegador gerencia o cache da imagem
                 await updateDoc(configRef, {
                     [`${logoKey}_url`]: downloadURL
                 });
-            
+
                 state.config[`${logoKey}_url`] = downloadURL;
                 updateHeaderUI(); // Atualiza a logo no cabeçalho imediatamente
                 Toast.success("Logo atualizada com sucesso!");
@@ -605,7 +630,7 @@ document.body.addEventListener('change', async (e) => {
 
         } catch (error) {
             console.error("Erro no upload:", error);
-            Toast.error("Erro ao salvar: "+error.message);
+            Toast.error("Erro ao salvar: " + error.message);
         }
     }
 });
@@ -614,9 +639,9 @@ document.body.addEventListener('change', async (e) => {
 async function handleAddPatient(form) {
     const name = Helpers.sanitizeInput(form['patient-name'].value).toUpperCase();
     const birthdate = form['patient-birthdate'].value;
-    
+
     if (!name || !birthdate) return Toast.error('Preencha nome e data.');
-    
+
     const btn = form.querySelector('button[type="submit"]');
     btn.disabled = true; btn.textContent = "Salvando...";
 
@@ -624,9 +649,9 @@ async function handleAddPatient(form) {
         const visitId = await generateVisitId();
         const isReturn = form['is-return'].checked;
         const status = isReturn ? 'aguardando-retorno' : 'aguardando-triagem';
-        
-        await addDoc(collection(db, `establishments/${state.user.uid}/patients`), {
-            name, birthdate, 
+
+        await addDoc(collection(db, `institutions/${state.establishmentId}/patients`), {
+            name, birthdate,
             age: Helpers.calculateAge(birthdate),
             isPriority: form['is-priority'].checked,
             status,
@@ -635,7 +660,7 @@ async function handleAddPatient(form) {
             returnOrigin: isReturn ? 'Recepção' : null,
             visitId
         });
-        
+
         Toast.success('Paciente adicionado!');
         form.reset();
         document.getElementById('calculated-age').textContent = '';
@@ -651,7 +676,7 @@ async function handleAddPatient(form) {
 async function handleSendToRadiology() {
     const form = document.getElementById('add-patient-form');
     if (!form) return;
-    
+
     const name = Helpers.sanitizeInput(form['patient-name'].value).toUpperCase();
     const birthdate = form['patient-birthdate'].value;
     const isPriority = form['is-priority'].checked;
@@ -661,7 +686,7 @@ async function handleSendToRadiology() {
 
     try {
         const visitId = await generateVisitId();
-        await addDoc(collection(db, `establishments/${state.user.uid}/patients`), {
+        await addDoc(collection(db, `institutions/${state.establishmentId}/patients`), {
             name, birthdate,
             age: Helpers.calculateAge(birthdate),
             isPriority,
@@ -683,14 +708,14 @@ async function handleSendToRadiology() {
 async function makeCall(patientId, callType) {
     const patient = state.patients.find(p => p.id === patientId);
     if (!patient) return;
-    
+
     const currentlyCalled = state.patients.find(p => p.status.startsWith('chamado-'));
     if (currentlyCalled && currentlyCalled.id !== patientId) {
         let backStatus = 'aguardando-atendimento';
         if (currentlyCalled.status.includes('triagem')) backStatus = 'aguardando-triagem';
         else if (currentlyCalled.status.includes('rx')) backStatus = 'aguardando-rx-ambulatorial';
         else if (currentlyCalled.status.includes('retorno')) backStatus = 'aguardando-retorno';
-        await updateDoc(doc(db, `establishments/${state.user.uid}/patients`, currentlyCalled.id), { status: backStatus });
+        await updateDoc(doc(db, `institutions/${state.establishmentId}/patients`, currentlyCalled.id), { status: backStatus });
     }
 
     const updates = { callTimestamp: serverTimestamp() };
@@ -700,7 +725,7 @@ async function makeCall(patientId, callType) {
     } else if (callType === 'triage') updates.status = 'chamado-triagem';
     else if (callType === 'radiology') updates.status = 'chamado-rx-ambulatorial';
 
-    await updateDoc(doc(db, `establishments/${state.user.uid}/patients`, patientId), updates);
+    await updateDoc(doc(db, `institutions/${state.establishmentId}/patients`, patientId), updates);
     playCallSound({ ...patient, ...updates });
 }
 
@@ -711,20 +736,20 @@ function playCallSound(patient) {
     else if (patient.status.includes('rx')) dest = 'Radiologia';
 
     AudioService.playFile('audio/som-header.mp3', state.config.bellVolume)
-    .then((sound) => {
-        // Texto a ser falado
-        const textToSpeak = `${patient.name}, dirija-se à ${dest}.`;
+        .then((sound) => {
+            // Texto a ser falado
+            const textToSpeak = `${patient.name}, dirija-se à ${dest}.`;
 
-        if (sound) {
-            // Se o áudio tocou com sucesso, aguarda o fim para falar
-            sound.onended = () => {
+            if (sound) {
+                // Se o áudio tocou com sucesso, aguarda o fim para falar
+                sound.onended = () => {
+                    AudioService.speak(textToSpeak, state.config.ttsVolume);
+                };
+            } else {
+                // Fallback: Se o som falhar (erro ou bloqueio), fala imediatamente
                 AudioService.speak(textToSpeak, state.config.ttsVolume);
-            };
-        } else {
-            // Fallback: Se o som falhar (erro ou bloqueio), fala imediatamente
-            AudioService.speak(textToSpeak, state.config.ttsVolume);
-        }
-    });
+            }
+        });
 }
 
 // --- CONFIGURAÇÕES ---
@@ -732,7 +757,7 @@ function playCallSound(patient) {
 async function handleSaveConfig() {
     if (!state.user) return;
     const saveButton = document.querySelector('[data-action="save-config"]');
-    if(saveButton) { saveButton.disabled = true; saveButton.textContent = 'Salvando...'; }
+    if (saveButton) { saveButton.disabled = true; saveButton.textContent = 'Salvando...'; }
 
     try {
         const inputs = document.querySelectorAll('.room-name-input');
@@ -756,10 +781,10 @@ async function handleSaveConfig() {
 
         const file1 = document.getElementById('logo1-upload').files[0];
         const file2 = document.getElementById('logo2-upload').files[0];
-        if(file1) newConfig.logo1_url = await uploadLogo(file1, 'logo1');
-        if(file2) newConfig.logo2_url = await uploadLogo(file2, 'logo2');
+        if (file1) newConfig.logo1_url = await uploadLogo(file1, 'logo1');
+        if (file2) newConfig.logo2_url = await uploadLogo(file2, 'logo2');
 
-        await setDoc(doc(db, `establishments/${state.user.uid}/configurations/main`), newConfig, { merge: true });        state.config = { ...state.config, ...newConfig };
+        await setDoc(doc(db, `institutions/${state.establishmentId}/configurations/main`), newConfig, { merge: true }); state.config = { ...state.config, ...newConfig };
 
         updateHeaderUI();
         Toast.success('Configurações salvas!');
@@ -767,13 +792,13 @@ async function handleSaveConfig() {
         console.error(error);
         Toast.error('Erro ao salvar.');
     } finally {
-        if(saveButton) { saveButton.disabled = false; saveButton.textContent = 'Salvar Configurações'; }
+        if (saveButton) { saveButton.disabled = false; saveButton.textContent = 'Salvar Configurações'; }
     }
 }
 
 async function uploadLogo(file, name) {
-    if (!state.user) throw new Error("Usuário não autenticado");
-    const storageRef = ref(storage, `establishments/${state.user.uid}/logos/${name}_${Date.now()}`);
+    if (!state.user || !state.establishmentId) throw new Error("Usuário não autenticado");
+    const storageRef = ref(storage, `institutions/${state.establishmentId}/logos/${name}_${Date.now()}`);
     const snap = await uploadBytes(storageRef, file);
     return await getDownloadURL(snap.ref);
 }
@@ -795,7 +820,7 @@ function renderRoomNameInputs(countArg) {
         // A. O que o usuário acabou de digitar (currentValues[i])
         // B. O que está salvo no banco (state.config.rooms[i])
         // C. Um valor padrão caso seja uma sala nova ("CONSULTÓRIO X")
-        
+
         let value = currentValues[i];
 
         if (value === undefined) {
@@ -820,13 +845,13 @@ function renderRoomNameInputs(countArg) {
 // --- HELPERS E OUTROS ---
 
 async function updatePatientStatus(id, status, extraFields = {}) {
-    await updateDoc(doc(db, `establishments/${state.user.uid}/patients`, id), { status, ...extraFields });
+    await updateDoc(doc(db, `institutions/${state.establishmentId}/patients`, id), { status, ...extraFields });
 }
 
 async function revertPatientStatus(id) {
     const p = state.patients.find(pat => pat.id === id);
-    if(!p) return;
-    let newStatus = 'aguardando-atendimento'; 
+    if (!p) return;
+    let newStatus = 'aguardando-atendimento';
     if (p.status.includes('triagem')) newStatus = 'aguardando-triagem';
     if (p.status.includes('rx')) newStatus = 'aguardando-rx-ambulatorial';
     if (p.status.includes('retorno')) newStatus = 'aguardando-retorno';
@@ -834,20 +859,20 @@ async function revertPatientStatus(id) {
 }
 
 async function archiveAndRemovePatient(id, finalData) {
-    const refLive = doc(db, `establishments/${state.user.uid}/patients`, id);
+    const refLive = doc(db, `institutions/${state.establishmentId}/patients`, id);
     const snap = await getDoc(refLive);
     if (snap.exists()) {
         const data = { ...snap.data(), ...finalData, finishTimestamp: serverTimestamp() };
-        await setDoc(doc(db, `establishments/${state.user.uid}/atendimentos_historico`, id), data);
+        await setDoc(doc(db, `institutions/${state.establishmentId}/atendimentos_historico`, id), data);
         await deleteDoc(refLive);
     }
 }
 
 async function generateVisitId() {
     const now = new Date();
-    const datePart = now.toISOString().slice(2,10).replace(/-/g, ''); 
+    const datePart = now.toISOString().slice(2, 10).replace(/-/g, '');
     const randomLetter = String.fromCharCode(65 + Math.floor(Math.random() * 26));
-    const counterRef = doc(db, `establishments/${state.user.uid}/daily_counters`, datePart);
+    const counterRef = doc(db, `institutions/${state.establishmentId}/daily_counters`, datePart);
     let count = 1;
     try {
         await runTransaction(db, async (t) => {
@@ -855,32 +880,32 @@ async function generateVisitId() {
             if (!docC.exists()) t.set(counterRef, { count: 1 });
             else { count = docC.data().count + 1; t.update(counterRef, { count: increment(1) }); }
         });
-    } catch(e) { count = Math.floor(Math.random() * 999); }
+    } catch (e) { count = Math.floor(Math.random() * 999); }
     return `${datePart}${randomLetter}${count.toString().padStart(3, '0')}`;
 }
 
 // Funções para Cadastro Permanente
 async function handlePatientSearch(inputId, resultsId) {
     const term = Helpers.normalizeText(document.getElementById(inputId).value);
-    if(term.length < 3) return Toast.error('Digite 3 letras.');
-    
+    if (term.length < 3) return Toast.error('Digite 3 letras.');
+
     const resultsContainer = document.getElementById(resultsId);
     resultsContainer.innerHTML = 'Pesquisando...';
-    
-    const colRef = collection(db, `establishments/${state.user.uid}/permanent_records`);
+
+    const colRef = collection(db, `institutions/${state.establishmentId}/permanent_records`);
     const q = query(colRef, orderBy('nomeCompleto_normalized'), startAt(term), endAt(term + '\uf8ff'), limit(5));
     const snap = await getDocs(q);
-    
+
     state.cadastro.searchResults = snap.docs.map(d => ({ id: d.id, ...d.data() }));
-    
-    if(state.cadastro.searchResults.length === 0) {
+
+    if (state.cadastro.searchResults.length === 0) {
         resultsContainer.innerHTML = 'Nada encontrado.';
         return;
     }
-    
+
     const isReception = (resultsId === 'reception-search-results');
     const action = isReception ? 'select-patient-reception' : 'select-patient';
-    
+
     resultsContainer.innerHTML = `
         <ul class="border rounded divide-y">
             ${state.cadastro.searchResults.map(p => `
@@ -898,7 +923,7 @@ async function handlePatientSearch(inputId, resultsId) {
 
 function importPatientToReception(id) {
     const p = state.cadastro.searchResults.find(x => x.id === id);
-    if(p) {
+    if (p) {
         document.getElementById('patient-name').value = p.nomeCompleto;
         document.getElementById('patient-birthdate').value = p.dataNascimento;
         document.getElementById('imported-prontuario').value = p.prontuario;
@@ -907,7 +932,7 @@ function importPatientToReception(id) {
 }
 
 async function loadPatientForEditing(prontuario) {
-    const docRef = doc(db, `establishments/${state.user.uid}/permanent_records`, prontuario);
+    const docRef = doc(db, `institutions/${state.establishmentId}/permanent_records`, prontuario);
     const docSnap = await getDoc(docRef);
     if (docSnap.exists()) {
         const patient = { id: docSnap.id, ...docSnap.data() };
@@ -921,10 +946,10 @@ async function loadPatientForEditing(prontuario) {
 async function displayPatientData(patientId) {
     const patient = state.cadastro.searchResults.find(p => p.id === patientId);
     if (!patient) return;
-    
+
     state.cadastro.currentPatientId = patient.id;
     const form = document.getElementById('permanent-patient-form');
-    if(form) {
+    if (form) {
         // Preencher form logic (simplificado)
         // No código completo, use a lógica de preenchimento campo a campo
         // ...
@@ -944,7 +969,7 @@ async function handleSavePatient(action) {
 async function handleNewPatientForm() {
     state.cadastro.currentPatientId = null;
     const form = document.getElementById('permanent-patient-form');
-    if(form) {
+    if (form) {
         form.reset();
         document.getElementById('form-title').textContent = 'Novo Paciente';
         document.getElementById('form-buttons').innerHTML = `<button type="button" data-action="save-new-patient" class="bg-green-500 text-white p-2 rounded">Salvar Novo</button>`;
@@ -952,13 +977,13 @@ async function handleNewPatientForm() {
 }
 
 async function handleDeletePermanentPatient() {
-     if (!state.cadastro.currentPatientId) return;
-     showConfirmationModal('Excluir cadastro?', async () => {
-         await deleteDoc(doc(db, `establishments/${state.user.uid}/permanent_records`, state.cadastro.currentPatientId));
-         hideModal();
-         handleNewPatientForm();
-         Toast.success('Excluído.');
-     });
+    if (!state.cadastro.currentPatientId) return;
+    showConfirmationModal('Excluir cadastro?', async () => {
+        await deleteDoc(doc(db, `institutions/${state.establishmentId}/permanent_records`, state.cadastro.currentPatientId));
+        hideModal();
+        handleNewPatientForm();
+        Toast.success('Excluído.');
+    });
 }
 
 // Modais
@@ -1002,28 +1027,28 @@ function showRadiologyFinishModal(id) {
 
 async function showQrModal() {
     const sessionId = 'qr_' + Math.random().toString(36).substr(2, 9);
-    const sessionRef = doc(db, `establishments/${state.user.uid}/qrSessions/${sessionId}`);
+    const sessionRef = doc(db, `institutions/${state.establishmentId}/qrSessions/${sessionId}`);
     await setDoc(sessionRef, { status: 'pending', createdAt: serverTimestamp() });
-    
+
     const url = `${window.location.origin}${window.location.pathname}?establishmentId=${state.user.uid}&qrSessionId=${sessionId}`;
     showModal(`<h3 class="font-bold">QR Code</h3><div class="flex justify-center my-4"><canvas id="qrcode-canvas"></canvas></div><button data-action="close-modal" class="bg-gray-200 w-full p-2 rounded">Fechar</button>`);
-    
-    if(window.QRCode) window.QRCode.toCanvas(document.getElementById('qrcode-canvas'), url, { width: 256 });
 
-    if(state.listeners.qr) state.listeners.qr();
+    if (window.QRCode) window.QRCode.toCanvas(document.getElementById('qrcode-canvas'), url, { width: 256 });
+
+    if (state.listeners.qr) state.listeners.qr();
     state.listeners.qr = onSnapshot(sessionRef, (snap) => {
-        if(snap.exists() && snap.data().status === 'completed') {
+        if (snap.exists() && snap.data().status === 'completed') {
             document.getElementById('patient-name').value = snap.data().name;
             hideModal();
             deleteDoc(sessionRef);
-            state.listeners.qr(); 
+            state.listeners.qr();
         }
     });
 }
 
 function toggleHeader() {
     const header = document.getElementById('app-header');
-    if(!header) return;
+    if (!header) return;
     header.style.display = (header.style.display === 'none') ? 'block' : 'none';
 }
 
@@ -1031,34 +1056,34 @@ function updateHeaderUI() {
     const hLogo = document.getElementById('header-logo');
     const hLogo2 = document.getElementById('header-logo2');
     const hName = document.getElementById('header-institution-name');
-    
-    if(hName) hName.textContent = state.config?.nomeInstituicao ?? 'Sistema de Atendimento';
 
-    if(hLogo) {
+    if (hName) hName.textContent = state.config?.nomeInstituicao ?? 'Sistema de Atendimento';
+
+    if (hLogo) {
         // Tentamos a URL do Firebase; se não existir, hLogo recebe undefined.
         const logoUrl = state.config?.logo1_url;
-        
+
         if (logoUrl) {
             hLogo.src = logoUrl;
             hLogo.classList.remove('hidden');
         } else {
             // Fallback: esconde ou usa imagem padrão.
             hLogo.classList.add('hidden');
-            hLogo.src = ''; 
+            hLogo.src = '';
         }
     }
 
-    if(hLogo2) {
+    if (hLogo2) {
         // Tentamos a URL do Firebase; se não existir, hLogo2 recebe undefined.
         const logoUrl = state.config?.logo2_url;
-        
+
         if (logoUrl) {
             hLogo2.src = logoUrl;
             hLogo.classList.remove('hidden');
         } else {
             // Fallback: esconde ou usa imagem padrão.
             hLogo2.classList.add('hidden');
-            hLogo2.src = ''; 
+            hLogo2.src = '';
         }
     }
 }
@@ -1067,7 +1092,7 @@ function setupDoctorLocalSettings() {
     const inputs = document.querySelectorAll('.doctor-local-setting');
     const saved = JSON.parse(localStorage.getItem('doctorSettings') || '{}');
     if (document.getElementById('local-room-select')) document.getElementById('local-room-select').value = saved.room || '';
-    
+
     inputs.forEach(input => {
         input.addEventListener('input', () => {
             const settings = { room: document.getElementById('local-room-select').value };
@@ -1077,22 +1102,26 @@ function setupDoctorLocalSettings() {
 }
 
 async function triggerAnnouncement(text) {
-    if(!text) return;
-    await setDoc(doc(db, `establishments/${state.user.uid}/currentAnnouncement/latest`), { text, createdAt: serverTimestamp() });
-    AudioService.speak(text, state.config.ttsVolume);
+    if (!text) return;
+    try {
+        await setDoc(doc(db, `institutions/${state.establishmentId}/currentAnnouncement/latest`), { text, createdAt: serverTimestamp() });
+        AudioService.speak(text, state.config.ttsVolume);
+    } catch (e) {
+        Toast.error('Erro ao enviar aviso.');
+    }
 }
 
 async function saveAnnouncementTemplate() {
     const text = Helpers.sanitizeInput(document.getElementById('announcement-text').value);
-    if(text) {
-        await addDoc(collection(db, `establishments/${state.user.uid}/announcementTemplates`), { text, createdAt: serverTimestamp() });
+    if (text) {
+        await addDoc(collection(db, `institutions/${state.establishmentId}/announcementTemplates`), { text, createdAt: serverTimestamp() });
         document.getElementById('announcement-text').value = '';
         Toast.success('Modelo salvo.');
     }
 }
 
 async function deleteAnnouncementTemplate(id) {
-    await deleteDoc(doc(db, `establishments/${state.user.uid}/announcementTemplates`, id));
+    await deleteDoc(doc(db, `institutions/${state.establishmentId}/announcementTemplates`, id));
 }
 
 // Helpers Placeholder (Funções que chamam o arquivo importado)
@@ -1100,7 +1129,7 @@ async function handleSearchIndicadores() {
     const dateInput = document.getElementById('indicador-date');
     const monthInput = document.getElementById('indicador-month');
     const resultsContainer = document.getElementById('indicadores-results-container');
-    
+
     let dateVal = dateInput.value;
     let monthVal = monthInput.value;
 
@@ -1116,7 +1145,7 @@ async function handleSearchIndicadores() {
     if (dateVal) {
         monthInput.value = '';
         resultsContainer.innerHTML = '<div class="text-center p-4"><p class="text-gray-500 mb-2">Presquisando...</p><div class="animate-spin rounded-full h-8 w-8 border-b-2 border-blue-500 mx-auto"></div></div>';
-        
+
         const todayStr = new Date().toISOString().split('T')[0];
         const isToday = (dateVal === todayStr);
 
@@ -1127,10 +1156,10 @@ async function handleSearchIndicadores() {
         }
 
         // Tenta buscar no Cache
-        const cacheRef = doc(db, `establishments/${state.user.uid}/indicadores_historico`, dateVal);
+        const cacheRef = doc(db, `institutions/${state.establishmentId}/indicadores_historico`, dateVal);
         try {
             const cacheSnap = await getDoc(cacheRef);
-            
+
             if (cacheSnap.exists()) {
                 // HIT: Encontrou no cache!
                 const stats = cacheSnap.data().stats;
@@ -1138,12 +1167,12 @@ async function handleSearchIndicadores() {
                 resultsContainer.innerHTML = renderIndicadoresTable(stats, period + ' (Cache)');
             } else {
                 // MISS: Não tem cache, calcula e salva
-                const stats = await runHotQueryForIndicadores(dateVal, 'day', false); 
-                
+                const stats = await runHotQueryForIndicadores(dateVal, 'day', false);
+
                 if (stats) {
                     // Salva no cache para a próxima vez
                     await setDoc(cacheRef, { stats: stats, createdAt: serverTimestamp() });
-                    
+
                     const period = Helpers.formatDate(new Date(dateVal + 'T12:00:00'), true);
                     resultsContainer.innerHTML = renderIndicadoresTable(stats, period);
                 } else {
@@ -1156,7 +1185,7 @@ async function handleSearchIndicadores() {
         }
         return;
     }
-    
+
     Toast.info('Por favor, selecione uma data ou um mês.');
 }
 
@@ -1186,36 +1215,36 @@ async function runHotQueryForIndicadores(queryVal, type, doRender = true) {
 
     try {
         const q = query(
-            collection(db, `establishments/${state.user.uid}/atendimentos_historico`), 
-            where("triageTimestamp", ">=", startDate), 
+            collection(db, `institutions/${state.establishmentId}/atendimentos_historico`),
+            where("triageTimestamp", ">=", startDate),
             where("triageTimestamp", "<=", endDate)
         );
-        
+
         const querySnapshot = await getDocs(q);
         const triagedPatients = querySnapshot.docs.map(doc => doc.data());
 
         if (triagedPatients.length === 0) {
-            if(doRender) resultsContainer.innerHTML = '<p class="text-gray-500 p-4">Nenhum atendimento triado encontrado para este período.</p>';
+            if (doRender) resultsContainer.innerHTML = '<p class="text-gray-500 p-4">Nenhum atendimento triado encontrado para este período.</p>';
             return null;
         }
 
-        const stats = { 
-            madrugada: { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0, total: 0 }, 
-            manha: { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0, total: 0 }, 
-            tarde: { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0, total: 0 }, 
-            noite: { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0, total: 0 }, 
-            total: { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0, total: 0 } 
+        const stats = {
+            madrugada: { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0, total: 0 },
+            manha: { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0, total: 0 },
+            tarde: { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0, total: 0 },
+            noite: { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0, total: 0 },
+            total: { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0, total: 0 }
         };
 
         triagedPatients.forEach(patient => {
             if (!patient.triageTimestamp || !patient.priority) return;
-            
+
             // Tratamento seguro de Timestamp do Firestore vs Date JS
             const triageTime = patient.triageTimestamp.toDate ? patient.triageTimestamp.toDate() : new Date(patient.triageTimestamp.seconds * 1000);
-            
+
             const timeStr = triageTime.toLocaleTimeString('pt-BR', { hour12: false });
             const risk = patient.priority;
-            
+
             let turno = null;
             if (timeStr >= '00:00:00' && timeStr <= '06:59:59') turno = 'madrugada';
             else if (timeStr >= '07:00:00' && timeStr <= '12:59:59') turno = 'manha';
@@ -1223,23 +1252,23 @@ async function runHotQueryForIndicadores(queryVal, type, doRender = true) {
             else turno = 'noite';
 
             if (turno && stats[turno][risk] !== undefined) {
-                stats[turno][risk]++; 
-                stats[turno].total++; 
-                stats.total[risk]++; 
+                stats[turno][risk]++;
+                stats[turno].total++;
+                stats.total[risk]++;
                 stats.total.total++;
             }
         });
 
-        if (doRender) { 
-            resultsContainer.innerHTML = renderIndicadoresTable(stats, period); 
-            return null; 
-        } else { 
-            return stats; 
+        if (doRender) {
+            resultsContainer.innerHTML = renderIndicadoresTable(stats, period);
+            return null;
+        } else {
+            return stats;
         }
 
     } catch (error) {
         console.error(error);
-        if(doRender) resultsContainer.innerHTML = '<p class="text-red-500 p-4">Ocorreu um erro ao buscar os dados.</p>';
+        if (doRender) resultsContainer.innerHTML = '<p class="text-red-500 p-4">Ocorreu um erro ao buscar os dados.</p>';
         return null;
     }
 }
@@ -1309,10 +1338,10 @@ async function handlePrintPatientSheet() {
             return;
         }
         const template = await response.text();
-        
+
         const printWindow = window.open('', '_blank', 'height=800,width=800');
         printWindow.document.write(template);
-        
+
         // Preencher dados da instituição
         printWindow.document.getElementById('ficha-logo1').src = state.config?.logo1_url || '';
         printWindow.document.getElementById('ficha-logo2').src = state.config?.logo2_url || '';
@@ -1335,7 +1364,7 @@ async function handlePrintPatientSheet() {
         if (patient.sexo === 'F') printWindow.document.getElementById('ficha-sexo-f').checked = true;
         if (patient.sexo === 'M') printWindow.document.getElementById('ficha-sexo-m').checked = true;
         printWindow.document.getElementById('ficha-data-nascimento').value = patient.dataNascimento || '';
-        if(patient.dataNascimento) printWindow.document.getElementById('ficha-idade').value = calculateAge(patient.dataNascimento);
+        if (patient.dataNascimento) printWindow.document.getElementById('ficha-idade').value = calculateAge(patient.dataNascimento);
         printWindow.document.getElementById('ficha-cpf').value = patient.cpf || '';
         printWindow.document.getElementById('ficha-cns').value = patient.cns || '';
         printWindow.document.getElementById('ficha-nome-mae').value = patient.nomeMae || '';
@@ -1345,9 +1374,9 @@ async function handlePrintPatientSheet() {
         printWindow.document.getElementById('ficha-municipio').value = patient.cidade || '';
 
         printWindow.document.close();
-        
-        printWindow.onload = function() {
-            setTimeout(function() {
+
+        printWindow.onload = function () {
+            setTimeout(function () {
                 printWindow.print();
                 printWindow.close();
             }, 250); // Um pequeno atraso para garantir que as imagens carreguem
@@ -1387,15 +1416,15 @@ function applyAllMasks() { document.querySelectorAll('input[data-mask]').forEach
 // Global para prescrição
 // LÓGICA DAS RECEITAS --- SALVAR E EDITAR
 // --- GERENCIAMENTO DE RECEITAS NO ATENDIMENTO ---
-window.savedPrescriptions = []; 
+window.savedPrescriptions = [];
 window.isAttendanceFinalized = false;
 
 // Função para desenhar a lista de receitas na tela do médico
 // Função para desenhar a lista de receitas (Agora com botão de Imprimir)
-window.renderPrescriptions = function() {
+window.renderPrescriptions = function () {
     const list = document.getElementById('prescription-history-list');
     if (!list) return;
-    
+
     if (window.savedPrescriptions.length === 0) {
         list.innerHTML = '<p class="text-sm text-gray-500 italic">Nenhuma receita gerada ainda.</p>';
         return;
@@ -1422,11 +1451,11 @@ window.renderPrescriptions = function() {
 };
 
 // 25/02/2026 17:39 - Função para desenhar a lista de receitas na tela do médico
-window.renderCertificates = function() {
+window.renderCertificates = function () {
     // Aponta para o ID da lista de atestados que colocámos no templates.js
     const list = document.getElementById('certificate-history-list');
     if (!list) return;
-    
+
     // Verifica se a array existe e se tem itens
     if (!window.savedCertificates || window.savedCertificates.length === 0) {
         list.innerHTML = '<p class="text-sm text-gray-500 italic">Nenhum atestado gerado ainda.</p>';
@@ -1452,16 +1481,16 @@ window.renderCertificates = function() {
     `).join('');
 };
 
-// NOVO 22/02/2026:: LÓGICA DE CRIAÇÃO, VISUALIZAÇÃO, EDIÇÃO E EXCLUSÃO DE RECEITAS
+// NOVO 22/02/26:: LÓGICA DE CRIAÇÃO, VISUALIZAÇÃO, EDIÇÃO E EXCLUSÃO DE RECEITAS
 // Modificada 23/02/26: incluir os dados dos pacientes  
-window.abrirPrescricao = function(btn) {
+window.abrirPrescricao = function (btn) {
     if (!state.prescModal) return;
-    
+
     // Lemos TODOS os dados (incluindo os novos)
-    const patientData = { 
-        id: btn.dataset.id || 'novo', 
-        name: btn.dataset.nome || '', 
-        birthdate: btn.dataset.nasc || '', 
+    const patientData = {
+        id: btn.dataset.id || 'novo',
+        name: btn.dataset.nome || '',
+        birthdate: btn.dataset.nasc || '',
         weight: btn.dataset.peso || '',
         cpf: btn.dataset.cpf || '',
         address: btn.dataset.endereco || '',
@@ -1471,7 +1500,7 @@ window.abrirPrescricao = function(btn) {
     state.prescModal.onSave = async (prescriptionData) => {
         window.savedPrescriptions.push(prescriptionData);
         window.renderPrescriptions();
-        
+
         const receitasLimpas = JSON.parse(JSON.stringify(window.savedPrescriptions));
         const pData = prescriptionData.patient;
 
@@ -1484,8 +1513,8 @@ window.abrirPrescricao = function(btn) {
 
         try {
             // GRAVA AS RECEITAS E OS DADOS DO PACIENTE AO MESMO TEMPO!
-            await updateDoc(doc(db, `establishments/${state.user.uid}/patients`, patientData.id), updates);
-            
+            await updateDoc(doc(db, `institutions/${state.establishmentId}/patients`, patientData.id), updates);
+
             // Atualiza os dados no botão atual para que, se ele clicar de novo, já tenha os dados
             btn.dataset.peso = pData.weight || '';
             btn.dataset.cpf = pData.cpf || '';
@@ -1502,68 +1531,68 @@ window.abrirPrescricao = function(btn) {
     state.prescModal.open(patientData);
 };
 
-window.viewPrescription = function(index) {
+window.viewPrescription = function (index) {
     if (!state.prescModal) return;
     const p = window.savedPrescriptions[index];
-    
+
     // Limpa a função de salvar, pois é só visualização
-    state.prescModal.onSave = null; 
-    
+    state.prescModal.onSave = null;
+
     // 3. ABRIR COM DADOS REAIS: Passamos o "p.patient" em vez do texto genérico
-    state.prescModal.open(p.patient); 
-    
+    state.prescModal.open(p.patient);
+
     state.prescModal.items = [...p.items]; // Injeta os itens salvos
     state.prescModal.refreshList();
-    
+
     // Esconde o botão de salvar durante a visualização
     const btnSave = document.getElementById('btn-save-presc');
     if (btnSave) btnSave.style.display = 'none';
 };
 
-window.editPrescription = function(index) {
+window.editPrescription = function (index) {
     if (!state.prescModal) return;
     const p = window.savedPrescriptions[index];
-    
+
     state.prescModal.onSave = async (updatedData) => {
-        updatedData.id = p.id; 
-        
+        updatedData.id = p.id;
+
         window.savedPrescriptions[index] = updatedData;
         window.renderPrescriptions();
-        
+
         const receitasLimpas = JSON.parse(JSON.stringify(window.savedPrescriptions));
         const pData = updatedData.patient;
-        
+
         // Na edição, também atualizamos o paciente caso ele tenha corrigido o CPF/Endereço
         const updates = { receitas: receitasLimpas };
         if (pData.weight) updates.weight = pData.weight;
         if (pData.cpf) updates.cpf = pData.cpf;
         if (pData.address) updates.address = pData.address;
         if (pData.gender) updates.gender = pData.gender;
-        
+
         try {
-            await updateDoc(doc(db, `establishments/${state.user.uid}/patients`, p.patient.id), updates);
+            await updateDoc(doc(db, `institutions/${state.establishmentId}/patients`, p.patient.id), updates);
             Toast.success("Receita atualizada com sucesso!");
         } catch (error) {
             console.error(error);
             Toast.error("Erro ao sincronizar com o servidor.");
         }
     };
-    
+
     const patientDataParaEdicao = { ...p.patient, receitaId: p.id };
-    state.prescModal.open(patientDataParaEdicao); 
+    state.prescModal.open(patientDataParaEdicao);
     state.prescModal.items = [...p.items];
     state.prescModal.refreshList();
 };
 
-window.deletePrescription = function(index) {
+window.deletePrescription = function (index) {
     const patientId = window.savedPrescriptions[index].patient.id;
     showConfirmationModal("Tem certeza que deseja excluir esta receita?", async () => {
         window.savedPrescriptions.splice(index, 1);
         window.renderPrescriptions();
-        
+
         const receitasLimpas = JSON.parse(JSON.stringify(window.savedPrescriptions));
         try {
-            await updateDoc(doc(db, `establishments/${state.user.uid}/patients`, patientId), {
+            await updateDoc(doc(db, `institutions/${state.establishmentId}/patients`, patientId), {
                 receitas: receitasLimpas
             });
             Toast.success("Receita excluída!");
@@ -1586,17 +1615,17 @@ function handleFinalizeAttendance() {
 
 // --- NOVA FUNÇÃO: IMPRESSÃO DIRETA ---
 // --- NOVA FUNÇÃO: IMPRESSÃO DIRETA (Plano Infalível) ---
-window.printSavedPrescription = function(index) {
+window.printSavedPrescription = function (index) {
     if (!state.prescModal) return;
-    
+
     // 1. Pegamos a receita salva
     const p = window.savedPrescriptions[index];
-    
+
     // 2. Abrimos o modal com os dados do paciente (como se fôssemos visualizar)
-    state.prescModal.open(p.patient); 
+    state.prescModal.open(p.patient);
     state.prescModal.items = [...p.items];
     state.prescModal.refreshList();
-    
+
     // Escondemos o botão de salvar para evitar acidentes
     const btnSave = document.getElementById('btn-save-presc');
     if (btnSave) btnSave.style.display = 'none';
@@ -1614,12 +1643,12 @@ window.printSavedPrescription = function(index) {
 };
 
 // Adiciona esta função no teu main.js
-window.preloadInstitutionLogo = async function() {
+window.preloadInstitutionLogo = async function () {
     try {
         // Vai buscar os dados da clínica
-        const docRef = doc(db, 'establishments', state.user.uid);
+        const docRef = doc(db, 'institutions', state.establishmentId);
         const docSnap = await getDoc(docRef);
-        
+
         if (docSnap.exists()) {
             const data = docSnap.data();
             // Se existir um URL de logotipo, carrega-o invisivelmente na memória
@@ -1643,11 +1672,11 @@ window.preloadInstitutionLogo = async function() {
 // ==========================================
 
 // Variável global para armazenar a instância do modal de atestado
-window.state.certModal = null; 
+window.state.certModal = null;
 
 // Função auxiliar para desenhar/atualizar a lista de atestados no histórico (se necessário na UI)
 // (Assume que no momento em que clica no paciente, você popula window.savedCertificates)
-window.renderCertificates = window.renderCertificates || function() {
+window.renderCertificates = window.renderCertificates || function () {
     // Se você tiver uma função específica que redesenha a tela do médico, chame-a aqui.
     // Ex: se o painel for atualizado inteiro: renderDoctorScreen();
     console.log("Lista de atestados atualizada localmente.");
@@ -1655,16 +1684,16 @@ window.renderCertificates = window.renderCertificates || function() {
 
 
 // 1. ABRIR NOVO ATESTADO
-window.openCertificate = async function(btn) {
+window.openCertificate = async function (btn) {
     if (!state.certModal) {
-        state.certModal = new CertificateModal(state.user.uid);
+        state.certModal = new CertificateModal(state.establishmentId);
     }
-    
+
     // Lê os dados do botão (exatamente como na receita)
-    const patientData = { 
-        id: btn.dataset.id || 'novo', 
-        name: btn.dataset.nome || '', 
-        birthdate: btn.dataset.nasc || '', 
+    const patientData = {
+        id: btn.dataset.id || 'novo',
+        name: btn.dataset.nome || '',
+        birthdate: btn.dataset.nasc || '',
         weight: btn.dataset.peso || '',
         cpf: btn.dataset.cpf || '',
         address: btn.dataset.endereco || '',
@@ -1674,7 +1703,7 @@ window.openCertificate = async function(btn) {
     state.certModal.onSave = async (certData) => {
         // Inicializa o array global se não existir
         if (!window.savedCertificates) window.savedCertificates = [];
-        
+
         // Formata os dados no formato esperado para a lista
         const docToSave = {
             id: 'cert_' + Date.now() + '_' + Math.random().toString(36).substr(2, 9),
@@ -1688,12 +1717,12 @@ window.openCertificate = async function(btn) {
 
         window.savedCertificates.push(docToSave);
         window.renderCertificates();
-        
+
         // Limpa o objeto para não causar erro de recursividade no Firebase
         const atestadosLimpos = JSON.parse(JSON.stringify(window.savedCertificates));
 
         try {
-            await updateDoc(doc(db, `establishments/${state.user.uid}/patients`, patientData.id), {
+            await updateDoc(doc(db, `institutions/${state.establishmentId}/patients`, patientData.id), {
                 atestados: atestadosLimpos
             });
             Toast.success("Atestado salvo no histórico!");
@@ -1708,26 +1737,26 @@ window.openCertificate = async function(btn) {
 
 
 // 2. VISUALIZAR ATESTADO SALVO
-window.viewCertificate = async function(index) {
+window.viewCertificate = async function (index) {
     if (!window.savedCertificates || !window.savedCertificates[index]) return Toast.error("Atestado não encontrado.");
-    
+
     if (!state.certModal) {
-        state.certModal = new CertificateModal(state.user.uid);
+        state.certModal = new CertificateModal(state.establishmentId);
     }
 
     const cert = window.savedCertificates[index];
-    
+
     // Remove a ação de salvar (Modo leitura)
-    state.certModal.onSave = null; 
-    
+    state.certModal.onSave = null;
+
     await state.certModal.open(cert.patient);
-    
+
     // Injeta os dados no formulário
     setTimeout(() => {
         const textEl = document.getElementById('cert-final-text');
         const cidEl = document.getElementById('cert-cid');
         const cidContainer = document.getElementById('cid-container');
-        
+
         if (cert.days) document.getElementById('cert-days').value = cert.days;
         if (cert.date) document.getElementById('cert-start-date').value = cert.date;
         if (cert.companion) {
@@ -1749,39 +1778,39 @@ window.viewCertificate = async function(index) {
         const btnSaveHistory = document.getElementById('btn-save-cert');
         if (btnSaveTemplate) btnSaveTemplate.style.display = 'none';
         if (btnSaveHistory) btnSaveHistory.style.display = 'none'; // <-- NOVO
-        
+
     }, 100);
 };
 
 
 // 3. EDITAR ATESTADO SALVO
-window.editCertificate = async function(index) {
+window.editCertificate = async function (index) {
     if (!window.savedCertificates || !window.savedCertificates[index]) return Toast.error("Atestado não encontrado.");
-    
+
     if (!state.certModal) {
-        state.certModal = new CertificateModal(state.user.uid);
+        state.certModal = new CertificateModal(state.establishmentId);
     }
 
     const cert = window.savedCertificates[index];
-    
+
     state.certModal.onSave = async (updatedData) => {
         // Atualiza TODA a informação, mantendo as datas originais de criação
         window.savedCertificates[index].text = updatedData.text;
         window.savedCertificates[index].cid = updatedData.cid;
-        
+
         // <-- NOVOS CAMPOS ADICIONADOS AQUI -->
         window.savedCertificates[index].days = updatedData.days;
         window.savedCertificates[index].date = updatedData.date;
         window.savedCertificates[index].companion = updatedData.companion;
 
         window.savedCertificates[index].summary = `Atestado - ${updatedData.cid ? 'CID: ' + updatedData.cid : 'Sem CID'}`;
-        
+
         window.renderCertificates();
-        
+
         const atestadosLimpos = JSON.parse(JSON.stringify(window.savedCertificates));
-        
+
         try {
-            await updateDoc(doc(db, `establishments/${state.user.uid}/patients`, cert.patient.id), {
+            await updateDoc(doc(db, `institutions/${state.establishmentId}/patients`, cert.patient.id), {
                 atestados: atestadosLimpos
             });
             Toast.success("Atestado atualizado com sucesso!");
@@ -1792,13 +1821,13 @@ window.editCertificate = async function(index) {
     };
 
     await state.certModal.open(cert.patient);
-    
+
     // Injeta os dados para edição
     setTimeout(() => {
         const textEl = document.getElementById('cert-final-text');
         const cidEl = document.getElementById('cert-cid');
         const cidContainer = document.getElementById('cid-container');
-                
+
         if (cert.days) document.getElementById('cert-days').value = cert.days;
         if (cert.date) document.getElementById('cert-start-date').value = cert.date;
         if (cert.companion) {
@@ -1810,7 +1839,7 @@ window.editCertificate = async function(index) {
             textEl.value = cert.text || '';
             state.certModal.isManuallyEdited = true;
             // Atualiza a prévia visual logo ao abrir a edição
-            if (state.certModal.updatePreviewIfActive) state.certModal.updatePreviewIfActive(); 
+            if (state.certModal.updatePreviewIfActive) state.certModal.updatePreviewIfActive();
         }
         if (cidEl && cert.cid) {
             cidContainer.classList.remove('hidden');
@@ -1820,16 +1849,16 @@ window.editCertificate = async function(index) {
 };
 
 // 4. IMPRESSÃO DIRETA
-window.printSavedCertificate = async function(index) {
+window.printSavedCertificate = async function (index) {
     if (!window.savedCertificates || !window.savedCertificates[index]) return Toast.error("Atestado não encontrado.");
-    
+
     if (!state.certModal) {
-        state.certModal = new CertificateModal(state.user.uid);
+        state.certModal = new CertificateModal(state.establishmentId);
     }
 
     // Carrega o atestado na tela (invisivelmente rápido)
     await window.viewCertificate(index);
-    
+
     // Dispara a impressão do modal
     setTimeout(() => {
         const btnPrint = document.getElementById('btn-print-cert');
@@ -1843,20 +1872,20 @@ window.printSavedCertificate = async function(index) {
 
 
 // 5. EXCLUIR ATESTADO SALVO
-window.deleteCertificate = function(index) {
+window.deleteCertificate = function (index) {
     if (!window.savedCertificates || !window.savedCertificates[index]) return;
-    
+
     const patientId = window.savedCertificates[index].patient.id;
-    
+
     // Usa a sua função de modal nativo
     showConfirmationModal("Tem certeza que deseja excluir este atestado?", async () => {
         window.savedCertificates.splice(index, 1);
         window.renderCertificates();
-        
+
         const atestadosLimpos = JSON.parse(JSON.stringify(window.savedCertificates));
-        
+
         try {
-            await updateDoc(doc(db, `establishments/${state.user.uid}/patients`, patientId), {
+            await updateDoc(doc(db, `institutions/${state.establishmentId}/patients`, patientId), {
                 atestados: atestadosLimpos
             });
             Toast.success("Atestado excluído!");
