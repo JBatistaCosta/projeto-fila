@@ -379,9 +379,10 @@ export class CertificateModal {
 
         const renderedText = this.getRenderedText(rawText);
         const globalUser = (window.state && window.state.user) ? window.state.user : { uid: this.userId };
-        const certData = { patientName: this.patientData.name || 'Paciente', text: renderedText, cid: cid, institution: this.institutionData };
+        const globalConfig = (window.state && window.state.config) ? window.state.config : this.institutionData;
+        const certData = { patientName: this.patientData.name || 'Paciente', text: renderedText, cid: cid, institution: globalConfig };
 
-        const html = CertificateView.getPrintHTML(certData, {}, globalUser);
+        const html = CertificateView.getPrintHTML(certData, globalConfig, globalUser);
         const printWindow = window.open('', '', 'height=800,width=1200');
         printWindow.document.write(html);
         printWindow.document.close();

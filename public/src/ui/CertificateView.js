@@ -151,7 +151,7 @@ export class CertificateView {
         const timeString = now.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
 
         const formattedText = certData.text.replace(/\n/g, '<br/>');
-        
+
         let cidBlockHTML = '';
         if (certData.cid && certData.cid.trim() !== '') {
             cidBlockHTML = `
@@ -177,16 +177,17 @@ export class CertificateView {
                 @media print { body { background: none; margin: 0; } .sheet { margin: 0; box-shadow: none; page-break-after: always; } }
                 
                 /* Cabeçalho copiado da Prescrição */
-                .header-container { display: flex; justify-content: space-between; align-items: center; border-bottom: 2px solid #000; padding-bottom: 10px; margin-bottom: 15px; height: 70px; }
-                .header-logo { height: 50px; width: auto; max-width: 120px; object-fit: contain; }
-                .header-text { text-align: center; line-height: 1.2; flex: 1; padding: 0 10px; }
-                .header-mantenedora { font-size: 9pt; text-transform: uppercase; color: #444; margin-bottom: 2px; }
-                .header-hospital { font-size: 11pt; font-weight: 900; text-transform: uppercase; color: #000; }
+                .header-container { display: flex; flex-direction: column; border-bottom: 2px solid #000; padding-bottom: 5px; margin-bottom: 8px; }
+                .header-top { display: flex; justify-content: space-between; align-items: center; width: 100%; }
+                .header-logo { height: 40px; width: auto; max-width: 100px; object-fit: contain; }
+                .header-text { text-align: center; line-height: 1.1; flex: 1; padding: 0 5px; }
+                .header-mantenedora { font-size: 8pt; text-transform: uppercase; color: #444; margin-bottom: 2px; }
+                .header-hospital { font-size: 10pt; font-weight: 900; text-transform: uppercase; color: #000; text-align: center; margin-top: 4px; }
                 
                 /* Títulos e Caixas (Data Boxes) */
-                .rx-title { font-size: 14pt; font-weight: bold; text-transform: uppercase; border-left: 4px solid #000; padding-left: 8px; margin-bottom: 15px; color: #000; text-align: left; }
-                .section-label { font-size: 8pt; font-weight: bold; color: #36454F; text-transform: uppercase; margin-bottom: 2px; letter-spacing: 0.5px; }
-                .data-box { border: 1px solid #000; border-radius: 4px; padding: 8px 10px; margin-bottom: 12px; font-size: 10pt; background-color: #fff; line-height: 1.4; }
+                .rx-title { font-size: 11pt; font-weight: bold; text-transform: uppercase; border-left: 4px solid #000; padding-left: 6px; margin-bottom: 10px; color: #000; display: flex; justify-content: space-between; align-items: baseline; }
+                .section-label { font-size: 7.5pt; font-weight: bold; color: #36454F; text-transform: uppercase; margin-bottom: 2px; letter-spacing: 0.5px; }
+                .data-box { border: 1px solid #000; border-radius: 4px; padding: 5px 6px; margin-bottom: 8px; font-size: 9pt; background-color: #fff; line-height: 1.3; }
                 
                 /* Área de Conteúdo (Atestado) */
                 .prescription-wrapper { flex: 1; display: flex; flex-direction: column; }
@@ -205,12 +206,14 @@ export class CertificateView {
         <body>
             <div class="sheet">
                 <div class="header-container">
-                    ${inst.logoLeft ? `<img src="${inst.logoLeft}" class="header-logo">` : '<div style="width:50px"></div>'}
-                    <div class="header-text">
-                        <div class="header-mantenedora">${inst.mantenedora}<br>${inst.secundaria}</div>
-                        <div class="header-hospital">${inst.nome}</div>
+                    <div class="header-top">
+                        ${inst.logoLeft ? `<img src="${inst.logoLeft}" class="header-logo">` : '<div style="width:35px"></div>'}
+                        <div class="header-text">
+                            <div class="header-mantenedora">${inst.mantenedora}<br>${inst.secundaria}</div>
+                        </div>
+                        ${inst.logoRight ? `<img src="${inst.logoRight}" class="header-logo">` : '<div style="width:35px"></div>'}
                     </div>
-                    ${inst.logoRight ? `<img src="${inst.logoRight}" class="header-logo">` : '<div style="width:50px"></div>'}
+                    <div class="header-hospital">${inst.nome}</div>
                 </div>
                 
                 <div class="rx-title">ATESTADO MÉDICO</div>

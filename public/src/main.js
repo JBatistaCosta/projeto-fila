@@ -622,9 +622,9 @@ document.body.addEventListener('change', async (e) => {
                 const configRef = doc(db, `institutions/${state.establishmentId}/configurations/main`);
 
                 // Salva apenas a URL, o navegador gerencia o cache da imagem
-                await updateDoc(configRef, {
+                await setDoc(configRef, {
                     [`${logoKey}_url`]: downloadURL
-                });
+                }, { merge: true });
 
                 state.config[`${logoKey}_url`] = downloadURL;
                 updateHeaderUI(); // Atualiza a logo no cabeçalho imediatamente
@@ -1092,17 +1092,25 @@ function updateHeaderUI() {
 }
 
 function setupDoctorLocalSettings() {
-    const inputs = document.querySelectorAll('.doctor-local-setting');
     const saved = JSON.parse(localStorage.getItem('doctorSettings') || '{}');
     if (document.getElementById('local-room-select')) document.getElementById('local-room-select').value = saved.room || '';
-
-    inputs.forEach(input => {
-        input.addEventListener('input', () => {
-            const settings = { room: document.getElementById('local-room-select').value };
-            localStorage.setItem('doctorSettings', JSON.stringify(settings));
-        });
-    });
+    if (document.getElementById('local-doc-name')) document.getElementById('local-doc-name').value = saved.name || '';
+    if (document.getElementById('local-doc-crm')) document.getElementById('local-doc-crm').value = saved.crm || '';
+    if (document.getElementById('local-doc-uf')) document.getElementById('local-doc-uf').value = saved.uf || '';
+    if (document.getElementById('local-doc-cns')) document.getElementById('local-doc-cns').value = saved.cns || '';
 }
+
+window.saveDoctorLocalSettings = function () {
+    const settings = {
+        room: document.getElementById('local-room-select')?.value || '',
+        name: document.getElementById('local-doc-name')?.value || '',
+        crm: document.getElementById('local-doc-crm')?.value || '',
+        uf: document.getElementById('local-doc-uf')?.value || '',
+        cns: document.getElementById('local-doc-cns')?.value || ''
+    };
+    localStorage.setItem('doctorSettings', JSON.stringify(settings));
+    Toast.success('Dados do profissional salvos neste computador!');
+};
 
 async function triggerAnnouncement(text) {
     if (!text) return;

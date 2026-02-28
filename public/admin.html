@@ -103,6 +103,11 @@
                 <i data-lucide="building-2" class="w-5 h-5 text-white"></i>
                 Hospitais (Clientes)
             </a>
+            <a href="#" onclick="switchTab('roles')" id="nav-roles"
+                class="flex items-center gap-3 px-4 py-3 rounded-lg text-sm font-medium transition-all duration-200 group text-slate-400 hover:bg-slate-900 hover:text-white border border-transparent mt-2">
+                <i data-lucide="briefcase" class="w-5 h-5 text-slate-500 group-hover:text-amber-400"></i>
+                Cargos Globais
+            </a>
             <a href="#" onclick="switchTab('auditoria')" id="nav-auditoria"
                 class="flex items-center gap-3 px-4 py-3 rounded-lg text-sm font-medium transition-all duration-200 group text-slate-400 hover:bg-slate-900 hover:text-white border border-transparent mt-2">
                 <i data-lucide="history" class="w-5 h-5 text-slate-500 group-hover:text-amber-400"></i>
@@ -247,6 +252,36 @@
 
             </div>
 
+            <!-- VIEW: CARGOS GLOBAIS -->
+            <div id="view-roles" class="hidden">
+                <div class="bg-slate-900 border border-slate-800 rounded-2xl overflow-hidden shadow-xl min-h-[400px]">
+                    <div class="p-6 border-b border-slate-800 flex justify-between items-center bg-slate-950/30">
+                        <h3 class="text-lg font-bold text-white flex items-center gap-2">
+                            <i data-lucide="briefcase" class="w-5 h-5 text-slate-400"></i>
+                            Cargos Padrões do Sistema
+                        </h3>
+                        <div class="flex items-center gap-3">
+                            <button onclick="openGlobalRoleModal()"
+                                class="bg-indigo-600 hover:bg-indigo-500 text-white px-4 py-2 rounded-lg text-sm font-bold flex items-center gap-2 transition-colors">
+                                <i data-lucide="plus" class="w-4 h-4"></i> Novo Cargo Global
+                            </button>
+                            <button onclick="loadGlobalRoles()"
+                                class="p-2 text-slate-400 hover:text-white hover:bg-slate-800 rounded-lg transition-colors border border-transparent hover:border-slate-700"
+                                title="Recarregar">
+                                <i data-lucide="refresh-cw" class="w-4 h-4"></i>
+                            </button>
+                        </div>
+                    </div>
+
+                    <div class="overflow-x-auto" id="global-roles-container">
+                        <div class="p-12 text-center text-slate-500 flex flex-col items-center">
+                            <i data-lucide="loader-2" class="w-8 h-8 animate-spin text-indigo-500 mb-4"></i>
+                            Carregando cargos...
+                        </div>
+                    </div>
+                </div>
+            </div>
+
             <!-- VIEW: AUDITORIA -->
             <div id="view-auditoria" class="hidden">
                 <div class="bg-slate-900 border border-slate-800 rounded-2xl overflow-hidden shadow-xl min-h-[400px]">
@@ -274,6 +309,212 @@
         </div>
     </main>
 
+    <!-- MODAL DE EDIÇÃO DE INSTITUIÇÃO -->
+    <div id="edit-inst-modal"
+        class="fixed inset-0 z-[100] hidden items-center justify-center bg-slate-950/80 backdrop-blur-sm">
+        <div class="bg-slate-900 border border-slate-800 rounded-2xl p-6 shadow-2xl w-full max-w-lg mx-4">
+            <h3 class="text-xl font-bold text-white mb-4 border-b border-slate-800 pb-4 flex items-center gap-2">
+                <i data-lucide="edit" class="w-5 h-5 text-indigo-400"></i> Editar Instituição
+            </h3>
+            <form id="edit-inst-form" class="space-y-4">
+                <input type="hidden" id="edit-inst-id">
+
+                <div>
+                    <label class="block text-[10px] uppercase font-bold text-slate-500 mb-1">Nome(Fantasia)</label>
+                    <input type="text" id="edit-inst-name" required
+                        class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white focus:border-indigo-500 outline-none">
+                </div>
+
+                <div class="grid grid-cols-2 gap-4">
+                    <div>
+                        <label class="block text-[10px] uppercase font-bold text-slate-500 mb-1">Status</label>
+                        <select id="edit-inst-status"
+                            class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white focus:border-indigo-500 outline-none">
+                            <option value="ACTIVE">Ativo</option>
+                            <option value="INACTIVE">Inativo</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label class="block text-[10px] uppercase font-bold text-slate-500 mb-1">Plano</label>
+                        <select id="edit-inst-plan"
+                            class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white focus:border-indigo-500 outline-none">
+                            <option value="FREE">Free</option>
+                            <option value="BASIC">Basic</option>
+                            <option value="PREMIUM">Premium</option>
+                            <option value="ENTERPRISE">Enterprise</option>
+                        </select>
+                    </div>
+                </div>
+
+                <div class="grid grid-cols-2 gap-4">
+                    <div>
+                        <label class="block text-[10px] uppercase font-bold text-slate-500 mb-1">CNES</label>
+                        <input type="text" id="edit-inst-cnes"
+                            class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white focus:border-indigo-500 outline-none">
+                    </div>
+                    <div>
+                        <label class="block text-[10px] uppercase font-bold text-slate-500 mb-1">Mantenedora</label>
+                        <input type="text" id="edit-inst-mantenedora"
+                            class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white focus:border-indigo-500 outline-none">
+                    </div>
+                </div>
+
+                <div class="flex justify-end gap-3 pt-4 font-bold border-t border-slate-800">
+                    <button type="button" onclick="closeEditInstModal()"
+                        class="px-4 py-2 rounded-lg bg-slate-800 text-white hover:bg-slate-700 transition-colors">Cancelar</button>
+                    <button type="submit" id="edit-inst-save-btn"
+                        class="px-4 py-2 rounded-lg bg-indigo-600 text-white hover:bg-indigo-500 transition-colors flex items-center gap-2">
+                        <i data-lucide="save" class="w-4 h-4"></i> Salvar
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- MODAL DE CRIAÇÃO/EDIÇÃO DE CARGOS GLOBAIS -->
+    <div id="global-role-modal"
+        class="fixed inset-0 z-[100] hidden items-center justify-center bg-slate-950/80 backdrop-blur-sm p-4 overflow-y-auto">
+        <div
+            class="bg-slate-900 border border-slate-800 rounded-2xl shadow-2xl w-full max-w-4xl mx-auto flex flex-col max-h-[90vh]">
+
+            <!-- HEADER EDITÁVEL -->
+            <div class="p-6 border-b border-slate-800 bg-slate-950/30 flex-shrink-0">
+                <div class="flex justify-between items-start mb-4">
+                    <h3 class="text-xl font-bold text-white flex items-center gap-2" id="global-role-modal-title">
+                        <i data-lucide="briefcase" class="w-5 h-5 text-indigo-400"></i> <span
+                            id="global-role-title-text">Novo Cargo Global</span>
+                    </h3>
+                    <div class="flex items-center gap-2">
+                        <span id="global-role-system-badge"
+                            class="hidden text-xs bg-amber-500/10 text-amber-400 border border-amber-500/20 px-2 py-0.5 rounded uppercase font-bold flex items-center gap-1">
+                            <i data-lucide="lock" class="w-3 h-3"></i> Sistema
+                        </span>
+                        <button type="button" onclick="closeGlobalRoleModal()"
+                            class="text-slate-400 hover:text-white p-1 rounded-md hover:bg-slate-800 transition-colors">
+                            <i data-lucide="x" class="w-5 h-5"></i>
+                        </button>
+                    </div>
+                </div>
+
+                <!-- FORMULÁRIO DE DETALHES -->
+                <form id="global-role-form">
+                    <input type="hidden" id="global-role-id">
+                    <input type="hidden" id="global-role-is-system" value="false">
+
+                    <div class="grid grid-cols-6 gap-4 bg-slate-900/50 p-4 rounded-xl border border-slate-800/50">
+                        <!-- LINHA 1: NOMES -->
+                        <div class="col-span-6 md:col-span-3">
+                            <label class="block text-[10px] uppercase font-bold text-slate-500 mb-1">Nome
+                                (Masculino)</label>
+                            <input type="text" id="global-role-name" required placeholder="Ex: Médico Ortopedista"
+                                class="w-full bg-slate-950 border border-slate-700 rounded px-3 py-2 text-sm text-white focus:border-indigo-500 outline-none transition-all disabled:opacity-50 disabled:cursor-not-allowed">
+                        </div>
+                        <div class="col-span-6 md:col-span-3">
+                            <label class="block text-[10px] uppercase font-bold text-pink-500/70 mb-1">Nome
+                                (Feminino)</label>
+                            <input type="text" id="global-role-name-female" placeholder="Ex: Médica Ortopedista"
+                                class="w-full bg-slate-950 border border-slate-700 rounded px-3 py-2 text-sm text-white focus:border-pink-500 outline-none">
+                        </div>
+
+                        <!-- LINHA 2: CBO E SIGLAS -->
+                        <div class="col-span-6 md:col-span-2">
+                            <label class="flex items-center gap-1 text-[10px] uppercase font-bold text-indigo-400 mb-1">
+                                <i data-lucide="hash" class="w-3 h-3"></i> CBO 2002
+                            </label>
+                            <input type="text" id="global-role-cbo" placeholder="Ex: 2251-12"
+                                class="w-full bg-slate-950 border border-slate-700 rounded px-3 py-2 text-sm text-white focus:border-indigo-500 outline-none font-mono">
+                        </div>
+                        <div class="col-span-6 md:col-span-2">
+                            <label class="flex items-center gap-1 text-[10px] uppercase font-bold text-slate-500 mb-1">
+                                <i data-lucide="tag" class="w-3 h-3"></i> Sigla (Masc)
+                            </label>
+                            <input type="text" id="global-role-acronym" placeholder="Ex: MED"
+                                class="w-full bg-slate-950 border border-slate-700 rounded px-3 py-2 text-sm text-white focus:border-indigo-500 outline-none uppercase">
+                        </div>
+                        <div class="col-span-6 md:col-span-2">
+                            <label
+                                class="flex items-center gap-1 text-[10px] uppercase font-bold text-pink-500/70 mb-1">
+                                <i data-lucide="tag" class="w-3 h-3"></i> Sigla (Fem)
+                            </label>
+                            <input type="text" id="global-role-acronym-female" placeholder="Ex: MED"
+                                class="w-full bg-slate-950 border border-slate-700 rounded px-3 py-2 text-sm text-white focus:border-pink-500 outline-none uppercase">
+                        </div>
+
+                        <!-- LINHA 3: DESCRIÇÃO -->
+                        <div class="col-span-6 flex items-end gap-4">
+                            <div class="flex-1">
+                                <label class="block text-[10px] uppercase font-bold text-slate-500 mb-1">Descrição /
+                                    Resumo Organizacional</label>
+                                <input type="text" id="global-role-description"
+                                    placeholder="Descreva brevemente a função..."
+                                    class="w-full bg-slate-950 border border-slate-700 rounded px-3 py-2 text-sm text-white focus:border-indigo-500 outline-none">
+                            </div>
+                            <button type="button" id="global-role-save-btn" onclick="saveGlobalRole(event)"
+                                class="bg-indigo-600 hover:bg-indigo-500 text-white px-6 py-2 rounded-lg font-bold flex items-center gap-2 transition-colors h-[38px] flex-shrink-0">
+                                <i data-lucide="save" class="w-4 h-4"></i> <span id="global-role-save-text">Salvar
+                                    Detalhes</span>
+                            </button>
+                        </div>
+                    </div>
+                </form>
+            </div>
+
+            <!-- TABS DE NAVEGAÇÃO -->
+            <div class="flex border-b border-slate-800 bg-slate-950/50 flex-shrink-0">
+                <button type="button" onclick="switchGlobalRoleTab('PERMISSIONS')" id="tab-btn-permissions"
+                    class="flex-1 py-4 text-sm font-bold border-b-2 transition-colors flex items-center justify-center gap-2 border-indigo-500 text-indigo-400 bg-indigo-500/5">
+                    <i data-lucide="shield" class="w-4 h-4"></i> Acessos & Permissões
+                </button>
+                <button type="button" onclick="switchGlobalRoleTab('REQUIREMENTS')" id="tab-btn-requirements"
+                    class="flex-1 py-4 text-sm font-bold border-b-2 transition-colors flex items-center justify-center gap-2 border-transparent text-slate-500 hover:text-slate-300">
+                    <i data-lucide="file-check" class="w-4 h-4"></i> Requisitos de Posse
+                </button>
+            </div>
+
+            <!-- CONTEÚDO DAS ABAS -->
+            <div class="p-6 flex-1 overflow-y-auto custom-scrollbar relative">
+
+                <!-- ABA: PERMISSÕES -->
+                <div id="tab-permissions" class="block animate-in fade-in slide-in-from-bottom-2">
+                    <div
+                        class="flex items-center gap-2 mb-4 text-slate-400 text-sm bg-slate-950 p-3 rounded-lg border border-slate-800">
+                        <i data-lucide="alert-circle" class="w-4 h-4"></i> Defina quais módulos do sistema este cargo
+                        pode acessar por padrão.
+                    </div>
+
+                    <div id="global-role-permissions-container" class="space-y-3">
+                        <!-- Módulos renderizados via JS -->
+                        <div
+                            class="text-center text-slate-500 py-8 italic border border-dashed border-slate-800 rounded-lg">
+                            Salve o cargo primeiro para configurar os acessos aos módulos. (Em breve)
+                        </div>
+                    </div>
+                </div>
+
+                <!-- ABA: REQUISITOS -->
+                <div id="tab-requirements" class="hidden animate-in fade-in slide-in-from-bottom-2">
+                    <div class="flex justify-between items-center mb-4">
+                        <div class="text-sm text-slate-400">Dados obrigatórios para cadastrar um funcionário neste
+                            cargo.</div>
+                        <button type="button" onclick="addGlobalRoleField()"
+                            class="text-xs bg-emerald-600 hover:bg-emerald-500 text-white px-3 py-2 rounded-lg font-bold flex items-center gap-2 transition-colors">
+                            <i data-lucide="plus" class="w-3.5 h-3.5"></i> Add Campo
+                        </button>
+                    </div>
+
+                    <div id="global-role-custom-fields" class="space-y-2">
+                        <!-- Rendered by JS -->
+                        <div id="global-role-custom-empty"
+                            class="border-2 border-dashed border-slate-800 rounded-xl p-8 text-center text-slate-600">
+                            Nenhum requisito especial associado. (Somente dados básicos de usuário serão exigidos)
+                        </div>
+                    </div>
+                </div>
+
+            </div>
+        </div>
+    </div>
+
     <!-- Inicializa os ícones do Lucide no Body e Script principal -->
     <script>
         lucide.createIcons();
@@ -282,10 +523,14 @@
         function switchTab(tabId) {
             document.getElementById('view-dashboard').classList.add('hidden');
             document.getElementById('view-auditoria').classList.add('hidden');
+            document.getElementById('view-roles').classList.add('hidden');
+
             document.getElementById('nav-dashboard').classList.remove('bg-indigo-600', 'text-white', 'shadow-lg', 'shadow-indigo-900/30', 'border-indigo-500');
             document.getElementById('nav-dashboard').classList.add('text-slate-400', 'border-transparent');
             document.getElementById('nav-auditoria').classList.remove('bg-indigo-600', 'text-white', 'shadow-lg', 'shadow-indigo-900/30', 'border-indigo-500');
             document.getElementById('nav-auditoria').classList.add('text-slate-400', 'border-transparent');
+            document.getElementById('nav-roles').classList.remove('bg-indigo-600', 'text-white', 'shadow-lg', 'shadow-indigo-900/30', 'border-indigo-500');
+            document.getElementById('nav-roles').classList.add('text-slate-400', 'border-transparent');
 
             if (tabId === 'dashboard') {
                 document.getElementById('view-dashboard').classList.remove('hidden');
@@ -300,12 +545,19 @@
                 document.getElementById('page-title').innerHTML = '<i data-lucide="history" class="w-8 h-8 text-indigo-500"></i> Auditoria de Sistema';
                 document.getElementById('page-subtitle').innerHTML = 'Rastreamento de todas as ações administrativas do SaaS.';
                 window.loadGlobalAudit();
+            } else if (tabId === 'roles') {
+                document.getElementById('view-roles').classList.remove('hidden');
+                document.getElementById('nav-roles').classList.remove('text-slate-400', 'border-transparent');
+                document.getElementById('nav-roles').classList.add('bg-indigo-600', 'text-white', 'shadow-lg', 'shadow-indigo-900/30', 'border-indigo-500');
+                document.getElementById('page-title').innerHTML = '<i data-lucide="briefcase" class="w-8 h-8 text-indigo-500"></i> Cargos Globais';
+                document.getElementById('page-subtitle').innerHTML = 'Crie cargos (funções/CBO) padrões que poderão ser usados por todos os clientes.';
+                window.loadGlobalRoles();
             }
             if (window.lucide) window.lucide.createIcons();
         }
     </script>
     <script type="text/javascript" src="https://cdn.jsdelivr.net/npm/toastify-js"></script>
-    <script type="module" src="./admin.js"></script>
+    <script type="module" src="./admin.js?v=4"></script>
 </body>
 
 </html>

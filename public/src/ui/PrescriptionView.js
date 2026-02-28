@@ -13,9 +13,9 @@ export const PrescriptionView = {
                 if (m.ingredients && m.ingredients.length > 0) {
                     ingredientsStr = m.ingredients.map(i => i.name).join(' + ');
                 }
-                
-                const displayValue = m.name; 
-                
+
+                const displayValue = m.name;
+
                 let searchText = m.name;
                 if (m.brandName && m.brandName !== m.name) searchText += ` [${m.brandName}]`;
                 if (ingredientsStr) searchText += ` (${ingredientsStr})`;
@@ -184,11 +184,11 @@ export const PrescriptionView = {
             if (!isObs) medCounter++;
 
             // Estilos diferentes para Med vs Obs
-            const containerClass = isObs 
+            const containerClass = isObs
                 ? "flex items-start gap-3 bg-yellow-50 p-3 rounded border border-yellow-100 shadow-sm transition group"
                 : "flex items-center gap-3 bg-white p-3 rounded border shadow-sm hover:shadow-md transition group";
 
-            const numberDisplay = isObs 
+            const numberDisplay = isObs
                 ? `<span class="text-xl opacity-50 w-6 text-center">📝</span>`
                 : `<span class="font-bold text-gray-400 text-lg w-6 text-center">${medCounter}.</span>`;
 
@@ -231,11 +231,11 @@ export const PrescriptionView = {
         const doctorName = localSettings.name || authUser.displayName || 'Médico Responsável';
         const doctorCRM = localSettings.crm || authUser.crm || '___';
         const doctorUF = localSettings.uf || authUser.uf || 'UF';
-        const doctorRoom = localSettings.room || ''; 
+        const doctorRoom = localSettings.room || '';
 
         const inst = {
             logoLeft: config?.logo2_url || '',
-            logoRight:config?.logo1_url || '',
+            logoRight: config?.logo1_url || '',
             mantenedora: config?.nomeMantenedora || 'PREFEITURA MUNICIPAL',
             secundaria: config?.nomeSecundaria || 'SECRETARIA DE SAÚDE',
             nome: config?.nomeInstituicao || 'UNIDADE DE SAÚDE',
@@ -249,7 +249,7 @@ export const PrescriptionView = {
         const isSpecial = type && type.toUpperCase() === 'ESPECIAL';
         // Ajuste dinâmico: Observações ocupam menos espaço visual, mas vamos manter fixo por segurança
         const itemsPerPage = isSpecial ? 3 : 6;
-        
+
         const pages = [];
         for (let i = 0; i < data.items.length; i += itemsPerPage) {
             pages.push(data.items.slice(i, i + itemsPerPage));
@@ -263,7 +263,7 @@ export const PrescriptionView = {
         const pagesHTML = pages.map((pageItems, pageIndex) => {
             // Salva o contador atual para esta página
             const startCount = globalCounter;
-            
+
             // Avança o contador global baseado em quantos itens numerados existem nesta página
             const numberedItemsInPage = pageItems.filter(i => !i.isObs).length;
             globalCounter += numberedItemsInPage;
@@ -293,11 +293,12 @@ export const PrescriptionView = {
                     .cut-line { position: absolute; left: 50%; top: 0; bottom: 0; border-left: 1px dashed #ccc; }
                     
                     /* Header & Footer */
-                    .header-container { display: flex; justify-content: space-between; align-items: center; border-bottom: 2px solid #000; padding-bottom: 5px; margin-bottom: 8px; height: 50px; }
+                    .header-container { display: flex; flex-direction: column; border-bottom: 2px solid #000; padding-bottom: 5px; margin-bottom: 8px; }
+                    .header-top { display: flex; justify-content: space-between; align-items: center; width: 100%; }
                     .header-logo { height: 40px; width: auto; max-width: 100px; object-fit: contain; }
                     .header-text { text-align: center; line-height: 1.1; flex: 1; padding: 0 5px; }
                     .header-mantenedora { font-size: 8pt; text-transform: uppercase; color: #444; margin-bottom: 2px; }
-                    .header-hospital { font-size: 9pt; font-weight: 900; text-transform: uppercase; color: #000; }
+                    .header-hospital { font-size: 10pt; font-weight: 900; text-transform: uppercase; color: #000; text-align: center; margin-top: 4px; }
                     .rx-title { font-size: 11pt; font-weight: bold; text-transform: uppercase; border-left: 4px solid #000; padding-left: 6px; margin-bottom: 10px; color: #000; display: flex; justify-content: space-between; align-items: baseline; }
                     .rx-subtitle { font-size: 7pt; font-weight: normal; color: #555; text-transform: none; }
                     .section-label { font-size: 7.5pt; font-weight: bold; color: #36454F; text-transform: uppercase; margin-bottom: 2px; letter-spacing: 0.5px; }
@@ -349,12 +350,12 @@ export const PrescriptionView = {
         const title = isSpecial ? "RECEITA DE CONTROLE ESPECIAL" : "RECEITUÁRIO MÉDICO";
         const viaLabel = viaNumber === 1 ? "1ª VIA (FARMÁCIA)" : "2ª VIA (PACIENTE)";
         let ageStr = '';
-        if(data.birthdate) ageStr = `(${data.age || ''})`; 
+        if (data.birthdate) ageStr = `(${data.age || ''})`;
         const emitenteLinha2 = `${inst.endereco} &nbsp;|&nbsp; Tel: ${inst.contato}`;
 
         // RENDERIZAÇÃO DOS ITENS MANUALMENTE
         let currentCounter = startIndex;
-        
+
         const itemsHtml = items.map(item => {
             if (item.isObs) {
                 // Item de Observação: Mantém a mesma estrutura de classes,
@@ -392,12 +393,14 @@ export const PrescriptionView = {
         return `
             <div class="via">
                 <div class="header-container">
-                    ${inst.logoLeft ? `<img src="${inst.logoLeft}" class="header-logo">` : '<div style="width:35px"></div>'}
-                    <div class="header-text">
-                        <div class="header-mantenedora">${inst.mantenedora}<br>${inst.secundaria}</div>
-                        <div class="header-hospital">${inst.nome}</div>
+                    <div class="header-top">
+                        ${inst.logoLeft ? `<img src="${inst.logoLeft}" class="header-logo">` : '<div style="width:35px"></div>'}
+                        <div class="header-text">
+                            <div class="header-mantenedora">${inst.mantenedora}<br>${inst.secundaria}</div>
+                        </div>
+                        ${inst.logoRight ? `<img src="${inst.logoRight}" class="header-logo">` : '<div style="width:35px"></div>'}
                     </div>
-                    ${inst.logoRight ? `<img src="${inst.logoRight}" class="header-logo">` : '<div style="width:35px"></div>'}
+                    <div class="header-hospital">${inst.nome}</div>
                 </div>
                 <div class="rx-title">${title}<span class="rx-subtitle">${viaLabel}</span></div>
                 <div class="section-label">EMITENTE</div>
@@ -407,15 +410,14 @@ export const PrescriptionView = {
                 </div>
                 <div class="section-label">PACIENTE</div>
                 <div class="data-box">
-                    <div style="display: flex; justify-content: space-between; margin-bottom: 2px;">
-                        <span><strong>Nome:</strong> ${data.name}</span>
-                        ${data.cpf ? `<span><strong>CPF:</strong> ${data.cpf}</span>` : ''}
+                    <div style="margin-bottom: 3px;"><strong>Nome:</strong> ${data.name}</div>
+                    <div style="margin-bottom: 3px;">
+                        <strong>Nascimento:</strong> ${data.birthdate || '--/--/----'} ${data.age ? `(${data.age})` : ''} 
+                        ${data.gender ? ` &nbsp;|&nbsp; <strong>Sexo:</strong> ${data.gender}` : ''} 
+                        ${data.cpf ? ` &nbsp;|&nbsp; <strong>CPF:</strong> ${data.cpf}` : ''}
+                        ${data.cns ? ` &nbsp;|&nbsp; <strong>CNS:</strong> ${data.cns}` : ''}
                     </div>
-                    <div style="display: flex; justify-content: space-between;">
-                         <span>${data.cns ? `<strong>CNS:</strong> ${data.cns}` : ''}</span>
-                         <span><strong>Nasc:</strong> ${data.birthdate || '--/--/----'} ${data.age ? `(${data.age})` : ''} ${data.gender ? `<span style="margin-left: 10px;"><strong>Sexo:</strong> ${data.gender}</span>` : ''}</span>
-                    </div>
-                    ${data.address ? `<div style="margin-top: 2px;"><strong>End:</strong> ${data.address}</div>` : ''}
+                    ${data.address ? `<div><strong>Endereço:</strong> ${data.address}</div>` : ''}
                 </div>
                 <div class="prescription-wrapper">
                     <div class="section-label">PRESCRIÇÃO</div>

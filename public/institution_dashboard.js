@@ -409,6 +409,7 @@ window.loadRoles = async function () {
 // --- EQUIPE LOCAL (USERS) ---
 window.openInviteModal = async function () {
     document.getElementById('form-invite').reset();
+    document.getElementById('invite-custom-fields-container').innerHTML = '';
     window.openModal('modal-invite');
 
     // Load available roles to check
@@ -419,12 +420,15 @@ window.openInviteModal = async function () {
         const q = query(collection(db, 'app_roles'));
         const querySnapshot = await getDocs(q);
         let html = '';
+        window.cachedRoles = {}; // Cache roles to quickly retrieve customFields locally
+
         querySnapshot.forEach(doc => {
             const data = doc.data();
             if (data.institution_id === currentInstId || data.institution_id === null) {
+                window.cachedRoles[doc.id] = data;
                 html += `
                     <label class="flex items-start gap-2 p-2 rounded-lg border border-slate-700 bg-slate-900 cursor-pointer hover:border-emerald-500/50 transition-colors">
-                        <input type="checkbox" name="invite-roles" value="${doc.id}" class="mt-0.5 rounded border-slate-600 text-emerald-600 focus:ring-emerald-600 bg-slate-800">
+                        <input type="checkbox" name="invite-roles" value="${doc.id}" onchange="handleRoleSelectionChange()" class="mt-0.5 rounded border-slate-600 text-emerald-600 focus:ring-emerald-600 bg-slate-800">
                         <div>
                             <div class="text-xs font-bold text-white">${data.name}</div>
                             <div class="text-[9px] text-slate-500 uppercase">${data.cbo || data.acronym || 'Sem Especialidade'}</div>
@@ -439,6 +443,63 @@ window.openInviteModal = async function () {
     }
 }
 
+window.handleRoleSelectionChange = function () {
+    const selectedRoles = Array.from(document.querySelectorAll('input[name="invite-roles"]:checked')).map(cb => cb.value);
+    const customFieldsContainer = document.getElementById('invite-custom-fields-container');
+
+    // Gather all required fields from selected roles
+    const fieldsMap = new Map();
+    selectedRoles.forEach(roleId => {
+        const roleData = window.cachedRoles[roleId];
+        if (roleData && roleData.customFields && Array.isArray(roleData.customFields)) {
+            roleData.customFields.forEach(field => {
+                if (fieldsMap.has(field.name)) {
+                    if (field.required) fieldsMap.get(field.name).required = true;
+                } else {
+                    fieldsMap.set(field.name, { ...field });
+                }
+            });
+        }
+    });
+
+    if (fieldsMap.size === 0) {
+        customFieldsContainer.innerHTML = '';
+        return;
+    }
+
+    let html = '<label class="block text-xs uppercase font-bold text-emerald-500 mb-2 border-t border-slate-800 pt-4">Campos Adicionais Requeridos pelo Cargo</label><div class="grid grid-cols-2 gap-4">';
+    fieldsMap.forEach((field, name) => {
+        const requiredAttr = field.required ? 'required' : '';
+        const requiredLabel = field.required ? '<span class="text-red-400">*</span>' : '<span class="text-slate-500">(Opcional)</span>';
+
+        let inputHtml = '';
+        if (field.type === 'uf') {
+            inputHtml = `
+                <select data-custom-field="${name}" data-custom-type="uf" ${requiredAttr} class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white focus:border-emerald-500 outline-none transition-colors">
+                    <option value="">Selecione UF</option>
+                    <option value="AC">Acre</option><option value="AL">Alagoas</option><option value="AP">Amapá</option><option value="AM">Amazonas</option><option value="BA">Bahia</option><option value="CE">Ceará</option><option value="DF">Distrito Federal</option><option value="ES">Espírito Santo</option><option value="GO">Goiás</option><option value="MA">Maranhão</option><option value="MT">Mato Grosso</option><option value="MS">Mato Grosso do Sul</option><option value="MG">Minas Gerais</option><option value="PA">Pará</option><option value="PB">Paraíba</option><option value="PR">Paraná</option><option value="PE">Pernambuco</option><option value="PI">Piauí</option><option value="RJ">Rio de Janeiro</option><option value="RN">Rio Grande do Norte</option><option value="RS">Rio Grande do Sul</option><option value="RO">Rondônia</option><option value="RR">Roraima</option><option value="SC">Santa Catarina</option><option value="SP">São Paulo</option><option value="SE">Sergipe</option><option value="TO">Tocantins</option>
+                </select>
+            `;
+        } else if (field.type === 'date') {
+            inputHtml = `<input type="date" data-custom-field="${name}" data-custom-type="date" ${requiredAttr} class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white focus:border-emerald-500 outline-none transition-colors">`;
+        } else if (field.type === 'number') {
+            inputHtml = `<input type="number" data-custom-field="${name}" data-custom-type="number" ${requiredAttr} placeholder="Preencher ${name}" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white focus:border-emerald-500 outline-none transition-colors">`;
+        } else {
+            // Default: text
+            inputHtml = `<input type="text" data-custom-field="${name}" data-custom-type="text" ${requiredAttr} placeholder="Preencher ${name}" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white focus:border-emerald-500 outline-none transition-colors">`;
+        }
+
+        html += `
+            <div class="col-span-2 md:col-span-1 border border-slate-800 p-3 rounded-lg bg-slate-900/50">
+                <label class="block text-[10px] uppercase font-bold text-slate-400 mb-1 flex justify-between items-center">${name} ${requiredLabel}</label>
+                ${inputHtml}
+            </div>
+        `;
+    });
+    html += '</div>';
+    customFieldsContainer.innerHTML = html;
+};
+
 document.getElementById('form-invite')?.addEventListener('submit', async (e) => {
     e.preventDefault();
     if (!currentInstId) return;
@@ -450,12 +511,18 @@ document.getElementById('form-invite')?.addEventListener('submit', async (e) => 
 
     const selectedRoles = Array.from(document.querySelectorAll('input[name="invite-roles"]:checked')).map(cb => cb.value);
 
+    const customFields = {};
+    document.querySelectorAll('#invite-custom-fields-container input[data-custom-field]').forEach(input => {
+        customFields[input.getAttribute('data-custom-field')] = input.value.trim();
+    });
+
     const payload = {
         establishmentId: currentInstId,
         email: document.getElementById('invite-email').value,
         fullName: document.getElementById('invite-name').value,
         cpf: document.getElementById('invite-cpf').value || null,
         roles: selectedRoles,
+        customFields: customFields, // Envia para o Cloud Function
         observation: 'Convidado via Painel Local'
     };
 

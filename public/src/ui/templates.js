@@ -1,18 +1,18 @@
 // src/ui/templates.js
-import { 
-    formatBirthdateString, 
-    formatTimestamp, 
-    getPriorityClass, 
-    getFinalStatusText, 
+import {
+    formatBirthdateString,
+    formatTimestamp,
+    getPriorityClass,
+    getFinalStatusText,
     calculateAge,
-    UFS 
+    UFS
 } from '../utils/helpers.js';
 
-export const Templates = {   
+export const Templates = {
     reception(patients) {
         // Filtra pacientes para a tabela de visualização rápida
         const waitingForTriage = patients.filter(p => p.status === 'aguardando-triagem' || p.status === 'chamado-triagem');
-        
+
         return `
             <h2 class="text-2xl font-semibold mb-4 text-gray-700">Recepção - Admissão de Pacientes</h2>
             
@@ -251,7 +251,7 @@ export const Templates = {
     triage(patients, userUid) {
         // 1. Lógica para pacientes AGUARDANDO TRIAGEM
         const toTriage = patients.filter(p => p.status === 'aguardando-triagem' || p.status === 'chamado-triagem' || (p.status === 'em-triagem' && p.triagedBy === userUid));
-        
+
         // 2. Lógica para pacientes AGUARDANDO MÉDICO (Ordenação customizada para visualização)
         const sorter = (a, b) => {
             const riskDifference = (a.priority || 99) - (b.priority || 99);
@@ -281,19 +281,19 @@ export const Templates = {
                                 </thead>
                                 <tbody>
                                     ${toTriage.length > 0 ? toTriage.map(p => {
-                                        let actionsHtml;
-                                        if (p.status === 'em-triagem') {
-                                            actionsHtml = ` <span class="text-green-700 font-semibold">Em atendimento...</span> 
+            let actionsHtml;
+            if (p.status === 'em-triagem') {
+                actionsHtml = ` <span class="text-green-700 font-semibold">Em atendimento...</span> 
                                                             <button data-action="no-show-triage" data-id="${p.id}" class="bg-red-500 hover:bg-red-700 text-white font-bold py-1 px-2 rounded text-xs">Cancelar</button> `;
-                                        } else if (p.status === 'chamado-triagem') {
-                                            actionsHtml = ` <button data-action="recall-triage" data-id="${p.id}" class="bg-blue-500 hover:bg-blue-600 text-white font-bold py-2 px-3 rounded text-xs">Chamar Novamente</button>
+            } else if (p.status === 'chamado-triagem') {
+                actionsHtml = ` <button data-action="recall-triage" data-id="${p.id}" class="bg-blue-500 hover:bg-blue-600 text-white font-bold py-2 px-3 rounded text-xs">Chamar Novamente</button>
                                                             <button data-action="start-triage" data-id="${p.id}" class="bg-green-500 hover:bg-green-600 text-white font-bold py-2 px-3 rounded text-xs">Atender</button> `;
-                                        } else {
-                                            actionsHtml = ` <button data-action="call-for-triage" data-id="${p.id}" class="bg-blue-500 hover:bg-blue-600 text-white font-bold py-2 px-3 rounded text-xs">Chamar</button>
+            } else {
+                actionsHtml = ` <button data-action="call-for-triage" data-id="${p.id}" class="bg-blue-500 hover:bg-blue-600 text-white font-bold py-2 px-3 rounded text-xs">Chamar</button>
                                                             <button data-action="start-triage" data-id="${p.id}" class="bg-green-500 hover:bg-green-600 text-white font-bold py-2 px-3 rounded text-xs">Atender</button>
                                                             <button data-action="no-show-triage" data-id="${p.id}" class="bg-gray-400 hover:bg-gray-500 text-white font-bold py-2 px-3 rounded text-xs">Faltou</button> `;
-                                        }
-                                        return `
+            }
+            return `
                                             <tr class="bg-white border-b hover:bg-gray-50 ${p.status === 'em-triagem' ? 'bg-green-50' : ''}">
                                                 <td>${p.visitId || '-'}</td>
                                                 <td class="font-medium text-gray-900">${p.name}</td>
@@ -302,7 +302,7 @@ export const Templates = {
                                                 <td>${p.age}</td>
                                                 <td class="flex gap-2">${actionsHtml}</td>
                                             </tr>`
-                                    }).join('') : '<tr><td colspan="6" class="text-center py-4">Nenhum paciente na fila de triagem.</td></tr>'}
+        }).join('') : '<tr><td colspan="6" class="text-center py-4">Nenhum paciente na fila de triagem.</td></tr>'}
                                 </tbody>
                             </table>
                         </div>
@@ -328,8 +328,8 @@ export const Templates = {
                         </thead>
                         <tbody>
                             ${waitingDoctor.length > 0 ? waitingDoctor.map((p, index) => {
-                                const prio = getPriorityClass(p.priority);
-                                return `
+            const prio = getPriorityClass(p.priority);
+            return `
                                     <tr class="bg-white border-b hover:bg-gray-50">
                                         <td class="font-bold text-gray-500">#${index + 1}</td>
                                         <td><span class="px-2 py-1 text-xs rounded-full ${prio.bgc} ${prio.textc} font-bold">${prio.text}</span></td>
@@ -342,7 +342,7 @@ export const Templates = {
                                             </button>
                                         </td>
                                     </tr>`
-                            }).join('') : '<tr><td colspan="6" class="text-center py-4 text-gray-500">Fila médica vazia.</td></tr>'}
+        }).join('') : '<tr><td colspan="6" class="text-center py-4 text-gray-500">Fila médica vazia.</td></tr>'}
                         </tbody>
                     </table>
                 </div>
@@ -361,11 +361,11 @@ export const Templates = {
             if (legalPriorityDifference !== 0) return legalPriorityDifference;
             return (a.receptionTimestamp?.seconds || 0) - (b.receptionTimestamp?.seconds || 0);
         };
-        
-        const waiting = patients.filter(p => p.status === 'aguardando-atendimento').sort(sorter); 
-        const returning = patients.filter(p => p.status === 'aguardando-retorno' || p.status === 'chamado-retorno').sort((a,b) => a.receptionTimestamp.seconds - b.receptionTimestamp.seconds);
-        const attended = patients.filter(p => (p.status === 'em-atendimento' || p.status === 'chamado-medico' || p.status === 'em-retorno') && p.attendedBy === userUid); 
-        
+
+        const waiting = patients.filter(p => p.status === 'aguardando-atendimento').sort(sorter);
+        const returning = patients.filter(p => p.status === 'aguardando-retorno' || p.status === 'chamado-retorno').sort((a, b) => a.receptionTimestamp.seconds - b.receptionTimestamp.seconds);
+        const attended = patients.filter(p => (p.status === 'em-atendimento' || p.status === 'chamado-medico' || p.status === 'em-retorno') && p.attendedBy === userUid);
+
         let html = `
             <div class="flex justify-between items-center mb-6">
                 <h2 class="text-2xl font-semibold text-gray-700">Atendimento Médico</h2>
@@ -416,26 +416,31 @@ export const Templates = {
                         <input type="text" id="local-doc-cns" class="w-full border rounded p-2 text-sm doctor-local-setting" placeholder="Cartão SUS">
                     </div>
                 </div>
+                <div class="mt-4 flex justify-end">
+                    <button onclick="window.saveDoctorLocalSettings()" class="bg-blue-600 hover:bg-blue-700 text-white font-bold py-2 px-6 rounded-lg shadow-sm text-sm transition">
+                        Salvar Dados
+                    </button>
+                </div>
                 <p class="text-xs text-blue-600 mt-2">* Estes dados serão usados automaticamente nas impressões de receitas e atestados.</p>
             </div>
 
             <div class="bg-white p-6 rounded-lg shadow-md">
-                `; 
-        
-        if(attended.length > 0) { 
-            html += attended.map(p => { 
-                const prio = getPriorityClass(p.priority); 
-                let actionButtonsHtml; 
-                if (p.status === 'chamado-medico' || p.status === 'chamado-retorno') { 
-                    actionButtonsHtml = ` <button data-action="recall-doctor" data-id="${p.id}" class="bg-blue-500 hover:bg-blue-600 text-white font-bold py-2 px-4 rounded-lg text-sm">Chamar Novamente</button> <button data-action="cancel-call-doctor" data-id="${p.id}" class="bg-yellow-500 hover:bg-yellow-600 text-white font-bold py-2 px-4 rounded-lg text-sm">Cancelar</button> <button data-action="start-consultation" data-id="${p.id}" class="bg-green-500 hover:bg-green-600 text-white font-bold py-2 px-4 rounded-lg text-sm">Atender</button> <button data-action="no-show-doctor" data-id="${p.id}" class="bg-gray-400 hover:bg-gray-500 text-white font-bold py-2 px-4 rounded-lg text-sm">Não Compareceu</button> `; 
-                } else { 
+                `;
+
+        if (attended.length > 0) {
+            html += attended.map(p => {
+                const prio = getPriorityClass(p.priority);
+                let actionButtonsHtml;
+                if (p.status === 'chamado-medico' || p.status === 'chamado-retorno') {
+                    actionButtonsHtml = ` <button data-action="recall-doctor" data-id="${p.id}" class="bg-blue-500 hover:bg-blue-600 text-white font-bold py-2 px-4 rounded-lg text-sm">Chamar Novamente</button> <button data-action="cancel-call-doctor" data-id="${p.id}" class="bg-yellow-500 hover:bg-yellow-600 text-white font-bold py-2 px-4 rounded-lg text-sm">Cancelar</button> <button data-action="start-consultation" data-id="${p.id}" class="bg-green-500 hover:bg-green-600 text-white font-bold py-2 px-4 rounded-lg text-sm">Atender</button> <button data-action="no-show-doctor" data-id="${p.id}" class="bg-gray-400 hover:bg-gray-500 text-white font-bold py-2 px-4 rounded-lg text-sm">Não Compareceu</button> `;
+                } else {
                     actionButtonsHtml = ` <button data-action="finish-consultation" data-id="${p.id}" class="bg-green-500 hover:bg-green-600 text-white font-bold py-2 px-4 rounded-lg">Finalizar</button>
                                         <button data-action="cancel-attendance" data-id="${p.id}" class="bg-yellow-500 hover:bg-yellow-600 text-white font-bold py-2 px-4 rounded-lg">Cancelar Atendimento</button>
-                                        <button data-action="no-show-doctor" data-id="${p.id}" class="bg-gray-400 hover:bg-gray-500 text-white font-bold py-2 px-4 rounded-lg text-sm">Não Compareceu</button> `; 
+                                        <button data-action="no-show-doctor" data-id="${p.id}" class="bg-gray-400 hover:bg-gray-500 text-white font-bold py-2 px-4 rounded-lg text-sm">Não Compareceu</button> `;
                 }
-    
+
                 if (typeof window !== 'undefined') {
-                    window.savedPrescriptions = p.receitas || []; 
+                    window.savedPrescriptions = p.receitas || [];
                     window.savedCertificates = p.atestados || []; // Garante a injeção dos atestados na janela global
                 }
 
@@ -478,7 +483,7 @@ export const Templates = {
                         </div>
                     </div>
                 `).join('') : '<p class="text-sm text-gray-500 italic">Nenhum atestado gerado ainda.</p>';
-                
+
                 return `<div class="bg-white p-4 rounded-lg shadow-md border-l-4 border-red-500 mb-6"> 
                     <div class="flex justify-between items-start"> 
                         <div>
@@ -531,18 +536,18 @@ export const Templates = {
 
                         </div>
                     </div>
-                </div>`; 
-            }).join(''); 
-        } 
-        
-        html += `<h3 class="text-xl font-semibold mb-2 border-b pb-2">Aguardando Atendimento (${waiting.length})</h3> <div class="overflow-x-auto"><table class="w-full text-sm"><thead class="text-xs text-gray-700 uppercase bg-gray-50"><tr><th>Cód. Atend.</th><th>Nº Prontuário</th><th>Triagem</th><th>Risco</th><th>Nome</th><th>Tipo</th><th>Data Nasc.</th><th>Idade</th><th>Ações</th></tr></thead><tbody>`; 
-        html += waiting.length > 0 ? waiting.map(p => { 
-            const prio = getPriorityClass(p.priority); 
-            return `<tr class="bg-white border-b hover:bg-gray-50"><td>${p.visitId || '-'}</td><td>${p.prontuario || '-'}</td><td>${formatTimestamp(p.receptionTimestamp)}</td><td><span class="px-2 py-1 text-xs rounded-full ${prio.bgc} ${prio.textc}">${prio.text}</span></td><td>${p.name}</td><td class="text-center font-bold">${p.isPriority ? 'P' : 'C'}</td><td>${formatBirthdateString(p.birthdate)}</td><td>${p.age}</td> <td class="flex items-center gap-2"> <button data-action="call-patient" data-id="${p.id}" class="bg-red-500 hover:bg-red-600 text-white font-bold py-2 px-3 rounded-lg text-xs">Chamar</button><button data-action="attend-patient-direct" data-id="${p.id}" class="bg-green-500 hover:bg-green-600 text-white font-bold py-2 px-3 rounded-lg text-xs">Atender</button> <button data-action="delete-patient" data-id="${p.id}" class="text-gray-400 hover:text-red-600 p-1 rounded-full hover:bg-red-100" title="Excluir Cadastro"> <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" viewBox="0 0 20 20" fill="currentColor"><path fill-rule="evenodd" d="M9 2a1 1 0 00-.894.553L7.382 4H4a1 1 0 000 2v10a2 2 0 002 2h8a2 2 0 002-2V6a1 1 0 100-2h-3.382l-.724-1.447A1 1 0 0011 2H9zM7 8a1 1 0 012 0v6a1 1 0 11-2 0V8zm4 0a1 1 0 012 0v6a1 1 0 11-2 0V8z" clip-rule="evenodd" /></svg> </button> </td></tr>`; 
-        }).join('') : '<tr><td colspan="9" class="text-center py-4">Nenhum paciente.</td></tr>'; 
+                </div>`;
+            }).join('');
+        }
+
+        html += `<h3 class="text-xl font-semibold mb-2 border-b pb-2">Aguardando Atendimento (${waiting.length})</h3> <div class="overflow-x-auto"><table class="w-full text-sm"><thead class="text-xs text-gray-700 uppercase bg-gray-50"><tr><th>Cód. Atend.</th><th>Nº Prontuário</th><th>Triagem</th><th>Risco</th><th>Nome</th><th>Tipo</th><th>Data Nasc.</th><th>Idade</th><th>Ações</th></tr></thead><tbody>`;
+        html += waiting.length > 0 ? waiting.map(p => {
+            const prio = getPriorityClass(p.priority);
+            return `<tr class="bg-white border-b hover:bg-gray-50"><td>${p.visitId || '-'}</td><td>${p.prontuario || '-'}</td><td>${formatTimestamp(p.receptionTimestamp)}</td><td><span class="px-2 py-1 text-xs rounded-full ${prio.bgc} ${prio.textc}">${prio.text}</span></td><td>${p.name}</td><td class="text-center font-bold">${p.isPriority ? 'P' : 'C'}</td><td>${formatBirthdateString(p.birthdate)}</td><td>${p.age}</td> <td class="flex items-center gap-2"> <button data-action="call-patient" data-id="${p.id}" class="bg-red-500 hover:bg-red-600 text-white font-bold py-2 px-3 rounded-lg text-xs">Chamar</button><button data-action="attend-patient-direct" data-id="${p.id}" class="bg-green-500 hover:bg-green-600 text-white font-bold py-2 px-3 rounded-lg text-xs">Atender</button> <button data-action="delete-patient" data-id="${p.id}" class="text-gray-400 hover:text-red-600 p-1 rounded-full hover:bg-red-100" title="Excluir Cadastro"> <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" viewBox="0 0 20 20" fill="currentColor"><path fill-rule="evenodd" d="M9 2a1 1 0 00-.894.553L7.382 4H4a1 1 0 000 2v10a2 2 0 002 2h8a2 2 0 002-2V6a1 1 0 100-2h-3.382l-.724-1.447A1 1 0 0011 2H9zM7 8a1 1 0 012 0v6a1 1 0 11-2 0V8zm4 0a1 1 0 012 0v6a1 1 0 11-2 0V8z" clip-rule="evenodd" /></svg> </button> </td></tr>`;
+        }).join('') : '<tr><td colspan="9" class="text-center py-4">Nenhum paciente.</td></tr>';
         html += `</tbody></table></div>`;
-        
-        html += `<h3 class="text-xl font-semibold mt-8 mb-2 border-b pb-2">Aguardando Retorno (${returning.length})</h3> <div class="overflow-x-auto"><table class="w-full text-sm"><thead class="text-xs text-gray-700 uppercase bg-gray-50"><tr><th>Cód. Atend.</th><th>Nº Prontuário</th><th>Nome</th><th>Tipo</th><th>Data Nasc.</th><th>Idade</th><th>Origem</th><th>Status</th><th>Ações</th></tr></thead><tbody>`; 
+
+        html += `<h3 class="text-xl font-semibold mt-8 mb-2 border-b pb-2">Aguardando Retorno (${returning.length})</h3> <div class="overflow-x-auto"><table class="w-full text-sm"><thead class="text-xs text-gray-700 uppercase bg-gray-50"><tr><th>Cód. Atend.</th><th>Nº Prontuário</th><th>Nome</th><th>Tipo</th><th>Data Nasc.</th><th>Idade</th><th>Origem</th><th>Status</th><th>Ações</th></tr></thead><tbody>`;
         html += returning.length > 0 ? returning.map(p => {
             const statusText = p.status === 'chamado-retorno' ? 'CHAMADO' : 'AGUARDANDO';
             const statusClass = p.status === 'chamado-retorno' ? 'bg-blue-100 text-blue-800' : 'bg-gray-100';
@@ -555,8 +560,8 @@ export const Templates = {
             return `<tr class="bg-white border-b hover:bg-gray-50"><td>${p.visitId || '-'}</td><td>${p.prontuario || '-'}</td><td>${p.name}</td><td class="text-center font-bold">${p.isPriority ? 'P' : 'C'}</td><td>${formatBirthdateString(p.birthdate)}</td><td>${p.age}</td><td>${p.returnOrigin || 'Recepção'}</td><td><span class="px-2 py-1 text-xs rounded-full ${statusClass}">${statusText}</span></td><td class="flex items-center gap-2"> <div class="flex flex-wrap gap-1">${actionsHtml} <button data-action="no-show-doctor" data-id="${p.id}" class="bg-gray-400 text-white py-1 px-2 text-xs rounded">Não Compareceu</button> <button data-action="delete-patient" data-id="${p.id}" class="text-gray-400 hover:text-red-600 p-1 rounded-full" title="Excluir"><svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" viewBox="0 0 20 20" fill="currentColor"><path fill-rule="evenodd" d="M9 2a1 1 0 00-.894.553L7.382 4H4a1 1 0 000 2v10a2 2 0 002 2h8a2 2 0 002-2V6a1 1 0 100-2h-3.382l-.724-1.447A1 1 0 0011 2H9zM7 8a1 1 0 012 0v6a1 1 0 11-2 0V8zm4 0a1 1 0 012 0v6a1 1 0 11-2 0V8z" clip-rule="evenodd" /></svg></button></div></td></tr>`;
         }).join('') : '<tr><td colspan="9" class="text-center py-4">Nenhum paciente em retorno.</td></tr>';
         html += `</tbody></table></div></div>`;
-        
-        return html; 
+
+        return html;
     },
 
     radiology(patients) {
@@ -565,7 +570,7 @@ export const Templates = {
 
         const renderPatientList = (pList) => {
             if (pList.length === 0) return '<tr><td colspan="7" class="text-center py-4">Nenhum paciente.</td></tr>';
-            
+
             return pList.map(p => {
                 let actionsHtml = '';
                 if (p.status === 'aguardando-rx-ambulatorial') {
@@ -612,28 +617,29 @@ export const Templates = {
                     </div>`;
     },
 
-    panel(patients, uid, attendedToday, config, announcementTemplates, currentAnnouncement, isPanelAudioActive) {        console.log("--- DEBUG PAINEL ---");
+    panel(patients, uid, attendedToday, config, announcementTemplates, currentAnnouncement, isPanelAudioActive) {
+        console.log("--- DEBUG PAINEL ---");
         console.log("Config recebida:", config);
         // ---------------------------------------------------------
 
         // DEFINIÇÃO DE VARIÁVEIS SEGURAS
         // Se config for nulo, usa um objeto vazio para não dar erro
-        const safeConfig = config || {}; 
-        
+        const safeConfig = config || {};
+
         // Define valores padrão se não existirem
         const nomeInstituicao = safeConfig.nomeInstituicao || 'Instituição (Nome não definido)';
         // Corrigindo a classe de altura: h-30 não existe no tailwind padrão, usamos h-24 ou style fixo
-    
+
         // 1. DEFINIÇÃO DO CABEÇALHO
         // Usamos 'config?.parametro' para evitar erros se a configuração estiver vazia
         const panelHeaderHtml = `
             <div style="background-color: white; padding: 10px; border-radius: 8px; box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1); display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px;">
                 
                 <div style="flex: 1; text-align: left;">
-                    ${safeConfig.logo1_url 
-                        ? `<img src="${safeConfig.logo1_url}" alt="Logo 1" style="height: 80px; width: auto; max-width: 100%; object-fit: contain;">` 
-                        : '<div style="height: 80px; width: 80px; background-color: #f0f0f0; display: flex; align-items: center; justify-content: center; color: #999; font-size: 10px;">Sem Logo 1</div>'
-                    }
+                    ${safeConfig.logo1_url
+                ? `<img src="${safeConfig.logo1_url}" alt="Logo 1" style="height: 80px; width: auto; max-width: 100%; object-fit: contain;">`
+                : '<div style="height: 80px; width: 80px; background-color: #f0f0f0; display: flex; align-items: center; justify-content: center; color: #999; font-size: 10px;">Sem Logo 1</div>'
+            }
                 </div>
 
                 <div style="flex: 2; text-align: center; padding: 0 10px;">
@@ -643,14 +649,14 @@ export const Templates = {
                 </div>
 
                 <div style="flex: 1; text-align: right;">
-                    ${safeConfig.logo2_url 
-                        ? `<img src="${safeConfig.logo2_url}" alt="Logo 2" style="height: 80px; width: auto; max-width: 100%; object-fit: contain; margin-left: auto;">` 
-                        : '<div style="height: 80px; width: 80px; background-color: #f0f0f0; display: flex; align-items: center; justify-content: center; color: #999; font-size: 10px; margin-left: auto;">Sem Logo 2</div>'
-                    }
+                    ${safeConfig.logo2_url
+                ? `<img src="${safeConfig.logo2_url}" alt="Logo 2" style="height: 80px; width: auto; max-width: 100%; object-fit: contain; margin-left: auto;">`
+                : '<div style="height: 80px; width: 80px; background-color: #f0f0f0; display: flex; align-items: center; justify-content: center; color: #999; font-size: 10px; margin-left: auto;">Sem Logo 2</div>'
+            }
                 </div>
             </div>
         `;
-    
+
         // 2. TELA DE BLOQUEIO DE SOM (Se o áudio não estiver ativo)
         if (!isPanelAudioActive) {
             return `
@@ -668,10 +674,10 @@ export const Templates = {
                 </div>
             `;
         }
-    
+
         // 3. LÓGICA DE CONTEÚDO NORMAL
         let content = '<div class="flex flex-col items-center justify-center h-full"><p class="text-3xl text-gray-400 animate-pulse font-light">Aguardando chamada...</p></div>';
-        
+
         if (currentAnnouncement && currentAnnouncement.text) {
             content = `
                 <div class="text-center">
@@ -685,12 +691,12 @@ export const Templates = {
             if (called) {
                 let destination = 'Atendimento';
                 let destColor = 'text-gray-700';
-                
+
                 // Definição de Cores por Setor
                 if (called.status.includes('triagem')) { destination = 'Triagem'; destColor = 'text-orange-600'; }
                 else if (called.status.includes('medico') || called.status.includes('retorno')) { destination = 'Consultório Médico'; destColor = 'text-blue-600'; }
                 else if (called.status.includes('rx')) { destination = 'Radiologia'; destColor = 'text-purple-600'; }
-    
+
                 content = `
                     <div class="p-6 rounded-lg bg-blue-50 border border-blue-200 patient-called h-full flex flex-col justify-center">
                         <p class="text-4xl sm:text-6xl font-extrabold text-blue-700 break-words mb-4">${called.name}</p>
@@ -699,7 +705,7 @@ export const Templates = {
                     </div>`;
             }
         }
-    
+
         // 4. RETORNO FINAL (Tela Principal)
         return `
             <div class="anti-burn-in p-2 min-h-screen flex flex-col">
@@ -728,8 +734,8 @@ export const Templates = {
         `;
     },
 
-    announcements (patients, uid, attended, config, templates) {
-        
+    announcements(patients, uid, attended, config, templates) {
+
         const templatesHtml = templates.map(template => {
             return `
             <div class="flex justify-between items-center bg-gray-50 p-3 rounded-lg">
@@ -775,7 +781,7 @@ export const Templates = {
             return (a.receptionTimestamp?.seconds || 0) - (b.receptionTimestamp?.seconds || 0);
         };
         const waiting = patients.filter(p => p.status === 'aguardando-atendimento').sort(sorter);
-        
+
         return `
             <div class="flex flex-col md:flex-row md:items-center justify-between gap-4 mb-8">
                 <div>
@@ -820,8 +826,8 @@ export const Templates = {
                             </thead>
                             <tbody class="divide-y divide-gray-100">
                                 ${waiting.length > 0 ? waiting.map(p => {
-                                    const prio = getPriorityClass(p.priority);
-                                    return `
+            const prio = getPriorityClass(p.priority);
+            return `
                                     <tr class="hover:bg-blue-50/30 transition-colors">
                                         <td class="px-6 py-4 font-mono text-xs">
                                             <div class="text-blue-600 font-bold">#${p.visitId || '-'}</div>
@@ -843,7 +849,7 @@ export const Templates = {
                                             </span>
                                         </td>
                                     </tr>`
-                                }).join('') : '<tr><td colspan="5" class="text-center py-12 text-gray-400 italic bg-gray-50/50">Nenhum registro encontrado.</td></tr>'}
+        }).join('') : '<tr><td colspan="5" class="text-center py-12 text-gray-400 italic bg-gray-50/50">Nenhum registro encontrado.</td></tr>'}
                             </tbody>
                         </table>
                     </div>
@@ -867,10 +873,10 @@ export const Templates = {
                                 </tr>
                             </thead>
                             <tbody class="divide-y divide-gray-100">
-                            ${Array.isArray(attendedToday) && attendedToday.length > 0 
-                                ? attendedToday.map(p => {
-                                    const prio = getPriorityClass(p.priority);
-                                    return `
+                            ${Array.isArray(attendedToday) && attendedToday.length > 0
+                ? attendedToday.map(p => {
+                    const prio = getPriorityClass(p.priority);
+                    return `
                                     <tr class="hover:bg-green-50/30 transition-colors">
                                         <td class="px-6 py-4">
                                             <div class="font-bold text-gray-800 uppercase">${p.name}</div>
@@ -907,7 +913,7 @@ export const Templates = {
                                             </button>
                                         </td>
                                     </tr>`
-                                }).join('') : '<tr><td colspan="5" class="text-center py-12 text-gray-400 italic bg-gray-50/50">Nenhum atendimento finalizado hoje.</td></tr>'}
+                }).join('') : '<tr><td colspan="5" class="text-center py-12 text-gray-400 italic bg-gray-50/50">Nenhum atendimento finalizado hoje.</td></tr>'}
                             </tbody>
                         </table>
                     </div>
@@ -916,7 +922,7 @@ export const Templates = {
         `;
     },
 
-    config (patients, uid, attendedToday, config, announcementTemplates, currentAnnouncement, isPanelAudioActive) {
+    config(patients, uid, attendedToday, config, announcementTemplates, currentAnnouncement, isPanelAudioActive) {
         const renderRoomInputs = () => {
             let inputsHtml = '';
             const count = state.config.roomCount || 0;
@@ -1034,7 +1040,7 @@ export const Templates = {
             </form>
         `;
     },
-    
+
     indicadores() {
         return `
             <h2 class="text-2xl font-semibold mb-4 text-gray-700">Indicadores - Atendimentos por Triagem</h2>

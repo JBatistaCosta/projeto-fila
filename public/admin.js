@@ -1,5 +1,5 @@
 import { db, auth, functions } from './src/config/firebase.js';
-import { collection, getDocs, doc, getDoc, setDoc } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+import { collection, getDocs, doc, getDoc, setDoc, updateDoc } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
 import { onAuthStateChanged, signInWithEmailAndPassword, signOut } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
 import { httpsCallable } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-functions.js";
 
@@ -107,7 +107,10 @@ window.loadInstitutions = async function loadInstitutions() {
                     <tr class="border-b border-slate-800 text-xs uppercase tracking-wider text-slate-500">
                         <th class="p-4 font-bold">Identificador Hex</th>
                         <th class="p-4 font-bold">Nome do Ambiente</th>
+                        <th class="p-4 font-bold">Status</th>
+                        <th class="p-4 font-bold">Plano</th>
                         <th class="p-4 font-bold text-right">Data Câmbio</th>
+                        <th class="p-4 font-bold text-center">Ações</th>
                     </tr>
                 </thead>
                 <tbody class="divide-y divide-slate-800/50">
@@ -116,7 +119,7 @@ window.loadInstitutions = async function loadInstitutions() {
         if (querySnapshot.empty) {
             html += `
                 <tr>
-                    <td colspan="3" class="p-8 text-center text-slate-500">
+                    <td colspan="6" class="p-8 text-center text-slate-500">
                         <div class="flex flex-col items-center gap-3">
                             <i data-lucide="ghost" class="w-12 h-12 text-slate-800"></i>
                             <span>Nenhuma instância provisionada até o momento.</span>
@@ -134,6 +137,21 @@ window.loadInstitutions = async function loadInstitutions() {
                     dateStr = new Date(data.migratedAt.seconds * 1000).toLocaleDateString('pt-BR') + ' <span class="text-[10px] bg-amber-500/10 text-amber-500 border border-amber-500/20 px-1.5 py-0.5 rounded ml-2">MIGRADO</span>';
                 }
 
+                let statusBadge = data.status === 'ACTIVE'
+                    ? '<span class="bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 px-2 py-1 rounded text-[10px] font-bold">ATIVO</span>'
+                    : (data.status === 'INACTIVE' ? '<span class="bg-red-500/10 text-red-400 border border-red-500/20 px-2 py-1 rounded text-[10px] font-bold">INATIVO</span>' : '<span class="bg-slate-800 text-slate-400 px-2 py-1 rounded text-[10px] font-bold">PENDENTE</span>');
+
+                let planBadge = `<span class="bg-indigo-500/10 text-indigo-400 border border-indigo-500/20 px-2 py-1 rounded text-[10px] font-bold">${data.plan_tier || 'FREE'}</span>`;
+
+                const escapedData = JSON.stringify({
+                    id: doc.id,
+                    name: data.name || '',
+                    status: data.status || 'ACTIVE',
+                    plan_tier: data.plan_tier || 'FREE',
+                    cnes: data.cnes || '',
+                    mantenedora: data.mantenedora || ''
+                }).replace(/"/g, '&quot;');
+
                 html += `
                     <tr class="hover:bg-slate-800/50 transition-colors group cursor-default">
                         <td class="p-4">
@@ -143,7 +161,17 @@ window.loadInstitutions = async function loadInstitutions() {
                             </div>
                         </td>
                         <td class="p-4 text-sm font-semibold text-white">${data.name || 'Sem Rótulo'}</td>
+                        <td class="p-4 text-sm">${statusBadge}</td>
+                        <td class="p-4 text-sm">${planBadge}</td>
                         <td class="p-4 text-sm text-slate-400 text-right">${dateStr}</td>
+                        <td class="p-4 text-center space-x-2">
+                            <button onclick="openEditInstModal(${escapedData})" class="p-1.5 text-slate-400 hover:text-indigo-400 transition-colors rounded hover:bg-slate-800/50" title="Editar Instituição">
+                                <i data-lucide="edit" class="w-4 h-4"></i>
+                            </button>
+                            <a href="institution_dashboard.html?inst=${doc.id}" class="p-1.5 text-slate-400 hover:text-emerald-400 transition-colors rounded hover:bg-slate-800/50 inline-block" title="Acessar Painel da Instituição (Cargos, Usuários)">
+                                <i data-lucide="external-link" class="w-4 h-4"></i>
+                            </a>
+                        </td>
                     </tr>
                 `;
             });
@@ -197,6 +225,373 @@ dom.createInstForm.addEventListener('submit', async (e) => {
         if (window.lucide) window.lucide.createIcons();
     }
 });
+
+// --- EDIÇÃO DE INSTITUIÇÃO ---
+window.openEditInstModal = function (instData) {
+    document.getElementById('edit-inst-id').value = instData.id;
+    document.getElementById('edit-inst-name').value = instData.name;
+    document.getElementById('edit-inst-status').value = instData.status;
+    document.getElementById('edit-inst-plan').value = instData.plan_tier;
+    document.getElementById('edit-inst-cnes').value = instData.cnes;
+    document.getElementById('edit-inst-mantenedora').value = instData.mantenedora;
+
+    document.getElementById('edit-inst-modal').classList.remove('hidden');
+    document.getElementById('edit-inst-modal').classList.add('flex');
+    if (window.lucide) window.lucide.createIcons();
+};
+
+window.closeEditInstModal = function () {
+    document.getElementById('edit-inst-modal').classList.add('hidden');
+    document.getElementById('edit-inst-modal').classList.remove('flex');
+    document.getElementById('edit-inst-form').reset();
+};
+
+document.getElementById('edit-inst-form').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const btn = document.getElementById('edit-inst-save-btn');
+    const oldHtml = btn.innerHTML;
+    btn.disabled = true;
+    btn.innerHTML = `<i data-lucide="loader-2" class="w-4 h-4 animate-spin text-white"></i> Salvando...`;
+
+    const instId = document.getElementById('edit-inst-id').value;
+    const name = document.getElementById('edit-inst-name').value;
+    const status = document.getElementById('edit-inst-status').value;
+    const plan_tier = document.getElementById('edit-inst-plan').value;
+    const cnes = document.getElementById('edit-inst-cnes').value;
+    const mantenedora = document.getElementById('edit-inst-mantenedora').value;
+
+    try {
+        const instRef = doc(db, 'institutions', instId);
+        await updateDoc(instRef, {
+            name,
+            status,
+            plan_tier,
+            cnes,
+            mantenedora
+        });
+        showToast('Instituição atualizada com sucesso!');
+        closeEditInstModal();
+        await window.loadInstitutions();
+    } catch (error) {
+        console.error("Erro ao atualizar instituição:", error);
+        showToast('Erro ao atualizar instituição.', 'error');
+    } finally {
+        btn.disabled = false;
+        btn.innerHTML = oldHtml;
+        if (window.lucide) window.lucide.createIcons();
+    }
+});
+
+// --- CARGOS GLOBAIS ---
+window.loadGlobalRoles = async function () {
+    const rolesContainer = document.getElementById('global-roles-container');
+    rolesContainer.innerHTML = `
+        <div class="p-12 text-center text-slate-500 flex flex-col items-center">
+            <i data-lucide="loader-2" class="w-8 h-8 animate-spin text-indigo-500 mb-4"></i>
+            Coletando cargos...
+        </div>`;
+    if (window.lucide) window.lucide.createIcons();
+
+    try {
+        const { query, where } = await import("https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js");
+        const q = query(collection(db, 'app_roles'), where('institution_id', '==', null));
+        const querySnapshot = await getDocs(q);
+
+        let html = `
+            <table class="w-full text-left border-collapse">
+                <thead>
+                    <tr class="border-b border-slate-800 text-xs uppercase tracking-wider text-slate-500">
+                        <th class="p-4 font-bold">Nome do Cargo</th>
+                        <th class="p-4 font-bold">Sigla</th>
+                        <th class="p-4 font-bold">CBO</th>
+                        <th class="p-4 font-bold text-center">Ações</th>
+                    </tr>
+                </thead>
+                <tbody class="divide-y divide-slate-800/50">
+        `;
+
+        if (querySnapshot.empty) {
+            html += `
+                <tr>
+                    <td colspan="4" class="p-8 text-center text-slate-500">
+                        <div class="flex flex-col items-center gap-3">
+                            <i data-lucide="briefcase" class="w-12 h-12 text-slate-800"></i>
+                            <span>Nenhum cargo global cadastrado.</span>
+                        </div>
+                    </td>
+                </tr>`;
+        } else {
+            querySnapshot.forEach((doc) => {
+                const data = doc.data();
+                const escapedData = JSON.stringify({
+                    id: doc.id,
+                    name: data.name || '',
+                    cbo: data.cbo || '',
+                    acronym: data.acronym || '',
+                    customFields: data.customFields || []
+                }).replace(/"/g, '&quot;');
+
+                html += `
+                    <tr class="hover:bg-slate-800/50 transition-colors group cursor-default">
+                        <td class="p-4 text-sm font-semibold text-white flex items-center gap-2">
+                            ${data.name}
+                            ${data.is_system ? '<i data-lucide="lock" class="w-3 h-3 text-amber-500" title="Cargo do Sistema"></i>' : ''}
+                        </td>
+                        <td class="p-4 text-sm text-slate-400 font-mono">${data.acronym || '-'}</td>
+                        <td class="p-4 text-sm text-slate-400 font-mono">${data.cbo || '-'}</td>
+                        <td class="p-4 text-center">
+                            <button onclick="openGlobalRoleModal(${escapedData})" class="p-1.5 text-slate-400 hover:text-indigo-400 transition-colors rounded hover:bg-slate-800/50" title="Editar Cargo">
+                                <i data-lucide="edit" class="w-4 h-4"></i>
+                            </button>
+                            ${!data.is_system ? `
+                            <button onclick="deleteGlobalRole('${doc.id}', '${data.name}')" class="p-1.5 text-slate-400 hover:text-red-400 transition-colors rounded hover:bg-slate-800/50" title="Excluir Cargo">
+                                <i data-lucide="trash-2" class="w-4 h-4"></i>
+                            </button>
+                            ` : ''}
+                        </td>
+                    </tr>
+                `;
+            });
+        }
+
+        html += `</tbody></table>`;
+        rolesContainer.innerHTML = html;
+        if (window.lucide) window.lucide.createIcons();
+    } catch (error) {
+        console.error("Erro ao carregar cargos globais:", error);
+        rolesContainer.innerHTML = `
+            <div class="p-8 text-center text-red-400 font-semibold bg-red-500/10 border border-red-500/20 m-6 rounded-lg">
+                <i data-lucide="alert-triangle" class="w-6 h-6 mx-auto mb-2"></i>
+                Erro ao carregar cargos.
+            </div>`;
+        if (window.lucide) window.lucide.createIcons();
+    }
+}
+
+window.openGlobalRoleModal = function (roleData = null) {
+    const isEdit = !!roleData;
+    document.getElementById('global-role-form').reset();
+    document.getElementById('global-role-id').value = isEdit ? roleData.id : '';
+    document.getElementById('global-role-is-system').value = isEdit ? (roleData.is_system ? 'true' : 'false') : 'false';
+    document.getElementById('global-role-name').value = isEdit ? roleData.name : '';
+    document.getElementById('global-role-name-female').value = isEdit ? (roleData.name_female || '') : '';
+    document.getElementById('global-role-cbo').value = isEdit ? roleData.cbo : '';
+    document.getElementById('global-role-acronym').value = isEdit ? roleData.acronym : '';
+    document.getElementById('global-role-acronym-female').value = isEdit ? (roleData.acronym_female || '') : '';
+    document.getElementById('global-role-description').value = isEdit ? (roleData.description || '') : '';
+
+    // Tratar campos bloqueados se for sistema
+    const isSystem = isEdit && roleData.is_system;
+    document.getElementById('global-role-name').disabled = isSystem;
+    const systemBadge = document.getElementById('global-role-system-badge');
+    if (isSystem) systemBadge.classList.replace('hidden', 'flex');
+    else systemBadge.classList.replace('flex', 'hidden');
+
+    const customFieldsContainer = document.getElementById('global-role-custom-fields');
+    customFieldsContainer.innerHTML = '';
+    if (isEdit && roleData.customFields && Array.isArray(roleData.customFields)) {
+        roleData.customFields.forEach(f => window.addGlobalRoleField(f.name, f.required, f.type));
+    }
+
+    window.switchGlobalRoleTab('PERMISSIONS');
+
+    const titleText = document.getElementById('global-role-title-text');
+    const saveBtnText = document.getElementById('global-role-save-text');
+    titleText.innerText = isEdit ? 'Editar Cargo Global' : 'Novo Cargo Global';
+    saveBtnText.innerText = isEdit ? 'Salvar Alterações' : 'Criar Cargo';
+
+    document.getElementById('global-role-modal').classList.remove('hidden');
+    document.getElementById('global-role-modal').classList.add('flex');
+    if (window.lucide) window.lucide.createIcons();
+    updateGlobalRoleEmptyState();
+};
+
+window.switchGlobalRoleTab = function (tabId) {
+    document.getElementById('tab-permissions').classList.add('hidden');
+    document.getElementById('tab-permissions').classList.remove('block');
+    document.getElementById('tab-requirements').classList.add('hidden');
+    document.getElementById('tab-requirements').classList.remove('block');
+
+    const btnPerm = document.getElementById('tab-btn-permissions');
+    const btnReq = document.getElementById('tab-btn-requirements');
+
+    btnPerm.className = "flex-1 py-4 text-sm font-bold border-b-2 transition-colors flex items-center justify-center gap-2 border-transparent text-slate-500 hover:text-slate-300";
+    btnReq.className = "flex-1 py-4 text-sm font-bold border-b-2 transition-colors flex items-center justify-center gap-2 border-transparent text-slate-500 hover:text-slate-300";
+
+    if (tabId === 'PERMISSIONS') {
+        document.getElementById('tab-permissions').classList.remove('hidden');
+        document.getElementById('tab-permissions').classList.add('block');
+        btnPerm.className = "flex-1 py-4 text-sm font-bold border-b-2 transition-colors flex items-center justify-center gap-2 border-indigo-500 text-indigo-400 bg-indigo-500/5";
+    } else {
+        document.getElementById('tab-requirements').classList.remove('hidden');
+        document.getElementById('tab-requirements').classList.add('block');
+        btnReq.className = "flex-1 py-4 text-sm font-bold border-b-2 transition-colors flex items-center justify-center gap-2 border-emerald-500 text-emerald-400 bg-emerald-500/5";
+    }
+};
+
+window.updateGlobalRoleEmptyState = function () {
+    const container = document.getElementById('global-role-custom-fields');
+    const emptyState = document.getElementById('global-role-custom-empty');
+    // Conta se há filhos além do próprio empty state se ele estivesse lá
+    const hasFields = Array.from(container.children).filter(el => el.id !== 'global-role-custom-empty').length > 0;
+
+    if (hasFields) {
+        if (emptyState) emptyState.style.display = 'none';
+    } else {
+        if (emptyState) emptyState.style.display = 'block';
+    }
+};
+
+window.addGlobalRoleField = function (name = '', isRequired = false, type = 'text') {
+    const container = document.getElementById('global-role-custom-fields');
+    const row = document.createElement('div');
+    row.className = 'flex items-center gap-2 bg-slate-950 p-2 rounded-lg border border-slate-800';
+
+    // Gerar ID unico para o key do campo assim como no React
+    const fieldKey = 'field_' + Date.now() + Math.floor(Math.random() * 1000);
+
+    row.innerHTML = `
+        <div class="bg-slate-900 p-2 rounded text-slate-500 text-xs font-mono font-bold w-8 text-center flex-shrink-0">
+            <i data-lucide="hash" class="w-4 h-4 mx-auto"></i>
+        </div>
+        <input type="hidden" class="custom-field-key" value="${fieldKey}">
+        <input type="text" placeholder="Nome do Campo (ex: CRM)" value="${name}" required class="custom-field-name flex-1 bg-transparent text-sm text-white focus:outline-none placeholder:text-slate-600 min-w-[120px]">
+        
+        <select class="custom-field-type bg-slate-900 border border-slate-700 rounded px-2 py-1.5 text-xs text-white outline-none w-28 flex-shrink-0">
+            <option value="text" ${type === 'text' ? 'selected' : ''}>Texto Livre</option>
+            <option value="number" ${type === 'number' ? 'selected' : ''}>Numérico</option>
+            <option value="date" ${type === 'date' ? 'selected' : ''}>Data</option>
+            <option value="uf" ${type === 'uf' ? 'selected' : ''}>Estado (UF)</option>
+        </select>
+
+        <label class="flex items-center gap-1.5 cursor-pointer border-l border-slate-800 pl-3 flex-shrink-0 w-24">
+            <input type="checkbox" class="custom-field-required rounded border-slate-700 bg-slate-900 text-indigo-600 focus:ring-indigo-600" ${isRequired ? 'checked' : ''}>
+            <span class="text-[10px] uppercase font-bold ${isRequired ? 'text-indigo-400' : 'text-slate-500'} toggle-label">Obrigat.</span>
+        </label>
+        <button type="button" onclick="this.closest('.flex').remove(); window.updateGlobalRoleEmptyState();" class="p-2 text-slate-500 hover:text-red-400 hover:bg-red-500/10 rounded transition-colors ml-1" title="Remover Campo">
+            <i data-lucide="trash-2" class="w-4 h-4"></i>
+        </button>
+    `;
+    container.appendChild(row);
+    if (window.lucide) window.lucide.createIcons();
+
+    const checkbox = row.querySelector('.custom-field-required');
+    const label = row.querySelector('.toggle-label');
+    checkbox.addEventListener('change', (e) => {
+        if (e.target.checked) {
+            label.classList.replace('text-slate-500', 'text-indigo-400');
+        } else {
+            label.classList.replace('text-indigo-400', 'text-slate-500');
+        }
+    });
+
+    window.updateGlobalRoleEmptyState();
+
+    const input = row.querySelector('input[type="text"]');
+    if (input && !name) input.focus();
+};
+
+window.closeGlobalRoleModal = function () {
+    document.getElementById('global-role-modal').classList.add('hidden');
+    document.getElementById('global-role-modal').classList.remove('flex');
+    document.getElementById('global-role-form').reset();
+};
+
+window.saveGlobalRole = async function (e) {
+    e.preventDefault();
+    const form = document.getElementById('global-role-form');
+    if (!form.checkValidity()) {
+        form.reportValidity();
+        return;
+    }
+
+    const btn = document.getElementById('global-role-save-btn');
+    const saveTextSpan = document.getElementById('global-role-save-text');
+    const oldHtml = btn.innerHTML;
+    btn.disabled = true;
+    saveTextSpan.innerHTML = `Salvando...`;
+
+    const roleId = document.getElementById('global-role-id').value;
+    const isSystem = document.getElementById('global-role-is-system').value === 'true';
+
+    const name = document.getElementById('global-role-name').value.trim();
+    const name_female = document.getElementById('global-role-name-female').value.trim();
+    const cbo = document.getElementById('global-role-cbo').value.trim() || null;
+    const acronym = document.getElementById('global-role-acronym').value.trim().toUpperCase() || null;
+    const acronym_female = document.getElementById('global-role-acronym-female').value.trim().toUpperCase() || null;
+    const description = document.getElementById('global-role-description').value.trim();
+
+    // Coleta campos customizados
+    const required_fields = []; // Mudando o nome para required_fields pareando com sistema_hospitalar
+    document.querySelectorAll('#global-role-custom-fields > div:not(#global-role-custom-empty)').forEach(row => {
+        const key = row.querySelector('.custom-field-key').value;
+        const fieldName = row.querySelector('.custom-field-name').value.trim();
+        const fieldType = row.querySelector('.custom-field-type').value;
+        const fieldRequired = row.querySelector('.custom-field-required').checked;
+        if (fieldName) {
+            required_fields.push({ key: key, name: fieldName, type: fieldType, required: fieldRequired, label: fieldName }); // Mantendo name e label por compatibilidade
+        }
+    });
+
+    try {
+        const { addDoc, deleteDoc } = await import("https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js");
+
+        const data = {
+            name_female,
+            cbo,
+            acronym,
+            acronym_female,
+            description,
+            customFields: required_fields, // Salvando com as duas chaves por retrocompatibilidade se precisar
+            required_fields: required_fields,
+            updated_at: new Date()
+        };
+
+        // Nome não muda se for sistema
+        if (!isSystem) {
+            data.name = name;
+        }
+
+        if (roleId) {
+            const roleRef = doc(db, 'app_roles', roleId);
+            await updateDoc(roleRef, data);
+            showToast('Cargo atualizado com sucesso!');
+        } else {
+            data.is_system = false;
+            data.permissions = {};
+            data.institution_id = null;
+            data.created_at = new Date();
+            await addDoc(collection(db, 'app_roles'), data);
+            showToast('Novo cargo global criado!');
+        }
+
+        closeGlobalRoleModal();
+        await window.loadGlobalRoles();
+    } catch (error) {
+        console.error("Erro ao salvar cargo:", error);
+        showToast('Erro ao salvar cargo.', 'error');
+    } finally {
+        btn.disabled = false;
+        btn.innerHTML = oldHtml;
+        if (window.lucide) window.lucide.createIcons();
+    }
+};
+
+window.deleteGlobalRole = async function (roleId, roleName) {
+    if (!confirm(`Tem certeza que deseja excluir o cargo "${roleName}"?`)) return;
+
+    try {
+        const { deleteDoc } = await import("https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js");
+        const roleRef = doc(db, 'app_roles', roleId);
+        await deleteDoc(roleRef);
+
+        showToast('Cargo excluído com sucesso.');
+        await window.loadGlobalRoles();
+    } catch (error) {
+        console.error("Erro ao excluir cargo:", error);
+        showToast('Erro ao excluir cargo.', 'error');
+    }
+}
 
 // --- AUDITORIA GLOBAL ---
 window.loadGlobalAudit = async function loadGlobalAudit() {

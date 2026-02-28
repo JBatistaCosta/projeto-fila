@@ -6,6 +6,7 @@ import {
     getDocs,
     doc,
     updateDoc,
+    setDoc,
     increment,
     deleteDoc // Adicionado para permitir exclusão no Manager
 } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
@@ -902,14 +903,16 @@ export class PrescriptionModal {
 
         const inlineHtml = `
             <div id="inline-save-box" class="bg-blue-50 border-b border-blue-200 p-4 shadow-inner relative flex-shrink-0 animate-fade-in z-[80]">
-                <div id="save-balloon-tip" class="absolute -top-4 left-4 bg-gray-800 text-white text-xs px-3 py-1.5 rounded-md shadow-xl font-medium animate-bounce transition-opacity duration-300 pointer-events-none">
-                    Informe um nome para este modelo
-                    <svg class="absolute text-gray-800 h-2 w-full left-0 top-full" x="0px" y="0px" viewBox="0 0 255 255"><polygon class="fill-current" points="0,0 127.5,127.5 255,0"/></svg>
-                </div>
+                <label class="block text-xs font-bold text-gray-600 mb-1">Nome do Protocolo</label>
+                <input type="text" id="inline-template-name" class="w-full bg-white border border-blue-300 rounded focus:border-blue-600 outline-none text-sm font-bold text-gray-800 p-2 mb-3" placeholder="Ex: Protocolo Amigdalite">
                 
-                <input type="text" id="inline-template-name" class="w-full bg-transparent border-b-2 border-blue-400 focus:border-blue-600 outline-none text-sm font-bold text-gray-800 py-1 mt-1" placeholder="Ex: Protocolo Amigdalite">
+                <label class="block text-xs font-bold text-gray-600 mb-1">Visibilidade (Escopo)</label>
+                <select id="inline-template-scope" class="w-full bg-white border border-blue-300 rounded p-2 text-sm text-gray-700 outline-none">
+                    <option value="Pessoal">👤 Pessoal (Apenas eu)</option>
+                    <option value="Clínica">🏥 Local (Todos na clínica)</option>
+                </select>
                 
-                <div class="flex justify-end gap-2 mt-3">
+                <div class="flex justify-end gap-2 mt-4">
                     <button id="btn-inline-cancel" class="text-xs text-gray-500 hover:text-red-500 font-medium px-2 transition">Cancelar</button>
                     <button id="btn-inline-confirm" class="text-xs bg-blue-600 text-white px-4 py-1.5 rounded shadow hover:bg-blue-700 font-bold transition">Salvar Modelo</button>
                 </div>
@@ -920,44 +923,54 @@ export class PrescriptionModal {
         if (!listContainer) return;
         listContainer.insertAdjacentHTML('beforebegin', inlineHtml);
 
-        const input = document.getElementById('inline-template-name');
-        const balloon = document.getElementById('save-balloon-tip');
+        const inputName = document.getElementById('inline-template-name');
+        const selectScope = document.getElementById('inline-template-scope');
 
-        input.focus();
-
-        input.addEventListener('input', () => {
-            if (input.value.trim().length > 0) {
-                balloon.classList.add('opacity-0');
-            } else {
-                balloon.classList.remove('opacity-0');
-            }
-        });
+        inputName.focus();
 
         const saveAction = async () => {
-            const name = input.value.trim();
+            const name = inputName.value.trim();
+            const scope = selectScope.value;
             if (!name) return Toast.error("O nome não pode estar vazio.");
 
-            input.disabled = true;
+            const existingTemplate = this.templates.find(t =>
+                ((t.name || t.templateName || '').toLowerCase() === name.toLowerCase()) &&
+                t.scope === scope
+            );
+
+            if (existingTemplate) {
+                if (!confirm(`Já existe um modelo chamado "${name}" no escopo ${scope}. Deseja atualizá-lo com esta nova receita?`)) {
+                    return;
+                }
+            }
+
+            inputName.disabled = true;
             document.getElementById('btn-inline-confirm').innerText = "Salvando...";
 
             try {
-                await savePrescriptionTemplate(this.userId, name, this.items);
-                Toast.success("Modelo salvo com sucesso!");
+                const safeUid = (window.state && window.state.establishmentId) ? window.state.establishmentId : this.userId;
+                const path = scope === 'Clínica' ? `institutions/${safeUid}/establishment_templates` : `institutions/${this.userId}/user_templates`;
+
+                if (existingTemplate) {
+                    await updateDoc(doc(db, path, existingTemplate.id), { items: this.items });
+                    Toast.success("Modelo atualizado com sucesso!");
+                } else {
+                    await setDoc(doc(collection(db, path)), { name, templateName: name, items: this.items, usageCount: 0 });
+                    Toast.success("Novo modelo salvo com sucesso!");
+                }
+
                 document.getElementById('inline-save-box').remove();
                 await this.loadTemplates();
             } catch (e) {
+                console.error("Erro ao salvar modelo: ", e);
                 Toast.error("Erro ao salvar");
-                input.disabled = false;
+                inputName.disabled = false;
                 document.getElementById('btn-inline-confirm').innerText = "Salvar Modelo";
             }
         };
 
         document.getElementById('btn-inline-confirm').onclick = saveAction;
         document.getElementById('btn-inline-cancel').onclick = () => document.getElementById('inline-save-box').remove();
-
-        input.addEventListener('keypress', (e) => {
-            if (e.key === 'Enter') saveAction();
-        });
     }
 
     askPrescriptionType() {
