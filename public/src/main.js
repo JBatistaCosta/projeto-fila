@@ -18,6 +18,7 @@ import { CertificateModal } from './ui/CertificateModal.js';
 import { PrescriptionModal } from './ui/PrescriptionModal.js';
 import { Templates } from './ui/templates.js';
 import { AudioService } from './services/audioService.js';
+import { SusDataService } from './services/susDataService.js';
 import * as Helpers from './utils/helpers.js';
 import { Layout } from './ui/layout.js';
 import { Toast } from './ui/toast.js';
@@ -59,6 +60,8 @@ const state = {
         searchResults: [],
         patientToLoad: null
     },
+    triageQueueCollapsed: false,
+    doctorQueueCollapsed: false,
     // Listeners para limpeza
     listeners: {
         announcements: null,
@@ -133,11 +136,24 @@ async function handleUserLogin(user) {
             } else if (data.institutions && data.institutions.length > 0) {
                 state.establishmentId = data.institutions[0]; // Pega a primeira que achar
             }
+        } else {
+            // FALLBACK LEGADO (Para o admin inicial não ficar trancado caso tenha apagado o perfil)
+            const oldRef = doc(db, 'users', user.uid);
+            const oldSnap = await getDoc(oldRef);
+            if (oldSnap.exists() && oldSnap.data().instituicao) {
+                state.establishmentId = oldSnap.data().instituicao;
+            }
         }
     } catch (e) {
         console.error("Erro lendo perfil global:", e);
     }
     // -----------------------------------------------------
+
+    // HARDCODE TEMPORÁRIO PARA NÃO TRAVAR O ADMIN CENTRAL 
+    // Em produção real, o admin logaria no painel admin e faria "switch" de instuição.
+    if (!state.establishmentId && (user.email === 'headneurotico@gmail.com' || user.email === 'jb@pronto.com')) {
+        state.establishmentId = '12345'; // Coloque o ID da instituição padrão que estavamos usando nos testes
+    }
 
     if (!state.establishmentId) {
         console.error("Usuário sem Instituição vinculada.", user.email);
@@ -159,6 +175,89 @@ async function handleUserLogin(user) {
             state.config = { ...defaultConfig, ...data };
         }
         updateHeaderUI();
+
+        // --- SISTEMA DE PERMISSÕES RBAC ---
+        state.permissions = {
+            module_reception_view: false,
+            module_triage: false,
+            module_medical_record: false,
+            module_pharmacy: false,
+            module_admin: false,
+            is_sys_admin: false // Super admin ou criador da clínica
+        };
+
+        // 1. Tentar pegar as roles do usuário nesta instituição
+        const instUserRef = doc(db, `institutions/${state.establishmentId}/users`, user.uid);
+        const instUserSnap = await getDoc(instUserRef);
+
+        let userRoles = [];
+        if (instUserSnap.exists()) {
+            const userData = instUserSnap.data();
+            userRoles = userData.roles || [];
+
+            // Administradores de sistema (donos/criadores) tem acesso full
+            if (userRoles.includes('SYS_ADMIN') || userRoles.includes('ADM')) {
+                state.permissions.is_sys_admin = true;
+                Object.keys(state.permissions).forEach(k => state.permissions[k] = true);
+            }
+
+            // --- Integração SUS: Tenta achar o CBO nos customFields ---
+            if (userData.customFields && typeof userData.customFields === 'object') {
+                // Procura alguma chave que lembre CBO na estrutura (dependendo de como foi salvo)
+                state.profissional_cbo = userData.customFields['CBO_Especialidade'] ||
+                    userData.customFields['CBO SUS'] ||
+                    userData.customFields['cbo_search'] ||
+                    null;
+
+                // Busca fallback iterando os valores caso a key tenha mudado
+                if (!state.profissional_cbo) {
+                    const cboKey = Object.keys(userData.customFields).find(k => k.toLowerCase().includes('cbo'));
+                    if (cboKey) state.profissional_cbo = userData.customFields[cboKey];
+                }
+            }
+        }
+
+        state.userTitle = '';
+        state.userDisplayName = user.displayName || 'Usuário';
+
+        if (userRoles.length > 0 || state.permissions.is_sys_admin) {
+            const rolesSnap = await getDocs(collection(db, 'app_roles'));
+
+            rolesSnap.forEach(roleDoc => {
+                const roleData = roleDoc.data();
+
+                // Se o usuário possui este cargo
+                if (userRoles.includes(roleDoc.id)) {
+                    // Copiar todas as permissões concedidas neste cargo(módulos = true) para o state
+                    if (!state.permissions.is_sys_admin && roleData.permissions) {
+                        Object.keys(roleData.permissions).forEach(permKey => {
+                            if (roleData.permissions[permKey] === true) {
+                                state.permissions[permKey] = true;
+                            }
+                        });
+                    }
+
+                    // Identificador visual (Dra., Enfº)
+                    const uData = instUserSnap.exists() ? instUserSnap.data() : {};
+                    if (!state.userTitle) {
+                        if (uData.gender === 'F' && roleData.acronym_female) {
+                            state.userTitle = roleData.acronym_female + ' ';
+                        } else if (roleData.acronym) {
+                            state.userTitle = roleData.acronym + ' ';
+                        }
+                    }
+                }
+            });
+        }
+
+        const uData = instUserSnap.exists() ? instUserSnap.data() : {};
+        state.userDisplayName = state.userTitle + (uData.fullName || user.displayName || 'Usuário');
+
+        applyPermissionsToUI();
+        // ----------------------------------
+
+        // Instanciar dados vitais do SUS
+        window.susCboList = await SusDataService.getCbos();
 
         dom.authContainer.classList.add('hidden');
         dom.mainAppContainer.classList.remove('hidden');
@@ -184,6 +283,46 @@ async function handleUserLogin(user) {
         console.error("Erro setup inicial:", error);
         Toast.error('Erro ao carregar dados.');
         await signOut(auth);
+    }
+}
+
+function applyPermissionsToUI() {
+    const p = state.permissions;
+
+    // Mapeamento Botões -> Permissões Necessárias
+    // Se o usuário for is_sys_admin, p.module_* já estarão todos true pelo código do login.
+    const viewPermissions = {
+        'reception': p.module_reception_view,
+        'triage': p.module_triage,
+        'doctor': p.module_medical_record,
+        'historico': p.module_medical_record || p.module_admin, // Histórico pode ser visto por médicos ou admins locais
+        'monitoring': p.module_reception_view || p.module_admin, // Painel de monitoramento
+        'panel': true, // Painel de TV sempre liberado para quem tem acesso
+        'cadastro': p.module_reception_view || p.module_triage || p.module_medical_record, // Quase todos precisam de cadastro
+        'config': p.module_admin // Configurações da clínica
+    };
+
+    dom.navButtons.forEach(btn => {
+        const viewName = btn.dataset.view;
+        if (viewPermissions[viewName] === false) {
+            btn.classList.add('hidden');
+        } else {
+            btn.classList.remove('hidden');
+        }
+    });
+
+    // Se a view atual não for permitida, redireciona
+    const currentViewPermitted = state.currentView && viewPermissions[state.currentView] !== false;
+
+    if (!currentViewPermitted) {
+        // Acha a primeira view permitida
+        const allowedViews = Object.keys(viewPermissions).filter(k => viewPermissions[k]);
+        if (allowedViews.length > 0) {
+            navigateTo(allowedViews[0]);
+        } else {
+            // Nenhuma permissão
+            Toast.error("Você não tem permissão para acessar nenhum módulo.");
+        }
     }
 }
 
@@ -241,24 +380,62 @@ function render() {
 
     const activeViewElement = document.getElementById(`${state.currentView}-view`);
     if (activeViewElement && Templates[state.currentView]) {
-        activeViewElement.innerHTML = Templates[state.currentView](
-            state.patients,
-            state.user.uid,
-            state.attendedToday,
-            state.config,
-            state.announcementTemplates,
-            state.currentAnnouncement,
-            state.isPanelAudioActive,
-            state.cadastro
-        );
+        // Triagem precisa do objeto state completo como 3° argumento para ler triageQueueCollapsed
+        if (state.currentView === 'triage') {
+            activeViewElement.innerHTML = Templates.triage(
+                state.patients,
+                state.user.uid,
+                state
+            );
+        } else if (state.currentView === 'doctor') {
+            activeViewElement.innerHTML = Templates.doctor(
+                state.patients,
+                state.user.uid,
+                state
+            );
+        } else {
+            activeViewElement.innerHTML = Templates[state.currentView](
+                state.patients,
+                state.user.uid,
+                state.attendedToday,
+                state.config,
+                state.announcementTemplates,
+                state.currentAnnouncement,
+                state.isPanelAudioActive,
+                state.cadastro
+            );
+        }
     }
 
     // Hooks pós-renderização
     if (state.currentView === 'config') renderRoomNameInputs();
-    if (state.currentView === 'doctor') setupDoctorLocalSettings();
+    if (state.currentView === 'doctor') {
+        setupDoctorLocalSettings();
+        // Start consultation timer if there's an active patient
+        if (window.startConsultationTimer) window.startConsultationTimer();
+    }
 }
 
 function navigateTo(view) {
+    // Bloquear navegação via JS para rotas sem permissão
+    if (state.permissions) {
+        const p = state.permissions;
+        const viewPermissions = {
+            'reception': p.module_reception_view,
+            'triage': p.module_triage,
+            'doctor': p.module_medical_record,
+            'historico': p.module_medical_record || p.module_admin,
+            'monitoring': p.module_reception_view || p.module_admin,
+            'panel': true,
+            'cadastro': p.module_reception_view || p.module_triage || p.module_medical_record,
+            'config': p.module_admin
+        };
+        if (viewPermissions[view] === false) {
+            Toast.error("Acesso negado a este módulo.");
+            return;
+        }
+    }
+
     state.currentView = view;
     localStorage.setItem('lastView', view);
 
@@ -428,15 +605,41 @@ document.body.addEventListener('click', async (e) => {
                 'recall-triage': 'triage', 'recall-doctor': 'doctor',
                 'call-radiology': 'radiology', 'recall-radiology': 'radiology'
             };
+
+            const isTriageCall = action === 'call-for-triage' || action === 'recall-triage';
+            if (isTriageCall && action !== 'recall-triage') {
+                const hasActiveTriage = state.patients.some(p => p.status === 'em-triagem' && p.triagedBy === state.user.uid);
+                if (hasActiveTriage) {
+                    Toast.error('Você já possui um atendimento de triagem em andamento. Finalize ou cancele o atual antes de chamar outro paciente.');
+                    return;
+                }
+            }
+
             await makeCall(id, typeMap[action] || 'doctor');
             break;
 
-        case 'start-triage': await updatePatientStatus(id, 'em-triagem', { triagedBy: state.user.uid }); showTriageModal(id); break;
+        case 'start-triage':
+            const hasActiveTriageStart = state.patients.some(p => p.status === 'em-triagem' && p.triagedBy === state.user.uid && p.id !== id);
+            if (hasActiveTriageStart) {
+                Toast.error('Você já possui um atendimento de triagem em andamento. Finalize ou cancele o atual antes de iniciar outro.');
+                return;
+            }
+            await updatePatientStatus(id, 'em-triagem', { triagedBy: state.user.uid, callTimestamp: serverTimestamp() });
+            window.selectTriagePatient(id);
+            state.triageQueueCollapsed = true;
+            render();
+            break;
+        case 'submit-triage-form':
+            window.submitTriageForm(id);
+            break;
         case 'attend-patient-direct': await updatePatientStatus(id, 'em-atendimento', { attendedBy: state.user.uid, callTimestamp: serverTimestamp() }); break;
         case 'start-consultation':
             const p = state.patients.find(pat => pat.id === id);
             const status = p.status.includes('retorno') ? 'em-retorno' : 'em-atendimento';
             await updatePatientStatus(id, status, { callTimestamp: serverTimestamp() });
+            window.selectDoctorPatient(id);
+            state.doctorQueueCollapsed = true;
+            render();
             break;
         // atendimento radiologia
         case 'attend-radiology':
@@ -450,19 +653,7 @@ document.body.addEventListener('click', async (e) => {
 
         // Finalização
         case 'finish-consultation':
-            showConfirmationModal('Deseja finalizar o atendimento? Não será possível editar ou excluir receitas após a finalização.', async () => {
-                window.isAttendanceFinalized = true;
-                if (typeof window.renderPrescriptions === 'function') window.renderPrescriptions();
-
-                // NOVO: Adicionamos a lista de receitas ao pacote final que vai para o histórico
-                await archiveAndRemovePatient(id, {
-                    status: 'atendido',
-                    receitas: window.savedPrescriptions // <-- ESTA LINHA SALVA TUDO NO HISTÓRICO!
-                });
-
-                window.savedPrescriptions = [];
-                hideModal();
-            });
+            window.finishDoctorConsultation(id);
             break;
         case 'delete-patient': showConfirmationModal('Remover da fila?', async () => {
             await archiveAndRemovePatient(id, { status: 'cancelado-usuario', deletedBy: state.user.uid });
@@ -478,16 +669,32 @@ document.body.addEventListener('click', async (e) => {
         case 'cancel-call-radiology':
         case 'cancel-attend-radiology':
             await revertPatientStatus(id);
+            if (state.currentView === 'triage') {
+                window.selectedTriagePatientId = null;
+                state.triageQueueCollapsed = false;
+            } else if (state.currentView === 'doctor') {
+                window.selectedDoctorPatientId = null;
+                state.doctorQueueCollapsed = false;
+            }
             Toast.info('Chamada cancelada. Paciente retornou à fila.');
+            render();
             break;
 
         // Modais Específicos
+        case 'submit-triage-form':
+            window.submitTriageForm(id);
+            break;
         case 'submit-triage-priority':
             const prio = parseInt(btn.dataset.priority);
             await updatePatientStatus(id, 'aguardando-atendimento', { priority: prio, triageTimestamp: serverTimestamp() });
             hideModal();
             break;
-        case 'reclassify-risk': showTriageModal(id); break;
+        case 'reclassify-risk':
+            // Instead of opening a modal, we select them in the new UI
+            window.selectTriagePatient(id);
+            break;
+
+        // (Removido duplicate 'submit-triage-form' duplicado que vinha aqui)
 
         case 'finish-radiology': showRadiologyFinishModal(id); break;
         case 'rx-finish-close': await archiveAndRemovePatient(id, { status: 'atendido-rx' }); hideModal(); break;
@@ -550,6 +757,10 @@ document.body.addEventListener('input', (e) => {
         const key = e.target.id === 'tts-volume' ? 'ttsVolume' : 'bellVolume';
         state.config[key] = e.target.value;
     }
+
+    if (e.target.closest('#triage-form-container')) {
+        if (window.handleTriageChange) window.handleTriageChange(e.target);
+    }
 });
 
 // Adicione 'async' aqui para permitir o upload
@@ -560,6 +771,10 @@ document.body.addEventListener('change', async (e) => {
         const count = parseInt(e.target.value, 10);
         state.config.roomCount = count;
         renderRoomNameInputs(count);
+    }
+
+    if (e.target.closest('#triage-form-container')) {
+        if (window.handleTriageChange) window.handleTriageChange(e.target);
     }
 
     // 2. Cadastro: Busca de CEP
@@ -725,8 +940,10 @@ async function makeCall(patientId, callType) {
     if (callType === 'doctor') {
         updates.status = patient.status === 'aguardando-retorno' ? 'chamado-retorno' : 'chamado-medico';
         updates.attendedBy = state.user.uid;
-    } else if (callType === 'triage') updates.status = 'chamado-triagem';
-    else if (callType === 'radiology') updates.status = 'chamado-rx-ambulatorial';
+    } else if (callType === 'triage') {
+        updates.status = 'chamado-triagem';
+        updates.triagedBy = state.user.uid;
+    } else if (callType === 'radiology') updates.status = 'chamado-rx-ambulatorial';
 
     await updateDoc(doc(db, `institutions/${state.establishmentId}/patients`, patientId), updates);
     playCallSound({ ...patient, ...updates });
@@ -1051,8 +1268,20 @@ async function showQrModal() {
 
 function toggleHeader() {
     const header = document.getElementById('app-header');
+    const icon = document.getElementById('toggle-header-icon');
     if (!header) return;
-    header.style.display = (header.style.display === 'none') ? 'block' : 'none';
+
+    const isCurrentlyVisible = header.style.display !== 'none';
+    header.style.display = isCurrentlyVisible ? 'none' : 'block';
+
+    // Swap icon: X ↔ Hamburger (☰)
+    if (icon) {
+        if (isCurrentlyVisible) {
+            icon.innerHTML = '<path stroke-linecap="round" stroke-linejoin="round" d="M4 6h16M4 12h16M4 18h16" />';
+        } else {
+            icon.innerHTML = '<path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />';
+        }
+    }
 }
 
 function updateHeaderUI() {
@@ -1509,6 +1738,11 @@ window.abrirPrescricao = function (btn) {
     };
 
     state.prescModal.onSave = async (prescriptionData) => {
+        // ASSINATURA CBO SUS: Adiciona a assinatura se o profissional tiver o campo
+        if (state.profissional_cbo) {
+            prescriptionData.cbo_assinatura = state.profissional_cbo;
+        }
+
         window.savedPrescriptions.push(prescriptionData);
         window.renderPrescriptions();
 
@@ -1723,8 +1957,16 @@ window.openCertificate = async function (btn) {
             summary: `Atestado - ${certData.cid ? 'CID: ' + certData.cid : 'Sem CID'}`,
             text: certData.text,
             cid: certData.cid,
+            days: certData.days,
+            startDate: certData.date,
+            companion: certData.companion,
             patient: patientData
         };
+
+        // ASSINATURA CBO SUS
+        if (state.profissional_cbo) {
+            docToSave.cbo_assinatura = state.profissional_cbo;
+        }
 
         window.savedCertificates.push(docToSave);
         window.renderCertificates();
@@ -1908,3 +2150,416 @@ window.deleteCertificate = function (index) {
     });
 };
 
+// --- NOVA LÓGICA DE TRIAGEM (Formulário Lateral) ---
+window.selectedTriagePatientId = null;
+
+window.selectTriagePatient = function (id) {
+    if (window.selectedTriagePatientId === id) {
+        // Deselecionar se clicar no mesmo
+        window.selectedTriagePatientId = null;
+        state.triageQueueCollapsed = false;
+    } else {
+        window.selectedTriagePatientId = id;
+        state.triageQueueCollapsed = true;
+    }
+    render(); // Re-renderiza para mostrar o formulário ou esvaziá-lo
+};
+
+window.toggleTriageQueue = function () {
+    state.triageQueueCollapsed = !state.triageQueueCollapsed;
+    render();
+};
+
+window.updateGlasgowTotal = function () {
+    const eye = document.getElementById('gcs_nt_eye')?.checked ? 0 : parseInt(document.getElementById('gcs_eye')?.value || 0);
+    const verbal = document.getElementById('gcs_nt_verbal')?.checked ? 0 : parseInt(document.getElementById('gcs_verbal')?.value || 0);
+    const motor = document.getElementById('gcs_nt_motor')?.checked ? 0 : parseInt(document.getElementById('gcs_motor')?.value || 0);
+
+    const ntCount = [document.getElementById('gcs_nt_eye')?.checked, document.getElementById('gcs_nt_verbal')?.checked, document.getElementById('gcs_nt_motor')?.checked].filter(Boolean).length;
+
+    const totalEl = document.getElementById('gcs_total_display');
+    const inputEl = document.getElementById('gcs_total_input');
+    if (totalEl) {
+        if (ntCount === 3) {
+            totalEl.textContent = 'NT';
+            if (inputEl) inputEl.value = 'NT';
+        } else {
+            const total = eye + verbal + motor;
+            totalEl.textContent = total;
+            if (inputEl) inputEl.value = total;
+        }
+    }
+};
+
+window.selectTriageRisk = function (colorId, element) {
+    try {
+        const input = document.getElementById('triage_selected_risk');
+        if (input) input.value = colorId;
+
+        // Reset all
+        document.querySelectorAll('.triage-risk-selector').forEach(el => {
+            const circle = el.querySelector('.risk-circle');
+            if (circle) {
+                circle.classList.remove('scale-110', 'scale-125', 'border-white', 'border-blue-600', 'shadow-xl', 'opacity-100');
+                circle.classList.add('scale-90', 'border-transparent', 'opacity-40');
+            }
+            const label = el.querySelector('.risk-label');
+            if (label) {
+                label.classList.remove('font-extrabold', 'text-gray-900', 'scale-105', 'scale-110');
+                label.classList.add('font-bold', 'text-gray-500');
+            }
+        });
+
+        // Activate selected
+        if (element) {
+            const circle = element.querySelector('.risk-circle');
+            if (circle) {
+                circle.classList.remove('scale-90', 'border-transparent', 'opacity-40');
+                circle.classList.add('scale-125', 'border-blue-600', 'shadow-xl', 'opacity-100');
+            }
+            const label = element.querySelector('.risk-label');
+            if (label) {
+                label.classList.remove('font-bold', 'text-gray-500');
+                label.classList.add('font-extrabold', 'text-gray-900', 'scale-105');
+            }
+        }
+    } catch (e) { console.error("Erro selectTriageRisk:", e); }
+};
+
+window.toggleNegaAlergias = function (event) {
+    const input = document.getElementById('triage_allergies');
+    const btn = document.getElementById('allergies_btn_icon');
+
+    if (input.value === 'NEGA ALERGIA A MEDICAMENTOS') {
+        input.value = window._previousAllergiesValue || '';
+        if (btn) btn.textContent = '❌';
+        if (window.handleTriageChange) window.handleTriageChange(input);
+    } else {
+        if (input.value.trim() !== '') {
+            let tooltip = document.getElementById('nega-alergia-tooltip');
+            if (!tooltip) {
+                tooltip = document.createElement('div');
+                tooltip.id = 'nega-alergia-tooltip';
+                tooltip.className = 'absolute bg-white border border-yellow-400 shadow-xl rounded-lg p-3 z-[9999] flex flex-col items-center max-w-xs transition-opacity duration-200';
+                document.body.appendChild(tooltip);
+            }
+
+            tooltip.innerHTML = `
+                <p class="text-sm text-gray-800 font-bold mb-2">Substituir texto?</p>
+                <p class="text-xs text-gray-600 mb-3 text-center">O paciente informou que NEGA alergias? O texto atual será apagado.</p>
+                <div class="flex gap-2">
+                    <button id="nega-alergia-confirm" class="bg-red-500 text-white px-3 py-1 rounded text-xs font-bold hover:bg-red-600 shadow">Sim, NEGA</button>
+                    <button id="nega-alergia-cancel" class="bg-gray-200 text-gray-700 px-3 py-1 rounded text-xs font-bold hover:bg-gray-300">Cancelar</button>
+                </div>
+            `;
+
+            // Position exactly at the mouse pointer
+            if (event) {
+                const x = event.pageX;
+                const y = event.pageY;
+                tooltip.style.left = `${Math.max(10, Math.min(x - 50, window.innerWidth - 250))}px`;
+                tooltip.style.top = `${y + 15}px`;
+            } else {
+                tooltip.style.top = '50%';
+                tooltip.style.left = '50%';
+                tooltip.style.transform = 'translate(-50%, -50%)';
+            }
+
+            document.getElementById('nega-alergia-confirm').onclick = () => {
+                window._previousAllergiesValue = input.value;
+                input.value = 'NEGA ALERGIA A MEDICAMENTOS';
+                if (btn) btn.textContent = '✅';
+                if (window.handleTriageChange) window.handleTriageChange(input);
+                tooltip.remove();
+            };
+
+            document.getElementById('nega-alergia-cancel').onclick = () => tooltip.remove();
+        } else {
+            window._previousAllergiesValue = '';
+            input.value = 'NEGA ALERGIA A MEDICAMENTOS';
+            if (btn) btn.textContent = '✅';
+            if (window.handleTriageChange) window.handleTriageChange(input);
+        }
+    }
+};
+
+window.autoSaveTriageTimer = null;
+
+window.collectTriageData = function () {
+    const getVal = id => document.getElementById(id)?.value || '';
+    const pas = getVal('vital_pas');
+    const pad = getVal('vital_pad');
+    const pressao = (pas && pad) ? `${pas}x${pad} ` : '';
+
+    const triageData = {
+        peso: getVal('vital_weight'),
+        altura: getVal('vital_height'),
+        pressao: pressao,
+        temp: getVal('vital_temp'),
+        fc: getVal('vital_hr'),
+        fr: getVal('vital_rr'),
+        hgt: getVal('vital_hgt'),
+        spo2: getVal('vital_spo2'),
+        spo2_comp: getVal('vital_spo2_complement'),
+
+        glasgow: {
+            aberturaOcular: document.getElementById('gcs_nt_eye')?.checked ? 'NT' : (parseInt(getVal('gcs_eye')) || 0),
+            respostaVerbal: document.getElementById('gcs_nt_verbal')?.checked ? 'NT' : (parseInt(getVal('gcs_verbal')) || 0),
+            respostaMotora: document.getElementById('gcs_nt_motor')?.checked ? 'NT' : (parseInt(getVal('gcs_motor')) || 0)
+        },
+
+        queixaPrincipal: getVal('triage_complaint'),
+        historico: getVal('triage_notes'),
+        comorbidades: getVal('triage_comorbidities'),
+        alergias: getVal('triage_allergies'),
+
+        // Dados Gestacionais
+        gest_ig_sem: getVal('vital_ig_semanas'),
+        gest_ig_dias: getVal('vital_ig_dias'),
+        gest_method: getVal('vital_ig_metodo'),
+        gest_risco: getVal('vital_gest_risco'),
+        gest_vaginal: getVal('vital_vaginal'),
+        gest_cesarea: getVal('vital_cesarea'),
+        gest_bcf: getVal('vital_bcf'),
+        gest_afu: getVal('vital_afu'),
+        gest_gestas: getVal('vital_gestas'),
+        gest_para: getVal('vital_para'),
+        gest_abortos: getVal('vital_abortos'),
+        gest_perda_liquido: document.getElementById('gest_perda_liquido')?.checked || false,
+        gest_sangramento: document.getElementById('gest_sangramento')?.checked || false,
+        gest_movimentacao: document.getElementById('gest_movimentacao')?.checked || false
+    };
+
+    const gcsOcular = triageData.glasgow.aberturaOcular === 'NT' ? 0 : triageData.glasgow.aberturaOcular;
+    const gcsVerbal = triageData.glasgow.respostaVerbal === 'NT' ? 0 : triageData.glasgow.respostaVerbal;
+    const gcsMotor = triageData.glasgow.respostaMotora === 'NT' ? 0 : triageData.glasgow.respostaMotora;
+    const gcsNtCount = [triageData.glasgow.aberturaOcular, triageData.glasgow.respostaVerbal, triageData.glasgow.respostaMotora].filter(v => v === 'NT').length;
+
+    triageData.glasgowTotal = gcsNtCount === 3 ? 'NT' : (gcsOcular + gcsVerbal + gcsMotor);
+    return triageData;
+};
+
+window.handleTriageChange = function (target) {
+    if (window.autoSaveTriageTimer) clearTimeout(window.autoSaveTriageTimer);
+
+    // Auto-update select colors for gest risk if changed
+    if (target && target.id === 'vital_gest_risco') {
+        target.className = target.className.replace(/bg-\w+-100/g, '').replace(/text-\w+-700/g, '');
+        if (target.value === 'ALTO') target.classList.add('bg-red-100', 'text-red-700');
+        else if (target.value === 'MEDIO') target.classList.add('bg-yellow-100', 'text-yellow-700');
+        else if (target.value === 'BAIXO') target.classList.add('bg-green-100', 'text-green-700');
+        else target.classList.add('bg-white');
+    }
+
+    if (!window.selectedTriagePatientId) return;
+
+    window.autoSaveTriageTimer = setTimeout(async () => {
+        try {
+            const triageData = window.collectTriageData();
+            const updates = { triageData: triageData };
+
+            const gender = document.querySelector('input[name="sex"]:checked')?.value;
+            if (gender) updates.gender = gender;
+
+            const isPriority = document.getElementById('triage-is-priority')?.checked;
+            if (isPriority !== undefined) updates.isPriority = isPriority;
+
+            const selectedRiskInput = document.getElementById('triage_selected_risk');
+            if (selectedRiskInput && selectedRiskInput.value) {
+                updates.priority = parseInt(selectedRiskInput.value);
+            }
+
+            // Apenas atualiza silenciosamente
+            await updateDoc(doc(db, `institutions / ${state.establishmentId}/patients`, window.selectedTriagePatientId), updates);
+        } catch (e) { console.error("Erro AutoSave Triagem:", e); }
+    }, 1500); // Salva após 1.5s sem digitar
+};
+
+window.submitTriageForm = async function (id) {
+    const patientId = id || window.selectedTriagePatientId;
+    if (!patientId || patientId === "undefined") {
+        Toast.error('Nenhum paciente selecionado. Atualize a página e tente novamente.');
+        return;
+    }
+    window.selectedTriagePatientId = patientId;
+
+    const triageData = window.collectTriageData();
+
+    // Validações Obrigatórias
+    const selectedRiskInput = document.getElementById('triage_selected_risk');
+    if (!selectedRiskInput || !selectedRiskInput.value) {
+        Toast.error('Selecione uma classificação de risco (Manchester).');
+        return;
+    }
+    const priority = parseInt(selectedRiskInput.value);
+
+    // Validações Obrigatórias
+    const sexInput = document.querySelector('input[name="sex"]:checked');
+    if (!sexInput) {
+        Toast.error('A marcação de Sexo (Masc/Fem/Indet.) é obrigatória.');
+        return;
+    }
+    const gender = sexInput.value;
+
+    if (!triageData.queixaPrincipal || triageData.queixaPrincipal.trim() === '') {
+        Toast.error('A Queixa Principal é obrigatória.');
+        return;
+    }
+
+    if (!triageData.alergias || triageData.alergias.trim() === '') {
+        Toast.error('O campo de Alergias é obrigatório (Use o botão "NEGA ALERGIAS" se necessário).');
+        return;
+    }
+
+    try {
+        await updatePatientStatus(patientId, 'aguardando-atendimento', {
+            priority: priority,
+            triageData: triageData,
+            gender: gender,
+            isPriority: document.getElementById('triage-is-priority')?.checked || false,
+            triageTimestamp: serverTimestamp(),
+            triagedBy: state.user.uid
+        });
+
+        Toast.success('Triagem concluída com sucesso!');
+        window.selectedTriagePatientId = null; // Limpa seleção
+        state.triageQueueCollapsed = false; // Expande ao terminar
+        if (window.autoSaveTriageTimer) clearTimeout(window.autoSaveTriageTimer);
+        render(); // Re-renderiza a grid
+    } catch (error) {
+        console.error("Erro ao salvar triagem:", error);
+        Toast.error('Erro ao salvar os dados da triagem.');
+    }
+};
+
+window.selectRisk = function (priority) {
+    // Apenas UI feedback, a cor real é salva no submit
+    document.querySelectorAll('.risk-btn').forEach(btn => btn.classList.remove('ring-4', 'ring-offset-2', 'ring-gray-400', 'scale-105'));
+    const btn = document.querySelector(`.risk-btn[data-priority="${priority}"]`);
+    if (btn) {
+        btn.classList.add('ring-4', 'ring-offset-2', 'ring-gray-400', 'scale-105');
+    }
+};
+
+// --- NOVA LÓGICA DO MÉDICO (Prontuário Lateral) ---
+window.selectedDoctorPatientId = null;
+
+window.selectDoctorPatient = function (id) {
+    if (window.selectedDoctorPatientId === id) {
+        window.selectedDoctorPatientId = null;
+        state.doctorQueueCollapsed = false;
+    } else {
+        window.selectedDoctorPatientId = id;
+        state.doctorQueueCollapsed = true;
+    }
+    render();
+};
+
+window.toggleDoctorQueue = function () {
+    state.doctorQueueCollapsed = !state.doctorQueueCollapsed;
+    render();
+};
+
+window.importVitalsToNotes = function () {
+    const activeP = state.patients.find(p => (p.status === 'em-atendimento' || p.status === 'em-retorno') && p.attendedBy === state.user.uid);
+    if (!activeP || !activeP.triageData) { Toast.info('Sem dados de triagem para importar.'); return; }
+
+    const evolField = document.getElementById('doctor_evolution');
+    if (!evolField) return;
+
+    const t = activeP.triageData;
+    let text = "\nSINAIS VITAIS ADMISSIONAIS:\n";
+    const parts = [];
+    if (t.pressao) parts.push(`PA: ${t.pressao} mmHg`);
+    if (t.fc) parts.push(`FC: ${t.fc} bpm`);
+    if (t.fr) parts.push(`FR: ${t.fr} irpm`);
+    if (t.temp) parts.push(`Temp: ${t.temp} °C`);
+    if (t.hgt) parts.push(`HGT: ${t.hgt} mg/dL`);
+    if (t.spo2) parts.push(`SpO2: ${t.spo2}%${t.spo2_comp ? ` (${t.spo2_comp})` : ''}`);
+    if (t.peso) parts.push(`Peso: ${t.peso} kg`);
+    if (t.glasgowTotal) parts.push(`Glasgow: ${t.glasgowTotal}`);
+    text += parts.join(", ") + ".\n";
+
+    evolField.value = evolField.value ? evolField.value + '\n' + text : text;
+    Toast.success('Sinais vitais importados para a evolução!');
+};
+
+window.setDoctorActiveTab = function (tabId) {
+    // Hide all tab contents
+    document.querySelectorAll('.doctor-tab-content').forEach(el => el.classList.add('hidden'));
+    // Show selected tab content
+    const activeContent = document.getElementById(`doctor-tab-${tabId}`);
+    if (activeContent) activeContent.classList.remove('hidden');
+
+    // Update tab button styles
+    document.querySelectorAll('.doctor-tab').forEach(btn => {
+        btn.classList.remove('bg-white', 'text-indigo-600', 'border-b-2', 'border-indigo-600');
+        btn.classList.add('text-gray-500');
+    });
+    const activeBtn = document.querySelector(`.doctor-tab[data-tab="${tabId}"]`);
+    if (activeBtn) {
+        activeBtn.classList.remove('text-gray-500');
+        activeBtn.classList.add('bg-white', 'text-indigo-600', 'border-b-2', 'border-indigo-600');
+    }
+};
+
+window._consultationTimerInterval = null;
+window.startConsultationTimer = function () {
+    if (window._consultationTimerInterval) clearInterval(window._consultationTimerInterval);
+
+    const activeP = state.patients.find(p => (p.status === 'em-atendimento' || p.status === 'em-retorno') && p.attendedBy === state.user.uid);
+    if (!activeP || !activeP.callTimestamp) return;
+
+    window._consultationTimerInterval = setInterval(() => {
+        const timerEl = document.getElementById('doctor-consultation-timer');
+        if (!timerEl) { clearInterval(window._consultationTimerInterval); return; }
+
+        const startTime = activeP.callTimestamp?.seconds ? activeP.callTimestamp.seconds * 1000 : Date.now();
+        const diff = Date.now() - startTime;
+        if (diff > 0) {
+            const mins = Math.floor(diff / 60000);
+            const secs = Math.floor((diff % 60000) / 1000);
+            timerEl.textContent = `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
+        }
+    }, 1000);
+};
+
+window.finishDoctorConsultation = async function (patientId) {
+    if (!patientId) return;
+
+    const getVal = id => document.getElementById(id)?.value || '';
+
+    showConfirmationModal('Deseja finalizar o atendimento? As notas e receitas serão salvas no histórico do paciente.', async () => {
+        window.isAttendanceFinalized = true;
+
+        const doctorNotes = {
+            evolution: getVal('doctor_evolution'),
+            assessment: getVal('doctor_assessment'),
+            cid: getVal('doctor_cid'),
+            diagnosis: getVal('doctor_diagnosis')
+        };
+
+        try {
+            await archiveAndRemovePatient(patientId, {
+                status: 'atendido',
+                receitas: window.savedPrescriptions,
+                atestados: window.savedCertificates,
+                doctorNotes: doctorNotes,
+                attendedBy: state.user.uid,
+                finishTimestamp: serverTimestamp()
+            });
+
+            window.savedPrescriptions = [];
+            window.savedCertificates = [];
+            window.selectedDoctorPatientId = null;
+            if (window._consultationTimerInterval) clearInterval(window._consultationTimerInterval);
+
+            Toast.success('Atendimento médico finalizado com sucesso.');
+            hideModal();
+            render();
+        } catch (error) {
+            console.error("Erro ao finalizar atendimento:", error);
+            Toast.error('Erro ao finalizar atendimento.');
+        }
+    });
+};

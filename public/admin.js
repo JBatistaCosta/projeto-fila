@@ -1,5 +1,5 @@
-import { db, auth, functions } from './src/config/firebase.js';
-import { collection, getDocs, doc, getDoc, setDoc, updateDoc } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+import { db, auth, functions, storage } from './src/config/firebase.js';
+import { collection, getDocs, doc, getDoc, setDoc, updateDoc, deleteDoc } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
 import { onAuthStateChanged, signInWithEmailAndPassword, signOut } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
 import { httpsCallable } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-functions.js";
 
@@ -109,6 +109,7 @@ window.loadInstitutions = async function loadInstitutions() {
                         <th class="p-4 font-bold">Nome do Ambiente</th>
                         <th class="p-4 font-bold">Status</th>
                         <th class="p-4 font-bold">Plano</th>
+                        <th class="p-4 font-bold">Responsável</th>
                         <th class="p-4 font-bold text-right">Data Câmbio</th>
                         <th class="p-4 font-bold text-center">Ações</th>
                     </tr>
@@ -149,7 +150,9 @@ window.loadInstitutions = async function loadInstitutions() {
                     status: data.status || 'ACTIVE',
                     plan_tier: data.plan_tier || 'FREE',
                     cnes: data.cnes || '',
-                    mantenedora: data.mantenedora || ''
+                    mantenedora: data.mantenedora || '',
+                    adminName: data.adminName || '',
+                    adminEmail: data.adminEmail || ''
                 }).replace(/"/g, '&quot;');
 
                 html += `
@@ -163,11 +166,19 @@ window.loadInstitutions = async function loadInstitutions() {
                         <td class="p-4 text-sm font-semibold text-white">${data.name || 'Sem Rótulo'}</td>
                         <td class="p-4 text-sm">${statusBadge}</td>
                         <td class="p-4 text-sm">${planBadge}</td>
+                        <td class="p-4 text-xs text-slate-400">
+                            <div class="font-bold text-slate-300">${data.adminName || 'Conta Legado'}</div>
+                            <div class="truncate max-w-[150px]" title="${data.adminEmail || ''}">${data.adminEmail || '-'}</div>
+                        </td>
                         <td class="p-4 text-sm text-slate-400 text-right">${dateStr}</td>
-                        <td class="p-4 text-center space-x-2">
-                            <button onclick="openEditInstModal(${escapedData})" class="p-1.5 text-slate-400 hover:text-indigo-400 transition-colors rounded hover:bg-slate-800/50" title="Editar Instituição">
+                        <td class="p-4 text-center space-x-2 whitespace-nowrap">
+                            <button onclick="openEditInstModal(${escapedData})" class="p-1.5 text-slate-400 hover:text-indigo-400 transition-colors rounded hover:bg-slate-800/50" title="Editar Instituição / Responsável">
                                 <i data-lucide="edit" class="w-4 h-4"></i>
                             </button>
+                            ${data.status === 'INACTIVE' ? `
+                            <button onclick="deleteInstitution('${doc.id}')" class="p-1.5 text-slate-400 hover:text-red-400 transition-colors rounded hover:bg-slate-800/50" title="Excluir Instituição Inativa">
+                                <i data-lucide="trash-2" class="w-4 h-4"></i>
+                            </button>` : ''}
                             <a href="institution_dashboard.html?inst=${doc.id}" class="p-1.5 text-slate-400 hover:text-emerald-400 transition-colors rounded hover:bg-slate-800/50 inline-block" title="Acessar Painel da Instituição (Cargos, Usuários)">
                                 <i data-lucide="external-link" class="w-4 h-4"></i>
                             </a>
@@ -234,6 +245,8 @@ window.openEditInstModal = function (instData) {
     document.getElementById('edit-inst-plan').value = instData.plan_tier;
     document.getElementById('edit-inst-cnes').value = instData.cnes;
     document.getElementById('edit-inst-mantenedora').value = instData.mantenedora;
+    document.getElementById('edit-inst-admin-name').value = instData.adminName || '';
+    document.getElementById('edit-inst-admin-email').value = instData.adminEmail || '';
 
     document.getElementById('edit-inst-modal').classList.remove('hidden');
     document.getElementById('edit-inst-modal').classList.add('flex');
@@ -259,6 +272,8 @@ document.getElementById('edit-inst-form').addEventListener('submit', async (e) =
     const plan_tier = document.getElementById('edit-inst-plan').value;
     const cnes = document.getElementById('edit-inst-cnes').value;
     const mantenedora = document.getElementById('edit-inst-mantenedora').value;
+    const adminName = document.getElementById('edit-inst-admin-name').value;
+    const adminEmail = document.getElementById('edit-inst-admin-email').value;
 
     try {
         const instRef = doc(db, 'institutions', instId);
@@ -267,7 +282,9 @@ document.getElementById('edit-inst-form').addEventListener('submit', async (e) =
             status,
             plan_tier,
             cnes,
-            mantenedora
+            mantenedora,
+            adminName,
+            adminEmail
         });
         showToast('Instituição atualizada com sucesso!');
         closeEditInstModal();
@@ -281,6 +298,22 @@ document.getElementById('edit-inst-form').addEventListener('submit', async (e) =
         if (window.lucide) window.lucide.createIcons();
     }
 });
+
+// --- EXCLUSÃO DE INSTITUIÇÃO (APENAS DESENVOLVIMENTO) ---
+window.deleteInstitution = async function (instId) {
+    if (!confirm(`MODO DESENVOLVEDOR: Tem certeza absoluta que deseja excluir a instituição (ID: ${instId})? Esta ação é irreversível e subcoleções podem ficar orfãs no banco de dados.`)) {
+        return;
+    }
+
+    try {
+        await deleteDoc(doc(db, 'institutions', instId));
+        showToast('Instituição excluída com sucesso!', 'success');
+        await window.loadInstitutions();
+    } catch (error) {
+        console.error("Erro ao excluir instituição:", error);
+        showToast('Erro ao excluir instituição: ' + error.message, 'error');
+    }
+};
 
 // --- CARGOS GLOBAIS ---
 window.loadGlobalRoles = async function () {
@@ -393,6 +426,14 @@ window.openGlobalRoleModal = function (roleData = null) {
         roleData.customFields.forEach(f => window.addGlobalRoleField(f.name, f.required, f.type));
     }
 
+    // Resetar e mapear Permissões (Checkboxes)
+    document.querySelectorAll('.global-role-perm-checkbox').forEach(cb => {
+        cb.checked = false; // reset
+        if (isEdit && roleData.permissions && roleData.permissions[cb.value] === true) {
+            cb.checked = true;
+        }
+    });
+
     window.switchGlobalRoleTab('PERMISSIONS');
 
     const titleText = document.getElementById('global-role-title-text');
@@ -462,6 +503,7 @@ window.addGlobalRoleField = function (name = '', isRequired = false, type = 'tex
             <option value="number" ${type === 'number' ? 'selected' : ''}>Numérico</option>
             <option value="date" ${type === 'date' ? 'selected' : ''}>Data</option>
             <option value="uf" ${type === 'uf' ? 'selected' : ''}>Estado (UF)</option>
+            <option value="cbo_search" ${type === 'cbo_search' ? 'selected' : ''}>CBO SUS</option>
         </select>
 
         <label class="flex items-center gap-1.5 cursor-pointer border-l border-slate-800 pl-3 flex-shrink-0 w-24">
@@ -533,8 +575,14 @@ window.saveGlobalRole = async function (e) {
         }
     });
 
+    // Coleta as Permissões marcadas
+    const permissions = {};
+    document.querySelectorAll('.global-role-perm-checkbox:checked').forEach(cb => {
+        permissions[cb.value] = true;
+    });
+
     try {
-        const { addDoc, deleteDoc } = await import("https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js");
+        const { addDoc, deleteDoc, updateDoc } = await import("https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js");
 
         const data = {
             name_female,
@@ -544,6 +592,7 @@ window.saveGlobalRole = async function (e) {
             description,
             customFields: required_fields, // Salvando com as duas chaves por retrocompatibilidade se precisar
             required_fields: required_fields,
+            permissions: permissions, // Adicionado as permissões no data payload
             updated_at: new Date()
         };
 
@@ -558,7 +607,7 @@ window.saveGlobalRole = async function (e) {
             showToast('Cargo atualizado com sucesso!');
         } else {
             data.is_system = false;
-            data.permissions = {};
+            // Se for novo, usa as permissões coletadas de qualquer forma
             data.institution_id = null;
             data.created_at = new Date();
             await addDoc(collection(db, 'app_roles'), data);
@@ -666,4 +715,163 @@ window.loadGlobalAudit = async function loadGlobalAudit() {
             </div>`;
         if (window.lucide) window.lucide.createIcons();
     }
+}
+
+// --- ARQUIVOS OFICIAIS (SUS) ---
+window.loadOfficialFiles = async function loadOfficialFiles() {
+    const filesContainer = document.getElementById('official-files-container');
+    filesContainer.innerHTML = `
+        <div class="col-span-1 md:col-span-2 lg:col-span-3 p-12 text-center text-slate-500 flex flex-col items-center">
+            <i data-lucide="loader-2" class="w-8 h-8 animate-spin text-indigo-500 mb-4"></i>
+            Coletando metadata dos arquivos oficiais...
+        </div>`;
+
+    if (window.lucide) window.lucide.createIcons();
+
+    try {
+        const configRef = doc(db, 'system_config', 'official_files');
+        const configSnap = await getDoc(configRef);
+
+        let html = '';
+
+        if (!configSnap.exists() || Object.keys(configSnap.data()).length === 0) {
+            html = `
+                <div class="col-span-1 md:col-span-2 lg:col-span-3 p-8 text-center text-slate-500 bg-slate-950 rounded-xl border border-slate-800">
+                    <i data-lucide="file-warning" class="w-12 h-12 text-slate-700 mx-auto mb-3"></i>
+                    <p>Nenhuma tabela oficial foi enviada ao servidor ainda.</p>
+                </div>`;
+        } else {
+            const data = configSnap.data();
+            for (const [fileType, fileData] of Object.entries(data)) {
+
+                let iconStr = 'file-json';
+                if (fileType === 'sus_cbos') iconStr = 'users';
+                if (fileType === 'cid_10') iconStr = 'activity';
+                if (fileType === 'sigtap') iconStr = 'file-text';
+
+                const dateStr = fileData.updatedAt
+                    ? new Date(fileData.updatedAt.seconds * 1000).toLocaleString('pt-BR')
+                    : 'Desconhecido';
+
+                html += `
+                    <div class="bg-slate-950 p-5 rounded-xl border border-slate-800 hover:border-indigo-500/50 transition-colors group">
+                        <div class="flex items-center gap-4 mb-4">
+                            <div class="bg-slate-900 p-3 rounded-lg text-slate-400 group-hover:text-indigo-400 group-hover:bg-indigo-500/10 transition-colors">
+                                <i data-lucide="${iconStr}" class="w-6 h-6"></i>
+                            </div>
+                            <div>
+                                <h5 class="text-white font-bold text-sm uppercase tracking-wider">${fileType}</h5>
+                                <p class="text-[10px] text-slate-500 mt-0.5">Versão: ${fileData.version || 1}</p>
+                            </div>
+                        </div>
+                        <div class="space-y-2">
+                            <div class="flex justify-between items-center text-xs">
+                                <span class="text-slate-500">Última Atualização:</span>
+                                <span class="text-slate-300 font-mono">${dateStr}</span>
+                            </div>
+                            <div class="flex justify-between items-center text-xs">
+                                <span class="text-slate-500">Formato:</span>
+                                <span class="text-slate-300">JSON (.json)</span>
+                            </div>
+                            <div class="pt-3 mt-3 border-t border-slate-800/80">
+                                <a href="${fileData.url}" target="_blank" rel="noopener noreferrer" 
+                                   class="text-[10px] uppercase font-bold text-indigo-400 hover:text-indigo-300 flex items-center gap-1">
+                                    <i data-lucide="external-link" class="w-3 h-3"></i> Ver Arquivo Hospedado
+                                </a>
+                            </div>
+                        </div>
+                    </div>
+                `;
+            }
+        }
+
+        filesContainer.innerHTML = html;
+        if (window.lucide) window.lucide.createIcons();
+
+    } catch (error) {
+        console.error("Erro ao carregar arquivos oficiais:", error);
+        filesContainer.innerHTML = `
+            <div class="col-span-1 md:col-span-2 lg:col-span-3 p-8 text-center text-red-400 font-semibold bg-red-500/10 border border-red-500/20 rounded-xl">
+                <i data-lucide="alert-triangle" class="w-6 h-6 mx-auto mb-2"></i>
+                Erro ao ler <code>system_config/official_files</code> do Firestore.
+            </div>`;
+        if (window.lucide) window.lucide.createIcons();
+    }
+};
+
+const uploadOfficialFileForm = document.getElementById('upload-official-file-form');
+if (uploadOfficialFileForm) {
+    uploadOfficialFileForm.addEventListener('submit', async (e) => {
+        e.preventDefault();
+
+        const btn = document.getElementById('btn-upload-official-file');
+        const oldHtml = btn.innerHTML;
+        const fileInput = document.getElementById('official-file-input');
+        const fileTypeSelect = document.getElementById('official-file-type').value;
+        const file = fileInput.files[0];
+
+        if (!file) {
+            showToast('Selecione um arquivo .json', 'error');
+            return;
+        }
+
+        if (file.type !== 'application/json' && !file.name.endsWith('.json')) {
+            showToast('O arquivo precisa ser um JSON válido.', 'error');
+            return;
+        }
+
+        btn.disabled = true;
+        btn.innerHTML = `<i data-lucide="loader-2" class="w-4 h-4 animate-spin text-white"></i> Processando...`;
+        if (window.lucide) window.lucide.createIcons();
+
+        try {
+            const { ref, uploadBytes, getDownloadURL } = await import("https://www.gstatic.com/firebasejs/11.6.1/firebase-storage.js");
+
+            // 1. Upload to Firebase Storage
+            const storagePath = `official_data/${fileTypeSelect}.json`;
+            const fileRef = ref(storage, storagePath);
+
+            showToast('Fazendo upload para o Storage...', 'success');
+            await uploadBytes(fileRef, file);
+
+            // 2. Get Download URL
+            const downloadUrl = await getDownloadURL(fileRef);
+
+            // 3. Update Firestore Config Document
+            const configRef = doc(db, 'system_config', 'official_files');
+            const configSnap = await getDoc(configRef);
+
+            const now = new Date();
+            let currentVersion = 0;
+
+            if (configSnap.exists()) {
+                const data = configSnap.data();
+                if (data[fileTypeSelect] && data[fileTypeSelect].version) {
+                    currentVersion = data[fileTypeSelect].version;
+                }
+            }
+
+            const payload = {
+                [`${fileTypeSelect}`]: {
+                    url: downloadUrl,
+                    updatedAt: now,
+                    version: currentVersion + 1
+                }
+            };
+
+            await setDoc(configRef, payload, { merge: true });
+
+            showToast(`Arquivo ${fileTypeSelect} atualizado com sucesso!`);
+            uploadOfficialFileForm.reset();
+            await window.loadOfficialFiles();
+
+        } catch (error) {
+            console.error('Erro no upload de arquivo oficial:', error);
+            showToast('Erro ao processar arquivo. Verifique se o Storage está ativo.', 'error');
+        } finally {
+            btn.disabled = false;
+            btn.innerHTML = oldHtml;
+            if (window.lucide) window.lucide.createIcons();
+        }
+    });
 }

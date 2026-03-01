@@ -113,6 +113,11 @@
                 <i data-lucide="history" class="w-5 h-5 text-slate-500 group-hover:text-amber-400"></i>
                 Auditoria Global
             </a>
+            <a href="#" onclick="switchTab('official-files')" id="nav-official-files"
+                class="flex items-center gap-3 px-4 py-3 rounded-lg text-sm font-medium transition-all duration-200 group text-slate-400 hover:bg-slate-900 hover:text-white border border-transparent mt-2">
+                <i data-lucide="file-json" class="w-5 h-5 text-slate-500 group-hover:text-amber-400"></i>
+                Arquivos Oficiais (SUS)
+            </a>
             <a href="index.html"
                 class="flex items-center gap-3 px-4 py-3 rounded-lg text-sm font-medium transition-all duration-200 group text-slate-400 hover:bg-slate-900 hover:text-white border border-transparent mt-4">
                 <i data-lucide="arrow-left" class="w-5 h-5 text-slate-500 group-hover:text-amber-400"></i>
@@ -306,6 +311,81 @@
                 </div>
             </div>
 
+            <!-- VIEW: ARQUIVOS OFICIAIS (SUS) -->
+            <div id="view-official-files" class="hidden">
+                <div class="bg-slate-900 border border-slate-800 rounded-2xl overflow-hidden shadow-xl min-h-[400px]">
+                    <div class="p-6 border-b border-slate-800 flex justify-between items-center bg-slate-950/30">
+                        <div>
+                            <h3 class="text-lg font-bold text-white flex items-center gap-2">
+                                <i data-lucide="file-json" class="w-5 h-5 text-indigo-400"></i>
+                                Tabelas e Arquivos Oficiais
+                            </h3>
+                            <p class="text-xs text-slate-400 mt-1">Gerencie os arquivos JSON brutos utilizados para
+                                tabelas globais (CBO, SIGTAP, etc).</p>
+                        </div>
+                        <button onclick="loadOfficialFiles()"
+                            class="p-2 text-slate-400 hover:text-white hover:bg-slate-800 rounded-lg transition-colors border border-transparent hover:border-slate-700"
+                            title="Recarregar">
+                            <i data-lucide="refresh-cw" class="w-4 h-4"></i>
+                        </button>
+                    </div>
+
+                    <div class="p-6">
+                        <!-- UPLOAD CARD -->
+                        <div
+                            class="bg-slate-950/50 border border-slate-800 rounded-xl p-6 mb-8 flex flex-col lg:flex-row shadow-inner items-start lg:items-center gap-6">
+                            <div
+                                class="bg-indigo-500/10 p-4 rounded-full border border-indigo-500/20 text-indigo-400 flex-shrink-0 hidden lg:block">
+                                <i data-lucide="upload-cloud" class="w-8 h-8"></i>
+                            </div>
+                            <div class="flex-1 w-full">
+                                <h4 class="text-white font-bold mb-1 flex items-center gap-2"><i
+                                        data-lucide="upload-cloud" class="w-4 h-4 lg:hidden text-indigo-400"></i> Upload
+                                    de Arquivo Oficial</h4>
+                                <p class="text-sm text-slate-400 mb-4">Envie um arquivo <code>.json</code> contendo as
+                                    tabelas atualizadas. Hospitais lerão direto do Storage via URL na cache.</p>
+
+                                <form id="upload-official-file-form"
+                                    class="flex flex-col md:flex-row gap-4 items-end w-full">
+                                    <div class="flex-1 w-full">
+                                        <label class="block text-[10px] uppercase font-bold text-slate-500 mb-1">Tipo de
+                                            Tabela</label>
+                                        <select id="official-file-type" required
+                                            class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white focus:border-indigo-500 outline-none transition-colors">
+                                            <option value="sus_cbos">sus_cbos (Tabela de Ocupações CBO)</option>
+                                            <option value="cid_10">cid_10 (Classificação de Doenças)</option>
+                                            <option value="sigtap">sigtap (Procedimentos SUS)</option>
+                                        </select>
+                                    </div>
+                                    <div class="flex-1 w-full">
+                                        <label class="block text-[10px] uppercase font-bold text-slate-500 mb-1">Arquivo
+                                            JSON (.json)</label>
+                                        <input type="file" id="official-file-input" required accept=".json"
+                                            class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-1.5 text-sm text-white focus:border-indigo-500 outline-none transition-colors file:mr-4 file:py-1 file:px-3 file:rounded file:border-0 file:text-xs file:font-semibold file:bg-indigo-600 file:text-white hover:file:bg-indigo-500 cursor-pointer">
+                                    </div>
+                                    <button type="submit" id="btn-upload-official-file"
+                                        class="bg-indigo-600 hover:bg-indigo-500 text-white px-6 py-2 rounded-lg text-sm font-bold w-full md:w-auto flex justify-center items-center gap-2 transition-colors h-[38px]">
+                                        <i data-lucide="upload" class="w-4 h-4"></i> Fazer Upload
+                                    </button>
+                                </form>
+                            </div>
+                        </div>
+
+                        <!-- LIST DIRECTORY -->
+                        <h4
+                            class="text-sm font-bold text-white mb-4 uppercase tracking-wider border-b border-slate-800 pb-2">
+                            Arquivos Mapeados no Sistema</h4>
+                        <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4" id="official-files-container">
+                            <div
+                                class="col-span-1 md:col-span-2 lg:col-span-3 p-12 text-center text-slate-500 flex flex-col items-center">
+                                <i data-lucide="loader-2" class="w-8 h-8 animate-spin text-indigo-500 mb-4"></i>
+                                Lendo configuração de tabelas do Firestore...
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
         </div>
     </main>
 
@@ -356,6 +436,21 @@
                         <label class="block text-[10px] uppercase font-bold text-slate-500 mb-1">Mantenedora</label>
                         <input type="text" id="edit-inst-mantenedora"
                             class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white focus:border-indigo-500 outline-none">
+                    </div>
+                </div>
+
+                <div class="grid grid-cols-2 gap-4 border-t border-slate-800 pt-3 mt-3">
+                    <div class="col-span-2 md:col-span-1">
+                        <label class="block text-[10px] uppercase font-bold text-emerald-500 mb-1">Nome Resp.
+                            (Admin)</label>
+                        <input type="text" id="edit-inst-admin-name" placeholder="Ex: João Silva" required
+                            class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white focus:border-emerald-500 outline-none">
+                    </div>
+                    <div class="col-span-2 md:col-span-1">
+                        <label class="block text-[10px] uppercase font-bold text-emerald-500 mb-1">Email Resp.
+                            (Admin)</label>
+                        <input type="email" id="edit-inst-admin-email" placeholder="Ex: diretor@hospital.com" required
+                            class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white focus:border-emerald-500 outline-none">
                     </div>
                 </div>
 
@@ -482,12 +577,68 @@
                         pode acessar por padrão.
                     </div>
 
-                    <div id="global-role-permissions-container" class="space-y-3">
-                        <!-- Módulos renderizados via JS -->
-                        <div
-                            class="text-center text-slate-500 py-8 italic border border-dashed border-slate-800 rounded-lg">
-                            Salve o cargo primeiro para configurar os acessos aos módulos. (Em breve)
-                        </div>
+                    <div id="global-role-permissions-container"
+                        class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+                        <!-- Módulos renderizados -->
+                        <label
+                            class="flex items-center justify-between p-3 rounded-xl border border-slate-800 bg-slate-900 hover:border-emerald-500/30 cursor-pointer transition-colors group">
+                            <div>
+                                <div
+                                    class="text-xs font-bold text-white group-hover:text-emerald-400 transition-colors">
+                                    Recepção</div>
+                                <div class="text-[10px] text-slate-500">Acesso principal à fila</div>
+                            </div>
+                            <input type="checkbox" id="perm-module_reception_view" value="module_reception_view"
+                                class="global-role-perm-checkbox rounded border-slate-700 text-emerald-500 focus:ring-emerald-500 bg-slate-950">
+                        </label>
+
+                        <label
+                            class="flex items-center justify-between p-3 rounded-xl border border-slate-800 bg-slate-900 hover:border-emerald-500/30 cursor-pointer transition-colors group">
+                            <div>
+                                <div
+                                    class="text-xs font-bold text-white group-hover:text-emerald-400 transition-colors">
+                                    Triagem</div>
+                                <div class="text-[10px] text-slate-500">Sinais vitais e risco</div>
+                            </div>
+                            <input type="checkbox" id="perm-module_triage" value="module_triage"
+                                class="global-role-perm-checkbox rounded border-slate-700 text-emerald-500 focus:ring-emerald-500 bg-slate-950">
+                        </label>
+
+                        <label
+                            class="flex items-center justify-between p-3 rounded-xl border border-slate-800 bg-slate-900 hover:border-emerald-500/30 cursor-pointer transition-colors group">
+                            <div>
+                                <div
+                                    class="text-xs font-bold text-white group-hover:text-emerald-400 transition-colors">
+                                    Prontuário Médico</div>
+                                <div class="text-[10px] text-slate-500">Prescrições e atestados</div>
+                            </div>
+                            <input type="checkbox" id="perm-module_medical_record" value="module_medical_record"
+                                class="global-role-perm-checkbox rounded border-slate-700 text-emerald-500 focus:ring-emerald-500 bg-slate-950">
+                        </label>
+
+                        <label
+                            class="flex items-center justify-between p-3 rounded-xl border border-slate-800 bg-slate-900 hover:border-emerald-500/30 cursor-pointer transition-colors group">
+                            <div>
+                                <div
+                                    class="text-xs font-bold text-white group-hover:text-emerald-400 transition-colors">
+                                    Farmácia</div>
+                                <div class="text-[10px] text-slate-500">Baixa em medicamentos</div>
+                            </div>
+                            <input type="checkbox" id="perm-module_pharmacy" value="module_pharmacy"
+                                class="global-role-perm-checkbox rounded border-slate-700 text-emerald-500 focus:ring-emerald-500 bg-slate-950">
+                        </label>
+
+                        <label
+                            class="flex items-center justify-between p-3 rounded-xl border border-slate-800 bg-slate-900 hover:border-emerald-500/30 cursor-pointer transition-colors group">
+                            <div>
+                                <div
+                                    class="text-xs font-bold text-white group-hover:text-emerald-400 transition-colors">
+                                    Gestão Local</div>
+                                <div class="text-[10px] text-slate-500">Administração da clínica</div>
+                            </div>
+                            <input type="checkbox" id="perm-module_admin" value="module_admin"
+                                class="global-role-perm-checkbox rounded border-slate-700 text-emerald-500 focus:ring-emerald-500 bg-slate-950">
+                        </label>
                     </div>
                 </div>
 

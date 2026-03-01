@@ -91,6 +91,9 @@ exports.createInstitution = onCall(async (request) => {
     try {
         const instRef = await db.collection('institutions').add({
             name: name,
+            adminEmail: adminEmail,
+            adminName: 'Administrador Local',
+            status: 'ACTIVE',
             createdAt: new Date(),
             createdBy: request.auth.uid
         });
@@ -122,9 +125,12 @@ exports.createInstitution = onCall(async (request) => {
 
         // Link the user inside the institution's scope as 'ADM'
         await db.collection('institutions').doc(institutionId).collection('users').doc(userRecord.uid).set({
+            fullName: 'Administrador Local',
             roles: ['ADM'],
             userId: userRecord.uid,
             email: adminEmail,
+            status: 'ACTIVE',
+            gender: 'M',
             createdAt: new Date()
         });
 
@@ -144,7 +150,7 @@ exports.secureInviteUser = onCall(async (request) => {
         throw new HttpsError('unauthenticated', 'The function must be called while authenticated.');
     }
 
-    const { email, fullName, roles, observation, cpf, establishmentId, customFields } = request.data;
+    const { email, fullName, roles, observation, cpf, gender, establishmentId, customFields } = request.data;
 
     // For SaaS super admin, establishmentId might be null.
     // We adjust the rule: if creating a global SaaS user, only SuperAdmins can do it.
@@ -216,6 +222,7 @@ exports.secureInviteUser = onCall(async (request) => {
             email,
             name: fullName,
             cpf: cpf || null,
+            gender: gender || null,
             activeInstitutionId: activeInstId,
             institutions: institutionsArray,
             updatedAt: now
@@ -238,6 +245,7 @@ exports.secureInviteUser = onCall(async (request) => {
                 email,
                 roles, // Array of role strings
                 cpf: cpf || null,
+                gender: gender || null,
                 status: 'ACTIVE',
                 customFields: customFields || {},
                 updatedAt: now,

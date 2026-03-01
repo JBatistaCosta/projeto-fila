@@ -1,7 +1,8 @@
-import { app } from "./src/main.js";
+import { app } from "./src/config/firebase.js";
 import { getAuth, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
 import { getFirestore, doc, getDoc, collection, query, orderBy, limit, getDocs } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
 import { getFunctions, httpsCallable } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-functions.js";
+import { SusDataService } from './src/services/susDataService.js';
 
 const auth = getAuth(app);
 const db = getFirestore(app);
@@ -93,6 +94,9 @@ onAuthStateChanged(auth, async (user) => {
                 setTimeout(() => window.location.href = 'index.html', 3000);
                 return;
             }
+
+            // --- CARREGAR DADOS DO SUS DINAMICAMENTE (Cache) ---
+            window.susCboList = await SusDataService.getCbos();
 
             loadInstitutionDetails();
 
@@ -484,6 +488,16 @@ window.handleRoleSelectionChange = function () {
             inputHtml = `<input type="date" data-custom-field="${name}" data-custom-type="date" ${requiredAttr} class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white focus:border-emerald-500 outline-none transition-colors">`;
         } else if (field.type === 'number') {
             inputHtml = `<input type="number" data-custom-field="${name}" data-custom-type="number" ${requiredAttr} placeholder="Preencher ${name}" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white focus:border-emerald-500 outline-none transition-colors">`;
+        } else if (field.type === 'cbo_search') {
+            inputHtml = `
+                <div class="relative w-full">
+                    <div class="absolute inset-y-0 left-0 flex items-center pl-3 pointer-events-none text-emerald-500">
+                        <i data-lucide="search" class="w-4 h-4"></i>
+                    </div>
+                    <input type="text" data-custom-field="${name}" data-custom-type="cbo_search" ${requiredAttr} placeholder="Buscar CBO ou Cargo..." autocomplete="off" onkeyup="searchLocalCBO(this)" class="w-full bg-slate-950 border border-slate-700 rounded-lg pl-9 pr-3 py-2 text-sm text-white focus:border-emerald-500 outline-none transition-colors">
+                    <ul class="cbo-autocomplete-results hidden absolute z-50 w-full bg-slate-900 border border-slate-700 rounded-lg mt-1 max-h-48 overflow-y-auto shadow-2xl custom-scrollbar text-xs text-slate-300"></ul>
+                </div>
+            `;
         } else {
             // Default: text
             inputHtml = `<input type="text" data-custom-field="${name}" data-custom-type="text" ${requiredAttr} placeholder="Preencher ${name}" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white focus:border-emerald-500 outline-none transition-colors">`;
@@ -521,6 +535,7 @@ document.getElementById('form-invite')?.addEventListener('submit', async (e) => 
         email: document.getElementById('invite-email').value,
         fullName: document.getElementById('invite-name').value,
         cpf: document.getElementById('invite-cpf').value || null,
+        gender: document.getElementById('invite-gender').value || 'M',
         roles: selectedRoles,
         customFields: customFields, // Envia para o Cloud Function
         observation: 'Convidado via Painel Local'
@@ -551,6 +566,11 @@ window.loadLocalUsers = async function () {
         const _collection = collection;
         const querySnapshot = await getDocs(_collection(db, `institutions/${currentInstId}/users`));
 
+        // Cache global roles for title resolution
+        const rolesSnap = await getDocs(_collection(db, 'app_roles'));
+        const rolesCache = {};
+        rolesSnap.forEach(r => rolesCache[r.id] = r.data());
+
         let html = '';
         if (querySnapshot.empty) {
             html = `<tr><td colspan="4" class="p-8 text-center text-slate-500">Nenhum usuário encontrado.</td></tr>`;
@@ -564,15 +584,34 @@ window.loadLocalUsers = async function () {
                 if (data.status === 'ACTIVE' || !data.status) statusBadge = `<span class="bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 px-2 py-1 rounded text-[10px] font-bold">ATIVO</span>`;
                 if (data.status === 'REVOKED') statusBadge = `<span class="bg-red-500/10 text-red-400 border border-red-500/20 px-2 py-1 rounded text-[10px] font-bold">REVOGADO</span>`;
 
+                let userTitle = '';
+                if (data.roles && data.roles.length > 0) {
+                    // Tries to map the first applicable role acronym
+                    for (const roleCode of data.roles) {
+                        const rData = rolesCache[roleCode];
+                        if (rData) {
+                            if (data.gender === 'F' && rData.acronym_female) {
+                                userTitle = rData.acronym_female + ' ';
+                                break;
+                            } else if (rData.acronym) {
+                                userTitle = rData.acronym + ' ';
+                                break;
+                            }
+                        }
+                    }
+                }
+
+                const displayName = userTitle + (data.fullName || 'Sem Nome');
+
                 html += `
                      <tr class="hover:bg-slate-800/50 transition-colors group">
                          <td class="p-5">
                             <div class="flex items-center gap-3">
                                 <div class="w-8 h-8 rounded-full bg-slate-800 flex items-center justify-center text-xs font-bold text-slate-500 border border-slate-700">
-                                    ${(data.fullName || data.email || 'U')[0].toUpperCase()}
+                                    ${(displayName || data.email || 'U')[0].toUpperCase()}
                                 </div>
                                 <div>
-                                    <div class="font-bold text-sm text-slate-200">${data.fullName || 'Sem Nome'}</div>
+                                    <div class="font-bold text-sm text-slate-200">${displayName}</div>
                                     <div class="text-xs text-slate-500">${data.email}</div>
                                 </div>
                             </div>
@@ -616,3 +655,59 @@ window.toggleUserStatus = async function (uid, email, action) {
         showToast('Erro ao atualizar status', 'error');
     }
 }
+
+// --- BUSCA DINÂMICA DE CBO SUS ---
+window.searchLocalCBO = function (inputElem) {
+    const term = inputElem.value.toLowerCase().trim();
+    const resultsContainer = inputElem.nextElementSibling; // A tag <ul> logo abaixo do input
+
+    if (term.length < 2) {
+        resultsContainer.innerHTML = '';
+        resultsContainer.classList.add('hidden');
+        return;
+    }
+
+    // `window.susCboList` será carregado de um arquivo estático para não onerar o banco
+    const cbos = window.susCboList || [];
+
+    const matches = cbos.filter(c =>
+        c.nome.toLowerCase().includes(term) ||
+        c.codigo.includes(term)
+    ).slice(0, 50); // Limita a 50 resultados para performance
+
+    if (matches.length === 0) {
+        resultsContainer.innerHTML = '<li class="p-2 text-slate-500 italic">Nenhum CBO encontrado.</li>';
+        resultsContainer.classList.remove('hidden');
+        return;
+    }
+
+    let html = '';
+    matches.forEach(match => {
+        // Escapa aspas para evitar quebrar o HTML no onclick
+        const safeName = match.nome.replace(/"/g, '&quot;');
+        html += `
+            <li class="p-2 hover:bg-emerald-500/20 hover:text-emerald-400 cursor-pointer border-b border-slate-800 last:border-0 transition-colors" 
+                onclick="selectCBO(this, '${match.codigo}', '${safeName}')">
+                <div class="font-bold flex items-center justify-between">
+                    <span>${match.nome}</span>
+                    <span class="text-[10px] font-mono bg-slate-800 px-1 rounded text-slate-400">${match.codigo}</span>
+                </div>
+            </li>
+        `;
+    });
+
+    resultsContainer.innerHTML = html;
+    resultsContainer.classList.remove('hidden');
+};
+
+window.selectCBO = function (liElem, codigo, nome) {
+    const ul = liElem.parentElement;
+    const input = ul.previousElementSibling;
+
+    // Define o valor visual e o valor de salvamento (vamos salvar "CÓDIGO - NOME")
+    input.value = `${codigo} - ${nome}`;
+
+    // Esconde a lista
+    ul.innerHTML = '';
+    ul.classList.add('hidden');
+};

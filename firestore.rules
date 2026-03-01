@@ -67,10 +67,8 @@ service cloud.firestore {
 
     // --- 4. CARGOS E FUNÇÕES (APP ROLES) ---
     match /app_roles/{roleId} {
-      // Leitura para usuários logados da mesma instituição
-      allow read: if isSuperAdmin() || 
-                    (request.auth != null && resource.data.institution_id == null) || // Roles globais/sistema
-                    (request.auth != null && exists(/databases/$(database)/documents/institutions/$(resource.data.institution_id)/users/$(request.auth.uid)));
+      // Leitura para usuários logados (Nomes de cargos e booleanos de permissões não são dados sensíveis)
+      allow read: if isAuthenticated();
       
       // Escrita para SuperAdmins ou Admins da instituição
       allow write: if isSuperAdmin() || 
@@ -99,6 +97,12 @@ service cloud.firestore {
 
       // PERMITIR EDITAR/APAGAR: Apenas se o template já pertencer ao usuário
       allow update, delete: if isResourceOwner();
+    }
+
+    // --- 7. CONFIGURAÇÕES DO SISTEMA (ARQUIVOS OFICIAIS, ETC) ---
+    match /system_config/{configId} {
+      allow read: if isAuthenticated();
+      allow write: if isSuperAdmin();
     }
   }
 }

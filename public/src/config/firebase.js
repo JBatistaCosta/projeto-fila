@@ -16,7 +16,7 @@ const firebaseConfig = {
     measurementId: "G-MWVSPQWQBJ"
 };
 
-const app = initializeApp(firebaseConfig);
+export const app = initializeApp(firebaseConfig);
 
 // Exportar para usar nos outros arquivos
 export const db = getFirestore(app);

@@ -141,7 +141,7 @@ export class CertificateView {
 
         // 2. Extrair dados do médico
         const localSettings = JSON.parse(localStorage.getItem('doctorSettings') || '{}');
-        const doctorName = localSettings.name || user.displayName || 'Médico Responsável';
+        const doctorName = localSettings.name || window.state?.userDisplayName || user.displayName || 'Médico Responsável';
         const doctorCRM = localSettings.crm || user.crm || '___';
         const doctorUF = localSettings.uf || user.uf || 'UF';
 

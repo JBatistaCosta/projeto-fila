@@ -228,7 +228,7 @@ export const PrescriptionView = {
         const timeString = now.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
 
         const localSettings = JSON.parse(localStorage.getItem('doctorSettings') || '{}');
-        const doctorName = localSettings.name || authUser.displayName || 'Médico Responsável';
+        const doctorName = localSettings.name || window.state?.userDisplayName || authUser.displayName || 'Médico Responsável';
         const doctorCRM = localSettings.crm || authUser.crm || '___';
         const doctorUF = localSettings.uf || authUser.uf || 'UF';
         const doctorRoom = localSettings.room || '';
