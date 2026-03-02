@@ -6,6 +6,8 @@ import {
     calculateAge,
     UFS
 } from '../../utils/helpers.js';
+import { renderQueueTable, renderReturnTable, riskColors } from './queueTable.js';
+import { renderExamRequestPanel } from '../ExamRequestForm.js';
 
 export const doctor = (patients, userUid, state) => {
     const config = state.config || {};
@@ -115,70 +117,19 @@ export const doctor = (patients, userUid, state) => {
         `;
     } else {
         html += `
-            <div class="lg:w-80 xl:w-96 bg-white rounded-lg shadow-md overflow-hidden flex flex-col max-h-[80vh] shrink-0 transition-all duration-300">
-                <div class="p-4 border-b bg-indigo-50 border-indigo-100 flex justify-between items-center">
-                    <h2 class="text-lg font-bold text-indigo-800 flex items-center gap-2">
-                        <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4.318 6.318a4.5 4.5 0 000 6.364L12 20.364l7.682-7.682a4.5 4.5 0 00-6.364-6.364L12 7.636l-1.318-1.318a4.5 4.5 0 00-6.364 0z" /></svg>
+            <div class="bg-white rounded-lg shadow-md overflow-hidden flex flex-col max-h-[80vh] shrink-0 transition-all duration-300" style="min-width:0; flex: 0 0 auto; width:100%;">
+                <div class="p-3 border-b bg-indigo-50 border-indigo-100 flex justify-between items-center">
+                    <h2 class="text-sm font-bold text-indigo-800 flex items-center gap-2">
+                        <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4.318 6.318a4.5 4.5 0 000 6.364L12 20.364l7.682-7.682a4.5 4.5 0 00-6.364-6.364L12 7.636l-1.318-1.318a4.5 4.5 0 00-6.364 0z" /></svg>
                         Fila Médica (${allQueuePatients.length})
                     </h2>
                     <button onclick="window.toggleDoctorQueue()" class="p-1.5 text-indigo-400 hover:text-indigo-600 hover:bg-indigo-100 rounded-md transition-colors" title="Recolher Fila">
                         <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 19l-7-7 7-7" /></svg>
                     </button>
                 </div>
-                <div class="overflow-y-auto flex-1 p-2 space-y-2">
-                    ${allQueuePatients.length === 0 ? '<p class="text-center text-gray-500 mt-10">Nenhum paciente aguardando.</p>' : ''}
-                    ${allQueuePatients.map(p => {
-            const style = riskColors[p.priority] || riskColors[6];
-            const { time, wait } = getWaitInfo(p.triageTimestamp || p.receptionTimestamp);
-            const isActive = p.status === 'em-atendimento' || p.status === 'em-retorno';
-            const isCalled = p.status === 'chamado-medico' || p.status === 'chamado-retorno';
-
-            let actionsHtml = '';
-            if (isActive) {
-                actionsHtml = `
-                            <div class="flex gap-2 w-full mt-2 border-t pt-2">
-                                <div class="flex-1 bg-green-50 border border-green-200 text-green-700 text-center py-1.5 rounded text-xs font-bold flex items-center justify-center gap-1">
-                                    <span class="animate-pulse">●</span> Em Atendimento
-                                </div>
-                                <button data-action="cancel-attendance" data-id="${p.id}" title="Cancelar e devolver p/ fila" class="bg-red-100 text-red-600 px-2 rounded hover:bg-red-200 border border-red-200 text-xs">✕</button>
-                            </div>`;
-            } else if (isCalled) {
-                actionsHtml = `
-                            <div class="flex gap-1 w-full flex-wrap justify-end mt-2 border-t pt-2">
-                                <button data-action="recall-doctor" data-id="${p.id}" title="Chamar Novamente" class="p-1.5 bg-blue-100 text-blue-700 rounded hover:bg-blue-200 border border-blue-200 text-xs">🔊</button>
-                                <button data-action="start-consultation" data-id="${p.id}" title="Atender Agora" class="p-1.5 bg-green-100 text-green-700 rounded hover:bg-green-200 border border-green-200 text-xs">▶</button>
-                                <button data-action="cancel-call-doctor" data-id="${p.id}" title="Cancelar Chamado" class="p-1.5 bg-yellow-100 text-yellow-700 rounded hover:bg-yellow-200 border border-yellow-200 text-xs">↩</button>
-                                <button data-action="no-show-doctor" data-id="${p.id}" title="Não Compareceu" class="p-1.5 bg-gray-200 text-gray-600 rounded hover:bg-gray-300 border border-gray-300 text-xs">👤✕</button>
-                                <button data-action="delete-patient" data-id="${p.id}" title="Excluir" class="p-1.5 bg-red-100 text-red-600 rounded hover:bg-red-200 border border-red-200 text-xs">🗑</button>
-                            </div>`;
-            } else {
-                actionsHtml = `
-                            <div class="flex gap-2 w-full mt-2 border-t pt-2">
-                                <button data-action="call-patient" data-id="${p.id}" class="flex-1 py-1.5 bg-blue-600 text-white rounded hover:bg-blue-700 font-medium text-xs flex justify-center items-center gap-1 shadow-sm">🔊 Chamar</button>
-                                <button data-action="attend-patient-direct" data-id="${p.id}" title="Atender sem chamar" class="px-2 bg-green-100 text-green-700 rounded hover:bg-green-200 border border-green-200 text-xs">▶</button>
-                                <button data-action="delete-patient" data-id="${p.id}" title="Excluir" class="px-2 bg-gray-100 text-gray-500 rounded hover:bg-red-100 hover:text-red-600 border border-gray-200 text-xs">🗑</button>
-                            </div>`;
-            }
-
-            return `
-                        <div class="border-l-4 rounded-r-lg p-3 cursor-pointer shadow-sm bg-white hover:bg-gray-50 transition-all ${style.border} ${isCalled ? 'ring-2 ring-indigo-400 bg-indigo-50' : ''} ${isActive ? 'ring-2 ring-green-400 bg-green-50' : ''}">
-                            <div class="flex justify-between items-start mb-1">
-                                <div class="w-full">
-                                    <div class="flex items-center justify-between mb-1">
-                                        <span class="text-[10px] font-bold px-1.5 py-0.5 rounded ${style.bg} ${style.text}">${style.label}</span>
-                                        <div class="flex items-center gap-1 text-xs text-indigo-700 font-bold">🕐 <span>${time} (${wait})</span></div>
-                                    </div>
-                                    <h3 class="font-bold text-gray-800 text-base leading-tight">${p.name}</h3>
-                                    <div class="flex justify-between items-center mt-1">
-                                        <p class="text-xs text-gray-500">${p.gender === 'M' ? 'Masc' : (p.gender === 'F' ? 'Fem' : 'Indet')} • ${p.age}</p>
-                                        ${isCalled ? '<span class="text-[10px] font-black bg-yellow-300 text-yellow-900 px-2 py-0.5 rounded animate-pulse shadow-sm">CHAMADO</span>' : ''}
-                                    </div>
-                                </div>
-                            </div>
-                            ${actionsHtml}
-                        </div>
-                    `;
-        }).join('')}
+                <div class="overflow-y-auto flex-1">
+                    ${renderQueueTable(allQueuePatients, 'doctor', 'Fila Médica', 'bg-indigo-50/50')}
+                    ${returning.length > 0 ? renderReturnTable(returning) : ''}
                 </div>
             </div>
         `;
@@ -369,10 +320,7 @@ export const doctor = (patients, userUid, state) => {
                         </div>
                         <!-- Tab: Exams -->
                         <div id="doctor-tab-exams" class="doctor-tab-content hidden">
-                            <div class="text-center text-gray-400 py-8">
-                                <span class="text-4xl">🔬</span>
-                                <p class="mt-2 font-medium">Módulo de Exames em desenvolvimento.</p>
-                            </div>
+                            ${renderExamRequestPanel('doctor', activePatient.imagingRequests || [], activePatient.id)}
                         </div>
                         <!-- Tab: Referral -->
                         <div id="doctor-tab-referral" class="doctor-tab-content hidden">
@@ -403,27 +351,6 @@ export const doctor = (patients, userUid, state) => {
 
     html += `</div></div>`; // close column 2 + main flex
 
-    // ================================
-    //  RETURNS TABLE (PRESERVED)
-    // ================================
-    if (returning.length > 0) {
-        html += `
-            <div class="mt-6 bg-white p-4 rounded-lg shadow-md">
-                <h3 class="text-xl font-semibold mb-2 border-b pb-2">Aguardando Retorno (${returning.length})</h3>
-                <div class="overflow-x-auto"><table class="w-full text-sm"><thead class="text-xs text-gray-700 uppercase bg-gray-50"><tr><th class="p-2">Cód.</th><th class="p-2">Nome</th><th class="p-2">Tipo</th><th class="p-2">Idade</th><th class="p-2">Origem</th><th class="p-2">Status</th><th class="p-2">Ações</th></tr></thead><tbody>`;
-        html += returning.map(p => {
-            const statusText = p.status === 'chamado-retorno' ? 'CHAMADO' : 'AGUARDANDO';
-            const statusClass = p.status === 'chamado-retorno' ? 'bg-blue-100 text-blue-800' : 'bg-gray-100';
-            let actionsHtml;
-            if (p.status === 'chamado-retorno') {
-                actionsHtml = `<button data-action="recall-doctor" data-id="${p.id}" class="bg-blue-500 text-white py-1 px-2 text-xs rounded">Chamar Novamente</button> <button data-action="cancel-call-doctor" data-id="${p.id}" class="bg-yellow-500 text-white py-1 px-2 text-xs rounded">Cancelar</button> <button data-action="start-consultation" data-id="${p.id}" class="bg-green-500 text-white py-1 px-2 text-xs rounded">Atender</button>`;
-            } else {
-                actionsHtml = `<button data-action="call-patient" data-id="${p.id}" class="bg-red-500 text-white py-1 px-2 text-xs rounded">Chamar</button>`;
-            }
-            return `<tr class="bg-white border-b hover:bg-gray-50"><td class="p-2">${p.visitId || '-'}</td><td class="p-2">${p.name}</td><td class="p-2 text-center font-bold">${p.isPriority ? 'P' : 'C'}</td><td class="p-2">${p.age}</td><td class="p-2">${p.returnOrigin || 'Recepção'}</td><td class="p-2"><span class="px-2 py-1 text-xs rounded-full ${statusClass}">${statusText}</span></td><td class="p-2"><div class="flex flex-wrap gap-1">${actionsHtml} <button data-action="no-show-doctor" data-id="${p.id}" class="bg-gray-400 text-white py-1 px-2 text-xs rounded">Não Comp.</button></div></td></tr>`;
-        }).join('');
-        html += `</tbody></table></div></div>`;
-    }
 
     return html;
 };

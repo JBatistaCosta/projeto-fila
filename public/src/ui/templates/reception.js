@@ -11,7 +11,35 @@ export const reception = (patients) => {
     const waitingForTriage = patients.filter(p => p.status === 'aguardando-triagem' || p.status === 'chamado-triagem');
 
     return `
-        <h2 class="text-2xl font-semibold mb-4 text-gray-700">Recepção - Admissão de Pacientes</h2>
+        <div class="flex justify-between items-center mb-4">
+            <h2 class="text-2xl font-semibold text-gray-700 flex items-center gap-2">
+                <svg xmlns="http://www.w3.org/2000/svg" class="h-6 w-6 text-blue-600" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0z" /></svg>
+                Recepção - Admissão de Pacientes
+            </h2>
+            <button onclick="document.getElementById('reception-config-panel').classList.toggle('hidden')" 
+                    class="bg-gray-200 hover:bg-gray-300 text-gray-700 px-4 py-2 rounded-lg text-sm font-medium flex items-center gap-2">
+                <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" viewBox="0 0 20 20" fill="currentColor"><path fill-rule="evenodd" d="M11.49 3.17c-.38-1.56-2.6-1.56-2.98 0l-.1.41a2 2 0 01-1.2 1.2l-.41.1c-1.56.38-1.56 2.6 0 2.98l.41.1a2 2 0 011.2 1.2l.1.41c.38 1.56 2.6 1.56 2.98 0l.1-.41a2 2 0 011.2-1.2l.41-.1c1.56-.38 1.56-2.6 0-2.98l-.41-.1a2 2 0 01-1.2-1.2l-.1-.41zM10 5a5 5 0 100 10 5 5 0 000-10z" clip-rule="evenodd" /></svg>
+                Configurar Guichê
+            </button>
+        </div>
+
+        <div id="reception-config-panel" class="hidden bg-blue-50 border border-blue-200 p-4 rounded-lg mb-4 shadow-sm">
+            <h3 class="font-bold text-blue-800 mb-3 text-sm uppercase">Dados do Operador (Salvos neste computador)</h3>
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+                <div>
+                    <label class="block text-xs font-bold text-gray-600 mb-1">Guichê / Estação</label>
+                    <input type="text" id="local-reception-station" class="w-full border rounded p-2 text-sm" placeholder="Ex: Guichê 1">
+                </div>
+                <div class="md:col-span-2">
+                    <label class="block text-xs font-bold text-gray-600 mb-1">Nome do Operador</label>
+                    <input type="text" id="local-reception-name" class="w-full border rounded p-2 text-sm" placeholder="Ex: Maria Silva">
+                </div>
+            </div>
+            <div class="mt-4 flex justify-end">
+                <button onclick="window.saveLocalSettings('reception')" class="bg-blue-600 hover:bg-blue-700 text-white font-bold py-2 px-6 rounded-lg shadow-sm text-sm transition">Salvar Dados</button>
+            </div>
+            <p class="text-xs text-blue-600 mt-2">* Estes dados são usados para identificação do operador e guichê.</p>
+        </div>
         
         <div class="bg-white p-4 rounded-lg shadow-md mb-6">
             <label for="reception-search-input" class="block text-sm font-medium text-gray-700">Buscar Paciente Cadastrado (Nome, Prontuário, CPF ou CNS)</label>

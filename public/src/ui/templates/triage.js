@@ -6,6 +6,7 @@ import {
     calculateAge,
     UFS
 } from '../../utils/helpers.js';
+import { renderQueueTable } from './queueTable.js';
 
 export const triage = (patients, userUid, state) => {
     // 1. Lógica para pacientes AGUARDANDO TRIAGEM
@@ -31,7 +32,38 @@ export const triage = (patients, userUid, state) => {
         { id: 6, label: "ELETIVO/PROC.", color: "bg-white", border: "border-gray-300", isWhite: true }
     ];
 
-    let html = `<div class="min-h-[calc(100vh-12rem)] bg-gray-100 p-2 sm:p-4 flex flex-col lg:flex-row gap-4">`;
+    let html = `
+        <div class="flex justify-between items-center mb-2 px-2">
+            <h2 class="text-xl font-semibold text-gray-700 flex items-center gap-2">
+                <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5 text-orange-600" viewBox="0 0 20 20" fill="currentColor"><path d="M9 2a1 1 0 000 2h2a1 1 0 100-2H9z" /><path fill-rule="evenodd" d="M4 5a2 2 0 012-2 3 3 0 003 3h2a3 3 0 003-3 2 2 0 012 2v11a2 2 0 01-2 2H6a2 2 0 01-2-2V5zm3 4a1 1 0 000 2h.01a1 1 0 100-2H7zm3 0a1 1 0 000 2h3a1 1 0 100-2h-3zm-3 4a1 1 0 100 2h.01a1 1 0 100-2H7zm3 0a1 1 0 100 2h3a1 1 0 100-2h-3z" clip-rule="evenodd" /></svg>
+                Triagem
+            </h2>
+            <button onclick="document.getElementById('triage-config-panel').classList.toggle('hidden')" 
+                    class="bg-gray-200 hover:bg-gray-300 text-gray-700 px-3 py-1.5 rounded-lg text-xs font-medium flex items-center gap-1">
+                <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" viewBox="0 0 20 20" fill="currentColor"><path fill-rule="evenodd" d="M11.49 3.17c-.38-1.56-2.6-1.56-2.98 0l-.1.41a2 2 0 01-1.2 1.2l-.41.1c-1.56.38-1.56 2.6 0 2.98l.41.1a2 2 0 011.2 1.2l.1.41c.38 1.56 2.6 1.56 2.98 0l.1-.41a2 2 0 011.2-1.2l.41-.1c1.56-.38 1.56-2.6 0-2.98l-.41-.1a2 2 0 01-1.2-1.2l-.1-.41zM10 5a5 5 0 100 10 5 5 0 000-10z" clip-rule="evenodd" /></svg>
+                Configurar Sala
+            </button>
+        </div>
+
+        <div id="triage-config-panel" class="hidden bg-orange-50 border border-orange-200 p-4 rounded-lg mb-2 mx-2 shadow-sm">
+            <h3 class="font-bold text-orange-800 mb-3 text-sm uppercase">Dados do Profissional (Salvos neste computador)</h3>
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+                <div>
+                    <label class="block text-xs font-bold text-gray-600 mb-1">Sala de Triagem</label>
+                    <input type="text" id="local-triage-station" class="w-full border rounded p-2 text-sm" placeholder="Ex: Sala Triagem 1">
+                </div>
+                <div class="md:col-span-2">
+                    <label class="block text-xs font-bold text-gray-600 mb-1">Nome do Profissional</label>
+                    <input type="text" id="local-triage-name" class="w-full border rounded p-2 text-sm" placeholder="Ex: Enf. Ana Costa">
+                </div>
+            </div>
+            <div class="mt-3 flex justify-end">
+                <button onclick="window.saveLocalSettings('triage')" class="bg-orange-600 hover:bg-orange-700 text-white font-bold py-2 px-6 rounded-lg shadow-sm text-sm transition">Salvar Dados</button>
+            </div>
+        </div>
+    `;
+
+    html += `<div class="min-h-[calc(100vh-12rem)] bg-gray-100 p-2 sm:p-4 flex flex-col lg:flex-row gap-4">`;
 
     const isCollapsed = state.triageQueueCollapsed;
 
@@ -46,78 +78,18 @@ export const triage = (patients, userUid, state) => {
         `;
     } else {
         html += `
-            <div class="lg:w-80 xl:w-96 bg-white rounded-lg shadow-md overflow-hidden flex flex-col max-h-[88vh] shrink-0 transition-all duration-300">
-                <div class="p-4 border-b bg-blue-50 border-blue-100 flex justify-between items-center">
-                    <h2 class="text-lg font-bold text-blue-800 flex items-center gap-2">
-                        <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" viewBox="0 0 20 20" fill="currentColor"><path d="M9 2a1 1 0 000 2h2a1 1 0 100-2H9z" /><path fill-rule="evenodd" d="M4 5a2 2 0 012-2 3 3 0 003 3h2a3 3 0 003-3 2 2 0 012 2v11a2 2 0 01-2 2H6a2 2 0 01-2-2V5zm3 4a1 1 0 000 2h.01a1 1 0 100-2H7zm3 0a1 1 0 000 2h3a1 1 0 100-2h-3zm-3 4a1 1 0 100 2h.01a1 1 0 100-2H7zm3 0a1 1 0 100 2h3a1 1 0 100-2h-3z" clip-rule="evenodd" /></svg>
+            <div class="bg-white rounded-lg shadow-md overflow-hidden flex flex-col max-h-[88vh] shrink-0 transition-all duration-300" style="min-width:0; flex: 0 0 auto; width:100%;">
+                <div class="p-3 border-b bg-blue-50 border-blue-100 flex justify-between items-center">
+                    <h2 class="text-sm font-bold text-blue-800 flex items-center gap-2">
+                        <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" viewBox="0 0 20 20" fill="currentColor"><path d="M9 2a1 1 0 000 2h2a1 1 0 100-2H9z" /><path fill-rule="evenodd" d="M4 5a2 2 0 012-2 3 3 0 003 3h2a3 3 0 003-3 2 2 0 012 2v11a2 2 0 01-2 2H6a2 2 0 01-2-2V5zm3 4a1 1 0 000 2h.01a1 1 0 100-2H7zm3 0a1 1 0 000 2h3a1 1 0 100-2h-3zm-3 4a1 1 0 100 2h.01a1 1 0 100-2H7zm3 0a1 1 0 100 2h3a1 1 0 100-2h-3z" clip-rule="evenodd" /></svg>
                         Fila Triagem (${toTriage.length})
                     </h2>
                     <button onclick="window.toggleTriageQueue()" class="p-1.5 text-blue-400 hover:text-blue-600 hover:bg-blue-100 rounded-md transition-colors" title="Recolher Fila"><svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 19l-7-7 7-7" /></svg></button>
                 </div>
-                <div class="overflow-y-auto flex-1 p-2 space-y-2">
-
-                ${toTriage.length === 0 ? '<p class="text-center text-gray-500 mt-10">Fila vazia.</p>' : ''}
-                ${toTriage.map(p => {
-            const { time, wait } = getWaitInfo(p.receptionTimestamp);
-            const borderClass = p.isPriority ? 'border-red-400 border-l-4' : 'border-blue-200 border-l-4';
-            const isCalled = p.status === 'chamado-triagem';
-            const isAttending = p.status === 'em-triagem';
-
-            let actionsHtml = '';
-            if (isAttending) {
-                actionsHtml = `
-                            <div class="flex gap-2 w-full mt-2 border-t pt-2">
-                                <div class="flex-1 bg-green-50 border border-green-200 text-green-700 text-center py-2 rounded text-sm font-bold flex items-center justify-center gap-2">
-                                    ▶ Em Triagem
-                                </div>
-                                <button data-action="cancel-attendance" data-id="${p.id}" title="Cancelar e devolver p/ fila" class="bg-red-100 text-red-600 px-3 rounded hover:bg-red-200 border border-red-200">
-                                    ❌
-                                </button>
-                            </div>`;
-            } else if (isCalled) {
-                actionsHtml = `
-                            <div class="flex gap-1 w-full flex-wrap justify-end mt-2 border-t pt-2">
-                                <button data-action="recall-triage" data-id="${p.id}" title="Chamar Novamente" class="p-2 bg-blue-100 text-blue-700 rounded hover:bg-blue-200 border border-blue-200">🔊</button>
-                                <button data-action="start-triage" data-id="${p.id}" title="Atender Agora" class="p-2 bg-green-100 text-green-700 rounded hover:bg-green-200 border border-green-200">▶</button>
-                                <button data-action="cancel-call-triage" data-id="${p.id}" title="Cancelar Chamado" class="p-2 bg-yellow-100 text-yellow-700 rounded hover:bg-yellow-200 border border-yellow-200">↩️</button>
-                                <button data-action="no-show-triage" data-id="${p.id}" title="Não Compareceu" class="p-2 bg-gray-200 text-gray-600 rounded hover:bg-gray-300 border border-gray-300">🚫</button>
-                                <button data-action="delete-patient" data-id="${p.id}" title="Excluir" class="p-2 bg-red-100 text-red-600 rounded hover:bg-red-200 border border-red-200">🗑️</button>
-                            </div>`;
-            } else {
-                actionsHtml = `
-                            <div class="flex gap-2 w-full mt-2 border-t pt-2">
-                                <button data-action="call-for-triage" data-id="${p.id}" class="flex-1 py-2 bg-blue-600 text-white rounded hover:bg-blue-700 font-medium text-sm flex justify-center items-center gap-2 shadow-sm">🔊 Chamar</button>
-                                <button data-action="start-triage" data-id="${p.id}" title="Atender sem chamar" class="px-3 bg-green-100 text-green-700 rounded hover:bg-green-200 border border-green-200">▶</button>
-                                <button data-action="delete-patient" data-id="${p.id}" title="Excluir (Erro)" class="px-3 bg-gray-100 text-gray-500 rounded hover:bg-red-100 hover:text-red-600 border border-gray-200">🗑️</button>
-                            </div>`;
-            }
-
-            return `
-                        <div class="rounded-r-lg p-3 shadow-sm bg-white hover:bg-gray-50 transition-all ${borderClass} ${isCalled ? 'bg-yellow-50 ring-1 ring-yellow-300' : ''}">
-                            <div class="flex justify-between items-start mb-1">
-                                <div class="w-full">
-                                    <div class="flex items-center justify-between mb-1">
-                                        ${p.isPriority ?
-                    '<span class="text-[10px] font-bold px-1.5 py-0.5 rounded bg-red-100 text-red-700 flex items-center gap-1">🚨 PRIORIDADE</span>' :
-                    '<span class="text-[10px] font-bold px-1.5 py-0.5 rounded bg-gray-100 text-gray-600">NORMAL</span>'
-                }
-                                        <div class="flex items-center gap-1 text-xs text-blue-700 font-bold">
-                                            <span>⏱ ${time} (${wait})</span>
-                                        </div>
-                                    </div>
-                                    <h3 class="font-bold text-gray-800 text-lg leading-tight truncate">${p.name}</h3>
-                                    <div class="flex justify-between items-center mt-1">
-                                        <p class="text-xs text-gray-500">${p.gender === 'M' ? 'Masc' : (p.gender === 'F' ? 'Fem' : 'Indet')} • ${p.age}</p>
-                                        ${isCalled ? '<span class="text-[10px] font-black bg-yellow-300 text-yellow-900 px-2 py-0.5 rounded shadow-sm">CHAMADO</span>' : ''}
-                                    </div>
-                                </div>
-                            </div>
-                            ${actionsHtml}
-                        </div>
-                    `;
-        }).join('')}
+                <div class="overflow-y-auto flex-1">
+                    ${renderQueueTable(toTriage, 'triage', 'Fila Triagem', 'bg-blue-50/50')}
+                </div>
             </div>
-        </div>
     `;
     }
 

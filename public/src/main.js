@@ -9,7 +9,7 @@ import {
 import {
     collection, addDoc, onSnapshot, doc, updateDoc, setDoc, getDoc,
     serverTimestamp, query, orderBy, deleteDoc, where, getDocs,
-    limit, startAt, endAt, runTransaction, increment
+    limit, startAt, endAt, runTransaction, increment, arrayUnion, Timestamp
 } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
 import { ref, uploadBytes, getDownloadURL } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-storage.js";
 
@@ -62,6 +62,7 @@ const state = {
     },
     triageQueueCollapsed: false,
     doctorQueueCollapsed: false,
+    radiologyQueueCollapsed: false,
     // Listeners para limpeza
     listeners: {
         announcements: null,
@@ -393,6 +394,23 @@ function render() {
                 state.user.uid,
                 state
             );
+        } else if (state.currentView === 'radiology') {
+            activeViewElement.innerHTML = Templates.radiology(
+                state.patients,
+                state.user.uid,
+                state
+            );
+        } else if (state.currentView === 'config') {
+            activeViewElement.innerHTML = Templates.config(
+                state.patients,
+                state.user.uid,
+                state.attendedToday,
+                state.config,
+                state.announcementTemplates,
+                state.currentAnnouncement,
+                state.isPanelAudioActive,
+                state
+            );
         } else {
             activeViewElement.innerHTML = Templates[state.currentView](
                 state.patients,
@@ -414,7 +432,178 @@ function render() {
         // Start consultation timer if there's an active patient
         if (window.startConsultationTimer) window.startConsultationTimer();
     }
+    // Setup local settings for modules with config panels
+    if (['reception', 'triage', 'radiology'].includes(state.currentView)) {
+        setupLocalSettings(state.currentView);
+    }
+    // Setup exam form listeners for doctor and radiology
+    if (state.currentView === 'doctor' || state.currentView === 'radiology') {
+        setupExamFormListeners();
+    }
 }
+
+// Toggle Queue functions
+window.toggleRadiologyQueue = function () {
+    state.radiologyQueueCollapsed = !state.radiologyQueueCollapsed;
+    render();
+};
+
+// ─── STRUCTURED IMAGING EXAM FORM UTILITIES ──────────────────────────────────
+import { collectSingleExam, collectFullRequest } from './ui/ExamRequestForm.js';
+
+window._examModality = {};   // per-context modality state
+window._pendingExams = {};   // per-context pending exams list (before submitting a request)
+
+window.setExamModality = function (prefix, modality) {
+    window._examModality[prefix] = modality;
+
+    // Button styling update
+    const modColors = { RX: 'purple', TC: 'blue', RNM: 'indigo', USG: 'teal', ECG: 'green' };
+    ['rx', 'tc', 'rnm', 'usg', 'ecg'].forEach(m => {
+        const btn = document.getElementById(`${prefix}-mod-${m}`);
+        if (!btn) return;
+        const isActive = m.toUpperCase() === modality;
+        const color = modColors[m.toUpperCase()] || 'purple';
+        btn.className = `exam-mod-btn py-1.5 px-2.5 text-xs font-bold rounded-lg border-2 transition-all hover:shadow ${isActive
+            ? `border-${color}-400 bg-${color}-100 text-${color}-800 shadow-sm`
+            : `border-gray-200 bg-white text-gray-600`
+            }`;
+    });
+
+    // Show/hide contrast fields
+    const contrastFields = document.getElementById(`${prefix}-contrast-fields`);
+    const obsField = document.getElementById(`${prefix}-obs-field`);
+    const incField = document.getElementById(`${prefix}-incidences-field`);
+    const needsContrast = modality === 'TC' || modality === 'RNM';
+
+    if (contrastFields) contrastFields.className = needsContrast ? 'grid grid-cols-2 gap-2 mb-2' : 'hidden grid grid-cols-2 gap-2 mb-2';
+    if (obsField) obsField.className = needsContrast ? 'mb-2' : 'hidden mb-2';
+    if (incField) incField.style.display = (modality === 'RX') ? '' : 'none';
+};
+
+/**
+ * Adds a single exam to the pending list (Step 2 of the form)
+ */
+window.addExamToPending = function (prefix) {
+    const result = collectSingleExam(prefix);
+    if (result.error) { Toast.error(result.error); return; }
+
+    if (!window._pendingExams[prefix]) window._pendingExams[prefix] = [];
+    window._pendingExams[prefix].push(result.exam);
+
+    // Update the pending exams display
+    refreshPendingExamsUI(prefix);
+
+    // Clear only the exam fields (not CID/justification)
+    clearExamFieldsOnly(prefix);
+    Toast.success(`${result.exam.modality} ${result.exam.bodyPart} adicionado à lista.`);
+};
+
+function refreshPendingExamsUI(prefix) {
+    const container = document.getElementById(`${prefix}-pending-exams`);
+    const countEl = document.getElementById(`${prefix}-pending-count`);
+    const emptyMsg = document.getElementById(`${prefix}-pending-empty`);
+    const pending = window._pendingExams[prefix] || [];
+
+    if (countEl) countEl.textContent = `${pending.length} exame(s)`;
+    if (emptyMsg) emptyMsg.style.display = pending.length > 0 ? 'none' : '';
+
+    if (container) {
+        // Remove old items (keep the empty message)
+        container.querySelectorAll('.pending-exam-item').forEach(el => el.remove());
+
+        pending.forEach((ex, i) => {
+            const side = ex.side && ex.side !== 'N/A' ? ` (${ex.side})` : '';
+            const inc = (ex.incidences || []).join(' + ');
+            const contrast = ex.contrast === 'com' ? '💉 c/ contr.' : ex.contrast === 'com-sem' ? '💉 c/s contr.' : '';
+            const modColors = { RX: 'bg-purple-200 text-purple-800', TC: 'bg-blue-200 text-blue-800', RNM: 'bg-indigo-200 text-indigo-800', USG: 'bg-teal-200 text-teal-800', ECG: 'bg-green-200 text-green-800' };
+
+            const div = document.createElement('div');
+            div.className = 'pending-exam-item flex items-center justify-between bg-indigo-50 border border-indigo-100 rounded-lg px-2 py-1.5 group';
+            div.innerHTML = `
+                <div class="flex items-center gap-2 min-w-0">
+                    <span class="w-4 h-4 bg-indigo-200 text-indigo-800 rounded-full text-[9px] font-bold flex items-center justify-center shrink-0">${i + 1}</span>
+                    <span class="text-[10px] font-black px-1 py-0.5 rounded ${modColors[ex.modality] || 'bg-gray-200 text-gray-800'}">${ex.modality}</span>
+                    <span class="text-xs font-medium text-gray-800 truncate">${ex.bodyPart}${side}</span>
+                    ${inc ? `<span class="text-[10px] text-purple-500">📐 ${inc}</span>` : ''}
+                    ${contrast ? `<span class="text-[10px] text-blue-500">${contrast}</span>` : ''}
+                </div>
+                <button type="button" onclick="window.removePendingExam('${prefix}', ${i})"
+                    class="opacity-0 group-hover:opacity-100 p-1 text-red-400 hover:text-red-600 rounded text-xs transition" title="Remover">✕</button>
+            `;
+            container.appendChild(div);
+        });
+    }
+}
+
+window.removePendingExam = function (prefix, index) {
+    if (window._pendingExams[prefix]) {
+        window._pendingExams[prefix].splice(index, 1);
+        refreshPendingExamsUI(prefix);
+    }
+};
+
+function clearExamFieldsOnly(prefix) {
+    const fields = ['exam-body', 'exam-obs', 'exam-incidence-input', 'exam-contrast-type'];
+    fields.forEach(f => {
+        const el = document.getElementById(`${prefix}-${f}`);
+        if (el) el.value = '';
+    });
+    const sideEl = document.getElementById(`${prefix}-exam-side`);
+    if (sideEl) sideEl.selectedIndex = 0;
+    const contrastEl = document.getElementById(`${prefix}-exam-contrast`);
+    if (contrastEl) contrastEl.selectedIndex = 0;
+    const chips = document.getElementById(`${prefix}-incidence-chips`);
+    if (chips) chips.innerHTML = '';
+}
+
+window.clearExamForm = function (prefix) {
+    clearExamFieldsOnly(prefix);
+    // Also clear CID/justification and pending list
+    const cidEl = document.getElementById(`${prefix}-req-cid`);
+    const justEl = document.getElementById(`${prefix}-req-justification`);
+    if (cidEl) cidEl.value = '';
+    if (justEl) justEl.value = '';
+    window._pendingExams[prefix] = [];
+    refreshPendingExamsUI(prefix);
+};
+
+window.addIncidenceChip = function (prefix, value) {
+    if (!value) return;
+    const container = document.getElementById(`${prefix}-incidence-chips`);
+    if (!container) return;
+    const existing = Array.from(container.querySelectorAll('.incidence-chip')).map(c => c.dataset.value);
+    if (existing.includes(value)) return;
+
+    const chip = document.createElement('span');
+    chip.className = 'incidence-chip inline-flex items-center gap-1 px-2 py-0.5 bg-purple-100 text-purple-800 rounded-full text-[11px] font-bold';
+    chip.dataset.value = value;
+    chip.innerHTML = `${value} <button type="button" onclick="this.parentElement.remove()" class="text-purple-400 hover:text-red-600 ml-0.5 font-black">×</button>`;
+    container.appendChild(chip);
+
+    const input = document.getElementById(`${prefix}-exam-incidence-input`);
+    if (input) input.value = '';
+};
+
+// Setup incidence input listener (called after render)
+function setupExamFormListeners() {
+    ['rx', 'doc'].forEach(prefix => {
+        const input = document.getElementById(`${prefix}-exam-incidence-input`);
+        if (input && !input._listenerAdded) {
+            input._listenerAdded = true;
+            input.addEventListener('change', () => {
+                if (input.value) window.addIncidenceChip(prefix, input.value);
+            });
+            input.addEventListener('keydown', (e) => {
+                if (e.key === 'Enter') {
+                    e.preventDefault();
+                    if (input.value) window.addIncidenceChip(prefix, input.value);
+                }
+            });
+        }
+    });
+}
+
 
 function navigateTo(view) {
     // Bloquear navegação via JS para rotas sem permissão
@@ -632,7 +821,12 @@ document.body.addEventListener('click', async (e) => {
         case 'submit-triage-form':
             window.submitTriageForm(id);
             break;
-        case 'attend-patient-direct': await updatePatientStatus(id, 'em-atendimento', { attendedBy: state.user.uid, callTimestamp: serverTimestamp() }); break;
+        case 'attend-patient-direct':
+            await updatePatientStatus(id, 'em-atendimento', { attendedBy: state.user.uid, callTimestamp: serverTimestamp() });
+            window.selectDoctorPatient(id);
+            state.doctorQueueCollapsed = true;
+            render();
+            break;
         case 'start-consultation':
             const p = state.patients.find(pat => pat.id === id);
             const status = p.status.includes('retorno') ? 'em-retorno' : 'em-atendimento';
@@ -642,13 +836,129 @@ document.body.addEventListener('click', async (e) => {
             render();
             break;
         // atendimento radiologia
-        case 'attend-radiology':
+        case 'attend-radiology-ambulatorial':
             await updatePatientStatus(id, 'em-rx-ambulatorial', {
                 attendedBy: state.user.uid,
                 startAttendanceTimestamp: serverTimestamp()
             });
+            state.radiologyQueueCollapsed = true;
+            render();
+            break;
+        case 'attend-radiology-hospitalar':
+            await updatePatientStatus(id, 'em-rx-hospitalar', {
+                attendedBy: state.user.uid,
+                startAttendanceTimestamp: serverTimestamp()
+            });
+            state.radiologyQueueCollapsed = true;
+            render();
+            break;
+        case 'attend-radiology':
+            // Legacy fallback
+            await updatePatientStatus(id, 'em-rx-ambulatorial', {
+                attendedBy: state.user.uid,
+                startAttendanceTimestamp: serverTimestamp()
+            });
+            state.radiologyQueueCollapsed = true;
+            render();
+            break;
+        case 'open-rx-attendance':
+            state.radiologyQueueCollapsed = true;
+            render();
             break;
 
+        // ─── Grouped Exam Request Management ────────────────────────────
+        case 'submit-exam-request': {
+            const context = btn.dataset.context;
+            const prefix = context === 'radiology' ? 'rx' : 'doc';
+            const result = collectFullRequest(prefix);
+
+            if (result.error) { Toast.error(result.error); break; }
+
+            let targetPatient;
+            if (context === 'radiology') {
+                targetPatient = state.patients.find(pt => (pt.status === 'em-rx-ambulatorial' || pt.status === 'em-rx-hospitalar') && pt.attendedBy === state.user.uid);
+            } else {
+                targetPatient = state.patients.find(pt => (pt.status === 'em-atendimento' || pt.status === 'em-retorno') && pt.attendedBy === state.user.uid);
+            }
+
+            if (targetPatient) {
+                const requests = [...(targetPatient.imagingRequests || [])];
+                requests.push(result.request);
+                await updateDoc(doc(db, `institutions/${state.establishmentId}/patients/${targetPatient.id}`), { imagingRequests: requests });
+                window.clearExamForm(prefix);
+                Toast.success(`Solicitação com ${result.request.exams.length} exame(s) enviada.`);
+            } else {
+                Toast.error('Nenhum paciente em atendimento ativo.');
+            }
+            break;
+        }
+
+        case 'remove-exam-request': {
+            const ctx2 = btn.dataset.context;
+            const reqIdx = parseInt(btn.dataset.requestIndex);
+            let rmPat;
+            if (ctx2 === 'radiology') {
+                rmPat = state.patients.find(pt => (pt.status === 'em-rx-ambulatorial' || pt.status === 'em-rx-hospitalar') && pt.attendedBy === state.user.uid);
+            } else {
+                rmPat = state.patients.find(pt => (pt.status === 'em-atendimento' || pt.status === 'em-retorno') && pt.attendedBy === state.user.uid);
+            }
+            if (rmPat) {
+                const requests = [...(rmPat.imagingRequests || [])];
+                requests.splice(reqIdx, 1);
+                await updateDoc(doc(db, `institutions/${state.establishmentId}/patients/${rmPat.id}`), { imagingRequests: requests });
+                Toast.info('Solicitação removida.');
+            }
+            break;
+        }
+
+        case 'remove-exam-from-request': {
+            const ctx3 = btn.dataset.context;
+            const rIdx = parseInt(btn.dataset.requestIndex);
+            const eIdx = parseInt(btn.dataset.examIndex);
+            let rmPat2;
+            if (ctx3 === 'radiology') {
+                rmPat2 = state.patients.find(pt => (pt.status === 'em-rx-ambulatorial' || pt.status === 'em-rx-hospitalar') && pt.attendedBy === state.user.uid);
+            } else {
+                rmPat2 = state.patients.find(pt => (pt.status === 'em-atendimento' || pt.status === 'em-retorno') && pt.attendedBy === state.user.uid);
+            }
+            if (rmPat2) {
+                const requests = [...(rmPat2.imagingRequests || [])];
+                if (requests[rIdx]) {
+                    requests[rIdx].exams.splice(eIdx, 1);
+                    if (requests[rIdx].exams.length === 0) requests.splice(rIdx, 1); // remove empty request
+                    await updateDoc(doc(db, `institutions/${state.establishmentId}/patients/${rmPat2.id}`), { imagingRequests: requests });
+                    Toast.info('Exame removido da solicitação.');
+                }
+            }
+            break;
+        }
+
+        case 'set-exam-status': {
+            const sReqIdx = parseInt(btn.dataset.requestIndex);
+            const sExIdx = parseInt(btn.dataset.examIndex);
+            const newStatus = btn.dataset.status;
+            const statusPatient = state.patients.find(pt => (pt.status === 'em-rx-ambulatorial' || pt.status === 'em-rx-hospitalar') && pt.attendedBy === state.user.uid);
+            if (statusPatient) {
+                const requests = [...(statusPatient.imagingRequests || [])];
+                if (requests[sReqIdx] && requests[sReqIdx].exams[sExIdx]) {
+                    const exam = requests[sReqIdx].exams[sExIdx];
+                    if (exam.status === newStatus) {
+                        exam.status = 'pendente';
+                        exam.naoRealizadoMotivo = '';
+                    } else {
+                        exam.status = newStatus;
+                        if (newStatus === 'nao-realizado') {
+                            exam.naoRealizadoMotivo = prompt('Motivo da não realização:') || '';
+                        } else {
+                            exam.naoRealizadoMotivo = '';
+                        }
+                    }
+                    await updateDoc(doc(db, `institutions/${state.establishmentId}/patients/${statusPatient.id}`), { imagingRequests: requests });
+                    Toast.info(`Exame marcado como ${newStatus === 'realizado' ? 'REALIZADO ✓' : newStatus === 'nao-realizado' ? 'NÃO REALIZADO ✕' : 'PENDENTE'}.`);
+                }
+            }
+            break;
+        }
 
 
         // Finalização
@@ -661,6 +971,7 @@ document.body.addEventListener('click', async (e) => {
         }); break;
         case 'no-show-triage': showConfirmationModal('Não compareceu?', async () => { await archiveAndRemovePatient(id, { status: 'nao-compareceu-triagem' }); hideModal(); }); break;
         case 'no-show-doctor': showConfirmationModal('Não compareceu?', async () => { await archiveAndRemovePatient(id, { status: 'nao-compareceu-medico' }); hideModal(); }); break;
+        case 'no-show-radiology': showConfirmationModal('Não compareceu?', async () => { await archiveAndRemovePatient(id, { status: 'nao-compareceu-rx' }); hideModal(); }); break;
 
         // Cancelamentos
         case 'cancel-call-doctor':
@@ -675,6 +986,8 @@ document.body.addEventListener('click', async (e) => {
             } else if (state.currentView === 'doctor') {
                 window.selectedDoctorPatientId = null;
                 state.doctorQueueCollapsed = false;
+            } else if (state.currentView === 'radiology') {
+                state.radiologyQueueCollapsed = false;
             }
             Toast.info('Chamada cancelada. Paciente retornou à fila.');
             render();
@@ -696,10 +1009,48 @@ document.body.addEventListener('click', async (e) => {
 
         // (Removido duplicate 'submit-triage-form' duplicado que vinha aqui)
 
-        case 'finish-radiology': showRadiologyFinishModal(id); break;
-        case 'rx-finish-close': await archiveAndRemovePatient(id, { status: 'atendido-rx' }); hideModal(); break;
-        case 'rx-finish-to-triage': await updatePatientStatus(id, 'aguardando-triagem', { priority: null }); hideModal(); break;
-        case 'rx-finish-to-doctor': await updatePatientStatus(id, 'aguardando-retorno', { returnOrigin: 'Radiologia' }); hideModal(); break;
+        // Radiology finish with destination
+        case 'rx-finish-close': {
+            const notes = document.getElementById('rx-notes')?.value || '';
+            const finPat = state.patients.find(pt => pt.id === id);
+            if (finPat) {
+                await updateDoc(doc(db, `institutions/${state.establishmentId}/patients/${id}`), { rxNotes: notes });
+            }
+            await archiveAndRemovePatient(id, { status: 'atendido-rx', rxFinishedAt: serverTimestamp() });
+            state.radiologyQueueCollapsed = false;
+            Toast.success('Atendimento encerrado. Paciente liberado.');
+            render();
+            break;
+        }
+        case 'rx-finish-to-triage': {
+            const notes2 = document.getElementById('rx-notes')?.value || '';
+            await updateDoc(doc(db, `institutions/${state.establishmentId}/patients/${id}`), { rxNotes: notes2 });
+            await updatePatientStatus(id, 'aguardando-triagem', { priority: null, returnOrigin: 'Radiologia' });
+            state.radiologyQueueCollapsed = false;
+            Toast.success('Paciente encaminhado para Triagem.');
+            render();
+            break;
+        }
+        case 'rx-finish-to-doctor': {
+            const notes3 = document.getElementById('rx-notes')?.value || '';
+            await updateDoc(doc(db, `institutions/${state.establishmentId}/patients/${id}`), { rxNotes: notes3 });
+            await updatePatientStatus(id, 'aguardando-retorno', { returnOrigin: 'Radiologia', returnTimestamp: serverTimestamp() });
+            state.radiologyQueueCollapsed = false;
+            Toast.success('Paciente encaminhado para Consultório Médico.');
+            render();
+            break;
+        }
+        case 'rx-finish-to-origin': {
+            const notes4 = document.getElementById('rx-notes')?.value || '';
+            const originPat = state.patients.find(pt => pt.id === id);
+            const originName = originPat?.rxOrigin || originPat?.returnOrigin || 'Origem';
+            await updateDoc(doc(db, `institutions/${state.establishmentId}/patients/${id}`), { rxNotes: notes4 });
+            await updatePatientStatus(id, 'aguardando-retorno', { returnOrigin: 'Radiologia', returnTimestamp: serverTimestamp() });
+            state.radiologyQueueCollapsed = false;
+            Toast.success(`Paciente retornando para ${originName}.`);
+            render();
+            break;
+        }
 
         // Config e Indicadores
         case 'save-config': handleSaveConfig(); break;
@@ -927,16 +1278,42 @@ async function makeCall(patientId, callType) {
     const patient = state.patients.find(p => p.id === patientId);
     if (!patient) return;
 
+    // Check if patient is locked by another user
+    if (patient.callLockUntil && patient.attendedBy && patient.attendedBy !== state.user.uid) {
+        const lockTime = patient.callLockUntil.seconds ? patient.callLockUntil.seconds * 1000 : 0;
+        if (lockTime > Date.now()) {
+            Toast.error(`Paciente já foi chamado por outro profissional. Aguarde ou selecione outro.`);
+            return;
+        }
+    }
+
+    // Revert previously called patient (if different)
     const currentlyCalled = state.patients.find(p => p.status.startsWith('chamado-'));
     if (currentlyCalled && currentlyCalled.id !== patientId) {
         let backStatus = 'aguardando-atendimento';
         if (currentlyCalled.status.includes('triagem')) backStatus = 'aguardando-triagem';
         else if (currentlyCalled.status.includes('rx')) backStatus = 'aguardando-rx-ambulatorial';
         else if (currentlyCalled.status.includes('retorno')) backStatus = 'aguardando-retorno';
-        await updateDoc(doc(db, `institutions/${state.establishmentId}/patients`, currentlyCalled.id), { status: backStatus });
+        await updateDoc(doc(db, `institutions/${state.establishmentId}/patients`, currentlyCalled.id), { status: backStatus, callLockUntil: null, calledByRoom: null });
     }
 
-    const updates = { callTimestamp: serverTimestamp() };
+    // Get room name from localStorage (saved in doctorSettings)
+    const doctorSettings = JSON.parse(localStorage.getItem('doctorSettings') || '{}');
+    const roomName = doctorSettings.room || '';
+
+    // Build update payload
+    const updates = {
+        callTimestamp: serverTimestamp(),
+        calledByRoom: roomName,
+        callLockUntil: Timestamp.fromDate(new Date(Date.now() + 5 * 60000)), // 5 min lock
+        numeroChamados: increment(1),
+        chamados: arrayUnion({
+            ts: new Date().toISOString(),
+            uid: state.user.uid,
+            sala: roomName
+        })
+    };
+
     if (callType === 'doctor') {
         updates.status = patient.status === 'aguardando-retorno' ? 'chamado-retorno' : 'chamado-medico';
         updates.attendedBy = state.user.uid;
@@ -946,30 +1323,60 @@ async function makeCall(patientId, callType) {
     } else if (callType === 'radiology') updates.status = 'chamado-rx-ambulatorial';
 
     await updateDoc(doc(db, `institutions/${state.establishmentId}/patients`, patientId), updates);
-    playCallSound({ ...patient, ...updates });
+    queueCallForPanel({ ...patient, ...updates, calledByRoom: roomName });
+}
+
+// --- CALL QUEUE SYSTEM ---
+if (!state.callQueue) state.callQueue = [];
+let _isProcessingCallQueue = false;
+
+function queueCallForPanel(patient) {
+    state.callQueue.push(patient);
+    if (!_isProcessingCallQueue) processCallQueue();
+}
+
+async function processCallQueue() {
+    _isProcessingCallQueue = true;
+    while (state.callQueue.length > 0) {
+        const patient = state.callQueue.shift();
+        await playCallSound(patient);
+        // Minimum 5 second interval between calls
+        await new Promise(resolve => setTimeout(resolve, 5000));
+    }
+    _isProcessingCallQueue = false;
 }
 
 function playCallSound(patient) {
-    let dest = 'Atendimento';
-    if (patient.status.includes('triagem')) dest = 'Triagem';
-    else if (patient.status.includes('medico') || patient.status.includes('retorno')) dest = 'Consultório Médico';
-    else if (patient.status.includes('rx')) dest = 'Radiologia';
+    return new Promise(resolve => {
+        const roomName = patient.calledByRoom || '';
+        let dest = roomName || 'Atendimento';
+        if (!roomName) {
+            if (patient.status.includes('triagem')) dest = 'Triagem';
+            else if (patient.status.includes('medico') || patient.status.includes('retorno')) dest = 'Consultório Médico';
+            else if (patient.status.includes('rx')) dest = 'Radiologia';
+        }
 
-    AudioService.playFile('audio/som-header.mp3', state.config.bellVolume)
-        .then((sound) => {
-            // Texto a ser falado
-            const textToSpeak = `${patient.name}, dirija-se à ${dest}.`;
+        const textToSpeak = `${patient.name}, dirija-se para ${dest}.`;
 
-            if (sound) {
-                // Se o áudio tocou com sucesso, aguarda o fim para falar
-                sound.onended = () => {
-                    AudioService.speak(textToSpeak, state.config.ttsVolume);
-                };
-            } else {
-                // Fallback: Se o som falhar (erro ou bloqueio), fala imediatamente
-                AudioService.speak(textToSpeak, state.config.ttsVolume);
-            }
-        });
+        AudioService.playFile('audio/som-header.mp3', state.config.bellVolume)
+            .then((sound) => {
+                if (sound) {
+                    sound.onended = () => {
+                        AudioService.speak(textToSpeak, state.config.ttsVolume)
+                            .then(resolve).catch(resolve);
+                    };
+                    // Fallback timeout in case onended never fires
+                    setTimeout(resolve, 10000);
+                } else {
+                    AudioService.speak(textToSpeak, state.config.ttsVolume)
+                        .then(resolve).catch(resolve);
+                }
+            })
+            .catch(() => {
+                AudioService.speak(textToSpeak, state.config.ttsVolume)
+                    .then(resolve).catch(resolve);
+            });
+    });
 }
 
 // --- CONFIGURAÇÕES ---
@@ -1340,6 +1747,59 @@ window.saveDoctorLocalSettings = function () {
     localStorage.setItem('doctorSettings', JSON.stringify(settings));
     Toast.success('Dados do profissional salvos neste computador!');
 };
+
+// --- QUEUE TABLE PAGINATION ---
+window.queuePageNav = function (pageId, direction, totalPages) {
+    const currentEl = document.getElementById(`${pageId}-current`);
+    if (!currentEl) return;
+    let current = parseInt(currentEl.textContent) || 1;
+    current += direction;
+    if (current < 1) current = 1;
+    if (current > totalPages) current = totalPages;
+    currentEl.textContent = current;
+
+    // Show/hide rows
+    const rows = document.querySelectorAll(`[data-queue-page="${pageId}"]`);
+    rows.forEach(row => {
+        const rowPage = parseInt(row.dataset.page);
+        row.style.display = rowPage === (current - 1) ? '' : 'none';
+    });
+
+    // Update button states
+    const prevBtn = document.getElementById(`${pageId}-prev`);
+    const nextBtn = document.getElementById(`${pageId}-next`);
+    if (prevBtn) prevBtn.disabled = current <= 1;
+    if (nextBtn) nextBtn.disabled = current >= totalPages;
+};
+
+// --- LOCAL SETTINGS (Save/Load per Module) ---
+const localSettingsConfig = {
+    reception: { key: 'receptionSettings', fields: ['reception-station', 'reception-name'] },
+    triage: { key: 'triageSettings', fields: ['triage-station', 'triage-name'] },
+    radiology: { key: 'radiologySettings', fields: ['radiology-station', 'radiology-name'] }
+};
+
+window.saveLocalSettings = function (module) {
+    const cfg = localSettingsConfig[module];
+    if (!cfg) return;
+    const settings = {};
+    cfg.fields.forEach(f => {
+        const el = document.getElementById(`local-${f}`);
+        if (el) settings[f] = el.value;
+    });
+    localStorage.setItem(cfg.key, JSON.stringify(settings));
+    Toast.success('Dados salvos neste computador!');
+};
+
+function setupLocalSettings(module) {
+    const cfg = localSettingsConfig[module];
+    if (!cfg) return;
+    const saved = JSON.parse(localStorage.getItem(cfg.key) || '{}');
+    cfg.fields.forEach(f => {
+        const el = document.getElementById(`local-${f}`);
+        if (el) el.value = saved[f] || '';
+    });
+}
 
 async function triggerAnnouncement(text) {
     if (!text) return;
