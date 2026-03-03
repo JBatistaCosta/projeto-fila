@@ -1,6 +1,5 @@
 // src/ui/HospitalPrescriptionModal.js
 // Modal class for hospital (nursing) prescriptions
-// Follows the PrescriptionModal pattern
 
 import { getInstitutionData } from '../services/prescriptionService.js';
 import { HospitalPrescriptionView } from './HospitalPrescriptionView.js';
@@ -12,8 +11,9 @@ export class HospitalPrescriptionModal {
         this.container = null;
         this.patientData = null;
         this.institutionData = {};
-        this.items = [];
+        this.items = []; // Now items will have { type, schedule: [], ... }
         this.editingIndex = -1;
+        this.currentCategory = 'diet';
     }
 
     async init() {
@@ -45,6 +45,8 @@ export class HospitalPrescriptionModal {
         this.patientData = patientData;
         this.items = [];
         this.editingIndex = editIndex;
+        // Default category in the new select element
+        this.currentCategory = 'fixed';
 
         if (editPrescription && editPrescription.items) {
             this.items = [...editPrescription.items];
@@ -60,15 +62,14 @@ export class HospitalPrescriptionModal {
         // Populate edit data
         if (editPrescription) {
             const weightEl = this.container.querySelector('#hosp-presc-weight');
-            const bedEl = this.container.querySelector('#hosp-presc-bed');
             const instrEl = this.container.querySelector('#hosp-presc-instructions');
             if (weightEl && editPrescription.weight) weightEl.value = editPrescription.weight;
-            if (bedEl && editPrescription.bed) bedEl.value = editPrescription.bed;
             if (instrEl && editPrescription.instructions) instrEl.value = editPrescription.instructions;
         }
 
         this.bindEvents();
         this.refreshList();
+        this.updateCategoryUI();
     }
 
     bindEvents() {
@@ -80,60 +81,101 @@ export class HospitalPrescriptionModal {
             if (e.target.id === 'hosp-presc-modal-overlay') close();
         };
 
-        // Add medication
-        this.container.querySelector('#btn-add-hosp-med').onclick = () => {
-            const name = this.container.querySelector('#hosp-med-name')?.value?.trim();
-            const dose = this.container.querySelector('#hosp-med-dose')?.value?.trim();
-            const via = this.container.querySelector('#hosp-med-via')?.value;
-            const freq = this.container.querySelector('#hosp-med-freq')?.value;
-            const diluent = this.container.querySelector('#hosp-med-diluent')?.value?.trim() || '';
-            const speed = this.container.querySelector('#hosp-med-speed')?.value?.trim() || '';
-            const obs = this.container.querySelector('#hosp-med-obs')?.value?.trim() || '';
+        // Category selection change
+        const catSelect = this.container.querySelector('#hosp-item-category');
+        if (catSelect) {
+            catSelect.onchange = (e) => {
+                this.currentCategory = e.target.value;
+                this.updateCategoryUI();
+            };
+        }
 
-            if (!name) { Toast.error('Informe o medicamento.'); return; }
-            if (!dose) { Toast.error('Informe a dose.'); return; }
+        // Copy previous prescription
+        const btnCopy = this.container.querySelector('#btn-copy-prev-presc');
+        if (btnCopy) {
+            btnCopy.onclick = () => {
+                if (typeof this.onCopyPrevious === 'function') {
+                    this.onCopyPrevious();
+                } else {
+                    Toast.info('Processando cópia da última prescrição...');
+                }
+            };
+        }
 
-            // Format frequency for display
+        // Add item
+        this.container.querySelector('#btn-add-hosp-item').onclick = () => {
+            const category = this.container.querySelector('#hosp-item-category')?.value;
+            const name = this.container.querySelector('#hosp-item-name')?.value?.trim();
+            const dose = this.container.querySelector('#hosp-item-dose')?.value?.trim();
+            const via = this.container.querySelector('#hosp-item-via')?.value;
+            const freq = this.container.querySelector('#hosp-item-freq')?.value;
+            const diluent = this.container.querySelector('#hosp-item-diluent')?.value?.trim() || '';
+            const speed = this.container.querySelector('#hosp-item-speed')?.value?.trim() || '';
+            const obs = this.container.querySelector('#hosp-item-obs')?.value?.trim() || '';
+
+            if (!name) { Toast.error('Informe a descrição do item.'); return; }
+
             const freqLabels = {
                 'continua': 'Contínua', 'dose-unica': 'Dose Única', 'sos': 'SOS',
                 '4/4h': '4/4h', '6/6h': '6/6h', '8/8h': '8/8h', '12/12h': '12/12h', '24/24h': '24/24h'
             };
 
             this.items.push({
+                type: category,
                 name, dose, via,
                 frequency: freqLabels[freq] || freq,
                 diluent, speed, observation: obs,
+                schedule: [],
                 administered: false
             });
 
+            // Ensure the accordion for this category is open
+            const details = this.container.querySelector(`#details-${category}`);
+            if (details) details.open = true;
+
             this.refreshList();
             this.clearFields();
-            Toast.success(`${name} adicionado.`);
+            Toast.success('Item adicionado à prescrição.');
         };
 
-        // Save
+        // Save actions
         this.container.querySelector('#btn-save-hosp-presc').onclick = () => this.handleSave(false);
         this.container.querySelector('#btn-save-print-hosp-presc').onclick = () => this.handleSave(true);
     }
 
+    updateCategoryUI() {
+        // Toggle visibility of fields based on category
+        const extraFields = this.container.querySelector('#extra-fields');
+        const medFields = this.container.querySelector('#med-specific-fields');
+        const freqFields = this.container.querySelector('#freq-fields');
+
+        if (this.currentCategory === 'nursing' || this.currentCategory === 'diet') {
+            if (extraFields) extraFields.classList.add('hidden');
+            if (medFields && this.currentCategory === 'nursing') medFields.classList.add('hidden');
+            if (freqFields && this.currentCategory === 'diet') freqFields.classList.add('hidden');
+            if (medFields && this.currentCategory === 'diet') medFields.classList.remove('hidden');
+        } else {
+            if (extraFields) extraFields.classList.remove('hidden');
+            if (medFields) medFields.classList.remove('hidden');
+            if (freqFields) freqFields.classList.remove('hidden');
+        }
+    }
+
     handleSave(andPrint) {
-        if (this.items.length === 0) { Toast.error('Adicione pelo menos uma medicação.'); return; }
+        if (this.items.length === 0) { Toast.error('Adicione pelo menos um item.'); return; }
 
         const weight = this.container.querySelector('#hosp-presc-weight')?.value || '';
-        const bed = this.container.querySelector('#hosp-presc-bed')?.value?.trim() || '';
         const instructions = this.container.querySelector('#hosp-presc-instructions')?.value?.trim() || '';
 
         const prescription = {
             items: [...this.items],
-            weight, bed, instructions,
+            weight, instructions,
             createdAt: new Date().toISOString(),
             patient: {
                 name: this.patientData?.name || '',
                 birthdate: this.patientData?.birthdate || '',
                 age: this.calculateDisplayAge(this.patientData?.birthdate),
-                gender: this.patientData?.gender || '',
-                cpf: this.patientData?.cpf || '',
-                cns: this.patientData?.cns || ''
+                gender: this.patientData?.gender || ''
             }
         };
 
@@ -154,72 +196,61 @@ export class HospitalPrescriptionModal {
         if (printWin) {
             printWin.document.write(printHTML);
             printWin.document.close();
-            printWin.onload = () => { printWin.focus(); printWin.print(); };
         }
     }
 
     refreshList() {
-        const container = this.container.querySelector('#hosp-presc-items-list');
-        const countEl = this.container.querySelector('#hosp-presc-item-count');
-        const emptyEl = this.container.querySelector('#hosp-presc-empty');
+        const categories = ['diet', 'hydration', 'fixed', 'sos', 'nursing'];
+        const totalCountEl = this.container.querySelector('#hosp-presc-item-count');
 
-        if (countEl) countEl.textContent = `${this.items.length} itens`;
-        if (emptyEl) emptyEl.style.display = this.items.length > 0 ? 'none' : '';
+        if (totalCountEl) totalCountEl.textContent = `${this.items.length} ${this.items.length === 1 ? 'ITEM' : 'ITENS'}`;
 
-        if (container) {
-            container.querySelectorAll('.hosp-presc-item').forEach(el => el.remove());
+        categories.forEach(cat => {
+            const section = this.container.querySelector(`#list-${cat}`);
+            const countEl = this.container.querySelector(`#count-${cat}`);
+            if (!section) return;
 
-            this.items.forEach((it, i) => {
-                const viaBadgeColors = {
-                    'EV': 'bg-red-100 text-red-800', 'IM': 'bg-orange-100 text-orange-800',
-                    'VO': 'bg-blue-100 text-blue-800', 'SC': 'bg-pink-100 text-pink-800',
-                    'SL': 'bg-purple-100 text-purple-800', 'Inalatória': 'bg-cyan-100 text-cyan-800',
-                    'Tópica': 'bg-lime-100 text-lime-800', 'Retal': 'bg-amber-100 text-amber-800'
-                };
-                const viaClass = viaBadgeColors[it.via] || 'bg-gray-100 text-gray-800';
+            const catItems = this.items.filter(it => it.type === cat);
 
-                const div = document.createElement('div');
-                div.className = 'hosp-presc-item bg-white border rounded-lg shadow-sm p-3 group hover:shadow-md transition';
-                div.innerHTML = `
-                    <div class="flex items-start justify-between gap-3">
-                        <div class="flex-1 min-w-0">
-                            <div class="flex items-center gap-2 flex-wrap">
-                                <span class="w-5 h-5 bg-emerald-200 text-emerald-800 rounded-full text-[10px] font-bold flex items-center justify-center shrink-0">${i + 1}</span>
-                                <span class="font-bold text-sm text-gray-800">${it.name}</span>
-                                <span class="text-xs font-bold text-emerald-700 bg-emerald-50 px-1.5 py-0.5 rounded border border-emerald-200">${it.dose}</span>
-                                <span class="text-[10px] font-black px-1.5 py-0.5 rounded ${viaClass}">${it.via}</span>
-                                <span class="text-xs text-gray-500">⏰ ${it.frequency}</span>
-                            </div>
-                            ${it.diluent ? `<div class="text-[11px] text-gray-500 mt-1">💧 ${it.diluent} ${it.speed ? '| ⏱ ' + it.speed : ''}</div>` : ''}
-                            ${it.observation ? `<div class="text-[10px] text-gray-400 italic mt-0.5">💬 ${it.observation}</div>` : ''}
-                        </div>
-                        <div class="flex gap-1 shrink-0">
-                            <button class="btn-move-up p-1 text-gray-400 hover:text-blue-600 text-xs">▲</button>
-                            <button class="btn-move-down p-1 text-gray-400 hover:text-blue-600 text-xs">▼</button>
-                            <button class="btn-remove opacity-0 group-hover:opacity-100 p-1 text-red-400 hover:text-red-600 text-xs transition">✕</button>
-                        </div>
-                    </div>
-                `;
+            // Update counter in summary
+            if (countEl) {
+                countEl.textContent = catItems.length > 0 ? `${catItems.length} ${catItems.length === 1 ? 'Item' : 'Itens'}` : 'Vazio';
+                countEl.classList.toggle('text-emerald-500', catItems.length > 0);
+                countEl.classList.toggle('text-slate-300', catItems.length === 0);
+            }
 
-                div.querySelector('.btn-move-up').onclick = () => { if (i > 0) { [this.items[i], this.items[i - 1]] = [this.items[i - 1], this.items[i]]; this.refreshList(); } };
-                div.querySelector('.btn-move-down').onclick = () => { if (i < this.items.length - 1) { [this.items[i], this.items[i + 1]] = [this.items[i + 1], this.items[i]]; this.refreshList(); } };
-                div.querySelector('.btn-remove').onclick = () => { this.items.splice(i, 1); this.refreshList(); };
+            if (catItems.length === 0) {
+                section.innerHTML = `<p class="text-[10px] text-slate-300 italic py-2 pl-9">Nenhum item adicionado...</p>`;
+            } else {
+                section.innerHTML = '';
+                catItems.forEach((it) => {
+                    const globalIdx = this.items.indexOf(it);
+                    const div = document.createElement('div');
+                    div.innerHTML = HospitalPrescriptionView.renderItemRowHTML(it, globalIdx);
 
-                container.appendChild(div);
-            });
-        }
+                    const row = div.firstElementChild;
+                    row.querySelector('[data-action="remove-hosp-item"]').onclick = () => {
+                        this.items.splice(globalIdx, 1);
+                        this.refreshList();
+                    };
+
+                    section.appendChild(row);
+                });
+            }
+        });
     }
 
     clearFields() {
-        ['hosp-med-name', 'hosp-med-dose', 'hosp-med-diluent', 'hosp-med-speed', 'hosp-med-obs'].forEach(id => {
+        ['hosp-item-name', 'hosp-item-dose', 'hosp-item-diluent', 'hosp-item-speed', 'hosp-item-obs'].forEach(id => {
             const el = document.getElementById(id);
             if (el) el.value = '';
         });
-        const viaEl = document.getElementById('hosp-med-via');
+        const viaEl = document.getElementById('hosp-item-via');
         if (viaEl) viaEl.selectedIndex = 0;
-        const freqEl = document.getElementById('hosp-med-freq');
+        const freqEl = document.getElementById('hosp-item-freq');
         if (freqEl) freqEl.selectedIndex = 0;
-        // Focus back to name
-        document.getElementById('hosp-med-name')?.focus();
+
+        document.getElementById('hosp-item-name')?.focus();
     }
+}
 }
