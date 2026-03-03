@@ -50,7 +50,7 @@ export function formatBirthdateString(dateStr) {
 }
 
 export function getPriorityClass(p) {
-    switch(p) {
+    switch (p) {
         case 1: return { text: 'EMERGÊNCIA', bgc: 'bg-red-100', textc: 'text-red-800' };
         case 2: return { text: 'MUITO URGENTE', bgc: 'bg-orange-100', textc: 'text-orange-800' };
         case 3: return { text: 'URGENTE', bgc: 'bg-yellow-100', textc: 'text-yellow-800' };
@@ -61,7 +61,7 @@ export function getPriorityClass(p) {
 }
 
 export function getFinalStatusText(status) {
-    switch(status) {
+    switch (status) {
         case 'atendido': return 'Atendido';
         case 'atendido-rx': return 'Atendido (RX)';
         case 'nao-compareceu-triagem': return 'Não Compareceu (Triagem)';
@@ -81,16 +81,16 @@ export function formatDate(date, fromDateObject = false) {
     // Se o input for um Timestamp do Firestore (tem .seconds), converte. 
     // Se for Date JS (fromDateObject=true), usa direto.
     const d = (fromDateObject || date instanceof Date) ? date : new Date(date.seconds * 1000);
-    
-    return d.toLocaleDateString('pt-BR', { 
-        day: '2-digit', 
-        month: '2-digit', 
-        year: 'numeric' 
+
+    return d.toLocaleDateString('pt-BR', {
+        day: '2-digit',
+        month: '2-digit',
+        year: 'numeric'
     });
 }
 
 export const UFS = [
-    'AC', 'AL', 'AP', 'AM', 'BA', 'CE', 'DF', 'ES', 'GO', 'MA', 
-    'MT', 'MS', 'MG', 'PA', 'PB', 'PR', 'PE', 'PI', 'RJ', 'RN', 
+    'AC', 'AL', 'AP', 'AM', 'BA', 'CE', 'DF', 'ES', 'GO', 'MA',
+    'MT', 'MS', 'MG', 'PA', 'PB', 'PR', 'PE', 'PI', 'RJ', 'RN',
     'RS', 'RO', 'RR', 'SC', 'SP', 'SE', 'TO'
 ];

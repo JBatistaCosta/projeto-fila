@@ -7,7 +7,8 @@ import {
     UFS
 } from '../../utils/helpers.js';
 import { renderQueueTable, renderReturnTable, riskColors } from './queueTable.js';
-import { renderExamRequestPanel } from '../ExamRequestForm.js';
+import { ExamView } from '../ExamView.js';
+import { HospitalPrescriptionView } from '../HospitalPrescriptionView.js';
 
 export const doctor = (patients, userUid, state) => {
     const config = state.config || {};
@@ -287,8 +288,9 @@ export const doctor = (patients, userUid, state) => {
 
                 <!-- TABS: Receitas / Atestados / Exames / Encaminhamento -->
                 <div class="bg-white border rounded shadow-sm overflow-hidden flex-1 flex flex-col mb-4">
-                    <div class="bg-gray-50 border-b flex">
+                    <div class="bg-gray-50 border-b flex flex-wrap">
                         <button onclick="window.setDoctorActiveTab('prescriptions')" class="doctor-tab flex items-center gap-2 px-4 py-2 text-sm font-bold bg-white text-indigo-600 border-b-2 border-indigo-600" data-tab="prescriptions">💊 Receitas</button>
+                        <button onclick="window.setDoctorActiveTab('hosp-prescriptions')" class="doctor-tab flex items-center gap-2 px-4 py-2 text-sm font-bold text-gray-500" data-tab="hosp-prescriptions">💉 Prescrição Hosp.</button>
                         <button onclick="window.setDoctorActiveTab('certificates')" class="doctor-tab flex items-center gap-2 px-4 py-2 text-sm font-bold text-gray-500" data-tab="certificates">📝 Atestados</button>
                         <button onclick="window.setDoctorActiveTab('exams')" class="doctor-tab flex items-center gap-2 px-4 py-2 text-sm font-bold text-gray-500" data-tab="exams">🔬 Exames</button>
                         <button onclick="window.setDoctorActiveTab('referral')" class="doctor-tab flex items-center gap-2 px-4 py-2 text-sm font-bold text-gray-500" data-tab="referral">🔗 Encaminhamento</button>
@@ -306,6 +308,17 @@ export const doctor = (patients, userUid, state) => {
                             </div>
                             <div id="prescription-history-list" class="space-y-2">${receitasHtml}</div>
                         </div>
+                        <!-- Tab: Hospital Prescriptions -->
+                        <div id="doctor-tab-hosp-prescriptions" class="doctor-tab-content hidden">
+                            <div class="flex justify-between items-center mb-3">
+                                <h4 class="text-sm font-bold text-emerald-800 flex items-center gap-2">💉 Prescrição Hospitalar</h4>
+                                <button type="button" class="bg-emerald-600 hover:bg-emerald-700 text-white font-bold py-1.5 px-3 rounded text-xs shadow-sm flex items-center gap-2 transition"
+                                    data-action="open-hosp-presc-modal" data-id="${activePatient.id}">
+                                    <span>+ Nova Prescrição</span>
+                                </button>
+                            </div>
+                            <div id="hosp-presc-list" class="space-y-2">${HospitalPrescriptionView.getListHTML(activePatient.hospitalPrescriptions || [])}</div>
+                        </div>
                         <!-- Tab: Certificates -->
                         <div id="doctor-tab-certificates" class="doctor-tab-content hidden">
                             <div class="flex justify-between items-center mb-3">
@@ -320,7 +333,14 @@ export const doctor = (patients, userUid, state) => {
                         </div>
                         <!-- Tab: Exams -->
                         <div id="doctor-tab-exams" class="doctor-tab-content hidden">
-                            ${renderExamRequestPanel('doctor', activePatient.imagingRequests || [], activePatient.id)}
+                            <div class="flex justify-between items-center mb-3">
+                                <h4 class="text-sm font-bold text-purple-800 flex items-center gap-2">🔬 Exames de Imagem</h4>
+                                <button type="button" class="bg-purple-600 hover:bg-purple-700 text-white font-bold py-1.5 px-3 rounded text-xs shadow-sm flex items-center gap-2 transition"
+                                    data-action="open-exam-modal" data-id="${activePatient.id}">
+                                    <span>+ Nova Solicitação</span>
+                                </button>
+                            </div>
+                            <div id="exam-requests-list" class="space-y-2">${ExamView.getListHTML(activePatient.imagingRequests || [])}</div>
                         </div>
                         <!-- Tab: Referral -->
                         <div id="doctor-tab-referral" class="doctor-tab-content hidden">
@@ -328,6 +348,65 @@ export const doctor = (patients, userUid, state) => {
                                 <span class="text-4xl">🔗</span>
                                 <p class="mt-2 font-medium">Módulo de Encaminhamento em desenvolvimento.</p>
                             </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- ATTENDANCE OUTCOME -->
+                <div class="bg-gradient-to-r from-gray-50 to-slate-50 border-2 border-gray-200 rounded-xl p-4 mb-4 shadow-sm">
+                    <h3 class="text-sm font-bold text-gray-700 uppercase mb-3 flex items-center gap-2">
+                        <span class="w-6 h-6 bg-gray-700 text-white rounded-lg flex items-center justify-center text-xs">📋</span>
+                        Desfecho do Atendimento
+                    </h3>
+                    <div class="grid grid-cols-3 gap-3 mb-3">
+                        <label class="relative cursor-pointer group">
+                            <input type="radio" name="attendance-outcome" value="alta-melhorada" class="peer sr-only" checked onchange="document.getElementById('permanencia-options').classList.add('hidden')">
+                            <div class="border-2 border-gray-200 rounded-xl p-3 text-center transition-all peer-checked:border-green-500 peer-checked:bg-green-50 peer-checked:shadow-md group-hover:border-green-300">
+                                <div class="text-2xl mb-1">🏠</div>
+                                <div class="font-bold text-sm text-gray-700">Alta Melhorada</div>
+                                <div class="text-[10px] text-gray-500 mt-0.5">Paciente recebe alta</div>
+                            </div>
+                        </label>
+                        <label class="relative cursor-pointer group">
+                            <input type="radio" name="attendance-outcome" value="evasao" class="peer sr-only" onchange="document.getElementById('permanencia-options').classList.add('hidden')">
+                            <div class="border-2 border-gray-200 rounded-xl p-3 text-center transition-all peer-checked:border-yellow-500 peer-checked:bg-yellow-50 peer-checked:shadow-md group-hover:border-yellow-300">
+                                <div class="text-2xl mb-1">🚶</div>
+                                <div class="font-bold text-sm text-gray-700">Evasão</div>
+                                <div class="text-[10px] text-gray-500 mt-0.5">Paciente evadiu</div>
+                            </div>
+                        </label>
+                        <label class="relative cursor-pointer group">
+                            <input type="radio" name="attendance-outcome" value="permanencia" class="peer sr-only" onchange="document.getElementById('permanencia-options').classList.remove('hidden')">
+                            <div class="border-2 border-gray-200 rounded-xl p-3 text-center transition-all peer-checked:border-blue-500 peer-checked:bg-blue-50 peer-checked:shadow-md group-hover:border-blue-300">
+                                <div class="text-2xl mb-1">🏥</div>
+                                <div class="font-bold text-sm text-gray-700">Permanência</div>
+                                <div class="text-[10px] text-gray-500 mt-0.5">Mantém no setor</div>
+                            </div>
+                        </label>
+                    </div>
+
+                    <!-- Permanência sub-options -->
+                    <div id="permanencia-options" class="hidden bg-blue-50/50 border border-blue-200 rounded-lg p-3 space-y-2 animate-fade-in">
+                        <p class="text-xs font-bold text-blue-700 uppercase mb-1">Destino de Permanência:</p>
+                        <div class="flex flex-wrap gap-2">
+                            <label class="cursor-pointer">
+                                <input type="radio" name="permanencia-dest" value="medicacao-observacao" class="peer sr-only" checked>
+                                <div class="border border-blue-200 rounded-lg px-3 py-2 text-xs font-bold transition peer-checked:bg-blue-600 peer-checked:text-white peer-checked:border-blue-600 text-blue-700 hover:bg-blue-100">
+                                    💊 Medicação / Observação
+                                </div>
+                            </label>
+                            <label class="cursor-pointer">
+                                <input type="radio" name="permanencia-dest" value="internamento" class="peer sr-only">
+                                <div class="border border-blue-200 rounded-lg px-3 py-2 text-xs font-bold transition peer-checked:bg-blue-600 peer-checked:text-white peer-checked:border-blue-600 text-blue-700 hover:bg-blue-100">
+                                    🛏️ Internamento
+                                </div>
+                            </label>
+                            <label class="cursor-pointer">
+                                <input type="radio" name="permanencia-dest" value="exame-interno" class="peer sr-only">
+                                <div class="border border-blue-200 rounded-lg px-3 py-2 text-xs font-bold transition peer-checked:bg-blue-600 peer-checked:text-white peer-checked:border-blue-600 text-blue-700 hover:bg-blue-100">
+                                    🔬 Exame Interno (Radiologia)
+                                </div>
+                            </label>
                         </div>
                     </div>
                 </div>

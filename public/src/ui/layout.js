@@ -52,6 +52,7 @@ export const Layout = {
                         <button data-view="triage" class="nav-btn bg-green-500 hover:bg-green-600 text-white font-bold py-2 px-4 rounded-lg">Triagem</button>
                         <button data-view="doctor" class="nav-btn bg-red-500 hover:bg-red-600 text-white font-bold py-2 px-4 rounded-lg">Médico</button>
                         <button data-view="radiology" class="nav-btn bg-indigo-500 hover:bg-indigo-600 text-white font-bold py-2 px-4 rounded-lg">Radiologia</button>
+                        <button data-view="nursing" class="nav-btn bg-emerald-500 hover:bg-emerald-600 text-white font-bold py-2 px-4 rounded-lg">Enfermaria</button>
                         <button data-view="panel" class="nav-btn bg-gray-700 hover:bg-gray-800 text-white font-bold py-2 px-4 rounded-lg">Painel</button>
                         <button data-view="announcements" class="nav-btn bg-cyan-500 hover:bg-cyan-600 text-white font-bold py-2 px-4 rounded-lg">Avisos</button>
                         <button data-view="monitoring" class="nav-btn bg-purple-500 hover:bg-purple-600 text-white font-bold py-2 px-4 rounded-lg">Acompanhamento</button>
@@ -69,6 +70,7 @@ export const Layout = {
             <main id="triage-view" class="view"></main>
             <main id="doctor-view" class="view"></main>
             <main id="radiology-view" class="view"></main>
+            <main id="nursing-view" class="view"></main>
             <main id="panel-view" class="view"></main>
             <main id="announcements-view" class="view"></main>
             <main id="monitoring-view" class="view"></main>

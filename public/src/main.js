@@ -16,6 +16,8 @@ import { ref, uploadBytes, getDownloadURL } from "https://www.gstatic.com/fireba
 // UI e Serviços
 import { CertificateModal } from './ui/CertificateModal.js';
 import { PrescriptionModal } from './ui/PrescriptionModal.js';
+import { ExamModal } from './ui/ExamModal.js';
+import { HospitalPrescriptionModal } from './ui/HospitalPrescriptionModal.js';
 import { Templates } from './ui/templates.js';
 import { AudioService } from './services/audioService.js';
 import { SusDataService } from './services/susDataService.js';
@@ -396,6 +398,12 @@ function render() {
             );
         } else if (state.currentView === 'radiology') {
             activeViewElement.innerHTML = Templates.radiology(
+                state.patients,
+                state.user.uid,
+                state
+            );
+        } else if (state.currentView === 'nursing') {
+            activeViewElement.innerHTML = Templates.nursing(
                 state.patients,
                 state.user.uid,
                 state
@@ -866,29 +874,133 @@ document.body.addEventListener('click', async (e) => {
             render();
             break;
 
-        // ─── Grouped Exam Request Management ────────────────────────────
-        case 'submit-exam-request': {
-            const context = btn.dataset.context;
-            const prefix = context === 'radiology' ? 'rx' : 'doc';
-            const result = collectFullRequest(prefix);
-
-            if (result.error) { Toast.error(result.error); break; }
-
-            let targetPatient;
-            if (context === 'radiology') {
-                targetPatient = state.patients.find(pt => (pt.status === 'em-rx-ambulatorial' || pt.status === 'em-rx-hospitalar') && pt.attendedBy === state.user.uid);
-            } else {
-                targetPatient = state.patients.find(pt => (pt.status === 'em-atendimento' || pt.status === 'em-retorno') && pt.attendedBy === state.user.uid);
+        // ─── Exam Request Modal ────────────────────────────────────────
+        case 'open-exam-modal': {
+            const activeP = state.patients.find(pt => (pt.status === 'em-atendimento' || pt.status === 'em-retorno') && pt.attendedBy === state.user.uid);
+            if (!activeP) { Toast.error('Nenhum paciente em atendimento ativo.'); break; }
+            if (!state.examModal) {
+                state.examModal = new ExamModal(state.establishmentId);
+                await state.examModal.init();
             }
+            state.examModal.onSave = async (request, editIndex) => {
+                const requests = [...(activeP.imagingRequests || [])];
+                if (editIndex >= 0) {
+                    requests[editIndex] = request;
+                } else {
+                    requests.push(request);
+                }
+                await updateDoc(doc(db, `institutions/${state.establishmentId}/patients/${activeP.id}`), { imagingRequests: requests });
+                Toast.success(`Solicitação ${editIndex >= 0 ? 'atualizada' : 'salva'} com ${request.exams.length} exame(s).`);
+            };
+            state.examModal.open(activeP);
+            break;
+        }
 
-            if (targetPatient) {
-                const requests = [...(targetPatient.imagingRequests || [])];
-                requests.push(result.request);
-                await updateDoc(doc(db, `institutions/${state.establishmentId}/patients/${targetPatient.id}`), { imagingRequests: requests });
-                window.clearExamForm(prefix);
-                Toast.success(`Solicitação com ${result.request.exams.length} exame(s) enviada.`);
-            } else {
-                Toast.error('Nenhum paciente em atendimento ativo.');
+        case 'print-exam-request': {
+            const printRi = parseInt(btn.dataset.requestIndex);
+            const printPat = state.patients.find(pt => (pt.status === 'em-atendimento' || pt.status === 'em-retorno') && pt.attendedBy === state.user.uid);
+            if (printPat && printPat.imagingRequests?.[printRi]) {
+                if (!state.examModal) {
+                    state.examModal = new ExamModal(state.establishmentId);
+                    await state.examModal.init();
+                }
+                const req = { ...printPat.imagingRequests[printRi], patient: { name: printPat.name, birthdate: printPat.birthdate, gender: printPat.gender, cpf: printPat.cpf, cns: printPat.cns, address: printPat.address } };
+                state.examModal.printRequest(req);
+            }
+            break;
+        }
+
+        case 'edit-exam-request': {
+            const editRi = parseInt(btn.dataset.requestIndex);
+            const editPat = state.patients.find(pt => (pt.status === 'em-atendimento' || pt.status === 'em-retorno') && pt.attendedBy === state.user.uid);
+            if (editPat && editPat.imagingRequests?.[editRi]) {
+                if (!state.examModal) {
+                    state.examModal = new ExamModal(state.establishmentId);
+                    await state.examModal.init();
+                }
+                state.examModal.onSave = async (request, editIndex) => {
+                    const requests = [...(editPat.imagingRequests || [])];
+                    if (editIndex >= 0) requests[editIndex] = request;
+                    await updateDoc(doc(db, `institutions/${state.establishmentId}/patients/${editPat.id}`), { imagingRequests: requests });
+                    Toast.success('Solicitação atualizada.');
+                };
+                state.examModal.open(editPat, editPat.imagingRequests[editRi], editRi);
+            }
+            break;
+        }
+
+        case 'delete-exam-request': {
+            const delRi = parseInt(btn.dataset.requestIndex);
+            const delPat = state.patients.find(pt => (pt.status === 'em-atendimento' || pt.status === 'em-retorno') && pt.attendedBy === state.user.uid);
+            if (delPat) {
+                const requests = [...(delPat.imagingRequests || [])];
+                requests.splice(delRi, 1);
+                await updateDoc(doc(db, `institutions/${state.establishmentId}/patients/${delPat.id}`), { imagingRequests: requests });
+                Toast.info('Solicitação excluída.');
+            }
+            break;
+        }
+
+        // ─── Hospital Prescription Modal ───────────────────────────────
+        case 'open-hosp-presc-modal': {
+            const hpPat = state.patients.find(pt => (pt.status === 'em-atendimento' || pt.status === 'em-retorno') && pt.attendedBy === state.user.uid);
+            if (!hpPat) { Toast.error('Nenhum paciente em atendimento ativo.'); break; }
+            if (!state.hospPrescModal) {
+                state.hospPrescModal = new HospitalPrescriptionModal(state.establishmentId);
+                await state.hospPrescModal.init();
+            }
+            state.hospPrescModal.onSave = async (prescription, editIndex) => {
+                const prescs = [...(hpPat.hospitalPrescriptions || [])];
+                if (editIndex >= 0) prescs[editIndex] = prescription;
+                else prescs.push(prescription);
+                await updateDoc(doc(db, `institutions/${state.establishmentId}/patients/${hpPat.id}`), { hospitalPrescriptions: prescs });
+                Toast.success(`Prescrição hospitalar ${editIndex >= 0 ? 'atualizada' : 'salva'}.`);
+            };
+            state.hospPrescModal.open(hpPat);
+            break;
+        }
+
+        case 'print-hosp-presc': {
+            const hpIdx = parseInt(btn.dataset.prescIndex);
+            const hpPat2 = state.patients.find(pt => (pt.status === 'em-atendimento' || pt.status === 'em-retorno') && pt.attendedBy === state.user.uid);
+            if (hpPat2 && hpPat2.hospitalPrescriptions?.[hpIdx]) {
+                if (!state.hospPrescModal) {
+                    state.hospPrescModal = new HospitalPrescriptionModal(state.establishmentId);
+                    await state.hospPrescModal.init();
+                }
+                const p = { ...hpPat2.hospitalPrescriptions[hpIdx], patient: { name: hpPat2.name, birthdate: hpPat2.birthdate, gender: hpPat2.gender, cpf: hpPat2.cpf, cns: hpPat2.cns } };
+                state.hospPrescModal.printPrescription(p);
+            }
+            break;
+        }
+
+        case 'edit-hosp-presc': {
+            const hpEditIdx = parseInt(btn.dataset.prescIndex);
+            const hpEditPat = state.patients.find(pt => (pt.status === 'em-atendimento' || pt.status === 'em-retorno') && pt.attendedBy === state.user.uid);
+            if (hpEditPat && hpEditPat.hospitalPrescriptions?.[hpEditIdx]) {
+                if (!state.hospPrescModal) {
+                    state.hospPrescModal = new HospitalPrescriptionModal(state.establishmentId);
+                    await state.hospPrescModal.init();
+                }
+                state.hospPrescModal.onSave = async (prescription, editIndex) => {
+                    const prescs = [...(hpEditPat.hospitalPrescriptions || [])];
+                    if (editIndex >= 0) prescs[editIndex] = prescription;
+                    await updateDoc(doc(db, `institutions/${state.establishmentId}/patients/${hpEditPat.id}`), { hospitalPrescriptions: prescs });
+                    Toast.success('Prescrição hospitalar atualizada.');
+                };
+                state.hospPrescModal.open(hpEditPat, hpEditPat.hospitalPrescriptions[hpEditIdx], hpEditIdx);
+            }
+            break;
+        }
+
+        case 'delete-hosp-presc': {
+            const hpDelIdx = parseInt(btn.dataset.prescIndex);
+            const hpDelPat = state.patients.find(pt => (pt.status === 'em-atendimento' || pt.status === 'em-retorno') && pt.attendedBy === state.user.uid);
+            if (hpDelPat) {
+                const prescs = [...(hpDelPat.hospitalPrescriptions || [])];
+                prescs.splice(hpDelIdx, 1);
+                await updateDoc(doc(db, `institutions/${state.establishmentId}/patients/${hpDelPat.id}`), { hospitalPrescriptions: prescs });
+                Toast.info('Prescrição hospitalar excluída.');
             }
             break;
         }
@@ -988,6 +1100,8 @@ document.body.addEventListener('click', async (e) => {
                 state.doctorQueueCollapsed = false;
             } else if (state.currentView === 'radiology') {
                 state.radiologyQueueCollapsed = false;
+            } else if (state.currentView === 'nursing') {
+                state.nursingQueueCollapsed = false;
             }
             Toast.info('Chamada cancelada. Paciente retornou à fila.');
             render();
@@ -2989,7 +3103,19 @@ window.finishDoctorConsultation = async function (patientId) {
 
     const getVal = id => document.getElementById(id)?.value || '';
 
-    showConfirmationModal('Deseja finalizar o atendimento? As notas e receitas serão salvas no histórico do paciente.', async () => {
+    // Read outcome selection
+    const outcomeEl = document.querySelector('input[name="attendance-outcome"]:checked');
+    const outcome = outcomeEl ? outcomeEl.value : 'alta-melhorada';
+    const permDestEl = document.querySelector('input[name="permanencia-dest"]:checked');
+    const permDest = permDestEl ? permDestEl.value : 'medicacao-observacao';
+
+    const confirmText = outcome === 'alta-melhorada'
+        ? 'Finalizar atendimento com Alta Melhorada?'
+        : outcome === 'evasao'
+            ? 'Registrar evasão do paciente?'
+            : `Encaminhar paciente para ${permDest === 'exame-interno' ? 'Radiologia' : permDest === 'internamento' ? 'Internamento' : 'Medicação/Observação'}?`;
+
+    showConfirmationModal(confirmText, async () => {
         window.isAttendanceFinalized = true;
 
         const doctorNotes = {
@@ -2999,22 +3125,58 @@ window.finishDoctorConsultation = async function (patientId) {
             diagnosis: getVal('doctor_diagnosis')
         };
 
+        const patient = state.patients.find(p => p.id === patientId);
+
         try {
-            await archiveAndRemovePatient(patientId, {
-                status: 'atendido',
-                receitas: window.savedPrescriptions,
-                atestados: window.savedCertificates,
-                doctorNotes: doctorNotes,
-                attendedBy: state.user.uid,
-                finishTimestamp: serverTimestamp()
-            });
+            if (outcome === 'permanencia') {
+                // Route patient based on permanência destination
+                if (permDest === 'exame-interno') {
+                    // Send to radiology queue (hospitalar)
+                    await updateDoc(doc(db, `institutions/${state.establishmentId}/patients/${patientId}`), {
+                        status: 'aguardando-rx-hospitalar',
+                        doctorNotes,
+                        attendedBy: null,
+                        doctorFinishTimestamp: serverTimestamp(),
+                        previousLocation: 'consultorio',
+                        outcome: 'permanencia',
+                        permanenciaDest: permDest
+                    });
+                    Toast.success('Paciente encaminhado para Radiologia.');
+                } else {
+                    // Send to nursing station (medicação/observação or internamento)
+                    await updateDoc(doc(db, `institutions/${state.establishmentId}/patients/${patientId}`), {
+                        status: 'em-enfermaria',
+                        doctorNotes,
+                        attendedBy: null,
+                        doctorFinishTimestamp: serverTimestamp(),
+                        previousLocation: 'consultorio',
+                        outcome: 'permanencia',
+                        permanenciaDest: permDest,
+                        nursingType: permDest === 'internamento' ? 'internamento' : 'observacao'
+                    });
+                    Toast.success(`Paciente encaminhado para ${permDest === 'internamento' ? 'Internamento' : 'Medicação/Observação'}.`);
+                }
+            } else {
+                // Alta Melhorada or Evasão — archive
+                const archiveStatus = outcome === 'evasao' ? 'evadido' : 'atendido';
+                await archiveAndRemovePatient(patientId, {
+                    status: archiveStatus,
+                    receitas: window.savedPrescriptions,
+                    atestados: window.savedCertificates,
+                    hospitalPrescriptions: patient?.hospitalPrescriptions || [],
+                    imagingRequests: patient?.imagingRequests || [],
+                    doctorNotes: doctorNotes,
+                    attendedBy: state.user.uid,
+                    outcome: outcome,
+                    finishTimestamp: serverTimestamp()
+                });
+            }
 
             window.savedPrescriptions = [];
             window.savedCertificates = [];
             window.selectedDoctorPatientId = null;
             if (window._consultationTimerInterval) clearInterval(window._consultationTimerInterval);
 
-            Toast.success('Atendimento médico finalizado com sucesso.');
             hideModal();
             render();
         } catch (error) {

@@ -5,6 +5,7 @@ import { reception, cadastro } from './templates/reception.js';
 import { triage } from './templates/triage.js';
 import { doctor } from './templates/doctor.js';
 import { radiology } from './templates/radiology.js';
+import { nursing } from './templates/nursing.js';
 import { panel, announcements, config } from './templates/settings.js';
 import { monitoring, indicadores } from './templates/indicadores.js';
 
@@ -18,5 +19,6 @@ export const Templates = {
     announcements,
     monitoring,
     config,
-    indicadores
+    indicadores,
+    nursing
 };

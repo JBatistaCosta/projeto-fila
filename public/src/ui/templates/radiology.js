@@ -5,7 +5,7 @@ import {
     UFS
 } from '../../utils/helpers.js';
 import { renderQueueTable, riskColors, formatDate, formatTime, formatWait, ITEMS_PER_PAGE } from './queueTable.js';
-import { renderExamRequestPanel } from '../ExamRequestForm.js';
+import { ExamView } from '../ExamView.js';
 
 function renderRadiologyRow(p, queueType) {
     const style = riskColors[p.priority] || riskColors[6];
@@ -156,7 +156,7 @@ function renderActiveAttendance(patient) {
 
             <!-- Exams Section -->
             <div class="flex-1 overflow-y-auto p-4 space-y-4">
-                ${renderExamRequestPanel('radiology', patient.imagingRequests || [], patient.id)}
+                ${ExamView.getRadiologyListHTML(patient.imagingRequests || [])}
 
                 <!-- Notes -->
                 <div>

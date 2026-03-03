@@ -1,0 +1,239 @@
+// src/ui/ExamModal.js
+// Modal class for creating/editing imaging exam requests
+// Follows the PrescriptionModal pattern: constructor → open → render → bindEvents
+
+import { getInstitutionData } from '../services/prescriptionService.js';
+import { ExamView } from './ExamView.js';
+import { BODY_PARTS, SIDES, RX_INCIDENCES, CONTRAST_TYPES, collectSingleExam } from './ExamRequestForm.js';
+import { Toast } from './toast.js';
+
+export class ExamModal {
+    constructor(firebaseUserId) {
+        this.userId = firebaseUserId;
+        this.container = null;
+        this.patientData = null;
+        this.institutionData = {};
+        this.pendingExams = [];
+        this.editingIndex = -1; // -1 = new request, >= 0 = editing existing
+    }
+
+    async init() {
+        try {
+            const instData = await getInstitutionData(this.userId).catch(() => null);
+            if (instData) this.institutionData = instData;
+        } catch (e) { console.error('ExamModal init error:', e); }
+    }
+
+    /**
+     * Opens the modal for a new request or to edit an existing one
+     */
+    open(patientData, editRequest = null, editIndex = -1) {
+        this.patientData = patientData;
+        this.pendingExams = [];
+        this.editingIndex = editIndex;
+
+        // If editing, populate from existing
+        if (editRequest && editRequest.exams) {
+            this.pendingExams = [...editRequest.exams];
+        }
+
+        const ageDisplay = patientData.birthdate ? this.calculateDisplayAge(patientData.birthdate) : '';
+        this.render(patientData, ageDisplay);
+
+        // Populate edit fields
+        if (editRequest) {
+            const cidEl = this.container.querySelector('#exam-modal-cid');
+            const justEl = this.container.querySelector('#exam-modal-justification');
+            if (cidEl) cidEl.value = editRequest.cid || '';
+            if (justEl) justEl.value = editRequest.justification || '';
+
+            // Set type radio
+            if (editRequest.type) {
+                const radio = this.container.querySelector(`input[name="exam-type"][value="${editRequest.type}"]`);
+                if (radio) radio.checked = true;
+            }
+
+            this.refreshPendingList();
+        }
+    }
+
+    calculateDisplayAge(dateString) {
+        if (!dateString) return '';
+        const birth = new Date(dateString);
+        const today = new Date();
+        let years = today.getFullYear() - birth.getFullYear();
+        const monthDiff = today.getMonth() - birth.getMonth();
+        if (monthDiff < 0 || (monthDiff === 0 && today.getDate() < birth.getDate())) years--;
+        if (years < 1) {
+            let months = (today.getFullYear() - birth.getFullYear()) * 12 + today.getMonth() - birth.getMonth();
+            if (today.getDate() < birth.getDate()) months--;
+            return months <= 0 ? 'RN' : `${months} meses`;
+        }
+        return `${years} anos`;
+    }
+
+    render(patient, ageDisplay) {
+        const html = ExamView.getModalHTML(patient, ageDisplay);
+
+        this.container = document.createElement('div');
+        this.container.innerHTML = html;
+        document.body.appendChild(this.container);
+
+        this.bindEvents();
+        this.setupIncidenceInput();
+
+        // Set default modality
+        window._examModality = window._examModality || {};
+        window._examModality['modal'] = 'RX';
+    }
+
+    bindEvents() {
+        const close = () => this.container.remove();
+
+        this.container.querySelector('#btn-close-exam-modal').onclick = close;
+        this.container.querySelector('#btn-cancel-exam').onclick = close;
+        this.container.querySelector('#exam-modal-overlay').onclick = (e) => {
+            if (e.target.id === 'exam-modal-overlay') close();
+        };
+
+        // Add exam to pending
+        this.container.querySelector('#btn-add-exam-to-pending').onclick = () => {
+            const result = collectSingleExam('modal');
+            if (result.error) { Toast.error(result.error); return; }
+            this.pendingExams.push(result.exam);
+            this.refreshPendingList();
+            this.clearExamFields();
+            Toast.success(`${result.exam.modality} ${result.exam.bodyPart} adicionado.`);
+        };
+
+        // Save
+        this.container.querySelector('#btn-save-exam-request').onclick = () => {
+            this.handleSave(false);
+        };
+
+        // Save & Print
+        this.container.querySelector('#btn-save-print-exam').onclick = () => {
+            this.handleSave(true);
+        };
+    }
+
+    handleSave(andPrint) {
+        const cid = this.container.querySelector('#exam-modal-cid')?.value?.trim() || '';
+        const justification = this.container.querySelector('#exam-modal-justification')?.value?.trim() || '';
+        const typeEl = this.container.querySelector('input[name="exam-type"]:checked');
+        const type = typeEl ? typeEl.value : 'externo';
+
+        if (!justification) { Toast.error('A justificativa é obrigatória.'); return; }
+        if (this.pendingExams.length === 0) { Toast.error('Adicione pelo menos um exame.'); return; }
+
+        const request = {
+            cid,
+            justification,
+            type,
+            exams: [...this.pendingExams],
+            createdAt: new Date().toISOString(),
+            patient: {
+                name: this.patientData?.name || '',
+                birthdate: this.patientData?.birthdate || '',
+                age: this.calculateDisplayAge(this.patientData?.birthdate),
+                gender: this.patientData?.gender || '',
+                cpf: this.patientData?.cpf || '',
+                cns: this.patientData?.cns || '',
+                address: this.patientData?.address || ''
+            }
+        };
+
+        if (typeof this.onSave === 'function') {
+            this.onSave(request, this.editingIndex);
+        }
+
+        if (andPrint) {
+            this.printRequest(request);
+        }
+
+        this.container.remove();
+    }
+
+    /**
+     * Print a single request
+     */
+    printRequest(request) {
+        const printHTML = ExamView.getPrintHTML(request, this.institutionData, window.state?.user || {});
+        const printWin = window.open('', '_blank', 'width=900,height=700');
+        if (printWin) {
+            printWin.document.write(printHTML);
+            printWin.document.close();
+            printWin.onload = () => {
+                printWin.focus();
+                printWin.print();
+            };
+        }
+    }
+
+    refreshPendingList() {
+        const container = this.container.querySelector('#exam-modal-pending-exams');
+        const countEl = this.container.querySelector('#exam-modal-pending-count');
+        const emptyMsg = this.container.querySelector('#exam-modal-pending-empty');
+
+        if (countEl) countEl.textContent = `${this.pendingExams.length} exame(s)`;
+        if (emptyMsg) emptyMsg.style.display = this.pendingExams.length > 0 ? 'none' : '';
+
+        if (container) {
+            container.querySelectorAll('.pending-exam-item').forEach(el => el.remove());
+
+            this.pendingExams.forEach((ex, i) => {
+                const side = ex.side && ex.side !== 'N/A' ? ` (${ex.side})` : '';
+                const inc = (ex.incidences || []).join(' + ');
+                const contrast = ex.contrast === 'com' ? '💉 c/ contr.' : ex.contrast === 'com-sem' ? '💉 c/s contr.' : '';
+                const modColors = { RX: 'bg-purple-200 text-purple-800', TC: 'bg-blue-200 text-blue-800', RNM: 'bg-indigo-200 text-indigo-800', USG: 'bg-teal-200 text-teal-800', ECG: 'bg-green-200 text-green-800' };
+
+                const div = document.createElement('div');
+                div.className = 'pending-exam-item flex items-center justify-between bg-indigo-50 border border-indigo-100 rounded-lg px-3 py-2 group';
+                div.innerHTML = `
+                    <div class="flex items-center gap-2 min-w-0">
+                        <span class="w-5 h-5 bg-indigo-200 text-indigo-800 rounded-full text-[10px] font-bold flex items-center justify-center shrink-0">${i + 1}</span>
+                        <span class="text-[10px] font-black px-1.5 py-0.5 rounded ${modColors[ex.modality] || 'bg-gray-200 text-gray-800'}">${ex.modality}</span>
+                        <span class="text-sm font-medium text-gray-800 truncate">${ex.bodyPart}${side}</span>
+                        ${inc ? `<span class="text-[10px] text-purple-500">📐 ${inc}</span>` : ''}
+                        ${contrast ? `<span class="text-[10px] text-blue-500">${contrast}</span>` : ''}
+                    </div>
+                    <button type="button" class="btn-remove-pending opacity-0 group-hover:opacity-100 p-1 text-red-400 hover:text-red-600 rounded text-xs transition" data-idx="${i}" title="Remover">✕</button>
+                `;
+                div.querySelector('.btn-remove-pending').onclick = () => {
+                    this.pendingExams.splice(i, 1);
+                    this.refreshPendingList();
+                };
+                container.appendChild(div);
+            });
+        }
+    }
+
+    clearExamFields() {
+        const prefix = 'modal';
+        ['exam-body', 'exam-obs', 'exam-incidence-input', 'exam-contrast-type'].forEach(f => {
+            const el = document.getElementById(`${prefix}-${f}`);
+            if (el) el.value = '';
+        });
+        const sideEl = document.getElementById(`${prefix}-exam-side`);
+        if (sideEl) sideEl.selectedIndex = 0;
+        const contrastEl = document.getElementById(`${prefix}-exam-contrast`);
+        if (contrastEl) contrastEl.selectedIndex = 0;
+        const chips = document.getElementById(`${prefix}-incidence-chips`);
+        if (chips) chips.innerHTML = '';
+    }
+
+    setupIncidenceInput() {
+        const input = this.container.querySelector('#modal-exam-incidence-input');
+        if (input) {
+            input.addEventListener('change', () => {
+                if (input.value) window.addIncidenceChip('modal', input.value);
+            });
+            input.addEventListener('keydown', (e) => {
+                if (e.key === 'Enter') {
+                    e.preventDefault();
+                    if (input.value) window.addIncidenceChip('modal', input.value);
+                }
+            });
+        }
+    }
+}
