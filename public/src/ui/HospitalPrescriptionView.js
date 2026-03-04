@@ -1,6 +1,6 @@
 // src/ui/HospitalPrescriptionView.js
-// View module for hospital prescriptions — Contextual Interface Edition
-// Pattern: Inline insertion forms inside each category card (no fixed sidebar)
+// View module for hospital prescriptions — Contextual Interface Edition v2
+// Features: Sequential numbers, reorder arrows, edit/delete, drag & drop, contextual hover
 
 export const HospitalPrescriptionView = {
 
@@ -27,6 +27,16 @@ export const HospitalPrescriptionView = {
         { value: '24/24h', label: 'De 24 em 24 horas' },
         { value: 'custom', label: 'Outro (especificar)' }
     ],
+
+    // Color config centralized
+    COLOR_MAP: {
+        amber: { bg: 'bg-amber-50', border: 'border-amber-200', badge: 'bg-amber-100 text-amber-700', hoverTrigger: 'hover:bg-amber-100 hover:border-amber-300 hover:text-amber-700' },
+        sky: { bg: 'bg-sky-50', border: 'border-sky-200', badge: 'bg-sky-100 text-sky-700', hoverTrigger: 'hover:bg-sky-100 hover:border-sky-300 hover:text-sky-700' },
+        emerald: { bg: 'bg-emerald-50', border: 'border-emerald-200', badge: 'bg-emerald-100 text-emerald-700', hoverTrigger: 'hover:bg-emerald-100 hover:border-emerald-300 hover:text-emerald-700' },
+        rose: { bg: 'bg-rose-50', border: 'border-rose-200', badge: 'bg-rose-100 text-rose-700', hoverTrigger: 'hover:bg-rose-100 hover:border-rose-300 hover:text-rose-700' },
+        indigo: { bg: 'bg-indigo-50', border: 'border-indigo-200', badge: 'bg-indigo-100 text-indigo-700', hoverTrigger: 'hover:bg-indigo-100 hover:border-indigo-300 hover:text-indigo-700' },
+        slate: { bg: 'bg-slate-50', border: 'border-slate-200', badge: 'bg-slate-200 text-slate-600', hoverTrigger: 'hover:bg-slate-100 hover:border-slate-300 hover:text-slate-600' },
+    },
 
     // ── Main Modal HTML ───────────────────────────────────────────────
     getModalHTML(patient, ageDisplay) {
@@ -96,19 +106,11 @@ export const HospitalPrescriptionView = {
 
     // ── Render a single Category Group (accordion card) ───────────────
     renderCategoryGroup(cat) {
-        const colorMap = {
-            amber: { bg: 'bg-amber-50', border: 'border-amber-200', badge: 'bg-amber-100 text-amber-700', hover: 'hover:bg-amber-100/60' },
-            sky: { bg: 'bg-sky-50', border: 'border-sky-200', badge: 'bg-sky-100 text-sky-700', hover: 'hover:bg-sky-100/60' },
-            emerald: { bg: 'bg-emerald-50', border: 'border-emerald-200', badge: 'bg-emerald-100 text-emerald-700', hover: 'hover:bg-emerald-100/60' },
-            rose: { bg: 'bg-rose-50', border: 'border-rose-200', badge: 'bg-rose-100 text-rose-700', hover: 'hover:bg-rose-100/60' },
-            indigo: { bg: 'bg-indigo-50', border: 'border-indigo-200', badge: 'bg-indigo-100 text-indigo-700', hover: 'hover:bg-indigo-100/60' },
-            slate: { bg: 'bg-slate-50', border: 'border-slate-200', badge: 'bg-slate-200 text-slate-600', hover: 'hover:bg-slate-100/60' },
-        };
-        const c = colorMap[cat.color] || colorMap.slate;
+        const c = this.COLOR_MAP[cat.color] || this.COLOR_MAP.slate;
 
         return `
         <details class="group rounded-xl border ${c.border} overflow-hidden" data-category="${cat.id}" open>
-            <summary class="list-none cursor-pointer flex items-center justify-between px-5 py-3.5 ${c.bg} ${c.hover} transition-colors select-none">
+            <summary class="list-none cursor-pointer flex items-center justify-between px-5 py-3.5 ${c.bg} hover:brightness-[0.97] transition-all select-none">
                 <div class="flex items-center gap-3">
                     <span class="text-lg">${cat.icon}</span>
                     <span class="text-sm font-bold text-slate-700">${cat.label}</span>
@@ -119,7 +121,7 @@ export const HospitalPrescriptionView = {
 
             <div class="bg-white border-t ${c.border}">
                 <!-- Item List -->
-                <div id="list-${cat.id}" class="divide-y divide-slate-50">
+                <div id="list-${cat.id}">
                     <!-- Items rendered here by refreshList -->
                 </div>
 
@@ -127,7 +129,7 @@ export const HospitalPrescriptionView = {
                 <div id="form-area-${cat.id}" class="p-3">
                     <button type="button" onclick="window.__hospShowForm('${cat.id}')"
                         id="trigger-${cat.id}"
-                        class="w-full py-2.5 border-2 border-dashed border-slate-200 rounded-lg text-xs font-bold text-slate-400 hover:text-emerald-600 hover:border-emerald-300 hover:bg-emerald-50/30 transition-all flex items-center justify-center gap-2">
+                        class="w-full py-2.5 border-2 border-dashed border-slate-200 rounded-lg text-xs font-bold text-slate-400 ${c.hoverTrigger} transition-all flex items-center justify-center gap-2">
                         <span class="text-base leading-none">+</span> ADICIONAR ITEM
                     </button>
                     <div id="insert-form-${cat.id}" class="hidden">
@@ -139,33 +141,38 @@ export const HospitalPrescriptionView = {
     },
 
     // ── Inline Insert Form HTML (category-specific fields) ────────────
-    getInsertFormHTML(categoryId) {
+    getInsertFormHTML(categoryId, editItem = null) {
         const cat = this.CATEGORIES.find(c => c.id === categoryId);
         if (!cat) return '';
-        const isSimple = cat.simple; // diet & care: no dose, via, freq
+        const isSimple = cat.simple;
+        const isEdit = !!editItem;
+        const c = this.COLOR_MAP[cat.color] || this.COLOR_MAP.slate;
 
-        const viasOptions = this.VIAS.map(v => `<option value="${v}">${v}</option>`).join('');
-        const freqsOptions = this.FREQS.map(f => `<option value="${f.value}">${f.label}</option>`).join('');
+        const viasOptions = this.VIAS.map(v => `<option value="${v}" ${editItem?.via === v ? 'selected' : ''}>${v}</option>`).join('');
+        const freqsOptions = this.FREQS.map(f => `<option value="${f.value}" ${editItem?.frequency === f.value || editItem?.frequency === (({ 'continua': 'Contínua', 'dose-unica': 'Dose Única', 'sos': 'SOS' })[f.value] || f.value) ? 'selected' : ''}>${f.label}</option>`).join('');
+
+        const confirmFn = isEdit
+            ? `window.__hospConfirmEdit('${categoryId}')`
+            : `window.__hospConfirmAdd('${categoryId}')`;
+        const cancelFn = `window.__hospHideForm('${categoryId}')`;
 
         return `
         <div class="mt-3 bg-slate-50 border border-slate-200 rounded-xl p-4 space-y-3 animate-slide-down">
             <div class="flex items-center justify-between mb-1">
-                <span class="text-[10px] font-black text-slate-400 uppercase tracking-widest">${cat.icon} Novo item — ${cat.label}</span>
-                <button type="button" onclick="window.__hospHideForm('${categoryId}')" class="text-slate-400 hover:text-red-500 text-lg leading-none transition">&times;</button>
+                <span class="text-[10px] font-black text-slate-400 uppercase tracking-widest">${cat.icon} ${isEdit ? 'Editar' : 'Novo'} — ${cat.label}</span>
+                <button type="button" onclick="${cancelFn}" class="text-slate-400 hover:text-red-500 text-lg leading-none transition">&times;</button>
             </div>
 
-            <!-- Description (always shown) -->
             <div>
                 <label class="text-[10px] font-bold text-slate-500 uppercase block mb-1">Descrição *</label>
-                <input type="text" id="field-name-${categoryId}" class="w-full text-sm border border-slate-200 rounded-lg px-3 py-2.5 bg-white focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-400 outline-none placeholder:text-slate-300" placeholder="${isSimple ? 'Ex: Dieta branda, Medir PA 6/6h...' : 'Ex: Dipirona 500mg, SF 0.9% 500ml...'}">
+                <input type="text" id="field-name-${categoryId}" value="${editItem?.name || ''}" class="w-full text-sm border border-slate-200 rounded-lg px-3 py-2.5 bg-white focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-400 outline-none placeholder:text-slate-300" placeholder="${isSimple ? 'Ex: Dieta branda, Medir PA 6/6h...' : 'Ex: Dipirona 500mg, SF 0.9% 500ml...'}">
             </div>
 
             ${!isSimple ? `
-            <!-- Dose + Via (medications/hydration only) -->
             <div class="grid grid-cols-2 gap-3">
                 <div>
                     <label class="text-[10px] font-bold text-slate-500 uppercase block mb-1">Dose / Volume *</label>
-                    <input type="text" id="field-dose-${categoryId}" class="w-full text-sm border border-slate-200 rounded-lg px-3 py-2.5 bg-white focus:ring-2 focus:ring-emerald-500/20 outline-none placeholder:text-slate-300" placeholder="1g, 500ml...">
+                    <input type="text" id="field-dose-${categoryId}" value="${editItem?.dose || ''}" class="w-full text-sm border border-slate-200 rounded-lg px-3 py-2.5 bg-white focus:ring-2 focus:ring-emerald-500/20 outline-none placeholder:text-slate-300" placeholder="1g, 500ml...">
                 </div>
                 <div>
                     <label class="text-[10px] font-bold text-slate-500 uppercase block mb-1">Via</label>
@@ -175,8 +182,6 @@ export const HospitalPrescriptionView = {
                     </select>
                 </div>
             </div>
-
-            <!-- Frequency -->
             <div>
                 <label class="text-[10px] font-bold text-slate-500 uppercase block mb-1">Frequência</label>
                 <select id="field-freq-${categoryId}" class="w-full text-sm border border-slate-200 rounded-lg px-3 py-2.5 bg-white focus:ring-2 focus:ring-emerald-500/20 outline-none">
@@ -184,33 +189,29 @@ export const HospitalPrescriptionView = {
                     ${freqsOptions}
                 </select>
             </div>
-
-            <!-- Diluent + Speed (hydration specific, optional for meds) -->
             <div class="grid grid-cols-2 gap-3">
                 <div>
                     <label class="text-[10px] font-bold text-slate-500 uppercase block mb-1">Diluente</label>
-                    <input type="text" id="field-diluent-${categoryId}" class="w-full text-sm border border-slate-200 rounded-lg px-3 py-2.5 bg-white outline-none placeholder:text-slate-300" placeholder="Opcional">
+                    <input type="text" id="field-diluent-${categoryId}" value="${editItem?.diluent || ''}" class="w-full text-sm border border-slate-200 rounded-lg px-3 py-2.5 bg-white outline-none placeholder:text-slate-300" placeholder="Opcional">
                 </div>
                 <div>
                     <label class="text-[10px] font-bold text-slate-500 uppercase block mb-1">Velocidade</label>
-                    <input type="text" id="field-speed-${categoryId}" class="w-full text-sm border border-slate-200 rounded-lg px-3 py-2.5 bg-white outline-none placeholder:text-slate-300" placeholder="GTS/min...">
+                    <input type="text" id="field-speed-${categoryId}" value="${editItem?.speed || ''}" class="w-full text-sm border border-slate-200 rounded-lg px-3 py-2.5 bg-white outline-none placeholder:text-slate-300" placeholder="GTS/min...">
                 </div>
             </div>
             ` : ''}
 
-            <!-- Observation (always shown) -->
             <div>
                 <label class="text-[10px] font-bold text-slate-500 uppercase block mb-1">Observação</label>
-                <input type="text" id="field-obs-${categoryId}" class="w-full text-sm border border-slate-200 rounded-lg px-3 py-2.5 bg-white outline-none placeholder:text-slate-300" placeholder="Instruções adicionais...">
+                <input type="text" id="field-obs-${categoryId}" value="${editItem?.observation || ''}" class="w-full text-sm border border-slate-200 rounded-lg px-3 py-2.5 bg-white outline-none placeholder:text-slate-300" placeholder="Instruções adicionais...">
             </div>
 
-            <!-- Actions -->
             <div class="flex gap-2 pt-1">
-                <button type="button" onclick="window.__hospHideForm('${categoryId}')" class="flex-1 py-2.5 border border-slate-200 rounded-lg text-xs font-bold text-slate-500 hover:bg-slate-100 transition">
+                <button type="button" onclick="${cancelFn}" class="flex-1 py-2.5 border border-slate-200 rounded-lg text-xs font-bold text-slate-500 hover:bg-slate-100 transition">
                     Cancelar
                 </button>
-                <button type="button" onclick="window.__hospConfirmAdd('${categoryId}')" class="flex-1 py-2.5 bg-emerald-500 text-white rounded-lg text-xs font-bold hover:bg-emerald-600 transition shadow-sm shadow-emerald-500/20 flex items-center justify-center gap-1.5">
-                    <span class="text-sm leading-none">✓</span> Confirmar
+                <button type="button" onclick="${confirmFn}" class="flex-1 py-2.5 bg-emerald-500 text-white rounded-lg text-xs font-bold hover:bg-emerald-600 transition shadow-sm shadow-emerald-500/20 flex items-center justify-center gap-1.5">
+                    <span class="text-sm leading-none">✓</span> ${isEdit ? 'Atualizar' : 'Confirmar'}
                 </button>
             </div>
         </div>
@@ -221,8 +222,8 @@ export const HospitalPrescriptionView = {
         </style>`;
     },
 
-    // ── Render a single item row inside a category list ───────────────
-    renderItemRow(item, globalIndex) {
+    // ── Render a single item row with sequential number ───────────────
+    renderItemRow(item, globalIndex, sequentialNumber) {
         const viaBadge = item.via
             ? `<span class="text-[10px] font-bold bg-emerald-100 text-emerald-700 px-2 py-0.5 rounded">${item.via}</span>`
             : '';
@@ -234,18 +235,41 @@ export const HospitalPrescriptionView = {
             : '';
 
         return `
-        <div class="flex items-center justify-between px-5 py-3 group hover:bg-slate-50/50 transition" data-global-index="${globalIndex}">
+        <div class="flex items-center gap-3 px-5 py-3 bg-white hover:bg-slate-50 transition-colors group border-b border-slate-50 cursor-grab"
+             draggable="true"
+             data-global-index="${globalIndex}"
+             data-category="${item.category}"
+             ondragstart="window.__hospDragStart(event, ${globalIndex})"
+             ondragover="window.__hospDragOver(event)"
+             ondrop="window.__hospDrop(event, ${globalIndex})">
+
+            <!-- Seq Number -->
+            <span class="w-6 h-6 rounded-full bg-slate-100 text-slate-500 text-[10px] font-black flex items-center justify-center shrink-0 group-hover:bg-slate-200 transition">${sequentialNumber}</span>
+
+            <!-- Drag Handle -->
+            <span class="text-slate-300 group-hover:text-slate-400 cursor-grab shrink-0 text-xs select-none" title="Arrastar">⠿</span>
+
+            <!-- Content -->
             <div class="flex-1 min-w-0">
                 <div class="flex items-center gap-2 flex-wrap">
                     <span class="text-sm font-semibold text-slate-700">${item.name}</span>
                     ${doseBadge} ${viaBadge} ${freqBadge}
                 </div>
                 ${item.observation ? `<div class="text-[10px] text-slate-400 italic mt-0.5">📝 ${item.observation}</div>` : ''}
-                ${item.diluent ? `<div class="text-[10px] text-slate-400 mt-0.5">Diluente: ${item.diluent}${item.speed ? ' | Vel: ' + item.speed : ''}</div>` : ''}
+                ${item.diluent ? `<div class="text-[10px] text-slate-400 mt-0.5">Diluente: ${item.diluent}${item.speed ? ' · Vel: ' + item.speed : ''}</div>` : ''}
             </div>
-            <button onclick="window.__hospRemoveItem(${globalIndex})" class="w-7 h-7 flex items-center justify-center rounded text-slate-300 hover:text-red-500 hover:bg-red-50 transition opacity-0 group-hover:opacity-100" title="Remover">
-                <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
-            </button>
+
+            <!-- Reorder Arrows -->
+            <div class="flex flex-col gap-0.5 shrink-0 opacity-0 group-hover:opacity-100 transition">
+                <button onclick="window.__hospMoveItem(${globalIndex}, -1)" class="w-5 h-5 flex items-center justify-center rounded text-slate-400 hover:text-sky-600 hover:bg-sky-50 text-[10px] transition" title="Mover acima">▲</button>
+                <button onclick="window.__hospMoveItem(${globalIndex}, 1)" class="w-5 h-5 flex items-center justify-center rounded text-slate-400 hover:text-sky-600 hover:bg-sky-50 text-[10px] transition" title="Mover abaixo">▼</button>
+            </div>
+
+            <!-- Action Buttons -->
+            <div class="flex gap-1 shrink-0 opacity-0 group-hover:opacity-100 transition">
+                <button onclick="window.__hospEditItem(${globalIndex})" class="px-2 py-1 rounded text-[10px] font-bold text-amber-600 hover:bg-amber-50 border border-transparent hover:border-amber-200 transition" title="Editar">✏️</button>
+                <button onclick="window.__hospRemoveItem(${globalIndex})" class="px-2 py-1 rounded text-[10px] font-bold text-red-500 hover:bg-red-50 border border-transparent hover:border-red-200 transition" title="Excluir">🗑️</button>
+            </div>
         </div>`;
     },
 
@@ -298,14 +322,11 @@ export const HospitalPrescriptionView = {
         const doctorUF = localSettings.uf || authUser?.uf || 'UF';
 
         const inst = {
-            logoLeft: config?.logo2_url || '',
-            logoRight: config?.logo1_url || '',
+            logoLeft: config?.logo2_url || '', logoRight: config?.logo1_url || '',
             mantenedora: config?.nomeMantenedora || 'PREFEITURA MUNICIPAL',
             secundaria: config?.nomeSecundaria || 'SECRETARIA DE SAÚDE',
             nome: config?.nomeInstituicao || 'UNIDADE DE SAÚDE',
-            cnes: config?.cnes || '',
-            cidade: config?.cidade || '',
-            uf: config?.uf || ''
+            cnes: config?.cnes || '', cidade: config?.cidade || '', uf: config?.uf || ''
         };
 
         const patient = prescription.patient || {};
@@ -340,13 +361,11 @@ export const HospitalPrescriptionView = {
         .header-hospital{font-size:11.5pt;font-weight:800;text-transform:uppercase;margin-top:3px;color:#1f2937}
         .doc-title{font-size:12pt;font-weight:700;text-transform:uppercase;border-left:5px solid #059669;padding-left:10px;margin:8px 0;color:#059669}
         .info-box{border:1px solid #d1d5db;border-radius:5px;padding:7px 10px;margin-bottom:8px;font-size:9pt;background:#f9fafb}
-        .info-box div{margin-bottom:3px}
-        .label{font-weight:700;color:#1f2937}
+        .info-box div{margin-bottom:3px} .label{font-weight:700;color:#1f2937}
         table{width:100%;border-collapse:collapse;margin-bottom:10px;font-size:8.5pt}
         th{background:#059669;color:#fff;padding:6px 5px;text-align:left;font-weight:700;text-transform:uppercase;letter-spacing:.3px;border:1px solid #047857}
         td{padding:5px 4px;border-bottom:1px solid #e5e7eb;vertical-align:top}
-        .stripe{background:#f0fdf4}
-        .td-num{width:22px;text-align:center;font-weight:600;color:#6b7280}
+        .stripe{background:#f0fdf4} .td-num{width:22px;text-align:center;font-weight:600;color:#6b7280}
         .td-med{width:28%} .td-dose{width:12%} .td-via{width:10%;text-align:center} .td-freq{width:14%}
         .td-obs{font-size:8pt;color:#6b7280;font-style:italic}
         .via-badge{background:#d1fae5;color:#065f46;padding:2px 5px;border-radius:3px;font-weight:600;font-size:7.5pt}
@@ -359,36 +378,20 @@ export const HospitalPrescriptionView = {
 </head>
 <body>
     <div class="page">
-        <div class="header-container">
-            <div class="header-top">
-                ${inst.logoLeft ? `<img src="${inst.logoLeft}" class="header-logo">` : '<div style="width:40px"></div>'}
-                <div class="header-text">
-                    <div class="header-mantenedora">${inst.mantenedora}<br>${inst.secundaria}</div>
-                    <div class="header-hospital">${inst.nome}</div>
-                </div>
-                ${inst.logoRight ? `<img src="${inst.logoRight}" class="header-logo">` : '<div style="width:40px"></div>'}
-            </div>
-        </div>
+        <div class="header-container"><div class="header-top">
+            ${inst.logoLeft ? `<img src="${inst.logoLeft}" class="header-logo">` : '<div style="width:40px"></div>'}
+            <div class="header-text"><div class="header-mantenedora">${inst.mantenedora}<br>${inst.secundaria}</div><div class="header-hospital">${inst.nome}</div></div>
+            ${inst.logoRight ? `<img src="${inst.logoRight}" class="header-logo">` : '<div style="width:40px"></div>'}
+        </div></div>
         <div class="doc-title">PRESCRIÇÃO HOSPITALAR</div>
         <div class="info-box">
             <div><span class="label">Paciente:</span> ${patient.name || '___'} | <span class="label">Idade:</span> ${patient.age || '-'} | <span class="label">Sexo:</span> ${patient.gender || '-'}</div>
             <div><span class="label">Peso:</span> ${prescription.weight || '-'} kg | <span class="label">Leito:</span> ${prescription.bed || '-'} | <span class="label">Data:</span> ${dateString}</div>
         </div>
-        <table>
-            <thead><tr><th>#</th><th>Medicamento</th><th>Dose</th><th>Via</th><th>Frequência</th><th>Observação</th></tr></thead>
-            <tbody>${itemsHtml}</tbody>
-        </table>
+        <table><thead><tr><th>#</th><th>Medicamento</th><th>Dose</th><th>Via</th><th>Frequência</th><th>Observação</th></tr></thead><tbody>${itemsHtml}</tbody></table>
         ${prescription.instructions ? `<div class="instructions-box"><div class="instructions-label">⚠️ Instruções ao Enfermeiro</div><div>${prescription.instructions}</div></div>` : ''}
-        <div class="signature-area">
-            <div style="height:20px"></div>
-            <div class="signature-line"></div>
-            <div style="font-size:8pt;font-weight:600">Dr(a). ${doctorName} — CRM-${doctorUF} ${doctorCRM}</div>
-            <div style="font-size:8pt;margin-top:3px;color:#6b7280">${inst.cidade || 'Local'} ${inst.uf ? '- ' + inst.uf : ''}, ${dateString}</div>
-        </div>
-        <div class="system-footer">
-            <div>Impresso em ${dateString} às ${timeString}</div>
-            <div>CNES: ${inst.cnes || '---'}</div>
-        </div>
+        <div class="signature-area"><div style="height:20px"></div><div class="signature-line"></div><div style="font-size:8pt;font-weight:600">Dr(a). ${doctorName} — CRM-${doctorUF} ${doctorCRM}</div><div style="font-size:8pt;margin-top:3px;color:#6b7280">${inst.cidade || 'Local'} ${inst.uf ? '- ' + inst.uf : ''}, ${dateString}</div></div>
+        <div class="system-footer"><div>Impresso em ${dateString} às ${timeString}</div><div>CNES: ${inst.cnes || '---'}</div></div>
     </div>
 </body>
 </html>`;

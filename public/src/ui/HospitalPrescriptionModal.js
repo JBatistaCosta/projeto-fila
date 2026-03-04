@@ -1,6 +1,6 @@
 // src/ui/HospitalPrescriptionModal.js
-// Modal controller for hospital prescriptions — Contextual Interface Edition
-// Pattern: Global window functions for View↔Modal communication with cleanup on close
+// Modal controller for hospital prescriptions — Contextual Interface v2
+// Features: Drag & drop, edit inline, reorder, delete with confirmation, global function cleanup
 
 import { getInstitutionData } from '../services/prescriptionService.js';
 import { HospitalPrescriptionView } from './HospitalPrescriptionView.js';
@@ -12,8 +12,10 @@ export class HospitalPrescriptionModal {
         this.container = null;
         this.patientData = null;
         this.institutionData = {};
-        this.items = []; // { category, name, dose, via, frequency, diluent, speed, observation, schedule:[], administered:false }
-        this.editingIndex = -1;
+        this.items = [];
+        this.editingIndex = -1;       // prescription-level edit index
+        this._editingItemIndex = -1;  // item-level inline edit index
+        this._dragIndex = -1;
     }
 
     async init() {
@@ -55,7 +57,6 @@ export class HospitalPrescriptionModal {
         this.container.innerHTML = html;
         document.body.appendChild(this.container);
 
-        // Populate edit data
         if (editPrescription) {
             const w = this.container.querySelector('#hosp-presc-weight');
             const b = this.container.querySelector('#hosp-presc-bed');
@@ -70,10 +71,11 @@ export class HospitalPrescriptionModal {
         this.refreshList();
     }
 
-    // ── Register Global Functions (View↔Modal bridge) ─────────────────
+    // ── Register Global Functions ─────────────────────────────────────
     registerGlobalFunctions() {
-        // Show the inline insert form for a category
+        // Show inline insert form
         window.__hospShowForm = (categoryId) => {
+            this._editingItemIndex = -1;
             const trigger = this.container.querySelector(`#trigger-${categoryId}`);
             const formArea = this.container.querySelector(`#insert-form-${categoryId}`);
             if (!trigger || !formArea) return;
@@ -82,94 +84,176 @@ export class HospitalPrescriptionModal {
             formArea.innerHTML = HospitalPrescriptionView.getInsertFormHTML(categoryId);
             formArea.classList.remove('hidden');
 
-            // Auto-focus the description field
             setTimeout(() => {
-                const nameField = this.container.querySelector(`#field-name-${categoryId}`);
-                if (nameField) nameField.focus();
+                this.container.querySelector(`#field-name-${categoryId}`)?.focus();
             }, 100);
         };
 
-        // Hide the inline insert form (cancel)
+        // Hide inline form
         window.__hospHideForm = (categoryId) => {
+            this._editingItemIndex = -1;
             const trigger = this.container.querySelector(`#trigger-${categoryId}`);
             const formArea = this.container.querySelector(`#insert-form-${categoryId}`);
             if (trigger) trigger.classList.remove('hidden');
-            if (formArea) {
-                formArea.innerHTML = '';
-                formArea.classList.add('hidden');
-            }
+            if (formArea) { formArea.innerHTML = ''; formArea.classList.add('hidden'); }
         };
 
-        // Confirm and add item from inline form
+        // Confirm add new item
         window.__hospConfirmAdd = (categoryId) => {
-            const cat = HospitalPrescriptionView.CATEGORIES.find(c => c.id === categoryId);
-            if (!cat) return;
+            const item = this._collectFormData(categoryId);
+            if (!item) return;
 
-            const name = this.container.querySelector(`#field-name-${categoryId}`)?.value?.trim();
-            if (!name) { Toast.error('Informe a descrição do item.'); return; }
-
-            const isSimple = cat.simple;
-            let dose = '', via = '', freq = '', diluent = '', speed = '';
-
-            if (!isSimple) {
-                dose = this.container.querySelector(`#field-dose-${categoryId}`)?.value?.trim() || '';
-                via = this.container.querySelector(`#field-via-${categoryId}`)?.value || '';
-                freq = this.container.querySelector(`#field-freq-${categoryId}`)?.value || '';
-                diluent = this.container.querySelector(`#field-diluent-${categoryId}`)?.value?.trim() || '';
-                speed = this.container.querySelector(`#field-speed-${categoryId}`)?.value?.trim() || '';
-
-                if (!dose) { Toast.error('Informe a dose/volume.'); return; }
-            }
-
-            // Map frequency value to label
-            const freqLabels = {
-                'continua': 'Contínua', 'dose-unica': 'Dose Única', 'sos': 'SOS',
-                '4/4h': '4/4h', '6/6h': '6/6h', '8/8h': '8/8h', '12/12h': '12/12h', '24/24h': '24/24h'
-            };
-
-            const obs = this.container.querySelector(`#field-obs-${categoryId}`)?.value?.trim() || '';
-
-            this.items.push({
-                category: categoryId,
-                name,
-                dose,
-                via,
-                frequency: freqLabels[freq] || freq,
-                diluent,
-                speed,
-                observation: obs,
-                schedule: [],
-                administered: false
-            });
-
-            // Hide form, refresh, show toast
+            this.items.push(item);
             window.__hospHideForm(categoryId);
             this.refreshList();
-            Toast.success(`${name} adicionado em ${cat.label}.`);
+            Toast.success(`${item.name} adicionado.`);
         };
 
-        // Remove item by global index
+        // Edit item: open inline form with pre-filled data
+        window.__hospEditItem = (globalIndex) => {
+            const item = this.items[globalIndex];
+            if (!item) return;
+
+            this._editingItemIndex = globalIndex;
+            const categoryId = item.category;
+            const trigger = this.container.querySelector(`#trigger-${categoryId}`);
+            const formArea = this.container.querySelector(`#insert-form-${categoryId}`);
+            if (!trigger || !formArea) return;
+
+            trigger.classList.add('hidden');
+            formArea.innerHTML = HospitalPrescriptionView.getInsertFormHTML(categoryId, item);
+            formArea.classList.remove('hidden');
+
+            setTimeout(() => {
+                this.container.querySelector(`#field-name-${categoryId}`)?.focus();
+            }, 100);
+        };
+
+        // Confirm edit (update in-place)
+        window.__hospConfirmEdit = (categoryId) => {
+            const item = this._collectFormData(categoryId);
+            if (!item) return;
+
+            if (this._editingItemIndex >= 0 && this._editingItemIndex < this.items.length) {
+                // Preserve schedule from original
+                item.schedule = this.items[this._editingItemIndex].schedule || [];
+                item.administered = this.items[this._editingItemIndex].administered || false;
+                this.items[this._editingItemIndex] = item;
+            }
+
+            this._editingItemIndex = -1;
+            window.__hospHideForm(categoryId);
+            this.refreshList();
+            Toast.success(`${item.name} atualizado.`);
+        };
+
+        // Remove item with confirmation
         window.__hospRemoveItem = (globalIndex) => {
-            if (globalIndex >= 0 && globalIndex < this.items.length) {
-                const removed = this.items.splice(globalIndex, 1)[0];
+            const item = this.items[globalIndex];
+            if (!item) return;
+
+            if (confirm(`Remover "${item.name}" da prescrição?`)) {
+                this.items.splice(globalIndex, 1);
                 this.refreshList();
-                Toast.info(`${removed.name} removido.`);
+                Toast.info(`${item.name} removido.`);
             }
         };
+
+        // Move item up/down within same category
+        window.__hospMoveItem = (globalIndex, direction) => {
+            const targetIndex = globalIndex + direction;
+            if (targetIndex < 0 || targetIndex >= this.items.length) return;
+
+            // Only swap within same category
+            if (this.items[globalIndex].category !== this.items[targetIndex].category) return;
+
+            [this.items[globalIndex], this.items[targetIndex]] = [this.items[targetIndex], this.items[globalIndex]];
+            this.refreshList();
+        };
+
+        // Drag & Drop
+        window.__hospDragStart = (event, globalIndex) => {
+            this._dragIndex = globalIndex;
+            event.dataTransfer.effectAllowed = 'move';
+            event.dataTransfer.setData('text/plain', globalIndex);
+            event.target.style.opacity = '0.4';
+        };
+
+        window.__hospDragOver = (event) => {
+            event.preventDefault();
+            event.dataTransfer.dropEffect = 'move';
+        };
+
+        window.__hospDrop = (event, dropIndex) => {
+            event.preventDefault();
+            const dragIndex = this._dragIndex;
+            if (dragIndex < 0 || dragIndex === dropIndex) return;
+
+            // Only allow dropping within same category
+            if (this.items[dragIndex]?.category !== this.items[dropIndex]?.category) {
+                Toast.error('Arraste apenas dentro da mesma categoria.');
+                return;
+            }
+
+            const [moved] = this.items.splice(dragIndex, 1);
+            this.items.splice(dropIndex > dragIndex ? dropIndex - 1 : dropIndex, 0, moved);
+            this._dragIndex = -1;
+            this.refreshList();
+        };
     }
 
-    // ── Clean up global functions (prevent leaks) ─────────────────────
+    // ── Collect form data from inline fields ──────────────────────────
+    _collectFormData(categoryId) {
+        const cat = HospitalPrescriptionView.CATEGORIES.find(c => c.id === categoryId);
+        if (!cat) return null;
+
+        const name = this.container.querySelector(`#field-name-${categoryId}`)?.value?.trim();
+        if (!name) { Toast.error('Informe a descrição do item.'); return null; }
+
+        const isSimple = cat.simple;
+        let dose = '', via = '', freq = '', diluent = '', speed = '';
+
+        if (!isSimple) {
+            dose = this.container.querySelector(`#field-dose-${categoryId}`)?.value?.trim() || '';
+            via = this.container.querySelector(`#field-via-${categoryId}`)?.value || '';
+            freq = this.container.querySelector(`#field-freq-${categoryId}`)?.value || '';
+            diluent = this.container.querySelector(`#field-diluent-${categoryId}`)?.value?.trim() || '';
+            speed = this.container.querySelector(`#field-speed-${categoryId}`)?.value?.trim() || '';
+
+            if (!dose) { Toast.error('Informe a dose/volume.'); return null; }
+        }
+
+        const freqLabels = {
+            'continua': 'Contínua', 'dose-unica': 'Dose Única', 'sos': 'SOS',
+            '4/4h': '4/4h', '6/6h': '6/6h', '8/8h': '8/8h', '12/12h': '12/12h', '24/24h': '24/24h'
+        };
+
+        const obs = this.container.querySelector(`#field-obs-${categoryId}`)?.value?.trim() || '';
+
+        return {
+            category: categoryId,
+            name, dose, via,
+            frequency: freqLabels[freq] || freq,
+            diluent, speed,
+            observation: obs,
+            schedule: [],
+            administered: false
+        };
+    }
+
+    // ── Cleanup global functions ──────────────────────────────────────
     cleanupGlobalFunctions() {
-        delete window.__hospShowForm;
-        delete window.__hospHideForm;
-        delete window.__hospConfirmAdd;
-        delete window.__hospRemoveItem;
+        const fns = ['__hospShowForm', '__hospHideForm', '__hospConfirmAdd', '__hospConfirmEdit',
+            '__hospRemoveItem', '__hospEditItem', '__hospMoveItem',
+            '__hospDragStart', '__hospDragOver', '__hospDrop'];
+        fns.forEach(fn => delete window[fn]);
     }
 
-    // ── Bind Core Events ──────────────────────────────────────────────
+    // ── Bind core events ──────────────────────────────────────────────
     bindEvents() {
         const close = () => {
             this.cleanupGlobalFunctions();
+            document.removeEventListener('keydown', this._escHandler);
             this.container.remove();
         };
 
@@ -179,16 +263,19 @@ export class HospitalPrescriptionModal {
             if (e.target.id === 'hosp-presc-modal-overlay') close();
         };
 
-        // Keyboard: ESC to close
         this._escHandler = (e) => { if (e.key === 'Escape') close(); };
         document.addEventListener('keydown', this._escHandler);
 
-        // Save buttons
         this.container.querySelector('#btn-save-hosp-presc').onclick = () => this.handleSave(false);
         this.container.querySelector('#btn-save-print-hosp-presc').onclick = () => this.handleSave(true);
+
+        // Reset opacity on dragend (global listener)
+        this.container.addEventListener('dragend', (e) => {
+            e.target.style.opacity = '1';
+        });
     }
 
-    // ── Refresh all category lists and counters ───────────────────────
+    // ── Refresh all category lists ────────────────────────────────────
     refreshList() {
         const categories = HospitalPrescriptionView.CATEGORIES;
         let totalCount = 0;
@@ -201,25 +288,21 @@ export class HospitalPrescriptionModal {
             const catItems = this.items.filter(it => it.category === cat.id);
             totalCount += catItems.length;
 
-            // Render item rows
             if (catItems.length === 0) {
-                listEl.innerHTML = `<div class="text-center text-[11px] text-slate-300 italic py-4">Nenhum item nesta categoria</div>`;
+                listEl.innerHTML = `<div class="text-center text-[11px] text-slate-300 italic py-4 px-5">Nenhum item nesta categoria</div>`;
             } else {
+                let seq = 1;
                 listEl.innerHTML = catItems.map(item => {
                     const globalIdx = this.items.indexOf(item);
-                    return HospitalPrescriptionView.renderItemRow(item, globalIdx);
+                    return HospitalPrescriptionView.renderItemRow(item, globalIdx, seq++);
                 }).join('');
             }
 
-            // Update counter badge
             if (countEl) countEl.textContent = catItems.length;
         });
 
-        // Total counter in patient bar
         const totalEl = this.container.querySelector('#hosp-presc-total-count');
-        if (totalEl) {
-            totalEl.textContent = `${totalCount} ${totalCount === 1 ? 'item' : 'itens'}`;
-        }
+        if (totalEl) totalEl.textContent = `${totalCount} ${totalCount === 1 ? 'item' : 'itens'}`;
     }
 
     // ── Save ──────────────────────────────────────────────────────────
@@ -235,9 +318,7 @@ export class HospitalPrescriptionModal {
 
         const prescription = {
             items: this.items.map(it => ({ ...it })),
-            weight,
-            bed,
-            instructions,
+            weight, bed, instructions,
             createdAt: new Date().toISOString(),
             patient: {
                 name: this.patientData?.name || '',
@@ -253,9 +334,7 @@ export class HospitalPrescriptionModal {
             this.onSave(prescription, this.editingIndex);
         }
 
-        if (andPrint) {
-            this.printPrescription(prescription);
-        }
+        if (andPrint) this.printPrescription(prescription);
 
         this.cleanupGlobalFunctions();
         document.removeEventListener('keydown', this._escHandler);
