@@ -323,12 +323,17 @@ async function handleUserFormSubmit(e) {
     }
 
     try {
-        const createUserInCloud = httpsCallable(functions, 'createUser');
-        await createUserInCloud({
-            ...userData,
-            password: password, // Envia a senha apenas na criação/atualização
-            establishmentId: state.establishmentId,
-            userIdToUpdate: userId || null // Envia o ID para atualização
+        const inviteUser = httpsCallable(functions, 'secureInviteUser');
+        await inviteUser({
+            email: userData.email,
+            fullName: userData.fullName,
+            roles: userData.roles,
+            cpf: userData.cpf,
+            gender: userData.sexo,
+            councilNumber: userData.councilNumber,
+            councilAcronym: userData.councilAcronym,
+            councilCustomAcronym: userData.councilCustomAcronym,
+            establishmentId: state.establishmentId
         });
 
         showToast(userId ? 'Usuário atualizado!' : 'Usuário criado!', 'success');
@@ -340,15 +345,15 @@ async function handleUserFormSubmit(e) {
 }
 
 async function handleDeleteUser(userId) {
-    if (!confirm("Tem certeza que deseja excluir este usuário? Esta ação não pode ser desfeita.")) return;
+    if (!confirm("Tem certeza que deseja revogar o acesso deste usuário? O acesso poderá ser restaurado posteriormente.")) return;
 
     try {
-        const deleteUserFromCloud = httpsCallable(functions, 'deleteUser');
-        await deleteUserFromCloud({ userId, establishmentId: state.establishmentId });
-        showToast("Usuário excluído com sucesso.", 'info');
+        const manageStatus = httpsCallable(functions, 'manageStaffStatus');
+        await manageStatus({ userId, establishmentId: state.establishmentId, action: 'REVOKE' });
+        showToast("Acesso do usuário revogado com sucesso.", 'info');
     } catch (error) {
-        console.error('Erro ao excluir usuário:', error);
-        showToast(error.message || 'Não foi possível excluir o usuário.', 'error');
+        console.error('Erro ao revogar usuário:', error);
+        showToast(error.message || 'Não foi possível revogar o acesso.', 'error');
     }
 }
 
