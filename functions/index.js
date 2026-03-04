@@ -355,6 +355,100 @@ exports.manageStaffStatus = onCall(async (request) => {
 });
 
 /**
+ * Assigns or removes the ADM role for a user within an institution.
+ * Used by SuperAdmin (and local ADMs) for delegation of local administration.
+ */
+exports.assignInstitutionAdmin = onCall(async (request) => {
+    if (!request.auth) {
+        throw new HttpsError('unauthenticated', 'The function must be called while authenticated.');
+    }
+
+    const { institutionId, userId, action } = request.data;
+
+    if (!institutionId || !userId || !action) {
+        throw new HttpsError('invalid-argument', 'institutionId, userId e action são obrigatórios.');
+    }
+
+    if (action !== 'PROMOTE' && action !== 'DEMOTE') {
+        throw new HttpsError('invalid-argument', 'action deve ser PROMOTE ou DEMOTE.');
+    }
+
+    const db = getFirestore();
+    const { FieldValue } = require("firebase-admin/firestore");
+
+    // --- Permission Check ---
+    let isSuperAdmin = false;
+    const profileSnap = await db.collection('user_profiles').doc(request.auth.uid).get();
+    if (profileSnap.exists && profileSnap.data().isSuperAdmin === true) {
+        isSuperAdmin = true;
+    }
+
+    if (!isSuperAdmin) {
+        // Check if caller is a local ADM of this institution
+        const callerDoc = await db.doc(`institutions/${institutionId}/users/${request.auth.uid}`).get();
+        const callerData = callerDoc.exists ? callerDoc.data() : null;
+        const isLocalAdmin = callerData && callerData.roles && callerData.roles.includes('ADM');
+        if (!isLocalAdmin) {
+            throw new HttpsError('permission-denied', 'Apenas SuperAdmins ou Administradores Locais podem delegar permissões.');
+        }
+    }
+
+    try {
+        const userInstRef = db.doc(`institutions/${institutionId}/users/${userId}`);
+        const userInstSnap = await userInstRef.get();
+
+        if (!userInstSnap.exists) {
+            throw new HttpsError('not-found', 'Usuário não encontrado nesta instituição.');
+        }
+
+        const userData = userInstSnap.data();
+        const now = new Date();
+
+        if (action === 'PROMOTE') {
+            // Add ADM role if not already present
+            const currentRoles = userData.roles || [];
+            if (!currentRoles.includes('ADM')) {
+                await userInstRef.update({
+                    roles: FieldValue.arrayUnion('ADM'),
+                    updatedAt: now
+                });
+            }
+
+            // Ensure activeInstitutionId points to this institution
+            await db.doc(`user_profiles/${userId}`).set({
+                activeInstitutionId: institutionId,
+                institutions: FieldValue.arrayUnion(institutionId)
+            }, { merge: true });
+
+        } else {
+            // DEMOTE: Remove ADM role
+            await userInstRef.update({
+                roles: FieldValue.arrayRemove('ADM'),
+                updatedAt: now
+            });
+        }
+
+        // Audit log
+        await db.collection('audit_logs').add({
+            action_type: action === 'PROMOTE' ? 'ADMIN_PROMOTE' : 'ADMIN_DEMOTE',
+            actor_uid: request.auth.uid,
+            actor_email: request.auth.token.email,
+            target_uid: userId,
+            target_email: userData.email || 'N/A',
+            establishment_id: institutionId,
+            details: `Usuário ${action === 'PROMOTE' ? 'promovido a' : 'removido de'} Administrador Local.`,
+            created_at: now
+        });
+
+        return { success: true, action, userId };
+    } catch (error) {
+        if (error instanceof HttpsError) throw error;
+        logger.error("Error assigning institution admin:", error);
+        throw new HttpsError('internal', error.message);
+    }
+});
+
+/**
  * Archives patient data when their status is finalized.
  * This function is triggered when a document in a 'patients' collection is updated.
  */

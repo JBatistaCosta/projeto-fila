@@ -35,7 +35,9 @@ const state = {
     users: [],
     editingUserId: null,
     rolesListener: null,
-    usersListener: null
+    usersListener: null,
+    currentUserRoles: [],
+    isSuperAdmin: false
 };
 
 const dom = {
@@ -79,6 +81,26 @@ onAuthStateChanged(auth, async (user) => {
             console.error("Usuário sem Instituição vinculada.", user.email);
             dom.establishmentNameDisplay.textContent = "Usuário sem vínculo institucional ativo.";
             return;
+        }
+
+        // Fetch current user's local roles for permission checks
+        try {
+            const myInstDoc = await getDoc(doc(db, `institutions/${state.establishmentId}/users`, user.uid));
+            if (myInstDoc.exists()) {
+                state.currentUserRoles = myInstDoc.data().roles || [];
+            }
+        } catch (e) {
+            console.warn('Erro ao buscar roles locais do usuário:', e);
+        }
+
+        // Check if SuperAdmin (Master Override)
+        try {
+            const profileSnap2 = await getDoc(doc(db, 'user_profiles', user.uid));
+            if (profileSnap2.exists() && profileSnap2.data().isSuperAdmin === true) {
+                state.isSuperAdmin = true;
+            }
+        } catch (e) {
+            console.warn('Erro ao verificar SuperAdmin:', e);
         }
 
         dom.authContainer.style.display = 'none';
@@ -207,7 +229,9 @@ function renderUsersTable() {
                 <td class="py-3 px-4">${userRoles}</td>
                 <td class="py-3 px-4 text-center space-x-2">
                     <button data-action="edit-user" data-id="${user.id}" class="text-blue-600 hover:underline text-sm">Editar</button>
-                    <button data-action="delete-user" data-id="${user.id}" class="text-red-600 hover:underline text-sm">Excluir</button>
+                    ${(state.isSuperAdmin || state.currentUserRoles.includes('ADM') || state.currentUserRoles.includes('SYS_ADMIN'))
+                ? `<button data-action="delete-user" data-id="${user.id}" class="text-red-600 hover:underline text-sm">Excluir</button>`
+                : ''}
                 </td>
             </tr>`;
     }).join('');

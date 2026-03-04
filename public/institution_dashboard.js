@@ -12,6 +12,7 @@ const functions = getFunctions(app, 'southamerica-east1');
 let currentInstId = null;
 let currentUserId = null;
 let userRoles = [];
+let isSuperAdmin = false;
 
 // --- HELPERS PARA MODAIS ---
 window.openModal = function (modalId) {
@@ -70,8 +71,12 @@ onAuthStateChanged(auth, async (user) => {
             const userInstRef = doc(db, `institutions/${currentInstId}/users`, user.uid);
             const userInstSnap = await getDoc(userInstRef);
 
-            // SuperAdmins bypass this check visually, but let's assume strict local or global check
-            const isSuperAdmin = false; // TODO: Check global profile for superAdmin if needed
+            // Check if SuperAdmin (Master Override)
+            const globalProfileRef = doc(db, 'user_profiles', user.uid);
+            const globalProfileSnap = await getDoc(globalProfileRef);
+            if (globalProfileSnap.exists() && globalProfileSnap.data().isSuperAdmin === true) {
+                isSuperAdmin = true;
+            }
 
             if (!userInstSnap.exists() && !isSuperAdmin) {
                 showToast("Acesso Negado a esta instituição.", "error");
@@ -81,14 +86,14 @@ onAuthStateChanged(auth, async (user) => {
 
             if (userInstSnap.exists()) {
                 userRoles = userInstSnap.data().roles || [];
-                if (userInstSnap.data().status === 'REVOKED') {
+                if (userInstSnap.data().status === 'REVOKED' && !isSuperAdmin) {
                     showToast("Seu acesso a esta instituição foi revogado.", "error");
                     setTimeout(() => window.location.href = 'index.html', 2000);
                     return;
                 }
             }
 
-            // Validar se tem papel de Gestão (ADM, admin, etc)
+            // Validar se tem papel de Gestão (ADM, admin, etc) ou é SuperAdmin
             if (!userRoles.includes('ADM') && !userRoles.includes('admin') && !isSuperAdmin) {
                 showToast("Você não possui privilégios de gestão para visualizar este painel.", "error");
                 setTimeout(() => window.location.href = 'index.html', 3000);
@@ -627,6 +632,9 @@ window.loadLocalUsers = async function () {
                                     <i data-lucide="ban" class="w-4 h-4"></i>
                                 </button>`
                     }
+                    ${isSuperAdmin ? `<button onclick="if(confirm('Super Admin: Excluir usu\u00e1rio ${(data.fullName || '').replace(/'/g, "\\'")}'?')) toggleUserStatus('${uid}', '${data.email}', 'REVOKE')" class="p-2 text-amber-500 hover:text-white hover:bg-amber-600 rounded transition ml-1" title="🛡️ Master Override">
+                                    <i data-lucide="shield" class="w-4 h-4"></i>
+                                </button>` : ''}
                          </td>
                      </tr>
                  `;

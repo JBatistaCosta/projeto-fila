@@ -175,6 +175,10 @@ window.loadInstitutions = async function loadInstitutions() {
                             <button onclick="openEditInstModal(${escapedData})" class="p-1.5 text-slate-400 hover:text-indigo-400 transition-colors rounded hover:bg-slate-800/50" title="Editar Instituição / Responsável">
                                 <i data-lucide="edit" class="w-4 h-4"></i>
                             </button>
+                            <button onclick="openAdminManagerModal('${doc.id}', '${(data.name || 'Sem Nome').replace(/'/g, "\\'")}')"
+                                class="p-1.5 text-slate-400 hover:text-amber-400 transition-colors rounded hover:bg-slate-800/50" title="🛡️ Gerir Admins Locais">
+                                <i data-lucide="shield" class="w-4 h-4"></i>
+                            </button>
                             ${data.status === 'INACTIVE' ? `
                             <button onclick="deleteInstitution('${doc.id}')" class="p-1.5 text-slate-400 hover:text-red-400 transition-colors rounded hover:bg-slate-800/50" title="Excluir Instituição Inativa">
                                 <i data-lucide="trash-2" class="w-4 h-4"></i>
@@ -257,6 +261,93 @@ window.closeEditInstModal = function () {
     document.getElementById('edit-inst-modal').classList.add('hidden');
     document.getElementById('edit-inst-modal').classList.remove('flex');
     document.getElementById('edit-inst-form').reset();
+};
+
+// --- GESTÃO DE ADMINS LOCAIS ---
+let _adminManagerInstId = null;
+
+window.openAdminManagerModal = async function (instId, instName) {
+    _adminManagerInstId = instId;
+    document.getElementById('admin-manager-inst-name').textContent = instName;
+    document.getElementById('admin-manager-modal').classList.remove('hidden');
+    document.getElementById('admin-manager-modal').classList.add('flex');
+    if (window.lucide) window.lucide.createIcons();
+
+    const tbody = document.getElementById('admin-manager-users-body');
+    tbody.innerHTML = `<tr><td colspan="4" class="p-8 text-center text-slate-500"><i data-lucide="loader-2" class="w-6 h-6 animate-spin text-indigo-500 mx-auto mb-2"></i>Carregando...</td></tr>`;
+    if (window.lucide) window.lucide.createIcons();
+
+    try {
+        const usersSnap = await getDocs(collection(db, `institutions/${instId}/users`));
+        let html = '';
+
+        if (usersSnap.empty) {
+            html = `<tr><td colspan="4" class="p-8 text-center text-slate-500">Nenhum usuário nesta instituição.</td></tr>`;
+        } else {
+            usersSnap.forEach((userDoc) => {
+                const data = userDoc.data();
+                const uid = userDoc.id;
+                const isAdmin = data.roles && data.roles.includes('ADM');
+                const rolesStr = data.roles && data.roles.length ? data.roles.join(', ') : 'Nenhum';
+
+                let statusBadge = `<span class="bg-slate-800 text-slate-400 px-2 py-1 rounded text-[10px] font-bold">?</span>`;
+                if (data.status === 'ACTIVE' || !data.status) statusBadge = `<span class="bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 px-2 py-1 rounded text-[10px] font-bold">ATIVO</span>`;
+                if (data.status === 'REVOKED') statusBadge = `<span class="bg-red-500/10 text-red-400 border border-red-500/20 px-2 py-1 rounded text-[10px] font-bold">REVOGADO</span>`;
+
+                html += `
+                    <tr class="hover:bg-slate-800/50 transition-colors">
+                        <td class="p-3">
+                            <div class="font-bold text-sm text-slate-200">${data.fullName || 'Sem Nome'}</div>
+                            <div class="text-xs text-slate-500">${data.email || uid}</div>
+                        </td>
+                        <td class="p-3 text-xs text-slate-400 font-mono">${rolesStr}</td>
+                        <td class="p-3 text-center">${statusBadge}</td>
+                        <td class="p-3 text-center">
+                            <button onclick="toggleAdminRole('${instId}', '${uid}', ${isAdmin})" 
+                                class="px-3 py-1.5 rounded-lg text-xs font-bold transition-all ${isAdmin
+                        ? 'bg-amber-500/10 text-amber-400 border border-amber-500/20 hover:bg-red-500/20 hover:text-red-400 hover:border-red-500/30'
+                        : 'bg-slate-800 text-slate-400 border border-slate-700 hover:bg-emerald-500/20 hover:text-emerald-400 hover:border-emerald-500/30'}">
+                                ${isAdmin ? '🛡️ ADM Ativo — Revogar' : '➕ Promover a ADM'}
+                            </button>
+                        </td>
+                    </tr>
+                `;
+            });
+        }
+
+        tbody.innerHTML = html;
+        if (window.lucide) window.lucide.createIcons();
+    } catch (error) {
+        console.error('Erro ao carregar usuários da instituição:', error);
+        tbody.innerHTML = `<tr><td colspan="4" class="p-8 text-center text-red-400 font-bold">Erro ao carregar usuários.</td></tr>`;
+    }
+};
+
+window.closeAdminManagerModal = function () {
+    document.getElementById('admin-manager-modal').classList.add('hidden');
+    document.getElementById('admin-manager-modal').classList.remove('flex');
+    _adminManagerInstId = null;
+};
+
+window.toggleAdminRole = async function (instId, userId, isCurrentlyAdmin) {
+    const action = isCurrentlyAdmin ? 'DEMOTE' : 'PROMOTE';
+    const confirmMsg = isCurrentlyAdmin
+        ? 'Tem certeza que deseja REVOGAR o papel de Administrador Local deste usuário?'
+        : 'Tem certeza que deseja PROMOVER este usuário a Administrador Local?';
+
+    if (!confirm(confirmMsg)) return;
+
+    try {
+        const assignAdmin = httpsCallable(functions, 'assignInstitutionAdmin');
+        await assignAdmin({ institutionId: instId, userId, action });
+        showToast(action === 'PROMOTE' ? 'Usuário promovido a ADM!' : 'Papel ADM revogado.');
+        // Refresh the modal
+        const instName = document.getElementById('admin-manager-inst-name').textContent;
+        await openAdminManagerModal(instId, instName);
+    } catch (error) {
+        console.error('Erro ao alterar role ADM:', error);
+        showToast(error.message || 'Erro ao alterar permissão.', 'error');
+    }
 };
 
 document.getElementById('edit-inst-form').addEventListener('submit', async (e) => {
