@@ -111,7 +111,7 @@ export const triage = (patients, userUid, state) => {
             : "grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-4 xl:grid-cols-5 items-end text-sm gap-2";
 
         html += `
-            <div id="triage-form-container" class="bg-white p-4 sm:p-6 rounded-lg shadow-md flex-1 flex flex-col">
+            <div id="triage-form-container" class="bg-white p-4 sm:p-6 rounded-xl shadow-md flex-1 flex flex-col ${activePatient.priority ? `risk-tint-${activePatient.priority}` : ''}">
                 <!-- Header -->
                 <div class="mb-4 pb-2 border-b flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
                     <div>
@@ -134,23 +134,47 @@ export const triage = (patients, userUid, state) => {
                 </div>
 
                 <!-- Sinais Vitais -->
-                <div class="bg-slate-50 p-3 rounded border border-slate-200 mb-4">
-                    <h3 class="text-xs font-bold text-slate-500 uppercase mb-2">Sinais Vitais</h3>
-                    <div class="${vitalsGridClass}">
-                        <div class="w-full md:w-16"><label class="block text-xs text-gray-600">Peso kg</label><input type="number" id="vital_weight" value="${tD.peso || ''}" class="w-full border rounded p-1 text-center font-medium bg-white" placeholder="--" /></div>
-                        <div class="w-full md:w-16"><label class="block text-xs text-gray-600">Est. cm</label><input type="number" id="vital_height" value="${tD.altura || ''}" class="w-full border rounded p-1 text-center font-medium bg-white" placeholder="--" /></div>
-                        <div class="col-span-2 sm:col-span-2 md:col-auto flex items-end gap-1">
-                            <div class="w-14"><label class="block text-xs text-center text-gray-600">PAS</label><input type="number" id="vital_pas" value="${pas}" class="w-full border rounded p-1 text-center font-bold text-red-700 bg-white" placeholder="120" /></div>
-                            <span class="text-gray-400 font-bold mb-1">x</span>
-                            <div class="w-14"><label class="block text-xs text-center text-gray-600">PAD</label><input type="number" id="vital_pad" value="${pad}" class="w-full border rounded p-1 text-center font-bold text-red-700 bg-white" placeholder="80" /></div>
+                <div class="bg-slate-50 p-3 rounded-xl border border-slate-200 mb-4">
+                    <h3 class="text-xs font-bold text-slate-500 uppercase mb-2 flex items-center gap-1">🩺 Sinais Vitais</h3>
+                    <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 text-sm">
+                        <div class="bg-white p-2 rounded-lg border border-slate-100">
+                            <label class="block text-[10px] text-slate-500 mb-0.5 flex items-center gap-1">🏋️ Peso (kg)</label>
+                            <input type="number" id="vital_weight" value="${tD.peso || ''}" class="w-full border-0 border-b border-slate-200 text-center font-bold text-sm bg-transparent outline-none focus:border-indigo-400" placeholder="--">
                         </div>
-                        <div class="w-full md:w-14"><label class="block text-xs text-gray-600">Temp</label><input type="number" id="vital_temp" value="${tD.temp || ''}" class="w-full border rounded p-1 text-center font-medium bg-white" placeholder="°C" /></div>
-                        <div class="w-full md:w-14"><label class="block text-xs text-gray-600">FC</label><input type="number" id="vital_hr" value="${tD.fc || ''}" class="w-full border rounded p-1 text-center font-medium bg-white" placeholder="bpm" /></div>
-                        <div class="w-full md:w-14"><label class="block text-xs text-gray-600">FR</label><input type="number" id="vital_rr" value="${tD.fr || ''}" class="w-full border rounded p-1 text-center font-medium bg-white" placeholder="irpm" /></div>
-                        <div class="w-full md:w-16"><label class="block text-xs text-gray-600">HGT</label><input type="number" id="vital_hgt" value="${tD.hgt || ''}" class="w-full border rounded p-1 text-center font-medium bg-white" placeholder="mg/dL" /></div>
-                        <div class="col-span-2 sm:col-span-4 md:col-auto flex flex-1 min-w-[140px] gap-1 items-end">
-                            <div class="w-16"><label class="block text-xs text-gray-600">SpO2 %</label><input type="number" id="vital_spo2" value="${tD.spo2 || ''}" class="w-full border rounded p-1 text-center font-bold text-blue-600 bg-white" placeholder="98" /></div>
-                            <input type="text" id="vital_spo2_complement" value="${tD.spo2_comp || ''}" class="flex-1 border rounded p-1 text-xs bg-white h-[30px]" placeholder="Compl. (ex: AA)" />
+                        <div class="bg-white p-2 rounded-lg border border-slate-100">
+                            <label class="block text-[10px] text-slate-500 mb-0.5 flex items-center gap-1">📏 Estatura (cm)</label>
+                            <input type="number" id="vital_height" value="${tD.altura || ''}" class="w-full border-0 border-b border-slate-200 text-center font-bold text-sm bg-transparent outline-none focus:border-indigo-400" placeholder="--">
+                        </div>
+                        <div class="bg-white p-2 rounded-lg border border-slate-100 col-span-2 sm:col-span-2">
+                            <label class="block text-[10px] text-slate-500 mb-0.5 flex items-center gap-1">🫀 Pressão Arterial</label>
+                            <div class="flex items-center gap-1">
+                                <input type="number" id="vital_pas" value="${pas}" class="w-full border-0 border-b border-slate-200 text-center font-bold text-red-700 text-sm bg-transparent outline-none focus:border-red-400" placeholder="PAS">
+                                <span class="text-slate-400 font-bold text-xs">x</span>
+                                <input type="number" id="vital_pad" value="${pad}" class="w-full border-0 border-b border-slate-200 text-center font-bold text-red-700 text-sm bg-transparent outline-none focus:border-red-400" placeholder="PAD">
+                            </div>
+                        </div>
+                        <div class="bg-white p-2 rounded-lg border border-slate-100">
+                            <label class="block text-[10px] text-slate-500 mb-0.5 flex items-center gap-1">🌡️ Temp (°C)</label>
+                            <input type="number" id="vital_temp" value="${tD.temp || ''}" class="w-full border-0 border-b border-slate-200 text-center font-bold text-sm bg-transparent outline-none focus:border-indigo-400" placeholder="°C">
+                        </div>
+                        <div class="bg-white p-2 rounded-lg border border-slate-100">
+                            <label class="block text-[10px] text-slate-500 mb-0.5 flex items-center gap-1">❤️ FC (bpm)</label>
+                            <input type="number" id="vital_hr" value="${tD.fc || ''}" class="w-full border-0 border-b border-slate-200 text-center font-bold text-sm bg-transparent outline-none focus:border-indigo-400" placeholder="bpm">
+                        </div>
+                        <div class="bg-white p-2 rounded-lg border border-slate-100">
+                            <label class="block text-[10px] text-slate-500 mb-0.5 flex items-center gap-1">🫁 FR (irpm)</label>
+                            <input type="number" id="vital_rr" value="${tD.fr || ''}" class="w-full border-0 border-b border-slate-200 text-center font-bold text-sm bg-transparent outline-none focus:border-indigo-400" placeholder="irpm">
+                        </div>
+                        <div class="bg-white p-2 rounded-lg border border-slate-100">
+                            <label class="block text-[10px] text-slate-500 mb-0.5 flex items-center gap-1">🩸 HGT</label>
+                            <input type="number" id="vital_hgt" value="${tD.hgt || ''}" class="w-full border-0 border-b border-slate-200 text-center font-bold text-sm bg-transparent outline-none focus:border-indigo-400" placeholder="mg/dL">
+                        </div>
+                        <div class="bg-white p-2 rounded-lg border border-slate-100 col-span-2">
+                            <label class="block text-[10px] text-slate-500 mb-0.5 flex items-center gap-1">💨 SpO2 (%)</label>
+                            <div class="flex items-center gap-2">
+                                <input type="number" id="vital_spo2" value="${tD.spo2 || ''}" class="w-20 border-0 border-b border-slate-200 text-center font-bold text-blue-600 text-sm bg-transparent outline-none focus:border-blue-400" placeholder="98">
+                                <input type="text" id="vital_spo2_complement" value="${tD.spo2_comp || ''}" class="flex-1 border-0 border-b border-slate-200 text-xs bg-transparent outline-none focus:border-blue-400" placeholder="Compl. (ex: AA)">
+                            </div>
                         </div>
                     </div>
                 </div>
@@ -232,59 +256,57 @@ export const triage = (patients, userUid, state) => {
                     </div>
 
                     <div class="flex flex-col gap-4">
-                        <!-- Glasgow -->
-                        <div class="bg-slate-50 p-3 rounded border border-slate-200">
-                            <div class="flex justify-between items-center mb-2">
-                                <h3 class="text-xs font-bold text-slate-500 uppercase">Escala de Glasgow: <span id="gcs_total_display" class="text-lg text-blue-700 ml-1 font-black">${tD.glasgowTotal || '-'}</span></h3>
+                        <!-- Glasgow (Segmented Buttons) -->
+                        <div class="bg-slate-50 p-3 rounded-xl border border-slate-200">
+                            <div class="flex justify-between items-center mb-3">
+                                <h3 class="text-xs font-bold text-slate-500 uppercase">Escala de Glasgow: <span id="gcs_total_display" class="text-lg text-indigo-700 ml-1 font-black">${tD.glasgowTotal || '-'}</span></h3>
                             </div>
-                            <div class="space-y-2 text-sm">
-                                <div class="flex gap-2">
-                                    <div class="flex-[3]">
-                                        <div class="flex justify-between items-center mb-1">
-                                            <label class="text-xs font-bold text-gray-700">Abertura Ocular (O)</label>
-                                            <label class="text-[10px] text-gray-500 flex items-center gap-1 cursor-pointer"><input type="checkbox" id="gcs_nt_eye" class="h-3 w-3" onchange="window.updateGlasgowTotal()" ${gcs.aberturaOcular === 'NT' ? 'checked' : ''}> NT</label>
-                                        </div>
-                                        <select id="gcs_eye" class="w-full border border-gray-300 rounded p-1 text-xs" onchange="window.updateGlasgowTotal()">
-                                            <option value="" ${!gcs.aberturaOcular || gcs.aberturaOcular === 'NT' ? 'selected' : ''}>Selecione...</option>
-                                            <option value="4" ${gcs.aberturaOcular === 4 ? 'selected' : ''}>4 - Espontânea</option>
-                                            <option value="3" ${gcs.aberturaOcular === 3 ? 'selected' : ''}>3 - Ao comando</option>
-                                            <option value="2" ${gcs.aberturaOcular === 2 ? 'selected' : ''}>2 - Estímulo doloroso</option>
-                                            <option value="1" ${gcs.aberturaOcular === 1 ? 'selected' : ''}>1 - Ausente</option>
-                                        </select>
-                                    </div>
+
+                            <!-- Abertura Ocular (O) -->
+                            <div class="mb-3">
+                                <div class="flex justify-between items-center mb-1">
+                                    <label class="text-xs font-bold text-slate-700">👁️ Abertura Ocular (O)</label>
+                                    <label class="text-[10px] text-slate-500 flex items-center gap-1 cursor-pointer"><input type="checkbox" id="gcs_nt_eye" class="h-3 w-3 rounded" onchange="window.updateGlasgowTotal()" ${gcs.aberturaOcular === 'NT' ? 'checked' : ''}> NT</label>
                                 </div>
-                                <div class="flex gap-2">
-                                    <div class="flex-[3]">
-                                        <div class="flex justify-between items-center mb-1">
-                                            <label class="text-xs font-bold text-gray-700">Resposta Verbal (V)</label>
-                                            <label class="text-[10px] text-gray-500 flex items-center gap-1 cursor-pointer"><input type="checkbox" id="gcs_nt_verbal" class="h-3 w-3" onchange="window.updateGlasgowTotal()" ${gcs.respostaVerbal === 'NT' ? 'checked' : ''}> NT</label>
-                                        </div>
-                                        <select id="gcs_verbal" class="w-full border border-gray-300 rounded p-1 text-xs" onchange="window.updateGlasgowTotal()">
-                                            <option value="" ${!gcs.respostaVerbal || gcs.respostaVerbal === 'NT' ? 'selected' : ''}>Selecione...</option>
-                                            <option value="5" ${gcs.respostaVerbal === 5 ? 'selected' : ''}>5 - Orientado e conversando</option>
-                                            <option value="4" ${gcs.respostaVerbal === 4 ? 'selected' : ''}>4 - Desorientado / Confuso</option>
-                                            <option value="3" ${gcs.respostaVerbal === 3 ? 'selected' : ''}>3 - Palavras inapropriadas</option>
-                                            <option value="2" ${gcs.respostaVerbal === 2 ? 'selected' : ''}>2 - Sons ininteligíveis</option>
-                                            <option value="1" ${gcs.respostaVerbal === 1 ? 'selected' : ''}>1 - Ausente</option>
-                                        </select>
-                                    </div>
+                                <input type="hidden" id="gcs_eye" value="${(gcs.aberturaOcular && gcs.aberturaOcular !== 'NT') ? gcs.aberturaOcular : ''}">
+                                <div class="gcs-segment">
+                                    <button type="button" class="gcs-segment-btn ${gcs.aberturaOcular == 4 ? 'selected' : ''}" onclick="document.getElementById('gcs_eye').value='4';this.parentElement.querySelectorAll('.gcs-segment-btn').forEach(b=>b.classList.remove('selected'));this.classList.add('selected');window.updateGlasgowTotal()">4<br><span class='text-[9px] font-normal'>Espontânea</span></button>
+                                    <button type="button" class="gcs-segment-btn ${gcs.aberturaOcular == 3 ? 'selected' : ''}" onclick="document.getElementById('gcs_eye').value='3';this.parentElement.querySelectorAll('.gcs-segment-btn').forEach(b=>b.classList.remove('selected'));this.classList.add('selected');window.updateGlasgowTotal()">3<br><span class='text-[9px] font-normal'>Ao Comando</span></button>
+                                    <button type="button" class="gcs-segment-btn ${gcs.aberturaOcular == 2 ? 'selected' : ''}" onclick="document.getElementById('gcs_eye').value='2';this.parentElement.querySelectorAll('.gcs-segment-btn').forEach(b=>b.classList.remove('selected'));this.classList.add('selected');window.updateGlasgowTotal()">2<br><span class='text-[9px] font-normal'>Dor</span></button>
+                                    <button type="button" class="gcs-segment-btn ${gcs.aberturaOcular == 1 ? 'selected' : ''}" onclick="document.getElementById('gcs_eye').value='1';this.parentElement.querySelectorAll('.gcs-segment-btn').forEach(b=>b.classList.remove('selected'));this.classList.add('selected');window.updateGlasgowTotal()">1<br><span class='text-[9px] font-normal'>Ausente</span></button>
                                 </div>
-                                <div class="flex gap-2">
-                                    <div class="flex-[3]">
-                                        <div class="flex justify-between items-center mb-1">
-                                            <label class="text-xs font-bold text-gray-700">Melhor Resposta Motora (M)</label>
-                                            <label class="text-[10px] text-gray-500 flex items-center gap-1 cursor-pointer"><input type="checkbox" id="gcs_nt_motor" class="h-3 w-3" onchange="window.updateGlasgowTotal()" ${gcs.respostaMotora === 'NT' ? 'checked' : ''}> NT</label>
-                                        </div>
-                                        <select id="gcs_motor" class="w-full border border-gray-300 rounded p-1 text-xs" onchange="window.updateGlasgowTotal()">
-                                            <option value="" ${!gcs.respostaMotora || gcs.respostaMotora === 'NT' ? 'selected' : ''}>Selecione...</option>
-                                            <option value="6" ${gcs.respostaMotora === 6 ? 'selected' : ''}>6 - Obedece a comandos</option>
-                                            <option value="5" ${gcs.respostaMotora === 5 ? 'selected' : ''}>5 - Localiza estímulo doloroso</option>
-                                            <option value="4" ${gcs.respostaMotora === 4 ? 'selected' : ''}>4 - Retira membro à dor</option>
-                                            <option value="3" ${gcs.respostaMotora === 3 ? 'selected' : ''}>3 - Flexão anormal (Decorticação)</option>
-                                            <option value="2" ${gcs.respostaMotora === 2 ? 'selected' : ''}>2 - Extensão anormal (Descerebração)</option>
-                                            <option value="1" ${gcs.respostaMotora === 1 ? 'selected' : ''}>1 - Ausente</option>
-                                        </select>
-                                    </div>
+                            </div>
+
+                            <!-- Resposta Verbal (V) -->
+                            <div class="mb-3">
+                                <div class="flex justify-between items-center mb-1">
+                                    <label class="text-xs font-bold text-slate-700">💬 Resposta Verbal (V)</label>
+                                    <label class="text-[10px] text-slate-500 flex items-center gap-1 cursor-pointer"><input type="checkbox" id="gcs_nt_verbal" class="h-3 w-3 rounded" onchange="window.updateGlasgowTotal()" ${gcs.respostaVerbal === 'NT' ? 'checked' : ''}> NT</label>
+                                </div>
+                                <input type="hidden" id="gcs_verbal" value="${(gcs.respostaVerbal && gcs.respostaVerbal !== 'NT') ? gcs.respostaVerbal : ''}">
+                                <div class="gcs-segment">
+                                    <button type="button" class="gcs-segment-btn ${gcs.respostaVerbal == 5 ? 'selected' : ''}" onclick="document.getElementById('gcs_verbal').value='5';this.parentElement.querySelectorAll('.gcs-segment-btn').forEach(b=>b.classList.remove('selected'));this.classList.add('selected');window.updateGlasgowTotal()">5<br><span class='text-[9px] font-normal'>Orientado</span></button>
+                                    <button type="button" class="gcs-segment-btn ${gcs.respostaVerbal == 4 ? 'selected' : ''}" onclick="document.getElementById('gcs_verbal').value='4';this.parentElement.querySelectorAll('.gcs-segment-btn').forEach(b=>b.classList.remove('selected'));this.classList.add('selected');window.updateGlasgowTotal()">4<br><span class='text-[9px] font-normal'>Confuso</span></button>
+                                    <button type="button" class="gcs-segment-btn ${gcs.respostaVerbal == 3 ? 'selected' : ''}" onclick="document.getElementById('gcs_verbal').value='3';this.parentElement.querySelectorAll('.gcs-segment-btn').forEach(b=>b.classList.remove('selected'));this.classList.add('selected');window.updateGlasgowTotal()">3<br><span class='text-[9px] font-normal'>Inapropr.</span></button>
+                                    <button type="button" class="gcs-segment-btn ${gcs.respostaVerbal == 2 ? 'selected' : ''}" onclick="document.getElementById('gcs_verbal').value='2';this.parentElement.querySelectorAll('.gcs-segment-btn').forEach(b=>b.classList.remove('selected'));this.classList.add('selected');window.updateGlasgowTotal()">2<br><span class='text-[9px] font-normal'>Inintelig.</span></button>
+                                    <button type="button" class="gcs-segment-btn ${gcs.respostaVerbal == 1 ? 'selected' : ''}" onclick="document.getElementById('gcs_verbal').value='1';this.parentElement.querySelectorAll('.gcs-segment-btn').forEach(b=>b.classList.remove('selected'));this.classList.add('selected');window.updateGlasgowTotal()">1<br><span class='text-[9px] font-normal'>Ausente</span></button>
+                                </div>
+                            </div>
+
+                            <!-- Melhor Resposta Motora (M) -->
+                            <div>
+                                <div class="flex justify-between items-center mb-1">
+                                    <label class="text-xs font-bold text-slate-700">🦾 Resposta Motora (M)</label>
+                                    <label class="text-[10px] text-slate-500 flex items-center gap-1 cursor-pointer"><input type="checkbox" id="gcs_nt_motor" class="h-3 w-3 rounded" onchange="window.updateGlasgowTotal()" ${gcs.respostaMotora === 'NT' ? 'checked' : ''}> NT</label>
+                                </div>
+                                <input type="hidden" id="gcs_motor" value="${(gcs.respostaMotora && gcs.respostaMotora !== 'NT') ? gcs.respostaMotora : ''}">
+                                <div class="gcs-segment">
+                                    <button type="button" class="gcs-segment-btn ${gcs.respostaMotora == 6 ? 'selected' : ''}" onclick="document.getElementById('gcs_motor').value='6';this.parentElement.querySelectorAll('.gcs-segment-btn').forEach(b=>b.classList.remove('selected'));this.classList.add('selected');window.updateGlasgowTotal()">6<br><span class='text-[9px] font-normal'>Obedece</span></button>
+                                    <button type="button" class="gcs-segment-btn ${gcs.respostaMotora == 5 ? 'selected' : ''}" onclick="document.getElementById('gcs_motor').value='5';this.parentElement.querySelectorAll('.gcs-segment-btn').forEach(b=>b.classList.remove('selected'));this.classList.add('selected');window.updateGlasgowTotal()">5<br><span class='text-[9px] font-normal'>Localiza</span></button>
+                                    <button type="button" class="gcs-segment-btn ${gcs.respostaMotora == 4 ? 'selected' : ''}" onclick="document.getElementById('gcs_motor').value='4';this.parentElement.querySelectorAll('.gcs-segment-btn').forEach(b=>b.classList.remove('selected'));this.classList.add('selected');window.updateGlasgowTotal()">4<br><span class='text-[9px] font-normal'>Retira</span></button>
+                                    <button type="button" class="gcs-segment-btn ${gcs.respostaMotora == 3 ? 'selected' : ''}" onclick="document.getElementById('gcs_motor').value='3';this.parentElement.querySelectorAll('.gcs-segment-btn').forEach(b=>b.classList.remove('selected'));this.classList.add('selected');window.updateGlasgowTotal()">3<br><span class='text-[9px] font-normal'>Flexão</span></button>
+                                    <button type="button" class="gcs-segment-btn ${gcs.respostaMotora == 2 ? 'selected' : ''}" onclick="document.getElementById('gcs_motor').value='2';this.parentElement.querySelectorAll('.gcs-segment-btn').forEach(b=>b.classList.remove('selected'));this.classList.add('selected');window.updateGlasgowTotal()">2<br><span class='text-[9px] font-normal'>Extensão</span></button>
+                                    <button type="button" class="gcs-segment-btn ${gcs.respostaMotora == 1 ? 'selected' : ''}" onclick="document.getElementById('gcs_motor').value='1';this.parentElement.querySelectorAll('.gcs-segment-btn').forEach(b=>b.classList.remove('selected'));this.classList.add('selected');window.updateGlasgowTotal()">1<br><span class='text-[9px] font-normal'>Ausente</span></button>
                                 </div>
                             </div>
                         </div>
@@ -293,16 +315,16 @@ export const triage = (patients, userUid, state) => {
 
                 <!-- Riscos -->
                 <div class="mt-4 mb-2">
-                    <label class="block text-sm font-bold text-gray-700 mb-2 text-center uppercase">Protocolo de Manchester (Classificação de Risco)</label>
+                    <label class="block text-sm font-bold text-slate-700 mb-3 text-center uppercase tracking-wide">Protocolo de Manchester (Classificação de Risco)</label>
                     <div class="flex justify-center gap-2 sm:gap-4 flex-wrap">
                         ${riskLevels.map(risk => {
             const isSelected = activePatient.priority === risk.id;
-            const circleStateClasses = isSelected ? 'scale-125 border-blue-600 shadow-xl opacity-100' : 'scale-90 border-transparent opacity-40 hover:opacity-80 hover:scale-100';
-            const labelStateClasses = isSelected ? 'font-extrabold text-gray-900 scale-110' : 'font-bold text-gray-500';
+            const circleStateClasses = isSelected ? 'scale-125 border-indigo-600 shadow-xl opacity-100 ring-4 ring-indigo-200' : 'scale-90 border-transparent opacity-40 hover:opacity-80 hover:scale-100';
+            const labelStateClasses = isSelected ? 'font-extrabold text-slate-900 scale-110' : 'font-bold text-slate-500';
 
             return `
                             <div class="group cursor-pointer flex flex-col items-center gap-2 w-20 sm:w-24 triage-risk-selector" data-risk-id="${risk.id}" onclick="window.selectTriageRisk(${risk.id}, this)">
-                                <div class="w-12 h-12 sm:w-14 sm:h-14 rounded-full transition-all duration-300 border-4 flex items-center justify-center flex-shrink-0 risk-circle ${risk.color} ${risk.isWhite ? 'text-gray-400' : ''} ${circleStateClasses}">
+                                <div class="w-14 h-14 sm:w-16 sm:h-16 rounded-full transition-all duration-300 border-4 flex items-center justify-center flex-shrink-0 risk-circle ${risk.color} ${risk.isWhite ? 'text-gray-400' : ''} ${circleStateClasses}">
                                 </div>
                                 <span class="text-[10px] sm:text-xs text-center leading-tight transition-all duration-300 risk-label ${labelStateClasses}">${risk.label}</span>
                             </div>

@@ -165,42 +165,42 @@ export const doctor = (patients, userUid, state) => {
         // Render prescriptions
         const receitasList = activePatient.receitas || [];
         const receitasHtml = receitasList.length > 0 ? receitasList.map((receita, index) => `
-            <div class="flex justify-between items-center bg-gray-50 p-3 border rounded shadow-sm hover:shadow transition mb-2">
+            <div class="flex justify-between items-center bg-white p-3 border border-slate-200 rounded-xl shadow-sm hover:shadow-md transition mb-2 border-l-4 border-l-blue-500">
                 <div class="flex items-center gap-3">
-                    <span class="text-2xl bg-blue-100 p-2 rounded-lg text-blue-600">📄</span>
+                    <span class="text-xl bg-blue-100 p-2 rounded-xl text-blue-600">📄</span>
                     <div>
-                        <div class="text-xs text-gray-400">${receita.date} às ${receita.time}</div>
-                        <div class="font-bold text-sm text-gray-800 line-clamp-1">${receita.summary || 'Receita Médica'}</div>
+                        <div class="text-[10px] text-slate-400 font-bold">${receita.date} às ${receita.time}</div>
+                        <div class="font-bold text-sm text-slate-800 line-clamp-1">${receita.summary || 'Receita Médica'}</div>
                     </div>
                 </div>
-                <div class="flex gap-2">
-                    <button onclick="window.printSavedPrescription(${index})" class="text-purple-600 hover:text-purple-800 p-2 bg-purple-100 hover:bg-purple-200 rounded transition" title="Imprimir">🖨️</button>
-                    <button onclick="window.viewPrescription(${index})" class="text-blue-500 hover:text-blue-700 p-2 bg-blue-100 rounded" title="Visualizar">👁️</button>
-                    <button onclick="window.editPrescription(${index})" class="text-yellow-600 hover:text-yellow-700 p-2 bg-yellow-100 rounded" title="Editar">✏️</button>
-                    <button onclick="window.deletePrescription(${index})" class="text-red-500 hover:text-red-700 p-2 bg-red-100 rounded" title="Excluir">🗑️</button>
+                <div class="flex gap-1.5">
+                    <button onclick="window.printSavedPrescription(${index})" class="text-purple-600 hover:text-purple-800 p-1.5 bg-purple-100 hover:bg-purple-200 rounded-lg transition text-xs" title="Imprimir">🖨️</button>
+                    <button onclick="window.viewPrescription(${index})" class="text-blue-500 hover:text-blue-700 p-1.5 bg-blue-100 rounded-lg text-xs" title="Visualizar">👁️</button>
+                    <button onclick="window.editPrescription(${index})" class="text-yellow-600 hover:text-yellow-700 p-1.5 bg-yellow-100 rounded-lg text-xs" title="Editar">✏️</button>
+                    <button onclick="window.deletePrescription(${index})" class="text-red-500 hover:text-red-700 p-1.5 bg-red-100 rounded-lg text-xs" title="Excluir">🗑️</button>
                 </div>
             </div>
-        `).join('') : '<p class="text-sm text-gray-500 italic">Nenhuma receita gerada ainda.</p>';
+        `).join('') : '<p class="text-sm text-slate-500 italic">Nenhuma receita gerada ainda.</p>';
 
         // Render certificates
         const atestadosList = activePatient.atestados || [];
         const atestadosHtml = atestadosList.length > 0 ? atestadosList.map((atestado, index) => `
-            <div class="flex justify-between items-center bg-gray-50 p-3 border rounded shadow-sm hover:shadow transition mb-2 border-l-4 border-l-green-500">
+            <div class="flex justify-between items-center bg-white p-3 border border-slate-200 rounded-xl shadow-sm hover:shadow-md transition mb-2 border-l-4 border-l-green-500">
                 <div class="flex items-center gap-3">
-                    <span class="text-2xl bg-green-100 p-2 rounded-lg text-green-600">📝</span>
+                    <span class="text-xl bg-green-100 p-2 rounded-xl text-green-600">📝</span>
                     <div>
-                        <div class="text-xs text-gray-400">${atestado.date} às ${atestado.time}</div>
-                        <div class="font-bold text-sm text-gray-800 line-clamp-1">${atestado.summary || 'Atestado Médico'}</div>
+                        <div class="text-[10px] text-slate-400 font-bold">${atestado.date} às ${atestado.time}</div>
+                        <div class="font-bold text-sm text-slate-800 line-clamp-1">${atestado.summary || 'Atestado Médico'}</div>
                     </div>
                 </div>
-                <div class="flex gap-2">
-                    <button onclick="window.printSavedCertificate(${index})" class="text-purple-600 hover:text-purple-800 p-2 bg-purple-100 hover:bg-purple-200 rounded transition" title="Imprimir">🖨️</button>
-                    <button onclick="window.viewCertificate(${index})" class="text-blue-500 hover:text-blue-700 p-2 bg-blue-100 rounded" title="Visualizar">👁️</button>
-                    <button onclick="window.editCertificate(${index})" class="text-yellow-600 hover:text-yellow-700 p-2 bg-yellow-100 rounded" title="Editar">✏️</button>
-                    <button onclick="window.deleteCertificate(${index})" class="text-red-500 hover:text-red-700 p-2 bg-red-100 rounded" title="Excluir">🗑️</button>
+                <div class="flex gap-1.5">
+                    <button onclick="window.printSavedCertificate(${index})" class="text-purple-600 hover:text-purple-800 p-1.5 bg-purple-100 hover:bg-purple-200 rounded-lg transition text-xs" title="Imprimir">🖨️</button>
+                    <button onclick="window.viewCertificate(${index})" class="text-blue-500 hover:text-blue-700 p-1.5 bg-blue-100 rounded-lg text-xs" title="Visualizar">👁️</button>
+                    <button onclick="window.editCertificate(${index})" class="text-yellow-600 hover:text-yellow-700 p-1.5 bg-yellow-100 rounded-lg text-xs" title="Editar">✏️</button>
+                    <button onclick="window.deleteCertificate(${index})" class="text-red-500 hover:text-red-700 p-1.5 bg-red-100 rounded-lg text-xs" title="Excluir">🗑️</button>
                 </div>
             </div>
-        `).join('') : '<p class="text-sm text-gray-500 italic">Nenhum atestado gerado ainda.</p>';
+        `).join('') : '<p class="text-sm text-slate-500 italic">Nenhum atestado gerado ainda.</p>';
 
         const prio = getPriorityClass(activePatient.priority);
         const riskStyle = riskColors[activePatient.priority] || riskColors[6];
@@ -253,7 +253,7 @@ export const doctor = (patients, userUid, state) => {
                         </div>
                         <div class="space-y-1">
                             <div class="text-xs"><span class="font-bold text-gray-500">Comorbidades:</span> <span class="ml-1 text-gray-700">${tD.comorbidades || 'Nega'}</span></div>
-                            <div class="text-xs"><span class="font-bold text-red-500 flex items-center gap-1">⚠ Alergias:</span> <span class="ml-1 font-bold text-red-700">${tD.alergias || 'Nega'}</span></div>
+                            <div class="text-xs"><span class="font-bold text-red-500 flex items-center gap-1">⚠ Alergias:</span> <span class="ml-1 font-bold text-red-700 ${(tD.alergias && tD.alergias !== 'Nega' && tD.alergias !== 'NEGA') ? 'px-2 py-0.5 rounded allergy-alert bg-red-50' : ''}">${tD.alergias || 'Nega'}</span></div>
                         </div>
                     </div>
                 </div>
@@ -265,7 +265,7 @@ export const doctor = (patients, userUid, state) => {
                             <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" /></svg>
                             Evolução (S/O)
                         </label>
-                        <textarea id="doctor_evolution" class="w-full h-24 p-2 border border-gray-300 rounded focus:ring-2 focus:ring-indigo-500 text-sm" placeholder="Subjetivo e Objetivo...">${defaultEvolution}</textarea>
+                        <textarea id="doctor_evolution" class="w-full p-2 border border-gray-300 rounded focus:ring-2 focus:ring-indigo-500 text-sm auto-expand" placeholder="Subjetivo e Objetivo...">${defaultEvolution}</textarea>
                     </div>
                     <div>
                         <label class="text-sm font-bold text-gray-700 flex items-center gap-2 mb-1">

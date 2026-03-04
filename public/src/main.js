@@ -274,6 +274,8 @@ async function handleUserLogin(user) {
 
         navigateTo(targetView);
         setupAllListeners();
+        startClock();
+        restoreSidebarState();
 
         // Configura o desbloqueio de áudio no primeiro clique
         AudioService.setupAutoUnlock();
@@ -439,6 +441,8 @@ function render() {
         setupDoctorLocalSettings();
         // Start consultation timer if there's an active patient
         if (window.startConsultationTimer) window.startConsultationTimer();
+        // Auto-expand evolution textarea
+        setupAutoExpand();
     }
     // Setup local settings for modules with config panels
     if (['reception', 'triage', 'radiology'].includes(state.currentView)) {
@@ -448,6 +452,28 @@ function render() {
     if (state.currentView === 'doctor' || state.currentView === 'radiology') {
         setupExamFormListeners();
     }
+
+    // Update sidebar badge with latest patient counts
+    updateSidebarUI();
+
+    // Setup nursing timeline auto-expand
+    if (state.currentView === 'nursing') {
+        setupAutoExpand();
+    }
+}
+
+// ─── AUTO-EXPAND TEXTAREA ────────────────────────────────────────
+function setupAutoExpand() {
+    document.querySelectorAll('.auto-expand').forEach(textarea => {
+        if (textarea._autoExpandBound) return;
+        textarea._autoExpandBound = true;
+        const resize = () => {
+            textarea.style.height = 'auto';
+            textarea.style.height = Math.max(textarea.scrollHeight, 120) + 'px';
+        };
+        textarea.addEventListener('input', resize);
+        resize(); // Initial size
+    });
 }
 
 // Toggle Queue functions
@@ -455,6 +481,65 @@ window.toggleRadiologyQueue = function () {
     state.radiologyQueueCollapsed = !state.radiologyQueueCollapsed;
     render();
 };
+
+// ─── SIDEBAR TOGGLE ──────────────────────────────────────────────
+window.toggleSidebar = function () {
+    const sidebar = document.getElementById('app-sidebar');
+    const header = document.getElementById('app-header');
+    const content = document.getElementById('main-content-wrapper');
+    const icon = document.getElementById('sidebar-collapse-icon');
+    if (!sidebar) return;
+    const isCollapsed = sidebar.classList.toggle('collapsed');
+    const width = isCollapsed ? 'var(--sidebar-collapsed)' : 'var(--sidebar-width)';
+    if (header) header.style.left = width;
+    if (content) content.style.marginLeft = width;
+    if (icon) icon.style.transform = isCollapsed ? 'rotate(180deg)' : '';
+    localStorage.setItem('sidebarCollapsed', isCollapsed);
+};
+
+// Restore sidebar state on load
+function restoreSidebarState() {
+    if (localStorage.getItem('sidebarCollapsed') === 'true') {
+        window.toggleSidebar();
+    }
+}
+
+// ─── LIVE CLOCK ──────────────────────────────────────────────────
+function startClock() {
+    const clockEl = document.getElementById('header-clock');
+    if (!clockEl) return;
+    const update = () => {
+        const now = new Date();
+        clockEl.textContent = now.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+    };
+    update();
+    setInterval(update, 1000);
+}
+
+// ─── SIDEBAR UI UPDATE ───────────────────────────────────────────
+function updateSidebarUI() {
+    // Waiting count badge
+    const waitingCount = state.patients.filter(p =>
+        p.status === 'aguardando-triagem' ||
+        p.status === 'aguardando-atendimento' ||
+        p.status === 'aguardando-retorno'
+    ).length;
+    const badgeEl = document.getElementById('sidebar-waiting-count');
+    if (badgeEl) badgeEl.textContent = waitingCount;
+
+    // User name
+    const nameEl = document.getElementById('header-user-name');
+    const initialEl = document.getElementById('header-user-initial');
+    if (nameEl && state.userDisplayName) nameEl.textContent = state.userDisplayName;
+    if (initialEl && state.userDisplayName) initialEl.textContent = state.userDisplayName.charAt(0).toUpperCase();
+
+    // Institution name
+    const instEl = document.getElementById('sidebar-institution-name');
+    const headerInstEl = document.getElementById('header-institution-name');
+    const instName = state.config?.nomeInstituicao || 'Sistema Hospitalar';
+    if (instEl) instEl.textContent = instName;
+    if (headerInstEl) headerInstEl.textContent = instName;
+}
 
 // ─── STRUCTURED IMAGING EXAM FORM UTILITIES ──────────────────────────────────
 import { collectSingleExam, collectFullRequest } from './ui/ExamRequestForm.js';
@@ -640,7 +725,16 @@ function navigateTo(view) {
     const viewEl = document.getElementById(`${view}-view`);
     if (viewEl) viewEl.classList.add('active');
 
-    dom.navButtons.forEach(btn => btn.classList.toggle('ring-2', btn.dataset.view === view));
+    // Sidebar + Mobile nav active state
+    dom.navButtons.forEach(btn => {
+        if (btn.classList.contains('sidebar-nav-item')) {
+            btn.classList.toggle('active', btn.dataset.view === view);
+        } else if (btn.classList.contains('mobile-nav-item')) {
+            btn.classList.toggle('active', btn.dataset.view === view);
+        } else {
+            btn.classList.toggle('ring-2', btn.dataset.view === view);
+        }
+    });
 
     if (view === 'cadastro') {
         if (state.cadastro.patientToLoad) {
@@ -1179,6 +1273,163 @@ document.body.addEventListener('click', async (e) => {
         case 'delete-template-announcement': deleteAnnouncementTemplate(id); break;
 
         case 'close-modal': hideModal(); break;
+
+        // ─── Nursing Module Actions ──────────────────────────────────
+        case 'nursing-attend': {
+            const nursPat = state.patients.find(p => p.id === id && p.status === 'em-enfermaria');
+            if (nursPat) {
+                await updateDoc(doc(db, `institutions/${state.establishmentId}/patients/${id}`), {
+                    nursingAttendedBy: state.user.uid
+                });
+                state.nursingQueueCollapsed = true;
+                Toast.success('Atendimento de enfermagem iniciado.');
+                render();
+            }
+            break;
+        }
+
+        case 'nursing-call': {
+            await makeCall(id, 'nursing');
+            break;
+        }
+
+        case 'nursing-save-evolution': {
+            const evoContent = document.getElementById('timeline-new-evolution')?.value?.trim();
+            if (!evoContent) { Toast.error('Digite a evolução antes de salvar.'); break; }
+
+            const userRoleLabel = state.userTitle?.trim() ? state.userTitle.trim().replace(/\s+$/, '') : 'Profissional';
+            const authorRole = userRoleLabel.match(/^(Dr|Dra)/i) ? 'medico'
+                : userRoleLabel.match(/^(Enf)/i) ? 'enfermeiro'
+                    : 'tecnico';
+
+            const entry = {
+                id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6),
+                type: 'evolution',
+                timestamp: new Date().toISOString(),
+                authorName: state.userDisplayName || 'Usuário',
+                authorRole: authorRole,
+                content: evoContent,
+                metadata: {}
+            };
+
+            await updateDoc(doc(db, `institutions/${state.establishmentId}/patients/${id}`), {
+                timeline: arrayUnion(entry)
+            });
+            Toast.success('Evolução registrada na timeline.');
+            render();
+            break;
+        }
+
+        case 'nursing-administer-med': {
+            const patId = btn.dataset.patientId;
+            const pi = parseInt(btn.dataset.prescIndex);
+            const mi = parseInt(btn.dataset.medIndex);
+            const adminPat = state.patients.find(p => p.id === patId);
+            if (!adminPat) break;
+
+            const prescs = [...(adminPat.hospitalPrescriptions || [])];
+            if (prescs[pi] && prescs[pi].items[mi]) {
+                const wasAdministered = prescs[pi].items[mi].administered;
+                prescs[pi].items[mi].administered = !wasAdministered;
+                const medName = prescs[pi].items[mi].name;
+                const medDose = prescs[pi].items[mi].dose || '';
+                const medVia = prescs[pi].items[mi].via || '';
+
+                const updates = { hospitalPrescriptions: prescs };
+
+                // Auto-generate timeline entry if administering (not un-administering)
+                if (!wasAdministered) {
+                    const autoEntry = {
+                        id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6),
+                        type: 'medication',
+                        timestamp: new Date().toISOString(),
+                        authorName: state.userDisplayName || 'Enfermagem',
+                        authorRole: 'enfermeiro',
+                        content: `${medName} ${medDose} ${medVia} administrada`.trim(),
+                        metadata: { prescIndex: pi, medIndex: mi }
+                    };
+                    updates.timeline = arrayUnion(autoEntry);
+                }
+
+                await updateDoc(doc(db, `institutions/${state.establishmentId}/patients/${patId}`), updates);
+                Toast.success(!wasAdministered ? `${medName} administrada ✓` : `${medName} desmarcada`);
+                render();
+            }
+            break;
+        }
+
+        case 'nursing-save-vitals': {
+            const pa = document.getElementById('nurs-pa')?.value || '';
+            const fc = document.getElementById('nurs-fc')?.value || '';
+            const fr = document.getElementById('nurs-fr')?.value || '';
+            const temp = document.getElementById('nurs-temp')?.value || '';
+            const spo2 = document.getElementById('nurs-spo2')?.value || '';
+            const glic = document.getElementById('nurs-glic')?.value || '';
+
+            if (!pa && !fc && !fr && !temp && !spo2 && !glic) {
+                Toast.error('Preencha ao menos um sinal vital.'); break;
+            }
+
+            const parts = [];
+            if (pa) parts.push(`PA ${pa}`);
+            if (fc) parts.push(`FC ${fc}bpm`);
+            if (fr) parts.push(`FR ${fr}irpm`);
+            if (temp) parts.push(`T ${temp}°C`);
+            if (spo2) parts.push(`SpO2 ${spo2}%`);
+            if (glic) parts.push(`Glicemia ${glic}mg/dl`);
+
+            const vitalsEntry = {
+                id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6),
+                type: 'vitals',
+                timestamp: new Date().toISOString(),
+                authorName: state.userDisplayName || 'Enfermagem',
+                authorRole: 'enfermeiro',
+                content: `Sinais Vitais: ${parts.join(' · ')}`,
+                metadata: { pa, fc, fr, temp, spo2, glic }
+            };
+
+            await updateDoc(doc(db, `institutions/${state.establishmentId}/patients/${id}`), {
+                timeline: arrayUnion(vitalsEntry)
+            });
+            Toast.success('Sinais vitais registrados na timeline.');
+            render();
+            break;
+        }
+
+        case 'nursing-cancel': {
+            await updateDoc(doc(db, `institutions/${state.establishmentId}/patients/${id}`), {
+                nursingAttendedBy: null
+            });
+            state.nursingQueueCollapsed = false;
+            Toast.info('Atendimento de enfermagem cancelado.');
+            render();
+            break;
+        }
+
+        case 'nursing-send-to-doctor': {
+            await updatePatientStatus(id, 'aguardando-retorno', { returnOrigin: 'Enfermaria', returnTimestamp: serverTimestamp() });
+            state.nursingQueueCollapsed = false;
+            Toast.success('Paciente encaminhado para retorno médico.');
+            render();
+            break;
+        }
+
+        case 'nursing-discharge': {
+            showConfirmationModal('Dar alta da enfermaria?', async () => {
+                await archiveAndRemovePatient(id, { status: 'alta-enfermaria', nursingDischargedAt: serverTimestamp() });
+                state.nursingQueueCollapsed = false;
+                hideModal();
+                Toast.success('Paciente liberado da enfermaria.');
+                render();
+            });
+            break;
+        }
+
+        case 'nursing-toggle-queue': {
+            state.nursingQueueCollapsed = !state.nursingQueueCollapsed;
+            render();
+            break;
+        }
     }
 });
 
