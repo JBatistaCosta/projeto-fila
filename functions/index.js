@@ -150,7 +150,7 @@ exports.secureInviteUser = onCall(async (request) => {
         throw new HttpsError('unauthenticated', 'The function must be called while authenticated.');
     }
 
-    const { email, fullName, roles, observation, cpf, gender, establishmentId, customFields } = request.data;
+    const { email, fullName, roles, observation, cpf, gender, establishmentId, customFields, councilNumber, councilAcronym, councilCustomAcronym } = request.data;
 
     // For SaaS super admin, establishmentId might be null.
     // We adjust the rule: if creating a global SaaS user, only SuperAdmins can do it.
@@ -223,6 +223,9 @@ exports.secureInviteUser = onCall(async (request) => {
             name: fullName,
             cpf: cpf || null,
             gender: gender || null,
+            councilNumber: councilNumber || null,
+            councilAcronym: councilAcronym || null,
+            councilCustomAcronym: councilCustomAcronym || null,
             activeInstitutionId: activeInstId,
             institutions: institutionsArray,
             updatedAt: now
@@ -246,6 +249,9 @@ exports.secureInviteUser = onCall(async (request) => {
                 roles, // Array of role strings
                 cpf: cpf || null,
                 gender: gender || null,
+                councilNumber: councilNumber || null,
+                councilAcronym: councilAcronym || null,
+                councilCustomAcronym: councilCustomAcronym || null,
                 status: 'ACTIVE',
                 customFields: customFields || {},
                 updatedAt: now,

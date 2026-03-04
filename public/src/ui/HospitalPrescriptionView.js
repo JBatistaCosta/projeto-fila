@@ -320,6 +320,7 @@ export const HospitalPrescriptionView = {
         const doctorName = localSettings.name || window.state?.userDisplayName || authUser?.displayName || 'Médico Responsável';
         const doctorCRM = localSettings.crm || authUser?.crm || '___';
         const doctorUF = localSettings.uf || authUser?.uf || 'UF';
+        const councilDisplay = localSettings.councilCustomAcronym || `CRM-${doctorUF}`;
 
         const inst = {
             logoLeft: config?.logo2_url || '', logoRight: config?.logo1_url || '',
@@ -390,7 +391,7 @@ export const HospitalPrescriptionView = {
         </div>
         <table><thead><tr><th>#</th><th>Medicamento</th><th>Dose</th><th>Via</th><th>Frequência</th><th>Observação</th></tr></thead><tbody>${itemsHtml}</tbody></table>
         ${prescription.instructions ? `<div class="instructions-box"><div class="instructions-label">⚠️ Instruções ao Enfermeiro</div><div>${prescription.instructions}</div></div>` : ''}
-        <div class="signature-area"><div style="height:20px"></div><div class="signature-line"></div><div style="font-size:8pt;font-weight:600">Dr(a). ${doctorName} — CRM-${doctorUF} ${doctorCRM}</div><div style="font-size:8pt;margin-top:3px;color:#6b7280">${inst.cidade || 'Local'} ${inst.uf ? '- ' + inst.uf : ''}, ${dateString}</div></div>
+        <div class="signature-area"><div style="height:20px"></div><div class="signature-line"></div><div style="font-size:8pt;font-weight:600">Dr(a). ${doctorName} — ${councilDisplay} ${doctorCRM}</div><div style="font-size:8pt;margin-top:3px;color:#6b7280">${inst.cidade || 'Local'} ${inst.uf ? '- ' + inst.uf : ''}, ${dateString}</div></div>
         <div class="system-footer"><div>Impresso em ${dateString} às ${timeString}</div><div>CNES: ${inst.cnes || '---'}</div></div>
     </div>
 </body>

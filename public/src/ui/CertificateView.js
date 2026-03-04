@@ -144,6 +144,7 @@ export class CertificateView {
         const doctorName = localSettings.name || window.state?.userDisplayName || user.displayName || 'Médico Responsável';
         const doctorCRM = localSettings.crm || user.crm || '___';
         const doctorUF = localSettings.uf || user.uf || 'UF';
+        const councilDisplay = localSettings.councilCustomAcronym || `CRM-${doctorUF}`;
 
         // 3. Formatar datas
         const now = new Date();
@@ -220,7 +221,7 @@ export class CertificateView {
                 
                 <div class="section-label">EMITENTE</div>
                 <div class="data-box">
-                    <div><strong>Dr(a). ${doctorName}</strong> (CRM-${doctorUF} ${doctorCRM})</div>
+                    <div><strong>Dr(a). ${doctorName}</strong> (${councilDisplay} ${doctorCRM})</div>
                     <div style="font-size: 9pt; margin-top: 2px; color:#444;">${inst.endereco} &nbsp;|&nbsp; Tel: ${inst.contato}</div>
                 </div>
                 

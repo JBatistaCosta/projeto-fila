@@ -232,6 +232,7 @@ export const PrescriptionView = {
         const doctorCRM = localSettings.crm || authUser.crm || '___';
         const doctorUF = localSettings.uf || authUser.uf || 'UF';
         const doctorRoom = localSettings.room || '';
+        const councilDisplay = localSettings.councilCustomAcronym || `CRM-${doctorUF}`;
 
         const inst = {
             logoLeft: config?.logo2_url || '',
@@ -270,9 +271,9 @@ export const PrescriptionView = {
 
             return `
                 <div class="sheet">
-                    ${this.renderVia(data, pageItems, inst, doctorName, doctorCRM, doctorUF, doctorRoom, dateString, timeString, isSpecial, 1, pageIndex + 1, pages.length, startCount)}
+                    ${this.renderVia(data, pageItems, inst, doctorName, doctorCRM, doctorUF, doctorRoom, dateString, timeString, isSpecial, 1, pageIndex + 1, pages.length, startCount, councilDisplay)}
                     <div class="cut-line"></div>
-                    ${this.renderVia(data, pageItems, inst, doctorName, doctorCRM, doctorUF, doctorRoom, dateString, timeString, isSpecial, 2, pageIndex + 1, pages.length, startCount)}
+                    ${this.renderVia(data, pageItems, inst, doctorName, doctorCRM, doctorUF, doctorRoom, dateString, timeString, isSpecial, 2, pageIndex + 1, pages.length, startCount, councilDisplay)}
                 </div>
             `;
         }).join('');
@@ -346,7 +347,7 @@ export const PrescriptionView = {
         `;
     },
 
-    renderVia(data, items, inst, docName, docCRM, docUF, docRoom, dateString, timeString, isSpecial, viaNumber, pageNum, totalPages, startIndex) {
+    renderVia(data, items, inst, docName, docCRM, docUF, docRoom, dateString, timeString, isSpecial, viaNumber, pageNum, totalPages, startIndex, councilDisplay) {
         const title = isSpecial ? "RECEITA DE CONTROLE ESPECIAL" : "RECEITUÁRIO MÉDICO";
         const viaLabel = viaNumber === 1 ? "1ª VIA (FARMÁCIA)" : "2ª VIA (PACIENTE)";
         let ageStr = '';
@@ -405,7 +406,7 @@ export const PrescriptionView = {
                 <div class="rx-title">${title}<span class="rx-subtitle">${viaLabel}</span></div>
                 <div class="section-label">EMITENTE</div>
                 <div class="data-box">
-                    <div><strong>Dr(a). ${docName}</strong> (CRM-${docUF} ${docCRM})</div>
+                    <div><strong>Dr(a). ${docName}</strong> (${councilDisplay} ${docCRM})</div>
                     <div style="font-size: 8pt; margin-top: 2px; color:#444;">${emitenteLinha2}</div>
                 </div>
                 <div class="section-label">PACIENTE</div>

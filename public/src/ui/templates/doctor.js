@@ -94,6 +94,11 @@ export const doctor = (patients, userUid, state) => {
                     <label class="block text-xs font-bold text-gray-600 mb-1">CNS (Opcional)</label>
                     <input type="text" id="local-doc-cns" class="w-full border rounded p-2 text-sm doctor-local-setting" placeholder="Cartão SUS">
                 </div>
+                <div class="lg:col-span-2">
+                    <label class="block text-xs font-bold text-gray-600 mb-1">Sigla Customizada do Conselho</label>
+                    <input type="text" id="local-doc-council-custom" class="w-full border rounded p-2 text-sm doctor-local-setting" placeholder="Ex: CREMEC (se diferente de CRM-UF)">
+                    <p class="mt-1 text-[10px] text-gray-400 italic">Preencha apenas se a sigla do seu conselho for diferente do padrão (Ex: CREMEC em vez de CRM-CE). Se vazio, será usado CRM-UF.</p>
+                </div>
             </div>
             <div class="mt-4 flex justify-end">
                 <button onclick="window.saveDoctorLocalSettings()" class="bg-blue-600 hover:bg-blue-700 text-white font-bold py-2 px-6 rounded-lg shadow-sm text-sm transition">Salvar Dados</button>

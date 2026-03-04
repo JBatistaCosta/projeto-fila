@@ -450,8 +450,13 @@ window.loadGlobalRoles = async function () {
                 const escapedData = JSON.stringify({
                     id: doc.id,
                     name: data.name || '',
+                    name_female: data.name_female || '',
                     cbo: data.cbo || '',
                     acronym: data.acronym || '',
+                    acronym_female: data.acronym_female || '',
+                    description: data.description || '',
+                    is_system: data.is_system || false,
+                    permissions: data.permissions || {},
                     customFields: data.customFields || []
                 }).replace(/"/g, '&quot;');
 

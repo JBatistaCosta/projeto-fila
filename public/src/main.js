@@ -2099,6 +2099,7 @@ function setupDoctorLocalSettings() {
     if (document.getElementById('local-doc-crm')) document.getElementById('local-doc-crm').value = saved.crm || '';
     if (document.getElementById('local-doc-uf')) document.getElementById('local-doc-uf').value = saved.uf || '';
     if (document.getElementById('local-doc-cns')) document.getElementById('local-doc-cns').value = saved.cns || '';
+    if (document.getElementById('local-doc-council-custom')) document.getElementById('local-doc-council-custom').value = saved.councilCustomAcronym || '';
 }
 
 window.saveDoctorLocalSettings = function () {
@@ -2107,7 +2108,8 @@ window.saveDoctorLocalSettings = function () {
         name: document.getElementById('local-doc-name')?.value || '',
         crm: document.getElementById('local-doc-crm')?.value || '',
         uf: document.getElementById('local-doc-uf')?.value || '',
-        cns: document.getElementById('local-doc-cns')?.value || ''
+        cns: document.getElementById('local-doc-cns')?.value || '',
+        councilCustomAcronym: document.getElementById('local-doc-council-custom')?.value?.trim() || ''
     };
     localStorage.setItem('doctorSettings', JSON.stringify(settings));
     Toast.success('Dados do profissional salvos neste computador!');

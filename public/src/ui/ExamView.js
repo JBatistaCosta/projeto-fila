@@ -259,6 +259,7 @@ export const ExamView = {
         const doctorName = localSettings.name || window.state?.userDisplayName || authUser?.displayName || 'Médico Responsável';
         const doctorCRM = localSettings.crm || authUser?.crm || '___';
         const doctorUF = localSettings.uf || authUser?.uf || 'UF';
+        const councilDisplay = localSettings.councilCustomAcronym || `CRM-${doctorUF}`;
 
         const inst = {
             logoLeft: config?.logo2_url || '',
@@ -362,7 +363,7 @@ export const ExamView = {
                     <!-- Doctor -->
                     <div class="section-label">SOLICITANTE</div>
                     <div class="data-box">
-                        <div><strong>Dr(a). ${doctorName}</strong> (CRM-${doctorUF} ${doctorCRM})</div>
+                        <div><strong>Dr(a). ${doctorName}</strong> (${councilDisplay} ${doctorCRM})</div>
                         <div style="font-size: 8pt; margin-top: 2px; color:#444;">${inst.endereco} &nbsp;|&nbsp; Tel: ${inst.contato}</div>
                     </div>
 

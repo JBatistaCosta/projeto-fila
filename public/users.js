@@ -224,7 +224,10 @@ function renderUsersTable() {
 
         return `
             <tr class="bg-white border-b hover:bg-gray-50">
-                <td class="py-3 px-4 font-medium">${escapeHtml(user.fullName)}</td>
+                <td class="py-3 px-4 font-medium">
+                    ${escapeHtml(user.fullName)}
+                    ${user.councilNumber ? `<span class="text-xs text-gray-500 ml-1">(${escapeHtml(user.councilCustomAcronym || user.councilAcronym || 'CR')} ${escapeHtml(user.councilNumber)})</span>` : ''}
+                </td>
                 <td class="py-3 px-4 text-sm text-gray-600">${escapeHtml(user.email)}</td>
                 <td class="py-3 px-4">${userRoles}</td>
                 <td class="py-3 px-4 text-center space-x-2">
@@ -307,6 +310,7 @@ async function handleUserFormSubmit(e) {
         cpf: form.querySelector('#user-cpf').value,
         councilNumber: form.querySelector('#user-councel-number').value,
         councilAcronym: form.querySelector('#user-councel-acronym').value,
+        councilCustomAcronym: form.querySelector('#user-council-custom').value,
         email: form.querySelector('#user-email').value,
         sexo: sexo, // Salva o sexo
         roles: selectedRoles
@@ -366,6 +370,7 @@ function openUserModal(userId = null) {
             document.getElementById('user-cpf').value = user.cpf || '';
             document.getElementById('user-councel-number').value = user.councilNumber || '';
             document.getElementById('user-councel-acronym').value = user.councilAcronym || '';
+            document.getElementById('user-council-custom').value = user.councilCustomAcronym || '';
             document.getElementById('user-email').value = user.email || '';
             document.getElementById('user-email').disabled = true; // Não permite alterar o email
 
