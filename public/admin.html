@@ -769,6 +769,7 @@
             document.getElementById('view-dashboard').classList.add('hidden');
             document.getElementById('view-auditoria').classList.add('hidden');
             document.getElementById('view-roles').classList.add('hidden');
+            document.getElementById('view-official-files').classList.add('hidden');
 
             document.getElementById('nav-dashboard').classList.remove('bg-indigo-600', 'text-white', 'shadow-lg', 'shadow-indigo-900/30', 'border-indigo-500');
             document.getElementById('nav-dashboard').classList.add('text-slate-400', 'border-transparent');
@@ -776,6 +777,8 @@
             document.getElementById('nav-auditoria').classList.add('text-slate-400', 'border-transparent');
             document.getElementById('nav-roles').classList.remove('bg-indigo-600', 'text-white', 'shadow-lg', 'shadow-indigo-900/30', 'border-indigo-500');
             document.getElementById('nav-roles').classList.add('text-slate-400', 'border-transparent');
+            document.getElementById('nav-official-files').classList.remove('bg-indigo-600', 'text-white', 'shadow-lg', 'shadow-indigo-900/30', 'border-indigo-500');
+            document.getElementById('nav-official-files').classList.add('text-slate-400', 'border-transparent');
 
             if (tabId === 'dashboard') {
                 document.getElementById('view-dashboard').classList.remove('hidden');
@@ -797,6 +800,13 @@
                 document.getElementById('page-title').innerHTML = '<i data-lucide="briefcase" class="w-8 h-8 text-indigo-500"></i> Cargos Globais';
                 document.getElementById('page-subtitle').innerHTML = 'Crie cargos (funções/CBO) padrões que poderão ser usados por todos os clientes.';
                 window.loadGlobalRoles();
+            } else if (tabId === 'official-files') {
+                document.getElementById('view-official-files').classList.remove('hidden');
+                document.getElementById('nav-official-files').classList.remove('text-slate-400', 'border-transparent');
+                document.getElementById('nav-official-files').classList.add('bg-indigo-600', 'text-white', 'shadow-lg', 'shadow-indigo-900/30', 'border-indigo-500');
+                document.getElementById('page-title').innerHTML = '<i data-lucide="file-json" class="w-8 h-8 text-indigo-500"></i> Tabelas Oficiais';
+                document.getElementById('page-subtitle').innerHTML = 'Gerencie SIGTAP, CID-10, CBO e outras tabelas globais do sistema.';
+                window.loadOfficialFiles();
             }
             if (window.lucide) window.lucide.createIcons();
         }
