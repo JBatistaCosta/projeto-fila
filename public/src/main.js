@@ -913,6 +913,98 @@ window.searchMirrorCode = function (term) {
     });
 };
 
+// ─── BUSCA RÁPIDA SIGTAP (Quick Search) ──────────────────────────
+window.quickSearchSigtap = function (term) {
+    billingDebounce(async () => {
+        const container = document.getElementById('billing-quick-search-results');
+        if (!container || term.length < 2) {
+            if (container) container.innerHTML = '';
+            return;
+        }
+        container.innerHTML = `
+            <div class="flex items-center gap-2 p-3 text-slate-400 text-xs">
+                <div class="w-4 h-4 border-2 border-indigo-300 border-t-indigo-600 rounded-full animate-spin"></div>
+                Buscando na tabela SIGTAP...
+            </div>`;
+
+        try {
+            const data = await SusDataService.fetchData('sigtap');
+            const termLower = term.toLowerCase();
+            const results = (data || [])
+                .filter(p => {
+                    const code = (p.codigo || p.code || p.CODIGO || '').toLowerCase();
+                    const name = (p.descricao || p.procedimento || p.name || p.DESCRICAO || '').toLowerCase();
+                    return code.includes(termLower) || name.includes(termLower);
+                })
+                .slice(0, 10);
+
+            if (results.length === 0) {
+                container.innerHTML = `
+                    <div class="p-3 text-center text-slate-400 text-xs">
+                        Nenhum procedimento encontrado para "<strong>${term}</strong>".
+                    </div>`;
+                return;
+            }
+
+            container.innerHTML = results.map(p => {
+                const code = p.codigo || p.code || p.CODIGO || '';
+                const desc = p.descricao || p.procedimento || p.name || p.DESCRICAO || '';
+                const valor = p.valor || p.value || p.VALOR || 0;
+                const valorNum = parseFloat(valor) || 0;
+                const safeDesc = desc.replace(/'/g, "\\'").replace(/"/g, '&quot;');
+
+                return `
+                <div class="flex items-center gap-3 p-3 hover:bg-indigo-50 rounded-lg cursor-pointer transition group border-b border-slate-50 last:border-0"
+                    onclick="window.quickAddSigtapItem('${code}', '${safeDesc}', ${valorNum})">
+                    <div class="flex-shrink-0 w-8 h-8 bg-indigo-100 rounded-lg flex items-center justify-center text-indigo-600 text-xs font-bold group-hover:bg-indigo-500 group-hover:text-white transition">
+                        📋
+                    </div>
+                    <div class="flex-1 min-w-0">
+                        <div class="flex items-center gap-2">
+                            <span class="font-mono text-xs bg-indigo-50 text-indigo-700 px-2 py-0.5 rounded border border-indigo-200 font-bold">${code}</span>
+                            <span class="text-[10px] text-slate-400">SIGTAP</span>
+                        </div>
+                        <p class="text-xs text-slate-700 mt-0.5 truncate">${desc}</p>
+                    </div>
+                    ${valorNum > 0 ? `
+                    <div class="flex-shrink-0 text-right">
+                        <p class="text-xs font-bold text-emerald-700">R$ ${valorNum.toFixed(2).replace('.', ',')}</p>
+                        <p class="text-[9px] text-slate-400">valor SUS</p>
+                    </div>` : ''}
+                    <div class="flex-shrink-0 text-indigo-400 group-hover:text-indigo-600 transition">
+                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"/></svg>
+                    </div>
+                </div>`;
+            }).join('');
+
+        } catch (e) {
+            console.error('[QuickSearch] Erro:', e);
+            container.innerHTML = '<p class="text-xs text-red-400 p-3">Erro ao buscar tabela SIGTAP.</p>';
+        }
+    }, 250);
+};
+
+window.quickAddSigtapItem = function (code, description, value) {
+    window._billingMirrorItems.push({
+        type: 'sigtap',
+        code,
+        description,
+        qty: 1,
+        value: parseFloat(value) || 0
+    });
+
+    // Clear search
+    const searchInput = document.getElementById('billing-quick-search');
+    const resultsContainer = document.getElementById('billing-quick-search-results');
+    if (searchInput) searchInput.value = '';
+    if (resultsContainer) resultsContainer.innerHTML = '';
+
+    // Re-render mirror
+    const idx = state.billingData?._mirrorIndex;
+    if (idx >= 0) window.openBillingMirror(idx);
+    Toast.success(`Procedimento ${code} adicionado!`);
+};
+
 window.finalizeBillingMirror = async function () {
     const idx = state.billingData?._mirrorIndex;
     const records = state.billingData?.records || [];
