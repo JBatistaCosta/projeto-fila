@@ -25,6 +25,7 @@ import * as Helpers from './utils/helpers.js';
 import { Layout } from './ui/layout.js';
 import { billingMirror } from './ui/templates/billingMirror.js';
 import { billingMirrorInt } from './ui/templates/billingMirrorInt.js';
+import { generateTISS, generateBPA, downloadFile } from './services/exportService.js';
 import { Toast } from './ui/toast.js';
 
 // --- CONFIGURAÇÃO PADRÃO ---
@@ -604,7 +605,83 @@ window.exportBillingCSV = function () {
 };
 
 window.exportBillingBPA = function () {
-    Toast.info('Exportação BPA em formato SIA/SUS será implementada na próxima versão.');
+    // Redirects to the new BPA export
+    window.exportBPAFile();
+};
+
+window.exportTISS = function () {
+    const billingData = state.billingData || { records: [] };
+    const records = (billingData.records || []).filter(r => r.billing_status === 'faturado' || r.procedimento_sigtap || r.procedure_code);
+    if (records.length === 0) {
+        Toast.error('Nenhum atendimento com procedimento para exportar. Consulte a competência primeiro.');
+        return;
+    }
+    try {
+        const xml = generateTISS({ records }, state.config || {});
+        const month = document.getElementById('billing-filter-month')?.value || new Date().getMonth() + 1;
+        const year = document.getElementById('billing-filter-year')?.value || new Date().getFullYear();
+        downloadFile(xml, `TISS_${year}_${String(month).padStart(2, '0')}.xml`, 'application/xml');
+        Toast.success(`TISS XML exportado com ${records.length} guia(s).`);
+    } catch (e) {
+        console.error('[Export] TISS error:', e);
+        Toast.error('Erro ao gerar TISS XML.');
+    }
+};
+
+window.exportBPAFile = function () {
+    const billingData = state.billingData || { records: [] };
+    const records = (billingData.records || []).filter(r => r.procedimento_sigtap || r.procedure_code);
+    if (records.length === 0) {
+        Toast.error('Nenhum atendimento com procedimento SIGTAP para exportar.');
+        return;
+    }
+    try {
+        const month = parseInt(document.getElementById('billing-filter-month')?.value || new Date().getMonth() + 1);
+        const year = parseInt(document.getElementById('billing-filter-year')?.value || new Date().getFullYear());
+        const bpaText = generateBPA({ records }, state.config || {}, month, year);
+        downloadFile(bpaText, `BPA_${year}${String(month).padStart(2, '0')}.txt`, 'text/plain');
+        Toast.success(`BPA exportado com ${records.length} registro(s).`);
+    } catch (e) {
+        console.error('[Export] BPA error:', e);
+        Toast.error('Erro ao gerar BPA.');
+    }
+};
+
+window.closeCompetencia = async function () {
+    const month = parseInt(document.getElementById('billing-close-month')?.value || new Date().getMonth() + 1);
+    const year = parseInt(document.getElementById('billing-close-year')?.value || new Date().getFullYear());
+    const periodKey = `${year}_${String(month).padStart(2, '0')}`;
+    const MonthNames = ['Jan', 'Fev', 'Mar', 'Abr', 'Mai', 'Jun', 'Jul', 'Ago', 'Set', 'Out', 'Nov', 'Dez'];
+    const periodLabel = `${String(month).padStart(2, '0')}/${year} (${MonthNames[month - 1]})`;
+
+    if (!confirm(`Tem certeza que deseja ENCERRAR a competência ${periodLabel}?\n\nEsta ação impedirá novas edições em prontuários deste período.`)) return;
+
+    try {
+        const docRef = doc(db, `institutions/${state.establishmentId}/system_config`, 'billing_periods');
+
+        // Check if already closed
+        const existing = await getDoc(docRef);
+        if (existing.exists() && existing.data()[periodKey]?.status === 'FECHADO') {
+            Toast.error(`Competência ${periodLabel} já está encerrada.`);
+            return;
+        }
+
+        await setDoc(docRef, {
+            [periodKey]: {
+                status: 'FECHADO',
+                closedAt: new Date(),
+                closedBy: state.user?.uid || '',
+                closedByName: state.userDisplayName || '',
+                month,
+                year
+            }
+        }, { merge: true });
+
+        Toast.success(`Competência ${periodLabel} encerrada com sucesso! 🔒`);
+    } catch (error) {
+        console.error('[Billing] Erro ao encerrar competência:', error);
+        Toast.error('Erro ao encerrar competência.');
+    }
 };
 
 window.generateBillingReport = function (type) {

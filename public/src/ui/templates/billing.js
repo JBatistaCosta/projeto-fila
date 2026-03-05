@@ -378,7 +378,47 @@ export function billing(patients, userId, state) {
 
             <!-- Tab Content: Relatórios -->
             <div id="billing-content-relatorios" class="billing-content p-6 hidden">
-                <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+                <!-- Exportação Section -->
+                <h4 class="text-xs font-bold text-slate-400 uppercase tracking-widest mb-4">📤 Exportação de Dados</h4>
+                <div class="grid grid-cols-1 md:grid-cols-3 gap-4 mb-8">
+                    <div class="bg-white rounded-xl p-5 border border-slate-200 hover:border-emerald-300 transition-colors group cursor-pointer" onclick="window.exportTISS()">
+                        <div class="flex items-center gap-3 mb-3">
+                            <div class="w-10 h-10 bg-emerald-100 rounded-lg flex items-center justify-center text-lg group-hover:bg-emerald-500 group-hover:text-white transition-colors">📋</div>
+                            <div>
+                                <h4 class="font-bold text-slate-800 text-sm">TISS XML</h4>
+                                <p class="text-[10px] text-slate-400">Padrão ANS 3.05</p>
+                            </div>
+                        </div>
+                        <p class="text-xs text-slate-500 mb-2">Exporta o espelho da conta para XML compatível com operadoras de saúde.</p>
+                        <div class="text-xs text-emerald-500 font-bold group-hover:text-emerald-600">Gerar XML →</div>
+                    </div>
+                    <div class="bg-white rounded-xl p-5 border border-slate-200 hover:border-indigo-300 transition-colors group cursor-pointer" onclick="window.exportBPAFile()">
+                        <div class="flex items-center gap-3 mb-3">
+                            <div class="w-10 h-10 bg-indigo-100 rounded-lg flex items-center justify-center text-lg group-hover:bg-indigo-500 group-hover:text-white transition-colors">📑</div>
+                            <div>
+                                <h4 class="font-bold text-slate-800 text-sm">BPA Magnético</h4>
+                                <p class="text-[10px] text-slate-400">SIA/SUS Posicional</p>
+                            </div>
+                        </div>
+                        <p class="text-xs text-slate-500 mb-2">Exporta BPA-i individualizado no formato texto posicional do SIA/SUS.</p>
+                        <div class="text-xs text-indigo-500 font-bold group-hover:text-indigo-600">Gerar BPA →</div>
+                    </div>
+                    <div class="bg-white rounded-xl p-5 border border-slate-200 hover:border-amber-300 transition-colors group cursor-pointer" onclick="window.exportBillingCSV()">
+                        <div class="flex items-center gap-3 mb-3">
+                            <div class="w-10 h-10 bg-amber-100 rounded-lg flex items-center justify-center text-lg group-hover:bg-amber-500 group-hover:text-white transition-colors">📥</div>
+                            <div>
+                                <h4 class="font-bold text-slate-800 text-sm">CSV Geral</h4>
+                                <p class="text-[10px] text-slate-400">Planilha</p>
+                            </div>
+                        </div>
+                        <p class="text-xs text-slate-500 mb-2">Exporta toda a produção ambulatorial em formato CSV para análise.</p>
+                        <div class="text-xs text-amber-500 font-bold group-hover:text-amber-600">Exportar CSV →</div>
+                    </div>
+                </div>
+
+                <!-- Relatórios Section -->
+                <h4 class="text-xs font-bold text-slate-400 uppercase tracking-widest mb-4">📊 Relatórios Gerenciais</h4>
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-4 mb-8">
                     ${['professional', 'procedure', 'bpa', 'competencia'].map((type, i) => {
             const conf = {
                 professional: { icon: '👤', color: 'indigo', title: 'Produção por Profissional', desc: 'Consolidado por CBO e profissional' },
@@ -398,6 +438,28 @@ export function billing(patients, userId, state) {
                         <div class="text-xs text-${conf.color}-500 font-bold group-hover:text-${conf.color}-600">Gerar Relatório →</div>
                     </div>`;
         }).join('')}
+                </div>
+
+                <!-- Encerrar Competência Section -->
+                <div class="bg-gradient-to-r from-red-50 to-red-100/50 rounded-xl border border-red-200 p-6">
+                    <div class="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+                        <div>
+                            <h4 class="text-sm font-bold text-red-800 flex items-center gap-2">🔒 Encerrar Competência</h4>
+                            <p class="text-xs text-red-600 mt-1">Marca o período como <strong>FECHADO</strong>, impedindo edições e novas vinculações em prontuários deste mês.</p>
+                        </div>
+                        <div class="flex items-center gap-3">
+                            <div class="flex gap-2">
+                                <select id="billing-close-month" class="rounded-lg border-red-200 p-2 text-sm">
+                                    ${[...Array(12)].map((_, i) => `<option value="${i + 1}" ${i + 1 === new Date().getMonth() + 1 ? 'selected' : ''}>${String(i + 1).padStart(2, '0')} - ${MonthNames[i]}</option>`).join('')}
+                                </select>
+                                <input type="number" id="billing-close-year" value="${new Date().getFullYear()}" min="2020" max="2050" class="w-20 rounded-lg border-red-200 p-2 text-sm">
+                            </div>
+                            <button onclick="window.closeCompetencia()"
+                                class="bg-red-600 hover:bg-red-700 text-white font-bold py-2.5 px-5 rounded-xl text-sm transition shadow-md shadow-red-600/20 flex items-center gap-2 whitespace-nowrap">
+                                🔒 Encerrar
+                            </button>
+                        </div>
+                    </div>
                 </div>
             </div>
         </div>
