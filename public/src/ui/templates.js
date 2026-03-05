@@ -8,6 +8,7 @@ import { radiology } from './templates/radiology.js';
 import { nursing } from './templates/nursing.js';
 import { panel, announcements, config } from './templates/settings.js';
 import { monitoring, indicadores } from './templates/indicadores.js';
+import { billing } from './templates/billing.js';
 
 export const Templates = {
     reception,
@@ -20,5 +21,6 @@ export const Templates = {
     monitoring,
     config,
     indicadores,
-    nursing
+    nursing,
+    billing
 };

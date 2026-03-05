@@ -117,6 +117,10 @@ export const Layout = {
                         <div class="nav-icon bg-teal-500/20">📈</div>
                         <span class="nav-label">Indicadores</span>
                     </div>
+                    <div class="sidebar-nav-item nav-btn" data-view="billing">
+                        <div class="nav-icon bg-green-500/20">💰</div>
+                        <span class="nav-label">Faturamento</span>
+                    </div>
 
                     <div class="my-2 border-t border-white/10"></div>
 
@@ -186,6 +190,7 @@ export const Layout = {
                     <main id="announcements-view" class="view"></main>
                     <main id="monitoring-view" class="view"></main>
                     <main id="indicadores-view" class="view"></main>
+                    <main id="billing-view" class="view"></main>
                     <main id="config-view" class="view"></main>
                 </div>
             </div>

@@ -304,7 +304,8 @@ function applyPermissionsToUI() {
         'monitoring': p.module_reception_view || p.module_admin, // Painel de monitoramento
         'panel': true, // Painel de TV sempre liberado para quem tem acesso
         'cadastro': p.module_reception_view || p.module_triage || p.module_medical_record, // Quase todos precisam de cadastro
-        'config': p.module_admin // Configurações da clínica
+        'config': p.module_admin, // Configurações da clínica
+        'billing': p.module_billing || p.module_admin // Faturamento
     };
 
     dom.navButtons.forEach(btn => {
@@ -410,6 +411,12 @@ function render() {
                 state.user.uid,
                 state
             );
+        } else if (state.currentView === 'billing') {
+            activeViewElement.innerHTML = Templates.billing(
+                state.patients,
+                state.user.uid,
+                state
+            );
         } else if (state.currentView === 'config') {
             activeViewElement.innerHTML = Templates.config(
                 state.patients,
@@ -462,7 +469,40 @@ function render() {
     }
 }
 
-// ─── AUTO-EXPAND TEXTAREA ────────────────────────────────────────
+// ─── BILLING MODULE HELPERS ──────────────────────────────────────
+window.switchBillingTab = function (tabId) {
+    document.querySelectorAll('.billing-tab').forEach(tab => {
+        tab.classList.remove('border-indigo-500', 'text-indigo-600', 'bg-indigo-50/50');
+        tab.classList.add('border-transparent', 'text-slate-400');
+    });
+    document.querySelectorAll('.billing-content').forEach(c => c.classList.add('hidden'));
+
+    const activeTab = document.getElementById(`billing-tab-${tabId}`);
+    const activeContent = document.getElementById(`billing-content-${tabId}`);
+    if (activeTab) {
+        activeTab.classList.add('border-indigo-500', 'text-indigo-600', 'bg-indigo-50/50');
+        activeTab.classList.remove('border-transparent', 'text-slate-400');
+    }
+    if (activeContent) activeContent.classList.remove('hidden');
+};
+
+window.filterBillingData = function () {
+    const month = document.getElementById('billing-filter-month')?.value;
+    const year = document.getElementById('billing-filter-year')?.value;
+    Toast.info(`Filtrando competência ${month}/${year}...`);
+    // TODO: Implementar filtro real via Firestore query
+};
+
+window.exportBillingBPA = function () {
+    Toast.info('Exportação BPA será implementada na próxima versão.');
+};
+
+window.generateBillingReport = function (type) {
+    const names = { professional: 'Profissional', procedure: 'Procedimento', bpa: 'BPA Consolidado', competencia: 'Espelho de Competência' };
+    Toast.info(`Gerando relatório: ${names[type] || type}...`);
+    // TODO: Implementar geração de relatório
+};
+
 function setupAutoExpand() {
     document.querySelectorAll('.auto-expand').forEach(textarea => {
         if (textarea._autoExpandBound) return;
@@ -710,7 +750,8 @@ function navigateTo(view) {
             'monitoring': p.module_reception_view || p.module_admin,
             'panel': true,
             'cadastro': p.module_reception_view || p.module_triage || p.module_medical_record,
-            'config': p.module_admin
+            'config': p.module_admin,
+            'billing': p.module_billing || p.module_admin
         };
         if (viewPermissions[view] === false) {
             Toast.error("Acesso negado a este módulo.");
