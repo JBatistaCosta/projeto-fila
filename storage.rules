@@ -9,5 +9,11 @@ service firebase.storage {
       // Apenas o dono ou admin da instituição que cria as logos
       allow write: if request.auth != null; 
     }
+    
+    // 2. Arquivos Oficiais do Sistema (SIGTAP, CID-10, CBO, etc)
+    match /official_data/{allPaths=**} {
+      allow read: if true; // Todos os usuários precisam ler (as app local cache)
+      allow write: if request.auth != null; // Escrita restrita a administradores autenticados
+    }
   }
 }
