@@ -45,6 +45,7 @@ onAuthStateChanged(auth, async (user) => {
                 dom.userAvatar.textContent = user.email.substring(0, 2);
 
                 loadInstitutions();
+                injectHospitalBasics();
             } else {
                 await signOut(auth);
                 dom.loginError.textContent = "Acesso negado. Apenas Contas Master.";
@@ -85,6 +86,98 @@ dom.loginForm.addEventListener('submit', async (e) => {
 });
 
 dom.logoutBtn.addEventListener('click', () => signOut(auth));
+
+// --- SEED DE CARGOS PADRÕES ---
+async function injectHospitalBasics() {
+    try {
+        const { query, where, addDoc } = await import("https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js");
+        const q = query(collection(db, 'app_roles'), where('institution_id', '==', null));
+        const snap = await getDocs(q);
+
+        if (!snap.empty) return; // Já existem cargos, não faz nada
+
+        console.log('[injectHospitalBasics] Nenhum cargo global encontrado. Injetando cargos padrão...');
+
+        const defaultRoles = [
+            {
+                name: 'Médico',
+                name_female: 'Médica',
+                acronym: 'MED',
+                acronym_female: 'MED',
+                cbo: '2251-25',
+                description: 'Profissional de medicina com registro no CRM.',
+                is_system: true,
+                institution_id: null,
+                permissions: { can_prescribe: true, can_request_exams: true, can_issue_certificates: true },
+                required_fields: [
+                    { key: 'councilNumber', name: 'Nº do CRM', label: 'Nº do CRM', type: 'text', required: true },
+                    { key: 'councilAcronym', name: 'Sigla do Conselho', label: 'Sigla do Conselho', type: 'text', required: false }
+                ],
+                customFields: [],
+                council_requirement: 'CRM',
+                created_at: new Date()
+            },
+            {
+                name: 'Enfermeiro',
+                name_female: 'Enfermeira',
+                acronym: 'ENF',
+                acronym_female: 'ENF',
+                cbo: '2235-05',
+                description: 'Profissional de enfermagem com registro no COREN.',
+                is_system: true,
+                institution_id: null,
+                permissions: { can_manage_nursing: true, can_administer_medication: true },
+                required_fields: [
+                    { key: 'councilNumber', name: 'Nº do COREN', label: 'Nº do COREN', type: 'text', required: true }
+                ],
+                customFields: [],
+                council_requirement: 'COREN',
+                created_at: new Date()
+            },
+            {
+                name: 'Técnico de Enfermagem',
+                name_female: 'Técnica de Enfermagem',
+                acronym: 'TEC_ENF',
+                acronym_female: 'TEC_ENF',
+                cbo: '3222-05',
+                description: 'Técnico(a) de enfermagem com registro no COREN.',
+                is_system: true,
+                institution_id: null,
+                permissions: { can_administer_medication: true },
+                required_fields: [
+                    { key: 'councilNumber', name: 'Nº do COREN', label: 'Nº do COREN', type: 'text', required: true }
+                ],
+                customFields: [],
+                council_requirement: 'COREN',
+                created_at: new Date()
+            },
+            {
+                name: 'Recepcionista',
+                name_female: 'Recepcionista',
+                acronym: 'REC',
+                acronym_female: 'REC',
+                cbo: '4221-10',
+                description: 'Profissional de atendimento e recepção.',
+                is_system: true,
+                institution_id: null,
+                permissions: { can_manage_queue: true },
+                required_fields: [],
+                customFields: [],
+                council_requirement: null,
+                created_at: new Date()
+            }
+        ];
+
+        for (const role of defaultRoles) {
+            await addDoc(collection(db, 'app_roles'), role);
+        }
+
+        console.log('[injectHospitalBasics] 4 cargos padrão injetados com sucesso.');
+        showToast('Cargos padrão do sistema foram criados automaticamente.', 'success');
+    } catch (error) {
+        console.error('[injectHospitalBasics] Erro ao injetar cargos padrão:', error);
+    }
+}
 
 window.loadInstitutions = async function loadInstitutions() {
     dom.tableContainer.innerHTML = `
@@ -862,10 +955,10 @@ window.loadOfficialFiles = async function loadOfficialFiles() {
                             </div>
                         </div>
                         <div class="space-y-2">
-                            ${fileData.referenceMonth && fileData.referenceYear ? `
+                            ${fileData.mes_referencia && fileData.ano_referencia ? `
                             <div class="flex justify-between items-center text-xs">
                                 <span class="text-slate-500">Vigência:</span>
-                                <span class="text-amber-400 font-bold bg-amber-500/10 px-2 py-0.5 rounded border border-amber-500/20">${String(fileData.referenceMonth).padStart(2, '0')}/${fileData.referenceYear}</span>
+                                <span class="text-amber-400 font-bold bg-amber-500/10 px-2 py-0.5 rounded border border-amber-500/20">${String(fileData.mes_referencia).padStart(2, '0')}/${fileData.ano_referencia}</span>
                             </div>` : ''}
                             <div class="flex justify-between items-center text-xs">
                                 <span class="text-slate-500">Última Atualização:</span>
@@ -999,8 +1092,8 @@ if (uploadOfficialFileForm) {
 
             // Add reference period for SIGTAP
             if (fileType === 'sigtap' && referenceMonth && referenceYear) {
-                fileMetadata.referenceMonth = referenceMonth;
-                fileMetadata.referenceYear = referenceYear;
+                fileMetadata.mes_referencia = referenceMonth;
+                fileMetadata.ano_referencia = referenceYear;
                 fileMetadata.storagePath = storagePath;
             }
 
