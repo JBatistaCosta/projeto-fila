@@ -41,6 +41,10 @@ export function billing(patients, userId, state) {
         <!-- Tab Navigation -->
         <div class="bg-white rounded-xl shadow-sm border border-slate-100 overflow-hidden">
             <div class="flex border-b border-slate-100">
+                <button onclick="window.switchBillingTab('dashboard')" id="billing-tab-dashboard"
+                    class="billing-tab flex-1 px-4 py-3 text-sm font-bold text-center transition-all border-b-2 border-transparent text-slate-400 hover:text-slate-600 hover:bg-slate-50">
+                    <span class="hidden sm:inline">📊 </span>Dashboard
+                </button>
                 <button onclick="window.switchBillingTab('ambulatorial')" id="billing-tab-ambulatorial"
                     class="billing-tab flex-1 px-4 py-3 text-sm font-bold text-center transition-all border-b-2 border-indigo-500 text-indigo-600 bg-indigo-50/50">
                     <span class="hidden sm:inline">🏥 </span>Ambulatorial (PA)
@@ -51,8 +55,13 @@ export function billing(patients, userId, state) {
                 </button>
                 <button onclick="window.switchBillingTab('relatorios')" id="billing-tab-relatorios"
                     class="billing-tab flex-1 px-4 py-3 text-sm font-bold text-center transition-all border-b-2 border-transparent text-slate-400 hover:text-slate-600 hover:bg-slate-50">
-                    <span class="hidden sm:inline">📊 </span>Relatórios
+                    <span class="hidden sm:inline">📑 </span>Relatórios
                 </button>
+            </div>
+
+            <!-- Tab Content: Dashboard -->
+            <div id="billing-content-dashboard" class="billing-content p-6 hidden">
+                <div id="billing-dashboard-container"></div>
             </div>
 
             <!-- Tab Content: Ambulatorial -->

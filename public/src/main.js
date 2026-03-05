@@ -26,6 +26,7 @@ import { Layout } from './ui/layout.js';
 import { billingMirror } from './ui/templates/billingMirror.js';
 import { billingMirrorInt } from './ui/templates/billingMirrorInt.js';
 import { generateTISS, generateBPA, downloadFile } from './services/exportService.js';
+import { billingDashboard, getBillingChartData } from './ui/templates/billingDashboard.js';
 import { Toast } from './ui/toast.js';
 
 // --- CONFIGURAÇÃO PADRÃO ---
@@ -492,6 +493,134 @@ window.switchBillingTab = function (tabId) {
         activeTab.classList.remove('border-transparent', 'text-slate-400');
     }
     if (activeContent) activeContent.classList.remove('hidden');
+
+    // If switching to dashboard, render it
+    if (tabId === 'dashboard') {
+        window.renderBillingDashboard();
+    }
+};
+
+window.renderBillingDashboard = function () {
+    const container = document.getElementById('billing-dashboard-container');
+    if (!container) return;
+    container.innerHTML = billingDashboard(state);
+
+    // Load Chart.js from CDN if not already loaded
+    if (typeof Chart === 'undefined') {
+        const script = document.createElement('script');
+        script.src = 'https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js';
+        script.onload = () => window._renderBillingChart();
+        script.onerror = () => {
+            const fb = document.getElementById('billing-risk-chart-fallback');
+            if (fb) { fb.classList.remove('hidden'); fb.innerHTML = '<p class="text-xs text-red-400">Erro ao carregar Chart.js</p>'; }
+        };
+        document.head.appendChild(script);
+    } else {
+        window._renderBillingChart();
+    }
+};
+
+window._renderBillingChart = function () {
+    const canvas = document.getElementById('billing-risk-chart');
+    if (!canvas || typeof Chart === 'undefined') return;
+
+    const chartData = getBillingChartData(state);
+
+    // Destroy existing chart if any
+    if (window._billingRiskChartInstance) {
+        window._billingRiskChartInstance.destroy();
+    }
+
+    window._billingRiskChartInstance = new Chart(canvas, {
+        type: 'bar',
+        data: {
+            labels: chartData.labels,
+            datasets: [
+                {
+                    label: 'Atendimentos',
+                    data: chartData.countData,
+                    backgroundColor: chartData.bgColors,
+                    borderColor: chartData.borderColors,
+                    borderWidth: 2,
+                    borderRadius: 6,
+                    yAxisID: 'y'
+                },
+                {
+                    label: 'Valor (R$)',
+                    data: chartData.valueData,
+                    backgroundColor: 'rgba(99, 102, 241, 0.15)',
+                    borderColor: 'rgb(99, 102, 241)',
+                    borderWidth: 2,
+                    borderRadius: 6,
+                    type: 'bar',
+                    yAxisID: 'y1'
+                }
+            ]
+        },
+        options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            interaction: { mode: 'index', intersect: false },
+            plugins: {
+                legend: {
+                    position: 'top',
+                    labels: { font: { size: 11, weight: 'bold' }, usePointStyle: true, padding: 15 }
+                },
+                tooltip: {
+                    backgroundColor: 'rgba(15, 23, 42, 0.9)',
+                    titleFont: { weight: 'bold' },
+                    callbacks: {
+                        label: (ctx) => {
+                            if (ctx.dataset.yAxisID === 'y1') {
+                                return `Valor: R$ ${ctx.parsed.y.toFixed(2).replace('.', ',')}`;
+                            }
+                            return `Atendimentos: ${ctx.parsed.y}`;
+                        }
+                    }
+                }
+            },
+            scales: {
+                y: {
+                    type: 'linear',
+                    display: true,
+                    position: 'left',
+                    title: { display: true, text: 'Atendimentos', font: { size: 11, weight: 'bold' } },
+                    grid: { color: 'rgba(0,0,0,0.04)' },
+                    ticks: { stepSize: 1, font: { size: 10 } }
+                },
+                y1: {
+                    type: 'linear',
+                    display: true,
+                    position: 'right',
+                    title: { display: true, text: 'Valor (R$)', font: { size: 11, weight: 'bold' } },
+                    grid: { drawOnChartArea: false },
+                    ticks: {
+                        font: { size: 10 },
+                        callback: (v) => 'R$' + v.toFixed(0)
+                    }
+                },
+                x: {
+                    ticks: { font: { size: 10, weight: 'bold' } },
+                    grid: { display: false }
+                }
+            }
+        }
+    });
+};
+
+window.refreshBillingDashboard = function () {
+    window.renderBillingDashboard();
+    Toast.success('Dashboard atualizado.');
+};
+
+window.filterDashboardUnit = function (unitId) {
+    if (unitId === 'all') {
+        Toast.info('Exibindo dados de todas as unidades.');
+    } else {
+        Toast.info(`Filtrando por unidade: ${unitId}`);
+    }
+    // Future: re-query data for specific unit and re-render
+    window.renderBillingDashboard();
 };
 
 window.loadBillingData = async function () {
