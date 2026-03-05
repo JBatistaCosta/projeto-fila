@@ -470,6 +470,11 @@ function render() {
 }
 
 // ─── BILLING MODULE HELPERS ──────────────────────────────────────
+// Initialize billing state
+if (!state.billingData) {
+    state.billingData = { records: [], stats: { total: 0, bpai: 0, pending: 0, value: 0 }, isLoading: false };
+}
+
 window.switchBillingTab = function (tabId) {
     document.querySelectorAll('.billing-tab').forEach(tab => {
         tab.classList.remove('border-indigo-500', 'text-indigo-600', 'bg-indigo-50/50');
@@ -486,21 +491,124 @@ window.switchBillingTab = function (tabId) {
     if (activeContent) activeContent.classList.remove('hidden');
 };
 
-window.filterBillingData = function () {
-    const month = document.getElementById('billing-filter-month')?.value;
-    const year = document.getElementById('billing-filter-year')?.value;
-    Toast.info(`Filtrando competência ${month}/${year}...`);
-    // TODO: Implementar filtro real via Firestore query
+window.loadBillingData = async function () {
+    if (!state.establishmentId) {
+        Toast.error('Nenhuma instituição ativa.');
+        return;
+    }
+
+    const month = parseInt(document.getElementById('billing-filter-month')?.value || (new Date().getMonth() + 1));
+    const year = parseInt(document.getElementById('billing-filter-year')?.value || new Date().getFullYear());
+    const statusFilter = document.getElementById('billing-filter-status')?.value || '';
+
+    // Set loading state and re-render
+    state.billingData = { records: [], stats: { total: 0, bpai: 0, pending: 0, value: 0 }, isLoading: true };
+    render();
+
+    try {
+        const startDate = new Date(year, month - 1, 1, 0, 0, 0);
+        const endDate = new Date(year, month, 0, 23, 59, 59); // Last day of month
+
+        const q = query(
+            collection(db, `institutions/${state.establishmentId}/atendimentos_historico`),
+            where("finishTimestamp", ">=", startDate),
+            where("finishTimestamp", "<=", endDate),
+            orderBy("finishTimestamp", "desc")
+        );
+
+        const querySnapshot = await getDocs(q);
+        let records = querySnapshot.docs.map(d => ({ id: d.id, ...d.data() }));
+
+        // Apply status filter
+        if (statusFilter === 'complete') {
+            records = records.filter(r => (r.cid || r.cid10 || r.diagnostico_cid) && (r.procedimento_sigtap || r.procedure_code));
+        } else if (statusFilter === 'pending') {
+            records = records.filter(r => !(r.cid || r.cid10 || r.diagnostico_cid) || !(r.procedimento_sigtap || r.procedure_code));
+        }
+
+        // Compute statistics
+        let bpaiCount = 0;
+        let pendingCount = 0;
+        records.forEach(r => {
+            const hasCid = !!(r.cid || r.cid10 || r.diagnostico_cid);
+            const hasProc = !!(r.procedimento_sigtap || r.procedure_code);
+            if (hasCid && hasProc) bpaiCount++;
+            else pendingCount++;
+        });
+
+        state.billingData = {
+            records,
+            stats: {
+                total: records.length,
+                bpai: bpaiCount,
+                pending: pendingCount,
+                value: 0 // Will be calculated when SIGTAP prices are integrated
+            },
+            isLoading: false
+        };
+
+        render();
+        Toast.success(`${records.length} prontuário${records.length !== 1 ? 's' : ''} encontrado${records.length !== 1 ? 's' : ''} em ${String(month).padStart(2, '0')}/${year}.`);
+
+    } catch (error) {
+        console.error('[Billing] Erro ao carregar dados ambulatoriais:', error);
+        state.billingData = { records: [], stats: { total: 0, bpai: 0, pending: 0, value: 0 }, isLoading: false };
+        render();
+        Toast.error('Erro ao consultar prontuários. Verifique o console.');
+    }
+};
+
+window.loadBillingInternamentos = async function () {
+    if (!state.establishmentId) {
+        Toast.error('Nenhuma instituição ativa.');
+        return;
+    }
+    // Future: query institutions/{id}/internamentos_historico
+    Toast.info('Módulo de internamento em desenvolvimento. A coleção internamentos_historico será consumida aqui.');
+};
+
+window.exportBillingCSV = function () {
+    const records = state.billingData?.records || [];
+    if (records.length === 0) {
+        Toast.error('Nenhum registro para exportar.');
+        return;
+    }
+
+    const headers = ['Data', 'Paciente', 'CPF', 'Profissional', 'CID-10', 'Procedimento SIGTAP', 'Status'];
+    const rows = records.map(r => {
+        const finishDate = r.finishTimestamp
+            ? (r.finishTimestamp.seconds ? new Date(r.finishTimestamp.seconds * 1000) : new Date(r.finishTimestamp))
+            : null;
+        const hasCid = !!(r.cid || r.cid10 || r.diagnostico_cid);
+        const hasProc = !!(r.procedimento_sigtap || r.procedure_code);
+        return [
+            finishDate ? finishDate.toLocaleDateString('pt-BR') : '',
+            r.name || '',
+            r.cpf || '',
+            r.doctorName || r.attendedBy || '',
+            r.cid || r.cid10 || r.diagnostico_cid || '',
+            r.procedimento_sigtap || r.procedure_code || '',
+            (hasCid && hasProc) ? 'Codificado' : 'Pendente'
+        ].map(v => `"${String(v).replace(/"/g, '""')}"`).join(',');
+    });
+
+    const csvContent = '\uFEFF' + [headers.join(','), ...rows].join('\n');
+    const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+    const link = document.createElement('a');
+    link.href = URL.createObjectURL(blob);
+    link.download = `faturamento_ambulatorial_${new Date().toISOString().slice(0, 7)}.csv`;
+    link.click();
+    Toast.success('CSV exportado com sucesso!');
 };
 
 window.exportBillingBPA = function () {
-    Toast.info('Exportação BPA será implementada na próxima versão.');
+    Toast.info('Exportação BPA em formato SIA/SUS será implementada na próxima versão.');
 };
 
 window.generateBillingReport = function (type) {
     const names = { professional: 'Profissional', procedure: 'Procedimento', bpa: 'BPA Consolidado', competencia: 'Espelho de Competência' };
     Toast.info(`Gerando relatório: ${names[type] || type}...`);
-    // TODO: Implementar geração de relatório
+    // TODO: Implement full report generation
 };
 
 function setupAutoExpand() {
