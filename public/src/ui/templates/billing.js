@@ -219,6 +219,55 @@ export function billing(patients, userId, state) {
 
             <!-- Tab Content: Internamento -->
             <div id="billing-content-internamento" class="billing-content p-6 hidden">
+                ${(() => {
+            const intData = state?.billingIntData || { records: [], stats: {}, isLoading: false };
+            const intRecords = intData.records || [];
+            const intStats = intData.stats || {};
+            const intLoading = intData.isLoading || false;
+            const intSelectedIdx = intData.selectedIndex ?? -1;
+
+            return `
+                <!-- KPI Cards -->
+                <div class="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
+                    <div class="bg-gradient-to-br from-violet-50 to-violet-100/50 rounded-xl p-4 border border-violet-200/50">
+                        <div class="flex items-center gap-3">
+                            <div class="w-10 h-10 bg-violet-500 rounded-lg flex items-center justify-center text-white text-lg shadow-md shadow-violet-500/20">🛏️</div>
+                            <div>
+                                <p class="text-[10px] font-bold text-violet-400 uppercase tracking-wider">Internamentos</p>
+                                <p class="text-2xl font-black text-violet-700">${intStats.total || 0}</p>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="bg-gradient-to-br from-emerald-50 to-emerald-100/50 rounded-xl p-4 border border-emerald-200/50">
+                        <div class="flex items-center gap-3">
+                            <div class="w-10 h-10 bg-emerald-500 rounded-lg flex items-center justify-center text-white text-lg shadow-md shadow-emerald-500/20">✅</div>
+                            <div>
+                                <p class="text-[10px] font-bold text-emerald-400 uppercase tracking-wider">Faturados</p>
+                                <p class="text-2xl font-black text-emerald-700">${intStats.billed || 0}</p>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="bg-gradient-to-br from-red-50 to-red-100/50 rounded-xl p-4 border border-red-200/50">
+                        <div class="flex items-center gap-3">
+                            <div class="w-10 h-10 bg-red-500 rounded-lg flex items-center justify-center text-white text-lg shadow-md shadow-red-500/20">⚠️</div>
+                            <div>
+                                <p class="text-[10px] font-bold text-red-400 uppercase tracking-wider">Pendentes</p>
+                                <p class="text-2xl font-black text-red-700">${intStats.pending || 0}</p>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="bg-gradient-to-br from-amber-50 to-amber-100/50 rounded-xl p-4 border border-amber-200/50">
+                        <div class="flex items-center gap-3">
+                            <div class="w-10 h-10 bg-amber-500 rounded-lg flex items-center justify-center text-white text-lg shadow-md shadow-amber-500/20">📅</div>
+                            <div>
+                                <p class="text-[10px] font-bold text-amber-400 uppercase tracking-wider">Total Diárias</p>
+                                <p class="text-2xl font-black text-amber-700">${intStats.totalDays || 0}</p>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Filtros -->
                 <div class="bg-slate-50 rounded-xl p-4 border border-slate-100 mb-6">
                     <div class="flex flex-col sm:flex-row gap-3 items-end">
                         <div class="flex-1">
@@ -230,14 +279,19 @@ export function billing(patients, userId, state) {
                                 <input type="number" id="billing-int-filter-year" value="${new Date().getFullYear()}" min="2020" max="2050" class="w-24 rounded-lg border-slate-200 p-2 text-sm">
                             </div>
                         </div>
-                        <button onclick="window.loadBillingInternamentos()" class="bg-indigo-600 hover:bg-indigo-700 text-white px-5 py-2 rounded-lg text-sm font-bold transition shadow-sm whitespace-nowrap">
+                        <button onclick="window.loadBillingInternamentos()" class="bg-violet-600 hover:bg-violet-700 text-white px-5 py-2 rounded-lg text-sm font-bold transition shadow-sm whitespace-nowrap">
                             🔍 Consultar
                         </button>
                     </div>
                 </div>
+
+                <!-- Table -->
                 <div class="bg-white rounded-xl border border-slate-100 overflow-hidden">
-                    <div class="p-4 border-b border-slate-100">
-                        <h3 class="text-sm font-bold text-slate-700 uppercase tracking-wider">🛏️ Internamentos (AIH)</h3>
+                    <div class="p-4 border-b border-slate-100 flex items-center justify-between">
+                        <h3 class="text-sm font-bold text-slate-700 uppercase tracking-wider flex items-center gap-2">
+                            🛏️ Contas de Internamento (AIH)
+                            ${intRecords.length > 0 ? `<span class="text-xs font-normal text-slate-400">(${intRecords.length})</span>` : ''}
+                        </h3>
                     </div>
                     <div class="overflow-x-auto">
                         <table class="w-full text-left">
@@ -247,38 +301,92 @@ export function billing(patients, userId, state) {
                                     <th class="p-3">Admissão</th>
                                     <th class="p-3">Alta</th>
                                     <th class="p-3">Paciente</th>
-                                    <th class="p-3">Permanência</th>
-                                    <th class="p-3">Procedimentos</th>
+                                    <th class="p-3 text-center">Diárias</th>
+                                    <th class="p-3">Proc. Principal</th>
                                     <th class="p-3">CID-10</th>
                                     <th class="p-3 text-center">AIH</th>
+                                    <th class="p-3 text-center w-10">🔗</th>
                                 </tr>
                             </thead>
                             <tbody class="divide-y divide-slate-50 text-sm">
-                                <tr><td colspan="8" class="p-12 text-center">
-                                    <div class="flex flex-col items-center gap-3">
-                                        <div class="w-16 h-16 bg-slate-100 rounded-2xl flex items-center justify-center text-2xl shadow-inner">🛏️</div>
-                                        <h4 class="text-sm font-bold text-slate-600">Módulo em Desenvolvimento</h4>
-                                        <p class="text-xs text-slate-400 max-w-sm">Coleção <code class="bg-slate-100 px-1 rounded">internamentos_historico</code> será consumida aqui com tempo de permanência e procedimentos (AIH).</p>
-                                        <div class="bg-amber-50 border border-amber-200 rounded-lg px-3 py-2 text-[10px] text-amber-700 font-bold">⏳ Interface preparada</div>
+                                ${intLoading ? `
+                                <tr><td colspan="9" class="p-8 text-center text-slate-400">
+                                    <div class="flex flex-col items-center gap-2">
+                                        <div class="w-8 h-8 border-4 border-violet-200 border-t-violet-600 rounded-full animate-spin"></div>
+                                        <span>Consultando internamentos...</span>
                                     </div>
-                                </td></tr>
+                                </td></tr>` : intRecords.length === 0 ? `
+                                <tr><td colspan="9" class="p-8 text-center text-slate-400">
+                                    <div class="flex flex-col items-center gap-2">
+                                        <span class="text-3xl">🛏️</span>
+                                        <span>Nenhum internamento nesta competência.</span>
+                                        <span class="text-xs text-slate-300">Clique em "Consultar" para buscar registros de internamentos_historico.</span>
+                                    </div>
+                                </td></tr>` : intRecords.map((ir, idx) => {
+                const parseTs = (ts) => ts ? (ts.seconds ? new Date(ts.seconds * 1000) : new Date(ts)) : null;
+                const admDate = parseTs(ir.admissionDate || ir.createdAt);
+                const disDate = parseTs(ir.dischargeDate || ir.finishTimestamp);
+                const days = (admDate && disDate) ? Math.max(1, Math.ceil((disDate - admDate) / 86400000)) : '—';
+                const hasAIH = !!ir.aih_number;
+                const hasCid = !!(ir.diagnostico_cid || ir.cid || ir.cid10);
+                const hasProc = !!(ir.procedimento_principal || ir.procedimento_sigtap);
+                const isPending = !hasAIH || !hasCid || !hasProc;
+                const isSelected = idx === intSelectedIdx;
+                const isBilled = ir.billing_status === 'faturado';
+
+                return `
+                                <tr class="cursor-pointer transition-colors ${isSelected ? 'bg-violet-50 ring-1 ring-violet-200' : isPending ? 'bg-red-50/30 hover:bg-slate-50/80' : 'hover:bg-slate-50/80'}"
+                                    onclick="window.openBillingMirrorInt(${idx})">
+                                    <td class="p-3 text-center">
+                                        ${isBilled ? '<span class="inline-flex w-5 h-5 items-center justify-center bg-emerald-100 text-emerald-600 rounded-full text-[10px]">✅</span>'
+                        : isPending ? '<span class="inline-flex w-5 h-5 items-center justify-center bg-red-100 text-red-600 rounded-full text-[10px]">⚠️</span>'
+                            : '<span class="inline-flex w-5 h-5 items-center justify-center bg-emerald-100 text-emerald-600 rounded-full text-[10px]">✓</span>'}
+                                    </td>
+                                    <td class="p-3 text-xs text-slate-600">${admDate ? admDate.toLocaleDateString('pt-BR') : '—'}</td>
+                                    <td class="p-3 text-xs text-slate-600">${disDate ? disDate.toLocaleDateString('pt-BR') : '—'}</td>
+                                    <td class="p-3">
+                                        <div class="font-semibold text-slate-800 text-xs">${ir.name || ir.patientName || '—'}</div>
+                                        <div class="text-[9px] text-slate-400">${ir.cpf || ''}</div>
+                                    </td>
+                                    <td class="p-3 text-center">
+                                        <span class="inline-flex items-center gap-1 text-xs font-bold ${typeof days === 'number' ? 'text-violet-700 bg-violet-50 border border-violet-200' : 'text-slate-400'} px-2 py-0.5 rounded">
+                                            ${days}${typeof days === 'number' ? 'd' : ''}
+                                        </span>
+                                    </td>
+                                    <td class="p-3">
+                                        ${hasProc ? `<span class="text-[10px] font-mono bg-emerald-50 text-emerald-700 px-1.5 py-0.5 rounded border border-emerald-200">${ir.procedimento_principal || ir.procedimento_sigtap}</span>` : '<span class="text-[10px] text-red-400">—</span>'}
+                                    </td>
+                                    <td class="p-3">
+                                        ${hasCid ? `<span class="text-[10px] font-mono bg-blue-50 text-blue-700 px-1.5 py-0.5 rounded border border-blue-200">${ir.diagnostico_cid || ir.cid || ir.cid10}</span>` : '<span class="text-[10px] text-red-400">—</span>'}
+                                    </td>
+                                    <td class="p-3 text-center">
+                                        ${hasAIH ? `<span class="text-[10px] font-mono bg-violet-50 text-violet-700 px-1.5 py-0.5 rounded border border-violet-200 font-bold">${ir.aih_number}</span>` : '<span class="text-[10px] text-slate-400 italic">Não atribuída</span>'}
+                                    </td>
+                                    <td class="p-3 text-center">
+                                        <button class="text-violet-500 hover:text-violet-700 transition" title="Espelho da conta">
+                                            <svg class="w-4 h-4 inline" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13.828 10.172a4 4 0 00-5.656 0l-4 4a4 4 0 105.656 5.656l1.102-1.101m-.758-4.899a4 4 0 005.656 0l4-4a4 4 0 00-5.656-5.656l-1.1 1.1"/></svg>
+                                        </button>
+                                    </td>
+                                </tr>`;
+            }).join('')}
                             </tbody>
                         </table>
                     </div>
-                </div>
+                </div>`;
+        })()}
             </div>
 
             <!-- Tab Content: Relatórios -->
             <div id="billing-content-relatorios" class="billing-content p-6 hidden">
                 <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
                     ${['professional', 'procedure', 'bpa', 'competencia'].map((type, i) => {
-        const conf = {
-            professional: { icon: '👤', color: 'indigo', title: 'Produção por Profissional', desc: 'Consolidado por CBO e profissional' },
-            procedure: { icon: '📊', color: 'emerald', title: 'Produção por Procedimento', desc: 'Totais por código SIGTAP' },
-            bpa: { icon: '📑', color: 'purple', title: 'BPA Consolidado', desc: 'Boletim para exportação SIA/SUS' },
-            competencia: { icon: '📅', color: 'amber', title: 'Espelho de Competência', desc: 'Resumo mensal com valores' }
-        }[type];
-        return `
+            const conf = {
+                professional: { icon: '👤', color: 'indigo', title: 'Produção por Profissional', desc: 'Consolidado por CBO e profissional' },
+                procedure: { icon: '📊', color: 'emerald', title: 'Produção por Procedimento', desc: 'Totais por código SIGTAP' },
+                bpa: { icon: '📑', color: 'purple', title: 'BPA Consolidado', desc: 'Boletim para exportação SIA/SUS' },
+                competencia: { icon: '📅', color: 'amber', title: 'Espelho de Competência', desc: 'Resumo mensal com valores' }
+            }[type];
+            return `
                     <div class="bg-white rounded-xl p-5 border border-slate-200 hover:border-${conf.color}-300 transition-colors group cursor-pointer" onclick="window.generateBillingReport('${type}')">
                         <div class="flex items-center gap-4 mb-3">
                             <div class="w-12 h-12 bg-${conf.color}-100 rounded-xl flex items-center justify-center text-xl group-hover:bg-${conf.color}-500 group-hover:text-white transition-colors">${conf.icon}</div>
@@ -289,7 +397,7 @@ export function billing(patients, userId, state) {
                         </div>
                         <div class="text-xs text-${conf.color}-500 font-bold group-hover:text-${conf.color}-600">Gerar Relatório →</div>
                     </div>`;
-    }).join('')}
+        }).join('')}
                 </div>
             </div>
         </div>

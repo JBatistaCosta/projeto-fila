@@ -24,6 +24,7 @@ import { SusDataService } from './services/susDataService.js';
 import * as Helpers from './utils/helpers.js';
 import { Layout } from './ui/layout.js';
 import { billingMirror } from './ui/templates/billingMirror.js';
+import { billingMirrorInt } from './ui/templates/billingMirrorInt.js';
 import { Toast } from './ui/toast.js';
 
 // --- CONFIGURAÇÃO PADRÃO ---
@@ -1044,6 +1045,291 @@ window.finalizeBillingMirror = async function () {
     } catch (error) {
         console.error('[BillingMirror] Erro ao finalizar:', error);
         Toast.error('Erro ao finalizar faturamento. Verifique o console.');
+    }
+};
+
+// ─── INTERNAMENTO BILLING ENGINE ─────────────────────────────────
+
+window._billingIntItems = [];
+window._billingIntSecondaryProcs = [];
+
+window.loadBillingInternamentos = async function () {
+    const month = parseInt(document.getElementById('billing-int-filter-month')?.value || new Date().getMonth() + 1);
+    const year = parseInt(document.getElementById('billing-int-filter-year')?.value || new Date().getFullYear());
+
+    state.billingIntData = { records: [], stats: {}, isLoading: true, selectedIndex: -1 };
+    render();
+
+    try {
+        const startDate = new Date(year, month - 1, 1);
+        const endDate = new Date(year, month, 0, 23, 59, 59);
+
+        const q = query(
+            collection(db, `institutions/${state.establishmentId}/internamentos_historico`),
+            where('dischargeDate', '>=', Timestamp.fromDate(startDate)),
+            where('dischargeDate', '<=', Timestamp.fromDate(endDate)),
+            orderBy('dischargeDate', 'desc')
+        );
+
+        const snap = await getDocs(q);
+        const records = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+
+        let billed = 0, pending = 0, totalDays = 0;
+        records.forEach(r => {
+            const parseTs = (ts) => ts ? (ts.seconds ? new Date(ts.seconds * 1000) : new Date(ts)) : null;
+            const adm = parseTs(r.admissionDate || r.createdAt);
+            const dis = parseTs(r.dischargeDate || r.finishTimestamp);
+            const days = (adm && dis) ? Math.max(1, Math.ceil((dis - adm) / 86400000)) : 0;
+            totalDays += days;
+
+            if (r.billing_status === 'faturado') billed++;
+            else pending++;
+        });
+
+        state.billingIntData = {
+            records,
+            stats: { total: records.length, billed, pending, totalDays },
+            isLoading: false,
+            selectedIndex: -1
+        };
+        render();
+        Toast.success(`${records.length} internamento(s) encontrado(s).`);
+    } catch (error) {
+        console.error('[BillingInt] Erro:', error);
+        state.billingIntData = { records: [], stats: {}, isLoading: false, selectedIndex: -1 };
+        render();
+        Toast.error('Erro ao consultar internamentos.');
+    }
+};
+
+window.openBillingMirrorInt = function (idx) {
+    const records = state.billingIntData?.records || [];
+    const record = records[idx];
+    if (!record) { Toast.error('Registro não encontrado.'); return; }
+
+    state.billingIntData._mirrorIndex = idx;
+    window._billingIntItems = record.billing_items ? [...record.billing_items] : [];
+    window._billingIntSecondaryProcs = record.procedimentos_secundarios ? [...record.procedimentos_secundarios] : [];
+
+    const viewEl = document.getElementById('billing-view');
+    if (viewEl) viewEl.innerHTML = billingMirrorInt(record, window._billingIntItems);
+};
+
+window.closeBillingMirrorInt = function () {
+    state.billingIntData._mirrorIndex = -1;
+    render();
+};
+
+// CID search for internamento
+window.searchIntCid = function (term) {
+    billingDebounce(async () => {
+        const container = document.getElementById('billing-int-cid-results');
+        if (!container || term.length < 2) { if (container) container.innerHTML = ''; return; }
+        container.innerHTML = '<p class="text-xs text-slate-400 py-1">Buscando...</p>';
+        try {
+            const data = await SusDataService.fetchData('cid_10');
+            const tl = term.toLowerCase();
+            const results = (data || []).filter(c => {
+                const code = (c.codigo || c.code || c.CODIGO || '').toLowerCase();
+                const name = (c.descricao || c.name || c.DESCRICAO || '').toLowerCase();
+                return code.includes(tl) || name.includes(tl);
+            }).slice(0, 6);
+            container.innerHTML = results.length === 0 ? '<p class="text-xs text-slate-400">Nenhum resultado.</p>'
+                : results.map(c => {
+                    const code = c.codigo || c.code || c.CODIGO || '';
+                    const desc = c.descricao || c.name || c.DESCRICAO || '';
+                    return `<div class="flex items-center gap-2 p-1.5 hover:bg-violet-50 rounded cursor-pointer transition text-xs" onclick="document.getElementById('billing-int-cid').value='${code}'; document.getElementById('billing-int-cid-results').innerHTML='';">
+                        <span class="font-mono bg-blue-50 text-blue-700 px-1.5 py-0.5 rounded border border-blue-200 text-[10px]">${code}</span>
+                        <span class="text-slate-600 truncate">${desc}</span></div>`;
+                }).join('');
+        } catch (e) { container.innerHTML = '<p class="text-xs text-red-400">Erro.</p>'; }
+    });
+};
+
+// Principal procedure search
+window.searchIntProc = function (term, target) {
+    billingDebounce(async () => {
+        const container = document.getElementById(`billing-int-proc-${target}-results`);
+        if (!container || term.length < 2) { if (container) container.innerHTML = ''; return; }
+        container.innerHTML = '<p class="text-xs text-slate-400 py-1">Buscando...</p>';
+        try {
+            const data = await SusDataService.fetchData('sigtap');
+            const tl = term.toLowerCase();
+            const results = (data || []).filter(p => {
+                const code = (p.codigo || p.code || p.CODIGO || '').toLowerCase();
+                const name = (p.descricao || p.procedimento || p.name || p.DESCRICAO || '').toLowerCase();
+                return code.includes(tl) || name.includes(tl);
+            }).slice(0, 6);
+            container.innerHTML = results.length === 0 ? '<p class="text-xs text-slate-400">Nenhum resultado.</p>'
+                : results.map(p => {
+                    const code = p.codigo || p.code || p.CODIGO || '';
+                    const desc = p.descricao || p.procedimento || p.name || p.DESCRICAO || '';
+                    return `<div class="flex items-center gap-2 p-1.5 hover:bg-violet-50 rounded cursor-pointer transition text-xs" onclick="document.getElementById('billing-int-proc-${target}').value='${code}'; document.getElementById('billing-int-proc-${target}-results').innerHTML='';">
+                        <span class="font-mono bg-violet-50 text-violet-700 px-1.5 py-0.5 rounded border border-violet-200 text-[10px]">${code}</span>
+                        <span class="text-slate-600 truncate">${desc}</span></div>`;
+                }).join('');
+        } catch (e) { container.innerHTML = '<p class="text-xs text-red-400">Erro.</p>'; }
+    });
+};
+
+// Secondary procedures
+window.addIntSecondaryProc = function () {
+    const form = document.getElementById('billing-int-add-sec-form');
+    if (form) { form.classList.remove('hidden'); document.getElementById('billing-int-sec-search')?.focus(); }
+};
+
+window.searchIntSecProc = function (term) {
+    billingDebounce(async () => {
+        const container = document.getElementById('billing-int-sec-search-results');
+        if (!container || term.length < 2) { if (container) container.innerHTML = ''; return; }
+        container.innerHTML = '<p class="text-xs text-slate-400 py-1">Buscando...</p>';
+        try {
+            const data = await SusDataService.fetchData('sigtap');
+            const tl = term.toLowerCase();
+            const results = (data || []).filter(p => {
+                const code = (p.codigo || p.code || p.CODIGO || '').toLowerCase();
+                const name = (p.descricao || p.procedimento || p.name || p.DESCRICAO || '').toLowerCase();
+                return code.includes(tl) || name.includes(tl);
+            }).slice(0, 6);
+            container.innerHTML = results.length === 0 ? '<p class="text-xs text-slate-400">Nenhum resultado.</p>'
+                : results.map(p => {
+                    const code = p.codigo || p.code || p.CODIGO || '';
+                    const desc = p.descricao || p.procedimento || p.name || p.DESCRICAO || '';
+                    const val = p.valor || p.value || p.VALOR || 0;
+                    const safeDesc = desc.replace(/'/g, "\\'");
+                    return `<div class="flex items-center gap-2 p-1.5 hover:bg-violet-50 rounded cursor-pointer transition text-xs"
+                        onclick="document.getElementById('billing-int-sec-code').value='${code}'; document.getElementById('billing-int-sec-desc').value='${safeDesc}'; document.getElementById('billing-int-sec-value').value='${val}'; document.getElementById('billing-int-sec-search').value='${code} - ${safeDesc}'; document.getElementById('billing-int-sec-search-results').innerHTML='';">
+                        <span class="font-mono bg-violet-50 text-violet-700 px-1.5 py-0.5 rounded border border-violet-200 text-[10px]">${code}</span>
+                        <span class="text-slate-600 truncate">${desc}</span></div>`;
+                }).join('');
+        } catch (e) { container.innerHTML = '<p class="text-xs text-red-400">Erro.</p>'; }
+    });
+};
+
+window.confirmIntSecondaryProc = function () {
+    const code = document.getElementById('billing-int-sec-code')?.value?.trim() || '';
+    const desc = document.getElementById('billing-int-sec-desc')?.value?.trim() || '';
+    const qty = parseInt(document.getElementById('billing-int-sec-qty')?.value || '1');
+    const value = parseFloat(document.getElementById('billing-int-sec-value')?.value || '0');
+    if (!code) { Toast.error('Selecione um procedimento.'); return; }
+    window._billingIntSecondaryProcs.push({ code, description: desc, qty, value });
+    const idx = state.billingIntData?._mirrorIndex;
+    const record = state.billingIntData?.records?.[idx];
+    if (record) record.procedimentos_secundarios = [...window._billingIntSecondaryProcs];
+    if (idx >= 0) window.openBillingMirrorInt(idx);
+    Toast.success(`Procedimento secundário ${code} adicionado.`);
+};
+
+window.removeIntSecondaryProc = function (i) {
+    window._billingIntSecondaryProcs.splice(i, 1);
+    const idx = state.billingIntData?._mirrorIndex;
+    const record = state.billingIntData?.records?.[idx];
+    if (record) record.procedimentos_secundarios = [...window._billingIntSecondaryProcs];
+    if (idx >= 0) window.openBillingMirrorInt(idx);
+};
+
+// Billing items for internamento
+window.addBillingItemInt = function (type) {
+    const form = document.getElementById('billing-int-add-item-form');
+    if (!form) return;
+    document.getElementById('billing-int-add-type').value = type;
+    document.getElementById('billing-int-add-icon').textContent = type === 'sigtap' ? '📋' : '💊';
+    document.getElementById('billing-int-add-type-label').textContent = type === 'sigtap' ? 'Procedimento' : 'Material/Medicamento';
+    document.getElementById('billing-int-add-code').value = '';
+    document.getElementById('billing-int-add-desc').value = '';
+    document.getElementById('billing-int-add-qty').value = '1';
+    document.getElementById('billing-int-add-value').value = '0';
+    document.getElementById('billing-int-add-code-results').innerHTML = '';
+    form.classList.remove('hidden');
+    document.getElementById('billing-int-add-code').focus();
+};
+
+window.searchIntItemCode = function (term) {
+    billingDebounce(async () => {
+        const container = document.getElementById('billing-int-add-code-results');
+        const type = document.getElementById('billing-int-add-type')?.value || 'sigtap';
+        if (!container || term.length < 2) { if (container) container.innerHTML = ''; return; }
+        container.innerHTML = '<p class="text-xs text-slate-400 py-1">Buscando...</p>';
+        try {
+            const data = await SusDataService.fetchData(type === 'sigtap' ? 'sigtap' : 'tuss');
+            const tl = term.toLowerCase();
+            const results = (data || []).filter(p => {
+                const c = (p.codigo || p.code || p.CODIGO || '').toLowerCase();
+                const n = (p.descricao || p.procedimento || p.name || p.DESCRICAO || '').toLowerCase();
+                return c.includes(tl) || n.includes(tl);
+            }).slice(0, 6);
+            container.innerHTML = results.length === 0 ? '<p class="text-xs text-slate-400">Nenhum resultado.</p>'
+                : results.map(p => {
+                    const code = p.codigo || p.code || p.CODIGO || '';
+                    const desc = p.descricao || p.procedimento || p.name || p.DESCRICAO || '';
+                    const val = p.valor || p.value || p.VALOR || 0;
+                    const safeDesc = desc.replace(/'/g, "\\'");
+                    return `<div class="flex items-center gap-2 p-1.5 hover:bg-violet-50 rounded cursor-pointer transition text-xs"
+                        onclick="document.getElementById('billing-int-add-code').value='${code}'; document.getElementById('billing-int-add-desc').value='${safeDesc}'; document.getElementById('billing-int-add-value').value='${val}'; document.getElementById('billing-int-add-code-results').innerHTML='';">
+                        <span class="font-mono bg-violet-50 text-violet-700 px-1.5 py-0.5 rounded border border-violet-200 text-[10px]">${code}</span>
+                        <span class="text-slate-600 truncate">${desc}</span></div>`;
+                }).join('');
+        } catch (e) { container.innerHTML = '<p class="text-xs text-red-400">Erro.</p>'; }
+    });
+};
+
+window.confirmIntBillingItem = function () {
+    const type = document.getElementById('billing-int-add-type')?.value || 'sigtap';
+    const code = document.getElementById('billing-int-add-code')?.value?.trim() || '';
+    const description = document.getElementById('billing-int-add-desc')?.value?.trim() || '';
+    const qty = parseInt(document.getElementById('billing-int-add-qty')?.value || '1');
+    const value = parseFloat(document.getElementById('billing-int-add-value')?.value || '0');
+    if (!code && !description) { Toast.error('Preencha código ou descrição.'); return; }
+    window._billingIntItems.push({ type, code, description, qty, value });
+    const idx = state.billingIntData?._mirrorIndex;
+    if (idx >= 0) window.openBillingMirrorInt(idx);
+    Toast.success('Item adicionado!');
+};
+
+window.removeIntBillingItem = function (i) {
+    window._billingIntItems.splice(i, 1);
+    const idx = state.billingIntData?._mirrorIndex;
+    if (idx >= 0) window.openBillingMirrorInt(idx);
+};
+
+window.finalizeIntBillingMirror = async function () {
+    const idx = state.billingIntData?._mirrorIndex;
+    const records = state.billingIntData?.records || [];
+    const record = records[idx];
+    if (!record || !record.id) { Toast.error('Registro inválido.'); return; }
+
+    const aihValue = document.getElementById('billing-int-aih')?.value?.trim() || '';
+    const cidValue = document.getElementById('billing-int-cid')?.value?.trim() || '';
+    const procPrincipal = document.getElementById('billing-int-proc-principal')?.value?.trim() || '';
+
+    if (!aihValue) { Toast.error('Preencha o número da AIH.'); return; }
+    if (!confirm('Deseja finalizar e marcar esta internação como FATURADA?')) return;
+
+    try {
+        const updateData = {
+            aih_number: aihValue,
+            diagnostico_cid: cidValue,
+            procedimento_principal: procPrincipal,
+            procedimentos_secundarios: window._billingIntSecondaryProcs,
+            billing_items: window._billingIntItems,
+            billing_status: 'faturado',
+            billing_finalized_at: new Date(),
+            billing_finalized_by: state.user?.uid || '',
+            billing_finalized_by_name: state.userDisplayName || ''
+        };
+
+        await updateDoc(
+            doc(db, `institutions/${state.establishmentId}/internamentos_historico`, record.id),
+            updateData
+        );
+
+        Object.assign(record, updateData);
+        record.billing_finalized_at = new Date();
+        window.openBillingMirrorInt(idx);
+        Toast.success('Internação marcada como FATURADA com sucesso!');
+    } catch (error) {
+        console.error('[BillingMirrorInt] Erro ao finalizar:', error);
+        Toast.error('Erro ao finalizar. Verifique o console.');
     }
 };
 
