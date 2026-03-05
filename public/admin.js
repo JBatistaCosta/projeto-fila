@@ -844,6 +844,7 @@ window.loadOfficialFiles = async function loadOfficialFiles() {
                 if (fileType === 'sus_cbos') iconStr = 'users';
                 if (fileType === 'cid_10') iconStr = 'activity';
                 if (fileType === 'sigtap') iconStr = 'file-text';
+                if (fileType === 'tuss') iconStr = 'clipboard-list';
 
                 const dateStr = fileData.updatedAt
                     ? new Date(fileData.updatedAt.seconds * 1000).toLocaleString('pt-BR')
@@ -861,6 +862,11 @@ window.loadOfficialFiles = async function loadOfficialFiles() {
                             </div>
                         </div>
                         <div class="space-y-2">
+                            ${fileData.referenceMonth && fileData.referenceYear ? `
+                            <div class="flex justify-between items-center text-xs">
+                                <span class="text-slate-500">Vigência:</span>
+                                <span class="text-amber-400 font-bold bg-amber-500/10 px-2 py-0.5 rounded border border-amber-500/20">${String(fileData.referenceMonth).padStart(2, '0')}/${fileData.referenceYear}</span>
+                            </div>` : ''}
                             <div class="flex justify-between items-center text-xs">
                                 <span class="text-slate-500">Última Atualização:</span>
                                 <span class="text-slate-300 font-mono">${dateStr}</span>
@@ -894,8 +900,24 @@ window.loadOfficialFiles = async function loadOfficialFiles() {
         if (window.lucide) window.lucide.createIcons();
     }
 };
-
 const uploadOfficialFileForm = document.getElementById('upload-official-file-form');
+
+// Toggle SIGTAP reference fields visibility
+const fileTypeSelect = document.getElementById('official-file-type');
+const sigtapRefFields = document.getElementById('sigtap-reference-fields');
+if (fileTypeSelect && sigtapRefFields) {
+    fileTypeSelect.addEventListener('change', () => {
+        if (fileTypeSelect.value === 'sigtap') {
+            sigtapRefFields.classList.remove('hidden');
+            sigtapRefFields.classList.add('flex');
+        } else {
+            sigtapRefFields.classList.add('hidden');
+            sigtapRefFields.classList.remove('flex');
+        }
+    });
+    if (window.lucide) window.lucide.createIcons();
+}
+
 if (uploadOfficialFileForm) {
     uploadOfficialFileForm.addEventListener('submit', async (e) => {
         e.preventDefault();
@@ -903,7 +925,7 @@ if (uploadOfficialFileForm) {
         const btn = document.getElementById('btn-upload-official-file');
         const oldHtml = btn.innerHTML;
         const fileInput = document.getElementById('official-file-input');
-        const fileTypeSelect = document.getElementById('official-file-type').value;
+        const fileType = document.getElementById('official-file-type').value;
         const file = fileInput.files[0];
 
         if (!file) {
@@ -911,9 +933,26 @@ if (uploadOfficialFileForm) {
             return;
         }
 
-        if (file.type !== 'application/json' && !file.name.endsWith('.json')) {
+        if (!file.name.endsWith('.json')) {
+            showToast('Apenas arquivos .json são aceitos. Verifique a extensão do arquivo selecionado.', 'error');
+            return;
+        }
+
+        if (file.type && file.type !== 'application/json' && !file.name.endsWith('.json')) {
             showToast('O arquivo precisa ser um JSON válido.', 'error');
             return;
+        }
+
+        // Capture SIGTAP reference fields
+        let referenceMonth = null;
+        let referenceYear = null;
+        if (fileType === 'sigtap') {
+            referenceMonth = document.getElementById('official-file-ref-month')?.value || null;
+            referenceYear = document.getElementById('official-file-ref-year')?.value || null;
+            if (!referenceMonth || !referenceYear) {
+                showToast('Para SIGTAP, informe o Mês e Ano de vigência.', 'error');
+                return;
+            }
         }
 
         btn.disabled = true;
@@ -923,8 +962,13 @@ if (uploadOfficialFileForm) {
         try {
             const { ref, uploadBytes, getDownloadURL } = await import("https://www.gstatic.com/firebasejs/11.6.1/firebase-storage.js");
 
-            // 1. Upload to Firebase Storage
-            const storagePath = `official_data/${fileTypeSelect}.json`;
+            // 1. Build Storage path (versioned for SIGTAP)
+            let storagePath;
+            if (fileType === 'sigtap' && referenceYear && referenceMonth) {
+                storagePath = `official_data/sigtap_${referenceYear}_${referenceMonth}.json`;
+            } else {
+                storagePath = `official_data/${fileType}.json`;
+            }
             const fileRef = ref(storage, storagePath);
 
             showToast('Fazendo upload para o Storage...', 'success');
@@ -942,23 +986,37 @@ if (uploadOfficialFileForm) {
 
             if (configSnap.exists()) {
                 const data = configSnap.data();
-                if (data[fileTypeSelect] && data[fileTypeSelect].version) {
-                    currentVersion = data[fileTypeSelect].version;
+                if (data[fileType] && data[fileType].version) {
+                    currentVersion = data[fileType].version;
                 }
             }
 
+            const fileMetadata = {
+                url: downloadUrl,
+                updatedAt: now,
+                version: currentVersion + 1
+            };
+
+            // Add reference period for SIGTAP
+            if (fileType === 'sigtap' && referenceMonth && referenceYear) {
+                fileMetadata.referenceMonth = referenceMonth;
+                fileMetadata.referenceYear = referenceYear;
+                fileMetadata.storagePath = storagePath;
+            }
+
             const payload = {
-                [`${fileTypeSelect}`]: {
-                    url: downloadUrl,
-                    updatedAt: now,
-                    version: currentVersion + 1
-                }
+                [`${fileType}`]: fileMetadata
             };
 
             await setDoc(configRef, payload, { merge: true });
 
-            showToast(`Arquivo ${fileTypeSelect} atualizado com sucesso!`);
+            showToast(`Arquivo ${fileType} atualizado com sucesso!`);
             uploadOfficialFileForm.reset();
+            // Hide SIGTAP fields after reset
+            if (sigtapRefFields) {
+                sigtapRefFields.classList.add('hidden');
+                sigtapRefFields.classList.remove('flex');
+            }
             await window.loadOfficialFiles();
 
         } catch (error) {

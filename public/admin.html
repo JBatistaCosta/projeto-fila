@@ -345,28 +345,73 @@
                                 <p class="text-sm text-slate-400 mb-4">Envie um arquivo <code>.json</code> contendo as
                                     tabelas atualizadas. Hospitais lerão direto do Storage via URL na cache.</p>
 
-                                <form id="upload-official-file-form"
-                                    class="flex flex-col md:flex-row gap-4 items-end w-full">
-                                    <div class="flex-1 w-full">
-                                        <label class="block text-[10px] uppercase font-bold text-slate-500 mb-1">Tipo de
-                                            Tabela</label>
-                                        <select id="official-file-type" required
-                                            class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white focus:border-indigo-500 outline-none transition-colors">
-                                            <option value="sus_cbos">sus_cbos (Tabela de Ocupações CBO)</option>
-                                            <option value="cid_10">cid_10 (Classificação de Doenças)</option>
-                                            <option value="sigtap">sigtap (Procedimentos SUS)</option>
-                                        </select>
+                                <form id="upload-official-file-form" class="flex flex-col gap-4 w-full">
+                                    <div class="flex flex-col md:flex-row gap-4 items-end w-full">
+                                        <div class="flex-1 w-full">
+                                            <label
+                                                class="block text-[10px] uppercase font-bold text-slate-500 mb-1">Tipo
+                                                de
+                                                Tabela</label>
+                                            <select id="official-file-type" required
+                                                class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white focus:border-indigo-500 outline-none transition-colors">
+                                                <option value="sus_cbos">sus_cbos (Tabela de Ocupações CBO)</option>
+                                                <option value="cid_10">cid_10 (Classificação de Doenças)</option>
+                                                <option value="sigtap">sigtap (Procedimentos SUS)</option>
+                                                <option value="tuss">tuss (Terminologia Unificada Saúde Suplementar)
+                                                </option>
+                                            </select>
+                                        </div>
+                                        <div class="flex-1 w-full">
+                                            <label
+                                                class="block text-[10px] uppercase font-bold text-slate-500 mb-1">Arquivo
+                                                JSON (.json)</label>
+                                            <input type="file" id="official-file-input" required accept=".json"
+                                                class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-1.5 text-sm text-white focus:border-indigo-500 outline-none transition-colors file:mr-4 file:py-1 file:px-3 file:rounded file:border-0 file:text-xs file:font-semibold file:bg-indigo-600 file:text-white hover:file:bg-indigo-500 cursor-pointer">
+                                        </div>
                                     </div>
-                                    <div class="flex-1 w-full">
-                                        <label class="block text-[10px] uppercase font-bold text-slate-500 mb-1">Arquivo
-                                            JSON (.json)</label>
-                                        <input type="file" id="official-file-input" required accept=".json"
-                                            class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-1.5 text-sm text-white focus:border-indigo-500 outline-none transition-colors file:mr-4 file:py-1 file:px-3 file:rounded file:border-0 file:text-xs file:font-semibold file:bg-indigo-600 file:text-white hover:file:bg-indigo-500 cursor-pointer">
+                                    <!-- Campos de Vigência (visíveis apenas para SIGTAP) -->
+                                    <div id="sigtap-reference-fields"
+                                        class="hidden flex-col md:flex-row gap-4 items-end w-full bg-slate-950 p-4 rounded-lg border border-slate-800">
+                                        <div class="flex items-center gap-2 mb-2 md:mb-0">
+                                            <i data-lucide="calendar" class="w-4 h-4 text-amber-400"></i>
+                                            <span class="text-[10px] uppercase font-bold text-amber-400">Vigência
+                                                SIGTAP</span>
+                                        </div>
+                                        <div class="flex gap-4 flex-1">
+                                            <div class="flex-1">
+                                                <label
+                                                    class="block text-[10px] uppercase font-bold text-slate-500 mb-1">Mês</label>
+                                                <select id="official-file-ref-month"
+                                                    class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white focus:border-indigo-500 outline-none transition-colors">
+                                                    <option value="01">01 - Janeiro</option>
+                                                    <option value="02">02 - Fevereiro</option>
+                                                    <option value="03">03 - Março</option>
+                                                    <option value="04">04 - Abril</option>
+                                                    <option value="05">05 - Maio</option>
+                                                    <option value="06">06 - Junho</option>
+                                                    <option value="07">07 - Julho</option>
+                                                    <option value="08">08 - Agosto</option>
+                                                    <option value="09">09 - Setembro</option>
+                                                    <option value="10">10 - Outubro</option>
+                                                    <option value="11">11 - Novembro</option>
+                                                    <option value="12">12 - Dezembro</option>
+                                                </select>
+                                            </div>
+                                            <div class="flex-1">
+                                                <label
+                                                    class="block text-[10px] uppercase font-bold text-slate-500 mb-1">Ano</label>
+                                                <input type="number" id="official-file-ref-year" min="2020" max="2050"
+                                                    value="2026"
+                                                    class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white focus:border-indigo-500 outline-none transition-colors">
+                                            </div>
+                                        </div>
                                     </div>
-                                    <button type="submit" id="btn-upload-official-file"
-                                        class="bg-indigo-600 hover:bg-indigo-500 text-white px-6 py-2 rounded-lg text-sm font-bold w-full md:w-auto flex justify-center items-center gap-2 transition-colors h-[38px]">
-                                        <i data-lucide="upload" class="w-4 h-4"></i> Fazer Upload
-                                    </button>
+                                    <div class="flex justify-end">
+                                        <button type="submit" id="btn-upload-official-file"
+                                            class="bg-indigo-600 hover:bg-indigo-500 text-white px-6 py-2 rounded-lg text-sm font-bold w-full md:w-auto flex justify-center items-center gap-2 transition-colors h-[38px]">
+                                            <i data-lucide="upload" class="w-4 h-4"></i> Fazer Upload
+                                        </button>
+                                    </div>
                                 </form>
                             </div>
                         </div>
@@ -669,7 +714,8 @@
     <!-- MODAL DE GESTÃO DE ADMINS LOCAIS -->
     <div id="admin-manager-modal"
         class="fixed inset-0 z-[100] hidden items-center justify-center bg-slate-950/80 backdrop-blur-sm p-4">
-        <div class="bg-slate-900 border border-slate-800 rounded-2xl shadow-2xl w-full max-w-2xl mx-auto flex flex-col max-h-[80vh]">
+        <div
+            class="bg-slate-900 border border-slate-800 rounded-2xl shadow-2xl w-full max-w-2xl mx-auto flex flex-col max-h-[80vh]">
             <div class="p-6 border-b border-slate-800 bg-slate-950/30 flex justify-between items-center flex-shrink-0">
                 <div>
                     <h3 class="text-lg font-bold text-white flex items-center gap-2">
@@ -685,9 +731,11 @@
             </div>
 
             <div class="p-6 flex-1 overflow-y-auto custom-scrollbar">
-                <div class="mb-4 flex items-center gap-2 text-sm text-slate-400 bg-slate-950 p-3 rounded-lg border border-slate-800">
+                <div
+                    class="mb-4 flex items-center gap-2 text-sm text-slate-400 bg-slate-950 p-3 rounded-lg border border-slate-800">
                     <i data-lucide="info" class="w-4 h-4 text-indigo-400 flex-shrink-0"></i>
-                    Ative ou desative o papel <strong class="text-amber-400 mx-1">ADM</strong> para cada usuário desta instituição.
+                    Ative ou desative o papel <strong class="text-amber-400 mx-1">ADM</strong> para cada usuário desta
+                    instituição.
                 </div>
 
                 <table class="w-full text-left border-collapse">
