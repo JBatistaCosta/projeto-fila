@@ -1194,7 +1194,14 @@ if (uploadOfficialFileForm) {
                     Papa.parse(file, {
                         header: true,
                         skipEmptyLines: true,
-                        complete: (results) => resolve(results.data),
+                        delimitersToGuess: [',', ';'],
+                        complete: (results) => {
+                            if (results.meta && results.meta.delimiter) {
+                                const delimiterName = results.meta.delimiter === ';' ? 'ponto-e-vírgula (;)' : 'vírgula (,)';
+                                showToast(`Delimitador detetado: ${delimiterName}`, 'info');
+                            }
+                            resolve(results.data);
+                        },
                         error: (error) => reject(error)
                     });
                 });
