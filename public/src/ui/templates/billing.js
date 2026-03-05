@@ -409,6 +409,12 @@ function buildDetailPanel(r, idx) {
                     class="w-full bg-indigo-600 hover:bg-indigo-700 text-white font-bold py-2.5 rounded-lg text-sm transition shadow-md shadow-indigo-600/20 flex items-center justify-center gap-2">
                     💾 Salvar Vinculação
                 </button>
+
+                <!-- Mirror Button -->
+                <button onclick="window.openBillingMirror(${idx})"
+                    class="w-full bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold py-2.5 rounded-lg text-sm transition flex items-center justify-center gap-2">
+                    📄 Espelho de Faturamento
+                </button>
             </div>
         </div>
     </div>`;

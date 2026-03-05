@@ -23,6 +23,7 @@ import { AudioService } from './services/audioService.js';
 import { SusDataService } from './services/susDataService.js';
 import * as Helpers from './utils/helpers.js';
 import { Layout } from './ui/layout.js';
+import { billingMirror } from './ui/templates/billingMirror.js';
 import { Toast } from './ui/toast.js';
 
 // --- CONFIGURAÇÃO PADRÃO ---
@@ -792,6 +793,167 @@ window.saveBillingLinkage = async function (idx) {
     }
 };
 
+// ─── BILLING MIRROR ENGINE ───────────────────────────────────────
+
+// Local state for mirror items (not persisted until finalization)
+window._billingMirrorItems = [];
+
+window.openBillingMirror = function (idx) {
+    const records = state.billingData?.records || [];
+    const record = records[idx];
+    if (!record) { Toast.error('Prontuário não encontrado.'); return; }
+
+    // Store the index for later use
+    state.billingData._mirrorIndex = idx;
+
+    // Load any previously saved billing items from the record
+    window._billingMirrorItems = record.billing_items ? [...record.billing_items] : [];
+
+    // Render the mirror into the billing view
+    const viewEl = document.getElementById('billing-view');
+    if (viewEl) {
+        viewEl.innerHTML = billingMirror(record, window._billingMirrorItems);
+    }
+};
+
+window.closeBillingMirror = function () {
+    state.billingData._mirrorIndex = -1;
+    render(); // re-render billing list
+};
+
+window.addBillingItem = function (type) {
+    const form = document.getElementById('billing-mirror-add-form');
+    if (!form) return;
+
+    document.getElementById('billing-add-type').value = type;
+    document.getElementById('billing-add-form-icon').textContent = type === 'sigtap' ? '📋' : '💊';
+    document.getElementById('billing-add-form-type-label').textContent = type === 'sigtap' ? 'Procedimento SIGTAP' : 'Material/Medicamento TUSS';
+
+    // Clear fields
+    document.getElementById('billing-add-code').value = '';
+    document.getElementById('billing-add-desc').value = '';
+    document.getElementById('billing-add-qty').value = '1';
+    document.getElementById('billing-add-value').value = '0';
+    document.getElementById('billing-add-code-results').innerHTML = '';
+
+    form.classList.remove('hidden');
+    document.getElementById('billing-add-code').focus();
+};
+
+window.cancelAddBillingItem = function () {
+    const form = document.getElementById('billing-mirror-add-form');
+    if (form) form.classList.add('hidden');
+};
+
+window.confirmAddBillingItem = function () {
+    const type = document.getElementById('billing-add-type')?.value || 'sigtap';
+    const code = document.getElementById('billing-add-code')?.value?.trim() || '';
+    const description = document.getElementById('billing-add-desc')?.value?.trim() || '';
+    const qty = document.getElementById('billing-add-qty')?.value || '1';
+    const value = document.getElementById('billing-add-value')?.value || '0';
+
+    if (!code && !description) {
+        Toast.error('Preencha o código ou descrição.');
+        return;
+    }
+
+    window._billingMirrorItems.push({ type, code, description, qty: parseInt(qty), value: parseFloat(value) });
+
+    // Re-render mirror
+    const idx = state.billingData?._mirrorIndex;
+    if (idx >= 0) window.openBillingMirror(idx);
+    Toast.success('Item adicionado ao faturamento.');
+};
+
+window.removeBillingItem = function (itemIdx) {
+    window._billingMirrorItems.splice(itemIdx, 1);
+    const idx = state.billingData?._mirrorIndex;
+    if (idx >= 0) window.openBillingMirror(idx);
+};
+
+window.searchMirrorCode = function (term) {
+    billingDebounce(async () => {
+        const container = document.getElementById('billing-add-code-results');
+        const type = document.getElementById('billing-add-type')?.value || 'sigtap';
+        if (!container || term.length < 2) {
+            if (container) container.innerHTML = '';
+            return;
+        }
+        container.innerHTML = '<p class="text-xs text-slate-400 py-1">Buscando...</p>';
+
+        try {
+            const data = await SusDataService.fetchData(type === 'sigtap' ? 'sigtap' : 'tuss');
+            const termLower = term.toLowerCase();
+            const results = (data || [])
+                .filter(p => {
+                    const c = (p.codigo || p.code || p.CODIGO || '').toLowerCase();
+                    const n = (p.descricao || p.procedimento || p.name || p.DESCRICAO || '').toLowerCase();
+                    return c.includes(termLower) || n.includes(termLower);
+                })
+                .slice(0, 6);
+
+            if (results.length === 0) {
+                container.innerHTML = '<p class="text-xs text-slate-400 py-1">Nenhum resultado.</p>';
+                return;
+            }
+
+            const color = type === 'sigtap' ? 'indigo' : 'purple';
+            container.innerHTML = results.map(p => {
+                const code = p.codigo || p.code || p.CODIGO || '';
+                const desc = p.descricao || p.procedimento || p.name || p.DESCRICAO || '';
+                return `<div class="flex items-center gap-2 p-1.5 hover:bg-${color}-50 rounded cursor-pointer transition text-xs"
+                    onclick="document.getElementById('billing-add-code').value='${code}'; document.getElementById('billing-add-desc').value='${desc.replace(/'/g, "\\'")}'; document.getElementById('billing-add-code-results').innerHTML='';">
+                    <span class="font-mono bg-${color}-50 text-${color}-700 px-1.5 py-0.5 rounded border border-${color}-200 text-[10px]">${code}</span>
+                    <span class="text-slate-600 truncate">${desc}</span>
+                </div>`;
+            }).join('');
+        } catch (e) {
+            container.innerHTML = '<p class="text-xs text-red-400 py-1">Erro na busca.</p>';
+        }
+    });
+};
+
+window.finalizeBillingMirror = async function () {
+    const idx = state.billingData?._mirrorIndex;
+    const records = state.billingData?.records || [];
+    const record = records[idx];
+
+    if (!record || !record.id) {
+        Toast.error('Prontuário inválido.');
+        return;
+    }
+
+    // Confirm
+    if (!confirm('Deseja finalizar e marcar este prontuário como FATURADO? Esta ação impedirá cobranças duplicadas.')) return;
+
+    try {
+        const updateData = {
+            billing_status: 'faturado',
+            billing_items: window._billingMirrorItems,
+            billing_finalized_at: new Date(),
+            billing_finalized_by: state.user?.uid || '',
+            billing_finalized_by_name: state.userDisplayName || ''
+        };
+
+        await updateDoc(
+            doc(db, `institutions/${state.establishmentId}/atendimentos_historico`, record.id),
+            updateData
+        );
+
+        // Update local state
+        record.billing_status = 'faturado';
+        record.billing_items = [...window._billingMirrorItems];
+        record.billing_finalized_at = new Date();
+        record.billing_finalized_by_name = state.userDisplayName || '';
+
+        // Re-render mirror with updated status
+        window.openBillingMirror(idx);
+        Toast.success('Prontuário marcado como FATURADO com sucesso!');
+    } catch (error) {
+        console.error('[BillingMirror] Erro ao finalizar:', error);
+        Toast.error('Erro ao finalizar faturamento. Verifique o console.');
+    }
+};
 
 function setupAutoExpand() {
     document.querySelectorAll('.auto-expand').forEach(textarea => {
