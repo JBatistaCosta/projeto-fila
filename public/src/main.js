@@ -611,6 +611,188 @@ window.generateBillingReport = function (type) {
     // TODO: Implement full report generation
 };
 
+// ─── BILLING LINKAGE ENGINE ──────────────────────────────────────
+
+window.openBillingDetail = function (idx) {
+    if (!state.billingData) return;
+    state.billingData.selectedIndex = idx;
+    render();
+};
+
+window.closeBillingDetail = function () {
+    if (!state.billingData) return;
+    state.billingData.selectedIndex = -1;
+    render();
+};
+
+// Debounce helper for search
+let _billingSearchTimer = null;
+function billingDebounce(fn, delay = 300) {
+    clearTimeout(_billingSearchTimer);
+    _billingSearchTimer = setTimeout(fn, delay);
+}
+
+window.searchBillingCid = function (term) {
+    billingDebounce(async () => {
+        const container = document.getElementById('billing-cid-results');
+        if (!container || term.length < 2) {
+            if (container) container.innerHTML = '';
+            return;
+        }
+        container.innerHTML = '<p class="text-xs text-slate-400 py-1">Buscando...</p>';
+
+        try {
+            const cidData = await SusDataService.fetchData('cid_10');
+            const termLower = term.toLowerCase();
+            const results = (cidData || [])
+                .filter(c => {
+                    const code = (c.codigo || c.code || c.CODIGO || '').toLowerCase();
+                    const name = (c.descricao || c.name || c.DESCRICAO || '').toLowerCase();
+                    return code.includes(termLower) || name.includes(termLower);
+                })
+                .slice(0, 8);
+
+            if (results.length === 0) {
+                container.innerHTML = '<p class="text-xs text-slate-400 py-1">Nenhum resultado.</p>';
+                return;
+            }
+
+            container.innerHTML = results.map(c => {
+                const code = c.codigo || c.code || c.CODIGO || '';
+                const desc = c.descricao || c.name || c.DESCRICAO || '';
+                return `<div class="flex items-center gap-2 p-1.5 hover:bg-indigo-50 rounded cursor-pointer transition text-xs"
+                    onclick="window.selectBillingCid('${code}')">
+                    <span class="font-mono bg-blue-50 text-blue-700 px-1.5 py-0.5 rounded border border-blue-200 text-[10px]">${code}</span>
+                    <span class="text-slate-600 truncate">${desc}</span>
+                </div>`;
+            }).join('');
+        } catch (e) {
+            container.innerHTML = '<p class="text-xs text-red-400 py-1">Erro ao buscar CID-10.</p>';
+        }
+    });
+};
+
+window.selectBillingCid = function (code) {
+    const input = document.getElementById('billing-detail-cid');
+    if (input) input.value = code;
+    const container = document.getElementById('billing-cid-results');
+    if (container) container.innerHTML = '';
+};
+
+window.searchBillingProc = function (term) {
+    billingDebounce(async () => {
+        const container = document.getElementById('billing-proc-results');
+        if (!container || term.length < 2) {
+            if (container) container.innerHTML = '';
+            return;
+        }
+        container.innerHTML = '<p class="text-xs text-slate-400 py-1">Buscando...</p>';
+
+        try {
+            // Try SIGTAP first, then TUSS
+            let data = await SusDataService.fetchData('sigtap');
+            let source = 'SIGTAP';
+            if (!data || data.length === 0) {
+                data = await SusDataService.fetchData('tuss');
+                source = 'TUSS';
+            }
+
+            const termLower = term.toLowerCase();
+            const results = (data || [])
+                .filter(p => {
+                    const code = (p.codigo || p.code || p.CODIGO || '').toLowerCase();
+                    const name = (p.descricao || p.procedimento || p.name || p.DESCRICAO || '').toLowerCase();
+                    return code.includes(termLower) || name.includes(termLower);
+                })
+                .slice(0, 8);
+
+            if (results.length === 0) {
+                container.innerHTML = '<p class="text-xs text-slate-400 py-1">Nenhum resultado.</p>';
+                return;
+            }
+
+            container.innerHTML = results.map(p => {
+                const code = p.codigo || p.code || p.CODIGO || '';
+                const desc = p.descricao || p.procedimento || p.name || p.DESCRICAO || '';
+                return `<div class="flex items-center gap-2 p-1.5 hover:bg-emerald-50 rounded cursor-pointer transition text-xs"
+                    onclick="window.selectBillingProc('${code}')">
+                    <span class="font-mono bg-emerald-50 text-emerald-700 px-1.5 py-0.5 rounded border border-emerald-200 text-[10px] whitespace-nowrap">${code}</span>
+                    <span class="text-slate-600 truncate">${desc}</span>
+                    <span class="text-[9px] text-slate-400 ml-auto flex-shrink-0">${source}</span>
+                </div>`;
+            }).join('');
+        } catch (e) {
+            container.innerHTML = '<p class="text-xs text-red-400 py-1">Erro ao buscar procedimentos.</p>';
+        }
+    });
+};
+
+window.selectBillingProc = function (code) {
+    const input = document.getElementById('billing-detail-proc');
+    if (input) input.value = code;
+    const container = document.getElementById('billing-proc-results');
+    if (container) container.innerHTML = '';
+};
+
+window.suggestRadiologyCode = function (examDesc) {
+    const input = document.getElementById('billing-detail-proc');
+    if (input) {
+        input.value = examDesc;
+        window.searchBillingProc(examDesc);
+    }
+};
+
+window.saveBillingLinkage = async function (idx) {
+    const records = state.billingData?.records || [];
+    const record = records[idx];
+    if (!record || !record.id) {
+        Toast.error('Registro inválido.');
+        return;
+    }
+
+    const cidValue = document.getElementById('billing-detail-cid')?.value?.trim() || '';
+    const procValue = document.getElementById('billing-detail-proc')?.value?.trim() || '';
+
+    if (!cidValue && !procValue) {
+        Toast.error('Preencha ao menos o CID-10 ou o Procedimento.');
+        return;
+    }
+
+    try {
+        const updateData = {};
+        if (cidValue) updateData.diagnostico_cid = cidValue;
+        if (procValue) updateData.procedimento_sigtap = procValue;
+        updateData.billing_linked_at = new Date();
+        updateData.billing_linked_by = state.user?.uid || '';
+
+        await updateDoc(
+            doc(db, `institutions/${state.establishmentId}/atendimentos_historico`, record.id),
+            updateData
+        );
+
+        // Update local state
+        if (cidValue) record.diagnostico_cid = cidValue;
+        if (procValue) record.procedimento_sigtap = procValue;
+
+        // Recalculate stats
+        let bpai = 0, pending = 0;
+        records.forEach(r => {
+            const hasCid = !!(r.cid || r.cid10 || r.diagnostico_cid);
+            const hasProc = !!(r.procedimento_sigtap || r.procedure_code);
+            if (hasCid && hasProc) bpai++;
+            else pending++;
+        });
+        state.billingData.stats = { ...state.billingData.stats, bpai, pending };
+
+        render();
+        Toast.success('Vinculação salva com sucesso!');
+    } catch (error) {
+        console.error('[Billing] Erro ao salvar vinculação:', error);
+        Toast.error('Erro ao salvar vinculação. Verifique o console.');
+    }
+};
+
+
 function setupAutoExpand() {
     document.querySelectorAll('.auto-expand').forEach(textarea => {
         if (textarea._autoExpandBound) return;
