@@ -10,6 +10,8 @@
     <!-- Lucide Icons via CDN -->
     <script src="https://unpkg.com/lucide@latest"></script>
 
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/PapaParse/5.4.1/papaparse.min.js"></script>
+
     <script>
         tailwind.config = {
             theme: {
@@ -365,7 +367,7 @@
                                             <label
                                                 class="block text-[10px] uppercase font-bold text-slate-500 mb-1">Arquivo
                                                 JSON (.json)</label>
-                                            <input type="file" id="official-file-input" required accept=".json"
+                                            <input type="file" id="official-file-input" required accept=".json,.csv"
                                                 class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-1.5 text-sm text-white focus:border-indigo-500 outline-none transition-colors file:mr-4 file:py-1 file:px-3 file:rounded file:border-0 file:text-xs file:font-semibold file:bg-indigo-600 file:text-white hover:file:bg-indigo-500 cursor-pointer">
                                         </div>
                                     </div>

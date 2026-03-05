@@ -1156,17 +1156,15 @@ if (uploadOfficialFileForm) {
         const file = fileInput.files[0];
 
         if (!file) {
-            showToast('Selecione um arquivo .json', 'error');
+            showToast('Selecione um arquivo .json ou .csv', 'error');
             return;
         }
 
-        if (!file.name.endsWith('.json')) {
-            showToast('Apenas arquivos .json são aceitos. Verifique a extensão do arquivo selecionado.', 'error');
-            return;
-        }
+        const isJson = file.name.endsWith('.json') || file.type === 'application/json';
+        const isCsv = file.name.endsWith('.csv') || file.type === 'text/csv';
 
-        if (file.type && file.type !== 'application/json' && !file.name.endsWith('.json')) {
-            showToast('O arquivo precisa ser um JSON válido.', 'error');
+        if (!isJson && !isCsv) {
+            showToast('Apenas arquivos .json ou .csv são aceitos.', 'error');
             return;
         }
 
@@ -1187,6 +1185,24 @@ if (uploadOfficialFileForm) {
         if (window.lucide) window.lucide.createIcons();
 
         try {
+            let fileDataToUpload = file;
+
+            if (isCsv) {
+                showToast('Convertendo CSV para padrão do sistema...', 'info');
+
+                const jsonArray = await new Promise((resolve, reject) => {
+                    Papa.parse(file, {
+                        header: true,
+                        skipEmptyLines: true,
+                        complete: (results) => resolve(results.data),
+                        error: (error) => reject(error)
+                    });
+                });
+
+                const jsonString = JSON.stringify(jsonArray);
+                fileDataToUpload = new Blob([jsonString], { type: 'application/json' });
+            }
+
             const { ref, uploadBytes, getDownloadURL } = await import("https://www.gstatic.com/firebasejs/11.6.1/firebase-storage.js");
 
             // 1. Build Storage path (versioned for SIGTAP)
@@ -1199,7 +1215,7 @@ if (uploadOfficialFileForm) {
             const fileRef = ref(storage, storagePath);
 
             showToast('Fazendo upload para o Storage...', 'success');
-            await uploadBytes(fileRef, file);
+            await uploadBytes(fileRef, fileDataToUpload);
 
             // 2. Get Download URL
             const downloadUrl = await getDownloadURL(fileRef);
