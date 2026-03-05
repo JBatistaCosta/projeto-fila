@@ -165,6 +165,140 @@ async function injectHospitalBasics() {
                 customFields: [],
                 council_requirement: null,
                 created_at: new Date()
+            },
+            {
+                name: 'Dentista',
+                name_female: 'Dentista',
+                acronym: 'DEN',
+                acronym_female: 'DEN',
+                cbo: '2232-08',
+                description: 'Cirurgião-dentista com registro no CRO.',
+                is_system: true,
+                institution_id: null,
+                permissions: { can_prescribe: true, can_request_exams: true, can_issue_certificates: true },
+                required_fields: [
+                    { key: 'councilNumber', name: 'Nº do CRO', label: 'Nº do CRO', type: 'text', required: true }
+                ],
+                customFields: [],
+                council_requirement: 'CRO',
+                created_at: new Date()
+            },
+            {
+                name: 'Farmacêutico',
+                name_female: 'Farmacêutica',
+                acronym: 'FARM',
+                acronym_female: 'FARM',
+                cbo: '2234-05',
+                description: 'Profissional farmacêutico com registro no CRF.',
+                is_system: true,
+                institution_id: null,
+                permissions: { can_dispense_medication: true },
+                required_fields: [
+                    { key: 'councilNumber', name: 'Nº do CRF', label: 'Nº do CRF', type: 'text', required: true }
+                ],
+                customFields: [],
+                council_requirement: 'CRF',
+                created_at: new Date()
+            },
+            {
+                name: 'Fisioterapeuta',
+                name_female: 'Fisioterapeuta',
+                acronym: 'FISIO',
+                acronym_female: 'FISIO',
+                cbo: '2236-05',
+                description: 'Profissional de fisioterapia com registro no CREFITO.',
+                is_system: true,
+                institution_id: null,
+                permissions: { can_request_exams: true },
+                required_fields: [
+                    { key: 'councilNumber', name: 'Nº do CREFITO', label: 'Nº do CREFITO', type: 'text', required: true }
+                ],
+                customFields: [],
+                council_requirement: 'CREFITO',
+                created_at: new Date()
+            },
+            {
+                name: 'Nutricionista',
+                name_female: 'Nutricionista',
+                acronym: 'NUTRI',
+                acronym_female: 'NUTRI',
+                cbo: '2237-10',
+                description: 'Profissional de nutrição com registro no CRN.',
+                is_system: true,
+                institution_id: null,
+                permissions: {},
+                required_fields: [
+                    { key: 'councilNumber', name: 'Nº do CRN', label: 'Nº do CRN', type: 'text', required: true }
+                ],
+                customFields: [],
+                council_requirement: 'CRN',
+                created_at: new Date()
+            },
+            {
+                name: 'Psicólogo',
+                name_female: 'Psicóloga',
+                acronym: 'PSI',
+                acronym_female: 'PSI',
+                cbo: '2515-10',
+                description: 'Profissional de psicologia com registro no CRP.',
+                is_system: true,
+                institution_id: null,
+                permissions: { can_issue_certificates: true },
+                required_fields: [
+                    { key: 'councilNumber', name: 'Nº do CRP', label: 'Nº do CRP', type: 'text', required: true }
+                ],
+                customFields: [],
+                council_requirement: 'CRP',
+                created_at: new Date()
+            },
+            {
+                name: 'Assistente Social',
+                name_female: 'Assistente Social',
+                acronym: 'AS',
+                acronym_female: 'AS',
+                cbo: '2516-05',
+                description: 'Profissional de serviço social com registro no CRESS.',
+                is_system: true,
+                institution_id: null,
+                permissions: {},
+                required_fields: [
+                    { key: 'councilNumber', name: 'Nº do CRESS', label: 'Nº do CRESS', type: 'text', required: true }
+                ],
+                customFields: [],
+                council_requirement: 'CRESS',
+                created_at: new Date()
+            },
+            {
+                name: 'Auxiliar de Enfermagem',
+                name_female: 'Auxiliar de Enfermagem',
+                acronym: 'AUX_ENF',
+                acronym_female: 'AUX_ENF',
+                cbo: '3222-10',
+                description: 'Auxiliar de enfermagem com registro no COREN.',
+                is_system: true,
+                institution_id: null,
+                permissions: { can_administer_medication: true },
+                required_fields: [
+                    { key: 'councilNumber', name: 'Nº do COREN', label: 'Nº do COREN', type: 'text', required: true }
+                ],
+                customFields: [],
+                council_requirement: 'COREN',
+                created_at: new Date()
+            },
+            {
+                name: 'Maqueiro',
+                name_female: 'Maqueira',
+                acronym: 'MAQ',
+                acronym_female: 'MAQ',
+                cbo: '5151-15',
+                description: 'Profissional de transporte interno de pacientes.',
+                is_system: true,
+                institution_id: null,
+                permissions: {},
+                required_fields: [],
+                customFields: [],
+                council_requirement: null,
+                created_at: new Date()
             }
         ];
 
@@ -172,8 +306,8 @@ async function injectHospitalBasics() {
             await addDoc(collection(db, 'app_roles'), role);
         }
 
-        console.log('[injectHospitalBasics] 4 cargos padrão injetados com sucesso.');
-        showToast('Cargos padrão do sistema foram criados automaticamente.', 'success');
+        console.log('[injectHospitalBasics] 12 cargos padrão injetados com sucesso.');
+        showToast('Cargos padrão do sistema foram criados automaticamente (12 cargos).', 'success');
     } catch (error) {
         console.error('[injectHospitalBasics] Erro ao injetar cargos padrão:', error);
     }
