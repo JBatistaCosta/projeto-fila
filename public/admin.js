@@ -12,9 +12,8 @@ const dom = {
     loginError: document.getElementById('login-error'),
     tableContainer: document.getElementById('institutions-table-container'),
     createInstForm: document.getElementById('create-institution-form'),
-    totalInstitutionsCount: document.getElementById('total-institutions-count'),
-    userEmailDisplay: document.getElementById('user-email-display'),
-    userAvatar: document.getElementById('user-avatar')
+    userAvatar: document.getElementById('user-avatar'),
+    editInstForm: document.getElementById('edit-inst-form')
 };
 
 function showToast(message, type = 'success') {
@@ -487,10 +486,53 @@ window.openEditInstModal = function (instData) {
     if (window.lucide) window.lucide.createIcons();
 };
 
+
+
+// Listener para Salvar Edição
+if (dom.editInstForm) {
+    dom.editInstForm.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const instId = document.getElementById('edit-inst-id').value;
+        const btn = document.getElementById('edit-inst-save-btn');
+        const oldHtml = btn.innerHTML;
+
+        try {
+            btn.disabled = true;
+            btn.innerHTML = `<i data-lucide="loader-2" class="w-4 h-4 animate-spin"></i> Salvando...`;
+            if (window.lucide) window.lucide.createIcons();
+
+            const updatedData = {
+                name: document.getElementById('edit-inst-name').value,
+                status: document.getElementById('edit-inst-status').value,
+                plan_tier: document.getElementById('edit-inst-plan').value,
+                cnes: document.getElementById('edit-inst-cnes').value,
+                mantenedora: document.getElementById('edit-inst-mantenedora').value,
+                adminName: document.getElementById('edit-inst-admin-name').value,
+                adminEmail: document.getElementById('edit-inst-admin-email').value,
+                updatedAt: new Date()
+            };
+
+            const instRef = doc(db, 'institutions', instId);
+            await updateDoc(instRef, updatedData);
+
+            showToast('Instituição atualizada com sucesso!');
+            closeEditInstModal();
+            loadInstitutions();
+        } catch (error) {
+            console.error("Erro ao atualizar instituição:", error);
+            showToast('Erro ao atualizar instituição.', 'error');
+        } finally {
+            btn.disabled = false;
+            btn.innerHTML = oldHtml;
+            if (window.lucide) window.lucide.createIcons();
+        }
+    });
+}
+
 window.closeEditInstModal = function () {
     document.getElementById('edit-inst-modal').classList.add('hidden');
     document.getElementById('edit-inst-modal').classList.remove('flex');
-    document.getElementById('edit-inst-form').reset();
+    if (dom.editInstForm) dom.editInstForm.reset();
 };
 
 // --- GESTÃO DE ADMINS LOCAIS ---
