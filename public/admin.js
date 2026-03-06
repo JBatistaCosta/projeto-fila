@@ -1127,155 +1127,146 @@ window.loadOfficialFiles = async function loadOfficialFiles() {
         if (window.lucide) window.lucide.createIcons();
     }
 };
-const uploadOfficialFileForm = document.getElementById('upload-official-file-form');
+const formsToBind = [
+    { id: 'form-upload-sigtap', fileType: 'sigtap', inputId: 'input-file-sigtap', btnId: 'btn-upload-sigtap', isSigtap: true },
+    { id: 'form-upload-tuss', fileType: 'tuss', inputId: 'input-file-tuss', btnId: 'btn-upload-tuss', isSigtap: false },
+    { id: 'form-upload-cid10', fileType: 'cid_10', inputId: 'input-file-cid10', btnId: 'btn-upload-cid10', isSigtap: false },
+    { id: 'form-upload-cbo', fileType: 'sus_cbos', inputId: 'input-file-cbo', btnId: 'btn-upload-cbo', isSigtap: false }
+];
 
-// Toggle SIGTAP reference fields visibility
-const fileTypeSelect = document.getElementById('official-file-type');
-const sigtapRefFields = document.getElementById('sigtap-reference-fields');
-if (fileTypeSelect && sigtapRefFields) {
-    fileTypeSelect.addEventListener('change', () => {
-        if (fileTypeSelect.value === 'sigtap') {
-            sigtapRefFields.classList.remove('hidden');
-            sigtapRefFields.classList.add('flex');
-        } else {
-            sigtapRefFields.classList.add('hidden');
-            sigtapRefFields.classList.remove('flex');
+async function handleOfficialFileUpload(e, config) {
+    e.preventDefault();
+
+    const btn = document.getElementById(config.btnId);
+    const oldHtml = btn.innerHTML;
+    const fileInput = document.getElementById(config.inputId);
+    const fileType = config.fileType;
+    const file = fileInput.files[0];
+
+    if (!file) {
+        showToast('Selecione um arquivo .json ou .csv', 'error');
+        return;
+    }
+
+    const isJson = file.name.endsWith('.json') || file.type === 'application/json';
+    const isCsv = file.name.endsWith('.csv') || file.type === 'text/csv';
+
+    if (!isJson && !isCsv) {
+        showToast('Apenas arquivos .json ou .csv são aceitos.', 'error');
+        return;
+    }
+
+    // Capture SIGTAP reference fields
+    let referenceMonth = null;
+    let referenceYear = null;
+    if (config.isSigtap) {
+        referenceMonth = document.getElementById('input-month-sigtap')?.value || null;
+        referenceYear = document.getElementById('input-year-sigtap')?.value || null;
+        if (!referenceMonth || !referenceYear) {
+            showToast('Para SIGTAP, informe o Mês e Ano de vigência.', 'error');
+            return;
         }
-    });
+    }
+
+    btn.disabled = true;
+    btn.innerHTML = `<i data-lucide="loader-2" class="w-4 h-4 animate-spin text-white"></i> Processando...`;
     if (window.lucide) window.lucide.createIcons();
-}
 
-if (uploadOfficialFileForm) {
-    uploadOfficialFileForm.addEventListener('submit', async (e) => {
-        e.preventDefault();
+    try {
+        let fileDataToUpload = file;
 
-        const btn = document.getElementById('btn-upload-official-file');
-        const oldHtml = btn.innerHTML;
-        const fileInput = document.getElementById('official-file-input');
-        const fileType = document.getElementById('official-file-type').value;
-        const file = fileInput.files[0];
+        if (isCsv) {
+            showToast('Convertendo CSV para padrão do sistema...', 'info');
 
-        if (!file) {
-            showToast('Selecione um arquivo .json ou .csv', 'error');
-            return;
-        }
-
-        const isJson = file.name.endsWith('.json') || file.type === 'application/json';
-        const isCsv = file.name.endsWith('.csv') || file.type === 'text/csv';
-
-        if (!isJson && !isCsv) {
-            showToast('Apenas arquivos .json ou .csv são aceitos.', 'error');
-            return;
-        }
-
-        // Capture SIGTAP reference fields
-        let referenceMonth = null;
-        let referenceYear = null;
-        if (fileType === 'sigtap') {
-            referenceMonth = document.getElementById('official-file-ref-month')?.value || null;
-            referenceYear = document.getElementById('official-file-ref-year')?.value || null;
-            if (!referenceMonth || !referenceYear) {
-                showToast('Para SIGTAP, informe o Mês e Ano de vigência.', 'error');
-                return;
-            }
-        }
-
-        btn.disabled = true;
-        btn.innerHTML = `<i data-lucide="loader-2" class="w-4 h-4 animate-spin text-white"></i> Processando...`;
-        if (window.lucide) window.lucide.createIcons();
-
-        try {
-            let fileDataToUpload = file;
-
-            if (isCsv) {
-                showToast('Convertendo CSV para padrão do sistema...', 'info');
-
-                const jsonArray = await new Promise((resolve, reject) => {
-                    Papa.parse(file, {
-                        header: true,
-                        skipEmptyLines: true,
-                        delimitersToGuess: [',', ';'],
-                        complete: (results) => {
-                            if (results.meta && results.meta.delimiter) {
-                                const delimiterName = results.meta.delimiter === ';' ? 'ponto-e-vírgula (;)' : 'vírgula (,)';
-                                showToast(`Delimitador detetado: ${delimiterName}`, 'info');
-                            }
-                            resolve(results.data);
-                        },
-                        error: (error) => reject(error)
-                    });
+            const jsonArray = await new Promise((resolve, reject) => {
+                Papa.parse(file, {
+                    header: true,
+                    skipEmptyLines: true,
+                    delimitersToGuess: [',', ';'],
+                    complete: (results) => {
+                        if (results.meta && results.meta.delimiter) {
+                            const delimiterName = results.meta.delimiter === ';' ? 'ponto-e-vírgula (;)' : 'vírgula (,)';
+                            showToast(`Delimitador detetado: ${delimiterName}`, 'info');
+                        }
+                        resolve(results.data);
+                    },
+                    error: (error) => reject(error)
                 });
+            });
 
-                const jsonString = JSON.stringify(jsonArray);
-                fileDataToUpload = new Blob([jsonString], { type: 'application/json' });
-            }
-
-            const { ref, uploadBytes, getDownloadURL } = await import("https://www.gstatic.com/firebasejs/11.6.1/firebase-storage.js");
-
-            // 1. Build Storage path (versioned for SIGTAP)
-            let storagePath;
-            if (fileType === 'sigtap' && referenceYear && referenceMonth) {
-                storagePath = `official_data/sigtap_${referenceYear}_${referenceMonth}.json`;
-            } else {
-                storagePath = `official_data/${fileType}.json`;
-            }
-            const fileRef = ref(storage, storagePath);
-
-            showToast('Fazendo upload para o Storage...', 'success');
-            await uploadBytes(fileRef, fileDataToUpload);
-
-            // 2. Get Download URL
-            const downloadUrl = await getDownloadURL(fileRef);
-
-            // 3. Update Firestore Config Document
-            const configRef = doc(db, 'system_config', 'official_files');
-            const configSnap = await getDoc(configRef);
-
-            const now = new Date();
-            let currentVersion = 0;
-
-            if (configSnap.exists()) {
-                const data = configSnap.data();
-                if (data[fileType] && data[fileType].version) {
-                    currentVersion = data[fileType].version;
-                }
-            }
-
-            const fileMetadata = {
-                url: downloadUrl,
-                updatedAt: now,
-                version: currentVersion + 1
-            };
-
-            // Add reference period for SIGTAP
-            if (fileType === 'sigtap' && referenceMonth && referenceYear) {
-                fileMetadata.mes_referencia = referenceMonth;
-                fileMetadata.ano_referencia = referenceYear;
-                fileMetadata.storagePath = storagePath;
-            }
-
-            const payload = {
-                [`${fileType}`]: fileMetadata
-            };
-
-            await setDoc(configRef, payload, { merge: true });
-
-            showToast(`Arquivo ${fileType} atualizado com sucesso!`);
-            uploadOfficialFileForm.reset();
-            // Hide SIGTAP fields after reset
-            if (sigtapRefFields) {
-                sigtapRefFields.classList.add('hidden');
-                sigtapRefFields.classList.remove('flex');
-            }
-            await window.loadOfficialFiles();
-
-        } catch (error) {
-            console.error('Erro no upload de arquivo oficial:', error);
-            showToast('Erro ao processar arquivo. Verifique se o Storage está ativo.', 'error');
-        } finally {
-            btn.disabled = false;
-            btn.innerHTML = oldHtml;
-            if (window.lucide) window.lucide.createIcons();
+            const jsonString = JSON.stringify(jsonArray);
+            fileDataToUpload = new Blob([jsonString], { type: 'application/json' });
         }
-    });
+
+        const { ref, uploadBytes, getDownloadURL } = await import("https://www.gstatic.com/firebasejs/11.6.1/firebase-storage.js");
+
+        // 1. Build Storage path (versioned for SIGTAP)
+        let storagePath;
+        if (config.isSigtap && referenceYear && referenceMonth) {
+            storagePath = `official_data/sigtap_${referenceYear}_${referenceMonth}.json`;
+        } else {
+            storagePath = `official_data/${fileType}.json`;
+        }
+        const fileRef = ref(storage, storagePath);
+
+        showToast(`Fazendo upload de ${fileType} para o Storage...`, 'success');
+        await uploadBytes(fileRef, fileDataToUpload);
+
+        // 2. Get Download URL
+        const downloadUrl = await getDownloadURL(fileRef);
+
+        // 3. Update Firestore Config Document
+        const configRef = doc(db, 'system_config', 'official_files');
+        const configSnap = await getDoc(configRef);
+
+        const now = new Date();
+        let currentVersion = 0;
+
+        if (configSnap.exists()) {
+            const data = configSnap.data();
+            if (data[fileType] && data[fileType].version) {
+                currentVersion = data[fileType].version;
+            }
+        }
+
+        const fileMetadata = {
+            url: downloadUrl,
+            updatedAt: now,
+            version: currentVersion + 1
+        };
+
+        // Add reference period for SIGTAP
+        if (config.isSigtap && referenceMonth && referenceYear) {
+            fileMetadata.mes_referencia = referenceMonth;
+            fileMetadata.ano_referencia = referenceYear;
+            fileMetadata.storagePath = storagePath;
+        }
+
+        const payload = {
+            [`${fileType}`]: fileMetadata
+        };
+
+        await setDoc(configRef, payload, { merge: true });
+
+        showToast(`Tabela ${fileType.toUpperCase()} atualizada com sucesso!`);
+        e.target.reset(); // Reset this specific form
+
+        await window.loadOfficialFiles();
+
+    } catch (error) {
+        console.error(`Erro no upload do arquivo ${fileType}:`, error);
+        showToast('Erro ao processar arquivo. Verifique se o Storage está ativo.', 'error');
+    } finally {
+        btn.disabled = false;
+        btn.innerHTML = oldHtml;
+        if (window.lucide) window.lucide.createIcons();
+    }
 }
+
+// Bind forms
+formsToBind.forEach(config => {
+    const formElement = document.getElementById(config.id);
+    if (formElement) {
+        formElement.addEventListener('submit', (e) => handleOfficialFileUpload(e, config));
+    }
+});
