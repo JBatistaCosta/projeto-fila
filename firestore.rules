@@ -104,5 +104,11 @@ service cloud.firestore {
       allow read: if isAuthenticated();
       allow write: if isSuperAdmin();
     }
+
+    // --- 8. VERSÕES DE ARQUIVOS OFICIAIS ---
+    match /official_table_versions/{versionId} {
+      allow read: if isAuthenticated();
+      allow write: if isSuperAdmin();
+    }
   }
 }
