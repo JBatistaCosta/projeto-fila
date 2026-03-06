@@ -1346,9 +1346,11 @@ async function handleOfficialFileUpload(e, config) {
 }
 
 // Bind forms
-formsToBind.forEach(config => {
-    const formElement = document.getElementById(config.id);
-    if (formElement) {
-        formElement.addEventListener('submit', (e) => handleOfficialFileUpload(e, config));
-    }
+document.addEventListener('DOMContentLoaded', () => {
+    formsToBind.forEach(config => {
+        const formElement = document.getElementById(config.id);
+        if (formElement) {
+            formElement.addEventListener('submit', (e) => handleOfficialFileUpload(e, config));
+        }
+    });
 });
