@@ -1191,7 +1191,7 @@ window.loadOfficialFiles = async function loadOfficialFiles() {
                                                class="text-[10px] text-indigo-400 hover:text-indigo-300 hover:bg-indigo-500/20 bg-indigo-500/10 p-2 rounded transition-colors" title="Ver Arquivo .JSON Hospedado">
                                                 <i data-lucide="external-link" class="w-3.5 h-3.5"></i>
                                             </a>
-                                            <button onclick="deleteOfficialFileVersion('${v.id}', '${v.storagePath || ''}')"
+                                            <button onclick="deleteOfficialFileVersion('${v.id}', '${v.storagePath || ''}', '${v.storagePathLite || ''}')"
                                                 class="text-[10px] text-red-400 hover:text-red-300 hover:bg-red-500/20 bg-red-500/10 p-2 rounded transition-colors" title="Eliminar Arquivo">
                                                 <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
                                             </button>
@@ -1219,7 +1219,7 @@ window.loadOfficialFiles = async function loadOfficialFiles() {
     }
 };
 
-window.deleteOfficialFileVersion = async function deleteOfficialFileVersion(docId, storagePath) {
+window.deleteOfficialFileVersion = async function deleteOfficialFileVersion(docId, storagePath, storagePathLite) {
     if (!confirm('Tem a certeza que deseja eliminar esta versão? Esta ação não pode ser desfeita e pode afetar a leitura dos dados.')) {
         return;
     }
@@ -1234,15 +1234,14 @@ window.deleteOfficialFileVersion = async function deleteOfficialFileVersion(docI
         await deleteDoc(doc(db, 'official_table_versions', docId));
 
         // 2. Apagar do Storage (se existir o path)
+        const deleteTasks = [];
         if (storagePath) {
-            try {
-                const fileRef = ref(storage, storagePath);
-                await deleteObject(fileRef);
-                console.log(`[Storage] Ficheiro apagado: ${storagePath}`);
-            } catch (storageError) {
-                console.warn(`[Storage] Não foi possível apagar ficheiro, ou já não existia: ${storageError}`);
-            }
+            deleteTasks.push(deleteObject(ref(storage, storagePath)).then(() => console.log(`[Storage] Apagado: ${storagePath}`)).catch(e => console.warn(`Falha ao apagar: ${e}`)));
         }
+        if (storagePathLite) {
+            deleteTasks.push(deleteObject(ref(storage, storagePathLite)).then(() => console.log(`[Storage] Apagado: ${storagePathLite}`)).catch(e => console.warn(`Falha ao apagar Lite: ${e}`)));
+        }
+        await Promise.all(deleteTasks);
 
         showToast('Versão eliminada com sucesso!', 'success');
         await window.loadOfficialFiles();
@@ -1257,6 +1256,91 @@ const formsToBind = [
     { id: 'form-upload-cid10', fileType: 'cid_10', inputId: 'input-file-cid10', btnId: 'btn-upload-cid10', isSigtap: false },
     { id: 'form-upload-cbo', fileType: 'sus_cbos', inputId: 'input-file-cbo', btnId: 'btn-upload-cbo', isSigtap: false }
 ];
+
+async function processSigtapZip(file) {
+    if (!window.JSZip) throw new Error("JSZip library not loaded");
+    const zip = new JSZip();
+    const contents = await zip.loadAsync(file);
+
+    let procFile = null;
+    let descFile = null;
+
+    Object.keys(contents.files).forEach(filename => {
+        const lower = filename.toLowerCase();
+        if (lower.includes('tb_procedimento') && lower.endsWith('.txt')) procFile = contents.files[filename];
+        if (lower.includes('tb_descricao') && lower.endsWith('.txt')) descFile = contents.files[filename];
+    });
+
+    if (!procFile) {
+        throw new Error("Arquivo tb_procedimento.txt não encontrado no ZIP.");
+    }
+
+    showToast('A processar layout SIGTAP DATASUS...', 'info');
+
+    // Decode ISO-8859-1 typically used by DATASUS
+    const procRaw = await procFile.async("uint8array");
+    const procText = new TextDecoder("windows-1252").decode(procRaw);
+
+    let descText = "";
+    if (descFile) {
+        const descRaw = await descFile.async("uint8array");
+        descText = new TextDecoder("windows-1252").decode(descRaw);
+    }
+
+    const descLines = descText.split('\\n');
+    const descMap = {};
+    for (const line of descLines) {
+        if (line.trim() === '') continue;
+        const cod = line.substring(0, 10).trim();
+        const desc = line.substring(10).trim();
+        descMap[cod] = desc;
+    }
+
+    const procLines = procText.split('\\n');
+    const liteArray = [];
+    const fullArray = [];
+
+    let count = 0;
+    for (const line of procLines) {
+        if (line.trim() === '') continue;
+
+        const codigo = line.substring(0, 10).trim();
+        const nome = line.substring(10, 260).trim();
+        const complexidade = line.substring(260, 261).trim();
+
+        liteArray.push({ codigo, nome, complexidade });
+
+        // Fixed-width format map
+        const fullObj = {
+            codigo,
+            nome,
+            complexidade,
+            sexo: line.substring(261, 262).trim(),
+            qt_max: line.substring(262, 266).trim(),
+            qt_dias: line.substring(266, 270).trim(),
+            pontos: line.substring(270, 274).trim(),
+            id_min: line.substring(274, 278).trim(),
+            id_max: line.substring(278, 282).trim(),
+            vl_sh: line.substring(282, 292).trim(),
+            vl_sa: line.substring(292, 302).trim(),
+            vl_sp: line.substring(302, 312).trim(),
+            financiamento: line.substring(312, 314).trim(),
+            rubrica: line.substring(314, 320).trim(),
+            permanencia: line.substring(320, 324).trim(),
+            descricao: descMap[codigo] || ""
+        };
+        fullArray.push(fullObj);
+        count++;
+    }
+
+    console.log(`[SIGTAP] Processamento concluído. ${count} procedimentos extraídos.`);
+    showToast(`Upload: Processando ${count} procedimentos do SIGTAP...`, 'info');
+
+    const fullBlob = new Blob([JSON.stringify(fullArray)], { type: 'application/json' });
+    const liteBlob = new Blob([JSON.stringify(liteArray)], { type: 'application/json' });
+
+    return { fullBlob, liteBlob };
+}
 
 async function handleOfficialFileUpload(e, config) {
     e.preventDefault();
@@ -1274,9 +1358,10 @@ async function handleOfficialFileUpload(e, config) {
 
     const isJson = file.name.endsWith('.json') || file.type === 'application/json';
     const isCsv = file.name.endsWith('.csv') || file.type === 'text/csv';
+    const isZip = file.name.endsWith('.zip') || file.type === 'application/zip' || file.type === 'application/x-zip-compressed';
 
-    if (!isJson && !isCsv) {
-        showToast('Apenas arquivos .json ou .csv são aceitos.', 'error');
+    if (!isJson && !isCsv && !isZip) {
+        showToast('Apenas arquivos .json, .csv ou .zip são aceitos.', 'error');
         return;
     }
 
@@ -1298,8 +1383,13 @@ async function handleOfficialFileUpload(e, config) {
 
     try {
         let fileDataToUpload = file;
+        let fileDataToUploadLite = null;
 
-        if (isCsv) {
+        if (isZip && config.isSigtap) {
+            const { fullBlob, liteBlob } = await processSigtapZip(file);
+            fileDataToUpload = fullBlob;
+            fileDataToUploadLite = liteBlob;
+        } else if (isCsv) {
             showToast('Convertendo CSV para padrão do sistema...', 'info');
 
             const jsonArray = await new Promise((resolve, reject) => {
@@ -1328,19 +1418,27 @@ async function handleOfficialFileUpload(e, config) {
         // 1. Build Storage path
         const nowMs = Date.now();
         let storagePath;
+        let storagePathLite = null;
         if (config.isSigtap && referenceYear && referenceMonth) {
-            storagePath = `official_data/${fileType}/${fileType}_${referenceYear}_${referenceMonth}.json`;
+            storagePath = `official_data/${fileType}/${fileType}_full_${referenceYear}_${referenceMonth}.json`;
+            storagePathLite = `official_data/${fileType}/${fileType}_lite_${referenceYear}_${referenceMonth}.json`;
         } else {
             // Version by timestamp for others to prevent overwriting
             storagePath = `official_data/${fileType}/${fileType}_${nowMs}.json`;
         }
+
         const fileRef = ref(storage, storagePath);
-
-        showToast(`Fazendo upload de ${fileType} para o Storage...`, 'success');
+        showToast(`Fazendo upload de ${fileType} (Full) para o Storage...`, 'success');
         await uploadBytes(fileRef, fileDataToUpload);
-
-        // 2. Get Download URL
         const downloadUrl = await getDownloadURL(fileRef);
+
+        let downloadUrlLite = null;
+        if (fileDataToUploadLite && storagePathLite) {
+            const fileRefLite = ref(storage, storagePathLite);
+            showToast(`Fazendo upload da versão Lite para o Storage...`, 'success');
+            await uploadBytes(fileRefLite, fileDataToUploadLite);
+            downloadUrlLite = await getDownloadURL(fileRefLite);
+        }
 
         // 3. Create Version in Firestore
         const versionsRef = collection(db, 'official_table_versions');
@@ -1356,11 +1454,16 @@ async function handleOfficialFileUpload(e, config) {
         const now = new Date();
         const fileMetadata = {
             type: fileType,
-            url: downloadUrl,
+            url: downloadUrl, // Mapped to Full
             updatedAt: now,
             version: currentVersion + 1,
             storagePath: storagePath
         };
+
+        if (downloadUrlLite && storagePathLite) {
+            fileMetadata.url_lite = downloadUrlLite;
+            fileMetadata.storagePathLite = storagePathLite;
+        }
 
         if (config.isSigtap && referenceMonth && referenceYear) {
             fileMetadata.mes_referencia = referenceMonth;

@@ -11,6 +11,8 @@
     <script src="https://unpkg.com/lucide@latest"></script>
 
     <script src="https://cdnjs.cloudflare.com/ajax/libs/PapaParse/5.4.1/papaparse.min.js"></script>
+    <!-- JSZip via CDN -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
 
     <script>
         tailwind.config = {
@@ -353,7 +355,7 @@
                                     </div>
                                 </div>
                                 <form id="form-upload-sigtap" class="flex flex-col gap-4">
-                                    <input type="file" id="input-file-sigtap" required accept=".json,.csv"
+                                    <input type="file" id="input-file-sigtap" required accept=".zip,.json,.csv"
                                         class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-1.5 text-sm text-white focus:border-indigo-500 outline-none transition-colors file:mr-4 file:py-1 file:px-3 file:rounded file:border-0 file:text-xs file:font-semibold file:bg-indigo-600 file:text-white hover:file:bg-indigo-500 cursor-pointer">
 
                                     <div class="flex gap-4">
