@@ -235,6 +235,14 @@ export const config = (patients, uid, attendedToday, configData, announcementTem
                                 <label for="config-secundaria" class="block text-sm font-medium text-gray-700">Nome da Mantenedora Secundária</label>
                                 <input type="text" id="config-secundaria" value="${state.config.nomeSecundaria || ''}" class="mt-1 block w-full rounded-md border-gray-300 shadow-sm p-2">
                             </div>
+                            <div class="md:col-span-2">
+                                <label for="config-admin-name" class="block text-sm font-medium text-gray-700">Nome do Administrador</label>
+                                <input type="text" id="config-admin-name" value="${state.config.adminName || ''}" class="mt-1 block w-full rounded-md border-gray-300 shadow-sm p-2" placeholder="Nome completo">
+                            </div>
+                            <div class="md:col-span-2">
+                                <label for="config-admin-email" class="block text-sm font-medium text-gray-700">E-mail do Administrador</label>
+                                <input type="email" id="config-admin-email" value="${state.config.adminEmail || ''}" class="mt-1 block w-full rounded-md border-gray-300 shadow-sm p-2" placeholder="admin@email.com">
+                            </div>
                         </div>
                     </fieldset>
 

@@ -44,6 +44,8 @@ const defaultConfig = {
     uf: '',
     contato1: '',
     contato2: '',
+    adminName: '',
+    adminEmail: '',
     roomCount: 5,
     rooms: ['CONSULTÓRIO 1', 'CONSULTÓRIO 2', 'CONSULTÓRIO 3', 'CONSULTÓRIO 4', 'CONSULTÓRIO 5'],
 };
@@ -171,15 +173,36 @@ async function handleUserLogin(user) {
 
     try {
         const userDoc = await getDoc(doc(db, "institutions", state.establishmentId));
+        let institutionData = {};
         if (userDoc.exists()) {
-            dom.establishmentNameDisplay.textContent = userDoc.data().name;
+            institutionData = userDoc.data();
+            dom.establishmentNameDisplay.textContent = institutionData.name || 'Instituição';
         }
 
         const configRef = doc(db, `institutions/${state.establishmentId}/configurations/main`);
         const configSnap = await getDoc(configRef);
         if (configSnap.exists()) {
-            const data = configSnap.data();
-            state.config = { ...defaultConfig, ...data };
+            const configData = configSnap.data();
+            // Mescla dados do documento de instituição (topo) com a config interna (subcoleção)
+            state.config = {
+                ...defaultConfig,
+                ...configData,
+                nomeInstituicao: institutionData.name || configData.nomeInstituicao || defaultConfig.nomeInstituicao,
+                cnes: institutionData.cnes || configData.cnes || '',
+                nomeMantenedora: institutionData.mantenedora || configData.nomeMantenedora || '',
+                adminName: institutionData.adminName || configData.adminName || '',
+                adminEmail: institutionData.adminEmail || configData.adminEmail || ''
+            };
+        } else {
+            // Se a config/main ainda não existir, usa o do topo como base
+            state.config = {
+                ...defaultConfig,
+                nomeInstituicao: institutionData.name || defaultConfig.nomeInstituicao,
+                cnes: institutionData.cnes || '',
+                nomeMantenedora: institutionData.mantenedora || '',
+                adminName: institutionData.adminName || '',
+                adminEmail: institutionData.adminEmail || ''
+            };
         }
         updateHeaderUI();
 
@@ -2929,6 +2952,8 @@ async function handleSaveConfig() {
             uf: Helpers.sanitizeInput(document.getElementById('config-uf').value),
             contato1: Helpers.sanitizeInput(document.getElementById('config-contato1').value),
             contato2: Helpers.sanitizeInput(document.getElementById('config-contato2').value),
+            adminName: Helpers.sanitizeInput(document.getElementById('config-admin-name').value),
+            adminEmail: Helpers.sanitizeInput(document.getElementById('config-admin-email').value),
             roomCount: parseInt(document.getElementById('room-count').value, 10),
             rooms: roomsArray
         };
@@ -2938,7 +2963,21 @@ async function handleSaveConfig() {
         if (file1) newConfig.logo1_url = await uploadLogo(file1, 'logo1');
         if (file2) newConfig.logo2_url = await uploadLogo(file2, 'logo2');
 
-        await setDoc(doc(db, `institutions/${state.establishmentId}/configurations/main`), newConfig, { merge: true }); state.config = { ...state.config, ...newConfig };
+        // 1. Atualiza a configuração local da unidade
+        await setDoc(doc(db, `institutions/${state.establishmentId}/configurations/main`), newConfig, { merge: true });
+
+        // 2. Sincroniza dados principais com o documento de topo da Instituição (para o Super Admin ver)
+        const institutionRef = doc(db, 'institutions', state.establishmentId);
+        await updateDoc(institutionRef, {
+            name: newConfig.nomeInstituicao,
+            cnes: newConfig.cnes,
+            mantenedora: newConfig.nomeMantenedora,
+            adminName: newConfig.adminName,
+            adminEmail: newConfig.adminEmail,
+            updatedAt: serverTimestamp()
+        });
+
+        state.config = { ...state.config, ...newConfig };
 
         updateHeaderUI();
         Toast.success('Configurações salvas!');
