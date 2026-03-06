@@ -9,6 +9,8 @@ import { nursing } from './templates/nursing.js';
 import { panel, announcements, config } from './templates/settings.js';
 import { monitoring, indicadores } from './templates/indicadores.js';
 import { billing } from './templates/billing.js';
+import { inpatient } from './templates/inpatient.js';
+import { hygiene } from './templates/hygiene.js';
 
 export const Templates = {
     reception,
@@ -22,5 +24,7 @@ export const Templates = {
     config,
     indicadores,
     nursing,
-    billing
+    billing,
+    inpatient,
+    hygiene
 };
