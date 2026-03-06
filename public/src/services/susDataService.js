@@ -143,6 +143,38 @@ export const SusDataService = {
         }
     },
 
+    /**
+     * Busca na coleção official_table_versions o documento exato para o período
+     * passado (mês e ano) e retorna APENAS a URL do JSON (como requisitado).
+     */
+    async fetchSigtapByCompetence(mes, ano) {
+        try {
+            const mesStr = String(mes).padStart(2, '0');
+            const anoStr = String(ano);
+
+            const versionsRef = collection(db, 'official_table_versions');
+            const q = query(
+                versionsRef,
+                where('type', '==', 'sigtap'),
+                where('mes_referencia', '==', mesStr),
+                where('ano_referencia', '==', anoStr),
+                limit(1)
+            );
+
+            const qSnap = await getDocs(q);
+            if (qSnap.empty) {
+                console.warn(`[fetchSigtapByCompetence] SIGTAP de ${mesStr}/${anoStr} não encontrado.`);
+                return null;
+            }
+
+            return qSnap.docs[0].data().url;
+
+        } catch (error) {
+            console.error(`[fetchSigtapByCompetence] Erro:`, error);
+            return null;
+        }
+    },
+
     async getCbos() {
         return await this.fetchData('sus_cbos');
     }

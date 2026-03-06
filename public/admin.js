@@ -1086,6 +1086,21 @@ window.loadOfficialFiles = async function loadOfficialFiles() {
             // Render each type (limit to top 5 visually inside the card if needed, or just list them)
             for (const [fileType, versions] of Object.entries(groupedVersions)) {
 
+                // Sort versions correctly by ano_referencia desc, mes_referencia desc to guarantee hierarchy
+                // (Done in JS so we don't accidentally omit tables like 'sus_cbos' that lack these fields in the DB query)
+                versions.sort((a, b) => {
+                    if (a.ano_referencia && b.ano_referencia && a.mes_referencia && b.mes_referencia) {
+                        const aAno = parseInt(a.ano_referencia, 10);
+                        const bAno = parseInt(b.ano_referencia, 10);
+                        if (aAno !== bAno) return bAno - aAno;
+
+                        const aMes = parseInt(a.mes_referencia, 10);
+                        const bMes = parseInt(b.mes_referencia, 10);
+                        return bMes - aMes;
+                    }
+                    return (b.updatedAt?.seconds || 0) - (a.updatedAt?.seconds || 0);
+                });
+
                 // Get the most recent 5 versions
                 const topVersions = versions.slice(0, 5);
 
@@ -1111,22 +1126,44 @@ window.loadOfficialFiles = async function loadOfficialFiles() {
                             <h6 class="text-[10px] uppercase text-slate-500 font-bold border-b border-slate-800 pb-1 mb-2">Últimas Atualizações</h6>
                             ${topVersions.map(v => {
                     const dateStr = v.updatedAt ? new Date(v.updatedAt.seconds * 1000).toLocaleString('pt-BR') : 'Data Desconhecida';
-                    const compBadge = (v.mes_referencia && v.ano_referencia)
-                        ? `<span class="text-amber-400 font-bold bg-amber-500/10 px-1.5 py-0.5 rounded border border-amber-500/20 text-[9px] whitespace-nowrap">${String(v.mes_referencia).padStart(2, '0')}/${v.ano_referencia}</span>`
-                        : `<span class="text-slate-400 bg-slate-800 px-1.5 py-0.5 rounded text-[9px]">Padrão</span>`;
+
+                    const now = new Date();
+                    const mesAtual = now.getMonth() + 1;
+                    const anoAtual = now.getFullYear();
+
+                    let statusClass = 'border-slate-800 bg-black/20';
+                    let statusBadge = `<span class="text-slate-400 bg-slate-800 px-1.5 py-0.5 rounded text-[9px]">Padrão</span>`;
+
+                    if (v.ano_referencia && v.mes_referencia) {
+                        const ano = parseInt(v.ano_referencia, 10);
+                        const mes = parseInt(v.mes_referencia, 10);
+
+                        if (ano === anoAtual && mes === mesAtual) {
+                            statusClass = 'border-emerald-500/50 bg-emerald-500/5';
+                            statusBadge = `<span class="text-emerald-400 font-bold bg-emerald-500/10 px-1.5 py-0.5 rounded border border-emerald-500/20 text-[9px]">VIGENTE</span>`;
+                        } else if (ano > anoAtual || (ano === anoAtual && mes > mesAtual)) {
+                            statusClass = 'border-amber-500/50 bg-amber-500/5';
+                            statusBadge = `<span class="text-amber-400 font-bold bg-amber-500/10 px-1.5 py-0.5 rounded border border-amber-500/20 text-[9px]">FUTURO</span>`;
+                        } else {
+                            statusClass = 'border-slate-800 bg-slate-900/50';
+                            statusBadge = `<span class="text-slate-400 font-bold bg-slate-800 px-1.5 py-0.5 rounded border border-slate-700 text-[9px]">HISTÓRICO</span>`;
+                        }
+
+                        statusBadge += ` <span class="text-slate-400 font-mono text-[9px] ml-1">${String(mes).padStart(2, '0')}/${ano}</span>`;
+                    }
 
                     return `
-                                    <div class="flex items-center justify-between text-xs bg-black/20 p-2 rounded border border-white/5">
+                                    <div class="flex items-center justify-between text-xs p-2 rounded border ${statusClass} transition-all">
                                         <div class="flex flex-col">
                                             <div class="flex gap-2 items-center mb-1">
-                                                <span class="text-slate-300 font-mono text-[10px]">v${v.version || '?'}</span>
-                                                ${compBadge}
+                                                <span class="text-slate-300 font-mono text-[10px] w-6">v${v.version || '?'}</span>
+                                                ${statusBadge}
                                             </div>
-                                            <span class="text-slate-500 text-[9px]">${dateStr}</span>
+                                            <span class="text-slate-500 text-[9px]"><i data-lucide="clock" class="w-3 h-3 inline pb-0.5 opacity-50"></i> Upload em: ${dateStr}</span>
                                         </div>
                                         <a href="${v.url}" target="_blank" rel="noopener noreferrer" 
-                                           class="text-[10px] text-indigo-400 hover:text-indigo-300 bg-indigo-500/10 p-1.5 rounded" title="Ver Arquivo">
-                                            <i data-lucide="external-link" class="w-3 h-3"></i>
+                                           class="text-[10px] text-indigo-400 hover:text-indigo-300 hover:bg-indigo-500/20 bg-indigo-500/10 p-2 rounded transition-colors" title="Ver Arquivo .JSON Hospedado">
+                                            <i data-lucide="external-link" class="w-3.5 h-3.5"></i>
                                         </a>
                                     </div>
                                 `;
