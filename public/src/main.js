@@ -23,7 +23,7 @@ import { AudioService } from './services/audioService.js';
 import { SusDataService } from './services/susDataService.js';
 import * as Helpers from './utils/helpers.js';
 import { Layout } from './ui/layout.js';
-import { billingMirror } from './ui/templates/billingMirror.js';
+import { renderBillingMirror } from './ui/templates/billingMirror.js';
 import { billingMirrorInt } from './ui/templates/billingMirrorInt.js';
 import { generateTISS, generateBPA, downloadFile } from './services/exportService.js';
 import { billingDashboard, getBillingChartData } from './ui/templates/billingDashboard.js';
