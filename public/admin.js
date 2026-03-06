@@ -696,6 +696,7 @@ window.loadGlobalRoles = async function () {
                     acronym: data.acronym || '',
                     acronym_female: data.acronym_female || '',
                     description: data.description || '',
+                    transfer_percentage: data.transfer_percentage || '',
                     is_system: data.is_system || false,
                     permissions: data.permissions || {},
                     customFields: data.customFields || []
@@ -760,6 +761,7 @@ window.openGlobalRoleModal = function (roleData = null) {
     document.getElementById('global-role-acronym').value = isEdit ? roleData.acronym : '';
     document.getElementById('global-role-acronym-female').value = isEdit ? (roleData.acronym_female || '') : '';
     document.getElementById('global-role-description').value = isEdit ? (roleData.description || '') : '';
+    document.getElementById('global-role-transfer').value = isEdit ? (roleData.transfer_percentage || '') : '';
 
     // Tratar campos bloqueados se for sistema
     const isSystem = isEdit && roleData.is_system;
@@ -910,6 +912,8 @@ window.saveGlobalRole = async function (e) {
     const acronym = document.getElementById('global-role-acronym').value.trim().toUpperCase() || null;
     const acronym_female = document.getElementById('global-role-acronym-female').value.trim().toUpperCase() || null;
     const description = document.getElementById('global-role-description').value.trim();
+    const transferRaw = document.getElementById('global-role-transfer').value;
+    const transfer_percentage = transferRaw !== '' ? parseFloat(transferRaw) : null;
 
     // Coleta campos customizados
     const required_fields = []; // Mudando o nome para required_fields pareando com sistema_hospitalar
@@ -938,6 +942,7 @@ window.saveGlobalRole = async function (e) {
             acronym,
             acronym_female,
             description,
+            transfer_percentage,
             customFields: required_fields, // Salvando com as duas chaves por retrocompatibilidade se precisar
             required_fields: required_fields,
             permissions: permissions, // Adicionado as permissões no data payload

@@ -1799,7 +1799,11 @@ function navigateTo(view) {
             'panel': true,
             'cadastro': p.module_reception_view || p.module_triage || p.module_medical_record,
             'config': p.module_admin,
-            'billing': p.module_billing || p.module_admin
+            'billing': p.module_billing || p.module_admin,
+            'reports': p.module_admin,
+            'nursing': p.module_inpatient || p.module_admin,
+            'inpatient': p.module_inpatient || p.module_admin,
+            'hygiene': p.module_hygiene || p.module_admin
         };
         if (viewPermissions[view] === false) {
             Toast.error("Acesso negado a este módulo.");

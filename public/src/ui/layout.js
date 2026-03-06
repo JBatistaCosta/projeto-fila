@@ -113,11 +113,11 @@ export const Layout = {
                         <div class="nav-icon bg-purple-500/20">📊</div>
                         <span class="nav-label">Acompanhamento</span>
                     </div>
-                    <button class="sidebar-nav-item w-full" data-view="inpatient">
+                    <button class="sidebar-nav-item w-full nav-btn" data-view="inpatient">
                         <div class="nav-icon bg-cyan-500/20">🛏️</div>
                         <span class="nav-label">Internamento</span>
                     </button>
-                    <button class="sidebar-nav-item w-full" data-view="hygiene">
+                    <button class="sidebar-nav-item w-full nav-btn" data-view="hygiene">
                         <div class="nav-icon text-amber-500">✨</div>
                         <span class="nav-label">Higienização</span>
                     </button>
@@ -128,6 +128,10 @@ export const Layout = {
                     <div class="sidebar-nav-item nav-btn" data-view="billing">
                         <div class="nav-icon bg-green-500/20">💰</div>
                         <span class="nav-label">Faturamento</span>
+                    </div>
+                    <div class="sidebar-nav-item nav-btn" data-view="reports">
+                        <div class="nav-icon bg-indigo-500/20">🧾</div>
+                        <span class="nav-label">Repasses Médico</span>
                     </div>
 
                     <div class="my-2 border-t border-white/10"></div>
@@ -201,6 +205,7 @@ export const Layout = {
                     <main id="monitoring-view" class="view"></main>
                     <main id="indicadores-view" class="view"></main>
                     <main id="billing-view" class="view"></main>
+                    <main id="reports-view" class="view"></main>
                     <main id="config-view" class="view"></main>
                 </div>
             </div>

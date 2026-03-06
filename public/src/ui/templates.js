@@ -11,6 +11,7 @@ import { monitoring, indicadores } from './templates/indicadores.js';
 import { billing } from './templates/billing.js';
 import { inpatient } from './templates/inpatient.js';
 import { hygiene } from './templates/hygiene.js';
+import { reports } from './templates/reports.js';
 
 export const Templates = {
     reception,
@@ -26,5 +27,6 @@ export const Templates = {
     nursing,
     billing,
     inpatient,
-    hygiene
+    hygiene,
+    reports
 };
