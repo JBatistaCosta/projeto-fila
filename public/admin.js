@@ -94,7 +94,10 @@ async function injectHospitalBasics() {
         const q = query(collection(db, 'app_roles'), where('institution_id', '==', null));
         const snap = await getDocs(q);
 
-        if (!snap.empty) return; // Já existem cargos, não faz nada
+        if (!snap.empty) {
+            console.log(`[injectHospitalBasics] Já existem ${snap.size} cargos globais. Saltando injeção.`);
+            return; // Já existem cargos, não faz nada
+        }
 
         console.log('[injectHospitalBasics] Nenhum cargo global encontrado. Injetando cargos padrão...');
 
@@ -637,16 +640,27 @@ window.deleteInstitution = async function (instId) {
 window.loadGlobalRoles = async function () {
     const rolesContainer = document.getElementById('global-roles-container');
     rolesContainer.innerHTML = `
+        <div class="mb-4 flex justify-end w-full max-w-6xl mx-auto px-6">
+            <button onclick="window.forceInjectRoles()" class="text-xs bg-slate-800 hover:bg-slate-700 text-slate-300 px-3 py-1.5 rounded-lg border border-slate-700 transition flex items-center gap-2">
+                <i data-lucide="refresh-cw" class="w-3 h-3"></i> Forçar Injeção Padrão
+            </button>
+        </div>
+        <div id="roles-table-wrapper">
         <div class="p-12 text-center text-slate-500 flex flex-col items-center">
             <i data-lucide="loader-2" class="w-8 h-8 animate-spin text-indigo-500 mb-4"></i>
             Coletando cargos...
+        </div>
         </div>`;
     if (window.lucide) window.lucide.createIcons();
+
+    const wrapper = document.getElementById('roles-table-wrapper');
 
     try {
         const { query, where } = await import("https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js");
         const q = query(collection(db, 'app_roles'), where('institution_id', '==', null));
         const querySnapshot = await getDocs(q);
+
+        console.log(`[loadGlobalRoles] Encontrados ${querySnapshot.size} cargos globais.`);
 
         let html = `
             <table class="w-full text-left border-collapse">
@@ -711,16 +725,27 @@ window.loadGlobalRoles = async function () {
         }
 
         html += `</tbody></table>`;
-        rolesContainer.innerHTML = html;
+        wrapper.innerHTML = html;
         if (window.lucide) window.lucide.createIcons();
     } catch (error) {
         console.error("Erro ao carregar cargos globais:", error);
-        rolesContainer.innerHTML = `
-            <div class="p-8 text-center text-red-400 font-semibold bg-red-500/10 border border-red-500/20 m-6 rounded-lg">
+        wrapper.innerHTML = `
+            <div class="p-8 text-center text-red-400 font-semibold bg-red-500/10 border border-red-500/20 m-6 rounded-lg flex items-center justify-center flex-col">
                 <i data-lucide="alert-triangle" class="w-6 h-6 mx-auto mb-2"></i>
-                Erro ao carregar cargos.
+                <span>Erro ao carregar cargos: ${error.message}</span>
+                <span class="text-xs text-slate-500 font-normal mt-2">Dica: Se a conexão estiver caindo (offline), tente forçar a carga usando o botão acima.</span>
             </div>`;
         if (window.lucide) window.lucide.createIcons();
+    }
+}
+
+window.forceInjectRoles = async function () {
+    showToast("Tentando forçar a injeção via Firebase...", "success");
+    try {
+        await injectHospitalBasics();
+        setTimeout(() => window.loadGlobalRoles(), 1500);
+    } catch (e) {
+        showToast("Erro na injeção: " + e.message, "error");
     }
 }
 

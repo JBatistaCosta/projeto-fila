@@ -3,6 +3,7 @@
     "dev": "firebase serve --only hosting,functions"
   },
   "dependencies": {
+    "firebase": "^12.10.0",
     "firebase-functions": "^7.0.5",
     "mathjs": "^15.1.0"
   }
