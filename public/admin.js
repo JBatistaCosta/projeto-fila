@@ -1186,10 +1186,16 @@ window.loadOfficialFiles = async function loadOfficialFiles() {
                                             </div>
                                             <span class="text-slate-500 text-[9px]"><i data-lucide="clock" class="w-3 h-3 inline pb-0.5 opacity-50"></i> Upload em: ${dateStr}</span>
                                         </div>
-                                        <a href="${v.url}" target="_blank" rel="noopener noreferrer" 
-                                           class="text-[10px] text-indigo-400 hover:text-indigo-300 hover:bg-indigo-500/20 bg-indigo-500/10 p-2 rounded transition-colors" title="Ver Arquivo .JSON Hospedado">
-                                            <i data-lucide="external-link" class="w-3.5 h-3.5"></i>
-                                        </a>
+                                        <div class="flex gap-1">
+                                            <a href="${v.url}" target="_blank" rel="noopener noreferrer" 
+                                               class="text-[10px] text-indigo-400 hover:text-indigo-300 hover:bg-indigo-500/20 bg-indigo-500/10 p-2 rounded transition-colors" title="Ver Arquivo .JSON Hospedado">
+                                                <i data-lucide="external-link" class="w-3.5 h-3.5"></i>
+                                            </a>
+                                            <button onclick="deleteOfficialFileVersion('${v.id}', '${v.storagePath || ''}')"
+                                                class="text-[10px] text-red-400 hover:text-red-300 hover:bg-red-500/20 bg-red-500/10 p-2 rounded transition-colors" title="Eliminar Arquivo">
+                                                <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
+                                            </button>
+                                        </div>
                                     </div>
                                 `;
                 }).join('')}
@@ -1210,6 +1216,39 @@ window.loadOfficialFiles = async function loadOfficialFiles() {
                 Erro ao ler <code>system_config/official_files</code> do Firestore.
             </div>`;
         if (window.lucide) window.lucide.createIcons();
+    }
+};
+
+window.deleteOfficialFileVersion = async function deleteOfficialFileVersion(docId, storagePath) {
+    if (!confirm('Tem a certeza que deseja eliminar esta versão? Esta ação não pode ser desfeita e pode afetar a leitura dos dados.')) {
+        return;
+    }
+
+    try {
+        const { doc, deleteDoc } = await import("https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js");
+        const { ref, deleteObject } = await import("https://www.gstatic.com/firebasejs/11.6.1/firebase-storage.js");
+
+        showToast('Eliminando versão da tabela...', 'info');
+
+        // 1. Apagar do Firestore
+        await deleteDoc(doc(db, 'official_table_versions', docId));
+
+        // 2. Apagar do Storage (se existir o path)
+        if (storagePath) {
+            try {
+                const fileRef = ref(storage, storagePath);
+                await deleteObject(fileRef);
+                console.log(`[Storage] Ficheiro apagado: ${storagePath}`);
+            } catch (storageError) {
+                console.warn(`[Storage] Não foi possível apagar ficheiro, ou já não existia: ${storageError}`);
+            }
+        }
+
+        showToast('Versão eliminada com sucesso!', 'success');
+        await window.loadOfficialFiles();
+    } catch (error) {
+        console.error('Erro ao eliminar versão:', error);
+        showToast('Erro ao eliminar versão. Tente novamente.', 'error');
     }
 };
 const formsToBind = [
