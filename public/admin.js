@@ -1040,32 +1040,54 @@ window.loadGlobalAudit = async function loadGlobalAudit() {
     }
 }
 
+// Helper to group data
+function groupBy(array, key) {
+    return array.reduce((result, currentValue) => {
+        (result[currentValue[key]] = result[currentValue[key]] || []).push(currentValue);
+        return result;
+    }, {});
+}
+
 // --- ARQUIVOS OFICIAIS (SUS) ---
 window.loadOfficialFiles = async function loadOfficialFiles() {
     const filesContainer = document.getElementById('official-files-container');
     filesContainer.innerHTML = `
         <div class="col-span-1 md:col-span-2 lg:col-span-3 p-12 text-center text-slate-500 flex flex-col items-center">
             <i data-lucide="loader-2" class="w-8 h-8 animate-spin text-indigo-500 mb-4"></i>
-            Coletando metadata dos arquivos oficiais...
+            Coletando versões das tabelas oficiais...
         </div>`;
 
     if (window.lucide) window.lucide.createIcons();
 
     try {
-        const configRef = doc(db, 'system_config', 'official_files');
-        const configSnap = await getDoc(configRef);
+        const { collection, query, orderBy, getDocs } = await import("https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js");
+
+        const versionsRef = collection(db, 'official_table_versions');
+        const q = query(versionsRef, orderBy('updatedAt', 'desc'));
+        const querySnapshot = await getDocs(q);
 
         let html = '';
 
-        if (!configSnap.exists() || Object.keys(configSnap.data()).length === 0) {
+        if (querySnapshot.empty) {
             html = `
                 <div class="col-span-1 md:col-span-2 lg:col-span-3 p-8 text-center text-slate-500 bg-slate-950 rounded-xl border border-slate-800">
                     <i data-lucide="file-warning" class="w-12 h-12 text-slate-700 mx-auto mb-3"></i>
                     <p>Nenhuma tabela oficial foi enviada ao servidor ainda.</p>
                 </div>`;
         } else {
-            const data = configSnap.data();
-            for (const [fileType, fileData] of Object.entries(data)) {
+            const allVersions = [];
+            querySnapshot.forEach(doc => {
+                allVersions.push({ id: doc.id, ...doc.data() });
+            });
+
+            // Group by type
+            const groupedVersions = groupBy(allVersions, 'type');
+
+            // Render each type (limit to top 5 visually inside the card if needed, or just list them)
+            for (const [fileType, versions] of Object.entries(groupedVersions)) {
+
+                // Get the most recent 5 versions
+                const topVersions = versions.slice(0, 5);
 
                 let iconStr = 'file-json';
                 if (fileType === 'sus_cbos') iconStr = 'users';
@@ -1073,10 +1095,7 @@ window.loadOfficialFiles = async function loadOfficialFiles() {
                 if (fileType === 'sigtap') iconStr = 'file-text';
                 if (fileType === 'tuss') iconStr = 'clipboard-list';
 
-                const dateStr = fileData.updatedAt
-                    ? new Date(fileData.updatedAt.seconds * 1000).toLocaleString('pt-BR')
-                    : 'Desconhecido';
-
+                // Display card for the table type
                 html += `
                     <div class="bg-slate-950 p-5 rounded-xl border border-slate-800 hover:border-indigo-500/50 transition-colors group">
                         <div class="flex items-center gap-4 mb-4">
@@ -1085,29 +1104,33 @@ window.loadOfficialFiles = async function loadOfficialFiles() {
                             </div>
                             <div>
                                 <h5 class="text-white font-bold text-sm uppercase tracking-wider">${fileType}</h5>
-                                <p class="text-[10px] text-slate-500 mt-0.5">Versão: ${fileData.version || 1}</p>
+                                <p class="text-[10px] text-slate-500 mt-0.5">${versions.length} versões salvas</p>
                             </div>
                         </div>
-                        <div class="space-y-2">
-                            ${fileData.mes_referencia && fileData.ano_referencia ? `
-                            <div class="flex justify-between items-center text-xs">
-                                <span class="text-slate-500">Vigência:</span>
-                                <span class="text-amber-400 font-bold bg-amber-500/10 px-2 py-0.5 rounded border border-amber-500/20">${String(fileData.mes_referencia).padStart(2, '0')}/${fileData.ano_referencia}</span>
-                            </div>` : ''}
-                            <div class="flex justify-between items-center text-xs">
-                                <span class="text-slate-500">Última Atualização:</span>
-                                <span class="text-slate-300 font-mono">${dateStr}</span>
-                            </div>
-                            <div class="flex justify-between items-center text-xs">
-                                <span class="text-slate-500">Formato:</span>
-                                <span class="text-slate-300">JSON (.json)</span>
-                            </div>
-                            <div class="pt-3 mt-3 border-t border-slate-800/80">
-                                <a href="${fileData.url}" target="_blank" rel="noopener noreferrer" 
-                                   class="text-[10px] uppercase font-bold text-indigo-400 hover:text-indigo-300 flex items-center gap-1">
-                                    <i data-lucide="external-link" class="w-3 h-3"></i> Ver Arquivo Hospedado
-                                </a>
-                            </div>
+                        <div class="space-y-3">
+                            <h6 class="text-[10px] uppercase text-slate-500 font-bold border-b border-slate-800 pb-1 mb-2">Últimas Atualizações</h6>
+                            ${topVersions.map(v => {
+                    const dateStr = v.updatedAt ? new Date(v.updatedAt.seconds * 1000).toLocaleString('pt-BR') : 'Data Desconhecida';
+                    const compBadge = (v.mes_referencia && v.ano_referencia)
+                        ? `<span class="text-amber-400 font-bold bg-amber-500/10 px-1.5 py-0.5 rounded border border-amber-500/20 text-[9px] whitespace-nowrap">${String(v.mes_referencia).padStart(2, '0')}/${v.ano_referencia}</span>`
+                        : `<span class="text-slate-400 bg-slate-800 px-1.5 py-0.5 rounded text-[9px]">Padrão</span>`;
+
+                    return `
+                                    <div class="flex items-center justify-between text-xs bg-black/20 p-2 rounded border border-white/5">
+                                        <div class="flex flex-col">
+                                            <div class="flex gap-2 items-center mb-1">
+                                                <span class="text-slate-300 font-mono text-[10px]">v${v.version || '?'}</span>
+                                                ${compBadge}
+                                            </div>
+                                            <span class="text-slate-500 text-[9px]">${dateStr}</span>
+                                        </div>
+                                        <a href="${v.url}" target="_blank" rel="noopener noreferrer" 
+                                           class="text-[10px] text-indigo-400 hover:text-indigo-300 bg-indigo-500/10 p-1.5 rounded" title="Ver Arquivo">
+                                            <i data-lucide="external-link" class="w-3 h-3"></i>
+                                        </a>
+                                    </div>
+                                `;
+                }).join('')}
                         </div>
                     </div>
                 `;
@@ -1199,13 +1222,16 @@ async function handleOfficialFileUpload(e, config) {
         }
 
         const { ref, uploadBytes, getDownloadURL } = await import("https://www.gstatic.com/firebasejs/11.6.1/firebase-storage.js");
+        const { collection, addDoc, query, where, orderBy, limit, getDocs } = await import("https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js");
 
-        // 1. Build Storage path (versioned for SIGTAP)
+        // 1. Build Storage path
+        const nowMs = Date.now();
         let storagePath;
         if (config.isSigtap && referenceYear && referenceMonth) {
-            storagePath = `official_data/sigtap_${referenceYear}_${referenceMonth}.json`;
+            storagePath = `official_data/${fileType}/${fileType}_${referenceYear}_${referenceMonth}.json`;
         } else {
-            storagePath = `official_data/${fileType}.json`;
+            // Version by timestamp for others to prevent overwriting
+            storagePath = `official_data/${fileType}/${fileType}_${nowMs}.json`;
         }
         const fileRef = ref(storage, storagePath);
 
@@ -1215,38 +1241,32 @@ async function handleOfficialFileUpload(e, config) {
         // 2. Get Download URL
         const downloadUrl = await getDownloadURL(fileRef);
 
-        // 3. Update Firestore Config Document
-        const configRef = doc(db, 'system_config', 'official_files');
-        const configSnap = await getDoc(configRef);
+        // 3. Create Version in Firestore
+        const versionsRef = collection(db, 'official_table_versions');
 
-        const now = new Date();
+        // Find highest version number for this type
         let currentVersion = 0;
-
-        if (configSnap.exists()) {
-            const data = configSnap.data();
-            if (data[fileType] && data[fileType].version) {
-                currentVersion = data[fileType].version;
-            }
+        const q = query(versionsRef, where('type', '==', fileType), orderBy('updatedAt', 'desc'), limit(1));
+        const qSnap = await getDocs(q);
+        if (!qSnap.empty) {
+            currentVersion = qSnap.docs[0].data().version || 0;
         }
 
+        const now = new Date();
         const fileMetadata = {
+            type: fileType,
             url: downloadUrl,
             updatedAt: now,
-            version: currentVersion + 1
+            version: currentVersion + 1,
+            storagePath: storagePath
         };
 
-        // Add reference period for SIGTAP
         if (config.isSigtap && referenceMonth && referenceYear) {
             fileMetadata.mes_referencia = referenceMonth;
             fileMetadata.ano_referencia = referenceYear;
-            fileMetadata.storagePath = storagePath;
         }
 
-        const payload = {
-            [`${fileType}`]: fileMetadata
-        };
-
-        await setDoc(configRef, payload, { merge: true });
+        await addDoc(versionsRef, fileMetadata);
 
         showToast(`Tabela ${fileType.toUpperCase()} atualizada com sucesso!`);
         e.target.reset(); // Reset this specific form

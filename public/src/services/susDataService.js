@@ -1,32 +1,28 @@
 import { db } from '../config/firebase.js';
-import { doc, getDoc } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+import { collection, query, where, orderBy, limit, getDocs } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
 
 const CACHE_KEY_PREFIX = 'ironhealth_sus_data_';
 
 export const SusDataService = {
     /**
-     * Busca os dados oficiais (CBOs, CID-10, SIGTAP) com estratégia de Cache First.
-     * 1. Lê a versão atual do Firestore (system_config/official_files).
-     * 2. Compara com a versão salva no LocalStorage.
-     * 3. Se for a mesma versão, usa do LocalStorage (rápido).
-     * 4. Se a versão for mais nova no Firestore (ou não existir no LocalStorage), baixa o JSON da URL e salva no LocalStorage.
+     * Busca a versão mais recente dos dados oficiais na coleção 'official_table_versions'.
      */
-    async fetchData(fileType) { // 'sus_cbos', 'cid_10', 'sigtap'
+    async fetchData(fileType) { // 'sus_cbos', 'cid_10', 'sigtap', 'tuss'
         try {
             // 1. Fetch metadata from Firestore
-            const configRef = doc(db, 'system_config', 'official_files');
-            const configSnap = await getDoc(configRef);
+            const versionsRef = collection(db, 'official_table_versions');
+            const q = query(versionsRef, where('type', '==', fileType), orderBy('updatedAt', 'desc'), limit(1));
+            const qSnap = await getDocs(q);
 
-            if (!configSnap.exists()) {
-                console.warn("Nenhum arquivo oficial configurado no Firestore.");
+            if (qSnap.empty) {
+                console.warn(`[SusDataService] Nenhuma versão de '${fileType}' encontrada no Firestore.`);
                 return [];
             }
 
-            const data = configSnap.data();
-            const fileMeta = data[fileType];
+            const fileMeta = qSnap.docs[0].data();
 
             if (!fileMeta || !fileMeta.url) {
-                console.warn(`Arquivo oficial do tipo '${fileType}' não encontrado na configuração.`);
+                console.warn(`[SusDataService] URL ausente no documento de '${fileType}'.`);
                 return [];
             }
 
@@ -60,20 +56,90 @@ export const SusDataService = {
                 localStorage.setItem(cacheKeyData, JSON.stringify(jsonData));
                 localStorage.setItem(cacheKeyVersion, currentVersion.toString());
             } catch (quotaExceededError) {
-                console.warn('LocalStorage limit exceeded. Data won\'t be cached, but is available for current session.');
+                console.warn('[SusDataService] LocalStorage limit exceeded. Data won\'t be cached, but is available for current session.');
             }
 
             return jsonData;
 
         } catch (error) {
             console.error(`Erro ao buscar dados SUS (${fileType}):`, error);
-            // Fallback (tentar usar qualquer cache existente em caso de falta de internet ou erro do bucket)
+            // Fallback
             const cacheKeyData = `${CACHE_KEY_PREFIX}${fileType}_data`;
             const cachedDataStr = localStorage.getItem(cacheKeyData);
             if (cachedDataStr) {
                 return JSON.parse(cachedDataStr);
             }
             return [];
+        }
+    },
+
+    /**
+     * Busca o SIGTAP específico para o Mês e Ano de uma data.
+     * Caso não encontre a competência exata, faz fallback para o mais recente.
+     */
+    async getSigtapByDate(dateString) {
+        if (!dateString) return await this.fetchData('sigtap');
+
+        try {
+            const dateObj = new Date(dateString);
+            const mes = String(dateObj.getMonth() + 1).padStart(2, '0');
+            const ano = String(dateObj.getFullYear());
+
+            const fileType = 'sigtap';
+            const versionsRef = collection(db, 'official_table_versions');
+
+            // Procura a versão exata do Mês/Ano
+            const q = query(
+                versionsRef,
+                where('type', '==', fileType),
+                where('mes_referencia', '==', mes),
+                where('ano_referencia', '==', ano),
+                orderBy('updatedAt', 'desc'),
+                limit(1)
+            );
+
+            const qSnap = await getDocs(q);
+
+            if (qSnap.empty) {
+                console.warn(`[SusDataService] SIGTAP de competência ${mes}/${ano} não encontrado. Fazendo fallback para o mais recente.`);
+                return await this.fetchData('sigtap');
+            }
+
+            const fileMeta = qSnap.docs[0].data();
+            const competenceKey = `${fileType}_${ano}_${mes}`;
+            const currentVersion = fileMeta.version || 1;
+
+            const cacheKeyVersion = `${CACHE_KEY_PREFIX}${competenceKey}_version`;
+            const cacheKeyData = `${CACHE_KEY_PREFIX}${competenceKey}_data`;
+
+            const cachedVersion = localStorage.getItem(cacheKeyVersion);
+
+            if (cachedVersion && parseInt(cachedVersion) === currentVersion) {
+                const cachedDataStr = localStorage.getItem(cacheKeyData);
+                if (cachedDataStr) {
+                    console.log(`[Cache Hit] Utilizando ${competenceKey} versão ${currentVersion}.`);
+                    return JSON.parse(cachedDataStr);
+                }
+            }
+
+            console.log(`[Cache Miss] Baixando ${competenceKey} versão ${currentVersion} do Storage...`);
+            const response = await fetch(fileMeta.url);
+
+            if (!response.ok) throw new Error(`Falha ao baixar JSON de ${fileMeta.url}`);
+
+            const jsonData = await response.json();
+
+            try {
+                localStorage.setItem(cacheKeyData, JSON.stringify(jsonData));
+                localStorage.setItem(cacheKeyVersion, currentVersion.toString());
+            } catch (e) { /* ignore quota */ }
+
+            return jsonData;
+
+        } catch (error) {
+            console.error(`Erro ao buscar SIGTAP por data (${dateString}):`, error);
+            // Extremo Fallback
+            return await this.fetchData('sigtap');
         }
     },
 
