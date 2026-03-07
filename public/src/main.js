@@ -249,6 +249,13 @@ async function handleUserLogin(user) {
             }
         }
 
+        // --- SISTEMA FASE: Superadmin vira ADM local provisoriamente ---
+        if (state.permissions.is_sys_admin && institutionData.systemPhase === 'IMPLEMENTACAO') {
+            if (!userRoles.includes('ADM')) {
+                userRoles.push('ADM');
+            }
+        }
+
         state.userTitle = '';
         state.userDisplayName = user.displayName || 'Usuário';
 

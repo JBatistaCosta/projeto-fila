@@ -83,7 +83,7 @@ exports.createInstitution = onCall(async (request) => {
         throw new HttpsError('permission-denied', 'Apenas Super Administradores podem criar instituições.');
     }
 
-    const { name, adminEmail, adminPassword } = request.data;
+    const { name, adminEmail, adminPassword, systemPhase } = request.data;
     if (!name || !adminEmail || !adminPassword) {
         throw new HttpsError('invalid-argument', 'Nome, Email e Senha Administrativa são obrigatórios.');
     }
@@ -94,6 +94,7 @@ exports.createInstitution = onCall(async (request) => {
             adminEmail: adminEmail,
             adminName: 'Administrador Local',
             status: 'ACTIVE',
+            systemPhase: systemPhase || 'IMPLEMENTACAO',
             createdAt: new Date(),
             createdBy: request.auth.uid
         });
