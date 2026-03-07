@@ -42,8 +42,7 @@
 <body class="bg-slate-950 text-slate-100 font-sans h-screen flex overflow-hidden">
 
     <!-- SIDEBAR -->
-    <aside id="inst-sidebar"
-        class="fixed lg:static -left-64 lg:left-0 w-64 h-full border-r border-slate-800 flex-col bg-slate-950 z-50 transition-all duration-300">
+    <aside class="w-64 border-r border-slate-800 flex flex-col bg-slate-950 z-20">
         <div class="p-6 flex items-center gap-3 border-b border-slate-800">
             <div class="bg-emerald-600 p-2 rounded-lg shadow-lg shadow-emerald-900/20">
                 <i data-lucide="activity" class="w-5 h-5 text-white"></i>
@@ -91,25 +90,6 @@
 
     <!-- CONTENT -->
     <main class="flex-1 overflow-auto bg-slate-900 custom-scrollbar relative">
-        <!-- HEADER MOBILE (HAMBURGUER) -->
-        <div
-            class="lg:hidden flex justify-between items-center p-4 border-b border-slate-800 bg-slate-950 sticky top-0 z-40">
-            <div class="flex items-center gap-2">
-                <div class="bg-emerald-600 p-1.5 rounded-lg shadow-lg shadow-emerald-900/20">
-                    <i data-lucide="activity" class="w-4 h-4 text-white"></i>
-                </div>
-                <span class="font-bold tracking-tight text-white">Painel da Unidade</span>
-            </div>
-            <button onclick="toggleInstMenu()"
-                class="text-slate-400 hover:text-white p-2 border border-slate-800 rounded-lg">
-                <i data-lucide="menu" class="w-5 h-5"></i>
-            </button>
-        </div>
-
-        <!-- MOBILE OVERLAY -->
-        <div id="inst-mobile-overlay" onclick="toggleInstMenu()"
-            class="hidden fixed inset-0 bg-slate-950/80 z-40 lg:hidden backdrop-blur-sm"></div>
-
         <div
             class="absolute top-0 left-0 w-full h-96 bg-gradient-to-b from-slate-800/20 to-transparent pointer-events-none">
         </div>
@@ -436,24 +416,9 @@
 
     </div>
 
+    <!-- Inicializa os ícones do Lucide no Body e Script principal -->
     <script>
         lucide.createIcons();
-
-        function toggleInstMenu() {
-            const sidebar = document.getElementById('inst-sidebar');
-            const overlay = document.getElementById('inst-mobile-overlay');
-            if (sidebar.classList.contains('-left-64')) {
-                sidebar.classList.remove('-left-64');
-                sidebar.classList.add('left-0');
-                overlay.classList.remove('hidden');
-                overlay.classList.add('block');
-            } else {
-                sidebar.classList.add('-left-64');
-                sidebar.classList.remove('left-0');
-                overlay.classList.remove('block');
-                overlay.classList.add('hidden');
-            }
-        }
 
         function switchTab(tabId) {
             const views = ['details', 'structure', 'roles', 'users', 'audit'];
@@ -493,7 +458,6 @@
                 window.loadLocalUsers();
             }
 
-            if (window.innerWidth < 1024) toggleInstMenu();
             if (window.lucide) window.lucide.createIcons();
         }
     </script>

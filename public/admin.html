@@ -87,7 +87,7 @@
 
     <!-- SIDEBAR -->
     <aside id="main-sidebar"
-        class="fixed lg:static -left-64 lg:left-0 w-64 h-full border-r border-slate-800 flex-col bg-slate-950 z-50 transition-all duration-300">
+        class="hidden w-64 border-r border-slate-800 flex-col bg-slate-950 z-10 transition-all duration-300">
         <div class="p-6 flex items-center gap-3 border-b border-slate-800">
             <div class="bg-indigo-600 p-2 rounded-lg shadow-lg shadow-indigo-900/20">
                 <i data-lucide="shield" class="w-5 h-5 text-white"></i>
@@ -149,25 +149,6 @@
 
     <!-- ÁREA PRINCIPAL -->
     <main id="main-content" class="hidden flex-1 overflow-auto bg-slate-900 custom-scrollbar relative">
-        <!-- HEADER MOBILE (HAMBURGUER) -->
-        <div
-            class="lg:hidden flex justify-between items-center p-4 border-b border-slate-800 bg-slate-950 sticky top-0 z-40">
-            <div class="flex items-center gap-2">
-                <div class="bg-indigo-600 p-1.5 rounded-lg shadow-lg">
-                    <i data-lucide="shield" class="w-4 h-4 text-white"></i>
-                </div>
-                <span class="font-bold tracking-tight text-white">IronHealth Admin</span>
-            </div>
-            <button onclick="toggleAdminMenu()"
-                class="text-slate-400 hover:text-white p-2 border border-slate-800 rounded-lg">
-                <i data-lucide="menu" class="w-5 h-5"></i>
-            </button>
-        </div>
-
-        <!-- MOBILE OVERLAY -->
-        <div id="admin-mobile-overlay" onclick="toggleAdminMenu()"
-            class="hidden fixed inset-0 bg-slate-950/80 z-40 lg:hidden backdrop-blur-sm"></div>
-
         <!-- Fundo decorativo idêntico ao React -->
         <div
             class="absolute top-0 left-0 w-full h-96 bg-gradient-to-b from-slate-800/20 to-transparent pointer-events-none">
@@ -219,15 +200,6 @@
                                         Instituição (Fantasia)</label>
                                     <input type="text" id="inst-name" required placeholder="Ex: Hospital Santa Maria"
                                         class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2.5 text-sm text-white focus:border-indigo-500 outline-none transition-colors">
-                                </div>
-                                <div class="mt-4">
-                                    <label class="block text-[10px] uppercase font-bold text-slate-500 mb-1">Fase do
-                                        Sistema</label>
-                                    <select id="inst-phase"
-                                        class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2.5 text-sm text-white focus:border-indigo-500 outline-none transition-colors">
-                                        <option value="IMPLEMENTACAO">Implementação</option>
-                                        <option value="PRODUCAO">Produção</option>
-                                    </select>
                                 </div>
 
                                 <hr class="border-slate-800 my-4">
@@ -532,14 +504,6 @@
                     <label class="block text-[10px] uppercase font-bold text-slate-500 mb-1">Nome(Fantasia)</label>
                     <input type="text" id="edit-inst-name" required
                         class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white focus:border-indigo-500 outline-none">
-                </div>
-                <div>
-                    <label class="block text-[10px] uppercase font-bold text-slate-500 mb-1">Fase do Sistema</label>
-                    <select id="edit-inst-phase"
-                        class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white focus:border-indigo-500 outline-none">
-                        <option value="IMPLEMENTACAO">Implementação</option>
-                        <option value="PRODUCAO">Produção</option>
-                    </select>
                 </div>
 
                 <div class="grid grid-cols-2 gap-4">
@@ -864,56 +828,49 @@
         lucide.createIcons();
     </script>
     <script>
-        function toggleAdminMenu() {
-            const sidebar = document.getElementById('main-sidebar');
-            const overlay = document.getElementById('admin-mobile-overlay');
-            if (sidebar.classList.contains('-left-64')) {
-                sidebar.classList.remove('-left-64');
-                sidebar.classList.add('left-0');
-                overlay.classList.remove('hidden');
-                overlay.classList.add('block');
-            } else {
-                sidebar.classList.add('-left-64');
-                sidebar.classList.remove('left-0');
-                overlay.classList.remove('block');
-                overlay.classList.add('hidden');
-            }
-        }
-
         function switchTab(tabId) {
-            const views = ['dashboard', 'auditoria', 'roles', 'official-files'];
+            document.getElementById('view-dashboard').classList.add('hidden');
+            document.getElementById('view-auditoria').classList.add('hidden');
+            document.getElementById('view-roles').classList.add('hidden');
+            document.getElementById('view-official-files').classList.add('hidden');
 
-            views.forEach(view => {
-                document.getElementById(`view-${view}`).classList.add('hidden');
-                const nav = document.getElementById(`nav-${view}`);
-                nav.classList.remove('bg-indigo-600', 'text-white', 'shadow-lg', 'shadow-indigo-900/30', 'border-indigo-500');
-                nav.classList.add('text-slate-400', 'border-transparent');
-            });
-
-            document.getElementById(`view-${tabId}`).classList.remove('hidden');
-            const activeNav = document.getElementById(`nav-${tabId}`);
-            activeNav.classList.remove('text-slate-400', 'border-transparent');
-            activeNav.classList.add('bg-indigo-600', 'text-white', 'shadow-lg', 'shadow-indigo-900/30', 'border-indigo-500');
+            document.getElementById('nav-dashboard').classList.remove('bg-indigo-600', 'text-white', 'shadow-lg', 'shadow-indigo-900/30', 'border-indigo-500');
+            document.getElementById('nav-dashboard').classList.add('text-slate-400', 'border-transparent');
+            document.getElementById('nav-auditoria').classList.remove('bg-indigo-600', 'text-white', 'shadow-lg', 'shadow-indigo-900/30', 'border-indigo-500');
+            document.getElementById('nav-auditoria').classList.add('text-slate-400', 'border-transparent');
+            document.getElementById('nav-roles').classList.remove('bg-indigo-600', 'text-white', 'shadow-lg', 'shadow-indigo-900/30', 'border-indigo-500');
+            document.getElementById('nav-roles').classList.add('text-slate-400', 'border-transparent');
+            document.getElementById('nav-official-files').classList.remove('bg-indigo-600', 'text-white', 'shadow-lg', 'shadow-indigo-900/30', 'border-indigo-500');
+            document.getElementById('nav-official-files').classList.add('text-slate-400', 'border-transparent');
 
             if (tabId === 'dashboard') {
+                document.getElementById('view-dashboard').classList.remove('hidden');
+                document.getElementById('nav-dashboard').classList.remove('text-slate-400', 'border-transparent');
+                document.getElementById('nav-dashboard').classList.add('bg-indigo-600', 'text-white', 'shadow-lg', 'shadow-indigo-900/30', 'border-indigo-500');
                 document.getElementById('page-title').innerHTML = 'Gestão de Hospitais';
                 document.getElementById('page-subtitle').innerHTML = 'Crie e gerencie os espaços de trabalho dos seus clientes globais.';
             } else if (tabId === 'auditoria') {
+                document.getElementById('view-auditoria').classList.remove('hidden');
+                document.getElementById('nav-auditoria').classList.remove('text-slate-400', 'border-transparent');
+                document.getElementById('nav-auditoria').classList.add('bg-indigo-600', 'text-white', 'shadow-lg', 'shadow-indigo-900/30', 'border-indigo-500');
                 document.getElementById('page-title').innerHTML = '<i data-lucide="history" class="w-8 h-8 text-indigo-500"></i> Auditoria de Sistema';
                 document.getElementById('page-subtitle').innerHTML = 'Rastreamento de todas as ações administrativas do SaaS.';
                 window.loadGlobalAudit();
             } else if (tabId === 'roles') {
+                document.getElementById('view-roles').classList.remove('hidden');
+                document.getElementById('nav-roles').classList.remove('text-slate-400', 'border-transparent');
+                document.getElementById('nav-roles').classList.add('bg-indigo-600', 'text-white', 'shadow-lg', 'shadow-indigo-900/30', 'border-indigo-500');
                 document.getElementById('page-title').innerHTML = '<i data-lucide="briefcase" class="w-8 h-8 text-indigo-500"></i> Cargos Globais';
                 document.getElementById('page-subtitle').innerHTML = 'Crie cargos (funções/CBO) padrões que poderão ser usados por todos os clientes.';
                 window.loadGlobalRoles();
             } else if (tabId === 'official-files') {
+                document.getElementById('view-official-files').classList.remove('hidden');
+                document.getElementById('nav-official-files').classList.remove('text-slate-400', 'border-transparent');
+                document.getElementById('nav-official-files').classList.add('bg-indigo-600', 'text-white', 'shadow-lg', 'shadow-indigo-900/30', 'border-indigo-500');
                 document.getElementById('page-title').innerHTML = '<i data-lucide="file-json" class="w-8 h-8 text-indigo-500"></i> Tabelas Oficiais';
                 document.getElementById('page-subtitle').innerHTML = 'Gerencie SIGTAP, CID-10, CBO e outras tabelas globais do sistema.';
-                if (typeof window.loadOfficialFiles === 'function') {
-                    window.loadOfficialFiles();
-                }
+                window.loadOfficialFiles();
             }
-            if (window.innerWidth < 1024) toggleAdminMenu();
             if (window.lucide) window.lucide.createIcons();
         }
     </script>

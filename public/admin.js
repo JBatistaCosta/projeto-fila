@@ -13,6 +13,7 @@ const dom = {
     tableContainer: document.getElementById('institutions-table-container'),
     createInstForm: document.getElementById('create-institution-form'),
     userAvatar: document.getElementById('user-avatar'),
+    userEmailDisplay: document.getElementById('user-email-display'),
     editInstForm: document.getElementById('edit-inst-form')
 };
 
@@ -448,11 +449,10 @@ dom.createInstForm.addEventListener('submit', async (e) => {
     const name = document.getElementById('inst-name').value;
     const adminEmail = document.getElementById('admin-email').value;
     const adminPassword = document.getElementById('admin-password').value;
-    const systemPhase = document.getElementById('inst-phase').value;
 
     try {
         const createInstitution = httpsCallable(functions, 'createInstitution');
-        const result = await createInstitution({ name, adminEmail, adminPassword, systemPhase });
+        const result = await createInstitution({ name, adminEmail, adminPassword });
 
         showToast(`Espaço provisionado: ${result.data.institutionId}`);
         dom.createInstForm.reset();
@@ -476,7 +476,6 @@ window.openEditInstModal = function (instData) {
     document.getElementById('edit-inst-id').value = instData.id;
     document.getElementById('edit-inst-name').value = instData.name;
     document.getElementById('edit-inst-status').value = instData.status;
-    document.getElementById('edit-inst-phase').value = instData.systemPhase || 'IMPLEMENTACAO';
     document.getElementById('edit-inst-plan').value = instData.plan_tier;
     document.getElementById('edit-inst-cnes').value = instData.cnes;
     document.getElementById('edit-inst-mantenedora').value = instData.mantenedora;
@@ -506,7 +505,6 @@ if (dom.editInstForm) {
             const updatedData = {
                 name: document.getElementById('edit-inst-name').value,
                 status: document.getElementById('edit-inst-status').value,
-                systemPhase: document.getElementById('edit-inst-phase').value,
                 plan_tier: document.getElementById('edit-inst-plan').value,
                 cnes: document.getElementById('edit-inst-cnes').value,
                 mantenedora: document.getElementById('edit-inst-mantenedora').value,
