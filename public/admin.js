@@ -14,7 +14,8 @@ const dom = {
     createInstForm: document.getElementById('create-institution-form'),
     userAvatar: document.getElementById('user-avatar'),
     userEmailDisplay: document.getElementById('user-email-display'),
-    editInstForm: document.getElementById('edit-inst-form')
+    editInstForm: document.getElementById('edit-inst-form'),
+    totalInstitutionsCount: document.getElementById('total-institutions-count')
 };
 
 function showToast(message, type = 'success') {
