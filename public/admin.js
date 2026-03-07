@@ -114,7 +114,7 @@ onAuthStateChanged(auth, async (user) => {
                 dom.userEmailDisplay.textContent = user.email;
                 dom.userAvatar.textContent = user.email.substring(0, 2);
 
-                InstitutionsManager.init(db);
+                InstitutionsManager.init(db, storage);
                 injectHospitalBasics();
             } else {
                 await signOut(auth);

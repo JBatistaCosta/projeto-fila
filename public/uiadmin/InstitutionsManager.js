@@ -1,4 +1,6 @@
-import { collection, getDocs, doc, query, orderBy, setDoc, updateDoc, deleteDoc, getDoc } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+import { collection, getDocs, doc, query, orderBy, setDoc, updateDoc, deleteDoc, getDoc, writeBatch } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+import { ref, uploadBytes, getDownloadURL } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-storage.js";
+import { renderLocationTree } from "./templates/structure.js";
 
 const PLAN_LIMITS = {
     BASIC: { locs: 30, beds: 0, label: 'Básico' },
@@ -10,6 +12,7 @@ const PLAN_LIMITS = {
 
 export const InstitutionsManager = {
     db: null,
+    storage: null,
     institutions: [],
     locationTypes: [],
     locations: [],
@@ -59,8 +62,14 @@ export const InstitutionsManager = {
                             <button type="button" onclick="window.InstitutionsManager.switchInstTab('STRUCTURE')" id="inst-tab-STRUCTURE" class="opacity-50 cursor-not-allowed text-slate-600 px-6 py-4 text-sm font-bold border-b-2 transition-colors flex items-center gap-2 whitespace-nowrap border-transparent hover:text-slate-300">
                                 <i data-lucide="layout-grid" class="w-4 h-4"></i> Estrutura
                             </button>
+                            <button type="button" onclick="window.InstitutionsManager.switchInstTab('IDENTITY')" id="inst-tab-IDENTITY" class="opacity-50 cursor-not-allowed text-slate-600 px-6 py-4 text-sm font-bold border-b-2 transition-colors flex items-center gap-2 whitespace-nowrap border-transparent hover:text-slate-300">
+                                <i data-lucide="palette" class="w-4 h-4"></i> Identidade Visual
+                            </button>
                             <button type="button" onclick="window.InstitutionsManager.switchInstTab('USERS')" id="inst-tab-USERS" class="opacity-50 cursor-not-allowed text-slate-600 px-6 py-4 text-sm font-bold border-b-2 transition-colors flex items-center gap-2 whitespace-nowrap border-transparent hover:text-slate-300">
                                 <i data-lucide="users" class="w-4 h-4"></i> Usuários
+                            </button>
+                            <button type="button" onclick="window.InstitutionsManager.switchInstTab('PATIENTS')" id="inst-tab-PATIENTS" class="opacity-50 cursor-not-allowed text-slate-600 px-6 py-4 text-sm font-bold border-b-2 transition-colors flex items-center gap-2 whitespace-nowrap border-transparent hover:text-slate-300">
+                                <i data-lucide="database" class="w-4 h-4 text-red-400"></i> Pacientes (LGPD)
                             </button>
                         </div>
 
@@ -72,12 +81,16 @@ export const InstitutionsManager = {
 
                 <!-- Modals Area -->
                 <div id="inst-modals-area"></div>
+                
+                <!-- Hidden inputs -->
+                <input type="file" id="inst-hidden-file-input" class="hidden" accept="image/*,application/pdf" onchange="window.InstitutionsManager.handleFileChange(event)" />
             </div>
         `;
     },
 
-    async init(dbInstance) {
+    async init(dbInstance, storageInstance) {
         this.db = dbInstance;
+        this.storage = storageInstance;
         window.InstitutionsManager = this;
         await this.fetchLocationTypes();
         await this.fetchInstitutions();
@@ -202,7 +215,7 @@ export const InstitutionsManager = {
         if (!this.selectedOrg && tabId !== 'DETAILS') return;
         this.activeTab = tabId;
 
-        ['DETAILS', 'STRUCTURE', 'USERS'].forEach(t => {
+        ['DETAILS', 'STRUCTURE', 'IDENTITY', 'USERS', 'PATIENTS'].forEach(t => {
             const btn = document.getElementById(`inst-tab-${t}`);
             if (btn) {
                 if (!this.selectedOrg && t !== 'DETAILS') {
@@ -369,7 +382,8 @@ export const InstitutionsManager = {
                                 <p class="text-xs text-slate-500 font-mono">Gerenciamento de Espaço Físico</p>
                             </div>
                             <div class="flex gap-2">
-                                <button onclick="window.InstitutionsManager.handleExportStructure()" class="bg-slate-800 hover:bg-slate-700 text-slate-300 px-3 py-2 rounded-lg text-xs font-bold flex items-center gap-2 border border-slate-700"><i data-lucide="copy" class="w-3.5 h-3.5"></i> Copiar JSON</button>
+                                <button onclick="window.InstitutionsManager.handleExportStructure()" class="bg-slate-800 hover:bg-slate-700 text-slate-300 px-3 py-2 rounded-lg text-xs font-bold flex items-center gap-2 border border-slate-700"><i data-lucide="copy" class="w-3.5 h-3.5"></i> Copiar</button>
+                                <button onclick="window.InstitutionsManager.handleImportStructure()" class="bg-slate-800 hover:bg-slate-700 text-slate-300 px-3 py-2 rounded-lg text-xs font-bold flex items-center gap-2 border border-slate-700"><i data-lucide="clipboard-paste" class="w-3.5 h-3.5"></i> Importar</button>
                             </div>
                         </div>
                         <div class="grid grid-cols-2 gap-4">
@@ -409,14 +423,63 @@ export const InstitutionsManager = {
                         </button>
                     </div>
                 `;
-            } else {
-                let treeHtml = '';
-                const roots = this.locations.filter(l => !l.parent_id).sort((a, b) => (a.position - b.position) || a.name.localeCompare(b.name));
-                roots.forEach(r => {
-                    treeHtml += this.renderLocationNode(r, this.locations);
-                });
+                let treeHtml = renderLocationTree(this.locations, null, this.locationTypes);
                 treeContainer.innerHTML = treeHtml;
+                treeContainer.removeEventListener('click', this.handleLocationTreeClick);
+                treeContainer.addEventListener('click', this.handleLocationTreeClick.bind(this));
             }
+        }
+        else if (this.activeTab === 'IDENTITY') {
+            const org = this.selectedOrg;
+            container.innerHTML = `
+                <div class="h-full animate-in fade-in slide-in-from-right-4 duration-500 flex flex-col gap-6">
+                    <div class="bg-slate-950 p-6 rounded-xl border border-slate-800">
+                        <h3 class="font-bold text-white text-lg mb-4 flex items-center gap-2"><i data-lucide="palette" class="w-5 h-5 text-pink-500"></i> Ativos da Marca</h3>
+                        <div class="grid grid-cols-2 md:grid-cols-4 gap-6">
+                            ${[
+                    { key: 'logo_url', label: 'Logotipo Instituição' },
+                    { key: 'maintainer_logo_url', label: 'Logotipo Mantenedora' },
+                    { key: 'additional_logo_url', label: 'Logo Adicional' }
+                ].map(item => `
+                                <div onclick="window.InstitutionsManager.triggerFileUpload('${item.key}')" class="bg-slate-900 border-2 border-dashed border-slate-800 rounded-xl p-4 flex flex-col items-center justify-center text-center transition-colors relative group overflow-hidden cursor-pointer hover:border-indigo-500/50">
+                                    ${org[item.key] ?
+                        `<img src="${org[item.key]}" alt="${item.label}" class="w-full h-24 object-contain mb-2" />` :
+                        `<div class="w-12 h-12 bg-slate-800 rounded-full flex items-center justify-center mb-3"><i data-lucide="upload" class="w-5 h-5 text-slate-400"></i></div>`
+                    }
+                                    <span class="text-xs font-bold text-slate-300">${item.label}</span>
+                                    <div class="absolute inset-0 bg-black/50 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity">
+                                        <span class="text-xs font-bold text-white">Alterar</span>
+                                    </div>
+                                </div>
+                            `).join('')}
+                        </div>
+                    </div>
+
+                    <div class="bg-slate-950 p-6 rounded-xl border border-slate-800">
+                        <h3 class="font-bold text-white text-lg mb-4 flex items-center gap-2"><i data-lucide="file-text" class="w-5 h-5 text-blue-500"></i> Modelos de Documentos</h3>
+                        <div class="space-y-3">
+                            ${[
+                    { key: 'attendance_template_url', label: 'Modelo de Ficha de Atendimento' },
+                    { key: 'prescription_template_url', label: 'Modelo de Prescrição Médica' },
+                    { key: 'observation_template_url', label: 'Modelo de Prescrição da Observação' }
+                ].map(item => `
+                                <div class="flex items-center justify-between bg-slate-900 p-3 rounded-lg border border-slate-800">
+                                    <div class="flex items-center gap-3">
+                                        <div class="bg-blue-500/10 p-2 rounded"><i data-lucide="file-text" class="w-4 h-4 text-blue-400"></i></div>
+                                        <div class="flex flex-col">
+                                            <span class="text-sm text-slate-300">${item.label}</span>
+                                            ${org[item.key] ? `<a href="${org[item.key]}" target="_blank" class="text-[10px] text-indigo-400 hover:underline">Ver arquivo atual</a>` : ''}
+                                        </div>
+                                    </div>
+                                    <button onclick="window.InstitutionsManager.triggerFileUpload('${item.key}')" type="button" class="text-xs bg-slate-800 hover:bg-slate-700 text-white px-3 py-1.5 rounded border border-slate-700 transition-colors">
+                                        ${org[item.key] ? 'Substituir' : 'Carregar'}
+                                    </button>
+                                </div>
+                            `).join('')}
+                        </div>
+                    </div>
+                </div>
+            `;
         }
         else if (this.activeTab === 'USERS') {
             let trs = '';
@@ -455,61 +518,221 @@ export const InstitutionsManager = {
                 </div>
             `;
         }
+        else if (this.activeTab === 'PATIENTS') {
+            container.innerHTML = `
+                <div class="h-full animate-in fade-in slide-in-from-right-4 duration-500 flex flex-col">
+                    <div class="bg-red-500/10 border border-red-500/20 p-4 rounded-xl mb-6 flex gap-4 items-start">
+                       <i data-lucide="shield-alert" class="w-8 h-8 text-red-500 shrink-0"></i>
+                       <div>
+                          <h4 class="font-bold text-red-400 mb-1">Acesso Monitorado (LGPD)</h4>
+                          <p class="text-xs text-red-300/80 leading-relaxed">
+                              Você está acessando dados sensíveis de pacientes. Todas as consultas nesta tela são <strong>auditadas</strong>. O acesso indevido é passível de sanções judiciais.
+                          </p>
+                       </div>
+                    </div>
+                    <div class="bg-slate-950 p-6 rounded-xl border border-slate-800 flex-1 flex flex-col items-center justify-center text-center">
+                       <i data-lucide="database" class="w-16 h-16 text-slate-700 mb-4"></i>
+                       <h3 class="text-xl font-bold text-white mb-2">Banco de Pacientes</h3>
+                       <div class="flex gap-2 w-full max-w-md relative">
+                          <i data-lucide="search" class="w-4 h-4 text-slate-500 absolute left-3 top-3"></i>
+                          <input class="w-full bg-slate-900 border border-slate-700 rounded-lg py-2.5 pl-10 pr-4 text-white focus:border-indigo-500 outline-none" placeholder="Buscar por CPF, CNS ou Nome..." />
+                          <button class="bg-indigo-600 hover:bg-indigo-500 text-white px-4 rounded-lg font-bold flex items-center gap-2 shadow-lg shadow-indigo-500/20 transition-all hover:scale-105"><i data-lucide="lock" class="w-4 h-4"></i> Acessar</button>
+                       </div>
+                       <p class="mt-4 text-xs text-slate-600 font-mono">Para acessar as fichas completas, solicite Token do Encarregado de Dados.</p>
+                    </div>
+                 </div>
+            `;
+        }
 
         if (window.lucide) window.lucide.createIcons();
         this.renderModals();
     },
 
-    getLocationIcon(code) {
-        if (!code) return 'layout-grid';
-        if (code.includes('BUILDING')) return 'building-2';
-        if (code.includes('BED') || code.includes('ICU') || code.includes('WARD') || code.includes('CRIB')) return 'bed';
-        if (code.includes('SURGICAL') || code.includes('DELIVERY')) return 'stethoscope';
-        if (code.includes('CONSULTATION') || code.includes('TRIAGE')) return 'activity';
-        if (code.includes('WAITING') || code.includes('RECEPTION')) return 'users';
-        if (code.includes('STORAGE') || code.includes('CME') || code.includes('PHARMACY')) return 'archive';
-        if (code.includes('PARKING')) return 'car';
-        if (code.includes('IT') || code.includes('ADMIN') || code.includes('MEETING')) return 'monitor';
-        return 'layout-grid';
-    },
+    handleLocationTreeClick(e) {
+        const btn = e.target.closest('[data-action]');
+        if (!btn) return;
 
-    renderLocationNode(node, allNodes) {
-        const children = allNodes.filter(n => n.parent_id === node.id).sort((a, b) => (a.position - b.position) || a.name.localeCompare(b.name));
-        const icon = this.getLocationIcon(node.type_code);
-        const typeDef = this.locationTypes.find(t => t.code === node.type_code) || { name: node.type_code };
+        const action = btn.getAttribute('data-action');
+        const id = btn.getAttribute('data-id');
 
-        // Simples expansor (sempre aberto para simplificar)
-        let childrenHtml = '';
-        if (children.length > 0) {
-            children.forEach(c => childrenHtml += this.renderLocationNode(c, allNodes));
+        if (action === 'toggle') {
+            const targetId = btn.getAttribute('data-target');
+            const target = document.getElementById(targetId);
+            const icon = btn.querySelector('.chevron-icon');
+            if (target) {
+                target.classList.toggle('hidden');
+            }
+            if (icon) {
+                if (target.classList.contains('hidden')) {
+                    icon.style.transform = "rotate(-90deg)";
+                } else {
+                    icon.style.transform = "rotate(0deg)";
+                }
+            }
+            return;
         }
 
-        return `
-            <div class="ml-4 border-l border-slate-700 pl-4 py-1 relative">
-                <div class="absolute top-4 -left-[17px] w-4 h-px bg-slate-700"></div>
-                <div class="flex items-center gap-2 group">
-                    <div class="w-3 h-3 text-slate-500">${children.length > 0 ? '˅' : ''}</div>
-                    <div class="flex items-center gap-2 bg-slate-900 border border-slate-800 px-3 py-2 rounded-lg hover:border-indigo-500/50 transition-all min-w-[380px]">
-                        <i data-lucide="${icon}" class="w-4 h-4 text-slate-400"></i>
-                        <div class="flex-1 flex flex-col">
-                            <div class="flex items-center gap-2">
-                                <span class="text-sm font-medium text-slate-200">${node.name}</span>
-                                <span class="text-[9px] text-slate-500 uppercase tracking-wider bg-slate-950 px-1 rounded border border-slate-800">${typeDef.name}</span>
-                            </div>
-                        </div>
+        const node = this.locations.find(l => l.id === id);
 
-                        <div class="opacity-0 group-hover:opacity-100 flex items-center gap-1 transition-opacity border-l border-slate-800 pl-2 ml-2">
-                            <button type="button" onclick="window.InstitutionsManager.openLocationModal(null, '${node.id}', '${node.name}', '${node.type_code}')" class="p-1.5 text-blue-400 hover:bg-blue-500/10 rounded"><i data-lucide="pencil" class="w-3.5 h-3.5"></i></button>
-                            <button type="button" onclick="window.InstitutionsManager.openLocationModal('${node.id}')" class="p-1.5 text-emerald-500 hover:bg-emerald-500/10 rounded"><i data-lucide="plus" class="w-3.5 h-3.5"></i></button>
-                            <button type="button" onclick="window.InstitutionsManager.deleteLocation('${node.id}')" class="p-1.5 text-red-500 hover:bg-red-500/10 rounded"><i data-lucide="trash-2" class="w-3.5 h-3.5"></i></button>
-                        </div>
-                    </div>
-                </div>
-                <div>
-                   ${childrenHtml}
-                </div>
-            </div>
-        `;
+        if (action === 'edit') {
+            const name = btn.getAttribute('data-name');
+            const type = btn.getAttribute('data-type');
+            this.openLocationModal(node.parent_id, id, name, type);
+        } else if (action === 'add-child') {
+            this.openLocationModal(id);
+        } else if (action === 'delete') {
+            this.deleteLocation(id);
+        } else if (action === 'move-up' || action === 'move-down') {
+            this.moveLocation(node, action.toUpperCase());
+        }
+    },
+
+    async moveLocation(node, direction) {
+        const siblings = this.locations.filter(l => l.parent_id === node.parent_id).sort((a, b) => (a.position - b.position) || a.name.localeCompare(b.name));
+        const currentIndex = siblings.findIndex(s => s.id === node.id);
+        if ((direction === 'MOVE-UP' && currentIndex === 0) || (direction === 'MOVE-DOWN' && currentIndex === siblings.length - 1)) return;
+
+        const targetIndex = direction === 'MOVE-UP' ? currentIndex - 1 : currentIndex + 1;
+        const itemToMove = siblings[currentIndex];
+        const itemTarget = siblings[targetIndex];
+
+        siblings[currentIndex] = itemTarget;
+        siblings[targetIndex] = itemToMove;
+
+        const updates = siblings.map((sibling, index) => ({ id: sibling.id, position: index * 10 }));
+
+        // Optimistic UI update
+        this.locations = this.locations.map(loc => {
+            const u = updates.find(x => x.id === loc.id);
+            return u ? { ...loc, position: u.position } : loc;
+        });
+
+        // Re-render
+        this.render();
+
+        try {
+            const batch = writeBatch(this.db);
+            updates.forEach(u => {
+                const ref = doc(this.db, 'hospital_locations', u.id);
+                batch.update(ref, { position: u.position });
+            });
+            await batch.commit();
+        } catch (e) {
+            console.error("Error moving node:", e);
+            if (window.Toastify) window.Toastify({ text: "Erro ao mover. Tente novamente.", backgroundColor: "#ef4444" }).showToast();
+            await this.fetchLocations(this.selectedOrg.id); // Rollback
+        }
+    },
+
+    handleExportStructure() {
+        if (this.locations.length === 0) {
+            if (window.Toastify) window.Toastify({ text: 'Nada para exportar.', backgroundColor: "#ef4444" }).showToast();
+            return;
+        }
+
+        const buildExportTree = (parentId) => {
+            return this.locations
+                .filter(node => node.parent_id === parentId)
+                .sort((a, b) => a.position - b.position)
+                .map(node => ({
+                    name: node.name,
+                    type_code: node.type_code,
+                    position: node.position,
+                    children: buildExportTree(node.id)
+                }));
+        };
+
+        const treeStr = JSON.stringify(buildExportTree(null), null, 2);
+
+        if (navigator.clipboard) {
+            navigator.clipboard.writeText(treeStr).then(() => {
+                if (window.Toastify) window.Toastify({ text: 'Estrutura copiada em JSON!', backgroundColor: "#4f46e5" }).showToast();
+            });
+        }
+    },
+
+    async handleImportStructure() {
+        if (!this.selectedOrg) return;
+
+        const importJson = prompt("Cole o JSON da estrutura aqui:");
+        if (!importJson) return;
+
+        try {
+            const tree = JSON.parse(importJson);
+            if (window.Toastify) window.Toastify({ text: "Importando, aguarde...", backgroundColor: "#f59e0b" }).showToast();
+
+            const batch = writeBatch(this.db);
+            let count = 0;
+
+            const flattenTree = (nodes, parentId = null) => {
+                nodes.forEach((node, index) => {
+                    const newRef = doc(collection(this.db, 'hospital_locations'));
+                    batch.set(newRef, {
+                        institution_id: this.selectedOrg.id,
+                        parent_id: parentId,
+                        name: node.name,
+                        type_code: node.type_code,
+                        position: node.position || (index * 10),
+                        status: 'ACTIVE'
+                    });
+                    count++;
+                    if (node.children && node.children.length > 0) {
+                        flattenTree(node.children, newRef.id);
+                    }
+                });
+            };
+
+            flattenTree(tree);
+
+            await batch.commit();
+            if (window.Toastify) window.Toastify({ text: `Sucesso! ${count} locais importados.`, backgroundColor: "#4f46e5" }).showToast();
+
+            await this.fetchLocations(this.selectedOrg.id);
+        } catch (error) {
+            console.error("Import error:", error);
+            if (window.Toastify) window.Toastify({ text: 'Erro ao analisar JSON ou importar. Verifique o formato.', backgroundColor: "#ef4444" }).showToast();
+        }
+    },
+
+    triggerFileUpload(field) {
+        if (!this.selectedOrg) return;
+        this.uploadingField = field;
+        const input = document.getElementById('inst-hidden-file-input');
+        if (input) input.click();
+    },
+
+    async handleFileChange(event) {
+        const file = event.target.files[0];
+        if (!file || !this.selectedOrg || !this.uploadingField || !this.storage) return;
+
+        const fileExt = file.name.split('.').pop();
+        const fileName = `${this.selectedOrg.id}/${this.uploadingField}_${Date.now()}.${fileExt}`;
+        const storageRef = ref(this.storage, `institution-assets/${fileName}`);
+
+        if (window.Toastify) window.Toastify({ text: "Iniciando upload...", backgroundColor: "#f59e0b" }).showToast();
+
+        try {
+            const snapshot = await uploadBytes(storageRef, file);
+            const downloadURL = await getDownloadURL(snapshot.ref);
+
+            // Save in DB
+            await updateDoc(doc(this.db, 'institutions', this.selectedOrg.id), {
+                [this.uploadingField]: downloadURL
+            });
+
+            // Re-render UI
+            this.selectedOrg[this.uploadingField] = downloadURL;
+            this.institutions = this.institutions.map(org => org.id === this.selectedOrg.id ? this.selectedOrg : org);
+            this.renderTabContent();
+
+            if (window.Toastify) window.Toastify({ text: "Arquivo salvo com sucesso!", backgroundColor: "#4f46e5" }).showToast();
+        } catch (error) {
+            console.error(error);
+            if (window.Toastify) window.Toastify({ text: "Erro ao fazer upload.", backgroundColor: "#ef4444" }).showToast();
+        } finally {
+            event.target.value = ''; // Reset input
+            this.uploadingField = null;
+        }
     },
 
     renderModals() {
