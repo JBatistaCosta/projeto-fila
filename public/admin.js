@@ -10,6 +10,7 @@ import { RolesView } from './uiadmin/templates/roles.js';
 import { AuditView } from './uiadmin/templates/audit.js';
 import { OfficialFilesView } from './uiadmin/templates/officialFiles.js';
 import { Modals } from './uiadmin/modals.js';
+import { InstitutionsManager } from './uiadmin/InstitutionsManager.js';
 
 // 1. Mount Base UI
 const appRoot = document.getElementById('app-root');
@@ -72,18 +73,18 @@ window.switchTab = function (tabId) {
 };
 
 export const dom = {
-    authContainer: document.getElementById('auth-container'),
-    mainContent: document.getElementById('main-content'),
-    sidebar: document.getElementById('main-sidebar'),
-    logoutBtn: document.getElementById('logout-btn'),
-    loginForm: document.getElementById('login-form'),
-    loginError: document.getElementById('login-error'),
-    tableContainer: document.getElementById('institutions-table-container'),
-    createInstForm: document.getElementById('create-institution-form'),
-    userAvatar: document.getElementById('user-avatar'),
-    userEmailDisplay: document.getElementById('user-email-display'),
-    editInstForm: document.getElementById('edit-inst-form'),
-    totalInstitutionsCount: document.getElementById('total-institutions-count')
+    get authContainer() { return document.getElementById('auth-container') },
+    get mainContent() { return document.getElementById('main-content') },
+    get sidebar() { return document.getElementById('main-sidebar') },
+    get logoutBtn() { return document.getElementById('logout-btn') },
+    get loginForm() { return document.getElementById('login-form') },
+    get loginError() { return document.getElementById('login-error') },
+    get tableContainer() { return document.getElementById('institutions-table-container') },
+    get createInstForm() { return document.getElementById('create-institution-form') },
+    get userAvatar() { return document.getElementById('user-avatar') },
+    get userEmailDisplay() { return document.getElementById('user-email-display') },
+    get editInstForm() { return document.getElementById('edit-inst-form') },
+    get totalInstitutionsCount() { return document.getElementById('total-institutions-count') }
 };
 
 function showToast(message, type = 'success') {
@@ -113,7 +114,7 @@ onAuthStateChanged(auth, async (user) => {
                 dom.userEmailDisplay.textContent = user.email;
                 dom.userAvatar.textContent = user.email.substring(0, 2);
 
-                loadInstitutions();
+                InstitutionsManager.init(db);
                 injectHospitalBasics();
             } else {
                 await signOut(auth);
@@ -385,368 +386,7 @@ async function injectHospitalBasics() {
     }
 }
 
-window.loadInstitutions = async function loadInstitutions() {
-    dom.tableContainer.innerHTML = `
-        <div class="p-12 text-center text-slate-500 flex flex-col items-center">
-            <i data-lucide="loader-2" class="w-8 h-8 animate-spin text-indigo-500 mb-4"></i>
-            Coletando instâncias...
-        </div>`;
-
-    // Recarrega ícones do Lucide pro loader
-    if (window.lucide) window.lucide.createIcons();
-
-    try {
-        const querySnapshot = await getDocs(collection(db, 'institutions'));
-
-        dom.totalInstitutionsCount.textContent = querySnapshot.empty ? '0' : querySnapshot.size;
-
-        let html = `
-            <table class="w-full text-left border-collapse">
-                <thead>
-                    <tr class="border-b border-slate-800 text-xs uppercase tracking-wider text-slate-500">
-                        <th class="p-4 font-bold">Identificador Hex</th>
-                        <th class="p-4 font-bold">Nome do Ambiente</th>
-                        <th class="p-4 font-bold">Status</th>
-                        <th class="p-4 font-bold">Plano</th>
-                        <th class="p-4 font-bold">Responsável</th>
-                        <th class="p-4 font-bold text-right">Data Câmbio</th>
-                        <th class="p-4 font-bold text-center">Ações</th>
-                    </tr>
-                </thead>
-                <tbody class="divide-y divide-slate-800/50">
-        `;
-
-        if (querySnapshot.empty) {
-            html += `
-                <tr>
-                    <td colspan="6" class="p-8 text-center text-slate-500">
-                        <div class="flex flex-col items-center gap-3">
-                            <i data-lucide="ghost" class="w-12 h-12 text-slate-800"></i>
-                            <span>Nenhuma instância provisionada até o momento.</span>
-                        </div>
-                    </td>
-                </tr>`;
-        } else {
-            querySnapshot.forEach((doc) => {
-                const data = doc.data();
-                let dateStr = 'LEGADO (NÃO IDENTIFICADO)';
-
-                if (data.createdAt) {
-                    dateStr = new Date(data.createdAt.seconds * 1000).toLocaleDateString('pt-BR');
-                } else if (data.migratedAt) {
-                    dateStr = new Date(data.migratedAt.seconds * 1000).toLocaleDateString('pt-BR') + ' <span class="text-[10px] bg-amber-500/10 text-amber-500 border border-amber-500/20 px-1.5 py-0.5 rounded ml-2">MIGRADO</span>';
-                }
-
-                let statusBadge = data.status === 'ACTIVE'
-                    ? '<span class="bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 px-2 py-1 rounded text-[10px] font-bold">ATIVO</span>'
-                    : (data.status === 'INACTIVE' ? '<span class="bg-red-500/10 text-red-400 border border-red-500/20 px-2 py-1 rounded text-[10px] font-bold">INATIVO</span>' : '<span class="bg-slate-800 text-slate-400 px-2 py-1 rounded text-[10px] font-bold">PENDENTE</span>');
-
-                let planBadge = `<span class="bg-indigo-500/10 text-indigo-400 border border-indigo-500/20 px-2 py-1 rounded text-[10px] font-bold">${data.plan_tier || 'FREE'}</span>`;
-
-                const escapedData = JSON.stringify({
-                    id: doc.id,
-                    name: data.name || '',
-                    status: data.status || 'ACTIVE',
-                    plan_tier: data.plan_tier || 'FREE',
-                    cnes: data.cnes || '',
-                    mantenedora: data.mantenedora || '',
-                    adminName: data.adminName || '',
-                    adminEmail: data.adminEmail || ''
-                }).replace(/"/g, '&quot;');
-
-                html += `
-                    <tr class="hover:bg-slate-800/50 transition-colors group cursor-default">
-                        <td class="p-4">
-                            <div class="flex items-center gap-3">
-                                <i data-lucide="database" class="w-4 h-4 text-slate-600 group-hover:text-indigo-400 transition-colors"></i>
-                                <span class="text-xs font-mono text-slate-400 group-hover:text-white transition-colors">${doc.id}</span>
-                            </div>
-                        </td>
-                        <td class="p-4 text-sm font-semibold text-white">${data.name || 'Sem Rótulo'}</td>
-                        <td class="p-4 text-sm">${statusBadge}</td>
-                        <td class="p-4 text-sm">${planBadge}</td>
-                        <td class="p-4 text-xs text-slate-400">
-                            <div class="font-bold text-slate-300">${data.adminName || 'Conta Legado'}</div>
-                            <div class="truncate max-w-[150px]" title="${data.adminEmail || ''}">${data.adminEmail || '-'}</div>
-                        </td>
-                        <td class="p-4 text-sm text-slate-400 text-right">${dateStr}</td>
-                        <td class="p-4 text-center space-x-2 whitespace-nowrap">
-                            <button onclick="openEditInstModal(${escapedData})" class="p-1.5 text-slate-400 hover:text-indigo-400 transition-colors rounded hover:bg-slate-800/50" title="Editar Instituição / Responsável">
-                                <i data-lucide="edit" class="w-4 h-4"></i>
-                            </button>
-                            <button onclick="openAdminManagerModal('${doc.id}', '${(data.name || 'Sem Nome').replace(/'/g, "\\'")}')"
-                                class="p-1.5 text-slate-400 hover:text-amber-400 transition-colors rounded hover:bg-slate-800/50" title="🛡️ Gerir Admins Locais">
-                                <i data-lucide="shield" class="w-4 h-4"></i>
-                            </button>
-                            ${data.status === 'INACTIVE' ? `
-                            <button onclick="deleteInstitution('${doc.id}')" class="p-1.5 text-slate-400 hover:text-red-400 transition-colors rounded hover:bg-slate-800/50" title="Excluir Instituição Inativa">
-                                <i data-lucide="trash-2" class="w-4 h-4"></i>
-                            </button>` : ''}
-                            <a href="institution_dashboard.html?inst=${doc.id}" class="p-1.5 text-slate-400 hover:text-emerald-400 transition-colors rounded hover:bg-slate-800/50 inline-block" title="Acessar Painel da Instituição (Cargos, Usuários)">
-                                <i data-lucide="external-link" class="w-4 h-4"></i>
-                            </a>
-                        </td>
-                    </tr>
-                `;
-            });
-        }
-
-        html += `</tbody></table>`;
-        dom.tableContainer.innerHTML = html;
-        if (window.lucide) window.lucide.createIcons();
-    } catch (error) {
-        console.error("Erro ao carregar instituições:", error);
-        dom.tableContainer.innerHTML = `
-            <div class="p-8 text-center text-red-400 font-semibold bg-red-500/10 border border-red-500/20 m-6 rounded-lg">
-                <i data-lucide="alert-triangle" class="w-6 h-6 mx-auto mb-2"></i>
-                Permissão de Consulta Negada.<br>O Token do Google ainda não autorizou sua rede.
-            </div>`;
-        if (window.lucide) window.lucide.createIcons();
-    }
-}
-
-// Em vez do antigo modal salva, amarramos no form inline.
-dom.createInstForm.addEventListener('submit', async (e) => {
-    e.preventDefault();
-
-    const btn = e.target.querySelector('button[type="submit"]');
-    const oldHtml = btn.innerHTML;
-    btn.disabled = true;
-    btn.innerHTML = `<i data-lucide="loader-2" class="w-4 h-4 animate-spin text-white"></i> Injetando...`;
-    if (window.lucide) window.lucide.createIcons();
-
-    const name = document.getElementById('inst-name').value;
-    const adminEmail = document.getElementById('admin-email').value;
-    const adminPassword = document.getElementById('admin-password').value;
-
-    try {
-        const createInstitution = httpsCallable(functions, 'createInstitution');
-        const result = await createInstitution({ name, adminEmail, adminPassword });
-
-        showToast(`Espaço provisionado: ${result.data.institutionId}`);
-        dom.createInstForm.reset();
-        await window.loadInstitutions();
-    } catch (error) {
-        console.error(error);
-        if (error.code === 'functions/permission-denied') {
-            showToast('Erro: Permissão negada as regras do Firebase. Acesso Revogado.', 'error');
-        } else {
-            showToast('Erro de Conexão. Cloud Function Falhou.', 'error');
-        }
-    } finally {
-        btn.disabled = false;
-        btn.innerHTML = oldHtml;
-        if (window.lucide) window.lucide.createIcons();
-    }
-});
-
-// --- EDIÇÃO DE INSTITUIÇÃO ---
-window.openEditInstModal = function (instData) {
-    document.getElementById('edit-inst-id').value = instData.id;
-    document.getElementById('edit-inst-name').value = instData.name;
-    document.getElementById('edit-inst-status').value = instData.status;
-    document.getElementById('edit-inst-plan').value = instData.plan_tier;
-    document.getElementById('edit-inst-cnes').value = instData.cnes;
-    document.getElementById('edit-inst-mantenedora').value = instData.mantenedora;
-    document.getElementById('edit-inst-admin-name').value = instData.adminName || '';
-    document.getElementById('edit-inst-admin-email').value = instData.adminEmail || '';
-
-    document.getElementById('edit-inst-modal').classList.remove('hidden');
-    document.getElementById('edit-inst-modal').classList.add('flex');
-    if (window.lucide) window.lucide.createIcons();
-};
-
-
-
-// Listener para Salvar Edição
-if (dom.editInstForm) {
-    dom.editInstForm.addEventListener('submit', async (e) => {
-        e.preventDefault();
-        const instId = document.getElementById('edit-inst-id').value;
-        const btn = document.getElementById('edit-inst-save-btn');
-        const oldHtml = btn.innerHTML;
-
-        try {
-            btn.disabled = true;
-            btn.innerHTML = `<i data-lucide="loader-2" class="w-4 h-4 animate-spin"></i> Salvando...`;
-            if (window.lucide) window.lucide.createIcons();
-
-            const updatedData = {
-                name: document.getElementById('edit-inst-name').value,
-                status: document.getElementById('edit-inst-status').value,
-                plan_tier: document.getElementById('edit-inst-plan').value,
-                cnes: document.getElementById('edit-inst-cnes').value,
-                mantenedora: document.getElementById('edit-inst-mantenedora').value,
-                adminName: document.getElementById('edit-inst-admin-name').value,
-                adminEmail: document.getElementById('edit-inst-admin-email').value,
-                updatedAt: new Date()
-            };
-
-            const instRef = doc(db, 'institutions', instId);
-            await updateDoc(instRef, updatedData);
-
-            showToast('Instituição atualizada com sucesso!');
-            closeEditInstModal();
-            loadInstitutions();
-        } catch (error) {
-            console.error("Erro ao atualizar instituição:", error);
-            showToast('Erro ao atualizar instituição.', 'error');
-        } finally {
-            btn.disabled = false;
-            btn.innerHTML = oldHtml;
-            if (window.lucide) window.lucide.createIcons();
-        }
-    });
-}
-
-window.closeEditInstModal = function () {
-    document.getElementById('edit-inst-modal').classList.add('hidden');
-    document.getElementById('edit-inst-modal').classList.remove('flex');
-    if (dom.editInstForm) dom.editInstForm.reset();
-};
-
-// --- GESTÃO DE ADMINS LOCAIS ---
-let _adminManagerInstId = null;
-
-window.openAdminManagerModal = async function (instId, instName) {
-    _adminManagerInstId = instId;
-    document.getElementById('admin-manager-inst-name').textContent = instName;
-    document.getElementById('admin-manager-modal').classList.remove('hidden');
-    document.getElementById('admin-manager-modal').classList.add('flex');
-    if (window.lucide) window.lucide.createIcons();
-
-    const tbody = document.getElementById('admin-manager-users-body');
-    tbody.innerHTML = `<tr><td colspan="4" class="p-8 text-center text-slate-500"><i data-lucide="loader-2" class="w-6 h-6 animate-spin text-indigo-500 mx-auto mb-2"></i>Carregando...</td></tr>`;
-    if (window.lucide) window.lucide.createIcons();
-
-    try {
-        const usersSnap = await getDocs(collection(db, `institutions/${instId}/users`));
-        let html = '';
-
-        if (usersSnap.empty) {
-            html = `<tr><td colspan="4" class="p-8 text-center text-slate-500">Nenhum usuário nesta instituição.</td></tr>`;
-        } else {
-            usersSnap.forEach((userDoc) => {
-                const data = userDoc.data();
-                const uid = userDoc.id;
-                const isAdmin = data.roles && data.roles.includes('ADM');
-                const rolesStr = data.roles && data.roles.length ? data.roles.join(', ') : 'Nenhum';
-
-                let statusBadge = `<span class="bg-slate-800 text-slate-400 px-2 py-1 rounded text-[10px] font-bold">?</span>`;
-                if (data.status === 'ACTIVE' || !data.status) statusBadge = `<span class="bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 px-2 py-1 rounded text-[10px] font-bold">ATIVO</span>`;
-                if (data.status === 'REVOKED') statusBadge = `<span class="bg-red-500/10 text-red-400 border border-red-500/20 px-2 py-1 rounded text-[10px] font-bold">REVOGADO</span>`;
-
-                html += `
-                    <tr class="hover:bg-slate-800/50 transition-colors">
-                        <td class="p-3">
-                            <div class="font-bold text-sm text-slate-200">${data.fullName || 'Sem Nome'}</div>
-                            <div class="text-xs text-slate-500">${data.email || uid}</div>
-                        </td>
-                        <td class="p-3 text-xs text-slate-400 font-mono">${rolesStr}</td>
-                        <td class="p-3 text-center">${statusBadge}</td>
-                        <td class="p-3 text-center">
-                            <button onclick="toggleAdminRole('${instId}', '${uid}', ${isAdmin})" 
-                                class="px-3 py-1.5 rounded-lg text-xs font-bold transition-all ${isAdmin
-                        ? 'bg-amber-500/10 text-amber-400 border border-amber-500/20 hover:bg-red-500/20 hover:text-red-400 hover:border-red-500/30'
-                        : 'bg-slate-800 text-slate-400 border border-slate-700 hover:bg-emerald-500/20 hover:text-emerald-400 hover:border-emerald-500/30'}">
-                                ${isAdmin ? '🛡️ ADM Ativo — Revogar' : '➕ Promover a ADM'}
-                            </button>
-                        </td>
-                    </tr>
-                `;
-            });
-        }
-
-        tbody.innerHTML = html;
-        if (window.lucide) window.lucide.createIcons();
-    } catch (error) {
-        console.error('Erro ao carregar usuários da instituição:', error);
-        tbody.innerHTML = `<tr><td colspan="4" class="p-8 text-center text-red-400 font-bold">Erro ao carregar usuários.</td></tr>`;
-    }
-};
-
-window.closeAdminManagerModal = function () {
-    document.getElementById('admin-manager-modal').classList.add('hidden');
-    document.getElementById('admin-manager-modal').classList.remove('flex');
-    _adminManagerInstId = null;
-};
-
-window.toggleAdminRole = async function (instId, userId, isCurrentlyAdmin) {
-    const action = isCurrentlyAdmin ? 'DEMOTE' : 'PROMOTE';
-    const confirmMsg = isCurrentlyAdmin
-        ? 'Tem certeza que deseja REVOGAR o papel de Administrador Local deste usuário?'
-        : 'Tem certeza que deseja PROMOVER este usuário a Administrador Local?';
-
-    if (!confirm(confirmMsg)) return;
-
-    try {
-        const assignAdmin = httpsCallable(functions, 'assignInstitutionAdmin');
-        await assignAdmin({ institutionId: instId, userId, action });
-        showToast(action === 'PROMOTE' ? 'Usuário promovido a ADM!' : 'Papel ADM revogado.');
-        // Refresh the modal
-        const instName = document.getElementById('admin-manager-inst-name').textContent;
-        await openAdminManagerModal(instId, instName);
-    } catch (error) {
-        console.error('Erro ao alterar role ADM:', error);
-        showToast(error.message || 'Erro ao alterar permissão.', 'error');
-    }
-};
-
-document.getElementById('edit-inst-form').addEventListener('submit', async (e) => {
-    e.preventDefault();
-    const btn = document.getElementById('edit-inst-save-btn');
-    const oldHtml = btn.innerHTML;
-    btn.disabled = true;
-    btn.innerHTML = `<i data-lucide="loader-2" class="w-4 h-4 animate-spin text-white"></i> Salvando...`;
-
-    const instId = document.getElementById('edit-inst-id').value;
-    const name = document.getElementById('edit-inst-name').value;
-    const status = document.getElementById('edit-inst-status').value;
-    const plan_tier = document.getElementById('edit-inst-plan').value;
-    const cnes = document.getElementById('edit-inst-cnes').value;
-    const mantenedora = document.getElementById('edit-inst-mantenedora').value;
-    const adminName = document.getElementById('edit-inst-admin-name').value;
-    const adminEmail = document.getElementById('edit-inst-admin-email').value;
-
-    try {
-        const instRef = doc(db, 'institutions', instId);
-        await updateDoc(instRef, {
-            name,
-            status,
-            plan_tier,
-            cnes,
-            mantenedora,
-            adminName,
-            adminEmail
-        });
-        showToast('Instituição atualizada com sucesso!');
-        closeEditInstModal();
-        await window.loadInstitutions();
-    } catch (error) {
-        console.error("Erro ao atualizar instituição:", error);
-        showToast('Erro ao atualizar instituição.', 'error');
-    } finally {
-        btn.disabled = false;
-        btn.innerHTML = oldHtml;
-        if (window.lucide) window.lucide.createIcons();
-    }
-});
-
-// --- EXCLUSÃO DE INSTITUIÇÃO (APENAS DESENVOLVIMENTO) ---
-window.deleteInstitution = async function (instId) {
-    if (!confirm(`MODO DESENVOLVEDOR: Tem certeza absoluta que deseja excluir a instituição (ID: ${instId})? Esta ação é irreversível e subcoleções podem ficar orfãs no banco de dados.`)) {
-        return;
-    }
-
-    try {
-        await deleteDoc(doc(db, 'institutions', instId));
-        showToast('Instituição excluída com sucesso!', 'success');
-        await window.loadInstitutions();
-    } catch (error) {
-        console.error("Erro ao excluir instituição:", error);
-        showToast('Erro ao excluir instituição: ' + error.message, 'error');
-    }
-};
+// --- RESERVED: Legacy institution form handlers were removed from here. ---
 
 // --- CARGOS GLOBAIS ---
 window.loadGlobalRoles = async function () {
