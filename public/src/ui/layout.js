@@ -136,9 +136,13 @@ export const Layout = {
 
                     <div class="my-2 border-t border-white/10"></div>
 
-                    <a href="users.html" class="sidebar-nav-item no-underline">
-                        <div class="nav-icon bg-yellow-500/20">👥</div>
-                        <span class="nav-label">Usuários</span>
+                    <a href="#" id="nav-inst-dash-link" class="sidebar-nav-item no-underline hidden">
+                        <div class="nav-icon bg-emerald-500/20 text-emerald-400">🏢</div>
+                        <span class="nav-label text-emerald-400 font-bold">Gestão da Unidade</span>
+                    </a>
+                    <a href="users.html" id="nav-users-link" class="sidebar-nav-item no-underline hidden">
+                        <div class="nav-icon bg-yellow-500/20 text-yellow-500">👥</div>
+                        <span class="nav-label font-bold text-yellow-500">Usuários</span>
                     </a>
                     <div class="sidebar-nav-item nav-btn" data-action="open-popup">
                         <div class="nav-icon bg-blue-400/20">💊</div>

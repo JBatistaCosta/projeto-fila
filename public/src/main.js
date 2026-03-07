@@ -361,6 +361,20 @@ function applyPermissionsToUI() {
             Toast.error("Você não tem permissão para acessar nenhum módulo.");
         }
     }
+
+    // --- VISIBILIDADE DE LINKS DE GESTÃO ---
+    const instLink = document.getElementById('nav-inst-dash-link');
+    const usersLink = document.getElementById('nav-users-link');
+    if (state.permissions.is_sys_admin) {
+        if (instLink) {
+            instLink.classList.remove('hidden');
+            instLink.href = `institution_dashboard.html?id=${state.establishmentId}`;
+        }
+        if (usersLink) usersLink.classList.remove('hidden');
+    } else {
+        if (instLink) instLink.classList.add('hidden');
+        if (usersLink) usersLink.classList.add('hidden');
+    }
 }
 
 function handleUserLogout(user) {

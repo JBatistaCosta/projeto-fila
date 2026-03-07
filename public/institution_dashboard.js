@@ -45,9 +45,9 @@ onAuthStateChanged(auth, async (user) => {
     if (user) {
         currentUserId = user.uid;
 
-        // Check URL for institution ID (e.g., ?id=XYZ)
+        // Check URL for institution ID (e.g., ?id=XYZ or ?inst=XYZ)
         const urlParams = new URLSearchParams(window.location.search);
-        const instId = urlParams.get('id');
+        const instId = urlParams.get('id') || urlParams.get('inst');
 
         if (!instId) {
             // Se não tem ID na URL, busca o activeInstitutionId do perfil global
