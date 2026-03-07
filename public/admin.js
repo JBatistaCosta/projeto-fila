@@ -3,7 +3,75 @@ import { collection, getDocs, doc, getDoc, setDoc, updateDoc, deleteDoc } from "
 import { onAuthStateChanged, signInWithEmailAndPassword, signOut } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
 import { httpsCallable } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-functions.js";
 
-const dom = {
+import { Layout } from './uiadmin/layout.js';
+import { AuthUI } from './uiadmin/auth.js';
+import { DashboardView } from './uiadmin/templates/dashboard.js';
+import { RolesView } from './uiadmin/templates/roles.js';
+import { AuditView } from './uiadmin/templates/audit.js';
+import { OfficialFilesView } from './uiadmin/templates/officialFiles.js';
+import { Modals } from './uiadmin/modals.js';
+
+// 1. Mount Base UI
+const appRoot = document.getElementById('app-root');
+appRoot.innerHTML = Layout.render();
+
+document.getElementById('auth-root').innerHTML = AuthUI.render();
+document.getElementById('app-views').innerHTML =
+    DashboardView.render() +
+    RolesView.render() +
+    AuditView.render() +
+    OfficialFilesView.render();
+document.getElementById('modals-root').innerHTML = Modals.render();
+
+// 2. Attach Global switchTab
+window.switchTab = function (tabId) {
+    document.getElementById('view-dashboard').classList.add('hidden');
+    document.getElementById('view-auditoria').classList.add('hidden');
+    document.getElementById('view-roles').classList.add('hidden');
+    document.getElementById('view-official-files').classList.add('hidden');
+
+    document.getElementById('nav-dashboard').classList.remove('bg-indigo-600', 'text-white', 'shadow-lg', 'shadow-indigo-900/30', 'border-indigo-500');
+    document.getElementById('nav-dashboard').classList.add('text-slate-400', 'border-transparent');
+    document.getElementById('nav-auditoria').classList.remove('bg-indigo-600', 'text-white', 'shadow-lg', 'shadow-indigo-900/30', 'border-indigo-500');
+    document.getElementById('nav-auditoria').classList.add('text-slate-400', 'border-transparent');
+    document.getElementById('nav-roles').classList.remove('bg-indigo-600', 'text-white', 'shadow-lg', 'shadow-indigo-900/30', 'border-indigo-500');
+    document.getElementById('nav-roles').classList.add('text-slate-400', 'border-transparent');
+    document.getElementById('nav-official-files').classList.remove('bg-indigo-600', 'text-white', 'shadow-lg', 'shadow-indigo-900/30', 'border-indigo-500');
+    document.getElementById('nav-official-files').classList.add('text-slate-400', 'border-transparent');
+
+    if (tabId === 'dashboard') {
+        document.getElementById('view-dashboard').classList.remove('hidden');
+        document.getElementById('nav-dashboard').classList.remove('text-slate-400', 'border-transparent');
+        document.getElementById('nav-dashboard').classList.add('bg-indigo-600', 'text-white', 'shadow-lg', 'shadow-indigo-900/30', 'border-indigo-500');
+        document.getElementById('page-title').innerHTML = 'Gestão de Hospitais';
+        document.getElementById('page-subtitle').innerHTML = 'Crie e gerencie os espaços de trabalho dos seus clientes globais.';
+    } else if (tabId === 'auditoria') {
+        document.getElementById('view-auditoria').classList.remove('hidden');
+        document.getElementById('nav-auditoria').classList.remove('text-slate-400', 'border-transparent');
+        document.getElementById('nav-auditoria').classList.add('bg-indigo-600', 'text-white', 'shadow-lg', 'shadow-indigo-900/30', 'border-indigo-500');
+        document.getElementById('page-title').innerHTML = '<i data-lucide="history" class="w-8 h-8 text-indigo-500"></i> Auditoria de Sistema';
+        document.getElementById('page-subtitle').innerHTML = 'Rastreamento de todas as ações administrativas do SaaS.';
+        if (window.loadGlobalAudit) window.loadGlobalAudit();
+    } else if (tabId === 'roles') {
+        document.getElementById('view-roles').classList.remove('hidden');
+        document.getElementById('nav-roles').classList.remove('text-slate-400', 'border-transparent');
+        document.getElementById('nav-roles').classList.add('bg-indigo-600', 'text-white', 'shadow-lg', 'shadow-indigo-900/30', 'border-indigo-500');
+        document.getElementById('page-title').innerHTML = '<i data-lucide="briefcase" class="w-8 h-8 text-indigo-500"></i> Cargos Globais';
+        document.getElementById('page-subtitle').innerHTML = 'Crie cargos (funções/CBO) padrões que poderão ser usados por todos os clientes.';
+        if (window.loadGlobalRoles) window.loadGlobalRoles();
+    } else if (tabId === 'official-files') {
+        document.getElementById('view-official-files').classList.remove('hidden');
+        document.getElementById('nav-official-files').classList.remove('text-slate-400', 'border-transparent');
+        document.getElementById('nav-official-files').classList.add('bg-indigo-600', 'text-white', 'shadow-lg', 'shadow-indigo-900/30', 'border-indigo-500');
+        document.getElementById('page-title').innerHTML = '<i data-lucide="file-json" class="w-8 h-8 text-indigo-500"></i> Tabelas Oficiais';
+        document.getElementById('page-subtitle').innerHTML = 'Gerencie SIGTAP, CID-10, CBO e outras tabelas globais do sistema.';
+        if (window.loadOfficialFiles) window.loadOfficialFiles();
+    }
+
+    if (window.lucide) window.lucide.createIcons();
+};
+
+export const dom = {
     authContainer: document.getElementById('auth-container'),
     mainContent: document.getElementById('main-content'),
     sidebar: document.getElementById('main-sidebar'),
