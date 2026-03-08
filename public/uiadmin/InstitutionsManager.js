@@ -1,4 +1,4 @@
-import { collection, getDocs, doc, query, orderBy, setDoc, updateDoc, deleteDoc, getDoc, writeBatch } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+import { collection, getDocs, doc, query, orderBy, setDoc, updateDoc, deleteDoc, getDoc, writeBatch, where } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
 import { ref, uploadBytes, getDownloadURL } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-storage.js";
 import { renderLocationTree } from "./templates/structure.js";
 
@@ -100,7 +100,58 @@ export const InstitutionsManager = {
         try {
             const typesSnap = await getDocs(query(collection(this.db, 'location_types'), orderBy('name')));
             this.locationTypes = typesSnap.docs.map(d => d.data());
-        } catch (e) { console.error("Error loading location types:", e) }
+
+            // Fallback if collection is empty
+            if (this.locationTypes.length === 0) {
+                this.locationTypes = [
+                    // --- STRUCTURE ---
+                    { code: 'HOSPITAL', name: 'Hospital Principal', category: 'STRUCTURE', is_bed: false },
+                    { code: 'CLINIC', name: 'Clínica Corporativa / Filial', category: 'STRUCTURE', is_bed: false },
+                    { code: 'BUILDING', name: 'Prédio / Bloco', category: 'STRUCTURE', is_bed: false },
+                    { code: 'FLOOR', name: 'Andar', category: 'STRUCTURE', is_bed: false },
+                    { code: 'WARD', name: 'Ala / Setor', category: 'STRUCTURE', is_bed: false },
+                    // --- CLINICAL ---
+                    { code: 'ROOM', name: 'Quarto / Enfermaria', category: 'CLINICAL', is_bed: false },
+                    { code: 'BED', name: 'Leito Comum', category: 'CLINICAL', is_bed: true },
+                    { code: 'ICU_BED', name: 'Leito UTI', category: 'CLINICAL', is_bed: true },
+                    { code: 'OBS_BED', name: 'Leito de Observação', category: 'CLINICAL', is_bed: true },
+                    { code: 'STABILIZATION_ROOM', name: 'Sala de Estabilização', category: 'CLINICAL', is_bed: false },
+                    { code: 'CRIB', name: 'Berço / Incubadora', category: 'CLINICAL', is_bed: true },
+                    { code: 'OR_CENTER', name: 'Centro Cirúrgico', category: 'CLINICAL', is_bed: false },
+                    { code: 'OR_ROOM', name: 'Sala de Cirurgia', category: 'CLINICAL', is_bed: false },
+                    { code: 'PROCEDURE_ROOM', name: 'Sala de Procedimentos', category: 'CLINICAL', is_bed: false },
+                    { code: 'RPA_ROOM', name: 'Recuperação Pós-Anestésica (RPA)', category: 'CLINICAL', is_bed: false },
+                    { code: 'TRIAGE', name: 'Sala de Triagem / Acolhimento', category: 'CLINICAL', is_bed: false },
+                    { code: 'CONSULTING', name: 'Consultório Médico', category: 'CLINICAL', is_bed: false },
+                    { code: 'MEDICATION_ROOM', name: 'Sala de Medicação', category: 'CLINICAL', is_bed: false },
+                    // --- SUPPORT ---
+                    { code: 'NURSING_STATION', name: 'Posto de Enfermagem', category: 'SUPPORT', is_bed: false },
+                    { code: 'MEDICATION_POST', name: 'Posto de Medicamentos', category: 'SUPPORT', is_bed: false },
+                    { code: 'MED_CART', name: 'Carrinho de Urgência / Carrinho de Medicamentos', category: 'SUPPORT', is_bed: false },
+                    { code: 'PHARMACY', name: 'Farmácia Hospitalar / Satélite', category: 'SUPPORT', is_bed: false },
+                    { code: 'STORAGE', name: 'Almoxarifado', category: 'SUPPORT', is_bed: false },
+                    { code: 'CME', name: 'Central de Esterilização (CME)', category: 'SUPPORT', is_bed: false },
+                    { code: 'DIRTY_UTILITY', name: 'Expurgo / DML', category: 'SUPPORT', is_bed: false },
+                    { code: 'CLEAN_UTILITY', name: 'Sala de Utilidades Limpa', category: 'SUPPORT', is_bed: false },
+                    { code: 'MORGUE', name: 'Necrotério / Morgue', category: 'SUPPORT', is_bed: false },
+                    { code: 'LAUNDRY', name: 'Lavanderia', category: 'SUPPORT', is_bed: false },
+                    { code: 'CAFETERIA', name: 'Refeitório / Copa', category: 'SUPPORT', is_bed: false },
+                    // --- DIAGNOSTIC ---
+                    { code: 'LAB', name: 'Laboratório de Análises', category: 'DIAGNOSTIC', is_bed: false },
+                    { code: 'BLOOD_DRAW', name: 'Sala de Coleta', category: 'DIAGNOSTIC', is_bed: false },
+                    { code: 'IMAGING', name: 'Sala de Exames (Imagem/Raio-X)', category: 'DIAGNOSTIC', is_bed: false },
+                    { code: 'REPORT_ROOM', name: 'Sala de Laudos', category: 'DIAGNOSTIC', is_bed: false },
+                    // --- ADMIN ---
+                    { code: 'RECEPTION', name: 'Recepção / Guichê', category: 'ADMIN', is_bed: false },
+                    { code: 'WAITING_ROOM', name: 'Sala de Espera', category: 'ADMIN', is_bed: false },
+                    { code: 'OFFICE', name: 'Escritório Administrativo', category: 'ADMIN', is_bed: false },
+                    { code: 'BILLING', name: 'Setor de Faturamento', category: 'ADMIN', is_bed: false },
+                    { code: 'SAME', name: 'Arquivo Médico (SAME)', category: 'ADMIN', is_bed: false }
+                ];
+            }
+        } catch (e) {
+            console.error("Error loading location types:", e);
+        }
     },
 
     async fetchInstitutions() {
@@ -109,8 +160,15 @@ export const InstitutionsManager = {
             if (listContainer) listContainer.innerHTML = `<div class="p-8 text-center text-slate-500 flex flex-col items-center"><i data-lucide="loader-2" class="w-8 h-8 animate-spin text-indigo-500 mb-4"></i> Carregando...</div>`;
             if (window.lucide) window.lucide.createIcons();
 
-            const snap = await getDocs(query(collection(this.db, 'institutions'), orderBy('created_at')));
+            const snap = await getDocs(collection(this.db, 'institutions'));
             this.institutions = snap.docs.map(doc => ({ id: doc.id, ...doc.data() }));
+
+            // Sort locally to avoid Firebase dropping rows without created_at
+            this.institutions.sort((a, b) => {
+                const tA = a.created_at?.seconds || 0;
+                const tB = b.created_at?.seconds || 0;
+                return tA - tB;
+            });
 
             this.renderSidebar();
             if (!this.selectedOrg) this.handleSelectOrg(null); // Force details refresh
@@ -130,8 +188,8 @@ export const InstitutionsManager = {
 
     async fetchInstUsers(orgId) {
         try {
-            const snap = await getDocs(collection(this.db, 'institution_users'));
-            this.instUsers = snap.docs.map(d => ({ id: d.id, ...d.data() })).filter(u => u.institution_id === orgId);
+            const snap = await getDocs(collection(this.db, `institutions/${orgId}/users`));
+            this.instUsers = snap.docs.map(d => ({ id: d.id, ...d.data() }));
             this.renderTabContent();
         } catch (e) { console.error(e) }
     },
@@ -364,7 +422,7 @@ export const InstitutionsManager = {
         }
         else if (this.activeTab === 'STRUCTURE') {
             const org = this.selectedOrg;
-            const plan = PLAN_LIMITS[org.plan_tier || 'BASIC'];
+            const plan = PLAN_LIMITS[org.plan_tier] || PLAN_LIMITS['BASIC'];
             const totalLocs = this.locations.length;
             const totalBeds = this.locations.filter(l => this.locationTypes.find(t => t.code === l.type_code)?.is_bed).length;
 
@@ -423,11 +481,32 @@ export const InstitutionsManager = {
                         </button>
                     </div>
                 `;
+            } else {
                 let treeHtml = renderLocationTree(this.locations, null, this.locationTypes);
                 treeContainer.innerHTML = treeHtml;
-                treeContainer.removeEventListener('click', this.handleLocationTreeClick);
-                treeContainer.addEventListener('click', this.handleLocationTreeClick.bind(this));
             }
+            // Bind events for delegation
+            treeContainer.removeEventListener('click', this.handleLocationTreeClick);
+            treeContainer.addEventListener('click', this.handleLocationTreeClick.bind(this));
+
+            treeContainer.removeEventListener('dragstart', this.handleDragStart);
+            treeContainer.removeEventListener('dragover', this.handleDragOver);
+            treeContainer.removeEventListener('dragleave', this.handleDragLeave);
+            treeContainer.removeEventListener('drop', this.handleDrop);
+            treeContainer.removeEventListener('dragend', this.handleDragEnd);
+
+            // Bind contextual this
+            this.handleDragStart = this.handleDragStart.bind(this);
+            this.handleDragOver = this.handleDragOver.bind(this);
+            this.handleDragLeave = this.handleDragLeave.bind(this);
+            this.handleDrop = this.handleDrop.bind(this);
+            this.handleDragEnd = this.handleDragEnd.bind(this);
+
+            treeContainer.addEventListener('dragstart', this.handleDragStart);
+            treeContainer.addEventListener('dragover', this.handleDragOver);
+            treeContainer.addEventListener('dragleave', this.handleDragLeave);
+            treeContainer.addEventListener('drop', this.handleDrop);
+            treeContainer.addEventListener('dragend', this.handleDragEnd);
         }
         else if (this.activeTab === 'IDENTITY') {
             const org = this.selectedOrg;
@@ -587,6 +666,92 @@ export const InstitutionsManager = {
         }
     },
 
+    handleDragStart(e) {
+        const target = e.target.closest('[draggable="true"]');
+        if (!target) return;
+        const id = target.getAttribute('data-id');
+        const parentId = target.getAttribute('data-parent');
+        e.dataTransfer.setData('text/plain', id);
+        e.dataTransfer.setData('parent', parentId);
+        target.classList.add('opacity-50');
+        this.draggedNodeId = id;
+    },
+
+    handleDragOver(e) {
+        e.preventDefault();
+        const target = e.target.closest('[draggable="true"]');
+        if (!target) return;
+
+        // Prevent dropping on self
+        if (target.getAttribute('data-id') === this.draggedNodeId) return;
+
+        target.classList.add('border-indigo-500', 'bg-slate-800/80');
+    },
+
+    handleDragLeave(e) {
+        const target = e.target.closest('[draggable="true"]');
+        if (target) {
+            target.classList.remove('border-indigo-500', 'bg-slate-800/80');
+        }
+    },
+
+    async handleDrop(e) {
+        e.preventDefault();
+        const targetElement = e.target.closest('[draggable="true"]');
+        if (!targetElement) return;
+
+        targetElement.classList.remove('border-indigo-500', 'bg-slate-800/80');
+
+        const draggedId = e.dataTransfer.getData('text/plain');
+        const draggedParentId = e.dataTransfer.getData('parent');
+
+        const targetId = targetElement.getAttribute('data-id');
+        const targetParentId = targetElement.getAttribute('data-parent');
+
+        if (!draggedId || draggedId === targetId) return;
+
+        if (draggedParentId !== targetParentId) {
+            if (window.Toastify) window.Toastify({ text: "Mover entre categorias ainda não suportado.", backgroundColor: "#f59e0b" }).showToast();
+            return;
+        }
+
+        const siblings = this.locations.filter(l => l.parent_id === targetParentId).sort((a, b) => (a.position - b.position) || a.name.localeCompare(b.name));
+
+        const draggedIndex = siblings.findIndex(s => s.id === draggedId);
+        const targetIndex = siblings.findIndex(s => s.id === targetId);
+
+        if (draggedIndex === -1 || targetIndex === -1) return;
+
+        const [movedItem] = siblings.splice(draggedIndex, 1);
+        siblings.splice(targetIndex, 0, movedItem);
+
+        const updates = siblings.map((sibling, index) => ({ id: sibling.id, position: index * 10 }));
+
+        this.locations = this.locations.map(loc => {
+            const u = updates.find(x => x.id === loc.id);
+            return u ? { ...loc, position: u.position } : loc;
+        });
+        this.renderTabContent();
+
+        try {
+            const batch = writeBatch(this.db);
+            updates.forEach(u => {
+                const ref = doc(this.db, 'hospital_locations', u.id);
+                batch.update(ref, { position: u.position });
+            });
+            await batch.commit();
+        } catch (error) {
+            console.error(error);
+            await this.fetchLocations(this.selectedOrg.id); // Rollback
+        }
+    },
+
+    handleDragEnd(e) {
+        const target = e.target.closest('[draggable="true"]');
+        if (target) target.classList.remove('opacity-50');
+        this.draggedNodeId = null;
+    },
+
     async moveLocation(node, direction) {
         const siblings = this.locations.filter(l => l.parent_id === node.parent_id).sort((a, b) => (a.position - b.position) || a.name.localeCompare(b.name));
         const currentIndex = siblings.findIndex(s => s.id === node.id);
@@ -608,7 +773,7 @@ export const InstitutionsManager = {
         });
 
         // Re-render
-        this.render();
+        this.renderTabContent();
 
         try {
             const batch = writeBatch(this.db);
@@ -654,7 +819,23 @@ export const InstitutionsManager = {
     async handleImportStructure() {
         if (!this.selectedOrg) return;
 
-        const importJson = prompt("Cole o JSON da estrutura aqui:");
+        const { value: importJson } = await Swal.fire({
+            title: 'Importar Estrutura',
+            input: 'textarea',
+            inputLabel: 'Cole o JSON da estrutura física aqui:',
+            inputPlaceholder: '[\n  { "name": "Prédio Principal", ... }\n]',
+            inputAttributes: {
+                'aria-label': 'Cole o JSON da estrutura física aqui:'
+            },
+            showCancelButton: true,
+            confirmButtonText: 'Importar',
+            cancelButtonText: 'Cancelar',
+            cancelButtonColor: '#ef4444',
+            confirmButtonColor: '#4f46e5',
+            background: '#0f172a',
+            color: '#fff'
+        });
+
         if (!importJson) return;
 
         try {

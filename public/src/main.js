@@ -60,6 +60,7 @@ const state = {
     currentAnnouncement: null,
     currentView: 'reception',
     lastCalledPatientId: null,
+    hospitalLocations: [],
     unsubscribe: null,
     isPanelAudioActive: false,
     config: { ...defaultConfig },
@@ -76,7 +77,9 @@ const state = {
         announcements: null,
         currentAnnouncement: null,
         attendedToday: null,
-        qr: null
+        qr: null,
+        activeInpatients: null,
+        locations: null
     }
 };
 
@@ -158,14 +161,20 @@ async function handleUserLogin(user) {
     }
     // -----------------------------------------------------
 
-    // HARDCODE TEMPORÁRIO PARA NÃO TRAVAR O ADMIN CENTRAL 
-    // Em produção real, o admin logaria no painel admin e faria "switch" de instuição.
-    if (!state.establishmentId && (user.email === 'headneurotico@gmail.com' || user.email === 'jb@pronto.com')) {
-        state.establishmentId = '12345'; // Coloque o ID da instituição padrão que estavamos usando nos testes
-    }
+    // REMOVIDO: O bloco "HARDCODE TEMPORÁRIO PARA NÃO TRAVAR O ADMIN CENTRAL"
 
     if (!state.establishmentId) {
         console.error("Usuário sem Instituição vinculada.", user.email);
+
+        // Verifica se é Super Admin para redirecionar de forma inteligente
+        const profileRef = doc(db, 'user_profiles', user.uid);
+        const profileSnap = await getDoc(profileRef);
+        if (profileSnap.exists() && profileSnap.data().isSuperAdmin === true) {
+            Toast.info('Redirecionando para o Painel Super Admin...');
+            setTimeout(() => { window.location.href = '/admin.html'; }, 1500);
+            return;
+        }
+
         Toast.error('Sua conta não possui uma instituição vinculada. Contate o Suporte.');
         await signOut(auth);
         return;
@@ -1927,6 +1936,22 @@ function setupInpatientsListener() {
         state.activeInpatients = snap.docs.map(d => ({ id: d.id, ...d.data() }));
         if (state.currentView === 'inpatient') render();
     });
+    // Listener Internamentos Ativos
+    if (state.permissions.module_inpatient || state.permissions.is_sys_admin) {
+        const activeInpRef = collection(db, `institutions/${state.establishmentId}/internamentos_ativos`);
+        state.listeners.activeInpatients = onSnapshot(activeInpRef, (snap) => {
+            state.activeInpatients = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+            if (state.currentView === 'inpatient' || state.currentView === 'hygiene') render();
+        });
+
+        // Listener Estrutura Física
+        const locsRef = collection(db, "hospital_locations");
+        const locsQuery = query(locsRef, where("institution_id", "==", state.establishmentId), orderBy("position"));
+        state.listeners.locations = onSnapshot(locsQuery, (snap) => {
+            state.hospitalLocations = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+            if (state.currentView === 'inpatient' || state.currentView === 'hygiene') render();
+        });
+    }
 }
 
 function setupCurrentAnnouncementListener() {
@@ -2348,58 +2373,46 @@ document.body.addEventListener('click', async (e) => {
             const bedId = document.getElementById('adm-bed-id')?.value || 'N/A';
             const admType = document.getElementById('adm-type')?.value;
             const docName = document.getElementById('adm-doctor')?.value;
-            const cid = document.getElementById('adm-cid')?.value;
+            const cidVal = document.getElementById('adm-cid')?.value;
+            if (!patId) { Toast.error('Selecione um paciente!'); break; }
 
-            if (!patId) { Toast.error('Selecione um paciente.'); break; }
-            if (state.activeInpatients?.some(a => a.bed === bedId && bedId !== 'N/A')) {
-                Toast.error('Este leito já está ocupado.'); break;
-            }
+            const waitlistPat = state.patients.find(p => p.id === patId);
+            if (!waitlistPat) break;
 
-            const pat = state.patients.find(p => p.id === patId);
-            if (!pat) { Toast.error('Paciente não encontrado na fila.'); break; }
+            const docData = {
+                patientId: waitlistPat.id,
+                patientName: waitlistPat.name,
+                patientCpf: waitlistPat.cpf || '',
+                patientCns: waitlistPat.cns || '',
+                patientBirth: waitlistPat.birthdate || '',
+                bed: bedId,
+                type: admType,
+                doctorName: docName,
+                admissionCid: cidVal,
+                admissionDate: serverTimestamp(),
+                status: 'internado',
+            };
 
-            try {
-                const mirrorId = 'int_' + Date.now().toString(36) + Math.random().toString(36).substring(2, 5);
+            // Remove da fila normal
+            await archiveAndRemovePatient(patId, { status: 'internado', internamentoTimestamp: serverTimestamp() });
 
-                const admData = {
-                    patientId: patId,
-                    patientName: pat.name,
-                    bed: bedId,
-                    admissionType: admType,
-                    doctorName: docName,
-                    cid: cid,
-                    admissionDate: serverTimestamp(),
-                    mirrorId: mirrorId,
-                    admittedBy: state.user.uid
-                };
-                const admRef = await addDoc(collection(db, `institutions/${state.establishmentId}/internamentos_ativos`), admData);
+            // Cria no subcoleção ativa
+            const newRef = collection(db, `institutions/${state.establishmentId}/internamentos_ativos`);
+            await addDoc(newRef, docData);
 
-                await setDoc(doc(db, `institutions/${state.establishmentId}/internamentos_historico`, mirrorId), {
-                    patient_id: pat.id,
-                    patient_name: pat.name,
-                    patient_cpf: pat.cpf || '',
-                    patient_birthdate: pat.birthdate || '',
-                    admission_date: serverTimestamp(),
-                    diagnostico_cid: cid,
-                    medico_responsavel: docName,
-                    tipo_internacao: admType,
-                    billing_status: 'em-aberto',
-                    billing_items: []
-                });
+            // Espelho financeiro
+            const mirrorRef = doc(db, `institutions/${state.establishmentId}/internamentos_historico`, patId + "_" + Date.now());
+            await setDoc(mirrorRef, {
+                ...docData,
+                billing_status: 'em-aberto',
+                created_at: serverTimestamp()
+            });
 
-                await updateDoc(doc(db, `institutions/${state.establishmentId}/patients/${pat.id}`), {
-                    status: 'internado',
-                    activeInternamentoId: admRef.id
-                });
-
-                Toast.success('Paciente internado com sucesso.');
-                document.getElementById('inpatient-admission-modal').classList.add('hidden');
-            } catch (error) {
-                console.error("Erro na admissão:", error);
-                Toast.error('Erro ao realizar admissão.');
-            }
+            document.getElementById('inpatient-admission-modal')?.classList.add('hidden');
+            Toast.success(`Admissão realizada. Paciente no ${(state.hospitalLocations.find(l => l.id === bedId)?.name || 'Leito ' + bedId)}!`);
             break;
         }
+
 
         case 'submit-triage-form':
             window.submitTriageForm(id);
@@ -4487,6 +4500,13 @@ window.selectRisk = function (priority) {
 window.selectedDoctorPatientId = null;
 
 window.selectDoctorPatient = function (id) {
+    // 1. LIMPEZA OBRIGATÓRIA DE ESTADO CLÍNICO (Prevenção de State Bleeding)
+    window.savedPrescriptions = [];
+    window.savedCertificates = [];
+    window._pendingExams = {};
+    window._examModality = {};
+
+    // 2. Lógica de UI (Abrir/Fechar painel lateral)
     if (window.selectedDoctorPatientId === id) {
         window.selectedDoctorPatientId = null;
         state.doctorQueueCollapsed = false;
@@ -4667,7 +4687,7 @@ window.finishDoctorConsultation = async function (patientId) {
 };
 
 // ─── INPATIENT MODULE GLOBAL FUNCTIONS ───────────────────────────
-window.openAdmissionModal = function (patientId = '') {
+window.openAdmissionModal = function (patientId = '', bedId = '') {
     const modal = document.getElementById('inpatient-admission-modal');
     if (!modal) return;
     modal.classList.remove('hidden');
@@ -4675,9 +4695,14 @@ window.openAdmissionModal = function (patientId = '') {
     // Auto-select patient if ID provided
     const select = document.getElementById('adm-patient-id');
     if (select && patientId) select.value = patientId;
+    else if (select) select.value = '';
+
+    // Auto-select bed if ID provided
+    const bedSelect = document.getElementById('adm-bed-id');
+    if (bedSelect && bedId) bedSelect.value = bedId;
+    else if (bedSelect) bedSelect.value = '';
 
     // Reset other fields
-    document.getElementById('adm-bed-id').value = '';
     document.getElementById('adm-cid').value = '';
     document.getElementById('adm-type').value = 'Clinico';
     document.getElementById('adm-doctor').value = state.userTitle + state.userDisplayName;

@@ -7,41 +7,67 @@ export const inpatient = (patients, userUid, state) => {
     // We also need the waitlist (status === 'aguardando-internamento')
     const waitlist = patients.filter(p => p.status === 'aguardando-internamento');
 
-    const TOTAL_BEDS = 20;
-    const beds = Array.from({ length: TOTAL_BEDS }, (_, i) => {
-        const bedNumber = String(i + 1).padStart(2, '0');
-        const admission = admissions.find(a => a.bed === bedNumber);
+    // Mapeamento Dinâmico de Leitos baseados no "hospital_locations"
+    const hospitalLocations = state.hospitalLocations || [];
 
-        let status = 'livre'; // livre, ocupado, higienizacao, sujo
+    // Filtramos apenas locais que são do tipo 'Leito'
+    const isBedType = (code) => code && (code.includes('BED') || code.includes('ICU') || code.includes('WARD') || code.includes('CRIB'));
+    const rawBeds = hospitalLocations.filter(loc => isBedType(loc.type_code));
+
+    // Agora agrupamos os leitos pelos seus "Pais" (Que são os Quartos / Alas / Enfermarias)
+    const groupedBeds = {};
+    const unassignedBeds = [];
+
+    rawBeds.forEach(bed => {
+        // Encontra o ocupante se houver
+        const admission = admissions.find(a => a.bed === bed.id);
+
+        // Define o status cruzando com o "bed_hygiene_status" ou "config"
+        let status = 'livre';
         if (admission) {
             status = 'ocupado';
-        } else if (state.config && state.config.dirtyBeds && state.config.dirtyBeds.includes(bedNumber)) {
+        } else if (bed.hygiene_status === 'DIRTY' || (state.config && state.config.dirtyBeds && state.config.dirtyBeds.includes(bed.id))) {
             status = 'sujo';
-        } else if (state.config && state.config.cleaningBeds && state.config.cleaningBeds.includes(bedNumber)) {
+        } else if (bed.hygiene_status === 'CLEANING' || (state.config && state.config.cleaningBeds && state.config.cleaningBeds.includes(bed.id))) {
             status = 'higienizacao';
         }
 
-        return {
-            id: bedNumber,
-            label: `Leito ${bedNumber}`,
+        const bedObj = {
+            id: bed.id,
+            label: bed.name,
             status,
             admission
         };
+
+        if (bed.parent_id) {
+            if (!groupedBeds[bed.parent_id]) groupedBeds[bed.parent_id] = [];
+            groupedBeds[bed.parent_id].push(bedObj);
+        } else {
+            unassignedBeds.push(bedObj);
+        }
     });
+
+    // Auxiliar: Buscar nome do "Pai"
+    const getParentName = (parentId) => {
+        const p = hospitalLocations.find(l => l.id === parentId);
+        return p ? p.name : 'Ala Desconhecida';
+    };
+
+    const TOTAL_BEDS = rawBeds.length;
 
     const getStatusStyles = (status) => {
         if (status === 'livre') return 'border-emerald-200 bg-emerald-50 hover:border-emerald-400';
-        if (status === 'ocupado') return 'border-blue-300 bg-blue-50';
+        if (status === 'ocupado') return 'border-indigo-300 bg-indigo-50';
         if (status === 'higienizacao') return 'border-yellow-300 bg-yellow-50';
         if (status === 'sujo') return 'border-amber-700/50 bg-amber-900/10';
         return 'border-gray-200 bg-gray-50';
     };
 
     const getStatusBadge = (status) => {
-        if (status === 'livre') return '<span class="text-[10px] font-bold uppercase tracking-wider text-emerald-600 bg-emerald-100 px-2 py-0.5 rounded">Livre</span>';
-        if (status === 'ocupado') return '<span class="text-[10px] font-bold uppercase tracking-wider text-blue-600 bg-blue-100 px-2 py-0.5 rounded">Ocupado</span>';
-        if (status === 'higienizacao') return '<span class="text-[10px] font-bold uppercase tracking-wider text-yellow-700 bg-yellow-200 px-2 py-0.5 rounded animate-pulse">Limpando</span>';
-        if (status === 'sujo') return '<span class="text-[10px] font-bold uppercase tracking-wider text-amber-800 bg-amber-200 px-2 py-0.5 rounded text-center">Aguardando<br>Limpeza</span>';
+        if (status === 'livre') return '<span class="text-[10px] font-bold uppercase tracking-wider text-emerald-600 bg-emerald-100 px-2 py-0.5 rounded shadow-sm border border-emerald-200">Livre</span>';
+        if (status === 'ocupado') return '<span class="text-[10px] font-bold uppercase tracking-wider text-indigo-600 bg-indigo-100 px-2 py-0.5 rounded shadow-sm border border-indigo-200">Ocupado</span>';
+        if (status === 'higienizacao') return '<span class="text-[10px] font-bold uppercase tracking-wider text-yellow-700 bg-yellow-200 px-2 py-0.5 rounded shadow-sm border border-yellow-300 animate-pulse">Limpando</span>';
+        if (status === 'sujo') return '<span class="text-[10px] font-bold uppercase tracking-wider text-amber-800 bg-amber-200 px-2 py-0.5 rounded shadow-sm border border-amber-300 text-center">Aguardando<br>Limpeza</span>';
         return '';
     };
 
@@ -60,25 +86,27 @@ export const inpatient = (patients, userUid, state) => {
             }
 
             contentHtml = `
-                 <div class="mt-2 p-2 bg-white rounded border shadow-sm cursor-grab active:cursor-grabbing border-blue-200 hover:shadow-md transition"
+                 <div class="mt-2 p-2 bg-white rounded-lg border shadow-sm cursor-grab active:cursor-grabbing border-indigo-200 hover:shadow-md transition"
                       draggable="true" 
                       ondragstart="event.dataTransfer.setData('text/plain', '${adm.id}'); event.dataTransfer.effectAllowed='move'; this.style.opacity='0.5';"
                       ondragend="this.style.opacity='1';">
                      <p class="font-bold text-slate-800 text-sm truncate" title="${adm.patientName}">${adm.patientName}</p>
-                     <div class="text-[10px] text-slate-500 mt-1 flex justify-between items-center">
-                        <span class="font-semibold text-blue-600 flex items-center gap-1">⌚ ${timeStr}</span>
+                     <div class="text-[10px] text-slate-500 mt-1 flex justify-between items-center bg-slate-50 px-1 py-0.5 rounded border border-slate-100">
+                        <span class="font-semibold text-indigo-600 flex items-center gap-1">⌚ ${timeStr}</span>
                         <span class="truncate max-w-[80px]" title="${adm.doctorName || ''}">Dr(a). ${adm.doctorName ? adm.doctorName.split(' ')[0] : '-'}</span>
                      </div>
                      <div class="mt-2 pt-2 border-t border-slate-100 flex gap-1 justify-end">
                          <button onclick="window.openDischargeModal('${adm.id}')" class="text-[10px] px-2 py-1 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold rounded" title="Dar Alta / Transferência">ALTA</button>
+                         <button onclick="window.openPatientChart('${adm.patientId}')" class="text-[10px] px-2 py-1 bg-indigo-100 hover:bg-indigo-200 text-indigo-700 font-bold rounded" title="Ver Prontuário">PRONTUÁRIO</button>
                      </div>
                  </div>
              `;
         } else if (bed.status === 'livre') {
             contentHtml = `
                 <div class="mt-4 flex flex-col items-center justify-center opacity-50">
-                    <span class="text-3xl">🛏️</span>
+                    <span class="text-3xl text-emerald-500/50">🛏️</span>
                     <span class="text-xs font-bold text-emerald-600 mt-1">Disponível</span>
+                    <button onclick="window.openAdmissionModal(null, '${bed.id}')" class="mt-2 text-[10px] w-full px-2 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white font-bold rounded-lg shadow-sm transition">+ ADMITIR AQUI</button>
                 </div>
             `;
         } else if (bed.status === 'higienizacao') {
@@ -127,7 +155,7 @@ export const inpatient = (patients, userUid, state) => {
                             <p class="font-bold text-slate-800 text-sm truncate">${w.name}</p>
                             <p class="text-xs text-slate-500 mt-1">Chegada: ${formatTimestamp(w.receptionTimestamp)}</p>
                             <button onclick="window.openAdmissionModal('${w.id}')" class="mt-2 w-full text-xs font-bold bg-red-100 hover:bg-red-200 text-red-700 py-1.5 rounded transition">
-                                Internar
+                                Admissão Rápida
                             </button>
                         </div>
                     `).join('')}
@@ -136,8 +164,6 @@ export const inpatient = (patients, userUid, state) => {
         `;
     }
 
-    // Modal Admision form template logic (injected via main.js or separate modal script, but we define the DOM here)
-    // We will place it in body dynamically or hidden here.
     const admissionModalHtml = `
         <div id="inpatient-admission-modal" class="hidden fixed inset-0 bg-slate-900/50 backdrop-blur-sm z-50 flex items-center justify-center p-4">
             <div class="bg-white rounded-2xl shadow-xl w-full max-w-lg border border-slate-200 flex flex-col overflow-hidden animate-fade-in-up">
@@ -161,10 +187,10 @@ export const inpatient = (patients, userUid, state) => {
                         </div>
                         <div class="grid grid-cols-2 gap-4">
                             <div>
-                                <label class="block text-sm font-bold text-slate-700 mb-1">Leito</label>
+                                <label class="block text-sm font-bold text-slate-700 mb-1">Leito Físico</label>
                                 <select id="adm-bed-id" class="w-full border border-slate-300 rounded-lg p-2.5 text-sm focus:ring-2 focus:ring-indigo-500">
                                     <option value="">-- N/A --</option>
-                                    ${beds.filter(b => b.status === 'livre').map(b => `<option value="${b.id}">${b.label}</option>`).join('')}
+                                    ${rawBeds.filter(b => !admissions.find(a => a.bed === b.id) && b.hygiene_status !== 'DIRTY' && b.hygiene_status !== 'CLEANING').map(b => `<option value="${b.id}">${b.name}</option>`).join('')}
                                 </select>
                             </div>
                             <div>
@@ -197,33 +223,82 @@ export const inpatient = (patients, userUid, state) => {
         </div>
     `;
 
+    // Render grouped wards
+    let wardsHtml = '';
+
+    // Ordered Parent Wards
+    const parentIds = Object.keys(groupedBeds).sort();
+
+    parentIds.forEach(parentId => {
+        const wardBeds = groupedBeds[parentId];
+        const wardName = getParentName(parentId);
+
+        wardsHtml += `
+            <div class="mb-8 last:mb-0">
+                <h2 class="text-sm font-bold text-indigo-800 uppercase tracking-widest mb-3 flex items-center gap-2 border-b border-indigo-100 pb-2">
+                    <span class="w-2 h-2 rounded-full bg-indigo-500"></span>
+                    ${wardName} <span class="text-xs text-indigo-400 font-normal normal-case">(${wardBeds.length} leitos)</span>
+                </h2>
+                <div class="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 select-none xl:grid-cols-5 gap-4">
+                    ${wardBeds.map(renderBed).join('')}
+                </div>
+            </div>
+         `;
+    });
+
+    if (unassignedBeds.length > 0) {
+        wardsHtml += `
+            <div class="mb-8 last:mb-0 mt-8">
+                <h2 class="text-sm font-bold text-slate-500 uppercase tracking-widest mb-3 flex items-center gap-2 border-b border-slate-200 pb-2">
+                    <span class="w-2 h-2 rounded-full bg-slate-400"></span>
+                    Leitos Avulsos (Sem Ala)
+                </h2>
+                <div class="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 select-none xl:grid-cols-5 gap-4 opacity-80">
+                    ${unassignedBeds.map(renderBed).join('')}
+                </div>
+            </div>
+        `;
+    }
+
+    if (TOTAL_BEDS === 0) {
+        wardsHtml = `
+            <div class="flex flex-col items-center justify-center p-12 bg-white rounded-2xl border border-dashed border-slate-300 text-center">
+                <i data-lucide="layout-grid" class="w-12 h-12 text-slate-300 mb-4"></i>
+                <h3 class="text-lg font-bold text-slate-700 mb-2">Nenhum Leito Configurado</h3>
+                <p class="text-slate-500 text-sm max-w-sm mb-6">A sua instituição ainda não possui leitos ou enfermarias registradas na Estrutura Física.</p>
+                <a href="/admin.html" class="px-6 py-2 bg-indigo-600 hover:bg-indigo-700 text-white font-bold rounded-lg shadow-sm">Configurar Leitos no Painel Central</a>
+            </div>
+        `;
+    }
 
     return `
         <div class="h-full flex flex-col bg-slate-50">
             <div class="p-4 lg:p-6 border-b bg-white flex justify-between items-center shadow-sm shrink-0">
-                <h1 class="text-2xl font-black text-slate-800 flex items-center gap-3">
-                    <span class="p-2 bg-cyan-100 text-cyan-600 rounded-xl">🛏️</span>
-                    Gestão de Leitos
-                </h1>
                 <div class="flex items-center gap-3">
-                    <div class="bg-slate-100 text-slate-600 px-3 py-1.5 rounded-lg text-xs font-bold border border-slate-200">
-                        Ocupação: ${admissions.length} / ${TOTAL_BEDS} ( ${Math.round((admissions.length / TOTAL_BEDS) * 100)}% )
+                    <div class="p-2.5 bg-indigo-100 text-indigo-600 rounded-xl">
+                       <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16m14 0h2m-2 0h-5m-9 0H3m2 0h5M9 7h1m-1 4h1m4-4h1m-1 4h1m-5 10v-5a1 1 0 011-1h2a1 1 0 011 1v5m-4 0h4"></path></svg>
                     </div>
-                    <button onclick="window.openAdmissionModal()" class="bg-cyan-600 hover:bg-cyan-700 text-white font-bold py-2 px-6 rounded-xl shadow-md transition flex items-center gap-2 border border-cyan-800/10">
-                        <span class="text-lg">+</span> Admissão
+                    <div>
+                        <h1 class="text-xl lg:text-2xl font-black text-slate-800 tracking-tight">Mapa de Leitos Clínicos</h1>
+                        <p class="text-xs text-slate-500 font-medium">Gestão de ocupação, admissões e altas em tempo real.</p>
+                    </div>
+                </div>
+                <div class="flex flex-col md:flex-row md:items-center gap-3">
+                    <div class="bg-indigo-50 text-indigo-700 px-4 py-2 rounded-xl text-sm font-bold border border-indigo-200 shadow-inner flex items-center gap-2 shrink-0">
+                        <span>Ocupação Total:</span>
+                        <span class="text-lg font-black">${TOTAL_BEDS > 0 ? Math.round((admissions.length / TOTAL_BEDS) * 100) : 0}%</span>
+                        <span class="text-xs font-medium text-indigo-500 ml-1">(${admissions.length} / ${TOTAL_BEDS})</span>
+                    </div>
+                    <button onclick="window.openAdmissionModal()" class="bg-indigo-600 hover:bg-indigo-700 text-white font-bold py-2 px-6 rounded-xl shadow-md transition flex items-center gap-2 border border-indigo-500 shrink-0">
+                        <span class="text-lg leading-none">+</span> Nova Admissão
                     </button>
                 </div>
             </div>
-            <div class="p-4 lg:p-6 flex-1 overflow-y-auto">
+            <div class="p-4 lg:p-6 flex-1 overflow-y-auto bg-slate-100">
                 ${waitlistHtml}
                 
-                <h2 class="text-lg font-bold text-slate-700 mb-4 flex items-center gap-2">
-                    <svg class="w-5 h-5 text-slate-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2V6zM14 6a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2V6zM4 16a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2v-2zM14 16a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2v-2z"></path></svg>
-                    Mapa da Ala de Internação
-                </h2>
-                
-                <div class="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 select-none xl:grid-cols-5 gap-4">
-                    ${beds.map(renderBed).join('')}
+                <div class="max-w-[1600px] mx-auto">
+                    ${wardsHtml}
                 </div>
             </div>
 

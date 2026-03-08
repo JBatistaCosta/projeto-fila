@@ -175,8 +175,8 @@ async function injectHospitalBasics() {
             {
                 name: 'Médico',
                 name_female: 'Médica',
-                acronym: 'MED',
-                acronym_female: 'MED',
+                acronym: 'Dr.',
+                acronym_female: 'Dra.',
                 cbo: '2251-25',
                 description: 'Profissional de medicina com registro no CRM.',
                 is_system: true,
@@ -193,8 +193,8 @@ async function injectHospitalBasics() {
             {
                 name: 'Enfermeiro',
                 name_female: 'Enfermeira',
-                acronym: 'ENF',
-                acronym_female: 'ENF',
+                acronym: 'Enf.',
+                acronym_female: 'Enfª.',
                 cbo: '2235-05',
                 description: 'Profissional de enfermagem com registro no COREN.',
                 is_system: true,
@@ -210,8 +210,8 @@ async function injectHospitalBasics() {
             {
                 name: 'Técnico de Enfermagem',
                 name_female: 'Técnica de Enfermagem',
-                acronym: 'TEC_ENF',
-                acronym_female: 'TEC_ENF',
+                acronym: 'T.E.',
+                acronym_female: 'T.E.',
                 cbo: '3222-05',
                 description: 'Técnico(a) de enfermagem com registro no COREN.',
                 is_system: true,
@@ -227,8 +227,8 @@ async function injectHospitalBasics() {
             {
                 name: 'Recepcionista',
                 name_female: 'Recepcionista',
-                acronym: 'REC',
-                acronym_female: 'REC',
+                acronym: 'Rec.',
+                acronym_female: 'Rec.',
                 cbo: '4221-10',
                 description: 'Profissional de atendimento e recepção.',
                 is_system: true,
@@ -242,8 +242,8 @@ async function injectHospitalBasics() {
             {
                 name: 'Dentista',
                 name_female: 'Dentista',
-                acronym: 'DEN',
-                acronym_female: 'DEN',
+                acronym: 'Dr.',
+                acronym_female: 'Dra.',
                 cbo: '2232-08',
                 description: 'Cirurgião-dentista com registro no CRO.',
                 is_system: true,
@@ -259,8 +259,8 @@ async function injectHospitalBasics() {
             {
                 name: 'Farmacêutico',
                 name_female: 'Farmacêutica',
-                acronym: 'FARM',
-                acronym_female: 'FARM',
+                acronym: 'Farm.',
+                acronym_female: 'Farmª.',
                 cbo: '2234-05',
                 description: 'Profissional farmacêutico com registro no CRF.',
                 is_system: true,
@@ -276,8 +276,8 @@ async function injectHospitalBasics() {
             {
                 name: 'Fisioterapeuta',
                 name_female: 'Fisioterapeuta',
-                acronym: 'FISIO',
-                acronym_female: 'FISIO',
+                acronym: 'Ft.',
+                acronym_female: 'Ft.',
                 cbo: '2236-05',
                 description: 'Profissional de fisioterapia com registro no CREFITO.',
                 is_system: true,
@@ -293,8 +293,8 @@ async function injectHospitalBasics() {
             {
                 name: 'Nutricionista',
                 name_female: 'Nutricionista',
-                acronym: 'NUTRI',
-                acronym_female: 'NUTRI',
+                acronym: 'Nut.',
+                acronym_female: 'Nut.',
                 cbo: '2237-10',
                 description: 'Profissional de nutrição com registro no CRN.',
                 is_system: true,
@@ -310,8 +310,8 @@ async function injectHospitalBasics() {
             {
                 name: 'Psicólogo',
                 name_female: 'Psicóloga',
-                acronym: 'PSI',
-                acronym_female: 'PSI',
+                acronym: 'Psi.',
+                acronym_female: 'Psi.',
                 cbo: '2515-10',
                 description: 'Profissional de psicologia com registro no CRP.',
                 is_system: true,
@@ -327,8 +327,8 @@ async function injectHospitalBasics() {
             {
                 name: 'Assistente Social',
                 name_female: 'Assistente Social',
-                acronym: 'AS',
-                acronym_female: 'AS',
+                acronym: 'A.S.',
+                acronym_female: 'A.S.',
                 cbo: '2516-05',
                 description: 'Profissional de serviço social com registro no CRESS.',
                 is_system: true,
@@ -344,8 +344,8 @@ async function injectHospitalBasics() {
             {
                 name: 'Auxiliar de Enfermagem',
                 name_female: 'Auxiliar de Enfermagem',
-                acronym: 'AUX_ENF',
-                acronym_female: 'AUX_ENF',
+                acronym: 'Aux.',
+                acronym_female: 'Aux.',
                 cbo: '3222-10',
                 description: 'Auxiliar de enfermagem com registro no COREN.',
                 is_system: true,
@@ -361,10 +361,91 @@ async function injectHospitalBasics() {
             {
                 name: 'Maqueiro',
                 name_female: 'Maqueira',
-                acronym: 'MAQ',
-                acronym_female: 'MAQ',
+                acronym: 'Maq.',
+                acronym_female: 'Maq.',
                 cbo: '5151-15',
                 description: 'Profissional de transporte interno de pacientes.',
+                is_system: true,
+                institution_id: null,
+                permissions: {},
+                required_fields: [],
+                customFields: [],
+                council_requirement: null,
+                created_at: new Date()
+            },
+            {
+                name: 'Técnico em Radiologia',
+                name_female: 'Técnica em Radiologia',
+                acronym: 'T.R.',
+                acronym_female: 'T.R.',
+                cbo: '3241-15',
+                description: 'Profissional técnico em radiologia com registro no CONTER.',
+                is_system: true,
+                institution_id: null,
+                permissions: {},
+                required_fields: [
+                    { key: 'councilNumber', name: 'Nº do CONTER', label: 'Nº do CONTER', type: 'text', required: true }
+                ],
+                customFields: [],
+                council_requirement: 'CONTER',
+                created_at: new Date()
+            },
+            {
+                name: 'Administrador',
+                name_female: 'Administradora',
+                acronym: 'Adm.',
+                acronym_female: 'Adm.',
+                cbo: '2521-05',
+                description: 'Administrador hospitalar ou gestor da clínica com registro no CRA.',
+                is_system: true,
+                institution_id: null,
+                permissions: { can_manage_nursing: true, can_manage_queue: true, module_admin: true },
+                required_fields: [
+                    { key: 'councilNumber', name: 'Nº do CRA', label: 'Nº do CRA', type: 'text', required: false }
+                ],
+                customFields: [],
+                council_requirement: 'CRA',
+                created_at: new Date()
+            },
+            {
+                name: 'Diretor Clínico',
+                name_female: 'Diretora Clínica',
+                acronym: 'Dr.',
+                acronym_female: 'Dra.',
+                cbo: '1312-05',
+                description: 'Médico(a) responsável técnico-clínico pela instituição.',
+                is_system: true,
+                institution_id: null,
+                permissions: { can_prescribe: true, can_request_exams: true, can_issue_certificates: true },
+                required_fields: [
+                    { key: 'councilNumber', name: 'Nº do CRM', label: 'Nº do CRM', type: 'text', required: true }
+                ],
+                customFields: [],
+                council_requirement: 'CRM',
+                created_at: new Date()
+            },
+            {
+                name: 'Auditor',
+                name_female: 'Auditora',
+                acronym: 'Aud.',
+                acronym_female: 'Aud.',
+                cbo: '2522-10',
+                description: 'Profissional responsável por aferir e auditar prontuários/contas.',
+                is_system: true,
+                institution_id: null,
+                permissions: {},
+                required_fields: [],
+                customFields: [],
+                council_requirement: null,
+                created_at: new Date()
+            },
+            {
+                name: 'Faturista',
+                name_female: 'Faturista',
+                acronym: 'Fat.',
+                acronym_female: 'Fat.',
+                cbo: '4131-15',
+                description: 'Profissional administrativo responsável pelo faturamento de contas e guias.',
                 is_system: true,
                 institution_id: null,
                 permissions: {},
@@ -379,8 +460,8 @@ async function injectHospitalBasics() {
             await addDoc(collection(db, 'app_roles'), role);
         }
 
-        console.log('[injectHospitalBasics] 12 cargos padrão injetados com sucesso.');
-        showToast('Cargos padrão do sistema foram criados automaticamente (12 cargos).', 'success');
+        console.log(`[injectHospitalBasics] ${defaultRoles.length} cargos padrão injetados com sucesso.`);
+        showToast(`Cargos padrão do sistema criados automaticamente (${defaultRoles.length} cargos).`, 'success');
     } catch (error) {
         console.error('[injectHospitalBasics] Erro ao injetar cargos padrão:', error);
     }
@@ -466,11 +547,9 @@ window.loadGlobalRoles = async function () {
                             <button onclick="openGlobalRoleModal(${escapedData})" class="p-1.5 text-slate-400 hover:text-indigo-400 transition-colors rounded hover:bg-slate-800/50" title="Editar Cargo">
                                 <i data-lucide="edit" class="w-4 h-4"></i>
                             </button>
-                            ${!data.is_system ? `
                             <button onclick="deleteGlobalRole('${doc.id}', '${data.name}')" class="p-1.5 text-slate-400 hover:text-red-400 transition-colors rounded hover:bg-slate-800/50" title="Excluir Cargo">
                                 <i data-lucide="trash-2" class="w-4 h-4"></i>
                             </button>
-                            ` : ''}
                         </td>
                     </tr>
                 `;

@@ -1,6 +1,6 @@
 import { app } from "./src/config/firebase.js";
 import { getAuth, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
-import { getFirestore, doc, getDoc, collection, query, orderBy, limit, getDocs } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+import { getFirestore, doc, getDoc, collection, query, orderBy, limit, getDocs, where } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
 import { getFunctions, httpsCallable } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-functions.js";
 import { SusDataService } from './src/services/susDataService.js';
 
@@ -285,15 +285,13 @@ window.loadStructure = async function () {
     try {
         const _query = query;
         const _collection = collection;
-        const q = _query(_collection(db, 'hospital_locations'));
+        const _where = where;
+        const q = _query(_collection(db, 'hospital_locations'), _where('institution_id', '==', currentInstId));
         const querySnapshot = await getDocs(q);
 
         let locations = [];
         querySnapshot.forEach(doc => {
-            const data = doc.data();
-            if (data.institution_id === currentInstId) {
-                locations.push({ id: doc.id, ...data });
-            }
+            locations.push({ id: doc.id, ...doc.data() });
         });
 
         if (locations.length === 0) {

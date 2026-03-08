@@ -21,10 +21,8 @@ service cloud.firestore {
 
     function isSuperAdmin() {
       // 1. O request.auth DEVE existir
-      // 2. A leitura no banco é feita via 'get' validando 'exists'
-      return request.auth != null && 
-             exists(/databases/$(database)/documents/user_profiles/$(request.auth.uid)) && 
-             get(/databases/$(database)/documents/user_profiles/$(request.auth.uid)).data.isSuperAdmin == true;
+      // 2. Verifica a permissão injetada diretamente no token (Custom Claim)
+      return request.auth != null && request.auth.token.isSuperAdmin == true;
     }
 
     // --- 1. PERFIL DO USUÁRIO ---
@@ -37,14 +35,19 @@ service cloud.firestore {
 
     // --- 2. INSTITUIÇÕES (CORE) ---
     match /institutions/{institutionId} {
-      allow read: if isSuperAdmin() || 
+      allow read: if isSuperAdmin() ||
                     (request.auth != null && exists(/databases/$(database)/documents/institutions/$(institutionId)/users/$(request.auth.uid)));
                     
-      allow write: if isSuperAdmin(); 
+      // NOVO: Permite que SuperAdmin faça tudo, mas permite UPDATE se o usuário for 'ADM' local
+      allow create, delete: if isSuperAdmin();
+      allow update: if isSuperAdmin() || 
+                    (request.auth != null && 
+                     exists(/databases/$(database)/documents/institutions/$(institutionId)/users/$(request.auth.uid)) &&
+                     'ADM' in get(/databases/$(database)/documents/institutions/$(institutionId)/users/$(request.auth.uid)).data.roles);
 
       match /{document=**} {
-        allow read, write: if isSuperAdmin() || 
-                             (request.auth != null && exists(/databases/$(database)/documents/institutions/$(institutionId)/users/$(request.auth.uid)));
+        allow read, write: if isSuperAdmin() ||
+          (request.auth != null && exists(/databases/$(database)/documents/institutions/$(institutionId)/users/$(request.auth.uid)));
       }
     }
 
@@ -107,6 +110,12 @@ service cloud.firestore {
 
     // --- 8. VERSÕES DE ARQUIVOS OFICIAIS ---
     match /official_table_versions/{versionId} {
+      allow read: if isAuthenticated();
+      allow write: if isSuperAdmin();
+    }
+
+    // --- 9. TIPOS DE LOCALIZAÇÃO (LOCATION TYPES) ---
+    match /location_types/{typeId} {
       allow read: if isAuthenticated();
       allow write: if isSuperAdmin();
     }

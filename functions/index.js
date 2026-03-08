@@ -173,8 +173,8 @@ exports.secureInviteUser = onCall(async (request) => {
         const callerDoc = await db.doc(`institutions/${establishmentId}/users/${request.auth.uid}`).get();
         const callerData = callerDoc.data();
         const isAdmin = callerData && callerData.roles && (callerData.roles.includes('admin') || callerData.roles.includes('ADM'));
-        if (!isAdmin && request.auth.uid !== establishmentId) {
-            throw new HttpsError('permission-denied', 'Only admins can manage users within the institution.');
+        if (!isAdmin) {
+            throw new HttpsError('permission-denied', 'Apenas administradores locais podem gerenciar usuários nesta instituição.');
         }
     }
 
@@ -468,5 +468,27 @@ exports.onPatientStatusChange = onDocumentUpdated(
         // The archivePatientData function from history.js will handle the logic.
         // It needs the full change event and context parameters.
         return archivePatientData(event.data, event);
+    }
+);
+
+// Sincroniza o status de SuperAdmin com o Token de Autenticação (Custom Claims)
+exports.syncSuperAdminClaim = onDocumentUpdated(
+    "user_profiles/{userId}",
+    async (event) => {
+        const newValue = event.data.after.data();
+        const previousValue = event.data.before.data();
+
+        // Se o campo isSuperAdmin mudou
+        if (newValue.isSuperAdmin !== previousValue.isSuperAdmin) {
+            const auth = getAuth();
+            try {
+                await auth.setCustomUserClaims(event.params.userId, {
+                    isSuperAdmin: newValue.isSuperAdmin === true
+                });
+                logger.info(`Custom Claim isSuperAdmin atualizado para o usuário: ${event.params.userId}`);
+            } catch (error) {
+                logger.error(`Erro ao definir Custom Claim para ${event.params.userId}:`, error);
+            }
+        }
     }
 );
