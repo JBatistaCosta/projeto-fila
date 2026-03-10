@@ -98,6 +98,14 @@ export const Layout = {
                         <div class="nav-icon bg-emerald-500/20">💉</div>
                         <span class="nav-label">Enfermaria</span>
                     </div>
+                    <div class="sidebar-nav-item nav-btn" data-view="same">
+                        <div class="nav-icon bg-amber-500/20">📂</div>
+                        <span class="nav-label">SAME / Pront.</span>
+                    </div>
+                    <div class="sidebar-nav-item nav-btn" data-view="pharmacy">
+                        <div class="nav-icon bg-violet-500/20">💊</div>
+                        <span class="nav-label">Farmácia</span>
+                    </div>
 
                     <div class="my-2 border-t border-white/10"></div>
 
@@ -202,6 +210,8 @@ export const Layout = {
                     <main id="doctor-view" class="view"></main>
                     <main id="radiology-view" class="view"></main>
                     <main id="nursing-view" class="view"></main>
+                    <main id="same-view" class="view"></main>
+                    <main id="pharmacy-view" class="view"></main>
                     <main id="inpatient-view" class="view"></main>
                     <main id="hygiene-view" class="view"></main>
                     <main id="panel-view" class="view"></main>
@@ -220,6 +230,8 @@ export const Layout = {
                 <div class="mobile-nav-item nav-btn" data-view="triage"><span class="text-lg">🩺</span><span>Triagem</span></div>
                 <div class="mobile-nav-item nav-btn" data-view="doctor"><span class="text-lg">❤️</span><span>Médico</span></div>
                 <div class="mobile-nav-item nav-btn" data-view="nursing"><span class="text-lg">💉</span><span>Enfermaria</span></div>
+                <div class="mobile-nav-item nav-btn" data-view="same"><span class="text-lg">📂</span><span>SAME</span></div>
+                <div class="mobile-nav-item nav-btn" data-view="pharmacy"><span class="text-lg">💊</span><span>Farmácia</span></div>
                 <div class="mobile-nav-item nav-btn" data-view="hygiene"><span class="text-lg">✨</span><span>Limpeza</span></div>
                 <div class="mobile-nav-item nav-btn" data-view="panel"><span class="text-lg">📺</span><span>Painel</span></div>
                 <div class="mobile-nav-item nav-btn" data-view="config"><span class="text-lg">⚙️</span><span>Mais</span></div>

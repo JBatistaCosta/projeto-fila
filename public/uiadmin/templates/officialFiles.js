@@ -156,6 +156,31 @@ export const OfficialFilesView = {
                                     </button>
                                 </form>
                             </div>
+                            <!-- CMED / CATALOG CARD -->
+                            <div
+                                class="bg-slate-950/50 border border-slate-800 rounded-xl p-6 shadow-inner relative overflow-hidden group">
+                                <div
+                                    class="absolute top-0 right-0 w-32 h-32 bg-fuchsia-500/5 rounded-bl-full -z-10 transition-transform group-hover:scale-110">
+                                </div>
+                                <div class="flex items-center gap-3 mb-4">
+                                    <div
+                                        class="bg-fuchsia-500/10 p-2.5 rounded-lg border border-fuchsia-500/20 text-fuchsia-400">
+                                        <i data-lucide="pill" class="w-5 h-5"></i>
+                                    </div>
+                                    <div>
+                                        <h4 class="text-white font-bold text-sm">CMED Catalogo</h4>
+                                        <p class="text-[10px] text-slate-400">Medicamentos Nacionais</p>
+                                    </div>
+                                </div>
+                                <form id="form-upload-cmed" class="flex flex-col gap-4 mt-4">
+                                    <input type="file" id="input-file-cmed" required accept=".csv"
+                                        class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-1.5 text-sm text-white focus:border-fuchsia-500 outline-none transition-colors file:mr-4 file:py-1 file:px-3 file:rounded file:border-0 file:text-xs file:font-semibold file:bg-fuchsia-600 file:text-white hover:file:bg-fuchsia-500 cursor-pointer">
+                                    <button type="submit" id="btn-upload-cmed"
+                                        class="bg-slate-800 hover:bg-fuchsia-600 text-white px-4 py-2 rounded-lg text-sm font-bold w-full transition-colors flex justify-center items-center gap-2">
+                                        <i data-lucide="upload" class="w-4 h-4"></i> Importar CSV (Batch)
+                                    </button>
+                                </form>
+                            </div>
                         </div>
 
                         <!-- LIST DIRECTORY -->

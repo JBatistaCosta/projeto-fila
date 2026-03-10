@@ -12,6 +12,8 @@ import { billing } from './templates/billing.js';
 import { inpatient } from './templates/inpatient.js';
 import { hygiene } from './templates/hygiene.js';
 import { reports } from './templates/reports.js';
+import { same } from './templates/same.js';
+import { pharmacy } from './templates/pharmacy.js';
 
 export const Templates = {
     reception,
@@ -28,5 +30,7 @@ export const Templates = {
     billing,
     inpatient,
     hygiene,
-    reports
+    reports,
+    same,
+    pharmacy
 };

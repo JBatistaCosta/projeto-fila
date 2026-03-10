@@ -1090,8 +1090,92 @@ const formsToBind = [
     { id: 'form-upload-sigtap', fileType: 'sigtap', inputId: 'input-file-sigtap', btnId: 'btn-upload-sigtap', isSigtap: true },
     { id: 'form-upload-tuss', fileType: 'tuss', inputId: 'input-file-tuss', btnId: 'btn-upload-tuss', isSigtap: false },
     { id: 'form-upload-cid10', fileType: 'cid_10', inputId: 'input-file-cid10', btnId: 'btn-upload-cid10', isSigtap: false },
-    { id: 'form-upload-cbo', fileType: 'sus_cbos', inputId: 'input-file-cbo', btnId: 'btn-upload-cbo', isSigtap: false }
+    { id: 'form-upload-cbo', fileType: 'sus_cbos', inputId: 'input-file-cbo', btnId: 'btn-upload-cbo', isSigtap: false },
+    { id: 'form-upload-cmed', fileType: 'cmed', inputId: 'input-file-cmed', btnId: 'btn-upload-cmed', isCmed: true }
 ];
+
+async function processCmedCsv(file, btnElement) {
+    if (!window.Papa) throw new Error("PapaParse library not loaded");
+
+    showToast('Iniciando leitura do Catálogo CMED...', 'info');
+
+    const jsonArray = await new Promise((resolve, reject) => {
+        Papa.parse(file, {
+            header: true,
+            skipEmptyLines: true,
+            delimitersToGuess: [';', ','],
+            complete: (results) => resolve(results.data),
+            error: (error) => reject(error)
+        });
+    });
+
+    if (!jsonArray || jsonArray.length === 0) {
+        throw new Error("Arquivo CSV vazio ou formato inválido.");
+    }
+
+    showToast(`Mapeando ${jsonArray.length} medicamentos...`, 'info');
+
+    const { writeBatch, doc, collection } = await import("https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js");
+
+    const catalogRef = collection(db, 'global_medication_catalog');
+
+    // Chunking array into batches of 450 (Firestore limit is 500)
+    const chunkSize = 450;
+    const chunks = [];
+    for (let i = 0; i < jsonArray.length; i += chunkSize) {
+        chunks.push(jsonArray.slice(i, i + chunkSize));
+    }
+
+    let totalSaved = 0;
+    for (let c = 0; c < chunks.length; c++) {
+        const batch = writeBatch(db);
+        const chunk = chunks[c];
+
+        chunk.forEach((row) => {
+            // Flexible matching for different CSV headers from CMED/SIGTAP extracts
+            const sigtap = row.sigtap_code || row.sigtap || row.SIGTAP || '';
+            const tuss = row.tuss_code || row.tuss || row.TUSS || '';
+            const nome = row.name || row.principio_ativo || row['PRINCIPIO ATIVO'] || row.produto || '';
+            const trade_name = row.trade_name || row.nome_comercial || row['NOME COMERCIAL'] || row.produto || '';
+            const default_manufacturer = row.default_manufacturer || row.fabricante || row.laboratorio || row['LABORATÓRIO'] || '';
+            const concentracao = row.concentration || row.concentracao || row.CONCENTRACAO || '';
+            const forma = row.form || row.forma_farmaceutica || row['FORMA FARMACEUTICA'] || '';
+            const vol = row.unit_volume || row.volume || '';
+            const via = row.route || row.via || '';
+            const classe = row.therapeutic_class || row.classe_terapeutica || '';
+            const tipo_controle = row.control_type || row.tipo_controle || '';
+            const armazenamento = row.storage_condition || row.armazenamento || '';
+            const alto_risco = row.is_high_alert === 'true' || row.is_high_alert === '1' || String(row.alto_risco).toLowerCase() === 'sim';
+
+            const itemRef = doc(catalogRef);
+            batch.set(itemRef, {
+                sigtap_code: sigtap,
+                trade_name: trade_name,
+                default_manufacturer: default_manufacturer,
+                tuss_code: tuss,
+                name: nome,
+                concentration: concentracao,
+                form: forma,
+                unit_volume: vol,
+                route: via,
+                therapeutic_class: classe,
+                control_type: tipo_controle,
+                storage_condition: armazenamento,
+                is_high_alert: alto_risco,
+                search_terms: [nome.toLowerCase(), sigtap, tuss].filter(Boolean),
+                updated_at: new Date()
+            });
+        });
+
+        await batch.commit();
+        totalSaved += chunk.length;
+        if (btnElement) {
+            btnElement.innerHTML = `<i data-lucide="loader-2" class="w-4 h-4 animate-spin text-white"></i> Salvando lote ${c + 1}/${chunks.length}...`;
+        }
+    }
+
+    showToast(`Sucesso! ${totalSaved} medicamentos gravados no catálogo global.`, 'success');
+}
 
 async function processSigtapZip(file) {
     if (!window.JSZip) throw new Error("JSZip library not loaded");
@@ -1216,6 +1300,21 @@ async function handleOfficialFileUpload(e, config) {
     btn.disabled = true;
     btn.innerHTML = `<i data-lucide="loader-2" class="w-4 h-4 animate-spin text-white"></i> Processando...`;
     if (window.lucide) window.lucide.createIcons();
+
+    if (config.isCmed) {
+        try {
+            await processCmedCsv(file, btn);
+            e.target.reset();
+        } catch (err) {
+            console.error(err);
+            showToast('Erro ao importar CMED: ' + err.message, 'error');
+        } finally {
+            btn.disabled = false;
+            btn.innerHTML = oldHtml;
+            if (window.lucide) window.lucide.createIcons();
+        }
+        return;
+    }
 
     try {
         let fileDataToUpload = file;

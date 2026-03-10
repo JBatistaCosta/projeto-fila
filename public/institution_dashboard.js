@@ -1258,3 +1258,5 @@ window.selectCBO = function (liElem, codigo, nome) {
     ul.innerHTML = '';
     ul.classList.add('hidden');
 };
+
+// End of file - SAME and Pharmacy logic removed

@@ -257,6 +257,19 @@ export const config = (patients, uid, attendedToday, configData, announcementTem
                         </div>
                     </fieldset>
 
+                    <fieldset class="border p-4 rounded-md">
+                        <legend class="text-lg font-semibold px-2">Gestão de Farmácia e Suprimentos</legend>
+                        <div class="mt-2">
+                            <label class="flex items-center space-x-3 cursor-pointer">
+                                <input type="checkbox" id="config-strict-inventory" class="form-checkbox h-5 w-5 text-indigo-600 rounded bg-gray-100 border-gray-300 focus:ring-indigo-500" ${state.config.strict_inventory_control ? 'checked' : ''}>
+                                <div class="flex flex-col">
+                                    <span class="text-sm font-bold text-gray-800">Ativar Controlo Rigoroso de Estoque (FEFO)</span>
+                                    <span class="text-xs text-gray-500">Exige bipe de código de barras, Lote e Validade em todas as movimentações.</span>
+                                </div>
+                            </label>
+                        </div>
+                    </fieldset>
+
                     <div>
                         <button type="button" data-action="save-config" class="w-full bg-green-600 hover:bg-green-700 text-white font-bold py-3 px-4 rounded-lg">Salvar Configurações</button>
                     </div>
