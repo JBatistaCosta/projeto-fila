@@ -523,6 +523,11 @@ function render() {
         setupExamFormListeners();
     }
 
+    // Auto-initialize pharmacy module when tab is rendered
+    if (state.currentView === 'pharmacy') {
+        initPharmacyModule();
+    }
+
     // Update sidebar badge with latest patient counts
     updateSidebarUI();
 
@@ -5398,10 +5403,31 @@ async function initPharmacyModule() {
     if (window.lucide) window.lucide.createIcons();
 
     try {
-        // 1. Load Locations with Stock
-        const locSnap = await getDocs(query(collection(db, 'hospital_locations'), where('institution_id', '==', state.establishmentId)));
-        state.pharmacy.locations = locSnap.docs.map(d => ({ id: d.id, ...d.data() }))
-            .filter(l => l.has_stock === true || l.has_stock === 'true');
+        // 1. Load Locations with Stock (Query simplificada, sem orderBy para evitar complex index error)
+        const q = query(collection(db, 'hospital_locations'), where('institution_id', '==', state.establishmentId), where('has_stock', '==', true));
+        const locSnap = await getDocs(q);
+
+        state.pharmacy.locations = locSnap.docs.map(d => ({ id: d.id, ...d.data() }));
+
+        if (state.pharmacy.locations.length === 0) {
+            select.innerHTML = '<option value="" disabled selected class="text-red-500">Nenhum ambiente configurado como Estoque/Farmácia. Peça ao administrador para criar uma Farmácia no menu Estrutura.</option>';
+            select.disabled = true;
+            select.classList.add('border-red-300', 'bg-red-50', 'text-red-600');
+
+            container.innerHTML = `
+                <div class="h-full flex flex-col items-center justify-center text-red-400 p-8 text-center">
+                    <i data-lucide="alert-triangle" class="w-16 h-16 mb-4 text-red-300"></i>
+                    <p class="text-lg font-bold text-red-600">Nenhuma Farmácia Encontrada</p>
+                    <p class="text-sm mt-2 text-red-500">O sistema requer pelo menos um Ambiente (Typology) configurado com "Possui Estoque".</p>
+                </div>
+            `;
+            if (window.lucide) window.lucide.createIcons();
+            return; // Interrompe o fluxo sem exibir tela principal quebrada
+        }
+
+        // Reseta caso venha de erro anterior
+        select.disabled = false;
+        select.classList.remove('border-red-300', 'bg-red-50', 'text-red-600');
 
         // Populate select
         select.innerHTML = '<option value="">Selecione uma Farmácia...</option>' +
@@ -5431,7 +5457,18 @@ async function initPharmacyModule() {
 
     } catch (err) {
         console.error("Erro no módulo Farmácia:", err);
-        container.innerHTML = `<div class="p-6 text-center text-red-500 bg-red-50 rounded-xl">Erro ao carregar módulo da farmácia: ${err.message}</div>`;
+        Toast.error("Erro ao carregar locais.");
+        if (select) {
+            select.innerHTML = '<option value="">Erro de Carregamento</option>';
+            select.disabled = true;
+            select.classList.add('border-red-300', 'bg-red-50', 'text-red-600');
+        }
+        container.innerHTML = `<div class="p-6 flex flex-col items-center text-center text-red-500 bg-red-50 rounded-xl m-6 border border-red-200">
+            <i data-lucide="alert-circle" class="w-10 h-10 mb-2"></i>
+            <p class="font-bold">Falha de Conexão ou Permissão</p>
+            <p class="text-sm">${err.message}</p>
+        </div>`;
+        if (window.lucide) window.lucide.createIcons();
     }
 }
 
