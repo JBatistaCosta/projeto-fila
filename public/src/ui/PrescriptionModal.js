@@ -25,7 +25,7 @@ import { formulaEngine } from '../services/FormulaEngine.js';
 import { showFormulaHelp } from './FormulaHelp.js';
 import { PrescriptionView } from './PrescriptionView.js';
 import { Toast } from './toast.js';
-
+import { getPrescriptionItemBadgeHtml } from '../modules/prescriptionModule.js';
 export class PrescriptionModal {
     constructor(firebaseUserId) {
         this.userId = firebaseUserId;
@@ -301,7 +301,7 @@ export class PrescriptionModal {
                     snap.docs.forEach(d => {
                         const v = d.data();
                         const isSpec = !v.is_standardized;
-                        const badge = isSpec ? `<span class="bg-amber-100 text-amber-700 px-1.5 py-0.5 rounded text-[9px] font-bold">Especial</span>` : '';
+                        const badge = getPrescriptionItemBadgeHtml(v.is_standardized);
                         const highAlert = v.is_high_alert ? `<span class="bg-rose-100 text-rose-700 px-1 py-0.5 rounded text-[9px] font-bold ml-1">ALTO RISCO</span>` : '';
 
                         // Destaque para NOME COMERCIAL (Brand Name)

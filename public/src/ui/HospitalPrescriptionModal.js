@@ -7,8 +7,8 @@ import { HospitalPrescriptionView } from './HospitalPrescriptionView.js';
 import { Toast } from './toast.js';
 import { db } from '../firebase.js';
 import { collection, query, where, getDocs, limit, doc, getDoc } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
-import { Toast } from './toast.js';
-
+import { collection, query, where, getDocs, limit, doc, getDoc } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+import { getPrescriptionItemBadgeHtml, createStandardizedAlertHtml } from '../modules/prescriptionModule.js';
 export class HospitalPrescriptionModal {
     constructor(firebaseUserId) {
         this.userId = firebaseUserId;
@@ -317,9 +317,7 @@ export class HospitalPrescriptionModal {
                         html += `<div class="bg-slate-50 px-3 py-1.5 border-b border-slate-100 text-[10px] font-black tracking-widest text-slate-400 uppercase sticky top-0 backdrop-blur-sm bg-slate-50/90">${g.substance}</div>`;
 
                         g.variants.forEach(v => {
-                            const badge = v.is_standardized
-                                ? `<span class="bg-emerald-100 text-emerald-700 font-bold px-1.5 py-0.5 rounded text-[9px] ml-2">Padronizado</span>`
-                                : `<span class="bg-amber-100 text-amber-700 font-bold px-1.5 py-0.5 rounded text-[9px] ml-2" title="Requer Justificativa">Especial</span>`;
+                            const badge = getPrescriptionItemBadgeHtml(v.is_standardized);
                             const highAlert = v.is_high_alert ? `<span class="bg-rose-100 text-rose-700 px-1 py-0.5 rounded text-[9px] font-bold ml-1">ALTO RISCO</span>` : '';
 
                             html += `
