@@ -156,10 +156,21 @@
                     class="bg-slate-900 border border-slate-800 rounded-2xl overflow-hidden shadow-xl min-h-[400px] flex flex-col">
                     <div class="p-6 border-b border-slate-800 flex justify-between items-center bg-slate-950/30">
                         <h3 class="text-lg font-bold text-white flex items-center gap-2">Árvore de Localizações</h3>
-                        <button onclick="openLocationModal(null)"
-                            class="bg-emerald-600 hover:bg-emerald-500 text-white px-4 py-2 rounded-lg text-sm font-bold flex items-center gap-2">
-                            <i data-lucide="plus" class="w-4 h-4"></i> Prédio / Área
-                        </button>
+                        <div class="flex items-center gap-2">
+                            <button id="btn-save-tree" onclick="window.saveTreeChanges()"
+                                class="hidden bg-indigo-600 hover:bg-indigo-500 text-white px-4 py-2 rounded-lg text-sm font-bold flex items-center gap-2 animate-pulse shadow-lg shadow-indigo-500/30 transition-all">
+                                <i data-lucide="save" class="w-4 h-4"></i> Salvar <span id="btn-save-tree-count"
+                                    class="bg-white/20 px-1.5 py-0.5 rounded text-[10px]">0</span>
+                            </button>
+                            <button onclick="window.copyStructureJSON()"
+                                class="bg-slate-700 hover:bg-slate-600 text-white px-4 py-2 rounded-lg text-sm font-bold flex items-center gap-2 transition">
+                                <i data-lucide="clipboard-copy" class="w-4 h-4"></i> Copiar
+                            </button>
+                            <button onclick="openLocationModal(null)"
+                                class="bg-emerald-600 hover:bg-emerald-500 text-white px-4 py-2 rounded-lg text-sm font-bold flex items-center gap-2">
+                                <i data-lucide="plus" class="w-4 h-4"></i> Prédio / Área
+                            </button>
+                        </div>
                     </div>
                     <div class="p-6 flex-1 overflow-auto bg-slate-950/50" id="locations-tree">
                         <!-- Renderizado via JS -->
@@ -274,24 +285,16 @@
                 <input type="hidden" id="loc-parent-id">
                 <input type="hidden" id="loc-edit-id">
                 <div>
-                    <label class="block text-xs uppercase font-bold text-slate-500 mb-1">Tipo</label>
+                    <label class="block text-xs uppercase font-bold text-slate-500 mb-1">Tipo de Ambiente</label>
                     <select id="loc-type" required
                         class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2.5 text-sm text-white focus:border-emerald-500 outline-none transition-colors">
-                        <option value="building">Prédio / Bloco</option>
-                        <option value="floor">Andar</option>
-                        <option value="sector">Setor / Ala</option>
-                        <option value="room">Quarto / Enfermaria</option>
-                        <option value="bed">Leito</option>
+                        <option value="">Selecione...</option>
+                        <!-- Populated dynamically from Firestore location_types -->
                     </select>
                 </div>
                 <div>
                     <label class="block text-xs uppercase font-bold text-slate-500 mb-1">Nome / Identificação</label>
                     <input type="text" id="loc-name" required placeholder="Ex: UTI Adulto, Leito 01..."
-                        class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2.5 text-sm text-white focus:border-emerald-500 outline-none transition-colors">
-                </div>
-                <div>
-                    <label class="block text-xs uppercase font-bold text-slate-500 mb-1">Capacidade (Opcional)</label>
-                    <input type="number" id="loc-capacity" min="1" placeholder="Ex: Qtd. Máxima de Pacientes"
                         class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2.5 text-sm text-white focus:border-emerald-500 outline-none transition-colors">
                 </div>
                 <div class="pt-4 flex justify-end gap-3 border-t border-slate-800 mt-6">

@@ -2,18 +2,22 @@ rules_version = '2';
 
 service firebase.storage {
   match /b/{bucket}/o {
-    // Permite que usuários autenticados leiam e escrevam arquivos
-    // 1. Logos das Instituições (Público para leitura, Restrito para escrita)
+    // 1. Logos das Instituições (path antigo)
     match /institutions/{institutionId}/logos/{allPaths=**} {
-      allow read: if true; // Logos devem ser visíveis publicamente (se preferir pode restringir)
-      // Apenas o dono ou admin da instituição que cria as logos
+      allow read: if true;
       allow write: if request.auth != null; 
     }
+
+    // 2. Assets das Instituições (path usado pelo admin panel)
+    match /institution-assets/{institutionId}/{allPaths=**} {
+      allow read: if true;
+      allow write: if request.auth != null;
+    }
     
-    // 2. Arquivos Oficiais do Sistema (SIGTAP, CID-10, CBO, etc)
+    // 3. Arquivos Oficiais do Sistema (SIGTAP, CID-10, CBO, etc)
     match /official_data/{allPaths=**} {
-      allow read: if true; // Todos os usuários precisam ler (as app local cache)
-      allow write: if request.auth != null; // Escrita restrita a administradores autenticados
+      allow read: if true;
+      allow write: if request.auth != null;
     }
   }
 }

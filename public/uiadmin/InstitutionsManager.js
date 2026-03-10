@@ -98,59 +98,102 @@ export const InstitutionsManager = {
 
     async fetchLocationTypes() {
         try {
+            await this.seedLocationTypes();
             const typesSnap = await getDocs(query(collection(this.db, 'location_types'), orderBy('name')));
-            this.locationTypes = typesSnap.docs.map(d => d.data());
 
-            // Fallback if collection is empty
-            if (this.locationTypes.length === 0) {
-                this.locationTypes = [
-                    // --- STRUCTURE ---
-                    { code: 'HOSPITAL', name: 'Hospital Principal', category: 'STRUCTURE', is_bed: false },
-                    { code: 'CLINIC', name: 'Clínica Corporativa / Filial', category: 'STRUCTURE', is_bed: false },
-                    { code: 'BUILDING', name: 'Prédio / Bloco', category: 'STRUCTURE', is_bed: false },
-                    { code: 'FLOOR', name: 'Andar', category: 'STRUCTURE', is_bed: false },
-                    { code: 'WARD', name: 'Ala / Setor', category: 'STRUCTURE', is_bed: false },
-                    // --- CLINICAL ---
-                    { code: 'ROOM', name: 'Quarto / Enfermaria', category: 'CLINICAL', is_bed: false },
-                    { code: 'BED', name: 'Leito Comum', category: 'CLINICAL', is_bed: true },
-                    { code: 'ICU_BED', name: 'Leito UTI', category: 'CLINICAL', is_bed: true },
-                    { code: 'OBS_BED', name: 'Leito de Observação', category: 'CLINICAL', is_bed: true },
-                    { code: 'STABILIZATION_ROOM', name: 'Sala de Estabilização', category: 'CLINICAL', is_bed: false },
-                    { code: 'CRIB', name: 'Berço / Incubadora', category: 'CLINICAL', is_bed: true },
-                    { code: 'OR_CENTER', name: 'Centro Cirúrgico', category: 'CLINICAL', is_bed: false },
-                    { code: 'OR_ROOM', name: 'Sala de Cirurgia', category: 'CLINICAL', is_bed: false },
-                    { code: 'PROCEDURE_ROOM', name: 'Sala de Procedimentos', category: 'CLINICAL', is_bed: false },
-                    { code: 'RPA_ROOM', name: 'Recuperação Pós-Anestésica (RPA)', category: 'CLINICAL', is_bed: false },
-                    { code: 'TRIAGE', name: 'Sala de Triagem / Acolhimento', category: 'CLINICAL', is_bed: false },
-                    { code: 'CONSULTING', name: 'Consultório Médico', category: 'CLINICAL', is_bed: false },
-                    { code: 'MEDICATION_ROOM', name: 'Sala de Medicação', category: 'CLINICAL', is_bed: false },
-                    // --- SUPPORT ---
-                    { code: 'NURSING_STATION', name: 'Posto de Enfermagem', category: 'SUPPORT', is_bed: false },
-                    { code: 'MEDICATION_POST', name: 'Posto de Medicamentos', category: 'SUPPORT', is_bed: false },
-                    { code: 'MED_CART', name: 'Carrinho de Urgência / Carrinho de Medicamentos', category: 'SUPPORT', is_bed: false },
-                    { code: 'PHARMACY', name: 'Farmácia Hospitalar / Satélite', category: 'SUPPORT', is_bed: false },
-                    { code: 'STORAGE', name: 'Almoxarifado', category: 'SUPPORT', is_bed: false },
-                    { code: 'CME', name: 'Central de Esterilização (CME)', category: 'SUPPORT', is_bed: false },
-                    { code: 'DIRTY_UTILITY', name: 'Expurgo / DML', category: 'SUPPORT', is_bed: false },
-                    { code: 'CLEAN_UTILITY', name: 'Sala de Utilidades Limpa', category: 'SUPPORT', is_bed: false },
-                    { code: 'MORGUE', name: 'Necrotério / Morgue', category: 'SUPPORT', is_bed: false },
-                    { code: 'LAUNDRY', name: 'Lavanderia', category: 'SUPPORT', is_bed: false },
-                    { code: 'CAFETERIA', name: 'Refeitório / Copa', category: 'SUPPORT', is_bed: false },
-                    // --- DIAGNOSTIC ---
-                    { code: 'LAB', name: 'Laboratório de Análises', category: 'DIAGNOSTIC', is_bed: false },
-                    { code: 'BLOOD_DRAW', name: 'Sala de Coleta', category: 'DIAGNOSTIC', is_bed: false },
-                    { code: 'IMAGING', name: 'Sala de Exames (Imagem/Raio-X)', category: 'DIAGNOSTIC', is_bed: false },
-                    { code: 'REPORT_ROOM', name: 'Sala de Laudos', category: 'DIAGNOSTIC', is_bed: false },
-                    // --- ADMIN ---
-                    { code: 'RECEPTION', name: 'Recepção / Guichê', category: 'ADMIN', is_bed: false },
-                    { code: 'WAITING_ROOM', name: 'Sala de Espera', category: 'ADMIN', is_bed: false },
-                    { code: 'OFFICE', name: 'Escritório Administrativo', category: 'ADMIN', is_bed: false },
-                    { code: 'BILLING', name: 'Setor de Faturamento', category: 'ADMIN', is_bed: false },
-                    { code: 'SAME', name: 'Arquivo Médico (SAME)', category: 'ADMIN', is_bed: false }
-                ];
+            // Clean up old duplicates: docs whose ID doesn't match their code
+            const docsToDelete = [];
+            const seenCodes = new Set();
+            const cleanDocs = [];
+
+            typesSnap.docs.forEach(d => {
+                const data = d.data();
+                if (d.id !== data.code) {
+                    docsToDelete.push(d.ref);
+                } else if (!seenCodes.has(data.code)) {
+                    seenCodes.add(data.code);
+                    cleanDocs.push(data);
+                }
+            });
+
+            this.locationTypes = cleanDocs;
+
+            if (docsToDelete.length > 0) {
+                const batch = writeBatch(this.db);
+                docsToDelete.forEach(ref => batch.delete(ref));
+                batch.commit().then(() => console.log(`Removidos ${docsToDelete.length} tipos duplicados.`)).catch(console.error);
             }
         } catch (e) {
             console.error("Error loading location types:", e);
+        }
+    },
+
+    async seedLocationTypes() {
+        const defaultTypes = [
+            // --- STRUCTURE ---
+            { code: 'HOSPITAL', name: 'Hospital Principal', category: 'STRUCTURE', is_bed: false, has_stock: false },
+            { code: 'CLINIC', name: 'Clínica Corporativa / Filial', category: 'STRUCTURE', is_bed: false, has_stock: false },
+            { code: 'BUILDING', name: 'Prédio / Edifício', category: 'STRUCTURE', is_bed: false, has_stock: false },
+            { code: 'FLOOR', name: 'Andar', category: 'STRUCTURE', is_bed: false, has_stock: false },
+            { code: 'WARD', name: 'Setor / Ala', category: 'STRUCTURE', is_bed: false, has_stock: false },
+            // --- CLINICAL ---
+            { code: 'ROOM', name: 'Quarto / Enfermaria', category: 'CLINICAL', is_bed: false, has_stock: false },
+            { code: 'BED_CLINICAL', name: 'Leito Clínico', category: 'CLINICAL', is_bed: true, has_stock: false },
+            { code: 'BED_ICU', name: 'Leito de UTI', category: 'CLINICAL', is_bed: true, has_stock: false },
+            { code: 'OBS_BED', name: 'Leito de Observação', category: 'CLINICAL', is_bed: true, has_stock: false },
+            { code: 'STABILIZATION_ROOM', name: 'Sala de Estabilização', category: 'CLINICAL', is_bed: false, has_stock: false },
+            { code: 'CRIB', name: 'Berço / Incubadora', category: 'CLINICAL', is_bed: true, has_stock: false },
+            { code: 'BED_OBSTETRIC', name: 'Leito Obstétrico / Leito de Parto', category: 'CLINICAL', is_bed: true, has_stock: false },
+            { code: 'CPN', name: 'Centro de Parto Normal (CPN)', category: 'CLINICAL', is_bed: false, has_stock: false },
+            { code: 'NICU', name: 'UTI Neonatal', category: 'CLINICAL', is_bed: true, has_stock: false },
+            { code: 'BED_PEDIATRIC', name: 'Leito Pediátrico', category: 'CLINICAL', is_bed: true, has_stock: false },
+            { code: 'BED_PSYCHIATRIC', name: 'Leito Psiquiátrico', category: 'CLINICAL', is_bed: true, has_stock: false },
+            { code: 'DIALYSIS', name: 'Sala de Hemodiálise', category: 'CLINICAL', is_bed: false, has_stock: false },
+            { code: 'EMERGENCY', name: 'Pronto Socorro / Urgência', category: 'CLINICAL', is_bed: false, has_stock: false, is_attendance: true },
+            { code: 'OR_CENTER', name: 'Centro Cirúrgico', category: 'CLINICAL', is_bed: false, has_stock: false },
+            { code: 'OR_ROOM', name: 'Sala de Cirurgia', category: 'CLINICAL', is_bed: false, has_stock: false },
+            { code: 'PROCEDURE_ROOM', name: 'Sala de Procedimentos', category: 'CLINICAL', is_bed: false, has_stock: false },
+            { code: 'RPA_ROOM', name: 'Recuperação Pós-Anestésica (RPA)', category: 'CLINICAL', is_bed: false, has_stock: false },
+            { code: 'TRIAGE', name: 'Sala de Triagem / Acolhimento', category: 'CLINICAL', is_bed: false, has_stock: false },
+            { code: 'CONSULTATION', name: 'Consultório', category: 'CLINICAL', is_bed: false, has_stock: false, is_attendance: true },
+            { code: 'MEDICATION_ROOM', name: 'Sala de Medicação', category: 'CLINICAL', is_bed: false, has_stock: false },
+            // --- SUPPORT ---
+            { code: 'NURSING_STATION', name: 'Posto de Enfermagem', category: 'SUPPORT', is_bed: false, has_stock: false },
+            { code: 'MEDICATION_POST', name: 'Posto de Medicamentos', category: 'SUPPORT', is_bed: false, has_stock: false },
+            { code: 'MED_CART', name: 'Carrinho de Urgência', category: 'SUPPORT', is_bed: false, has_stock: false },
+            { code: 'PHARMACY', name: 'Farmácia/Estoque', category: 'SUPPORT', is_bed: false, has_stock: true },
+            { code: 'STORAGE', name: 'Almoxarifado', category: 'SUPPORT', is_bed: false, has_stock: true },
+            { code: 'CME', name: 'Central de Esterilização (CME)', category: 'SUPPORT', is_bed: false, has_stock: false },
+            { code: 'DIRTY_UTILITY', name: 'Expurgo / DML', category: 'SUPPORT', is_bed: false, has_stock: false },
+            { code: 'CLEAN_UTILITY', name: 'Sala de Limpeza', category: 'SUPPORT', is_bed: false, has_stock: false },
+            { code: 'MORGUE', name: 'Necrotério / Morgue', category: 'SUPPORT', is_bed: false, has_stock: false },
+            { code: 'LAUNDRY', name: 'Lavanderia', category: 'SUPPORT', is_bed: false, has_stock: false },
+            { code: 'CAFETERIA', name: 'Refeitório / Copa', category: 'SUPPORT', is_bed: false, has_stock: false },
+            // --- DIAGNOSTIC ---
+            { code: 'LAB', name: 'Laboratório de Análises', category: 'DIAGNOSTIC', is_bed: false, has_stock: false },
+            { code: 'BLOOD_DRAW', name: 'Sala de Coleta', category: 'DIAGNOSTIC', is_bed: false, has_stock: false },
+            { code: 'IMAGING', name: 'Sala de Exames (Imagem)', category: 'DIAGNOSTIC', is_bed: false, has_stock: false },
+            { code: 'REPORT_ROOM', name: 'Sala de Laudos', category: 'DIAGNOSTIC', is_bed: false, has_stock: false },
+            // --- ADMIN ---
+            { code: 'RECEPTION', name: 'Recepção / Guichê', category: 'ADMIN', is_bed: false, has_stock: false },
+            { code: 'WAITING_ROOM', name: 'Sala de Espera', category: 'ADMIN', is_bed: false, has_stock: false },
+            { code: 'OFFICE', name: 'Escritório Administrativo', category: 'ADMIN', is_bed: false, has_stock: false },
+            { code: 'BILLING', name: 'Setor de Faturamento', category: 'ADMIN', is_bed: false, has_stock: false },
+            { code: 'SAME', name: 'Arquivo Médico (SAME)', category: 'ADMIN', is_bed: false, has_stock: false }
+        ];
+
+        try {
+            const batch = writeBatch(this.db);
+            defaultTypes.forEach(t => {
+                // Use code as document ID so it upserts without duplicates
+                const docRef = doc(this.db, 'location_types', t.code);
+                batch.set(docRef, t, { merge: true });
+            });
+            await batch.commit();
+            console.log("Tipologias semeadas/atualizadas com sucesso.");
+        } catch (error) {
+            console.error("Erro ao semear location_types:", error);
+            this.locationTypes = defaultTypes;
         }
     },
 
@@ -663,6 +706,53 @@ export const InstitutionsManager = {
             this.deleteLocation(id);
         } else if (action === 'move-up' || action === 'move-down') {
             this.moveLocation(node, action.toUpperCase());
+        } else if (action === 'toggle-bed') {
+            this.toggleLocationBadge(id, 'is_bed');
+        } else if (action === 'toggle-stock') {
+            this.toggleLocationBadge(id, 'has_stock');
+        } else if (action === 'toggle-attendance') {
+            this.toggleLocationBadge(id, 'is_attendance');
+        } else if (action === 'inline-edit') {
+            e.preventDefault();
+            e.stopPropagation();
+            const span = btn;
+            if (span.querySelector('input')) return;
+
+            const currentName = span.textContent.trim();
+            const input = document.createElement('input');
+            input.type = 'text';
+            input.value = currentName;
+            input.className = 'bg-slate-800 border border-indigo-500 text-white text-sm font-medium px-1 py-0.5 rounded outline-none w-full min-w-[120px]';
+
+            span.textContent = '';
+            span.appendChild(input);
+            input.focus();
+            input.select();
+
+            const save = async () => {
+                const newName = input.value.trim();
+                if (!newName || newName === currentName) {
+                    span.textContent = currentName;
+                    return;
+                }
+                try {
+                    await updateDoc(doc(this.db, 'hospital_locations', id), { name: newName });
+                    const loc = this.locations.find(l => l.id === id);
+                    if (loc) loc.name = newName;
+                    this.renderTabContent();
+                    if (window.Toastify) window.Toastify({ text: "Nome atualizado.", backgroundColor: "#4f46e5" }).showToast();
+                } catch (err) {
+                    console.error(err);
+                    span.textContent = currentName;
+                    if (window.Toastify) window.Toastify({ text: "Erro ao renomear.", backgroundColor: "#ef4444" }).showToast();
+                }
+            };
+
+            input.addEventListener('blur', save, { once: true });
+            input.addEventListener('keydown', (ev) => {
+                if (ev.key === 'Enter') { ev.preventDefault(); input.blur(); }
+                if (ev.key === 'Escape') { input.removeEventListener('blur', save); span.textContent = currentName; }
+            });
         }
     },
 
@@ -755,7 +845,13 @@ export const InstitutionsManager = {
     async moveLocation(node, direction) {
         const siblings = this.locations.filter(l => l.parent_id === node.parent_id).sort((a, b) => (a.position - b.position) || a.name.localeCompare(b.name));
         const currentIndex = siblings.findIndex(s => s.id === node.id);
-        if ((direction === 'MOVE-UP' && currentIndex === 0) || (direction === 'MOVE-DOWN' && currentIndex === siblings.length - 1)) return;
+        if (direction === 'MOVE-UP' && currentIndex === 0) return;
+
+        // Clone if pressing down on last item
+        if (direction === 'MOVE-DOWN' && currentIndex === siblings.length - 1) {
+            await this.cloneLocation(node);
+            return;
+        }
 
         const targetIndex = direction === 'MOVE-UP' ? currentIndex - 1 : currentIndex + 1;
         const itemToMove = siblings[currentIndex];
@@ -789,6 +885,63 @@ export const InstitutionsManager = {
         }
     },
 
+    async cloneLocation(sourceNode) {
+        if (!this.selectedOrg || !sourceNode) return;
+        try {
+            const newDocRef = doc(collection(this.db, 'hospital_locations'));
+            const newData = {
+                institution_id: this.selectedOrg.id,
+                parent_id: sourceNode.parent_id,
+                name: sourceNode.name + ' (Cópia)',
+                type_code: sourceNode.type_code,
+                position: (sourceNode.position || 0) + 10,
+                status: 'ACTIVE',
+                is_bed: Boolean(sourceNode.is_bed),
+                has_stock: Boolean(sourceNode.has_stock),
+                is_attendance: Boolean(sourceNode.is_attendance)
+            };
+            await setDoc(newDocRef, newData);
+
+            if (sourceNode.has_stock) {
+                const inventoryRef = doc(this.db, 'institutions', this.selectedOrg.id, 'inventories', newDocRef.id);
+                await setDoc(inventoryRef, { name: newData.name, status: 'ACTIVE', created_at: new Date() });
+            }
+
+            // Optimistic: add locally and re-render in place (no scroll reset)
+            this.locations.push({ id: newDocRef.id, ...newData });
+            this.renderTabContent();
+            if (window.Toastify) window.Toastify({ text: "Item duplicado!", backgroundColor: "#4f46e5" }).showToast();
+        } catch (err) {
+            console.error(err);
+            if (window.Toastify) window.Toastify({ text: "Erro ao duplicar.", backgroundColor: "#ef4444" }).showToast();
+        }
+    },
+
+    async toggleLocationBadge(locId, field) {
+        const node = this.locations.find(l => l.id === locId);
+        if (!node) return;
+
+        const newValue = !Boolean(node[field]);
+        try {
+            await updateDoc(doc(this.db, 'hospital_locations', locId), { [field]: newValue });
+
+            // If toggling has_stock ON, auto-create inventory
+            if (field === 'has_stock' && newValue && this.selectedOrg) {
+                const inventoryRef = doc(this.db, 'institutions', this.selectedOrg.id, 'inventories', locId);
+                await setDoc(inventoryRef, { name: node.name, status: 'ACTIVE', created_at: new Date() }, { merge: true });
+            }
+
+            // Optimistic update
+            node[field] = newValue;
+            this.renderTabContent();
+            const label = field === 'is_bed' ? 'Leito' : field === 'has_stock' ? 'Estoque' : 'Atendimento';
+            if (window.Toastify) window.Toastify({ text: `${label} ${newValue ? 'ativado' : 'desativado'}.`, backgroundColor: "#4f46e5" }).showToast();
+        } catch (err) {
+            console.error(err);
+            if (window.Toastify) window.Toastify({ text: "Erro ao atualizar.", backgroundColor: "#ef4444" }).showToast();
+        }
+    },
+
     handleExportStructure() {
         if (this.locations.length === 0) {
             if (window.Toastify) window.Toastify({ text: 'Nada para exportar.', backgroundColor: "#ef4444" }).showToast();
@@ -798,22 +951,34 @@ export const InstitutionsManager = {
         const buildExportTree = (parentId) => {
             return this.locations
                 .filter(node => node.parent_id === parentId)
-                .sort((a, b) => a.position - b.position)
-                .map(node => ({
-                    name: node.name,
-                    type_code: node.type_code,
-                    position: node.position,
-                    children: buildExportTree(node.id)
-                }));
+                .sort((a, b) => (a.position - b.position) || a.name.localeCompare(b.name))
+                .map(node => {
+                    const item = {
+                        name: node.name,
+                        type: node.type_code
+                    };
+                    if (node.is_bed) item.is_bed = true;
+                    if (node.has_stock) item.has_stock = true;
+                    if (node.is_attendance) item.is_attendance = true;
+                    const children = buildExportTree(node.id);
+                    if (children.length > 0) item.children = children;
+                    return item;
+                });
         };
 
         const treeStr = JSON.stringify(buildExportTree(null), null, 2);
 
-        if (navigator.clipboard) {
-            navigator.clipboard.writeText(treeStr).then(() => {
-                if (window.Toastify) window.Toastify({ text: 'Estrutura copiada em JSON!', backgroundColor: "#4f46e5" }).showToast();
-            });
-        }
+        navigator.clipboard.writeText(treeStr).then(() => {
+            if (window.Toastify) window.Toastify({ text: 'Estrutura JSON copiada!', backgroundColor: "#4f46e5" }).showToast();
+        }).catch(() => {
+            const ta = document.createElement('textarea');
+            ta.value = treeStr;
+            document.body.appendChild(ta);
+            ta.select();
+            document.execCommand('copy');
+            document.body.removeChild(ta);
+            if (window.Toastify) window.Toastify({ text: 'Estrutura JSON copiada!', backgroundColor: "#4f46e5" }).showToast();
+        });
     },
 
     async handleImportStructure() {
@@ -985,21 +1150,47 @@ export const InstitutionsManager = {
 
         if (!name || !type || !this.selectedOrg) return;
 
+        // Fetch location type metadata
+        const typeDef = this.locationTypes.find(t => t.code === type) || {};
+        const isBed = Boolean(typeDef.is_bed);
+        const hasStock = Boolean(typeDef.has_stock);
+        const isAttendance = Boolean(typeDef.is_attendance);
+
         try {
             if (this.editingNodeId) {
                 await updateDoc(doc(this.db, 'hospital_locations', this.editingNodeId), {
-                    name, type_code: type
+                    name,
+                    type_code: type,
+                    is_bed: isBed,
+                    has_stock: hasStock,
+                    is_attendance: isAttendance
                 });
                 if (window.Toastify) window.Toastify({ text: "Atualizado!", backgroundColor: "#4f46e5" }).showToast();
             } else {
-                await setDoc(doc(collection(this.db, 'hospital_locations')), {
+                const newDocRef = doc(collection(this.db, 'hospital_locations'));
+                await setDoc(newDocRef, {
                     institution_id: this.selectedOrg.id,
                     parent_id: this.modalParentId,
                     name: name,
                     type_code: type,
                     position: 999,
-                    status: 'ACTIVE'
+                    status: 'ACTIVE',
+                    is_bed: isBed,
+                    has_stock: hasStock,
+                    is_attendance: isAttendance
                 });
+
+                // Automagically create stock inventory if tipology has stock
+                if (hasStock) {
+                    const inventoryRef = doc(this.db, 'institutions', this.selectedOrg.id, 'inventories', newDocRef.id);
+                    await setDoc(inventoryRef, {
+                        name: name,
+                        status: 'ACTIVE',
+                        created_at: new Date()
+                    });
+                    console.log(`Inventário criado automaticamente para o local de estoque: ${newDocRef.id}`);
+                }
+
                 if (window.Toastify) window.Toastify({ text: "Criado!", backgroundColor: "#4f46e5" }).showToast();
             }
             this.closeLocationModal();
@@ -1051,9 +1242,5 @@ export const InstitutionsManager = {
             console.error(err);
             if (window.Toastify) window.Toastify({ text: "Erro ao salvar", backgroundColor: "#ef4444" }).showToast();
         }
-    },
-
-    handleExportStructure() {
-        alert("Recurso de cópia de JSON estrutural. (Em desenvolvimento na interface pura)");
     }
 };

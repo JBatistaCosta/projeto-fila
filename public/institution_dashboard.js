@@ -1,8 +1,9 @@
 import { app } from "./src/config/firebase.js";
 import { getAuth, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
-import { getFirestore, doc, getDoc, collection, query, orderBy, limit, getDocs, where } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+import { getFirestore, doc, getDoc, collection, query, orderBy, limit, getDocs, where, addDoc, updateDoc, deleteDoc, setDoc, writeBatch } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
 import { getFunctions, httpsCallable } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-functions.js";
 import { SusDataService } from './src/services/susDataService.js';
+import { renderLocationTree, getLocationIcon } from './uiadmin/templates/structure.js';
 
 const auth = getAuth(app);
 const db = getFirestore(app);
@@ -13,6 +14,30 @@ let currentInstId = null;
 let currentUserId = null;
 let userRoles = [];
 let isSuperAdmin = false;
+let locationTypes = [];
+let locations = [];
+let pendingUpdates = new Map(); // id -> { field: value, ... }
+
+function trackChange(locId, fields) {
+    const existing = pendingUpdates.get(locId) || {};
+    pendingUpdates.set(locId, { ...existing, ...fields });
+    updateSaveButton();
+}
+
+function updateSaveButton() {
+    const btn = document.getElementById('btn-save-tree');
+    const count = document.getElementById('btn-save-tree-count');
+    if (!btn) return;
+    if (pendingUpdates.size > 0) {
+        btn.classList.remove('hidden');
+        btn.classList.add('flex');
+        if (count) count.textContent = pendingUpdates.size;
+    } else {
+        btn.classList.add('hidden');
+        btn.classList.remove('flex');
+    }
+    if (window.lucide) window.lucide.createIcons();
+}
 
 // --- HELPERS PARA MODAIS ---
 window.openModal = function (modalId) {
@@ -103,6 +128,7 @@ onAuthStateChanged(auth, async (user) => {
             // --- CARREGAR DADOS DO SUS DINAMICAMENTE (Cache) ---
             window.susCboList = await SusDataService.getCbos();
 
+            await fetchLocationTypes();
             loadInstitutionDetails();
 
         } catch (error) {
@@ -212,22 +238,175 @@ window.loadLocalAudit = async function () {
     }
 };
 
+// --- LOCATION TYPES (Firestore-backed) ---
+async function fetchLocationTypes() {
+    try {
+        // Seed ensures all types exist (upsert by code as doc ID)
+        await seedLocationTypes();
+        const typesSnap = await getDocs(query(collection(db, 'location_types'), orderBy('name')));
+
+        // Clean up old duplicates: docs whose ID doesn't match their code
+        const docsToDelete = [];
+        const seenCodes = new Set();
+        const cleanDocs = [];
+
+        typesSnap.docs.forEach(d => {
+            const data = d.data();
+            if (d.id !== data.code) {
+                // Old random-ID doc — schedule for deletion
+                docsToDelete.push(d.ref);
+            } else if (!seenCodes.has(data.code)) {
+                seenCodes.add(data.code);
+                cleanDocs.push(data);
+            }
+        });
+
+        locationTypes = cleanDocs;
+
+        // Delete old duplicates in background
+        if (docsToDelete.length > 0) {
+            const batch = writeBatch(db);
+            docsToDelete.forEach(ref => batch.delete(ref));
+            batch.commit().then(() => console.log(`Removidos ${docsToDelete.length} tipos duplicados.`)).catch(console.error);
+        }
+    } catch (e) {
+        console.error('Error loading location types:', e);
+    }
+}
+
+async function seedLocationTypes() {
+    const defaultTypes = [
+        { code: 'HOSPITAL', name: 'Hospital Principal', category: 'STRUCTURE', is_bed: false, has_stock: false },
+        { code: 'CLINIC', name: 'Clínica Corporativa / Filial', category: 'STRUCTURE', is_bed: false, has_stock: false },
+        { code: 'BUILDING', name: 'Prédio / Edifício', category: 'STRUCTURE', is_bed: false, has_stock: false },
+        { code: 'FLOOR', name: 'Andar', category: 'STRUCTURE', is_bed: false, has_stock: false },
+        { code: 'WARD', name: 'Setor / Ala', category: 'STRUCTURE', is_bed: false, has_stock: false },
+        { code: 'ROOM', name: 'Quarto / Enfermaria', category: 'CLINICAL', is_bed: false, has_stock: false },
+        { code: 'BED_CLINICAL', name: 'Leito Clínico', category: 'CLINICAL', is_bed: true, has_stock: false },
+        { code: 'BED_ICU', name: 'Leito de UTI', category: 'CLINICAL', is_bed: true, has_stock: false },
+        { code: 'OBS_BED', name: 'Leito de Observação', category: 'CLINICAL', is_bed: true, has_stock: false },
+        { code: 'STABILIZATION_ROOM', name: 'Sala de Estabilização', category: 'CLINICAL', is_bed: false, has_stock: false },
+        { code: 'CRIB', name: 'Berço / Incubadora', category: 'CLINICAL', is_bed: true, has_stock: false },
+        { code: 'BED_OBSTETRIC', name: 'Leito Obstétrico / Leito de Parto', category: 'CLINICAL', is_bed: true, has_stock: false },
+        { code: 'CPN', name: 'Centro de Parto Normal (CPN)', category: 'CLINICAL', is_bed: false, has_stock: false },
+        { code: 'NICU', name: 'UTI Neonatal', category: 'CLINICAL', is_bed: true, has_stock: false },
+        { code: 'BED_PEDIATRIC', name: 'Leito Pediátrico', category: 'CLINICAL', is_bed: true, has_stock: false },
+        { code: 'BED_PSYCHIATRIC', name: 'Leito Psiquiátrico', category: 'CLINICAL', is_bed: true, has_stock: false },
+        { code: 'DIALYSIS', name: 'Sala de Hemodiálise', category: 'CLINICAL', is_bed: false, has_stock: false },
+        { code: 'EMERGENCY', name: 'Pronto Socorro / Urgência', category: 'CLINICAL', is_bed: false, has_stock: false, is_attendance: true },
+        { code: 'OR_CENTER', name: 'Centro Cirúrgico', category: 'CLINICAL', is_bed: false, has_stock: false },
+        { code: 'OR_ROOM', name: 'Sala de Cirurgia', category: 'CLINICAL', is_bed: false, has_stock: false },
+        { code: 'PROCEDURE_ROOM', name: 'Sala de Procedimentos', category: 'CLINICAL', is_bed: false, has_stock: false },
+        { code: 'RPA_ROOM', name: 'Recuperação Pós-Anestésica (RPA)', category: 'CLINICAL', is_bed: false, has_stock: false },
+        { code: 'TRIAGE', name: 'Sala de Triagem / Acolhimento', category: 'CLINICAL', is_bed: false, has_stock: false },
+        { code: 'CONSULTATION', name: 'Consultório', category: 'CLINICAL', is_bed: false, has_stock: false, is_attendance: true },
+        { code: 'MEDICATION_ROOM', name: 'Sala de Medicação', category: 'CLINICAL', is_bed: false, has_stock: false },
+        { code: 'NURSING_STATION', name: 'Posto de Enfermagem', category: 'SUPPORT', is_bed: false, has_stock: false },
+        { code: 'MEDICATION_POST', name: 'Posto de Medicamentos', category: 'SUPPORT', is_bed: false, has_stock: false },
+        { code: 'MED_CART', name: 'Carrinho de Urgência', category: 'SUPPORT', is_bed: false, has_stock: false },
+        { code: 'PHARMACY', name: 'Farmácia/Estoque', category: 'SUPPORT', is_bed: false, has_stock: true },
+        { code: 'STORAGE', name: 'Almoxarifado', category: 'SUPPORT', is_bed: false, has_stock: true },
+        { code: 'CME', name: 'Central de Esterilização (CME)', category: 'SUPPORT', is_bed: false, has_stock: false },
+        { code: 'DIRTY_UTILITY', name: 'Expurgo / DML', category: 'SUPPORT', is_bed: false, has_stock: false },
+        { code: 'CLEAN_UTILITY', name: 'Sala de Limpeza', category: 'SUPPORT', is_bed: false, has_stock: false },
+        { code: 'MORGUE', name: 'Necrotério / Morgue', category: 'SUPPORT', is_bed: false, has_stock: false },
+        { code: 'LAUNDRY', name: 'Lavanderia', category: 'SUPPORT', is_bed: false, has_stock: false },
+        { code: 'CAFETERIA', name: 'Refeitório / Copa', category: 'SUPPORT', is_bed: false, has_stock: false },
+        { code: 'LAB', name: 'Laboratório de Análises', category: 'DIAGNOSTIC', is_bed: false, has_stock: false },
+        { code: 'BLOOD_DRAW', name: 'Sala de Coleta', category: 'DIAGNOSTIC', is_bed: false, has_stock: false },
+        { code: 'IMAGING', name: 'Sala de Exames (Imagem)', category: 'DIAGNOSTIC', is_bed: false, has_stock: false },
+        { code: 'REPORT_ROOM', name: 'Sala de Laudos', category: 'DIAGNOSTIC', is_bed: false, has_stock: false },
+        { code: 'RECEPTION', name: 'Recepção / Guichê', category: 'ADMIN', is_bed: false, has_stock: false },
+        { code: 'WAITING_ROOM', name: 'Sala de Espera', category: 'ADMIN', is_bed: false, has_stock: false },
+        { code: 'OFFICE', name: 'Escritório Administrativo', category: 'ADMIN', is_bed: false, has_stock: false },
+        { code: 'BILLING', name: 'Setor de Faturamento', category: 'ADMIN', is_bed: false, has_stock: false },
+        { code: 'SAME', name: 'Arquivo Médico (SAME)', category: 'ADMIN', is_bed: false, has_stock: false }
+    ];
+    try {
+        const batch = writeBatch(db);
+        defaultTypes.forEach(t => {
+            // Use code as document ID so it upserts without duplicates
+            const docRef = doc(db, 'location_types', t.code);
+            batch.set(docRef, t, { merge: true });
+        });
+        await batch.commit();
+        console.log('Tipologias semeadas/atualizadas com sucesso.');
+    } catch (error) {
+        console.error('Erro ao semear location_types:', error);
+        locationTypes = defaultTypes;
+    }
+}
+
+// --- COPIAR ESTRUTURA JSON ---
+window.copyStructureJSON = function () {
+    function buildTree(parentId) {
+        return locations
+            .filter(l => l.parent_id === parentId)
+            .sort((a, b) => (a.position - b.position) || a.name.localeCompare(b.name))
+            .map(loc => {
+                const node = {
+                    name: loc.name,
+                    type: loc.type_code || 'UNKNOWN'
+                };
+                if (loc.is_bed) node.is_bed = true;
+                if (loc.has_stock) node.has_stock = true;
+                if (loc.is_attendance) node.is_attendance = true;
+                const children = buildTree(loc.id);
+                if (children.length > 0) node.children = children;
+                return node;
+            });
+    }
+
+    const tree = buildTree(null);
+    const json = JSON.stringify(tree, null, 2);
+
+    navigator.clipboard.writeText(json).then(() => {
+        showToast('Estrutura JSON copiada para a área de transferência!');
+    }).catch(() => {
+        // Fallback
+        const ta = document.createElement('textarea');
+        ta.value = json;
+        document.body.appendChild(ta);
+        ta.select();
+        document.execCommand('copy');
+        document.body.removeChild(ta);
+        showToast('Estrutura JSON copiada!');
+    });
+}
+
 // --- ESTRUTURA FÍSICA ---
-import { addDoc, updateDoc, deleteDoc } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+function buildTypeOptions(selectedCode = '') {
+    let html = '<option value="">Selecione...</option>';
+    const categories = ['STRUCTURE', 'CLINICAL', 'SUPPORT', 'DIAGNOSTIC', 'ADMIN'];
+    categories.forEach(cat => {
+        const types = locationTypes.filter(t => t.category === cat);
+        if (types.length === 0) return;
+        html += `<optgroup label="${cat}" class="bg-slate-900 text-slate-300 font-bold">`;
+        types.forEach(t => {
+            const sel = selectedCode === t.code ? 'selected' : '';
+            html += `<option value="${t.code}" ${sel} class="bg-slate-950 font-normal">${t.name}</option>`;
+        });
+        html += '</optgroup>';
+    });
+    return html;
+}
 
 window.openLocationModal = function (parentId = null, editLoc = null) {
     document.getElementById('form-location').reset();
     document.getElementById('loc-parent-id').value = parentId || '';
     document.getElementById('loc-edit-id').value = '';
 
+    const typeSelect = document.getElementById('loc-type');
+
     if (editLoc) {
         document.getElementById('loc-edit-id').value = editLoc.id;
-        document.getElementById('loc-type').value = editLoc.type_code;
+        typeSelect.innerHTML = buildTypeOptions(editLoc.type_code);
         document.getElementById('loc-name').value = editLoc.name;
-        document.getElementById('loc-capacity').value = editLoc.capacity || '';
-        document.getElementById('modal-location-title').innerHTML = '<i data-lucide="edit" class="w-5 h-5 text-emerald-500"></i> Editar Localização';
+        document.getElementById('modal-location-title').innerHTML = '<i data-lucide="pencil" class="w-5 h-5 text-emerald-500"></i> Editar Ambiente';
     } else {
-        document.getElementById('modal-location-title').innerHTML = '<i data-lucide="map-pin" class="w-5 h-5 text-emerald-500"></i> Nova Localização';
+        typeSelect.innerHTML = buildTypeOptions();
+        document.getElementById('modal-location-title').innerHTML = '<i data-lucide="plus" class="w-5 h-5 text-emerald-500"></i> Novo Ambiente';
     }
 
     window.openModal('modal-location');
@@ -246,79 +425,441 @@ document.getElementById('form-location')?.addEventListener('submit', async (e) =
 
     const editId = document.getElementById('loc-edit-id').value;
     const parentId = document.getElementById('loc-parent-id').value || null;
+    const typeCode = document.getElementById('loc-type').value;
+    const name = document.getElementById('loc-name').value;
 
-    const data = {
-        institution_id: currentInstId,
-        parent_id: parentId,
-        type_code: document.getElementById('loc-type').value,
-        name: document.getElementById('loc-name').value,
-        capacity: document.getElementById('loc-capacity').value ? parseInt(document.getElementById('loc-capacity').value) : null,
-        updated_at: new Date()
-    };
+    if (!name || !typeCode) {
+        showToast('Preencha todos os campos.', 'error');
+        btn.disabled = false;
+        btn.innerHTML = oldHtml;
+        return;
+    }
+
+    // Resolve type metadata
+    const typeDef = locationTypes.find(t => t.code === typeCode) || {};
+    const isBed = Boolean(typeDef.is_bed);
+    const hasStock = Boolean(typeDef.has_stock);
+    const isAttendance = Boolean(typeDef.is_attendance);
 
     try {
-        const _collection = collection;
         if (editId) {
-            await updateDoc(doc(db, 'hospital_locations', editId), data);
-            showToast('Localização atualizada com sucesso.');
+            await updateDoc(doc(db, 'hospital_locations', editId), {
+                name,
+                type_code: typeCode,
+                is_bed: isBed,
+                has_stock: hasStock,
+                is_attendance: isAttendance
+            });
+            showToast('Ambiente atualizado com sucesso.');
         } else {
-            data.created_at = new Date();
-            await addDoc(_collection(db, 'hospital_locations'), data);
-            showToast('Localização criada com sucesso.');
+            const newDocRef = doc(collection(db, 'hospital_locations'));
+            await setDoc(newDocRef, {
+                institution_id: currentInstId,
+                parent_id: parentId,
+                name: name,
+                type_code: typeCode,
+                position: 999,
+                status: 'ACTIVE',
+                is_bed: isBed,
+                has_stock: hasStock,
+                is_attendance: isAttendance
+            });
+
+            // Auto-create inventory config for stock locations
+            if (hasStock) {
+                const inventoryRef = doc(db, 'institutions', currentInstId, 'inventories', newDocRef.id);
+                await setDoc(inventoryRef, {
+                    name: name,
+                    status: 'ACTIVE',
+                    created_at: new Date()
+                });
+                console.log(`Inventário criado automaticamente para: ${newDocRef.id}`);
+            }
+
+            showToast('Ambiente criado com sucesso.');
         }
         window.closeModal('modal-location');
         window.loadStructure();
     } catch (err) {
         console.error(err);
-        showToast('Erro ao salvar localização.', 'error');
+        showToast('Erro ao salvar ambiente.', 'error');
     } finally {
         btn.disabled = false;
         btn.innerHTML = oldHtml;
     }
 });
 
+window.deleteLocation = async function (id) {
+    if (!confirm('Tem certeza que deseja excluir este ambiente?')) return;
+    try {
+        await deleteDoc(doc(db, 'hospital_locations', id));
+        showToast('Ambiente excluído.');
+        window.loadStructure();
+    } catch (err) {
+        console.error(err);
+        showToast('Erro ao excluir.', 'error');
+    }
+}
+
+window.moveLocation = function (nodeId, direction) {
+    const node = locations.find(l => l.id === nodeId);
+    if (!node) return;
+
+    const siblings = locations
+        .filter(l => l.parent_id === node.parent_id)
+        .sort((a, b) => (a.position - b.position) || a.name.localeCompare(b.name));
+
+    const currentIndex = siblings.findIndex(s => s.id === nodeId);
+    if (direction === 'MOVE-UP' && currentIndex === 0) return;
+
+    // Clone if pressing down on last item (clone is immediate)
+    if (direction === 'MOVE-DOWN' && currentIndex === siblings.length - 1) {
+        window.cloneLocation(node);
+        return;
+    }
+
+    const targetIndex = direction === 'MOVE-UP' ? currentIndex - 1 : currentIndex + 1;
+    const temp = siblings[currentIndex];
+    siblings[currentIndex] = siblings[targetIndex];
+    siblings[targetIndex] = temp;
+
+    const positionUpdates = siblings.map((sibling, index) => ({ id: sibling.id, position: index * 10 }));
+
+    // Local update + track changes
+    locations = locations.map(loc => {
+        const u = positionUpdates.find(x => x.id === loc.id);
+        if (u) {
+            trackChange(u.id, { position: u.position });
+            return { ...loc, position: u.position };
+        }
+        return loc;
+    });
+    renderTree();
+}
+
+window.cloneLocation = async function (sourceNode) {
+    if (!currentInstId || !sourceNode) return;
+    try {
+        const newDocRef = doc(collection(db, 'hospital_locations'));
+        const newData = {
+            institution_id: currentInstId,
+            parent_id: sourceNode.parent_id,
+            name: sourceNode.name + ' (Cópia)',
+            type_code: sourceNode.type_code,
+            position: (sourceNode.position || 0) + 10,
+            status: 'ACTIVE',
+            is_bed: Boolean(sourceNode.is_bed),
+            has_stock: Boolean(sourceNode.has_stock),
+            is_attendance: Boolean(sourceNode.is_attendance)
+        };
+        await setDoc(newDocRef, newData);
+
+        if (sourceNode.has_stock) {
+            const inventoryRef = doc(db, 'institutions', currentInstId, 'inventories', newDocRef.id);
+            await setDoc(inventoryRef, { name: newData.name, status: 'ACTIVE', created_at: new Date() });
+        }
+
+        // Optimistic: add locally and re-render in place (no scroll reset)
+        locations.push({ id: newDocRef.id, ...newData });
+        renderTree();
+        showToast('Item duplicado com sucesso.');
+    } catch (err) {
+        console.error(err);
+        showToast('Erro ao duplicar.', 'error');
+    }
+}
+
+window.toggleLocationBadge = function (locId, field) {
+    const node = locations.find(l => l.id === locId);
+    if (!node) return;
+
+    const newValue = !Boolean(node[field]);
+    node[field] = newValue;
+    trackChange(locId, { [field]: newValue });
+    renderTree();
+    const label = field === 'is_bed' ? 'Leito' : field === 'has_stock' ? 'Estoque' : 'Atendimento';
+    showToast(`${label} ${newValue ? 'ativado' : 'desativado'} (não salvo ainda).`);
+}
+
+window.saveTreeChanges = async function () {
+    if (pendingUpdates.size === 0) return;
+
+    const btn = document.getElementById('btn-save-tree');
+    const oldHtml = btn ? btn.innerHTML : '';
+    if (btn) {
+        btn.disabled = true;
+        btn.classList.remove('animate-pulse');
+        btn.innerHTML = `<i data-lucide="loader-2" class="w-4 h-4 animate-spin"></i> Salvando...`;
+        if (window.lucide) window.lucide.createIcons();
+    }
+
+    try {
+        const batch = writeBatch(db);
+        for (const [locId, fields] of pendingUpdates) {
+            batch.update(doc(db, 'hospital_locations', locId), fields);
+        }
+        await batch.commit();
+
+        // Auto-create inventories for newly-enabled stock locations
+        for (const [locId, fields] of pendingUpdates) {
+            if (fields.has_stock === true && currentInstId) {
+                const node = locations.find(l => l.id === locId);
+                const inventoryRef = doc(db, 'institutions', currentInstId, 'inventories', locId);
+                await setDoc(inventoryRef, { name: node?.name || 'Estoque', status: 'ACTIVE', created_at: new Date() }, { merge: true });
+            }
+        }
+
+        pendingUpdates.clear();
+        updateSaveButton();
+        showToast(`Todas as alterações foram salvas!`);
+    } catch (err) {
+        console.error(err);
+        showToast('Erro ao salvar. Tente novamente.', 'error');
+    } finally {
+        if (btn) {
+            btn.disabled = false;
+            btn.innerHTML = oldHtml;
+            btn.classList.add('animate-pulse');
+            if (window.lucide) window.lucide.createIcons();
+        }
+    }
+}
+
+function handleLocationTreeClick(e) {
+    const btn = e.target.closest('[data-action]');
+    if (!btn) return;
+
+    const action = btn.getAttribute('data-action');
+    const id = btn.getAttribute('data-id');
+
+    if (action === 'toggle') {
+        const targetId = btn.getAttribute('data-target');
+        const target = document.getElementById(targetId);
+        const icon = btn.querySelector('.chevron-icon');
+        if (target) target.classList.toggle('hidden');
+        if (icon) {
+            icon.style.transform = target && target.classList.contains('hidden') ? 'rotate(-90deg)' : 'rotate(0deg)';
+        }
+        return;
+    }
+
+    const node = locations.find(l => l.id === id);
+
+    if (action === 'edit') {
+        const name = btn.getAttribute('data-name');
+        const type = btn.getAttribute('data-type');
+        window.openLocationModal(node ? node.parent_id : null, { id, name, type_code: type });
+    } else if (action === 'add-child') {
+        window.openLocationModal(id);
+    } else if (action === 'delete') {
+        window.deleteLocation(id);
+    } else if (action === 'move-up' || action === 'move-down') {
+        window.moveLocation(id, action.toUpperCase());
+    } else if (action === 'toggle-bed') {
+        window.toggleLocationBadge(id, 'is_bed');
+    } else if (action === 'toggle-stock') {
+        window.toggleLocationBadge(id, 'has_stock');
+    } else if (action === 'toggle-attendance') {
+        window.toggleLocationBadge(id, 'is_attendance');
+    } else if (action === 'inline-edit') {
+        e.preventDefault();
+        e.stopPropagation();
+        const span = btn;
+        if (span.querySelector('input')) return; // Already editing
+
+        const currentName = span.textContent.trim();
+        const input = document.createElement('input');
+        input.type = 'text';
+        input.value = currentName;
+        input.className = 'bg-slate-800 border border-indigo-500 text-white text-sm font-medium px-1 py-0.5 rounded outline-none w-full min-w-[120px]';
+
+        span.textContent = '';
+        span.appendChild(input);
+        input.focus();
+        input.select();
+
+        const save = () => {
+            const newName = input.value.trim();
+            if (!newName || newName === currentName) {
+                span.textContent = currentName;
+                return;
+            }
+            const loc = locations.find(l => l.id === id);
+            if (loc) loc.name = newName;
+            trackChange(id, { name: newName });
+            renderTree();
+            showToast('Nome atualizado (não salvo ainda).');
+        };
+
+        input.addEventListener('blur', save, { once: true });
+        input.addEventListener('keydown', (ev) => {
+            if (ev.key === 'Enter') { ev.preventDefault(); input.blur(); }
+            if (ev.key === 'Escape') { input.removeEventListener('blur', save); span.textContent = currentName; }
+        });
+    }
+}
+
+let draggedNodeId = null;
+
+function handleDragStart(e) {
+    const target = e.target.closest('[draggable="true"]');
+    if (!target) return;
+    draggedNodeId = target.getAttribute('data-id');
+    e.dataTransfer.setData('text/plain', draggedNodeId);
+    e.dataTransfer.effectAllowed = 'move';
+    target.classList.add('opacity-50');
+}
+
+function handleDragOver(e) {
+    e.preventDefault();
+    const target = e.target.closest('[draggable="true"]');
+    if (!target) return;
+    if (target.getAttribute('data-id') === draggedNodeId) return;
+    target.classList.add('border-indigo-500', 'bg-slate-800/80');
+}
+
+function handleDragLeave(e) {
+    const target = e.target.closest('[draggable="true"]');
+    if (target) target.classList.remove('border-indigo-500', 'bg-slate-800/80');
+}
+
+function handleDragEnd(e) {
+    const target = e.target.closest('[draggable="true"]');
+    if (target) target.classList.remove('opacity-50');
+    draggedNodeId = null;
+    // Clean up all highlights
+    document.querySelectorAll('.border-indigo-500.bg-slate-800\\/80').forEach(el => {
+        el.classList.remove('border-indigo-500', 'bg-slate-800/80');
+    });
+}
+
+function isDescendant(nodeId, potentialAncestorId) {
+    // Prevent dropping a parent onto its own descendant (cycle)
+    let current = locations.find(l => l.id === nodeId);
+    const visited = new Set();
+    while (current && current.parent_id && !visited.has(current.parent_id)) {
+        visited.add(current.parent_id);
+        if (current.parent_id === potentialAncestorId) return true;
+        current = locations.find(l => l.id === current.parent_id);
+    }
+    return false;
+}
+
+function handleDrop(e) {
+    e.preventDefault();
+    const targetElement = e.target.closest('[draggable="true"]');
+    if (!targetElement) return;
+    targetElement.classList.remove('border-indigo-500', 'bg-slate-800/80');
+
+    const draggedId = e.dataTransfer.getData('text/plain');
+    const targetId = targetElement.getAttribute('data-id');
+
+    if (!draggedId || draggedId === targetId) return;
+
+    const draggedNode = locations.find(l => l.id === draggedId);
+    const targetNode = locations.find(l => l.id === targetId);
+    if (!draggedNode || !targetNode) return;
+
+    // Prevent circular reparenting
+    if (isDescendant(targetId, draggedId)) {
+        showToast('Não é possível mover um pai para dentro do próprio filho.', 'error');
+        return;
+    }
+
+    if (draggedNode.parent_id === targetNode.parent_id) {
+        // Same parent: reorder among siblings
+        const siblings = locations
+            .filter(l => l.parent_id === targetNode.parent_id)
+            .sort((a, b) => (a.position - b.position) || a.name.localeCompare(b.name));
+
+        const draggedIndex = siblings.findIndex(s => s.id === draggedId);
+        const targetIndex = siblings.findIndex(s => s.id === targetId);
+        if (draggedIndex === -1 || targetIndex === -1) return;
+
+        const [movedItem] = siblings.splice(draggedIndex, 1);
+        siblings.splice(targetIndex, 0, movedItem);
+
+        const positionUpdates = siblings.map((sibling, index) => ({ id: sibling.id, position: index * 10 }));
+        locations = locations.map(loc => {
+            const u = positionUpdates.find(x => x.id === loc.id);
+            if (u) {
+                trackChange(u.id, { position: u.position });
+                return { ...loc, position: u.position };
+            }
+            return loc;
+        });
+        showToast('Item reordenado (não salvo ainda).');
+    } else {
+        // Different parent: reparent — move dragged node to be a child of target
+        draggedNode.parent_id = targetId;
+        draggedNode.position = 999;
+        trackChange(draggedId, { parent_id: targetId, position: 999 });
+        showToast(`"${draggedNode.name}" movido para "${targetNode.name}" (não salvo ainda).`);
+    }
+
+    renderTree();
+}
+
+function renderTree() {
+    const treeContainer = document.getElementById('locations-tree');
+    if (!treeContainer) return;
+
+    // Preserve scroll position
+    const scrollTop = treeContainer.scrollTop;
+
+    if (locations.length === 0) {
+        treeContainer.innerHTML = `
+            <div class="text-center mb-6 mt-16">
+                <button onclick="openLocationModal(null)" class="bg-emerald-600 hover:bg-emerald-500 text-white px-6 py-3 rounded-lg text-sm font-bold shadow-lg shadow-emerald-900/20 inline-flex items-center gap-2">
+                    <i data-lucide="plus" class="w-5 h-5"></i> Criar Prédio Principal
+                </button>
+            </div>`;
+    } else {
+        treeContainer.innerHTML = renderLocationTree(locations, null, locationTypes);
+    }
+
+    // Rebind click
+    treeContainer.removeEventListener('click', handleLocationTreeClick);
+    treeContainer.addEventListener('click', handleLocationTreeClick);
+
+    // Rebind drag events
+    treeContainer.removeEventListener('dragstart', handleDragStart);
+    treeContainer.removeEventListener('dragover', handleDragOver);
+    treeContainer.removeEventListener('dragleave', handleDragLeave);
+    treeContainer.removeEventListener('drop', handleDrop);
+    treeContainer.removeEventListener('dragend', handleDragEnd);
+    treeContainer.addEventListener('dragstart', handleDragStart);
+    treeContainer.addEventListener('dragover', handleDragOver);
+    treeContainer.addEventListener('dragleave', handleDragLeave);
+    treeContainer.addEventListener('drop', handleDrop);
+    treeContainer.addEventListener('dragend', handleDragEnd);
+
+    if (window.lucide) window.lucide.createIcons();
+
+    // Restore scroll position
+    treeContainer.scrollTop = scrollTop;
+}
+
 window.loadStructure = async function () {
     if (!currentInstId) return;
     const treeContainer = document.getElementById('locations-tree');
-    treeContainer.innerHTML = `<div class="p-4 text-emerald-400">Carregando mapa físico...</div>`;
+
+    // Save scroll position before replacing content
+    const savedScrollTop = treeContainer.scrollTop;
+
+    treeContainer.innerHTML = `<div class="p-4 text-emerald-400 flex items-center gap-2"><i data-lucide="loader-2" class="w-5 h-5 animate-spin"></i> Carregando mapa físico...</div>`;
+    if (window.lucide) window.lucide.createIcons();
 
     try {
-        const _query = query;
-        const _collection = collection;
-        const _where = where;
-        const q = _query(_collection(db, 'hospital_locations'), _where('institution_id', '==', currentInstId));
+        const q = query(collection(db, 'hospital_locations'), where('institution_id', '==', currentInstId), orderBy('position'));
         const querySnapshot = await getDocs(q);
+        locations = querySnapshot.docs.map(d => ({ id: d.id, ...d.data() }));
+        pendingUpdates.clear();
+        updateSaveButton();
+        renderTree();
 
-        let locations = [];
-        querySnapshot.forEach(doc => {
-            locations.push({ id: doc.id, ...doc.data() });
-        });
-
-        if (locations.length === 0) {
-            treeContainer.innerHTML = `<div class="text-slate-500 text-center p-8 border-2 border-dashed border-slate-800 rounded-xl">Nenhuma localização cadastrada. Clique em "Prédio / Área" para começar.</div>`;
-            return;
-        }
-
-        let html = `<div class="space-y-3">`;
-        locations.forEach(loc => {
-            const iconMap = { 'building': 'building', 'floor': 'layers', 'sector': 'grid', 'room': 'door-open', 'bed': 'bed' };
-            const icon = iconMap[loc.type_code] || 'map-pin';
-            html += `
-                <div class="bg-slate-900 border border-slate-700 p-4 rounded-xl flex justify-between items-center hover:border-emerald-500/30 transition-colors">
-                    <div class="flex items-center gap-3">
-                        <div class="bg-slate-800 p-2 rounded-lg text-slate-400"><i data-lucide="${icon}" class="w-5 h-5"></i></div>
-                        <div>
-                            <div class="font-bold text-white">${loc.name}</div>
-                            <div class="text-xs text-slate-500 uppercase tracking-widest">${loc.type_code} ${loc.capacity ? `• Cap: ${loc.capacity}` : ''}</div>
-                        </div>
-                    </div>
-                </div>
-             `;
-        });
-        html += `</div>`;
-        treeContainer.innerHTML = html;
-        if (window.lucide) window.lucide.createIcons();
-
+        // Restore scroll position after render
+        treeContainer.scrollTop = savedScrollTop;
     } catch (err) {
         console.error(err);
         treeContainer.innerHTML = `<div class="p-4 text-red-400">Erro ao carregar locais.</div>`;

@@ -84,6 +84,7 @@ const state = {
 };
 
 window.state = state;
+window.renderCurrentView = function () { render(); };
 
 // --- INICIALIZAÇÃO DO LAYOUT ---
 document.getElementById('app').innerHTML = Layout.render();

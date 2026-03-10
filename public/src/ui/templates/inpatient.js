@@ -1,28 +1,50 @@
 import { formatTimestamp } from '../../utils/helpers.js';
 
 export const inpatient = (patients, userUid, state) => {
-    // We expect state.activeInpatients to contain the current admissions
     const admissions = state.activeInpatients || [];
-
-    // We also need the waitlist (status === 'aguardando-internamento')
     const waitlist = patients.filter(p => p.status === 'aguardando-internamento');
-
-    // Mapeamento Dinâmico de Leitos baseados no "hospital_locations"
     const hospitalLocations = state.hospitalLocations || [];
+    const instId = state.establishmentId || 'default';
 
-    // Filtramos apenas locais que são do tipo 'Leito'
-    const isBedType = (code) => code && (code.includes('BED') || code.includes('ICU') || code.includes('WARD') || code.includes('CRIB'));
-    const rawBeds = hospitalLocations.filter(loc => isBedType(loc.type_code));
+    // --- Use is_bed flag instead of hardcoded type check ---
+    const rawBeds = hospitalLocations.filter(loc => loc.is_bed === true);
 
-    // Agora agrupamos os leitos pelos seus "Pais" (Que são os Quartos / Alas / Enfermarias)
-    const groupedBeds = {};
+    // --- Resolve sector ancestor: walk up parent chain until finding a WARD/FLOOR/BUILDING ---
+    const sectorTypeCodes = ['WARD', 'FLOOR', 'BUILDING', 'HOSPITAL', 'CLINIC'];
+    const findSectorAncestor = (bed) => {
+        let current = bed;
+        let visited = new Set();
+        while (current && current.parent_id && !visited.has(current.parent_id)) {
+            visited.add(current.parent_id);
+            const parent = hospitalLocations.find(l => l.id === current.parent_id);
+            if (!parent) break;
+            if (sectorTypeCodes.some(code => (parent.type_code || '').includes(code))) {
+                return parent;
+            }
+            current = parent;
+        }
+        // Fallback: use direct parent
+        if (bed.parent_id) {
+            const directParent = hospitalLocations.find(l => l.id === bed.parent_id);
+            if (directParent) return directParent;
+        }
+        return null;
+    };
+
+    // --- Sector filter: load saved preferences from localStorage ---
+    const storageKey = `bedmap_sectors_${instId}`;
+    let savedSectors = null;
+    try {
+        const raw = localStorage.getItem(storageKey);
+        if (raw) savedSectors = JSON.parse(raw);
+    } catch (e) { /* ignore parse errors */ }
+
+    // --- Group beds by resolved sector ---
+    const sectorMap = new Map(); // sectorId -> { name, beds[] }
     const unassignedBeds = [];
 
     rawBeds.forEach(bed => {
-        // Encontra o ocupante se houver
         const admission = admissions.find(a => a.bed === bed.id);
-
-        // Define o status cruzando com o "bed_hygiene_status" ou "config"
         let status = 'livre';
         if (admission) {
             status = 'ocupado';
@@ -32,29 +54,31 @@ export const inpatient = (patients, userUid, state) => {
             status = 'higienizacao';
         }
 
-        const bedObj = {
-            id: bed.id,
-            label: bed.name,
-            status,
-            admission
-        };
+        const bedObj = { id: bed.id, label: bed.name, status, admission, type_code: bed.type_code };
 
-        if (bed.parent_id) {
-            if (!groupedBeds[bed.parent_id]) groupedBeds[bed.parent_id] = [];
-            groupedBeds[bed.parent_id].push(bedObj);
+        const sector = findSectorAncestor(bed);
+        if (sector) {
+            if (!sectorMap.has(sector.id)) {
+                sectorMap.set(sector.id, { name: sector.name, beds: [] });
+            }
+            sectorMap.get(sector.id).beds.push(bedObj);
         } else {
             unassignedBeds.push(bedObj);
         }
     });
 
-    // Auxiliar: Buscar nome do "Pai"
-    const getParentName = (parentId) => {
-        const p = hospitalLocations.find(l => l.id === parentId);
-        return p ? p.name : 'Ala Desconhecida';
-    };
+    // Build sector list for filter
+    const allSectors = Array.from(sectorMap.entries()).map(([id, data]) => ({ id, name: data.name, bedCount: data.beds.length }));
+    allSectors.sort((a, b) => a.name.localeCompare(b.name));
+
+    // Determine which sectors are visible
+    const visibleSectorIds = savedSectors && Array.isArray(savedSectors)
+        ? new Set(savedSectors)
+        : new Set(allSectors.map(s => s.id)); // All visible by default
 
     const TOTAL_BEDS = rawBeds.length;
 
+    // --- Status Styles ---
     const getStatusStyles = (status) => {
         if (status === 'livre') return 'border-emerald-200 bg-emerald-50 hover:border-emerald-400';
         if (status === 'ocupado') return 'border-indigo-300 bg-indigo-50';
@@ -71,6 +95,7 @@ export const inpatient = (patients, userUid, state) => {
         return '';
     };
 
+    // --- Render individual bed card ---
     const renderBed = (bed) => {
         let contentHtml = '';
 
@@ -142,6 +167,7 @@ export const inpatient = (patients, userUid, state) => {
         `;
     };
 
+    // --- Waitlist ---
     let waitlistHtml = '';
     if (waitlist.length > 0) {
         waitlistHtml = `
@@ -164,6 +190,7 @@ export const inpatient = (patients, userUid, state) => {
         `;
     }
 
+    // --- Admission Modal ---
     const admissionModalHtml = `
         <div id="inpatient-admission-modal" class="hidden fixed inset-0 bg-slate-900/50 backdrop-blur-sm z-50 flex items-center justify-center p-4">
             <div class="bg-white rounded-2xl shadow-xl w-full max-w-lg border border-slate-200 flex flex-col overflow-hidden animate-fade-in-up">
@@ -223,22 +250,69 @@ export const inpatient = (patients, userUid, state) => {
         </div>
     `;
 
-    // Render grouped wards
+    // --- Sector Filter Dropdown ---
+    const sectorFilterHtml = allSectors.length > 0 ? `
+        <div class="relative" id="sector-filter-wrapper">
+            <button onclick="document.getElementById('sector-filter-dropdown').classList.toggle('hidden')" 
+                class="bg-white border border-slate-200 hover:border-indigo-400 text-slate-700 font-bold py-2 px-4 rounded-xl shadow-sm transition flex items-center gap-2 text-sm shrink-0">
+                <svg class="w-4 h-4 text-indigo-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 4a1 1 0 011-1h16a1 1 0 011 1v2.586a1 1 0 01-.293.707l-6.414 6.414a1 1 0 00-.293.707V17l-4 4v-6.586a1 1 0 00-.293-.707L3.293 7.293A1 1 0 013 6.586V4z"></path></svg>
+                Setores
+                <span class="bg-indigo-100 text-indigo-700 text-[10px] font-black px-1.5 py-0.5 rounded-full">${visibleSectorIds.size}/${allSectors.length}</span>
+            </button>
+            <div id="sector-filter-dropdown" class="hidden absolute right-0 top-full mt-2 bg-white border border-slate-200 rounded-xl shadow-xl z-50 w-72 max-h-80 overflow-y-auto">
+                <div class="p-3 border-b border-slate-100 flex justify-between items-center">
+                    <span class="text-xs font-bold text-slate-500 uppercase tracking-wider">Filtrar Setores</span>
+                    <div class="flex gap-1">
+                        <button onclick="window.toggleAllSectors(true)" class="text-[10px] px-2 py-1 bg-indigo-50 text-indigo-600 font-bold rounded hover:bg-indigo-100 transition">Todos</button>
+                        <button onclick="window.toggleAllSectors(false)" class="text-[10px] px-2 py-1 bg-slate-50 text-slate-500 font-bold rounded hover:bg-slate-100 transition">Nenhum</button>
+                    </div>
+                </div>
+                <div class="p-2 space-y-1">
+                    ${allSectors.map(s => `
+                        <label class="flex items-center gap-2.5 p-2 rounded-lg hover:bg-slate-50 cursor-pointer transition group">
+                            <input type="checkbox" value="${s.id}" ${visibleSectorIds.has(s.id) ? 'checked' : ''} 
+                                onchange="window.toggleSectorFilter('${s.id}', this.checked)"
+                                class="rounded border-slate-300 text-indigo-600 focus:ring-indigo-500 w-4 h-4">
+                            <div class="flex-1 min-w-0">
+                                <div class="text-sm font-semibold text-slate-700 truncate">${s.name}</div>
+                                <div class="text-[10px] text-slate-400">${s.bedCount} leito${s.bedCount !== 1 ? 's' : ''}</div>
+                            </div>
+                        </label>
+                    `).join('')}
+                </div>
+            </div>
+        </div>
+    ` : '';
+
+    // --- Render wards (filtered) ---
     let wardsHtml = '';
+    const sortedSectorIds = Array.from(sectorMap.keys()).sort((a, b) => {
+        const na = sectorMap.get(a).name;
+        const nb = sectorMap.get(b).name;
+        return na.localeCompare(nb);
+    });
 
-    // Ordered Parent Wards
-    const parentIds = Object.keys(groupedBeds).sort();
+    sortedSectorIds.forEach(sectorId => {
+        if (!visibleSectorIds.has(sectorId)) return; // Skip filtered-out sectors
 
-    parentIds.forEach(parentId => {
-        const wardBeds = groupedBeds[parentId];
-        const wardName = getParentName(parentId);
+        const sectorData = sectorMap.get(sectorId);
+        const wardBeds = sectorData.beds;
+        const occupiedCount = wardBeds.filter(b => b.status === 'ocupado').length;
+        const occupancyPct = wardBeds.length > 0 ? Math.round((occupiedCount / wardBeds.length) * 100) : 0;
+
+        let occupancyColor = 'text-emerald-600 bg-emerald-50 border-emerald-200';
+        if (occupancyPct >= 80) occupancyColor = 'text-red-600 bg-red-50 border-red-200';
+        else if (occupancyPct >= 50) occupancyColor = 'text-amber-600 bg-amber-50 border-amber-200';
 
         wardsHtml += `
             <div class="mb-8 last:mb-0">
-                <h2 class="text-sm font-bold text-indigo-800 uppercase tracking-widest mb-3 flex items-center gap-2 border-b border-indigo-100 pb-2">
-                    <span class="w-2 h-2 rounded-full bg-indigo-500"></span>
-                    ${wardName} <span class="text-xs text-indigo-400 font-normal normal-case">(${wardBeds.length} leitos)</span>
-                </h2>
+                <div class="flex items-center justify-between mb-3 border-b border-indigo-100 pb-2">
+                    <h2 class="text-sm font-bold text-indigo-800 uppercase tracking-widest flex items-center gap-2">
+                        <span class="w-2 h-2 rounded-full bg-indigo-500"></span>
+                        ${sectorData.name} <span class="text-xs text-indigo-400 font-normal normal-case">(${wardBeds.length} leitos)</span>
+                    </h2>
+                    <span class="text-[10px] font-bold px-2 py-0.5 rounded border ${occupancyColor}">${occupancyPct}% ocupação</span>
+                </div>
                 <div class="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 select-none xl:grid-cols-5 gap-4">
                     ${wardBeds.map(renderBed).join('')}
                 </div>
@@ -251,7 +325,7 @@ export const inpatient = (patients, userUid, state) => {
             <div class="mb-8 last:mb-0 mt-8">
                 <h2 class="text-sm font-bold text-slate-500 uppercase tracking-widest mb-3 flex items-center gap-2 border-b border-slate-200 pb-2">
                     <span class="w-2 h-2 rounded-full bg-slate-400"></span>
-                    Leitos Avulsos (Sem Ala)
+                    Leitos Avulsos (Sem Setor)
                 </h2>
                 <div class="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 select-none xl:grid-cols-5 gap-4 opacity-80">
                     ${unassignedBeds.map(renderBed).join('')}
@@ -265,10 +339,52 @@ export const inpatient = (patients, userUid, state) => {
             <div class="flex flex-col items-center justify-center p-12 bg-white rounded-2xl border border-dashed border-slate-300 text-center">
                 <i data-lucide="layout-grid" class="w-12 h-12 text-slate-300 mb-4"></i>
                 <h3 class="text-lg font-bold text-slate-700 mb-2">Nenhum Leito Configurado</h3>
-                <p class="text-slate-500 text-sm max-w-sm mb-6">A sua instituição ainda não possui leitos ou enfermarias registradas na Estrutura Física.</p>
+                <p class="text-slate-500 text-sm max-w-sm mb-6">A sua instituição ainda não possui leitos registrados na Estrutura Física. Marque locais como "Leito" usando os badges na árvore de estrutura.</p>
                 <a href="/admin.html" class="px-6 py-2 bg-indigo-600 hover:bg-indigo-700 text-white font-bold rounded-lg shadow-sm">Configurar Leitos no Painel Central</a>
             </div>
         `;
+    }
+
+    // --- Define sector filter functions on window (script tags in innerHTML don't execute) ---
+    const allSectorIds = allSectors.map(s => s.id);
+
+    window.toggleSectorFilter = function (sectorId, isChecked) {
+        let current = [];
+        try { current = JSON.parse(localStorage.getItem(storageKey)) || []; } catch (e) { }
+
+        if (!Array.isArray(current) || current.length === 0) {
+            current = [...allSectorIds];
+        }
+
+        if (isChecked && !current.includes(sectorId)) {
+            current.push(sectorId);
+        } else if (!isChecked) {
+            current = current.filter(id => id !== sectorId);
+        }
+
+        localStorage.setItem(storageKey, JSON.stringify(current));
+        if (window.renderCurrentView) window.renderCurrentView();
+    };
+
+    window.toggleAllSectors = function (selectAll) {
+        if (selectAll) {
+            localStorage.setItem(storageKey, JSON.stringify([...allSectorIds]));
+        } else {
+            localStorage.setItem(storageKey, JSON.stringify([]));
+        }
+        if (window.renderCurrentView) window.renderCurrentView();
+    };
+
+    // Close dropdown when clicking outside
+    if (!window._sectorFilterClickHandler) {
+        window._sectorFilterClickHandler = function (e) {
+            const wrapper = document.getElementById('sector-filter-wrapper');
+            const dropdown = document.getElementById('sector-filter-dropdown');
+            if (wrapper && dropdown && !wrapper.contains(e.target)) {
+                dropdown.classList.add('hidden');
+            }
+        };
+        document.addEventListener('click', window._sectorFilterClickHandler);
     }
 
     return `
@@ -284,6 +400,7 @@ export const inpatient = (patients, userUid, state) => {
                     </div>
                 </div>
                 <div class="flex flex-col md:flex-row md:items-center gap-3">
+                    ${sectorFilterHtml}
                     <div class="bg-indigo-50 text-indigo-700 px-4 py-2 rounded-xl text-sm font-bold border border-indigo-200 shadow-inner flex items-center gap-2 shrink-0">
                         <span>Ocupação Total:</span>
                         <span class="text-lg font-black">${TOTAL_BEDS > 0 ? Math.round((admissions.length / TOTAL_BEDS) * 100) : 0}%</span>

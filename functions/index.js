@@ -12,61 +12,6 @@ initializeApp();
 const ttsClient = new textToSpeech.TextToSpeechClient();
 
 /**
- * Generates speech from text using Google Cloud Text-to-Speech API.
- * This function is called via HTTPS request from the client-side application.
- */
-exports.generateSpeech = onRequest({ cors: true }, async (req, res) => {
-    // 1. Verificar Autenticação
-    const authHeader = req.headers.authorization;
-    if (!authHeader || !authHeader.startsWith('Bearer ')) {
-        res.status(403).send('Unauthorized');
-        return;
-    }
-    const idToken = authHeader.split('Bearer ')[1];
-
-    try {
-        await getAuth().verifyIdToken(idToken);
-    } catch (error) {
-        logger.error("Token inválido", error);
-        res.status(403).send('Invalid Token');
-        return;
-    }
-    // Check for POST request and text body
-    if (req.method !== 'POST' || !req.body.text) {
-        logger.error("Requisição inválida para generateSpeech.");
-        res.status(400).send("Requisição inválida. Use POST e forneça um corpo de texto.");
-        return;
-    }
-
-    const text = req.body.text;
-    logger.info(`Gerando áudio para o texto: "${text}"`);
-
-    const request = {
-        input: { text: text },
-        voice: {
-            languageCode: 'pt-BR',
-            name: 'pt-BR-Standard-A', // Voz feminina padrão
-            ssmlGender: 'FEMALE',
-        },
-        audioConfig: {
-            audioEncoding: 'LINEAR16', // Formato de áudio PCM
-            sampleRateHertz: 24000,
-        },
-    };
-
-    try {
-        const [response] = await ttsClient.synthesizeSpeech(request);
-        const audioData = response.audioContent.toString('base64');
-        const mimeType = `audio/l16; rate=${request.audioConfig.sampleRateHertz}`;
-
-        res.json({ audioData, mimeType });
-    } catch (error) {
-        logger.error("Erro ao sintetizar a fala:", error);
-        res.status(500).send("Erro ao gerar o áudio.");
-    }
-});
-
-/**
  * Creates an Institution. Restricted to SuperAdmin.
  */
 exports.createInstitution = onCall(async (request) => {

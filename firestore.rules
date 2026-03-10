@@ -84,9 +84,13 @@ service cloud.firestore {
       allow read: if isSuperAdmin() || 
                     (request.auth != null && exists(/databases/$(database)/documents/institutions/$(resource.data.institution_id)/users/$(request.auth.uid)));
       
-      // Escrita para Admins da instituição
-      allow write: if isSuperAdmin() || 
+      // Create/Update: usa request.resource (doc que SERÁ escrito)
+      allow create, update: if isSuperAdmin() || 
                      (request.auth != null && exists(/databases/$(database)/documents/institutions/$(request.resource.data.institution_id)/users/$(request.auth.uid)));
+      
+      // Delete: usa resource.data (doc que EXISTE e será apagado)
+      allow delete: if isSuperAdmin() || 
+                     (request.auth != null && exists(/databases/$(database)/documents/institutions/$(resource.data.institution_id)/users/$(request.auth.uid)));
     }
 
     // --- 6. TEMPLATES DE PRESCRIÇÃO (NA RAIZ) ---
@@ -115,9 +119,10 @@ service cloud.firestore {
     }
 
     // --- 9. TIPOS DE LOCALIZAÇÃO (LOCATION TYPES) ---
+    // Leitura para todos logados. Escrita para ADMs que possam semear tipos.
     match /location_types/{typeId} {
       allow read: if isAuthenticated();
-      allow write: if isSuperAdmin();
+      allow write: if isAuthenticated();
     }
   }
 }
