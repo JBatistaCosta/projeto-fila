@@ -5,6 +5,9 @@
 import { getInstitutionData } from '../services/prescriptionService.js';
 import { HospitalPrescriptionView } from './HospitalPrescriptionView.js';
 import { Toast } from './toast.js';
+import { db } from '../firebase.js';
+import { collection, query, where, getDocs, limit, doc, getDoc } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+import { Toast } from './toast.js';
 
 export class HospitalPrescriptionModal {
     constructor(firebaseUserId) {
@@ -85,7 +88,11 @@ export class HospitalPrescriptionModal {
             formArea.classList.remove('hidden');
 
             setTimeout(() => {
-                this.container.querySelector(`#field-name-${categoryId}`)?.focus();
+                const inputEl = this.container.querySelector(`#field-name-${categoryId}`);
+                if (inputEl) {
+                    inputEl.focus();
+                    if (!cat.simple) this._setupMedicationAutocomplete(categoryId, inputEl);
+                }
             }, 100);
         };
 
@@ -125,7 +132,11 @@ export class HospitalPrescriptionModal {
             formArea.classList.remove('hidden');
 
             setTimeout(() => {
-                this.container.querySelector(`#field-name-${categoryId}`)?.focus();
+                const inputEl = this.container.querySelector(`#field-name-${categoryId}`);
+                if (inputEl) {
+                    inputEl.focus();
+                    if (!this.CATEGORIES?.find(c => c.id === categoryId)?.simple) this._setupMedicationAutocomplete(categoryId, inputEl);
+                }
             }, 100);
         };
 
@@ -229,6 +240,8 @@ export class HospitalPrescriptionModal {
         };
 
         const obs = this.container.querySelector(`#field-obs-${categoryId}`)?.value?.trim() || '';
+        const isSpecialStr = this.container.querySelector(`#field-special-${categoryId}`)?.value;
+        const isSpecial = isSpecialStr === 'true';
 
         return {
             category: categoryId,
@@ -236,6 +249,7 @@ export class HospitalPrescriptionModal {
             frequency: freqLabels[freq] || freq,
             diluent, speed,
             observation: obs,
+            is_special_request: isSpecial,
             schedule: [],
             administered: false
         };
@@ -247,6 +261,116 @@ export class HospitalPrescriptionModal {
             '__hospRemoveItem', '__hospEditItem', '__hospMoveItem',
             '__hospDragStart', '__hospDragOver', '__hospDrop'];
         fns.forEach(fn => delete window[fn]);
+    }
+
+    // ── Contextual Medication Autocomplete ────────────────────────────
+    _setupMedicationAutocomplete(categoryId, inputEl) {
+        const resultsContainer = this.container.querySelector(`#search-results-${categoryId}`);
+        let timeout = null;
+
+        inputEl.addEventListener('input', (e) => {
+            const term = e.target.value.trim().toLowerCase();
+
+            if (term.length < 3) {
+                resultsContainer.classList.add('hidden');
+                resultsContainer.innerHTML = '';
+                return;
+            }
+
+            if (timeout) clearTimeout(timeout);
+            timeout = setTimeout(async () => {
+                resultsContainer.innerHTML = `<div class="p-3 text-xs text-slate-400 flex items-center gap-2"><i data-lucide="loader-2" class="w-4 h-4 animate-spin"></i> Consultando Catálogo Global...</div>`;
+                if (window.lucide) window.lucide.createIcons();
+                resultsContainer.classList.remove('hidden');
+
+                try {
+                    const catalogRef = collection(db, 'global_medication_catalog');
+                    const q = query(catalogRef, where('search_terms', 'array-contains', term), limit(15));
+                    const snap = await getDocs(q);
+
+                    if (snap.empty) {
+                        resultsContainer.innerHTML = `
+                            <div class="p-3">
+                                <p class="text-xs text-slate-500 mb-2">Nenhum resultado encontrado.</p>
+                                <button type="button" class="text-xs font-bold text-emerald-600 bg-emerald-50 px-3 py-1.5 rounded-lg w-full hover:bg-emerald-100 transition btn-use-custom">
+                                    Usar texto digitado
+                                </button>
+                            </div>`;
+                        resultsContainer.querySelector('.btn-use-custom').onclick = () => {
+                            resultsContainer.classList.add('hidden');
+                            this.container.querySelector(`#field-special-${categoryId}`).value = "true";
+                        };
+                        return;
+                    }
+
+                    // Group by substance internally to prioritize Generics in Hospital context
+                    const grouped = {};
+                    snap.docs.forEach(d => {
+                        const data = d.data();
+                        const key = data.name.toUpperCase();
+                        if (!grouped[key]) grouped[key] = { substance: key, variants: [] };
+                        grouped[key].variants.push({ id: d.id, ...data });
+                    });
+
+                    let html = '';
+                    Object.values(grouped).forEach(g => {
+                        html += `<div class="bg-slate-50 px-3 py-1.5 border-b border-slate-100 text-[10px] font-black tracking-widest text-slate-400 uppercase sticky top-0 backdrop-blur-sm bg-slate-50/90">${g.substance}</div>`;
+
+                        g.variants.forEach(v => {
+                            const badge = v.is_standardized
+                                ? `<span class="bg-emerald-100 text-emerald-700 font-bold px-1.5 py-0.5 rounded text-[9px] ml-2">Padronizado</span>`
+                                : `<span class="bg-amber-100 text-amber-700 font-bold px-1.5 py-0.5 rounded text-[9px] ml-2" title="Requer Justificativa">Especial</span>`;
+                            const highAlert = v.is_high_alert ? `<span class="bg-rose-100 text-rose-700 px-1 py-0.5 rounded text-[9px] font-bold ml-1">ALTO RISCO</span>` : '';
+
+                            html += `
+                            <div class="p-3 border-b border-slate-50 hover:bg-emerald-50 cursor-pointer transition flex flex-col gap-1 med-option" 
+                                 data-name="${v.name}" data-dose="${v.concentration} ${v.form}" data-special="${!v.is_standardized}">
+                                <div class="flex items-center justify-between">
+                                    <strong class="text-xs text-slate-700">${v.trade_name || v.name}</strong>
+                                    <div class="flex items-center">${highAlert}${badge}</div>
+                                </div>
+                                <div class="text-[10px] text-slate-500 flex justify-between">
+                                    <span>${v.concentration} ${v.form} ${v.unit_volume ? '(' + v.unit_volume + ')' : ''}</span>
+                                    <span>${v.default_manufacturer || ''}</span>
+                                </div>
+                            </div>`;
+                        });
+                    });
+
+                    resultsContainer.innerHTML = html;
+
+                    // Bind clicks
+                    resultsContainer.querySelectorAll('.med-option').forEach(el => {
+                        el.onclick = () => {
+                            inputEl.value = el.dataset.name;
+                            const doseInput = this.container.querySelector(`#field-dose-${categoryId}`);
+                            if (doseInput && !doseInput.value) doseInput.value = el.dataset.dose;
+
+                            const isSpec = el.dataset.special === "true";
+                            const specHidden = this.container.querySelector(`#field-special-${categoryId}`);
+                            if (specHidden) specHidden.value = isSpec ? "true" : "false";
+
+                            if (isSpec) {
+                                Toast.info("Insumo Não-padronizado selecionado. Marcado como Pedido Especial.", 3000);
+                            }
+
+                            resultsContainer.classList.add('hidden');
+                        };
+                    });
+
+                } catch (err) {
+                    console.error('Erro na busca de medicamentos:', err);
+                    resultsContainer.innerHTML = `<div class="p-3 text-xs text-red-500">Erro na consulta.</div>`;
+                }
+            }, 600); // 600ms debounce
+        });
+
+        // Hide when clicking outside
+        document.addEventListener('click', (e) => {
+            if (!inputEl.contains(e.target) && !resultsContainer.contains(e.target)) {
+                resultsContainer.classList.add('hidden');
+            }
+        });
     }
 
     // ── Bind core events ──────────────────────────────────────────────

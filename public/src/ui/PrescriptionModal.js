@@ -10,6 +10,7 @@ import {
     increment,
     deleteDoc // Adicionado para permitir exclusão no Manager
 } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+import { query, where, limit } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
 
 import {
     getMedicationCatalog,
@@ -247,27 +248,106 @@ export class PrescriptionModal {
         const nameInput = this.container.querySelector('#input-med-name');
 
         nameInput.addEventListener('change', () => {
-            this.handleMedicationSelect(nameInput.value);
+            if (!nameInput.dataset.fromCatalog) this.handleMedicationSelect(nameInput.value, false);
         });
 
-        nameInput.addEventListener('input', () => {
-            this.handleMedicationSelect(nameInput.value);
-        });
+        // ── Autocomplete Contextual Ambulatorial (Trade Name Priority) ──
+        const resultsContainer = this.container.querySelector('#search-results-ambulatory');
+        let searchTimeout = null;
 
         nameInput.addEventListener('input', (e) => {
-            const val = e.target.value;
-            this.closeCatalogDropdown();
+            nameInput.dataset.fromCatalog = ''; // Reseta flag ao digitar manually
 
-            if (val.length > 1 && !val.includes('\n')) {
-                const matches = this.medCatalog.filter(m =>
-                    m.name.toLowerCase().includes(val.toLowerCase()) ||
-                    (m.brandName && m.brandName.toLowerCase().includes(val.toLowerCase()))
-                ).slice(0, 8);
+            const term = e.target.value.trim().toLowerCase();
+            this.closeProtocolDropdown();
 
-                if (matches.length > 0) {
-                    this.showCatalogDropdown(matches);
+            if (term.length < 3) {
+                if (resultsContainer) {
+                    resultsContainer.classList.add('hidden');
+                    resultsContainer.innerHTML = '';
                 }
+                return;
             }
+
+            if (searchTimeout) clearTimeout(searchTimeout);
+            searchTimeout = setTimeout(async () => {
+                if (!resultsContainer) return;
+                resultsContainer.innerHTML = `<div class="p-3 text-xs text-slate-400 flex items-center gap-2">Consultando Catálogo...</div>`;
+                resultsContainer.classList.remove('hidden');
+
+                try {
+                    const catalogRef = collection(db, 'global_medication_catalog');
+                    // 'search_terms' inclui trade_name e name
+                    const q = query(catalogRef, where('search_terms', 'array-contains', term), limit(15));
+                    const snap = await getDocs(q);
+
+                    if (snap.empty) {
+                        resultsContainer.innerHTML = `
+                            <div class="p-3">
+                                <p class="text-xs text-slate-500 mb-2">Nenhum resultado direto.</p>
+                                <button type="button" class="text-xs font-bold text-blue-600 bg-blue-50 px-3 py-1.5 rounded w-full hover:bg-blue-100 btn-use-custom">
+                                    Usar texto digitado (Livre)
+                                </button>
+                            </div>`;
+                        resultsContainer.querySelector('.btn-use-custom').onclick = () => {
+                            resultsContainer.classList.add('hidden');
+                            document.getElementById('input-med-special').value = "true";
+                            this.handleMedicationSelect(nameInput.value, true);
+                        };
+                        return;
+                    }
+
+                    let html = '';
+                    snap.docs.forEach(d => {
+                        const v = d.data();
+                        const isSpec = !v.is_standardized;
+                        const badge = isSpec ? `<span class="bg-amber-100 text-amber-700 px-1.5 py-0.5 rounded text-[9px] font-bold">Especial</span>` : '';
+                        const highAlert = v.is_high_alert ? `<span class="bg-rose-100 text-rose-700 px-1 py-0.5 rounded text-[9px] font-bold ml-1">ALTO RISCO</span>` : '';
+
+                        // Destaque para NOME COMERCIAL (Brand Name)
+                        const tradeDisplay = v.trade_name || v.name;
+                        const genericDisplay = v.trade_name && v.trade_name !== v.name ? v.name : '';
+
+                        html += `
+                        <div class="p-3 border-b hover:bg-blue-50 cursor-pointer transition flex flex-col gap-1 med-option" 
+                             data-name="${tradeDisplay}" data-generic="${v.name}" data-dose="${v.concentration} ${v.form}" data-special="${isSpec}">
+                            <div class="flex items-center justify-between">
+                                <strong class="text-sm text-blue-800">${tradeDisplay}</strong>
+                                <div class="flex items-center gap-1">${highAlert}${badge}</div>
+                            </div>
+                            <div class="text-xs text-gray-500 flex justify-between items-center">
+                                <span>${v.concentration} ${v.form} ${v.unit_volume ? '(' + v.unit_volume + ')' : ''}</span>
+                                ${genericDisplay ? `<span class="italic text-[10px] bg-gray-100 px-1 rounded">Genérico: ${genericDisplay}</span>` : ''}
+                            </div>
+                        </div>`;
+                    });
+
+                    resultsContainer.innerHTML = html;
+
+                    resultsContainer.querySelectorAll('.med-option').forEach(el => {
+                        el.onclick = () => {
+                            const selectedName = el.dataset.name;
+                            const isSpecial = el.dataset.special === "true";
+
+                            nameInput.value = selectedName;
+                            nameInput.dataset.fromCatalog = 'true';
+
+                            document.getElementById('input-med-special').value = isSpecial ? "true" : "false";
+
+                            if (isSpecial) Toast.info("Insumo Não-padronizado. Marcado como Pedido Especial.", 3000);
+
+                            resultsContainer.classList.add('hidden');
+
+                            // Aciona o hook legado que preenche forms e procura protocolos
+                            this.handleMedicationSelect(selectedName, isSpecial);
+                        };
+                    });
+
+                } catch (err) {
+                    console.error('Erro:', err);
+                    resultsContainer.innerHTML = `<div class="p-3 text-xs text-red-500">Erro na consulta.</div>`;
+                }
+            }, 600);
         });
 
         this._outsideClickListener = (e) => {
@@ -386,11 +466,13 @@ export class PrescriptionModal {
 
     }
 
-    handleMedicationSelect(val) {
+    handleMedicationSelect(val, isSpecial = false) {
         this.closeProtocolDropdown();
 
+        // O legacy mode procurava no array this.medCatalog. 
+        // Como agora buscamos do firebase trade_name, podemos simular o 'selectedMedication'
         this.selectedMedication = this.medCatalog.find(m =>
-            m.name === val || (m.brandName && m.brandName === val)
+            m.name === val || (m.brandName && m.brandName === val) || (m.trade_name && m.trade_name === val)
         );
 
         if (this.selectedMedication) {
@@ -845,6 +927,8 @@ export class PrescriptionModal {
         const name = nameInput.value;
         const usage = usageInput.value;
         const total = totalInput.value;
+        const isSpecialStr = document.getElementById('input-med-special')?.value;
+        const isSpecial = isSpecialStr === 'true';
 
         if (name && usage) {
             if (!this.selectedMedication) {
@@ -874,6 +958,7 @@ export class PrescriptionModal {
                 originalUsage: usage,
                 total: processedTotal,
                 originalTotal: total,
+                is_special_request: isSpecial,
                 isObs: false
             });
 
@@ -883,6 +968,7 @@ export class PrescriptionModal {
             nameInput.value = '';
             usageInput.value = '';
             totalInput.value = '';
+            document.getElementById('input-med-special').value = 'false';
             this.selectedMedication = null;
             nameInput.focus();
         } else {
