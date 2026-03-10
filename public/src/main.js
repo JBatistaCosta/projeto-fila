@@ -5111,16 +5111,6 @@ state.pharmacy = {
     locations: []
 };
 
-async function initPharmacyModule() {
-    state.pharmacy = {
-        locations: [],
-        locationId: '',
-        currentTab: 'dispensation-queue', // 'local-stock' or 'dispensation-queue'
-        inventories: {} // { locId: { balances: {} } }
-    };
-    await renderPharmacyUI();
-}
-
 function openAddStockModal() {
     const modal = document.getElementById('modal-add-stock');
     if (!modal) return;
