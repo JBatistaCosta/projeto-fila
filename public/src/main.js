@@ -1,5 +1,5 @@
 // src/main.js
-import { app, auth, db, storage, functions, state, defaultConfig } from './core/firebaseConfig.js';
+import { app, auth, db, storage, functions, state, defaultConfig } from './core/firebaseConfig.js?v=2';
 import {
     onAuthStateChanged,
     signInWithEmailAndPassword,

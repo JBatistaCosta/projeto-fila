@@ -43,6 +43,12 @@ export const state = {
     triageQueueCollapsed: false,
     doctorQueueCollapsed: false,
     radiologyQueueCollapsed: false,
+    pharmacy: {
+        locations: [],
+        locationId: null,
+        inventories: {},
+        currentTab: 'dispensation-queue'
+    },
     // Listeners para limpeza
     listeners: {
         announcements: null,
