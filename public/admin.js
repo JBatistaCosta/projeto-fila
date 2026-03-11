@@ -1182,14 +1182,58 @@ async function processSigtapZip(file) {
 async function handleOfficialFileUpload(e, config) {
     e.preventDefault();
 
+    // ═══════════════════════════════════════════════════════════════════
+    // [SEGURANÇA] PRÉ-VERIFICAÇÃO DE PERMISSÃO SUPERADMIN
+    // Antes de qualquer operação, confirma que o usuário logado possui
+    // role === 'superadmin' no documento /users/{uid} do Firestore.
+    // Regras do Firestore devem espelhar esta verificação:
+    //   allow write: if get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'superadmin';
+    // ═══════════════════════════════════════════════════════════════════
+    const currentUser = auth.currentUser;
+    if (!currentUser) {
+        Swal.fire({ icon: 'error', title: '⛔ Sessão Expirada', text: 'Faça login novamente para continuar.', confirmButtonColor: '#6366f1' });
+        return;
+    }
+
+    try {
+        const userDocRef = doc(db, 'users', currentUser.uid);
+        const userSnap = await getDoc(userDocRef);
+        const userData = userSnap.exists() ? userSnap.data() : {};
+        const userRole = userData.role || 'none';
+
+        console.warn('--- DIAGNÓSTICO DE PERMISSÃO (Upload) ---');
+        console.warn('Auth UID:', currentUser.uid);
+        console.warn('Email:', currentUser.email);
+        console.warn('Role no Firestore:', userRole);
+        console.warn('Tipo de Upload:', config.fileType);
+        console.warn('Caminho alvo:', config.isCmed ? 'global_medication_catalog' : `official_files/${config.fileType}`);
+
+        if (userRole !== 'superadmin') {
+            Swal.fire({
+                icon: 'error',
+                title: '⛔ Acesso Negado',
+                html: `<p>Apenas <strong>SuperAdministradores</strong> podem atualizar o catálogo global.</p>
+                       <p class="text-sm text-gray-500 mt-2">Seu role atual: <code>${userRole}</code></p>
+                       <p class="text-xs text-gray-400 mt-1">UID: ${currentUser.uid}</p>`,
+                confirmButtonColor: '#6366f1'
+            });
+            return;
+        }
+    } catch (permErr) {
+        console.error('Erro ao verificar permissão do usuário:', permErr);
+        Swal.fire({ icon: 'warning', title: 'Erro de Verificação', text: 'Não foi possível confirmar sua permissão. Verifique sua conexão.', confirmButtonColor: '#6366f1' });
+        return;
+    }
+
     const btn = document.getElementById(config.btnId);
     const oldHtml = btn.innerHTML;
     const fileInput = document.getElementById(config.inputId);
     const fileType = config.fileType;
     const file = fileInput.files[0];
 
+    // [VERIFICAÇÃO MANUAL] Evita erro de 'invalid form control' em campos hidden/hidden-required
     if (!file) {
-        showToast('Selecione um arquivo .json ou .csv', 'error');
+        showToast('Por favor, selecione um arquivo para upload.', 'error');
         return;
     }
 
@@ -1221,6 +1265,7 @@ async function handleOfficialFileUpload(e, config) {
 
     if (config.isCmed) {
         try {
+            // Verificando caminho da coleção (Deve ser: global_medication_catalog)
             await processCmedCsv(file, btn);
             e.target.reset();
         } catch (err) {

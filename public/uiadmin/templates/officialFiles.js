@@ -177,7 +177,7 @@ export const OfficialFilesView = {
                                         <i data-lucide="upload-cloud" class="w-8 h-8 text-indigo-400 mb-2"></i>
                                         <span class="text-sm font-medium text-slate-300">Carregar Extrato CMED</span>
                                         <span class="text-xs text-slate-500 mt-1 text-center">Formato Excel (.xlsx) ou CSV delimitado (.csv)</span>
-                                        <input type="file" id="input-file-cmed" required accept=".csv, .xlsx, .xls"
+                                        <input type="file" id="input-file-cmed" accept=".csv, .xlsx, .xls"
                                             class="hidden">
                                     </label>
                                     <button type="submit" id="btn-upload-cmed"
