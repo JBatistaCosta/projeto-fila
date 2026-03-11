@@ -1,5 +1,5 @@
 // src/main.js
-import { app, auth, db, storage, functions, state, defaultConfig } from './core/firebaseConfig.js?v=4';
+import { app, auth, db, storage, functions, state, defaultConfig } from './core/firebaseConfig.js';
 import {
     onAuthStateChanged,
     signInWithEmailAndPassword,
@@ -15,9 +15,9 @@ import { ref, uploadBytes, getDownloadURL } from "https://www.gstatic.com/fireba
 
 // UI e Serviços
 import { CertificateModal } from './ui/CertificateModal.js';
-import { PrescriptionModal } from './ui/PrescriptionModal.js?v=2';
+import { PrescriptionModal } from './ui/PrescriptionModal.js';
 import { ExamModal } from './ui/ExamModal.js';
-import { HospitalPrescriptionModal } from './ui/HospitalPrescriptionModal.js?v=2';
+import { HospitalPrescriptionModal } from './ui/HospitalPrescriptionModal.js';
 import { Templates } from './ui/templates.js';
 import { AudioService } from './services/audioService.js';
 import { SusDataService } from './services/susDataService.js';
