@@ -15,9 +15,9 @@ import { ref, uploadBytes, getDownloadURL } from "https://www.gstatic.com/fireba
 
 // UI e Serviços
 import { CertificateModal } from './ui/CertificateModal.js';
-import { PrescriptionModal } from './ui/PrescriptionModal.js';
+import { PrescriptionModal } from './ui/PrescriptionModal.js?v=2';
 import { ExamModal } from './ui/ExamModal.js';
-import { HospitalPrescriptionModal } from './ui/HospitalPrescriptionModal.js';
+import { HospitalPrescriptionModal } from './ui/HospitalPrescriptionModal.js?v=2';
 import { Templates } from './ui/templates.js';
 import { AudioService } from './services/audioService.js';
 import { SusDataService } from './services/susDataService.js';
