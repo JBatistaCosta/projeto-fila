@@ -35,29 +35,51 @@ export async function processCmedCsv(file, btnElement) {
                     // Extrai como matriz (array de arrays) para pular os metadados do cabeçalho
                     const rawData = XLSX.utils.sheet_to_json(worksheet, { header: 1 });
 
-                    // Identificando o cabeçalho real (primeira linha que contém "SUBSTÂNCIA")
+                    if (!rawData || rawData.length === 0) {
+                        return reject(new Error("A planilha lida está completamente vazia. Verifique a aba."));
+                    }
+
+                    const normalizeText = (str) => {
+                        if (typeof str !== 'string') return '';
+                        return str.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase().trim();
+                    };
+
+                    // Identificando o cabeçalho real (primeira linha que contém "SUBSTANCIA")
                     let headerIndex = -1;
-                    for (let i = 0; i < Math.min(50, rawData.length); i++) {
+                    const maxInspect = Math.min(100, rawData.length);
+
+                    for (let i = 0; i < maxInspect; i++) {
                         const row = rawData[i];
-                        if (row && row.some(cell => typeof cell === 'string' &&
-                            (cell.toUpperCase() === 'SUBSTÂNCIA' || cell.toUpperCase() === 'PRINCIPIO ATIVO'))) {
-                            headerIndex = i;
-                            break;
+                        console.log(`Analisando linha ${i}:`, row); // Debug Visual Solicitado
+
+                        if (row && Array.isArray(row)) {
+                            const hasSubstancia = row.some(cell => {
+                                const norm = normalizeText(cell);
+                                return norm === 'SUBSTANCIA' || norm === 'PRINCIPIO ATIVO';
+                            });
+
+                            if (hasSubstancia) {
+                                headerIndex = i;
+                                break;
+                            }
                         }
                     }
 
                     if (headerIndex === -1) {
-                        return reject(new Error("Não foi possível encontrar o cabeçalho (esperava-se a coluna 'SUBSTÂNCIA')."));
+                        return reject(new Error("Não foi possível encontrar o cabeçalho (esperava-se a coluna 'SUBSTÂNCIA' ou similar). Revise o log do Console."));
                     }
 
-                    const headers = rawData[headerIndex].map(h => h ? String(h).trim() : '');
+                    const headers = rawData[headerIndex].map(h => {
+                        return h ? String(h).trim() : '';
+                    });
+
                     const mappedData = [];
 
                     // Converte de volta para array de objetos
                     for (let i = headerIndex + 1; i < rawData.length; i++) {
                         const rowArray = rawData[i];
                         // Pula linhas totalmente vazias
-                        if (!rowArray || rowArray.length === 0) continue;
+                        if (!rowArray || rowArray.length === 0 || rowArray.every(c => c === undefined || c === null || c === '')) continue;
 
                         const rowObj = {};
                         headers.forEach((colName, index) => {

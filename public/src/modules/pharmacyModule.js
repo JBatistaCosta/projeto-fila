@@ -779,7 +779,10 @@ function renderPharmacyDispensationQueue(container) {
     if (window.lucide) window.lucide.createIcons();
 }
 
-export async function handleDispensePrescription(patientId, prescIndex, showConfirmationModal, hideModal) {
+export async function handleDispensePrescription(patientId, prescIndex, showConfirmationModalCb, hideModalCb) {
+    const confirmationFn = showConfirmationModalCb || window.showConfirmationModal;
+    const hideFn = hideModalCb || window.hideModal || (() => { });
+
     if (!state.pharmacy.locationId) {
         Toast.error("Escolha a farmácia de operação antes de dispensar.");
         return;
@@ -787,7 +790,11 @@ export async function handleDispensePrescription(patientId, prescIndex, showConf
 
     const locName = state.pharmacy.locations.find(l => l.id === state.pharmacy.locationId)?.name || 'Local Desconhecido';
 
-    showConfirmationModal(`Confirma a dispensação deste lote via <strong>${locName}</strong>? O estoque será deduzido automaticamente.`, async () => {
+    if (!confirmationFn) {
+        throw new Error("UI Confirmation function missing in context for Dispensation");
+    }
+
+    confirmationFn(`Confirma a dispensação deste lote via <strong>${locName}</strong>? O estoque será deduzido automaticamente.`, async () => {
         try {
             let patRef = doc(db, `institutions/${state.establishmentId}/patients/${patientId}`);
             let patSnap = await getDoc(patRef);

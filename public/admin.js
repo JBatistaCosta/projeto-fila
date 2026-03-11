@@ -1196,9 +1196,10 @@ async function handleOfficialFileUpload(e, config) {
     const isJson = file.name.endsWith('.json') || file.type === 'application/json';
     const isCsv = file.name.endsWith('.csv') || file.type === 'text/csv';
     const isZip = file.name.endsWith('.zip') || file.type === 'application/zip' || file.type === 'application/x-zip-compressed';
+    const isExcel = file.name.endsWith('.xlsx') || file.name.endsWith('.xls') || file.type.includes('spreadsheetml');
 
-    if (!isJson && !isCsv && !isZip) {
-        showToast('Apenas arquivos .json, .csv ou .zip são aceitos.', 'error');
+    if (!isJson && !isCsv && !isZip && !isExcel) {
+        showToast('Apenas arquivos .json, .csv, .xlsx ou .zip são aceitos.', 'error');
         return;
     }
 

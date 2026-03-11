@@ -173,8 +173,13 @@ export const OfficialFilesView = {
                                     </div>
                                 </div>
                                 <form id="form-upload-cmed" class="flex flex-col gap-4 mt-4">
-                                    <input type="file" id="input-file-cmed" required accept=".csv"
-                                        class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-1.5 text-sm text-white focus:border-fuchsia-500 outline-none transition-colors file:mr-4 file:py-1 file:px-3 file:rounded file:border-0 file:text-xs file:font-semibold file:bg-fuchsia-600 file:text-white hover:file:bg-fuchsia-500 cursor-pointer">
+                                    <label class="w-full h-full flex flex-col items-center p-6 border-2 border-dashed border-slate-700 hover:border-indigo-500 rounded-lg cursor-pointer transition-colors bg-slate-900/50 hover:bg-slate-800/50">
+                                        <i data-lucide="upload-cloud" class="w-8 h-8 text-indigo-400 mb-2"></i>
+                                        <span class="text-sm font-medium text-slate-300">Carregar Extrato CMED</span>
+                                        <span class="text-xs text-slate-500 mt-1 text-center">Formato Excel (.xlsx) ou CSV delimitado (.csv)</span>
+                                        <input type="file" id="input-file-cmed" required accept=".csv, .xlsx, .xls"
+                                            class="hidden">
+                                    </label>
                                     <button type="submit" id="btn-upload-cmed"
                                         class="bg-slate-800 hover:bg-fuchsia-600 text-white px-4 py-2 rounded-lg text-sm font-bold w-full transition-colors flex justify-center items-center gap-2">
                                         <i data-lucide="upload" class="w-4 h-4"></i> Importar CSV (Batch)

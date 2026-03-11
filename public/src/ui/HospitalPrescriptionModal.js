@@ -90,7 +90,8 @@ export class HospitalPrescriptionModal {
                 const inputEl = this.container.querySelector(`#field-name-${categoryId}`);
                 if (inputEl) {
                     inputEl.focus();
-                    if (!cat.simple) this._setupMedicationAutocomplete(categoryId, inputEl);
+                    const cat = HospitalPrescriptionView.CATEGORIES.find(c => c.id === categoryId);
+                    if (cat && !cat.simple) this._setupMedicationAutocomplete(categoryId, inputEl);
                 }
             }, 100);
         };
