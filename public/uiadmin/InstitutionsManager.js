@@ -1114,6 +1114,23 @@ export const InstitutionsManager = {
                                     ${optionsHtml}
                                 </select>
                             </div>
+                            <div class="grid grid-cols-2 gap-3 mt-2 p-3 border border-slate-800 rounded bg-slate-950/50">
+                                <div class="col-span-2">
+                                    <label class="block text-xs uppercase font-bold text-indigo-400 mb-1 flex items-center gap-1"><i data-lucide="clock" class="w-3 h-3"></i> Regras de Validade</label>
+                                </div>
+                                <div>
+                                    <label class="block text-xs font-bold text-slate-500 mb-1">Horas</label>
+                                    <input type="number" id="loc-modal-vhours" value="${this.modalVHours || ''}" class="w-full bg-slate-900 border border-slate-800 rounded p-2 text-white outline-none" placeholder="24" />
+                                </div>
+                                <div>
+                                    <label class="block text-xs font-bold text-slate-500 mb-1">Corte Diário</label>
+                                    <input type="time" id="loc-modal-vcut" value="${this.modalVCut || ''}" class="w-full bg-slate-900 border border-slate-800 rounded p-2 text-white outline-none" />
+                                </div>
+                                <div class="col-span-2">
+                                    <label class="block text-xs font-bold text-slate-500 mb-1">Pré-Alarme (Minutos)</label>
+                                    <input type="number" id="loc-modal-valert" value="${this.modalVAlert || ''}" class="w-full bg-slate-900 border border-slate-800 rounded p-2 text-white outline-none" placeholder="60" />
+                                </div>
+                            </div>
                             <div class="flex justify-end gap-2 mt-4 pt-4 border-t border-slate-800">
                                 <button type="button" onclick="window.InstitutionsManager.closeLocationModal()" class="text-slate-400 hover:text-white px-4 py-2 rounded">Cancelar</button>
                                 <button type="button" onclick="window.InstitutionsManager.saveLocation()" class="bg-indigo-600 text-white px-6 py-2 rounded font-bold hover:bg-indigo-500">Salvar</button>
@@ -1129,10 +1146,14 @@ export const InstitutionsManager = {
     },
 
     openLocationModal(parentId = null, editId = null, name = '', type = '') {
+        const node = editId ? this.locations.find(l => l.id === editId) : null;
         this.modalParentId = parentId;
         this.editingNodeId = editId;
         this.modalName = name;
         this.modalType = type;
+        this.modalVHours = node ? node.validity_hours : '';
+        this.modalVCut = node ? node.cutoff_time : '';
+        this.modalVAlert = node ? node.pre_expiration_alert_minutes : '';
         this.isModalOpen = true;
         this.renderModals();
     },
@@ -1145,8 +1166,15 @@ export const InstitutionsManager = {
     async saveLocation() {
         const nameInput = document.getElementById('loc-modal-name');
         const typeInput = document.getElementById('loc-modal-type');
+        const vhoursInput = document.getElementById('loc-modal-vhours');
+        const vcutInput = document.getElementById('loc-modal-vcut');
+        const valertInput = document.getElementById('loc-modal-valert');
+
         const name = nameInput ? nameInput.value : '';
         const type = typeInput ? typeInput.value : '';
+        const validityHours = vhoursInput && vhoursInput.value ? Number(vhoursInput.value) : null;
+        const cutoffTime = vcutInput && vcutInput.value ? vcutInput.value : null;
+        const preAlert = valertInput && valertInput.value ? Number(valertInput.value) : null;
 
         if (!name || !type || !this.selectedOrg) return;
 
@@ -1156,28 +1184,29 @@ export const InstitutionsManager = {
         const hasStock = Boolean(typeDef.has_stock);
         const isAttendance = Boolean(typeDef.is_attendance);
 
+        const locationData = {
+            name,
+            type_code: type,
+            is_bed: isBed,
+            has_stock: hasStock,
+            is_attendance: isAttendance,
+            validity_hours: validityHours,
+            cutoff_time: cutoffTime,
+            pre_expiration_alert_minutes: preAlert
+        };
+
         try {
             if (this.editingNodeId) {
-                await updateDoc(doc(this.db, 'hospital_locations', this.editingNodeId), {
-                    name,
-                    type_code: type,
-                    is_bed: isBed,
-                    has_stock: hasStock,
-                    is_attendance: isAttendance
-                });
+                await updateDoc(doc(this.db, 'hospital_locations', this.editingNodeId), locationData);
                 if (window.Toastify) window.Toastify({ text: "Atualizado!", backgroundColor: "#4f46e5" }).showToast();
             } else {
                 const newDocRef = doc(collection(this.db, 'hospital_locations'));
                 await setDoc(newDocRef, {
                     institution_id: this.selectedOrg.id,
                     parent_id: this.modalParentId,
-                    name: name,
-                    type_code: type,
                     position: 999,
                     status: 'ACTIVE',
-                    is_bed: isBed,
-                    has_stock: hasStock,
-                    is_attendance: isAttendance
+                    ...locationData
                 });
 
                 // Automagically create stock inventory if tipology has stock

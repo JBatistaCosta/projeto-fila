@@ -403,9 +403,15 @@ window.openLocationModal = function (parentId = null, editLoc = null) {
         document.getElementById('loc-edit-id').value = editLoc.id;
         typeSelect.innerHTML = buildTypeOptions(editLoc.type_code);
         document.getElementById('loc-name').value = editLoc.name;
+        document.getElementById('loc-validity-hours').value = editLoc.validity_hours || '';
+        document.getElementById('loc-cutoff-time').value = editLoc.cutoff_time || '';
+        document.getElementById('loc-pre-alert').value = editLoc.pre_expiration_alert_minutes || '';
         document.getElementById('modal-location-title').innerHTML = '<i data-lucide="pencil" class="w-5 h-5 text-emerald-500"></i> Editar Ambiente';
     } else {
         typeSelect.innerHTML = buildTypeOptions();
+        document.getElementById('loc-validity-hours').value = '';
+        document.getElementById('loc-cutoff-time').value = '';
+        document.getElementById('loc-pre-alert').value = '';
         document.getElementById('modal-location-title').innerHTML = '<i data-lucide="plus" class="w-5 h-5 text-emerald-500"></i> Novo Ambiente';
     }
 
@@ -427,6 +433,9 @@ document.getElementById('form-location')?.addEventListener('submit', async (e) =
     const parentId = document.getElementById('loc-parent-id').value || null;
     const typeCode = document.getElementById('loc-type').value;
     const name = document.getElementById('loc-name').value;
+    const validityHours = document.getElementById('loc-validity-hours').value ? Number(document.getElementById('loc-validity-hours').value) : null;
+    const cutoffTime = document.getElementById('loc-cutoff-time').value || null;
+    const preAlert = document.getElementById('loc-pre-alert').value ? Number(document.getElementById('loc-pre-alert').value) : null;
 
     if (!name || !typeCode) {
         showToast('Preencha todos os campos.', 'error');
@@ -448,7 +457,10 @@ document.getElementById('form-location')?.addEventListener('submit', async (e) =
                 type_code: typeCode,
                 is_bed: isBed,
                 has_stock: hasStock,
-                is_attendance: isAttendance
+                is_attendance: isAttendance,
+                validity_hours: validityHours,
+                cutoff_time: cutoffTime,
+                pre_expiration_alert_minutes: preAlert
             });
             showToast('Ambiente atualizado com sucesso.');
         } else {
@@ -462,7 +474,10 @@ document.getElementById('form-location')?.addEventListener('submit', async (e) =
                 status: 'ACTIVE',
                 is_bed: isBed,
                 has_stock: hasStock,
-                is_attendance: isAttendance
+                is_attendance: isAttendance,
+                validity_hours: validityHours,
+                cutoff_time: cutoffTime,
+                pre_expiration_alert_minutes: preAlert
             });
 
             // Auto-create inventory config for stock locations
@@ -1260,3 +1275,152 @@ window.selectCBO = function (liElem, codigo, nome) {
 };
 
 // End of file - SAME and Pharmacy logic removed
+
+// --- VALIDITY DASHBOARD ---
+window.loadValidityDashboard = async function () {
+    if (!currentInstId) return;
+
+    try {
+        const tbody = document.getElementById('validity-table-body');
+        const filterSector = document.getElementById('val-filter-sector').value;
+
+        tbody.innerHTML = `<tr><td colspan="6" class="p-8 text-center text-slate-500"><i data-lucide="loader-2" class="w-8 h-8 animate-spin mx-auto mb-3"></i>Carregando prescrições...</td></tr>`;
+        if (window.lucide) window.lucide.createIcons();
+
+        // Query active inpatient/observation prescriptions
+        const q = query(
+            collection(db, 'institutions', currentInstId, 'prescriptions'),
+            where('status', '==', 'ACTIVE')
+        );
+
+        const snap = await getDocs(q);
+        const now = new Date();
+        let activeCount = 0;
+        let expiringTodayCount = 0;
+        let expiredCount = 0;
+
+        let rows = [];
+
+        snap.forEach(docSnap => {
+            const data = docSnap.data();
+            // We only care about inpatient or observation that have expiration tracked
+            if (data.prescription_type !== 'INPATIENT' && data.prescription_type !== 'OBSERVATION') return;
+            if (!data.expires_at) return;
+
+            // Apply sector filter if valid
+            if (filterSector !== 'ALL' && data.location_id !== filterSector) return;
+
+            const expiresAt = data.expires_at.toDate();
+            const issuedAt = data.created_at ? data.created_at.toDate() : null;
+            const diffMs = expiresAt - now;
+            const diffHours = diffMs / (1000 * 60 * 60);
+
+            let statusBadge = '';
+            let isExpired = false;
+
+            activeCount++;
+
+            if (diffHours < 0) {
+                expiredCount++;
+                isExpired = true;
+                statusBadge = `<span class="bg-red-500/10 text-red-500 border border-red-500/20 px-2 py-1 rounded font-bold uppercase"><i data-lucide="x-circle" class="w-3 h-3 inline mr-1"></i>Vencida</span>`;
+            } else if (diffHours <= 12) { // Less than 12 hours
+                if (expiresAt.getDate() === now.getDate() && expiresAt.getMonth() === now.getMonth() && expiresAt.getFullYear() === now.getFullYear()) {
+                    expiringTodayCount++;
+                }
+                statusBadge = `<span class="bg-indigo-500/10 text-indigo-400 border border-indigo-500/20 px-2 py-1 rounded font-bold uppercase"><i data-lucide="alert-triangle" class="w-3 h-3 inline mr-1"></i>Atenção: ${diffHours.toFixed(1)}h</span>`;
+            } else {
+                statusBadge = `<span class="bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 px-2 py-1 rounded font-bold uppercase"><i data-lucide="check-circle" class="w-3 h-3 inline mr-1"></i>No Prazo</span>`;
+            }
+
+            rows.push({
+                docId: docSnap.id,
+                patientName: data.patient_name || 'Desconhecido',
+                locationName: data.location_name || 'Setor Não Informado',
+                doctorName: data.created_by_name || 'Médico Não Informado',
+                issuedAt: issuedAt ? issuedAt.toLocaleString('pt-BR') : 'N/A',
+                expiresAt: expiresAt.toLocaleString('pt-BR'),
+                statusBadge,
+                diffMs
+            });
+        });
+
+        // Update cards
+        document.getElementById('val-total-active').innerText = activeCount;
+        document.getElementById('val-expiring-today').innerText = expiringTodayCount;
+        document.getElementById('val-expired').innerText = expiredCount;
+
+        // Sort by expiration (closest first)
+        rows.sort((a, b) => a.diffMs - b.diffMs);
+
+        if (rows.length === 0) {
+            tbody.innerHTML = `<tr><td colspan="6" class="p-8 text-center text-slate-500"><i data-lucide="check-circle" class="w-8 h-8 opacity-20 mx-auto mb-3"></i>Nenhuma prescrição no radar para os filtros selecionados.</td></tr>`;
+        } else {
+            let html = '';
+            rows.forEach(r => {
+                html += `
+                    <tr class="hover:bg-slate-900/50 transition-colors border-b border-slate-800/50">
+                        <td class="p-4 text-sm font-bold text-slate-200">${r.patientName}</td>
+                        <td class="p-4 text-xs text-slate-400">${r.locationName}</td>
+                        <td class="p-4 text-xs text-slate-400">${r.doctorName}</td>
+                        <td class="p-4 text-xs text-slate-400">${r.issuedAt}</td>
+                        <td class="p-4 text-xs font-mono text-slate-300 font-bold">${r.expiresAt}</td>
+                        <td class="p-4 text-[10px]">${r.statusBadge}</td>
+                    </tr>
+                `;
+            });
+            tbody.innerHTML = html;
+        }
+
+        if (window.lucide) window.lucide.createIcons();
+
+    } catch (error) {
+        console.error("Erro ao carregar Dashboard de Validades:", error);
+        showToast("Erro ao carregar prescrições.", "error");
+        document.getElementById('validity-table-body').innerHTML = `<tr><td colspan="6" class="p-8 text-center text-red-500 font-bold">Erro ao processar dados.</td></tr>`;
+    }
+};
+
+// Auto-populate filter when loading validity dashboard
+const originalSwitchTab = window.switchTab;
+window.switchTab = function (tabId) {
+    if (originalSwitchTab) {
+        // We redefine it completely in the HTML scope usually, but let's hook into it or rely on the HTML directly.
+        // Actually, switchTab is declared in HTML, so we can't easily proxy it here without risk.
+        // The HTML already checks `tabId === 'validity' && loadValidityDashboard`. 
+    }
+}
+
+// Populate Sector Filter
+async function populateValidityFilter() {
+    if (!currentInstId) return;
+    const select = document.getElementById('val-filter-sector');
+    if (!select || select.options.length > 1) return; // already populated
+
+    try {
+        const q = query(collection(db, 'hospital_locations'), where('institution_id', '==', currentInstId), orderBy('name'));
+        const snap = await getDocs(q);
+
+        // Fetch clinical or ward locations
+        snap.forEach(doc => {
+            const data = doc.data();
+            // Assuming locationTypes loaded already in global `locationTypes`
+            const tDef = locationTypes.find(t => t.code === data.type_code);
+            if (tDef && (tDef.category === 'CLINICAL' || tDef.category === 'STRUCTURE')) {
+                const opt = document.createElement('option');
+                opt.value = doc.id;
+                opt.textContent = data.name;
+                select.appendChild(opt);
+            }
+        });
+    } catch (e) {
+        console.error("Error populating validity filter", e);
+    }
+}
+
+// Hooking into loadValidityDashboard to ensure filter is populated once
+const _loadVal = window.loadValidityDashboard;
+window.loadValidityDashboard = async function () {
+    await populateValidityFilter();
+    await _loadVal();
+}

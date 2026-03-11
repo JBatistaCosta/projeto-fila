@@ -246,18 +246,40 @@ export const nursing = (patients, userUid, state) => {
                 ? '<p class="text-xs text-slate-400 italic">Nenhuma prescrição hospitalar.</p>'
                 : (patient.hospitalPrescriptions || []).map((presc, pi) => {
                     const items = presc.items || [];
+
+                    // Validação de Vencimento
+                    let isExpired = false;
+                    let expiresDateStr = '';
+                    if (presc.expires_at) {
+                        const expDate = presc.expires_at.seconds ? new Date(presc.expires_at.seconds * 1000) : new Date(presc.expires_at);
+                        isExpired = new Date() > expDate;
+                        expiresDateStr = expDate.toLocaleString('pt-BR');
+                    }
+
+                    const validityBadge = isExpired ?
+                        `<span class="bg-red-500 text-white px-2 py-0.5 rounded-full text-[10px] font-bold shadow animate-pulse">VENCIDA EM: ${expiresDateStr} - AGUARDE RENOVAÇÃO</span>` :
+                        (expiresDateStr ? `<span class="bg-emerald-600 text-white px-2 py-0.5 rounded-full text-[10px] font-bold">Válida até: ${expiresDateStr}</span>` : '');
+
                     return `
-                                        <div class="bg-white rounded-lg border border-slate-200 p-3 mb-2 shadow-sm">
+                                        <div class="bg-white rounded-lg border ${isExpired ? 'border-red-300' : 'border-slate-200'} p-3 mb-2 shadow-sm relative">
                                             <div class="flex justify-between items-center mb-2">
-                                                <span class="text-[10px] bg-emerald-600 text-white px-2 py-0.5 rounded-full font-bold">Prescrição #${pi + 1}</span>
+                                                <div class="flex items-center gap-2">
+                                                    <span class="text-[10px] ${isExpired ? 'bg-red-600' : 'bg-emerald-600'} text-white px-2 py-0.5 rounded-full font-bold">Prescrição #${pi + 1}</span>
+                                                    ${validityBadge}
+                                                </div>
                                                 <span class="text-[10px] text-slate-400">${items.length} itens</span>
                                             </div>
                                             ${presc.instructions ? `<div class="text-[10px] bg-yellow-50 border border-yellow-200 rounded px-2 py-1 mb-2 text-yellow-800">⚠️ ${presc.instructions}</div>` : ''}
-                                            <div class="divide-y divide-slate-100">
+                                            <div class="divide-y divide-slate-100 ${isExpired ? 'opacity-60' : ''}">
                                                 ${items.map((it, ii) => {
                         const viaBadge = { 'EV': 'bg-red-100 text-red-800', 'IM': 'bg-orange-100 text-orange-800', 'VO': 'bg-blue-100 text-blue-800', 'SC': 'bg-pink-100 text-pink-800' };
                         const vClass = viaBadge[it.via] || 'bg-slate-100 text-slate-800';
                         const adminClass = it.administered ? 'bg-green-50' : '';
+
+                        // Disable buttons if expired
+                        const disabledAttr = isExpired ? 'disabled' : '';
+                        const btnClass = it.administered ? 'bg-green-600 text-white' : (isExpired ? 'bg-slate-200 text-slate-400 cursor-not-allowed' : 'bg-green-50 text-green-600 border border-green-200 hover:bg-green-100');
+
                         return `
                                                         <div class="py-1.5 flex items-center justify-between gap-2 ${adminClass}">
                                                             <div class="flex items-center gap-2 flex-1 min-w-0">
@@ -267,9 +289,9 @@ export const nursing = (patients, userUid, state) => {
                                                                 ${it.via ? `<span class="text-[10px] font-black px-1 py-0.5 rounded ${vClass}">${it.via}</span>` : ''}
                                                                 <span class="text-[10px] text-slate-500">${it.frequency || ''}</span>
                                                             </div>
-                                                            <button data-action="nursing-administer-med" data-patient-id="${patient.id}" data-presc-index="${pi}" data-med-index="${ii}"
-                                                                class="py-1 px-2 rounded text-[10px] font-bold transition ${it.administered ? 'bg-green-600 text-white' : 'bg-green-50 text-green-600 border border-green-200 hover:bg-green-100'}">
-                                                                ${it.administered ? '✓ Adm.' : 'Adm.'}
+                                                            <button data-action="nursing-administer-med" data-patient-id="${patient.id}" data-presc-index="${pi}" data-med-index="${ii}" ${disabledAttr}
+                                                                class="py-1 px-2 rounded text-[10px] font-bold transition ${btnClass}">
+                                                                ${it.administered ? '✓ Adm.' : (isExpired ? 'Bloq.' : 'Adm.')}
                                                             </button>
                                                         </div>
                                                     `;

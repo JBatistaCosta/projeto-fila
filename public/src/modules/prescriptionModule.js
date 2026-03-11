@@ -18,3 +18,47 @@ export const createStandardizedAlertHtml = (itemName) => {
         </div>
     `;
 };
+
+/**
+ * Motor de Validade (Validity Engine)
+ * Calcula a data de expiração de uma prescrição baseada no tipo e configurações do setor
+ * @param {string} type - Tipo de prescrição: 'INPATIENT' ou 'OBSERVATION'
+ * @param {Date|string|number} issuedAt - Timestamp de emissão
+ * @param {Object} sectorConfig - Configurações de herança do setor (opcional)
+ * @returns {Date} Timestamp Date object do vencimento
+ */
+export const calculateExpiration = (type, issuedAt, sectorConfig = {}) => {
+    const issueDate = new Date(issuedAt);
+    if (isNaN(issueDate.getTime())) return null;
+
+    let validityHours = sectorConfig.validity_hours;
+    const cutoffTime = sectorConfig.cutoff_time; // formato 'HH:mm', ex: '07:00'
+
+    // Usa configuração do setor ou os defaults hospitalares
+    if (!validityHours) {
+        validityHours = (type === 'OBSERVATION') ? 6 : 24;
+    }
+
+    // Calcula 1ª regra: Emissão + Validade Fixa
+    let expiresAt = new Date(issueDate.getTime() + (validityHours * 60 * 60 * 1000));
+
+    // Calcula 2ª regra: Horário de Troca de Plantão / Corte Diário (Apenas para Internamento / Inpatient)
+    if (cutoffTime && type === 'INPATIENT') {
+        const [cutoffHour, cutoffMinute] = cutoffTime.split(':').map(Number);
+
+        let nextCutoff = new Date(issueDate);
+        nextCutoff.setHours(cutoffHour, cutoffMinute || 0, 0, 0);
+
+        // Se a prescrição foi feita DEPOIS do horário de corte do dia, o alvo do corte é para o dia seguinte
+        if (issueDate >= nextCutoff) {
+            nextCutoff.setDate(nextCutoff.getDate() + 1);
+        }
+
+        // A vigência verdadeira é a que acontecer primeiro (menor data)
+        if (nextCutoff < expiresAt) {
+            expiresAt = nextCutoff;
+        }
+    }
+
+    return expiresAt;
+};
