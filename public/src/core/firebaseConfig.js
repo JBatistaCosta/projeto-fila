@@ -26,6 +26,7 @@ export const state = {
     prescModal: null,
     user: null,
     patients: [],
+    activeInpatients: [],
     attendedToday: [],
     announcementTemplates: [],
     currentAnnouncement: null,
