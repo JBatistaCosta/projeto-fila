@@ -9,7 +9,7 @@ import {
 import {
     collection, addDoc, onSnapshot, doc, updateDoc, setDoc, getDoc,
     serverTimestamp, query, orderBy, deleteDoc, where, getDocs,
-    limit, startAt, endAt, runTransaction, increment, arrayUnion, Timestamp
+    limit, startAt, endAt, runTransaction, increment, arrayUnion, arrayRemove, Timestamp
 } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
 import { ref, uploadBytes, getDownloadURL } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-storage.js";
 
@@ -43,6 +43,7 @@ import {
 } from './modules/pharmacyModule.js';
 
 import { calculateExpiration } from './modules/prescriptionModule.js';
+import { nursingModule } from './modules/nursingModule.js';
 import { initNursingModule } from './modules/nursingModule.js';
 
 // Expor módulos para escopo global (handlers HTML baseados em strings)
@@ -2569,131 +2570,7 @@ document.body.addEventListener('click', async (e) => {
             const patId = btn.dataset.patientId;
             const pi = parseInt(btn.dataset.prescIndex);
             const mi = parseInt(btn.dataset.medIndex);
-            const adminPat = state.patients.find(p => p.id === patId);
-            if (!adminPat) break;
-
-            const prescs = [...(adminPat.hospitalPrescriptions || [])];
-            if (prescs[pi] && prescs[pi].items[mi]) {
-                const item = prescs[pi].items[mi];
-                const medName = item.name;
-                const medDose = item.dose || '';
-                const medVia = item.via || '';
-                const isSos = /sos|prn|acm|a critério/i.test(item.frequency || '');
-
-                // Bloqueio de validade
-                if (prescs[pi].expires_at) {
-                    const exp = prescs[pi].expires_at.seconds ? new Date(prescs[pi].expires_at.seconds * 1000) : new Date(prescs[pi].expires_at);
-                    if (new Date() > exp) {
-                        Toast.error('A prescrição expirou! Solicite renovação.');
-                        break;
-                    }
-                }
-
-                // Double-Check Modal with Outcomes
-                const { value: formValues } = await Swal.fire({
-                    title: `Double-Check (Beira-Leito)`,
-                    width: 500,
-                    html: `
-                        <div class="text-left space-y-3">
-                            <div class="p-3 bg-slate-50 rounded-lg border border-slate-200 mb-3">
-                                <p class="text-sm text-slate-800 font-bold">${medName}</p>
-                                <p class="text-xs text-slate-500">Dose: ${medDose} ${medVia}</p>
-                            </div>
-                            
-                            <div class="bg-sky-50 p-3 rounded-lg border border-sky-100 relative">
-                               <label class="text-xs font-bold text-sky-800 block mb-1">Passo 1: Scanner da Pulseira (Paciente)</label>
-                               <input id="swal-scan-patient" class="w-full text-sm border-2 border-sky-200 rounded p-2 focus:border-sky-500 outline-none" placeholder="Aguardando Bip..." autofocus>
-                            </div>
-                            
-                            <div class="bg-indigo-50 p-3 rounded-lg border border-indigo-100 relative">
-                               <label class="text-xs font-bold text-indigo-800 block mb-1">Passo 2: Scanner da Medicação (Lote/EAN)</label>
-                               <input id="swal-scan-med" class="w-full text-sm border-2 border-indigo-200 rounded p-2 focus:border-indigo-500 outline-none" placeholder="Aguardando Bip...">
-                            </div>
-
-                            ${isSos ? `
-                            <div class="bg-yellow-50 p-3 rounded-lg border border-yellow-200 mt-2">
-                                <label class="text-xs font-bold text-yellow-800 block mb-1">Motivo / Retorno (SOS Obrigatório)</label>
-                                <input id="swal-symptom-input" class="w-full text-sm border border-yellow-300 rounded p-2 focus:border-yellow-500 outline-none" placeholder="Sintoma que originou a administração">
-                            </div>` : ''}
-
-                            <div class="pt-3 border-t border-slate-200 mt-3">
-                                <label class="text-xs font-bold text-slate-700 block mb-1">Desfecho da Administração</label>
-                                <select id="swal-outcome" class="w-full text-sm border-2 border-slate-200 rounded p-2 focus:border-emerald-500 outline-none font-medium">
-                                    <option value="ADMINISTERED">✅ Administrado com Sucesso</option>
-                                    <option value="REFUSED_PATIENT">❌ Recusa do Paciente</option>
-                                    <option value="REFUSED_VOMIT">❌ Vômito / Perda da Dose</option>
-                                    <option value="REFUSED_MEDICAL">❌ Suspenso pelo Médico</option>
-                                    <option value="REFUSED_PHARMACY">⚠️ Erro de Dispensação (Devolver Farmácia)</option>
-                                </select>
-                            </div>
-                        </div>
-                    `,
-                    showCancelButton: true,
-                    confirmButtonText: 'Registrar',
-                    cancelButtonText: 'Cancelar',
-                    confirmButtonColor: '#10b981',
-                    preConfirm: () => {
-                        const outcome = document.getElementById('swal-outcome').value;
-                        const scanPat = document.getElementById('swal-scan-patient').value.trim();
-                        const scanMed = document.getElementById('swal-scan-med').value.trim();
-                        const symptomEl = document.getElementById('swal-symptom-input');
-                        const symptom = symptomEl ? symptomEl.value.trim() : null;
-
-                        if (isSos && !symptom && outcome === 'ADMINISTERED') {
-                            Swal.showValidationMessage('Informe o sintoma para o uso do SOS');
-                            return false;
-                        }
-                        return { outcome, scanPat, scanMed, symptom };
-                    }
-                });
-
-                if (formValues) {
-                    const { outcome, scanPat, scanMed, symptom } = formValues;
-                    const updates = { hospitalPrescriptions: prescs };
-                    const isSuccess = outcome === 'ADMINISTERED';
-
-                    item.administered = isSuccess;
-
-                    let outcomeLabel = '';
-                    switch (outcome) {
-                        case 'ADMINISTERED': outcomeLabel = 'Administrado com Sucesso'; break;
-                        case 'REFUSED_PATIENT': outcomeLabel = 'Recusa do Paciente'; break;
-                        case 'REFUSED_VOMIT': outcomeLabel = 'Vômito / Perda'; break;
-                        case 'REFUSED_MEDICAL': outcomeLabel = 'Suspenso'; break;
-                        case 'REFUSED_PHARMACY': outcomeLabel = 'Devolvido (Erro Farmácia)'; break;
-                    }
-
-                    const timelineContent = isSuccess
-                        ? `${isSos ? '[SOS] ' : ''}${medName} ${medDose} ${medVia} administrada.${symptom ? ` Motivo: ${symptom}` : ''}`.trim()
-                        : `❌ FALHA na administração de ${medName} ${medDose}. Motivo: ${outcomeLabel}`;
-
-                    // Registrar na timeline interna do item (histórico múltiplo)
-                    item.last_administered_at = new Date().toISOString();
-                    item.sos_history = item.sos_history || [];
-                    item.sos_history.push({ timestamp: item.last_administered_at, symptom, outcome });
-
-                    const autoEntry = {
-                        id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6),
-                        type: 'medication',
-                        timestamp: new Date().toISOString(),
-                        authorName: state.userDisplayName || 'Enfermagem',
-                        authorRole: 'enfermeiro',
-                        content: timelineContent,
-                        metadata: { prescIndex: pi, medIndex: mi, isSos, outcome, scanPat, scanMed }
-                    };
-                    updates.timeline = arrayUnion(autoEntry);
-
-                    await updateDoc(doc(db, `institutions/${state.establishmentId}/patients/${patId}`), updates);
-
-                    if (isSuccess) {
-                        Toast.success(`${medName} registrada ✓`);
-                    } else {
-                        Toast.warning(`Desfecho: ${outcomeLabel} registrado.`);
-                    }
-
-                    render();
-                }
-            }
+            nursingModule.executeAdministration(patId, pi, mi);
             break;
         }
 
@@ -5055,6 +4932,21 @@ window.finishBedCleaning = async function (bedId) {
     } catch (e) {
         Toast.error("Erro ao liberar leito.");
     }
+};
+
+window.openPatientChart = function (patientId) {
+    const p = state.patients.find(pat => pat.id === patientId) || state.activeInpatients.find(adm => adm.patientId === patientId);
+    if (!p) {
+        Toast.error("Paciente não encontrado para exibição.");
+        return;
+    }
+
+    Swal.fire({
+        title: `Prontuário (Em breve)`,
+        html: `O prontuário integrado de <b>${p.nomeCompleto || p.patientName}</b> está sendo migrado para a nova interface.`,
+        icon: 'info',
+        confirmButtonText: 'Entendi'
+    });
 };
 
 window.openDischargeModal = function (admId) {

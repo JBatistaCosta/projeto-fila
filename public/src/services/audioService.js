@@ -102,5 +102,67 @@ export const AudioService = {
                 resolve(null);
             });
         });
+    },
+
+    playBeep(volume = 10) {
+        return new Promise((resolve) => {
+            const AudioContext = window.AudioContext || window.webkitAudioContext;
+            if (!AudioContext) return resolve();
+
+            try {
+                const ctx = new AudioContext();
+                const osc = ctx.createOscillator();
+                const gain = ctx.createGain();
+
+                osc.connect(gain);
+                gain.connect(ctx.destination);
+
+                osc.type = 'sine';
+                osc.frequency.setValueAtTime(880, ctx.currentTime); // Nota aguda (A5)
+
+                const vol = Math.min(Math.max(volume / 10, 0), 1);
+                gain.gain.setValueAtTime(vol, ctx.currentTime);
+                gain.gain.exponentialRampToValueAtTime(0.01, ctx.currentTime + 0.1);
+
+                osc.start();
+                osc.stop(ctx.currentTime + 0.1);
+                osc.onended = () => resolve();
+            } catch (e) {
+                resolve();
+            }
+        });
+    },
+
+    playBuzz(volume = 10) {
+        return new Promise((resolve) => {
+            const AudioContext = window.AudioContext || window.webkitAudioContext;
+            if (!AudioContext) return resolve();
+
+            try {
+                const ctx = new AudioContext();
+                const osc = ctx.createOscillator();
+                const gain = ctx.createGain();
+
+                osc.connect(gain);
+                gain.connect(ctx.destination);
+
+                osc.type = 'sawtooth'; // Som ríspido e grave
+                osc.frequency.setValueAtTime(150, ctx.currentTime);
+
+                const vol = Math.min(Math.max(volume / 10, 0), 1);
+                gain.gain.setValueAtTime(vol, ctx.currentTime);
+
+                // Padrão do buzz (vibração dupla/decrescente)
+                osc.frequency.setValueAtTime(150, ctx.currentTime + 0.1);
+                osc.frequency.setValueAtTime(100, ctx.currentTime + 0.2);
+                gain.gain.exponentialRampToValueAtTime(0.01, ctx.currentTime + 0.3);
+
+                osc.start();
+                osc.stop(ctx.currentTime + 0.3);
+                osc.onended = () => resolve();
+            } catch (e) {
+                resolve();
+            }
+        });
     }
 };
