@@ -5,7 +5,7 @@
 import { getInstitutionData } from '../services/prescriptionService.js';
 import { HospitalPrescriptionView } from './HospitalPrescriptionView.js';
 import { Toast } from './toast.js';
-import { db } from '../firebase.js';
+import { db } from '../config/firebase.js';
 import { collection, query, where, getDocs, limit, doc, getDoc } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
 import { getPrescriptionItemBadgeHtml, createStandardizedAlertHtml } from '../modules/prescriptionModule.js';
 export class HospitalPrescriptionModal {
