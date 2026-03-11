@@ -10,22 +10,86 @@ const notify = (window.showToast) ? window.showToast : (msg, type) => {
 };
 
 export async function processCmedCsv(file, btnElement) {
-    if (!window.Papa) throw new Error("PapaParse library not loaded");
+    if (!file) throw new Error("Nenhum arquivo selecionado.");
 
-    notify('Iniciando leitura Inteligente do Catálogo CMED...', 'info');
+    const isExcel = file.name.endsWith('.xlsx') || file.name.endsWith('.xls');
+    notify(isExcel ? 'Convertendo Excel... isso pode levar alguns segundos' : 'Lendo CSV...', 'info');
+    if (btnElement) btnElement.innerHTML = `<i data-lucide="loader-2" class="w-4 h-4 animate-spin text-white"></i> Lendo arquivo...`;
 
-    const jsonArray = await new Promise((resolve, reject) => {
-        Papa.parse(file, {
-            header: true,
-            skipEmptyLines: true,
-            delimitersToGuess: [';', ','],
-            complete: (results) => resolve(results.data),
-            error: (error) => reject(error)
+    console.time('import');
+
+    let jsonArray = [];
+
+    if (isExcel) {
+        if (!window.XLSX) throw new Error("Biblioteca SheetJS (XLSX) não carregada.");
+
+        jsonArray = await new Promise((resolve, reject) => {
+            const reader = new FileReader();
+            reader.onload = (e) => {
+                try {
+                    const data = new Uint8Array(e.target.result);
+                    const workbook = XLSX.read(data, { type: 'array' });
+                    const firstSheet = workbook.SheetNames[0];
+                    const worksheet = workbook.Sheets[firstSheet];
+
+                    // Extrai como matriz (array de arrays) para pular os metadados do cabeçalho
+                    const rawData = XLSX.utils.sheet_to_json(worksheet, { header: 1 });
+
+                    // Identificando o cabeçalho real (primeira linha que contém "SUBSTÂNCIA")
+                    let headerIndex = -1;
+                    for (let i = 0; i < Math.min(50, rawData.length); i++) {
+                        const row = rawData[i];
+                        if (row && row.some(cell => typeof cell === 'string' &&
+                            (cell.toUpperCase() === 'SUBSTÂNCIA' || cell.toUpperCase() === 'PRINCIPIO ATIVO'))) {
+                            headerIndex = i;
+                            break;
+                        }
+                    }
+
+                    if (headerIndex === -1) {
+                        return reject(new Error("Não foi possível encontrar o cabeçalho (esperava-se a coluna 'SUBSTÂNCIA')."));
+                    }
+
+                    const headers = rawData[headerIndex].map(h => h ? String(h).trim() : '');
+                    const mappedData = [];
+
+                    // Converte de volta para array de objetos
+                    for (let i = headerIndex + 1; i < rawData.length; i++) {
+                        const rowArray = rawData[i];
+                        // Pula linhas totalmente vazias
+                        if (!rowArray || rowArray.length === 0) continue;
+
+                        const rowObj = {};
+                        headers.forEach((colName, index) => {
+                            if (colName) rowObj[colName] = rowArray[index];
+                        });
+                        mappedData.push(rowObj);
+                    }
+                    resolve(mappedData);
+                } catch (err) {
+                    reject(err);
+                }
+            };
+            reader.onerror = (err) => reject(err);
+            reader.readAsArrayBuffer(file);
         });
-    });
+
+    } else {
+        if (!window.Papa) throw new Error("Biblioteca PapaParse não carregada.");
+        jsonArray = await new Promise((resolve, reject) => {
+            Papa.parse(file, {
+                header: true,
+                skipEmptyLines: true,
+                delimitersToGuess: [';', ','],
+                complete: (results) => resolve(results.data),
+                error: (error) => reject(error)
+            });
+        });
+    }
 
     if (!jsonArray || jsonArray.length === 0) {
-        throw new Error("Arquivo CSV vazio ou formato inválido.");
+        console.timeEnd('import');
+        throw new Error("Arquivo vazio ou formato inválido.");
     }
 
     notify(`Processando e extraindo features de ${jsonArray.length} medicamentos...`, 'info');
@@ -98,19 +162,19 @@ export async function processCmedCsv(file, btnElement) {
         validRows.push({
             id: eanOrReg,
             data: {
-                sigtap_code: sigtap,
-                trade_name: tradeContext || substance,
-                default_manufacturer: manufacturer,
-                name: substance,
-                presentation: presentation,
-                concentration: parsedData.dosage || '',
-                form: parsedData.form || '',
-                unit_volume: parsedData.unit_volume || '',
-                package_factor: parsedData.package_factor,
-                therapeutic_class: t_class,
-                control_type: tarja,
+                sigtap_code: sigtap || null,
+                trade_name: tradeContext || substance || null,
+                default_manufacturer: manufacturer || null,
+                name: substance || null,
+                presentation: presentation || null,
+                concentration: parsedData.dosage || null,
+                form: parsedData.form || null,
+                unit_volume: parsedData.unit_volume || null,
+                package_factor: parsedData.package_factor || 1,
+                therapeutic_class: t_class || null,
+                control_type: tarja || null,
                 is_high_alert: (tarja.includes('PRETA') || t_class.includes('OPIACEOS') || t_class.includes('ONCOLOGICOS')),
-                base_cost_unformatted: pf,
+                base_cost_unformatted: pf || null,
                 is_standardized: false,
                 search_terms: [substance.toLowerCase(), tradeContext.toLowerCase(), eanOrReg].filter(Boolean),
                 updated_at: new Date()

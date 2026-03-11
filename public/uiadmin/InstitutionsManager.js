@@ -1013,14 +1013,28 @@ export const InstitutionsManager = {
             const flattenTree = (nodes, parentId = null) => {
                 nodes.forEach((node, index) => {
                     const newRef = doc(collection(this.db, 'hospital_locations'));
-                    batch.set(newRef, {
+
+                    // Extrai campos com cuidado (evitando 'undefined' direto)
+                    const nodeData = {
                         institution_id: this.selectedOrg.id,
                         parent_id: parentId,
-                        name: node.name,
-                        type_code: node.type_code,
-                        position: node.position || (index * 10),
+                        name: node.name || 'Setor Sem Nome',
+                        position: typeof node.position === 'number' ? node.position : (index * 10),
                         status: 'ACTIVE'
-                    });
+                    };
+
+                    // Campos opcionais de configuração apenas inseridos se existirem no node
+                    if (node.type_code !== undefined) nodeData.type_code = node.type_code;
+                    if (node.is_bed !== undefined) nodeData.is_bed = node.is_bed;
+                    if (node.is_attendance !== undefined) nodeData.is_attendance = node.is_attendance;
+                    if (node.has_stock !== undefined) nodeData.has_stock = node.has_stock;
+
+                    // Novos campos de motor de validade se existirem
+                    if (node.validity_hours !== undefined) nodeData.validity_hours = node.validity_hours;
+                    if (node.cutoff_time !== undefined) nodeData.cutoff_time = node.cutoff_time;
+                    if (node.pre_expiration_alert_minutes !== undefined) nodeData.pre_expiration_alert_minutes = node.pre_expiration_alert_minutes;
+
+                    batch.set(newRef, nodeData);
                     count++;
                     if (node.children && node.children.length > 0) {
                         flattenTree(node.children, newRef.id);
