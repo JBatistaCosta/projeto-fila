@@ -124,5 +124,21 @@ service cloud.firestore {
       allow read: if isAuthenticated();
       allow write: if isAuthenticated();
     }
+
+    // --- 10. CATÁLOGO GLOBAL DE MEDICAMENTOS (CMED/ANVISA) ---
+    // Leitura: qualquer usuário logado (necessário para autocomplete de prescrições)
+    // Escrita: apenas SuperAdmins (importação de dados CMED)
+    match /global_medication_catalog/{docId} {
+      allow read: if isAuthenticated();
+      allow write: if isSuperAdmin();
+    }
+
+    // --- 11. TEMPLATES DE PRESCRIÇÃO DO SISTEMA (GLOBAIS) ---
+    // Leitura: qualquer usuário logado (protocolos compartilhados)
+    // Escrita: apenas SuperAdmins
+    match /system_templates/{templateId} {
+      allow read: if isAuthenticated();
+      allow write: if isSuperAdmin();
+    }
   }
 }

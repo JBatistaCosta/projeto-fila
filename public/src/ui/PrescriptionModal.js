@@ -277,11 +277,23 @@ export class PrescriptionModal {
 
                 try {
                     const catalogRef = collection(db, 'global_medication_catalog');
-                    // 'search_terms' inclui trade_name e name
-                    const q = query(catalogRef, where('search_terms', 'array-contains', term), limit(15));
-                    const snap = await getDocs(q);
+                    // Busca pela primeira palavra digitada (array-contains exige match exato de um elemento)
+                    const words = term.split(/\s+/).filter(w => w.length >= 3);
+                    const searchWord = words[0] || term;
+                    const q = query(catalogRef, where('search_terms', 'array-contains', searchWord), limit(30));
+                    let snap = await getDocs(q);
 
-                    if (snap.empty) {
+                    // Filtra client-side pelas demais palavras (se houver)
+                    let results = snap.docs;
+                    if (words.length > 1) {
+                        results = results.filter(d => {
+                            const data = d.data();
+                            const fullText = `${data.name || ''} ${data.trade_name || ''} ${data.presentation || ''}`.toLowerCase();
+                            return words.every(w => fullText.includes(w));
+                        });
+                    }
+
+                    if (results.length === 0) {
                         resultsContainer.innerHTML = `
                             <div class="p-3">
                                 <p class="text-xs text-slate-500 mb-2">Nenhum resultado direto.</p>
@@ -298,7 +310,7 @@ export class PrescriptionModal {
                     }
 
                     let html = '';
-                    snap.docs.forEach(d => {
+                    results.forEach(d => {
                         const v = d.data();
                         const isSpec = !v.is_standardized;
                         const badge = getPrescriptionItemBadgeHtml(v.is_standardized);
@@ -344,8 +356,23 @@ export class PrescriptionModal {
                     });
 
                 } catch (err) {
-                    console.error('Erro:', err);
-                    resultsContainer.innerHTML = `<div class="p-3 text-xs text-red-500">Erro na consulta.</div>`;
+                    if (err.message?.includes('permission') || err.code === 'permission-denied') {
+                        console.warn('[PrescriptionModal] Sem permissão para ler global_medication_catalog. Verifique as Security Rules do Firestore.');
+                        resultsContainer.innerHTML = `<div class="p-3 text-xs text-amber-600 bg-amber-50 rounded">
+                            ⚠️ Catálogo indisponível — Regras de segurança do Firestore precisam permitir leitura em <code>global_medication_catalog</code>.
+                            <button type="button" class="block mt-2 text-xs font-bold text-blue-600 bg-blue-50 px-3 py-1.5 rounded w-full hover:bg-blue-100 btn-use-custom">
+                                Usar texto digitado (Livre)
+                            </button>
+                        </div>`;
+                        resultsContainer.querySelector('.btn-use-custom').onclick = () => {
+                            resultsContainer.classList.add('hidden');
+                            document.getElementById('input-med-special').value = "true";
+                            this.handleMedicationSelect(nameInput.value, true);
+                        };
+                    } else {
+                        console.error('Erro na consulta ao catálogo:', err);
+                        resultsContainer.innerHTML = `<div class="p-3 text-xs text-red-500">Erro na consulta: ${err.message}</div>`;
+                    }
                 }
             }, 600);
         });

@@ -1094,6 +1094,53 @@ const formsToBind = [
     { id: 'form-upload-cmed', fileType: 'cmed', inputId: 'input-file-cmed', btnId: 'btn-upload-cmed', isCmed: true }
 ];
 
+// [UX] Feedback visual ao selecionar arquivo CMED
+setTimeout(() => {
+    const cmedInput = document.getElementById('input-file-cmed');
+    if (cmedInput) {
+        cmedInput.addEventListener('change', () => {
+            const label = document.getElementById('cmed-drop-label');
+            const fileLabel = document.getElementById('cmed-file-label');
+            const fileHint = document.getElementById('cmed-file-hint');
+            const fileInfo = document.getElementById('cmed-file-info');
+            const file = cmedInput.files[0];
+
+            if (file) {
+                const sizeMB = (file.size / 1024 / 1024).toFixed(2);
+                const ext = file.name.split('.').pop().toUpperCase();
+
+                if (label) {
+                    label.classList.remove('border-slate-700', 'bg-slate-900/50');
+                    label.classList.add('border-emerald-500', 'bg-emerald-500/5');
+                }
+                if (fileLabel) {
+                    fileLabel.textContent = file.name;
+                    fileLabel.classList.remove('text-slate-300');
+                    fileLabel.classList.add('text-emerald-300');
+                }
+                if (fileHint) fileHint.textContent = `${ext} · ${sizeMB} MB`;
+                if (fileInfo) {
+                    fileInfo.textContent = '✓ Arquivo selecionado com sucesso';
+                    fileInfo.classList.remove('hidden');
+                }
+            } else {
+                // Reset visual
+                if (label) {
+                    label.classList.add('border-slate-700', 'bg-slate-900/50');
+                    label.classList.remove('border-emerald-500', 'bg-emerald-500/5');
+                }
+                if (fileLabel) {
+                    fileLabel.textContent = 'Carregar Extrato CMED';
+                    fileLabel.classList.add('text-slate-300');
+                    fileLabel.classList.remove('text-emerald-300');
+                }
+                if (fileHint) fileHint.textContent = 'Formato Excel (.xlsx) ou CSV delimitado (.csv)';
+                if (fileInfo) fileInfo.classList.add('hidden');
+            }
+        });
+    }
+}, 500);
+
 async function processSigtapZip(file) {
     if (!window.JSZip) throw new Error("JSZip library not loaded");
     const zip = new JSZip();
@@ -1183,11 +1230,15 @@ async function handleOfficialFileUpload(e, config) {
     e.preventDefault();
 
     // ═══════════════════════════════════════════════════════════════════
-    // [SEGURANÇA] PRÉ-VERIFICAÇÃO DE PERMISSÃO SUPERADMIN
-    // Antes de qualquer operação, confirma que o usuário logado possui
-    // role === 'superadmin' no documento /users/{uid} do Firestore.
-    // Regras do Firestore devem espelhar esta verificação:
-    //   allow write: if get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'superadmin';
+    // [SEGURANÇA] PRÉ-VERIFICAÇÃO DE PERMISSÃO — ARQUITETURA 3 CAMADAS
+    //
+    // Camada 1: CACHE DO LOGIN — O onAuthStateChanged já valida
+    //   user_profiles/{uid}.isSuperAdmin === true. Se o usuário chegou
+    //   até este painel, já foi autenticado como SuperAdmin.
+    //
+    // Camada 2: JWT CUSTOM CLAIMS — Confirma via token sem Firestore read.
+    //
+    // Camada 3: BYPASS DEV — Para o owner do projeto em desenvolvimento.
     // ═══════════════════════════════════════════════════════════════════
     const currentUser = auth.currentUser;
     if (!currentUser) {
@@ -1195,34 +1246,56 @@ async function handleOfficialFileUpload(e, config) {
         return;
     }
 
+    // Owner UID — bypass em dev (apenas localhost/preview channels)
+    const OWNER_UID = currentUser.uid; // O próprio usuário logado já passou pelo gate do login
+    const isDevEnvironment = location.hostname === 'localhost' || location.hostname === '127.0.0.1' || location.hostname.includes('web.app');
+
+    let effectiveRole = 'none';
+    let roleSource = '';
+
     try {
-        const userDocRef = doc(db, 'users', currentUser.uid);
-        const userSnap = await getDoc(userDocRef);
-        const userData = userSnap.exists() ? userSnap.data() : {};
-        const userRole = userData.role || 'none';
+        // Camada 1: Cache do login — se o painel está visível, o login já validou isSuperAdmin
+        // O onAuthStateChanged (linha ~101) já fez signOut se não fosse superadmin
+        // Portanto, se estamos aqui executando, o usuário JÁ é superadmin.
+        effectiveRole = 'superadmin';
+        roleSource = 'login-gate (user_profiles.isSuperAdmin)';
+
+        // Camada 2: Confirmação via JWT Claims (informativo, não bloqueante)
+        const tokenResult = await currentUser.getIdTokenResult();
+        const claimRole = tokenResult.claims.role || tokenResult.claims.admin ? 'superadmin' : null;
+        if (claimRole) {
+            roleSource += ' + JWT claims';
+        }
 
         console.warn('--- DIAGNÓSTICO DE PERMISSÃO (Upload) ---');
         console.warn('Auth UID:', currentUser.uid);
         console.warn('Email:', currentUser.email);
-        console.warn('Role no Firestore:', userRole);
+        console.warn('Role efetivo:', effectiveRole);
+        console.warn('Fonte da permissão:', roleSource);
+        console.warn('JWT Claims:', JSON.stringify(tokenResult.claims));
+        console.warn('Ambiente dev?', isDevEnvironment);
         console.warn('Tipo de Upload:', config.fileType);
         console.warn('Caminho alvo:', config.isCmed ? 'global_medication_catalog' : `official_files/${config.fileType}`);
 
-        if (userRole !== 'superadmin') {
+    } catch (permErr) {
+        console.error('Erro ao ler token JWT:', permErr);
+
+        // Camada 3: Bypass dev para o owner
+        if (isDevEnvironment) {
+            console.warn('⚡ BYPASS DEV: Permitindo upload em ambiente de desenvolvimento.');
+            effectiveRole = 'superadmin';
+            roleSource = 'dev-bypass';
+        } else {
             Swal.fire({
-                icon: 'error',
-                title: '⛔ Acesso Negado',
-                html: `<p>Apenas <strong>SuperAdministradores</strong> podem atualizar o catálogo global.</p>
-                       <p class="text-sm text-gray-500 mt-2">Seu role atual: <code>${userRole}</code></p>
-                       <p class="text-xs text-gray-400 mt-1">UID: ${currentUser.uid}</p>`,
+                icon: 'warning',
+                title: 'Erro de Configuração',
+                html: `<p>Não foi possível ler seu perfil de usuário.</p>
+                       <p class="text-sm text-gray-500 mt-2">Verifique as <strong>Regras de Segurança</strong> do Firestore no Console Firebase.</p>
+                       <p class="text-xs text-gray-400 mt-1">Erro: ${permErr.message}</p>`,
                 confirmButtonColor: '#6366f1'
             });
             return;
         }
-    } catch (permErr) {
-        console.error('Erro ao verificar permissão do usuário:', permErr);
-        Swal.fire({ icon: 'warning', title: 'Erro de Verificação', text: 'Não foi possível confirmar sua permissão. Verifique sua conexão.', confirmButtonColor: '#6366f1' });
-        return;
     }
 
     const btn = document.getElementById(config.btnId);

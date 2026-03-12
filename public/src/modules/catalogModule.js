@@ -181,6 +181,25 @@ export async function processCmedCsv(file, btnElement) {
 
         const parsedData = parsePresentation(presentation);
 
+        // Gera search_terms com cada PALAVRA individual para busca parcial
+        const generateSearchTerms = (...fields) => {
+            const terms = new Set();
+            fields.forEach(f => {
+                if (!f || typeof f !== 'string') return;
+                const lower = f.toLowerCase().trim();
+                // Adiciona o texto completo
+                if (lower) terms.add(lower);
+                // Adiciona cada palavra individual (mínimo 3 chars)
+                lower.split(/\s+/).forEach(word => {
+                    const clean = word.replace(/[^a-záàâãéèêíïóôõúüç0-9]/gi, '');
+                    if (clean.length >= 3) terms.add(clean);
+                });
+            });
+            return [...terms].slice(0, 30); // Firestore limita arrays em queries
+        };
+
+        const searchTerms = generateSearchTerms(substance, tradeContext, eanOrReg);
+
         validRows.push({
             id: eanOrReg,
             data: {
@@ -198,7 +217,7 @@ export async function processCmedCsv(file, btnElement) {
                 is_high_alert: (tarja.includes('PRETA') || t_class.includes('OPIACEOS') || t_class.includes('ONCOLOGICOS')),
                 base_cost_unformatted: pf || null,
                 is_standardized: false,
-                search_terms: [substance.toLowerCase(), tradeContext.toLowerCase(), eanOrReg].filter(Boolean),
+                search_terms: searchTerms,
                 updated_at: new Date()
             }
         });
