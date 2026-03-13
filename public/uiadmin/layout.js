@@ -35,10 +35,10 @@ export const Layout = {
                 <i data-lucide="history" class="w-5 h-5 text-slate-500 group-hover:text-amber-400"></i>
                 Auditoria Global
             </a>
-            <a href="#" onclick="switchTab('official-files')" id="nav-official-files"
+            <a href="#" onclick="switchTab('catalog-explorer')" id="nav-catalog-explorer"
                 class="flex items-center gap-3 px-4 py-3 rounded-lg text-sm font-medium transition-all duration-200 group text-slate-400 hover:bg-slate-900 hover:text-white border border-transparent mt-2">
-                <i data-lucide="file-json" class="w-5 h-5 text-slate-500 group-hover:text-amber-400"></i>
-                Arquivos Oficiais (SUS)
+                <i data-lucide="database" class="w-5 h-5 text-slate-500 group-hover:text-amber-400"></i>
+                Catálogo Global
             </a>
             <a href="index.html"
                 class="flex items-center gap-3 px-4 py-3 rounded-lg text-sm font-medium transition-all duration-200 group text-slate-400 hover:bg-slate-900 hover:text-white border border-transparent mt-4">

@@ -9,6 +9,7 @@ import { DashboardView } from './uiadmin/templates/dashboard.js';
 import { RolesView } from './uiadmin/templates/roles.js';
 import { AuditView } from './uiadmin/templates/audit.js';
 import { OfficialFilesView } from './uiadmin/templates/officialFiles.js';
+import { CatalogExplorerView } from './uiadmin/templates/catalogExplorer.js';
 import { Modals } from './uiadmin/modals.js';
 import { InstitutionsManager } from './uiadmin/InstitutionsManager.js';
 
@@ -21,7 +22,8 @@ document.getElementById('app-views').innerHTML =
     DashboardView.render() +
     RolesView.render() +
     AuditView.render() +
-    OfficialFilesView.render();
+    OfficialFilesView.render() +
+    CatalogExplorerView.render();
 document.getElementById('modals-root').innerHTML = Modals.render();
 
 // 2. Attach Global switchTab
@@ -30,15 +32,17 @@ window.switchTab = function (tabId) {
     document.getElementById('view-auditoria').classList.add('hidden');
     document.getElementById('view-roles').classList.add('hidden');
     document.getElementById('view-official-files').classList.add('hidden');
+    document.getElementById('view-catalog-explorer').classList.add('hidden');
 
     document.getElementById('nav-dashboard').classList.remove('bg-indigo-600', 'text-white', 'shadow-lg', 'shadow-indigo-900/30', 'border-indigo-500');
     document.getElementById('nav-dashboard').classList.add('text-slate-400', 'border-transparent');
     document.getElementById('nav-auditoria').classList.remove('bg-indigo-600', 'text-white', 'shadow-lg', 'shadow-indigo-900/30', 'border-indigo-500');
     document.getElementById('nav-auditoria').classList.add('text-slate-400', 'border-transparent');
-    document.getElementById('nav-roles').classList.remove('bg-indigo-600', 'text-white', 'shadow-lg', 'shadow-indigo-900/30', 'border-indigo-500');
     document.getElementById('nav-roles').classList.add('text-slate-400', 'border-transparent');
     document.getElementById('nav-official-files').classList.remove('bg-indigo-600', 'text-white', 'shadow-lg', 'shadow-indigo-900/30', 'border-indigo-500');
     document.getElementById('nav-official-files').classList.add('text-slate-400', 'border-transparent');
+    document.getElementById('nav-catalog-explorer').classList.remove('bg-indigo-600', 'text-white', 'shadow-lg', 'shadow-indigo-900/30', 'border-indigo-500');
+    document.getElementById('nav-catalog-explorer').classList.add('text-slate-400', 'border-transparent');
 
     if (tabId === 'dashboard') {
         document.getElementById('view-dashboard').classList.remove('hidden');
@@ -67,6 +71,13 @@ window.switchTab = function (tabId) {
         document.getElementById('page-title').innerHTML = '<i data-lucide="file-json" class="w-8 h-8 text-indigo-500"></i> Tabelas Oficiais';
         document.getElementById('page-subtitle').innerHTML = 'Gerencie SIGTAP, CID-10, CBO e outras tabelas globais do sistema.';
         if (window.loadOfficialFiles) window.loadOfficialFiles();
+    } else if (tabId === 'catalog-explorer') {
+        document.getElementById('view-catalog-explorer').classList.remove('hidden');
+        document.getElementById('nav-catalog-explorer').classList.remove('text-slate-400', 'border-transparent');
+        document.getElementById('nav-catalog-explorer').classList.add('bg-indigo-600', 'text-white', 'shadow-lg', 'shadow-indigo-900/30', 'border-indigo-500');
+        document.getElementById('page-title').innerHTML = '<i data-lucide="database" class="w-8 h-8 text-indigo-500"></i> Catálogo Global CMED';
+        document.getElementById('page-subtitle').innerHTML = 'Explore e visualize o banco de dados oficial de medicamentos da ANVISA.';
+        if (CatalogExplorerView.init) CatalogExplorerView.init();
     }
 
     if (window.lucide) window.lucide.createIcons();
