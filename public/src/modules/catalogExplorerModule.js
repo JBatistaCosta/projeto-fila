@@ -20,14 +20,14 @@ export async function fetchCatalogPage(filters = {}, lastDoc = null) {
     const constraints = [];
 
     // Busca "começa com" via >= e <= \uf8ff
-    if (filters.searchTerm && filters.searchTerm.trim().length >= 2) {
+    if (filters.searchTerm && filters.searchTerm.trim().length >= 3) {
         const term = filters.searchTerm.trim();
         const field = filters.searchField || 'name';
 
         // Determina campo de busca normalizado
         const searchField = field === 'trade_name' ? 'trade_name'
             : field === 'default_manufacturer' ? 'default_manufacturer'
-            : 'name';
+                : 'name';
 
         constraints.push(where(searchField, '>=', term));
         constraints.push(where(searchField, '<=', term + '\uf8ff'));
