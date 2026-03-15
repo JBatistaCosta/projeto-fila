@@ -162,27 +162,40 @@ export const OfficialFilesView = {
                                 <div
                                     class="absolute top-0 right-0 w-32 h-32 bg-fuchsia-500/5 rounded-bl-full -z-10 transition-transform group-hover:scale-110">
                                 </div>
-                                <div class="flex items-center gap-3 mb-4">
-                                    <div
-                                        class="bg-fuchsia-500/10 p-2.5 rounded-lg border border-fuchsia-500/20 text-fuchsia-400">
-                                        <i data-lucide="pill" class="w-5 h-5"></i>
+
+                                <!-- Header -->
+                                <div class="flex items-center justify-between mb-4">
+                                    <div class="flex items-center gap-3">
+                                        <div class="bg-fuchsia-500/10 p-2.5 rounded-lg border border-fuchsia-500/20 text-fuchsia-400">
+                                            <i data-lucide="pill" class="w-5 h-5"></i>
+                                        </div>
+                                        <div>
+                                            <h4 class="text-white font-bold text-sm">CMED / Catálogo</h4>
+                                            <p class="text-[10px] text-slate-400">Medicamentos Nacionais ANVISA</p>
+                                        </div>
                                     </div>
-                                    <div>
-                                        <h4 class="text-white font-bold text-sm">CMED Catalogo</h4>
-                                        <p class="text-[10px] text-slate-400">Medicamentos Nacionais</p>
-                                    </div>
+                                    <!-- Badge de total de medicamentos -->
+                                    <span id="cmed-total-badge"
+                                        class="hidden text-[10px] font-bold px-2 py-1 rounded-full bg-fuchsia-500/10 text-fuchsia-400 border border-fuchsia-500/20 whitespace-nowrap">
+                                    </span>
                                 </div>
-                                <form id="form-upload-cmed" class="flex flex-col gap-4 mt-4">
-                                    <label id="cmed-drop-label" class="w-full h-full flex flex-col items-center p-6 border-2 border-dashed border-slate-700 hover:border-indigo-500 rounded-lg cursor-pointer transition-all bg-slate-900/50 hover:bg-slate-800/50">
-                                        <i data-lucide="upload-cloud" class="w-8 h-8 text-indigo-400 mb-2"></i>
+
+                                <!-- Painel de status do último ETL run -->
+                                <div id="cmed-last-run-panel" class="hidden mb-4 rounded-lg border overflow-hidden">
+                                    <!-- preenchido dinamicamente por loadCmedStatus() -->
+                                </div>
+
+                                <!-- Formulário de upload -->
+                                <form id="form-upload-cmed" class="flex flex-col gap-4">
+                                    <label id="cmed-drop-label" class="w-full h-full flex flex-col items-center p-5 border-2 border-dashed border-slate-700 hover:border-fuchsia-500 rounded-lg cursor-pointer transition-all bg-slate-900/50 hover:bg-slate-800/50">
+                                        <i data-lucide="upload-cloud" class="w-7 h-7 text-fuchsia-400 mb-2"></i>
                                         <span id="cmed-file-label" class="text-sm font-medium text-slate-300">Carregar Extrato CMED</span>
                                         <span id="cmed-file-hint" class="text-xs text-slate-500 mt-1 text-center">Formato Excel (.xlsx) ou CSV delimitado (.csv)</span>
                                         <span id="cmed-file-info" class="hidden mt-2 text-xs font-bold text-emerald-400 bg-emerald-500/10 px-3 py-1 rounded-full"></span>
-                                        <input type="file" id="input-file-cmed" accept=".csv, .xlsx, .xls"
-                                            class="hidden">
+                                        <input type="file" id="input-file-cmed" accept=".csv, .xlsx, .xls" class="hidden">
                                     </label>
                                     <button type="submit" id="btn-upload-cmed"
-                                        class="bg-slate-800 hover:bg-fuchsia-600 text-white px-4 py-2 rounded-lg text-sm font-bold w-full transition-colors flex justify-center items-center gap-2">
+                                        class="bg-slate-800 hover:bg-fuchsia-600 text-white px-4 py-2 rounded-lg text-sm font-bold w-full transition-colors flex justify-center items-center gap-2 border border-slate-700 hover:border-fuchsia-500">
                                         <i data-lucide="upload" class="w-4 h-4"></i> Importar Catálogo (Batch)
                                     </button>
                                 </form>

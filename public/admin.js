@@ -72,6 +72,7 @@ window.switchTab = function (tabId) {
         document.getElementById('page-title').innerHTML = '<i data-lucide="file-json" class="w-8 h-8 text-indigo-500"></i> Tabelas Oficiais';
         document.getElementById('page-subtitle').innerHTML = 'Gerencie SIGTAP, CID-10, CBO e outras tabelas globais do sistema.';
         if (window.loadOfficialFiles) window.loadOfficialFiles();
+        if (window.loadCmedStatus) window.loadCmedStatus();
     } else if (tabId === 'catalog-explorer') {
         document.getElementById('view-catalog-explorer').classList.remove('hidden');
         document.getElementById('nav-catalog-explorer').classList.remove('text-slate-400', 'border-transparent');
@@ -921,6 +922,101 @@ function groupBy(array, key) {
     }, {});
 }
 
+// --- STATUS DO ÚLTIMO ETL CMED ---
+window.loadCmedStatus = async function loadCmedStatus() {
+    const panel = document.getElementById('cmed-last-run-panel');
+    const badge = document.getElementById('cmed-total-badge');
+    if (!panel) return;
+
+    try {
+        const { collection, query, orderBy, limit, getDocs, getCountFromServer }
+            = await import("https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js");
+
+        // Total de medicamentos no catálogo (em paralelo com o run)
+        const [snap, countSnap] = await Promise.allSettled([
+            getDocs(query(collection(db, 'etl_runs'), orderBy('created_at', 'desc'), limit(1))),
+            getCountFromServer(collection(db, 'global_medication_catalog'))
+        ]);
+
+        // Actualiza badge de total
+        if (countSnap.status === 'fulfilled' && badge) {
+            const total = countSnap.value.data().count;
+            if (total > 0) {
+                badge.textContent = `${total.toLocaleString('pt-BR')} medicamentos`;
+                badge.classList.remove('hidden');
+            }
+        }
+
+        // Sem runs gravados ainda
+        if (snap.status !== 'fulfilled' || snap.value.empty) {
+            panel.classList.add('hidden');
+            return;
+        }
+
+        const run = snap.value.docs[0].data();
+        const isCompleted  = run.status === 'completed';
+        const isProcessing = run.status === 'raw_uploaded';
+
+        // Formata data/hora
+        const ts = run.completed_at || run.created_at;
+        const dateStr = ts?.seconds
+            ? new Date(ts.seconds * 1000).toLocaleString('pt-BR', {
+                day: '2-digit', month: '2-digit', year: 'numeric',
+                hour: '2-digit', minute: '2-digit'
+              })
+            : '—';
+
+        const savedCount = run.saved_count != null
+            ? Number(run.saved_count).toLocaleString('pt-BR')
+            : '—';
+        const fileName = run.source_file ?? '—';
+        const fileNameShort = fileName.length > 22
+            ? fileName.substring(0, 20) + '…'
+            : fileName;
+
+        const color = isCompleted ? 'emerald' : isProcessing ? 'amber' : 'red';
+        const label = isCompleted ? 'Concluído'  : isProcessing ? 'Processando…' : 'Erro';
+        const icon  = isCompleted ? 'check-circle-2' : isProcessing ? 'loader-2' : 'alert-circle';
+        const spin  = isProcessing ? 'animate-spin' : '';
+
+        panel.className = `mb-4 rounded-lg border border-${color}-500/20 bg-${color}-500/5 overflow-hidden`;
+        panel.innerHTML = `
+            <div class="flex items-center justify-between px-4 py-2 bg-${color}-500/10 border-b border-${color}-500/15">
+                <div class="flex items-center gap-2">
+                    <i data-lucide="${icon}" class="w-3.5 h-3.5 text-${color}-400 ${spin}"></i>
+                    <span class="text-[10px] font-bold uppercase tracking-wider text-${color}-400">
+                        Último Import — ${label}
+                    </span>
+                </div>
+                <span class="text-[10px] text-${color}-400/70">${dateStr}</span>
+            </div>
+            <div class="grid grid-cols-3 divide-x divide-${color}-500/10 py-1">
+                <div class="flex flex-col items-center px-3 py-2">
+                    <span class="text-[9px] uppercase font-bold text-slate-500 mb-1">Registros</span>
+                    <span class="text-sm font-bold text-white">${savedCount}</span>
+                </div>
+                <div class="flex flex-col items-center px-3 py-2 min-w-0">
+                    <span class="text-[9px] uppercase font-bold text-slate-500 mb-1">Arquivo</span>
+                    <span class="text-[10px] font-medium text-slate-300 truncate max-w-full" title="${fileName}">${fileNameShort}</span>
+                </div>
+                <div class="flex flex-col items-center px-3 py-2">
+                    <span class="text-[9px] uppercase font-bold text-slate-500 mb-1">Raw Backup</span>
+                    <span class="text-[10px] text-${color}-400 flex items-center gap-1" title="${run.raw_path ?? 'não disponível'}">
+                        <i data-lucide="${run.raw_path ? 'database' : 'minus'}" class="w-3 h-3"></i>
+                        ${run.raw_path ? 'Disponível' : 'N/D'}
+                    </span>
+                </div>
+            </div>`;
+
+        panel.classList.remove('hidden');
+        if (window.lucide) window.lucide.createIcons();
+
+    } catch (err) {
+        console.warn('[CMED Status]', err.message);
+        panel?.classList.add('hidden');
+    }
+};
+
 // --- ARQUIVOS OFICIAIS (SUS) ---
 window.loadOfficialFiles = async function loadOfficialFiles() {
     const filesContainer = document.getElementById('official-files-container');
@@ -1350,9 +1446,10 @@ async function handleOfficialFileUpload(e, config) {
 
     if (config.isCmed) {
         try {
-            // Verificando caminho da coleção (Deve ser: global_medication_catalog)
             await processCmedCsv(file, btn);
             e.target.reset();
+            // Atualiza painel de status e badge após import concluído
+            if (window.loadCmedStatus) await window.loadCmedStatus();
         } catch (err) {
             console.error(err);
             showToast('Erro ao importar CMED: ' + err.message, 'error');
