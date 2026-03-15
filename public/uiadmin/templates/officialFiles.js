@@ -194,10 +194,16 @@ export const OfficialFilesView = {
                                         <span id="cmed-file-info" class="hidden mt-2 text-xs font-bold text-emerald-400 bg-emerald-500/10 px-3 py-1 rounded-full"></span>
                                         <input type="file" id="input-file-cmed" accept=".csv, .xlsx, .xls" class="hidden">
                                     </label>
-                                    <button type="submit" id="btn-upload-cmed"
-                                        class="bg-slate-800 hover:bg-fuchsia-600 text-white px-4 py-2 rounded-lg text-sm font-bold w-full transition-colors flex justify-center items-center gap-2 border border-slate-700 hover:border-fuchsia-500">
-                                        <i data-lucide="upload" class="w-4 h-4"></i> Importar Catálogo (Batch)
-                                    </button>
+                                    <div class="flex gap-3">
+                                        <button type="submit" id="btn-upload-cmed"
+                                            class="flex-1 bg-slate-800 hover:bg-fuchsia-600 text-white px-4 py-2 rounded-lg text-sm font-bold transition-colors flex justify-center items-center gap-2 border border-slate-700 hover:border-fuchsia-500">
+                                            <i data-lucide="upload" class="w-4 h-4"></i> Importar Catálogo (Batch)
+                                        </button>
+                                        <button type="button" onclick="window.switchTab('ai-review')"
+                                            class="bg-violet-500/10 hover:bg-violet-600 text-violet-400 hover:text-white px-4 py-2 rounded-lg text-sm font-bold border border-violet-500/20 hover:border-violet-500 transition-all flex items-center gap-2 justify-center">
+                                            <i data-lucide="sparkles" class="w-4 h-4"></i> Revisão IA
+                                        </button>
+                                    </div>
                                 </form>
                             </div>
                         </div>

@@ -18,10 +18,15 @@ const notify = (window.showToast)
 // ── UTILITÁRIOS PUROS (exportados para uso em outros módulos) ────────────────
 // ═════════════════════════════════════════════════════════════════════════════
 
-// Siglas e termos que devem manter-se em MAIÚSCULAS no Title Case
+// ── Conjuntos de casing para unidades, vias e siglas ────────────────────────
+// Unidades de medida → minúsculas (mg, mcg, g, etc.)
+const UNIT_LOWERCASE = new Set(['MG', 'MCG', 'MMOL', 'MOL', 'G', 'KG']);
+// Unidades de volume → casing especial (mL, L) + mEq (mili-equivalente molar)
+const UNIT_VOLUME_CASE = { 'ML': 'mL', 'L': 'L', 'MEQ': 'mEq' };
+// UI/U permanece maiúscula (Unidades Internacionais — abreviatura, não unidade métrica)
+// Vias, embalagens, institucionais, romanos → MAIÚSCULAS
 const MEDICAL_UPPERCASE = new Set([
-    // Unidades de medida
-    'MG', 'ML', 'MCG', 'MEQ', 'MMOL', 'MOL', 'UI', 'U', 'G', 'L', 'KG',
+    'UI', 'U',
     // Vias de administração
     'EV', 'IV', 'IM', 'SC', 'VO', 'SL', 'TD', 'ID', 'IN',
     // Abreviaturas de embalagem
@@ -33,16 +38,142 @@ const MEDICAL_UPPERCASE = new Set([
 ]);
 
 /**
- * Converte ALL CAPS para Title Case respeitando siglas médicas e técnicas.
- * @example 'DIPIRONA SÓDICA 500MG/ML' → 'Dipirona Sódica 500MG/ML'
+ * Converte ALL CAPS para Title Case respeitando unidades farmacêuticas.
+ * Unidades de medida ficam em minúsculas (mg, g, mcg), volumes especiais (mL),
+ * vias (EV, VO, IM) e siglas permanecem MAIÚSCULAS.
+ * @example 'DIPIRONA SÓDICA 500MG/ML' → 'Dipirona Sódica 500mg/mL'
  */
 export function formatMedicalName(str) {
     if (!str || typeof str !== 'string') return str ?? '';
     return str.trim().toLowerCase().split(/\s+/).map(word => {
         const clean = word.replace(/[^a-z0-9]/gi, '').toUpperCase();
+        if (UNIT_LOWERCASE.has(clean)) return word.toLowerCase();
+        if (UNIT_VOLUME_CASE[clean]) return UNIT_VOLUME_CASE[clean];
         if (MEDICAL_UPPERCASE.has(clean)) return word.toUpperCase();
         return word.charAt(0).toUpperCase() + word.slice(1);
     }).join(' ');
+}
+
+/**
+ * Formata Classe Terapêutica preservando a sigla ATC (prefixo antes de "-").
+ * @example 'C03DA - ANTAGONISTAS DA ALDOSTERONA' → 'C03DA - Antagonistas da Aldosterona'
+ */
+function formatTherapeuticClass(str) {
+    if (!str || typeof str !== 'string') return str ?? '';
+    const parts = str.split(/\s*-\s*/);
+    if (parts.length >= 2) {
+        const code = parts[0].trim().toUpperCase();
+        const description = formatMedicalName(parts.slice(1).join(' - '));
+        return `${code} - ${description}`;
+    }
+    return formatMedicalName(str);
+}
+
+/**
+ * Padroniza unidades em strings de concentração.
+ * @example '500MG/ML' → '500mg/mL' | '10UI' → '10UI' | '250ML' → '250mL'
+ */
+function standardizeUnit(str) {
+    if (!str || typeof str !== 'string') return str ?? '';
+    return str
+        .replace(/MCG/gi, 'mcg')
+        .replace(/MMOL/gi, 'mmol')
+        .replace(/MEQ/gi, 'mEq')
+        .replace(/MG/gi, 'mg')
+        .replace(/KG/gi, 'kg')
+        .replace(/ML/gi, 'mL')
+        .replace(/(\d)G(?![a-zA-Z])/g, '$1g')     // "500G" → "500g" mas não "GAL"
+        .replace(/\/G(?![a-zA-Z])/g, '/g')         // "/G" → "/g"
+        .replace(/UI/gi, 'UI')                     // restaurar UI maiúscula
+        .replace(/\/DOSE/gi, '/dose')
+        .replace(/\/DISP/gi, '/disp')
+        .replace(/\/PULV/gi, '/pulv')
+        .replace(/\/PUFF/gi, '/puff')
+        .replace(/\/DIA/gi, '/dia')
+        .replace(/\/H\b/gi, '/h');
+}
+
+// ── Mapa de expansão de embalagens ──────────────────────────────────────────
+const PACKAGING_MAP = {
+    'CT': 'Cartucho', 'BL': 'Blister', 'AL': 'Alumínio',
+    'FA': 'Frasco-Ampola', 'AMP': 'Ampola', 'FR': 'Frasco',
+    'VD': 'Vidro', 'ENV': 'Envelope', 'BIS': 'Bisnaga',
+    'SER': 'Seringa', 'BOLS': 'Bolsa', 'TUB': 'Tubo',
+    'FLAC': 'Flaconete', 'SACHE': 'Sachê', 'PATCH': 'Adesivo',
+    'PLAS': 'Plástico', 'INC': 'Incolor', 'OPC': 'Opaco',
+};
+
+/**
+ * Extrai e expande siglas de embalagem da string de apresentação (uppercase).
+ * @param {string} rawStr  String uppercase sem acentos
+ * @returns {{ packaging_acronyms: string[], packaging_expanded: string[] }}
+ */
+function extractPackaging(rawStr) {
+    const acronyms = [];
+    const expanded = [];
+    for (const [acr, full] of Object.entries(PACKAGING_MAP)) {
+        if (new RegExp(`\\b${acr}\\b`).test(rawStr)) {
+            acronyms.push(acr);
+            expanded.push(full);
+        }
+    }
+    return { packaging_acronyms: acronyms, packaging_expanded: expanded };
+}
+
+/**
+ * Decompõe a coluna SUBSTÂNCIA da CMED em substâncias individuais
+ * com dosagem pareada à concentrationList.
+ *
+ * @param {string} substanceRaw   Ex: "AMOXICILINA;CLAVULANATO DE POTÁSSIO"
+ * @param {string[]} concentrationList  Ex: ["500mg", "125mg"]
+ * @returns {{ substances_detailed: Array<{name: string, dosage: string|null}>, is_compound: boolean }}
+ */
+export function parseSubstances(substanceRaw, concentrationList = []) {
+    if (!substanceRaw) return { substances_detailed: [], is_compound: false };
+
+    // Separadores CMED: ";" ou "+" ou " / " (quando não é unidade como MG/ML)
+    let parts = substanceRaw.split(/\s*;\s*/);
+    if (parts.length === 1) parts = substanceRaw.split(/\s*\+\s*/);
+    // "/" só se não estiver no meio de uma unidade composta
+    if (parts.length === 1 && !/\d+\s*\w+\/\w+/.test(substanceRaw)) {
+        parts = substanceRaw.split(/\s*\/\s*/);
+    }
+
+    const substances = parts
+        .map(p => p.trim())
+        .filter(p => p.length > 0)
+        .map((name, idx) => ({
+            name: formatMedicalName(name),
+            dosage: idx < concentrationList.length ? concentrationList[idx] : null,
+        }));
+
+    return {
+        substances_detailed: substances,
+        is_compound: substances.length >= 2,
+    };
+}
+
+/**
+ * Calcula score de confiança (0-100) baseado na completude da extração regex.
+ * Determina se o item deve ser enviado para processamento IA.
+ * @returns {{ regex_confidence: number, ai_required: boolean }}
+ */
+function computeRegexConfidence(data) {
+    let score = 0;
+
+    if (data.form)                                         score += 25;
+    if (data.concentration)                                score += 25;
+    if (data.substances_detailed?.some(s => s.dosage))     score += 20;
+    if (data.package_factor > 1)                           score += 10;
+    if (data.unit_volume)                                  score += 10;
+    if (data.packaging_acronyms?.length > 0)               score += 10;
+
+    const hasUnpairedSubstance = data.is_compound &&
+        data.substances_detailed?.some(s => !s.dosage);
+
+    const ai_required = score < 60 || !!hasUnpairedSubstance;
+
+    return { regex_confidence: score, ai_required };
 }
 
 /**
@@ -202,6 +333,9 @@ export function parsePresentation(presentationStr) {
         new RegExp(`(${NUM}\\s*%)`, 'g'),
         // Dose/volume composto: 500MG/5ML, 10MG/ML, 200MCG/DOSE, 10UI/KG
         new RegExp(`(${NUM}\\s*(?:MCG|MG|G|UI|U|MEQ|MMOL)\\/(?:ML|G|DOSE|DISP|PULV|PUFF|KG|DIA|H|L))`, 'g'),
+        // Composto dose/dose: 500MG/125MG, 10MG/2,5MG — denominador começa com dígito (não é unidade de volume)
+        // Captura o numerador: (?=\/NUM) lookahead positivo garante que não é dose/volume
+        new RegExp(`(${NUM}\\s*(?:MCG|MG|G|UI|U|MEQ|MMOL))(?=\\/(?:${NUM}))`, 'g'),
         // Dose simples com unidade: 500MG, 0.5G, 10UI, 1MCG
         // (?![/\w]) evita capturar metade de "MG/ML"
         new RegExp(`(${NUM}\\s*(?:MCG|MG|G|UI|U|MEQ|MMOL))(?![/\\w])`, 'g'),
@@ -212,15 +346,21 @@ export function parsePresentation(presentationStr) {
     for (const pat of concPatterns) {
         let m;
         while ((m = pat.exec(raw)) !== null) {
-            const val = m[1].replace(',', '.').replace(/\s/g, '');
+            const val = standardizeUnit(m[1].replace(',', '.').replace(/\s/g, ''));
             if (!seen.has(val)) { seen.add(val); concentrationList.push(val); }
         }
     }
 
-    // Monta string legível: '500MG + 125MG'
+    // Monta string legível: '500mg + 125mg'
     const concentration = concentrationList.length > 0 ? concentrationList.join(' + ') : null;
 
-    return { concentration, concentrationList, form, unit_volume, package_factor };
+    // Padroniza volume: '250ML' → '250mL'
+    if (unit_volume) unit_volume = standardizeUnit(unit_volume);
+
+    // Extrai e expande siglas de embalagem
+    const { packaging_acronyms, packaging_expanded } = extractPackaging(raw);
+
+    return { concentration, concentrationList, form, unit_volume, package_factor, packaging_acronyms, packaging_expanded };
 }
 
 // ═════════════════════════════════════════════════════════════════════════════
@@ -449,7 +589,7 @@ function transformRows(rawJson) {
         const substance    = formatMedicalName(substanceRaw);
         const tradeName    = tradeRaw ? formatMedicalName(tradeRaw) : substance;
         const manufacturer = manufacturerRaw ? formatMedicalName(manufacturerRaw) : null;
-        const tClass       = tClassRaw       ? formatMedicalName(tClassRaw)       : null;
+        const tClass       = tClassRaw       ? formatTherapeuticClass(tClassRaw)  : null;
 
         // Flags de alerta e restrições
         const tUpper  = tarjaRaw.toUpperCase();
@@ -472,11 +612,23 @@ function transformRows(rawJson) {
             : null;
 
         // Parse farmacotécnico
-        const { concentration, concentrationList, form, unit_volume, package_factor } =
-            parsePresentation(presentationRaw);
+        const {
+            concentration, concentrationList, form, unit_volume, package_factor,
+            packaging_acronyms, packaging_expanded,
+        } = parsePresentation(presentationRaw);
 
-        // Índice de busca (sem acentos, minúsculas)
-        const search_terms      = generateSearchTerms(substance, tradeName, registroRaw, ...ean_list);
+        // Decomposição de substâncias (Etapa 2)
+        const { substances_detailed, is_compound } = parseSubstances(substanceRaw, concentrationList);
+
+        // Scoring de confiança regex (Etapa 3)
+        const { regex_confidence, ai_required } = computeRegexConfidence({
+            form, concentration, substances_detailed, is_compound,
+            package_factor, unit_volume, packaging_acronyms,
+        });
+
+        // Índice de busca — inclui nomes de substâncias individuais para busca por princípio ativo
+        const substanceNames = substances_detailed.map(s => s.name);
+        const search_terms      = generateSearchTerms(substance, tradeName, registroRaw, ...ean_list, ...substanceNames);
         const search_name_index = normalizeSearch(`${substance} ${tradeName}`);
 
         validRows.push({
@@ -499,6 +651,16 @@ function transformRows(rawJson) {
                 concentration_list:   concentrationList,
                 unit_volume:          unit_volume,
                 package_factor,
+                packaging_acronyms,
+                packaging_expanded,
+
+                // ── Substâncias Decompostas ───────────────────────────────
+                substances_detailed,
+                is_compound,
+
+                // ── Scoring Regex / Flag IA ───────────────────────────────
+                regex_confidence,
+                ai_required,
 
                 // ── Classificação ──────────────────────────────────────────
                 therapeutic_class:    tClass,
@@ -528,50 +690,15 @@ function transformRows(rawJson) {
 }
 
 // ═════════════════════════════════════════════════════════════════════════════
-// ── STAGE 1b: PURGE → apaga coleção inteira antes de re-importar ─────────────
-// Necessário porque o ID mudou de EAN para Registro ANVISA: sem purga, docs
-// antigos (chave EAN) ficam como duplicatas ao lado dos novos (chave Registro).
+// ── STAGE 2: LOAD → FIRESTORE (versioned subcollection) ──────────────────────
+// Cria um novo doc em catalog_versions/{versionId} e grava os medicamentos
+// como subcoleção catalog_versions/{versionId}/medications/{docId}.
+// Nenhuma versão anterior é apagada — a nova versão nasce como "inactive".
 // ═════════════════════════════════════════════════════════════════════════════
 
-async function purgeGlobalCatalog(btnElement, firestoreFns) {
-    const { writeBatch, collection, getDocs, query, limit } = firestoreFns;
-    const catalogRef = collection(db, 'global_medication_catalog');
-    const BATCH_SIZE = 400;
-    let totalDeleted = 0;
-
-    // eslint-disable-next-line no-constant-condition
-    while (true) {
-        const snap = await getDocs(query(catalogRef, limit(BATCH_SIZE)));
-        if (snap.empty) break;
-
-        const batch = writeBatch(db);
-        snap.docs.forEach(d => batch.delete(d.ref));
-        await batch.commit();
-
-        totalDeleted += snap.docs.length;
-        if (btnElement) {
-            btnElement.innerHTML =
-                `<i data-lucide="loader-2" class="w-4 h-4 animate-spin text-white"></i>` +
-                ` Limpando catálogo antigo… (${totalDeleted} removidos)`;
-        }
-        console.log(`[ETL:1b] Purge: ${totalDeleted} documentos apagados`);
-
-        // Batch incompleto → chegámos ao fim
-        if (snap.docs.length < BATCH_SIZE) break;
-    }
-
-    console.log(`[ETL:1b] Purge concluída — ${totalDeleted} docs removidos.`);
-    return totalDeleted;
-}
-
-// ═════════════════════════════════════════════════════════════════════════════
-// ── STAGE 2: LOAD → FIRESTORE ────────────────────────────────────────────────
-// Grava o cleanJson em lotes de 450 itens com feedback de progresso na UI.
-// ═════════════════════════════════════════════════════════════════════════════
-
-async function loadToFirestore(validRows, btnElement, runId, firestoreFns) {
+async function loadToFirestore(validRows, btnElement, runId, versionId, firestoreFns) {
     const { writeBatch, doc, collection } = firestoreFns;
-    const catalogRef = collection(db, 'global_medication_catalog');
+    const medicationsRef = collection(db, 'catalog_versions', versionId, 'medications');
     const CHUNK = 450;
     let totalSaved = 0;
     const totalChunks = Math.ceil(validRows.length / CHUNK);
@@ -580,8 +707,7 @@ async function loadToFirestore(validRows, btnElement, runId, firestoreFns) {
         const chunk = validRows.slice(i, i + CHUNK);
         const batch = writeBatch(db);
         chunk.forEach(({ id, data }) => {
-            // set sem merge: o doc antigo foi apagado na purga, aqui é escrita limpa
-            batch.set(doc(catalogRef, id), data);
+            batch.set(doc(medicationsRef, id), data);
         });
         await batch.commit();
 
@@ -615,8 +741,12 @@ async function loadToFirestore(validRows, btnElement, runId, firestoreFns) {
 // ═════════════════════════════════════════════════════════════════════════════
 
 /**
- * Orquestra as 3 fases do ETL CMED:
- *   [0] Extract + Raw Backup → [1] Transform (em memória) → [2] Load (Firestore)
+ * Orquestra o pipeline ETL CMED versionado:
+ *   [0] Extract → [0b] Raw Backup → [1] Transform → [2] Create Version → [3] Load → [4] Register
+ *
+ * Cada import cria uma NOVA VERSÃO em catalog_versions/{versionId}/medications.
+ * A versão nasce INATIVA — o SuperAdmin deve activá-la explicitamente.
+ * Nenhum dado anterior é apagado; rollback é possível a qualquer momento.
  *
  * @param {File}        file        Arquivo .xlsx, .xls ou .csv da tabela CMED.
  * @param {HTMLElement} btnElement  Botão de upload para feedback visual de progresso.
@@ -629,32 +759,31 @@ export async function processCmedCsv(file, btnElement) {
     const {
         writeBatch, doc: docFn, collection,
         getDocs, query, limit, where, orderBy, addDoc,
-        setDoc, updateDoc, serverTimestamp,
+        setDoc, updateDoc, serverTimestamp, getDoc,
     } = await import('https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js');
 
-    // Alias para evitar conflito com variável local 'doc'
     const firestoreFns = {
         writeBatch, doc: docFn, collection,
         getDocs, query, limit, where, orderBy, addDoc,
         docRef: docFn,
-        setDoc, updateDoc, serverTimestamp,
+        setDoc, updateDoc, serverTimestamp, getDoc,
     };
 
     // ── [0] Extract ───────────────────────────────────────────────────────
-    notify('Etapa 1/3 — Extraindo dados do arquivo…', 'info');
+    notify('Etapa 1/5 — Extraindo dados do arquivo…', 'info');
     const rawJson = await extractFile(file, btnElement);
     if (!rawJson?.length) throw new Error('Arquivo vazio ou formato inválido.');
     console.log(`[ETL:0] Extract: ${rawJson.length} linhas brutas`);
 
     // ── [0b] Raw Backup ───────────────────────────────────────────────────
-    notify('Etapa 1/4 — Persistindo fonte bruta…', 'info');
+    notify('Etapa 2/5 — Persistindo backup bruto no Storage…', 'info');
     const runId = `cmed_${new Date().toISOString().replace(/[:.]/g, '-')}`;
     const backupResult = await backupRawToStorage(rawJson, file.name, runId, firestoreFns);
 
     // ── [1] Transform ─────────────────────────────────────────────────────
-    notify(`Etapa 2/4 — Normalizando ${rawJson.length} apresentações…`, 'info');
+    notify(`Etapa 3/5 — Mapeando substâncias e normalizando ${rawJson.length} apresentações…`, 'info');
     if (btnElement) btnElement.innerHTML =
-        `<i data-lucide="loader-2" class="w-4 h-4 animate-spin text-white"></i> Transformando dados…`;
+        `<i data-lucide="loader-2" class="w-4 h-4 animate-spin text-white"></i> Mapeando substâncias…`;
 
     const validRows = transformRows(rawJson);
     if (!validRows.length) throw new Error(
@@ -662,47 +791,166 @@ export async function processCmedCsv(file, btnElement) {
         '(requer Substância + Registro ANVISA ou EAN).'
     );
 
-    // ── [1b] Purge ────────────────────────────────────────────────────────
-    // Apaga TODOS os docs antigos antes de gravar os novos.
-    // Sem isso, docs com ID=EAN (import antigo) ficam como duplicatas ao
-    // lado dos novos com ID=RegistroANVISA — causando contagem em dobro.
-    notify('Etapa 3/4 — Limpando catálogo anterior…', 'info');
-    await purgeGlobalCatalog(btnElement, firestoreFns);
+    // Adiciona campo ai_extraction: null a cada doc (será preenchido pelo passo IA)
+    validRows.forEach(row => {
+        row.data.ai_extraction = null;
+    });
 
-    // ── [2] Load ──────────────────────────────────────────────────────────
-    notify(`Etapa 4/4 — Gravando ${validRows.length} medicamentos no Firestore…`, 'info');
-    const totalSaved = await loadToFirestore(validRows, btnElement, runId, firestoreFns);
+    // Conta itens flagados para IA
+    const aiRequiredCount = validRows.filter(r => r.data.ai_required).length;
+    const compoundCount   = validRows.filter(r => r.data.is_compound).length;
+    console.log(`[ETL:1] Transform: ${validRows.length} válidos — ${aiRequiredCount} flagados IA, ${compoundCount} compostos`);
+    notify(`Etapa 3/5 — ${validRows.length} mapeados (${aiRequiredCount} flagados para IA)`, 'info');
 
-    // ── [3] Registar versão em official_table_versions ─────────────────
-    // Permite que o CMED apareça no grid "Arquivos Mapeados no Sistema"
-    // ao lado de SIGTAP/TUSS/CID/CBO, com link de download e versionamento.
+    // ── [2] Criar versão (INATIVA) em catalog_versions ───────────────────
+    notify('Etapa 4/5 — Criando nova versão do catálogo…', 'info');
+
+    // Descobre a versão mais recente para auto-incremento
+    let currentVersion = 0;
     try {
-        const versionsRef = collection(db, 'official_table_versions');
-
-        // Encontra a versão mais recente de type=cmed para auto-incremento
-        let currentVersion = 0;
-        const vq = query(versionsRef, where('type', '==', 'cmed'), orderBy('updatedAt', 'desc'), limit(1));
+        const versionsCol = collection(db, 'catalog_versions');
+        const vq = query(versionsCol, orderBy('version', 'desc'), limit(1));
         const vSnap = await getDocs(vq);
         if (!vSnap.empty) {
             currentVersion = vSnap.docs[0].data().version || 0;
         }
+    } catch (_) { /* primeira versão */ }
 
-        await addDoc(versionsRef, {
+    const newVersion = currentVersion + 1;
+    const versionId = `cmed_v${newVersion}_${Date.now()}`;
+
+    // Cria o doc de metadados da versão
+    const versionDocRef = docFn(db, 'catalog_versions', versionId);
+    await setDoc(versionDocRef, {
+        status:                 'inactive',
+        version:                newVersion,
+        source_file:            file.name,
+        row_count:              validRows.length,
+        etl_run_id:             runId,
+        raw_storage_path:       backupResult?.storagePath || null,
+        raw_download_url:       backupResult?.downloadUrl || null,
+        created_at:             new Date(),
+        activated_at:           null,
+        ai_extraction_status:   'pending',
+        ai_extraction_progress: { total: validRows.length, processed: 0, below_threshold: 0 },
+        ai_required_count:      aiRequiredCount,
+        compound_count:         compoundCount,
+    });
+    console.log(`[ETL:2] Versão ${versionId} (v${newVersion}) criada como INATIVA`);
+
+    // ── [3] Load — escreve na subcoleção medications ─────────────────────
+    notify(`Etapa 5/5 — Gravando ${validRows.length} medicamentos (v${newVersion})…`, 'info');
+    const totalSaved = await loadToFirestore(validRows, btnElement, runId, versionId, firestoreFns);
+
+    // Actualiza contagem real no doc de versão
+    try {
+        await updateDoc(versionDocRef, { row_count: totalSaved });
+    } catch (_) { /* não crítico */ }
+
+    // ── [4] Registar versão em official_table_versions ─────────────────
+    // Permite que o CMED apareça no grid "Arquivos Mapeados no Sistema"
+    try {
+        const officialRef = collection(db, 'official_table_versions');
+        await addDoc(officialRef, {
             type:         'cmed',
             url:          backupResult?.downloadUrl || '',
             storagePath:  backupResult?.storagePath || '',
             updatedAt:    new Date(),
-            version:      currentVersion + 1,
+            version:      newVersion,
             row_count:    totalSaved,
             source_file:  file.name,
             etl_run_id:   runId,
+            catalog_version_id: versionId,
         });
-        console.log(`[ETL:3] Versão CMED v${currentVersion + 1} registada em official_table_versions`);
+        console.log(`[ETL:4] Versão CMED v${newVersion} registada em official_table_versions`);
     } catch (err) {
-        // Não-crítico: o ETL já concluiu com sucesso
-        console.warn('[ETL:3] Falha ao registar versão CMED (não crítico):', err.message);
+        console.warn('[ETL:4] Falha ao registar em official_table_versions (não crítico):', err.message);
     }
 
     console.timeEnd('[ETL] Total');
-    notify(`✅ ETL CMED concluído! ${totalSaved} apresentações gravadas.`, 'success');
+    notify(
+        `✅ Versão ${newVersion} criada com ${totalSaved} medicamentos (INATIVA). ` +
+        `Active-a no painel para que o sistema a utilize.`,
+        'success'
+    );
+}
+
+// ═════════════════════════════════════════════════════════════════════════════
+// ── ACTIVAR / DESACTIVAR VERSÃO ─────────────────────────────────────────────
+// ═════════════════════════════════════════════════════════════════════════════
+
+/**
+ * Activa uma versão do catálogo CMED.
+ * - Define catalog_versions/{versionId}.status = "active"
+ * - Define system_config/active_catalog_version com o ponteiro
+ * - Desactiva a versão anteriormente activa (se existir)
+ *
+ * @param {string} versionId  ID do documento em catalog_versions/
+ * @param {string} userId     UID do SuperAdmin que está a activar
+ * @returns {Promise<{ previousVersionId: string|null, newVersion: number }>}
+ */
+export async function activateCatalogVersion(versionId, userId) {
+    const {
+        doc, getDoc, updateDoc, setDoc, collection, query,
+        where, getDocs, serverTimestamp,
+    } = await import('https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js');
+
+    // Lê a versão a activar
+    const versionRef = doc(db, 'catalog_versions', versionId);
+    const versionSnap = await getDoc(versionRef);
+    if (!versionSnap.exists()) throw new Error(`Versão ${versionId} não encontrada.`);
+
+    const versionData = versionSnap.data();
+    const newVersionNumber = versionData.version ?? 0;
+
+    // Descobre a versão actualmente activa (se houver)
+    let previousVersionId = null;
+    try {
+        const configRef = doc(db, 'system_config', 'active_catalog_version');
+        const configSnap = await getDoc(configRef);
+        if (configSnap.exists()) {
+            previousVersionId = configSnap.data().version_id || null;
+        }
+    } catch (_) { /* primeira activação */ }
+
+    // Desactiva a versão anterior
+    if (previousVersionId && previousVersionId !== versionId && previousVersionId !== 'legacy') {
+        try {
+            await updateDoc(doc(db, 'catalog_versions', previousVersionId), {
+                status: 'inactive',
+            });
+        } catch (_) { /* versão anterior pode já não existir */ }
+    }
+
+    // Activa a nova versão
+    await updateDoc(versionRef, {
+        status:       'active',
+        activated_at: serverTimestamp(),
+    });
+
+    // Actualiza ponteiro singleton
+    await setDoc(doc(db, 'system_config', 'active_catalog_version'), {
+        version_id:     versionId,
+        version_number: newVersionNumber,
+        updated_at:     serverTimestamp(),
+        updated_by:     userId,
+    });
+
+    console.log(`[Catalog] Versão ${versionId} (v${newVersionNumber}) ACTIVADA. Anterior: ${previousVersionId}`);
+    return { previousVersionId, newVersion: newVersionNumber };
+}
+
+/**
+ * Lista todas as versões do catálogo CMED ordenadas por versão descendente.
+ * @returns {Promise<Array<{ id: string, ...data }>>}
+ */
+export async function listCatalogVersions() {
+    const { collection, query, orderBy, getDocs }
+        = await import('https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js');
+
+    const versionsRef = collection(db, 'catalog_versions');
+    const q = query(versionsRef, orderBy('version', 'desc'));
+    const snap = await getDocs(q);
+
+    return snap.docs.map(d => ({ id: d.id, ...d.data() }));
 }

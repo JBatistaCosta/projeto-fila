@@ -126,9 +126,26 @@ service cloud.firestore {
     }
 
     // --- 10. CATÁLOGO GLOBAL DE MEDICAMENTOS (CMED/ANVISA) ---
-    // Leitura: qualquer usuário logado (necessário para autocomplete de prescrições)
-    // Escrita: apenas SuperAdmins (importação de dados CMED)
+    // Legacy (flat) — mantido para fallback durante migração
     match /global_medication_catalog/{docId} {
+      allow read: if isAuthenticated();
+      allow write: if isSuperAdmin();
+    }
+
+    // --- 10b. CATÁLOGO VERSIONADO (nova arquitetura) ---
+    // Cada versão é um doc em catalog_versions/ com subcoleção medications/
+    match /catalog_versions/{versionId} {
+      allow read: if isAuthenticated();
+      allow write: if isSuperAdmin();
+
+      match /medications/{medId} {
+        allow read: if isAuthenticated();
+        allow write: if isSuperAdmin();
+      }
+    }
+
+    // --- 10c. ETL RUNS (auditoria de imports CMED) ---
+    match /etl_runs/{runId} {
       allow read: if isAuthenticated();
       allow write: if isSuperAdmin();
     }

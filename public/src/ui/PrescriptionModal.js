@@ -11,6 +11,7 @@ import {
     deleteDoc // Adicionado para permitir exclusão no Manager
 } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
 import { query, where, limit } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+import { getActiveCatalogRef } from '../services/catalogResolver.js';
 
 import {
     getMedicationCatalog,
@@ -276,7 +277,7 @@ export class PrescriptionModal {
                 resultsContainer.classList.remove('hidden');
 
                 try {
-                    const catalogRef = collection(db, 'global_medication_catalog');
+                    const catalogRef = await getActiveCatalogRef();
                     // Busca pela primeira palavra digitada (array-contains exige match exato de um elemento)
                     const words = term.split(/\s+/).filter(w => w.length >= 3);
                     const searchWord = words[0] || term;
@@ -357,9 +358,9 @@ export class PrescriptionModal {
 
                 } catch (err) {
                     if (err.message?.includes('permission') || err.code === 'permission-denied') {
-                        console.warn('[PrescriptionModal] Sem permissão para ler global_medication_catalog. Verifique as Security Rules do Firestore.');
+                        console.warn('[PrescriptionModal] Sem permissão para ler catálogo de medicamentos. Verifique as Security Rules do Firestore.');
                         resultsContainer.innerHTML = `<div class="p-3 text-xs text-amber-600 bg-amber-50 rounded">
-                            ⚠️ Catálogo indisponível — Regras de segurança do Firestore precisam permitir leitura em <code>global_medication_catalog</code>.
+                            ⚠️ Catálogo indisponível — Verifique as regras de segurança do Firestore para <code>catalog_versions</code>.
                             <button type="button" class="block mt-2 text-xs font-bold text-blue-600 bg-blue-50 px-3 py-1.5 rounded w-full hover:bg-blue-100 btn-use-custom">
                                 Usar texto digitado (Livre)
                             </button>

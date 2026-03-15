@@ -284,6 +284,43 @@
         </div>
     </div>
 
+    <!-- MODAL DE CONFIRMAÇÃO DE ATIVAÇÃO DE VERSÃO -->
+    <div id="modal-confirm-activate"
+        class="fixed inset-0 z-[100] flex items-center justify-center bg-slate-950/80 backdrop-blur-sm"
+        style="display:none;"
+        onclick="if(event.target===this){window.cancelActivateVersion()}">
+        <div class="bg-slate-900 border border-fuchsia-500/30 rounded-2xl p-6 shadow-2xl w-full max-w-md mx-4">
+            <div class="flex items-center gap-3 mb-4">
+                <div class="bg-fuchsia-500/10 p-3 rounded-lg border border-fuchsia-500/20">
+                    <i data-lucide="alert-triangle" class="w-6 h-6 text-fuchsia-400"></i>
+                </div>
+                <div>
+                    <h3 class="text-lg font-bold text-white">Ativar Versão do Catálogo</h3>
+                    <p class="text-xs text-slate-400">Esta ação afeta todos os utilizadores</p>
+                </div>
+            </div>
+            <div class="bg-slate-950 border border-slate-800 rounded-lg p-4 mb-5">
+                <p class="text-sm text-slate-300">
+                    Tem certeza que deseja ativar a versão <strong id="activate-version-label" class="text-fuchsia-400 font-mono">—</strong>?
+                </p>
+                <p class="text-xs text-slate-500 mt-2">
+                    Isto tornará esta versão o catálogo de medicamentos ativo para <strong class="text-white">todos os módulos</strong> do sistema
+                    (Farmácia, Prescrição, Explorador). A versão anterior será marcada como inativa mas permanecerá disponível para rollback.
+                </p>
+            </div>
+            <div class="flex justify-end gap-3">
+                <button type="button" onclick="window.cancelActivateVersion()"
+                    class="px-4 py-2 rounded-lg bg-slate-800 text-white hover:bg-slate-700 transition-colors text-sm font-bold">
+                    Cancelar
+                </button>
+                <button type="button" onclick="window.doActivateVersion()"
+                    class="px-4 py-2 rounded-lg bg-fuchsia-600 text-white hover:bg-fuchsia-500 transition-colors text-sm font-bold flex items-center gap-2">
+                    <i data-lucide="power" class="w-4 h-4"></i> Confirmar Ativação
+                </button>
+            </div>
+        </div>
+    </div>
+
     <!-- MODAL DE GESTíO DE ADMINS LOCAIS -->
     <div id="admin-manager-modal"
         class="fixed inset-0 z-[100] hidden items-center justify-center bg-slate-950/80 backdrop-blur-sm p-4">

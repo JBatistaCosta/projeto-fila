@@ -12,6 +12,9 @@ import { OfficialFilesView } from './uiadmin/templates/officialFiles.js';
 import { Modals } from './uiadmin/modals.js';
 import { InstitutionsManager } from './uiadmin/InstitutionsManager.js';
 import { CatalogExplorerView } from './uiadmin/templates/catalogExplorer.js';
+import { AiReviewView } from './uiadmin/templates/aiReview.js';
+import { activateCatalogVersion, listCatalogVersions } from './src/modules/catalogModule.js';
+import { invalidateCache } from './src/services/catalogResolver.js';
 
 // 1. Mount Base UI
 const appRoot = document.getElementById('app-root');
@@ -23,7 +26,8 @@ document.getElementById('app-views').innerHTML =
     RolesView.render() +
     AuditView.render() +
     OfficialFilesView.render() +
-    CatalogExplorerView.render();
+    CatalogExplorerView.render() +
+    AiReviewView.render();
 document.getElementById('modals-root').innerHTML = Modals.render();
 
 // 2. Attach Global switchTab
@@ -33,6 +37,7 @@ window.switchTab = function (tabId) {
     document.getElementById('view-roles').classList.add('hidden');
     document.getElementById('view-official-files').classList.add('hidden');
     document.getElementById('view-catalog-explorer').classList.add('hidden');
+    document.getElementById('view-ai-review').classList.add('hidden');
 
     document.getElementById('nav-dashboard').classList.remove('bg-indigo-600', 'text-white', 'shadow-lg', 'shadow-indigo-900/30', 'border-indigo-500');
     document.getElementById('nav-dashboard').classList.add('text-slate-400', 'border-transparent');
@@ -44,6 +49,12 @@ window.switchTab = function (tabId) {
     document.getElementById('nav-official-files').classList.add('text-slate-400', 'border-transparent');
     document.getElementById('nav-catalog-explorer').classList.remove('bg-indigo-600', 'text-white', 'shadow-lg', 'shadow-indigo-900/30', 'border-indigo-500');
     document.getElementById('nav-catalog-explorer').classList.add('text-slate-400', 'border-transparent');
+
+    const navAiReview = document.getElementById('nav-ai-review');
+    if (navAiReview) {
+        navAiReview.classList.remove('bg-indigo-600', 'text-white', 'shadow-lg', 'shadow-indigo-900/30', 'border-indigo-500');
+        navAiReview.classList.add('text-slate-400', 'border-transparent');
+    }
 
     if (tabId === 'dashboard') {
         document.getElementById('view-dashboard').classList.remove('hidden');
@@ -80,6 +91,18 @@ window.switchTab = function (tabId) {
         document.getElementById('page-title').innerHTML = '<i data-lucide="search" class="w-8 h-8 text-indigo-500"></i> Catálogo Global CMED';
         document.getElementById('page-subtitle').innerHTML = 'Base de dados consolidada da Anvisa com inteligência de insumos extraída.';
         if (window.initCatalogExplorer) window.initCatalogExplorer();
+    } else if (tabId === 'ai-review') {
+        document.getElementById('view-ai-review').classList.remove('hidden');
+        const navAi = document.getElementById('nav-ai-review');
+        if (navAi) {
+            navAi.classList.remove('text-slate-400', 'border-transparent');
+            navAi.classList.add('bg-indigo-600', 'text-white', 'shadow-lg', 'shadow-indigo-900/30', 'border-indigo-500');
+        } else {
+            document.getElementById('nav-official-files').classList.remove('text-slate-400', 'border-transparent');
+            document.getElementById('nav-official-files').classList.add('bg-indigo-600', 'text-white', 'shadow-lg', 'shadow-indigo-900/30', 'border-indigo-500');
+        }
+        document.getElementById('page-title').innerHTML = '<i data-lucide="sparkles" class="w-8 h-8 text-violet-500"></i> Revisão IA';
+        document.getElementById('page-subtitle').innerHTML = 'Revise e aprove os campos extraídos por inteligência artificial.';
     }
 
     if (window.lucide) window.lucide.createIcons();
@@ -922,90 +945,167 @@ function groupBy(array, key) {
     }, {});
 }
 
-// --- STATUS DO ÚLTIMO ETL CMED ---
+// --- STATUS DO CATÁLOGO CMED (Versionado) ---
 window.loadCmedStatus = async function loadCmedStatus() {
     const panel = document.getElementById('cmed-last-run-panel');
     const badge = document.getElementById('cmed-total-badge');
     if (!panel) return;
 
     try {
-        const { collection, query, orderBy, limit, getDocs, getCountFromServer }
-            = await import("https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js");
+        const versions = await listCatalogVersions();
 
-        // Total de medicamentos no catálogo (em paralelo com o run)
-        const [snap, countSnap] = await Promise.allSettled([
-            getDocs(query(collection(db, 'etl_runs'), orderBy('created_at', 'desc'), limit(1))),
-            getCountFromServer(collection(db, 'global_medication_catalog'))
-        ]);
+        // Se não há versões, esconde o painel
+        if (!versions || versions.length === 0) {
+            panel.classList.add('hidden');
+            if (badge) badge.classList.add('hidden');
+            return;
+        }
 
-        // Actualiza badge de total
-        if (countSnap.status === 'fulfilled' && badge) {
-            const total = countSnap.value.data().count;
-            if (total > 0) {
-                badge.textContent = `${total.toLocaleString('pt-BR')} medicamentos`;
+        // Encontra a versão ativa
+        const activeVersion = versions.find(v => v.status === 'active');
+
+        // Badge de total (medicamentos da versão ativa)
+        if (badge) {
+            if (activeVersion && activeVersion.row_count > 0) {
+                badge.textContent = `v${activeVersion.version} — ${activeVersion.row_count.toLocaleString('pt-BR')} med.`;
+                badge.classList.remove('hidden');
+            } else {
+                badge.textContent = `${versions.length} versões`;
                 badge.classList.remove('hidden');
             }
         }
 
-        // Sem runs gravados ainda
-        if (snap.status !== 'fulfilled' || snap.value.empty) {
-            panel.classList.add('hidden');
-            return;
-        }
-
-        const run = snap.value.docs[0].data();
-        const isCompleted  = run.status === 'completed';
-        const isProcessing = run.status === 'raw_uploaded';
-
-        // Formata data/hora
-        const ts = run.completed_at || run.created_at;
-        const dateStr = ts?.seconds
-            ? new Date(ts.seconds * 1000).toLocaleString('pt-BR', {
-                day: '2-digit', month: '2-digit', year: 'numeric',
-                hour: '2-digit', minute: '2-digit'
-              })
-            : '—';
-
-        const savedCount = run.saved_count != null
-            ? Number(run.saved_count).toLocaleString('pt-BR')
-            : '—';
-        const fileName = run.source_file ?? '—';
-        const fileNameShort = fileName.length > 22
-            ? fileName.substring(0, 20) + '…'
-            : fileName;
-
-        const color = isCompleted ? 'emerald' : isProcessing ? 'amber' : 'red';
-        const label = isCompleted ? 'Concluído'  : isProcessing ? 'Processando…' : 'Erro';
-        const icon  = isCompleted ? 'check-circle-2' : isProcessing ? 'loader-2' : 'alert-circle';
-        const spin  = isProcessing ? 'animate-spin' : '';
-
-        panel.className = `mb-4 rounded-lg border border-${color}-500/20 bg-${color}-500/5 overflow-hidden`;
+        // Renderiza cards de versão (últimas 5)
+        const topVersions = versions.slice(0, 5);
+        panel.className = 'mb-4 rounded-lg border border-fuchsia-500/20 bg-fuchsia-500/5 overflow-hidden';
         panel.innerHTML = `
-            <div class="flex items-center justify-between px-4 py-2 bg-${color}-500/10 border-b border-${color}-500/15">
+            <div class="flex items-center justify-between px-4 py-2 bg-fuchsia-500/10 border-b border-fuchsia-500/15">
                 <div class="flex items-center gap-2">
-                    <i data-lucide="${icon}" class="w-3.5 h-3.5 text-${color}-400 ${spin}"></i>
-                    <span class="text-[10px] font-bold uppercase tracking-wider text-${color}-400">
-                        Último Import — ${label}
+                    <i data-lucide="layers" class="w-3.5 h-3.5 text-fuchsia-400"></i>
+                    <span class="text-[10px] font-bold uppercase tracking-wider text-fuchsia-400">
+                        Versões do Catálogo (${versions.length} total)
                     </span>
                 </div>
-                <span class="text-[10px] text-${color}-400/70">${dateStr}</span>
             </div>
-            <div class="grid grid-cols-3 divide-x divide-${color}-500/10 py-1">
-                <div class="flex flex-col items-center px-3 py-2">
-                    <span class="text-[9px] uppercase font-bold text-slate-500 mb-1">Registros</span>
-                    <span class="text-sm font-bold text-white">${savedCount}</span>
-                </div>
-                <div class="flex flex-col items-center px-3 py-2 min-w-0">
-                    <span class="text-[9px] uppercase font-bold text-slate-500 mb-1">Arquivo</span>
-                    <span class="text-[10px] font-medium text-slate-300 truncate max-w-full" title="${fileName}">${fileNameShort}</span>
-                </div>
-                <div class="flex flex-col items-center px-3 py-2">
-                    <span class="text-[9px] uppercase font-bold text-slate-500 mb-1">Raw Backup</span>
-                    <span class="text-[10px] text-${color}-400 flex items-center gap-1" title="${run.raw_path ?? 'não disponível'}">
-                        <i data-lucide="${run.raw_path ? 'database' : 'minus'}" class="w-3 h-3"></i>
-                        ${run.raw_path ? 'Disponível' : 'N/D'}
-                    </span>
-                </div>
+            <div class="p-3 space-y-2">
+                ${topVersions.map(v => {
+                    const isActive = v.status === 'active';
+                    const borderColor = isActive ? 'border-emerald-500/50 bg-emerald-500/5' : 'border-slate-700 bg-slate-900/50';
+
+                    // Data de criação
+                    const ts = v.activated_at || v.created_at;
+                    const dateStr = ts?.seconds
+                        ? new Date(ts.seconds * 1000).toLocaleString('pt-BR', {
+                            day: '2-digit', month: '2-digit', year: 'numeric',
+                            hour: '2-digit', minute: '2-digit'
+                          })
+                        : ts instanceof Date
+                            ? ts.toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' })
+                            : '—';
+
+                    // Badge ativa/inativa
+                    const statusBadge = isActive
+                        ? '<span class="text-emerald-400 font-bold bg-emerald-500/10 px-1.5 py-0.5 rounded border border-emerald-500/20 text-[9px]">ATIVA</span>'
+                        : '<span class="text-slate-400 font-bold bg-slate-800 px-1.5 py-0.5 rounded border border-slate-700 text-[9px]">INATIVA</span>';
+
+                    // AI extraction status badge
+                    const aiStatus = v.ai_extraction_status || 'pending';
+                    const aiProgress = v.ai_extraction_progress || {};
+                    let aiBadge = '';
+                    if (aiStatus === 'completed') {
+                        const pct = aiProgress.total > 0
+                            ? ((aiProgress.total - (aiProgress.below_threshold || 0)) / aiProgress.total * 100).toFixed(1)
+                            : '—';
+                        aiBadge = `<span class="text-violet-400 bg-violet-500/10 px-1.5 py-0.5 rounded border border-violet-500/20 text-[9px] flex items-center gap-1">
+                            <i data-lucide="sparkles" class="w-2.5 h-2.5"></i> IA ${pct}%
+                        </span>`;
+                    } else if (aiStatus === 'running') {
+                        const pct = aiProgress.total > 0
+                            ? ((aiProgress.processed || 0) / aiProgress.total * 100).toFixed(0)
+                            : '0';
+                        aiBadge = `<span class="text-amber-400 bg-amber-500/10 px-1.5 py-0.5 rounded border border-amber-500/20 text-[9px] flex items-center gap-1">
+                            <i data-lucide="loader-2" class="w-2.5 h-2.5 animate-spin"></i> IA ${pct}%
+                        </span>`;
+                    } else {
+                        aiBadge = `<span class="text-slate-500 bg-slate-800 px-1.5 py-0.5 rounded border border-slate-700 text-[9px] flex items-center gap-1">
+                            <i data-lucide="sparkles" class="w-2.5 h-2.5"></i> IA Pendente
+                        </span>`;
+                    }
+
+                    // Nome do arquivo (curto)
+                    const fileName = v.source_file ?? '—';
+                    const fileShort = fileName.length > 25 ? fileName.substring(0, 23) + '…' : fileName;
+
+                    // Botão de ativar (apenas inativas)
+                    const activateBtn = !isActive
+                        ? `<button onclick="window.confirmActivateVersion('${v.id}', ${v.version})"
+                            class="text-[9px] font-bold text-fuchsia-400 hover:text-white bg-fuchsia-500/10 hover:bg-fuchsia-600 px-2 py-1 rounded border border-fuchsia-500/20 hover:border-fuchsia-500 transition-all flex items-center gap-1"
+                            title="Tornar esta versão ativa para todos os utilizadores">
+                            <i data-lucide="power" class="w-3 h-3"></i> Ativar
+                        </button>`
+                        : '';
+
+                    // Botão de extração IA
+                    let aiBtn = '';
+                    if (aiStatus === 'pending') {
+                        aiBtn = `<button onclick="window.runAiExtraction('${v.id}', ${v.version})"
+                            class="text-[9px] font-bold text-violet-400 hover:text-white bg-violet-500/10 hover:bg-violet-600 px-2 py-1 rounded border border-violet-500/20 hover:border-violet-500 transition-all flex items-center gap-1"
+                            title="Executar extração IA com Gemini Flash">
+                            <i data-lucide="sparkles" class="w-3 h-3"></i> Extrair IA
+                        </button>`;
+                    } else if (aiStatus === 'completed') {
+                        aiBtn = `<button onclick="window.runAiExtraction('${v.id}', ${v.version}, 80)"
+                            class="text-[9px] font-bold text-slate-400 hover:text-violet-400 bg-slate-800 hover:bg-violet-500/10 px-2 py-1 rounded border border-slate-700 hover:border-violet-500/20 transition-all flex items-center gap-1"
+                            title="Re-scan apenas itens de baixa confiança">
+                            <i data-lucide="refresh-cw" class="w-3 h-3"></i> Re-scan
+                        </button>`;
+                    } else if (aiStatus === 'error') {
+                        aiBtn = `<button onclick="window.runAiExtraction('${v.id}', ${v.version})"
+                            class="text-[9px] font-bold text-red-400 hover:text-white bg-red-500/10 hover:bg-red-600 px-2 py-1 rounded border border-red-500/20 hover:border-red-500 transition-all flex items-center gap-1"
+                            title="Tentar novamente a extração IA">
+                            <i data-lucide="alert-circle" class="w-3 h-3"></i> Retry IA
+                        </button>`;
+                    }
+                    // Botão de revisão (apenas se IA já foi executada)
+                    const reviewBtn = (aiStatus === 'completed')
+                        ? `<button onclick="window.openAiReview('${v.id}', ${v.version})"
+                            class="text-[9px] font-bold text-sky-400 hover:text-white bg-sky-500/10 hover:bg-sky-600 px-2 py-1 rounded border border-sky-500/20 hover:border-sky-500 transition-all flex items-center gap-1"
+                            title="Revisar campos extraídos pela IA">
+                            <i data-lucide="eye" class="w-3 h-3"></i> Revisar
+                        </button>`
+                        : '';
+                    // running → no button (in progress)
+
+                    return `
+                        <div class="flex items-center justify-between p-2.5 rounded-lg border ${borderColor} transition-all">
+                            <div class="flex flex-col gap-1.5 min-w-0 flex-1">
+                                <div class="flex items-center gap-2 flex-wrap">
+                                    <span class="text-slate-300 font-mono font-bold text-[11px]">v${v.version}</span>
+                                    ${statusBadge}
+                                    ${aiBadge}
+                                </div>
+                                <div class="flex items-center gap-3 text-[9px] text-slate-500">
+                                    <span class="flex items-center gap-1">
+                                        <i data-lucide="file" class="w-2.5 h-2.5"></i>
+                                        <span title="${fileName}">${fileShort}</span>
+                                    </span>
+                                    <span class="flex items-center gap-1">
+                                        <i data-lucide="database" class="w-2.5 h-2.5"></i>
+                                        ${v.row_count ? v.row_count.toLocaleString('pt-BR') : '—'} reg.
+                                    </span>
+                                    <span class="flex items-center gap-1">
+                                        <i data-lucide="clock" class="w-2.5 h-2.5"></i>
+                                        ${dateStr}
+                                    </span>
+                                </div>
+                            </div>
+                            <div class="flex items-center gap-1.5 ml-2 flex-shrink-0">
+                                ${reviewBtn}
+                                ${aiBtn}
+                                ${activateBtn}
+                            </div>
+                        </div>`;
+                }).join('')}
             </div>`;
 
         panel.classList.remove('hidden');
@@ -1015,6 +1115,371 @@ window.loadCmedStatus = async function loadCmedStatus() {
         console.warn('[CMED Status]', err.message);
         panel?.classList.add('hidden');
     }
+};
+
+// --- CONFIRMAR ATIVAÇÃO DE VERSÃO ---
+window.confirmActivateVersion = function confirmActivateVersion(versionId, versionNumber) {
+    const modal = document.getElementById('modal-confirm-activate');
+    if (!modal) {
+        // Fallback to native confirm
+        if (confirm(`Ativar versão ${versionNumber}?\n\nIsto tornará a versão ${versionNumber} o catálogo ativo para TODOS os utilizadores do sistema.`)) {
+            window.doActivateVersion(versionId, versionNumber);
+        }
+        return;
+    }
+    document.getElementById('activate-version-label').textContent = `v${versionNumber}`;
+    modal.dataset.versionId = versionId;
+    modal.dataset.versionNumber = versionNumber;
+    modal.style.display = 'flex';
+    if (window.lucide) window.lucide.createIcons();
+};
+
+window.cancelActivateVersion = function cancelActivateVersion() {
+    const modal = document.getElementById('modal-confirm-activate');
+    if (modal) modal.style.display = 'none';
+};
+
+window.doActivateVersion = async function doActivateVersion(versionId, versionNumber) {
+    // Se chamado pelo modal, pega os dados do modal
+    if (!versionId) {
+        const modal = document.getElementById('modal-confirm-activate');
+        versionId = modal?.dataset.versionId;
+        versionNumber = modal?.dataset.versionNumber;
+        if (modal) modal.style.display = 'none';
+    }
+
+    if (!versionId) {
+        showToast('Erro: versão não identificada.', 'error');
+        return;
+    }
+
+    try {
+        showToast(`Ativando versão ${versionNumber}...`, 'info');
+
+        const userId = auth.currentUser?.uid || 'admin';
+        await activateCatalogVersion(versionId, userId);
+
+        // Invalida cache do resolver para que todos os módulos leiam a nova versão
+        invalidateCache();
+
+        showToast(`Versão ${versionNumber} ativada com sucesso! Todos os módulos agora usam esta versão.`, 'success');
+
+        // Recarrega o painel
+        await window.loadCmedStatus();
+
+    } catch (err) {
+        console.error('[Ativar Versão]', err);
+        showToast(`Erro ao ativar versão: ${err.message}`, 'error');
+    }
+};
+
+// --- EXTRAÇÃO IA ---
+window.runAiExtraction = async function runAiExtraction(versionId, versionNumber, onlyBelowThreshold) {
+    const label = onlyBelowThreshold
+        ? `Re-scan IA (itens < ${onlyBelowThreshold}%) da versão ${versionNumber}`
+        : `Extração IA completa da versão ${versionNumber}`;
+
+    if (!confirm(`Executar ${label}?\n\nIsto pode levar alguns minutos e consumir créditos da API Gemini.`)) {
+        return;
+    }
+
+    try {
+        showToast(`Iniciando ${label}...`, 'info');
+
+        const extractFn = httpsCallable(functions, 'extractMedicationFields');
+        const params = { versionId };
+        if (onlyBelowThreshold) {
+            params.onlyBelowThreshold = onlyBelowThreshold;
+            params.confidenceThreshold = onlyBelowThreshold;
+        }
+
+        const result = await extractFn(params);
+        const data = result.data;
+
+        showToast(
+            `Extração concluída! ${data.processed}/${data.total} processados, ${data.belowThreshold} abaixo de ${data.threshold}%.`,
+            'success'
+        );
+
+        // Recarrega painel de versões
+        await window.loadCmedStatus();
+
+    } catch (err) {
+        console.error('[AI Extraction]', err);
+        showToast(`Erro na extração IA: ${err.message}`, 'error');
+        // Recarrega para mostrar status de erro
+        await window.loadCmedStatus();
+    }
+};
+
+// --- PAINEL DE REVISÃO IA ---
+let _aiReviewState = {
+    versionId: null,
+    versionNumber: null,
+    allMeds: [],       // todos os medicamentos carregados
+    filtered: [],      // após filtro
+    page: 0,
+    pageSize: 50,
+};
+
+window.openAiReview = async function openAiReview(versionId, versionNumber) {
+    _aiReviewState.versionId = versionId;
+    _aiReviewState.versionNumber = versionNumber;
+    _aiReviewState.page = 0;
+
+    window.switchTab('ai-review');
+    document.getElementById('ai-review-version-label').textContent = `v${versionNumber}`;
+
+    // Carrega medicamentos da versão
+    const tbody = document.getElementById('ai-review-table-body');
+    tbody.innerHTML = `<tr><td colspan="8" class="p-12 text-center text-slate-500">
+        <i data-lucide="loader-2" class="w-6 h-6 animate-spin text-violet-500 mx-auto mb-2"></i>
+        Carregando medicamentos...
+    </td></tr>`;
+    if (window.lucide) window.lucide.createIcons();
+
+    try {
+        const { collection, getDocs } = await import('https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js');
+        const medsRef = collection(db, 'catalog_versions', versionId, 'medications');
+        const snap = await getDocs(medsRef);
+
+        _aiReviewState.allMeds = [];
+        snap.forEach(doc => {
+            const d = doc.data();
+            _aiReviewState.allMeds.push({ id: doc.id, ...d });
+        });
+
+        window.filterAiReview();
+    } catch (err) {
+        console.error('[AI Review] Erro ao carregar:', err);
+        tbody.innerHTML = `<tr><td colspan="8" class="p-8 text-center text-red-400">Erro: ${err.message}</td></tr>`;
+    }
+};
+
+window.filterAiReview = function filterAiReview() {
+    const threshold = parseInt(document.getElementById('ai-review-threshold').value) || 80;
+    const mode = document.getElementById('ai-review-filter-mode').value;
+
+    const all = _aiReviewState.allMeds;
+    let above = 0, below = 0;
+
+    for (const m of all) {
+        const conf = m.ai_extraction?.overall_confidence ?? 0;
+        if (conf >= threshold) above++;
+        else below++;
+    }
+
+    document.getElementById('ai-review-total').textContent = all.length.toLocaleString('pt-BR');
+    document.getElementById('ai-review-above').textContent = `${above.toLocaleString('pt-BR')} (${all.length ? ((above / all.length) * 100).toFixed(1) : 0}%)`;
+    document.getElementById('ai-review-below').textContent = `${below.toLocaleString('pt-BR')} (${all.length ? ((below / all.length) * 100).toFixed(1) : 0}%)`;
+
+    if (mode === 'below') {
+        _aiReviewState.filtered = all.filter(m => (m.ai_extraction?.overall_confidence ?? 0) < threshold);
+    } else if (mode === 'unapproved') {
+        _aiReviewState.filtered = all.filter(m => !m.ai_extraction?.approved);
+    } else {
+        _aiReviewState.filtered = [...all];
+    }
+
+    // Sort by confidence ascending (worst first)
+    _aiReviewState.filtered.sort((a, b) =>
+        (a.ai_extraction?.overall_confidence ?? 0) - (b.ai_extraction?.overall_confidence ?? 0)
+    );
+
+    _aiReviewState.page = 0;
+    window.renderAiReviewPage();
+};
+
+window.renderAiReviewPage = function renderAiReviewPage() {
+    const { filtered, page, pageSize } = _aiReviewState;
+    const start = page * pageSize;
+    const end = Math.min(start + pageSize, filtered.length);
+    const pageItems = filtered.slice(start, end);
+
+    const tbody = document.getElementById('ai-review-table-body');
+
+    if (pageItems.length === 0) {
+        tbody.innerHTML = `<tr><td colspan="8" class="p-8 text-center text-slate-500">
+            <i data-lucide="check-circle-2" class="w-6 h-6 text-emerald-500/30 mx-auto mb-2"></i>
+            Nenhum item para exibir com o filtro atual.
+        </td></tr>`;
+    } else {
+        tbody.innerHTML = pageItems.map((m, idx) => {
+            const ai = m.ai_extraction || {};
+            const conf = ai.overall_confidence ?? 0;
+            const isApproved = ai.approved === true;
+
+            const confColor = conf >= 90 ? 'text-emerald-400' :
+                              conf >= 70 ? 'text-amber-400' :
+                              conf >= 50 ? 'text-orange-400' : 'text-red-400';
+
+            const approvedBadge = isApproved
+                ? '<span class="text-[8px] bg-emerald-500/10 text-emerald-400 px-1 rounded">OK</span>'
+                : '';
+
+            const name = m.product_name || m.nome_produto || m.substance || '—';
+            const nameShort = name.length > 35 ? name.substring(0, 33) + '…' : name;
+            const presentation = m.presentation || m.apresentacao || '—';
+            const presShort = presentation.length > 40 ? presentation.substring(0, 38) + '…' : presentation;
+
+            const formVal = ai.form?.value || '—';
+            const concVal = ai.concentration?.value || '—';
+            const pkgVal = ai.package_factor?.value ?? '—';
+
+            return `<tr class="hover:bg-slate-800/50 transition-colors ${isApproved ? 'opacity-60' : ''}" data-med-id="${m.id}">
+                <td class="p-3 text-[10px] text-slate-500 font-mono">${start + idx + 1}</td>
+                <td class="p-3 text-xs text-slate-300 max-w-[200px]" title="${name}">
+                    <span class="block truncate">${nameShort}</span>
+                    ${approvedBadge}
+                </td>
+                <td class="p-3 text-[10px] text-slate-400 font-mono max-w-[220px]" title="${presentation}">
+                    <span class="block truncate">${presShort}</span>
+                </td>
+                <td class="p-3 text-xs text-violet-300" contenteditable="false" data-field="form">${formVal}</td>
+                <td class="p-3 text-xs text-violet-300" contenteditable="false" data-field="concentration">${concVal}</td>
+                <td class="p-3 text-xs text-violet-300 text-center" contenteditable="false" data-field="package_factor">${pkgVal}</td>
+                <td class="p-3 text-center">
+                    <span class="text-xs font-mono font-bold ${confColor}">${conf}%</span>
+                </td>
+                <td class="p-3 text-center">
+                    <div class="flex items-center justify-center gap-1">
+                        ${!isApproved ? `
+                            <button onclick="window.approveAiItem('${m.id}')"
+                                class="text-emerald-400 hover:text-white hover:bg-emerald-600 bg-emerald-500/10 p-1.5 rounded border border-emerald-500/20 transition-all" title="Aprovar">
+                                <i data-lucide="check" class="w-3 h-3"></i>
+                            </button>
+                            <button onclick="window.rejectAiItem('${m.id}')"
+                                class="text-red-400 hover:text-white hover:bg-red-600 bg-red-500/10 p-1.5 rounded border border-red-500/20 transition-all" title="Rejeitar (marcar para re-scan)">
+                                <i data-lucide="x" class="w-3 h-3"></i>
+                            </button>
+                        ` : `
+                            <span class="text-[9px] text-emerald-500 font-bold">Aprovado</span>
+                        `}
+                    </div>
+                </td>
+            </tr>`;
+        }).join('');
+    }
+
+    // Paginação
+    const totalPages = Math.ceil(filtered.length / pageSize);
+    document.getElementById('ai-review-page-info').textContent =
+        `Página ${page + 1} de ${totalPages || 1} — ${filtered.length} itens`;
+    document.getElementById('ai-review-prev').disabled = page <= 0;
+    document.getElementById('ai-review-next').disabled = page >= totalPages - 1;
+
+    if (window.lucide) window.lucide.createIcons();
+};
+
+window.aiReviewPrevPage = function () {
+    if (_aiReviewState.page > 0) {
+        _aiReviewState.page--;
+        window.renderAiReviewPage();
+    }
+};
+window.aiReviewNextPage = function () {
+    const totalPages = Math.ceil(_aiReviewState.filtered.length / _aiReviewState.pageSize);
+    if (_aiReviewState.page < totalPages - 1) {
+        _aiReviewState.page++;
+        window.renderAiReviewPage();
+    }
+};
+
+window.approveAiItem = async function approveAiItem(medId) {
+    const { versionId } = _aiReviewState;
+    if (!versionId) return;
+
+    try {
+        const { doc, updateDoc } = await import('https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js');
+        const medRef = doc(db, 'catalog_versions', versionId, 'medications', medId);
+        await updateDoc(medRef, { 'ai_extraction.approved': true });
+
+        // Update local state
+        const med = _aiReviewState.allMeds.find(m => m.id === medId);
+        if (med && med.ai_extraction) med.ai_extraction.approved = true;
+
+        window.renderAiReviewPage();
+    } catch (err) {
+        console.error('[Approve]', err);
+        showToast(`Erro ao aprovar: ${err.message}`, 'error');
+    }
+};
+
+window.rejectAiItem = async function rejectAiItem(medId) {
+    const { versionId } = _aiReviewState;
+    if (!versionId) return;
+
+    try {
+        const { doc, updateDoc } = await import('https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js');
+        const medRef = doc(db, 'catalog_versions', versionId, 'medications', medId);
+        await updateDoc(medRef, {
+            'ai_extraction.approved': false,
+            'ai_extraction.overall_confidence': 0,
+        });
+
+        // Update local state
+        const med = _aiReviewState.allMeds.find(m => m.id === medId);
+        if (med && med.ai_extraction) {
+            med.ai_extraction.approved = false;
+            med.ai_extraction.overall_confidence = 0;
+        }
+
+        window.filterAiReview();
+    } catch (err) {
+        console.error('[Reject]', err);
+        showToast(`Erro ao rejeitar: ${err.message}`, 'error');
+    }
+};
+
+window.bulkApproveAiReview = async function bulkApproveAiReview() {
+    const { filtered, page, pageSize, versionId } = _aiReviewState;
+    if (!versionId) return;
+
+    const start = page * pageSize;
+    const end = Math.min(start + pageSize, filtered.length);
+    const pageItems = filtered.slice(start, end).filter(m => !m.ai_extraction?.approved);
+
+    if (pageItems.length === 0) {
+        showToast('Nenhum item para aprovar na página atual.', 'info');
+        return;
+    }
+
+    if (!confirm(`Aprovar ${pageItems.length} itens visíveis nesta página?`)) return;
+
+    try {
+        const { doc, writeBatch } = await import('https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js');
+
+        // Client-side writeBatch limit is 500
+        for (let i = 0; i < pageItems.length; i += 450) {
+            const chunk = pageItems.slice(i, i + 450);
+            const batch = writeBatch(db);
+            for (const m of chunk) {
+                batch.update(doc(db, 'catalog_versions', versionId, 'medications', m.id), {
+                    'ai_extraction.approved': true,
+                });
+            }
+            await batch.commit();
+        }
+
+        // Update local state
+        for (const m of pageItems) {
+            const med = _aiReviewState.allMeds.find(x => x.id === m.id);
+            if (med && med.ai_extraction) med.ai_extraction.approved = true;
+        }
+
+        showToast(`${pageItems.length} itens aprovados com sucesso!`, 'success');
+        window.renderAiReviewPage();
+    } catch (err) {
+        console.error('[Bulk Approve]', err);
+        showToast(`Erro na aprovação em lote: ${err.message}`, 'error');
+    }
+};
+
+window.rescanFromReview = function rescanFromReview() {
+    const { versionId, versionNumber } = _aiReviewState;
+    if (!versionId) return;
+    const threshold = parseInt(document.getElementById('ai-review-threshold').value) || 80;
+    window.runAiExtraction(versionId, versionNumber, threshold);
 };
 
 // --- ARQUIVOS OFICIAIS (SUS) ---

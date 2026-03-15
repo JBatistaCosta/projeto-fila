@@ -7,6 +7,7 @@ import { HospitalPrescriptionView } from './HospitalPrescriptionView.js';
 import { Toast } from './toast.js';
 import { db } from '../config/firebase.js';
 import { collection, query, where, getDocs, limit, doc, getDoc } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+import { getActiveCatalogRef } from '../services/catalogResolver.js';
 import { getPrescriptionItemBadgeHtml, createStandardizedAlertHtml } from '../modules/prescriptionModule.js';
 export class HospitalPrescriptionModal {
     constructor(firebaseUserId) {
@@ -284,7 +285,7 @@ export class HospitalPrescriptionModal {
                 resultsContainer.classList.remove('hidden');
 
                 try {
-                    const catalogRef = collection(db, 'global_medication_catalog');
+                    const catalogRef = await getActiveCatalogRef();
                     const q = query(catalogRef, where('search_terms', 'array-contains', term), limit(15));
                     const snap = await getDocs(q);
 
