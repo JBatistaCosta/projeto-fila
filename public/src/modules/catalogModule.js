@@ -18,10 +18,15 @@ const notify = (window.showToast)
 // ── UTILITÁRIOS PUROS (exportados para uso em outros módulos) ────────────────
 // ═════════════════════════════════════════════════════════════════════════════
 
-// Siglas e termos que devem manter-se em MAIÚSCULAS no Title Case
+// ── Conjuntos de casing para unidades, vias e siglas ────────────────────────
+// Unidades de medida → minúsculas (mg, mcg, g, etc.)
+const UNIT_LOWERCASE = new Set(['MG', 'MCG', 'MMOL', 'MOL', 'G', 'KG']);
+// Unidades de volume → casing especial (mL, L) + mEq (mili-equivalente molar)
+const UNIT_VOLUME_CASE = { 'ML': 'mL', 'L': 'L', 'MEQ': 'mEq' };
+// UI/U permanece maiúscula (Unidades Internacionais — abreviatura, não unidade métrica)
+// Vias, embalagens, institucionais, romanos → MAIÚSCULAS
 const MEDICAL_UPPERCASE = new Set([
-    // Unidades de medida
-    'MG', 'ML', 'MCG', 'MEQ', 'MMOL', 'MOL', 'UI', 'U', 'G', 'L', 'KG',
+    'UI', 'U',
     // Vias de administração
     'EV', 'IV', 'IM', 'SC', 'VO', 'SL', 'TD', 'ID', 'IN',
     // Abreviaturas de embalagem
@@ -33,16 +38,105 @@ const MEDICAL_UPPERCASE = new Set([
 ]);
 
 /**
- * Converte ALL CAPS para Title Case respeitando siglas médicas e técnicas.
- * @example 'DIPIRONA SÓDICA 500MG/ML' → 'Dipirona Sódica 500MG/ML'
+ * Converte ALL CAPS para Title Case respeitando unidades farmacêuticas.
+ * Unidades de medida ficam em minúsculas (mg, g, mcg), volumes especiais (mL),
+ * vias (EV, VO, IM) e siglas permanecem MAIÚSCULAS.
+ * @example 'DIPIRONA SÓDICA 500MG/ML' → 'Dipirona Sódica 500mg/mL'
  */
 export function formatMedicalName(str) {
     if (!str || typeof str !== 'string') return str ?? '';
     return str.trim().toLowerCase().split(/\s+/).map(word => {
         const clean = word.replace(/[^a-z0-9]/gi, '').toUpperCase();
+        if (UNIT_LOWERCASE.has(clean)) return word.toLowerCase();
+        if (UNIT_VOLUME_CASE[clean]) return UNIT_VOLUME_CASE[clean];
         if (MEDICAL_UPPERCASE.has(clean)) return word.toUpperCase();
         return word.charAt(0).toUpperCase() + word.slice(1);
     }).join(' ');
+}
+
+
+/**
+ * Padroniza unidades em strings de concentração.
+ * @example '500MG/ML' → '500mg/mL' | '10UI' → '10UI' | '250ML' → '250mL'
+ */
+function standardizeUnit(str) {
+    if (!str || typeof str !== 'string') return str ?? '';
+    return str
+        .replace(/MCG/gi, 'mcg')
+        .replace(/MMOL/gi, 'mmol')
+        .replace(/MEQ/gi, 'mEq')
+        .replace(/MG/gi, 'mg')
+        .replace(/KG/gi, 'kg')
+        .replace(/ML/gi, 'mL')
+        .replace(/(\d)G(?![a-zA-Z])/g, '$1g')     // "500G" → "500g" mas não "GAL"
+        .replace(/\/G(?![a-zA-Z])/g, '/g')         // "/G" → "/g"
+        .replace(/UI/gi, 'UI')                     // restaurar UI maiúscula
+        .replace(/\/DOSE/gi, '/dose')
+        .replace(/\/DISP/gi, '/disp')
+        .replace(/\/PULV/gi, '/pulv')
+        .replace(/\/PUFF/gi, '/puff')
+        .replace(/\/DIA/gi, '/dia')
+        .replace(/\/H\b/gi, '/h');
+}
+
+// ── Mapa de expansão de embalagens ──────────────────────────────────────────
+const PACKAGING_MAP = {
+    'CT': 'Cartucho', 'BL': 'Blister', 'AL': 'Alumínio',
+    'FA': 'Frasco-Ampola', 'AMP': 'Ampola', 'FR': 'Frasco',
+    'VD': 'Vidro', 'ENV': 'Envelope', 'BIS': 'Bisnaga',
+    'SER': 'Seringa', 'BOLS': 'Bolsa', 'TUB': 'Tubo',
+    'FLAC': 'Flaconete', 'SACHE': 'Sachê', 'PATCH': 'Adesivo',
+    'PLAS': 'Plástico', 'INC': 'Incolor', 'OPC': 'Opaco',
+};
+
+/**
+ * Extrai e expande siglas de embalagem da string de apresentação (uppercase).
+ * @param {string} rawStr  String uppercase sem acentos
+ * @returns {{ packaging_acronyms: string[], packaging_expanded: string[] }}
+ */
+function extractPackaging(rawStr) {
+    const acronyms = [];
+    const expanded = [];
+    for (const [acr, full] of Object.entries(PACKAGING_MAP)) {
+        if (new RegExp(`\\b${acr}\\b`).test(rawStr)) {
+            acronyms.push(acr);
+            expanded.push(full);
+        }
+    }
+    return { packaging_acronyms: acronyms, packaging_expanded: expanded };
+}
+
+/**
+ * Decompõe a coluna SUBSTÂNCIA da CMED em substâncias individuais
+ * com dosagem pareada à concentrationList.
+ *
+ * @param {string} substanceRaw   Ex: "AMOXICILINA;CLAVULANATO DE POTÁSSIO"
+ * @param {string[]} concentrationList  Ex: ["500mg", "125mg"]
+ * @returns {{ substances_detailed: Array<{name: string, dosage: string|null}>, is_compound: boolean }}
+ */
+export function parseSubstances(substanceRaw, concentrationList = []) {
+    if (!substanceRaw) return { substances_detailed: [], is_compound: false };
+
+    // Separadores CMED: ";" ou "+" ou " / " (quando não é unidade como MG/ML)
+    let parts = substanceRaw.split(/\s*;\s*/);
+    if (parts.length === 1) parts = substanceRaw.split(/\s*\+\s*/);
+    // "/" só se não estiver no meio de uma unidade composta
+    if (parts.length === 1 && !/\d+\s*\w+\/\w+/.test(substanceRaw)) {
+        parts = substanceRaw.split(/\s*\/\s*/);
+    }
+
+    const substances = parts
+        .map(p => p.trim())
+        .filter(p => p.length > 0)
+        .map((name, idx) => ({
+            name: formatMedicalName(name),
+            dosage: idx < concentrationList.length ? concentrationList[idx] : null,
+        }));
+
+    return {
+        substances_detailed: substances,
+        is_compound: substances.length >= 2,
+    };
 }
 
 /**
@@ -57,21 +151,6 @@ export function normalizeSearch(str) {
         .replace(/\s+/g, ' ').trim();
 }
 
-/**
- * Converte string de moeda BR ou numérica para Number.
- * @example '1.234,56' → 1234.56  |  '45.00' → 45.00  |  45 → 45
- */
-function parseCurrency(val) {
-    if (val === null || val === undefined || val === '') return null;
-    if (typeof val === 'number') return isNaN(val) ? null : val;
-    const s = String(val).trim().replace(/[R$\s]/g, '');
-    if (!s) return null;
-    // Formato BR: 1.234,56
-    if (/^\d{1,3}(\.\d{3})*(,\d{1,2})?$/.test(s)) {
-        return parseFloat(s.replace(/\./g, '').replace(',', '.')) || null;
-    }
-    return parseFloat(s.replace(',', '.')) || null;
-}
 
 // ═════════════════════════════════════════════════════════════════════════════
 // ── MAPEAMENTO DE FORMAS FARMACÊUTICAS (25+ formas) ──────────────────────────
@@ -202,6 +281,9 @@ export function parsePresentation(presentationStr) {
         new RegExp(`(${NUM}\\s*%)`, 'g'),
         // Dose/volume composto: 500MG/5ML, 10MG/ML, 200MCG/DOSE, 10UI/KG
         new RegExp(`(${NUM}\\s*(?:MCG|MG|G|UI|U|MEQ|MMOL)\\/(?:ML|G|DOSE|DISP|PULV|PUFF|KG|DIA|H|L))`, 'g'),
+        // Composto dose/dose: 500MG/125MG, 10MG/2,5MG — denominador começa com dígito (não é unidade de volume)
+        // Captura o numerador: (?=\/NUM) lookahead positivo garante que não é dose/volume
+        new RegExp(`(${NUM}\\s*(?:MCG|MG|G|UI|U|MEQ|MMOL))(?=\\/(?:${NUM}))`, 'g'),
         // Dose simples com unidade: 500MG, 0.5G, 10UI, 1MCG
         // (?![/\w]) evita capturar metade de "MG/ML"
         new RegExp(`(${NUM}\\s*(?:MCG|MG|G|UI|U|MEQ|MMOL))(?![/\\w])`, 'g'),
@@ -212,15 +294,21 @@ export function parsePresentation(presentationStr) {
     for (const pat of concPatterns) {
         let m;
         while ((m = pat.exec(raw)) !== null) {
-            const val = m[1].replace(',', '.').replace(/\s/g, '');
+            const val = standardizeUnit(m[1].replace(',', '.').replace(/\s/g, ''));
             if (!seen.has(val)) { seen.add(val); concentrationList.push(val); }
         }
     }
 
-    // Monta string legível: '500MG + 125MG'
+    // Monta string legível: '500mg + 125mg'
     const concentration = concentrationList.length > 0 ? concentrationList.join(' + ') : null;
 
-    return { concentration, concentrationList, form, unit_volume, package_factor };
+    // Padroniza volume: '250ML' → '250mL'
+    if (unit_volume) unit_volume = standardizeUnit(unit_volume);
+
+    // Extrai e expande siglas de embalagem
+    const { packaging_acronyms, packaging_expanded } = extractPackaging(raw);
+
+    return { concentration, concentrationList, form, unit_volume, package_factor, packaging_acronyms, packaging_expanded };
 }
 
 // ═════════════════════════════════════════════════════════════════════════════
@@ -322,7 +410,7 @@ async function extractFile(file, btnElement) {
 
 async function backupRawToStorage(rawJson, fileName, runId, firestoreFns) {
     try {
-        const { getStorage, ref, uploadString } = await import(
+        const { getStorage, ref, uploadString, getDownloadURL } = await import(
             'https://www.gstatic.com/firebasejs/11.6.1/firebase-storage.js'
         );
         const storage = getStorage();
@@ -334,6 +422,9 @@ async function backupRawToStorage(rawJson, fileName, runId, firestoreFns) {
             contentType: 'application/json',
         });
 
+        // Obtém URL de download público do raw backup
+        const downloadUrl = await getDownloadURL(storageRef);
+
         // Regista versão no Firestore (log de auditoria)
         await firestoreFns.setDoc(firestoreFns.docRef(db, 'etl_runs', runId), {
             source_file:  fileName,
@@ -344,229 +435,12 @@ async function backupRawToStorage(rawJson, fileName, runId, firestoreFns) {
         });
 
         console.log(`[ETL:0b] Raw backup → ${storagePath} (${rawJson.length} linhas)`);
-        return storagePath;
+        return { storagePath, downloadUrl };
     } catch (err) {
         // Falha no backup não bloqueia o pipeline principal
         console.warn('[ETL:0b] Backup raw falhou (não crítico):', err.message);
-        return null;
+        return { storagePath: null, downloadUrl: null };
     }
-}
-
-// ═════════════════════════════════════════════════════════════════════════════
-// ── STAGE 1: TRANSFORM ───────────────────────────────────────────────────────
-// Mapeia, normaliza e enriquece cada linha do rawJson.
-// Todo o processamento é em memória; nenhuma gravação aqui.
-// ═════════════════════════════════════════════════════════════════════════════
-
-function transformRows(rawJson) {
-    /**
-     * Encontra o valor de uma coluna testando vários aliases,
-     * normalizando os nomes de coluna para comparação sem acentos.
-     */
-    const normKey = k => String(k ?? '').normalize('NFD')
-        .replace(/[\u0300-\u036f]/g, '').toUpperCase().trim();
-
-    const findCol = (row, aliases) => {
-        const rowKeys = Object.keys(row);
-        for (const alias of aliases) {
-            const normAlias = normKey(alias);
-            const found = rowKeys.find(k => normKey(k) === normAlias);
-            if (found !== undefined) {
-                const val = row[found];
-                if (val !== undefined && val !== null && String(val).trim() !== '') {
-                    return String(val).trim();
-                }
-            }
-        }
-        return '';
-    };
-
-    const validRows = [];
-    let skipped = 0;
-
-    rawJson.forEach(row => {
-        // ── Campos obrigatórios para validação mínima ────────────────────
-        const substanceRaw = findCol(row, [
-            'SUBSTÂNCIA', 'SUBSTANCIA', 'PRINCÍPIO ATIVO', 'PRINCIPIO ATIVO', 'NOME', 'NAME',
-        ]);
-        if (!substanceRaw) { skipped++; return; }
-
-        const registroRaw = findCol(row, [
-            'REGISTRO', 'REGISTRO ANVISA', 'REGISTRO MS', 'REG ANVISA', 'REG. ANVISA',
-        ]);
-        const ean1Raw = findCol(row, ['EAN 1', 'EAN1', 'CODIGO BARRAS', 'EAN']);
-
-        // ID estável: Registro ANVISA (imutável) com fallback para EAN 1
-        const regClean = registroRaw?.replace(/\D/g, '');
-        const ean1Clean = ean1Raw?.replace(/\D/g, '');
-        const docId = (regClean && registroRaw !== '-') ? regClean
-            : (ean1Clean && ean1Raw !== '-') ? ean1Clean
-            : null;
-        if (!docId) { skipped++; return; }
-
-        // ── Multi-EAN (caixa + unidades individuais) ──────────────────────
-        const ean2Raw = findCol(row, ['EAN 2', 'EAN2']);
-        const ean3Raw = findCol(row, ['EAN 3', 'EAN3']);
-        const ean_list = [ean1Raw, ean2Raw, ean3Raw]
-            .map(e => e?.replace(/\D/g, ''))
-            .filter(e => e && e.length >= 7);
-
-        // ── Campos opcionais ──────────────────────────────────────────────
-        const presentationRaw = findCol(row, [
-            'APRESENTAÇÃO', 'APRESENTACAO', 'CONCENTRAÇÃO', 'CONCENTRACAO', 'APRESENT', 'FORM',
-        ]);
-        const tradeRaw = findCol(row, [
-            'PRODUTO', 'NOME COMERCIAL', 'TRADE_NAME', 'NOME PRODUTO', 'NOME DO PRODUTO',
-        ]);
-        const manufacturerRaw = findCol(row, [
-            'LABORATÓRIO', 'LABORATORIO', 'FABRICANTE', 'MANUFACTURER', 'EMPRESA', 'DETENTOR',
-        ]);
-        const tClassRaw = findCol(row, [
-            'CLASSE TERAPÊUTICA', 'CLASSE TERAPEUTICA', 'THERAPEUTIC_CLASS', 'CLASSE',
-        ]);
-        const tarjaRaw = findCol(row, [
-            'TARJA', 'TIPO_RECEITUARIO', 'CONTROL_TYPE', 'TIPO RECEITUARIO', 'LISTA CONTROLE',
-        ]);
-        const pfRaw = findCol(row, [
-            'PF SEM IMPOSTOS', 'PF 0%', 'BASE_COST', 'PF0', 'PRECO FAB', 'PF SEM IMPOSTO',
-        ]);
-        const pmvgRaw = findCol(row, [
-            'PMVG', 'PMVG SEM IMPOSTOS', 'PMVG 0%', 'GOV_MAX_PRICE', 'PMVG SEM IMPOSTO',
-        ]);
-        const sigtapRaw  = findCol(row, ['SIGTAP_CODE', 'SIGTAP', 'CODIGO SIGTAP']);
-        const hospRaw    = findCol(row, [
-            'RESTRIÇÃO HOSPITALAR', 'RESTRICAO HOSPITALAR', 'HOSPITAL_ONLY', 'USO HOSPITALAR',
-            'RESTR HOSPITALAR',
-        ]);
-        const taxListRaw = findCol(row, [
-            'LISTA', 'TIPO LISTA', 'TAX_LIST_TYPE', 'LISTA PIS COFINS', 'TIPO DE LISTA',
-        ]);
-
-        // ── Transformações / Normalização ─────────────────────────────────
-        const substance    = formatMedicalName(substanceRaw);
-        const tradeName    = tradeRaw ? formatMedicalName(tradeRaw) : substance;
-        const manufacturer = manufacturerRaw ? formatMedicalName(manufacturerRaw) : null;
-        const tClass       = tClassRaw       ? formatMedicalName(tClassRaw)       : null;
-
-        // Flags de alerta e restrições
-        const tUpper  = tarjaRaw.toUpperCase();
-        const tcUpper = (tClassRaw || '').toUpperCase();
-        const is_high_alert = tUpper.includes('PRETA')
-            || tcUpper.includes('OPIAC')
-            || tcUpper.includes('ONCOL')
-            || tcUpper.includes('IMUNOSSUPRES');
-
-        const hospital_only = hospRaw
-            ? ['SIM', 'S', 'YES', '1', 'TRUE', 'HOSPITALAR', 'X'].includes(hospRaw.toUpperCase())
-            : false;
-
-        // Tipo de lista PIS/COFINS
-        const tlUpper = taxListRaw.toUpperCase();
-        const tax_list_type = tlUpper.includes('POSITIV') ? 'Positiva'
-            : tlUpper.includes('NEGATIV') ? 'Negativa'
-            : tlUpper.includes('NEUTR')   ? 'Neutra'
-            : tlUpper.includes('ISENT')   ? 'Isenta'
-            : null;
-
-        // Parse farmacotécnico
-        const { concentration, concentrationList, form, unit_volume, package_factor } =
-            parsePresentation(presentationRaw);
-
-        // Índice de busca (sem acentos, minúsculas)
-        const search_terms      = generateSearchTerms(substance, tradeName, registroRaw, ...ean_list);
-        const search_name_index = normalizeSearch(`${substance} ${tradeName}`);
-
-        validRows.push({
-            id: docId,
-            data: {
-                // ── Identificação ──────────────────────────────────────────
-                registro_anvisa:      registroRaw || null,
-                ean_list,
-                sigtap_code:          sigtapRaw   || null,
-
-                // ── Nomenclatura (formatada em Title Case) ─────────────────
-                name:                 substance,
-                trade_name:           tradeName,
-                default_manufacturer: manufacturer,
-
-                // ── Apresentação / Farmacotécnica ──────────────────────────
-                presentation:         presentationRaw ? formatMedicalName(presentationRaw) : null,
-                form:                 form            || null,
-                concentration:        concentration,
-                concentration_list:   concentrationList,
-                unit_volume:          unit_volume,
-                package_factor,
-
-                // ── Classificação ──────────────────────────────────────────
-                therapeutic_class:    tClass,
-                control_type:         tarjaRaw        || null,
-                tax_list_type,
-                is_high_alert,
-                hospital_only,
-
-                // ── Preços ─────────────────────────────────────────────────
-                base_cost:            parseCurrency(pfRaw),
-                base_cost_raw:        pfRaw           || null,
-                govt_max_price:       parseCurrency(pmvgRaw),
-
-                // ── Índices de busca ───────────────────────────────────────
-                search_terms,
-                search_name_index,
-
-                // ── Metadados ──────────────────────────────────────────────
-                is_standardized:      false,
-                updated_at:           new Date(),
-            },
-        });
-    });
-
-    console.log(`[ETL:1] Transform: ${validRows.length} válidos / ${skipped} ignorados`);
-    return validRows;
-}
-
-// ═════════════════════════════════════════════════════════════════════════════
-// ── STAGE 2: LOAD → FIRESTORE ────────────────────────────────────────────────
-// Grava o cleanJson em lotes de 450 itens com feedback de progresso na UI.
-// ═════════════════════════════════════════════════════════════════════════════
-
-async function loadToFirestore(validRows, btnElement, runId, firestoreFns) {
-    const { writeBatch, doc, collection } = firestoreFns;
-    const catalogRef = collection(db, 'global_medication_catalog');
-    const CHUNK = 450;
-    let totalSaved = 0;
-    const totalChunks = Math.ceil(validRows.length / CHUNK);
-
-    for (let i = 0; i < validRows.length; i += CHUNK) {
-        const chunk = validRows.slice(i, i + CHUNK);
-        const batch = writeBatch(db);
-        chunk.forEach(({ id, data }) => {
-            batch.set(doc(catalogRef, id), data, { merge: true });
-        });
-        await batch.commit();
-
-        totalSaved += chunk.length;
-        const chunkNum = Math.floor(i / CHUNK) + 1;
-        const pct = Math.round((totalSaved / validRows.length) * 100);
-        if (btnElement) {
-            btnElement.innerHTML =
-                `<i data-lucide="loader-2" class="w-4 h-4 animate-spin text-white"></i>` +
-                ` Gravando lote ${chunkNum}/${totalChunks} (${pct}%)…`;
-        }
-        console.log(`[ETL:2] Lote ${chunkNum}/${totalChunks} — ${totalSaved}/${validRows.length} docs`);
-    }
-
-    // Atualiza registro de auditoria no Firestore
-    if (runId) {
-        try {
-            await firestoreFns.updateDoc(firestoreFns.docRef(db, 'etl_runs', runId), {
-                status:       'completed',
-                saved_count:  totalSaved,
-                completed_at: firestoreFns.serverTimestamp(),
-            });
-        } catch (_) { /* não crítico */ }
-    }
-
-    return totalSaved;
 }
 
 // ═════════════════════════════════════════════════════════════════════════════
@@ -574,55 +448,124 @@ async function loadToFirestore(validRows, btnElement, runId, firestoreFns) {
 // ═════════════════════════════════════════════════════════════════════════════
 
 /**
- * Orquestra as 3 fases do ETL CMED:
- *   [0] Extract + Raw Backup → [1] Transform (em memória) → [2] Load (Firestore)
+ * Orquestra as fases iniciais do pipeline ETL CMED:
+ *   [0] Extract — Converte o arquivo (xlsx/csv) em rawJson no browser.
+ *   [0b] Raw Backup — Upload do rawJson para Firebase Storage.
+ *         O Storage trigger (onCmedFileUpload Cloud Function) detecta o upload
+ *         e executa Transform + Load + Register de forma assíncrona no backend.
  *
  * @param {File}        file        Arquivo .xlsx, .xls ou .csv da tabela CMED.
  * @param {HTMLElement} btnElement  Botão de upload para feedback visual de progresso.
+ * @returns {Promise<string>} runId — usado pelo chamador para poll via onSnapshot.
  */
 export async function processCmedCsv(file, btnElement) {
     if (!file) throw new Error('Nenhum arquivo selecionado.');
-    console.time('[ETL] Total');
 
-    // Importa Firestore uma vez; passa por referência para evitar double-import
     const {
-        writeBatch, doc: docFn, collection,
-        setDoc, updateDoc, serverTimestamp,
+        doc: docFn, setDoc, updateDoc, serverTimestamp,
     } = await import('https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js');
 
-    // Alias para evitar conflito com variável local 'doc'
     const firestoreFns = {
-        writeBatch, doc: docFn, collection,
-        docRef: docFn,
-        setDoc, updateDoc, serverTimestamp,
+        docRef: docFn, setDoc, updateDoc, serverTimestamp,
     };
 
     // ── [0] Extract ───────────────────────────────────────────────────────
-    notify('Etapa 1/3 — Extraindo dados do arquivo…', 'info');
+    notify('Etapa 1/2 — Extraindo dados do arquivo…', 'info');
     const rawJson = await extractFile(file, btnElement);
     if (!rawJson?.length) throw new Error('Arquivo vazio ou formato inválido.');
     console.log(`[ETL:0] Extract: ${rawJson.length} linhas brutas`);
 
-    // ── [0b] Raw Backup ───────────────────────────────────────────────────
-    notify('Etapa 1/3 — Persistindo fonte bruta…', 'info');
+    // ── [0b] Raw Backup → Storage (dispara a Cloud Function automaticamente) ──
+    notify('Etapa 2/2 — Enviando para processamento na nuvem…', 'info');
+    if (btnElement) btnElement.innerHTML =
+        `<i data-lucide="loader-2" class="w-4 h-4 animate-spin text-white"></i> Enviando para a nuvem…`;
+
     const runId = `cmed_${new Date().toISOString().replace(/[:.]/g, '-')}`;
     await backupRawToStorage(rawJson, file.name, runId, firestoreFns);
 
-    // ── [1] Transform ─────────────────────────────────────────────────────
-    notify(`Etapa 2/3 — Normalizando ${rawJson.length} apresentações…`, 'info');
-    if (btnElement) btnElement.innerHTML =
-        `<i data-lucide="loader-2" class="w-4 h-4 animate-spin text-white"></i> Transformando dados…`;
+    notify('☁️ Arquivo enviado! Processamento em andamento na nuvem…', 'info');
+    console.log(`[ETL:0b] runId=${runId} — aguardando Cloud Function`);
 
-    const validRows = transformRows(rawJson);
-    if (!validRows.length) throw new Error(
-        'Nenhum medicamento passou pela validação mínima ' +
-        '(requer Substância + Registro ANVISA ou EAN).'
-    );
+    // Retorna o runId para que o chamador possa fazer poll via onSnapshot
+    return runId;
+}
 
-    // ── [2] Load ──────────────────────────────────────────────────────────
-    notify(`Etapa 3/3 — Gravando ${validRows.length} medicamentos no Firestore…`, 'info');
-    const totalSaved = await loadToFirestore(validRows, btnElement, runId, firestoreFns);
+// ═════════════════════════════════════════════════════════════════════════════
+// ── ACTIVAR / DESACTIVAR VERSÃO ─────────────────────────────────────────────
+// ═════════════════════════════════════════════════════════════════════════════
 
-    console.timeEnd('[ETL] Total');
-    notify(`✅ ETL CMED concluído! ${totalSaved} apresentações gravadas.`, 'success');
+/**
+ * Activa uma versão do catálogo CMED.
+ * - Define catalog_versions/{versionId}.status = "active"
+ * - Define system_config/active_catalog_version com o ponteiro
+ * - Desactiva a versão anteriormente activa (se existir)
+ *
+ * @param {string} versionId  ID do documento em catalog_versions/
+ * @param {string} userId     UID do SuperAdmin que está a activar
+ * @returns {Promise<{ previousVersionId: string|null, newVersion: number }>}
+ */
+export async function activateCatalogVersion(versionId, userId) {
+    const {
+        doc, getDoc, updateDoc, setDoc, collection, query,
+        where, getDocs, serverTimestamp,
+    } = await import('https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js');
+
+    // Lê a versão a activar
+    const versionRef = doc(db, 'catalog_versions', versionId);
+    const versionSnap = await getDoc(versionRef);
+    if (!versionSnap.exists()) throw new Error(`Versão ${versionId} não encontrada.`);
+
+    const versionData = versionSnap.data();
+    const newVersionNumber = versionData.version ?? 0;
+
+    // Descobre a versão actualmente activa (se houver)
+    let previousVersionId = null;
+    try {
+        const configRef = doc(db, 'system_config', 'active_catalog_version');
+        const configSnap = await getDoc(configRef);
+        if (configSnap.exists()) {
+            previousVersionId = configSnap.data().version_id || null;
+        }
+    } catch (_) { /* primeira activação */ }
+
+    // Desactiva a versão anterior
+    if (previousVersionId && previousVersionId !== versionId && previousVersionId !== 'legacy') {
+        try {
+            await updateDoc(doc(db, 'catalog_versions', previousVersionId), {
+                status: 'inactive',
+            });
+        } catch (_) { /* versão anterior pode já não existir */ }
+    }
+
+    // Activa a nova versão
+    await updateDoc(versionRef, {
+        status:       'active',
+        activated_at: serverTimestamp(),
+    });
+
+    // Actualiza ponteiro singleton
+    await setDoc(doc(db, 'system_config', 'active_catalog_version'), {
+        version_id:     versionId,
+        version_number: newVersionNumber,
+        updated_at:     serverTimestamp(),
+        updated_by:     userId,
+    });
+
+    console.log(`[Catalog] Versão ${versionId} (v${newVersionNumber}) ACTIVADA. Anterior: ${previousVersionId}`);
+    return { previousVersionId, newVersion: newVersionNumber };
+}
+
+/**
+ * Lista todas as versões do catálogo CMED ordenadas por versão descendente.
+ * @returns {Promise<Array<{ id: string, ...data }>>}
+ */
+export async function listCatalogVersions() {
+    const { collection, query, orderBy, getDocs }
+        = await import('https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js');
+
+    const versionsRef = collection(db, 'catalog_versions');
+    const q = query(versionsRef, orderBy('version', 'desc'));
+    const snap = await getDocs(q);
+
+    return snap.docs.map(d => ({ id: d.id, ...d.data() }));
 }

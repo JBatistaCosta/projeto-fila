@@ -1,12 +1,13 @@
 // src/modules/catalogExplorerModule.js
 // Módulo de busca e paginação do Catálogo Global CMED/Anvisa
+// Usa o resolver centralizado para apontar para a versão activa.
 
-import { db } from '../config/firebase.js';
 import {
-    collection, getDocs, query, where, orderBy, limit, startAfter, getCountFromServer
+    getDocs, query, where, orderBy, limit, startAfter, getCountFromServer
 } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
 
-const COLLECTION = 'global_medication_catalog';
+import { getActiveCatalogRef } from '../services/catalogResolver.js';
+
 const PAGE_SIZE = 50;
 
 /**
@@ -16,7 +17,7 @@ const PAGE_SIZE = 50;
  * @returns {Promise<{docs: Array, lastDoc: DocumentSnapshot|null, hasMore: boolean}>}
  */
 export async function fetchCatalogPage(filters = {}, lastDoc = null) {
-    const catalogRef = collection(db, COLLECTION);
+    const catalogRef = await getActiveCatalogRef();
     const constraints = [];
 
     // Busca "começa com" via >= e <= \uf8ff
@@ -67,11 +68,11 @@ export async function fetchCatalogPage(filters = {}, lastDoc = null) {
 }
 
 /**
- * Retorna uma estimativa do total de documentos na coleção.
+ * Retorna uma estimativa do total de documentos na coleção activa.
  */
 export async function getCatalogCount() {
     try {
-        const catalogRef = collection(db, COLLECTION);
+        const catalogRef = await getActiveCatalogRef();
         const countSnap = await getCountFromServer(catalogRef);
         return countSnap.data().count;
     } catch (e) {
@@ -85,7 +86,7 @@ export async function getCatalogCount() {
  */
 export async function getTherapeuticClasses() {
     try {
-        const catalogRef = collection(db, COLLECTION);
+        const catalogRef = await getActiveCatalogRef();
         const q = query(catalogRef, orderBy('therapeutic_class'), limit(200));
         const snap = await getDocs(q);
 

@@ -1,11 +1,14 @@
 const { onDocumentUpdated } = require("firebase-functions/v2/firestore");
+const { onObjectFinalized } = require("firebase-functions/v2/storage");
 const { onRequest, onCall, HttpsError } = require("firebase-functions/v2/https");
 const { initializeApp } = require("firebase-admin/app");
 const { getFirestore } = require("firebase-admin/firestore");
+const { getStorage } = require("firebase-admin/storage");
 const textToSpeech = require('@google-cloud/text-to-speech');
 const logger = require("firebase-functions/logger");
 const { archivePatientData } = require("./history.js");
 const { getAuth } = require("firebase-admin/auth");
+const { transformRows, loadToFirestore } = require("./cmedTransform.js");
 
 // Initialize Firebase and Text-to-Speech client
 initializeApp();
@@ -416,6 +419,428 @@ exports.onPatientStatusChange = onDocumentUpdated(
     }
 );
 
+/**
+ * extractMedicationFields — Extração IA de campos farmacêuticos via Gemini Flash 2.0
+ *
+ * Processa medicamentos de uma versão do catálogo CMED usando Gemini para extrair
+ * forma farmacêutica, concentração, fator de embalagem e volume com score de confiança.
+ *
+ * Params: { versionId, confidenceThreshold?, onlyBelowThreshold?, onlyAiRequired? }
+ */
+exports.extractMedicationFields = onCall(
+    {
+        timeoutSeconds: 540,
+        memory: '512MiB',
+        maxInstances: 2,
+    },
+    async (request) => {
+        if (!request.auth) {
+            throw new HttpsError('unauthenticated', 'Autenticação obrigatória.');
+        }
+
+        // Permissão: apenas SuperAdmin
+        const db = getFirestore();
+        const profileSnap = await db.collection('user_profiles').doc(request.auth.uid).get();
+        if (!profileSnap.exists || profileSnap.data().isSuperAdmin !== true) {
+            throw new HttpsError('permission-denied', 'Apenas SuperAdmins podem executar a extração IA.');
+        }
+
+        const { versionId, confidenceThreshold, onlyBelowThreshold, onlyAiRequired } = request.data;
+        if (!versionId) {
+            throw new HttpsError('invalid-argument', 'versionId é obrigatório.');
+        }
+
+        // Verifica que a versão existe
+        const versionRef = db.doc(`catalog_versions/${versionId}`);
+        const versionSnap = await versionRef.get();
+        if (!versionSnap.exists) {
+            throw new HttpsError('not-found', `Versão ${versionId} não encontrada.`);
+        }
+
+        // Marca status como "running"
+        await versionRef.update({
+            ai_extraction_status: 'running',
+            'ai_extraction_progress.processed': 0,
+            'ai_extraction_progress.below_threshold': 0,
+        });
+
+        try {
+            const medsRef = db.collection(`catalog_versions/${versionId}/medications`);
+
+            // Query: todos, apenas flagados para IA, ou abaixo do threshold
+            let medsQuery;
+            if (onlyAiRequired === true) {
+                medsQuery = medsRef.where('ai_required', '==', true);
+            } else if (onlyBelowThreshold && typeof onlyBelowThreshold === 'number') {
+                medsQuery = medsRef.where('ai_extraction.overall_confidence', '<', onlyBelowThreshold);
+            } else {
+                medsQuery = medsRef;
+            }
+
+            const medsSnap = await medsQuery.get();
+            const allMeds = [];
+            medsSnap.forEach(doc => {
+                const data = doc.data();
+                allMeds.push({
+                    docId: doc.id,
+                    name: data.name || data.substancia || '',
+                    presentation: data.presentation || data.apresentacao || '',
+                });
+            });
+
+            const totalMeds = allMeds.length;
+            await versionRef.update({
+                'ai_extraction_progress.total': totalMeds,
+            });
+
+            if (totalMeds === 0) {
+                await versionRef.update({
+                    ai_extraction_status: 'completed',
+                    'ai_extraction_progress.processed': 0,
+                    'ai_extraction_progress.below_threshold': 0,
+                });
+                return { success: true, processed: 0, total: 0 };
+            }
+
+            // Inicializa Gemini
+            const { GoogleGenerativeAI } = require('@google/generative-ai');
+            const genAI = new GoogleGenerativeAI(process.env.GEMINI_API_KEY || process.env.GOOGLE_AI_API_KEY);
+
+            const model = genAI.getGenerativeModel({
+                model: 'gemini-2.0-flash',
+                generationConfig: {
+                    temperature: 0.1,
+                    maxOutputTokens: 4096,
+                    responseMimeType: 'application/json',
+                },
+            });
+
+            const SYSTEM_PROMPT = `Você é um farmacêutico especialista em nomenclatura ANVISA/CMED.
+Sua tarefa: analisar apresentações farmacêuticas brasileiras e extrair campos estruturados.
+
+REGRAS OBRIGATÓRIAS:
+1. form: Nome COMPLETO da forma farmacêutica em português
+   Exemplos válidos: "Comprimido Revestido", "Solução Oral",
+   "Pó Liofilizado para Solução Injetável", "Creme Dérmico",
+   "Aerossol Oral", "Suspensão Oral", "Colírio Solução",
+   "Supositório", "Gel Tópico", "Adesivo Transdérmico",
+   "Cápsula Gelatinosa Dura", "Pomada Oftálmica"
+2. concentration: Dosagem principal como aparece (ex: "500MG + 125MG")
+3. concentration_list: Array com cada dosagem individual ["500MG", "125MG"]
+4. unit_volume: Volume em ML ou L se a apresentação mencionar volume.
+   null se não houver indicação de volume.
+5. package_factor: Número INTEIRO de unidades na embalagem.
+   Se a apresentação diz "X30" ou "C/30", package_factor = 30.
+   Se diz "1 FA" ou "1 AMP", package_factor = 1.
+   Se não houver indicação clara, package_factor = 1.
+6. confidence: Inteiro 0-100 indicando sua certeza na extração.
+   - 90-100: Todos os campos claramente identificáveis
+   - 70-89: Alguns campos ambíguos mas provável
+   - 50-69: Significativa incerteza em 1+ campos
+   - 0-49: Apresentação muito ambígua ou incompleta
+7. substances: Array de objetos com cada princípio ativo decomposto.
+   Cada objeto: { "name": "Nome Completo", "dosage": "500mg" }
+   - Separe substâncias compostas (ex: "Amoxicilina + Clavulanato")
+   - Pareie cada substância com sua dosagem correspondente
+   - Se a dosagem não for identificável, use null
+   - Use casing farmacêutico: mg (minúscula), mL (especial), UI (maiúscula)
+
+FORMATO DE RESPOSTA: JSON array puro, sem markdown, sem explicações.`;
+
+            // Batches de 30 itens
+            const BATCH_SIZE = 30;
+            const PARALLEL_CALLS = 5;
+            const batches = [];
+            for (let i = 0; i < allMeds.length; i += BATCH_SIZE) {
+                batches.push(allMeds.slice(i, i + BATCH_SIZE));
+            }
+
+            let totalProcessed = 0;
+            let totalBelowThreshold = 0;
+            const threshold = confidenceThreshold || 80;
+
+            // Processa batches em grupos paralelos
+            for (let g = 0; g < batches.length; g += PARALLEL_CALLS) {
+                const group = batches.slice(g, g + PARALLEL_CALLS);
+
+                const results = await Promise.allSettled(
+                    group.map(async (batch) => {
+                        const items = batch.map(m => ({
+                            id: m.docId,
+                            name: m.name,
+                            p: m.presentation,
+                        }));
+
+                        const userPrompt = JSON.stringify(items);
+
+                        let parsed = null;
+                        for (let attempt = 0; attempt < 2; attempt++) {
+                            try {
+                                const result = await model.generateContent({
+                                    contents: [
+                                        { role: 'user', parts: [{ text: SYSTEM_PROMPT + '\n\n' + userPrompt }] },
+                                    ],
+                                    ...(attempt === 1 ? { generationConfig: { temperature: 0, maxOutputTokens: 4096, responseMimeType: 'application/json' } } : {}),
+                                });
+
+                                const text = result.response.text();
+                                parsed = JSON.parse(text);
+
+                                if (Array.isArray(parsed)) break;
+                                parsed = null;
+                            } catch (parseErr) {
+                                logger.warn(`[AI] Parse error attempt ${attempt + 1}:`, parseErr.message);
+                                if (attempt === 1) parsed = null;
+                            }
+                        }
+
+                        return { batch, parsed };
+                    })
+                );
+
+                // Escreve resultados no Firestore via batch writes
+                // Collect all updates first, then write in batches of 450
+                const updates = [];
+
+                for (const r of results) {
+                    if (r.status !== 'fulfilled') continue;
+                    const { batch, parsed } = r.value;
+
+                    // Cria mapa de resultados IA
+                    const aiMap = {};
+                    if (Array.isArray(parsed)) {
+                        for (const item of parsed) {
+                            if (item && item.id) {
+                                aiMap[item.id] = item;
+                            }
+                        }
+                    }
+
+                    for (const med of batch) {
+                        const aiResult = aiMap[med.docId];
+                        const medRef = db.doc(`catalog_versions/${versionId}/medications/${med.docId}`);
+
+                        if (aiResult) {
+                            const confidence = Math.max(0, Math.min(100, parseInt(aiResult.confidence) || 0));
+                            const packageFactor = Math.max(1, parseInt(aiResult.package_factor) || 1);
+
+                            updates.push({
+                                ref: medRef,
+                                data: {
+                                    ai_extraction: {
+                                        form: { value: aiResult.form || null, confidence, source: 'gemini-2.0-flash' },
+                                        concentration: { value: aiResult.concentration || null, confidence, source: 'gemini-2.0-flash' },
+                                        concentration_list: Array.isArray(aiResult.concentration_list) ? aiResult.concentration_list : [],
+                                        unit_volume: { value: aiResult.unit_volume || null, confidence, source: 'gemini-2.0-flash' },
+                                        package_factor: { value: packageFactor, confidence, source: 'gemini-2.0-flash' },
+                                        substances: Array.isArray(aiResult.substances) ? aiResult.substances : [],
+                                        overall_confidence: confidence,
+                                        approved: false,
+                                        extracted_at: new Date(),
+                                    },
+                                },
+                            });
+
+                            if (confidence < threshold) totalBelowThreshold++;
+                        } else {
+                            updates.push({
+                                ref: medRef,
+                                data: {
+                                    ai_extraction: {
+                                        form: { value: null, confidence: 0, source: 'parse_error' },
+                                        concentration: { value: null, confidence: 0, source: 'parse_error' },
+                                        concentration_list: [],
+                                        unit_volume: { value: null, confidence: 0, source: 'parse_error' },
+                                        package_factor: { value: 1, confidence: 0, source: 'parse_error' },
+                                        overall_confidence: 0,
+                                        approved: false,
+                                        extracted_at: new Date(),
+                                    },
+                                },
+                            });
+                            totalBelowThreshold++;
+                        }
+
+                        totalProcessed++;
+                    }
+                }
+
+                // Write updates in batches of 450
+                for (let i = 0; i < updates.length; i += 450) {
+                    const chunk = updates.slice(i, i + 450);
+                    const writeBatch = db.batch();
+                    for (const u of chunk) {
+                        writeBatch.update(u.ref, u.data);
+                    }
+                    await writeBatch.commit();
+                }
+
+                // Atualiza progresso
+                await versionRef.update({
+                    'ai_extraction_progress.processed': totalProcessed,
+                    'ai_extraction_progress.below_threshold': totalBelowThreshold,
+                });
+            }
+
+            // Marca como concluído
+            await versionRef.update({
+                ai_extraction_status: 'completed',
+                'ai_extraction_progress.processed': totalProcessed,
+                'ai_extraction_progress.below_threshold': totalBelowThreshold,
+            });
+
+            logger.info(`[AI Extraction] Concluída: ${totalProcessed}/${totalMeds} processados, ${totalBelowThreshold} abaixo do threshold (${threshold}%)`);
+
+            return {
+                success: true,
+                total: totalMeds,
+                processed: totalProcessed,
+                belowThreshold: totalBelowThreshold,
+                threshold,
+            };
+
+        } catch (err) {
+            logger.error('[AI Extraction] Erro fatal:', err);
+            await versionRef.update({
+                ai_extraction_status: 'error',
+            }).catch(() => {});
+            throw new HttpsError('internal', `Erro na extração IA: ${err.message}`);
+        }
+    }
+);
+
+/**
+ * extractSingleMedication — Reinterpretação IA unitária de um medicamento
+ *
+ * Processa um único medicamento via Gemini Flash 2.0 para extração/reinterpretação
+ * de campos farmacêuticos. Permite feedback instantâneo no UI.
+ *
+ * Params: { versionId, medicationId }
+ */
+exports.extractSingleMedication = onCall(
+    {
+        timeoutSeconds: 30,
+        memory: '256MiB',
+        maxInstances: 5,
+    },
+    async (request) => {
+        if (!request.auth) {
+            throw new HttpsError('unauthenticated', 'Autenticação obrigatória.');
+        }
+
+        const db = getFirestore();
+        const profileSnap = await db.collection('user_profiles').doc(request.auth.uid).get();
+        if (!profileSnap.exists || profileSnap.data().isSuperAdmin !== true) {
+            throw new HttpsError('permission-denied', 'Apenas SuperAdmins podem executar a extração IA.');
+        }
+
+        const { versionId, medicationId } = request.data;
+        if (!versionId || !medicationId) {
+            throw new HttpsError('invalid-argument', 'versionId e medicationId são obrigatórios.');
+        }
+
+        const medRef = db.doc(`catalog_versions/${versionId}/medications/${medicationId}`);
+        const medSnap = await medRef.get();
+        if (!medSnap.exists) {
+            throw new HttpsError('not-found', `Medicamento ${medicationId} não encontrado na versão ${versionId}.`);
+        }
+
+        const medData = medSnap.data();
+        const presentation = medData.presentation || medData.apresentacao || '';
+        const name = medData.name || medData.substancia || '';
+
+        try {
+            const { GoogleGenerativeAI } = require('@google/generative-ai');
+            const genAI = new GoogleGenerativeAI(process.env.GEMINI_API_KEY || process.env.GOOGLE_AI_API_KEY);
+
+            const model = genAI.getGenerativeModel({
+                model: 'gemini-2.0-flash',
+                generationConfig: {
+                    temperature: 0.1,
+                    maxOutputTokens: 2048,
+                    responseMimeType: 'application/json',
+                },
+            });
+
+            const SYSTEM_PROMPT = `Você é um farmacêutico especialista em nomenclatura ANVISA/CMED.
+Sua tarefa: analisar UMA apresentação farmacêutica brasileira e extrair campos estruturados.
+
+REGRAS OBRIGATÓRIAS:
+1. form: Nome COMPLETO da forma farmacêutica em português
+2. concentration: Dosagem principal como aparece (ex: "500mg + 125mg")
+3. concentration_list: Array com cada dosagem individual ["500mg", "125mg"]
+4. unit_volume: Volume em mL ou L se a apresentação mencionar volume. null se não houver.
+5. package_factor: Número INTEIRO de unidades na embalagem. Default = 1.
+6. confidence: Inteiro 0-100 indicando sua certeza na extração.
+7. substances: Array de objetos com cada princípio ativo decomposto.
+   Cada objeto: { "name": "Nome Completo", "dosage": "500mg" }
+   Use casing farmacêutico: mg (minúscula), mL (especial), UI (maiúscula)
+
+FORMATO DE RESPOSTA: JSON objeto único, sem markdown, sem explicações.`;
+
+            const userPrompt = JSON.stringify({ id: medicationId, name, p: presentation });
+
+            let parsed = null;
+            for (let attempt = 0; attempt < 2; attempt++) {
+                try {
+                    const result = await model.generateContent({
+                        contents: [
+                            { role: 'user', parts: [{ text: SYSTEM_PROMPT + '\n\n' + userPrompt }] },
+                        ],
+                        ...(attempt === 1 ? { generationConfig: { temperature: 0, maxOutputTokens: 2048, responseMimeType: 'application/json' } } : {}),
+                    });
+
+                    const text = result.response.text();
+                    parsed = JSON.parse(text);
+                    if (parsed && (parsed.form || parsed.concentration)) break;
+                    parsed = null;
+                } catch (parseErr) {
+                    logger.warn(`[AI Single] Parse error attempt ${attempt + 1}:`, parseErr.message);
+                    if (attempt === 1) parsed = null;
+                }
+            }
+
+            if (!parsed) {
+                throw new HttpsError('internal', 'Falha na extração IA após 2 tentativas.');
+            }
+
+            const confidence = Math.max(0, Math.min(100, parseInt(parsed.confidence) || 0));
+            const packageFactor = Math.max(1, parseInt(parsed.package_factor) || 1);
+
+            await medRef.update({
+                ai_extraction: {
+                    form: { value: parsed.form || null, confidence, source: 'gemini-2.0-flash' },
+                    concentration: { value: parsed.concentration || null, confidence, source: 'gemini-2.0-flash' },
+                    concentration_list: Array.isArray(parsed.concentration_list) ? parsed.concentration_list : [],
+                    unit_volume: { value: parsed.unit_volume || null, confidence, source: 'gemini-2.0-flash' },
+                    package_factor: { value: packageFactor, confidence, source: 'gemini-2.0-flash' },
+                    substances: Array.isArray(parsed.substances) ? parsed.substances : [],
+                    overall_confidence: confidence,
+                    approved: false,
+                    extracted_at: new Date(),
+                },
+            });
+
+            logger.info(`[AI Single] Medicamento ${medicationId} processado com confiança ${confidence}%`);
+
+            return {
+                success: true,
+                medicationId,
+                confidence,
+                form: parsed.form || null,
+                concentration: parsed.concentration || null,
+                substances: Array.isArray(parsed.substances) ? parsed.substances : [],
+                package_factor: packageFactor,
+            };
+
+        } catch (err) {
+            if (err instanceof HttpsError) throw err;
+            logger.error('[AI Single] Erro:', err);
+            throw new HttpsError('internal', `Erro na extração IA unitária: ${err.message}`);
+        }
+    }
+);
+
 // Sincroniza o status de SuperAdmin com o Token de Autenticação (Custom Claims)
 exports.syncSuperAdminClaim = onDocumentUpdated(
     "user_profiles/{userId}",
@@ -434,6 +859,152 @@ exports.syncSuperAdminClaim = onDocumentUpdated(
             } catch (error) {
                 logger.error(`Erro ao definir Custom Claim para ${event.params.userId}:`, error);
             }
+        }
+    }
+);
+
+/**
+ * onCmedFileUpload — Storage trigger para o pipeline ETL CMED.
+ *
+ * Disparado quando o cliente faz upload do raw backup JSON para:
+ *   official_data/cmed/raw/{runId}.json
+ *
+ * Executa Transform + Load + Register de forma assíncrona no backend,
+ * sem bloquear o browser. O cliente usa onSnapshot em etl_runs/{runId}
+ * para acompanhar o progresso.
+ */
+exports.onCmedFileUpload = onObjectFinalized(
+    {
+        timeoutSeconds: 540,
+        memory: '1GiB',
+        maxInstances: 2,
+    },
+    async (event) => {
+        const filePath = event.data.name;
+
+        // Só processa arquivos na rota esperada
+        if (!filePath || !filePath.startsWith('official_data/cmed/raw/') || !filePath.endsWith('.json')) {
+            return null;
+        }
+
+        const runId = filePath.replace('official_data/cmed/raw/', '').replace('.json', '');
+        const db = getFirestore();
+        const runRef = db.collection('etl_runs').doc(runId);
+
+        logger.info(`[ETL CF] Iniciando processamento do runId: ${runId}`);
+
+        // Marca como em execução
+        try {
+            await runRef.update({ status: 'running', started_at: new Date() });
+        } catch (err) {
+            // O doc pode não existir ainda em edge cases — cria se necessário
+            logger.warn(`[ETL CF] etl_runs/${runId} não encontrado, criando...`);
+            await runRef.set({
+                raw_path: filePath,
+                status: 'running',
+                started_at: new Date(),
+            }, { merge: true });
+        }
+
+        try {
+            // ── [0] Lê raw JSON do Storage ────────────────────────────────
+            const bucket = getStorage().bucket();
+            const file = bucket.file(filePath);
+            const [contents] = await file.download();
+            const rawJson = JSON.parse(contents.toString('utf8'));
+
+            if (!rawJson?.length) throw new Error('Raw JSON vazio ou inválido.');
+            logger.info(`[ETL CF] ${rawJson.length} linhas lidas do Storage`);
+
+            await runRef.update({ status: 'transforming', row_count_raw: rawJson.length });
+
+            // ── [1] Transform ─────────────────────────────────────────────
+            const validRows = transformRows(rawJson);
+            if (!validRows.length) throw new Error('Nenhum medicamento válido após transformação.');
+
+            const aiRequiredCount = validRows.filter(r => r.data.ai_required).length;
+            const compoundCount   = validRows.filter(r => r.data.is_compound).length;
+            logger.info(`[ETL CF] Transform: ${validRows.length} válidos, ${aiRequiredCount} IA, ${compoundCount} compostos`);
+
+            // ── [2] Cria versão INATIVA em catalog_versions ───────────────
+            let currentVersion = 0;
+            try {
+                const vSnap = await db.collection('catalog_versions')
+                    .orderBy('version', 'desc').limit(1).get();
+                if (!vSnap.empty) currentVersion = vSnap.docs[0].data().version || 0;
+            } catch (_) { /* primeira versão */ }
+
+            const newVersion = currentVersion + 1;
+            const versionId  = `cmed_v${newVersion}_${Date.now()}`;
+
+            // Lê metadados do etl_run para source_file e raw_path
+            const runSnap  = await runRef.get();
+            const runData  = runSnap.data() || {};
+            const sourceFile    = runData.source_file || 'desconhecido.xlsx';
+            const rawStoragePath = runData.raw_path || filePath;
+            const rawDownloadUrl = runData.raw_download_url || null;
+
+            const versionRef = db.collection('catalog_versions').doc(versionId);
+            await versionRef.set({
+                status:                 'inactive',
+                version:                newVersion,
+                source_file:            sourceFile,
+                row_count:              validRows.length,
+                etl_run_id:             runId,
+                raw_storage_path:       rawStoragePath,
+                raw_download_url:       rawDownloadUrl,
+                created_at:             new Date(),
+                activated_at:           null,
+                ai_extraction_status:   'pending',
+                ai_extraction_progress: { total: validRows.length, processed: 0, below_threshold: 0 },
+                ai_required_count:      aiRequiredCount,
+                compound_count:         compoundCount,
+            });
+            logger.info(`[ETL CF] Versão ${versionId} (v${newVersion}) criada como INATIVA`);
+
+            await runRef.update({ status: 'loading', version_id: versionId });
+
+            // ── [3] Load — escreve medicamentos na subcoleção ─────────────
+            const totalSaved = await loadToFirestore(validRows, versionId, db);
+            await versionRef.update({ row_count: totalSaved });
+            logger.info(`[ETL CF] Load: ${totalSaved} medicamentos gravados`);
+
+            // ── [4] Regista em official_table_versions ─────────────────────
+            try {
+                await db.collection('official_table_versions').add({
+                    type:                'cmed',
+                    url:                 rawDownloadUrl || '',
+                    storagePath:         rawStoragePath,
+                    updatedAt:           new Date(),
+                    version:             newVersion,
+                    row_count:           totalSaved,
+                    source_file:         sourceFile,
+                    etl_run_id:          runId,
+                    catalog_version_id:  versionId,
+                });
+            } catch (err) {
+                logger.warn('[ETL CF] Falha ao registar em official_table_versions (não crítico):', err.message);
+            }
+
+            // ── Conclui ───────────────────────────────────────────────────
+            await runRef.update({
+                status:       'completed',
+                saved_count:  totalSaved,
+                version_id:   versionId,
+                completed_at: new Date(),
+            });
+
+            logger.info(`[ETL CF] Concluído: runId=${runId}, versão=${versionId}, ${totalSaved} docs`);
+            return null;
+
+        } catch (err) {
+            logger.error('[ETL CF] Erro fatal:', err);
+            await runRef.update({
+                status:        'failed',
+                error_message: err.message,
+                failed_at:     new Date(),
+            }).catch(() => {});
+            return null; // Não relança — evita retry automático em falhas determinísticas
         }
     }
 );

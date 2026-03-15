@@ -4,6 +4,7 @@ import {
     collection, getDocs, doc, query, where, limit,
     runTransaction, serverTimestamp, getDoc, updateDoc
 } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+import { getActiveCatalogRef } from '../services/catalogResolver.js';
 
 // ============================================
 // FARMÁCIA MODULE
@@ -71,7 +72,7 @@ function setupStockAutocomplete() {
 
         debounceTimer = setTimeout(async () => {
             try {
-                const catalogRef = collection(db, 'global_medication_catalog');
+                const catalogRef = await getActiveCatalogRef();
                 const q = query(catalogRef, limit(100));
                 const snap = await getDocs(q);
 

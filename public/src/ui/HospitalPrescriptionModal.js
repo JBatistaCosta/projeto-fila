@@ -7,7 +7,10 @@ import { HospitalPrescriptionView } from './HospitalPrescriptionView.js';
 import { Toast } from './toast.js';
 import { db } from '../config/firebase.js';
 import { collection, query, where, getDocs, limit, doc, getDoc } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
-import { getPrescriptionItemBadgeHtml, createStandardizedAlertHtml } from '../modules/prescriptionModule.js';
+import { getActiveCatalogRef } from '../services/catalogResolver.js';
+import { getPrescriptionItemBadgeHtml, createStandardizedAlertHtml, getSourceBadgeHtml, createJustificationModalHtml } from '../modules/prescriptionModule.js';
+import { searchMedications, loadInstitutionalStandardizedIds } from '../services/medicationSearchService.js';
+import { formatMedicalName } from '../modules/catalogModule.js';
 export class HospitalPrescriptionModal {
     constructor(firebaseUserId) {
         this.userId = firebaseUserId;
@@ -18,12 +21,22 @@ export class HospitalPrescriptionModal {
         this.editingIndex = -1;       // prescription-level edit index
         this._editingItemIndex = -1;  // item-level inline edit index
         this._dragIndex = -1;
+        // Cache para busca multi-fonte (carregados no init)
+        this._institutionalIds = new Set();
     }
 
     async init() {
         try {
-            const instData = await getInstitutionData(this.userId).catch(() => null);
+            const institutionId = window.state?.establishmentId ?? null;
+            const [instData] = await Promise.all([
+                getInstitutionData(this.userId).catch(() => null),
+            ]);
             if (instData) this.institutionData = instData;
+
+            // Pré-carrega IDs padronizados em background
+            loadInstitutionalStandardizedIds(institutionId)
+                .then(ids => { this._institutionalIds = ids; })
+                .catch(() => {});
         } catch (e) { console.error('HospitalPrescriptionModal init error:', e); }
     }
 
@@ -263,72 +276,110 @@ export class HospitalPrescriptionModal {
         fns.forEach(fn => delete window[fn]);
     }
 
-    // ── Contextual Medication Autocomplete ────────────────────────────
+    // ── Contextual Medication Autocomplete (Hospitalar) ─────────────────
+    // Por defeito: apenas padronizados da instituição.
+    // Modo excepcional: inclui catálogo global com justificativa obrigatória.
     _setupMedicationAutocomplete(categoryId, inputEl) {
         const resultsContainer = this.container.querySelector(`#search-results-${categoryId}`);
         let timeout = null;
+        let exceptionalMode = false; // activado por botão quando não há padronizados
 
-        inputEl.addEventListener('input', (e) => {
-            const term = e.target.value.trim().toLowerCase();
-
-            if (term.length < 3) {
-                resultsContainer.classList.add('hidden');
-                resultsContainer.innerHTML = '';
-                return;
-            }
-
+        const triggerSearch = (term) => {
             if (timeout) clearTimeout(timeout);
             timeout = setTimeout(async () => {
-                resultsContainer.innerHTML = `<div class="p-3 text-xs text-slate-400 flex items-center gap-2"><i data-lucide="loader-2" class="w-4 h-4 animate-spin"></i> Consultando Catálogo Global...</div>`;
+                resultsContainer.innerHTML = `<div class="p-3 text-xs text-slate-400 flex items-center gap-2"><i data-lucide="loader-2" class="w-4 h-4 animate-spin"></i> Consultando padronizados...</div>`;
                 if (window.lucide) window.lucide.createIcons();
                 resultsContainer.classList.remove('hidden');
 
-                try {
-                    const catalogRef = collection(db, 'global_medication_catalog');
-                    const q = query(catalogRef, where('search_terms', 'array-contains', term), limit(15));
-                    const snap = await getDocs(q);
+                const institutionId = window.state?.establishmentId ?? null;
 
-                    if (snap.empty) {
+                try {
+                    const results = await searchMedications(term, 'prescricao', {
+                        userId: null,
+                        institutionId,
+                        includeGlobal: exceptionalMode,
+                        institutionalCache: this._institutionalIds,
+                    });
+
+                    // Header do modo excepcional
+                    let modeHeader = '';
+                    if (exceptionalMode) {
+                        modeHeader = `
+                        <div class="px-3 py-1.5 bg-amber-50 border-b border-amber-200 flex items-center justify-between">
+                            <span class="text-[10px] font-bold text-amber-700 uppercase tracking-wider">Modo Excepcional — Catálogo Global</span>
+                            <button type="button" class="btn-back-std text-[10px] text-slate-500 hover:text-slate-700 underline">
+                                &#8592; Voltar para Padronizados
+                            </button>
+                        </div>`;
+                    }
+
+                    if (results.length === 0 && !exceptionalMode) {
+                        // Sem resultados nos padronizados — oferecer visão excepcional
                         resultsContainer.innerHTML = `
-                            <div class="p-3">
-                                <p class="text-xs text-slate-500 mb-2">Nenhum resultado encontrado.</p>
-                                <button type="button" class="text-xs font-bold text-emerald-600 bg-emerald-50 px-3 py-1.5 rounded-lg w-full hover:bg-emerald-100 transition btn-use-custom">
+                            <div class="p-3 space-y-2">
+                                <p class="text-xs text-slate-500">Nenhum item padronizado encontrado.</p>
+                                <button type="button" class="btn-exceptional text-xs font-bold text-amber-700 bg-amber-50 border border-amber-200 px-3 py-1.5 rounded-lg w-full hover:bg-amber-100 transition flex items-center justify-center gap-2">
+                                    <i data-lucide="search" class="w-3 h-3"></i>
+                                    Buscar no Catálogo Global (Excepcional)
+                                </button>
+                                <button type="button" class="btn-use-custom text-xs font-bold text-emerald-600 bg-emerald-50 px-3 py-1.5 rounded-lg w-full hover:bg-emerald-100 transition">
                                     Usar texto digitado
                                 </button>
                             </div>`;
+                        if (window.lucide) window.lucide.createIcons();
+                        resultsContainer.querySelector('.btn-exceptional').onclick = () => {
+                            exceptionalMode = true;
+                            triggerSearch(inputEl.value.trim().toLowerCase());
+                        };
                         resultsContainer.querySelector('.btn-use-custom').onclick = () => {
                             resultsContainer.classList.add('hidden');
-                            this.container.querySelector(`#field-special-${categoryId}`).value = "true";
+                            const specHidden = this.container.querySelector(`#field-special-${categoryId}`);
+                            if (specHidden) specHidden.value = "true";
                         };
                         return;
                     }
 
-                    // Group by substance internally to prioritize Generics in Hospital context
+                    if (results.length === 0 && exceptionalMode) {
+                        resultsContainer.innerHTML = modeHeader + `
+                            <div class="p-3 text-xs text-slate-500">Nenhum resultado encontrado no catálogo global.</div>`;
+                        if (window.lucide) window.lucide.createIcons();
+                        resultsContainer.querySelector('.btn-back-std')?.addEventListener('click', () => {
+                            exceptionalMode = false;
+                            triggerSearch(inputEl.value.trim().toLowerCase());
+                        });
+                        return;
+                    }
+
+                    // Agrupa por substância para facilitar identificação clínica
                     const grouped = {};
-                    snap.docs.forEach(d => {
-                        const data = d.data();
-                        const key = data.name.toUpperCase();
-                        if (!grouped[key]) grouped[key] = { substance: key, variants: [] };
-                        grouped[key].variants.push({ id: d.id, ...data });
+                    results.forEach(({ source, data: v, id }) => {
+                        const substanceKey = (v.name || '').toUpperCase();
+                        if (!grouped[substanceKey]) grouped[substanceKey] = { substance: substanceKey, variants: [] };
+                        grouped[substanceKey].variants.push({ source, id, data: v });
                     });
 
-                    let html = '';
+                    let html = modeHeader;
                     Object.values(grouped).forEach(g => {
                         html += `<div class="bg-slate-50 px-3 py-1.5 border-b border-slate-100 text-[10px] font-black tracking-widest text-slate-400 uppercase sticky top-0 backdrop-blur-sm bg-slate-50/90">${g.substance}</div>`;
 
-                        g.variants.forEach(v => {
-                            const badge = getPrescriptionItemBadgeHtml(v.is_standardized);
-                            const highAlert = v.is_high_alert ? `<span class="bg-rose-100 text-rose-700 px-1 py-0.5 rounded text-[9px] font-bold ml-1">ALTO RISCO</span>` : '';
+                        g.variants.forEach(({ source, id, data: v }) => {
+                            const sourceBadge = getSourceBadgeHtml(source);
+                            const highAlert = v.is_high_alert
+                                ? `<span class="bg-rose-100 text-rose-700 px-1 py-0.5 rounded text-[9px] font-bold ml-1">ALTO RISCO</span>`
+                                : '';
+                            const tradeDisplay = formatMedicalName(v.trade_name || v.name || '');
+                            const isExceptional = source === 'global_exceptional';
 
                             html += `
-                            <div class="p-3 border-b border-slate-50 hover:bg-emerald-50 cursor-pointer transition flex flex-col gap-1 med-option" 
-                                 data-name="${v.name}" data-dose="${v.concentration} ${v.form}" data-special="${!v.is_standardized}">
+                            <div class="p-3 border-b border-slate-50 hover:bg-emerald-50 cursor-pointer transition flex flex-col gap-1 med-option ${isExceptional ? 'hover:bg-amber-50' : ''}"
+                                 data-name="${tradeDisplay}" data-dose="${v.concentration || ''} ${v.form || ''}"
+                                 data-special="${isExceptional}" data-source="${source}" data-id="${id}">
                                 <div class="flex items-center justify-between">
-                                    <strong class="text-xs text-slate-700">${v.trade_name || v.name}</strong>
-                                    <div class="flex items-center">${highAlert}${badge}</div>
+                                    <strong class="text-xs text-slate-700">${tradeDisplay}</strong>
+                                    <div class="flex items-center gap-1">${highAlert}${sourceBadge}</div>
                                 </div>
                                 <div class="text-[10px] text-slate-500 flex justify-between">
-                                    <span>${v.concentration} ${v.form} ${v.unit_volume ? '(' + v.unit_volume + ')' : ''}</span>
+                                    <span>${v.concentration || ''} ${v.form || ''} ${v.unit_volume ? '(' + v.unit_volume + ')' : ''}</span>
                                     <span>${v.default_manufacturer || ''}</span>
                                 </div>
                             </div>`;
@@ -336,31 +387,41 @@ export class HospitalPrescriptionModal {
                     });
 
                     resultsContainer.innerHTML = html;
+                    if (window.lucide) window.lucide.createIcons();
 
-                    // Bind clicks
+                    // Voltar para padronizados
+                    resultsContainer.querySelector('.btn-back-std')?.addEventListener('click', () => {
+                        exceptionalMode = false;
+                        triggerSearch(inputEl.value.trim().toLowerCase());
+                    });
+
+                    // Bind clicks nas opções
                     resultsContainer.querySelectorAll('.med-option').forEach(el => {
                         el.onclick = () => {
-                            inputEl.value = el.dataset.name;
-                            const doseInput = this.container.querySelector(`#field-dose-${categoryId}`);
-                            if (doseInput && !doseInput.value) doseInput.value = el.dataset.dose;
-
-                            const isSpec = el.dataset.special === "true";
-                            const specHidden = this.container.querySelector(`#field-special-${categoryId}`);
-                            if (specHidden) specHidden.value = isSpec ? "true" : "false";
-
-                            if (isSpec) {
-                                Toast.info("Insumo Não-padronizado selecionado. Marcado como Pedido Especial.", 3000);
+                            if (el.dataset.source === 'global_exceptional') {
+                                // Requer justificativa clínica antes de aceitar
+                                this._showJustificationModal(el, categoryId, inputEl, resultsContainer);
+                            } else {
+                                this._selectMedOption(el, categoryId, inputEl, resultsContainer);
                             }
-
-                            resultsContainer.classList.add('hidden');
                         };
                     });
 
                 } catch (err) {
                     console.error('Erro na busca de medicamentos:', err);
-                    resultsContainer.innerHTML = `<div class="p-3 text-xs text-red-500">Erro na consulta.</div>`;
+                    resultsContainer.innerHTML = `<div class="p-3 text-xs text-red-500">Erro na consulta: ${err.message}</div>`;
                 }
-            }, 600); // 600ms debounce
+            }, 600);
+        };
+
+        inputEl.addEventListener('input', (e) => {
+            const term = e.target.value.trim().toLowerCase();
+            if (term.length < 3) {
+                resultsContainer.classList.add('hidden');
+                resultsContainer.innerHTML = '';
+                return;
+            }
+            triggerSearch(term);
         });
 
         // Hide when clicking outside
@@ -369,6 +430,78 @@ export class HospitalPrescriptionModal {
                 resultsContainer.classList.add('hidden');
             }
         });
+    }
+
+    // ── Seleciona opção padronizada diretamente ──────────────────────────
+    _selectMedOption(el, categoryId, inputEl, resultsContainer) {
+        inputEl.value = el.dataset.name;
+        const doseInput = this.container.querySelector(`#field-dose-${categoryId}`);
+        if (doseInput && !doseInput.value) doseInput.value = el.dataset.dose;
+
+        const specHidden = this.container.querySelector(`#field-special-${categoryId}`);
+        if (specHidden) specHidden.value = el.dataset.special === "true" ? "true" : "false";
+
+        resultsContainer.classList.add('hidden');
+    }
+
+    // ── Modal de justificativa clínica para prescrição excepcional ───────
+    _showJustificationModal(el, categoryId, inputEl, resultsContainer) {
+        const itemName = el.dataset.name;
+
+        // Remove justificativa anterior se existir
+        const existingJust = this.container.querySelector('.exceptional-justification-block');
+        if (existingJust) existingJust.remove();
+
+        // Insere bloco de justificativa acima do campo de nome
+        const nameWrapper = inputEl.closest('.relative, [class*="mb-"], [class*="mt-"]') || inputEl.parentElement;
+        const justBlock = document.createElement('div');
+        justBlock.className = 'exceptional-justification-block';
+        justBlock.innerHTML = createJustificationModalHtml(itemName);
+        nameWrapper.insertAdjacentElement('beforebegin', justBlock);
+        if (window.lucide) window.lucide.createIcons();
+
+        resultsContainer.classList.add('hidden');
+
+        // Confirmar
+        justBlock.querySelector('#btn-confirm-exceptional').onclick = () => {
+            const justText = justBlock.querySelector('#exceptional-justification')?.value?.trim();
+            const confirmed = justBlock.querySelector('#chk-exceptional-confirm')?.checked;
+
+            if (!justText) {
+                Toast.error('Por favor, descreva a justificativa clínica.');
+                return;
+            }
+            if (!confirmed) {
+                Toast.error('Confirme que se trata de prescrição excepcional.');
+                return;
+            }
+
+            // Preenche campo e marca como especial
+            inputEl.value = itemName;
+            const doseInput = this.container.querySelector(`#field-dose-${categoryId}`);
+            if (doseInput && !doseInput.value) doseInput.value = el.dataset.dose;
+
+            const specHidden = this.container.querySelector(`#field-special-${categoryId}`);
+            if (specHidden) specHidden.value = "true";
+
+            // Armazena justificativa num campo oculto para inclusão na prescrição
+            let justHidden = this.container.querySelector(`#field-justification-${categoryId}`);
+            if (!justHidden) {
+                justHidden = document.createElement('input');
+                justHidden.type = 'hidden';
+                justHidden.id = `field-justification-${categoryId}`;
+                nameWrapper.appendChild(justHidden);
+            }
+            justHidden.value = justText;
+
+            justBlock.remove();
+            Toast.info('Prescrição excepcional confirmada com justificativa.', 4000);
+        };
+
+        // Cancelar
+        justBlock.querySelector('#btn-cancel-exceptional').onclick = () => {
+            justBlock.remove();
+        };
     }
 
     // ── Bind core events ──────────────────────────────────────────────
