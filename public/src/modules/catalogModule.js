@@ -525,6 +525,43 @@ function transformRows(rawJson) {
 }
 
 // ═════════════════════════════════════════════════════════════════════════════
+// ── STAGE 1b: PURGE → apaga coleção inteira antes de re-importar ─────────────
+// Necessário porque o ID mudou de EAN para Registro ANVISA: sem purga, docs
+// antigos (chave EAN) ficam como duplicatas ao lado dos novos (chave Registro).
+// ═════════════════════════════════════════════════════════════════════════════
+
+async function purgeGlobalCatalog(btnElement, firestoreFns) {
+    const { writeBatch, collection, getDocs, query, limit } = firestoreFns;
+    const catalogRef = collection(db, 'global_medication_catalog');
+    const BATCH_SIZE = 400;
+    let totalDeleted = 0;
+
+    // eslint-disable-next-line no-constant-condition
+    while (true) {
+        const snap = await getDocs(query(catalogRef, limit(BATCH_SIZE)));
+        if (snap.empty) break;
+
+        const batch = writeBatch(db);
+        snap.docs.forEach(d => batch.delete(d.ref));
+        await batch.commit();
+
+        totalDeleted += snap.docs.length;
+        if (btnElement) {
+            btnElement.innerHTML =
+                `<i data-lucide="loader-2" class="w-4 h-4 animate-spin text-white"></i>` +
+                ` Limpando catálogo antigo… (${totalDeleted} removidos)`;
+        }
+        console.log(`[ETL:1b] Purge: ${totalDeleted} documentos apagados`);
+
+        // Batch incompleto → chegámos ao fim
+        if (snap.docs.length < BATCH_SIZE) break;
+    }
+
+    console.log(`[ETL:1b] Purge concluída — ${totalDeleted} docs removidos.`);
+    return totalDeleted;
+}
+
+// ═════════════════════════════════════════════════════════════════════════════
 // ── STAGE 2: LOAD → FIRESTORE ────────────────────────────────────────────────
 // Grava o cleanJson em lotes de 450 itens com feedback de progresso na UI.
 // ═════════════════════════════════════════════════════════════════════════════
@@ -540,7 +577,8 @@ async function loadToFirestore(validRows, btnElement, runId, firestoreFns) {
         const chunk = validRows.slice(i, i + CHUNK);
         const batch = writeBatch(db);
         chunk.forEach(({ id, data }) => {
-            batch.set(doc(catalogRef, id), data, { merge: true });
+            // set sem merge: o doc antigo foi apagado na purga, aqui é escrita limpa
+            batch.set(doc(catalogRef, id), data);
         });
         await batch.commit();
 
@@ -587,12 +625,14 @@ export async function processCmedCsv(file, btnElement) {
     // Importa Firestore uma vez; passa por referência para evitar double-import
     const {
         writeBatch, doc: docFn, collection,
+        getDocs, query, limit,
         setDoc, updateDoc, serverTimestamp,
     } = await import('https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js');
 
     // Alias para evitar conflito com variável local 'doc'
     const firestoreFns = {
         writeBatch, doc: docFn, collection,
+        getDocs, query, limit,
         docRef: docFn,
         setDoc, updateDoc, serverTimestamp,
     };
@@ -619,8 +659,15 @@ export async function processCmedCsv(file, btnElement) {
         '(requer Substância + Registro ANVISA ou EAN).'
     );
 
+    // ── [1b] Purge ────────────────────────────────────────────────────────
+    // Apaga TODOS os docs antigos antes de gravar os novos.
+    // Sem isso, docs com ID=EAN (import antigo) ficam como duplicatas ao
+    // lado dos novos com ID=RegistroANVISA — causando contagem em dobro.
+    notify('Etapa 3/4 — Limpando catálogo anterior…', 'info');
+    await purgeGlobalCatalog(btnElement, firestoreFns);
+
     // ── [2] Load ──────────────────────────────────────────────────────────
-    notify(`Etapa 3/3 — Gravando ${validRows.length} medicamentos no Firestore…`, 'info');
+    notify(`Etapa 4/4 — Gravando ${validRows.length} medicamentos no Firestore…`, 'info');
     const totalSaved = await loadToFirestore(validRows, btnElement, runId, firestoreFns);
 
     console.timeEnd('[ETL] Total');
