@@ -1,5 +1,5 @@
 import { db, auth, functions, storage } from './src/config/firebase.js';
-import { collection, getDocs, doc, getDoc, setDoc, updateDoc, deleteDoc } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+import { collection, getDocs, doc, getDoc, setDoc, updateDoc, deleteDoc, onSnapshot } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
 import { onAuthStateChanged, signInWithEmailAndPassword, signOut } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
 import { httpsCallable } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-functions.js";
 
@@ -1912,15 +1912,15 @@ async function handleOfficialFileUpload(e, config) {
 
     if (config.isCmed) {
         try {
-            await processCmedCsv(file, btn);
+            // [0]+[0b] Extract + Raw Backup no browser → retorna runId
+            const runId = await processCmedCsv(file, btn);
             e.target.reset();
-            // Atualiza painel de status, badge e grid de versões após import
-            if (window.loadCmedStatus) await window.loadCmedStatus();
-            if (window.loadOfficialFiles) await window.loadOfficialFiles();
+
+            // Poll para acompanhar o progresso da Cloud Function via onSnapshot
+            await pollEtlRunStatus(runId, btn, oldHtml);
         } catch (err) {
             console.error(err);
             showToast('Erro ao importar CMED: ' + err.message, 'error');
-        } finally {
             btn.disabled = false;
             btn.innerHTML = oldHtml;
             if (window.lucide) window.lucide.createIcons();
@@ -2046,3 +2046,98 @@ document.addEventListener('DOMContentLoaded', () => {
 
 import { processCmedCsv } from './src/modules/catalogModule.js';
 window.processCmedCsv = processCmedCsv;
+
+// ── Poll de progresso ETL via onSnapshot ────────────────────────────────────
+/**
+ * Observa o documento etl_runs/{runId} até que a Cloud Function conclua.
+ * Atualiza o botão com o status em tempo real e resolve/rejeita a Promise.
+ *
+ * @param {string}      runId    ID do documento em etl_runs/
+ * @param {HTMLElement} btn      Botão de upload para feedback visual
+ * @param {string}      oldHtml  HTML original do botão (restaurado no final)
+ * @returns {Promise<void>}
+ */
+function pollEtlRunStatus(runId, btn, oldHtml) {
+    const STATUS_LABELS = {
+        raw_uploaded: 'Aguardando Cloud Function…',
+        running:      'Iniciando processamento…',
+        transforming: 'Mapeando substâncias…',
+        loading:      'Gravando no Firestore…',
+        completed:    '✅ Concluído!',
+        error:        '❌ Erro no processamento',
+    };
+
+    const TIMEOUT_MS = 10 * 60 * 1000; // 10 minutos
+
+    return new Promise((resolve, reject) => {
+        const runRef = doc(db, 'etl_runs', runId);
+        let settled = false;
+
+        const unsubscribe = onSnapshot(
+            runRef,
+            async (snap) => {
+                if (settled) return;
+                if (!snap.exists()) return; // doc ainda não existe
+
+                const data   = snap.data();
+                const status = data.status || 'raw_uploaded';
+                const label  = STATUS_LABELS[status] || status;
+
+                btn.innerHTML = `<i data-lucide="loader-2" class="w-4 h-4 animate-spin text-white"></i> ${label}`;
+                if (window.lucide) window.lucide.createIcons();
+
+                if (status === 'completed') {
+                    settled = true;
+                    unsubscribe();
+
+                    const saved   = data.saved_count ?? '';
+                    const version = data.version_id   ?? '';
+                    showToast(
+                        `✅ Versão CMED criada com ${saved} medicamentos (INATIVA). Active-a no painel.`,
+                        'success'
+                    );
+
+                    btn.disabled = false;
+                    btn.innerHTML = oldHtml;
+                    if (window.lucide) window.lucide.createIcons();
+
+                    // Refresca painéis de status e grid de versões
+                    if (window.loadCmedStatus)    await window.loadCmedStatus().catch(() => {});
+                    if (window.loadOfficialFiles) await window.loadOfficialFiles().catch(() => {});
+
+                    resolve();
+
+                } else if (status === 'error') {
+                    settled = true;
+                    unsubscribe();
+
+                    btn.disabled = false;
+                    btn.innerHTML = oldHtml;
+                    if (window.lucide) window.lucide.createIcons();
+
+                    reject(new Error(data.error_message || 'Erro desconhecido na Cloud Function.'));
+                }
+            },
+            (err) => {
+                if (settled) return;
+                settled = true;
+                unsubscribe();
+                btn.disabled = false;
+                btn.innerHTML = oldHtml;
+                if (window.lucide) window.lucide.createIcons();
+                reject(err);
+            }
+        );
+
+        // Timeout de segurança: 10 minutos
+        setTimeout(() => {
+            if (settled) return;
+            settled = true;
+            unsubscribe();
+            btn.disabled = false;
+            btn.innerHTML = oldHtml;
+            if (window.lucide) window.lucide.createIcons();
+            reject(new Error('Timeout: Cloud Function não completou em 10 minutos.'));
+        }, TIMEOUT_MS);
+    });
+}

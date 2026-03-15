@@ -741,138 +741,46 @@ async function loadToFirestore(validRows, btnElement, runId, versionId, firestor
 // ═════════════════════════════════════════════════════════════════════════════
 
 /**
- * Orquestra o pipeline ETL CMED versionado:
- *   [0] Extract → [0b] Raw Backup → [1] Transform → [2] Create Version → [3] Load → [4] Register
- *
- * Cada import cria uma NOVA VERSÃO em catalog_versions/{versionId}/medications.
- * A versão nasce INATIVA — o SuperAdmin deve activá-la explicitamente.
- * Nenhum dado anterior é apagado; rollback é possível a qualquer momento.
+ * Orquestra as fases iniciais do pipeline ETL CMED:
+ *   [0] Extract — Converte o arquivo (xlsx/csv) em rawJson no browser.
+ *   [0b] Raw Backup — Upload do rawJson para Firebase Storage.
+ *         O Storage trigger (onCmedFileUpload Cloud Function) detecta o upload
+ *         e executa Transform + Load + Register de forma assíncrona no backend.
  *
  * @param {File}        file        Arquivo .xlsx, .xls ou .csv da tabela CMED.
  * @param {HTMLElement} btnElement  Botão de upload para feedback visual de progresso.
+ * @returns {Promise<string>} runId — usado pelo chamador para poll via onSnapshot.
  */
 export async function processCmedCsv(file, btnElement) {
     if (!file) throw new Error('Nenhum arquivo selecionado.');
-    console.time('[ETL] Total');
 
-    // Importa Firestore uma vez; passa por referência para evitar double-import
     const {
-        writeBatch, doc: docFn, collection,
-        getDocs, query, limit, where, orderBy, addDoc,
-        setDoc, updateDoc, serverTimestamp, getDoc,
+        doc: docFn, setDoc, updateDoc, serverTimestamp,
     } = await import('https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js');
 
     const firestoreFns = {
-        writeBatch, doc: docFn, collection,
-        getDocs, query, limit, where, orderBy, addDoc,
-        docRef: docFn,
-        setDoc, updateDoc, serverTimestamp, getDoc,
+        docRef: docFn, setDoc, updateDoc, serverTimestamp,
     };
 
     // ── [0] Extract ───────────────────────────────────────────────────────
-    notify('Etapa 1/5 — Extraindo dados do arquivo…', 'info');
+    notify('Etapa 1/2 — Extraindo dados do arquivo…', 'info');
     const rawJson = await extractFile(file, btnElement);
     if (!rawJson?.length) throw new Error('Arquivo vazio ou formato inválido.');
     console.log(`[ETL:0] Extract: ${rawJson.length} linhas brutas`);
 
-    // ── [0b] Raw Backup ───────────────────────────────────────────────────
-    notify('Etapa 2/5 — Persistindo backup bruto no Storage…', 'info');
-    const runId = `cmed_${new Date().toISOString().replace(/[:.]/g, '-')}`;
-    const backupResult = await backupRawToStorage(rawJson, file.name, runId, firestoreFns);
-
-    // ── [1] Transform ─────────────────────────────────────────────────────
-    notify(`Etapa 3/5 — Mapeando substâncias e normalizando ${rawJson.length} apresentações…`, 'info');
+    // ── [0b] Raw Backup → Storage (dispara a Cloud Function automaticamente) ──
+    notify('Etapa 2/2 — Enviando para processamento na nuvem…', 'info');
     if (btnElement) btnElement.innerHTML =
-        `<i data-lucide="loader-2" class="w-4 h-4 animate-spin text-white"></i> Mapeando substâncias…`;
+        `<i data-lucide="loader-2" class="w-4 h-4 animate-spin text-white"></i> Enviando para a nuvem…`;
 
-    const validRows = transformRows(rawJson);
-    if (!validRows.length) throw new Error(
-        'Nenhum medicamento passou pela validação mínima ' +
-        '(requer Substância + Registro ANVISA ou EAN).'
-    );
+    const runId = `cmed_${new Date().toISOString().replace(/[:.]/g, '-')}`;
+    await backupRawToStorage(rawJson, file.name, runId, firestoreFns);
 
-    // Adiciona campo ai_extraction: null a cada doc (será preenchido pelo passo IA)
-    validRows.forEach(row => {
-        row.data.ai_extraction = null;
-    });
+    notify('☁️ Arquivo enviado! Processamento em andamento na nuvem…', 'info');
+    console.log(`[ETL:0b] runId=${runId} — aguardando Cloud Function`);
 
-    // Conta itens flagados para IA
-    const aiRequiredCount = validRows.filter(r => r.data.ai_required).length;
-    const compoundCount   = validRows.filter(r => r.data.is_compound).length;
-    console.log(`[ETL:1] Transform: ${validRows.length} válidos — ${aiRequiredCount} flagados IA, ${compoundCount} compostos`);
-    notify(`Etapa 3/5 — ${validRows.length} mapeados (${aiRequiredCount} flagados para IA)`, 'info');
-
-    // ── [2] Criar versão (INATIVA) em catalog_versions ───────────────────
-    notify('Etapa 4/5 — Criando nova versão do catálogo…', 'info');
-
-    // Descobre a versão mais recente para auto-incremento
-    let currentVersion = 0;
-    try {
-        const versionsCol = collection(db, 'catalog_versions');
-        const vq = query(versionsCol, orderBy('version', 'desc'), limit(1));
-        const vSnap = await getDocs(vq);
-        if (!vSnap.empty) {
-            currentVersion = vSnap.docs[0].data().version || 0;
-        }
-    } catch (_) { /* primeira versão */ }
-
-    const newVersion = currentVersion + 1;
-    const versionId = `cmed_v${newVersion}_${Date.now()}`;
-
-    // Cria o doc de metadados da versão
-    const versionDocRef = docFn(db, 'catalog_versions', versionId);
-    await setDoc(versionDocRef, {
-        status:                 'inactive',
-        version:                newVersion,
-        source_file:            file.name,
-        row_count:              validRows.length,
-        etl_run_id:             runId,
-        raw_storage_path:       backupResult?.storagePath || null,
-        raw_download_url:       backupResult?.downloadUrl || null,
-        created_at:             new Date(),
-        activated_at:           null,
-        ai_extraction_status:   'pending',
-        ai_extraction_progress: { total: validRows.length, processed: 0, below_threshold: 0 },
-        ai_required_count:      aiRequiredCount,
-        compound_count:         compoundCount,
-    });
-    console.log(`[ETL:2] Versão ${versionId} (v${newVersion}) criada como INATIVA`);
-
-    // ── [3] Load — escreve na subcoleção medications ─────────────────────
-    notify(`Etapa 5/5 — Gravando ${validRows.length} medicamentos (v${newVersion})…`, 'info');
-    const totalSaved = await loadToFirestore(validRows, btnElement, runId, versionId, firestoreFns);
-
-    // Actualiza contagem real no doc de versão
-    try {
-        await updateDoc(versionDocRef, { row_count: totalSaved });
-    } catch (_) { /* não crítico */ }
-
-    // ── [4] Registar versão em official_table_versions ─────────────────
-    // Permite que o CMED apareça no grid "Arquivos Mapeados no Sistema"
-    try {
-        const officialRef = collection(db, 'official_table_versions');
-        await addDoc(officialRef, {
-            type:         'cmed',
-            url:          backupResult?.downloadUrl || '',
-            storagePath:  backupResult?.storagePath || '',
-            updatedAt:    new Date(),
-            version:      newVersion,
-            row_count:    totalSaved,
-            source_file:  file.name,
-            etl_run_id:   runId,
-            catalog_version_id: versionId,
-        });
-        console.log(`[ETL:4] Versão CMED v${newVersion} registada em official_table_versions`);
-    } catch (err) {
-        console.warn('[ETL:4] Falha ao registar em official_table_versions (não crítico):', err.message);
-    }
-
-    console.timeEnd('[ETL] Total');
-    notify(
-        `✅ Versão ${newVersion} criada com ${totalSaved} medicamentos (INATIVA). ` +
-        `Active-a no painel para que o sistema a utilize.`,
-        'success'
-    );
+    // Retorna o runId para que o chamador possa fazer poll via onSnapshot
+    return runId;
 }
 
 // ═════════════════════════════════════════════════════════════════════════════

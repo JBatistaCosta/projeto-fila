@@ -1,11 +1,14 @@
 const { onDocumentUpdated } = require("firebase-functions/v2/firestore");
+const { onObjectFinalized } = require("firebase-functions/v2/storage");
 const { onRequest, onCall, HttpsError } = require("firebase-functions/v2/https");
 const { initializeApp } = require("firebase-admin/app");
 const { getFirestore } = require("firebase-admin/firestore");
+const { getStorage } = require("firebase-admin/storage");
 const textToSpeech = require('@google-cloud/text-to-speech');
 const logger = require("firebase-functions/logger");
 const { archivePatientData } = require("./history.js");
 const { getAuth } = require("firebase-admin/auth");
+const { transformRows, loadToFirestore } = require("./cmedTransform.js");
 
 // Initialize Firebase and Text-to-Speech client
 initializeApp();
@@ -856,6 +859,152 @@ exports.syncSuperAdminClaim = onDocumentUpdated(
             } catch (error) {
                 logger.error(`Erro ao definir Custom Claim para ${event.params.userId}:`, error);
             }
+        }
+    }
+);
+
+/**
+ * onCmedFileUpload — Storage trigger para o pipeline ETL CMED.
+ *
+ * Disparado quando o cliente faz upload do raw backup JSON para:
+ *   official_data/cmed/raw/{runId}.json
+ *
+ * Executa Transform + Load + Register de forma assíncrona no backend,
+ * sem bloquear o browser. O cliente usa onSnapshot em etl_runs/{runId}
+ * para acompanhar o progresso.
+ */
+exports.onCmedFileUpload = onObjectFinalized(
+    {
+        timeoutSeconds: 540,
+        memory: '1GiB',
+        maxInstances: 2,
+    },
+    async (event) => {
+        const filePath = event.data.name;
+
+        // Só processa arquivos na rota esperada
+        if (!filePath || !filePath.startsWith('official_data/cmed/raw/') || !filePath.endsWith('.json')) {
+            return null;
+        }
+
+        const runId = filePath.replace('official_data/cmed/raw/', '').replace('.json', '');
+        const db = getFirestore();
+        const runRef = db.collection('etl_runs').doc(runId);
+
+        logger.info(`[ETL CF] Iniciando processamento do runId: ${runId}`);
+
+        // Marca como em execução
+        try {
+            await runRef.update({ status: 'running', started_at: new Date() });
+        } catch (err) {
+            // O doc pode não existir ainda em edge cases — cria se necessário
+            logger.warn(`[ETL CF] etl_runs/${runId} não encontrado, criando...`);
+            await runRef.set({
+                raw_path: filePath,
+                status: 'running',
+                started_at: new Date(),
+            }, { merge: true });
+        }
+
+        try {
+            // ── [0] Lê raw JSON do Storage ────────────────────────────────
+            const bucket = getStorage().bucket();
+            const file = bucket.file(filePath);
+            const [contents] = await file.download();
+            const rawJson = JSON.parse(contents.toString('utf8'));
+
+            if (!rawJson?.length) throw new Error('Raw JSON vazio ou inválido.');
+            logger.info(`[ETL CF] ${rawJson.length} linhas lidas do Storage`);
+
+            await runRef.update({ status: 'transforming', row_count_raw: rawJson.length });
+
+            // ── [1] Transform ─────────────────────────────────────────────
+            const validRows = transformRows(rawJson);
+            if (!validRows.length) throw new Error('Nenhum medicamento válido após transformação.');
+
+            const aiRequiredCount = validRows.filter(r => r.data.ai_required).length;
+            const compoundCount   = validRows.filter(r => r.data.is_compound).length;
+            logger.info(`[ETL CF] Transform: ${validRows.length} válidos, ${aiRequiredCount} IA, ${compoundCount} compostos`);
+
+            // ── [2] Cria versão INATIVA em catalog_versions ───────────────
+            let currentVersion = 0;
+            try {
+                const vSnap = await db.collection('catalog_versions')
+                    .orderBy('version', 'desc').limit(1).get();
+                if (!vSnap.empty) currentVersion = vSnap.docs[0].data().version || 0;
+            } catch (_) { /* primeira versão */ }
+
+            const newVersion = currentVersion + 1;
+            const versionId  = `cmed_v${newVersion}_${Date.now()}`;
+
+            // Lê metadados do etl_run para source_file e raw_path
+            const runSnap  = await runRef.get();
+            const runData  = runSnap.data() || {};
+            const sourceFile    = runData.source_file || 'desconhecido.xlsx';
+            const rawStoragePath = runData.raw_path || filePath;
+            const rawDownloadUrl = runData.raw_download_url || null;
+
+            const versionRef = db.collection('catalog_versions').doc(versionId);
+            await versionRef.set({
+                status:                 'inactive',
+                version:                newVersion,
+                source_file:            sourceFile,
+                row_count:              validRows.length,
+                etl_run_id:             runId,
+                raw_storage_path:       rawStoragePath,
+                raw_download_url:       rawDownloadUrl,
+                created_at:             new Date(),
+                activated_at:           null,
+                ai_extraction_status:   'pending',
+                ai_extraction_progress: { total: validRows.length, processed: 0, below_threshold: 0 },
+                ai_required_count:      aiRequiredCount,
+                compound_count:         compoundCount,
+            });
+            logger.info(`[ETL CF] Versão ${versionId} (v${newVersion}) criada como INATIVA`);
+
+            await runRef.update({ status: 'loading', version_id: versionId });
+
+            // ── [3] Load — escreve medicamentos na subcoleção ─────────────
+            const totalSaved = await loadToFirestore(validRows, versionId, db);
+            await versionRef.update({ row_count: totalSaved });
+            logger.info(`[ETL CF] Load: ${totalSaved} medicamentos gravados`);
+
+            // ── [4] Regista em official_table_versions ─────────────────────
+            try {
+                await db.collection('official_table_versions').add({
+                    type:                'cmed',
+                    url:                 rawDownloadUrl || '',
+                    storagePath:         rawStoragePath,
+                    updatedAt:           new Date(),
+                    version:             newVersion,
+                    row_count:           totalSaved,
+                    source_file:         sourceFile,
+                    etl_run_id:          runId,
+                    catalog_version_id:  versionId,
+                });
+            } catch (err) {
+                logger.warn('[ETL CF] Falha ao registar em official_table_versions (não crítico):', err.message);
+            }
+
+            // ── Conclui ───────────────────────────────────────────────────
+            await runRef.update({
+                status:       'completed',
+                saved_count:  totalSaved,
+                version_id:   versionId,
+                completed_at: new Date(),
+            });
+
+            logger.info(`[ETL CF] Concluído: runId=${runId}, versão=${versionId}, ${totalSaved} docs`);
+            return null;
+
+        } catch (err) {
+            logger.error('[ETL CF] Erro fatal:', err);
+            await runRef.update({
+                status:        'error',
+                error_message: err.message,
+                failed_at:     new Date(),
+            }).catch(() => {});
+            throw err; // Permite retry automático do Cloud Functions
         }
     }
 );
