@@ -1,324 +1,656 @@
-// patientStatusEngine.js v2
-// Motor de status de pacientes com suporte a plugins de setores customizados.
+// src/modules/patientStatusEngine.js
+// ═══════════════════════════════════════════════════════════════════════════
+// Motor de Máquina de Estados para Fluxo de Pacientes — v2 EXTENSÍVEL
+// ═══════════════════════════════════════════════════════════════════════════
+//
+// ARQUITETURA:
+//
+//   ┌──────────────────────────────────────────────────────────────────┐
+//   │  CORE (imutável)         │  PLUGINS (do Firestore)              │
+//   │  - STATUS base           │  - custom_workflows/{sectorId}       │
+//   │  - TRANSITIONS base      │  - { statuses: [], transitions: [] } │
+//   │  - canTransition()       │  - Carregados via loadSectorPlugin() │
+//   │  - executeTransition()   │  - Mesclados no grafo em runtime     │
+//   └──────────────────────────────────────────────────────────────────┘
+//
+//   O SuperAdmin cria novos setores no painel (ex: "Laboratório", "Fisioterapia").
+//   Cada setor define seus próprios estados e transições numa coleção Firestore.
+//   O engine carrega e mescla esses plugins sem recompilar.
+//
+// ═══════════════════════════════════════════════════════════════════════════
 
 import { db, state } from '../core/firebaseConfig.js';
 import {
-    doc, getDoc, setDoc, updateDoc, deleteDoc, addDoc,
-    collection, getDocs, serverTimestamp
+    doc, getDoc, updateDoc, setDoc, deleteDoc, addDoc,
+    collection, getDocs, serverTimestamp, runTransaction
 } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+import { Toast } from '../ui/toast.js';
 
-// ─── STATUS CONSTANTS ────────────────────────────────────────────────────────────
-export const STATUS = {
-    // Triagem
-    AWAITING_TRIAGE:           'aguardando-triagem',
-    CALLED_TRIAGE:             'chamado-triagem',
-    IN_TRIAGE:                 'em-triagem',
 
-    // Atendimento médico
-    AWAITING_APPOINTMENT:      'aguardando-atendimento',
-    CALLED_DOCTOR:             'chamado-medico',
-    IN_APPOINTMENT:            'em-atendimento',
+// ─────────────────────────────────────────────────────────────────────────
+// 1. DICIONÁRIO DE ESTADOS CORE (Single Source of Truth)
+// ─────────────────────────────────────────────────────────────────────────
+//   Toda string de status que já existe no sistema DEVE estar aqui.
+//   Strings soltas como 'aguardando-triagem' ficam PROIBIDAS no resto do código.
+//
+//   Para setores novos criados via SuperAdmin, os status são adicionados
+//   dinamicamente pelo plugin system (seção 7).
 
-    // Retorno
-    AWAITING_RETURN:           'aguardando-retorno',
-    CALLED_RETURN:             'chamado-retorno',
-    IN_RETURN:                 'em-retorno',
+export const STATUS = Object.freeze({
 
-    // Radiologia ambulatorial
-    AWAITING_RX_AMBULATORIAL:  'aguardando-rx-ambulatorial',
-    CALLED_RX_AMBULATORIAL:    'chamado-rx-ambulatorial',
-    IN_RX_AMBULATORIAL:        'em-rx-ambulatorial',
+    // ── Recepção ──────────────────────────
+    AWAITING_TRIAGE:            'aguardando-triagem',
+    AWAITING_RETURN:            'aguardando-retorno',
 
-    // Radiologia hospitalar
-    AWAITING_RX_HOSPITALAR:    'aguardando-rx-hospitalar',
-    CALLED_RX_HOSPITALAR:      'chamado-rx-hospitalar',
-    IN_RX_HOSPITALAR:          'em-rx-hospitalar',
+    // ── Triagem ──────────────────────────
+    CALLED_TRIAGE:              'chamado-triagem',
+    IN_TRIAGE:                  'em-triagem',
 
-    // Internamento e Enfermaria
-    AWAITING_ADMISSION:        'aguardando-internamento',
-    IN_NURSING:                'em-enfermaria',
+    // ── Atendimento Médico ───────────────
+    AWAITING_APPOINTMENT:       'aguardando-atendimento',
+    CALLED_DOCTOR:              'chamado-medico',
+    CALLED_RETURN:              'chamado-retorno',
+    IN_APPOINTMENT:             'em-atendimento',
+    IN_RETURN:                  'em-retorno',
 
-    // Terminais
-    DISCHARGED:                'atendido',
-    EVASION:                   'evadido',
-    DISCHARGED_RX:             'atendido-rx',
-    ADMITTED:                  'internado',
-    DISCHARGED_NURSING:        'alta-enfermaria',
-    DISCHARGED_INPATIENT:      'alta-internamento',
-    NO_SHOW_TRIAGE:            'nao-compareceu-triagem',
-    NO_SHOW_DOCTOR:            'nao-compareceu-medico',
-    NO_SHOW_RX:                'nao-compareceu-rx',
-    CANCELLED_USER:            'cancelado-usuario',
-};
+    // ── Radiologia Ambulatorial ──────────
+    AWAITING_RX_AMBULATORIAL:   'aguardando-rx-ambulatorial',
+    CALLED_RX_AMBULATORIAL:     'chamado-rx-ambulatorial',
+    IN_RX_AMBULATORIAL:         'em-rx-ambulatorial',
 
-// ─── CORE GRAPH (statuses e transitions fixos do sistema) ────────────────────────
-const CORE_STATUSES = [
-    { slug: STATUS.AWAITING_TRIAGE,          label: 'Aguardando Triagem',            isTerminal: false },
-    { slug: STATUS.CALLED_TRIAGE,            label: 'Chamado para Triagem',          isTerminal: false },
-    { slug: STATUS.IN_TRIAGE,                label: 'Em Triagem',                    isTerminal: false },
-    { slug: STATUS.AWAITING_APPOINTMENT,     label: 'Aguardando Atendimento',        isTerminal: false },
-    { slug: STATUS.CALLED_DOCTOR,            label: 'Chamado Médico',                isTerminal: false },
-    { slug: STATUS.IN_APPOINTMENT,           label: 'Em Atendimento',                isTerminal: false },
-    { slug: STATUS.AWAITING_RETURN,          label: 'Aguardando Retorno',            isTerminal: false },
-    { slug: STATUS.CALLED_RETURN,            label: 'Chamado Retorno',               isTerminal: false },
-    { slug: STATUS.IN_RETURN,                label: 'Em Retorno',                    isTerminal: false },
-    { slug: STATUS.AWAITING_RX_AMBULATORIAL, label: 'Aguardando Radiologia',         isTerminal: false },
-    { slug: STATUS.CALLED_RX_AMBULATORIAL,   label: 'Chamado Radiologia',            isTerminal: false },
-    { slug: STATUS.IN_RX_AMBULATORIAL,       label: 'Em Radiologia',                 isTerminal: false },
-    { slug: STATUS.AWAITING_RX_HOSPITALAR,   label: 'Aguardando Radiologia (Hosp.)', isTerminal: false },
-    { slug: STATUS.CALLED_RX_HOSPITALAR,     label: 'Chamado Radiologia (Hosp.)',    isTerminal: false },
-    { slug: STATUS.IN_RX_HOSPITALAR,         label: 'Em Radiologia (Hosp.)',         isTerminal: false },
-    { slug: STATUS.AWAITING_ADMISSION,       label: 'Aguardando Internamento',       isTerminal: false },
-    { slug: STATUS.IN_NURSING,               label: 'Em Enfermaria/Observação',      isTerminal: false },
-    { slug: STATUS.DISCHARGED,               label: 'Alta Médica',                   isTerminal: true  },
-    { slug: STATUS.EVASION,                  label: 'Evasão',                        isTerminal: true  },
-    { slug: STATUS.DISCHARGED_RX,            label: 'Atendido Radiologia',           isTerminal: true  },
-    { slug: STATUS.ADMITTED,                 label: 'Internado',                     isTerminal: true  },
-    { slug: STATUS.DISCHARGED_NURSING,       label: 'Alta Enfermaria',               isTerminal: true  },
-    { slug: STATUS.DISCHARGED_INPATIENT,     label: 'Alta Internamento',             isTerminal: true  },
-    { slug: STATUS.NO_SHOW_TRIAGE,           label: 'Não Compareceu (Triagem)',      isTerminal: true  },
-    { slug: STATUS.NO_SHOW_DOCTOR,           label: 'Não Compareceu (Médico)',       isTerminal: true  },
-    { slug: STATUS.NO_SHOW_RX,               label: 'Não Compareceu (Radiologia)',   isTerminal: true  },
-    { slug: STATUS.CANCELLED_USER,           label: 'Cancelado',                     isTerminal: true  },
-];
+    // ── Radiologia Hospitalar ────────────
+    AWAITING_RX_HOSPITALAR:     'aguardando-rx-hospitalar',
+    CALLED_RX_HOSPITALAR:       'chamado-rx-hospitalar',
+    IN_RX_HOSPITALAR:           'em-rx-hospitalar',
 
-const CORE_TRANSITIONS = [
-    // Triagem
-    { from: STATUS.AWAITING_TRIAGE,          to: STATUS.CALLED_TRIAGE },
-    { from: STATUS.CALLED_TRIAGE,            to: STATUS.IN_TRIAGE },
-    { from: STATUS.CALLED_TRIAGE,            to: STATUS.AWAITING_TRIAGE },
-    { from: STATUS.IN_TRIAGE,                to: STATUS.AWAITING_APPOINTMENT },
-    { from: STATUS.IN_TRIAGE,                to: STATUS.AWAITING_TRIAGE },
-    // Médico
-    { from: STATUS.AWAITING_APPOINTMENT,     to: STATUS.CALLED_DOCTOR },
-    { from: STATUS.CALLED_DOCTOR,            to: STATUS.IN_APPOINTMENT },
-    { from: STATUS.CALLED_DOCTOR,            to: STATUS.AWAITING_APPOINTMENT },
-    { from: STATUS.IN_APPOINTMENT,           to: STATUS.DISCHARGED },
-    { from: STATUS.IN_APPOINTMENT,           to: STATUS.EVASION },
-    { from: STATUS.IN_APPOINTMENT,           to: STATUS.AWAITING_RX_HOSPITALAR },
-    { from: STATUS.IN_APPOINTMENT,           to: STATUS.AWAITING_ADMISSION },
-    { from: STATUS.IN_APPOINTMENT,           to: STATUS.IN_NURSING },
-    { from: STATUS.IN_APPOINTMENT,           to: STATUS.AWAITING_APPOINTMENT },
-    // Retorno
-    { from: STATUS.AWAITING_RETURN,          to: STATUS.CALLED_RETURN },
-    { from: STATUS.CALLED_RETURN,            to: STATUS.IN_RETURN },
-    { from: STATUS.CALLED_RETURN,            to: STATUS.AWAITING_RETURN },
-    { from: STATUS.IN_RETURN,                to: STATUS.DISCHARGED },
-    { from: STATUS.IN_RETURN,                to: STATUS.EVASION },
-    { from: STATUS.IN_RETURN,                to: STATUS.AWAITING_RX_HOSPITALAR },
-    { from: STATUS.IN_RETURN,                to: STATUS.AWAITING_ADMISSION },
-    { from: STATUS.IN_RETURN,                to: STATUS.IN_NURSING },
-    { from: STATUS.IN_RETURN,                to: STATUS.AWAITING_RETURN },
-    // Radiologia ambulatorial
-    { from: STATUS.AWAITING_RX_AMBULATORIAL, to: STATUS.CALLED_RX_AMBULATORIAL },
-    { from: STATUS.CALLED_RX_AMBULATORIAL,   to: STATUS.IN_RX_AMBULATORIAL },
-    { from: STATUS.CALLED_RX_AMBULATORIAL,   to: STATUS.AWAITING_RX_AMBULATORIAL },
-    { from: STATUS.IN_RX_AMBULATORIAL,       to: STATUS.DISCHARGED_RX },
-    { from: STATUS.IN_RX_AMBULATORIAL,       to: STATUS.AWAITING_TRIAGE },
-    { from: STATUS.IN_RX_AMBULATORIAL,       to: STATUS.AWAITING_RETURN },
-    // Radiologia hospitalar
-    { from: STATUS.AWAITING_RX_HOSPITALAR,   to: STATUS.CALLED_RX_HOSPITALAR },
-    { from: STATUS.CALLED_RX_HOSPITALAR,     to: STATUS.IN_RX_HOSPITALAR },
-    { from: STATUS.CALLED_RX_HOSPITALAR,     to: STATUS.AWAITING_RX_HOSPITALAR },
-    { from: STATUS.IN_RX_HOSPITALAR,         to: STATUS.DISCHARGED_RX },
-    { from: STATUS.IN_RX_HOSPITALAR,         to: STATUS.AWAITING_TRIAGE },
-    { from: STATUS.IN_RX_HOSPITALAR,         to: STATUS.AWAITING_RETURN },
-    // Enfermaria
-    { from: STATUS.IN_NURSING,               to: STATUS.AWAITING_RETURN },
-    { from: STATUS.IN_NURSING,               to: STATUS.DISCHARGED_NURSING },
-    // Internamento
-    { from: STATUS.AWAITING_ADMISSION,       to: STATUS.ADMITTED },
-];
+    // ── Enfermaria / Observação ──────────
+    IN_NURSING:                 'em-enfermaria',
+    AWAITING_ADMISSION:         'aguardando-internamento',
 
-// ─── ENGINE CLASS ────────────────────────────────────────────────────────────────
-class _StatusEngine {
-    constructor() {
-        this._statusMap = new Map();    // slug → { label, isTerminal }
-        this._transitionMap = new Map(); // fromSlug → Set<toSlug>
-        this._plugins = [];
+    // ── Terminais (geram arquivamento) ───
+    DISCHARGED:                 'atendido',
+    DISCHARGED_RX:              'atendido-rx',
+    ADMITTED:                   'internado',
+    EVASION:                    'evadido',
+    CANCELED:                   'cancelado-usuario',
+    NO_SHOW_TRIAGE:             'nao-compareceu-triagem',
+    NO_SHOW_DOCTOR:             'nao-compareceu-medico',
+    NO_SHOW_RX:                 'nao-compareceu-rx',
+    DISCHARGED_NURSING:         'alta-enfermaria',
+    DISCHARGED_ADMISSION:       'alta-internamento',
+});
 
-        for (const s of CORE_STATUSES) {
-            this._statusMap.set(s.slug, { label: s.label, isTerminal: s.isTerminal });
-        }
-        for (const t of CORE_TRANSITIONS) {
-            if (!this._transitionMap.has(t.from)) {
-                this._transitionMap.set(t.from, new Set());
-            }
-            this._transitionMap.get(t.from).add(t.to);
+
+// ─────────────────────────────────────────────────────────────────────────
+// 2. REGISTROS DINÂMICOS (mutáveis em runtime pelos plugins)
+// ─────────────────────────────────────────────────────────────────────────
+
+const _dynamicStatuses = new Map();     // slug → { label, sectorId, sectorCode, isTerminal }
+const _dynamicTransitions = new Map();  // from-slug → Set<to-slug>
+const _loadedPlugins = new Set();       // sectorIds já carregados
+
+
+// ─────────────────────────────────────────────────────────────────────────
+// 3. TABELAS DERIVADAS
+// ─────────────────────────────────────────────────────────────────────────
+
+function buildStatusLabel() {
+    const labels = {};
+    for (const [key, value] of Object.entries(STATUS)) {
+        labels[value] = key;
+    }
+    for (const [slug, meta] of _dynamicStatuses) {
+        labels[slug] = meta.label || slug.toUpperCase().replace(/-/g, '_');
+    }
+    return labels;
+}
+
+let _statusLabelCache = buildStatusLabel();
+
+export function getStatusLabel(statusSlug) {
+    return _statusLabelCache[statusSlug] || statusSlug;
+}
+
+
+// ─────────────────────────────────────────────────────────────────────────
+// 4. TERMINAIS
+// ─────────────────────────────────────────────────────────────────────────
+
+const _terminalSet = new Set([
+    STATUS.DISCHARGED,
+    STATUS.DISCHARGED_RX,
+    STATUS.ADMITTED,
+    STATUS.EVASION,
+    STATUS.CANCELED,
+    STATUS.NO_SHOW_TRIAGE,
+    STATUS.NO_SHOW_DOCTOR,
+    STATUS.NO_SHOW_RX,
+    STATUS.DISCHARGED_NURSING,
+    STATUS.DISCHARGED_ADMISSION,
+]);
+
+export function isTerminal(status) {
+    return _terminalSet.has(status);
+}
+
+
+// ─────────────────────────────────────────────────────────────────────────
+// 5. GRAFO DE TRANSIÇÕES CORE
+// ─────────────────────────────────────────────────────────────────────────
+
+const _coreTransitions = new Map([
+
+    // ── RECEPÇÃO → TRIAGEM ──
+    [STATUS.AWAITING_TRIAGE, new Set([
+        STATUS.CALLED_TRIAGE,
+        STATUS.AWAITING_RX_AMBULATORIAL,
+        STATUS.CANCELED,
+        STATUS.NO_SHOW_TRIAGE,
+    ])],
+
+    [STATUS.AWAITING_RETURN, new Set([
+        STATUS.CALLED_RETURN,
+        STATUS.CALLED_DOCTOR,
+        STATUS.CANCELED,
+    ])],
+
+    // ── TRIAGEM ──
+    [STATUS.CALLED_TRIAGE, new Set([
+        STATUS.IN_TRIAGE,
+        STATUS.AWAITING_TRIAGE,
+        STATUS.NO_SHOW_TRIAGE,
+    ])],
+
+    [STATUS.IN_TRIAGE, new Set([
+        STATUS.AWAITING_APPOINTMENT,
+        STATUS.EVASION,
+    ])],
+
+    // ── ATENDIMENTO MÉDICO ──
+    [STATUS.AWAITING_APPOINTMENT, new Set([
+        STATUS.CALLED_DOCTOR,
+        STATUS.CANCELED,
+        STATUS.NO_SHOW_DOCTOR,
+    ])],
+
+    [STATUS.CALLED_DOCTOR, new Set([
+        STATUS.IN_APPOINTMENT,
+        STATUS.AWAITING_APPOINTMENT,
+        STATUS.NO_SHOW_DOCTOR,
+    ])],
+
+    [STATUS.CALLED_RETURN, new Set([
+        STATUS.IN_RETURN,
+        STATUS.AWAITING_RETURN,
+    ])],
+
+    [STATUS.IN_APPOINTMENT, new Set([
+        STATUS.DISCHARGED,
+        STATUS.EVASION,
+        STATUS.AWAITING_RX_HOSPITALAR,
+        STATUS.AWAITING_ADMISSION,
+        STATUS.IN_NURSING,
+    ])],
+
+    [STATUS.IN_RETURN, new Set([
+        STATUS.DISCHARGED,
+        STATUS.EVASION,
+        STATUS.AWAITING_RX_HOSPITALAR,
+        STATUS.AWAITING_ADMISSION,
+        STATUS.IN_NURSING,
+    ])],
+
+    // ── RADIOLOGIA AMBULATORIAL ──
+    [STATUS.AWAITING_RX_AMBULATORIAL, new Set([
+        STATUS.CALLED_RX_AMBULATORIAL,
+        STATUS.CANCELED,
+        STATUS.NO_SHOW_RX,
+    ])],
+
+    [STATUS.CALLED_RX_AMBULATORIAL, new Set([
+        STATUS.IN_RX_AMBULATORIAL,
+        STATUS.AWAITING_RX_AMBULATORIAL,
+        STATUS.NO_SHOW_RX,
+    ])],
+
+    [STATUS.IN_RX_AMBULATORIAL, new Set([
+        STATUS.DISCHARGED_RX,
+        STATUS.AWAITING_TRIAGE,
+        STATUS.AWAITING_RETURN,
+    ])],
+
+    // ── RADIOLOGIA HOSPITALAR ──
+    [STATUS.AWAITING_RX_HOSPITALAR, new Set([
+        STATUS.CALLED_RX_HOSPITALAR,
+        STATUS.NO_SHOW_RX,
+    ])],
+
+    [STATUS.CALLED_RX_HOSPITALAR, new Set([
+        STATUS.IN_RX_HOSPITALAR,
+        STATUS.AWAITING_RX_HOSPITALAR,
+    ])],
+
+    [STATUS.IN_RX_HOSPITALAR, new Set([
+        STATUS.DISCHARGED_RX,
+        STATUS.AWAITING_RETURN,
+        STATUS.IN_NURSING,
+    ])],
+
+    // ── ENFERMARIA / OBSERVAÇÃO ──
+    [STATUS.IN_NURSING, new Set([
+        STATUS.AWAITING_RETURN,
+        STATUS.DISCHARGED_NURSING,
+    ])],
+
+    // ── INTERNAMENTO ──
+    [STATUS.AWAITING_ADMISSION, new Set([
+        STATUS.ADMITTED,
+    ])],
+]);
+
+
+// ─────────────────────────────────────────────────────────────────────────
+// 6. VALIDAÇÃO (CORE + plugins)
+// ─────────────────────────────────────────────────────────────────────────
+
+export function canTransition(currentStatus, nextStatus) {
+    const coreSet = _coreTransitions.get(currentStatus);
+    if (coreSet && coreSet.has(nextStatus)) return true;
+
+    const dynSet = _dynamicTransitions.get(currentStatus);
+    if (dynSet && dynSet.has(nextStatus)) return true;
+
+    return false;
+}
+
+export function getAllowedTransitions(currentStatus) {
+    const merged = new Set();
+    const coreSet = _coreTransitions.get(currentStatus);
+    if (coreSet) coreSet.forEach(s => merged.add(s));
+    const dynSet = _dynamicTransitions.get(currentStatus);
+    if (dynSet) dynSet.forEach(s => merged.add(s));
+    return [...merged];
+}
+
+export function isKnownStatus(status) {
+    return Object.values(STATUS).includes(status) || _dynamicStatuses.has(status);
+}
+
+
+// ─────────────────────────────────────────────────────────────────────────
+// 7. SISTEMA DE PLUGINS (Setores do SuperAdmin)
+// ─────────────────────────────────────────────────────────────────────────
+//
+//  Firestore Schema:
+//
+//    institutions/{establishmentId}/custom_workflows/{sectorId}
+//    {
+//      sectorName: "Laboratório de Análises",
+//      sectorCode: "LAB",
+//      enabled: true,
+//      statuses: [
+//        { slug: "aguardando-lab", label: "Aguardando Laboratório", isTerminal: false },
+//        { slug: "chamado-lab",    label: "Chamado Laboratório",    isTerminal: false },
+//        { slug: "em-lab",         label: "Em Coleta/Análise",      isTerminal: false },
+//        { slug: "atendido-lab",   label: "Alta Laboratório",       isTerminal: true  },
+//      ],
+//      transitions: [
+//        { from: "aguardando-lab",   to: "chamado-lab"       },
+//        { from: "chamado-lab",      to: "em-lab"            },
+//        { from: "chamado-lab",      to: "aguardando-lab"    },  // revert
+//        { from: "em-lab",           to: "atendido-lab"      },  // terminal
+//        { from: "em-lab",           to: "aguardando-retorno"},  // conecta ao core
+//      ],
+//      entryPoints: [
+//        { from: "em-atendimento", to: "aguardando-lab" },
+//        { from: "em-retorno",     to: "aguardando-lab" },
+//      ]
+//    }
+
+export async function loadSectorPlugin(sectorId, force = false) {
+    if (!state.establishmentId) {
+        throw new Error('[StatusEngine] state.establishmentId não definido.');
+    }
+
+    if (_loadedPlugins.has(sectorId) && !force) {
+        return { loaded: false, reason: 'already_loaded' };
+    }
+
+    const docRef = doc(db, `institutions/${state.establishmentId}/custom_workflows`, sectorId);
+    const snap = await getDoc(docRef);
+
+    if (!snap.exists()) {
+        console.warn(`[StatusEngine] Plugin ${sectorId} não encontrado.`);
+        return { loaded: false, reason: 'not_found' };
+    }
+
+    const data = snap.data();
+
+    if (data.enabled === false) {
+        console.log(`[StatusEngine] Plugin "${data.sectorName}" desabilitado.`);
+        return { loaded: false, reason: 'disabled', sectorName: data.sectorName };
+    }
+
+    let statusCount = 0;
+    let transitionCount = 0;
+
+    // Registrar status
+    if (Array.isArray(data.statuses)) {
+        for (const s of data.statuses) {
+            if (!s.slug) continue;
+            _dynamicStatuses.set(s.slug, {
+                label: s.label || s.slug,
+                sectorId,
+                sectorCode: data.sectorCode || sectorId,
+                isTerminal: s.isTerminal === true,
+            });
+            if (s.isTerminal) _terminalSet.add(s.slug);
+            statusCount++;
         }
     }
 
-    // ── Plugin loading ──────────────────────────────────────────────────────────
-    async loadAllPlugins() {
-        if (!state.establishmentId) return;
-        try {
-            const col = collection(db, `institutions/${state.establishmentId}/custom_workflows`);
-            const snap = await getDocs(col);
-            for (const pluginDoc of snap.docs) {
-                const data = pluginDoc.data();
-                if (!data.enabled) continue;
-                this._loadPlugin(data);
-            }
-            console.log(`[StatusEngine] Carregados ${snap.size} workflow(s) customizado(s).`);
-        } catch (e) {
-            console.warn('[StatusEngine] Falha ao carregar plugins (custom_workflows):', e);
+    // Transições internas
+    if (Array.isArray(data.transitions)) {
+        for (const t of data.transitions) {
+            if (!t.from || !t.to) continue;
+            if (!_dynamicTransitions.has(t.from)) _dynamicTransitions.set(t.from, new Set());
+            _dynamicTransitions.get(t.from).add(t.to);
+            transitionCount++;
         }
     }
 
-    _loadPlugin(pluginData) {
-        for (const s of (pluginData.statuses || [])) {
-            if (!this._statusMap.has(s.slug)) {
-                this._statusMap.set(s.slug, { label: s.label, isTerminal: !!s.isTerminal });
+    // Entry points (CORE → setor)
+    if (Array.isArray(data.entryPoints)) {
+        for (const ep of data.entryPoints) {
+            if (!ep.from || !ep.to) continue;
+            // Se o "from" é core, injeta a aresta direto no Set do core
+            const coreSet = _coreTransitions.get(ep.from);
+            if (coreSet) {
+                coreSet.add(ep.to);
+            } else {
+                // Senão, vai pro dinâmico
+                if (!_dynamicTransitions.has(ep.from)) _dynamicTransitions.set(ep.from, new Set());
+                _dynamicTransitions.get(ep.from).add(ep.to);
             }
+            transitionCount++;
         }
-        for (const t of (pluginData.transitions || [])) {
-            if (!this._transitionMap.has(t.from)) this._transitionMap.set(t.from, new Set());
-            this._transitionMap.get(t.from).add(t.to);
+    }
+
+    _statusLabelCache = buildStatusLabel();
+    _loadedPlugins.add(sectorId);
+
+    console.log(`[StatusEngine] Plugin "${data.sectorName}": +${statusCount} status, +${transitionCount} transições`);
+
+    return { loaded: true, sectorName: data.sectorName, statusCount, transitionCount };
+}
+
+export async function loadAllPlugins() {
+    if (!state.establishmentId) {
+        console.warn('[StatusEngine] Sem establishmentId — plugins não carregados.');
+        return { pluginsLoaded: 0 };
+    }
+
+    const colRef = collection(db, `institutions/${state.establishmentId}/custom_workflows`);
+    const snap = await getDocs(colRef);
+
+    let pluginsLoaded = 0;
+    let totalStatuses = 0;
+    let totalTransitions = 0;
+
+    for (const docSnap of snap.docs) {
+        const result = await loadSectorPlugin(docSnap.id);
+        if (result.loaded) {
+            pluginsLoaded++;
+            totalStatuses += result.statusCount;
+            totalTransitions += result.transitionCount;
         }
-        for (const ep of (pluginData.entryPoints || [])) {
-            if (!this._transitionMap.has(ep.from)) this._transitionMap.set(ep.from, new Set());
-            this._transitionMap.get(ep.from).add(ep.to);
+    }
+
+    console.log(
+        `[StatusEngine] Boot: ${pluginsLoaded} plugin(s), ` +
+        `${Object.keys(STATUS).length + totalStatuses} status totais`
+    );
+
+    return { pluginsLoaded, totalStatuses, totalTransitions };
+}
+
+export function unloadPlugin(sectorId) {
+    // Limpar status do setor
+    for (const [slug, meta] of _dynamicStatuses) {
+        if (meta.sectorId === sectorId) {
+            _dynamicStatuses.delete(slug);
+            _terminalSet.delete(slug);
         }
-        this._plugins.push({
-            sectorCode: pluginData.sectorCode,
-            sectorName: pluginData.sectorName,
+    }
+    // Limpar transições que partem de status deste setor
+    for (const [from] of _dynamicTransitions) {
+        const meta = _dynamicStatuses.get(from);
+        if (meta && meta.sectorId === sectorId) {
+            _dynamicTransitions.delete(from);
+        }
+    }
+    _loadedPlugins.delete(sectorId);
+    _statusLabelCache = buildStatusLabel();
+    console.log(`[StatusEngine] Plugin ${sectorId} descarregado.`);
+}
+
+
+// ─────────────────────────────────────────────────────────────────────────
+// 8. EXECUÇÃO COM AUDIT LOG (TRANSAÇÃO ATÔMICA)
+// ─────────────────────────────────────────────────────────────────────────
+
+/**
+ * @param {string} patientId
+ * @param {string} nextStatus   - STATUS.* ou slug dinâmico
+ * @param {string} userId
+ * @param {Object} [extraFields={}]
+ * @param {Object} [options={}]
+ * @param {string} [options.reason]
+ * @param {boolean} [options.skipArchive]
+ * @param {string} [options.sectorCode]
+ * @returns {Promise<{success, oldStatus, newStatus, auditId}>}
+ */
+export async function executeTransition(patientId, nextStatus, userId, extraFields = {}, options = {}) {
+
+    if (!patientId || !nextStatus || !userId) {
+        throw new Error('[StatusEngine] patientId, nextStatus e userId são obrigatórios.');
+    }
+    if (!state.establishmentId) {
+        throw new Error('[StatusEngine] state.establishmentId não definido.');
+    }
+
+    const basePath = `institutions/${state.establishmentId}/patients`;
+    const patRef = doc(db, basePath, patientId);
+    const terminal = isTerminal(nextStatus);
+
+    let result = { success: false, oldStatus: null, newStatus: nextStatus, auditId: null };
+
+    try {
+        await runTransaction(db, async (transaction) => {
+
+            // ── Leitura atômica ──
+            const patSnap = await transaction.get(patRef);
+            if (!patSnap.exists()) {
+                throw new Error(`[StatusEngine] Paciente ${patientId} não encontrado.`);
+            }
+
+            const patData = patSnap.data();
+            const currentStatus = patData.status;
+            result.oldStatus = currentStatus;
+
+            // ── Validação ──
+            if (!canTransition(currentStatus, nextStatus)) {
+                const allowed = getAllowedTransitions(currentStatus).map(s => getStatusLabel(s));
+                throw new Error(
+                    `[StatusEngine] Transição PROIBIDA: ` +
+                    `${getStatusLabel(currentStatus)} → ${getStatusLabel(nextStatus)}. ` +
+                    `Permitidos: [${allowed.join(', ')}]`
+                );
+            }
+
+            // ── Audit log ──
+            const sectorMeta = _dynamicStatuses.get(nextStatus);
+            const auditEntry = {
+                oldStatus: currentStatus,
+                newStatus: nextStatus,
+                oldStatusLabel: getStatusLabel(currentStatus),
+                newStatusLabel: getStatusLabel(nextStatus),
+                timestamp: new Date().toISOString(),
+                serverTimestamp: serverTimestamp(),
+                userId,
+                userName: state.userDisplayName || null,
+                userRole: state.userTitle || null,
+                sectorCode: options.sectorCode || sectorMeta?.sectorCode || null,
+                reason: options.reason || null,
+                extraFieldKeys: Object.keys(extraFields).length > 0
+                    ? Object.keys(extraFields) : null,
+            };
+
+            // ── NÃO-TERMINAL ──
+            if (!terminal || options.skipArchive) {
+                transaction.update(patRef, {
+                    status: nextStatus,
+                    _lastTransition: auditEntry,
+                    ...extraFields,
+                });
+                const histRef = doc(collection(db, basePath, patientId, 'status_history'));
+                transaction.set(histRef, auditEntry);
+                result.auditId = histRef.id;
+            }
+
+            // ── TERMINAL → Arquivamento ──
+            if (terminal && !options.skipArchive) {
+                const archivePath = `institutions/${state.establishmentId}/atendimentos_historico`;
+                const archiveRef = doc(db, archivePath, patientId);
+
+                transaction.set(archiveRef, {
+                    ...patData,
+                    ...extraFields,
+                    status: nextStatus,
+                    finishTimestamp: serverTimestamp(),
+                    _lastTransition: auditEntry,
+                    _archivedBy: userId,
+                });
+
+                const archiveHistRef = doc(collection(db, archivePath, patientId, 'status_history'));
+                transaction.set(archiveHistRef, auditEntry);
+                result.auditId = archiveHistRef.id;
+
+                transaction.delete(patRef);
+            }
+
+            result.success = true;
+        });
+
+        return result;
+
+    } catch (error) {
+        console.error('[StatusEngine] Falha:', error.message);
+
+        if (error.message.includes('PROIBIDA')) {
+            Toast.error('Transição não permitida nesta etapa do fluxo.');
+        } else if (error.message.includes('não encontrado')) {
+            Toast.error('Paciente não encontrado ou já arquivado.');
+        } else {
+            Toast.error('Erro ao atualizar status do paciente.');
+        }
+
+        throw error;
+    }
+}
+
+
+// ─────────────────────────────────────────────────────────────────────────
+// 9. REVERSÃO
+// ─────────────────────────────────────────────────────────────────────────
+
+const _coreRevertMap = new Map([
+    [STATUS.CALLED_TRIAGE,            STATUS.AWAITING_TRIAGE],
+    [STATUS.CALLED_DOCTOR,            STATUS.AWAITING_APPOINTMENT],
+    [STATUS.CALLED_RETURN,            STATUS.AWAITING_RETURN],
+    [STATUS.CALLED_RX_AMBULATORIAL,   STATUS.AWAITING_RX_AMBULATORIAL],
+    [STATUS.CALLED_RX_HOSPITALAR,     STATUS.AWAITING_RX_HOSPITALAR],
+    [STATUS.IN_TRIAGE,                STATUS.AWAITING_TRIAGE],
+    [STATUS.IN_APPOINTMENT,           STATUS.AWAITING_APPOINTMENT],
+    [STATUS.IN_RETURN,                STATUS.AWAITING_RETURN],
+    [STATUS.IN_RX_AMBULATORIAL,       STATUS.AWAITING_RX_AMBULATORIAL],
+    [STATUS.IN_RX_HOSPITALAR,         STATUS.AWAITING_RX_HOSPITALAR],
+]);
+
+export function getRevertTarget(currentStatus) {
+    if (_coreRevertMap.has(currentStatus)) return _coreRevertMap.get(currentStatus);
+
+    // Plugin: convenção chamado-X → aguardando-X, em-X → aguardando-X
+    if (currentStatus.startsWith('chamado-') || currentStatus.startsWith('em-')) {
+        const base = currentStatus.replace(/^(chamado-|em-)/, '');
+        const candidate = `aguardando-${base}`;
+        if (_dynamicStatuses.has(candidate)) return candidate;
+    }
+
+    return null;
+}
+
+export async function revertToWaiting(patientId, currentStatus, userId) {
+    const target = getRevertTarget(currentStatus);
+    if (!target) {
+        Toast.error('Não é possível reverter a partir deste status.');
+        throw new Error(`[StatusEngine] Sem revert para: ${currentStatus}`);
+    }
+
+    return executeTransition(patientId, target, userId, {
+        attendedBy: null,
+        triagedBy: null,
+        callLockUntil: null,
+        calledByRoom: null,
+    }, { reason: 'Chamada cancelada pelo profissional' });
+}
+
+
+// ─────────────────────────────────────────────────────────────────────────
+// 10. DEBUG / INTROSPECÇÃO
+// ─────────────────────────────────────────────────────────────────────────
+
+export function inspectGraph() {
+    const statuses = [];
+
+    for (const [key, slug] of Object.entries(STATUS)) {
+        statuses.push({ slug, label: key, source: 'core', isTerminal: _terminalSet.has(slug) });
+    }
+    for (const [slug, meta] of _dynamicStatuses) {
+        statuses.push({
+            slug, label: meta.label, source: `plugin:${meta.sectorId}`,
+            sectorCode: meta.sectorCode, isTerminal: meta.isTerminal,
         });
     }
 
-    // ── Graph queries ───────────────────────────────────────────────────────────
-    isTerminal(slug) {
-        const info = this._statusMap.get(slug);
-        return info ? info.isTerminal : false;
+    const transitions = [];
+    for (const [from, toSet] of _coreTransitions) {
+        for (const to of toSet) transitions.push({ from, to, source: 'core' });
+    }
+    for (const [from, toSet] of _dynamicTransitions) {
+        for (const to of toSet) transitions.push({ from, to, source: 'plugin' });
     }
 
-    canTransition(from, to) {
-        const targets = this._transitionMap.get(from);
-        return targets ? targets.has(to) : false;
-    }
-
-    getAllowedTransitions(fromStatus) {
-        const targets = this._transitionMap.get(fromStatus);
-        return targets ? [...targets] : [];
-    }
-
-    getStatusLabel(slug) {
-        const info = this._statusMap.get(slug);
-        return info ? info.label : slug;
-    }
-
-    inspectGraph() {
-        return {
-            statuses: [...this._statusMap.entries()].map(([slug, info]) => ({ slug, ...info })),
-            transitions: [...this._transitionMap.entries()].flatMap(([from, targets]) =>
-                [...targets].map(to => ({ from, to }))
-            ),
-            plugins: [...this._plugins],
-        };
-    }
-
-    // ── Core operations ─────────────────────────────────────────────────────────
-    /**
-     * Executa uma transição de status com audit log.
-     * Se o novo status for terminal, arquiva o paciente em atendimentos_historico
-     * e remove do collection patients.
-     */
-    async executeTransition(id, newStatus, userId, extraFields = {}, opts = {}) {
-        if (!state.establishmentId) throw new Error('[StatusEngine] establishmentId não definido.');
-
-        const patRef = doc(db, `institutions/${state.establishmentId}/patients`, id);
-        const patSnap = await getDoc(patRef);
-
-        if (!patSnap.exists()) {
-            console.warn(`[StatusEngine] Paciente ${id} não encontrado na coleção live.`);
-            return;
-        }
-
-        const currentData = patSnap.data();
-        const oldStatus = currentData.status;
-
-        const transitionEntry = {
-            oldStatus,
-            newStatus,
-            timestamp: serverTimestamp(),
-            userId: userId || null,
-            reason: opts.reason || null,
-        };
-
-        const historyColPath = `institutions/${state.establishmentId}/patients/${id}/status_history`;
-
-        if (this.isTerminal(newStatus)) {
-            // Montar dados finais para arquivo
-            const finalData = {
-                ...currentData,
-                ...extraFields,
-                status: newStatus,
-                _lastTransition: transitionEntry,
-                finishTimestamp: serverTimestamp(),
-            };
-
-            const historicoRef = doc(db, `institutions/${state.establishmentId}/atendimentos_historico`, id);
-            await setDoc(historicoRef, finalData);
-
-            // Copiar status_history existente para o histórico arquivado
-            const existingHistory = await getDocs(collection(db, historyColPath));
-            const historicoHistoryCol = collection(
-                db, `institutions/${state.establishmentId}/atendimentos_historico/${id}/status_history`
-            );
-            for (const histDoc of existingHistory.docs) {
-                await setDoc(doc(historicoHistoryCol, histDoc.id), histDoc.data());
-            }
-
-            // Gravar entrada final de transição
-            await addDoc(historicoHistoryCol, transitionEntry);
-
-            // Remover da coleção live
-            await deleteDoc(patRef);
-        } else {
-            // Gravar audit log
-            await addDoc(collection(db, historyColPath), transitionEntry);
-
-            // Atualizar status do paciente
-            await updateDoc(patRef, {
-                status: newStatus,
-                ...extraFields,
-                _lastTransition: transitionEntry,
-            });
-        }
-    }
-
-    /**
-     * Reverte um paciente ao estado de "aguardando" baseado em convenção de prefixos:
-     *   chamado-{setor} → aguardando-{setor}
-     *   em-{setor}      → aguardando-{setor}
-     */
-    async revertToWaiting(id, currentStatus, userId) {
-        let targetStatus;
-
-        if (currentStatus.startsWith('chamado-')) {
-            targetStatus = 'aguardando-' + currentStatus.slice('chamado-'.length);
-        } else if (currentStatus.startsWith('em-')) {
-            targetStatus = 'aguardando-' + currentStatus.slice('em-'.length);
-        } else {
-            targetStatus = STATUS.AWAITING_APPOINTMENT;
-        }
-
-        // Fallback se o status derivado não existe no grafo
-        if (!this._statusMap.has(targetStatus)) {
-            targetStatus = STATUS.AWAITING_APPOINTMENT;
-        }
-
-        await this.executeTransition(id, targetStatus, userId, { revertedFrom: currentStatus });
-    }
+    return { statuses, transitions, plugins: [..._loadedPlugins] };
 }
 
-// ─── SINGLETON EXPORTADO ─────────────────────────────────────────────────────────
-export const StatusEngine = new _StatusEngine();
 
-// Helpers nomeados (compatíveis com o guia: import { canTransition, isTerminal })
-export function canTransition(from, to) {
-    return StatusEngine.canTransition(from, to);
-}
+// ─────────────────────────────────────────────────────────────────────────
+// 11. EXPORT CONSOLIDADO
+// ─────────────────────────────────────────────────────────────────────────
 
-export function isTerminal(slug) {
-    return StatusEngine.isTerminal(slug);
-}
+export const StatusEngine = {
+    STATUS,
+    canTransition,
+    getAllowedTransitions,
+    isTerminal,
+    isKnownStatus,
+    getStatusLabel,
+    executeTransition,
+    revertToWaiting,
+    getRevertTarget,
+    loadSectorPlugin,
+    loadAllPlugins,
+    unloadPlugin,
+    inspectGraph,
+};
