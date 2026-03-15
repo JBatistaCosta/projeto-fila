@@ -1,253 +1,628 @@
+// public/src/modules/catalogModule.js
+// ─────────────────────────────────────────────────────────────────────────────
+// Pipeline ETL para o Catálogo Global ANVISA/CMED
+// Fases: [0] Extract  →  [0b] Raw Backup (Storage)  →  [1] Transform  →  [2] Load
+// ─────────────────────────────────────────────────────────────────────────────
+
 import { db } from '../core/firebaseConfig.js';
 import { Toast } from '../ui/toast.js';
-// Em admin, showToast global é usado no projeto base. 
-// Onde não existir usaremos nosso Toast module recém modularizado
-const notify = (window.showToast) ? window.showToast : (msg, type) => {
-    if (type === 'error') console.error(msg);
-    else console.log(msg);
-    // fallback if no toast system
-    if (Toast && Toast[type]) Toast[type](msg);
-};
 
-export async function processCmedCsv(file, btnElement) {
-    if (!file) throw new Error("Nenhum arquivo selecionado.");
+const notify = (window.showToast)
+    ? window.showToast
+    : (msg, type) => {
+        if (type === 'error') console.error(msg); else console.log(msg);
+        if (Toast?.[type]) Toast[type](msg);
+    };
 
-    const isExcel = file.name.endsWith('.xlsx') || file.name.endsWith('.xls');
-    notify(isExcel ? 'Convertendo Excel... isso pode levar alguns segundos' : 'Lendo CSV...', 'info');
-    if (btnElement) btnElement.innerHTML = `<i data-lucide="loader-2" class="w-4 h-4 animate-spin text-white"></i> Lendo arquivo...`;
+// ═════════════════════════════════════════════════════════════════════════════
+// ── UTILITÁRIOS PUROS (exportados para uso em outros módulos) ────────────────
+// ═════════════════════════════════════════════════════════════════════════════
 
-    console.time('import');
+// Siglas e termos que devem manter-se em MAIÚSCULAS no Title Case
+const MEDICAL_UPPERCASE = new Set([
+    // Unidades de medida
+    'MG', 'ML', 'MCG', 'MEQ', 'MMOL', 'MOL', 'UI', 'U', 'G', 'L', 'KG',
+    // Vias de administração
+    'EV', 'IV', 'IM', 'SC', 'VO', 'SL', 'TD', 'ID', 'IN',
+    // Abreviaturas de embalagem
+    'CT', 'BL', 'AL', 'FR', 'FA', 'AMP', 'ENV', 'BIS',
+    // Siglas institucionais / regulatórias
+    'EAN', 'MS', 'SUS', 'ANVISA', 'CMED', 'PIS', 'COFINS', 'PMVG', 'PF',
+    // Algarismos romanos (Vitamina B12, etc.)
+    'I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X',
+]);
 
-    let jsonArray = [];
+/**
+ * Converte ALL CAPS para Title Case respeitando siglas médicas e técnicas.
+ * @example 'DIPIRONA SÓDICA 500MG/ML' → 'Dipirona Sódica 500MG/ML'
+ */
+export function formatMedicalName(str) {
+    if (!str || typeof str !== 'string') return str ?? '';
+    return str.trim().toLowerCase().split(/\s+/).map(word => {
+        const clean = word.replace(/[^a-z0-9]/gi, '').toUpperCase();
+        if (MEDICAL_UPPERCASE.has(clean)) return word.toUpperCase();
+        return word.charAt(0).toUpperCase() + word.slice(1);
+    }).join(' ');
+}
+
+/**
+ * Normaliza para busca: minúsculas + sem acentos + sem caracteres especiais.
+ * @example 'Ácido Ascórbico' → 'acido ascorbico'
+ */
+export function normalizeSearch(str) {
+    if (!str || typeof str !== 'string') return '';
+    return str.trim().toLowerCase()
+        .normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+        .replace(/[^a-z0-9\s]/g, '')
+        .replace(/\s+/g, ' ').trim();
+}
+
+/**
+ * Converte string de moeda BR ou numérica para Number.
+ * @example '1.234,56' → 1234.56  |  '45.00' → 45.00  |  45 → 45
+ */
+function parseCurrency(val) {
+    if (val === null || val === undefined || val === '') return null;
+    if (typeof val === 'number') return isNaN(val) ? null : val;
+    const s = String(val).trim().replace(/[R$\s]/g, '');
+    if (!s) return null;
+    // Formato BR: 1.234,56
+    if (/^\d{1,3}(\.\d{3})*(,\d{1,2})?$/.test(s)) {
+        return parseFloat(s.replace(/\./g, '').replace(',', '.')) || null;
+    }
+    return parseFloat(s.replace(',', '.')) || null;
+}
+
+// ═════════════════════════════════════════════════════════════════════════════
+// ── MAPEAMENTO DE FORMAS FARMACÊUTICAS (25+ formas) ──────────────────────────
+// ═════════════════════════════════════════════════════════════════════════════
+
+/**
+ * Detecta a forma farmacêutica por palavras-chave.
+ * Recebe string já em UPPERCASE sem acentos.
+ * Ordem importa: formas mais específicas/compostas primeiro.
+ */
+function detectForm(p) {
+    const has = (...tokens) => tokens.some(t => p.includes(t));
+
+    // ── Injetáveis (mais específicos primeiro) ────────────────────────────
+    if (has('LIOF', 'PO LIOF') || (has('PO', 'PO INJ') && has('INJ')))   return 'Pó para Injetável';
+    if (has('EMULS') && has('INJ'))                                        return 'Emulsão Injetável';
+    if (has('SUSP') && has('INJ'))                                         return 'Suspensão Injetável';
+    if (has('SOL') && (has('INJ', 'EV', 'IV', 'IM', 'SC', 'INJET')))     return 'Solução Injetável';
+
+    // ── Inaladores / Aerossóis ─────────────────────────────────────────────
+    if (has('AER', 'AEROSS', 'SPRAY', 'NEBUL', 'INAL', 'PULV', 'DISP')) return 'Aerossol / Spray';
+
+    // ── Adesivos Transdérmicos ─────────────────────────────────────────────
+    if (has('ADESIV', 'PATCH', 'TRANSDERM', 'SISTEM TRANS'))              return 'Adesivo Transdérmico';
+
+    // ── Formas Orais Sólidas ───────────────────────────────────────────────
+    if (has('COMP', 'DRG', 'DRAGEA', 'COMPRIMIDO'))                       return 'Comprimido / Drágea';
+    if (has('PAST', 'PASTILHA'))                                           return 'Pastilha';
+    if (has('CAP') && !has('CAPILAR', 'CAPACIDADE', 'CAPSULA GEL'))       return 'Cápsula';
+    if (has('CAPSULA GEL', 'GEL MOL', 'CAP MOL'))                        return 'Cápsula Gelatinosa Mole';
+    if (has('GRAN', 'GRANUL'))                                             return 'Granulado / Sachê';
+    if (has('SACHE', 'SACHÊ', 'SACHET'))                                  return 'Granulado / Sachê';
+
+    // ── Géis, Pomadas, Cremes ─────────────────────────────────────────────
+    if (has('GEL') && !has('CAPSULA GEL'))                                return 'Gel';
+    if (has('POM', 'POMADA'))                                              return 'Pomada / Creme';
+    if (has('CREM VAG', 'CR VAG', 'CREME VAG'))                           return 'Creme Vaginal';
+    if (has('CREM', 'CREME'))                                              return 'Pomada / Creme';
+    if (has('LOC', 'LOCAO'))                                               return 'Loção';
+    if (has('EMULS'))                                                      return 'Emulsão';
+    if (has('OLEO', 'OLEO MED'))                                          return 'Óleo';
+
+    // ── Oftálmicos / Otológicos ────────────────────────────────────────────
+    if (has('COLIRIO', 'COL OFT', 'OFTAL', 'OFT'))                       return 'Colírio / Oftálmico';
+    if (has('OTICO', 'AURIC', 'OTIC'))                                    return 'Solução Otológica';
+
+    // ── Líquidos Orais ─────────────────────────────────────────────────────
+    if (has('XPE', 'XAROPE'))                                             return 'Xarope';
+    if (has('GOTA', 'GOTAS'))                                             return 'Gotas';
+    if (has('SUSP', 'SUSPENSAO', 'SUSPENSÃO'))                            return 'Suspensão Oral';
+    if (has('SOL') && has('ORAL', 'OR '))                                 return 'Solução Oral';
+    if (has('SOL') && has('TOP', 'TOPIC'))                                return 'Solução Tópica';
+    if (has('SOL') && has('NAS', 'NASAL'))                                return 'Solução Nasal';
+    if (has('SOL') && has('OFT', 'OFTAL'))                                return 'Colírio / Oftálmico';
+    if (has('SOL'))                                                        return 'Solução';
+
+    // ── Pós ────────────────────────────────────────────────────────────────
+    if (has('PO') && has('ORAL', 'SUSP', 'SOL ORAL'))                    return 'Pó para Suspensão Oral';
+    if (has('PO'))                                                         return 'Pó para Solução Oral';
+
+    // ── Sachês / Envelopes isolados ────────────────────────────────────────
+    if (has('ENV', 'ENVELOPE'))                                            return 'Granulado / Sachê';
+
+    // ── Formas Retais / Vaginais ───────────────────────────────────────────
+    if (has('SUP', 'SUPOSIT'))                                             return 'Supositório';
+    if (has('OVULO', 'OVUL'))                                              return 'Óvulo Vaginal';
+
+    // ── Shampoo / Implante ─────────────────────────────────────────────────
+    if (has('SHAMP', 'XAMPU', 'SHAMPOO'))                                 return 'Shampoo Medicinal';
+    if (has('IMPL', 'IMPLANTE'))                                           return 'Implante';
+
+    return '';
+}
+
+// ═════════════════════════════════════════════════════════════════════════════
+// ── PARSE DE APRESENTAÇÃO (concentração, volume, fator de embalagem) ─────────
+// ═════════════════════════════════════════════════════════════════════════════
+
+/**
+ * Extrai campos clínicos da string de Apresentação CMED.
+ * Suporta concentrações compostas (500MG + 125MG), percentuais, MG/G,
+ * MCG/DOSE, MG/5ML, e 25+ formas farmacêuticas.
+ *
+ * @param {string} presentationStr  Campo APRESENTAÇÃO da tabela CMED.
+ * @returns {{ concentration: string|null, concentrationList: string[],
+ *             form: string, unit_volume: string|null, package_factor: number }}
+ */
+export function parsePresentation(presentationStr) {
+    if (!presentationStr) {
+        return { concentration: null, concentrationList: [], form: '', unit_volume: null, package_factor: 1 };
+    }
+
+    // Normaliza: uppercase sem acentos para matching
+    const raw = String(presentationStr).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase();
+
+    // ── package_factor ────────────────────────────────────────────────────
+    let package_factor = 1;
+    const packPatterns = [
+        /CAIXA\s+(?:COM\s+)?(\d+)/,
+        /BISNAGA\s+(?:COM\s+|DE\s+)?(\d+)/,
+        /FRASCO\s+COM\s+(\d+)\s*(?!ML|G\b|KG)/,             // FRASCO COM 10 unid (não volume)
+        /(?:X|C\/|COM\s+)(\d+)\s*(?:COMP|CAP|FA|AMP|FR|SER|BOLS|ENV|TUB|UNID|BL|FLAC|DOSE|PATCH|SACHE|BIS)/,
+        /(\d+)\s+(?:COMPRIMIDOS|CAPSULAS|FRASCOS|AMPOLAS|BISNAGAS|SACHES|DOSES|PATCHES|UNIDADES)/,
+        /^(\d+)\s+(?:COMP|CAP|FA|AMP|FR|SER|BOLS|ENV|TUB|BL)/,
+    ];
+    for (const pat of packPatterns) {
+        const m = raw.match(pat);
+        if (m) { package_factor = parseInt(m[1], 10); break; }
+    }
+
+    // ── form farmacêutica ─────────────────────────────────────────────────
+    const form = detectForm(raw);
+
+    // ── unit_volume ───────────────────────────────────────────────────────
+    let unit_volume = null;
+    const volMatch = raw.match(/(\d+(?:[,.]\d+)?)\s*(ML|L)\b/);
+    if (volMatch) {
+        const num = parseFloat(volMatch[1].replace(',', '.'));
+        unit_volume = `${num}${volMatch[2]}`;
+    }
+
+    // ── concentration (suporta compostos + múltiplas unidades) ───────────
+    // Padrão de número: dígito(s) opcionalmente com vírgula/ponto decimal
+    const NUM = '\\d+(?:[,.]\\d+)?';
+    // Unidades aceitas (do mais específico ao mais geral)
+    const concPatterns = [
+        // Percentual: 5%, 0.1%
+        new RegExp(`(${NUM}\\s*%)`, 'g'),
+        // Dose/volume composto: 500MG/5ML, 10MG/ML, 200MCG/DOSE, 10UI/KG
+        new RegExp(`(${NUM}\\s*(?:MCG|MG|G|UI|U|MEQ|MMOL)\\/(?:ML|G|DOSE|DISP|PULV|PUFF|KG|DIA|H|L))`, 'g'),
+        // Dose simples com unidade: 500MG, 0.5G, 10UI, 1MCG
+        // (?![/\w]) evita capturar metade de "MG/ML"
+        new RegExp(`(${NUM}\\s*(?:MCG|MG|G|UI|U|MEQ|MMOL))(?![/\\w])`, 'g'),
+    ];
+
+    const concentrationList = [];
+    const seen = new Set();
+    for (const pat of concPatterns) {
+        let m;
+        while ((m = pat.exec(raw)) !== null) {
+            const val = m[1].replace(',', '.').replace(/\s/g, '');
+            if (!seen.has(val)) { seen.add(val); concentrationList.push(val); }
+        }
+    }
+
+    // Monta string legível: '500MG + 125MG'
+    const concentration = concentrationList.length > 0 ? concentrationList.join(' + ') : null;
+
+    return { concentration, concentrationList, form, unit_volume, package_factor };
+}
+
+// ═════════════════════════════════════════════════════════════════════════════
+// ── GERADOR DE TERMOS DE BUSCA ────────────────────────────────────────────────
+// ═════════════════════════════════════════════════════════════════════════════
+
+/**
+ * Gera array de termos normalizados para busca tipo array-contains.
+ * Inclui texto completo + palavras individuais ≥ 3 chars.
+ * Limitado a 40 itens (constraint Firestore).
+ */
+function generateSearchTerms(...fields) {
+    const terms = new Set();
+    fields.forEach(f => {
+        if (!f || typeof f !== 'string') return;
+        const norm = normalizeSearch(f);
+        if (norm.length >= 2) terms.add(norm);
+        norm.split(/\s+/).forEach(w => { if (w.length >= 3) terms.add(w); });
+    });
+    return [...terms].slice(0, 40);
+}
+
+// ═════════════════════════════════════════════════════════════════════════════
+// ── STAGE 0: EXTRACT ─────────────────────────────────────────────────────────
+// Converte o arquivo bruto (.xlsx / .csv) em array de objetos JSON,
+// preservando os nomes de colunas originais da CMED.
+// ═════════════════════════════════════════════════════════════════════════════
+
+async function extractFile(file, btnElement) {
+    const isExcel = /\.(xlsx|xls)$/i.test(file.name);
+    notify(isExcel ? 'Lendo Excel… (pode levar alguns segundos)' : 'Lendo CSV…', 'info');
+    if (btnElement) btnElement.innerHTML =
+        `<i data-lucide="loader-2" class="w-4 h-4 animate-spin text-white"></i> Lendo arquivo…`;
 
     if (isExcel) {
-        if (!window.XLSX) throw new Error("Biblioteca SheetJS (XLSX) não carregada.");
-
-        jsonArray = await new Promise((resolve, reject) => {
+        if (!window.XLSX) throw new Error('Biblioteca SheetJS (XLSX) não carregada.');
+        return new Promise((resolve, reject) => {
             const reader = new FileReader();
             reader.onload = (e) => {
                 try {
-                    const data = new Uint8Array(e.target.result);
-                    const workbook = XLSX.read(data, { type: 'array' });
-                    const firstSheet = workbook.SheetNames[0];
-                    const worksheet = workbook.Sheets[firstSheet];
+                    const wb = XLSX.read(new Uint8Array(e.target.result), { type: 'array' });
+                    const ws = wb.Sheets[wb.SheetNames[0]];
+                    const rawData = XLSX.utils.sheet_to_json(ws, { header: 1 });
 
-                    // Extrai como matriz (array de arrays) para pular os metadados do cabeçalho
-                    const rawData = XLSX.utils.sheet_to_json(worksheet, { header: 1 });
+                    if (!rawData?.length) return reject(new Error('Planilha vazia.'));
 
-                    if (!rawData || rawData.length === 0) {
-                        return reject(new Error("A planilha lida está completamente vazia. Verifique a aba."));
-                    }
-
-                    const normalizeText = (str) => {
-                        if (typeof str !== 'string') return '';
-                        return str.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase().trim();
-                    };
-
-                    // Identificando o cabeçalho real (primeira linha que contém "SUBSTANCIA")
+                    // Identifica o cabeçalho real (pode existir bloco de metadados antes)
+                    const norm = s => String(s ?? '').normalize('NFD')
+                        .replace(/[\u0300-\u036f]/g, '').toUpperCase().trim();
+                    const HEADER_TOKENS = ['SUBSTANCIA', 'PRINCIPIO ATIVO'];
                     let headerIndex = -1;
-                    const maxInspect = Math.min(100, rawData.length);
-
-                    for (let i = 0; i < maxInspect; i++) {
+                    for (let i = 0; i < Math.min(120, rawData.length); i++) {
                         const row = rawData[i];
-                        console.log(`Analisando linha ${i}:`, row); // Debug Visual Solicitado
-
-                        if (row && Array.isArray(row)) {
-                            const hasSubstancia = row.some(cell => {
-                                const norm = normalizeText(cell);
-                                return norm === 'SUBSTANCIA' || norm === 'PRINCIPIO ATIVO';
-                            });
-
-                            if (hasSubstancia) {
-                                headerIndex = i;
-                                break;
-                            }
+                        if (Array.isArray(row) && row.some(c => HEADER_TOKENS.includes(norm(c)))) {
+                            headerIndex = i;
+                            break;
                         }
                     }
+                    if (headerIndex === -1) return reject(new Error(
+                        "Coluna 'SUBSTÂNCIA' não encontrada nas primeiras 120 linhas. " +
+                        "Verifique se a aba correta está ativa."
+                    ));
 
-                    if (headerIndex === -1) {
-                        return reject(new Error("Não foi possível encontrar o cabeçalho (esperava-se a coluna 'SUBSTÂNCIA' ou similar). Revise o log do Console."));
-                    }
-
-                    const headers = rawData[headerIndex].map(h => {
-                        return h ? String(h).trim() : '';
-                    });
-
-                    const mappedData = [];
-
-                    // Converte de volta para array de objetos
+                    const headers = rawData[headerIndex].map(h => String(h ?? '').trim());
+                    const mapped = [];
                     for (let i = headerIndex + 1; i < rawData.length; i++) {
-                        const rowArray = rawData[i];
-                        // Pula linhas totalmente vazias
-                        if (!rowArray || rowArray.length === 0 || rowArray.every(c => c === undefined || c === null || c === '')) continue;
-
-                        const rowObj = {};
-                        headers.forEach((colName, index) => {
-                            if (colName) rowObj[colName] = rowArray[index];
-                        });
-                        mappedData.push(rowObj);
+                        const row = rawData[i];
+                        if (!row?.length || row.every(c => c === undefined || c === null || c === '')) continue;
+                        const obj = {};
+                        headers.forEach((col, idx) => { if (col) obj[col] = row[idx]; });
+                        mapped.push(obj);
                     }
-                    resolve(mappedData);
-                } catch (err) {
-                    reject(err);
-                }
+                    resolve(mapped);
+                } catch (err) { reject(err); }
             };
-            reader.onerror = (err) => reject(err);
+            reader.onerror = reject;
             reader.readAsArrayBuffer(file);
         });
+    }
 
-    } else {
-        if (!window.Papa) throw new Error("Biblioteca PapaParse não carregada.");
-        jsonArray = await new Promise((resolve, reject) => {
-            Papa.parse(file, {
-                header: true,
-                skipEmptyLines: true,
-                delimitersToGuess: [';', ','],
-                complete: (results) => resolve(results.data),
-                error: (error) => reject(error)
-            });
+    // CSV
+    if (!window.Papa) throw new Error('Biblioteca PapaParse não carregada.');
+    return new Promise((resolve, reject) => {
+        Papa.parse(file, {
+            header: true,
+            skipEmptyLines: true,
+            delimitersToGuess: [';', ',', '\t'],
+            complete: r => resolve(r.data),
+            error: reject,
         });
+    });
+}
+
+// ═════════════════════════════════════════════════════════════════════════════
+// ── STAGE 0b: RAW BACKUP → FIREBASE STORAGE ──────────────────────────────────
+// Persiste o JSON bruto (espelho das colunas originais) para auditoria e
+// reprocessamento futuro sem precisar do arquivo original.
+// ═════════════════════════════════════════════════════════════════════════════
+
+async function backupRawToStorage(rawJson, fileName, runId, firestoreFns) {
+    try {
+        const { getStorage, ref, uploadString } = await import(
+            'https://www.gstatic.com/firebasejs/11.6.1/firebase-storage.js'
+        );
+        const storage = getStorage();
+        const storagePath = `official_data/cmed/raw/${runId}.json`;
+        const storageRef = ref(storage, storagePath);
+
+        // Upload do JSON bruto
+        await uploadString(storageRef, JSON.stringify(rawJson), 'raw', {
+            contentType: 'application/json',
+        });
+
+        // Regista versão no Firestore (log de auditoria)
+        await firestoreFns.setDoc(firestoreFns.docRef(db, 'etl_runs', runId), {
+            source_file:  fileName,
+            raw_path:     storagePath,
+            row_count:    rawJson.length,
+            status:       'raw_uploaded',
+            created_at:   firestoreFns.serverTimestamp(),
+        });
+
+        console.log(`[ETL:0b] Raw backup → ${storagePath} (${rawJson.length} linhas)`);
+        return storagePath;
+    } catch (err) {
+        // Falha no backup não bloqueia o pipeline principal
+        console.warn('[ETL:0b] Backup raw falhou (não crítico):', err.message);
+        return null;
     }
+}
 
-    if (!jsonArray || jsonArray.length === 0) {
-        console.timeEnd('import');
-        throw new Error("Arquivo vazio ou formato inválido.");
-    }
+// ═════════════════════════════════════════════════════════════════════════════
+// ── STAGE 1: TRANSFORM ───────────────────────────────────────────────────────
+// Mapeia, normaliza e enriquece cada linha do rawJson.
+// Todo o processamento é em memória; nenhuma gravação aqui.
+// ═════════════════════════════════════════════════════════════════════════════
 
-    notify(`Processando e extraindo features de ${jsonArray.length} medicamentos...`, 'info');
+function transformRows(rawJson) {
+    /**
+     * Encontra o valor de uma coluna testando vários aliases,
+     * normalizando os nomes de coluna para comparação sem acentos.
+     */
+    const normKey = k => String(k ?? '').normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '').toUpperCase().trim();
 
-    const { writeBatch, doc, collection } = await import("https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js");
-    const catalogRef = collection(db, 'global_medication_catalog');
-
-    const findCol = (row, possibleNames) => {
-        const keys = Object.keys(row);
-        for (const target of possibleNames) {
-            const found = keys.find(k => k.trim().toUpperCase() === target.toUpperCase());
-            if (found && row[found]) return row[found].trim();
+    const findCol = (row, aliases) => {
+        const rowKeys = Object.keys(row);
+        for (const alias of aliases) {
+            const normAlias = normKey(alias);
+            const found = rowKeys.find(k => normKey(k) === normAlias);
+            if (found !== undefined) {
+                const val = row[found];
+                if (val !== undefined && val !== null && String(val).trim() !== '') {
+                    return String(val).trim();
+                }
+            }
         }
         return '';
     };
 
-    const parsePresentation = (presentationStr) => {
-        const p = presentationStr.toUpperCase();
-        let dosage = '';
-        let form = '';
-        let unit_volume = '';
-        let package_factor = 1;
-
-        const packMatch = p.match(/(?:X|C\/|COM\s+)(\d+)(?:\s+)?(?:COMP|CAP|FA|AMP|FR|SER|BOLS|ENV|TUB|UNID|BL|FLAC)/) ||
-            p.match(/^(\d+)\s+(?:COMP|CAP|FA|AMP|FR|SER|BOLS|ENV|TUB|UNID|BL|FLAC)/);
-        if (packMatch) package_factor = parseInt(packMatch[1], 10);
-
-        if (p.includes('COMP') || p.includes('DRG')) form = 'Comprimido / Drágea';
-        else if (p.includes('CAP')) form = 'Cápsula';
-        else if (p.includes('SOL') && p.includes('INJ')) form = 'Solução Injetável';
-        else if (p.includes('PO') && p.includes('INJ')) form = 'Pó para Injetável';
-        else if (p.includes('XPE') || p.includes('XAROPE')) form = 'Xarope';
-        else if (p.includes('GOTA') || p.includes('GOTAS')) form = 'Gotas Solução';
-        else if (p.includes('POM') || p.includes('CREM')) form = 'Pomada / Creme';
-
-        const doseMatch = p.match(/(\d+(?:,\d+)?\s*(?:MG|G|MCG|UI|U|MEQ)(?:\/ML)?)/);
-        if (doseMatch) dosage = doseMatch[1].replace(',', '.');
-
-        const volMatch = p.match(/(\d+(?:,\d+)?\s*(?:ML))/);
-        if (volMatch) unit_volume = volMatch[1].replace(',', '.');
-
-        return { dosage, form, unit_volume, package_factor };
-    };
-
-
-    const chunkSize = 450;
-    const chunks = [];
     const validRows = [];
+    let skipped = 0;
 
-    jsonArray.forEach(row => {
-        const substance = findCol(row, ['SUBSTÂNCIA', 'PRINCIPIO ATIVO', 'PRINCÍPIO ATIVO', 'NOME', 'NAME']);
-        if (!substance) return;
+    rawJson.forEach(row => {
+        // ── Campos obrigatórios para validação mínima ────────────────────
+        const substanceRaw = findCol(row, [
+            'SUBSTÂNCIA', 'SUBSTANCIA', 'PRINCÍPIO ATIVO', 'PRINCIPIO ATIVO', 'NOME', 'NAME',
+        ]);
+        if (!substanceRaw) { skipped++; return; }
 
-        const presentation = findCol(row, ['APRESENTAÇÃO', 'APRESENTACAO', 'CONCENTRAÇÃO', 'CONCENTRACAO', 'FORM']);
-        const ean1 = findCol(row, ['EAN 1', 'CODIGO BARRAS', 'EAN']);
-        const registro = findCol(row, ['REGISTRO', 'REGISTRO ANVISA']);
+        const registroRaw = findCol(row, [
+            'REGISTRO', 'REGISTRO ANVISA', 'REGISTRO MS', 'REG ANVISA', 'REG. ANVISA',
+        ]);
+        const ean1Raw = findCol(row, ['EAN 1', 'EAN1', 'CODIGO BARRAS', 'EAN']);
 
-        const eanOrReg = (ean1 && ean1 !== '-') ? ean1 : ((registro && registro !== '-') ? registro : null);
-        if (!eanOrReg) return;
+        // ID estável: Registro ANVISA (imutável) com fallback para EAN 1
+        const regClean = registroRaw?.replace(/\D/g, '');
+        const ean1Clean = ean1Raw?.replace(/\D/g, '');
+        const docId = (regClean && registroRaw !== '-') ? regClean
+            : (ean1Clean && ean1Raw !== '-') ? ean1Clean
+            : null;
+        if (!docId) { skipped++; return; }
 
-        const tradeContext = findCol(row, ['PRODUTO', 'NOME COMERCIAL', 'TRADE_NAME']);
-        const manufacturer = findCol(row, ['LABORATÓRIO', 'LABORATORIO', 'FABRICANTE', 'MANUFACTURER']);
-        const t_class = findCol(row, ['CLASSE TERAPÊUTICA', 'CLASSE TERAPEUTICA', 'THERAPEUTIC_CLASS']);
-        const tarja = findCol(row, ['TARJA', 'TIPO_RECEITUARIO', 'CONTROL_TYPE']);
-        const pf = findCol(row, ['PF SEM IMPOSTOS', 'PF 0%', 'BASE_COST']);
-        const sigtap = findCol(row, ['SIGTAP_CODE', 'SIGTAP']);
+        // ── Multi-EAN (caixa + unidades individuais) ──────────────────────
+        const ean2Raw = findCol(row, ['EAN 2', 'EAN2']);
+        const ean3Raw = findCol(row, ['EAN 3', 'EAN3']);
+        const ean_list = [ean1Raw, ean2Raw, ean3Raw]
+            .map(e => e?.replace(/\D/g, ''))
+            .filter(e => e && e.length >= 7);
 
-        const parsedData = parsePresentation(presentation);
+        // ── Campos opcionais ──────────────────────────────────────────────
+        const presentationRaw = findCol(row, [
+            'APRESENTAÇÃO', 'APRESENTACAO', 'CONCENTRAÇÃO', 'CONCENTRACAO', 'APRESENT', 'FORM',
+        ]);
+        const tradeRaw = findCol(row, [
+            'PRODUTO', 'NOME COMERCIAL', 'TRADE_NAME', 'NOME PRODUTO', 'NOME DO PRODUTO',
+        ]);
+        const manufacturerRaw = findCol(row, [
+            'LABORATÓRIO', 'LABORATORIO', 'FABRICANTE', 'MANUFACTURER', 'EMPRESA', 'DETENTOR',
+        ]);
+        const tClassRaw = findCol(row, [
+            'CLASSE TERAPÊUTICA', 'CLASSE TERAPEUTICA', 'THERAPEUTIC_CLASS', 'CLASSE',
+        ]);
+        const tarjaRaw = findCol(row, [
+            'TARJA', 'TIPO_RECEITUARIO', 'CONTROL_TYPE', 'TIPO RECEITUARIO', 'LISTA CONTROLE',
+        ]);
+        const pfRaw = findCol(row, [
+            'PF SEM IMPOSTOS', 'PF 0%', 'BASE_COST', 'PF0', 'PRECO FAB', 'PF SEM IMPOSTO',
+        ]);
+        const pmvgRaw = findCol(row, [
+            'PMVG', 'PMVG SEM IMPOSTOS', 'PMVG 0%', 'GOV_MAX_PRICE', 'PMVG SEM IMPOSTO',
+        ]);
+        const sigtapRaw  = findCol(row, ['SIGTAP_CODE', 'SIGTAP', 'CODIGO SIGTAP']);
+        const hospRaw    = findCol(row, [
+            'RESTRIÇÃO HOSPITALAR', 'RESTRICAO HOSPITALAR', 'HOSPITAL_ONLY', 'USO HOSPITALAR',
+            'RESTR HOSPITALAR',
+        ]);
+        const taxListRaw = findCol(row, [
+            'LISTA', 'TIPO LISTA', 'TAX_LIST_TYPE', 'LISTA PIS COFINS', 'TIPO DE LISTA',
+        ]);
 
-        // Gera search_terms com cada PALAVRA individual para busca parcial
-        const generateSearchTerms = (...fields) => {
-            const terms = new Set();
-            fields.forEach(f => {
-                if (!f || typeof f !== 'string') return;
-                const lower = f.toLowerCase().trim();
-                // Adiciona o texto completo
-                if (lower) terms.add(lower);
-                // Adiciona cada palavra individual (mínimo 3 chars)
-                lower.split(/\s+/).forEach(word => {
-                    const clean = word.replace(/[^a-záàâãéèêíïóôõúüç0-9]/gi, '');
-                    if (clean.length >= 3) terms.add(clean);
-                });
-            });
-            return [...terms].slice(0, 30); // Firestore limita arrays em queries
-        };
+        // ── Transformações / Normalização ─────────────────────────────────
+        const substance    = formatMedicalName(substanceRaw);
+        const tradeName    = tradeRaw ? formatMedicalName(tradeRaw) : substance;
+        const manufacturer = manufacturerRaw ? formatMedicalName(manufacturerRaw) : null;
+        const tClass       = tClassRaw       ? formatMedicalName(tClassRaw)       : null;
 
-        const searchTerms = generateSearchTerms(substance, tradeContext, eanOrReg);
+        // Flags de alerta e restrições
+        const tUpper  = tarjaRaw.toUpperCase();
+        const tcUpper = (tClassRaw || '').toUpperCase();
+        const is_high_alert = tUpper.includes('PRETA')
+            || tcUpper.includes('OPIAC')
+            || tcUpper.includes('ONCOL')
+            || tcUpper.includes('IMUNOSSUPRES');
+
+        const hospital_only = hospRaw
+            ? ['SIM', 'S', 'YES', '1', 'TRUE', 'HOSPITALAR', 'X'].includes(hospRaw.toUpperCase())
+            : false;
+
+        // Tipo de lista PIS/COFINS
+        const tlUpper = taxListRaw.toUpperCase();
+        const tax_list_type = tlUpper.includes('POSITIV') ? 'Positiva'
+            : tlUpper.includes('NEGATIV') ? 'Negativa'
+            : tlUpper.includes('NEUTR')   ? 'Neutra'
+            : tlUpper.includes('ISENT')   ? 'Isenta'
+            : null;
+
+        // Parse farmacotécnico
+        const { concentration, concentrationList, form, unit_volume, package_factor } =
+            parsePresentation(presentationRaw);
+
+        // Índice de busca (sem acentos, minúsculas)
+        const search_terms      = generateSearchTerms(substance, tradeName, registroRaw, ...ean_list);
+        const search_name_index = normalizeSearch(`${substance} ${tradeName}`);
 
         validRows.push({
-            id: eanOrReg,
+            id: docId,
             data: {
-                sigtap_code: sigtap || null,
-                trade_name: tradeContext || substance || null,
-                default_manufacturer: manufacturer || null,
-                name: substance || null,
-                presentation: presentation || null,
-                concentration: parsedData.dosage || null,
-                form: parsedData.form || null,
-                unit_volume: parsedData.unit_volume || null,
-                package_factor: parsedData.package_factor || 1,
-                therapeutic_class: t_class || null,
-                control_type: tarja || null,
-                is_high_alert: (tarja.includes('PRETA') || t_class.includes('OPIACEOS') || t_class.includes('ONCOLOGICOS')),
-                base_cost_unformatted: pf || null,
-                is_standardized: false,
-                search_terms: searchTerms,
-                updated_at: new Date()
-            }
+                // ── Identificação ──────────────────────────────────────────
+                registro_anvisa:      registroRaw || null,
+                ean_list,
+                sigtap_code:          sigtapRaw   || null,
+
+                // ── Nomenclatura (formatada em Title Case) ─────────────────
+                name:                 substance,
+                trade_name:           tradeName,
+                default_manufacturer: manufacturer,
+
+                // ── Apresentação / Farmacotécnica ──────────────────────────
+                presentation:         presentationRaw ? formatMedicalName(presentationRaw) : null,
+                form:                 form            || null,
+                concentration:        concentration,
+                concentration_list:   concentrationList,
+                unit_volume:          unit_volume,
+                package_factor,
+
+                // ── Classificação ──────────────────────────────────────────
+                therapeutic_class:    tClass,
+                control_type:         tarjaRaw        || null,
+                tax_list_type,
+                is_high_alert,
+                hospital_only,
+
+                // ── Preços ─────────────────────────────────────────────────
+                base_cost:            parseCurrency(pfRaw),
+                base_cost_raw:        pfRaw           || null,
+                govt_max_price:       parseCurrency(pmvgRaw),
+
+                // ── Índices de busca ───────────────────────────────────────
+                search_terms,
+                search_name_index,
+
+                // ── Metadados ──────────────────────────────────────────────
+                is_standardized:      false,
+                updated_at:           new Date(),
+            },
         });
     });
 
-    if (validRows.length === 0) throw new Error('Nenhuma linha do CMED possui os requisitos mínimos (Substância e EAN/Registro).');
+    console.log(`[ETL:1] Transform: ${validRows.length} válidos / ${skipped} ignorados`);
+    return validRows;
+}
 
-    for (let i = 0; i < validRows.length; i += chunkSize) {
-        chunks.push(validRows.slice(i, i + chunkSize));
-    }
+// ═════════════════════════════════════════════════════════════════════════════
+// ── STAGE 2: LOAD → FIRESTORE ────────────────────────────────────────────────
+// Grava o cleanJson em lotes de 450 itens com feedback de progresso na UI.
+// ═════════════════════════════════════════════════════════════════════════════
 
+async function loadToFirestore(validRows, btnElement, runId, firestoreFns) {
+    const { writeBatch, doc, collection } = firestoreFns;
+    const catalogRef = collection(db, 'global_medication_catalog');
+    const CHUNK = 450;
     let totalSaved = 0;
-    if (btnElement) btnElement.innerHTML = `<i data-lucide="loader-2" class="w-4 h-4 animate-spin text-white"></i> Processando lote 1/${chunks.length}...`;
+    const totalChunks = Math.ceil(validRows.length / CHUNK);
 
-    for (let c = 0; c < chunks.length; c++) {
+    for (let i = 0; i < validRows.length; i += CHUNK) {
+        const chunk = validRows.slice(i, i + CHUNK);
         const batch = writeBatch(db);
-        const chunk = chunks[c];
-
-        chunk.forEach((item) => {
-            const itemRef = doc(catalogRef, String(item.id).replace(/\D/g, ''));
-            batch.set(itemRef, item.data, { merge: true });
+        chunk.forEach(({ id, data }) => {
+            batch.set(doc(catalogRef, id), data, { merge: true });
         });
-
         await batch.commit();
+
         totalSaved += chunk.length;
+        const chunkNum = Math.floor(i / CHUNK) + 1;
+        const pct = Math.round((totalSaved / validRows.length) * 100);
         if (btnElement) {
-            const perc = Math.round(((c + 1) / chunks.length) * 100);
-            btnElement.innerHTML = `<i data-lucide="loader-2" class="w-4 h-4 animate-spin text-white"></i> Salvando lote ${c + 1}/${chunks.length} (${perc}%)...`;
+            btnElement.innerHTML =
+                `<i data-lucide="loader-2" class="w-4 h-4 animate-spin text-white"></i>` +
+                ` Gravando lote ${chunkNum}/${totalChunks} (${pct}%)…`;
         }
+        console.log(`[ETL:2] Lote ${chunkNum}/${totalChunks} — ${totalSaved}/${validRows.length} docs`);
     }
 
-    notify(`Inteligência CMED Concluída! ${totalSaved} apresentações gravadas.`, 'success');
+    // Atualiza registro de auditoria no Firestore
+    if (runId) {
+        try {
+            await firestoreFns.updateDoc(firestoreFns.docRef(db, 'etl_runs', runId), {
+                status:       'completed',
+                saved_count:  totalSaved,
+                completed_at: firestoreFns.serverTimestamp(),
+            });
+        } catch (_) { /* não crítico */ }
+    }
+
+    return totalSaved;
+}
+
+// ═════════════════════════════════════════════════════════════════════════════
+// ── PIPELINE PRINCIPAL ────────────────────────────────────────────────────────
+// ═════════════════════════════════════════════════════════════════════════════
+
+/**
+ * Orquestra as 3 fases do ETL CMED:
+ *   [0] Extract + Raw Backup → [1] Transform (em memória) → [2] Load (Firestore)
+ *
+ * @param {File}        file        Arquivo .xlsx, .xls ou .csv da tabela CMED.
+ * @param {HTMLElement} btnElement  Botão de upload para feedback visual de progresso.
+ */
+export async function processCmedCsv(file, btnElement) {
+    if (!file) throw new Error('Nenhum arquivo selecionado.');
+    console.time('[ETL] Total');
+
+    // Importa Firestore uma vez; passa por referência para evitar double-import
+    const {
+        writeBatch, doc: docFn, collection,
+        setDoc, updateDoc, serverTimestamp,
+    } = await import('https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js');
+
+    // Alias para evitar conflito com variável local 'doc'
+    const firestoreFns = {
+        writeBatch, doc: docFn, collection,
+        docRef: docFn,
+        setDoc, updateDoc, serverTimestamp,
+    };
+
+    // ── [0] Extract ───────────────────────────────────────────────────────
+    notify('Etapa 1/3 — Extraindo dados do arquivo…', 'info');
+    const rawJson = await extractFile(file, btnElement);
+    if (!rawJson?.length) throw new Error('Arquivo vazio ou formato inválido.');
+    console.log(`[ETL:0] Extract: ${rawJson.length} linhas brutas`);
+
+    // ── [0b] Raw Backup ───────────────────────────────────────────────────
+    notify('Etapa 1/3 — Persistindo fonte bruta…', 'info');
+    const runId = `cmed_${new Date().toISOString().replace(/[:.]/g, '-')}`;
+    await backupRawToStorage(rawJson, file.name, runId, firestoreFns);
+
+    // ── [1] Transform ─────────────────────────────────────────────────────
+    notify(`Etapa 2/3 — Normalizando ${rawJson.length} apresentações…`, 'info');
+    if (btnElement) btnElement.innerHTML =
+        `<i data-lucide="loader-2" class="w-4 h-4 animate-spin text-white"></i> Transformando dados…`;
+
+    const validRows = transformRows(rawJson);
+    if (!validRows.length) throw new Error(
+        'Nenhum medicamento passou pela validação mínima ' +
+        '(requer Substância + Registro ANVISA ou EAN).'
+    );
+
+    // ── [2] Load ──────────────────────────────────────────────────────────
+    notify(`Etapa 3/3 — Gravando ${validRows.length} medicamentos no Firestore…`, 'info');
+    const totalSaved = await loadToFirestore(validRows, btnElement, runId, firestoreFns);
+
+    console.timeEnd('[ETL] Total');
+    notify(`✅ ETL CMED concluído! ${totalSaved} apresentações gravadas.`, 'success');
 }
