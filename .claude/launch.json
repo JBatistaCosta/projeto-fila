@@ -1,0 +1,11 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "Firebase Dev (hosting + functions)",
+      "runtimeExecutable": "cmd",
+      "runtimeArgs": ["/c", "firebase", "serve", "--only", "hosting,functions"],
+      "port": 5000
+    }
+  ]
+}
