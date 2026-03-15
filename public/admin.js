@@ -2064,6 +2064,7 @@ function pollEtlRunStatus(runId, btn, oldHtml) {
         transforming: 'Mapeando substâncias…',
         loading:      'Gravando no Firestore…',
         completed:    '✅ Concluído!',
+        failed:       '❌ Falha no processamento',
         error:        '❌ Erro no processamento',
     };
 
@@ -2107,7 +2108,7 @@ function pollEtlRunStatus(runId, btn, oldHtml) {
 
                     resolve();
 
-                } else if (status === 'error') {
+                } else if (status === 'failed' || status === 'error') {
                     settled = true;
                     unsubscribe();
 
@@ -2115,7 +2116,7 @@ function pollEtlRunStatus(runId, btn, oldHtml) {
                     btn.innerHTML = oldHtml;
                     if (window.lucide) window.lucide.createIcons();
 
-                    reject(new Error(data.error_message || 'Erro desconhecido na Cloud Function.'));
+                    reject(new Error(data.error_message || 'Falha no processamento da Cloud Function.'));
                 }
             },
             (err) => {

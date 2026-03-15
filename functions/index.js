@@ -1000,11 +1000,11 @@ exports.onCmedFileUpload = onObjectFinalized(
         } catch (err) {
             logger.error('[ETL CF] Erro fatal:', err);
             await runRef.update({
-                status:        'error',
+                status:        'failed',
                 error_message: err.message,
                 failed_at:     new Date(),
             }).catch(() => {});
-            throw err; // Permite retry automático do Cloud Functions
+            return null; // Não relança — evita retry automático em falhas determinísticas
         }
     }
 );
