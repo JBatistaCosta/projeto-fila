@@ -12,6 +12,12 @@ import {
 } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
 import { query, where, limit } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
 import { getActiveCatalogRef } from '../services/catalogResolver.js';
+import {
+    searchMedications,
+    addToFavorites,
+    loadUserFavorites,
+    loadInstitutionalStandardizedIds,
+} from '../services/medicationSearchService.js';
 
 import {
     getMedicationCatalog,
@@ -26,7 +32,8 @@ import { formulaEngine } from '../services/FormulaEngine.js';
 import { showFormulaHelp } from './FormulaHelp.js';
 import { PrescriptionView } from './PrescriptionView.js';
 import { Toast } from './toast.js';
-import { getPrescriptionItemBadgeHtml } from '../modules/prescriptionModule.js';
+import { getPrescriptionItemBadgeHtml, getSourceBadgeHtml } from '../modules/prescriptionModule.js';
+import { formatMedicalName } from '../modules/catalogModule.js';
 export class PrescriptionModal {
     constructor(firebaseUserId) {
         this.userId = firebaseUserId;
@@ -37,10 +44,15 @@ export class PrescriptionModal {
         this.institutionData = {};
         this.selectedMedication = null;
         this._outsideClickListener = null;
+        // Cache para busca multi-fonte (carregados no init)
+        this._favoritesCache = new Map();
+        this._institutionalIds = new Set();
     }
 
     async init() {
-        // Dispara o carregamento do Catálogo, dos Protocolos e da Instituição EM PARALELO!
+        const institutionId = window.state?.establishmentId ?? null;
+
+        // Dispara o carregamento do Catálogo, dos Protocolos, da Instituição e dos caches EM PARALELO!
         const [catalogData, _, instData] = await Promise.all([
             getMedicationCatalog().catch(() => []),
             this.loadTemplates(), // Chama os templates sem travar o resto
@@ -58,6 +70,15 @@ export class PrescriptionModal {
         });
 
         if (instData) this.institutionData = instData;
+
+        // Pré-carrega caches de busca multi-fonte em background (não bloqueia abertura do modal)
+        Promise.all([
+            loadUserFavorites(this.userId).catch(() => new Map()),
+            loadInstitutionalStandardizedIds(institutionId).catch(() => new Set()),
+        ]).then(([favMap, stdIds]) => {
+            this._favoritesCache = favMap;
+            this._institutionalIds = stdIds;
+        });
     }
 
     open(patientData) {
@@ -252,12 +273,12 @@ export class PrescriptionModal {
             if (!nameInput.dataset.fromCatalog) this.handleMedicationSelect(nameInput.value, false);
         });
 
-        // ── Autocomplete Contextual Ambulatorial (Trade Name Priority) ──
+        // ── Autocomplete Multi-fonte Ambulatorial (Pessoal → Institucional → Global) ──
         const resultsContainer = this.container.querySelector('#search-results-ambulatory');
         let searchTimeout = null;
 
         nameInput.addEventListener('input', (e) => {
-            nameInput.dataset.fromCatalog = ''; // Reseta flag ao digitar manually
+            nameInput.dataset.fromCatalog = ''; // Reseta flag ao digitar manualmente
 
             const term = e.target.value.trim().toLowerCase();
             this.closeProtocolDropdown();
@@ -273,26 +294,19 @@ export class PrescriptionModal {
             if (searchTimeout) clearTimeout(searchTimeout);
             searchTimeout = setTimeout(async () => {
                 if (!resultsContainer) return;
-                resultsContainer.innerHTML = `<div class="p-3 text-xs text-slate-400 flex items-center gap-2">Consultando Catálogo...</div>`;
+                resultsContainer.innerHTML = `<div class="p-3 text-xs text-slate-400 flex items-center gap-2">Consultando...</div>`;
                 resultsContainer.classList.remove('hidden');
 
-                try {
-                    const catalogRef = await getActiveCatalogRef();
-                    // Busca pela primeira palavra digitada (array-contains exige match exato de um elemento)
-                    const words = term.split(/\s+/).filter(w => w.length >= 3);
-                    const searchWord = words[0] || term;
-                    const q = query(catalogRef, where('search_terms', 'array-contains', searchWord), limit(30));
-                    let snap = await getDocs(q);
+                const institutionId = window.state?.establishmentId ?? null;
 
-                    // Filtra client-side pelas demais palavras (se houver)
-                    let results = snap.docs;
-                    if (words.length > 1) {
-                        results = results.filter(d => {
-                            const data = d.data();
-                            const fullText = `${data.name || ''} ${data.trade_name || ''} ${data.presentation || ''}`.toLowerCase();
-                            return words.every(w => fullText.includes(w));
-                        });
-                    }
+                try {
+                    const results = await searchMedications(term, 'receita', {
+                        userId: this.userId,
+                        institutionId,
+                        includeGlobal: true,
+                        favoritesCache: this._favoritesCache,
+                        institutionalCache: this._institutionalIds,
+                    });
 
                     if (results.length === 0) {
                         resultsContainer.innerHTML = `
@@ -310,57 +324,109 @@ export class PrescriptionModal {
                         return;
                     }
 
+                    // Agrupa resultados por fonte para headers separadores
+                    const groups = [
+                        { key: 'personal',     label: 'Favoritos Pessoais', color: 'text-violet-700 bg-violet-50 border-violet-100' },
+                        { key: 'institutional', label: 'Padronizados',       color: 'text-teal-700 bg-teal-50 border-teal-100' },
+                        { key: 'global',        label: 'Catálogo Global',    color: 'text-blue-700 bg-blue-50 border-blue-100' },
+                    ];
+
                     let html = '';
-                    results.forEach(d => {
-                        const v = d.data();
-                        const isSpec = !v.is_standardized;
-                        const badge = getPrescriptionItemBadgeHtml(v.is_standardized);
-                        const highAlert = v.is_high_alert ? `<span class="bg-rose-100 text-rose-700 px-1 py-0.5 rounded text-[9px] font-bold ml-1">ALTO RISCO</span>` : '';
+                    groups.forEach(({ key, label, color }) => {
+                        const groupItems = results.filter(r => r.source === key);
+                        if (groupItems.length === 0) return;
 
-                        // Destaque para NOME COMERCIAL (Brand Name)
-                        const tradeDisplay = v.trade_name || v.name;
-                        const genericDisplay = v.trade_name && v.trade_name !== v.name ? v.name : '';
+                        html += `<div class="px-3 py-1 text-[10px] font-bold uppercase tracking-wider border-b ${color}">${label}</div>`;
 
-                        html += `
-                        <div class="p-3 border-b hover:bg-blue-50 cursor-pointer transition flex flex-col gap-1 med-option" 
-                             data-name="${tradeDisplay}" data-generic="${v.name}" data-dose="${v.concentration} ${v.form}" data-special="${isSpec}">
-                            <div class="flex items-center justify-between">
-                                <strong class="text-sm text-blue-800">${tradeDisplay}</strong>
-                                <div class="flex items-center gap-1">${highAlert}${badge}</div>
-                            </div>
-                            <div class="text-xs text-gray-500 flex justify-between items-center">
-                                <span>${v.concentration} ${v.form} ${v.unit_volume ? '(' + v.unit_volume + ')' : ''}</span>
-                                ${genericDisplay ? `<span class="italic text-[10px] bg-gray-100 px-1 rounded">Genérico: ${genericDisplay}</span>` : ''}
-                            </div>
-                        </div>`;
+                        groupItems.forEach(({ source, data: v, id }) => {
+                            const sourceBadge = getSourceBadgeHtml(source);
+                            const highAlert = v.is_high_alert
+                                ? `<span class="bg-rose-100 text-rose-700 px-1 py-0.5 rounded text-[9px] font-bold">ALTO RISCO</span>`
+                                : '';
+                            const isFav = source === 'personal';
+                            const favBtn = isFav
+                                ? `<span class="text-violet-500 shrink-0" title="Nos seus favoritos">&#9733;</span>`
+                                : `<button type="button" class="btn-add-fav text-slate-300 hover:text-violet-500 transition shrink-0" data-med-id="${id}" title="Adicionar aos Favoritos">&#9734;</button>`;
+
+                            const tradeDisplay = formatMedicalName(v.trade_name || v.name || '');
+                            const genericDisplay = v.trade_name && v.trade_name !== v.name
+                                ? formatMedicalName(v.name)
+                                : '';
+                            const isSpec = !v.is_standardized;
+
+                            html += `
+                            <div class="p-3 border-b hover:bg-blue-50 cursor-pointer transition flex flex-col gap-1 med-option"
+                                 data-name="${tradeDisplay}" data-generic="${v.name || ''}"
+                                 data-dose="${v.concentration || ''} ${v.form || ''}"
+                                 data-special="${isSpec}" data-id="${id}" data-source="${source}">
+                                <div class="flex items-center justify-between gap-2">
+                                    <div class="flex items-center gap-1.5 min-w-0">
+                                        ${favBtn}
+                                        <strong class="text-sm text-blue-800 truncate">${tradeDisplay}</strong>
+                                    </div>
+                                    <div class="flex items-center gap-1 shrink-0">${highAlert}${sourceBadge}</div>
+                                </div>
+                                <div class="text-xs text-gray-500 flex justify-between items-center">
+                                    <span>${v.concentration || ''} ${v.form || ''} ${v.unit_volume ? '(' + v.unit_volume + ')' : ''}</span>
+                                    ${genericDisplay ? `<span class="italic text-[10px] bg-gray-100 px-1 rounded">Gen: ${genericDisplay}</span>` : ''}
+                                </div>
+                                ${source === 'personal' && v.custom_posology ? `<div class="text-[10px] text-violet-600 bg-violet-50 px-2 py-0.5 rounded">Posologia: ${v.custom_posology}</div>` : ''}
+                            </div>`;
+                        });
                     });
 
                     resultsContainer.innerHTML = html;
 
+                    // Selecionar medicamento ao clicar na linha
                     resultsContainer.querySelectorAll('.med-option').forEach(el => {
-                        el.onclick = () => {
+                        el.addEventListener('click', (ev) => {
+                            // Ignora clique no botão de favorito
+                            if (ev.target.closest('.btn-add-fav')) return;
+
                             const selectedName = el.dataset.name;
                             const isSpecial = el.dataset.special === "true";
 
                             nameInput.value = selectedName;
                             nameInput.dataset.fromCatalog = 'true';
-
                             document.getElementById('input-med-special').value = isSpecial ? "true" : "false";
 
                             if (isSpecial) Toast.info("Insumo Não-padronizado. Marcado como Pedido Especial.", 3000);
 
                             resultsContainer.classList.add('hidden');
-
-                            // Aciona o hook legado que preenche forms e procura protocolos
                             this.handleMedicationSelect(selectedName, isSpecial);
-                        };
+                        });
+                    });
+
+                    // Botão "Adicionar aos Favoritos" (☆)
+                    resultsContainer.querySelectorAll('.btn-add-fav').forEach(btn => {
+                        btn.addEventListener('click', async (e) => {
+                            e.stopPropagation();
+                            const medId = btn.dataset.medId;
+                            const entry = results.find(r => r.id === medId);
+                            if (!entry) return;
+
+                            const posology = window.prompt('Posologia personalizada (opcional — ex: 8/8h VO):') ?? null;
+                            try {
+                                await addToFavorites(this.userId, medId, entry.data, posology || null);
+                                // Atualiza cache local
+                                this._favoritesCache = await loadUserFavorites(this.userId);
+                                btn.textContent = '★';
+                                btn.classList.remove('text-slate-300', 'hover:text-violet-500');
+                                btn.classList.add('text-violet-500');
+                                btn.title = 'Nos seus favoritos';
+                                Toast.success('Adicionado aos favoritos!');
+                            } catch (err) {
+                                console.error('[PrescriptionModal] Erro ao adicionar favorito:', err);
+                                Toast.error('Não foi possível salvar o favorito.');
+                            }
+                        });
                     });
 
                 } catch (err) {
                     if (err.message?.includes('permission') || err.code === 'permission-denied') {
-                        console.warn('[PrescriptionModal] Sem permissão para ler catálogo de medicamentos. Verifique as Security Rules do Firestore.');
+                        console.warn('[PrescriptionModal] Sem permissão para ler catálogo. Verifique as Security Rules do Firestore.');
                         resultsContainer.innerHTML = `<div class="p-3 text-xs text-amber-600 bg-amber-50 rounded">
-                            ⚠️ Catálogo indisponível — Verifique as regras de segurança do Firestore para <code>catalog_versions</code>.
+                            &#9888; Catálogo indisponível — Verifique as regras de segurança do Firestore para <code>catalog_versions</code>.
                             <button type="button" class="block mt-2 text-xs font-bold text-blue-600 bg-blue-50 px-3 py-1.5 rounded w-full hover:bg-blue-100 btn-use-custom">
                                 Usar texto digitado (Livre)
                             </button>

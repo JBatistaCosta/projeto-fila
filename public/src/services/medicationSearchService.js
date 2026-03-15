@@ -1,0 +1,245 @@
+// src/services/medicationSearchService.js
+// Serviço centralizado de busca multi-fonte para medicamentos.
+// Suporta dois contextos: 'receita' (ambulatorial) e 'prescricao' (hospitalar).
+//
+// Prioridade no contexto 'receita':  PESSOAL → INSTITUCIONAL → GLOBAL
+// Prioridade no contexto 'prescricao': INSTITUCIONAL apenas (GLOBAL requer modo excepcional)
+
+import { db } from '../config/firebase.js';
+import {
+    collection, doc, getDoc, getDocs, setDoc, deleteDoc,
+    query, where, limit, serverTimestamp,
+} from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+import { getActiveCatalogRef } from './catalogResolver.js';
+
+// ── Constante de limites por fonte ────────────────────────────────────────────
+const LIMIT_PERSONAL     = 10;
+const LIMIT_INSTITUTIONAL = 10;
+const LIMIT_GLOBAL        = 15;
+
+// ═════════════════════════════════════════════════════════════════════════════
+// ── BUSCA MULTI-FONTE ─────────────────────────────────────────────────────────
+// ═════════════════════════════════════════════════════════════════════════════
+
+/**
+ * Busca medicamentos com prioridade contextual.
+ *
+ * @param {string} term           Texto de busca (mínimo 3 chars, normalizado para lowercase)
+ * @param {'receita'|'prescricao'} context  Contexto de uso
+ * @param {Object} opts
+ * @param {string|null}  opts.userId          UID do médico (para favoritos pessoais)
+ * @param {string|null}  opts.institutionId   ID da instituição (para padronizados)
+ * @param {boolean}      opts.includeGlobal   Se true, inclui catálogo global (modo excepcional no hospitalar)
+ * @param {Map}          [opts.favoritesCache]     Cache Map<med_id, favoriteDoc> pré-carregado
+ * @param {Set}          [opts.institutionalCache] Cache Set<med_id> pré-carregado
+ *
+ * @returns {Promise<Array<{source: 'personal'|'institutional'|'global'|'global_exceptional', data: Object, id: string}>>}
+ */
+export async function searchMedications(term, context, opts = {}) {
+    const {
+        userId,
+        institutionId,
+        includeGlobal = context === 'receita',
+        favoritesCache = null,
+        institutionalCache = null,
+    } = opts;
+
+    const seen = new Set(); // dedup por med_id
+    const results = [];
+
+    // ── 1. FAVORITOS PESSOAIS (apenas contexto receita) ───────────────────────
+    if (context === 'receita' && userId) {
+        const favorites = favoritesCache ?? await loadUserFavorites(userId);
+        const termNorm = term.toLowerCase();
+
+        for (const [medId, fav] of favorites.entries()) {
+            if (results.filter(r => r.source === 'personal').length >= LIMIT_PERSONAL) break;
+            const displayNorm = (fav.display_name || '').toLowerCase();
+            if (displayNorm.includes(termNorm)) {
+                seen.add(medId);
+                results.push({ source: 'personal', id: medId, data: fav });
+            }
+        }
+    }
+
+    // ── 2. PADRONIZADOS DA INSTITUIÇÃO ────────────────────────────────────────
+    if (institutionId) {
+        const institutionalIds = institutionalCache ?? await loadInstitutionalStandardizedIds(institutionId);
+
+        if (institutionalIds.size > 0) {
+            try {
+                // Busca no catálogo global filtrando pelos IDs padronizados
+                const globalResults = await _searchGlobalCatalog(term, 100); // busca ampla para depois filtrar
+                let institutionalCount = 0;
+                for (const { id, data } of globalResults) {
+                    if (institutionalCount >= LIMIT_INSTITUTIONAL) break;
+                    if (institutionalIds.has(id) && !seen.has(id)) {
+                        seen.add(id);
+                        results.push({ source: 'institutional', id, data });
+                        institutionalCount++;
+                    }
+                }
+            } catch (err) {
+                console.warn('[MedSearch] Erro ao buscar padronizados institucionais:', err.message);
+            }
+        }
+    }
+
+    // ── 3. CATÁLOGO GLOBAL ────────────────────────────────────────────────────
+    if (includeGlobal) {
+        const globalSource = context === 'prescricao' ? 'global_exceptional' : 'global';
+        try {
+            const globalResults = await _searchGlobalCatalog(term, LIMIT_GLOBAL + seen.size);
+            let globalCount = 0;
+            for (const { id, data } of globalResults) {
+                if (globalCount >= LIMIT_GLOBAL) break;
+                if (!seen.has(id)) {
+                    seen.add(id);
+                    results.push({ source: globalSource, id, data });
+                    globalCount++;
+                }
+            }
+        } catch (err) {
+            console.warn('[MedSearch] Erro ao buscar catálogo global:', err.message);
+        }
+    }
+
+    return results;
+}
+
+// ═════════════════════════════════════════════════════════════════════════════
+// ── FAVORITOS PESSOAIS ────────────────────────────────────────────────────────
+// ═════════════════════════════════════════════════════════════════════════════
+
+/**
+ * Carrega todos os favoritos do médico em um Map<med_id, favoriteData>.
+ * Use para cache local na sessão do modal.
+ *
+ * @param {string} userId
+ * @returns {Promise<Map<string, Object>>}
+ */
+export async function loadUserFavorites(userId) {
+    const favMap = new Map();
+    if (!userId) return favMap;
+    try {
+        const snap = await getDocs(collection(db, 'user_profiles', userId, 'medication_favorites'));
+        snap.forEach(d => favMap.set(d.id, { ...d.data(), _favId: d.id }));
+    } catch (err) {
+        console.warn('[MedSearch] Não foi possível carregar favoritos:', err.message);
+    }
+    return favMap;
+}
+
+/**
+ * Adiciona um medicamento aos favoritos do médico.
+ *
+ * @param {string} userId
+ * @param {string} medId          ID do medicamento no catálogo global
+ * @param {Object} medData        Dados do medicamento (name, trade_name, concentration, form)
+ * @param {string|null} customPosology  Posologia personalizada (opcional)
+ * @param {string|null} customNotes     Notas pessoais (opcional)
+ */
+export async function addToFavorites(userId, medId, medData, customPosology = null, customNotes = null) {
+    if (!userId || !medId) throw new Error('userId e medId são obrigatórios.');
+    const favRef = doc(db, 'user_profiles', userId, 'medication_favorites', medId);
+    await setDoc(favRef, {
+        med_id:          medId,
+        display_name:    medData.trade_name || medData.name || '',
+        concentration:   medData.concentration || null,
+        form:            medData.form || null,
+        custom_posology: customPosology,
+        custom_notes:    customNotes,
+        added_at:        serverTimestamp(),
+    }, { merge: true });
+}
+
+/**
+ * Remove um medicamento dos favoritos do médico.
+ *
+ * @param {string} userId
+ * @param {string} medId
+ */
+export async function removeFromFavorites(userId, medId) {
+    if (!userId || !medId) return;
+    await deleteDoc(doc(db, 'user_profiles', userId, 'medication_favorites', medId));
+}
+
+// ═════════════════════════════════════════════════════════════════════════════
+// ── PADRONIZADOS DA INSTITUIÇÃO ───────────────────────────────────────────────
+// ═════════════════════════════════════════════════════════════════════════════
+
+/**
+ * Carrega o Set de med_ids padronizados pela instituição.
+ * Use para cache local na sessão do modal.
+ *
+ * @param {string} institutionId
+ * @returns {Promise<Set<string>>}
+ */
+export async function loadInstitutionalStandardizedIds(institutionId) {
+    const ids = new Set();
+    if (!institutionId) return ids;
+    try {
+        const snap = await getDocs(
+            collection(db, 'institutions', institutionId, 'standardized_medications')
+        );
+        snap.forEach(d => ids.add(d.id));
+    } catch (err) {
+        console.warn('[MedSearch] Não foi possível carregar padronizados:', err.message);
+    }
+    return ids;
+}
+
+/**
+ * Verifica se um medicamento está padronizado na instituição.
+ *
+ * @param {string} institutionId
+ * @param {string} medId
+ * @returns {Promise<boolean>}
+ */
+export async function isInstitutionalStandardized(institutionId, medId) {
+    if (!institutionId || !medId) return false;
+    try {
+        const snap = await getDoc(
+            doc(db, 'institutions', institutionId, 'standardized_medications', medId)
+        );
+        return snap.exists();
+    } catch {
+        return false;
+    }
+}
+
+// ═════════════════════════════════════════════════════════════════════════════
+// ── BUSCA NO CATÁLOGO GLOBAL (interno) ───────────────────────────────────────
+// ═════════════════════════════════════════════════════════════════════════════
+
+/**
+ * Executa uma query no catálogo global activo (versionado ou legacy).
+ * Reutiliza o padrão existente em PrescriptionModal.js e HospitalPrescriptionModal.js.
+ *
+ * @param {string} term    Termo de busca (lowercase)
+ * @param {number} limitN  Limite de resultados Firestore
+ * @returns {Promise<Array<{id: string, data: Object}>>}
+ */
+async function _searchGlobalCatalog(term, limitN = 30) {
+    const catalogRef = await getActiveCatalogRef();
+
+    // array-contains só suporta um elemento — usa a primeira palavra ≥ 3 chars
+    const words = term.split(/\s+/).filter(w => w.length >= 3);
+    const searchWord = words[0] || term;
+
+    const q = query(catalogRef, where('search_terms', 'array-contains', searchWord), limit(limitN));
+    const snap = await getDocs(q);
+
+    let docs = snap.docs;
+
+    // Filtragem client-side para múltiplas palavras
+    if (words.length > 1) {
+        docs = docs.filter(d => {
+            const v = d.data();
+            const fullText = `${v.name || ''} ${v.trade_name || ''} ${v.presentation || ''}`.toLowerCase();
+            return words.every(w => fullText.includes(w));
+        });
+    }
+
+    return docs.map(d => ({ id: d.id, data: d.data() }));
+}
