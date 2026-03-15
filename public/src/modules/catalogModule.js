@@ -54,20 +54,6 @@ export function formatMedicalName(str) {
     }).join(' ');
 }
 
-/**
- * Formata Classe Terapêutica preservando a sigla ATC (prefixo antes de "-").
- * @example 'C03DA - ANTAGONISTAS DA ALDOSTERONA' → 'C03DA - Antagonistas da Aldosterona'
- */
-function formatTherapeuticClass(str) {
-    if (!str || typeof str !== 'string') return str ?? '';
-    const parts = str.split(/\s*-\s*/);
-    if (parts.length >= 2) {
-        const code = parts[0].trim().toUpperCase();
-        const description = formatMedicalName(parts.slice(1).join(' - '));
-        return `${code} - ${description}`;
-    }
-    return formatMedicalName(str);
-}
 
 /**
  * Padroniza unidades em strings de concentração.
@@ -154,29 +140,6 @@ export function parseSubstances(substanceRaw, concentrationList = []) {
 }
 
 /**
- * Calcula score de confiança (0-100) baseado na completude da extração regex.
- * Determina se o item deve ser enviado para processamento IA.
- * @returns {{ regex_confidence: number, ai_required: boolean }}
- */
-function computeRegexConfidence(data) {
-    let score = 0;
-
-    if (data.form)                                         score += 25;
-    if (data.concentration)                                score += 25;
-    if (data.substances_detailed?.some(s => s.dosage))     score += 20;
-    if (data.package_factor > 1)                           score += 10;
-    if (data.unit_volume)                                  score += 10;
-    if (data.packaging_acronyms?.length > 0)               score += 10;
-
-    const hasUnpairedSubstance = data.is_compound &&
-        data.substances_detailed?.some(s => !s.dosage);
-
-    const ai_required = score < 60 || !!hasUnpairedSubstance;
-
-    return { regex_confidence: score, ai_required };
-}
-
-/**
  * Normaliza para busca: minúsculas + sem acentos + sem caracteres especiais.
  * @example 'Ácido Ascórbico' → 'acido ascorbico'
  */
@@ -188,21 +151,6 @@ export function normalizeSearch(str) {
         .replace(/\s+/g, ' ').trim();
 }
 
-/**
- * Converte string de moeda BR ou numérica para Number.
- * @example '1.234,56' → 1234.56  |  '45.00' → 45.00  |  45 → 45
- */
-function parseCurrency(val) {
-    if (val === null || val === undefined || val === '') return null;
-    if (typeof val === 'number') return isNaN(val) ? null : val;
-    const s = String(val).trim().replace(/[R$\s]/g, '');
-    if (!s) return null;
-    // Formato BR: 1.234,56
-    if (/^\d{1,3}(\.\d{3})*(,\d{1,2})?$/.test(s)) {
-        return parseFloat(s.replace(/\./g, '').replace(',', '.')) || null;
-    }
-    return parseFloat(s.replace(',', '.')) || null;
-}
 
 // ═════════════════════════════════════════════════════════════════════════════
 // ── MAPEAMENTO DE FORMAS FARMACÊUTICAS (25+ formas) ──────────────────────────
