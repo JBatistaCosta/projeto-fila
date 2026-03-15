@@ -28,6 +28,7 @@ import { billingMirrorInt } from './ui/templates/billingMirrorInt.js';
 import { generateTISS, generateBPA, downloadFile } from './services/exportService.js';
 import { billingDashboard, getBillingChartData } from './ui/templates/billingDashboard.js';
 import { Toast } from './ui/toast.js';
+import { STATUS, StatusEngine, canTransition, isTerminal } from './modules/patientStatusEngine.js';
 
 // Módulos Especializados
 import {
@@ -58,6 +59,9 @@ window.onPharmacyLocationChange = onPharmacyLocationChange;
 window.handlePharmacyTabSwitch = handlePharmacyTabSwitch;
 
 window.initNursingModule = initNursingModule;
+
+window.STATUS = STATUS;
+window.StatusEngine = StatusEngine;
 
 window.renderCurrentView = function () { render(); };
 
@@ -288,6 +292,7 @@ async function handleUserLogin(user) {
 
         navigateTo(targetView);
         setupAllListeners();
+        await StatusEngine.loadAllPlugins();
         startClock();
         restoreSidebarState();
 
@@ -2063,7 +2068,7 @@ document.body.addEventListener('click', async (e) => {
                 Toast.error('Você já possui um atendimento de triagem em andamento. Finalize ou cancele o atual antes de iniciar outro.');
                 return;
             }
-            await updatePatientStatus(id, 'em-triagem', { triagedBy: state.user.uid, callTimestamp: serverTimestamp() });
+            await StatusEngine.executeTransition(id, STATUS.IN_TRIAGE, state.user.uid, { triagedBy: state.user.uid, callTimestamp: serverTimestamp() });
             window.selectTriagePatient(id);
             state.triageQueueCollapsed = true;
             render();
@@ -2072,22 +2077,22 @@ document.body.addEventListener('click', async (e) => {
             window.submitTriageForm(id);
             break;
         case 'attend-patient-direct':
-            await updatePatientStatus(id, 'em-atendimento', { attendedBy: state.user.uid, callTimestamp: serverTimestamp() });
+            await StatusEngine.executeTransition(id, STATUS.IN_APPOINTMENT, state.user.uid, { attendedBy: state.user.uid, callTimestamp: serverTimestamp() });
             window.selectDoctorPatient(id);
             state.doctorQueueCollapsed = true;
             render();
             break;
         case 'start-consultation':
             const p = state.patients.find(pat => pat.id === id);
-            const status = p.status.includes('retorno') ? 'em-retorno' : 'em-atendimento';
-            await updatePatientStatus(id, status, { callTimestamp: serverTimestamp() });
+            const nextStatus = p.status === STATUS.CALLED_RETURN ? STATUS.IN_RETURN : STATUS.IN_APPOINTMENT;
+            await StatusEngine.executeTransition(id, nextStatus, state.user.uid, { callTimestamp: serverTimestamp() });
             window.selectDoctorPatient(id);
             state.doctorQueueCollapsed = true;
             render();
             break;
         // atendimento radiologia
         case 'attend-radiology-ambulatorial':
-            await updatePatientStatus(id, 'em-rx-ambulatorial', {
+            await StatusEngine.executeTransition(id, STATUS.IN_RX_AMBULATORIAL, state.user.uid, {
                 attendedBy: state.user.uid,
                 startAttendanceTimestamp: serverTimestamp()
             });
@@ -2095,7 +2100,7 @@ document.body.addEventListener('click', async (e) => {
             render();
             break;
         case 'attend-radiology-hospitalar':
-            await updatePatientStatus(id, 'em-rx-hospitalar', {
+            await StatusEngine.executeTransition(id, STATUS.IN_RX_HOSPITALAR, state.user.uid, {
                 attendedBy: state.user.uid,
                 startAttendanceTimestamp: serverTimestamp()
             });
@@ -2104,7 +2109,7 @@ document.body.addEventListener('click', async (e) => {
             break;
         case 'attend-radiology':
             // Legacy fallback
-            await updatePatientStatus(id, 'em-rx-ambulatorial', {
+            await StatusEngine.executeTransition(id, STATUS.IN_RX_AMBULATORIAL, state.user.uid, {
                 attendedBy: state.user.uid,
                 startAttendanceTimestamp: serverTimestamp()
             });
@@ -2344,20 +2349,23 @@ document.body.addEventListener('click', async (e) => {
             window.finishDoctorConsultation(id);
             break;
         case 'delete-patient': showConfirmationModal('Remover da fila?', async () => {
-            await archiveAndRemovePatient(id, { status: 'cancelado-usuario', deletedBy: state.user.uid });
+            await StatusEngine.executeTransition(id, STATUS.CANCELLED_USER, state.user.uid, { deletedBy: state.user.uid });
             hideModal();
         }); break;
-        case 'no-show-triage': showConfirmationModal('Não compareceu?', async () => { await archiveAndRemovePatient(id, { status: 'nao-compareceu-triagem' }); hideModal(); }); break;
-        case 'no-show-doctor': showConfirmationModal('Não compareceu?', async () => { await archiveAndRemovePatient(id, { status: 'nao-compareceu-medico' }); hideModal(); }); break;
-        case 'no-show-radiology': showConfirmationModal('Não compareceu?', async () => { await archiveAndRemovePatient(id, { status: 'nao-compareceu-rx' }); hideModal(); }); break;
+        case 'no-show-triage': showConfirmationModal('Não compareceu?', async () => { await StatusEngine.executeTransition(id, STATUS.NO_SHOW_TRIAGE, state.user.uid, {}, { reason: 'Paciente não compareceu à chamada de triagem' }); hideModal(); }); break;
+        case 'no-show-doctor': showConfirmationModal('Não compareceu?', async () => { await StatusEngine.executeTransition(id, STATUS.NO_SHOW_DOCTOR, state.user.uid, {}, { reason: 'Paciente não compareceu à chamada médica' }); hideModal(); }); break;
+        case 'no-show-radiology': showConfirmationModal('Não compareceu?', async () => { await StatusEngine.executeTransition(id, STATUS.NO_SHOW_RX, state.user.uid, {}, { reason: 'Paciente não compareceu à chamada de radiologia' }); hideModal(); }); break;
 
         // Cancelamentos
         case 'cancel-call-doctor':
         case 'cancel-call-triage':
         case 'cancel-attendance':
         case 'cancel-call-radiology':
-        case 'cancel-attend-radiology':
-            await revertPatientStatus(id);
+        case 'cancel-attend-radiology': {
+            const patientToRevert = state.patients.find(p => p.id === id);
+            if (patientToRevert) {
+                await StatusEngine.revertToWaiting(id, patientToRevert.status, state.user.uid);
+            }
             if (state.currentView === 'triage') {
                 window.selectedTriagePatientId = null;
                 state.triageQueueCollapsed = false;
@@ -2372,6 +2380,7 @@ document.body.addEventListener('click', async (e) => {
             Toast.info('Chamada cancelada. Paciente retornou à fila.');
             render();
             break;
+        }
 
         // Modais Específicos
         case 'inpatient-admit': {
@@ -2400,7 +2409,7 @@ document.body.addEventListener('click', async (e) => {
             };
 
             // Remove da fila normal
-            await archiveAndRemovePatient(patId, { status: 'internado', internamentoTimestamp: serverTimestamp() });
+            await StatusEngine.executeTransition(patId, STATUS.ADMITTED, state.user.uid, { internamentoTimestamp: serverTimestamp() });
 
             // Cria no subcoleção ativa
             const newRef = collection(db, `institutions/${state.establishmentId}/internamentos_ativos`);
@@ -2425,7 +2434,7 @@ document.body.addEventListener('click', async (e) => {
             break;
         case 'submit-triage-priority':
             const prio = parseInt(btn.dataset.priority);
-            await updatePatientStatus(id, 'aguardando-atendimento', { priority: prio, triageTimestamp: serverTimestamp() });
+            await StatusEngine.executeTransition(id, STATUS.AWAITING_APPOINTMENT, state.user.uid, { priority: prio, triageTimestamp: serverTimestamp() });
             hideModal();
             break;
         case 'reclassify-risk':
@@ -2442,7 +2451,7 @@ document.body.addEventListener('click', async (e) => {
             if (finPat) {
                 await updateDoc(doc(db, `institutions/${state.establishmentId}/patients/${id}`), { rxNotes: notes });
             }
-            await archiveAndRemovePatient(id, { status: 'atendido-rx', rxFinishedAt: serverTimestamp() });
+            await StatusEngine.executeTransition(id, STATUS.DISCHARGED_RX, state.user.uid, { rxFinishedAt: serverTimestamp() });
             state.radiologyQueueCollapsed = false;
             Toast.success('Atendimento encerrado. Paciente liberado.');
             render();
@@ -2451,7 +2460,7 @@ document.body.addEventListener('click', async (e) => {
         case 'rx-finish-to-triage': {
             const notes2 = document.getElementById('rx-notes')?.value || '';
             await updateDoc(doc(db, `institutions/${state.establishmentId}/patients/${id}`), { rxNotes: notes2 });
-            await updatePatientStatus(id, 'aguardando-triagem', { priority: null, returnOrigin: 'Radiologia' });
+            await StatusEngine.executeTransition(id, STATUS.AWAITING_TRIAGE, state.user.uid, { priority: null, returnOrigin: 'Radiologia' });
             state.radiologyQueueCollapsed = false;
             Toast.success('Paciente encaminhado para Triagem.');
             render();
@@ -2460,7 +2469,7 @@ document.body.addEventListener('click', async (e) => {
         case 'rx-finish-to-doctor': {
             const notes3 = document.getElementById('rx-notes')?.value || '';
             await updateDoc(doc(db, `institutions/${state.establishmentId}/patients/${id}`), { rxNotes: notes3 });
-            await updatePatientStatus(id, 'aguardando-retorno', { returnOrigin: 'Radiologia', returnTimestamp: serverTimestamp() });
+            await StatusEngine.executeTransition(id, STATUS.AWAITING_RETURN, state.user.uid, { returnOrigin: 'Radiologia', returnTimestamp: serverTimestamp() });
             state.radiologyQueueCollapsed = false;
             Toast.success('Paciente encaminhado para Consultório Médico.');
             render();
@@ -2471,7 +2480,7 @@ document.body.addEventListener('click', async (e) => {
             const originPat = state.patients.find(pt => pt.id === id);
             const originName = originPat?.rxOrigin || originPat?.returnOrigin || 'Origem';
             await updateDoc(doc(db, `institutions/${state.establishmentId}/patients/${id}`), { rxNotes: notes4 });
-            await updatePatientStatus(id, 'aguardando-retorno', { returnOrigin: 'Radiologia', returnTimestamp: serverTimestamp() });
+            await StatusEngine.executeTransition(id, STATUS.AWAITING_RETURN, state.user.uid, { returnOrigin: 'Radiologia', returnTimestamp: serverTimestamp() });
             state.radiologyQueueCollapsed = false;
             Toast.success(`Paciente retornando para ${originName}.`);
             render();
@@ -2623,7 +2632,7 @@ document.body.addEventListener('click', async (e) => {
         }
 
         case 'nursing-send-to-doctor': {
-            await updatePatientStatus(id, 'aguardando-retorno', { returnOrigin: 'Enfermaria', returnTimestamp: serverTimestamp() });
+            await StatusEngine.executeTransition(id, STATUS.AWAITING_RETURN, state.user.uid, { returnOrigin: 'Enfermaria', returnTimestamp: serverTimestamp() });
             state.nursingQueueCollapsed = false;
             Toast.success('Paciente encaminhado para retorno médico.');
             render();
@@ -2632,7 +2641,7 @@ document.body.addEventListener('click', async (e) => {
 
         case 'nursing-discharge': {
             showConfirmationModal('Dar alta da enfermaria?', async () => {
-                await archiveAndRemovePatient(id, { status: 'alta-enfermaria', nursingDischargedAt: serverTimestamp() });
+                await StatusEngine.executeTransition(id, STATUS.DISCHARGED_NURSING, state.user.uid, { nursingDischargedAt: serverTimestamp() });
                 state.nursingQueueCollapsed = false;
                 hideModal();
                 Toast.success('Paciente liberado da enfermaria.');
@@ -2871,10 +2880,11 @@ async function makeCall(patientId, callType) {
     // Revert previously called patient (if different)
     const currentlyCalled = state.patients.find(p => p.status.startsWith('chamado-'));
     if (currentlyCalled && currentlyCalled.id !== patientId) {
-        let backStatus = 'aguardando-atendimento';
-        if (currentlyCalled.status.includes('triagem')) backStatus = 'aguardando-triagem';
-        else if (currentlyCalled.status.includes('rx')) backStatus = 'aguardando-rx-ambulatorial';
-        else if (currentlyCalled.status.includes('retorno')) backStatus = 'aguardando-retorno';
+        let backStatus = STATUS.AWAITING_APPOINTMENT;
+        if (currentlyCalled.status.includes('triagem')) backStatus = STATUS.AWAITING_TRIAGE;
+        else if (currentlyCalled.status.includes('rx-hospitalar')) backStatus = STATUS.AWAITING_RX_HOSPITALAR;
+        else if (currentlyCalled.status.includes('rx')) backStatus = STATUS.AWAITING_RX_AMBULATORIAL;
+        else if (currentlyCalled.status.includes('retorno')) backStatus = STATUS.AWAITING_RETURN;
         await updateDoc(doc(db, `institutions/${state.establishmentId}/patients`, currentlyCalled.id), { status: backStatus, callLockUntil: null, calledByRoom: null });
     }
 
@@ -2896,12 +2906,19 @@ async function makeCall(patientId, callType) {
     };
 
     if (callType === 'doctor') {
-        updates.status = patient.status === 'aguardando-retorno' ? 'chamado-retorno' : 'chamado-medico';
+        const nextCallStatus = patient.status === STATUS.AWAITING_RETURN
+            ? STATUS.CALLED_RETURN
+            : STATUS.CALLED_DOCTOR;
+        if (!canTransition(patient.status, nextCallStatus)) {
+            Toast.error('Não é possível chamar este paciente no momento.');
+            return;
+        }
+        updates.status = nextCallStatus;
         updates.attendedBy = state.user.uid;
     } else if (callType === 'triage') {
-        updates.status = 'chamado-triagem';
+        updates.status = STATUS.CALLED_TRIAGE;
         updates.triagedBy = state.user.uid;
-    } else if (callType === 'radiology') updates.status = 'chamado-rx-ambulatorial';
+    } else if (callType === 'radiology') updates.status = STATUS.CALLED_RX_AMBULATORIAL;
 
     await updateDoc(doc(db, `institutions/${state.establishmentId}/patients`, patientId), updates);
     queueCallForPanel({ ...patient, ...updates, calledByRoom: roomName });
@@ -3070,29 +3087,6 @@ function renderRoomNameInputs(countArg) {
 }
 // --- HELPERS E OUTROS ---
 
-async function updatePatientStatus(id, status, extraFields = {}) {
-    await updateDoc(doc(db, `institutions/${state.establishmentId}/patients`, id), { status, ...extraFields });
-}
-
-async function revertPatientStatus(id) {
-    const p = state.patients.find(pat => pat.id === id);
-    if (!p) return;
-    let newStatus = 'aguardando-atendimento';
-    if (p.status.includes('triagem')) newStatus = 'aguardando-triagem';
-    if (p.status.includes('rx')) newStatus = 'aguardando-rx-ambulatorial';
-    if (p.status.includes('retorno')) newStatus = 'aguardando-retorno';
-    await updatePatientStatus(id, newStatus);
-}
-
-async function archiveAndRemovePatient(id, finalData) {
-    const refLive = doc(db, `institutions/${state.establishmentId}/patients`, id);
-    const snap = await getDoc(refLive);
-    if (snap.exists()) {
-        const data = { ...snap.data(), ...finalData, finishTimestamp: serverTimestamp() };
-        await setDoc(doc(db, `institutions/${state.establishmentId}/atendimentos_historico`, id), data);
-        await deleteDoc(refLive);
-    }
-}
 
 async function generateVisitId() {
     const now = new Date();
@@ -4632,7 +4626,7 @@ window.submitTriageForm = async function (id) {
     }
 
     try {
-        await updatePatientStatus(patientId, 'aguardando-atendimento', {
+        await StatusEngine.executeTransition(patientId, STATUS.AWAITING_APPOINTMENT, state.user.uid, {
             priority: priority,
             triageData: triageData,
             gender: gender,
@@ -4784,9 +4778,7 @@ window.finishDoctorConsultation = async function (patientId) {
             if (outcome === 'permanencia') {
                 // Route patient based on permanência destination
                 if (permDest === 'exame-interno') {
-                    // Send to radiology queue (hospitalar)
-                    await updateDoc(doc(db, `institutions/${state.establishmentId}/patients/${patientId}`), {
-                        status: 'aguardando-rx-hospitalar',
+                    await StatusEngine.executeTransition(patientId, STATUS.AWAITING_RX_HOSPITALAR, state.user.uid, {
                         doctorNotes,
                         attendedBy: null,
                         doctorFinishTimestamp: serverTimestamp(),
@@ -4796,9 +4788,7 @@ window.finishDoctorConsultation = async function (patientId) {
                     });
                     Toast.success('Paciente encaminhado para Radiologia.');
                 } else if (permDest === 'internamento') {
-                    // Send to inpatient queue
-                    await updateDoc(doc(db, `institutions/${state.establishmentId}/patients/${patientId}`), {
-                        status: 'aguardando-internamento',
+                    await StatusEngine.executeTransition(patientId, STATUS.AWAITING_ADMISSION, state.user.uid, {
                         doctorNotes,
                         attendedBy: null,
                         doctorFinishTimestamp: serverTimestamp(),
@@ -4808,9 +4798,7 @@ window.finishDoctorConsultation = async function (patientId) {
                     });
                     Toast.success('Paciente encaminhado para Internamento (Aguardando Vaga).');
                 } else {
-                    // Send to nursing station (medicação/observação)
-                    await updateDoc(doc(db, `institutions/${state.establishmentId}/patients/${patientId}`), {
-                        status: 'em-enfermaria',
+                    await StatusEngine.executeTransition(patientId, STATUS.IN_NURSING, state.user.uid, {
                         doctorNotes,
                         attendedBy: null,
                         doctorFinishTimestamp: serverTimestamp(),
@@ -4822,10 +4810,9 @@ window.finishDoctorConsultation = async function (patientId) {
                     Toast.success('Paciente encaminhado para Medicação/Observação.');
                 }
             } else {
-                // Alta Melhorada or Evasão — archive
-                const archiveStatus = outcome === 'evasao' ? 'evadido' : 'atendido';
-                await archiveAndRemovePatient(patientId, {
-                    status: archiveStatus,
+                // Alta Melhorada ou Evasão — arquiva via engine (terminal)
+                const finalStatus = outcome === 'evasao' ? STATUS.EVASION : STATUS.DISCHARGED;
+                await StatusEngine.executeTransition(patientId, finalStatus, state.user.uid, {
                     receitas: window.savedPrescriptions,
                     atestados: window.savedCertificates,
                     hospitalPrescriptions: patient?.hospitalPrescriptions || [],
@@ -4833,7 +4820,6 @@ window.finishDoctorConsultation = async function (patientId) {
                     doctorNotes: doctorNotes,
                     attendedBy: state.user.uid,
                     outcome: outcome,
-                    finishTimestamp: serverTimestamp()
                 });
             }
 
@@ -4962,7 +4948,7 @@ window.openDischargeModal = function (admId) {
             }, { merge: true });
 
             if (adm.patientId) {
-                await archiveAndRemovePatient(adm.patientId, { status: 'alta-internamento' });
+                await StatusEngine.executeTransition(adm.patientId, STATUS.DISCHARGED_INPATIENT, state.user.uid, {});
             }
 
             // Optional: update internamentos_historico status
