@@ -322,7 +322,7 @@ async function extractFile(file, btnElement) {
 
 async function backupRawToStorage(rawJson, fileName, runId, firestoreFns) {
     try {
-        const { getStorage, ref, uploadString } = await import(
+        const { getStorage, ref, uploadString, getDownloadURL } = await import(
             'https://www.gstatic.com/firebasejs/11.6.1/firebase-storage.js'
         );
         const storage = getStorage();
@@ -334,6 +334,9 @@ async function backupRawToStorage(rawJson, fileName, runId, firestoreFns) {
             contentType: 'application/json',
         });
 
+        // Obtém URL de download público do raw backup
+        const downloadUrl = await getDownloadURL(storageRef);
+
         // Regista versão no Firestore (log de auditoria)
         await firestoreFns.setDoc(firestoreFns.docRef(db, 'etl_runs', runId), {
             source_file:  fileName,
@@ -344,11 +347,11 @@ async function backupRawToStorage(rawJson, fileName, runId, firestoreFns) {
         });
 
         console.log(`[ETL:0b] Raw backup → ${storagePath} (${rawJson.length} linhas)`);
-        return storagePath;
+        return { storagePath, downloadUrl };
     } catch (err) {
         // Falha no backup não bloqueia o pipeline principal
         console.warn('[ETL:0b] Backup raw falhou (não crítico):', err.message);
-        return null;
+        return { storagePath: null, downloadUrl: null };
     }
 }
 
@@ -625,14 +628,14 @@ export async function processCmedCsv(file, btnElement) {
     // Importa Firestore uma vez; passa por referência para evitar double-import
     const {
         writeBatch, doc: docFn, collection,
-        getDocs, query, limit,
+        getDocs, query, limit, where, orderBy, addDoc,
         setDoc, updateDoc, serverTimestamp,
     } = await import('https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js');
 
     // Alias para evitar conflito com variável local 'doc'
     const firestoreFns = {
         writeBatch, doc: docFn, collection,
-        getDocs, query, limit,
+        getDocs, query, limit, where, orderBy, addDoc,
         docRef: docFn,
         setDoc, updateDoc, serverTimestamp,
     };
@@ -644,12 +647,12 @@ export async function processCmedCsv(file, btnElement) {
     console.log(`[ETL:0] Extract: ${rawJson.length} linhas brutas`);
 
     // ── [0b] Raw Backup ───────────────────────────────────────────────────
-    notify('Etapa 1/3 — Persistindo fonte bruta…', 'info');
+    notify('Etapa 1/4 — Persistindo fonte bruta…', 'info');
     const runId = `cmed_${new Date().toISOString().replace(/[:.]/g, '-')}`;
-    await backupRawToStorage(rawJson, file.name, runId, firestoreFns);
+    const backupResult = await backupRawToStorage(rawJson, file.name, runId, firestoreFns);
 
     // ── [1] Transform ─────────────────────────────────────────────────────
-    notify(`Etapa 2/3 — Normalizando ${rawJson.length} apresentações…`, 'info');
+    notify(`Etapa 2/4 — Normalizando ${rawJson.length} apresentações…`, 'info');
     if (btnElement) btnElement.innerHTML =
         `<i data-lucide="loader-2" class="w-4 h-4 animate-spin text-white"></i> Transformando dados…`;
 
@@ -669,6 +672,36 @@ export async function processCmedCsv(file, btnElement) {
     // ── [2] Load ──────────────────────────────────────────────────────────
     notify(`Etapa 4/4 — Gravando ${validRows.length} medicamentos no Firestore…`, 'info');
     const totalSaved = await loadToFirestore(validRows, btnElement, runId, firestoreFns);
+
+    // ── [3] Registar versão em official_table_versions ─────────────────
+    // Permite que o CMED apareça no grid "Arquivos Mapeados no Sistema"
+    // ao lado de SIGTAP/TUSS/CID/CBO, com link de download e versionamento.
+    try {
+        const versionsRef = collection(db, 'official_table_versions');
+
+        // Encontra a versão mais recente de type=cmed para auto-incremento
+        let currentVersion = 0;
+        const vq = query(versionsRef, where('type', '==', 'cmed'), orderBy('updatedAt', 'desc'), limit(1));
+        const vSnap = await getDocs(vq);
+        if (!vSnap.empty) {
+            currentVersion = vSnap.docs[0].data().version || 0;
+        }
+
+        await addDoc(versionsRef, {
+            type:         'cmed',
+            url:          backupResult?.downloadUrl || '',
+            storagePath:  backupResult?.storagePath || '',
+            updatedAt:    new Date(),
+            version:      currentVersion + 1,
+            row_count:    totalSaved,
+            source_file:  file.name,
+            etl_run_id:   runId,
+        });
+        console.log(`[ETL:3] Versão CMED v${currentVersion + 1} registada em official_table_versions`);
+    } catch (err) {
+        // Não-crítico: o ETL já concluiu com sucesso
+        console.warn('[ETL:3] Falha ao registar versão CMED (não crítico):', err.message);
+    }
 
     console.timeEnd('[ETL] Total');
     notify(`✅ ETL CMED concluído! ${totalSaved} apresentações gravadas.`, 'success');

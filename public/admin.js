@@ -1078,6 +1078,7 @@ window.loadOfficialFiles = async function loadOfficialFiles() {
                 if (fileType === 'cid_10') iconStr = 'activity';
                 if (fileType === 'sigtap') iconStr = 'file-text';
                 if (fileType === 'tuss') iconStr = 'clipboard-list';
+                if (fileType === 'cmed') iconStr = 'pill';
 
                 // Display card for the table type
                 html += `
@@ -1448,8 +1449,9 @@ async function handleOfficialFileUpload(e, config) {
         try {
             await processCmedCsv(file, btn);
             e.target.reset();
-            // Atualiza painel de status e badge após import concluído
+            // Atualiza painel de status, badge e grid de versões após import
             if (window.loadCmedStatus) await window.loadCmedStatus();
+            if (window.loadOfficialFiles) await window.loadOfficialFiles();
         } catch (err) {
             console.error(err);
             showToast('Erro ao importar CMED: ' + err.message, 'error');
