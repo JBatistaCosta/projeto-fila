@@ -1,4 +1,4 @@
-const { onDocumentUpdated } = require("firebase-functions/v2/firestore");
+const { onDocumentUpdated, onDocumentCreated } = require("firebase-functions/v2/firestore");
 const { onObjectFinalized } = require("firebase-functions/v2/storage");
 const { onRequest, onCall, HttpsError } = require("firebase-functions/v2/https");
 const { initializeApp } = require("firebase-admin/app");
@@ -8,7 +8,7 @@ const textToSpeech = require('@google-cloud/text-to-speech');
 const logger = require("firebase-functions/logger");
 const { archivePatientData } = require("./history.js");
 const { getAuth } = require("firebase-admin/auth");
-const { transformRows, loadToFirestore } = require("./cmedTransform.js");
+const { transformRows, loadToFirestore, reprocessRegexFields } = require("./cmedTransform.js");
 
 // Initialize Firebase and Text-to-Speech client
 initializeApp();
@@ -445,7 +445,7 @@ exports.extractMedicationFields = onCall(
             throw new HttpsError('permission-denied', 'Apenas SuperAdmins podem executar a extração IA.');
         }
 
-        const { versionId, confidenceThreshold, onlyBelowThreshold, onlyAiRequired } = request.data;
+        const { versionId, confidenceThreshold, onlyBelowThreshold, onlyAiRequired, runId: clientRunId } = request.data;
         if (!versionId) {
             throw new HttpsError('invalid-argument', 'versionId é obrigatório.');
         }
@@ -456,6 +456,19 @@ exports.extractMedicationFields = onCall(
         if (!versionSnap.exists) {
             throw new HttpsError('not-found', `Versão ${versionId} não encontrada.`);
         }
+
+        // ── Tracking via etl_runs (fire-and-forget friendly) ───────────
+        const runId = clientRunId || `ai_${Date.now()}`;
+        const runRef = db.collection('etl_runs').doc(runId);
+        await runRef.set({
+            type:        'ai_extraction',
+            version_id:  versionId,
+            status:      'running',
+            total:       0,
+            processed:   0,
+            errors:      0,
+            started_at:  new Date(),
+        }, { merge: true });
 
         // Marca status como "running"
         await versionRef.update({
@@ -492,6 +505,7 @@ exports.extractMedicationFields = onCall(
             await versionRef.update({
                 'ai_extraction_progress.total': totalMeds,
             });
+            await runRef.update({ total: totalMeds }).catch(() => {});
 
             if (totalMeds === 0) {
                 await versionRef.update({
@@ -499,7 +513,8 @@ exports.extractMedicationFields = onCall(
                     'ai_extraction_progress.processed': 0,
                     'ai_extraction_progress.below_threshold': 0,
                 });
-                return { success: true, processed: 0, total: 0 };
+                await runRef.update({ status: 'completed', completed_at: new Date() }).catch(() => {});
+                return { success: true, processed: 0, total: 0, runId };
             }
 
             // Inicializa Gemini
@@ -675,11 +690,12 @@ FORMATO DE RESPOSTA: JSON array puro, sem markdown, sem explicações.`;
                     await writeBatch.commit();
                 }
 
-                // Atualiza progresso
+                // Atualiza progresso (versão + etl_runs)
                 await versionRef.update({
                     'ai_extraction_progress.processed': totalProcessed,
                     'ai_extraction_progress.below_threshold': totalBelowThreshold,
                 });
+                await runRef.update({ processed: totalProcessed }).catch(() => {});
             }
 
             // Marca como concluído
@@ -691,8 +707,15 @@ FORMATO DE RESPOSTA: JSON array puro, sem markdown, sem explicações.`;
 
             logger.info(`[AI Extraction] Concluída: ${totalProcessed}/${totalMeds} processados, ${totalBelowThreshold} abaixo do threshold (${threshold}%)`);
 
+            await runRef.update({
+                status:       'completed',
+                processed:    totalProcessed,
+                completed_at: new Date(),
+            }).catch(() => {});
+
             return {
                 success: true,
+                runId,
                 total: totalMeds,
                 processed: totalProcessed,
                 belowThreshold: totalBelowThreshold,
@@ -703,6 +726,11 @@ FORMATO DE RESPOSTA: JSON array puro, sem markdown, sem explicações.`;
             logger.error('[AI Extraction] Erro fatal:', err);
             await versionRef.update({
                 ai_extraction_status: 'error',
+            }).catch(() => {});
+            await runRef.update({
+                status:        'failed',
+                error_message: err.message,
+                failed_at:     new Date(),
             }).catch(() => {});
             throw new HttpsError('internal', `Erro na extração IA: ${err.message}`);
         }
@@ -864,6 +892,30 @@ exports.syncSuperAdminClaim = onDocumentUpdated(
 );
 
 /**
+ * onSuperAdminProfileCreated — Define Custom Claim na criação de novos perfis SuperAdmin.
+ *
+ * Complementa syncSuperAdminClaim (que só dispara em update) para garantir
+ * que novos administradores master recebam permissões sem atraso.
+ */
+exports.onSuperAdminProfileCreated = onDocumentCreated(
+    "user_profiles/{userId}",
+    async (event) => {
+        const newValue = event.data.data();
+        if (newValue.isSuperAdmin === true) {
+            try {
+                const auth = getAuth();
+                await auth.setCustomUserClaims(event.params.userId, {
+                    isSuperAdmin: true,
+                });
+                logger.info(`Custom Claim isSuperAdmin definido na criação do perfil: ${event.params.userId}`);
+            } catch (error) {
+                logger.error(`Erro ao definir Custom Claim na criação para ${event.params.userId}:`, error);
+            }
+        }
+    }
+);
+
+/**
  * onCmedFileUpload — Storage trigger para o pipeline ETL CMED.
  *
  * Disparado quando o cliente faz upload do raw backup JSON para:
@@ -1005,6 +1057,152 @@ exports.onCmedFileUpload = onObjectFinalized(
                 failed_at:     new Date(),
             }).catch(() => {});
             return null; // Não relança — evita retry automático em falhas determinísticas
+        }
+    }
+);
+
+/**
+ * reprocessRegex — Reprocessa campos regex em todos os medicamentos de uma versão.
+ *
+ * Recalcula: form, concentration, substances_detailed, regex_confidence, ai_required,
+ * search_terms, search_name_index, e reformata nomes com casing farmacêutico.
+ *
+ * Chamável via httpsCallable(functions, 'reprocessRegex').
+ * Requer SuperAdmin (custom claim isSuperAdmin = true).
+ */
+exports.reprocessRegex = onCall(
+    { timeoutSeconds: 540, memory: '512MiB' },
+    async (request) => {
+        // ── Auth check ─────────────────────────────────────────────────
+        if (!request.auth) {
+            throw new HttpsError('unauthenticated', 'Autenticação obrigatória.');
+        }
+
+        const db = getFirestore();
+        const profileSnap = await db.collection('user_profiles').doc(request.auth.uid).get();
+        if (!profileSnap.exists || profileSnap.data().isSuperAdmin !== true) {
+            throw new HttpsError('permission-denied', 'Apenas SuperAdmins podem reprocessar regex.');
+        }
+
+        const { versionId, runId: clientRunId } = request.data;
+        if (!versionId) {
+            throw new HttpsError('invalid-argument', 'versionId é obrigatório.');
+        }
+
+        // ── Tracking via etl_runs (fire-and-forget friendly) ───────────
+        const runId = clientRunId || `regex_${Date.now()}`;
+        const runRef = db.collection('etl_runs').doc(runId);
+        await runRef.set({
+            type:        'regex_reprocess',
+            version_id:  versionId,
+            status:      'running',
+            total:       0,
+            processed:   0,
+            updated:     0,
+            errors:      0,
+            started_at:  new Date(),
+        }, { merge: true });
+
+        logger.info(`[Regex Reprocess] Iniciando para versão: ${versionId}, runId: ${runId}`);
+
+        try {
+            // ── Lê todos os medicamentos da versão ─────────────────────
+            const medsCol = db.collection('catalog_versions').doc(versionId).collection('medications');
+            const snap = await medsCol.get();
+
+            if (snap.empty) {
+                await runRef.update({ status: 'failed', error_message: 'Nenhum medicamento na versão.', failed_at: new Date() });
+                throw new HttpsError('not-found', `Nenhum medicamento na versão ${versionId}.`);
+            }
+
+            const totalDocs = snap.size;
+            let processed = 0;
+            let updated = 0;
+            let errors = 0;
+            const CHUNK = 450;
+            const docs = snap.docs;
+
+            await runRef.update({ total: totalDocs });
+
+            // ── Processa em batches de 450 ─────────────────────────────
+            for (let i = 0; i < docs.length; i += CHUNK) {
+                const chunk = docs.slice(i, i + CHUNK);
+                const batch = db.batch();
+                let batchHasWrites = false;
+
+                for (const docSnap of chunk) {
+                    try {
+                        const medData = docSnap.data();
+                        const updatedFields = reprocessRegexFields(medData);
+
+                        if (updatedFields) {
+                            batch.update(docSnap.ref, updatedFields);
+                            batchHasWrites = true;
+                            updated++;
+                        }
+                    } catch (err) {
+                        logger.warn(`[Regex Reprocess] Erro no doc ${docSnap.id}:`, err.message);
+                        errors++;
+                    }
+                    processed++;
+                }
+
+                if (batchHasWrites) {
+                    await batch.commit();
+                }
+
+                // Atualiza progresso em tempo real para o browser
+                await runRef.update({ processed, updated, errors }).catch(() => {});
+
+                const chunkNum = Math.floor(i / CHUNK) + 1;
+                const totalChunks = Math.ceil(docs.length / CHUNK);
+                logger.info(`[Regex Reprocess] Lote ${chunkNum}/${totalChunks} — ${processed}/${totalDocs}`);
+            }
+
+            // ── Atualiza contadores na versão ──────────────────────────
+            try {
+                const allMedsSnap = await medsCol.get();
+                let aiRequiredCount = 0;
+                let compoundCount = 0;
+                allMedsSnap.forEach(d => {
+                    const data = d.data();
+                    if (data.ai_required) aiRequiredCount++;
+                    if (data.is_compound) compoundCount++;
+                });
+
+                await db.collection('catalog_versions').doc(versionId).update({
+                    ai_required_count: aiRequiredCount,
+                    compound_count: compoundCount,
+                    regex_reprocessed_at: new Date(),
+                });
+            } catch (err) {
+                logger.warn('[Regex Reprocess] Falha ao atualizar contadores (não crítico):', err.message);
+            }
+
+            // ── Conclui ────────────────────────────────────────────────
+            await runRef.update({
+                status:       'completed',
+                processed,
+                updated,
+                errors,
+                completed_at: new Date(),
+            });
+
+            const result = { runId, total: totalDocs, processed, updated, errors };
+            logger.info(`[Regex Reprocess] Concluído:`, result);
+            return result;
+
+        } catch (err) {
+            // Evita sobrescrever se já foi escrito (ex: not-found acima)
+            const snap = await runRef.get();
+            if (snap.exists && snap.data().status !== 'failed') {
+                await runRef.update({
+                    status:        'failed',
+                    error_message: err.message,
+                    failed_at:     new Date(),
+                }).catch(() => {});
+            }
+            throw err;
         }
     }
 );

@@ -427,11 +427,12 @@ async function backupRawToStorage(rawJson, fileName, runId, firestoreFns) {
 
         // Regista versão no Firestore (log de auditoria)
         await firestoreFns.setDoc(firestoreFns.docRef(db, 'etl_runs', runId), {
-            source_file:  fileName,
-            raw_path:     storagePath,
-            row_count:    rawJson.length,
-            status:       'raw_uploaded',
-            created_at:   firestoreFns.serverTimestamp(),
+            source_file:      fileName,
+            raw_path:         storagePath,
+            raw_download_url: downloadUrl,
+            row_count:        rawJson.length,
+            status:           'raw_uploaded',
+            created_at:       firestoreFns.serverTimestamp(),
         });
 
         console.log(`[ETL:0b] Raw backup → ${storagePath} (${rawJson.length} linhas)`);
