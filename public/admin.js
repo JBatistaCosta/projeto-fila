@@ -1066,6 +1066,13 @@ window.loadCmedStatus = async function loadCmedStatus() {
                             <i data-lucide="alert-circle" class="w-3 h-3"></i> Retry IA
                         </button>`;
                     }
+                    // Botão de reprocessamento regex
+                    const regexBtn = `<button onclick="window.runRegexReprocess('${v.id}', ${v.version})"
+                        class="text-[9px] font-bold text-cyan-400 hover:text-white bg-cyan-500/10 hover:bg-cyan-600 px-2 py-1 rounded border border-cyan-500/20 hover:border-cyan-500 transition-all flex items-center gap-1"
+                        title="Reprocessar parsing regex (forma, concentração, confiança)">
+                        <i data-lucide="regex" class="w-3 h-3"></i> Regex
+                    </button>`;
+
                     // Botão de revisão (apenas se IA já foi executada)
                     const reviewBtn = (aiStatus === 'completed')
                         ? `<button onclick="window.openAiReview('${v.id}', ${v.version})"
@@ -1101,6 +1108,7 @@ window.loadCmedStatus = async function loadCmedStatus() {
                             </div>
                             <div class="flex items-center gap-1.5 ml-2 flex-shrink-0">
                                 ${reviewBtn}
+                                ${regexBtn}
                                 ${aiBtn}
                                 ${activateBtn}
                             </div>
@@ -1174,6 +1182,35 @@ window.doActivateVersion = async function doActivateVersion(versionId, versionNu
 };
 
 // --- EXTRAÇÃO IA ---
+window.runRegexReprocess = async function runRegexReprocess(versionId, versionNumber) {
+    if (!confirm(
+        `Reprocessar parsing regex da versão ${versionNumber}?\n\n` +
+        'Isto recalcula: forma farmacêutica, concentração, substâncias, ' +
+        'confiança regex, índice de busca e formatação de nomes.\n\n' +
+        'Pode levar alguns minutos para versões grandes.'
+    )) return;
+
+    try {
+        showToast(`Reprocessando regex da v${versionNumber}...`, 'info');
+
+        const reprocessFn = httpsCallable(functions, 'reprocessRegex');
+        const result = await reprocessFn({ versionId });
+        const data = result.data;
+
+        showToast(
+            `Regex concluído! ${data.updated}/${data.total} atualizados` +
+            (data.errors > 0 ? `, ${data.errors} erros` : '') + '.',
+            data.errors > 0 ? 'warning' : 'success'
+        );
+
+        // Recarrega painel de versões
+        await window.loadCmedStatus();
+    } catch (err) {
+        console.error('[Regex Reprocess]', err);
+        showToast(`Erro no reprocessamento regex: ${err.message}`, 'error');
+    }
+};
+
 window.runAiExtraction = async function runAiExtraction(versionId, versionNumber, onlyBelowThreshold) {
     const label = onlyBelowThreshold
         ? `Re-scan IA (itens < ${onlyBelowThreshold}%) da versão ${versionNumber}`

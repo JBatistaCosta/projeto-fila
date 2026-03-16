@@ -426,4 +426,66 @@ async function loadToFirestore(validRows, versionId, db) {
     return totalSaved;
 }
 
-module.exports = { transformRows, loadToFirestore };
+/**
+ * Reprocessa campos regex de um documento de medicamento já armazenado.
+ * Recalcula: form, concentration, concentration_list, unit_volume, package_factor,
+ * packaging_acronyms, packaging_expanded, substances_detailed, is_compound,
+ * regex_confidence, ai_required, search_terms, search_name_index.
+ *
+ * @param {Object} medData  Dados existentes do documento (Firestore)
+ * @returns {Object|null}   Campos atualizados para merge, ou null se sem apresentação
+ */
+function reprocessRegexFields(medData) {
+    const presentationRaw = medData.presentation || null;
+    const substanceRaw    = medData.name || '';
+    const tradeName       = medData.trade_name || substanceRaw;
+    const registroAnvisa  = medData.registro_anvisa || '';
+    const eanList         = medData.ean_list || [];
+
+    // Re-aplica parsePresentation no campo de apresentação original
+    const {
+        concentration, concentrationList, form, unit_volume,
+        package_factor, packaging_acronyms, packaging_expanded,
+    } = parsePresentation(presentationRaw);
+
+    // Re-decompõe substâncias com a nova lista de concentrações
+    const { substances_detailed, is_compound } = parseSubstances(substanceRaw, concentrationList);
+
+    // Recalcula confiança regex
+    const { regex_confidence, ai_required } = computeRegexConfidence({
+        form, concentration, substances_detailed, is_compound,
+        package_factor, unit_volume, packaging_acronyms,
+    });
+
+    // Regenera índice de busca
+    const substanceNames    = substances_detailed.map(s => s.name);
+    const search_terms      = generateSearchTerms(substanceRaw, tradeName, registroAnvisa, ...eanList, ...substanceNames);
+    const search_name_index = normalizeSearch(`${substanceRaw} ${tradeName}`);
+
+    // Reformata nomes com casing farmacêutico
+    const nameFormatted      = formatMedicalName(substanceRaw);
+    const tradeNameFormatted = formatMedicalName(tradeName);
+    const presFormatted      = presentationRaw ? formatMedicalName(presentationRaw) : null;
+
+    return {
+        name:                 nameFormatted,
+        trade_name:           tradeNameFormatted,
+        presentation:         presFormatted,
+        form:                 form || null,
+        concentration,
+        concentration_list:   concentrationList,
+        unit_volume,
+        package_factor,
+        packaging_acronyms,
+        packaging_expanded,
+        substances_detailed,
+        is_compound,
+        regex_confidence,
+        ai_required,
+        search_terms,
+        search_name_index,
+        updated_at:           new Date(),
+    };
+}
+
+module.exports = { transformRows, loadToFirestore, reprocessRegexFields };

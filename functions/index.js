@@ -8,7 +8,7 @@ const textToSpeech = require('@google-cloud/text-to-speech');
 const logger = require("firebase-functions/logger");
 const { archivePatientData } = require("./history.js");
 const { getAuth } = require("firebase-admin/auth");
-const { transformRows, loadToFirestore } = require("./cmedTransform.js");
+const { transformRows, loadToFirestore, reprocessRegexFields } = require("./cmedTransform.js");
 
 // Initialize Firebase and Text-to-Speech client
 initializeApp();
@@ -1006,5 +1006,108 @@ exports.onCmedFileUpload = onObjectFinalized(
             }).catch(() => {});
             return null; // Não relança — evita retry automático em falhas determinísticas
         }
+    }
+);
+
+/**
+ * reprocessRegex — Reprocessa campos regex em todos os medicamentos de uma versão.
+ *
+ * Recalcula: form, concentration, substances_detailed, regex_confidence, ai_required,
+ * search_terms, search_name_index, e reformata nomes com casing farmacêutico.
+ *
+ * Chamável via httpsCallable(functions, 'reprocessRegex').
+ * Requer SuperAdmin (custom claim isSuperAdmin = true).
+ */
+exports.reprocessRegex = onCall(
+    { timeoutSeconds: 540, memory: '512MiB' },
+    async (request) => {
+        // ── Auth check ─────────────────────────────────────────────────
+        if (!request.auth) {
+            throw new HttpsError('unauthenticated', 'Autenticação obrigatória.');
+        }
+
+        const db = getFirestore();
+        const profileSnap = await db.collection('user_profiles').doc(request.auth.uid).get();
+        if (!profileSnap.exists || profileSnap.data().isSuperAdmin !== true) {
+            throw new HttpsError('permission-denied', 'Apenas SuperAdmins podem reprocessar regex.');
+        }
+
+        const { versionId } = request.data;
+        if (!versionId) {
+            throw new HttpsError('invalid-argument', 'versionId é obrigatório.');
+        }
+
+        logger.info(`[Regex Reprocess] Iniciando para versão: ${versionId}`);
+
+        // ── Lê todos os medicamentos da versão ─────────────────────────
+        const medsCol = db.collection('catalog_versions').doc(versionId).collection('medications');
+        const snap = await medsCol.get();
+
+        if (snap.empty) {
+            throw new HttpsError('not-found', `Nenhum medicamento na versão ${versionId}.`);
+        }
+
+        const totalDocs = snap.size;
+        let processed = 0;
+        let updated = 0;
+        let errors = 0;
+        const CHUNK = 450;
+        const docs = snap.docs;
+
+        // ── Processa em batches de 450 ─────────────────────────────────
+        for (let i = 0; i < docs.length; i += CHUNK) {
+            const chunk = docs.slice(i, i + CHUNK);
+            const batch = db.batch();
+            let batchHasWrites = false;
+
+            for (const docSnap of chunk) {
+                try {
+                    const medData = docSnap.data();
+                    const updatedFields = reprocessRegexFields(medData);
+
+                    if (updatedFields) {
+                        batch.update(docSnap.ref, updatedFields);
+                        batchHasWrites = true;
+                        updated++;
+                    }
+                } catch (err) {
+                    logger.warn(`[Regex Reprocess] Erro no doc ${docSnap.id}:`, err.message);
+                    errors++;
+                }
+                processed++;
+            }
+
+            if (batchHasWrites) {
+                await batch.commit();
+            }
+
+            const chunkNum = Math.floor(i / CHUNK) + 1;
+            const totalChunks = Math.ceil(docs.length / CHUNK);
+            logger.info(`[Regex Reprocess] Lote ${chunkNum}/${totalChunks} — ${processed}/${totalDocs}`);
+        }
+
+        // ── Atualiza contadores na versão ──────────────────────────────
+        try {
+            const allMedsSnap = await medsCol.get();
+            let aiRequiredCount = 0;
+            let compoundCount = 0;
+            allMedsSnap.forEach(d => {
+                const data = d.data();
+                if (data.ai_required) aiRequiredCount++;
+                if (data.is_compound) compoundCount++;
+            });
+
+            await db.collection('catalog_versions').doc(versionId).update({
+                ai_required_count: aiRequiredCount,
+                compound_count: compoundCount,
+                regex_reprocessed_at: new Date(),
+            });
+        } catch (err) {
+            logger.warn('[Regex Reprocess] Falha ao atualizar contadores (não crítico):', err.message);
+        }
+
+        const result = { total: totalDocs, processed, updated, errors };
+        logger.info(`[Regex Reprocess] Concluído:`, result);
+        return result;
     }
 );
