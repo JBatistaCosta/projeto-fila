@@ -9,7 +9,7 @@ import {
 import {
     collection, addDoc, onSnapshot, doc, updateDoc, setDoc, getDoc,
     serverTimestamp, query, orderBy, deleteDoc, where, getDocs,
-    limit, startAt, endAt, runTransaction, increment, arrayUnion, arrayRemove, Timestamp
+    limit, startAt, endAt, startAfter, runTransaction, increment, arrayUnion, arrayRemove, Timestamp
 } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
 import { ref, uploadBytes, getDownloadURL } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-storage.js";
 
@@ -4655,6 +4655,212 @@ window.selectRisk = function (priority) {
     }
 };
 
+// --- CID-10 Diagnósticos ---
+window._cid10State = { diagnoses: [], lastDoc: null, searchTerm: '' };
+window._cid10SearchTimer = null;
+
+function _normalizeCid10Term(str) {
+    return str.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]/g, '');
+}
+
+window._cid10Search = function (term) {
+    clearTimeout(window._cid10SearchTimer);
+    const dropdown = document.getElementById('cid10-dropdown');
+    if (!dropdown) return;
+    if (term.length < 2) {
+        dropdown.classList.add('hidden');
+        return;
+    }
+    window._cid10SearchTimer = setTimeout(async () => {
+        const spinner = document.getElementById('cid10-search-spinner');
+        if (spinner) spinner.classList.remove('hidden');
+        try {
+            const words = term.split(/\s+/).map(_normalizeCid10Term).filter(w => w.length >= 2);
+            const searchWord = words[0] || _normalizeCid10Term(term);
+            if (!searchWord) return;
+            const q = query(
+                collection(db, 'official_cid10_catalog'),
+                where('search_terms', 'array-contains', searchWord),
+                limit(10)
+            );
+            const snap = await getDocs(q);
+            let docs = snap.docs;
+            if (words.length > 1) {
+                docs = docs.filter(d => {
+                    const v = d.data();
+                    const text = `${v.code || ''} ${v.name || ''}`.toLowerCase();
+                    return words.every(w => text.includes(w));
+                });
+            }
+            window._cid10State.lastDoc = snap.docs[snap.docs.length - 1] || null;
+            window._cid10State.searchTerm = term;
+            _renderCid10Dropdown(docs, snap.size === 10);
+        } catch (err) {
+            console.error('[CID-10] Erro na busca:', err);
+        } finally {
+            if (spinner) spinner.classList.add('hidden');
+        }
+    }, 300);
+};
+
+window._cid10SearchMore = async function () {
+    if (!window._cid10State.lastDoc) return;
+    const words = window._cid10State.searchTerm.split(/\s+/).map(_normalizeCid10Term).filter(w => w.length >= 2);
+    const searchWord = words[0] || _normalizeCid10Term(window._cid10State.searchTerm);
+    if (!searchWord) return;
+    const q = query(
+        collection(db, 'official_cid10_catalog'),
+        where('search_terms', 'array-contains', searchWord),
+        startAfter(window._cid10State.lastDoc),
+        limit(10)
+    );
+    const snap = await getDocs(q);
+    let docs = snap.docs;
+    if (words.length > 1) {
+        docs = docs.filter(d => {
+            const v = d.data();
+            const text = `${v.code || ''} ${v.name || ''}`.toLowerCase();
+            return words.every(w => text.includes(w));
+        });
+    }
+    window._cid10State.lastDoc = snap.docs[snap.docs.length - 1] || null;
+    _appendCid10Dropdown(docs, snap.size === 10);
+};
+
+function _renderCid10Dropdown(docs, hasMore) {
+    const dropdown = document.getElementById('cid10-dropdown');
+    if (!dropdown) return;
+    if (!docs.length) {
+        dropdown.innerHTML = '<div class="px-3 py-2 text-gray-400 text-xs">Nenhum resultado encontrado.</div>';
+        dropdown.classList.remove('hidden');
+        // position it
+        _positionCid10Dropdown(dropdown);
+        return;
+    }
+    dropdown.innerHTML = docs.map(d => {
+        const v = d.data();
+        const alreadySelected = window._cid10State.diagnoses.some(x => x.code === v.code);
+        return `<div class="flex items-center justify-between px-3 py-2 hover:bg-indigo-50 cursor-pointer border-b border-gray-100 ${alreadySelected ? 'opacity-50' : ''}"
+            onclick="window._cid10Select('${v.code}', ${JSON.stringify(v.name)})">
+            <div>
+                <span class="font-mono font-bold text-indigo-600 text-xs">${v.code}</span>
+                <span class="ml-1 text-gray-700 text-xs">${v.name}</span>
+            </div>
+            ${alreadySelected ? '<span class="text-xs text-gray-400">✓</span>' : ''}
+        </div>`;
+    }).join('');
+    if (hasMore) {
+        dropdown.innerHTML += `<div class="px-3 py-2 text-center">
+            <button onclick="window._cid10SearchMore()" class="text-xs text-indigo-600 hover:underline font-bold">Mais resultados →</button>
+        </div>`;
+    }
+    dropdown.classList.remove('hidden');
+    _positionCid10Dropdown(dropdown);
+}
+
+function _appendCid10Dropdown(docs, hasMore) {
+    const dropdown = document.getElementById('cid10-dropdown');
+    if (!dropdown || !docs.length) return;
+    // Remove the "mais resultados" footer if present
+    const footer = dropdown.querySelector('div:last-child button');
+    if (footer) footer.closest('div').remove();
+    docs.forEach(d => {
+        const v = d.data();
+        const alreadySelected = window._cid10State.diagnoses.some(x => x.code === v.code);
+        const el = document.createElement('div');
+        el.className = `flex items-center justify-between px-3 py-2 hover:bg-indigo-50 cursor-pointer border-b border-gray-100 ${alreadySelected ? 'opacity-50' : ''}`;
+        el.innerHTML = `<div>
+            <span class="font-mono font-bold text-indigo-600 text-xs">${v.code}</span>
+            <span class="ml-1 text-gray-700 text-xs">${v.name}</span>
+        </div>${alreadySelected ? '<span class="text-xs text-gray-400">✓</span>' : ''}`;
+        el.onclick = () => window._cid10Select(v.code, v.name);
+        dropdown.appendChild(el);
+    });
+    if (hasMore) {
+        const footer = document.createElement('div');
+        footer.className = 'px-3 py-2 text-center';
+        footer.innerHTML = `<button onclick="window._cid10SearchMore()" class="text-xs text-indigo-600 hover:underline font-bold">Mais resultados →</button>`;
+        dropdown.appendChild(footer);
+    }
+}
+
+function _positionCid10Dropdown(dropdown) {
+    const input = document.getElementById('cid10-search-input');
+    if (!input) return;
+    const rect = input.getBoundingClientRect();
+    dropdown.style.position = 'fixed';
+    dropdown.style.top = (rect.bottom + 2) + 'px';
+    dropdown.style.left = rect.left + 'px';
+    dropdown.style.width = rect.width + 'px';
+}
+
+window._cid10Select = function (code, name) {
+    if (window._cid10State.diagnoses.some(x => x.code === code)) return;
+    window._cid10State.diagnoses.push({ code, name });
+    const dropdown = document.getElementById('cid10-dropdown');
+    if (dropdown) dropdown.classList.add('hidden');
+    const input = document.getElementById('cid10-search-input');
+    if (input) input.value = '';
+    window._renderCid10List();
+    window._cid10SyncHiddenInputs();
+};
+
+window._cid10Remove = function (idx) {
+    window._cid10State.diagnoses.splice(idx, 1);
+    window._renderCid10List();
+    window._cid10SyncHiddenInputs();
+};
+
+window._cid10SetPrimary = function (idx) {
+    if (idx === 0) return;
+    const item = window._cid10State.diagnoses.splice(idx, 1)[0];
+    window._cid10State.diagnoses.unshift(item);
+    window._renderCid10List();
+    window._cid10SyncHiddenInputs();
+};
+
+window._renderCid10List = function () {
+    const container = document.getElementById('cid10-selected-list');
+    if (!container) return;
+    const diags = window._cid10State.diagnoses;
+    if (!diags.length) {
+        container.innerHTML = '<p class="text-xs text-gray-400 italic">Nenhum diagnóstico selecionado.</p>';
+        return;
+    }
+    container.innerHTML = diags.map((d, i) => `
+        <div class="flex items-center justify-between gap-2 bg-white border rounded px-2 py-1 text-xs ${i === 0 ? 'border-indigo-300' : 'border-gray-200'}">
+            <div class="flex items-center gap-1 min-w-0">
+                <span class="shrink-0 px-1.5 py-0.5 rounded text-[10px] font-bold ${i === 0 ? 'bg-indigo-100 text-indigo-700' : 'bg-gray-100 text-gray-500'}">
+                    ${i === 0 ? 'Principal' : 'Secundário'}
+                </span>
+                <span class="font-mono font-bold text-indigo-600">${d.code}</span>
+                <span class="text-gray-700 truncate">${d.name}</span>
+            </div>
+            <div class="flex items-center gap-1 shrink-0">
+                ${i > 0 ? `<button onclick="window._cid10SetPrimary(${i})" class="text-[10px] text-indigo-500 hover:text-indigo-700 border border-indigo-200 rounded px-1" title="Definir como Principal">⬆ Princ.</button>` : ''}
+                <button onclick="window._cid10Remove(${i})" class="text-[10px] text-red-400 hover:text-red-600 border border-red-200 rounded px-1" title="Remover">✕</button>
+            </div>
+        </div>
+    `).join('');
+};
+
+window._cid10SyncHiddenInputs = function () {
+    const primary = window._cid10State.diagnoses[0];
+    const cidEl = document.getElementById('doctor_cid');
+    const diagEl = document.getElementById('doctor_diagnosis');
+    if (cidEl) cidEl.value = primary?.code || '';
+    if (diagEl) diagEl.value = primary?.name || '';
+};
+
+// Close CID-10 dropdown when clicking outside
+document.addEventListener('click', (e) => {
+    const dropdown = document.getElementById('cid10-dropdown');
+    const input = document.getElementById('cid10-search-input');
+    if (dropdown && input && !dropdown.contains(e.target) && e.target !== input) {
+        dropdown.classList.add('hidden');
+    }
+});
+
 // --- NOVA LÓGICA DO MÉDICO (Prontuário Lateral) ---
 window.selectedDoctorPatientId = null;
 
@@ -4664,6 +4870,7 @@ window.selectDoctorPatient = function (id) {
     window.savedCertificates = [];
     window._pendingExams = {};
     window._examModality = {};
+    window._cid10State = { diagnoses: [], lastDoc: null, searchTerm: '' };
 
     // 2. Lógica de UI (Abrir/Fechar painel lateral)
     if (window.selectedDoctorPatientId === id) {
@@ -4769,7 +4976,8 @@ window.finishDoctorConsultation = async function (patientId) {
             evolution: getVal('doctor_evolution'),
             assessment: getVal('doctor_assessment'),
             cid: getVal('doctor_cid'),
-            diagnosis: getVal('doctor_diagnosis')
+            diagnosis: getVal('doctor_diagnosis'),
+            diagnoses: window._cid10State?.diagnoses || []
         };
 
         const patient = state.patients.find(p => p.id === patientId);

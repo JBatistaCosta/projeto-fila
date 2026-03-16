@@ -1,12 +1,14 @@
 // src/ui/MedicationManager.js
 
-import { 
-    addMedicationToCatalog, 
-    getMedicationCatalog, 
-    updateMedicationInCatalog, 
-    deleteMedicationFromCatalog 
+import {
+    addMedicationToCatalog,
+    getMedicationCatalog,
+    updateMedicationInCatalog,
+    deleteMedicationFromCatalog
 } from '../services/prescriptionService.js';
 import { Toast } from './toast.js';
+import { getDocs, query, where, limit } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+import { getActiveCatalogRef } from '../services/catalogResolver.js';
 
 export class MedicationManager {
     constructor() {
@@ -14,6 +16,7 @@ export class MedicationManager {
         this.currentEditId = null;
         this.container = null;
         this.onClose = null; // Callback para sincronização com outros modais
+        this.globalSearchMode = false;
     }
 
     async open() {
@@ -165,7 +168,8 @@ export class MedicationManager {
                         <div class="w-full lg:w-7/12 flex flex-col bg-white">
                             <div class="p-3 border-b flex items-center gap-2 bg-gray-50">
                                 <span class="text-gray-400">🔍</span>
-                                <input type="text" id="search-meds" class="w-full bg-transparent outline-none text-sm" placeholder="Buscar por nome, marca ou substância...">
+                                <input type="text" id="search-meds" class="flex-1 bg-transparent outline-none text-sm" placeholder="Buscar por nome, marca ou substância...">
+                                <button id="btn-toggle-global-search" title="Buscar no catálogo CMED global" class="text-lg text-gray-400 hover:text-indigo-600 transition-colors" style="line-height:1">🌐</button>
                             </div>
                             <div class="flex-grow overflow-y-auto p-0 custom-scrollbar">
                                 <table class="w-full text-sm text-left">
@@ -336,14 +340,33 @@ export class MedicationManager {
 
         document.getElementById('med-form').onsubmit = async (e) => { e.preventDefault(); await this.handleSubmit(); };
         
-        document.getElementById('search-meds').oninput = (e) => {
-            const term = e.target.value.toLowerCase();
-            const filtered = this.medications.filter(m => 
-                m.name.toLowerCase().includes(term) || 
-                (m.brandName && m.brandName.toLowerCase().includes(term)) ||
-                (m.ingredients && m.ingredients.some(i => i.name.toLowerCase().includes(term)))
-            );
-            this.updateListUI(filtered);
+        const btnGlobal = document.getElementById('btn-toggle-global-search');
+        if (btnGlobal) {
+            btnGlobal.onclick = () => {
+                this.globalSearchMode = !this.globalSearchMode;
+                btnGlobal.style.color = this.globalSearchMode ? '#4f46e5' : '';
+                document.getElementById('search-meds').placeholder = this.globalSearchMode
+                    ? 'Buscar no catálogo CMED global...'
+                    : 'Buscar por nome, marca ou substância...';
+                document.getElementById('search-meds').value = '';
+                this.updateListUI(this.globalSearchMode ? [] : this.medications);
+            };
+        }
+
+        document.getElementById('search-meds').oninput = async (e) => {
+            const term = e.target.value;
+            if (this.globalSearchMode) {
+                if (term.length < 3) { this.updateListUI([]); return; }
+                await this._globalSearch(term);
+            } else {
+                const tl = term.toLowerCase();
+                const filtered = this.medications.filter(m =>
+                    m.name.toLowerCase().includes(tl) ||
+                    (m.brandName && m.brandName.toLowerCase().includes(tl)) ||
+                    (m.ingredients && m.ingredients.some(i => i.name.toLowerCase().includes(tl)))
+                );
+                this.updateListUI(filtered);
+            }
         };
     }
 
@@ -449,10 +472,77 @@ export class MedicationManager {
         this.currentEditId = null;
         document.getElementById('med-form').reset();
         document.getElementById('protocols-list').innerHTML = '';
-        this.addProtocolRow(); 
+        this.addProtocolRow();
         document.getElementById('ingredients-list').innerHTML = '';
         document.getElementById('form-title').innerHTML = `<span>➕</span> Novo Item`;
         document.getElementById('btn-cancel-edit').classList.add('hidden');
         document.getElementById('advanced-section').classList.add('hidden');
+    }
+
+    async _globalSearch(term) {
+        const tbody = document.getElementById('med-table-body');
+        if (!tbody) return;
+        tbody.innerHTML = '<tr><td colspan="3" class="p-4 text-center text-xs text-gray-400">Buscando no catálogo global...</td></tr>';
+        document.getElementById('empty-state').classList.add('hidden');
+        try {
+            const catalogRef = await getActiveCatalogRef();
+            const normalized = term.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]/g, '');
+            const words = term.split(/\s+/)
+                .map(w => w.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]/g, ''))
+                .filter(w => w.length >= 3);
+            const searchWord = words[0] || normalized;
+            if (!searchWord) { tbody.innerHTML = ''; return; }
+            const q = query(catalogRef, where('search_terms', 'array-contains', searchWord), limit(15));
+            const snap = await getDocs(q);
+            let docs = snap.docs;
+            if (words.length > 1) {
+                docs = docs.filter(d => {
+                    const v = d.data();
+                    const text = `${v.name || ''} ${v.trade_name || ''} ${v.presentation || ''}`.toLowerCase();
+                    return words.every(w => text.includes(w));
+                });
+            }
+            if (!docs.length) {
+                tbody.innerHTML = '<tr><td colspan="3" class="p-4 text-center text-xs text-gray-400">Nenhum resultado encontrado no catálogo global.</td></tr>';
+                return;
+            }
+            tbody.innerHTML = docs.map(d => {
+                const v = d.data();
+                const displayName = v.trade_name || v.name || d.id;
+                const sub = [v.name, v.presentation].filter(Boolean).join(' · ');
+                const mfr = v.manufacturer || '';
+                return `<tr class="hover:bg-indigo-50 transition border-b cursor-pointer" onclick="window._medMgrGlobalSelect(${JSON.stringify(JSON.stringify(v))})">
+                    <td class="px-4 py-2">
+                        <div class="font-bold text-gray-800 text-sm">${displayName}</div>
+                        <div class="text-[10px] text-gray-500">${sub}</div>
+                    </td>
+                    <td class="px-4 py-2 text-xs text-indigo-500 align-middle">🌐 Global</td>
+                    <td class="px-4 py-2 text-xs text-gray-400 align-middle">${mfr}</td>
+                </tr>`;
+            }).join('');
+            window._medMgrGlobalSelect = (jsonStr) => {
+                const v = JSON.parse(jsonStr);
+                const nameEl = document.getElementById('m-name');
+                const brandEl = document.getElementById('m-brand');
+                const mfrEl = document.getElementById('m-manufacturer');
+                const presEl = document.getElementById('m-presentation');
+                const volEl = document.getElementById('m-volume');
+                if (nameEl) nameEl.value = v.trade_name || v.name || '';
+                if (brandEl) brandEl.value = v.trade_name || '';
+                if (mfrEl) mfrEl.value = v.manufacturer || '';
+                if (presEl) presEl.value = v.presentation || '';
+                if (volEl) volEl.value = v.concentration || '';
+                // Switch off global mode and show form
+                const btnGlobal = document.getElementById('btn-toggle-global-search');
+                if (btnGlobal) { this.globalSearchMode = false; btnGlobal.style.color = ''; }
+                document.getElementById('search-meds').placeholder = 'Buscar por nome, marca ou substância...';
+                document.getElementById('search-meds').value = '';
+                this.updateListUI(this.medications);
+                document.getElementById('m-name').focus();
+            };
+        } catch (err) {
+            console.error('[MedManager] Global search error:', err);
+            tbody.innerHTML = '<tr><td colspan="3" class="p-4 text-center text-xs text-red-400">Erro ao buscar no catálogo global.</td></tr>';
+        }
     }
 }
