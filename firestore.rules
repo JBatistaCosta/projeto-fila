@@ -20,9 +20,12 @@ service cloud.firestore {
     }
 
     function isSuperAdmin() {
-      // 1. O request.auth DEVE existir
-      // 2. Verifica a permissão injetada diretamente no token (Custom Claim)
-      return request.auth != null && request.auth.token.isSuperAdmin == true;
+      // Caminho rápido: Custom Claim no JWT (short-circuit, sem leitura extra)
+      // Fallback: leitura do documento user_profiles (para quando o claim ainda não propagou)
+      return request.auth != null && (
+        request.auth.token.isSuperAdmin == true ||
+        get(/databases/$(database)/documents/user_profiles/$(request.auth.uid)).data.isSuperAdmin == true
+      );
     }
 
     // --- 1. PERFIL DO USUÁRIO ---

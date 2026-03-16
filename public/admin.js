@@ -141,6 +141,10 @@ onAuthStateChanged(auth, async (user) => {
             const profileSnap = await getDoc(profileRef);
 
             if (profileSnap.exists() && profileSnap.data().isSuperAdmin === true) {
+                // Força refresh do token para garantir que Custom Claims estão atualizados
+                // Resolve o cenário onde o perfil já tem isSuperAdmin=true mas o JWT ainda não
+                await user.getIdToken(true);
+
                 // UI SETUP
                 dom.authContainer.classList.add('hidden');
                 dom.mainContent.classList.remove('hidden');
@@ -1191,61 +1195,75 @@ window.runRegexReprocess = async function runRegexReprocess(versionId, versionNu
     )) return;
 
     try {
-        showToast(`Reprocessando regex da v${versionNumber}...`, 'info');
+        const runId = `regex_${Date.now()}`;
 
+        // 1. Cria doc de tracking ANTES de chamar a Cloud Function
+        const { serverTimestamp } = await import('https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js');
+        await setDoc(doc(db, 'etl_runs', runId), {
+            type:        'regex_reprocess',
+            version_id:  versionId,
+            status:      'pending',
+            created_at:  serverTimestamp(),
+        });
+
+        // 2. Fire-and-forget: chama a Cloud Function mas não aguarda
         const reprocessFn = httpsCallable(functions, 'reprocessRegex');
-        const result = await reprocessFn({ versionId });
-        const data = result.data;
+        reprocessFn({ versionId, runId }).catch(err => {
+            // Ignora timeout do browser — a CF continua rodando no backend
+            console.warn('[Regex] Browser-side timeout (CF continua no backend):', err.message);
+        });
 
-        showToast(
-            `Regex concluído! ${data.updated}/${data.total} atualizados` +
-            (data.errors > 0 ? `, ${data.errors} erros` : '') + '.',
-            data.errors > 0 ? 'warning' : 'success'
-        );
+        // 3. Monitora progresso via onSnapshot
+        showToast(`Reprocessamento regex da v${versionNumber} iniciado…`, 'info');
+        pollProcessingRunStatus(runId, `Regex v${versionNumber}`);
 
-        // Recarrega painel de versões
-        await window.loadCmedStatus();
     } catch (err) {
         console.error('[Regex Reprocess]', err);
-        showToast(`Erro no reprocessamento regex: ${err.message}`, 'error');
+        showToast(`Erro ao iniciar reprocessamento regex: ${err.message}`, 'error');
     }
 };
 
 window.runAiExtraction = async function runAiExtraction(versionId, versionNumber, onlyBelowThreshold) {
     const label = onlyBelowThreshold
-        ? `Re-scan IA (itens < ${onlyBelowThreshold}%) da versão ${versionNumber}`
-        : `Extração IA completa da versão ${versionNumber}`;
+        ? `Re-scan IA (itens < ${onlyBelowThreshold}%) v${versionNumber}`
+        : `Extração IA v${versionNumber}`;
 
     if (!confirm(`Executar ${label}?\n\nIsto pode levar alguns minutos e consumir créditos da API Gemini.`)) {
         return;
     }
 
     try {
-        showToast(`Iniciando ${label}...`, 'info');
+        const runId = `ai_${Date.now()}`;
 
+        // 1. Cria doc de tracking ANTES de chamar a Cloud Function
+        const { serverTimestamp } = await import('https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js');
+        await setDoc(doc(db, 'etl_runs', runId), {
+            type:        'ai_extraction',
+            version_id:  versionId,
+            status:      'pending',
+            created_at:  serverTimestamp(),
+        });
+
+        // 2. Fire-and-forget: chama a Cloud Function mas não aguarda
         const extractFn = httpsCallable(functions, 'extractMedicationFields');
-        const params = { versionId };
+        const params = { versionId, runId };
         if (onlyBelowThreshold) {
             params.onlyBelowThreshold = onlyBelowThreshold;
             params.confidenceThreshold = onlyBelowThreshold;
         }
 
-        const result = await extractFn(params);
-        const data = result.data;
+        extractFn(params).catch(err => {
+            // Ignora timeout do browser — a CF continua rodando no backend
+            console.warn('[AI] Browser-side timeout (CF continua no backend):', err.message);
+        });
 
-        showToast(
-            `Extração concluída! ${data.processed}/${data.total} processados, ${data.belowThreshold} abaixo de ${data.threshold}%.`,
-            'success'
-        );
-
-        // Recarrega painel de versões
-        await window.loadCmedStatus();
+        // 3. Monitora progresso via onSnapshot
+        showToast(`${label} iniciada…`, 'info');
+        pollProcessingRunStatus(runId, label);
 
     } catch (err) {
         console.error('[AI Extraction]', err);
-        showToast(`Erro na extração IA: ${err.message}`, 'error');
-        // Recarrega para mostrar status de erro
-        await window.loadCmedStatus();
+        showToast(`Erro ao iniciar extração IA: ${err.message}`, 'error');
     }
 };
 
@@ -2084,7 +2102,67 @@ document.addEventListener('DOMContentLoaded', () => {
 import { processCmedCsv } from './src/modules/catalogModule.js';
 window.processCmedCsv = processCmedCsv;
 
-// ── Poll de progresso ETL via onSnapshot ────────────────────────────────────
+// ── Poll genérico de progresso via onSnapshot (Regex/AI/etc) ────────────────
+/**
+ * Monitora etl_runs/{runId} via onSnapshot e mostra toasts de progresso.
+ * Usado por runRegexReprocess e runAiExtraction (fire-and-forget).
+ *
+ * @param {string} runId  ID do documento em etl_runs/
+ * @param {string} label  Label para exibição (ex: "Regex v3", "IA v3")
+ */
+function pollProcessingRunStatus(runId, label) {
+    const runRef = doc(db, 'etl_runs', runId);
+    const TIMEOUT_MS = 10 * 60 * 1000;
+    let settled = false;
+
+    const unsubscribe = onSnapshot(
+        runRef,
+        async (snap) => {
+            if (settled || !snap.exists()) return;
+            const data   = snap.data();
+            const status = data.status;
+
+            if (status === 'running' || status === 'processing') {
+                const total = data.total || 0;
+                const processed = data.processed || 0;
+                const pct = total > 0 ? Math.round((processed / total) * 100) : 0;
+                showToast(`${label}: ${pct}% (${processed}/${total})`, 'info');
+            }
+
+            if (status === 'completed') {
+                settled = true;
+                unsubscribe();
+                const updated = data.updated ?? data.processed ?? 0;
+                const total = data.total ?? 0;
+                showToast(`${label}: Concluído! ${updated}/${total}`, 'success');
+                await window.loadCmedStatus?.().catch(() => {});
+            }
+
+            if (status === 'failed') {
+                settled = true;
+                unsubscribe();
+                showToast(`${label}: Falha — ${data.error_message || 'Erro desconhecido'}`, 'error');
+                await window.loadCmedStatus?.().catch(() => {});
+            }
+        },
+        (err) => {
+            if (settled) return;
+            settled = true;
+            console.error(`[pollProcessingRunStatus] Erro no listener ${runId}:`, err);
+        }
+    );
+
+    // Safety timeout
+    setTimeout(() => {
+        if (!settled) {
+            settled = true;
+            unsubscribe();
+            showToast(`${label}: Timeout — verifique o console Firebase.`, 'warning');
+        }
+    }, TIMEOUT_MS);
+}
+
+// ── Poll de progresso ETL (CMED upload) via onSnapshot ──────────────────────
 /**
  * Observa o documento etl_runs/{runId} até que a Cloud Function conclua.
  * Atualiza o botão com o status em tempo real e resolve/rejeita a Promise.
