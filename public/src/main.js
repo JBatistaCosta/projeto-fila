@@ -2977,6 +2977,21 @@ function playCallSound(patient) {
     });
 }
 
+// --- CHAMAR NOVAMENTE (DENTRO DO FORMULÁRIO DE ATENDIMENTO) ---
+
+window.recallCurrentPatient = function(callType) {
+    let patientId;
+    if (callType === 'triage') patientId = window.selectedTriagePatientId;
+    else if (callType === 'doctor') patientId = window.selectedDoctorPatientId;
+    else if (callType === 'radiology') {
+        const rxPat = state.patients.find(p =>
+            (p.status === 'em-rx-ambulatorial' || p.status === 'em-rx-hospitalar') && p.attendedBy === state.user.uid
+        );
+        patientId = rxPat?.id;
+    }
+    if (patientId) makeCall(patientId, callType);
+};
+
 // --- CONFIGURAÇÕES ---
 
 async function handleSaveConfig() {
@@ -5034,6 +5049,7 @@ window.finishDoctorConsultation = async function (patientId) {
             window.savedPrescriptions = [];
             window.savedCertificates = [];
             window.selectedDoctorPatientId = null;
+            state.doctorQueueCollapsed = false;
             if (window._consultationTimerInterval) clearInterval(window._consultationTimerInterval);
 
             hideModal();

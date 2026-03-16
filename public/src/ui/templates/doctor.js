@@ -238,6 +238,11 @@ export const doctor = (patients, userUid, state) => {
                         </div>
                     </div>
                     <div class="flex items-center gap-3 shrink-0">
+                        <button onclick="window.recallCurrentPatient('doctor')"
+                            class="px-3 py-1.5 bg-blue-100 text-blue-700 rounded-lg hover:bg-blue-200 text-xs font-bold transition flex items-center gap-1"
+                            title="Chamar novamente (tocar som + anúncio)">
+                            🔊 Chamar
+                        </button>
                         <div id="doctor-consultation-timer" class="bg-blue-50 text-blue-800 px-3 py-1.5 rounded font-mono font-bold text-lg border border-blue-200">00:00</div>
                     </div>
                 </div>

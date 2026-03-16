@@ -1105,7 +1105,7 @@ exports.onCmedFileUpload = onObjectFinalized(
  *  RESTRSEXO  → gender_restriction ('M', 'F' ou null)
  *  CAUSAOBITO → is_death_cause (false se 'N', true se vazio)
  *  CLASSIF    → classification_type ('+', '*' ou null)
- *  search_terms via normalizeSearch(name) + normalizeSearch(code)
+ *  search_terms: palavras individuais do nome + nome completo normalizado + código normalizado
  */
 function transformCid10Rows(rawJson) {
     const validRows = [];
@@ -1119,7 +1119,7 @@ function transformCid10Rows(rawJson) {
             ? subcat.slice(0, 3) + '.' + subcat.slice(3)
             : subcat;
 
-        const name = (row.DESCRICAO || '').trim();
+        const name = (row.DESCRICAO || '').trim().toUpperCase();
         if (!name) continue; // pula linhas sem descrição
 
         // Restrição de sexo: M, F ou null
@@ -1134,10 +1134,17 @@ function transformCid10Rows(rawJson) {
         const classif = (row.CLASSIF || '').trim();
         const classification_type = (classif === '+' || classif === '*') ? classif : null;
 
-        // Índice de busca
+        // Índice de busca — inclui palavras individuais para suportar array-contains por palavra
         const search_name = normalizeSearch(name);
         const search_code = normalizeSearch(code);
-        const search_terms = [search_name, search_code].filter(Boolean);
+        const termSet = new Set();
+        if (search_name.length >= 2) termSet.add(search_name);            // nome completo normalizado
+        name.split(/[\s,\-\/\(\)]+/).forEach(w => {                       // palavras individuais do nome original
+            const nw = normalizeSearch(w);
+            if (nw.length >= 3) termSet.add(nw);
+        });
+        if (search_code.length >= 1) termSet.add(search_code);            // código (ex: "j181")
+        const search_terms = [...termSet];
 
         validRows.push({
             id: code,

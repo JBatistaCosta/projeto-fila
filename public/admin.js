@@ -12,6 +12,7 @@ import { OfficialFilesView } from './uiadmin/templates/officialFiles.js';
 import { Modals } from './uiadmin/modals.js';
 import { InstitutionsManager } from './uiadmin/InstitutionsManager.js';
 import { CatalogExplorerView } from './uiadmin/templates/catalogExplorer.js';
+import { CatalogCid10View } from './uiadmin/templates/catalogCid10.js';
 import { AiReviewView } from './uiadmin/templates/aiReview.js';
 import { activateCatalogVersion, listCatalogVersions } from './src/modules/catalogModule.js';
 import { invalidateCache } from './src/services/catalogResolver.js';
@@ -27,6 +28,7 @@ document.getElementById('app-views').innerHTML =
     AuditView.render() +
     OfficialFilesView.render() +
     CatalogExplorerView.render() +
+    CatalogCid10View.render() +
     AiReviewView.render();
 document.getElementById('modals-root').innerHTML = Modals.render();
 
@@ -37,6 +39,7 @@ window.switchTab = function (tabId) {
     document.getElementById('view-roles').classList.add('hidden');
     document.getElementById('view-official-files').classList.add('hidden');
     document.getElementById('view-catalog-explorer').classList.add('hidden');
+    document.getElementById('view-catalog-cid10').classList.add('hidden');
     document.getElementById('view-ai-review').classList.add('hidden');
 
     document.getElementById('nav-dashboard').classList.remove('bg-indigo-600', 'text-white', 'shadow-lg', 'shadow-indigo-900/30', 'border-indigo-500');
@@ -49,6 +52,8 @@ window.switchTab = function (tabId) {
     document.getElementById('nav-official-files').classList.add('text-slate-400', 'border-transparent');
     document.getElementById('nav-catalog-explorer').classList.remove('bg-indigo-600', 'text-white', 'shadow-lg', 'shadow-indigo-900/30', 'border-indigo-500');
     document.getElementById('nav-catalog-explorer').classList.add('text-slate-400', 'border-transparent');
+    document.getElementById('nav-catalog-cid10').classList.remove('bg-indigo-600', 'text-white', 'shadow-lg', 'shadow-indigo-900/30', 'border-indigo-500');
+    document.getElementById('nav-catalog-cid10').classList.add('text-slate-400', 'border-transparent');
 
     const navAiReview = document.getElementById('nav-ai-review');
     if (navAiReview) {
@@ -91,6 +96,13 @@ window.switchTab = function (tabId) {
         document.getElementById('page-title').innerHTML = '<i data-lucide="search" class="w-8 h-8 text-indigo-500"></i> Catálogo Global CMED';
         document.getElementById('page-subtitle').innerHTML = 'Base de dados consolidada da Anvisa com inteligência de insumos extraída.';
         if (window.initCatalogExplorer) window.initCatalogExplorer();
+    } else if (tabId === 'catalog-cid10') {
+        document.getElementById('view-catalog-cid10').classList.remove('hidden');
+        document.getElementById('nav-catalog-cid10').classList.remove('text-slate-400', 'border-transparent');
+        document.getElementById('nav-catalog-cid10').classList.add('bg-indigo-600', 'text-white', 'shadow-lg', 'shadow-indigo-900/30', 'border-indigo-500');
+        document.getElementById('page-title').innerHTML = '<i data-lucide="file-heart" class="w-8 h-8 text-emerald-500"></i> Catálogo CID-10';
+        document.getElementById('page-subtitle').innerHTML = 'Classificação Internacional de Doenças — base completa para consulta.';
+        if (window.initCatalogCid10) window.initCatalogCid10();
     } else if (tabId === 'ai-review') {
         document.getElementById('view-ai-review').classList.remove('hidden');
         const navAi = document.getElementById('nav-ai-review');
