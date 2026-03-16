@@ -2126,7 +2126,14 @@ function pollEtlRunStatus(runId, btn, oldHtml) {
                 btn.disabled = false;
                 btn.innerHTML = oldHtml;
                 if (window.lucide) window.lucide.createIcons();
-                reject(err);
+                // Melhora mensagem para erros de permissão (regras Firestore não implantadas?)
+                if (err?.code === 'permission-denied') {
+                    reject(new Error(
+                        'Sem permissão para ler etl_runs. Verifique se as Firestore Rules foram implantadas: firebase deploy --only firestore:rules'
+                    ));
+                } else {
+                    reject(err);
+                }
             }
         );
 

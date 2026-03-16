@@ -150,9 +150,12 @@ service cloud.firestore {
     }
 
     // --- 10c. ETL RUNS (auditoria de imports CMED) ---
+    // Create: qualquer utilizador autenticado (o admin panel controla quem acede ao upload)
+    // Update/Delete: apenas SuperAdmin (ou Cloud Function via Admin SDK que bypassa regras)
     match /etl_runs/{runId} {
       allow read: if isAuthenticated();
-      allow write: if isSuperAdmin();
+      allow create: if isAuthenticated();
+      allow update, delete: if isSuperAdmin();
     }
 
     // --- 11. TEMPLATES DE PRESCRIÇÃO DO SISTEMA (GLOBAIS) ---
