@@ -161,6 +161,12 @@ service cloud.firestore {
       allow update, delete: if isSuperAdmin();
     }
 
+    // --- 10d. CID-10 CATALOG (códigos DATASUS) ---
+    match /official_cid10_catalog/{docId} {
+      allow read: if isAuthenticated();
+      allow write: if isSuperAdmin();
+    }
+
     // --- 11. TEMPLATES DE PRESCRIÇÃO DO SISTEMA (GLOBAIS) ---
     // Leitura: qualquer usuário logado (protocolos compartilhados)
     // Escrita: apenas SuperAdmins

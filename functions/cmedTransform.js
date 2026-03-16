@@ -488,4 +488,4 @@ function reprocessRegexFields(medData) {
     };
 }
 
-module.exports = { transformRows, loadToFirestore, reprocessRegexFields };
+module.exports = { transformRows, loadToFirestore, reprocessRegexFields, normalizeSearch };

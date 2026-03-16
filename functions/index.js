@@ -8,7 +8,7 @@ const textToSpeech = require('@google-cloud/text-to-speech');
 const logger = require("firebase-functions/logger");
 const { archivePatientData } = require("./history.js");
 const { getAuth } = require("firebase-admin/auth");
-const { transformRows, loadToFirestore, reprocessRegexFields } = require("./cmedTransform.js");
+const { transformRows, loadToFirestore, reprocessRegexFields, normalizeSearch } = require("./cmedTransform.js");
 
 // Initialize Firebase and Text-to-Speech client
 initializeApp();
@@ -445,7 +445,11 @@ exports.extractMedicationFields = onCall(
             throw new HttpsError('permission-denied', 'Apenas SuperAdmins podem executar a extração IA.');
         }
 
-        const { versionId, confidenceThreshold, onlyBelowThreshold, onlyAiRequired, runId: clientRunId } = request.data;
+        const {
+            versionId, confidenceThreshold, onlyBelowThreshold, onlyAiRequired,
+            onlyUnapproved, onlyErrors,
+            runId: clientRunId, startOffset = 0,
+        } = request.data;
         if (!versionId) {
             throw new HttpsError('invalid-argument', 'versionId é obrigatório.');
         }
@@ -477,21 +481,27 @@ exports.extractMedicationFields = onCall(
             'ai_extraction_progress.below_threshold': 0,
         });
 
+        let totalProcessed = 0;
+
         try {
             const medsRef = db.collection(`catalog_versions/${versionId}/medications`);
 
-            // Query: todos, apenas flagados para IA, ou abaixo do threshold
+            // Query: filtros de escopo
             let medsQuery;
             if (onlyAiRequired === true) {
                 medsQuery = medsRef.where('ai_required', '==', true);
             } else if (onlyBelowThreshold && typeof onlyBelowThreshold === 'number') {
                 medsQuery = medsRef.where('ai_extraction.overall_confidence', '<', onlyBelowThreshold);
+            } else if (onlyUnapproved === true) {
+                medsQuery = medsRef.where('ai_extraction.approved', '!=', true);
+            } else if (onlyErrors === true) {
+                medsQuery = medsRef.where('ai_extraction.source', '==', 'parse_error');
             } else {
                 medsQuery = medsRef;
             }
 
             const medsSnap = await medsQuery.get();
-            const allMeds = [];
+            let allMeds = [];
             medsSnap.forEach(doc => {
                 const data = doc.data();
                 allMeds.push({
@@ -501,11 +511,16 @@ exports.extractMedicationFields = onCall(
                 });
             });
 
+            // Aplica startOffset para retoma
+            if (startOffset > 0 && startOffset < allMeds.length) {
+                allMeds = allMeds.slice(startOffset);
+            }
+
             const totalMeds = allMeds.length;
             await versionRef.update({
                 'ai_extraction_progress.total': totalMeds,
             });
-            await runRef.update({ total: totalMeds }).catch(() => {});
+            await runRef.update({ total: totalMeds + startOffset, processed: startOffset }).catch(() => {});
 
             if (totalMeds === 0) {
                 await versionRef.update({
@@ -570,12 +585,26 @@ FORMATO DE RESPOSTA: JSON array puro, sem markdown, sem explicações.`;
                 batches.push(allMeds.slice(i, i + BATCH_SIZE));
             }
 
-            let totalProcessed = 0;
+            totalProcessed = 0;
             let totalBelowThreshold = 0;
             const threshold = confidenceThreshold || 80;
 
             // Processa batches em grupos paralelos
             for (let g = 0; g < batches.length; g += PARALLEL_CALLS) {
+                // ── Check de cancelamento ──────────────────────────────
+                const cancelSnap = await runRef.get();
+                if (cancelSnap.data()?.cancel_requested === true) {
+                    await versionRef.update({ ai_extraction_status: 'cancelled' });
+                    await runRef.update({
+                        status:                'cancelled',
+                        processed:             startOffset + totalProcessed,
+                        last_processed_offset: startOffset + totalProcessed,
+                        cancelled_at:          new Date(),
+                    });
+                    logger.info(`[AI Extraction] Cancelado pelo utilizador — ${totalProcessed}/${totalMeds}`);
+                    return { success: false, runId, total: totalMeds, processed: totalProcessed, cancelled: true };
+                }
+
                 const group = batches.slice(g, g + PARALLEL_CALLS);
 
                 const results = await Promise.allSettled(
@@ -695,7 +724,7 @@ FORMATO DE RESPOSTA: JSON array puro, sem markdown, sem explicações.`;
                     'ai_extraction_progress.processed': totalProcessed,
                     'ai_extraction_progress.below_threshold': totalBelowThreshold,
                 });
-                await runRef.update({ processed: totalProcessed }).catch(() => {});
+                await runRef.update({ processed: startOffset + totalProcessed }).catch(() => {});
             }
 
             // Marca como concluído
@@ -708,9 +737,10 @@ FORMATO DE RESPOSTA: JSON array puro, sem markdown, sem explicações.`;
             logger.info(`[AI Extraction] Concluída: ${totalProcessed}/${totalMeds} processados, ${totalBelowThreshold} abaixo do threshold (${threshold}%)`);
 
             await runRef.update({
-                status:       'completed',
-                processed:    totalProcessed,
-                completed_at: new Date(),
+                status:                'completed',
+                processed:             startOffset + totalProcessed,
+                last_processed_offset: startOffset + totalProcessed,
+                completed_at:          new Date(),
             }).catch(() => {});
 
             return {
@@ -728,9 +758,10 @@ FORMATO DE RESPOSTA: JSON array puro, sem markdown, sem explicações.`;
                 ai_extraction_status: 'error',
             }).catch(() => {});
             await runRef.update({
-                status:        'failed',
-                error_message: err.message,
-                failed_at:     new Date(),
+                status:                'failed',
+                error_message:         err.message,
+                last_processed_offset: startOffset + (totalProcessed || 0),
+                failed_at:             new Date(),
             }).catch(() => {});
             throw new HttpsError('internal', `Erro na extração IA: ${err.message}`);
         }
@@ -1061,6 +1092,205 @@ exports.onCmedFileUpload = onObjectFinalized(
     }
 );
 
+// ═══════════════════════════════════════════════════════════════════════════════
+// CID-10: Pipeline ETL assíncrono (Storage trigger)
+// ═══════════════════════════════════════════════════════════════════════════════
+
+/**
+ * Transforma um array JSON bruto do CSV DATASUS CID-10 nos campos estruturados.
+ *
+ * Mapeamento:
+ *  SUBCAT     → code (com ponto decimal: 'A000' → 'A00.0')
+ *  DESCRICAO  → name
+ *  RESTRSEXO  → gender_restriction ('M', 'F' ou null)
+ *  CAUSAOBITO → is_death_cause (false se 'N', true se vazio)
+ *  CLASSIF    → classification_type ('+', '*' ou null)
+ *  search_terms via normalizeSearch(name) + normalizeSearch(code)
+ */
+function transformCid10Rows(rawJson) {
+    const validRows = [];
+
+    for (const row of rawJson) {
+        const subcat = (row.SUBCAT || '').trim();
+        if (!subcat) continue; // pula linhas sem código
+
+        // Inserir ponto decimal: 'A000' → 'A00.0'
+        const code = subcat.length >= 4
+            ? subcat.slice(0, 3) + '.' + subcat.slice(3)
+            : subcat;
+
+        const name = (row.DESCRICAO || '').trim();
+        if (!name) continue; // pula linhas sem descrição
+
+        // Restrição de sexo: M, F ou null
+        const restrsexo = (row.RESTRSEXO || '').trim().toUpperCase();
+        const gender_restriction = (restrsexo === 'M' || restrsexo === 'F') ? restrsexo : null;
+
+        // Causa de óbito: false se 'N', true se vazio/outro
+        const causaobito = (row.CAUSAOBITO || '').trim().toUpperCase();
+        const is_death_cause = causaobito !== 'N';
+
+        // Tipo de classificação: '+', '*' ou null
+        const classif = (row.CLASSIF || '').trim();
+        const classification_type = (classif === '+' || classif === '*') ? classif : null;
+
+        // Índice de busca
+        const search_name = normalizeSearch(name);
+        const search_code = normalizeSearch(code);
+        const search_terms = [search_name, search_code].filter(Boolean);
+
+        validRows.push({
+            id: code,
+            data: {
+                code,
+                name,
+                gender_restriction,
+                is_death_cause,
+                classification_type,
+                search_terms,
+                search_name_index: search_name,
+                updated_at: new Date(),
+            },
+        });
+    }
+
+    logger.info(`[CID-10 ETL] Transform: ${validRows.length} válidos / ${rawJson.length - validRows.length} ignorados`);
+    return validRows;
+}
+
+/**
+ * Grava os CID-10 transformados na coleção official_cid10_catalog em lotes de 500.
+ * Atualiza etl_runs/{runId} com progresso a cada lote.
+ */
+async function loadCid10ToFirestore(validRows, db, runRef) {
+    const CHUNK = 500;
+    let totalSaved = 0;
+    const totalChunks = Math.ceil(validRows.length / CHUNK);
+    const col = db.collection('official_cid10_catalog');
+
+    for (let i = 0; i < validRows.length; i += CHUNK) {
+        const chunk = validRows.slice(i, i + CHUNK);
+        const batch = db.batch();
+
+        for (const { id, data } of chunk) {
+            batch.set(col.doc(id), data);
+        }
+        await batch.commit();
+
+        totalSaved += chunk.length;
+        const chunkNum = Math.floor(i / CHUNK) + 1;
+        logger.info(`[CID-10 ETL] Lote ${chunkNum}/${totalChunks} — ${totalSaved}/${validRows.length}`);
+
+        // Atualiza progresso no etl_runs
+        await runRef.update({
+            processed: totalSaved,
+            total:     validRows.length,
+            status:    'loading',
+        }).catch(() => {});
+    }
+
+    return totalSaved;
+}
+
+/**
+ * onCid10RawUpload — Disparada quando um JSON bruto é enviado para
+ * official_data/cid10/raw/{runId}.json.
+ *
+ * Pipeline: Extract (Storage) → Transform (mapeamento DATASUS) → Load (Firestore) → Register.
+ */
+exports.onCid10RawUpload = onObjectFinalized(
+    {
+        timeoutSeconds: 540,
+        memory: '1GiB',
+        maxInstances: 2,
+    },
+    async (event) => {
+        const filePath = event.data.name;
+
+        // Só processar ficheiros no path esperado
+        if (!filePath || !filePath.startsWith('official_data/cid10/raw/') || !filePath.endsWith('.json')) {
+            return null;
+        }
+
+        const runId = filePath.replace('official_data/cid10/raw/', '').replace('.json', '');
+        const db = getFirestore();
+        const runRef = db.collection('etl_runs').doc(runId);
+
+        logger.info(`[CID-10 ETL] Iniciando processamento — runId: ${runId}`);
+
+        // Marca como running
+        try {
+            await runRef.update({ status: 'running', started_at: new Date() });
+        } catch (err) {
+            logger.warn(`[CID-10 ETL] etl_runs/${runId} não encontrado, criando…`);
+            await runRef.set({
+                raw_path: filePath,
+                status: 'running',
+                started_at: new Date(),
+            }, { merge: true });
+        }
+
+        try {
+            // ── [0] Extract: ler JSON bruto do Storage ────────────────────
+            const bucket = getStorage().bucket();
+            const file = bucket.file(filePath);
+            const [contents] = await file.download();
+            const rawJson = JSON.parse(contents.toString('utf8'));
+
+            logger.info(`[CID-10 ETL] Raw JSON: ${rawJson.length} linhas`);
+            await runRef.update({ status: 'transforming', row_count_raw: rawJson.length });
+
+            // ── [1] Transform: mapeamento DATASUS → campos estruturados ──
+            const validRows = transformCid10Rows(rawJson);
+
+            if (validRows.length === 0) {
+                logger.warn('[CID-10 ETL] Nenhuma linha válida após transform. Verifique colunas SUBCAT/DESCRICAO.');
+                await runRef.update({
+                    status:        'failed',
+                    error_message: 'Nenhuma linha válida — verifique se o CSV contém as colunas SUBCAT e DESCRICAO.',
+                    failed_at:     new Date(),
+                });
+                return null;
+            }
+
+            // ── [2] Load: gravar em official_cid10_catalog ───────────────
+            await runRef.update({ status: 'loading', total: validRows.length, processed: 0 });
+            const totalSaved = await loadCid10ToFirestore(validRows, db, runRef);
+
+            // ── [3] Register: criar entrada em official_table_versions ────
+            const runData = (await runRef.get()).data() || {};
+            await db.collection('official_table_versions').add({
+                type:         'cid_10',
+                url:          runData.raw_download_url || '',
+                storagePath:  runData.raw_path || filePath,
+                updatedAt:    new Date(),
+                row_count:    totalSaved,
+                source_file:  runData.source_file || 'unknown.csv',
+                etl_run_id:   runId,
+            });
+
+            // ── Completar ────────────────────────────────────────────────
+            await runRef.update({
+                status:       'completed',
+                saved_count:  totalSaved,
+                completed_at: new Date(),
+            });
+
+            logger.info(`[CID-10 ETL] Concluído: runId=${runId}, ${totalSaved} códigos gravados em official_cid10_catalog`);
+            return null;
+
+        } catch (err) {
+            logger.error('[CID-10 ETL] Erro fatal:', err);
+            await runRef.update({
+                status:        'failed',
+                error_message: err.message,
+                failed_at:     new Date(),
+            }).catch(() => {});
+            return null;
+        }
+    }
+);
+
 /**
  * reprocessRegex — Reprocessa campos regex em todos os medicamentos de uma versão.
  *
@@ -1084,12 +1314,19 @@ exports.reprocessRegex = onCall(
             throw new HttpsError('permission-denied', 'Apenas SuperAdmins podem reprocessar regex.');
         }
 
-        const { versionId, runId: clientRunId } = request.data;
+        const {
+            versionId,
+            runId: clientRunId,
+            startOffset = 0,
+            filters = {},
+            medIds = null,
+        } = request.data;
+
         if (!versionId) {
             throw new HttpsError('invalid-argument', 'versionId é obrigatório.');
         }
 
-        // ── Tracking via etl_runs (fire-and-forget friendly) ───────────
+        // ── Tracking via etl_runs ──────────────────────────────────────
         const runId = clientRunId || `regex_${Date.now()}`;
         const runRef = db.collection('etl_runs').doc(runId);
         await runRef.set({
@@ -1100,32 +1337,71 @@ exports.reprocessRegex = onCall(
             processed:   0,
             updated:     0,
             errors:      0,
+            filters:     filters,
+            start_offset: startOffset,
             started_at:  new Date(),
         }, { merge: true });
 
-        logger.info(`[Regex Reprocess] Iniciando para versão: ${versionId}, runId: ${runId}`);
+        logger.info(`[Regex Reprocess] Iniciando para versão: ${versionId}, runId: ${runId}, offset: ${startOffset}, filters: ${JSON.stringify(filters)}`);
 
         try {
-            // ── Lê todos os medicamentos da versão ─────────────────────
+            // ── Lê medicamentos da versão (com filtros opcionais) ───────
             const medsCol = db.collection('catalog_versions').doc(versionId).collection('medications');
-            const snap = await medsCol.get();
+            let snap;
 
-            if (snap.empty) {
-                await runRef.update({ status: 'failed', error_message: 'Nenhum medicamento na versão.', failed_at: new Date() });
-                throw new HttpsError('not-found', `Nenhum medicamento na versão ${versionId}.`);
+            // Firestore query-level filters (single field — evita composite index)
+            if (filters.aiRequired === true) {
+                snap = await medsCol.where('ai_required', '==', true).get();
+            } else if (typeof filters.maxConfidence === 'number') {
+                snap = await medsCol.where('regex_confidence', '<', filters.maxConfidence).get();
+            } else if (filters.isCompound === true) {
+                snap = await medsCol.where('is_compound', '==', true).get();
+            } else {
+                snap = await medsCol.get();
             }
 
-            const totalDocs = snap.size;
+            if (snap.empty) {
+                await runRef.update({ status: 'completed', completed_at: new Date(), processed: 0, total: 0 });
+                return { runId, total: 0, processed: 0, updated: 0, errors: 0 };
+            }
+
+            // Filtragem in-memory para medIds ou filtros compostos
+            let docs = snap.docs;
+            if (Array.isArray(medIds) && medIds.length > 0) {
+                const idSet = new Set(medIds);
+                docs = docs.filter(d => idSet.has(d.id));
+            }
+
+            // Aplica startOffset (para retoma)
+            if (startOffset > 0 && startOffset < docs.length) {
+                docs = docs.slice(startOffset);
+            }
+
+            const totalDocs = docs.length;
             let processed = 0;
             let updated = 0;
             let errors = 0;
             const CHUNK = 450;
-            const docs = snap.docs;
 
-            await runRef.update({ total: totalDocs });
+            await runRef.update({ total: totalDocs + startOffset, processed: startOffset });
 
             // ── Processa em batches de 450 ─────────────────────────────
             for (let i = 0; i < docs.length; i += CHUNK) {
+                // ── Check de cancelamento ──────────────────────────────
+                const runSnap = await runRef.get();
+                if (runSnap.data()?.cancel_requested === true) {
+                    await runRef.update({
+                        status:                'cancelled',
+                        processed:             startOffset + processed,
+                        updated,
+                        errors,
+                        last_processed_offset: startOffset + processed,
+                        cancelled_at:          new Date(),
+                    });
+                    logger.info(`[Regex Reprocess] Cancelado pelo utilizador — ${processed}/${totalDocs}`);
+                    return { runId, total: totalDocs, processed, updated, errors, cancelled: true };
+                }
+
                 const chunk = docs.slice(i, i + CHUNK);
                 const batch = db.batch();
                 let batchHasWrites = false;
@@ -1152,7 +1428,11 @@ exports.reprocessRegex = onCall(
                 }
 
                 // Atualiza progresso em tempo real para o browser
-                await runRef.update({ processed, updated, errors }).catch(() => {});
+                await runRef.update({
+                    processed: startOffset + processed,
+                    updated,
+                    errors,
+                }).catch(() => {});
 
                 const chunkNum = Math.floor(i / CHUNK) + 1;
                 const totalChunks = Math.ceil(docs.length / CHUNK);
@@ -1181,11 +1461,12 @@ exports.reprocessRegex = onCall(
 
             // ── Conclui ────────────────────────────────────────────────
             await runRef.update({
-                status:       'completed',
-                processed,
+                status:                'completed',
+                processed:             startOffset + processed,
                 updated,
                 errors,
-                completed_at: new Date(),
+                last_processed_offset: startOffset + processed,
+                completed_at:          new Date(),
             });
 
             const result = { runId, total: totalDocs, processed, updated, errors };
@@ -1193,13 +1474,13 @@ exports.reprocessRegex = onCall(
             return result;
 
         } catch (err) {
-            // Evita sobrescrever se já foi escrito (ex: not-found acima)
             const snap = await runRef.get();
-            if (snap.exists && snap.data().status !== 'failed') {
+            if (snap.exists && !['failed', 'cancelled'].includes(snap.data().status)) {
                 await runRef.update({
-                    status:        'failed',
-                    error_message: err.message,
-                    failed_at:     new Date(),
+                    status:                'failed',
+                    error_message:         err.message,
+                    last_processed_offset: startOffset,
+                    failed_at:             new Date(),
                 }).catch(() => {});
             }
             throw err;
