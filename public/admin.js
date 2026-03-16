@@ -124,13 +124,19 @@ export const dom = {
 };
 
 function showToast(message, type = 'success') {
+    const colors = {
+        success: '#4f46e5', // Indigo-600
+        error:   '#ef4444', // Red-500
+        warning: '#f59e0b', // Amber-500
+        info:    '#3b82f6', // Blue-500
+    };
     Toastify({
         text: message,
-        duration: 3000,
+        duration: type === 'warning' ? 5000 : 3000,
         close: true,
         gravity: "top",
         position: "right",
-        backgroundColor: type === 'success' ? "#4f46e5" : "#ef4444", // Indigo-600 ou Red-500
+        backgroundColor: colors[type] || colors.success,
     }).showToast();
 }
 
@@ -1187,34 +1193,70 @@ window.doActivateVersion = async function doActivateVersion(versionId, versionNu
 
 // --- EXTRAÇÃO IA ---
 window.runRegexReprocess = async function runRegexReprocess(versionId, versionNumber) {
-    if (!confirm(
-        `Reprocessar parsing regex da versão ${versionNumber}?\n\n` +
-        'Isto recalcula: forma farmacêutica, concentração, substâncias, ' +
-        'confiança regex, índice de busca e formatação de nomes.\n\n' +
-        'Pode levar alguns minutos para versões grandes.'
-    )) return;
+    // Modal de opções via SweetAlert2
+    const { value: formData } = await Swal.fire({
+        title: `Regex — Versão ${versionNumber}`,
+        html: `
+            <p class="text-sm text-gray-500 mb-4">Recalcula forma, concentração, substâncias, confiança regex, índice de busca e nomes.</p>
+            <div class="text-left space-y-2">
+                <label class="flex items-center gap-2 cursor-pointer">
+                    <input type="radio" name="regex-scope" value="all" checked class="accent-indigo-600">
+                    <span class="text-sm">Todos os medicamentos</span>
+                </label>
+                <label class="flex items-center gap-2 cursor-pointer">
+                    <input type="radio" name="regex-scope" value="ai_required" class="accent-indigo-600">
+                    <span class="text-sm">Apenas com <code class="bg-gray-100 px-1 rounded">ai_required</code></span>
+                </label>
+                <label class="flex items-center gap-2 cursor-pointer">
+                    <input type="radio" name="regex-scope" value="compound" class="accent-indigo-600">
+                    <span class="text-sm">Apenas compostos (<code class="bg-gray-100 px-1 rounded">is_compound</code>)</span>
+                </label>
+                <label class="flex items-center gap-2 cursor-pointer">
+                    <input type="radio" name="regex-scope" value="below_confidence" class="accent-indigo-600">
+                    <span class="text-sm">Confiança regex abaixo de:</span>
+                    <input type="number" id="regex-threshold" value="60" min="0" max="100" step="5" class="w-16 border rounded px-2 py-1 text-sm text-center">
+                    <span class="text-sm">%</span>
+                </label>
+            </div>`,
+        showCancelButton: true,
+        confirmButtonText: 'Iniciar',
+        cancelButtonText: 'Cancelar',
+        confirmButtonColor: '#06b6d4',
+        preConfirm: () => {
+            const scope = document.querySelector('input[name="regex-scope"]:checked')?.value || 'all';
+            const threshold = parseInt(document.getElementById('regex-threshold')?.value) || 60;
+            return { scope, threshold };
+        },
+    });
+
+    if (!formData) return;
 
     try {
         const runId = `regex_${Date.now()}`;
+        const filters = {};
+        if (formData.scope === 'ai_required') filters.aiRequired = true;
+        if (formData.scope === 'compound') filters.isCompound = true;
+        if (formData.scope === 'below_confidence') filters.maxConfidence = formData.threshold;
 
-        // 1. Cria doc de tracking ANTES de chamar a Cloud Function
+        // 1. Cria doc de tracking
         const { serverTimestamp } = await import('https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js');
         await setDoc(doc(db, 'etl_runs', runId), {
             type:        'regex_reprocess',
             version_id:  versionId,
             status:      'pending',
+            filters,
             created_at:  serverTimestamp(),
         });
 
-        // 2. Fire-and-forget: chama a Cloud Function mas não aguarda
+        // 2. Fire-and-forget
         const reprocessFn = httpsCallable(functions, 'reprocessRegex');
-        reprocessFn({ versionId, runId }).catch(err => {
-            // Ignora timeout do browser — a CF continua rodando no backend
+        reprocessFn({ versionId, runId, filters }).catch(err => {
             console.warn('[Regex] Browser-side timeout (CF continua no backend):', err.message);
         });
 
-        // 3. Monitora progresso via onSnapshot
-        showToast(`Reprocessamento regex da v${versionNumber} iniciado…`, 'info');
+        // 3. Monitora progresso
+        const scopeLabel = formData.scope === 'all' ? '' : ` (${formData.scope})`;
+        showToast(`Regex v${versionNumber}${scopeLabel} iniciado…`, 'info');
         pollProcessingRunStatus(runId, `Regex v${versionNumber}`);
 
     } catch (err) {
@@ -1223,41 +1265,86 @@ window.runRegexReprocess = async function runRegexReprocess(versionId, versionNu
     }
 };
 
-window.runAiExtraction = async function runAiExtraction(versionId, versionNumber, onlyBelowThreshold) {
-    const label = onlyBelowThreshold
-        ? `Re-scan IA (itens < ${onlyBelowThreshold}%) v${versionNumber}`
-        : `Extração IA v${versionNumber}`;
+window.runAiExtraction = async function runAiExtraction(versionId, versionNumber, defaultThreshold) {
+    // Modal de opções via SweetAlert2
+    const thresholdDefault = defaultThreshold || 80;
 
-    if (!confirm(`Executar ${label}?\n\nIsto pode levar alguns minutos e consumir créditos da API Gemini.`)) {
-        return;
-    }
+    const { value: formData } = await Swal.fire({
+        title: `Extração IA — Versão ${versionNumber}`,
+        html: `
+            <p class="text-sm text-gray-500 mb-4">Usa Gemini Flash para extrair forma, concentração e substâncias. Consome créditos da API.</p>
+            <div class="text-left space-y-2">
+                <label class="flex items-center gap-2 cursor-pointer">
+                    <input type="radio" name="ai-scope" value="all" ${!defaultThreshold ? 'checked' : ''} class="accent-violet-600">
+                    <span class="text-sm">Todos os medicamentos</span>
+                </label>
+                <label class="flex items-center gap-2 cursor-pointer">
+                    <input type="radio" name="ai-scope" value="ai_required" class="accent-violet-600">
+                    <span class="text-sm">Apenas com <code class="bg-gray-100 px-1 rounded">ai_required</code></span>
+                </label>
+                <label class="flex items-center gap-2 cursor-pointer">
+                    <input type="radio" name="ai-scope" value="below_confidence" ${defaultThreshold ? 'checked' : ''} class="accent-violet-600">
+                    <span class="text-sm">Confiança IA abaixo de:</span>
+                    <input type="number" id="ai-threshold" value="${thresholdDefault}" min="0" max="100" step="5" class="w-16 border rounded px-2 py-1 text-sm text-center">
+                    <span class="text-sm">%</span>
+                </label>
+                <label class="flex items-center gap-2 cursor-pointer">
+                    <input type="radio" name="ai-scope" value="unapproved" class="accent-violet-600">
+                    <span class="text-sm">Apenas não aprovados</span>
+                </label>
+                <label class="flex items-center gap-2 cursor-pointer">
+                    <input type="radio" name="ai-scope" value="errors" class="accent-violet-600">
+                    <span class="text-sm">Apenas com erros de parse</span>
+                </label>
+            </div>`,
+        showCancelButton: true,
+        confirmButtonText: 'Iniciar IA',
+        cancelButtonText: 'Cancelar',
+        confirmButtonColor: '#8b5cf6',
+        preConfirm: () => {
+            const scope = document.querySelector('input[name="ai-scope"]:checked')?.value || 'all';
+            const threshold = parseInt(document.getElementById('ai-threshold')?.value) || 80;
+            return { scope, threshold };
+        },
+    });
+
+    if (!formData) return;
 
     try {
         const runId = `ai_${Date.now()}`;
+        const params = { versionId, runId };
 
-        // 1. Cria doc de tracking ANTES de chamar a Cloud Function
+        // Mapeia scope para parâmetros da CF
+        if (formData.scope === 'below_confidence') {
+            params.onlyBelowThreshold = formData.threshold;
+            params.confidenceThreshold = formData.threshold;
+        } else if (formData.scope === 'ai_required') {
+            params.onlyAiRequired = true;
+        } else if (formData.scope === 'unapproved') {
+            params.onlyUnapproved = true;
+        } else if (formData.scope === 'errors') {
+            params.onlyErrors = true;
+        }
+
+        // 1. Cria doc de tracking
         const { serverTimestamp } = await import('https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js');
         await setDoc(doc(db, 'etl_runs', runId), {
             type:        'ai_extraction',
             version_id:  versionId,
             status:      'pending',
+            filters:     { scope: formData.scope, threshold: formData.threshold },
             created_at:  serverTimestamp(),
         });
 
-        // 2. Fire-and-forget: chama a Cloud Function mas não aguarda
+        // 2. Fire-and-forget
         const extractFn = httpsCallable(functions, 'extractMedicationFields');
-        const params = { versionId, runId };
-        if (onlyBelowThreshold) {
-            params.onlyBelowThreshold = onlyBelowThreshold;
-            params.confidenceThreshold = onlyBelowThreshold;
-        }
-
         extractFn(params).catch(err => {
-            // Ignora timeout do browser — a CF continua rodando no backend
             console.warn('[AI] Browser-side timeout (CF continua no backend):', err.message);
         });
 
-        // 3. Monitora progresso via onSnapshot
+        // 3. Monitora progresso
+        const scopeLabel = formData.scope === 'all' ? '' : ` (${formData.scope})`;
+        const label = `Extração IA v${versionNumber}${scopeLabel}`;
         showToast(`${label} iniciada…`, 'info');
         pollProcessingRunStatus(runId, label);
 
@@ -1530,10 +1617,54 @@ window.bulkApproveAiReview = async function bulkApproveAiReview() {
     }
 };
 
+/** Reprocessa regex apenas nos medicamentos atualmente filtrados no painel de revisão IA */
+window.reprocessFilteredRegex = async function reprocessFilteredRegex() {
+    const { versionId, versionNumber, filtered } = _aiReviewState;
+    if (!versionId || !filtered || filtered.length === 0) {
+        showToast('Nenhum medicamento filtrado para reprocessar.', 'warning');
+        return;
+    }
+
+    const medIds = filtered.map(m => m.id);
+    const { isConfirmed } = await Swal.fire({
+        title: `Regex nos Filtrados`,
+        html: `<p>Reprocessar regex em <b>${medIds.length.toLocaleString('pt-BR')}</b> medicamentos filtrados da versão <b>v${versionNumber}</b>?</p>`,
+        icon: 'question',
+        showCancelButton: true,
+        confirmButtonText: 'Iniciar Regex',
+        cancelButtonText: 'Cancelar',
+        confirmButtonColor: '#06b6d4',
+    });
+    if (!isConfirmed) return;
+
+    try {
+        const runId = `regex_filtered_${Date.now()}`;
+        const { serverTimestamp } = await import('https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js');
+        await setDoc(doc(db, 'etl_runs', runId), {
+            type: 'regex_reprocess',
+            version_id: versionId,
+            status: 'pending',
+            filters: { medIds_count: medIds.length, source: 'ai_review_filtered' },
+            created_at: serverTimestamp(),
+        });
+
+        const reprocessFn = httpsCallable(functions, 'reprocessRegex');
+        reprocessFn({ versionId, runId, medIds }).catch(err => {
+            console.warn('[Regex Filtered] Browser-side timeout:', err.message);
+        });
+
+        showToast(`Regex nos ${medIds.length} filtrados iniciado…`, 'info');
+        pollProcessingRunStatus(runId, `Regex filtrados v${versionNumber}`);
+    } catch (err) {
+        console.error('[Regex Filtered]', err);
+        showToast(`Erro: ${err.message}`, 'error');
+    }
+};
+
 window.rescanFromReview = function rescanFromReview() {
     const { versionId, versionNumber } = _aiReviewState;
     if (!versionId) return;
-    const threshold = parseInt(document.getElementById('ai-review-threshold').value) || 80;
+    const threshold = parseInt(document.getElementById('ai-review-threshold')?.value) || 80;
     window.runAiExtraction(versionId, versionNumber, threshold);
 };
 
@@ -1718,7 +1849,7 @@ window.deleteOfficialFileVersion = async function deleteOfficialFileVersion(docI
 const formsToBind = [
     { id: 'form-upload-sigtap', fileType: 'sigtap', inputId: 'input-file-sigtap', btnId: 'btn-upload-sigtap', isSigtap: true },
     { id: 'form-upload-tuss', fileType: 'tuss', inputId: 'input-file-tuss', btnId: 'btn-upload-tuss', isSigtap: false },
-    { id: 'form-upload-cid10', fileType: 'cid_10', inputId: 'input-file-cid10', btnId: 'btn-upload-cid10', isSigtap: false },
+    { id: 'form-upload-cid10', fileType: 'cid_10', inputId: 'input-file-cid10', btnId: 'btn-upload-cid10', isCid10: true },
     { id: 'form-upload-cbo', fileType: 'sus_cbos', inputId: 'input-file-cbo', btnId: 'btn-upload-cbo', isSigtap: false },
     { id: 'form-upload-cmed', fileType: 'cmed', inputId: 'input-file-cmed', btnId: 'btn-upload-cmed', isCmed: true }
 ];
@@ -1983,6 +2114,76 @@ async function handleOfficialFileUpload(e, config) {
         return;
     }
 
+    // ── CID-10: Pipeline ETL assíncrono (parse CSV → upload raw → CF processa) ──
+    if (config.isCid10) {
+        try {
+            showToast('Convertendo CSV CID-10 para JSON…', 'info');
+
+            // [0] Parse CSV no browser via PapaParse
+            const jsonArray = await new Promise((resolve, reject) => {
+                Papa.parse(file, {
+                    header: true,
+                    skipEmptyLines: true,
+                    delimitersToGuess: [',', ';'],
+                    complete: (results) => {
+                        if (results.meta && results.meta.delimiter) {
+                            const delimiterName = results.meta.delimiter === ';' ? 'ponto-e-vírgula (;)' : 'vírgula (,)';
+                            showToast(`Delimitador detetado: ${delimiterName}`, 'info');
+                        }
+                        resolve(results.data);
+                    },
+                    error: (error) => reject(error)
+                });
+            });
+
+            if (!jsonArray || jsonArray.length === 0) {
+                throw new Error('CSV vazio ou sem linhas válidas.');
+            }
+
+            const runId = `cid10_${Date.now()}`;
+            const storagePath = `official_data/cid10/raw/${runId}.json`;
+
+            // [1] Upload raw JSON para Storage (trigger da Cloud Function)
+            const { ref: storageRef, uploadString, getDownloadURL } = await import(
+                'https://www.gstatic.com/firebasejs/11.6.1/firebase-storage.js'
+            );
+            const fileRef = storageRef(storage, storagePath);
+
+            showToast(`Enviando ${jsonArray.length.toLocaleString('pt-BR')} linhas CID-10 para o Storage…`, 'info');
+            await uploadString(fileRef, JSON.stringify(jsonArray), 'raw', {
+                contentType: 'application/json',
+            });
+
+            const downloadUrl = await getDownloadURL(fileRef);
+
+            // [2] Criar doc de tracking em etl_runs
+            const { serverTimestamp } = await import('https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js');
+            await setDoc(doc(db, 'etl_runs', runId), {
+                type:             'cid10_import',
+                source_file:      file.name,
+                raw_path:         storagePath,
+                raw_download_url: downloadUrl,
+                row_count:        jsonArray.length,
+                status:           'raw_uploaded',
+                created_at:       serverTimestamp(),
+            });
+
+            showToast('Upload concluído! Cloud Function processando…', 'info');
+            e.target.reset();
+
+            // [3] Monitorar progresso via onSnapshot (mesma função do CMED)
+            await pollEtlRunStatus(runId, btn, oldHtml);
+
+        } catch (err) {
+            console.error('[CID-10 Upload]', err);
+            showToast('Erro ao importar CID-10: ' + err.message, 'error');
+            btn.disabled = false;
+            btn.innerHTML = oldHtml;
+            if (window.lucide) window.lucide.createIcons();
+        }
+        return;
+    }
+
     try {
         let fileDataToUpload = file;
         let fileDataToUploadLite = null;
@@ -2110,10 +2311,40 @@ window.processCmedCsv = processCmedCsv;
  * @param {string} runId  ID do documento em etl_runs/
  * @param {string} label  Label para exibição (ex: "Regex v3", "IA v3")
  */
+/**
+ * Monitora etl_runs/{runId} em tempo real.
+ * Mostra barra de progresso inline via SweetAlert2, com botões Cancelar / Retomar.
+ */
 function pollProcessingRunStatus(runId, label) {
     const runRef = doc(db, 'etl_runs', runId);
     const TIMEOUT_MS = 10 * 60 * 1000;
     let settled = false;
+    let swalInstance = null;
+    let startedAt = null;
+
+    // Abre SweetAlert2 persistente com progresso
+    swalInstance = Swal.fire({
+        title: label,
+        html: _buildProgressHtml(0, 0, 0, 0, null),
+        allowOutsideClick: false,
+        showConfirmButton: false,
+        showCancelButton: true,
+        cancelButtonText: '✕ Cancelar',
+        cancelButtonColor: '#ef4444',
+        didOpen: () => { Swal.showLoading(); },
+    });
+
+    // Se o utilizador clica "Cancelar" no Swal → define flag no Firestore
+    swalInstance.then(async (result) => {
+        if (result.dismiss === Swal.DismissReason.cancel && !settled) {
+            try {
+                await updateDoc(runRef, { cancel_requested: true });
+                showToast(`${label}: Cancelamento solicitado… aguardando lote atual terminar.`, 'warning');
+            } catch (e) {
+                console.error('[pollProcessingRunStatus] Erro ao cancelar:', e);
+            }
+        }
+    });
 
     const unsubscribe = onSnapshot(
         runRef,
@@ -2122,32 +2353,69 @@ function pollProcessingRunStatus(runId, label) {
             const data   = snap.data();
             const status = data.status;
 
+            if (!startedAt && data.started_at) {
+                startedAt = data.started_at.toMillis ? data.started_at.toMillis() : Date.now();
+            }
+
             if (status === 'running' || status === 'processing') {
-                const total = data.total || 0;
+                const total     = data.total || 0;
                 const processed = data.processed || 0;
-                const pct = total > 0 ? Math.round((processed / total) * 100) : 0;
-                showToast(`${label}: ${pct}% (${processed}/${total})`, 'info');
+                const updated   = data.updated || 0;
+                const errors    = data.errors || 0;
+                const pct       = total > 0 ? Math.round((processed / total) * 100) : 0;
+                const eta       = _estimateEta(startedAt, processed, total);
+
+                // Atualiza HTML dentro do Swal
+                const htmlEl = document.getElementById('swal-progress-inner');
+                if (htmlEl) {
+                    htmlEl.innerHTML = _buildProgressHtml(pct, processed, total, updated, eta, errors);
+                }
             }
 
             if (status === 'completed') {
                 settled = true;
                 unsubscribe();
+                Swal.close();
                 const updated = data.updated ?? data.processed ?? 0;
                 const total = data.total ?? 0;
                 showToast(`${label}: Concluído! ${updated}/${total}`, 'success');
                 await window.loadCmedStatus?.().catch(() => {});
             }
 
+            if (status === 'cancelled') {
+                settled = true;
+                unsubscribe();
+                Swal.close();
+                const processed = data.processed || 0;
+                const total     = data.total || 0;
+                const offset    = data.last_processed_offset || processed;
+                showToast(`${label}: Cancelado — ${processed}/${total} processados`, 'warning');
+                await window.loadCmedStatus?.().catch(() => {});
+                // Oferece retomar
+                if (offset > 0 && offset < total) {
+                    _offerResume(runId, label, data);
+                }
+            }
+
             if (status === 'failed') {
                 settled = true;
                 unsubscribe();
+                Swal.close();
+                const processed = data.processed || 0;
+                const total     = data.total || 0;
+                const offset    = data.last_processed_offset || 0;
                 showToast(`${label}: Falha — ${data.error_message || 'Erro desconhecido'}`, 'error');
                 await window.loadCmedStatus?.().catch(() => {});
+                // Oferece retomar se houve progresso parcial
+                if (offset > 0 && offset < total) {
+                    _offerResume(runId, label, data);
+                }
             }
         },
         (err) => {
             if (settled) return;
             settled = true;
+            Swal.close();
             console.error(`[pollProcessingRunStatus] Erro no listener ${runId}:`, err);
         }
     );
@@ -2157,9 +2425,94 @@ function pollProcessingRunStatus(runId, label) {
         if (!settled) {
             settled = true;
             unsubscribe();
+            Swal.close();
             showToast(`${label}: Timeout — verifique o console Firebase.`, 'warning');
         }
     }, TIMEOUT_MS);
+}
+
+/** Gera HTML da barra de progresso para dentro do SweetAlert */
+function _buildProgressHtml(pct, processed, total, updated, eta, errors = 0) {
+    const etaStr = eta ? `~${eta}` : '—';
+    return `<div id="swal-progress-inner">
+        <div class="w-full bg-gray-200 rounded-full h-3 mt-2 mb-3 overflow-hidden">
+            <div class="h-full rounded-full transition-all duration-500 ${pct >= 100 ? 'bg-green-500' : 'bg-indigo-500'}"
+                 style="width: ${pct}%"></div>
+        </div>
+        <div style="display:flex; justify-content:space-between; font-size:12px; color:#666;">
+            <span><b>${pct}%</b> (${processed.toLocaleString('pt-BR')}/${total.toLocaleString('pt-BR')})</span>
+            <span>✓ ${updated.toLocaleString('pt-BR')}${errors > 0 ? ` · ✗ ${errors}` : ''}</span>
+            <span>⏱ ${etaStr}</span>
+        </div>
+    </div>`;
+}
+
+/** Calcula tempo estimado restante */
+function _estimateEta(startedAt, processed, total) {
+    if (!startedAt || processed <= 0 || total <= 0) return null;
+    const elapsed = Date.now() - startedAt;
+    const rate = processed / (elapsed / 1000); // items/sec
+    if (rate <= 0) return null;
+    const remaining = (total - processed) / rate;
+    if (remaining < 60) return `${Math.round(remaining)}s`;
+    if (remaining < 3600) return `${Math.round(remaining / 60)}min`;
+    return `${(remaining / 3600).toFixed(1)}h`;
+}
+
+/** Oferece retomar um run cancelado/falhado via SweetAlert */
+async function _offerResume(oldRunId, label, runData) {
+    const offset    = runData.last_processed_offset || 0;
+    const total     = runData.total || 0;
+    const remaining = total - offset;
+    const type      = runData.type; // 'regex_reprocess' ou 'ai_extraction'
+    const versionId = runData.version_id;
+
+    const { isConfirmed } = await Swal.fire({
+        title: 'Retomar processamento?',
+        html: `<p><b>${label}</b> parou em <b>${offset.toLocaleString('pt-BR')}</b> de <b>${total.toLocaleString('pt-BR')}</b>.</p>
+               <p>Restam <b>${remaining.toLocaleString('pt-BR')}</b> itens.</p>`,
+        icon: 'question',
+        showCancelButton: true,
+        confirmButtonText: '▶ Retomar',
+        cancelButtonText: 'Fechar',
+        confirmButtonColor: '#06b6d4',
+    });
+
+    if (!isConfirmed) return;
+
+    const newRunId = `${type === 'ai_extraction' ? 'ai' : 'regex'}_resume_${Date.now()}`;
+    const filters  = runData.filters || {};
+
+    try {
+        const { serverTimestamp } = await import('https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js');
+        await setDoc(doc(db, 'etl_runs', newRunId), {
+            type,
+            version_id: versionId,
+            status: 'pending',
+            filters,
+            start_offset: offset,
+            resumed_from: oldRunId,
+            created_at: serverTimestamp(),
+        });
+
+        if (type === 'regex_reprocess') {
+            const reprocessFn = httpsCallable(functions, 'reprocessRegex');
+            reprocessFn({ versionId, runId: newRunId, filters, startOffset: offset }).catch(err => {
+                console.warn('[Regex Resume] Browser-side timeout:', err.message);
+            });
+        } else {
+            const extractFn = httpsCallable(functions, 'extractMedicationFields');
+            extractFn({ versionId, runId: newRunId, startOffset: offset }).catch(err => {
+                console.warn('[AI Resume] Browser-side timeout:', err.message);
+            });
+        }
+
+        showToast(`${label} retomado a partir de ${offset.toLocaleString('pt-BR')}…`, 'info');
+        pollProcessingRunStatus(newRunId, `${label} (retomado)`);
+    } catch (err) {
+        console.error('[Resume]', err);
+        showToast(`Erro ao retomar: ${err.message}`, 'error');
+    }
 }
 
 // ── Poll de progresso ETL (CMED upload) via onSnapshot ──────────────────────
