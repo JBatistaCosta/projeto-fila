@@ -151,6 +151,11 @@ function renderActiveAttendance(patient) {
                 <div class="mt-2 flex gap-2 items-center">
                     <span class="bg-white/20 px-2 py-0.5 rounded text-xs">Origem: <strong>${origin}</strong></span>
                     ${patient.prontuario ? `<span class="bg-white/20 px-2 py-0.5 rounded text-xs">Pront: <strong>${patient.prontuario}</strong></span>` : ''}
+                    <button onclick="window.recallCurrentPatient('radiology')"
+                        class="px-3 py-1 bg-white/20 text-white rounded-lg hover:bg-white/30 text-xs font-bold transition flex items-center gap-1 ml-auto"
+                        title="Chamar novamente (tocar som + anúncio)">
+                        🔊 Chamar
+                    </button>
                 </div>
             </div>
 

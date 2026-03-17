@@ -151,10 +151,20 @@ export const doctor = (patients, userUid, state) => {
         const gcs = tD.glasgow || {};
         const dn = activePatient.doctorNotes || {};
 
-        // Inject globals for prescriptions/certificates
+        // Inject globals for prescriptions/certificates/diagnoses
         if (typeof window !== 'undefined') {
             window.savedPrescriptions = activePatient.receitas || [];
             window.savedCertificates = activePatient.atestados || [];
+            // Pre-populate CID-10 state from saved doctorNotes
+            const savedDiagnoses = dn.diagnoses && dn.diagnoses.length
+                ? dn.diagnoses
+                : (dn.cid ? [{ code: dn.cid, name: dn.diagnosis || '' }] : []);
+            if (!window._cid10State) window._cid10State = { diagnoses: [], lastDoc: null, searchTerm: '' };
+            window._cid10State.diagnoses = savedDiagnoses;
+            // Re-render list after DOM is ready (template is injected as HTML string)
+            if (typeof window._renderCid10List === 'function') {
+                setTimeout(() => window._renderCid10List(), 0);
+            }
         }
 
         // Build default notes from triage if fresh
@@ -228,6 +238,11 @@ export const doctor = (patients, userUid, state) => {
                         </div>
                     </div>
                     <div class="flex items-center gap-3 shrink-0">
+                        <button onclick="window.recallCurrentPatient('doctor')"
+                            class="px-3 py-1.5 bg-blue-100 text-blue-700 rounded-lg hover:bg-blue-200 text-xs font-bold transition flex items-center gap-1"
+                            title="Chamar novamente (tocar som + anúncio)">
+                            🔊 Chamar
+                        </button>
                         <div id="doctor-consultation-timer" class="bg-blue-50 text-blue-800 px-3 py-1.5 rounded font-mono font-bold text-lg border border-blue-200">00:00</div>
                     </div>
                 </div>
@@ -279,15 +294,25 @@ export const doctor = (patients, userUid, state) => {
                         </label>
                         <textarea id="doctor_assessment" class="w-full h-16 p-2 border border-gray-300 rounded focus:ring-2 focus:ring-indigo-500 text-sm" placeholder="Impressão diagnóstica...">${dn.assessment || ''}</textarea>
                     </div>
-                    <div class="flex gap-3">
-                        <div class="w-1/4">
-                            <label class="text-sm font-bold text-gray-700 mb-1 block">CID</label>
-                            <input type="text" id="doctor_cid" class="w-full p-2 border border-gray-300 rounded focus:ring-2 focus:ring-indigo-500 text-sm" value="${dn.cid || ''}" placeholder="Ex: J18.9">
+                    <!-- CID-10: Busca e Lista de Diagnósticos -->
+                    <div class="border border-gray-200 rounded-lg p-3 bg-gray-50/50">
+                        <label class="text-sm font-bold text-gray-700 mb-2 flex items-center gap-2">
+                            <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2" /></svg>
+                            Diagnósticos CID-10
+                        </label>
+                        <div class="relative mb-2">
+                            <input type="text" id="cid10-search-input"
+                                class="w-full p-2 pr-8 border border-gray-300 rounded text-sm focus:ring-2 focus:ring-indigo-500 bg-white"
+                                placeholder="Buscar CID-10 (ex: pneumonia, J18...)"
+                                autocomplete="off"
+                                oninput="window._cid10Search(this.value)">
+                            <span id="cid10-search-spinner" class="hidden absolute right-2 top-2.5 text-indigo-400 text-xs">⏳</span>
                         </div>
-                        <div class="flex-1">
-                            <label class="text-sm font-bold text-gray-700 mb-1 block">Diagnóstico (HD)</label>
-                            <input type="text" id="doctor_diagnosis" class="w-full p-2 border border-gray-300 rounded focus:ring-2 focus:ring-indigo-500 text-sm" value="${dn.diagnosis || ''}" placeholder="Hipótese diagnóstica...">
-                        </div>
+                        <div id="cid10-dropdown" class="hidden absolute z-50 bg-white border border-gray-200 rounded-lg shadow-xl max-h-64 overflow-y-auto text-sm" style="width:320px"></div>
+                        <div id="cid10-selected-list" class="space-y-1 mt-1"></div>
+                        <!-- Hidden backward-compat inputs read by main.js finish consultation handler -->
+                        <input type="hidden" id="doctor_cid" value="${dn.cid || ''}">
+                        <input type="hidden" id="doctor_diagnosis" value="${dn.diagnosis || ''}">
                     </div>
                 </div>
 

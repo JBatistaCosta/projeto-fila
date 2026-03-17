@@ -56,10 +56,13 @@ export class CertificateView {
                                 </div>
 
                                 <div class="pt-2 border-t border-gray-100">
-                                    <button id="btn-toggle-cid" class="w-full flex justify-between items-center bg-gray-50 hover:bg-gray-100 border border-gray-200 p-2 rounded text-sm font-bold text-gray-700 transition">
-                                        <span>Incluir CID-10</span>
-                                        <span id="cid-toggle-icon" class="text-gray-400">➕</span>
-                                    </button>
+                                    <div class="flex items-center gap-1">
+                                        <button id="btn-toggle-cid" class="flex-1 flex justify-between items-center bg-gray-50 hover:bg-gray-100 border border-gray-200 p-2 rounded text-sm font-bold text-gray-700 transition">
+                                            <span>Incluir CID-10</span>
+                                            <span id="cid-toggle-icon" class="text-gray-400">➕</span>
+                                        </button>
+                                        <button id="btn-import-cid-from-consult" class="shrink-0 text-xs text-indigo-600 hover:text-indigo-800 border border-indigo-200 hover:bg-indigo-50 rounded px-2 py-2 transition" title="Inserir CID-10 do atendimento atual">⬇ Do atendimento</button>
+                                    </div>
                                     <div id="cid-container" class="hidden mt-2">
                                         <input type="text" id="cert-cid" class="w-full border border-gray-300 rounded-lg p-2 text-sm focus:ring-2 focus:ring-blue-500 outline-none uppercase h-[40px]" placeholder="Ex: J03.9">
                                     </div>

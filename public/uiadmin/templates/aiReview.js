@@ -28,6 +28,10 @@ export const AiReviewView = {
                                     class="text-xs font-bold text-emerald-400 hover:text-white bg-emerald-500/10 hover:bg-emerald-600 px-3 py-2 rounded-lg border border-emerald-500/20 hover:border-emerald-500 transition-all flex items-center gap-2">
                                     <i data-lucide="check-check" class="w-4 h-4"></i> Aprovar Todos Visíveis
                                 </button>
+                                <button id="ai-review-regex-filtered" onclick="window.reprocessFilteredRegex()"
+                                    class="text-xs font-bold text-cyan-400 hover:text-white bg-cyan-500/10 hover:bg-cyan-600 px-3 py-2 rounded-lg border border-cyan-500/20 hover:border-cyan-500 transition-all flex items-center gap-2">
+                                    <i data-lucide="regex" class="w-4 h-4"></i> Regex nos Filtrados
+                                </button>
                                 <button id="ai-review-rescan" onclick="window.rescanFromReview()"
                                     class="text-xs font-bold text-violet-400 hover:text-white bg-violet-500/10 hover:bg-violet-600 px-3 py-2 rounded-lg border border-violet-500/20 hover:border-violet-500 transition-all flex items-center gap-2">
                                     <i data-lucide="refresh-cw" class="w-4 h-4"></i> Re-scan IA

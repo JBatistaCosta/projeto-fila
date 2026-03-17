@@ -9,10 +9,22 @@ export const SusDataService = {
      */
     async fetchData(fileType) { // 'sus_cbos', 'cid_10', 'sigtap', 'tuss'
         try {
-            // 1. Fetch metadata from Firestore
+            // 1. Fetch metadata from Firestore — prefere versão marcada como ativa
             const versionsRef = collection(db, 'official_table_versions');
-            const q = query(versionsRef, where('type', '==', fileType), orderBy('updatedAt', 'desc'), limit(1));
-            const qSnap = await getDocs(q);
+
+            // Primeiro: tenta buscar a versão explicitamente marcada como ativa
+            const qActive = query(versionsRef,
+                where('type', '==', fileType),
+                where('is_active', '==', true),
+                limit(1)
+            );
+            let qSnap = await getDocs(qActive);
+
+            // Fallback: versão mais recente (comportamento legado)
+            if (qSnap.empty) {
+                const qLatest = query(versionsRef, where('type', '==', fileType), orderBy('updatedAt', 'desc'), limit(1));
+                qSnap = await getDocs(qLatest);
+            }
 
             if (qSnap.empty) {
                 console.warn(`[SusDataService] Nenhuma versão de '${fileType}' encontrada no Firestore.`);

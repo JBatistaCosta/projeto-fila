@@ -3,20 +3,25 @@
 // Usa o resolver centralizado para apontar para a versão activa.
 
 import {
-    getDocs, query, where, orderBy, limit, startAfter, getCountFromServer
+    getDocs, query, where, orderBy, limit, startAfter, startAt, endBefore, limitToLast,
+    getCountFromServer, doc, writeBatch, updateDoc
 } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
 
+import { db } from '../config/firebase.js';
 import { getActiveCatalogRef } from '../services/catalogResolver.js';
 
-const PAGE_SIZE = 50;
+export const PAGE_SIZE = 30;
 
 /**
  * Busca uma página do catálogo global com filtros opcionais.
- * @param {Object} filters - { searchField: 'name'|'trade_name'|'default_manufacturer', searchTerm: string, therapeuticClass: string, controlledOnly: boolean }
- * @param {DocumentSnapshot|null} lastDoc - Último documento da página anterior (para paginação)
- * @returns {Promise<{docs: Array, lastDoc: DocumentSnapshot|null, hasMore: boolean}>}
+ * Suporta paginação bidirecional (next/prev).
+ *
+ * @param {Object} filters - { searchField, searchTerm, therapeuticClass, controlledOnly }
+ * @param {DocumentSnapshot|null} cursor - Documento de referência para paginação
+ * @param {'next'|'prev'|null} direction - Direcção da paginação
+ * @returns {Promise<{docs: Array, firstDoc, lastDoc, hasMore: boolean, hasPrev: boolean}>}
  */
-export async function fetchCatalogPage(filters = {}, lastDoc = null) {
+export async function fetchCatalogPage(filters = {}, cursor = null, direction = 'next') {
     const catalogRef = await getActiveCatalogRef();
     const constraints = [];
 
@@ -24,8 +29,6 @@ export async function fetchCatalogPage(filters = {}, lastDoc = null) {
     if (filters.searchTerm && filters.searchTerm.trim().length >= 3) {
         const term = filters.searchTerm.trim();
         const field = filters.searchField || 'name';
-
-        // Determina campo de busca normalizado
         const searchField = field === 'trade_name' ? 'trade_name'
             : field === 'default_manufacturer' ? 'default_manufacturer'
                 : 'name';
@@ -47,23 +50,30 @@ export async function fetchCatalogPage(filters = {}, lastDoc = null) {
         constraints.push(where('control_type', '!=', ''));
     }
 
-    // Paginação
-    if (lastDoc) {
-        constraints.push(startAfter(lastDoc));
+    // Paginação bidirecional
+    if (cursor && direction === 'prev') {
+        constraints.push(endBefore(cursor));
+        constraints.push(limitToLast(PAGE_SIZE));
+    } else if (cursor && direction === 'next') {
+        constraints.push(startAfter(cursor));
+        constraints.push(limit(PAGE_SIZE));
+    } else {
+        constraints.push(limit(PAGE_SIZE));
     }
-
-    constraints.push(limit(PAGE_SIZE));
 
     const q = query(catalogRef, ...constraints);
     const snapshot = await getDocs(q);
 
     const docs = snapshot.docs.map(d => ({ id: d.id, ...d.data() }));
+    const firstVisible = snapshot.docs[0] || null;
     const lastVisible = snapshot.docs[snapshot.docs.length - 1] || null;
 
     return {
         docs,
+        firstDoc: firstVisible,
         lastDoc: lastVisible,
-        hasMore: snapshot.docs.length === PAGE_SIZE
+        hasMore: snapshot.docs.length === PAGE_SIZE,
+        hasPrev: cursor !== null && direction !== null
     };
 }
 
@@ -82,7 +92,7 @@ export async function getCatalogCount() {
 }
 
 /**
- * Retorna lista de classes terapêuticas únicas (top 50 para dropdown).
+ * Retorna lista de classes terapêuticas únicas (top 200 para dropdown).
  */
 export async function getTherapeuticClasses() {
     try {
@@ -101,4 +111,52 @@ export async function getTherapeuticClasses() {
         console.warn('Erro ao buscar classes terapêuticas:', e);
         return [];
     }
+}
+
+/**
+ * Localizar-substituir em lote num campo específico dos medicamentos visíveis.
+ * @param {string} field - Campo Firestore a alterar (ex: 'name', 'trade_name')
+ * @param {string} findStr - Texto a localizar
+ * @param {string} replaceStr - Texto substituto
+ * @param {Array<{id: string}>} docs - Array de docs visíveis com .id
+ * @returns {Promise<number>} Quantidade de documentos alterados
+ */
+export async function findAndReplace(field, findStr, replaceStr, docs) {
+    const catalogRef = await getActiveCatalogRef();
+    let changed = 0;
+    const BATCH_LIMIT = 450;
+
+    // Buscar valores actuais dos docs
+    const batches = [];
+    let currentBatch = writeBatch(db);
+    let batchCount = 0;
+
+    for (const item of docs) {
+        const currentVal = item[field];
+        if (typeof currentVal !== 'string') continue;
+        if (!currentVal.includes(findStr)) continue;
+
+        const newVal = currentVal.replaceAll(findStr, replaceStr);
+        if (newVal === currentVal) continue;
+
+        // Referência ao documento na subcoleção do catálogo
+        const docRef = doc(catalogRef, item.id);
+        currentBatch.update(docRef, { [field]: newVal });
+        changed++;
+        batchCount++;
+
+        if (batchCount >= BATCH_LIMIT) {
+            batches.push(currentBatch);
+            currentBatch = writeBatch(db);
+            batchCount = 0;
+        }
+    }
+
+    if (batchCount > 0) batches.push(currentBatch);
+
+    for (const batch of batches) {
+        await batch.commit();
+    }
+
+    return changed;
 }

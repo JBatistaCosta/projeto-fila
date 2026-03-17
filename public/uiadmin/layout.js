@@ -45,6 +45,11 @@ export const Layout = {
                 <i data-lucide="search" class="w-5 h-5 text-slate-500 group-hover:text-amber-400"></i>
                 Catálogo Global (CMED)
             </a>
+            <a href="#" onclick="switchTab('catalog-cid10')" id="nav-catalog-cid10"
+                class="flex items-center gap-3 px-4 py-3 rounded-lg text-sm font-medium transition-all duration-200 group text-slate-400 hover:bg-slate-900 hover:text-white border border-transparent mt-2">
+                <i data-lucide="file-heart" class="w-5 h-5 text-slate-500 group-hover:text-emerald-400"></i>
+                Catálogo CID-10
+            </a>
             <a href="#" onclick="switchTab('ai-review')" id="nav-ai-review"
                 class="flex items-center gap-3 px-4 py-3 rounded-lg text-sm font-medium transition-all duration-200 group text-slate-400 hover:bg-slate-900 hover:text-white border border-transparent mt-2">
                 <i data-lucide="sparkles" class="w-5 h-5 text-slate-500 group-hover:text-violet-400"></i>

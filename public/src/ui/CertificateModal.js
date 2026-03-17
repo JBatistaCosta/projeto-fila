@@ -250,6 +250,25 @@ export class CertificateModal {
         };
         cidEl.addEventListener('input', () => this.updatePreviewIfActive());
 
+        const btnImportCid = this.container.querySelector('#btn-import-cid-from-consult');
+        if (btnImportCid) {
+            btnImportCid.onclick = () => {
+                const diags = window._cid10State?.diagnoses || [];
+                if (!diags.length) {
+                    Toast.info('Nenhum diagnóstico CID-10 selecionado no atendimento.');
+                    return;
+                }
+                cidEl.value = diags.map((d, i) =>
+                    i === 0 ? `[${d.code}] ${d.name} (Principal)` : `[${d.code}] ${d.name}`
+                ).join('\n');
+                if (cidContainer.classList.contains('hidden')) {
+                    cidContainer.classList.remove('hidden');
+                    iconCid.innerText = '➖';
+                }
+                this.updatePreviewIfActive();
+            };
+        }
+
         const sidebar = this.container.querySelector('#cert-template-sidebar');
         const backdrop = this.container.querySelector('#cert-template-sidebar-backdrop');
 

@@ -130,6 +130,13 @@ export const triage = (patients, userUid, state) => {
                                 🚨 Prioridade
                             </label>
                         </div>
+                        <div class="border-l pl-4">
+                            <button onclick="window.recallCurrentPatient('triage')"
+                                class="px-3 py-1.5 bg-blue-100 text-blue-700 rounded-lg hover:bg-blue-200 text-xs font-bold transition flex items-center gap-1 whitespace-nowrap"
+                                title="Chamar novamente (tocar som + anúncio)">
+                                🔊 Chamar
+                            </button>
+                        </div>
                     </div>
                 </div>
 
