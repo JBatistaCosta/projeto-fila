@@ -1764,18 +1764,24 @@ window.loadOfficialFiles = async function loadOfficialFiles() {
                     const mesAtual = now.getMonth() + 1;
                     const anoAtual = now.getFullYear();
 
+                    const isActive = v.is_active === true;
+
                     let statusClass = 'border-slate-800 bg-black/20';
                     let statusBadge = `<span class="text-slate-400 bg-slate-800 px-1.5 py-0.5 rounded text-[9px]">Padrão</span>`;
 
-                    if (v.ano_referencia && v.mes_referencia) {
+                    if (isActive) {
+                        // ATIVA tem prioridade sobre todas as outras classificações
+                        statusClass = 'border-emerald-500/60 bg-emerald-500/8 ring-1 ring-emerald-500/20';
+                        statusBadge = `<span class="text-emerald-300 font-bold bg-emerald-500/15 px-1.5 py-0.5 rounded border border-emerald-500/30 text-[9px] flex items-center gap-1"><i data-lucide="check-circle-2" class="w-2.5 h-2.5"></i>ATIVA</span>`;
+                    } else if (v.ano_referencia && v.mes_referencia) {
                         const ano = parseInt(v.ano_referencia, 10);
                         const mes = parseInt(v.mes_referencia, 10);
 
                         if (ano === anoAtual && mes === mesAtual) {
-                            statusClass = 'border-emerald-500/50 bg-emerald-500/5';
-                            statusBadge = `<span class="text-emerald-400 font-bold bg-emerald-500/10 px-1.5 py-0.5 rounded border border-emerald-500/20 text-[9px]">VIGENTE</span>`;
+                            statusClass = 'border-slate-700 bg-slate-900/50';
+                            statusBadge = `<span class="text-slate-400 font-bold bg-slate-800 px-1.5 py-0.5 rounded border border-slate-700 text-[9px]">VIGENTE</span>`;
                         } else if (ano > anoAtual || (ano === anoAtual && mes > mesAtual)) {
-                            statusClass = 'border-amber-500/50 bg-amber-500/5';
+                            statusClass = 'border-amber-500/30 bg-amber-500/5';
                             statusBadge = `<span class="text-amber-400 font-bold bg-amber-500/10 px-1.5 py-0.5 rounded border border-amber-500/20 text-[9px]">FUTURO</span>`;
                         } else {
                             statusClass = 'border-slate-800 bg-slate-900/50';
@@ -1785,18 +1791,30 @@ window.loadOfficialFiles = async function loadOfficialFiles() {
                         statusBadge += ` <span class="text-slate-400 font-mono text-[9px] ml-1">${String(mes).padStart(2, '0')}/${ano}</span>`;
                     }
 
+                    // Botão ativar: aparece em qualquer versão não ativa (exceto CMED que tem seu próprio fluxo)
+                    const isCid10Type = fileType === 'cid_10';
+                    const activateBtn = !isActive
+                        ? `<button onclick="window.activateOfficialFileVersion('${v.id}', '${fileType}', ${v.version || 0}, '${v.url || ''}', '${v.storagePath || ''}')"
+                            class="text-[9px] font-bold text-indigo-400 hover:text-white bg-indigo-500/10 hover:bg-indigo-600 px-2 py-1 rounded border border-indigo-500/20 hover:border-indigo-500 transition-all flex items-center gap-1"
+                            title="${isCid10Type ? 'Ativar esta versão (reprocessa catálogo Firestore via ETL)' : 'Tornar esta versão a ativa para todos os utilizadores'}">
+                            <i data-lucide="power" class="w-3 h-3"></i> Ativar
+                          </button>`
+                        : '';
+
                     return `
                                     <div class="flex items-center justify-between text-xs p-2 rounded border ${statusClass} transition-all">
                                         <div class="flex flex-col">
-                                            <div class="flex gap-2 items-center mb-1">
+                                            <div class="flex gap-2 items-center mb-1 flex-wrap">
                                                 <span class="text-slate-300 font-mono text-[10px] w-6">v${v.version || '?'}</span>
                                                 ${statusBadge}
                                             </div>
                                             <span class="text-slate-500 text-[9px]"><i data-lucide="clock" class="w-3 h-3 inline pb-0.5 opacity-50"></i> Upload em: ${dateStr}</span>
+                                            ${v.row_count ? `<span class="text-slate-600 text-[9px]"><i data-lucide="database" class="w-3 h-3 inline pb-0.5 opacity-50"></i> ${v.row_count.toLocaleString('pt-BR')} registos</span>` : ''}
                                         </div>
-                                        <div class="flex gap-1">
-                                            <a href="${v.url}" target="_blank" rel="noopener noreferrer" 
-                                               class="text-[10px] text-indigo-400 hover:text-indigo-300 hover:bg-indigo-500/20 bg-indigo-500/10 p-2 rounded transition-colors" title="Ver Arquivo .JSON Hospedado">
+                                        <div class="flex gap-1 items-center">
+                                            ${activateBtn}
+                                            <a href="${v.url}" target="_blank" rel="noopener noreferrer"
+                                               class="text-[10px] text-slate-400 hover:text-indigo-300 hover:bg-indigo-500/20 bg-slate-800 p-2 rounded transition-colors" title="Ver Arquivo .JSON Hospedado">
                                                 <i data-lucide="external-link" class="w-3.5 h-3.5"></i>
                                             </a>
                                             <button onclick="deleteOfficialFileVersion('${v.id}', '${v.storagePath || ''}', '${v.storagePathLite || ''}')"
@@ -1858,6 +1876,174 @@ window.deleteOfficialFileVersion = async function deleteOfficialFileVersion(docI
         showToast('Erro ao eliminar versão. Tente novamente.', 'error');
     }
 };
+
+// ── ATIVAR VERSÃO DE ARQUIVO OFICIAL (SIGTAP / CBO / TUSS / CID-10) ─────────
+window.activateOfficialFileVersion = async function activateOfficialFileVersion(docId, fileType, versionNum, fileUrl, rawStoragePath) {
+    const label = {
+        cid_10:   'CID-10',
+        sigtap:   'SIGTAP',
+        tuss:     'TUSS',
+        sus_cbos: 'CBO',
+    }[fileType] || fileType;
+
+    const extra = fileType === 'cid_10'
+        ? '\n\n⚠️ Para CID-10 o catálogo Firestore será reprocessado via ETL (pode demorar alguns minutos).'
+        : '';
+
+    if (!confirm(`Ativar versão v${versionNum} de ${label}?\n\nEsta versão será usada por todos os módulos do sistema.${extra}`)) {
+        return;
+    }
+
+    showToast(`Ativando versão v${versionNum} de ${label}…`, 'info');
+
+    try {
+        const { collection, query, where, getDocs, writeBatch } = await import(
+            'https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js'
+        );
+
+        // 1. Busca TODOS os docs do mesmo tipo
+        const versionsRef = collection(db, 'official_table_versions');
+        const q = query(versionsRef, where('type', '==', fileType));
+        const snap = await getDocs(q);
+
+        // 2. Batch: is_active = false em todos, true apenas no selecionado
+        const CHUNK = 450;
+        const allDocs = snap.docs;
+        for (let i = 0; i < allDocs.length; i += CHUNK) {
+            const batch = writeBatch(db);
+            allDocs.slice(i, i + CHUNK).forEach(d => {
+                batch.update(d.ref, { is_active: d.id === docId });
+            });
+            await batch.commit();
+        }
+
+        // 3. Invalida cache localStorage para este tipo
+        const prefix = 'ironhealth_sus_data_';
+        Object.keys(localStorage)
+            .filter(k => k.startsWith(`${prefix}${fileType}`))
+            .forEach(k => localStorage.removeItem(k));
+
+        // 4. Para CID-10: re-triggar ETL para repopular official_cid10_catalog
+        if (fileType === 'cid_10' && rawStoragePath) {
+            await window.reactivateCid10Version(rawStoragePath, fileUrl, versionNum);
+        } else {
+            showToast(`✅ Versão v${versionNum} de ${label} ativada com sucesso!`, 'success');
+            await window.loadOfficialFiles();
+        }
+
+    } catch (err) {
+        console.error('[ActivateOfficialFile]', err);
+        showToast(`Erro ao ativar versão: ${err.message}`, 'error');
+    }
+};
+
+// ── REPROCESSAR CID-10 VIA ETL (para "ativar" uma versão antiga) ──────────────
+window.reactivateCid10Version = async function reactivateCid10Version(rawStoragePath, rawUrl, versionNum) {
+    try {
+        const { ref: storageRef, getDownloadURL, uploadString } = await import(
+            'https://www.gstatic.com/firebasejs/11.6.1/firebase-storage.js'
+        );
+        const { serverTimestamp } = await import(
+            'https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js'
+        );
+
+        showToast('Baixando arquivo CID-10 do Storage…', 'info');
+
+        // 1. Obter URL de download da versão selecionada
+        let downloadUrl = rawUrl;
+        if (!downloadUrl && rawStoragePath) {
+            const fileRef = storageRef(storage, rawStoragePath);
+            downloadUrl = await getDownloadURL(fileRef);
+        }
+
+        if (!downloadUrl) throw new Error('URL do arquivo CID-10 não encontrada.');
+
+        // 2. Baixar o JSON bruto
+        const resp = await fetch(downloadUrl);
+        if (!resp.ok) throw new Error(`Falha ao baixar arquivo: HTTP ${resp.status}`);
+        const rawJson = await resp.json();
+
+        showToast(`Reprocessando v${versionNum}: ${rawJson.length.toLocaleString('pt-BR')} registos…`, 'info');
+
+        // 3. Criar novo ETL run
+        const runId = `cid10_reactivate_${Date.now()}`;
+        const newStoragePath = `official_data/cid10/raw/${runId}.json`;
+
+        const { serverTimestamp: st2 } = await import(
+            'https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js'
+        ).catch(() => ({ serverTimestamp }));
+
+        await setDoc(doc(db, 'etl_runs', runId), {
+            type:             'cid10_reactivate',
+            source_file:      `Reativação v${versionNum}`,
+            raw_path:         newStoragePath,
+            raw_download_url: downloadUrl,
+            row_count:        rawJson.length,
+            status:           'raw_uploaded',
+            created_at:       serverTimestamp(),
+        });
+
+        // 4. Re-upload para o Storage (trigger de onCid10RawUpload)
+        const newFileRef = storageRef(storage, newStoragePath);
+        await uploadString(newFileRef, JSON.stringify(rawJson), 'raw', { contentType: 'application/json' });
+
+        showToast('ETL CID-10 em andamento… Acompanhe o progresso.', 'info');
+
+        // 5. Monitorar via polling
+        await new Promise((resolve, reject) => {
+            const runRef = doc(db, 'etl_runs', runId);
+            let settled = false;
+            const STATUS_LABELS = {
+                raw_uploaded: 'Aguardando Cloud Function…',
+                running:      'Iniciando processamento…',
+                transforming: 'Mapeando diagnósticos…',
+                loading:      'Gravando no Firestore…',
+                completed:    '✅ CID-10 reativado!',
+                failed:       '❌ Falha no processamento',
+            };
+            const unsub = onSnapshot(runRef, async (snap) => {
+                if (settled || !snap.exists()) return;
+                const data = snap.data();
+                const status = data.status || 'raw_uploaded';
+                const labelMsg = STATUS_LABELS[status] || status;
+
+                if (status === 'completed') {
+                    settled = true;
+                    unsub();
+                    showToast(`✅ CID-10 v${versionNum} reativado! ${(data.saved_count || 0).toLocaleString('pt-BR')} diagnósticos carregados.`, 'success');
+                    await window.loadOfficialFiles().catch(() => {});
+                    resolve();
+                } else if (status === 'failed' || status === 'error') {
+                    settled = true;
+                    unsub();
+                    reject(new Error(data.error_message || 'Falha no ETL CID-10.'));
+                } else {
+                    showToast(labelMsg, 'info');
+                }
+            }, (err) => {
+                if (settled) return;
+                settled = true;
+                reject(err);
+            });
+
+            // Timeout de 12 min
+            setTimeout(() => {
+                if (!settled) {
+                    settled = true;
+                    unsub();
+                    showToast('ETL CID-10 em andamento (continua em background).', 'info');
+                    window.loadOfficialFiles().catch(() => {});
+                    resolve();
+                }
+            }, 12 * 60 * 1000);
+        });
+
+    } catch (err) {
+        console.error('[ReactivateCid10]', err);
+        showToast(`Erro ao reativar CID-10: ${err.message}`, 'error');
+    }
+};
+
 const formsToBind = [
     { id: 'form-upload-sigtap', fileType: 'sigtap', inputId: 'input-file-sigtap', btnId: 'btn-upload-sigtap', isSigtap: true },
     { id: 'form-upload-tuss', fileType: 'tuss', inputId: 'input-file-tuss', btnId: 'btn-upload-tuss', isSigtap: false },

@@ -1266,6 +1266,19 @@ exports.onCid10RawUpload = onObjectFinalized(
 
             // ── [3] Register: criar entrada em official_table_versions ────
             const runData = (await runRef.get()).data() || {};
+            const isReactivation = runData.type === 'cid10_reactivate';
+
+            // Se for reativação: desativar todas as versões anteriores antes de registar a nova
+            if (isReactivation) {
+                const prevVersions = await db.collection('official_table_versions')
+                    .where('type', '==', 'cid_10')
+                    .where('is_active', '==', true)
+                    .get();
+                const batch = db.batch();
+                prevVersions.docs.forEach(d => batch.update(d.ref, { is_active: false }));
+                if (!prevVersions.empty) await batch.commit();
+            }
+
             await db.collection('official_table_versions').add({
                 type:         'cid_10',
                 url:          runData.raw_download_url || '',
@@ -1274,6 +1287,8 @@ exports.onCid10RawUpload = onObjectFinalized(
                 row_count:    totalSaved,
                 source_file:  runData.source_file || 'unknown.csv',
                 etl_run_id:   runId,
+                // Reativações ficam marcadas como ativas automaticamente
+                is_active:    isReactivation,
             });
 
             // ── Completar ────────────────────────────────────────────────
