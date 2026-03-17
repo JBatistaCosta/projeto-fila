@@ -4678,6 +4678,16 @@ function _normalizeCid10Term(str) {
     return str.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]/g, '');
 }
 
+// Normaliza entrada de código CID: insere ponto depois de letra+2dígitos quando ausente
+// Ex: "J100" → "J10.0", "A001" → "A00.1", "J18" → "J18", "J18.1" → "J18.1"
+function _normalizeCidCodeInput(input) {
+    const clean = input.toUpperCase().replace(/[^A-Z0-9\.]/g, '');
+    if (!clean.includes('.') && clean.length > 3 && /^[A-Z]\d\d\d/.test(clean)) {
+        return clean.substring(0, 3) + '.' + clean.substring(3);
+    }
+    return clean;
+}
+
 // Filtra docs por múltiplas palavras, com normalização de acentos correta
 function _cid10MultiWordFilter(docs, words) {
     if (words.length <= 1) return docs;
@@ -4694,7 +4704,10 @@ window._cid10Search = function (term) {
     clearTimeout(window._cid10SearchTimer);
     const dropdown = document.getElementById('cid10-dropdown');
     if (!dropdown) return;
-    if (term.trim().length < 2) {
+    // Mínimo 3 chars para palavras; 2 chars para códigos (ex: "A0")
+    const trimmedCheck = term.trim();
+    const isCodeCheck = /^[a-zA-Z]\d/.test(trimmedCheck);
+    if (trimmedCheck.length < (isCodeCheck ? 2 : 3)) {
         dropdown.classList.add('hidden');
         return;
     }
@@ -4703,40 +4716,41 @@ window._cid10Search = function (term) {
         if (spinner) spinner.classList.remove('hidden');
         try {
             const trimmed = term.trim();
-            const words = trimmed.split(/\s+/).map(_normalizeCid10Term).filter(w => w.length >= 2);
+            const words = trimmed.split(/\s+/).map(_normalizeCid10Term).filter(w => w.length >= 3);
             const searchWord = words[0] || _normalizeCid10Term(trimmed);
-            if (!searchWord) return;
+            if (!searchWord || searchWord.length < 3) return;
 
-            // Detecta busca por código CID (ex: "J18", "A00.1", "b99")
+            // Detecta busca por código CID (ex: "J18", "J100", "A00.1", "b99")
             const isCidCode = /^[a-zA-Z]\d/.test(trimmed);
             let snap;
 
             if (isCidCode) {
-                // Range query no campo `code` — suporta prefixos (J18 → J18.0, J18.1, J18.2…)
-                const codePrefix = trimmed.toUpperCase().replace(/[^A-Z0-9\.]/g, '');
+                // Normaliza formato: "J100" → "J10.0", "J18" → "J18"
+                const codePrefix = _normalizeCidCodeInput(trimmed);
                 const q = query(
                     collection(db, 'official_cid10_catalog'),
                     where('code', '>=', codePrefix),
                     where('code', '<', codePrefix + '\uf8ff'),
                     orderBy('code'),
-                    limit(20)
+                    limit(16)
                 );
                 snap = await getDocs(q);
             } else {
-                // Busca por palavra via search_terms (array-contains)
+                // Busca por prefixo de palavra via search_terms (array-contains)
+                // O ETL armazena prefixos de 3..8 chars por palavra
                 const q = query(
                     collection(db, 'official_cid10_catalog'),
                     where('search_terms', 'array-contains', searchWord),
-                    limit(15)
+                    limit(16)
                 );
                 snap = await getDocs(q);
             }
 
-            const docs = _cid10MultiWordFilter(snap.docs, words);
+            const docs = _cid10MultiWordFilter(snap.docs, words).slice(0, 8);
             window._cid10State.lastDoc = snap.docs[snap.docs.length - 1] || null;
             window._cid10State.searchTerm = trimmed;
             window._cid10State.isCidCodeSearch = isCidCode;
-            _renderCid10Dropdown(docs, !isCidCode && snap.docs.length >= 15);
+            _renderCid10Dropdown(docs, !isCidCode && snap.docs.length >= 16);
         } catch (err) {
             console.error('[CID-10] Erro na busca:', err);
         } finally {
@@ -4748,20 +4762,20 @@ window._cid10Search = function (term) {
 window._cid10SearchMore = async function () {
     if (!window._cid10State.lastDoc) return;
     const trimmed = window._cid10State.searchTerm;
-    const words = trimmed.split(/\s+/).map(_normalizeCid10Term).filter(w => w.length >= 2);
+    const words = trimmed.split(/\s+/).map(_normalizeCid10Term).filter(w => w.length >= 3);
     const searchWord = words[0] || _normalizeCid10Term(trimmed);
-    if (!searchWord) return;
+    if (!searchWord || searchWord.length < 3) return;
 
     let snap;
     if (window._cid10State.isCidCodeSearch) {
-        const codePrefix = trimmed.toUpperCase().replace(/[^A-Z0-9\.]/g, '');
+        const codePrefix = _normalizeCidCodeInput(trimmed);
         const q = query(
             collection(db, 'official_cid10_catalog'),
             where('code', '>=', codePrefix),
             where('code', '<', codePrefix + '\uf8ff'),
             orderBy('code'),
             startAfter(window._cid10State.lastDoc),
-            limit(20)
+            limit(16)
         );
         snap = await getDocs(q);
     } else {
@@ -4769,14 +4783,14 @@ window._cid10SearchMore = async function () {
             collection(db, 'official_cid10_catalog'),
             where('search_terms', 'array-contains', searchWord),
             startAfter(window._cid10State.lastDoc),
-            limit(15)
+            limit(16)
         );
         snap = await getDocs(q);
     }
 
-    const docs = _cid10MultiWordFilter(snap.docs, words);
+    const docs = _cid10MultiWordFilter(snap.docs, words).slice(0, 8);
     window._cid10State.lastDoc = snap.docs[snap.docs.length - 1] || null;
-    _appendCid10Dropdown(docs, !window._cid10State.isCidCodeSearch && snap.docs.length >= 15);
+    _appendCid10Dropdown(docs, !window._cid10State.isCidCodeSearch && snap.docs.length >= 16);
 };
 
 function _renderCid10Dropdown(docs, hasMore) {
