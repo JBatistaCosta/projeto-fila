@@ -4671,18 +4671,30 @@ window.selectRisk = function (priority) {
 };
 
 // --- CID-10 Diagnósticos ---
-window._cid10State = { diagnoses: [], lastDoc: null, searchTerm: '' };
+window._cid10State = { diagnoses: [], lastDoc: null, searchTerm: '', isCidCodeSearch: false };
 window._cid10SearchTimer = null;
 
 function _normalizeCid10Term(str) {
     return str.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]/g, '');
 }
 
+// Filtra docs por múltiplas palavras, com normalização de acentos correta
+function _cid10MultiWordFilter(docs, words) {
+    if (words.length <= 1) return docs;
+    return docs.filter(d => {
+        const v = d.data();
+        const codeNorm = _normalizeCid10Term(v.code || '');
+        // Normaliza cada palavra do nome individualmente (preserva fronteiras de palavras)
+        const nameWords = (v.name || '').split(/\s+/).map(_normalizeCid10Term).filter(Boolean);
+        return words.every(w => codeNorm.includes(w) || nameWords.some(nw => nw.includes(w)));
+    });
+}
+
 window._cid10Search = function (term) {
     clearTimeout(window._cid10SearchTimer);
     const dropdown = document.getElementById('cid10-dropdown');
     if (!dropdown) return;
-    if (term.length < 2) {
+    if (term.trim().length < 2) {
         dropdown.classList.add('hidden');
         return;
     }
@@ -4690,26 +4702,41 @@ window._cid10Search = function (term) {
         const spinner = document.getElementById('cid10-search-spinner');
         if (spinner) spinner.classList.remove('hidden');
         try {
-            const words = term.split(/\s+/).map(_normalizeCid10Term).filter(w => w.length >= 2);
-            const searchWord = words[0] || _normalizeCid10Term(term);
+            const trimmed = term.trim();
+            const words = trimmed.split(/\s+/).map(_normalizeCid10Term).filter(w => w.length >= 2);
+            const searchWord = words[0] || _normalizeCid10Term(trimmed);
             if (!searchWord) return;
-            const q = query(
-                collection(db, 'official_cid10_catalog'),
-                where('search_terms', 'array-contains', searchWord),
-                limit(10)
-            );
-            const snap = await getDocs(q);
-            let docs = snap.docs;
-            if (words.length > 1) {
-                docs = docs.filter(d => {
-                    const v = d.data();
-                    const text = `${v.code || ''} ${v.name || ''}`.toLowerCase();
-                    return words.every(w => text.includes(w));
-                });
+
+            // Detecta busca por código CID (ex: "J18", "A00.1", "b99")
+            const isCidCode = /^[a-zA-Z]\d/.test(trimmed);
+            let snap;
+
+            if (isCidCode) {
+                // Range query no campo `code` — suporta prefixos (J18 → J18.0, J18.1, J18.2…)
+                const codePrefix = trimmed.toUpperCase().replace(/[^A-Z0-9\.]/g, '');
+                const q = query(
+                    collection(db, 'official_cid10_catalog'),
+                    where('code', '>=', codePrefix),
+                    where('code', '<', codePrefix + '\uf8ff'),
+                    orderBy('code'),
+                    limit(20)
+                );
+                snap = await getDocs(q);
+            } else {
+                // Busca por palavra via search_terms (array-contains)
+                const q = query(
+                    collection(db, 'official_cid10_catalog'),
+                    where('search_terms', 'array-contains', searchWord),
+                    limit(15)
+                );
+                snap = await getDocs(q);
             }
+
+            const docs = _cid10MultiWordFilter(snap.docs, words);
             window._cid10State.lastDoc = snap.docs[snap.docs.length - 1] || null;
-            window._cid10State.searchTerm = term;
-            _renderCid10Dropdown(docs, snap.size === 10);
+            window._cid10State.searchTerm = trimmed;
+            window._cid10State.isCidCodeSearch = isCidCode;
+            _renderCid10Dropdown(docs, !isCidCode && snap.docs.length >= 15);
         } catch (err) {
             console.error('[CID-10] Erro na busca:', err);
         } finally {
@@ -4720,26 +4747,36 @@ window._cid10Search = function (term) {
 
 window._cid10SearchMore = async function () {
     if (!window._cid10State.lastDoc) return;
-    const words = window._cid10State.searchTerm.split(/\s+/).map(_normalizeCid10Term).filter(w => w.length >= 2);
-    const searchWord = words[0] || _normalizeCid10Term(window._cid10State.searchTerm);
+    const trimmed = window._cid10State.searchTerm;
+    const words = trimmed.split(/\s+/).map(_normalizeCid10Term).filter(w => w.length >= 2);
+    const searchWord = words[0] || _normalizeCid10Term(trimmed);
     if (!searchWord) return;
-    const q = query(
-        collection(db, 'official_cid10_catalog'),
-        where('search_terms', 'array-contains', searchWord),
-        startAfter(window._cid10State.lastDoc),
-        limit(10)
-    );
-    const snap = await getDocs(q);
-    let docs = snap.docs;
-    if (words.length > 1) {
-        docs = docs.filter(d => {
-            const v = d.data();
-            const text = `${v.code || ''} ${v.name || ''}`.toLowerCase();
-            return words.every(w => text.includes(w));
-        });
+
+    let snap;
+    if (window._cid10State.isCidCodeSearch) {
+        const codePrefix = trimmed.toUpperCase().replace(/[^A-Z0-9\.]/g, '');
+        const q = query(
+            collection(db, 'official_cid10_catalog'),
+            where('code', '>=', codePrefix),
+            where('code', '<', codePrefix + '\uf8ff'),
+            orderBy('code'),
+            startAfter(window._cid10State.lastDoc),
+            limit(20)
+        );
+        snap = await getDocs(q);
+    } else {
+        const q = query(
+            collection(db, 'official_cid10_catalog'),
+            where('search_terms', 'array-contains', searchWord),
+            startAfter(window._cid10State.lastDoc),
+            limit(15)
+        );
+        snap = await getDocs(q);
     }
+
+    const docs = _cid10MultiWordFilter(snap.docs, words);
     window._cid10State.lastDoc = snap.docs[snap.docs.length - 1] || null;
-    _appendCid10Dropdown(docs, snap.size === 10);
+    _appendCid10Dropdown(docs, !window._cid10State.isCidCodeSearch && snap.docs.length >= 15);
 };
 
 function _renderCid10Dropdown(docs, hasMore) {
@@ -4885,7 +4922,7 @@ window.selectDoctorPatient = function (id) {
     window.savedCertificates = [];
     window._pendingExams = {};
     window._examModality = {};
-    window._cid10State = { diagnoses: [], lastDoc: null, searchTerm: '' };
+    window._cid10State = { diagnoses: [], lastDoc: null, searchTerm: '', isCidCodeSearch: false };
 
     // 2. Lógica de UI (Abrir/Fechar painel lateral)
     if (window.selectedDoctorPatientId === id) {
