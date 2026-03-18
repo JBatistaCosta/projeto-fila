@@ -156,20 +156,26 @@ th, td { padding: 10px 14px; text-align: left; }
 }
 
 /* ─── Quill Editor (Atestados) ───────────────────────────────── */
+#cert-quill-editor {
+    display: flex;
+    flex-direction: column;
+}
 #cert-quill-editor .ql-toolbar {
     border-radius: 8px 8px 0 0;
     border-color: #e2e8f0;
     background: #f8fafc;
+    flex-shrink: 0;
 }
 #cert-quill-editor .ql-container {
     border-radius: 0 0 8px 8px;
     border-color: #e2e8f0;
     font-size: 0.875rem;
     line-height: 1.7;
-    min-height: 280px;
+    flex: 1;
+    overflow-y: auto;
 }
 #cert-quill-editor .ql-editor {
-    min-height: 280px;
+    min-height: 260px;
     color: #1e293b;
 }
 #cert-quill-editor .ql-editor.ql-blank::before {
