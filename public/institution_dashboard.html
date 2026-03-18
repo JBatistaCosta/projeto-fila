@@ -434,6 +434,17 @@
                     <input type="text" id="role-acronym" placeholder="Ex: COREN, CRM..."
                         class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2.5 text-sm text-white focus:border-emerald-500 outline-none transition-colors uppercase">
                 </div>
+
+                <!-- MÓDULOS DE ACESSO -->
+                <div class="border-t border-slate-800 pt-4 mt-2">
+                    <label class="block text-xs uppercase font-bold text-emerald-500 mb-3 flex items-center gap-2">
+                        <i data-lucide="shield-check" class="w-4 h-4"></i> Módulos de Acesso
+                    </label>
+                    <div class="grid grid-cols-2 gap-2" id="role-permissions-grid">
+                        <!-- checkboxes gerados via JS ao abrir o modal -->
+                    </div>
+                </div>
+
                 <div class="pt-4 flex justify-end gap-3 border-t border-slate-800 mt-6">
                     <button type="button" onclick="closeModal('modal-role')"
                         class="px-4 py-2 rounded-lg text-sm font-bold text-slate-400 hover:text-white hover:bg-slate-800 transition-colors">Cancelar</button>

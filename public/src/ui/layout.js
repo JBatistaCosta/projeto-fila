@@ -74,70 +74,70 @@ export const Layout = {
 
                 <!-- Nav Items -->
                 <nav class="flex-1 overflow-y-auto px-3 py-2 space-y-1 custom-scrollbar" id="sidebar-nav">
-                    <div class="sidebar-nav-item nav-btn" data-view="reception">
+                    <div class="nav-item-wrapper sidebar-nav-item nav-btn" data-view="reception">
                         <div class="nav-icon bg-blue-500/20">📋</div>
                         <span class="nav-label">Recepção</span>
                     </div>
-                    <div class="sidebar-nav-item nav-btn" data-view="cadastro">
+                    <div class="nav-item-wrapper sidebar-nav-item nav-btn" data-view="cadastro">
                         <div class="nav-icon bg-fuchsia-500/20">👤</div>
                         <span class="nav-label">Cadastro</span>
                     </div>
-                    <div class="sidebar-nav-item nav-btn" data-view="triage">
+                    <div class="nav-item-wrapper sidebar-nav-item nav-btn" data-view="triage">
                         <div class="nav-icon bg-orange-500/20">🩺</div>
                         <span class="nav-label">Triagem</span>
                     </div>
-                    <div class="sidebar-nav-item nav-btn" data-view="doctor">
+                    <div class="nav-item-wrapper sidebar-nav-item nav-btn" data-view="doctor">
                         <div class="nav-icon bg-red-500/20">❤️</div>
                         <span class="nav-label">Médico</span>
                     </div>
-                    <div class="sidebar-nav-item nav-btn" data-view="radiology">
+                    <div class="nav-item-wrapper sidebar-nav-item nav-btn" data-view="radiology">
                         <div class="nav-icon bg-indigo-500/20">🔬</div>
                         <span class="nav-label">Radiologia</span>
                     </div>
-                    <div class="sidebar-nav-item nav-btn" data-view="nursing">
+                    <div class="nav-item-wrapper sidebar-nav-item nav-btn" data-view="nursing">
                         <div class="nav-icon bg-emerald-500/20">💉</div>
                         <span class="nav-label">Enfermaria</span>
                     </div>
-                    <div class="sidebar-nav-item nav-btn" data-view="same">
+                    <div class="nav-item-wrapper sidebar-nav-item nav-btn" data-view="same">
                         <div class="nav-icon bg-amber-500/20">📂</div>
                         <span class="nav-label">SAME / Pront.</span>
                     </div>
-                    <div class="sidebar-nav-item nav-btn" data-view="pharmacy">
+                    <div class="nav-item-wrapper sidebar-nav-item nav-btn" data-view="pharmacy">
                         <div class="nav-icon bg-violet-500/20">💊</div>
                         <span class="nav-label">Farmácia</span>
                     </div>
 
                     <div class="my-2 border-t border-white/10"></div>
 
-                    <div class="sidebar-nav-item nav-btn" data-view="panel">
+                    <div class="nav-item-wrapper sidebar-nav-item nav-btn" data-view="panel">
                         <div class="nav-icon bg-slate-500/20">📺</div>
                         <span class="nav-label">Painel</span>
                     </div>
-                    <div class="sidebar-nav-item nav-btn" data-view="announcements">
+                    <div class="nav-item-wrapper sidebar-nav-item nav-btn" data-view="announcements">
                         <div class="nav-icon bg-cyan-500/20">📢</div>
                         <span class="nav-label">Avisos</span>
                     </div>
-                    <div class="sidebar-nav-item nav-btn" data-view="monitoring">
+                    <div class="nav-item-wrapper sidebar-nav-item nav-btn" data-view="monitoring">
                         <div class="nav-icon bg-purple-500/20">📊</div>
                         <span class="nav-label">Acompanhamento</span>
                     </div>
-                    <button class="sidebar-nav-item w-full nav-btn" data-view="inpatient">
+                    <button class="nav-item-wrapper sidebar-nav-item w-full nav-btn" data-view="inpatient">
                         <div class="nav-icon bg-cyan-500/20">🛏️</div>
                         <span class="nav-label">Internamento</span>
                     </button>
-                    <button class="sidebar-nav-item w-full nav-btn" data-view="hygiene">
+                    <button class="nav-item-wrapper sidebar-nav-item w-full nav-btn" data-view="hygiene">
                         <div class="nav-icon text-amber-500">✨</div>
                         <span class="nav-label">Higienização</span>
                     </button>
-                    <div class="sidebar-nav-item nav-btn" data-view="indicadores">
+                    <div class="nav-item-wrapper sidebar-nav-item nav-btn" data-view="indicadores">
                         <div class="nav-icon bg-teal-500/20">📈</div>
                         <span class="nav-label">Indicadores</span>
                     </div>
-                    <div class="sidebar-nav-item nav-btn" data-view="billing">
+                    <div class="nav-item-wrapper sidebar-nav-item nav-btn" data-view="billing">
                         <div class="nav-icon bg-green-500/20">💰</div>
                         <span class="nav-label">Faturamento</span>
                     </div>
-                    <div class="sidebar-nav-item nav-btn" data-view="reports">
+                    <div class="nav-item-wrapper sidebar-nav-item nav-btn" data-view="reports">
                         <div class="nav-icon bg-indigo-500/20">🧾</div>
                         <span class="nav-label">Repasses Médico</span>
                     </div>
@@ -156,7 +156,7 @@ export const Layout = {
                         <div class="nav-icon bg-blue-400/20">💊</div>
                         <span class="nav-label">Bulário</span>
                     </div>
-                    <div class="sidebar-nav-item nav-btn" data-view="config">
+                    <div class="nav-item-wrapper sidebar-nav-item nav-btn" data-view="config">
                         <div class="nav-icon bg-slate-400/20">⚙️</div>
                         <span class="nav-label">Configurações</span>
                     </div>

@@ -881,11 +881,39 @@ window.loadStructure = async function () {
     }
 }
 
+// --- MÓDULOS DISPONÍVEIS (mapeados para applyPermissionsToUI em main.js) ---
+const MODULE_DEFINITIONS = [
+    { key: 'module_reception_view', label: 'Recepção' },
+    { key: 'module_triage',         label: 'Triagem' },
+    { key: 'module_medical_record', label: 'Médico' },
+    { key: 'module_pharmacy',       label: 'Farmácia' },
+    { key: 'module_radiology',      label: 'Radiologia' },
+    { key: 'module_nursing',        label: 'Enfermaria' },
+    { key: 'module_same',           label: 'SAME' },
+    { key: 'module_inpatient',      label: 'Internamento' },
+    { key: 'module_hygiene',        label: 'Higienização' },
+    { key: 'module_billing',        label: 'Faturamento' },
+    { key: 'module_indicadores',    label: 'Indicadores' },
+    { key: 'module_admin',          label: 'Gestão Local' },
+];
+
+function renderRolePermissions(existingPerms = {}) {
+    const grid = document.getElementById('role-permissions-grid');
+    if (!grid) return;
+    grid.innerHTML = MODULE_DEFINITIONS.map(m => `
+        <label class="flex items-center gap-2 p-2 rounded-lg border border-slate-700 bg-slate-900 cursor-pointer hover:border-emerald-500/50 transition-colors text-xs text-slate-300">
+            <input type="checkbox" name="role-perm" value="${m.key}" ${existingPerms[m.key] ? 'checked' : ''}
+                class="rounded border-slate-600 text-emerald-600 focus:ring-emerald-600 bg-slate-800">
+            ${m.label}
+        </label>`).join('');
+}
+
 // --- CARGOS (ROLES) ---
 window.createNewRole = function () {
     document.getElementById('form-role').reset();
     document.getElementById('role-edit-id').value = '';
     document.getElementById('modal-role-title').innerHTML = '<i data-lucide="briefcase" class="w-5 h-5 text-emerald-500"></i> Novo Cargo (CBO)';
+    renderRolePermissions({});
     window.openModal('modal-role');
     if (window.lucide) window.lucide.createIcons();
 }
@@ -898,13 +926,23 @@ document.getElementById('form-role')?.addEventListener('submit', async (e) => {
     const oldHtml = btn.innerHTML;
     btn.disabled = true;
     btn.innerHTML = `<i data-lucide="loader-2" class="w-4 h-4 animate-spin"></i> Salvando...`;
+    if (window.lucide) window.lucide.createIcons();
 
     const editId = document.getElementById('role-edit-id').value;
+
+    // Collect permissions from checkboxes
+    const permissions = {};
+    MODULE_DEFINITIONS.forEach(m => { permissions[m.key] = false; });
+    document.querySelectorAll('input[name="role-perm"]:checked').forEach(cb => {
+        permissions[cb.value] = true;
+    });
+
     const data = {
         institution_id: currentInstId,
         name: document.getElementById('role-name').value,
         cbo: document.getElementById('role-cbo').value || null,
         acronym: document.getElementById('role-acronym').value || null,
+        permissions,
         updated_at: new Date()
     };
 
@@ -926,6 +964,7 @@ document.getElementById('form-role')?.addEventListener('submit', async (e) => {
     } finally {
         btn.disabled = false;
         btn.innerHTML = oldHtml;
+        if (window.lucide) window.lucide.createIcons();
     }
 });
 
@@ -948,10 +987,21 @@ window.loadRoles = async function () {
             if (data.institution_id === currentInstId || data.institution_id === null) {
                 count++;
                 const isGlobal = data.institution_id === null;
+                const permCount = data.permissions ? Object.values(data.permissions).filter(Boolean).length : 0;
+                // Encode permissions as base64 JSON to pass via inline handler
+                const permsEncoded = encodeURIComponent(JSON.stringify(data.permissions || {}));
                 html += `
-                    <div class="p-3 bg-slate-800/50 hover:bg-slate-800 rounded-lg cursor-pointer border border-transparent hover:border-emerald-500/30 transition-colors relative group">
+                    <div class="p-3 bg-slate-800/50 hover:bg-slate-800 rounded-lg border border-transparent hover:border-emerald-500/30 transition-colors relative group">
                         <div class="font-bold text-sm text-slate-300 pr-8">${data.name || doc.id}</div>
-                        <div class="text-[10px] text-slate-500 mt-1">${data.cbo || 'Sem CBO'} ${isGlobal ? '<span class="text-indigo-400 ml-2 border border-indigo-400/20 px-1 rounded bg-indigo-500/10">GLOBAL</span>' : ''}</div>
+                        <div class="text-[10px] text-slate-500 mt-1">
+                            ${data.cbo || 'Sem CBO'}
+                            ${isGlobal ? '<span class="text-indigo-400 ml-2 border border-indigo-400/20 px-1 rounded bg-indigo-500/10">GLOBAL</span>' : ''}
+                            <span class="text-emerald-400 ml-2">${permCount} módulo${permCount !== 1 ? 's' : ''}</span>
+                        </div>
+                        <button onclick="openRoleForEdit('${doc.id}', '${encodeURIComponent(data.name || '')}', '${encodeURIComponent(data.cbo || '')}', '${encodeURIComponent(data.acronym || '')}', '${permsEncoded}')"
+                            class="absolute top-2 right-2 p-1 text-slate-500 hover:text-emerald-400 hover:bg-slate-700 rounded transition-colors opacity-0 group-hover:opacity-100">
+                            <i data-lucide="pencil" class="w-3.5 h-3.5"></i>
+                        </button>
                     </div>
                  `;
             }
@@ -968,6 +1018,19 @@ window.loadRoles = async function () {
         rolesContainer.innerHTML = `<p class="text-xs text-red-500 p-4">Erro ao carregar.</p>`;
     }
 }
+
+window.openRoleForEdit = function (id, name, cbo, acronym, permsEncoded) {
+    const perms = JSON.parse(decodeURIComponent(permsEncoded));
+    document.getElementById('role-edit-id').value = id;
+    document.getElementById('role-name').value = decodeURIComponent(name);
+    document.getElementById('role-cbo').value = decodeURIComponent(cbo);
+    document.getElementById('role-acronym').value = decodeURIComponent(acronym);
+    document.getElementById('modal-role-title').innerHTML = '<i data-lucide="pencil" class="w-5 h-5 text-emerald-500"></i> Editar Cargo';
+    renderRolePermissions(perms);
+    window.openModal('modal-role');
+    if (window.lucide) window.lucide.createIcons();
+}
+
 
 // --- EQUIPE LOCAL (USERS) ---
 window.openInviteModal = async function () {
@@ -1424,3 +1487,48 @@ window.loadValidityDashboard = async function () {
     await populateValidityFilter();
     await _loadVal();
 }
+
+// --- SALVAR DADOS BÁSICOS DA UNIDADE (inline form in "details-form") ---
+document.addEventListener('DOMContentLoaded', () => {
+    const detailsForm = document.getElementById('details-form');
+    if (!detailsForm) return;
+
+    detailsForm.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        if (!currentInstId) return;
+
+        const submitBtn = detailsForm.querySelector('button[type="submit"]');
+        const oldHtml = submitBtn ? submitBtn.innerHTML : '';
+        if (submitBtn) {
+            submitBtn.disabled = true;
+            submitBtn.innerHTML = `<i data-lucide="loader-2" class="w-4 h-4 animate-spin"></i> Salvando...`;
+            if (window.lucide) window.lucide.createIcons();
+        }
+
+        const name     = (document.getElementById('df-name')?.value || '').trim();
+        const tradeName = (document.getElementById('df-tradeName')?.value || '').trim();
+        const cnpj     = (document.getElementById('df-cnpj')?.value || '').trim();
+        const cnes     = (document.getElementById('df-cnes')?.value || '').trim();
+
+        try {
+            await updateDoc(doc(db, 'institutions', currentInstId), {
+                name, tradeName, cnpj, cnes,
+                updated_at: new Date()
+            });
+
+            const nameDisplay = document.getElementById('inst-name-display');
+            if (nameDisplay) nameDisplay.innerText = name || 'Sem Nome';
+
+            showToast('Dados da unidade atualizados com sucesso!');
+        } catch (err) {
+            console.error(err);
+            showToast('Erro ao salvar dados da unidade.', 'error');
+        } finally {
+            if (submitBtn) {
+                submitBtn.disabled = false;
+                submitBtn.innerHTML = oldHtml;
+                if (window.lucide) window.lucide.createIcons();
+            }
+        }
+    });
+});

@@ -17,10 +17,11 @@ export class CertificateModal {
         this.isPreviewMode = false;
     }
 
-    async open(patientData) {
+    async open(patientData, isViewOnly = false) {
         this.patientData = patientData;
         this.isManuallyEdited = false;
         this.isPreviewMode = false;
+        this._isViewOnly = isViewOnly;
 
         const html = CertificateView.getModalHTML(patientData);
         this.container = document.createElement('div');
@@ -34,6 +35,25 @@ export class CertificateModal {
             const data = await getInstitutionData(this.userId);
             if (data) this.institutionData = data;
         } catch (e) { console.error("Erro dados instituição:", e); }
+
+        if (isViewOnly) {
+            // 1. Badge no título
+            const titleEl = this.container.querySelector('h2, h3, [class*="modal-title"]');
+            if (titleEl) {
+                titleEl.innerHTML += ` <span class="ml-2 text-xs font-bold bg-blue-100 text-blue-700 border border-blue-300 px-2 py-0.5 rounded-full">[VISUALIZAÇÃO]</span>`;
+            }
+            // 2. Desabilita todos os campos
+            this.container.querySelectorAll('input, select, textarea').forEach(el => {
+                el.disabled = true;
+                el.classList.add('opacity-60', 'cursor-not-allowed');
+            });
+            // 3. Oculta botões de ação
+            ['btn-save-cert', 'btn-add-cert', 'btn-save-template-cert', 'cert-save-btn'].forEach(id => {
+                const el = this.container.querySelector(`#${id}, .${id}`);
+                if (el) el.classList.add('hidden');
+            });
+            return; // Não carrega templates no modo visualização
+        }
 
         this.loadTemplates();
     }
