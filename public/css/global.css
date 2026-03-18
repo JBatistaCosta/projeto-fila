@@ -206,6 +206,63 @@ th, td { padding: 10px 14px; text-align: left; }
     pointer-events: none;
 }
 
+<<<<<<< HEAD
+=======
+/* Collapsed: centralizar ícones, reduzir padding */
+.app-sidebar.collapsed .sidebar-nav-item {
+    padding: 10px 0;
+    justify-content: center;
+    gap: 0;
+    overflow: visible;
+}
+.app-sidebar.collapsed #sidebar-nav {
+    padding: 4px 8px;
+    overflow-y: hidden;
+}
+/* Collapsed: badge → só ícone */
+.app-sidebar.collapsed .sidebar-badge-wrapper {
+    padding: 4px 8px;
+}
+.app-sidebar.collapsed #sidebar-patient-badge {
+    justify-content: center;
+    padding: 8px;
+}
+/* Collapsed: header → centralizar ícone hospital */
+.app-sidebar.collapsed .sidebar-header {
+    justify-content: center;
+    padding: 0 8px;
+}
+/* Collapsed: dividers menores */
+.app-sidebar.collapsed .sidebar-divider {
+    margin: 4px 12px;
+}
+/* Collapsed: footer com menos padding */
+.app-sidebar.collapsed .sidebar-footer {
+    padding: 8px;
+}
+/* Collapsed: tooltip no hover */
+.app-sidebar.collapsed .sidebar-nav-item[data-tooltip]::after {
+    content: attr(data-tooltip);
+    position: absolute;
+    left: calc(100% + 8px);
+    top: 50%;
+    transform: translateY(-50%);
+    background: #1e293b;
+    color: #fff;
+    padding: 4px 10px;
+    border-radius: 6px;
+    font-size: 12px;
+    white-space: nowrap;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.15s;
+    z-index: 100;
+    box-shadow: 0 4px 12px rgba(0,0,0,0.2);
+}
+.app-sidebar.collapsed .sidebar-nav-item[data-tooltip]:hover::after {
+    opacity: 1;
+}
+
 .sidebar-nav-item {
     display: flex;
     align-items: center;
@@ -226,8 +283,8 @@ th, td { padding: 10px 14px; text-align: left; }
 }
 .sidebar-nav-item.active {
     color: #fff;
-    background: rgba(79, 70, 229, 0.5);
-    box-shadow: 0 0 12px rgba(79, 70, 229, 0.3);
+    background: linear-gradient(135deg, rgba(99, 102, 241, 0.4), rgba(59, 130, 246, 0.3));
+    box-shadow: 0 0 16px rgba(99, 102, 241, 0.15), inset 0 1px 0 rgba(255, 255, 255, 0.08);
 }
 .sidebar-nav-item .nav-icon {
     width: 32px;
@@ -238,6 +295,14 @@ th, td { padding: 10px 14px; text-align: left; }
     border-radius: 8px;
     flex-shrink: 0;
     font-size: 16px;
+    /* Override individual colored backgrounds — unified subtle glass */
+    background: rgba(255, 255, 255, 0.07) !important;
+}
+.sidebar-nav-item:hover .nav-icon {
+    background: rgba(255, 255, 255, 0.12) !important;
+}
+.sidebar-nav-item.active .nav-icon {
+    background: rgba(255, 255, 255, 0.15) !important;
 }
 
 /* ─── Mobile Bottom Navigation ────────────────────────────────── */
