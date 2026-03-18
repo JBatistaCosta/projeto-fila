@@ -4809,26 +4809,30 @@ function _renderCid10Dropdown(docs, hasMore) {
     if (!docs.length) {
         dropdown.innerHTML = '<div class="px-3 py-2 text-gray-400 text-xs">Nenhum resultado encontrado.</div>';
         dropdown.classList.remove('hidden');
-        // position it
         _positionCid10Dropdown(dropdown);
         return;
     }
-    dropdown.innerHTML = docs.map(d => {
+    // Construção via DOM — evita o bug de aspas duplas no onclick inline
+    // (JSON.stringify produz "..." que quebra onclick="..." no HTML)
+    dropdown.innerHTML = '';
+    docs.forEach(d => {
         const v = d.data();
         const alreadySelected = window._cid10State.diagnoses.some(x => x.code === v.code);
-        return `<div class="flex items-center justify-between px-3 py-2 hover:bg-indigo-50 cursor-pointer border-b border-gray-100 ${alreadySelected ? 'opacity-50' : ''}"
-            onclick="window._cid10Select('${v.code}', ${JSON.stringify(v.name)})">
-            <div>
-                <span class="font-mono font-bold text-indigo-600 text-xs">${v.code}</span>
-                <span class="ml-1 text-gray-700 text-xs">${v.name}</span>
-            </div>
-            ${alreadySelected ? '<span class="text-xs text-gray-400">✓</span>' : ''}
-        </div>`;
-    }).join('');
+        const el = document.createElement('div');
+        el.className = `flex items-center justify-between px-3 py-2 hover:bg-indigo-50 cursor-pointer border-b border-gray-100 ${alreadySelected ? 'opacity-50' : ''}`;
+        el.innerHTML = `<div>
+            <span class="font-mono font-bold text-indigo-600 text-xs">${v.code}</span>
+            <span class="ml-1 text-gray-700 text-xs">${v.name}</span>
+        </div>${alreadySelected ? '<span class="text-xs text-gray-400">✓</span>' : ''}`;
+        el.onclick = () => window._cid10Select(v.code, v.name);
+        dropdown.appendChild(el);
+    });
     if (hasMore) {
-        dropdown.innerHTML += `<div class="px-3 py-2 text-center">
-            <button onclick="window._cid10SearchMore()" class="text-xs text-indigo-600 hover:underline font-bold">Mais resultados →</button>
-        </div>`;
+        const moreBtn = document.createElement('div');
+        moreBtn.className = 'px-3 py-2 text-center';
+        moreBtn.innerHTML = `<button class="text-xs text-indigo-600 hover:underline font-bold">Mais resultados →</button>`;
+        moreBtn.querySelector('button').onclick = () => window._cid10SearchMore();
+        dropdown.appendChild(moreBtn);
     }
     dropdown.classList.remove('hidden');
     _positionCid10Dropdown(dropdown);
@@ -4903,21 +4907,47 @@ window._renderCid10List = function () {
         container.innerHTML = '<p class="text-xs text-gray-400 italic">Nenhum diagnóstico selecionado.</p>';
         return;
     }
-    container.innerHTML = diags.map((d, i) => `
-        <div class="flex items-center justify-between gap-2 bg-white border rounded px-2 py-1 text-xs ${i === 0 ? 'border-indigo-300' : 'border-gray-200'}">
-            <div class="flex items-center gap-1 min-w-0">
-                <span class="shrink-0 px-1.5 py-0.5 rounded text-[10px] font-bold ${i === 0 ? 'bg-indigo-100 text-indigo-700' : 'bg-gray-100 text-gray-500'}">
-                    ${i === 0 ? 'Principal' : 'Secundário'}
-                </span>
-                <span class="font-mono font-bold text-indigo-600">${d.code}</span>
-                <span class="text-gray-700 truncate">${d.name}</span>
+
+    const primary = diags[0];
+    const secondary = diags.slice(1);
+
+    // ── Diagnóstico Principal (em destaque) ──────────────────────────
+    let html = `
+        <div class="bg-indigo-50 border-2 border-indigo-300 rounded-lg p-2.5 mb-1.5 shadow-sm">
+            <div class="flex items-center justify-between gap-2">
+                <div class="flex items-center gap-2 min-w-0">
+                    <span class="shrink-0 px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-indigo-600 text-white tracking-wide">
+                        PRINCIPAL
+                    </span>
+                    <span class="font-mono font-bold text-indigo-700 text-sm">${primary.code}</span>
+                </div>
+                <button onclick="window._cid10Remove(0)" class="shrink-0 text-xs text-red-400 hover:text-red-600 hover:bg-red-50 border border-red-200 rounded px-1.5 py-0.5 transition-colors" title="Remover diagnóstico principal">✕</button>
             </div>
-            <div class="flex items-center gap-1 shrink-0">
-                ${i > 0 ? `<button onclick="window._cid10SetPrimary(${i})" class="text-[10px] text-indigo-500 hover:text-indigo-700 border border-indigo-200 rounded px-1" title="Definir como Principal">⬆ Princ.</button>` : ''}
-                <button onclick="window._cid10Remove(${i})" class="text-[10px] text-red-400 hover:text-red-600 border border-red-200 rounded px-1" title="Remover">✕</button>
-            </div>
-        </div>
-    `).join('');
+            <p class="text-xs text-gray-700 mt-1 leading-snug">${primary.name}</p>
+        </div>`;
+
+    // ── Diagnósticos Secundários ──────────────────────────────────────
+    if (secondary.length) {
+        html += `<div class="space-y-1">`;
+        secondary.forEach((d, si) => {
+            const idx = si + 1; // índice real no array
+            html += `
+            <div class="flex items-center justify-between gap-2 bg-white border border-gray-200 rounded px-2 py-1.5 text-xs hover:border-gray-300 transition-colors group">
+                <div class="flex items-center gap-1.5 min-w-0">
+                    <span class="shrink-0 px-1.5 py-0.5 rounded text-[10px] font-bold bg-gray-100 text-gray-500">SEC</span>
+                    <span class="font-mono font-bold text-indigo-600">${d.code}</span>
+                    <span class="text-gray-600 truncate">${d.name}</span>
+                </div>
+                <div class="flex items-center gap-1 shrink-0 opacity-60 group-hover:opacity-100 transition-opacity">
+                    <button onclick="window._cid10SetPrimary(${idx})" class="text-[10px] text-indigo-500 hover:text-white hover:bg-indigo-500 border border-indigo-200 rounded px-1.5 py-0.5 transition-colors" title="Tornar diagnóstico principal">⬆ Principal</button>
+                    <button onclick="window._cid10Remove(${idx})" class="text-[10px] text-red-400 hover:text-white hover:bg-red-500 border border-red-200 rounded px-1.5 py-0.5 transition-colors" title="Remover">✕</button>
+                </div>
+            </div>`;
+        });
+        html += `</div>`;
+    }
+
+    container.innerHTML = html;
 };
 
 window._cid10SyncHiddenInputs = function () {
