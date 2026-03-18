@@ -4185,6 +4185,7 @@ window.openCertificate = async function (btn) {
             time: new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }),
             summary: `Atestado - ${certData.cid ? 'CID: ' + certData.cid : 'Sem CID'}`,
             text: certData.text,
+            html: certData.html || '',
             cid: certData.cid,
             days: certData.days,
             startDate: certData.date,
@@ -4233,9 +4234,8 @@ window.viewCertificate = async function (index) {
 
     await state.certModal.open(cert.patient);
 
-    // Injeta os dados no formulário
+    // Injeta os dados no formulário (Quill)
     setTimeout(() => {
-        const textEl = document.getElementById('cert-final-text');
         const cidEl = document.getElementById('cert-cid');
         const cidContainer = document.getElementById('cid-container');
 
@@ -4246,10 +4246,17 @@ window.viewCertificate = async function (index) {
             document.getElementById('cert-companion').value = cert.companion;
         }
 
-        if (textEl) {
-            textEl.value = cert.text || '';
+        // Carrega conteúdo no Quill: prefere HTML rico, fallback para texto puro
+        if (state.certModal.quill) {
+            if (cert.html) {
+                state.certModal.setEditorHTML(cert.html);
+            } else if (cert.text) {
+                state.certModal.setEditorText(cert.text);
+            }
             state.certModal.isManuallyEdited = true;
+            state.certModal.quill.enable(false); // Somente leitura
         }
+
         if (cidEl && cert.cid) {
             cidContainer.classList.remove('hidden');
             cidEl.value = cert.cid;
@@ -4259,7 +4266,7 @@ window.viewCertificate = async function (index) {
         const btnSaveTemplate = document.getElementById('btn-save-cert-template');
         const btnSaveHistory = document.getElementById('btn-save-cert');
         if (btnSaveTemplate) btnSaveTemplate.style.display = 'none';
-        if (btnSaveHistory) btnSaveHistory.style.display = 'none'; // <-- NOVO
+        if (btnSaveHistory) btnSaveHistory.style.display = 'none';
 
     }, 100);
 };
@@ -4278,9 +4285,9 @@ window.editCertificate = async function (index) {
     state.certModal.onSave = async (updatedData) => {
         // Atualiza TODA a informação, mantendo as datas originais de criação
         window.savedCertificates[index].text = updatedData.text;
+        window.savedCertificates[index].html = updatedData.html || '';
         window.savedCertificates[index].cid = updatedData.cid;
 
-        // <-- NOVOS CAMPOS ADICIONADOS AQUI -->
         window.savedCertificates[index].days = updatedData.days;
         window.savedCertificates[index].date = updatedData.date;
         window.savedCertificates[index].companion = updatedData.companion;
@@ -4304,9 +4311,8 @@ window.editCertificate = async function (index) {
 
     await state.certModal.open(cert.patient);
 
-    // Injeta os dados para edição
+    // Injeta os dados para edição (Quill)
     setTimeout(() => {
-        const textEl = document.getElementById('cert-final-text');
         const cidEl = document.getElementById('cert-cid');
         const cidContainer = document.getElementById('cid-container');
 
@@ -4317,12 +4323,17 @@ window.editCertificate = async function (index) {
             document.getElementById('cert-companion').value = cert.companion;
         }
 
-        if (textEl) {
-            textEl.value = cert.text || '';
+        // Carrega conteúdo no Quill: prefere HTML rico, fallback para texto puro
+        if (state.certModal.quill) {
+            if (cert.html) {
+                state.certModal.setEditorHTML(cert.html);
+            } else if (cert.text) {
+                state.certModal.setEditorText(cert.text);
+            }
             state.certModal.isManuallyEdited = true;
-            // Atualiza a prévia visual logo ao abrir a edição
-            if (state.certModal.updatePreviewIfActive) state.certModal.updatePreviewIfActive();
+            state.certModal.updatePreviewIfActive();
         }
+
         if (cidEl && cert.cid) {
             cidContainer.classList.remove('hidden');
             cidEl.value = cert.cid;
