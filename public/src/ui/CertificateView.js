@@ -75,13 +75,15 @@ export class CertificateView {
                         <div class="flex justify-between items-end mb-1">
                             <label class="block text-xs font-bold text-gray-600" id="editor-title">Texto do Atestado (Editável)</label>
                         </div>
-                        
-                        <div class="flex-1 relative">
-                            <textarea id="cert-final-text" class="absolute inset-0 w-full h-full min-h-[300px] border border-gray-300 rounded-lg p-4 text-sm focus:ring-2 focus:ring-blue-500 outline-none resize-none leading-relaxed text-gray-800 bg-white shadow-sm custom-scrollbar" placeholder="O texto do atestado aparecerá aqui..."></textarea>
+
+                        <div class="flex-1 relative" style="min-height:340px">
+                            <!-- Editor Quill Rich Text -->
+                            <div id="cert-quill-editor" class="absolute inset-0 bg-white rounded-lg shadow-sm" style="min-height:300px"></div>
+                            <!-- Preview renderizado (somente leitura) -->
                             <div id="cert-preview-box" class="absolute inset-0 hidden w-full h-full min-h-[300px] border border-gray-300 rounded-lg p-4 text-sm overflow-y-auto leading-relaxed text-gray-800 bg-gray-100 shadow-inner custom-scrollbar"></div>
                         </div>
-                        
-                        <p class="text-[10px] text-gray-400 italic">Dica: Digite "@" para inserir variáveis ou use os controles laterais.</p>
+
+                        <p class="text-[10px] text-gray-400 italic">Dica: Digite "@" para inserir variáveis. Use a toolbar para formatar (negrito, itálico, etc).</p>
                     </div>
                 </div>
 
@@ -154,7 +156,10 @@ export class CertificateView {
         const dateString = now.toLocaleDateString('pt-BR', { day: '2-digit', month: 'long', year: 'numeric' });
         const timeString = now.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
 
-        const formattedText = certData.text.replace(/\n/g, '<br/>');
+        // Suporta tanto HTML rico (Quill) quanto texto puro (legado)
+        const formattedText = certData.isHTML
+            ? certData.text
+            : certData.text.replace(/\n/g, '<br/>');
 
         let cidBlockHTML = '';
         if (certData.cid && certData.cid.trim() !== '') {

@@ -4185,6 +4185,7 @@ window.openCertificate = async function (btn) {
             time: new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }),
             summary: `Atestado - ${certData.cid ? 'CID: ' + certData.cid : 'Sem CID'}`,
             text: certData.text,
+            html: certData.html || '',
             cid: certData.cid,
             days: certData.days,
             startDate: certData.date,
@@ -4233,9 +4234,8 @@ window.viewCertificate = async function (index) {
 
     await state.certModal.open(cert.patient);
 
-    // Injeta os dados no formulário
+    // Injeta os dados no formulário (Quill)
     setTimeout(() => {
-        const textEl = document.getElementById('cert-final-text');
         const cidEl = document.getElementById('cert-cid');
         const cidContainer = document.getElementById('cid-container');
 
@@ -4246,10 +4246,17 @@ window.viewCertificate = async function (index) {
             document.getElementById('cert-companion').value = cert.companion;
         }
 
-        if (textEl) {
-            textEl.value = cert.text || '';
+        // Carrega conteúdo no Quill: prefere HTML rico, fallback para texto puro
+        if (state.certModal.quill) {
+            if (cert.html) {
+                state.certModal.setEditorHTML(cert.html);
+            } else if (cert.text) {
+                state.certModal.setEditorText(cert.text);
+            }
             state.certModal.isManuallyEdited = true;
+            state.certModal.quill.enable(false); // Somente leitura
         }
+
         if (cidEl && cert.cid) {
             cidContainer.classList.remove('hidden');
             cidEl.value = cert.cid;
@@ -4259,7 +4266,7 @@ window.viewCertificate = async function (index) {
         const btnSaveTemplate = document.getElementById('btn-save-cert-template');
         const btnSaveHistory = document.getElementById('btn-save-cert');
         if (btnSaveTemplate) btnSaveTemplate.style.display = 'none';
-        if (btnSaveHistory) btnSaveHistory.style.display = 'none'; // <-- NOVO
+        if (btnSaveHistory) btnSaveHistory.style.display = 'none';
 
     }, 100);
 };
@@ -4278,9 +4285,9 @@ window.editCertificate = async function (index) {
     state.certModal.onSave = async (updatedData) => {
         // Atualiza TODA a informação, mantendo as datas originais de criação
         window.savedCertificates[index].text = updatedData.text;
+        window.savedCertificates[index].html = updatedData.html || '';
         window.savedCertificates[index].cid = updatedData.cid;
 
-        // <-- NOVOS CAMPOS ADICIONADOS AQUI -->
         window.savedCertificates[index].days = updatedData.days;
         window.savedCertificates[index].date = updatedData.date;
         window.savedCertificates[index].companion = updatedData.companion;
@@ -4304,9 +4311,8 @@ window.editCertificate = async function (index) {
 
     await state.certModal.open(cert.patient);
 
-    // Injeta os dados para edição
+    // Injeta os dados para edição (Quill)
     setTimeout(() => {
-        const textEl = document.getElementById('cert-final-text');
         const cidEl = document.getElementById('cert-cid');
         const cidContainer = document.getElementById('cid-container');
 
@@ -4317,12 +4323,17 @@ window.editCertificate = async function (index) {
             document.getElementById('cert-companion').value = cert.companion;
         }
 
-        if (textEl) {
-            textEl.value = cert.text || '';
+        // Carrega conteúdo no Quill: prefere HTML rico, fallback para texto puro
+        if (state.certModal.quill) {
+            if (cert.html) {
+                state.certModal.setEditorHTML(cert.html);
+            } else if (cert.text) {
+                state.certModal.setEditorText(cert.text);
+            }
             state.certModal.isManuallyEdited = true;
-            // Atualiza a prévia visual logo ao abrir a edição
-            if (state.certModal.updatePreviewIfActive) state.certModal.updatePreviewIfActive();
+            state.certModal.updatePreviewIfActive();
         }
+
         if (cidEl && cert.cid) {
             cidContainer.classList.remove('hidden');
             cidEl.value = cert.cid;
@@ -4704,46 +4715,58 @@ window._cid10Search = function (term) {
     clearTimeout(window._cid10SearchTimer);
     const dropdown = document.getElementById('cid10-dropdown');
     if (!dropdown) return;
-    // Mínimo 3 chars para palavras; 2 chars para códigos (ex: "A0")
-    const trimmedCheck = term.trim();
-    const isCodeCheck = /^[a-zA-Z]\d/.test(trimmedCheck);
-    if (trimmedCheck.length < (isCodeCheck ? 2 : 3)) {
+
+    const trimmed = term.trim();
+    if (trimmed.length < 2) {
         dropdown.classList.add('hidden');
         return;
     }
+
     window._cid10SearchTimer = setTimeout(async () => {
         const spinner = document.getElementById('cid10-search-spinner');
         if (spinner) spinner.classList.remove('hidden');
         try {
-            const trimmed = term.trim();
-            const words = trimmed.split(/\s+/).map(_normalizeCid10Term).filter(w => w.length >= 3);
-            const searchWord = words[0] || _normalizeCid10Term(trimmed);
-            if (!searchWord || searchWord.length < 3) return;
-
-            // Detecta busca por código CID (ex: "J18", "J100", "A00.1", "b99")
             const isCidCode = /^[a-zA-Z]\d/.test(trimmed);
+            // Palavras normalizadas (usadas para filtro multi-palavra no cliente)
+            const words = trimmed.split(/\s+/).map(_normalizeCid10Term).filter(Boolean);
+            const searchWord = words[0] || '';
             let snap;
 
             if (isCidCode) {
-                // Normaliza formato: "J100" → "J10.0", "J18" → "J18"
+                // ── Busca por código CID (J18, J100 → J10.0, A00.1) ──────────────
                 const codePrefix = _normalizeCidCodeInput(trimmed);
-                const q = query(
+                snap = await getDocs(query(
                     collection(db, 'official_cid10_catalog'),
                     where('code', '>=', codePrefix),
                     where('code', '<', codePrefix + '\uf8ff'),
                     orderBy('code'),
                     limit(16)
-                );
-                snap = await getDocs(q);
-            } else {
-                // Busca por prefixo de palavra via search_terms (array-contains)
-                // O ETL armazena prefixos de 3..8 chars por palavra
-                const q = query(
+                ));
+
+            } else if (searchWord.length >= 3) {
+                // ── Busca por palavra: array-contains (prefixo indexado pelo ETL) ──
+                snap = await getDocs(query(
                     collection(db, 'official_cid10_catalog'),
                     where('search_terms', 'array-contains', searchWord),
                     limit(16)
-                );
-                snap = await getDocs(q);
+                ));
+
+                // Fallback: range query no campo name (funciona sem reimportação,
+                // encontra nomes que COMEÇAM com o termo digitado)
+                if (snap.empty) {
+                    const namePrefix = (trimmed.split(/\s+/)[0] || '').toUpperCase();
+                    snap = await getDocs(query(
+                        collection(db, 'official_cid10_catalog'),
+                        where('name', '>=', namePrefix),
+                        where('name', '<', namePrefix + '\uf8ff'),
+                        orderBy('name'),
+                        limit(16)
+                    ));
+                }
+            } else {
+                // Termo muito curto: esconde dropdown
+                dropdown.classList.add('hidden');
+                return;
             }
 
             const docs = _cid10MultiWordFilter(snap.docs, words).slice(0, 8);
@@ -4762,30 +4785,28 @@ window._cid10Search = function (term) {
 window._cid10SearchMore = async function () {
     if (!window._cid10State.lastDoc) return;
     const trimmed = window._cid10State.searchTerm;
-    const words = trimmed.split(/\s+/).map(_normalizeCid10Term).filter(w => w.length >= 3);
-    const searchWord = words[0] || _normalizeCid10Term(trimmed);
-    if (!searchWord || searchWord.length < 3) return;
+    const words = trimmed.split(/\s+/).map(_normalizeCid10Term).filter(Boolean);
+    const searchWord = words[0] || '';
+    if (!searchWord) return;
 
     let snap;
     if (window._cid10State.isCidCodeSearch) {
         const codePrefix = _normalizeCidCodeInput(trimmed);
-        const q = query(
+        snap = await getDocs(query(
             collection(db, 'official_cid10_catalog'),
             where('code', '>=', codePrefix),
             where('code', '<', codePrefix + '\uf8ff'),
             orderBy('code'),
             startAfter(window._cid10State.lastDoc),
             limit(16)
-        );
-        snap = await getDocs(q);
+        ));
     } else {
-        const q = query(
+        snap = await getDocs(query(
             collection(db, 'official_cid10_catalog'),
             where('search_terms', 'array-contains', searchWord),
             startAfter(window._cid10State.lastDoc),
             limit(16)
-        );
-        snap = await getDocs(q);
+        ));
     }
 
     const docs = _cid10MultiWordFilter(snap.docs, words).slice(0, 8);
@@ -4799,26 +4820,30 @@ function _renderCid10Dropdown(docs, hasMore) {
     if (!docs.length) {
         dropdown.innerHTML = '<div class="px-3 py-2 text-gray-400 text-xs">Nenhum resultado encontrado.</div>';
         dropdown.classList.remove('hidden');
-        // position it
         _positionCid10Dropdown(dropdown);
         return;
     }
-    dropdown.innerHTML = docs.map(d => {
+    // Construção via DOM — evita o bug de aspas duplas no onclick inline
+    // (JSON.stringify produz "..." que quebra onclick="..." no HTML)
+    dropdown.innerHTML = '';
+    docs.forEach(d => {
         const v = d.data();
         const alreadySelected = window._cid10State.diagnoses.some(x => x.code === v.code);
-        return `<div class="flex items-center justify-between px-3 py-2 hover:bg-indigo-50 cursor-pointer border-b border-gray-100 ${alreadySelected ? 'opacity-50' : ''}"
-            onclick="window._cid10Select('${v.code}', ${JSON.stringify(v.name)})">
-            <div>
-                <span class="font-mono font-bold text-indigo-600 text-xs">${v.code}</span>
-                <span class="ml-1 text-gray-700 text-xs">${v.name}</span>
-            </div>
-            ${alreadySelected ? '<span class="text-xs text-gray-400">✓</span>' : ''}
-        </div>`;
-    }).join('');
+        const el = document.createElement('div');
+        el.className = `flex items-center justify-between px-3 py-2 hover:bg-indigo-50 cursor-pointer border-b border-gray-100 ${alreadySelected ? 'opacity-50' : ''}`;
+        el.innerHTML = `<div>
+            <span class="font-mono font-bold text-indigo-600 text-xs">${v.code}</span>
+            <span class="ml-1 text-gray-700 text-xs">${v.name}</span>
+        </div>${alreadySelected ? '<span class="text-xs text-gray-400">✓</span>' : ''}`;
+        el.onclick = () => window._cid10Select(v.code, v.name);
+        dropdown.appendChild(el);
+    });
     if (hasMore) {
-        dropdown.innerHTML += `<div class="px-3 py-2 text-center">
-            <button onclick="window._cid10SearchMore()" class="text-xs text-indigo-600 hover:underline font-bold">Mais resultados →</button>
-        </div>`;
+        const moreBtn = document.createElement('div');
+        moreBtn.className = 'px-3 py-2 text-center';
+        moreBtn.innerHTML = `<button class="text-xs text-indigo-600 hover:underline font-bold">Mais resultados →</button>`;
+        moreBtn.querySelector('button').onclick = () => window._cid10SearchMore();
+        dropdown.appendChild(moreBtn);
     }
     dropdown.classList.remove('hidden');
     _positionCid10Dropdown(dropdown);
@@ -4893,21 +4918,47 @@ window._renderCid10List = function () {
         container.innerHTML = '<p class="text-xs text-gray-400 italic">Nenhum diagnóstico selecionado.</p>';
         return;
     }
-    container.innerHTML = diags.map((d, i) => `
-        <div class="flex items-center justify-between gap-2 bg-white border rounded px-2 py-1 text-xs ${i === 0 ? 'border-indigo-300' : 'border-gray-200'}">
-            <div class="flex items-center gap-1 min-w-0">
-                <span class="shrink-0 px-1.5 py-0.5 rounded text-[10px] font-bold ${i === 0 ? 'bg-indigo-100 text-indigo-700' : 'bg-gray-100 text-gray-500'}">
-                    ${i === 0 ? 'Principal' : 'Secundário'}
-                </span>
-                <span class="font-mono font-bold text-indigo-600">${d.code}</span>
-                <span class="text-gray-700 truncate">${d.name}</span>
+
+    const primary = diags[0];
+    const secondary = diags.slice(1);
+
+    // ── Diagnóstico Principal (em destaque) ──────────────────────────
+    let html = `
+        <div class="bg-indigo-50 border-2 border-indigo-300 rounded-lg p-2.5 mb-1.5 shadow-sm">
+            <div class="flex items-center justify-between gap-2">
+                <div class="flex items-center gap-2 min-w-0">
+                    <span class="shrink-0 px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-indigo-600 text-white tracking-wide">
+                        PRINCIPAL
+                    </span>
+                    <span class="font-mono font-bold text-indigo-700 text-sm">${primary.code}</span>
+                </div>
+                <button onclick="window._cid10Remove(0)" class="shrink-0 text-xs text-red-400 hover:text-red-600 hover:bg-red-50 border border-red-200 rounded px-1.5 py-0.5 transition-colors" title="Remover diagnóstico principal">✕</button>
             </div>
-            <div class="flex items-center gap-1 shrink-0">
-                ${i > 0 ? `<button onclick="window._cid10SetPrimary(${i})" class="text-[10px] text-indigo-500 hover:text-indigo-700 border border-indigo-200 rounded px-1" title="Definir como Principal">⬆ Princ.</button>` : ''}
-                <button onclick="window._cid10Remove(${i})" class="text-[10px] text-red-400 hover:text-red-600 border border-red-200 rounded px-1" title="Remover">✕</button>
-            </div>
-        </div>
-    `).join('');
+            <p class="text-xs text-gray-700 mt-1 leading-snug">${primary.name}</p>
+        </div>`;
+
+    // ── Diagnósticos Secundários ──────────────────────────────────────
+    if (secondary.length) {
+        html += `<div class="space-y-1">`;
+        secondary.forEach((d, si) => {
+            const idx = si + 1; // índice real no array
+            html += `
+            <div class="flex items-center justify-between gap-2 bg-white border border-gray-200 rounded px-2 py-1.5 text-xs hover:border-gray-300 transition-colors group">
+                <div class="flex items-center gap-1.5 min-w-0">
+                    <span class="shrink-0 px-1.5 py-0.5 rounded text-[10px] font-bold bg-gray-100 text-gray-500">SEC</span>
+                    <span class="font-mono font-bold text-indigo-600">${d.code}</span>
+                    <span class="text-gray-600 truncate">${d.name}</span>
+                </div>
+                <div class="flex items-center gap-1 shrink-0 opacity-60 group-hover:opacity-100 transition-opacity">
+                    <button onclick="window._cid10SetPrimary(${idx})" class="text-[10px] text-indigo-500 hover:text-white hover:bg-indigo-500 border border-indigo-200 rounded px-1.5 py-0.5 transition-colors" title="Tornar diagnóstico principal">⬆ Principal</button>
+                    <button onclick="window._cid10Remove(${idx})" class="text-[10px] text-red-400 hover:text-white hover:bg-red-500 border border-red-200 rounded px-1.5 py-0.5 transition-colors" title="Remover">✕</button>
+                </div>
+            </div>`;
+        });
+        html += `</div>`;
+    }
+
+    container.innerHTML = html;
 };
 
 window._cid10SyncHiddenInputs = function () {

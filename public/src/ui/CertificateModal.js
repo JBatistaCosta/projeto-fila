@@ -15,6 +15,8 @@ export class CertificateModal {
         this.templates = [];
         this.isManuallyEdited = false;
         this.isPreviewMode = false;
+        /** @type {Quill|null} */
+        this.quill = null;
     }
 
     async open(patientData) {
@@ -27,6 +29,7 @@ export class CertificateModal {
         this.container.innerHTML = html;
         document.body.appendChild(this.container);
 
+        this.initQuill();
         this.bindEvents();
         this.generateDefaultText();
 
@@ -38,15 +41,73 @@ export class CertificateModal {
         this.loadTemplates();
     }
 
+    // ── Quill initialization ──────────────────────────────────────────
+    initQuill() {
+        const editorEl = this.container.querySelector('#cert-quill-editor');
+        if (!editorEl || typeof Quill === 'undefined') {
+            console.warn('[CertificateModal] Quill not available, fallback disabled');
+            return;
+        }
+        this.quill = new Quill(editorEl, {
+            theme: 'snow',
+            placeholder: 'O texto do atestado aparecerá aqui...',
+            modules: {
+                toolbar: [
+                    ['bold', 'italic', 'underline'],
+                    [{ 'align': [] }],
+                    [{ 'list': 'ordered' }, { 'list': 'bullet' }],
+                    ['clean']
+                ]
+            }
+        });
+
+        // Escuta alterações manuais do editor
+        this.quill.on('text-change', () => {
+            this.isManuallyEdited = true;
+            this.updatePreviewIfActive();
+        });
+
+        // Menu de variáveis @{...} dentro do Quill
+        this.setupQuillVariablesMenu();
+    }
+
+    // ── Helpers: get/set conteúdo do editor ───────────────────────────
+    /** Retorna o HTML produzido pelo Quill */
+    getEditorHTML() {
+        if (!this.quill) return '';
+        return this.quill.root.innerHTML;
+    }
+
+    /** Retorna texto puro (sem HTML) */
+    getEditorText() {
+        if (!this.quill) return '';
+        return this.quill.getText().trim();
+    }
+
+    /** Define conteúdo do editor a partir de HTML */
+    setEditorHTML(html) {
+        if (!this.quill) return;
+        this.quill.root.innerHTML = html;
+    }
+
+    /** Define conteúdo como texto puro */
+    setEditorText(text) {
+        if (!this.quill) return;
+        this.quill.setText('');
+        this.quill.insertText(0, text);
+    }
+
+    // ── Default text ─────────────────────────────────────────────────
     generateDefaultText() {
         if (this.isManuallyEdited) return;
-        const textArea = document.getElementById('cert-final-text');
-        if (!textArea) return;
         const text = `ATESTO PARA FINS DE JUSTIFICATIVA DE FALTA QUE @{Nome do paciente} NECESSITA DE @{Dias de afastamento} DE AFASTAMENTO DE SUAS ATIVIDADES LABORAIS/ EDUCACIONAIS POR MOTIVO DE DOENÇA A CONTAR DO DIA @{Dia de início do afastamento}.`;
-        textArea.value = text;
+        this.setEditorText(text);
+        // Resetar flag — o setEditorText dispara text-change
+        this.isManuallyEdited = false;
         this.updatePreviewIfActive();
     }
 
+    // ── Cálculos de idade / data ──────────────────────────────────────
     calculateDisplayAge(dateString) {
         if (!dateString) return '___';
         const today = new Date();
@@ -58,7 +119,12 @@ export class CertificateModal {
         return age + " anos";
     }
 
-    getRenderedText(rawText) {
+    // ── Rendering de variáveis ────────────────────────────────────────
+    /**
+     * Recebe HTML bruto e substitui as @{variáveis} pelos valores reais.
+     * Opera em HTML, preservando as tags de formatação.
+     */
+    getRenderedText(rawHTML) {
         const cid = document.getElementById('cert-cid').value.trim();
         const daysInput = document.getElementById('cert-days').value;
         const dateInput = document.getElementById('cert-start-date').value;
@@ -67,7 +133,6 @@ export class CertificateModal {
         const patientName = this.patientData.name ? this.patientData.name.toUpperCase() : '__________________';
         const patientAge = this.patientData.birthdate ? this.calculateDisplayAge(this.patientData.birthdate) : '____ anos';
 
-        // Formata: "01 DIA" ou "02 DIAS"
         let days = '____ DIAS';
         if (daysInput) {
             const dInt = parseInt(daysInput, 10);
@@ -82,7 +147,7 @@ export class CertificateModal {
 
         const finalCompanion = companionInput || '_____________________________________';
 
-        let text = rawText;
+        let text = rawHTML;
         text = text.replace(/@\{Nome do paciente\}/gi, patientName);
         text = text.replace(/@\{Idade\}/gi, patientAge);
         text = text.replace(/@\{CPF\}/gi, this.patientData.cpf || '__________________');
@@ -97,12 +162,13 @@ export class CertificateModal {
 
     updatePreviewIfActive() {
         if (this.isPreviewMode) {
-            const textArea = this.container.querySelector('#cert-final-text');
+            const rawHTML = this.getEditorHTML();
             const previewBox = this.container.querySelector('#cert-preview-box');
-            previewBox.innerHTML = this.getRenderedText(textArea.value).replace(/\n/g, '<br/>');
+            previewBox.innerHTML = this.getRenderedText(rawHTML);
         }
     }
 
+    // ── Event binding ─────────────────────────────────────────────────
     bindEvents() {
         const close = () => this.container.remove();
         this.container.querySelector('#btn-close-cert-modal').onclick = close;
@@ -113,21 +179,22 @@ export class CertificateModal {
 
         this.container.querySelector('#btn-print-cert').onclick = () => this.printCertificate();
 
-        // SALVAR NO HISTÓRICO - AGORA ENVIA TODOS OS DADOS (DIAS, DATA, ETC)
+        // SALVAR NO HISTÓRICO
         const btnSaveHistory = this.container.querySelector('#btn-save-cert');
         if (btnSaveHistory) {
             btnSaveHistory.onclick = () => {
-                const text = document.getElementById('cert-final-text').value.trim();
+                const html = this.getEditorHTML();
+                const plainText = this.getEditorText();
                 const cid = document.getElementById('cert-cid').value.trim();
                 const days = document.getElementById('cert-days').value;
                 const date = document.getElementById('cert-start-date').value;
                 const companionEl = document.getElementById('cert-companion');
                 const companion = companionEl && !companionEl.parentElement.classList.contains('hidden') ? companionEl.value.trim() : '';
 
-                if (!text) return Toast.error("O texto do atestado não pode estar vazio.");
+                if (!plainText) return Toast.error("O texto do atestado não pode estar vazio.");
                 if (typeof this.onSave === 'function') {
-                    // Manda tudo estruturado para o main.js
-                    this.onSave({ text, cid, days, date, companion });
+                    // Manda HTML rico + texto plano para o main.js
+                    this.onSave({ text: plainText, html, cid, days, date, companion });
                     close();
                 } else {
                     Toast.info("Função de salvamento não configurada.");
@@ -135,16 +202,19 @@ export class CertificateModal {
             };
         }
 
+        // TOGGLE PREVIEW
         const btnTogglePreview = this.container.querySelector('#btn-toggle-preview');
-        const textArea = this.container.querySelector('#cert-final-text');
+        const editorContainer = this.container.querySelector('#cert-quill-editor');
+        const quillToolbar = this.container.querySelector('.ql-toolbar');
         const previewBox = this.container.querySelector('#cert-preview-box');
         const editorTitle = this.container.querySelector('#editor-title');
 
         btnTogglePreview.onclick = () => {
             this.isPreviewMode = !this.isPreviewMode;
             if (this.isPreviewMode) {
-                previewBox.innerHTML = this.getRenderedText(textArea.value).replace(/\n/g, '<br/>');
-                textArea.classList.add('hidden');
+                previewBox.innerHTML = this.getRenderedText(this.getEditorHTML());
+                if (editorContainer) editorContainer.classList.add('hidden');
+                if (quillToolbar) quillToolbar.classList.add('hidden');
                 previewBox.classList.remove('hidden');
                 btnTogglePreview.innerHTML = `✏️ Voltar ao Editor`;
                 btnTogglePreview.classList.replace('bg-blue-50', 'bg-gray-800');
@@ -155,7 +225,8 @@ export class CertificateModal {
                     editorTitle.classList.add('text-blue-600');
                 }
             } else {
-                textArea.classList.remove('hidden');
+                if (editorContainer) editorContainer.classList.remove('hidden');
+                if (quillToolbar) quillToolbar.classList.remove('hidden');
                 previewBox.classList.add('hidden');
                 btnTogglePreview.innerHTML = `👁️ Ver Prévia`;
                 btnTogglePreview.classList.replace('bg-gray-800', 'bg-blue-50');
@@ -168,9 +239,7 @@ export class CertificateModal {
             }
         };
 
-        textArea.addEventListener('input', () => { this.isManuallyEdited = true; });
-
-        // --- LÓGICA DO STEPPER (BOTÕES - E + COM ZERO À ESQUERDA) ---
+        // --- LÓGICA DO STEPPER (DIAS) ---
         const inputDays = this.container.querySelector('#cert-days');
         const btnDec = this.container.querySelector('#btn-dec-days');
         const btnInc = this.container.querySelector('#btn-inc-days');
@@ -179,11 +248,8 @@ export class CertificateModal {
             let current = parseInt(inputDays.value, 10);
             if (isNaN(current)) current = 0;
             let newVal = current + delta;
-            if (newVal < 0) newVal = 0; // Impede números negativos
-
-            // Transforma em texto e preenche com '0' à esquerda se tiver apenas 1 dígito
+            if (newVal < 0) newVal = 0;
             inputDays.value = String(newVal).padStart(2, '0');
-
             this.updatePreviewIfActive();
             if (!this.isManuallyEdited) this.generateDefaultText();
         };
@@ -191,13 +257,11 @@ export class CertificateModal {
         btnDec.onclick = () => updateDays(-1);
         btnInc.onclick = () => updateDays(1);
 
-        // --- LÓGICA DO BOTÃO AMANHÃ (CORRIGIDO) ---
+        // --- LÓGICA DO BOTÃO AMANHÃ ---
         this.container.querySelector('#btn-cert-tomorrow').onclick = () => {
             const tomorrow = new Date();
             tomorrow.setDate(tomorrow.getDate() + 1);
-            const dateEl = this.container.querySelector('#cert-start-date');
-            dateEl.value = tomorrow.toISOString().split('T')[0];
-
+            this.container.querySelector('#cert-start-date').value = tomorrow.toISOString().split('T')[0];
             this.updatePreviewIfActive();
             if (!this.isManuallyEdited) this.generateDefaultText();
         };
@@ -206,8 +270,6 @@ export class CertificateModal {
             this.updatePreviewIfActive();
             if (!this.isManuallyEdited) this.generateDefaultText();
         });
-
-        this.setupVariablesMenu(textArea);
 
         // --- LÓGICA DO ACOMPANHANTE ---
         const btnCompanion = this.container.querySelector('#btn-toggle-companion');
@@ -231,6 +293,7 @@ export class CertificateModal {
             companionEl.addEventListener('input', () => this.updatePreviewIfActive());
         }
 
+        // --- CID-10 ---
         const btnCid = this.container.querySelector('#btn-toggle-cid');
         const cidContainer = this.container.querySelector('#cid-container');
         const iconCid = this.container.querySelector('#cid-toggle-icon');
@@ -250,6 +313,7 @@ export class CertificateModal {
         };
         cidEl.addEventListener('input', () => this.updatePreviewIfActive());
 
+        // Importar CID-10 da consulta (apenas códigos, separados por /)
         const btnImportCid = this.container.querySelector('#btn-import-cid-from-consult');
         if (btnImportCid) {
             btnImportCid.onclick = () => {
@@ -258,9 +322,8 @@ export class CertificateModal {
                     Toast.info('Nenhum diagnóstico CID-10 selecionado no atendimento.');
                     return;
                 }
-                cidEl.value = diags.map((d, i) =>
-                    i === 0 ? `[${d.code}] ${d.name} (Principal)` : `[${d.code}] ${d.name}`
-                ).join('\n');
+                // Importa apenas os códigos, separados por "/"
+                cidEl.value = diags.map(d => d.code).join(' / ');
                 if (cidContainer.classList.contains('hidden')) {
                     cidContainer.classList.remove('hidden');
                     iconCid.innerText = '➖';
@@ -269,6 +332,7 @@ export class CertificateModal {
             };
         }
 
+        // --- SIDEBAR DE MODELOS ---
         const sidebar = this.container.querySelector('#cert-template-sidebar');
         const backdrop = this.container.querySelector('#cert-template-sidebar-backdrop');
 
@@ -286,7 +350,6 @@ export class CertificateModal {
         backdrop.onclick = closeSidebar;
 
         this.container.querySelector('#btn-manage-cert-templates').onclick = () => this.openTemplateManager();
-
         this.container.querySelector('#btn-save-cert-template').onclick = () => this.handleSaveTemplate();
 
         this.container.querySelector('#cert-template-list-container').addEventListener('click', (e) => {
@@ -297,7 +360,12 @@ export class CertificateModal {
             const t = this.templates.find(temp => temp.id === templateId);
             if (!t) return;
 
-            textArea.value = t.text || '';
+            // Suporta templates salvos como HTML ou texto puro
+            if (t.html) {
+                this.setEditorHTML(t.html);
+            } else {
+                this.setEditorText(t.text || '');
+            }
             this.isManuallyEdited = true;
             this.updatePreviewIfActive();
             Toast.success("Modelo aplicado!");
@@ -305,33 +373,39 @@ export class CertificateModal {
         });
     }
 
-    setupVariablesMenu(textarea) {
+    // ── Menu de variáveis @{...} para Quill ──────────────────────────
+    setupQuillVariablesMenu() {
+        if (!this.quill) return;
+
         const vars = [
             '@{Nome do paciente}', '@{Idade}', '@{CPF}', '@{CNS}',
             '@{Dias de afastamento}', '@{Dia de início do afastamento}',
             '@{Nome do Acompanhante}', '@{CID10}'
         ];
 
-        let menu = document.createElement('div');
+        const menu = document.createElement('div');
         menu.id = 'vars-dropdown';
         menu.className = 'absolute z-[100] bg-white border border-gray-200 rounded-lg shadow-2xl hidden flex-col max-h-48 overflow-y-auto text-sm min-w-[220px] custom-scrollbar';
-        textarea.parentElement.appendChild(menu);
+        this.quill.root.parentElement.appendChild(menu);
 
-        textarea.addEventListener('input', () => {
-            const val = textarea.value;
-            const cursorPos = textarea.selectionStart;
-            const textBeforeCursor = val.substring(0, cursorPos);
-            const match = textBeforeCursor.match(/@([a-zA-Z0-9_ çãáéíóú]*)$/);
+        this.quill.on('text-change', (_delta, _oldDelta, source) => {
+            if (source !== 'user') return;
+            const sel = this.quill.getSelection();
+            if (!sel) { this._hideVarMenu(menu); return; }
+
+            const fullText = this.quill.getText();
+            const beforeCursor = fullText.substring(0, sel.index);
+            const match = beforeCursor.match(/@([a-zA-Z0-9_ çãáéíóú]*)$/);
 
             if (match) {
                 const searchStr = match[0].toLowerCase();
                 const filtered = vars.filter(v => v.replace(/[{}]/g, '').toLowerCase().includes(searchStr));
 
                 if (filtered.length > 0) {
-                    const coords = this.getCaretCoordinates(textarea, cursorPos);
-                    menu.style.left = `${coords.left}px`;
-                    menu.style.top = `${Math.min(coords.top + 25, textarea.offsetHeight - 50)}px`;
-
+                    // Posiciona o menu próximo ao cursor
+                    const bounds = this.quill.getBounds(sel.index);
+                    menu.style.left = `${bounds.left}px`;
+                    menu.style.top = `${bounds.top + bounds.height + 4}px`;
                     menu.classList.remove('hidden');
                     menu.classList.add('flex');
 
@@ -342,64 +416,54 @@ export class CertificateModal {
                         </div>
                     `).join('');
 
-                    menu.querySelectorAll('div').forEach(item => {
+                    menu.querySelectorAll('div[data-val]').forEach(item => {
                         item.onmousedown = (ev) => {
                             ev.preventDefault();
                             const selected = item.getAttribute('data-val');
-                            const replaceStart = cursorPos - match[0].length;
-                            textarea.value = val.substring(0, replaceStart) + selected + val.substring(cursorPos);
-
-                            menu.classList.add('hidden');
-                            menu.classList.remove('flex');
-
-                            textarea.focus();
-                            textarea.selectionStart = textarea.selectionEnd = replaceStart + selected.length;
-                            this.isManuallyEdited = true;
-                            this.updatePreviewIfActive();
+                            const replaceStart = sel.index - match[0].length;
+                            this.quill.deleteText(replaceStart, match[0].length);
+                            this.quill.insertText(replaceStart, selected);
+                            this.quill.setSelection(replaceStart + selected.length, 0);
+                            this._hideVarMenu(menu);
                         };
                     });
                 } else {
-                    menu.classList.add('hidden');
-                    menu.classList.remove('flex');
+                    this._hideVarMenu(menu);
                 }
             } else {
-                menu.classList.add('hidden');
-                menu.classList.remove('flex');
+                this._hideVarMenu(menu);
             }
         });
 
-        textarea.addEventListener('blur', () => {
-            setTimeout(() => { menu.classList.add('hidden'); menu.classList.remove('flex'); }, 150);
+        // Esconde ao perder foco
+        this.quill.root.addEventListener('blur', () => {
+            setTimeout(() => this._hideVarMenu(menu), 200);
         });
     }
 
-    getCaretCoordinates(element, position) {
-        const div = document.createElement('div');
-        const style = div.style;
-        const computed = window.getComputedStyle(element);
-        style.whiteSpace = 'pre-wrap'; style.wordWrap = 'break-word'; style.position = 'absolute'; style.visibility = 'hidden';
-        const properties = ['direction', 'boxSizing', 'width', 'height', 'overflowX', 'overflowY', 'borderTopWidth', 'borderRightWidth', 'borderBottomWidth', 'borderLeftWidth', 'paddingTop', 'paddingRight', 'paddingBottom', 'paddingLeft', 'fontStyle', 'fontVariant', 'fontWeight', 'fontStretch', 'fontSize', 'fontSizeAdjust', 'lineHeight', 'fontFamily', 'textAlign', 'textTransform', 'textIndent', 'textDecoration', 'letterSpacing', 'wordSpacing'];
-        properties.forEach(prop => { style[prop] = computed[prop]; });
-        div.textContent = element.value.substring(0, position);
-        const span = document.createElement('span');
-        span.textContent = element.value.substring(position) || '.';
-        div.appendChild(span);
-        document.body.appendChild(div);
-        const coordinates = { top: span.offsetTop + parseInt(computed['borderTopWidth']), left: span.offsetLeft + parseInt(computed['borderLeftWidth']), height: parseInt(computed['lineHeight']) };
-        document.body.removeChild(div);
-        return coordinates;
+    _hideVarMenu(menu) {
+        menu.classList.add('hidden');
+        menu.classList.remove('flex');
     }
 
+    // ── Print ─────────────────────────────────────────────────────────
     printCertificate() {
-        const rawText = document.getElementById('cert-final-text').value.trim();
+        const rawHTML = this.getEditorHTML();
+        const plainText = this.getEditorText();
+
+        if (!plainText) return Toast.error("O texto do atestado não pode estar vazio.");
+
+        const renderedHTML = this.getRenderedText(rawHTML);
         const cid = document.getElementById('cert-cid').value.trim();
-
-        if (!rawText) return Toast.error("O texto do atestado não pode estar vazio.");
-
-        const renderedText = this.getRenderedText(rawText);
         const globalUser = (window.state && window.state.user) ? window.state.user : { uid: this.userId };
         const globalConfig = (window.state && window.state.config) ? window.state.config : this.institutionData;
-        const certData = { patientName: this.patientData.name || 'Paciente', text: renderedText, cid: cid, institution: globalConfig };
+        const certData = {
+            patientName: this.patientData.name || 'Paciente',
+            text: renderedHTML,
+            cid: cid,
+            institution: globalConfig,
+            isHTML: true
+        };
 
         const html = CertificateView.getPrintHTML(certData, globalConfig, globalUser);
         const printWindow = window.open('', '', 'height=800,width=1200');
@@ -408,6 +472,7 @@ export class CertificateModal {
         printWindow.onload = () => { setTimeout(() => { printWindow.print(); printWindow.close(); }, 500); };
     }
 
+    // ── Templates ─────────────────────────────────────────────────────
     async loadTemplates() {
         try {
             const templates = [];
@@ -452,15 +517,16 @@ export class CertificateModal {
                         <h4 class="font-bold text-sm text-gray-800 line-clamp-1">${t.name}</h4>
                         ${this.getBadgeHTML(t.scope)}
                     </div>
-                    <p class="text-xs text-gray-500 mt-2 line-clamp-2 italic">"${t.text}"</p>
+                    <p class="text-xs text-gray-500 mt-2 line-clamp-2 italic">"${t.text || ''}"</p>
                 </div>
             </div>
         `).join('');
     }
 
     async handleSaveTemplate() {
-        const rawText = document.getElementById('cert-final-text').value.trim();
-        if (!rawText) return Toast.error("O atestado está vazio.");
+        const rawHTML = this.getEditorHTML();
+        const plainText = this.getEditorText();
+        if (!plainText) return Toast.error("O atestado está vazio.");
 
         const sidebar = this.container.querySelector('#cert-template-sidebar');
         const backdrop = this.container.querySelector('#cert-template-sidebar-backdrop');
@@ -474,13 +540,13 @@ export class CertificateModal {
             <div id="inline-save-cert-box" class="bg-blue-50 border-b border-blue-200 p-4 shadow-inner relative flex-shrink-0 animate-fade-in z-[80]">
                 <label class="block text-xs font-bold text-gray-600 mb-1">Nome do Modelo</label>
                 <input type="text" id="inline-cert-name" class="w-full bg-white border border-blue-300 rounded focus:border-blue-600 outline-none text-sm font-bold text-gray-800 p-2 mb-3" placeholder="Ex: Padrão 3 Dias">
-                
+
                 <label class="block text-xs font-bold text-gray-600 mb-1">Visibilidade (Escopo)</label>
                 <select id="inline-cert-scope" class="w-full bg-white border border-blue-300 rounded p-2 text-sm text-gray-700 outline-none">
                     <option value="Pessoal">👤 Pessoal (Apenas eu)</option>
                     <option value="Clínica">🏥 Local (Todos na clínica)</option>
                 </select>
-                
+
                 <div class="flex justify-end gap-2 mt-4">
                     <button id="btn-inline-cert-cancel" class="text-xs text-gray-500 hover:text-red-500 font-medium px-2 transition">Cancelar</button>
                     <button id="btn-inline-cert-confirm" class="text-xs bg-blue-600 text-white px-4 py-1.5 rounded shadow hover:bg-blue-700 font-bold transition">Salvar</button>
@@ -516,11 +582,13 @@ export class CertificateModal {
                 const safeUid = (window.state && window.state.establishmentId) ? window.state.establishmentId : this.userId;
                 const path = scope === 'Clínica' ? `institutions/${safeUid}/establishment_cert_templates` : `institutions/${this.userId}/user_cert_templates`;
 
+                const templateData = { name, text: plainText, html: rawHTML };
+
                 if (existingTemplate) {
-                    await updateDoc(doc(db, path, existingTemplate.id), { text: rawText });
+                    await updateDoc(doc(db, path, existingTemplate.id), templateData);
                     Toast.success("Modelo atualizado!");
                 } else {
-                    await setDoc(doc(collection(db, path)), { name, text: rawText });
+                    await setDoc(doc(collection(db, path)), templateData);
                     Toast.success("Novo modelo salvo!");
                 }
 
@@ -548,7 +616,7 @@ export class CertificateModal {
                         </div>
                         <button id="btn-close-cert-manager" class="text-gray-400 hover:text-red-500 font-bold text-2xl p-2 rounded-full hover:bg-red-50 transition">✕</button>
                     </div>
-                    
+
                     <div class="p-0 overflow-y-auto flex-1 bg-white custom-scrollbar">
                         <table class="w-full text-left border-collapse">
                             <thead class="bg-gray-50 sticky top-0 border-b border-gray-200 z-10 text-xs text-gray-500 uppercase">
@@ -587,7 +655,7 @@ export class CertificateModal {
                     <td class="py-3 px-4 text-right">
                         <div class="flex justify-end gap-1">
                             <button class="btn-view-details text-purple-500 hover:text-purple-700 p-1.5 rounded hover:bg-purple-100 transition" title="Ler Texto">👁️</button>
-                            
+
                             ${!isSystem ? `
                                 <button class="btn-edit-name text-blue-500 hover:text-blue-700 p-1.5 rounded hover:bg-blue-100 transition" title="Renomear">✏️</button>
                                 <button class="btn-save-name hidden text-green-600 hover:text-green-800 p-1.5 rounded hover:bg-green-100 transition" title="Confirmar">💾</button>
@@ -596,12 +664,12 @@ export class CertificateModal {
                         </div>
                     </td>
                 </tr>
-                
+
                 <tr class="template-details-row hidden bg-gray-50/80 shadow-inner border-b border-gray-200" data-details-index="${index}">
                     <td colspan="3" class="p-4">
                         <div class="border-l-2 border-purple-400 pl-4 ml-2">
                             <h5 class="text-xs font-bold text-gray-500 uppercase tracking-wider mb-2">Estrutura do Documento</h5>
-                            <p class="text-sm text-gray-600 font-serif leading-relaxed italic whitespace-pre-wrap">${t.text}</p>
+                            <p class="text-sm text-gray-600 font-serif leading-relaxed italic whitespace-pre-wrap">${t.text || ''}</p>
                         </div>
                     </td>
                 </tr>

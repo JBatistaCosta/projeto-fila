@@ -2318,11 +2318,16 @@ async function handleOfficialFileUpload(e, config) {
             showToast('Convertendo CSV CID-10 para JSON…', 'info');
 
             // [0] Parse CSV no browser via PapaParse
+            // IMPORTANTE: quoteChar desabilitado porque o CSV DATASUS usa aspas como
+            // parte do conteúdo (ex: "FLUTTER" E FIBRILAÇÃO ATRIAL) e não como
+            // delimitador de campo. Sem isso, PapaParse engole milhares de linhas
+            // a partir do primeiro " encontrado, corrompendo os dados.
             const jsonArray = await new Promise((resolve, reject) => {
                 Papa.parse(file, {
                     header: true,
                     skipEmptyLines: true,
                     delimitersToGuess: [',', ';'],
+                    quoteChar: '\x00',
                     complete: (results) => {
                         if (results.meta && results.meta.delimiter) {
                             const delimiterName = results.meta.delimiter === ';' ? 'ponto-e-vírgula (;)' : 'vírgula (,)';
