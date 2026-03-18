@@ -167,15 +167,8 @@ export const doctor = (patients, userUid, state) => {
             }
         }
 
-        // Build default notes from triage if fresh
-        let defaultEvolution = dn.evolution || '';
-        if (!defaultEvolution && tD.queixaPrincipal) {
-            defaultEvolution = `[RESUMO DA TRIAGEM]\nQueixa: ${tD.queixaPrincipal || ''}\n`;
-            if (tD.historico) defaultEvolution += `História: ${tD.historico}\n`;
-            if (tD.comorbidades) defaultEvolution += `Comorbidades: ${tD.comorbidades}\n`;
-            if (tD.alergias) defaultEvolution += `Alergias: ${tD.alergias}\n`;
-            defaultEvolution += `\n[EVOLUÇÃO MÉDICA]\n`;
-        }
+        // Evolution starts clean — doctor types directly. Use import button for vitals.
+        const defaultEvolution = dn.evolution || '';
 
         // Render prescriptions
         const receitasList = activePatient.receitas || [];
@@ -264,18 +257,37 @@ export const doctor = (patients, userUid, state) => {
                         <div class="bg-white p-2 rounded border"><span class="block text-gray-400">FR</span><b>${tD.fr || '-'} irpm</b></div>
                         <div class="bg-white p-2 rounded border"><span class="block text-gray-400">HGT</span><b>${tD.hgt || '-'}</b></div>
                         <div class="bg-white p-2 rounded border"><span class="block text-gray-400">SpO2</span><b class="text-blue-600">${tD.spo2 || '-'}%</b>${tD.spo2_comp ? `<span class="block text-[10px] text-gray-500">(${tD.spo2_comp})</span>` : ''}</div>
-                        <div class="bg-white p-2 rounded border"><span class="block text-gray-400">Glasgow</span><b>${tD.glasgowTotal || '-'}</b></div>
+                        <div class="bg-white p-2 rounded border"><span class="block text-gray-400">Glasgow</span><b>${tD.glasgowTotal || '-'}</b>${(gcs.ao || gcs.rv || gcs.rm) ? `<span class="block text-[10px] text-gray-500">AO:${gcs.ao||'?'} RV:${gcs.rv||'?'} RM:${gcs.rm||'?'}</span>` : ''}</div>
                     </div>
-                    <div class="grid grid-cols-1 md:grid-cols-2 gap-4 text-sm">
+
+                    <div class="grid grid-cols-1 md:grid-cols-2 gap-3 text-sm mb-2">
                         <div>
                             <span class="text-xs font-bold text-gray-500 block">Queixa Principal:</span>
                             <p class="text-gray-800 font-medium">${tD.queixaPrincipal || 'Não informado'}</p>
                         </div>
                         <div class="space-y-1">
                             <div class="text-xs"><span class="font-bold text-gray-500">Comorbidades:</span> <span class="ml-1 text-gray-700">${tD.comorbidades || 'Nega'}</span></div>
-                            <div class="text-xs"><span class="font-bold text-red-500 flex items-center gap-1">⚠ Alergias:</span> <span class="ml-1 font-bold text-red-700 ${(tD.alergias && tD.alergias !== 'Nega' && tD.alergias !== 'NEGA') ? 'px-2 py-0.5 rounded allergy-alert bg-red-50' : ''}">${tD.alergias || 'Nega'}</span></div>
+                            <div class="text-xs"><span class="font-bold text-red-500">⚠ Alergias:</span> <span class="ml-1 font-bold text-red-700 ${(tD.alergias && tD.alergias !== 'Nega' && tD.alergias !== 'NEGA') ? 'px-2 py-0.5 rounded allergy-alert bg-red-50' : ''}">${tD.alergias || 'Nega'}</span></div>
                         </div>
                     </div>
+
+                    ${tD.historico ? `
+                    <div class="bg-white border border-gray-200 rounded p-2 mb-2 text-xs">
+                        <span class="text-gray-400 font-bold block mb-0.5">📋 Anamnese (Enfermagem):</span>
+                        <p class="text-gray-700 leading-relaxed whitespace-pre-wrap">${tD.historico}</p>
+                    </div>` : ''}
+
+                    ${(tD.dum || tD.ig || tD.gestacoes) ? `
+                    <div class="bg-pink-50 border border-pink-200 rounded-lg p-2.5 text-xs mt-1">
+                        <span class="text-pink-700 font-bold flex items-center gap-1 mb-1.5">🤰 Dados Obstétricos</span>
+                        <div class="grid grid-cols-3 md:grid-cols-5 gap-2">
+                            ${tD.dum ? `<div class="bg-white rounded p-1.5 border border-pink-100"><span class="block text-pink-400">DUM</span><b>${tD.dum}</b></div>` : ''}
+                            ${tD.ig ? `<div class="bg-white rounded p-1.5 border border-pink-100"><span class="block text-pink-400">IG</span><b>${tD.ig}</b></div>` : ''}
+                            ${tD.gestacoes ? `<div class="bg-white rounded p-1.5 border border-pink-100"><span class="block text-pink-400">G</span><b>${tD.gestacoes}</b></div>` : ''}
+                            ${tD.partos ? `<div class="bg-white rounded p-1.5 border border-pink-100"><span class="block text-pink-400">P</span><b>${tD.partos}</b></div>` : ''}
+                            ${tD.abortos ? `<div class="bg-white rounded p-1.5 border border-pink-100"><span class="block text-pink-400">A</span><b>${tD.abortos}</b></div>` : ''}
+                        </div>
+                    </div>` : ''}
                 </div>
 
                 <!-- SOAP NOTES -->
@@ -283,9 +295,9 @@ export const doctor = (patients, userUid, state) => {
                     <div>
                         <label class="text-sm font-bold text-gray-700 flex items-center gap-2 mb-1">
                             <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" /></svg>
-                            Evolução (S/O)
+                            Anamnese e exame físico (S/O)
                         </label>
-                        <textarea id="doctor_evolution" class="w-full p-2 border border-gray-300 rounded focus:ring-2 focus:ring-indigo-500 text-sm auto-expand" placeholder="Subjetivo e Objetivo...">${defaultEvolution}</textarea>
+                        <textarea id="doctor_evolution" rows="20" class="w-full p-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-indigo-500 text-sm" style="min-height:300px; resize:vertical;" placeholder="Anamnese, exame físico, subjetivo e objetivo...">${defaultEvolution}</textarea>
                     </div>
                     <div>
                         <label class="text-sm font-bold text-gray-700 flex items-center gap-2 mb-1">
@@ -316,13 +328,36 @@ export const doctor = (patients, userUid, state) => {
                     </div>
                 </div>
 
+                <!-- PRESCRIÇÃO NA URGÊNCIA -->
+                <div class="border border-orange-200 rounded-lg p-3 bg-orange-50/30 mb-4">
+                    <div class="flex justify-between items-center mb-2">
+                        <label class="text-sm font-bold text-orange-700 flex items-center gap-2">
+                            <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" /></svg>
+                            🚨 Prescrição na Urgência
+                        </label>
+                        <button onclick="window.openUrgencyTemplates()" class="text-xs text-orange-600 hover:text-orange-800 font-bold px-2 py-1 bg-white border border-orange-200 rounded hover:bg-orange-50 transition flex items-center gap-1">📑 Modelos</button>
+                    </div>
+                    <div class="flex gap-2 mb-2">
+                        <input type="text" id="urgency-presc-input"
+                            class="flex-1 border border-orange-300 rounded-lg p-2 text-sm focus:ring-2 focus:ring-orange-400 outline-none bg-white"
+                            placeholder="Medicação, exame imediato (ECG/RX), orientação..."
+                            onkeydown="if(event.key==='Enter'){event.preventDefault(); window.addUrgencyItem();}"
+                        >
+                        <button onclick="window.addUrgencyItem()" class="bg-orange-500 hover:bg-orange-600 text-white font-bold px-4 py-2 rounded-lg text-sm transition shadow-sm">+</button>
+                    </div>
+                    <div id="urgency-presc-list" class="space-y-1 max-h-40 overflow-y-auto">
+                        <p id="urgency-presc-empty" class="text-xs text-gray-400 italic text-center py-2">Nenhum item adicionado. Digite e pressione "+" ou Enter.</p>
+                    </div>
+                </div>
+
                 <!-- TABS: Receitas / Atestados / Exames / Encaminhamento -->
                 <div class="bg-white border rounded shadow-sm overflow-hidden flex-1 flex flex-col mb-4">
                     <div class="bg-gray-50 border-b flex flex-wrap">
                         <button onclick="window.setDoctorActiveTab('prescriptions')" class="doctor-tab flex items-center gap-2 px-4 py-2 text-sm font-bold bg-white text-indigo-600 border-b-2 border-indigo-600" data-tab="prescriptions">💊 Receitas</button>
                         <button onclick="window.setDoctorActiveTab('hosp-prescriptions')" class="doctor-tab flex items-center gap-2 px-4 py-2 text-sm font-bold text-gray-500" data-tab="hosp-prescriptions">💉 Prescrição Hosp.</button>
                         <button onclick="window.setDoctorActiveTab('certificates')" class="doctor-tab flex items-center gap-2 px-4 py-2 text-sm font-bold text-gray-500" data-tab="certificates">📝 Atestados</button>
-                        <button onclick="window.setDoctorActiveTab('exams')" class="doctor-tab flex items-center gap-2 px-4 py-2 text-sm font-bold text-gray-500" data-tab="exams">🔬 Exames</button>
+                        <button onclick="window.setDoctorActiveTab('exams')" class="doctor-tab flex items-center gap-2 px-4 py-2 text-sm font-bold text-gray-500" data-tab="exams">🩻 Radiologia e Imagem</button>
+                        <button onclick="window.setDoctorActiveTab('lab-exams')" class="doctor-tab flex items-center gap-2 px-4 py-2 text-sm font-bold text-gray-500" data-tab="lab-exams">🔬 Exames Laboratoriais</button>
                         <button onclick="window.setDoctorActiveTab('referral')" class="doctor-tab flex items-center gap-2 px-4 py-2 text-sm font-bold text-gray-500" data-tab="referral">🔗 Encaminhamento</button>
                     </div>
                     <div class="p-4 flex-1 bg-gray-50/30 overflow-y-auto">
@@ -361,16 +396,46 @@ export const doctor = (patients, userUid, state) => {
                             </div>
                             <div id="certificate-history-list" class="space-y-2">${atestadosHtml}</div>
                         </div>
-                        <!-- Tab: Exams -->
+                        <!-- Tab: Exams (Radiologia) -->
                         <div id="doctor-tab-exams" class="doctor-tab-content hidden">
                             <div class="flex justify-between items-center mb-3">
-                                <h4 class="text-sm font-bold text-purple-800 flex items-center gap-2">🔬 Exames de Imagem</h4>
+                                <h4 class="text-sm font-bold text-purple-800 flex items-center gap-2">🩻 Radiologia e Imagem</h4>
                                 <button type="button" class="bg-purple-600 hover:bg-purple-700 text-white font-bold py-1.5 px-3 rounded text-xs shadow-sm flex items-center gap-2 transition"
                                     data-action="open-exam-modal" data-id="${activePatient.id}">
                                     <span>+ Nova Solicitação</span>
                                 </button>
                             </div>
                             <div id="exam-requests-list" class="space-y-2">${ExamView.getListHTML(activePatient.imagingRequests || [])}</div>
+                        </div>
+                        <!-- Tab: Lab Exams -->
+                        <div id="doctor-tab-lab-exams" class="doctor-tab-content hidden">
+                            <div class="flex justify-between items-center mb-3">
+                                <h4 class="text-sm font-bold text-teal-800 flex items-center gap-2">🔬 Exames Laboratoriais</h4>
+                                <button type="button" class="bg-teal-600 hover:bg-teal-700 text-white font-bold py-1.5 px-3 rounded text-xs shadow-sm flex items-center gap-2 transition"
+                                    data-action="open-lab-exam-modal" data-id="${activePatient.id}">
+                                    <span>+ Nova Solicitação Lab</span>
+                                </button>
+                            </div>
+                            <div id="lab-exam-requests-list" class="space-y-2">
+                                ${(activePatient.labRequests || []).length === 0
+                                    ? '<p class="text-sm text-slate-500 italic">Nenhuma solicitação laboratorial.</p>'
+                                    : (activePatient.labRequests || []).map((req, idx) => `
+                                    <div class="flex justify-between items-center bg-white p-3 border border-slate-200 rounded-xl shadow-sm mb-2 border-l-4 border-l-teal-500">
+                                        <div class="flex items-center gap-3">
+                                            <span class="text-xl bg-teal-100 p-2 rounded-xl text-teal-600">🔬</span>
+                                            <div>
+                                                <div class="text-[10px] text-slate-400 font-bold">${req.createdAt ? new Date(req.createdAt).toLocaleDateString('pt-BR') : ''}</div>
+                                                <div class="font-bold text-sm text-slate-800">${req.exams?.map(e=>e.name||e).join(', ') || 'Solicitação Lab.'}</div>
+                                                <div class="text-[10px] text-teal-600 font-bold">${req.destination === 'interno' ? '🏥 Interno' : '📄 Externo/Impressão'}</div>
+                                            </div>
+                                        </div>
+                                        <div class="flex gap-1.5">
+                                            <button onclick="window.printLabRequest(${idx})" class="text-purple-600 hover:text-purple-800 p-1.5 bg-purple-100 hover:bg-purple-200 rounded-lg transition text-xs" title="Imprimir">🖨️</button>
+                                            <button onclick="window.deleteLabRequest(${idx})" class="text-red-500 hover:text-red-700 p-1.5 bg-red-100 rounded-lg text-xs" title="Excluir">🗑️</button>
+                                        </div>
+                                    </div>`).join('')
+                                }
+                            </div>
                         </div>
                         <!-- Tab: Referral -->
                         <div id="doctor-tab-referral" class="doctor-tab-content hidden">

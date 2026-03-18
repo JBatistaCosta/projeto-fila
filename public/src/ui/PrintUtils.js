@@ -1,0 +1,143 @@
+// src/ui/PrintUtils.js
+// Shared print utilities — header, footer, CSS — used by all print views
+// (PrescriptionView, ExamView, HospitalPrescriptionView, LabExamView)
+
+export const PrintUtils = {
+
+    /**
+     * Returns the shared embedded CSS for all A4 print documents.
+     */
+    getSharedPrintStyles() {
+        return `
+            @page { size: A4 portrait; margin: 0; }
+            * { box-sizing: border-box; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+            body { margin: 0; padding: 0; background-color: #eee; font-family: "Helvetica Neue", Helvetica, Arial, sans-serif; font-size: 11pt; color: #000; }
+
+            /* Sheet Layout */
+            .sheet { background: white; width: 210mm; min-height: 297mm; display: flex; flex-direction: column; padding: 15mm 20mm; position: relative; margin: 0 auto; box-shadow: 0 0 10px rgba(0,0,0,0.1); }
+            @media print { body { background: none; margin: 0; } .sheet { margin: 0; box-shadow: none; page-break-after: always; } }
+
+            /* Header */
+            .header-container { display: flex; flex-direction: column; border-bottom: 2px solid #000; padding-bottom: 5px; margin-bottom: 8px; }
+            .header-top { display: flex; justify-content: space-between; align-items: center; width: 100%; }
+            .header-logo { height: 40px; width: auto; max-width: 100px; object-fit: contain; }
+            .header-text { text-align: center; line-height: 1.1; flex: 1; padding: 0 5px; }
+            .header-mantenedora { font-size: 8pt; text-transform: uppercase; color: #444; margin-bottom: 2px; }
+            .header-hospital { font-size: 10pt; font-weight: 900; text-transform: uppercase; color: #000; text-align: center; margin-top: 4px; }
+
+            /* Titles and data boxes */
+            .rx-title { font-size: 11pt; font-weight: bold; text-transform: uppercase; border-left: 4px solid #000; padding-left: 6px; margin-bottom: 10px; color: #000; display: flex; justify-content: space-between; align-items: baseline; }
+            .section-label { font-size: 7.5pt; font-weight: bold; color: #36454F; text-transform: uppercase; margin-bottom: 2px; letter-spacing: 0.5px; }
+            .data-box { border: 1px solid #000; border-radius: 4px; padding: 5px 6px; margin-bottom: 8px; font-size: 9pt; background-color: #fff; line-height: 1.3; }
+
+            /* Content area */
+            .prescription-wrapper { flex: 1; display: flex; flex-direction: column; }
+            .prescription-border { border: 1px solid #000; border-radius: 4px; padding: 20px; flex: 1; display: flex; flex-direction: column; justify-content: space-between; }
+            .content-text { line-height: 1.8; text-align: justify; font-size: 12pt; }
+
+            /* Signature */
+            .signature-area { margin-top: 40px; text-align: center; }
+            .signature-line { border-top: 1px solid #000; width: 60%; margin: 0 auto 5px auto; }
+            .location-date { margin-top: 5px; font-size: 10pt; }
+
+            /* System footer */
+            .system-footer { margin-top: 15px; padding-top: 5px; border-top: 1px dashed #999; font-size: 8pt; color: #555; display: flex; justify-content: space-between; }
+
+            /* Table styles (for lab exams) */
+            .exam-table { width: 100%; border-collapse: collapse; font-size: 9pt; }
+            .exam-table th { background: #f0f0f0; border: 1px solid #ccc; padding: 4px 8px; text-align: left; font-size: 8pt; }
+            .exam-table td { border: 1px solid #ccc; padding: 4px 8px; }
+        `;
+    },
+
+    /**
+     * Returns the shared institution header HTML.
+     * @param {object} config - institution config with logo1_url, logo2_url, etc.
+     */
+    getSharedHeader(config = {}) {
+        const logoLeft  = config.logo2_url || '';
+        const logoRight = config.logo1_url || '';
+        const mantenedora = config.nomeMantenedora || 'PREFEITURA MUNICIPAL';
+        const secundaria  = config.nomeSecundaria  || 'SECRETARIA DE SAÚDE';
+        const nome        = config.nomeInstituicao || 'UNIDADE DE SAÚDE';
+
+        return `
+        <div class="header-container">
+            <div class="header-top">
+                ${logoLeft  ? `<img src="${logoLeft}"  class="header-logo" alt="Logo">` : '<div style="width:35px"></div>'}
+                <div class="header-text">
+                    <div class="header-mantenedora">${mantenedora}<br>${secundaria}</div>
+                </div>
+                ${logoRight ? `<img src="${logoRight}" class="header-logo" alt="Logo">` : '<div style="width:35px"></div>'}
+            </div>
+            <div class="header-hospital">${nome}</div>
+        </div>`;
+    },
+
+    /**
+     * Returns the doctor/emitter block HTML.
+     * @param {object} localSettings - doctorSettings from localStorage
+     * @param {object} config        - institution config
+     * @param {object} user          - Firebase auth user or state.user
+     */
+    getDoctorBlock(localSettings = {}, config = {}, user = {}) {
+        const doctorName     = localSettings.name || user.displayName || 'Médico Responsável';
+        const doctorCRM      = localSettings.crm  || user.crm || '___';
+        const doctorUF       = localSettings.uf   || user.uf  || 'UF';
+        const councilDisplay = localSettings.councilCustomAcronym || `CRM-${doctorUF}`;
+        const endereco = `${config.endereco || ''} ${config.cidade ? '- ' + config.cidade : ''} ${config.uf ? '- ' + config.uf : ''}`.trim();
+        const contato  = config.contato1 || config.contato2 || '';
+
+        return `
+        <div class="section-label">EMITENTE</div>
+        <div class="data-box">
+            <div><strong>Dr(a). ${doctorName}</strong> (${councilDisplay} ${doctorCRM})</div>
+            <div style="font-size: 9pt; margin-top: 2px; color:#444;">${endereco}${contato ? ' &nbsp;|&nbsp; Tel: ' + contato : ''}</div>
+        </div>`;
+    },
+
+    /**
+     * Returns the signature area HTML.
+     * @param {string} doctorName
+     * @param {string} city
+     * @param {string} uf
+     * @param {string} dateString
+     */
+    getSignatureArea(doctorName, city, uf, dateString) {
+        return `
+        <div class="signature-area">
+            <div style="height: 40px;"></div>
+            <div class="signature-line"></div>
+            <div style="font-size: 9pt; color: #555;">Carimbo e Assinatura do Médico</div>
+            <div class="location-date">${city || 'Local'}${uf ? ' - ' + uf : ''}, ${dateString}.</div>
+        </div>`;
+    },
+
+    /**
+     * Returns the system footer HTML.
+     * @param {string} doctorName
+     * @param {string} dateString
+     * @param {string} timeString
+     */
+    getSystemFooter(doctorName, dateString, timeString) {
+        return `
+        <div class="system-footer">
+            <div>Impresso em ${dateString} às ${timeString} por ${doctorName}</div>
+            <div>Documento gerado eletronicamente</div>
+        </div>`;
+    },
+
+    /**
+     * Reads doctor settings from localStorage and resolves doctor display info.
+     * @param {object} user - state.user
+     * @returns {{ doctorName, doctorCRM, doctorUF, councilDisplay, localSettings }}
+     */
+    resolveDoctorInfo(user = {}) {
+        const localSettings = JSON.parse(localStorage.getItem('doctorSettings') || '{}');
+        const doctorName     = localSettings.name || window.state?.userDisplayName || user.displayName || 'Médico Responsável';
+        const doctorCRM      = localSettings.crm  || user.crm || '___';
+        const doctorUF       = localSettings.uf   || user.uf  || 'UF';
+        const councilDisplay = localSettings.councilCustomAcronym || `CRM-${doctorUF}`;
+        return { doctorName, doctorCRM, doctorUF, councilDisplay, localSettings };
+    }
+};

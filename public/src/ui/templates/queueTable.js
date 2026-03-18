@@ -107,23 +107,24 @@ function renderQueueRow(p, queueType, extraCols = '') {
                 <button data-action="no-show-doctor" data-id="${p.id}" title="Evasão" class="py-1.5 px-2.5 bg-gray-100 text-gray-600 rounded-lg hover:bg-gray-200 text-sm min-h-[32px]">🚫</button>`;
         }
     } else {
-        // doctor
+        // doctor queue
         if (isAttending) {
             actionsHtml = `
                 <span class="text-green-600 font-bold text-sm whitespace-nowrap animate-pulse">▶ ATEND.</span>
-                <button data-action="cancel-attendance" data-id="${p.id}" title="Cancelar" class="ml-1 text-red-500 hover:text-red-700 text-sm py-1.5 px-2.5 bg-red-50 rounded-lg min-h-[32px]">✕</button>`;
+                <button data-action="cancel-attendance" data-id="${p.id}" title="Cancelar Atendimento" class="ml-1 text-red-500 hover:text-red-700 text-sm py-1.5 px-2.5 bg-red-50 rounded-lg min-h-[32px]">✕</button>`;
         } else if (isCalled) {
             actionsHtml = `
-                <button data-action="recall-doctor" data-id="${p.id}" title="Chamar Novamente" class="py-1.5 px-2.5 bg-blue-100 text-blue-700 rounded-lg hover:bg-blue-200 text-sm min-h-[32px]">🔊</button>
-                <button data-action="start-consultation" data-id="${p.id}" title="Atender" class="py-1.5 px-2.5 bg-green-100 text-green-700 rounded-lg hover:bg-green-200 text-sm min-h-[32px]">▶</button>
-                <button data-action="cancel-call-doctor" data-id="${p.id}" title="Cancelar" class="py-1.5 px-2.5 bg-yellow-100 text-yellow-700 rounded-lg hover:bg-yellow-200 text-sm min-h-[32px]">↩</button>
-                <button data-action="no-show-doctor" data-id="${p.id}" title="Evasão" class="py-1.5 px-2.5 bg-gray-100 text-gray-600 rounded-lg hover:bg-gray-200 text-sm min-h-[32px]">🚫</button>
-                <button data-action="delete-patient" data-id="${p.id}" title="Excluir" class="py-1.5 px-2.5 bg-red-50 text-red-500 rounded-lg hover:bg-red-100 text-sm min-h-[32px]">🗑</button>`;
+                <button data-action="recall-doctor" data-id="${p.id}" title="Chamar Novamente" class="py-1.5 px-2.5 bg-blue-100 text-blue-700 rounded-lg hover:bg-blue-200 text-sm min-h-[32px]" title="Chamar Novamente">🔊</button>
+                <button data-action="start-consultation" data-id="${p.id}" title="Atender" class="py-1.5 px-3 bg-green-600 text-white rounded-lg hover:bg-green-700 text-sm font-bold min-h-[32px]">▶ Atender</button>
+                <button data-action="cancel-call-doctor" data-id="${p.id}" title="Desfazer Chamada" class="py-1.5 px-2.5 bg-yellow-100 text-yellow-700 rounded-lg hover:bg-yellow-200 text-sm min-h-[32px]">↩</button>
+                <button data-action="no-show-doctor" data-id="${p.id}" title="Não Compareceu" class="py-1.5 px-2.5 bg-gray-100 text-gray-600 rounded-lg hover:bg-gray-200 text-sm min-h-[32px]">🚫</button>`;
         } else {
+            // aguardando-atendimento — "Atender" é o botão primário, chamada é secundária
             actionsHtml = `
-                <button data-action="call-patient" data-id="${p.id}" title="Chamar" class="py-1.5 px-3 bg-blue-600 text-white rounded-lg hover:bg-blue-700 text-sm font-bold min-h-[32px]">🔊 Chamar</button>
-                <button data-action="attend-patient-direct" data-id="${p.id}" title="Atender direto" class="py-1.5 px-2.5 bg-green-100 text-green-700 rounded-lg hover:bg-green-200 text-sm min-h-[32px]">▶</button>
-                <button data-action="delete-patient" data-id="${p.id}" title="Excluir" class="py-1.5 px-2.5 bg-gray-100 text-gray-500 rounded-lg hover:bg-red-100 text-sm min-h-[32px]">🗑</button>`;
+                <button data-action="start-consultation" data-id="${p.id}" title="Atender direto" class="py-1.5 px-3 bg-green-600 text-white rounded-lg hover:bg-green-700 text-sm font-bold min-h-[32px]">▶ Atender</button>
+                <button data-action="call-patient" data-id="${p.id}" title="Chamar (anúncio de voz)" class="py-1.5 px-2.5 bg-blue-100 text-blue-700 rounded-lg hover:bg-blue-200 text-sm min-h-[32px]">🔊</button>
+                <button data-action="no-show-doctor" data-id="${p.id}" title="Evasão / Não Compareceu" class="py-1.5 px-2.5 bg-gray-100 text-gray-600 rounded-lg hover:bg-gray-200 text-sm min-h-[32px]">🚫</button>
+                <button data-action="delete-patient" data-id="${p.id}" title="Excluir" class="py-1.5 px-2.5 bg-red-50 text-red-500 rounded-lg hover:bg-red-100 text-sm min-h-[32px]">🗑</button>`;
         }
     }
 

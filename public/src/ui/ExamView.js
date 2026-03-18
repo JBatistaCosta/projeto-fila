@@ -3,6 +3,8 @@
 // Follows the PrescriptionView pattern
 
 import { BODY_PARTS, SIDES, RX_INCIDENCES, CONTRAST_TYPES } from './ExamRequestForm.js';
+import { PrintUtils } from './PrintUtils.js';
+
 
 export const ExamView = {
 
@@ -255,27 +257,10 @@ export const ExamView = {
         const dateString = now.toLocaleDateString('pt-BR', { day: '2-digit', month: 'long', year: 'numeric' });
         const timeString = now.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
 
-        const localSettings = JSON.parse(localStorage.getItem('doctorSettings') || '{}');
-        const doctorName = localSettings.name || window.state?.userDisplayName || authUser?.displayName || 'Médico Responsável';
-        const doctorCRM = localSettings.crm || authUser?.crm || '___';
-        const doctorUF = localSettings.uf || authUser?.uf || 'UF';
-        const councilDisplay = localSettings.councilCustomAcronym || `CRM-${doctorUF}`;
-
-        const inst = {
-            logoLeft: config?.logo2_url || '',
-            logoRight: config?.logo1_url || '',
-            mantenedora: config?.nomeMantenedora || 'PREFEITURA MUNICIPAL',
-            secundaria: config?.nomeSecundaria || 'SECRETARIA DE SAÚDE',
-            nome: config?.nomeInstituicao || 'UNIDADE DE SAÚDE',
-            cnes: config?.cnes || '',
-            endereco: `${config?.endereco || ''} ${config?.cidade ? '- ' + config.cidade : ''} ${config?.uf ? '- ' + config.uf : ''}`,
-            contato: config?.contato1 || config?.contato2 || '',
-            cidade: config?.cidade || '',
-            uf: config?.uf || ''
-        };
-
+        const { doctorName, localSettings } = PrintUtils.resolveDoctorInfo(authUser);
         const patient = request.patient || {};
         const exams = request.exams || [];
+        const inst = config || {};
 
         const examsHtml = exams.map((ex, i) => {
             const side = ex.side && ex.side !== 'N/A' ? ` — ${ex.side}` : '';
@@ -302,28 +287,8 @@ export const ExamView = {
                 <meta charset="UTF-8">
                 <title>Solicitação de Exame - ${patient.name || ''}</title>
                 <style>
-                    @page { size: A4 portrait; margin: 12mm; }
-                    * { box-sizing: border-box; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
-                    body { margin: 0; padding: 20px; background-color: #eee; font-family: "Helvetica Neue", Helvetica, Arial, sans-serif; font-size: 10pt; color: #000; }
-                    .page { background: white; width: 210mm; min-height: 270mm; padding: 12mm 15mm; margin: 0 auto; box-shadow: 0 0 10px rgba(0,0,0,0.1); position: relative; display: flex; flex-direction: column; }
-                    @media print { body { background: none; padding: 0; } .page { margin: 0; box-shadow: none; min-height:auto; } }
-                    
-                    /* Header */
-                    .header-container { display: flex; flex-direction: column; border-bottom: 2px solid #000; padding-bottom: 5px; margin-bottom: 10px; }
-                    .header-top { display: flex; justify-content: space-between; align-items: center; width: 100%; }
-                    .header-logo { height: 40px; width: auto; max-width: 100px; object-fit: contain; }
-                    .header-text { text-align: center; line-height: 1.1; flex: 1; padding: 0 5px; }
-                    .header-mantenedora { font-size: 8pt; text-transform: uppercase; color: #444; margin-bottom: 2px; }
-                    .header-hospital { font-size: 11pt; font-weight: 900; text-transform: uppercase; color: #000; text-align: center; margin-top: 4px; }
-                    
-                    /* Title */
+                    ${PrintUtils.getSharedPrintStyles()}
                     .doc-title { font-size: 12pt; font-weight: bold; text-transform: uppercase; border-left: 4px solid #6B21A8; padding-left: 8px; margin-bottom: 12px; color: #6B21A8; }
-                    
-                    /* Sections */
-                    .section-label { font-size: 8pt; font-weight: bold; color: #36454F; text-transform: uppercase; margin-bottom: 3px; letter-spacing: 0.5px; }
-                    .data-box { border: 1px solid #000; border-radius: 4px; padding: 6px 8px; margin-bottom: 10px; font-size: 9pt; background-color: #fff; line-height: 1.4; }
-                    
-                    /* Exams */
                     .exam-list-wrapper { flex: 1; }
                     .exam-border { border: 1px solid #000; border-radius: 4px; padding: 12px; }
                     .exam-item { margin-bottom: 12px; page-break-inside: avoid; }
@@ -331,41 +296,17 @@ export const ExamView = {
                     .exam-num { margin-right: 6px; min-width: 20px; }
                     .exam-modality { background: #f3e8ff; color: #6B21A8; padding: 1px 6px; border-radius: 3px; font-size: 9pt; margin-right: 6px; font-weight: 900; }
                     .exam-desc { font-weight: bold; }
-                    
-                    /* Clinical */
                     .clinical-box { background: #f8f5ff; border: 1px solid #ddd5f0; border-radius: 4px; padding: 8px; margin-bottom: 10px; font-size: 9pt; }
                     .clinical-label { font-weight: bold; color: #6B21A8; font-size: 8pt; text-transform: uppercase; }
-                    
-                    /* Signature */
-                    .signature-area { margin-top: auto; padding-top: 20px; text-align: center; }
-                    .signature-line { border-top: 1px solid #000; width: 60%; margin: 0 auto 4px auto; }
-                    .location-date { margin-top: 6px; font-size: 9pt; }
-                    
-                    .system-footer { margin-top: 8px; padding-top: 3px; border-top: 1px dashed #999; font-size: 7pt; color: #555; display: flex; justify-content: space-between; }
                 </style>
             </head>
             <body>
-                <div class="page">
-                    <!-- Header -->
-                    <div class="header-container">
-                        <div class="header-top">
-                            ${inst.logoLeft ? `<img src="${inst.logoLeft}" class="header-logo">` : '<div style="width:35px"></div>'}
-                            <div class="header-text">
-                                <div class="header-mantenedora">${inst.mantenedora}<br>${inst.secundaria}</div>
-                            </div>
-                            ${inst.logoRight ? `<img src="${inst.logoRight}" class="header-logo">` : '<div style="width:35px"></div>'}
-                        </div>
-                        <div class="header-hospital">${inst.nome}</div>
-                    </div>
+                <div class="sheet">
+                    ${PrintUtils.getSharedHeader(inst)}
 
                     <div class="doc-title">SOLICITAÇÃO DE EXAME DE IMAGEM</div>
 
-                    <!-- Doctor -->
-                    <div class="section-label">SOLICITANTE</div>
-                    <div class="data-box">
-                        <div><strong>Dr(a). ${doctorName}</strong> (${councilDisplay} ${doctorCRM})</div>
-                        <div style="font-size: 8pt; margin-top: 2px; color:#444;">${inst.endereco} &nbsp;|&nbsp; Tel: ${inst.contato}</div>
-                    </div>
+                    ${PrintUtils.getDoctorBlock(localSettings, inst, authUser)}
 
                     <!-- Patient -->
                     <div class="section-label">PACIENTE</div>
@@ -396,18 +337,8 @@ export const ExamView = {
                         </div>
                     </div>
 
-                    <!-- Signature -->
-                    <div class="signature-area">
-                        <div style="height: 25px;"></div>
-                        <div class="signature-line"></div>
-                        <div style="font-size: 8pt; color: #555;">Carimbo e Assinatura do Médico Solicitante</div>
-                        <div class="location-date">${inst.cidade || 'Local'} ${inst.uf ? '- ' + inst.uf : ''}, ${dateString}.</div>
-                    </div>
-
-                    <div class="system-footer">
-                        <div>Impresso em ${dateString} às ${timeString} por ${doctorName}</div>
-                        <div>CNES: ${inst.cnes || '---'}</div>
-                    </div>
+                    ${PrintUtils.getSignatureArea(doctorName, inst.cidade, inst.uf, dateString)}
+                    ${PrintUtils.getSystemFooter(doctorName, dateString, timeString)}
                 </div>
             </body>
             </html>

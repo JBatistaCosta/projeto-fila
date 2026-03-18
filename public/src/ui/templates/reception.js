@@ -44,7 +44,7 @@ export const reception = (patients) => {
         <div class="bg-white p-4 rounded-lg shadow-md mb-6">
             <label for="reception-search-input" class="block text-sm font-medium text-gray-700">Buscar Paciente Cadastrado (Nome, Prontuário, CPF ou CNS)</label>
             <div class="flex items-end gap-4 mt-1">
-                <input type="text" id="reception-search-input" class="block w-full rounded-md border-gray-300 shadow-sm p-2">
+                <input type="text" id="reception-search-input" class="block w-full rounded-md border-gray-300 shadow-sm p-2" placeholder="Buscar por nome, CPF, CNS ou prontuário...">
                 <button data-action="search-patient-reception" class="bg-blue-500 hover:bg-blue-600 text-white font-bold py-2 px-4 rounded-lg">Buscar</button>
             </div>
             <div id="reception-search-results" class="mt-2"></div>
@@ -115,157 +115,327 @@ export const reception = (patients) => {
         </div>`;
 };
 
+// ─── Input helpers (masked display, raw storage) ──────────────────────────
+function _applyMask(value, mask) {
+    let v = value.replace(/\D/g, '');
+    let r = '';
+    let vi = 0;
+    for (let i = 0; i < mask.length && vi < v.length; i++) {
+        if (mask[i] === '0') { r += v[vi++]; }
+        else { r += mask[i]; }
+    }
+    return r;
+}
+
+function _bindCadastroListeners() {
+    // Auto-uppercase name fields
+    ['nomeCompleto', 'nomeMae', 'nomePai'].forEach(id => {
+        const el = document.getElementById(id);
+        if (el) el.addEventListener('input', () => {
+            const pos = el.selectionStart;
+            el.value = el.value.toUpperCase();
+            el.setSelectionRange(pos, pos);
+        });
+    });
+
+    // CPF mask: 000.000.000-00
+    const cpfEl = document.getElementById('cpf');
+    if (cpfEl) cpfEl.addEventListener('input', () => { cpfEl.value = _applyMask(cpfEl.value, '000.000.000-00'); });
+
+    // CNS mask: 000 0000 0000 0000
+    const cnsEl = document.getElementById('cns');
+    if (cnsEl) cnsEl.addEventListener('input', () => { cnsEl.value = _applyMask(cnsEl.value, '000 0000 0000 0000'); });
+
+    // Phone masks
+    ['tel1', 'tel2'].forEach(id => {
+        const el = document.getElementById(id);
+        if (el) el.addEventListener('input', () => { el.value = _applyMask(el.value, '(00) 00000-0000'); });
+    });
+
+    // CEP mask + auto-fill address
+    const cepEl = document.getElementById('cep');
+    if (cepEl) {
+        cepEl.addEventListener('input', () => { cepEl.value = _applyMask(cepEl.value, '00000-000'); });
+        cepEl.addEventListener('blur', async () => {
+            const cep = cepEl.value.replace(/\D/g, '');
+            if (cep.length !== 8) return;
+            try {
+                const r = await fetch(`https://viacep.com.br/ws/${cep}/json/`);
+                const d = await r.json();
+                if (d.erro) {
+                    ['logradouro', 'bairro', 'cidade', 'uf'].forEach(id => { const e = document.getElementById(id); if (e) e.value = ''; });
+                    return;
+                }
+                const fill = (id, val) => { const e = document.getElementById(id); if (e && val) e.value = val; };
+                fill('logradouro', d.logradouro?.toUpperCase());
+                fill('bairro', d.bairro?.toUpperCase());
+                fill('cidade', d.localidade?.toUpperCase());
+                fill('uf', d.uf?.toUpperCase());
+                document.getElementById('numero')?.focus();
+            } catch (_) {}
+        });
+    }
+
+    // "S/N" checkbox
+    const semNumeroCheck = document.getElementById('sem-numero');
+    const numeroInput = document.getElementById('numero');
+    if (semNumeroCheck && numeroInput) {
+        semNumeroCheck.addEventListener('change', () => {
+            numeroInput.disabled = semNumeroCheck.checked;
+            if (semNumeroCheck.checked) numeroInput.value = 'S/N';
+        });
+    }
+
+    // "Pai/Mãe não consta" checkboxes
+    ['mae', 'pai'].forEach(who => {
+        const check = document.getElementById(`${who}-nao-consta`);
+        const inp = document.getElementById(`nome${who === 'mae' ? 'Mae' : 'Pai'}`);
+        if (check && inp) check.addEventListener('change', () => { inp.disabled = check.checked; if (check.checked) inp.value = ''; });
+    });
+}
+
 export const cadastro = () => {
+    // Schedule listener binding after DOM update
+    setTimeout(_bindCadastroListeners, 150);
+
     return `
-        <h2 class="text-2xl font-semibold mb-4 text-gray-700">Cadastro de Pacientes</h2>
-        
-        <div class="bg-white p-4 rounded-lg shadow-md mb-6">
-            <div class="grid grid-cols-1 md:grid-cols-4 gap-4 items-end">
+        <!-- Search Bar -->
+        <div class="bg-white rounded-xl shadow-sm border border-gray-200 p-4 mb-5">
+            <div class="grid grid-cols-1 md:grid-cols-4 gap-3 items-end">
                 <div class="md:col-span-2">
-                    <label for="patient-search-input" class="block text-sm font-medium text-gray-700">Pesquisar por Nome, Prontuário, CPF ou CNS</label>
-                    <input type="text" id="patient-search-input" class="mt-1 block w-full rounded-md border-gray-300 shadow-sm p-2">
+                    <label for="patient-search-input" class="block text-xs font-bold text-gray-500 uppercase tracking-wide mb-1">
+                        Pesquisar Paciente
+                    </label>
+                    <div class="relative">
+                        <input type="text" id="patient-search-input"
+                            placeholder="Nome, CPF (000.000.000-00), CNS ou prontuário..."
+                            class="w-full rounded-lg border border-gray-300 p-2.5 pl-9 text-sm focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none transition">
+                        <svg class="absolute left-2.5 top-2.5 h-4 w-4 text-gray-400" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-4.35-4.35M11 19a8 8 0 100-16 8 8 0 000 16z"/></svg>
+                    </div>
                 </div>
                 <div>
-                    <button data-action="search-patient" class="w-full bg-blue-500 hover:bg-blue-600 text-white font-bold py-2 px-4 rounded-lg">Pesquisar</button>
+                    <button data-action="search-patient"
+                        class="w-full bg-blue-600 hover:bg-blue-700 text-white font-bold py-2.5 px-4 rounded-lg text-sm transition shadow-sm">
+                        🔍 Pesquisar
+                    </button>
                 </div>
                 <div>
-                    <button data-action="new-patient-form" class="w-full bg-green-500 hover:bg-green-600 text-white font-bold py-2 px-4 rounded-lg">Novo Paciente</button>
+                    <button data-action="new-patient-form"
+                        class="w-full bg-emerald-600 hover:bg-emerald-700 text-white font-bold py-2.5 px-4 rounded-lg text-sm transition shadow-sm">
+                        ➕ Novo Paciente
+                    </button>
                 </div>
             </div>
-            <div id="patient-search-results-container" class="mt-4"></div>
+            <div id="patient-search-results-container" class="mt-3"></div>
         </div>
-        
-        <form id="permanent-patient-form" class="bg-white p-6 rounded-lg shadow-md">
-            <div class="flex justify-between items-center border-b pb-4 mb-6">
-                <h3 id="form-title" class="text-xl font-semibold">Novo Paciente</h3>
-                <div id="form-buttons" class="flex gap-2"></div>
+
+        <!-- Patient Form -->
+        <form id="permanent-patient-form" class="space-y-4" onsubmit="return false">
+
+            <!-- Sticky Header with Actions -->
+            <div id="form-sticky-header" class="sticky top-0 z-30 bg-white border border-gray-200 rounded-xl shadow-md p-3 flex items-center justify-between gap-3">
+                <div class="flex items-center gap-2 min-w-0">
+                    <div id="form-status-dot" class="w-2.5 h-2.5 rounded-full bg-emerald-500 flex-shrink-0"></div>
+                    <h3 id="form-title" class="text-base font-bold text-gray-800 truncate">Novo Paciente</h3>
+                    <span id="form-prontuario-badge" class="hidden text-xs font-mono bg-blue-100 text-blue-700 border border-blue-200 px-2 py-0.5 rounded-full"></span>
+                </div>
+                <div id="form-buttons" class="flex gap-2 flex-shrink-0">
+                    <button type="button" data-action="save-new-patient"
+                        class="bg-emerald-600 hover:bg-emerald-700 text-white font-bold py-2 px-5 rounded-lg text-sm transition shadow-sm flex items-center gap-1">
+                        💾 Salvar
+                    </button>
+                </div>
             </div>
 
-            <div class="space-y-6">
-                <fieldset class="border p-4 rounded-md">
-                    <legend class="text-lg font-semibold px-2">Dados Pessoais</legend>
-                    <div class="grid grid-cols-1 md:grid-cols-4 gap-4 mt-2">
-                        <div class="md:col-span-1">
-                            <label for="prontuario" class="block text-sm font-medium text-gray-700">Nº Prontuário</label>
-                            <input type="text" id="prontuario" name="prontuario" readonly class="mt-1 block w-full rounded-md border-gray-300 bg-gray-100 p-2">
-                        </div>
-                        <div class="md:col-span-3">
-                            <label for="nomeCompleto" class="block text-sm font-medium text-gray-700">Nome Completo*</label>
-                            <input type="text" id="nomeCompleto" name="nomeCompleto" required class="mt-1 block w-full rounded-md border-gray-300 p-2">
-                        </div>
-                        <div class="md:col-span-2">
-                            <label for="dataNascimento" class="block text-sm font-medium text-gray-700">Data de Nascimento</label>
-                            <input type="date" id="dataNascimento" name="dataNascimento" class="mt-1 block w-full rounded-md border-gray-300 p-2">
-                        </div>
-                        <div class="md:col-span-2">
-                                <label class="block text-sm font-medium text-gray-700">Sexo</label>
-                                <div class="mt-2 flex items-center gap-x-6">
-                                <div class="flex items-center">
-                                    <input id="sexo-m" name="sexo" type="radio" value="M" class="h-4 w-4 border-gray-300 text-blue-600 focus:ring-blue-500">
-                                    <label for="sexo-m" class="ml-2 block text-sm font-medium leading-6 text-gray-900">Masculino</label>
-                                </div>
-                                <div class="flex items-center">
-                                    <input id="sexo-f" name="sexo" type="radio" value="F" class="h-4 w-4 border-gray-300 text-blue-600 focus:ring-blue-500">
-                                    <label for="sexo-f" class="ml-2 block text-sm font-medium leading-6 text-gray-900">Feminino</label>
-                                </div>
-                                </div>
-                        </div>
-                        <div class="md:col-span-2">
-                            <label for="cns" class="block text-sm font-medium text-gray-700">CNS</label>
-                            <input type="text" id="cns" name="cns" data-mask="000 0000 0000 0000" class="mt-1 block w-full rounded-md border-gray-300 p-2">
-                        </div>
-                        <div class="md:col-span-2">
-                            <label for="cpf" class="block text-sm font-medium text-gray-700">CPF</label>
-                            <input type="text" id="cpf" name="cpf" data-mask="000.000.000-00" class="mt-1 block w-full rounded-md border-gray-300 p-2">
-                        </div>
-                        <div class="md:col-span-4">
-                            <label for="nomeMae" class="block text-sm font-medium text-gray-700">Nome da Mãe</label>
-                            <div class="flex items-center gap-4 mt-1">
-                                <input type="text" id="nomeMae" name="nomeMae" class="block w-full rounded-md border-gray-300 p-2">
-                                <input type="checkbox" id="mae-nao-consta" class="h-4 w-4"> <label for="mae-nao-consta" class="text-sm">Não consta</label>
-                            </div>
-                        </div>
-                        <div class="md:col-span-4">
-                            <label for="nomePai" class="block text-sm font-medium text-gray-700">Nome do Pai</label>
-                            <div class="flex items-center gap-4 mt-1">
-                                <input type="text" id="nomePai" name="nomePai" class="block w-full rounded-md border-gray-300 p-2">
-                                <input type="checkbox" id="pai-nao-consta" class="h-4 w-4"> <label for="pai-nao-consta" class="text-sm">Não consta</label>
-                            </div>
-                        </div>
-                            <div class="md:col-span-2">
-                                <label for="nacionalidade" class="block text-sm font-medium text-gray-700">Nacionalidade</label>
-                                <input list="nacionalidades" id="nacionalidade" name="nacionalidade" class="mt-1 block w-full rounded-md border-gray-300 p-2">
-                                <datalist id="nacionalidades">
-                                    <option value="Brasileira">
-                                    <option value="Estrangeira">
-                                </datalist>
-                            </div>
-                            <div class="md:col-span-1">
-                                <label for="municipioNascimento" class="block text-sm font-medium text-gray-700">Município de Nascimento</label>
-                                <input type="text" id="municipioNascimento" name="municipioNascimento" class="mt-1 block w-full rounded-md border-gray-300 p-2">
-                            </div>
-                            <div class="md:col-span-1">
-                                <label for="ufNascimento" class="block text-sm font-medium text-gray-700">UF</label>
-                                <input type="text" id="ufNascimento" name="ufNascimento" maxlength="2" class="mt-1 block w-full rounded-md border-gray-300 p-2">
-                            </div>
+            <!-- Card 1: Identificação e Dados Pessoais -->
+            <div class="bg-white rounded-xl border border-gray-200 shadow-sm overflow-hidden">
+                <div class="bg-blue-50 border-b border-blue-100 px-4 py-2.5 flex items-center gap-2">
+                    <span class="text-blue-600 text-lg">👤</span>
+                    <h4 class="font-bold text-blue-800 text-sm uppercase tracking-wide">Identificação e Dados Pessoais</h4>
+                </div>
+                <div class="p-4 grid grid-cols-1 md:grid-cols-4 gap-4">
+                    <div class="md:col-span-3">
+                        <label for="nomeCompleto" class="block text-xs font-bold text-gray-600 mb-1">
+                            Nome Completo <span class="text-red-500">*</span>
+                        </label>
+                        <input type="text" id="nomeCompleto" name="nomeCompleto" required autocomplete="off"
+                            placeholder="NOME EM MAIÚSCULAS (auto-formatado)"
+                            class="w-full rounded-lg border border-gray-300 p-2.5 text-sm focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none transition uppercase">
                     </div>
-                </fieldset>
-
-                <fieldset class="border p-4 rounded-md">
-                    <legend class="text-lg font-semibold px-2">Endereço</legend>
-                    <div class="grid grid-cols-1 md:grid-cols-4 gap-4 mt-2">
-                        <div>
-                            <label for="cep" class="block text-sm font-medium text-gray-700">CEP</label>
-                            <input type="text" id="cep" name="cep" data-mask="00000-000" class="mt-1 block w-full rounded-md border-gray-300 p-2">
-                        </div>
-                        <div class="md:col-span-2">
-                            <label for="logradouro" class="block text-sm font-medium text-gray-700">Logradouro</label>
-                            <input type="text" id="logradouro" name="logradouro" class="mt-1 block w-full rounded-md border-gray-300 p-2">
-                        </div>
-                        <div>
-                            <label for="numero" class="block text-sm font-medium text-gray-700">Número</label>
-                                <div class="flex items-center gap-4 mt-1">
-                                <input type="text" id="numero" name="numero" class="block w-full rounded-md border-gray-300 p-2">
-                                <input type="checkbox" id="sem-numero" class="h-4 w-4"> <label for="sem-numero" class="text-sm">S/N</label>
-                                </div>
-                        </div>
-                        <div class="md:col-span-2">
-                            <label for="bairro" class="block text-sm font-medium text-gray-700">Bairro</label>
-                            <input type="text" id="bairro" name="bairro" class="mt-1 block w-full rounded-md border-gray-300 p-2">
-                        </div>
-                        <div class="md:col-span-2">
-                            <label for="complemento" class="block text-sm font-medium text-gray-700">Complemento</label>
-                            <input type="text" id="complemento" name="complemento" class="mt-1 block w-full rounded-md border-gray-300 p-2">
-                        </div>
-                            <div>
-                            <label for="cidade" class="block text-sm font-medium text-gray-700">Cidade</label>
-                            <input type="text" id="cidade" name="cidade" class="mt-1 block w-full rounded-md border-gray-300 p-2">
-                        </div>
-                        <div>
-                            <label for="uf" class="block text-sm font-medium text-gray-700">UF</label>
-                            <input type="text" id="uf" name="uf" value="CE" maxlength="2" class="mt-1 block w-full rounded-md border-gray-300 p-2">
+                    <div>
+                        <label for="dataNascimento" class="block text-xs font-bold text-gray-600 mb-1">Data de Nascimento</label>
+                        <input type="date" id="dataNascimento" name="dataNascimento"
+                            class="w-full rounded-lg border border-gray-300 p-2.5 text-sm focus:ring-2 focus:ring-blue-500 outline-none transition">
+                    </div>
+                    <div class="md:col-span-2">
+                        <label class="block text-xs font-bold text-gray-600 mb-1">Sexo</label>
+                        <div class="flex items-center gap-6 mt-1.5">
+                            <label class="flex items-center gap-2 cursor-pointer">
+                                <input id="sexo-m" name="sexo" type="radio" value="M" class="h-4 w-4 text-blue-600">
+                                <span class="text-sm font-medium text-gray-700">♂ Masculino</span>
+                            </label>
+                            <label class="flex items-center gap-2 cursor-pointer">
+                                <input id="sexo-f" name="sexo" type="radio" value="F" class="h-4 w-4 text-blue-600">
+                                <span class="text-sm font-medium text-gray-700">♀ Feminino</span>
+                            </label>
                         </div>
                     </div>
-                </fieldset>
-
-                <fieldset class="border p-4 rounded-md">
-                    <legend class="text-lg font-semibold px-2">Contato</legend>
-                    <div class="grid grid-cols-1 md:grid-cols-3 gap-4 mt-2">
-                        <div>
-                            <label for="tel1" class="block text-sm font-medium text-gray-700">Telefone 1</label>
-                            <input type="tel" id="tel1" name="tel1" data-mask="(00) 00000-0000" class="mt-1 block w-full rounded-md border-gray-300 p-2">
-                        </div>
-                        <div>
-                            <label for="tel2" class="block text-sm font-medium text-gray-700">Telefone 2</label>
-                            <input type="tel" id="tel2" name="tel2" data-mask="(00) 00000-0000" class="mt-1 block w-full rounded-md border-gray-300 p-2">
-                        </div>
-                        <div>
-                            <label for="email" class="block text-sm font-medium text-gray-700">Email</label>
-                            <input type="email" id="email" name="email" class="mt-1 block w-full rounded-md border-gray-300 p-2">
+                    <div>
+                        <label for="nacionalidade" class="block text-xs font-bold text-gray-600 mb-1">Nacionalidade</label>
+                        <input list="nacionalidades" id="nacionalidade" name="nacionalidade"
+                            class="w-full rounded-lg border border-gray-300 p-2.5 text-sm focus:ring-2 focus:ring-blue-500 outline-none transition">
+                        <datalist id="nacionalidades">
+                            <option value="Brasileira"><option value="Estrangeira">
+                        </datalist>
+                    </div>
+                    <div class="md:col-span-2">
+                        <label for="nomeMae" class="block text-xs font-bold text-gray-600 mb-1">Nome da Mãe</label>
+                        <div class="flex items-center gap-3">
+                            <input type="text" id="nomeMae" name="nomeMae"
+                                class="flex-1 rounded-lg border border-gray-300 p-2.5 text-sm focus:ring-2 focus:ring-blue-500 outline-none transition uppercase">
+                            <label class="flex items-center gap-1.5 text-xs text-gray-500 cursor-pointer whitespace-nowrap">
+                                <input type="checkbox" id="mae-nao-consta" class="h-3.5 w-3.5"> Não consta
+                            </label>
                         </div>
                     </div>
-                </fieldset>
+                    <div class="md:col-span-2">
+                        <label for="nomePai" class="block text-xs font-bold text-gray-600 mb-1">Nome do Pai</label>
+                        <div class="flex items-center gap-3">
+                            <input type="text" id="nomePai" name="nomePai"
+                                class="flex-1 rounded-lg border border-gray-300 p-2.5 text-sm focus:ring-2 focus:ring-blue-500 outline-none transition uppercase">
+                            <label class="flex items-center gap-1.5 text-xs text-gray-500 cursor-pointer whitespace-nowrap">
+                                <input type="checkbox" id="pai-nao-consta" class="h-3.5 w-3.5"> Não consta
+                            </label>
+                        </div>
+                    </div>
+                </div>
             </div>
+
+            <!-- Card 2: Documentação -->
+            <div class="bg-white rounded-xl border border-indigo-200 shadow-sm overflow-hidden">
+                <div class="bg-indigo-50 border-b border-indigo-100 px-4 py-2.5 flex items-center gap-2">
+                    <span class="text-indigo-600 text-lg">🪪</span>
+                    <h4 class="font-bold text-indigo-800 text-sm uppercase tracking-wide">Documentação Única</h4>
+                    <span class="text-[10px] text-indigo-500 font-medium ml-auto">Campos únicos por paciente — essenciais para RNDS</span>
+                </div>
+                <div class="p-4 grid grid-cols-1 md:grid-cols-3 gap-4">
+                    <div>
+                        <label for="prontuario" class="block text-xs font-bold text-gray-600 mb-1">
+                            Nº Prontuário
+                            <span class="text-[10px] text-gray-400 font-normal ml-1">(gerado automaticamente)</span>
+                        </label>
+                        <input type="text" id="prontuario" name="prontuario" readonly
+                            class="w-full rounded-lg border border-gray-200 bg-gray-100 p-2.5 text-sm font-mono text-gray-500 cursor-not-allowed">
+                    </div>
+                    <div>
+                        <label for="cpf" class="block text-xs font-bold text-gray-600 mb-1">CPF</label>
+                        <input type="text" id="cpf" name="cpf" placeholder="000.000.000-00" maxlength="14" inputmode="numeric"
+                            class="w-full rounded-lg border border-gray-300 p-2.5 text-sm font-mono focus:ring-2 focus:ring-indigo-500 outline-none transition">
+                    </div>
+                    <div>
+                        <label for="cns" class="block text-xs font-bold text-gray-600 mb-1">CNS — Cartão Nacional de Saúde</label>
+                        <input type="text" id="cns" name="cns" placeholder="000 0000 0000 0000" maxlength="19" inputmode="numeric"
+                            class="w-full rounded-lg border border-gray-300 p-2.5 text-sm font-mono focus:ring-2 focus:ring-indigo-500 outline-none transition">
+                    </div>
+                </div>
+            </div>
+
+            <!-- Card 3: Endereço -->
+            <div class="bg-white rounded-xl border border-orange-200 shadow-sm overflow-hidden">
+                <div class="bg-orange-50 border-b border-orange-100 px-4 py-2.5 flex items-center gap-2">
+                    <span class="text-orange-600 text-lg">📍</span>
+                    <h4 class="font-bold text-orange-800 text-sm uppercase tracking-wide">Localização e Endereço</h4>
+                </div>
+                <div class="p-4 grid grid-cols-1 md:grid-cols-4 gap-4">
+                    <div>
+                        <label for="cep" class="block text-xs font-bold text-gray-600 mb-1">CEP
+                            <span class="text-[10px] text-gray-400 font-normal ml-1">(auto-preenche)</span>
+                        </label>
+                        <input type="text" id="cep" name="cep" placeholder="00000-000" maxlength="9" inputmode="numeric"
+                            class="w-full rounded-lg border border-gray-300 p-2.5 text-sm font-mono focus:ring-2 focus:ring-orange-500 outline-none transition">
+                    </div>
+                    <div class="md:col-span-2">
+                        <label for="logradouro" class="block text-xs font-bold text-gray-600 mb-1">Logradouro</label>
+                        <input type="text" id="logradouro" name="logradouro"
+                            class="w-full rounded-lg border border-gray-300 p-2.5 text-sm focus:ring-2 focus:ring-orange-500 outline-none transition uppercase">
+                    </div>
+                    <div>
+                        <label for="numero" class="block text-xs font-bold text-gray-600 mb-1">Número</label>
+                        <div class="flex items-center gap-2">
+                            <input type="text" id="numero" name="numero"
+                                class="flex-1 rounded-lg border border-gray-300 p-2.5 text-sm focus:ring-2 focus:ring-orange-500 outline-none transition">
+                            <label class="flex items-center gap-1 text-xs text-gray-500 cursor-pointer whitespace-nowrap">
+                                <input type="checkbox" id="sem-numero" class="h-3.5 w-3.5"> S/N
+                            </label>
+                        </div>
+                    </div>
+                    <div>
+                        <label for="bairro" class="block text-xs font-bold text-gray-600 mb-1">Bairro</label>
+                        <input type="text" id="bairro" name="bairro"
+                            class="w-full rounded-lg border border-gray-300 p-2.5 text-sm focus:ring-2 focus:ring-orange-500 outline-none transition uppercase">
+                    </div>
+                    <div>
+                        <label for="complemento" class="block text-xs font-bold text-gray-600 mb-1">Complemento</label>
+                        <input type="text" id="complemento" name="complemento"
+                            class="w-full rounded-lg border border-gray-300 p-2.5 text-sm focus:ring-2 focus:ring-orange-500 outline-none transition">
+                    </div>
+                    <div>
+                        <label for="cidade" class="block text-xs font-bold text-gray-600 mb-1">Cidade</label>
+                        <input type="text" id="cidade" name="cidade"
+                            class="w-full rounded-lg border border-gray-300 p-2.5 text-sm focus:ring-2 focus:ring-orange-500 outline-none transition uppercase">
+                    </div>
+                    <div class="md:col-span-1">
+                        <label for="uf" class="block text-xs font-bold text-gray-600 mb-1">UF</label>
+                        <select id="uf" name="uf"
+                            class="w-full rounded-lg border border-gray-300 p-2.5 text-sm focus:ring-2 focus:ring-orange-500 outline-none transition bg-white">
+                            <option value="">--</option>
+                            ${UFS.map(uf => `<option value="${uf}">${uf}</option>`).join('')}
+                        </select>
+                    </div>
+                    <div>
+                        <label for="municipioNascimento" class="block text-xs font-bold text-gray-600 mb-1">Município de Nascimento</label>
+                        <input type="text" id="municipioNascimento" name="municipioNascimento"
+                            class="w-full rounded-lg border border-gray-300 p-2.5 text-sm focus:ring-2 focus:ring-orange-500 outline-none transition">
+                    </div>
+                    <div>
+                        <label for="ufNascimento" class="block text-xs font-bold text-gray-600 mb-1">UF de Nascimento</label>
+                        <select id="ufNascimento" name="ufNascimento"
+                            class="w-full rounded-lg border border-gray-300 p-2.5 text-sm focus:ring-2 focus:ring-orange-500 outline-none transition bg-white">
+                            <option value="">--</option>
+                            ${UFS.map(uf => `<option value="${uf}">${uf}</option>`).join('')}
+                        </select>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Card 4: Contato -->
+            <div class="bg-white rounded-xl border border-emerald-200 shadow-sm overflow-hidden">
+                <div class="bg-emerald-50 border-b border-emerald-100 px-4 py-2.5 flex items-center gap-2">
+                    <span class="text-emerald-600 text-lg">📱</span>
+                    <h4 class="font-bold text-emerald-800 text-sm uppercase tracking-wide">Canais de Contato</h4>
+                </div>
+                <div class="p-4 grid grid-cols-1 md:grid-cols-3 gap-4">
+                    <div>
+                        <label for="tel1" class="block text-xs font-bold text-gray-600 mb-1">
+                            📱 Telefone / WhatsApp Principal
+                        </label>
+                        <input type="tel" id="tel1" name="tel1" placeholder="(00) 00000-0000" maxlength="15" inputmode="numeric"
+                            class="w-full rounded-lg border border-gray-300 p-2.5 text-sm font-mono focus:ring-2 focus:ring-emerald-500 outline-none transition">
+                    </div>
+                    <div>
+                        <label for="tel2" class="block text-xs font-bold text-gray-600 mb-1">📞 Telefone Secundário</label>
+                        <input type="tel" id="tel2" name="tel2" placeholder="(00) 00000-0000" maxlength="15" inputmode="numeric"
+                            class="w-full rounded-lg border border-gray-300 p-2.5 text-sm font-mono focus:ring-2 focus:ring-emerald-500 outline-none transition">
+                    </div>
+                    <div>
+                        <label for="email" class="block text-xs font-bold text-gray-600 mb-1">✉️ Email</label>
+                        <input type="email" id="email" name="email" placeholder="paciente@email.com"
+                            class="w-full rounded-lg border border-gray-300 p-2.5 text-sm focus:ring-2 focus:ring-emerald-500 outline-none transition">
+                    </div>
+                </div>
+            </div>
+
+            <p class="text-xs text-gray-400 text-center pb-2"><span class="text-red-400">*</span> Campo obrigatório</p>
         </form>
         
         <div id="patient-visit-history" class="mt-6"></div>
