@@ -115,9 +115,10 @@ th, td { padding: 10px 14px; text-align: left; }
 }
 
 .glass-sidebar {
-    background: rgba(15, 23, 42, 0.92);
+    background: linear-gradient(180deg, #1e2a4a 0%, #162040 40%, #0f1a35 100%);
     backdrop-filter: blur(20px) saturate(200%);
     -webkit-backdrop-filter: blur(20px) saturate(200%);
+    border-right: 1px solid rgba(255, 255, 255, 0.06);
 }
 
 /* ─── Teleprompter ────────────────────────────────────────────── */
@@ -206,6 +207,60 @@ th, td { padding: 10px 14px; text-align: left; }
     pointer-events: none;
 }
 
+/* Collapsed: centralizar ícones, reduzir padding */
+.app-sidebar.collapsed .sidebar-nav-item {
+    padding: 10px 0;
+    justify-content: center;
+    gap: 0;
+    overflow: visible;
+}
+.app-sidebar.collapsed #sidebar-nav {
+    padding: 4px 8px;
+}
+/* Collapsed: badge → só ícone */
+.app-sidebar.collapsed .sidebar-badge-wrapper {
+    padding: 4px 8px;
+}
+.app-sidebar.collapsed #sidebar-patient-badge {
+    justify-content: center;
+    padding: 8px;
+}
+/* Collapsed: header → centralizar ícone hospital */
+.app-sidebar.collapsed .sidebar-header {
+    justify-content: center;
+    padding: 0 8px;
+}
+/* Collapsed: dividers menores */
+.app-sidebar.collapsed .sidebar-divider {
+    margin: 4px 12px;
+}
+/* Collapsed: footer com menos padding */
+.app-sidebar.collapsed .sidebar-footer {
+    padding: 8px;
+}
+/* Collapsed: tooltip no hover */
+.app-sidebar.collapsed .sidebar-nav-item[data-tooltip]::after {
+    content: attr(data-tooltip);
+    position: absolute;
+    left: calc(100% + 8px);
+    top: 50%;
+    transform: translateY(-50%);
+    background: #1e293b;
+    color: #fff;
+    padding: 4px 10px;
+    border-radius: 6px;
+    font-size: 12px;
+    white-space: nowrap;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.15s;
+    z-index: 100;
+    box-shadow: 0 4px 12px rgba(0,0,0,0.2);
+}
+.app-sidebar.collapsed .sidebar-nav-item[data-tooltip]:hover::after {
+    opacity: 1;
+}
+
 .sidebar-nav-item {
     display: flex;
     align-items: center;
@@ -226,8 +281,8 @@ th, td { padding: 10px 14px; text-align: left; }
 }
 .sidebar-nav-item.active {
     color: #fff;
-    background: rgba(79, 70, 229, 0.5);
-    box-shadow: 0 0 12px rgba(79, 70, 229, 0.3);
+    background: linear-gradient(135deg, rgba(99, 102, 241, 0.4), rgba(59, 130, 246, 0.3));
+    box-shadow: 0 0 16px rgba(99, 102, 241, 0.15), inset 0 1px 0 rgba(255, 255, 255, 0.08);
 }
 .sidebar-nav-item .nav-icon {
     width: 32px;
@@ -243,6 +298,9 @@ th, td { padding: 10px 14px; text-align: left; }
 /* ─── Mobile Bottom Navigation ────────────────────────────────── */
 @media (max-width: 1023px) {
     .app-sidebar { display: none !important; }
+    #app-header { left: 0 !important; }
+    #main-content-wrapper { margin-left: 0 !important; }
+
     .mobile-bottom-nav {
         display: flex !important;
         position: fixed;
@@ -250,7 +308,7 @@ th, td { padding: 10px 14px; text-align: left; }
         left: 0;
         right: 0;
         z-index: 50;
-        background: linear-gradient(to top, #0f172a, rgba(15, 23, 42, 0.97));
+        background: linear-gradient(to top, #1e2a4a, rgba(30, 42, 74, 0.97));
         backdrop-filter: blur(12px);
         border-top: 1px solid rgba(255,255,255,0.1);
         padding: 4px 8px;
@@ -274,15 +332,101 @@ th, td { padding: 10px 14px; text-align: left; }
     .mobile-bottom-nav .mobile-nav-item:hover,
     .mobile-bottom-nav .mobile-nav-item.active {
         color: #fff;
-        background: rgba(79, 70, 229, 0.4);
+        background: linear-gradient(135deg, rgba(99, 102, 241, 0.4), rgba(59, 130, 246, 0.3));
     }
     .mobile-bottom-nav .mobile-nav-item .text-lg {
         font-size: 18px;
     }
     #main-app-container { padding-bottom: 72px; }
+
+    /* ─── Mobile Bottom Sheet ─────────────────────────────────── */
+    .mobile-sheet-overlay {
+        position: fixed;
+        inset: 0;
+        background: rgba(0, 0, 0, 0.5);
+        z-index: 55;
+        opacity: 0;
+        transition: opacity 0.3s ease;
+        pointer-events: none;
+    }
+    .mobile-sheet-overlay.visible {
+        opacity: 1;
+        pointer-events: auto;
+    }
+    .mobile-bottom-sheet {
+        position: fixed;
+        bottom: 0;
+        left: 0;
+        right: 0;
+        z-index: 60;
+        background: linear-gradient(180deg, #1e2a4a, #162040);
+        border-radius: 20px 20px 0 0;
+        max-height: 75vh;
+        overflow-y: auto;
+        transform: translateY(100%);
+        transition: transform 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+        padding-bottom: env(safe-area-inset-bottom, 16px);
+    }
+    .mobile-bottom-sheet.visible {
+        transform: translateY(0);
+    }
+    .sheet-handle {
+        width: 36px;
+        height: 4px;
+        background: rgba(255, 255, 255, 0.3);
+        border-radius: 2px;
+        margin: 10px auto 0;
+    }
+    .sheet-header {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        padding: 12px 20px 8px;
+    }
+    .sheet-grid {
+        display: grid;
+        grid-template-columns: repeat(4, 1fr);
+        gap: 4px;
+        padding: 8px 16px 16px;
+    }
+    .sheet-category {
+        grid-column: 1 / -1;
+        font-size: 10px;
+        font-weight: 700;
+        text-transform: uppercase;
+        letter-spacing: 0.05em;
+        color: rgba(255, 255, 255, 0.35);
+        padding: 8px 4px 4px;
+    }
+    .sheet-category:first-child {
+        padding-top: 0;
+    }
+    .sheet-nav-item {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 4px;
+        padding: 12px 4px;
+        border-radius: 12px;
+        color: rgba(255, 255, 255, 0.6);
+        font-size: 10px;
+        font-weight: 600;
+        cursor: pointer;
+        transition: all 0.15s;
+    }
+    .sheet-nav-item span:first-child {
+        font-size: 22px;
+    }
+    .sheet-nav-item:hover,
+    .sheet-nav-item.active {
+        color: #fff;
+        background: rgba(99, 102, 241, 0.3);
+    }
 }
 @media (min-width: 1024px) {
-    .mobile-bottom-nav { display: none !important; }
+    .mobile-bottom-nav,
+    .mobile-bottom-sheet,
+    .mobile-sheet-overlay { display: none !important; }
 }
 
 /* ─── Timeline System ─────────────────────────────────────────── */
