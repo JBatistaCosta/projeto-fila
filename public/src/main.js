@@ -2122,6 +2122,22 @@ document.body.addEventListener('click', async (e) => {
         case 'submit-triage-form':
             window.submitTriageForm(id);
             break;
+        case 'reclassify-triage':
+            // Open reclassification form for patient already awaiting doctor
+            state.triageMode = 'reclassify';
+            state.triageReclassifyPatientId = id;
+            state.triageQueueCollapsed = true;
+            render();
+            break;
+        case 'cancel-reclassify':
+            state.triageMode = null;
+            state.triageReclassifyPatientId = null;
+            state.triageQueueCollapsed = false;
+            render();
+            break;
+        case 'submit-reclassify-form':
+            window.submitReclassifyForm(id);
+            break;
         case 'attend-patient-direct':
             await StatusEngine.executeTransition(id, STATUS.IN_APPOINTMENT, state.user.uid, { attendedBy: state.user.uid, callTimestamp: serverTimestamp() });
             window.selectDoctorPatient(id);
@@ -2784,7 +2800,20 @@ document.body.addEventListener('change', async (e) => {
 
     // 2. Cadastro: Busca de CEP
     if (e.target.matches('#cep')) {
-        Helpers.fetchAddressFromCEP(e.target.value);
+        const cep = e.target.value.replace(/\D/g, '');
+        if (cep.length === 8) {
+            try {
+                const r = await fetch(`https://viacep.com.br/ws/${cep}/json/`);
+                const d = await r.json();
+                if (!d.erro) {
+                    const fill = (id, val) => { const el = document.getElementById(id); if (el && val) el.value = val.toUpperCase(); };
+                    fill('logradouro', d.logradouro);
+                    fill('bairro', d.bairro);
+                    fill('cidade', d.localidade);
+                    fill('uf', d.uf);
+                }
+            } catch (_) {}
+        }
     }
 
     // 3. Cadastro: Checkboxes de controle
@@ -3531,7 +3560,8 @@ async function handleNewPatientForm() {
     if (badge) badge.classList.add('hidden');
     const dot = document.getElementById('form-status-dot');
     if (dot) dot.classList.replace('bg-blue-500', 'bg-emerald-500');
-    document.getElementById('form-buttons').innerHTML = `
+    const btnContainer = document.getElementById('form-buttons');
+    if (btnContainer) btnContainer.innerHTML = `
         <button type="button" data-action="save-new-patient" class="bg-emerald-600 hover:bg-emerald-700 text-white font-bold py-2 px-5 rounded-lg text-sm transition shadow-sm flex items-center gap-1">💾 Salvar</button>
     `;
 }
@@ -4860,6 +4890,93 @@ window.selectRisk = function (priority) {
         btn.classList.add('ring-4', 'ring-offset-2', 'ring-gray-400', 'scale-105');
     }
 };
+
+/**
+ * Salva a reclassificação de risco.
+ * - Não altera o status do paciente (permanece em aguardando-atendimento).
+ * - Move os dados anteriores para triageHistory via arrayUnion.
+ * - Atualiza triageData, priority e triageTimestamp com os novos dados.
+ */
+window.submitReclassifyForm = async function (id) {
+    const patientId = id || state.triageReclassifyPatientId;
+    if (!patientId) {
+        Toast.error('Nenhum paciente selecionado para reclassificação.');
+        return;
+    }
+
+    // --- Validações ---
+    const selectedRiskInput = document.getElementById('triage_selected_risk');
+    if (!selectedRiskInput || !selectedRiskInput.value) {
+        Toast.error('Selecione uma classificação de risco (Manchester).');
+        return;
+    }
+    const newPriority = parseInt(selectedRiskInput.value);
+
+    const newTriageData = window.collectTriageData();
+    if (!newTriageData.queixaPrincipal || !newTriageData.queixaPrincipal.trim()) {
+        Toast.error('A Queixa Principal é obrigatória.');
+        return;
+    }
+    if (!newTriageData.alergias || !newTriageData.alergias.trim()) {
+        Toast.error('O campo de Alergias é obrigatório (use o botão "NEGA ALERGIAS" se necessário).');
+        return;
+    }
+
+    // --- Busca dados atuais do paciente para arquivar no histórico ---
+    const patient = state.patients.find(p => p.id === patientId);
+    if (!patient) {
+        Toast.error('Paciente não encontrado na lista local. Atualize a página.');
+        return;
+    }
+
+    // Enforces hierarchy: new priority must be <= previous (higher priority)
+    if (patient.priority && newPriority > patient.priority) {
+        Toast.error('A nova classificação deve ser igual ou de maior prioridade (cor mais grave) que a anterior.');
+        return;
+    }
+
+    const triageHistoryEntry = {
+        ...(patient.triageData || {}),
+        priority: patient.priority || null,
+        triageTimestamp: patient.triageTimestamp || null,
+        triagedBy: patient.triagedBy || null,
+        triageNurseName: patient.triageNurseName || null,
+        archivedAt: new Date()
+    };
+
+    const nurseName = (JSON.parse(localStorage.getItem('triageSettings') || '{}')['triage-name'])
+        || state.user?.displayName || state.user?.email || 'Enfermagem';
+
+    try {
+        const patientRef = doc(db, `institutions/${state.establishmentId}/patients`, patientId);
+        await updateDoc(patientRef, {
+            // Archive previous triage into history array
+            triageHistory: arrayUnion(triageHistoryEntry),
+            // Update with new triage data (status stays aguardando-atendimento)
+            triageData: newTriageData,
+            priority: newPriority,
+            triageTimestamp: serverTimestamp(),
+            triagedBy: state.user.uid,
+            triageNurseName: nurseName,
+            // Update isPriority flag if changed
+            isPriority: document.getElementById('triage-is-priority')?.checked || false
+        });
+
+        Toast.success(`✅ Reclassificação salva! Nova prioridade: ${['', '🔴 EMERGÊNCIA', '🟠 MUITO URGENTE', '🟡 URGENTE', '🟢 POUCO URGENTE', '🔵 NÃO URGENTE', '⬜ ELETIVO'][newPriority] || newPriority}`);
+
+        // Clear reclassify mode
+        state.triageMode = null;
+        state.triageReclassifyPatientId = null;
+        state.triageQueueCollapsed = false;
+        if (window.autoSaveTriageTimer) clearTimeout(window.autoSaveTriageTimer);
+        render();
+    } catch (error) {
+        console.error('[Reclassify] Erro ao salvar:', error);
+        Toast.error('Erro ao salvar a reclassificação.');
+    }
+};
+
+
 
 // --- CID-10 Diagnósticos ---
 window._cid10State = { diagnoses: [], lastDoc: null, searchTerm: '', isCidCodeSearch: false };

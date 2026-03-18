@@ -6,12 +6,21 @@ import {
     calculateAge,
     UFS
 } from '../../utils/helpers.js';
-import { renderQueueTable } from './queueTable.js';
+import { renderQueueTable, renderReclassifyTable } from './queueTable.js';
 
 export const triage = (patients, userUid, state) => {
     // 1. Lógica para pacientes AGUARDANDO TRIAGEM
     const toTriage = patients.filter(p => p.status === 'aguardando-triagem' || p.status === 'chamado-triagem' || (p.status === 'em-triagem' && p.triagedBy === userUid));
-    const activePatient = toTriage.find(p => p.status === 'em-triagem' && p.triagedBy === userUid);
+    const activePatient = toTriage.find(p => p.status === 'em-triagem' && p.triagedBy === userUid)
+        // Also allow the patient being reclassified to show in form
+        || (state.triageMode === 'reclassify' && state.triageReclassifyPatientId
+            ? patients.find(p => p.id === state.triageReclassifyPatientId)
+            : null);
+
+    // 2. Pacientes aguardando médico — disponíveis para reclassificação
+    const awaitingDoctor = patients.filter(p =>
+        p.status === 'aguardando-atendimento' || p.status === 'chamado-medico'
+    );
 
     const getWaitInfo = (timestamp) => {
         if (!timestamp) return { time: '--:--', wait: '-' };
@@ -88,6 +97,7 @@ export const triage = (patients, userUid, state) => {
                 </div>
                 <div class="overflow-y-auto flex-1">
                     ${renderQueueTable(toTriage, 'triage', 'Fila Triagem', 'bg-blue-50/50')}
+                    ${renderReclassifyTable(awaitingDoctor)}
                 </div>
             </div>
     `;
@@ -97,7 +107,12 @@ export const triage = (patients, userUid, state) => {
     html += `<div class="flex-1 flex flex-col h-full min-h-[500px] w-full lg:w-auto transition-all duration-300">`;
 
     if (activePatient) {
-        const tD = activePatient.triageData || {};
+        const isReclassify = state.triageMode === 'reclassify';
+        const tD = isReclassify ? {} : (activePatient.triageData || {});
+        const prevTD = activePatient.triageData || {};  // always the last real triage
+        const prevPriority = activePatient.priority || 0;
+        // Risk hierarchy: lower number = higher priority. Nurse can only set same or higher priority (lower or equal number).
+        // Buttons with id > prevPriority are disabled during reclassify.
         const gcs = tD.glasgow || {};
         let pas = '', pad = '';
         if (tD.pressao) {
@@ -111,12 +126,63 @@ export const triage = (patients, userUid, state) => {
             : "grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-4 xl:grid-cols-5 items-end text-sm gap-2";
 
         html += `
-            <div id="triage-form-container" class="bg-white p-4 sm:p-6 rounded-xl shadow-md flex-1 flex flex-col ${activePatient.priority ? `risk-tint-${activePatient.priority}` : ''}">
+            <div id="triage-form-container" class="bg-white p-4 sm:p-6 rounded-xl shadow-md flex-1 flex flex-col ${activePatient.priority ? `risk-tint-${activePatient.priority}` : ''}" data-patient-id="${activePatient.id}" data-is-reclassify="${isReclassify}">
+
+                ${isReclassify ? `
+                <!-- BLOCO: Dados da Triagem Anterior (somente leitura) -->
+                <div class="bg-amber-50 border border-amber-300 rounded-xl p-4 mb-4">
+                    <div class="flex items-center gap-2 mb-2">
+                        <span class="text-amber-700 text-sm font-bold uppercase tracking-wide">📋 Dados da Triagem Anterior</span>
+                        <span class="text-[10px] text-amber-500 font-medium">(somente leitura — preencha nova avaliação abaixo)</span>
+                    </div>
+                    <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
+                        <div class="col-span-2">
+                            <span class="text-amber-700 font-bold block">Profissional</span>
+                            <span class="text-gray-700">${activePatient.triageNurseName || activePatient.triagedByName || '—'}</span>
+                        </div>
+                        <div class="col-span-2">
+                            <span class="text-amber-700 font-bold block">Data / Hora</span>
+                            <span class="text-gray-700">${activePatient.triageTimestamp ? new Date(activePatient.triageTimestamp.seconds * 1000).toLocaleString('pt-BR') : '—'}</span>
+                        </div>
+                        <div>
+                            <span class="text-amber-700 font-bold block">PA</span>
+                            <span class="text-gray-700">${prevTD.pressao || '—'}</span>
+                        </div>
+                        <div>
+                            <span class="text-amber-700 font-bold block">FC</span>
+                            <span class="text-gray-700">${prevTD.fc || '—'} bpm</span>
+                        </div>
+                        <div>
+                            <span class="text-amber-700 font-bold block">Temp</span>
+                            <span class="text-gray-700">${prevTD.temp || '—'} °C</span>
+                        </div>
+                        <div>
+                            <span class="text-amber-700 font-bold block">SpO₂</span>
+                            <span class="text-gray-700">${prevTD.spo2 || '—'}%</span>
+                        </div>
+                        <div class="col-span-2">
+                            <span class="text-amber-700 font-bold block">Queixa Principal</span>
+                            <span class="text-gray-700">${prevTD.queixaPrincipal || '—'}</span>
+                        </div>
+                        <div class="col-span-2">
+                            <span class="text-amber-700 font-bold block">Histórico de Enfermagem</span>
+                            <span class="text-gray-700 whitespace-pre-line">${prevTD.historico || '—'}</span>
+                        </div>
+                    </div>
+                    <div class="flex items-center gap-2 mt-3 pt-2 border-t border-amber-200">
+                        <span class="text-amber-700 text-xs font-bold">Classificação Anterior:</span>
+                        <span class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-xs font-bold
+                            ${prevPriority === 1 ? 'bg-red-600 text-white' : prevPriority === 2 ? 'bg-orange-500 text-white' : prevPriority === 3 ? 'bg-yellow-300 text-gray-900' : prevPriority === 4 ? 'bg-green-600 text-white' : prevPriority === 5 ? 'bg-blue-500 text-white' : 'bg-white text-gray-600 border'}">
+                            ${{ 1:'🔴 EMERGÊNCIA', 2:'🟠 MUITO URGENTE', 3:'🟡 URGENTE', 4:'🟢 POUCO URGENTE', 5:'🔵 NÃO URGENTE', 6:'⬜ ELETIVO' }[prevPriority] || '—'}
+                        </span>
+                    </div>
+                </div>` : ''}
+
                 <!-- Header -->
                 <div class="mb-4 pb-2 border-b flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
                     <div>
                         <h2 class="text-2xl font-bold text-gray-800">${activePatient.name}</h2>
-                        <p class="text-gray-500 text-sm">#${activePatient.visitId || 'N/A'}</p>
+                        <p class="text-gray-500 text-sm">#${activePatient.visitId || 'N/A'}${isReclassify ? ' <span class="ml-2 text-xs bg-blue-100 text-blue-700 font-bold px-2 py-0.5 rounded-full">↻ RECLASSIFICAÇÃO</span>' : ''}</p>
                     </div>
                     <div class="flex gap-4 items-center bg-gray-50 p-2 rounded border w-full sm:w-auto">
                         <div class="flex gap-2 text-sm font-medium">
@@ -325,15 +391,19 @@ export const triage = (patients, userUid, state) => {
                     <label class="block text-sm font-bold text-slate-700 mb-3 text-center uppercase tracking-wide">Protocolo de Manchester (Classificação de Risco)</label>
                     <div class="flex justify-center gap-2 sm:gap-4 flex-wrap">
                         ${riskLevels.map(risk => {
-            const isSelected = activePatient.priority === risk.id;
-            const circleStateClasses = isSelected ? 'scale-125 border-indigo-600 shadow-xl opacity-100 ring-4 ring-indigo-200' : 'scale-90 border-transparent opacity-40 hover:opacity-80 hover:scale-100';
-            const labelStateClasses = isSelected ? 'font-extrabold text-slate-900 scale-110' : 'font-bold text-slate-500';
+            const isSelected = (isReclassify ? parseInt(document.getElementById('triage_selected_risk')?.value || '0') : activePatient.priority) === risk.id;
+            // In reclassify mode, disable buttons that are LOWER priority than previous (higher id number)
+            const isDisabled = isReclassify && prevPriority > 0 && risk.id > prevPriority;
+            const circleStateClasses = isSelected ? 'scale-125 border-indigo-600 shadow-xl opacity-100 ring-4 ring-indigo-200' : isDisabled ? 'scale-90 border-transparent opacity-20' : 'scale-90 border-transparent opacity-40 hover:opacity-80 hover:scale-100';
+            const labelStateClasses = isSelected ? 'font-extrabold text-slate-900 scale-110' : isDisabled ? 'font-bold text-slate-300' : 'font-bold text-slate-500';
+            const cursorClass = isDisabled ? 'cursor-not-allowed grayscale' : 'cursor-pointer';
+            const onClickAttr = isDisabled ? '' : `onclick="window.selectTriageRisk(${risk.id}, this)"`;
 
             return `
-                            <div class="group cursor-pointer flex flex-col items-center gap-2 w-20 sm:w-24 triage-risk-selector" data-risk-id="${risk.id}" onclick="window.selectTriageRisk(${risk.id}, this)">
+                            <div class="group flex flex-col items-center gap-2 w-20 sm:w-24 triage-risk-selector ${cursorClass}" data-risk-id="${risk.id}" ${onClickAttr} title="${isDisabled ? 'Prioridade inferior à classificação atual — não permitido' : risk.label}">
                                 <div class="w-14 h-14 sm:w-16 sm:h-16 rounded-full transition-all duration-300 border-4 flex items-center justify-center flex-shrink-0 risk-circle ${risk.color} ${risk.isWhite ? 'text-gray-400' : ''} ${circleStateClasses}">
                                 </div>
-                                <span class="text-[10px] sm:text-xs text-center leading-tight transition-all duration-300 risk-label ${labelStateClasses}">${risk.label}</span>
+                                <span class="text-[10px] sm:text-xs text-center leading-tight transition-all duration-300 risk-label ${labelStateClasses}">${risk.label}${isDisabled ? ' 🔒' : ''}</span>
                             </div>
                         `}).join('')}
                     </div>
@@ -342,8 +412,11 @@ export const triage = (patients, userUid, state) => {
 
                 <!-- Ações -->
                 <div class="mt-auto flex justify-end gap-4 pt-4 border-t">
-                    <button data-action="cancel-attendance" data-id="${activePatient.id}" class="px-6 py-2 border border-gray-300 text-gray-700 font-bold rounded-lg hover:bg-gray-100 flex items-center gap-2 transition">❌ Cancelar</button>
-                    <button data-action="submit-triage-form" data-id="${activePatient.id}" class="px-8 py-2 bg-indigo-600 text-white font-bold rounded-lg hover:bg-indigo-700 shadow-md flex items-center gap-2 transition hover:-translate-y-0.5">✅ Finalizar Triagem</button>
+                    <button data-action="cancel-reclassify" data-id="${activePatient.id}" class="px-6 py-2 border border-gray-300 text-gray-700 font-bold rounded-lg hover:bg-gray-100 flex items-center gap-2 transition">❌ Cancelar</button>
+                    ${isReclassify
+                        ? `<button data-action="submit-reclassify-form" data-id="${activePatient.id}" class="px-8 py-2 bg-blue-600 text-white font-bold rounded-lg hover:bg-blue-700 shadow-md flex items-center gap-2 transition hover:-translate-y-0.5">↻ Salvar Reclassificação</button>`
+                        : `<button data-action="submit-triage-form" data-id="${activePatient.id}" class="px-8 py-2 bg-indigo-600 text-white font-bold rounded-lg hover:bg-indigo-700 shadow-md flex items-center gap-2 transition hover:-translate-y-0.5">✅ Finalizar Triagem</button>`
+                    }
                 </div>
             </div>
         `;
