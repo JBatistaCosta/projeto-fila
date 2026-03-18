@@ -295,6 +295,7 @@ async function handleUserLogin(user) {
         await StatusEngine.loadAllPlugins();
         startClock();
         restoreSidebarState();
+        setupMobileSheet();
 
         // Configura o desbloqueio de áudio no primeiro clique
         AudioService.setupAutoUnlock();
@@ -1625,6 +1626,42 @@ function restoreSidebarState() {
     }
 }
 
+// ─── MOBILE BOTTOM SHEET ─────────────────────────────────────────
+function setupMobileSheet() {
+    const moreBtn = document.getElementById('mobile-more-btn');
+    const sheet = document.getElementById('mobile-bottom-sheet');
+    const overlay = document.getElementById('mobile-sheet-overlay');
+    const closeBtn = document.getElementById('mobile-sheet-close');
+    if (!moreBtn || !sheet || !overlay) return;
+
+    function openSheet() {
+        sheet.classList.remove('hidden');
+        overlay.classList.remove('hidden');
+        sheet.offsetHeight; // force reflow
+        sheet.classList.add('visible');
+        overlay.classList.add('visible');
+    }
+
+    function closeSheet() {
+        sheet.classList.remove('visible');
+        overlay.classList.remove('visible');
+        setTimeout(() => {
+            sheet.classList.add('hidden');
+            overlay.classList.add('hidden');
+        }, 300);
+    }
+
+    moreBtn.addEventListener('click', openSheet);
+    overlay.addEventListener('click', closeSheet);
+    if (closeBtn) closeBtn.addEventListener('click', closeSheet);
+
+    // Close sheet when a nav item inside is clicked
+    sheet.addEventListener('click', (e) => {
+        const navItem = e.target.closest('.nav-btn');
+        if (navItem) closeSheet();
+    });
+}
+
 // ─── LIVE CLOCK ──────────────────────────────────────────────────
 function startClock() {
     const clockEl = document.getElementById('header-clock');
@@ -1851,16 +1888,25 @@ function navigateTo(view) {
     const viewEl = document.getElementById(`${view}-view`);
     if (viewEl) viewEl.classList.add('active');
 
-    // Sidebar + Mobile nav active state
+    // Sidebar + Mobile nav + Sheet active state
     dom.navButtons.forEach(btn => {
         if (btn.classList.contains('sidebar-nav-item')) {
             btn.classList.toggle('active', btn.dataset.view === view);
         } else if (btn.classList.contains('mobile-nav-item')) {
             btn.classList.toggle('active', btn.dataset.view === view);
+        } else if (btn.classList.contains('sheet-nav-item')) {
+            btn.classList.toggle('active', btn.dataset.view === view);
         } else {
             btn.classList.toggle('ring-2', btn.dataset.view === view);
         }
     });
+
+    // Highlight "Mais" button when active view is not in the bottom bar
+    const moreBtn = document.getElementById('mobile-more-btn');
+    if (moreBtn) {
+        const bottomBarViews = ['reception', 'triage', 'doctor', 'panel'];
+        moreBtn.classList.toggle('active', !bottomBarViews.includes(view));
+    }
 
     if (view === 'cadastro') {
         if (state.cadastro.patientToLoad) {
