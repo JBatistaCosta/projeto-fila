@@ -29,6 +29,9 @@
     --header-height: 56px;
 }
 
+/* ─── Modal Scroll Lock ──────────────────────────────────────── */
+body.modal-open { overflow: hidden; }
+
 /* ─── Base ────────────────────────────────────────────────────── */
 * { box-sizing: border-box; }
 
