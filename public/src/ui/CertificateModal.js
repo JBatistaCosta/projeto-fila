@@ -102,7 +102,8 @@ export class CertificateModal {
     // ── Default text ─────────────────────────────────────────────────
     generateDefaultText() {
         if (this.isManuallyEdited) return;
-        const text = `ATESTO PARA FINS DE JUSTIFICATIVA DE FALTA QUE <b>@{Nome do paciente}</b> NECESSITA DE <b>@{Dias de afastamento}</b> DE AFASTAMENTO DE SUAS ATIVIDADES LABORAIS/ EDUCACIONAIS POR MOTIVO DE DOENÇA A CONTAR DO DIA <b>@{Dia de início do afastamento}</b>.`;
+
+        const text = `ATESTO PARA FINS DE JUSTIFICATIVA DE FALTA QUE @{Nome do paciente} NECESSITA DE @{Dias de afastamento} DE AFASTAMENTO DE SUAS ATIVIDADES LABORAIS/ EDUCACIONAIS POR MOTIVO DE DOENÇA A CONTAR DO DIA @{Dia de início do afastamento}.`;
         this.setEditorText(text);
         // Resetar flag — o setEditorText dispara text-change
         this.isManuallyEdited = false;

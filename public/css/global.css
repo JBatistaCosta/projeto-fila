@@ -216,6 +216,7 @@ th, td { padding: 10px 14px; text-align: left; }
 }
 .app-sidebar.collapsed #sidebar-nav {
     padding: 4px 8px;
+    overflow-y: hidden;
 }
 /* Collapsed: badge → só ícone */
 .app-sidebar.collapsed .sidebar-badge-wrapper {
@@ -293,6 +294,14 @@ th, td { padding: 10px 14px; text-align: left; }
     border-radius: 8px;
     flex-shrink: 0;
     font-size: 16px;
+    /* Override individual colored backgrounds — unified subtle glass */
+    background: rgba(255, 255, 255, 0.07) !important;
+}
+.sidebar-nav-item:hover .nav-icon {
+    background: rgba(255, 255, 255, 0.12) !important;
+}
+.sidebar-nav-item.active .nav-icon {
+    background: rgba(255, 255, 255, 0.15) !important;
 }
 
 /* ─── Mobile Bottom Navigation ────────────────────────────────── */
