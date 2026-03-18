@@ -76,11 +76,11 @@ export class CertificateView {
                             <label class="block text-xs font-bold text-gray-600" id="editor-title">Texto do Atestado (Editável)</label>
                         </div>
 
-                        <div class="flex-1 relative" style="min-height:340px">
+                        <div class="flex-1 flex flex-col" style="min-height:340px">
                             <!-- Editor Quill Rich Text -->
-                            <div id="cert-quill-editor" class="absolute inset-0 bg-white rounded-lg shadow-sm" style="min-height:300px"></div>
+                            <div id="cert-quill-editor" class="flex-1 bg-white rounded-lg shadow-sm"></div>
                             <!-- Preview renderizado (somente leitura) -->
-                            <div id="cert-preview-box" class="absolute inset-0 hidden w-full h-full min-h-[300px] border border-gray-300 rounded-lg p-4 text-sm overflow-y-auto leading-relaxed text-gray-800 bg-gray-100 shadow-inner custom-scrollbar"></div>
+                            <div id="cert-preview-box" class="hidden flex-1 min-h-[300px] border border-gray-300 rounded-lg p-4 text-sm overflow-y-auto leading-relaxed text-gray-800 bg-gray-100 shadow-inner custom-scrollbar"></div>
                         </div>
 
                         <p class="text-[10px] text-gray-400 italic">Dica: Digite "@" para inserir variáveis. Use a toolbar para formatar (negrito, itálico, etc).</p>

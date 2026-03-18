@@ -3367,8 +3367,8 @@ async function handleDeletePermanentPatient() {
 }
 
 // Modais
-function showModal(content) { dom.modalContent.innerHTML = content; dom.modal.classList.remove('hidden'); }
-function hideModal() { dom.modal.classList.add('hidden'); dom.modalContent.innerHTML = ''; }
+function showModal(content) { dom.modalContent.innerHTML = content; dom.modal.classList.remove('hidden'); document.body.classList.add('modal-open'); }
+function hideModal() { dom.modal.classList.add('hidden'); dom.modalContent.innerHTML = ''; document.body.classList.remove('modal-open'); }
 function showConfirmationModal(msg, onConfirm) {
     showModal(`
         <p class="text-lg text-gray-800">${msg}</p>

@@ -29,6 +29,8 @@ export class CertificateModal {
         this.container.innerHTML = html;
         document.body.appendChild(this.container);
 
+        document.body.classList.add('modal-open');
+
         this.initQuill();
         this.bindEvents();
         this.generateDefaultText();
@@ -170,7 +172,7 @@ export class CertificateModal {
 
     // ── Event binding ─────────────────────────────────────────────────
     bindEvents() {
-        const close = () => this.container.remove();
+        const close = () => { document.body.classList.remove('modal-open'); this.container.remove(); };
         this.container.querySelector('#btn-close-cert-modal').onclick = close;
         this.container.querySelector('#btn-cancel-cert').onclick = close;
 
@@ -213,8 +215,8 @@ export class CertificateModal {
             this.isPreviewMode = !this.isPreviewMode;
             if (this.isPreviewMode) {
                 previewBox.innerHTML = this.getRenderedText(this.getEditorHTML());
-                if (editorContainer) editorContainer.classList.add('hidden');
-                if (quillToolbar) quillToolbar.classList.add('hidden');
+                // Usa style.display para vencer a especificidade do CSS custom (#cert-quill-editor { display: flex })
+                if (editorContainer) editorContainer.style.display = 'none';
                 previewBox.classList.remove('hidden');
                 btnTogglePreview.innerHTML = `✏️ Voltar ao Editor`;
                 btnTogglePreview.classList.replace('bg-blue-50', 'bg-gray-800');
@@ -225,8 +227,8 @@ export class CertificateModal {
                     editorTitle.classList.add('text-blue-600');
                 }
             } else {
-                if (editorContainer) editorContainer.classList.remove('hidden');
-                if (quillToolbar) quillToolbar.classList.remove('hidden');
+                // Restaura display padrão (CSS custom aplica flex)
+                if (editorContainer) editorContainer.style.display = '';
                 previewBox.classList.add('hidden');
                 btnTogglePreview.innerHTML = `👁️ Ver Prévia`;
                 btnTogglePreview.classList.replace('bg-gray-800', 'bg-blue-50');
