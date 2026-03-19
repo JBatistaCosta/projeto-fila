@@ -1,4 +1,4 @@
-﻿export const Modals = {
+export const Modals = {
     render() {
         return `    <!-- MODAL DE EDIÇíO DE INSTITUIÇíO -->
     <div id="edit-inst-modal"
@@ -255,6 +255,78 @@
                                 <div class="text-[10px] text-slate-500">Administração da clínica</div>
                             </div>
                             <input type="checkbox" id="perm-module_admin" value="module_admin"
+                                class="global-role-perm-checkbox rounded border-slate-700 text-emerald-500 focus:ring-emerald-500 bg-slate-950">
+                        </label>
+
+                        <label
+                            class="flex items-center justify-between p-3 rounded-xl border border-slate-800 bg-slate-900 hover:border-emerald-500/30 cursor-pointer transition-colors group">
+                            <div>
+                                <div
+                                    class="text-xs font-bold text-white group-hover:text-emerald-400 transition-colors">
+                                    Radiologia</div>
+                                <div class="text-[10px] text-slate-500">Exames de imagem</div>
+                            </div>
+                            <input type="checkbox" id="perm-module_radiology" value="module_radiology"
+                                class="global-role-perm-checkbox rounded border-slate-700 text-emerald-500 focus:ring-emerald-500 bg-slate-950">
+                        </label>
+
+                        <label
+                            class="flex items-center justify-between p-3 rounded-xl border border-slate-800 bg-slate-900 hover:border-emerald-500/30 cursor-pointer transition-colors group">
+                            <div>
+                                <div
+                                    class="text-xs font-bold text-white group-hover:text-emerald-400 transition-colors">
+                                    Enfermaria</div>
+                                <div class="text-[10px] text-slate-500">Medicação e observação</div>
+                            </div>
+                            <input type="checkbox" id="perm-module_nursing" value="module_nursing"
+                                class="global-role-perm-checkbox rounded border-slate-700 text-emerald-500 focus:ring-emerald-500 bg-slate-950">
+                        </label>
+
+                        <label
+                            class="flex items-center justify-between p-3 rounded-xl border border-slate-800 bg-slate-900 hover:border-emerald-500/30 cursor-pointer transition-colors group">
+                            <div>
+                                <div
+                                    class="text-xs font-bold text-white group-hover:text-emerald-400 transition-colors">
+                                    Internamento</div>
+                                <div class="text-[10px] text-slate-500">Leitos e internações</div>
+                            </div>
+                            <input type="checkbox" id="perm-module_inpatient" value="module_inpatient"
+                                class="global-role-perm-checkbox rounded border-slate-700 text-emerald-500 focus:ring-emerald-500 bg-slate-950">
+                        </label>
+
+                        <label
+                            class="flex items-center justify-between p-3 rounded-xl border border-slate-800 bg-slate-900 hover:border-emerald-500/30 cursor-pointer transition-colors group">
+                            <div>
+                                <div
+                                    class="text-xs font-bold text-white group-hover:text-emerald-400 transition-colors">
+                                    SAME</div>
+                                <div class="text-[10px] text-slate-500">Arquivo médico eletrônico</div>
+                            </div>
+                            <input type="checkbox" id="perm-module_same" value="module_same"
+                                class="global-role-perm-checkbox rounded border-slate-700 text-emerald-500 focus:ring-emerald-500 bg-slate-950">
+                        </label>
+
+                        <label
+                            class="flex items-center justify-between p-3 rounded-xl border border-slate-800 bg-slate-900 hover:border-emerald-500/30 cursor-pointer transition-colors group">
+                            <div>
+                                <div
+                                    class="text-xs font-bold text-white group-hover:text-emerald-400 transition-colors">
+                                    Faturamento</div>
+                                <div class="text-[10px] text-slate-500">TISS e faturamento SUS</div>
+                            </div>
+                            <input type="checkbox" id="perm-module_billing" value="module_billing"
+                                class="global-role-perm-checkbox rounded border-slate-700 text-emerald-500 focus:ring-emerald-500 bg-slate-950">
+                        </label>
+
+                        <label
+                            class="flex items-center justify-between p-3 rounded-xl border border-slate-800 bg-slate-900 hover:border-emerald-500/30 cursor-pointer transition-colors group">
+                            <div>
+                                <div
+                                    class="text-xs font-bold text-white group-hover:text-emerald-400 transition-colors">
+                                    Indicadores</div>
+                                <div class="text-[10px] text-slate-500">Relatórios e dashboards</div>
+                            </div>
+                            <input type="checkbox" id="perm-module_indicadores" value="module_indicadores"
                                 class="global-role-perm-checkbox rounded border-slate-700 text-emerald-500 focus:ring-emerald-500 bg-slate-950">
                         </label>
                     </div>

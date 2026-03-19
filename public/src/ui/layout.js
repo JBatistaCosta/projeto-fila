@@ -73,71 +73,71 @@ export const Layout = {
                 </div>
 
                 <!-- Nav Items -->
-                <nav class="flex-1 overflow-y-auto px-3 py-2 space-y-1 custom-scrollbar" id="sidebar-nav">
-                    <div class="sidebar-nav-item nav-btn" data-view="reception" data-tooltip="Recepção">
+                                <nav class="flex-1 overflow-y-auto px-3 py-2 space-y-1 custom-scrollbar" id="sidebar-nav">
+                    <div class="nav-item-wrapper sidebar-nav-item nav-btn" data-view="reception" data-tooltip="Recepção">
                         <div class="nav-icon bg-blue-500/20">📋</div>
                         <span class="nav-label">Recepção</span>
                     </div>
-                    <div class="sidebar-nav-item nav-btn" data-view="cadastro" data-tooltip="Cadastro">
+                    <div class="nav-item-wrapper sidebar-nav-item nav-btn" data-view="cadastro" data-tooltip="Cadastro">
                         <div class="nav-icon bg-fuchsia-500/20">👤</div>
                         <span class="nav-label">Cadastro</span>
                     </div>
-                    <div class="sidebar-nav-item nav-btn" data-view="triage" data-tooltip="Triagem">
+                    <div class="nav-item-wrapper sidebar-nav-item nav-btn" data-view="triage" data-tooltip="Triagem">
                         <div class="nav-icon bg-orange-500/20">🩺</div>
                         <span class="nav-label">Triagem</span>
                     </div>
-                    <div class="sidebar-nav-item nav-btn" data-view="doctor" data-tooltip="Médico">
+                    <div class="nav-item-wrapper sidebar-nav-item nav-btn" data-view="doctor" data-tooltip="Médico">
                         <div class="nav-icon bg-red-500/20">❤️</div>
                         <span class="nav-label">Médico</span>
                     </div>
-                    <div class="sidebar-nav-item nav-btn" data-view="radiology" data-tooltip="Radiologia">
+                    <div class="nav-item-wrapper sidebar-nav-item nav-btn" data-view="radiology" data-tooltip="Radiologia">
                         <div class="nav-icon bg-indigo-500/20">🔬</div>
                         <span class="nav-label">Radiologia</span>
                     </div>
-                    <div class="sidebar-nav-item nav-btn" data-view="nursing" data-tooltip="Enfermaria">
+                    <div class="nav-item-wrapper sidebar-nav-item nav-btn" data-view="nursing" data-tooltip="Enfermaria">
                         <div class="nav-icon bg-emerald-500/20">💉</div>
                         <span class="nav-label">Enfermaria</span>
                     </div>
-                    <div class="sidebar-nav-item nav-btn" data-view="same" data-tooltip="SAME">
+                    <div class="nav-item-wrapper sidebar-nav-item nav-btn" data-view="same" data-tooltip="SAME">
                         <div class="nav-icon bg-amber-500/20">📂</div>
                         <span class="nav-label">SAME / Pront.</span>
                     </div>
-                    <div class="sidebar-nav-item nav-btn" data-view="pharmacy" data-tooltip="Farmácia">
+                    <div class="nav-item-wrapper sidebar-nav-item nav-btn" data-view="pharmacy" data-tooltip="Farmácia">
                         <div class="nav-icon bg-violet-500/20">💊</div>
                         <span class="nav-label">Farmácia</span>
                     </div>
 
                     <div class="sidebar-divider my-2 border-t border-white/10"></div>
 
-                    <div class="sidebar-nav-item nav-btn" data-view="panel" data-tooltip="Painel">
+                    <div class="nav-item-wrapper sidebar-nav-item nav-btn" data-view="panel" data-tooltip="Painel">
                         <div class="nav-icon bg-slate-500/20">📺</div>
                         <span class="nav-label">Painel</span>
                     </div>
-                    <div class="sidebar-nav-item nav-btn" data-view="announcements" data-tooltip="Avisos">
+                    <div class="nav-item-wrapper sidebar-nav-item nav-btn" data-view="announcements" data-tooltip="Avisos">
                         <div class="nav-icon bg-cyan-500/20">📢</div>
                         <span class="nav-label">Avisos</span>
                     </div>
-                    <div class="sidebar-nav-item nav-btn" data-view="monitoring" data-tooltip="Acompanhamento">
+                    <div class="nav-item-wrapper sidebar-nav-item nav-btn" data-view="monitoring" data-tooltip="Acompanhamento">
                         <div class="nav-icon bg-purple-500/20">📊</div>
                         <span class="nav-label">Acompanhamento</span>
                     </div>
-                    <button class="sidebar-nav-item w-full nav-btn" data-view="inpatient" data-tooltip="Internamento">
+                    <button class="nav-item-wrapper sidebar-nav-item w-full nav-btn" data-view="inpatient" data-tooltip="Internamento">
                         <div class="nav-icon bg-cyan-500/20">🛏️</div>
                         <span class="nav-label">Internamento</span>
                     </button>
-                    <button class="sidebar-nav-item w-full nav-btn" data-view="hygiene" data-tooltip="Higienização">
+                    <button class="nav-item-wrapper sidebar-nav-item w-full nav-btn" data-view="hygiene" data-tooltip="Higienização">
                         <div class="nav-icon text-amber-500">✨</div>
                         <span class="nav-label">Higienização</span>
                     </button>
-                    <div class="sidebar-nav-item nav-btn" data-view="indicadores" data-tooltip="Indicadores">
+                    <div class="nav-item-wrapper sidebar-nav-item nav-btn" data-view="indicadores" data-tooltip="Indicadores">
                         <div class="nav-icon bg-teal-500/20">📈</div>
                         <span class="nav-label">Indicadores</span>
                     </div>
-                    <div class="sidebar-nav-item nav-btn" data-view="billing" data-tooltip="Faturamento">
+                    <div class="nav-item-wrapper sidebar-nav-item nav-btn" data-view="billing" data-tooltip="Faturamento">
                         <div class="nav-icon bg-green-500/20">💰</div>
                         <span class="nav-label">Faturamento</span>
                     </div>
-                    <div class="sidebar-nav-item nav-btn" data-view="reports" data-tooltip="Repasses">
+                    <div class="nav-item-wrapper sidebar-nav-item nav-btn" data-view="reports" data-tooltip="Repasses">
                         <div class="nav-icon bg-indigo-500/20">🧾</div>
                         <span class="nav-label">Repasses Médico</span>
                     </div>
@@ -156,7 +156,7 @@ export const Layout = {
                         <div class="nav-icon bg-blue-400/20">💊</div>
                         <span class="nav-label">Bulário</span>
                     </div>
-                    <div class="sidebar-nav-item nav-btn" data-view="config" data-tooltip="Configurações">
+                    <div class="nav-item-wrapper sidebar-nav-item nav-btn" data-view="config" data-tooltip="Configurações">
                         <div class="nav-icon bg-slate-400/20">⚙️</div>
                         <span class="nav-label">Configurações</span>
                     </div>

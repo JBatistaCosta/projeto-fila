@@ -240,6 +240,7 @@ async function handleUserLogin(user) {
 
         state.userTitle = '';
         state.userDisplayName = user.displayName || 'Usuário';
+        state.allowedModules = []; // Will be populated from role data
 
         if (userRoles.length > 0 || state.permissions.is_sys_admin) {
             const rolesSnap = await getDocs(collection(db, 'app_roles'));
@@ -258,6 +259,15 @@ async function handleUserLogin(user) {
                         });
                     }
 
+                    // Merge allowedModules from role (union across all assigned roles)
+                    if (Array.isArray(roleData.allowedModules)) {
+                        roleData.allowedModules.forEach(mod => {
+                            if (!state.allowedModules.includes(mod)) {
+                                state.allowedModules.push(mod);
+                            }
+                        });
+                    }
+
                     // Identificador visual (Dra., Enfº)
                     const uData = instUserSnap.exists() ? instUserSnap.data() : {};
                     if (!state.userTitle) {
@@ -269,6 +279,14 @@ async function handleUserLogin(user) {
                     }
                 }
             });
+        }
+
+        // Sys admins have unrestricted access → disable allowedModules filter
+        if (state.permissions.is_sys_admin) {
+            state.allowedModules = null;
+        } else if (state.allowedModules.length === 0) {
+            // No role provided allowedModules → fall back to boolean permissions mode
+            state.allowedModules = null;
         }
 
         const uData = instUserSnap.exists() ? instUserSnap.data() : {};
@@ -314,50 +332,88 @@ async function handleUserLogin(user) {
 function applyPermissionsToUI() {
     const p = state.permissions;
 
-    // Mapeamento Botões -> Permissões Necessárias
-    // Se o usuário for is_sys_admin, p.module_* já estarão todos true pelo código do login.
-    const viewPermissions = {
-        'reception': p.module_reception_view,
-        'triage': p.module_triage,
-        'doctor': p.module_medical_record,
-        'historico': p.module_medical_record || p.module_admin, // Histórico pode ser visto por médicos ou admins locais
-        'monitoring': p.module_reception_view || p.module_admin, // Painel de monitoramento
-        'panel': true, // Painel de TV sempre liberado para quem tem acesso
-        'cadastro': p.module_reception_view || p.module_triage || p.module_medical_record, // Quase todos precisam de cadastro
-        'config': p.module_admin, // Configurações da clínica
-        'billing': p.module_billing || p.module_admin, // Faturamento
-        'inpatient': p.module_inpatient || p.module_admin, // Internamento
-        'hygiene': p.module_hygiene || p.module_admin, // Higienização
-        'nursing': p.module_nursing || p.module_admin // Enfermagem
-    };
+    // ── MODE 1: allowedModules whitelist (from role.allowedModules array) ──
+    // If the user's role has an allowedModules array, it is the authoritative source.
+    const allowedMods = Array.isArray(state.allowedModules) && state.allowedModules.length > 0
+        ? state.allowedModules
+        : null;
 
-    dom.navButtons.forEach(btn => {
-        const viewName = btn.dataset.view;
-        if (viewPermissions[viewName] === false) {
-            btn.classList.add('hidden');
-        } else {
-            btn.classList.remove('hidden');
+    if (allowedMods) {
+        // Filter sidebar items by nav-item-wrapper class (added in layout.js)
+        document.querySelectorAll('.nav-item-wrapper[data-view]').forEach(el => {
+            const view = el.dataset.view;
+            if (!allowedMods.includes(view)) {
+                el.classList.add('hidden');
+            } else {
+                el.classList.remove('hidden');
+            }
+        });
+        // Filter mobile nav
+        document.querySelectorAll('#mobile-nav .nav-btn[data-view]').forEach(el => {
+            const view = el.dataset.view;
+            if (!allowedMods.includes(view)) {
+                el.classList.add('hidden');
+            } else {
+                el.classList.remove('hidden');
+            }
+        });
+
+        // Redirect if current view is not in the whitelist
+        if (state.currentView && !allowedMods.includes(state.currentView)) {
+            const firstAllowed = allowedMods[0];
+            if (firstAllowed) navigateTo(firstAllowed);
+            else Toast.error("Você não tem permissão para acessar nenhum módulo.");
         }
-    });
 
-    // Se a view atual não for permitida, redireciona
-    const currentViewPermitted = state.currentView && viewPermissions[state.currentView] !== false;
+    } else {
+        // ── MODE 2: boolean permissions object (legacy / admin-defined roles) ──
+        // Se o usuário for is_sys_admin, p.module_* já estarão todos true pelo código do login.
+        const viewPermissions = {
+            'reception': p.module_reception_view,
+            'cadastro': p.module_reception_view || p.module_triage || p.module_medical_record,
+            'triage': p.module_triage,
+            'doctor': p.module_medical_record,
+            'radiology': p.module_radiology || p.module_admin,
+            'nursing': p.module_nursing || p.module_admin,
+            'same': p.module_same || p.module_admin,
+            'pharmacy': p.module_pharmacy || p.module_admin,
+            'historico': p.module_medical_record || p.module_admin,
+            'monitoring': p.module_reception_view || p.module_admin,
+            'panel': true,
+            'announcements': true, // Avisos liberados para todos
+            'inpatient': p.module_inpatient || p.module_admin,
+            'hygiene': p.module_hygiene || p.module_admin,
+            'indicadores': p.module_indicadores || p.module_admin,
+            'billing': p.module_billing || p.module_admin,
+            'reports': p.module_billing || p.module_admin,
+            'config': p.module_admin
+        };
 
-    if (!currentViewPermitted) {
-        // Acha a primeira view permitida
-        const allowedViews = Object.keys(viewPermissions).filter(k => viewPermissions[k]);
-        if (allowedViews.length > 0) {
-            navigateTo(allowedViews[0]);
-        } else {
-            // Nenhuma permissão
-            Toast.error("Você não tem permissão para acessar nenhum módulo.");
+        dom.navButtons.forEach(btn => {
+            const viewName = btn.dataset.view;
+            if (viewPermissions[viewName] === false) {
+                btn.classList.add('hidden');
+            } else {
+                btn.classList.remove('hidden');
+            }
+        });
+
+        // Se a view atual não for permitida, redireciona
+        const currentViewPermitted = state.currentView && viewPermissions[state.currentView] !== false;
+        if (!currentViewPermitted) {
+            const allowedViews = Object.keys(viewPermissions).filter(k => viewPermissions[k]);
+            if (allowedViews.length > 0) {
+                navigateTo(allowedViews[0]);
+            } else {
+                Toast.error("Você não tem permissão para acessar nenhum módulo.");
+            }
         }
     }
 
-    // --- VISIBILIDADE DE LINKS DE GESTÃO ---
+    // --- VISIBILIDADE DE LINKS DE GESTÃO (comum a ambos os modos) ---
     const instLink = document.getElementById('nav-inst-dash-link');
     const usersLink = document.getElementById('nav-users-link');
-    if (state.permissions.is_sys_admin) {
+    if (state.permissions.is_sys_admin || state.permissions.module_admin) {
         if (instLink) {
             instLink.classList.remove('hidden');
             instLink.href = `institution_dashboard.html?id=${state.establishmentId}`;
@@ -2998,7 +3054,16 @@ async function makeCall(patientId, callType) {
         })
     };
 
-    if (callType === 'doctor') {
+    // Detect recall scenario: patient already in a 'chamado-*' status called by this user
+    const isRecallDoctor = callType === 'doctor' && (patient.status === STATUS.CALLED_DOCTOR || patient.status === STATUS.CALLED_RETURN);
+    const isRecallTriage = callType === 'triage' && patient.status === STATUS.CALLED_TRIAGE;
+    const isRecallRadiology = callType === 'radiology' && patient.status === STATUS.CALLED_RX_AMBULATORIAL;
+    const isRecall = isRecallDoctor || isRecallTriage || isRecallRadiology;
+
+    if (isRecall) {
+        // Recall: apenas atualiza timestamps para re-disparar o áudio no Painel
+        // Não altera o status do paciente
+    } else if (callType === 'doctor') {
         const nextCallStatus = patient.status === STATUS.AWAITING_RETURN
             ? STATUS.CALLED_RETURN
             : STATUS.CALLED_DOCTOR;
@@ -3011,7 +3076,9 @@ async function makeCall(patientId, callType) {
     } else if (callType === 'triage') {
         updates.status = STATUS.CALLED_TRIAGE;
         updates.triagedBy = state.user.uid;
-    } else if (callType === 'radiology') updates.status = STATUS.CALLED_RX_AMBULATORIAL;
+    } else if (callType === 'radiology') {
+        updates.status = STATUS.CALLED_RX_AMBULATORIAL;
+    }
 
     await updateDoc(doc(db, `institutions/${state.establishmentId}/patients`, patientId), updates);
     queueCallForPanel({ ...patient, ...updates, calledByRoom: roomName });
@@ -4219,18 +4286,13 @@ window.viewPrescription = function (index) {
     if (!state.prescModal) return;
     const p = window.savedPrescriptions[index];
 
-    // Limpa a função de salvar, pois é só visualização
-    state.prescModal.onSave = null;
+    state.prescModal.onSave = null; // view-only: sem callback de salvar
 
-    // 3. ABRIR COM DADOS REAIS: Passamos o "p.patient" em vez do texto genérico
-    state.prescModal.open(p.patient);
+    // Abre em modo somente-leitura — badge, campos desabilitados, botões ocultos
+    state.prescModal.open(p.patient, true);
 
     state.prescModal.items = [...p.items]; // Injeta os itens salvos
     state.prescModal.refreshList();
-
-    // Esconde o botão de salvar durante a visualização
-    const btnSave = document.getElementById('btn-save-presc');
-    if (btnSave) btnSave.style.display = 'none';
 };
 
 window.editPrescription = function (index) {
@@ -4263,7 +4325,7 @@ window.editPrescription = function (index) {
     };
 
     const patientDataParaEdicao = { ...p.patient, receitaId: p.id };
-    state.prescModal.open(patientDataParaEdicao);
+    state.prescModal.open(patientDataParaEdicao, false); // false = modo edição
     state.prescModal.items = [...p.items];
     state.prescModal.refreshList();
 };

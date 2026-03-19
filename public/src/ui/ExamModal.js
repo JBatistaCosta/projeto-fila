@@ -25,12 +25,13 @@ export class ExamModal {
     }
 
     /**
-     * Opens the modal for a new request or to edit an existing one
+     * Opens the modal for a new request, editing, or view-only mode
      */
-    open(patientData, editRequest = null, editIndex = -1) {
+    open(patientData, editRequest = null, editIndex = -1, isViewOnly = false) {
         this.patientData = patientData;
         this.pendingExams = [];
         this.editingIndex = editIndex;
+        this._isViewOnly = isViewOnly;
 
         // If editing, populate from existing
         if (editRequest && editRequest.exams) {
@@ -54,6 +55,24 @@ export class ExamModal {
             }
 
             this.refreshPendingList();
+        }
+
+        if (isViewOnly) {
+            // 1. Badge no título
+            const titleEl = this.container.querySelector('h2, h3, [class*="modal-title"]');
+            if (titleEl) {
+                titleEl.innerHTML += ` <span class="ml-2 text-xs font-bold bg-blue-100 text-blue-700 border border-blue-300 px-2 py-0.5 rounded-full">[VISUALIZAÇÃO]</span>`;
+            }
+            // 2. Desabilita todos os campos de input
+            this.container.querySelectorAll('input, select, textarea').forEach(el => {
+                el.disabled = true;
+                el.classList.add('opacity-60', 'cursor-not-allowed');
+            });
+            // 3. Oculta botões de adição/salvamento
+            ['btn-add-exam', 'btn-save-exam', 'btn-submit-exam-request', 'exam-submit-btn'].forEach(id => {
+                const el = this.container.querySelector(`#${id}, .${id}`);
+                if (el) el.classList.add('hidden');
+            });
         }
     }
 
