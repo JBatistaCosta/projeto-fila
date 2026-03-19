@@ -150,9 +150,13 @@ async function loadInstitutionDetails() {
 
         if (instSnap.exists()) {
             const data = instSnap.data();
-            const instName = data.name || 'Sem Nome';
-            document.getElementById('inst-name-display').innerText = instName;
-            document.title = `IronHealth - ${instName}`;
+            const instName = data.name || data.tradeName || 'Sem Nome';
+            const nameEl = document.getElementById('inst-name-display');
+            if (nameEl) {
+                nameEl.innerText = instName;
+                nameEl.title = instName; // tooltip para nomes longos
+            }
+            document.title = `IronHealth — ${instName}`;
 
             // Popula form
             document.getElementById('df-name').value = data.name || '';
@@ -1218,6 +1222,26 @@ window.handleRoleSelectionChange = function () {
     customFieldsContainer.innerHTML = html;
 };
 
+// Utilitário: restaurar modal de convite para estado inicial após fechar no modo edição
+function _resetInviteModal() {
+    window._editingUserId = null;
+    const emailField = document.getElementById('invite-email');
+    if (emailField) {
+        emailField.removeAttribute('readonly');
+        emailField.classList.remove('opacity-50', 'cursor-not-allowed');
+    }
+    const modalTitle = document.querySelector('#modal-invite .text-xl');
+    if (modalTitle) modalTitle.innerHTML = '<i data-lucide="user-plus" class="w-5 h-5 text-emerald-400"></i> Convidar Membro';
+    const submitBtn = document.getElementById('btn-send-invite');
+    if (submitBtn) submitBtn.innerHTML = '<i data-lucide="send" class="w-4 h-4"></i> Enviar Convite';
+}
+
+const _origCloseModal = window.closeModal;
+window.closeModal = function (modalId) {
+    if (modalId === 'modal-invite') _resetInviteModal();
+    _origCloseModal(modalId);
+};
+
 document.getElementById('form-invite')?.addEventListener('submit', async (e) => {
     e.preventDefault();
     if (!currentInstId) return;
@@ -1225,14 +1249,59 @@ document.getElementById('form-invite')?.addEventListener('submit', async (e) => 
     const btn = document.getElementById('btn-send-invite');
     const oldHtml = btn.innerHTML;
     btn.disabled = true;
-    btn.innerHTML = `<i data-lucide="loader-2" class="w-4 h-4 animate-spin"></i> Enviando...`;
 
     const selectedRoles = Array.from(document.querySelectorAll('input[name="invite-roles"]:checked')).map(cb => cb.value);
-
     const customFields = {};
-    document.querySelectorAll('#invite-custom-fields-container input[data-custom-field]').forEach(input => {
-        customFields[input.getAttribute('data-custom-field')] = input.value.trim();
+    document.querySelectorAll('#invite-custom-fields-container [data-custom-field]').forEach(input => {
+        customFields[input.getAttribute('data-custom-field')] = input.value?.trim() || '';
     });
+
+    // ── MODO EDIÇÃO ──────────────────────────────────────────────────────────
+    if (window._editingUserId) {
+        btn.innerHTML = `<i data-lucide="loader-2" class="w-4 h-4 animate-spin"></i> Salvando...`;
+        const uid = window._editingUserId;
+        const fullName = document.getElementById('invite-name').value.trim();
+        const cpf = document.getElementById('invite-cpf').value.trim() || null;
+        const gender = document.getElementById('invite-gender').value || 'M';
+        const now = new Date();
+
+        // Campos de conselho profissional vindos dos custom fields
+        const councilNumber        = customFields['councilNumber']        || null;
+        const councilUF            = customFields['councilUF']            || null;
+        const councilAcronym       = customFields['councilAcronym']       || null;
+        const councilCustomAcronym = customFields['councilCustomAcronym'] || null;
+
+        try {
+            const userInstRef = doc(db, `institutions/${currentInstId}/users`, uid);
+            await updateDoc(userInstRef, {
+                fullName, cpf, gender, roles: selectedRoles,
+                councilNumber, councilUF, councilAcronym, councilCustomAcronym,
+                customFields, updatedAt: now
+            });
+
+            // Atualizar também o perfil global (nome, cpf, gênero)
+            const userProfileRef = doc(db, 'user_profiles', uid);
+            await updateDoc(userProfileRef, {
+                name: fullName, cpf, gender,
+                councilNumber, councilUF, councilAcronym, councilCustomAcronym,
+                updatedAt: now
+            });
+
+            showToast('Usuário atualizado com sucesso!');
+            window.closeModal('modal-invite');
+            window.loadLocalUsers();
+        } catch (err) {
+            console.error(err);
+            showToast(err.message || 'Erro ao salvar alterações.', 'error');
+        } finally {
+            btn.disabled = false;
+            btn.innerHTML = oldHtml;
+        }
+        return; // não continuar para o bloco de convite
+    }
+
+    // ── MODO CONVITE (padrão) ─────────────────────────────────────────────────
+    btn.innerHTML = `<i data-lucide="loader-2" class="w-4 h-4 animate-spin"></i> Enviando...`;
 
     const payload = {
         establishmentId: currentInstId,
@@ -1241,7 +1310,7 @@ document.getElementById('form-invite')?.addEventListener('submit', async (e) => 
         cpf: document.getElementById('invite-cpf').value || null,
         gender: document.getElementById('invite-gender').value || 'M',
         roles: selectedRoles,
-        customFields: customFields, // Envia para o Cloud Function
+        customFields,
         observation: 'Convidado via Painel Local'
     };
 
@@ -1270,10 +1339,15 @@ window.loadLocalUsers = async function () {
         const _collection = collection;
         const querySnapshot = await getDocs(_collection(db, `institutions/${currentInstId}/users`));
 
-        // Cache global roles for title resolution
+        // Cache roles da instituição (globais + específicos desta inst)
         const rolesSnap = await getDocs(_collection(db, 'app_roles'));
         const rolesCache = {};
-        rolesSnap.forEach(r => rolesCache[r.id] = r.data());
+        rolesSnap.forEach(r => {
+            const d = r.data();
+            if (d.institution_id === currentInstId || d.institution_id === null || d.institution_id === undefined) {
+                rolesCache[r.id] = d;
+            }
+        });
 
         let html = '';
         if (querySnapshot.empty) {
@@ -1285,7 +1359,7 @@ window.loadLocalUsers = async function () {
                 const rolesStr = data.roles && data.roles.length
                     ? data.roles.map(r => {
                         const rd = rolesCache[r];
-                        return rd ? (rd.name || rd.acronym || r) : r;
+                        return rd ? (rd.name || rd.acronym || r) : `<span class="text-slate-600 text-[10px]" title="ID: ${r}">Cargo não identificado</span>`;
                     }).join(', ')
                     : 'Nenhum';
 
