@@ -105,6 +105,9 @@ const _inviteToken = urlParams.get('invite') || null;
 if (_inviteToken) {
     window.history.replaceState({}, '', window.location.pathname);
 }
+// Flag de módulo: true enquanto o usuário está na tela de definição de senha do convite.
+// Impede que onAuthStateChanged dispare handleUserLogin antes da senha ser definida.
+let _invitePasswordPending = false;
 
 if (qrSessionId && establishmentId) {
     handleQrCodeMode();
@@ -112,8 +115,8 @@ if (qrSessionId && establishmentId) {
     // Modo Normal (Estabelecimento)
     onAuthStateChanged(auth, async (user) => {
         if (user && !user.isAnonymous) {
-            // Se acabou de aceitar convite, aguardar submitInvitePassword antes de continuar
-            if (user._inviteAcceptancePending) return;
+            // Se está na tela de definição de senha do convite, aguardar antes de continuar
+            if (_invitePasswordPending) return;
             await handleUserLogin(user);
         } else {
             // Sem sessão: verificar se há token de convite pendente
@@ -170,10 +173,9 @@ async function handleInviteAcceptance(token) {
         const label = document.getElementById('invite-institution-label');
         if (label) label.textContent = `Bem-vindo(a)! Acesso para: ${email}`;
 
-        // Sign in com custom token (sem disparar o fluxo normal do onAuthStateChanged)
-        const userCred = await signInWithCustomToken(auth, customToken);
-        // Marcar que está pendente de definir senha (evita redirect prematuro)
-        userCred.user._inviteAcceptancePending = true;
+        // Sign in com custom token — ativar flag ANTES para bloquear onAuthStateChanged
+        _invitePasswordPending = true;
+        await signInWithCustomToken(auth, customToken);
 
         // Mostrar formulário de senha
         document.getElementById('invite-loading')?.classList.add('hidden');
@@ -210,8 +212,8 @@ window.submitInvitePassword = async function () {
         await updatePassword(auth.currentUser, pwd);
         Toast.success('Senha definida! Bem-vindo ao sistema.');
 
-        // Remover flag de pendência e ocultar painel — deixar onAuthStateChanged continuar
-        if (auth.currentUser) delete auth.currentUser._inviteAcceptancePending;
+        // Liberar flag e ocultar painel — onAuthStateChanged já não bloqueará mais
+        _invitePasswordPending = false;
         document.getElementById('invite-panel')?.classList.add('hidden');
 
         // Disparar manualmente o fluxo de login
