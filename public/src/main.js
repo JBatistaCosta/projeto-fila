@@ -4,6 +4,8 @@ import {
     onAuthStateChanged,
     signInWithEmailAndPassword,
     createUserWithEmailAndPassword,
+    signInWithCustomToken,
+    updatePassword,
     signOut
 } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
 import {
@@ -12,6 +14,7 @@ import {
     limit, startAt, endAt, startAfter, runTransaction, increment, arrayUnion, arrayRemove, Timestamp
 } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
 import { ref, uploadBytes, getDownloadURL } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-storage.js";
+import { httpsCallable } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-functions.js";
 
 // UI e Serviços
 import { CertificateModal } from './ui/CertificateModal.js';
@@ -97,14 +100,27 @@ const urlParams = new URLSearchParams(window.location.search);
 const qrSessionId = urlParams.get('qrSessionId');
 const establishmentId = urlParams.get('establishmentId');
 
+// Capturar token de convite (se presente) e limpar URL imediatamente
+const _inviteToken = urlParams.get('invite') || null;
+if (_inviteToken) {
+    window.history.replaceState({}, '', window.location.pathname);
+}
+
 if (qrSessionId && establishmentId) {
     handleQrCodeMode();
 } else {
     // Modo Normal (Estabelecimento)
     onAuthStateChanged(auth, async (user) => {
         if (user && !user.isAnonymous) {
+            // Se acabou de aceitar convite, aguardar submitInvitePassword antes de continuar
+            if (user._inviteAcceptancePending) return;
             await handleUserLogin(user);
         } else {
+            // Sem sessão: verificar se há token de convite pendente
+            if (_inviteToken) {
+                handleInviteAcceptance(_inviteToken);
+                return;
+            }
             handleUserLogout(user);
         }
     });
@@ -129,8 +145,82 @@ window.selectPortalCard = function (type) {
 window.showPortalCards = function () {
     document.getElementById('portal-cards-grid').classList.remove('hidden');
     document.getElementById('login-panel').classList.add('hidden');
+    document.getElementById('invite-panel')?.classList.add('hidden');
     const err = document.getElementById('login-error');
     if (err) { err.textContent = ''; err.classList.add('hidden'); }
+};
+
+// ─── Invite Acceptance Flow ────────────────────────────────────────────────────
+
+async function handleInviteAcceptance(token) {
+    // Garantir que o auth-container está visível e mostrar o painel de convite
+    const authContainer = document.getElementById('auth-container');
+    if (authContainer) authContainer.classList.remove('hidden');
+    document.getElementById('portal-cards-grid')?.classList.add('hidden');
+    document.getElementById('login-panel')?.classList.add('hidden');
+    const invitePanel = document.getElementById('invite-panel');
+    if (invitePanel) invitePanel.classList.remove('hidden');
+
+    try {
+        const acceptFn = httpsCallable(functions, 'acceptInvite');
+        const result = await acceptFn({ token });
+        const { customToken, email } = result.data;
+
+        // Atualizar label com email do usuário
+        const label = document.getElementById('invite-institution-label');
+        if (label) label.textContent = `Bem-vindo(a)! Acesso para: ${email}`;
+
+        // Sign in com custom token (sem disparar o fluxo normal do onAuthStateChanged)
+        const userCred = await signInWithCustomToken(auth, customToken);
+        // Marcar que está pendente de definir senha (evita redirect prematuro)
+        userCred.user._inviteAcceptancePending = true;
+
+        // Mostrar formulário de senha
+        document.getElementById('invite-loading')?.classList.add('hidden');
+        document.getElementById('invite-form-section')?.classList.remove('hidden');
+        document.getElementById('invite-password')?.focus();
+
+    } catch (err) {
+        console.error('Erro ao aceitar convite:', err);
+        document.getElementById('invite-loading')?.classList.add('hidden');
+        document.getElementById('invite-error-section')?.classList.remove('hidden');
+        const msg = document.getElementById('invite-error-msg');
+        if (msg) {
+            if (err.message?.includes('expired') || err.code === 'functions/deadline-exceeded')
+                msg.textContent = 'Este convite expirou. Solicite um novo ao administrador.';
+            else if (err.message?.includes('used') || err.code === 'functions/failed-precondition')
+                msg.textContent = 'Este convite já foi utilizado. Faça login normalmente.';
+            else
+                msg.textContent = 'Link inválido ou expirado. Solicite um novo convite.';
+        }
+    }
+}
+
+window.submitInvitePassword = async function () {
+    const pwd = document.getElementById('invite-password')?.value?.trim() || '';
+    const conf = document.getElementById('invite-password-confirm')?.value?.trim() || '';
+
+    if (pwd !== conf) { Toast.error('As senhas não coincidem.'); return; }
+    if (pwd.length < 8) { Toast.error('A senha deve ter no mínimo 8 caracteres.'); return; }
+
+    const btn = document.querySelector('#invite-form-section button');
+    if (btn) { btn.disabled = true; btn.textContent = 'Aguarde...'; }
+
+    try {
+        await updatePassword(auth.currentUser, pwd);
+        Toast.success('Senha definida! Bem-vindo ao sistema.');
+
+        // Remover flag de pendência e ocultar painel — deixar onAuthStateChanged continuar
+        if (auth.currentUser) delete auth.currentUser._inviteAcceptancePending;
+        document.getElementById('invite-panel')?.classList.add('hidden');
+
+        // Disparar manualmente o fluxo de login
+        await handleUserLogin(auth.currentUser);
+
+    } catch (err) {
+        Toast.error('Erro ao definir senha: ' + err.message);
+        if (btn) { btn.disabled = false; btn.textContent = 'Definir Senha e Entrar'; }
+    }
 };
 
 // ─── Context Modal State ───────────────────────────────────────────────────────

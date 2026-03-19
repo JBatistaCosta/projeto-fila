@@ -124,6 +124,54 @@ export const Layout = {
                         <p class="text-center text-xs text-slate-700 mt-6">O acesso é gerenciado pela sua Instituição.<br>Solicite ao Administrador local.</p>
                     </div>
 
+                    <!-- ── INVITE ACCEPTANCE PANEL (shown when URL has ?invite=TOKEN) ── -->
+                    <div id="invite-panel" class="hidden w-full max-w-md">
+                        <div class="text-center mb-6">
+                            <div class="w-14 h-14 bg-emerald-600 rounded-2xl flex items-center justify-center mx-auto mb-4 shadow-lg shadow-emerald-600/30">
+                                <svg class="w-7 h-7 text-white" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor">
+                                    <path stroke-linecap="round" stroke-linejoin="round" d="M21.75 6.75v10.5a2.25 2.25 0 0 1-2.25 2.25h-15a2.25 2.25 0 0 1-2.25-2.25V6.75m19.5 0A2.25 2.25 0 0 0 19.5 4.5h-15a2.25 2.25 0 0 0-2.25 2.25m19.5 0v.243a2.25 2.25 0 0 1-1.07 1.916l-7.5 4.615a2.25 2.25 0 0 1-2.36 0L3.32 8.91a2.25 2.25 0 0 1-1.07-1.916V6.75"/>
+                                </svg>
+                            </div>
+                            <h2 class="text-xl font-black text-white">Aceitar Convite</h2>
+                            <p id="invite-institution-label" class="text-slate-400 text-sm mt-1">Validando convite...</p>
+                        </div>
+
+                        <!-- Loading state -->
+                        <div id="invite-loading" class="text-center py-8">
+                            <i data-lucide="loader-2" class="w-8 h-8 animate-spin text-emerald-400 mx-auto"></i>
+                        </div>
+
+                        <!-- Form state (shown after acceptInvite succeeds + signInWithCustomToken) -->
+                        <div id="invite-form-section" class="hidden space-y-4">
+                            <p class="text-slate-300 text-sm text-center">Defina sua senha de acesso ao sistema:</p>
+                            <div>
+                                <label class="text-xs text-slate-400 mb-1.5 block font-medium">Nova senha</label>
+                                <input id="invite-password" type="password" placeholder="Mínimo 8 caracteres"
+                                    class="w-full bg-slate-800 border border-slate-700 rounded-xl px-4 py-3 text-white text-sm focus:ring-2 focus:ring-emerald-500/30 focus:border-emerald-500 transition"/>
+                            </div>
+                            <div>
+                                <label class="text-xs text-slate-400 mb-1.5 block font-medium">Confirmar senha</label>
+                                <input id="invite-password-confirm" type="password" placeholder="Repita a senha"
+                                    class="w-full bg-slate-800 border border-slate-700 rounded-xl px-4 py-3 text-white text-sm focus:ring-2 focus:ring-emerald-500/30 focus:border-emerald-500 transition"/>
+                            </div>
+                            <button onclick="window.submitInvitePassword()"
+                                class="w-full bg-emerald-600 hover:bg-emerald-500 text-white font-bold py-3 rounded-xl transition shadow-lg shadow-emerald-600/20">
+                                Definir Senha e Entrar
+                            </button>
+                        </div>
+
+                        <!-- Error state -->
+                        <div id="invite-error-section" class="hidden text-center py-6 space-y-4">
+                            <div class="w-14 h-14 bg-red-500/10 rounded-full flex items-center justify-center mx-auto">
+                                <i data-lucide="x-circle" class="w-7 h-7 text-red-400"></i>
+                            </div>
+                            <p class="text-red-400 text-sm font-medium" id="invite-error-msg">Link inválido ou expirado.</p>
+                            <button onclick="window.showPortalCards()" class="text-indigo-400 text-sm hover:underline">
+                                ← Voltar ao login
+                            </button>
+                        </div>
+                    </div><!-- /#invite-panel -->
+
                 </div><!-- /right column -->
             </div><!-- /grid -->
         </div><!-- /#auth-container -->

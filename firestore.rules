@@ -174,5 +174,17 @@ service cloud.firestore {
       allow read: if isAuthenticated();
       allow write: if isSuperAdmin();
     }
+
+    // --- 12. TOKENS DE CONVITE ---
+    // Acesso exclusivo via Admin SDK (Cloud Functions). Cliente nunca acessa diretamente.
+    match /invite_tokens/{tokenId} {
+      allow read, write: if false;
+    }
+
+    // --- 13. FILA DE EMAILS (Firebase Trigger Email Extension) ---
+    // A extension lê desta coleção automaticamente. Escrita apenas via Cloud Functions (Admin SDK).
+    match /mail/{mailId} {
+      allow read, write: if false;
+    }
   }
 }

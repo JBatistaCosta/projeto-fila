@@ -9,6 +9,7 @@ const logger = require("firebase-functions/logger");
 const { archivePatientData } = require("./history.js");
 const { getAuth } = require("firebase-admin/auth");
 const { transformRows, loadToFirestore, reprocessRegexFields, normalizeSearch } = require("./cmedTransform.js");
+const crypto = require('crypto');
 
 // Initialize Firebase and Text-to-Speech client
 initializeApp();
@@ -229,12 +230,261 @@ exports.secureInviteUser = onCall(async (request) => {
             created_at: now
         });
 
+        // --- Enviar email de convite (apenas para novos usuários) ---
+        if (isNewUser && email && establishmentId) {
+            try {
+                const instSnap = await db.doc(`institutions/${establishmentId}`).get();
+                const instName = instSnap.exists ? (instSnap.data().name || '') : '';
+                const appUrl = 'https://fila-atendimento-472912.web.app';
+                const { token } = await _generateInviteToken(db, {
+                    uid, email,
+                    institutionId: establishmentId,
+                    institutionName: instName,
+                    inviterName: request.auth.token.name || request.auth.token.email || ''
+                });
+                await _sendInviteEmail(db, {
+                    to: email,
+                    subject: `Convite de acesso — ${instName}`,
+                    html: _buildInviteEmailHtml({ fullName, institutionName: instName, inviteLink: `${appUrl}/?invite=${token}`, expiresHours: 48 })
+                });
+            } catch (emailErr) {
+                // Não falhar o convite por erro de email — logar e continuar
+                logger.warn('Falha ao enviar email de convite:', emailErr.message);
+            }
+        }
+
         return { success: true, uid: uid, isNewUser };
 
     } catch (error) {
         logger.error("Error managing user:", error);
         throw new HttpsError('internal', error.message);
     }
+});
+
+// ─────────────────────────────────────────────────────────────────────────────
+// HELPERS INTERNOS — Email de Convite
+// ─────────────────────────────────────────────────────────────────────────────
+
+/**
+ * Gera um token de convite único de 48h, invalidando tokens anteriores do mesmo uid+instituição.
+ */
+async function _generateInviteToken(db, { uid, email, institutionId, institutionName, inviterName }) {
+    const now = new Date();
+    const expiresAt = new Date(now.getTime() + 48 * 60 * 60 * 1000);
+    const token = crypto.randomBytes(32).toString('hex');
+
+    // Invalidar tokens anteriores pendentes do mesmo uid + institutionId
+    const oldSnap = await db.collection('invite_tokens')
+        .where('uid', '==', uid)
+        .where('institutionId', '==', institutionId ?? null)
+        .where('used', '==', false)
+        .get();
+    if (!oldSnap.empty) {
+        const batch = db.batch();
+        oldSnap.forEach(d => batch.update(d.ref, { used: true, invalidatedAt: now }));
+        await batch.commit();
+    }
+
+    await db.collection('invite_tokens').doc(token).set({
+        token, uid, email,
+        institutionId: institutionId ?? null,
+        institutionName: institutionName ?? '',
+        inviterName: inviterName ?? '',
+        createdAt: now,
+        expiresAt,
+        used: false,
+        sentCount: 1,
+        lastSentAt: now
+    });
+    return { token, expiresAt };
+}
+
+/**
+ * Adiciona um documento na coleção `mail` para disparo pelo Firebase Trigger Email Extension.
+ */
+async function _sendInviteEmail(db, { to, subject, html }) {
+    await db.collection('mail').add({
+        to: [to],
+        message: { subject, html }
+    });
+}
+
+/**
+ * Constrói o HTML do email de convite com inline styles.
+ */
+function _buildInviteEmailHtml({ fullName, institutionName, inviteLink, expiresHours }) {
+    return `<!DOCTYPE html>
+<html lang="pt-BR">
+<head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0"></head>
+<body style="margin:0;padding:0;background:#0f172a;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Arial,sans-serif;">
+  <table width="100%" cellpadding="0" cellspacing="0" style="min-height:100vh;background:#0f172a;">
+    <tr><td align="center" style="padding:40px 16px;">
+      <table width="100%" style="max-width:520px;background:#1e293b;border-radius:16px;overflow:hidden;border:1px solid #334155;">
+        <!-- Header -->
+        <tr><td style="background:linear-gradient(135deg,#1e3a5f,#1e2a4a);padding:32px 40px;text-align:center;">
+          <div style="display:inline-block;width:56px;height:56px;background:#4f46e5;border-radius:14px;line-height:56px;font-size:28px;margin-bottom:16px;">🏥</div>
+          <h1 style="margin:0;color:#fff;font-size:22px;font-weight:800;letter-spacing:-0.5px;">IronHealth</h1>
+          <p style="margin:6px 0 0;color:#94a3b8;font-size:13px;">Gestão Hospitalar Integrada</p>
+        </td></tr>
+        <!-- Body -->
+        <tr><td style="padding:36px 40px;">
+          <p style="margin:0 0 8px;color:#94a3b8;font-size:13px;font-weight:600;text-transform:uppercase;letter-spacing:1px;">Convite de Acesso</p>
+          <h2 style="margin:0 0 20px;color:#f1f5f9;font-size:20px;font-weight:700;">Olá, ${fullName}!</h2>
+          <p style="margin:0 0 20px;color:#cbd5e1;font-size:14px;line-height:1.7;">
+            Você foi convidado(a) para acessar o sistema <strong style="color:#fff;">${institutionName}</strong> na plataforma IronHealth.
+          </p>
+          <p style="margin:0 0 28px;color:#cbd5e1;font-size:14px;line-height:1.7;">
+            Clique no botão abaixo para aceitar o convite e definir sua senha de acesso:
+          </p>
+          <!-- CTA Button -->
+          <div style="text-align:center;margin-bottom:28px;">
+            <a href="${inviteLink}" style="display:inline-block;background:#4f46e5;color:#fff;text-decoration:none;font-size:15px;font-weight:700;padding:14px 36px;border-radius:10px;letter-spacing:0.2px;">
+              Aceitar Convite →
+            </a>
+          </div>
+          <!-- Expiry notice -->
+          <div style="background:#0f172a;border:1px solid #334155;border-radius:10px;padding:14px 18px;margin-bottom:24px;">
+            <p style="margin:0;color:#94a3b8;font-size:12px;line-height:1.6;">
+              ⏰ <strong style="color:#f59e0b;">Atenção:</strong> Este link expira em <strong style="color:#fbbf24;">${expiresHours} horas</strong>.
+              Após esse prazo, solicite um novo convite ao administrador.
+            </p>
+          </div>
+          <!-- Link fallback -->
+          <p style="margin:0;color:#64748b;font-size:11px;line-height:1.6;">
+            Se o botão não funcionar, copie e cole este link no navegador:<br>
+            <a href="${inviteLink}" style="color:#818cf8;word-break:break-all;">${inviteLink}</a>
+          </p>
+        </td></tr>
+        <!-- Footer -->
+        <tr><td style="padding:20px 40px;border-top:1px solid #1e293b;text-align:center;">
+          <p style="margin:0;color:#475569;font-size:11px;">© ${new Date().getFullYear()} IronHealth · Este é um email automático, não responda.</p>
+        </td></tr>
+      </table>
+    </td></tr>
+  </table>
+</body>
+</html>`;
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// CLOUD FUNCTION: resendInviteEmail
+// ─────────────────────────────────────────────────────────────────────────────
+
+/**
+ * Reenvia o email de convite para um usuário já cadastrado.
+ * Parâmetros: { uid, institutionId }
+ */
+exports.resendInviteEmail = onCall(async (request) => {
+    if (!request.auth) {
+        throw new HttpsError('unauthenticated', 'Autenticação obrigatória.');
+    }
+
+    const { uid, institutionId } = request.data;
+    if (!uid) throw new HttpsError('invalid-argument', 'uid é obrigatório.');
+
+    const db = getFirestore();
+
+    // Verificar permissão: SuperAdmin ou ADM local da instituição
+    let isSuperAdmin = false;
+    const callerProfile = await db.collection('user_profiles').doc(request.auth.uid).get();
+    if (callerProfile.exists && callerProfile.data().isSuperAdmin === true) isSuperAdmin = true;
+
+    if (!isSuperAdmin && institutionId) {
+        const callerDoc = await db.doc(`institutions/${institutionId}/users/${request.auth.uid}`).get();
+        const callerData = callerDoc.data();
+        const isAdmin = callerData && callerData.roles &&
+            (callerData.roles.includes('admin') || callerData.roles.includes('ADM'));
+        if (!isAdmin) throw new HttpsError('permission-denied', 'Apenas administradores podem reenviar convites.');
+    } else if (!isSuperAdmin) {
+        throw new HttpsError('permission-denied', 'Permissão negada.');
+    }
+
+    // Buscar dados do usuário convidado
+    const targetProfile = await db.collection('user_profiles').doc(uid).get();
+    if (!targetProfile.exists) throw new HttpsError('not-found', 'Usuário não encontrado.');
+    const { email, name: fullName } = targetProfile.data();
+    if (!email) throw new HttpsError('internal', 'Email do usuário não encontrado.');
+
+    // Buscar nome da instituição
+    let instName = '';
+    if (institutionId) {
+        const instSnap = await db.doc(`institutions/${institutionId}`).get();
+        if (instSnap.exists) instName = instSnap.data().name || '';
+    }
+
+    // Gerar novo token (invalida anteriores)
+    const appUrl = 'https://fila-atendimento-472912.web.app';
+    const { token } = await _generateInviteToken(db, {
+        uid, email,
+        institutionId: institutionId ?? null,
+        institutionName: instName,
+        inviterName: request.auth.token.name || request.auth.token.email || ''
+    });
+
+    // Enviar email
+    await _sendInviteEmail(db, {
+        to: email,
+        subject: `Convite de acesso — ${instName}`,
+        html: _buildInviteEmailHtml({ fullName: fullName || email, institutionName: instName, inviteLink: `${appUrl}/?invite=${token}`, expiresHours: 48 })
+    });
+
+    // Auditoria
+    await db.collection('audit_logs').add({
+        action_type: 'RESEND_INVITE',
+        actor_uid: request.auth.uid,
+        actor_email: request.auth.token.email,
+        target_uid: uid,
+        target_email: email,
+        establishment_id: institutionId || 'SAAS_GLOBAL',
+        details: `Convite reenviado para ${email}`,
+        created_at: new Date()
+    });
+
+    return { success: true };
+});
+
+// ─────────────────────────────────────────────────────────────────────────────
+// CLOUD FUNCTION: acceptInvite
+// ─────────────────────────────────────────────────────────────────────────────
+
+/**
+ * Valida um token de convite e retorna um customToken para sign-in.
+ * Não requer autenticação prévia (request.auth pode ser null).
+ * Parâmetros: { token }
+ */
+exports.acceptInvite = onCall(async (request) => {
+    const { token } = request.data;
+    if (!token || typeof token !== 'string' || token.length !== 64) {
+        throw new HttpsError('invalid-argument', 'Token inválido.');
+    }
+
+    const db = getFirestore();
+    const auth = getAuth();
+
+    const tokenDoc = await db.collection('invite_tokens').doc(token).get();
+    if (!tokenDoc.exists) {
+        throw new HttpsError('not-found', 'Token de convite não encontrado.');
+    }
+
+    const data = tokenDoc.data();
+
+    if (data.used) {
+        throw new HttpsError('failed-precondition', 'Este convite já foi utilizado (used).');
+    }
+
+    const now = new Date();
+    const expiresAt = data.expiresAt instanceof Date ? data.expiresAt : data.expiresAt.toDate();
+    if (now > expiresAt) {
+        throw new HttpsError('deadline-exceeded', 'Este convite expirou (expired).');
+    }
+
+    // Marcar como usado
+    await tokenDoc.ref.update({ used: true, usedAt: now });
+
+    // Criar custom token para sign-in no cliente
+    const customToken = await auth.createCustomToken(data.uid);
+
+    return { customToken, email: data.email };
 });
 
 /**

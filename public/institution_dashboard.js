@@ -1331,6 +1331,9 @@ window.loadLocalUsers = async function () {
                              <button onclick="openEditUserModal('${uid}')" class="p-2 text-blue-400 hover:text-white hover:bg-blue-600 rounded transition" title="Editar">
                                     <i data-lucide="pencil" class="w-4 h-4"></i>
                                 </button>
+                             <button onclick="resendInvite('${uid}', '${data.email}')" class="p-2 text-amber-400 hover:text-white hover:bg-amber-600 rounded transition" title="Reenviar Convite por Email">
+                                    <i data-lucide="mail" class="w-4 h-4"></i>
+                                </button>
                              ${data.status === 'REVOKED' ?
                         `<button onclick="toggleUserStatus('${uid}', '${data.email}', 'RESTORE')" class="p-2 text-emerald-500 hover:text-white hover:bg-emerald-600 rounded transition" title="Restaurar Acesso">
                                     <i data-lucide="check-circle" class="w-4 h-4"></i>
@@ -1355,6 +1358,19 @@ window.loadLocalUsers = async function () {
         tbody.innerHTML = `<tr><td colspan="4" class="p-8 text-center text-red-400">Erro ao carregar usuários.</td></tr>`;
     }
 }
+
+window.resendInvite = async function (uid, email) {
+    if (!confirm(`Reenviar email de convite para ${email}?`)) return;
+    try {
+        showToast('Reenviando convite...', 'success');
+        const resendFn = httpsCallable(functions, 'resendInviteEmail');
+        await resendFn({ uid, institutionId: currentInstId });
+        showToast(`Convite reenviado para ${email}`, 'success');
+    } catch (err) {
+        console.error(err);
+        showToast('Erro ao reenviar convite: ' + (err.message || err), 'error');
+    }
+};
 
 window.toggleUserStatus = async function (uid, email, action) {
     if (!confirm(`Tem certeza que deseja ${action === 'REVOKE' ? 'REVOGAR' : 'RESTAURAR'} o acesso de ${email}?`)) return;
