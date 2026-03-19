@@ -7,7 +7,7 @@ import { renderLocationTree, getLocationIcon } from './uiadmin/templates/structu
 
 const auth = getAuth(app);
 const db = getFirestore(app);
-const functions = getFunctions(app, 'southamerica-east1');
+const functions = getFunctions(app);
 
 // Variáveis Globais da Sessão
 let currentInstId = null;
@@ -150,7 +150,9 @@ async function loadInstitutionDetails() {
 
         if (instSnap.exists()) {
             const data = instSnap.data();
-            document.getElementById('inst-name-display').innerText = data.name || 'Sem Nome';
+            const instName = data.name || 'Sem Nome';
+            document.getElementById('inst-name-display').innerText = instName;
+            document.title = `IronHealth - ${instName}`;
 
             // Popula form
             document.getElementById('df-name').value = data.name || '';
@@ -1033,7 +1035,20 @@ window.openRoleForEdit = function (id, name, cbo, acronym, permsEncoded) {
 
 
 // --- EQUIPE LOCAL (USERS) ---
+window._editingUserId = null; // Flag para distinguir edição de criação
+
 window.openInviteModal = async function () {
+    // Reset modo edição
+    window._editingUserId = null;
+    const emailField = document.getElementById('invite-email');
+    if (emailField) { emailField.removeAttribute('readonly'); emailField.classList.remove('opacity-50', 'cursor-not-allowed'); }
+
+    // Restaurar título e botão para modo criação
+    const modalTitle = document.querySelector('#modal-invite .text-xl');
+    if (modalTitle) modalTitle.innerHTML = '<i data-lucide="user-plus" class="w-5 h-5 text-emerald-500"></i> Convidar Membro';
+    const submitBtn = document.getElementById('btn-send-invite');
+    if (submitBtn) submitBtn.innerHTML = '<i data-lucide="send" class="w-4 h-4"></i> Enviar Convite';
+
     document.getElementById('form-invite').reset();
     document.getElementById('invite-custom-fields-container').innerHTML = '';
     window.openModal('modal-invite');
@@ -1069,23 +1084,88 @@ window.openInviteModal = async function () {
     }
 }
 
+window.openEditUserModal = async function (uid) {
+    if (!currentInstId || !uid) return;
+
+    try {
+        // 1. Buscar dados do usuário
+        const userRef = doc(db, `institutions/${currentInstId}/users`, uid);
+        const userSnap = await getDoc(userRef);
+        if (!userSnap.exists()) { showToast('Usuário não encontrado.', 'error'); return; }
+        const userData = userSnap.data();
+
+        // 2. Abrir o modal (carrega cargos e reseta form)
+        await window.openInviteModal();
+
+        // 3. Setar flag de edição
+        window._editingUserId = uid;
+
+        // 4. Alterar título e botão para modo edição
+        const modalTitle = document.querySelector('#modal-invite .text-xl');
+        if (modalTitle) modalTitle.innerHTML = '<i data-lucide="pencil" class="w-5 h-5 text-blue-400"></i> Editar Membro';
+        const submitBtn = document.getElementById('btn-send-invite');
+        if (submitBtn) submitBtn.innerHTML = '<i data-lucide="save" class="w-4 h-4"></i> Salvar Alterações';
+
+        // 5. Preencher campos básicos
+        document.getElementById('invite-name').value = userData.fullName || '';
+        const emailField = document.getElementById('invite-email');
+        emailField.value = userData.email || '';
+        emailField.setAttribute('readonly', true);
+        emailField.classList.add('opacity-50', 'cursor-not-allowed');
+
+        document.getElementById('invite-cpf').value = userData.cpf || '';
+        document.getElementById('invite-gender').value = userData.gender || 'M';
+
+        // 6. Marcar cargos atuais (aguardar renderização dos checkboxes)
+        await new Promise(r => setTimeout(r, 200)); // Espera cargos renderizarem
+        if (Array.isArray(userData.roles)) {
+            userData.roles.forEach(roleId => {
+                const cb = document.querySelector(`input[name="invite-roles"][value="${roleId}"]`);
+                if (cb) cb.checked = true;
+            });
+        }
+
+        // 7. Disparar renderização de campos customizados
+        window.handleRoleSelectionChange();
+
+        // 8. Preencher campos customizados (aguardar renderização)
+        if (userData.customFields && typeof userData.customFields === 'object') {
+            await new Promise(r => setTimeout(r, 100));
+            Object.entries(userData.customFields).forEach(([key, value]) => {
+                const input = document.querySelector(`[data-custom-field="${key}"]`);
+                if (input) input.value = value || '';
+            });
+        }
+
+        if (window.lucide) window.lucide.createIcons();
+
+    } catch (err) {
+        console.error('Erro ao abrir edição:', err);
+        showToast('Erro ao carregar dados do usuário.', 'error');
+    }
+}
+
 window.handleRoleSelectionChange = function () {
     const selectedRoles = Array.from(document.querySelectorAll('input[name="invite-roles"]:checked')).map(cb => cb.value);
     const customFieldsContainer = document.getElementById('invite-custom-fields-container');
 
     // Gather all required fields from selected roles
+    // Prioriza required_fields (padrão), fallback para customFields (retrocompatibilidade)
     const fieldsMap = new Map();
     selectedRoles.forEach(roleId => {
         const roleData = window.cachedRoles[roleId];
-        if (roleData && roleData.customFields && Array.isArray(roleData.customFields)) {
-            roleData.customFields.forEach(field => {
-                if (fieldsMap.has(field.name)) {
-                    if (field.required) fieldsMap.get(field.name).required = true;
-                } else {
-                    fieldsMap.set(field.name, { ...field });
-                }
-            });
-        }
+        if (!roleData) return;
+        const fields = (Array.isArray(roleData.required_fields) && roleData.required_fields.length > 0)
+            ? roleData.required_fields
+            : (Array.isArray(roleData.customFields) ? roleData.customFields : []);
+        fields.forEach(field => {
+            const mapKey = field.key || field.name;
+            if (fieldsMap.has(mapKey)) {
+                if (field.required) fieldsMap.get(mapKey).required = true;
+            } else {
+                fieldsMap.set(mapKey, { ...field });
+            }
+        });
     });
 
     if (fieldsMap.size === 0) {
@@ -1094,40 +1174,42 @@ window.handleRoleSelectionChange = function () {
     }
 
     let html = '<label class="block text-xs uppercase font-bold text-emerald-500 mb-2 border-t border-slate-800 pt-4">Campos Adicionais Requeridos pelo Cargo</label><div class="grid grid-cols-2 gap-4">';
-    fieldsMap.forEach((field, name) => {
+    fieldsMap.forEach((field, mapKey) => {
+        const fieldKey = field.key || mapKey;       // chave para data-custom-field
+        const fieldLabel = field.name || field.label || mapKey; // rótulo exibido
         const requiredAttr = field.required ? 'required' : '';
         const requiredLabel = field.required ? '<span class="text-red-400">*</span>' : '<span class="text-slate-500">(Opcional)</span>';
 
         let inputHtml = '';
         if (field.type === 'uf') {
             inputHtml = `
-                <select data-custom-field="${name}" data-custom-type="uf" ${requiredAttr} class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white focus:border-emerald-500 outline-none transition-colors">
+                <select data-custom-field="${fieldKey}" data-custom-type="uf" ${requiredAttr} class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white focus:border-emerald-500 outline-none transition-colors">
                     <option value="">Selecione UF</option>
                     <option value="AC">Acre</option><option value="AL">Alagoas</option><option value="AP">Amapá</option><option value="AM">Amazonas</option><option value="BA">Bahia</option><option value="CE">Ceará</option><option value="DF">Distrito Federal</option><option value="ES">Espírito Santo</option><option value="GO">Goiás</option><option value="MA">Maranhão</option><option value="MT">Mato Grosso</option><option value="MS">Mato Grosso do Sul</option><option value="MG">Minas Gerais</option><option value="PA">Pará</option><option value="PB">Paraíba</option><option value="PR">Paraná</option><option value="PE">Pernambuco</option><option value="PI">Piauí</option><option value="RJ">Rio de Janeiro</option><option value="RN">Rio Grande do Norte</option><option value="RS">Rio Grande do Sul</option><option value="RO">Rondônia</option><option value="RR">Roraima</option><option value="SC">Santa Catarina</option><option value="SP">São Paulo</option><option value="SE">Sergipe</option><option value="TO">Tocantins</option>
                 </select>
             `;
         } else if (field.type === 'date') {
-            inputHtml = `<input type="date" data-custom-field="${name}" data-custom-type="date" ${requiredAttr} class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white focus:border-emerald-500 outline-none transition-colors">`;
+            inputHtml = `<input type="date" data-custom-field="${fieldKey}" data-custom-type="date" ${requiredAttr} class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white focus:border-emerald-500 outline-none transition-colors">`;
         } else if (field.type === 'number') {
-            inputHtml = `<input type="number" data-custom-field="${name}" data-custom-type="number" ${requiredAttr} placeholder="Preencher ${name}" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white focus:border-emerald-500 outline-none transition-colors">`;
+            inputHtml = `<input type="number" data-custom-field="${fieldKey}" data-custom-type="number" ${requiredAttr} placeholder="Preencher ${fieldLabel}" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white focus:border-emerald-500 outline-none transition-colors">`;
         } else if (field.type === 'cbo_search') {
             inputHtml = `
                 <div class="relative w-full">
                     <div class="absolute inset-y-0 left-0 flex items-center pl-3 pointer-events-none text-emerald-500">
                         <i data-lucide="search" class="w-4 h-4"></i>
                     </div>
-                    <input type="text" data-custom-field="${name}" data-custom-type="cbo_search" ${requiredAttr} placeholder="Buscar CBO ou Cargo..." autocomplete="off" onkeyup="searchLocalCBO(this)" class="w-full bg-slate-950 border border-slate-700 rounded-lg pl-9 pr-3 py-2 text-sm text-white focus:border-emerald-500 outline-none transition-colors">
+                    <input type="text" data-custom-field="${fieldKey}" data-custom-type="cbo_search" ${requiredAttr} placeholder="Buscar CBO ou Cargo..." autocomplete="off" onkeyup="searchLocalCBO(this)" class="w-full bg-slate-950 border border-slate-700 rounded-lg pl-9 pr-3 py-2 text-sm text-white focus:border-emerald-500 outline-none transition-colors">
                     <ul class="cbo-autocomplete-results hidden absolute z-50 w-full bg-slate-900 border border-slate-700 rounded-lg mt-1 max-h-48 overflow-y-auto shadow-2xl custom-scrollbar text-xs text-slate-300"></ul>
                 </div>
             `;
         } else {
             // Default: text
-            inputHtml = `<input type="text" data-custom-field="${name}" data-custom-type="text" ${requiredAttr} placeholder="Preencher ${name}" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white focus:border-emerald-500 outline-none transition-colors">`;
+            inputHtml = `<input type="text" data-custom-field="${fieldKey}" data-custom-type="text" ${requiredAttr} placeholder="Preencher ${fieldLabel}" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white focus:border-emerald-500 outline-none transition-colors">`;
         }
 
         html += `
             <div class="col-span-2 md:col-span-1 border border-slate-800 p-3 rounded-lg bg-slate-900/50">
-                <label class="block text-[10px] uppercase font-bold text-slate-400 mb-1 flex justify-between items-center">${name} ${requiredLabel}</label>
+                <label class="block text-[10px] uppercase font-bold text-slate-400 mb-1 flex justify-between items-center">${fieldLabel} ${requiredLabel}</label>
                 ${inputHtml}
             </div>
         `;
@@ -1200,7 +1282,12 @@ window.loadLocalUsers = async function () {
             querySnapshot.forEach(doc => {
                 const data = doc.data();
                 const uid = doc.id;
-                const rolesStr = data.roles && data.roles.length ? data.roles.join(', ') : 'Nenhum';
+                const rolesStr = data.roles && data.roles.length
+                    ? data.roles.map(r => {
+                        const rd = rolesCache[r];
+                        return rd ? (rd.name || rd.acronym || r) : r;
+                    }).join(', ')
+                    : 'Nenhum';
 
                 let statusBadge = `<span class="bg-slate-800 text-slate-400 px-2 py-1 rounded text-[10px] font-bold">DESCONHECIDO</span>`;
                 if (data.status === 'ACTIVE' || !data.status) statusBadge = `<span class="bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 px-2 py-1 rounded text-[10px] font-bold">ATIVO</span>`;
@@ -1240,7 +1327,10 @@ window.loadLocalUsers = async function () {
                          </td>
                          <td class="p-5 text-sm font-mono text-emerald-400">${rolesStr}</td>
                          <td class="p-5">${statusBadge}</td>
-                         <td class="p-5 text-right">
+                         <td class="p-5 text-right flex items-center justify-end gap-1">
+                             <button onclick="openEditUserModal('${uid}')" class="p-2 text-blue-400 hover:text-white hover:bg-blue-600 rounded transition" title="Editar">
+                                    <i data-lucide="pencil" class="w-4 h-4"></i>
+                                </button>
                              ${data.status === 'REVOKED' ?
                         `<button onclick="toggleUserStatus('${uid}', '${data.email}', 'RESTORE')" class="p-2 text-emerald-500 hover:text-white hover:bg-emerald-600 rounded transition" title="Restaurar Acesso">
                                     <i data-lucide="check-circle" class="w-4 h-4"></i>
@@ -1444,15 +1534,7 @@ window.loadValidityDashboard = async function () {
     }
 };
 
-// Auto-populate filter when loading validity dashboard
-const originalSwitchTab = window.switchTab;
-window.switchTab = function (tabId) {
-    if (originalSwitchTab) {
-        // We redefine it completely in the HTML scope usually, but let's hook into it or rely on the HTML directly.
-        // Actually, switchTab is declared in HTML, so we can't easily proxy it here without risk.
-        // The HTML already checks `tabId === 'validity' && loadValidityDashboard`. 
-    }
-}
+// NOTE: switchTab é declarado no HTML inline <script>. Não sobrescrever aqui.
 
 // Populate Sector Filter
 async function populateValidityFilter() {
@@ -1511,10 +1593,16 @@ document.addEventListener('DOMContentLoaded', () => {
         const cnes     = (document.getElementById('df-cnes')?.value || '').trim();
 
         try {
-            await updateDoc(doc(db, 'institutions', currentInstId), {
-                name, tradeName, cnpj, cnes,
-                updated_at: new Date()
-            });
+            const instData = { name, tradeName, cnpj, cnes, updated_at: new Date() };
+
+            await updateDoc(doc(db, 'institutions', currentInstId), instData);
+
+            // Sincroniza também com o sub-documento de configurações para leitura pelo dashboard
+            await setDoc(
+                doc(db, 'institutions', currentInstId, 'configurations', 'main'),
+                instData,
+                { merge: true }
+            );
 
             const nameDisplay = document.getElementById('inst-name-display');
             if (nameDisplay) nameDisplay.innerText = name || 'Sem Nome';

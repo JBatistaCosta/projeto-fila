@@ -23,8 +23,10 @@ const defaultRoles = [
         },
         allowedModules: ['doctor', 'inpatient', 'radiology', 'pharmacy', 'same', 'monitoring', 'panel'],
         required_fields: [
-            { key: 'councilNumber', name: 'Nº do CRM', type: 'text', required: true },
-            { key: 'councilUF', name: 'UF do CRM', type: 'uf', required: true }
+            { key: 'councilNumber',        name: 'Número do Conselho', type: 'text', required: true,  label: 'Número do Conselho' },
+            { key: 'councilUF',            name: 'UF do Conselho',     type: 'uf',   required: true,  label: 'UF do Conselho' },
+            { key: 'councilAcronym',       name: 'Sigla do Conselho',  type: 'text', required: false, label: 'Sigla do Conselho' },
+            { key: 'councilCustomAcronym', name: 'Sigla Customizada',  type: 'text', required: false, label: 'Sigla Customizada' }
         ],
         created_at: new Date()
     },
@@ -38,8 +40,10 @@ const defaultRoles = [
         },
         allowedModules: ['triage', 'nursing', 'inpatient', 'cadastro', 'monitoring', 'panel'],
         required_fields: [
-            { key: 'councilNumber', name: 'Nº do COREN', type: 'text', required: true },
-            { key: 'councilUF', name: 'UF do COREN', type: 'uf', required: true }
+            { key: 'councilNumber',        name: 'Número do Conselho', type: 'text', required: true,  label: 'Número do Conselho' },
+            { key: 'councilUF',            name: 'UF do Conselho',     type: 'uf',   required: true,  label: 'UF do Conselho' },
+            { key: 'councilAcronym',       name: 'Sigla do Conselho',  type: 'text', required: false, label: 'Sigla do Conselho' },
+            { key: 'councilCustomAcronym', name: 'Sigla Customizada',  type: 'text', required: false, label: 'Sigla Customizada' }
         ],
         created_at: new Date()
     },
@@ -51,7 +55,12 @@ const defaultRoles = [
             module_reception_view: true, module_triage: false, module_medical_record: false
         },
         allowedModules: ['reception', 'cadastro', 'monitoring', 'panel', 'announcements'],
-        required_fields: [],
+        required_fields: [
+            { key: 'councilNumber',        name: 'Número do Conselho', type: 'text', required: false, label: 'Número do Conselho' },
+            { key: 'councilUF',            name: 'UF do Conselho',     type: 'uf',   required: false, label: 'UF do Conselho' },
+            { key: 'councilAcronym',       name: 'Sigla do Conselho',  type: 'text', required: false, label: 'Sigla do Conselho' },
+            { key: 'councilCustomAcronym', name: 'Sigla Customizada',  type: 'text', required: false, label: 'Sigla Customizada' }
+        ],
         created_at: new Date()
     },
     {
@@ -62,7 +71,12 @@ const defaultRoles = [
             module_billing: true, module_same: true, module_indicadores: true
         },
         allowedModules: ['billing', 'same', 'reports', 'indicadores', 'monitoring', 'panel'],
-        required_fields: [],
+        required_fields: [
+            { key: 'councilNumber',        name: 'Número do Conselho', type: 'text', required: false, label: 'Número do Conselho' },
+            { key: 'councilUF',            name: 'UF do Conselho',     type: 'uf',   required: false, label: 'UF do Conselho' },
+            { key: 'councilAcronym',       name: 'Sigla do Conselho',  type: 'text', required: false, label: 'Sigla do Conselho' },
+            { key: 'councilCustomAcronym', name: 'Sigla Customizada',  type: 'text', required: false, label: 'Sigla Customizada' }
+        ],
         created_at: new Date()
     },
     {
@@ -71,7 +85,12 @@ const defaultRoles = [
         is_system: true, institution_id: null,
         permissions: { module_reception_view: false, module_triage: false, module_medical_record: false },
         allowedModules: ['panel'],
-        required_fields: [],
+        required_fields: [
+            { key: 'councilNumber',        name: 'Número do Conselho', type: 'text', required: false, label: 'Número do Conselho' },
+            { key: 'councilUF',            name: 'UF do Conselho',     type: 'uf',   required: false, label: 'UF do Conselho' },
+            { key: 'councilAcronym',       name: 'Sigla do Conselho',  type: 'text', required: false, label: 'Sigla do Conselho' },
+            { key: 'councilCustomAcronym', name: 'Sigla Customizada',  type: 'text', required: false, label: 'Sigla Customizada' }
+        ],
         created_at: new Date()
     }
 ];

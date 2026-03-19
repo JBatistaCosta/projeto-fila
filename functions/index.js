@@ -98,7 +98,13 @@ exports.secureInviteUser = onCall(async (request) => {
         throw new HttpsError('unauthenticated', 'The function must be called while authenticated.');
     }
 
-    const { email, fullName, roles, observation, cpf, gender, establishmentId, customFields, councilNumber, councilAcronym, councilCustomAcronym } = request.data;
+    const { email, fullName, roles, observation, cpf, gender, establishmentId, customFields, councilNumber, councilUF, councilAcronym, councilCustomAcronym } = request.data;
+
+    // Campos de conselho: aceita top-level OU via customFields (institution_dashboard envia via customFields)
+    const resolvedCouncilNumber        = councilNumber        || customFields?.councilNumber        || null;
+    const resolvedCouncilUF            = councilUF            || customFields?.councilUF            || null;
+    const resolvedCouncilAcronym       = councilAcronym       || customFields?.councilAcronym       || null;
+    const resolvedCouncilCustomAcronym = councilCustomAcronym || customFields?.councilCustomAcronym || null;
 
     // For SaaS super admin, establishmentId might be null.
     // We adjust the rule: if creating a global SaaS user, only SuperAdmins can do it.
@@ -171,9 +177,10 @@ exports.secureInviteUser = onCall(async (request) => {
             name: fullName,
             cpf: cpf || null,
             gender: gender || null,
-            councilNumber: councilNumber || null,
-            councilAcronym: councilAcronym || null,
-            councilCustomAcronym: councilCustomAcronym || null,
+            councilNumber: resolvedCouncilNumber,
+            councilUF: resolvedCouncilUF,
+            councilAcronym: resolvedCouncilAcronym,
+            councilCustomAcronym: resolvedCouncilCustomAcronym,
             activeInstitutionId: activeInstId,
             institutions: institutionsArray,
             updatedAt: now
@@ -197,9 +204,10 @@ exports.secureInviteUser = onCall(async (request) => {
                 roles, // Array of role strings
                 cpf: cpf || null,
                 gender: gender || null,
-                councilNumber: councilNumber || null,
-                councilAcronym: councilAcronym || null,
-                councilCustomAcronym: councilCustomAcronym || null,
+                councilNumber: resolvedCouncilNumber,
+                councilUF: resolvedCouncilUF,
+                councilAcronym: resolvedCouncilAcronym,
+                councilCustomAcronym: resolvedCouncilCustomAcronym,
                 status: 'ACTIVE',
                 customFields: customFields || {},
                 updatedAt: now,

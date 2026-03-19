@@ -2,3 +2,6 @@ node_modules
 .env
 functions/serviceAccountKey.json
 .firebase-debug.log
+export_context.py
+project_context_for_claude.md
+.claude

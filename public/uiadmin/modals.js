@@ -343,6 +343,56 @@ export const Modals = {
                         </button>
                     </div>
 
+                    <!-- Seção fixa: Identificação Profissional -->
+                    <div id="professional-fields-section" class="mb-5 bg-amber-500/5 border border-amber-500/20 rounded-xl p-4">
+                        <h4 class="text-xs font-bold uppercase text-amber-400 mb-3 flex items-center gap-2">
+                            <i data-lucide="badge-check" class="w-3.5 h-3.5"></i> Campos de Identificação Profissional
+                        </h4>
+                        <p class="text-[10px] text-slate-500 mb-3">Estes campos estão disponíveis em todos os cargos. Marque "Campo Obrigatório" para exigir seu preenchimento no cadastro.</p>
+                        <div class="space-y-2">
+                            <label class="flex items-center justify-between p-3 rounded-lg border border-slate-800 bg-slate-900 hover:border-amber-500/30 cursor-pointer transition-colors">
+                                <div>
+                                    <div class="text-xs font-bold text-white">Número do Conselho</div>
+                                    <div class="text-[10px] text-slate-500 font-mono">councilNumber · text</div>
+                                </div>
+                                <div class="flex items-center gap-2">
+                                    <span class="text-[10px] text-slate-500">Campo Obrigatório</span>
+                                    <input type="checkbox" id="prof-required-councilNumber" class="rounded border-slate-600 text-amber-500 focus:ring-amber-500 bg-slate-800">
+                                </div>
+                            </label>
+                            <label class="flex items-center justify-between p-3 rounded-lg border border-slate-800 bg-slate-900 hover:border-amber-500/30 cursor-pointer transition-colors">
+                                <div>
+                                    <div class="text-xs font-bold text-white">UF do Conselho</div>
+                                    <div class="text-[10px] text-slate-500 font-mono">councilUF · select UF</div>
+                                </div>
+                                <div class="flex items-center gap-2">
+                                    <span class="text-[10px] text-slate-500">Campo Obrigatório</span>
+                                    <input type="checkbox" id="prof-required-councilUF" class="rounded border-slate-600 text-amber-500 focus:ring-amber-500 bg-slate-800">
+                                </div>
+                            </label>
+                            <label class="flex items-center justify-between p-3 rounded-lg border border-slate-800 bg-slate-900 hover:border-amber-500/30 cursor-pointer transition-colors">
+                                <div>
+                                    <div class="text-xs font-bold text-white">Sigla do Conselho</div>
+                                    <div class="text-[10px] text-slate-500 font-mono">councilAcronym · text</div>
+                                </div>
+                                <div class="flex items-center gap-2">
+                                    <span class="text-[10px] text-slate-500">Campo Obrigatório</span>
+                                    <input type="checkbox" id="prof-required-councilAcronym" class="rounded border-slate-600 text-amber-500 focus:ring-amber-500 bg-slate-800">
+                                </div>
+                            </label>
+                            <label class="flex items-center justify-between p-3 rounded-lg border border-slate-800 bg-slate-900 hover:border-amber-500/30 cursor-pointer transition-colors">
+                                <div>
+                                    <div class="text-xs font-bold text-white">Sigla Customizada</div>
+                                    <div class="text-[10px] text-slate-500 font-mono">councilCustomAcronym · text</div>
+                                </div>
+                                <div class="flex items-center gap-2">
+                                    <span class="text-[10px] text-slate-500">Campo Obrigatório</span>
+                                    <input type="checkbox" id="prof-required-councilCustomAcronym" class="rounded border-slate-600 text-amber-500 focus:ring-amber-500 bg-slate-800">
+                                </div>
+                            </label>
+                        </div>
+                    </div>
+
                     <div id="global-role-custom-fields" class="space-y-2">
                         <!-- Rendered by JS -->
                         <div id="global-role-custom-empty"

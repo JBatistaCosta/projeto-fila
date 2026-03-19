@@ -152,27 +152,38 @@ function _bindCadastroListeners() {
         if (el) el.addEventListener('input', () => { el.value = _applyMask(el.value, '(00) 00000-0000'); });
     });
 
-    // CEP mask + auto-fill address
+    // CEP mask + auto-fill address (with loader and IBGE)
     const cepEl = document.getElementById('cep');
     if (cepEl) {
         cepEl.addEventListener('input', () => { cepEl.value = _applyMask(cepEl.value, '00000-000'); });
         cepEl.addEventListener('blur', async () => {
             const cep = cepEl.value.replace(/\D/g, '');
             if (cep.length !== 8) return;
+            // Show loader
+            const loaderEl = document.getElementById('cep-loader');
+            if (loaderEl) loaderEl.classList.remove('hidden');
+            cepEl.disabled = true;
             try {
                 const r = await fetch(`https://viacep.com.br/ws/${cep}/json/`);
                 const d = await r.json();
                 if (d.erro) {
-                    ['logradouro', 'bairro', 'cidade', 'uf'].forEach(id => { const e = document.getElementById(id); if (e) e.value = ''; });
-                    return;
+                    if (typeof Toast !== 'undefined') Toast.warning('CEP não encontrado. Preencha o endereço manualmente.');
+                    ['logradouro', 'bairro', 'cidade', 'uf', 'ibge'].forEach(id => { const e = document.getElementById(id); if (e) e.value = ''; });
+                } else {
+                    const fill = (id, val) => { const e = document.getElementById(id); if (e && val) e.value = val; };
+                    fill('logradouro', d.logradouro?.toUpperCase());
+                    fill('bairro', d.bairro?.toUpperCase());
+                    fill('cidade', d.localidade?.toUpperCase());
+                    fill('uf', d.uf?.toUpperCase());
+                    fill('ibge', d.ibge || '');
+                    document.getElementById('numero')?.focus();
                 }
-                const fill = (id, val) => { const e = document.getElementById(id); if (e && val) e.value = val; };
-                fill('logradouro', d.logradouro?.toUpperCase());
-                fill('bairro', d.bairro?.toUpperCase());
-                fill('cidade', d.localidade?.toUpperCase());
-                fill('uf', d.uf?.toUpperCase());
-                document.getElementById('numero')?.focus();
-            } catch (_) {}
+            } catch (_) {
+                if (typeof Toast !== 'undefined') Toast.error('Erro ao buscar CEP. Verifique sua conexão.');
+            } finally {
+                cepEl.disabled = false;
+                if (loaderEl) loaderEl.classList.add('hidden');
+            }
         });
     }
 
@@ -191,6 +202,16 @@ function _bindCadastroListeners() {
         const check = document.getElementById(`${who}-nao-consta`);
         const inp = document.getElementById(`nome${who === 'mae' ? 'Mae' : 'Pai'}`);
         if (check && inp) check.addEventListener('change', () => { inp.disabled = check.checked; if (check.checked) inp.value = ''; });
+    });
+
+    // Auto-uppercase: logradouro, bairro, cidade
+    ['logradouro', 'bairro', 'cidade', 'profissao'].forEach(id => {
+        const el = document.getElementById(id);
+        if (el) el.addEventListener('input', () => {
+            const pos = el.selectionStart;
+            el.value = el.value.toUpperCase();
+            el.setSelectionRange(pos, pos);
+        });
     });
 }
 
@@ -267,18 +288,30 @@ export const cadastro = () => {
                         <input type="date" id="dataNascimento" name="dataNascimento"
                             class="w-full rounded-lg border border-gray-300 p-2.5 text-sm focus:ring-2 focus:ring-blue-500 outline-none transition">
                     </div>
-                    <div class="md:col-span-2">
-                        <label class="block text-xs font-bold text-gray-600 mb-1">Sexo</label>
-                        <div class="flex items-center gap-6 mt-1.5">
-                            <label class="flex items-center gap-2 cursor-pointer">
-                                <input id="sexo-m" name="sexo" type="radio" value="M" class="h-4 w-4 text-blue-600">
-                                <span class="text-sm font-medium text-gray-700">♂ Masculino</span>
-                            </label>
-                            <label class="flex items-center gap-2 cursor-pointer">
-                                <input id="sexo-f" name="sexo" type="radio" value="F" class="h-4 w-4 text-blue-600">
-                                <span class="text-sm font-medium text-gray-700">♀ Feminino</span>
-                            </label>
-                        </div>
+                    <div class="md:col-span-2"> 
+                        <label class="block text-xs font-bold text-gray-600 mb-1">Sexo <span class="text-red-500">*</span></label>
+                        <select id="sexo" name="sexo"
+                            class="w-full rounded-lg border border-gray-300 p-2.5 text-sm focus:ring-2 focus:ring-blue-500 outline-none transition bg-white">
+                            <option value="">-- Selecionar --</option>
+                            <option value="M">♂️ Masculino</option>
+                            <option value="F">♀️ Feminino</option>
+                            <option value="I">⚧️ Indeterminado</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label for="corEtnia" class="block text-xs font-bold text-gray-600 mb-1">Cor / Etnia
+                            <span class="text-[10px] text-gray-400 font-normal ml-1">(IBGE)</span>
+                        </label>
+                        <select id="corEtnia" name="corEtnia"
+                            class="w-full rounded-lg border border-gray-300 p-2.5 text-sm focus:ring-2 focus:ring-blue-500 outline-none transition bg-white">
+                            <option value="">-- Selecionar --</option>
+                            <option value="Branca">Branca</option>
+                            <option value="Preta">Preta</option>
+                            <option value="Parda">Parda</option>
+                            <option value="Amarela">Amarela</option>
+                            <option value="Indigena">Indígena</option>
+                            <option value="Sem Informacao">Sem Informação</option>
+                        </select>
                     </div>
                     <div>
                         <label for="nacionalidade" class="block text-xs font-bold text-gray-600 mb-1">Nacionalidade</label>
@@ -307,6 +340,13 @@ export const cadastro = () => {
                                 <input type="checkbox" id="pai-nao-consta" class="h-3.5 w-3.5"> Não consta
                             </label>
                         </div>
+                    </div>
+                    <div class="md:col-span-2">
+                        <label for="profissao" class="block text-xs font-bold text-gray-600 mb-1">💼 Profissão</label>
+                        <input type="text" id="profissao" name="profissao"
+                            placeholder="INFORME A PROFISSÃO ATUAL"
+                            class="w-full rounded-lg border border-gray-300 p-2.5 text-sm focus:ring-2 focus:ring-blue-500 outline-none transition uppercase">
+                        <p class="text-[10px] text-gray-400 mt-0.5">ℹ️ Se aposentado, informar a profissão anterior</p>
                     </div>
                 </div>
             </div>
@@ -351,8 +391,14 @@ export const cadastro = () => {
                         <label for="cep" class="block text-xs font-bold text-gray-600 mb-1">CEP
                             <span class="text-[10px] text-gray-400 font-normal ml-1">(auto-preenche)</span>
                         </label>
-                        <input type="text" id="cep" name="cep" placeholder="00000-000" maxlength="9" inputmode="numeric"
-                            class="w-full rounded-lg border border-gray-300 p-2.5 text-sm font-mono focus:ring-2 focus:ring-orange-500 outline-none transition">
+                        <div class="relative">
+                            <input type="text" id="cep" name="cep" placeholder="00000-000" maxlength="9" inputmode="numeric"
+                                class="w-full rounded-lg border border-gray-300 p-2.5 text-sm font-mono focus:ring-2 focus:ring-orange-500 outline-none transition pr-8">
+                            <svg id="cep-loader" class="hidden animate-spin h-4 w-4 text-orange-500 absolute right-2.5 top-3" fill="none" viewBox="0 0 24 24">
+                                <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"/>
+                                <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8H4z"/>
+                            </svg>
+                        </div>
                     </div>
                     <div class="md:col-span-2">
                         <label for="logradouro" class="block text-xs font-bold text-gray-600 mb-1">Logradouro</label>
@@ -404,6 +450,14 @@ export const cadastro = () => {
                             <option value="">--</option>
                             ${UFS.map(uf => `<option value="${uf}">${uf}</option>`).join('')}
                         </select>
+                    </div>
+                    <div>
+                        <label for="ibge" class="block text-xs font-bold text-gray-600 mb-1">🏦 Cód. IBGE
+                            <span class="text-[10px] text-gray-400 font-normal ml-1">(preench. automático)</span>
+                        </label>
+                        <input type="text" id="ibge" name="ibge" readonly
+                            class="w-full rounded-lg border border-gray-200 bg-gray-100 p-2.5 text-sm font-mono text-gray-500 cursor-not-allowed"
+                            placeholder="Preenchido pelo CEP">
                     </div>
                 </div>
             </div>

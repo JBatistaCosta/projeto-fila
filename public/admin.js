@@ -1,5 +1,5 @@
 import { db, auth, functions, storage } from './src/config/firebase.js';
-import { collection, getDocs, doc, getDoc, setDoc, updateDoc, deleteDoc, onSnapshot } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+import { collection, getDocs, doc, getDoc, setDoc, updateDoc, deleteDoc, onSnapshot, query, where } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
 import { onAuthStateChanged, signInWithEmailAndPassword, signOut } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
 import { httpsCallable } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-functions.js";
 
@@ -14,6 +14,7 @@ import { InstitutionsManager } from './uiadmin/InstitutionsManager.js';
 import { CatalogExplorerView } from './uiadmin/templates/catalogExplorer.js';
 import { CatalogCid10View } from './uiadmin/templates/catalogCid10.js';
 import { AiReviewView } from './uiadmin/templates/aiReview.js';
+import { ArchivedInstitutionsView } from './uiadmin/templates/archivedInstitutions.js';
 import { activateCatalogVersion, listCatalogVersions } from './src/modules/catalogModule.js';
 import { invalidateCache } from './src/services/catalogResolver.js';
 
@@ -29,7 +30,8 @@ document.getElementById('app-views').innerHTML =
     OfficialFilesView.render() +
     CatalogExplorerView.render() +
     CatalogCid10View.render() +
-    AiReviewView.render();
+    AiReviewView.render() +
+    ArchivedInstitutionsView.render();
 document.getElementById('modals-root').innerHTML = Modals.render();
 
 // 2. Attach Global switchTab
@@ -41,6 +43,8 @@ window.switchTab = function (tabId) {
     document.getElementById('view-catalog-explorer').classList.add('hidden');
     document.getElementById('view-catalog-cid10').classList.add('hidden');
     document.getElementById('view-ai-review').classList.add('hidden');
+    const viewArchived = document.getElementById('view-archived-institutions');
+    if (viewArchived) viewArchived.classList.add('hidden');
 
     document.getElementById('nav-dashboard').classList.remove('bg-indigo-600', 'text-white', 'shadow-lg', 'shadow-indigo-900/30', 'border-indigo-500');
     document.getElementById('nav-dashboard').classList.add('text-slate-400', 'border-transparent');
@@ -59,6 +63,11 @@ window.switchTab = function (tabId) {
     if (navAiReview) {
         navAiReview.classList.remove('bg-indigo-600', 'text-white', 'shadow-lg', 'shadow-indigo-900/30', 'border-indigo-500');
         navAiReview.classList.add('text-slate-400', 'border-transparent');
+    }
+    const navArchived = document.getElementById('nav-archived-institutions');
+    if (navArchived) {
+        navArchived.classList.remove('bg-orange-600', 'text-white', 'shadow-lg', 'shadow-orange-900/30', 'border-orange-500');
+        navArchived.classList.add('text-slate-500', 'border-transparent');
     }
 
     if (tabId === 'dashboard') {
@@ -115,10 +124,149 @@ window.switchTab = function (tabId) {
         }
         document.getElementById('page-title').innerHTML = '<i data-lucide="sparkles" class="w-8 h-8 text-violet-500"></i> Revisão IA';
         document.getElementById('page-subtitle').innerHTML = 'Revise e aprove os campos extraídos por inteligência artificial.';
+    } else if (tabId === 'archived-institutions') {
+        const viewEl = document.getElementById('view-archived-institutions');
+        if (viewEl) viewEl.classList.remove('hidden');
+        if (navArchived) {
+            navArchived.classList.remove('text-slate-500', 'border-transparent');
+            navArchived.classList.add('bg-orange-600', 'text-white', 'shadow-lg', 'shadow-orange-900/30', 'border-orange-500');
+        }
+        document.getElementById('page-title').innerHTML = '<i data-lucide="archive" class="w-8 h-8 text-orange-500"></i> Arquivo Morto';
+        document.getElementById('page-subtitle').innerHTML = 'Unidades inativas removidas do sistema. Restaure ou exclua permanentemente.';
+        if (window.loadArchivedInstitutions) window.loadArchivedInstitutions();
     }
 
     if (window.lucide) window.lucide.createIcons();
 };
+
+// ─── Arquivo Morto ───────────────────────────────────────────────────────────
+window.loadArchivedInstitutions = async function () {
+    const container = document.getElementById('archived-institutions-body');
+    const countEl = document.getElementById('archived-count');
+    if (!container) return;
+
+    container.innerHTML = `<div class="p-10 text-center text-slate-600 flex flex-col items-center gap-3">
+        <i data-lucide="loader-2" class="w-8 h-8 animate-spin text-slate-700"></i>
+        <span class="text-sm">Carregando...</span>
+    </div>`;
+    if (window.lucide) window.lucide.createIcons();
+
+    try {
+        const snap = await getDocs(query(
+            collection(db, 'institutions'),
+            where('status', '==', 'ARCHIVED')
+        ));
+        const archived = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+        archived.sort((a, b) => {
+            const tA = a.archived_at ? new Date(a.archived_at).getTime() : 0;
+            const tB = b.archived_at ? new Date(b.archived_at).getTime() : 0;
+            return tB - tA; // Most recently archived first
+        });
+
+        if (countEl) countEl.textContent = archived.length;
+
+        if (archived.length === 0) {
+            container.innerHTML = `<div class="p-12 text-center text-slate-600 flex flex-col items-center gap-3">
+                <i data-lucide="archive" class="w-10 h-10 text-slate-800"></i>
+                <p class="text-sm font-medium text-slate-500">Nenhuma unidade arquivada.</p>
+                <p class="text-xs text-slate-700">Arquive unidades inativas (Suspensas ou Canceladas) no painel principal.</p>
+            </div>`;
+            if (window.lucide) window.lucide.createIcons();
+            return;
+        }
+
+        const rows = archived.map(org => {
+            const archivedDate = org.archived_at ? new Date(org.archived_at).toLocaleDateString('pt-BR') : '—';
+            const archivedBy = org.archived_by || '—';
+            const preStatus = org.pre_archive_status || '—';
+            return `
+                <tr class="border-b border-slate-800/50 hover:bg-slate-900/30 transition-colors">
+                    <td class="p-4">
+                        <div class="font-semibold text-white text-sm">${org.name}</div>
+                        <div class="text-[10px] text-slate-500 font-mono mt-0.5">${org.maintainer_cnpj || org.cnpj || 'Sem CNPJ'} ${org.cnes ? '· CNES: ' + org.cnes : ''}</div>
+                    </td>
+                    <td class="p-4">
+                        <span class="text-[9px] px-2 py-0.5 rounded border bg-slate-800 text-slate-400 border-slate-700 font-bold uppercase">${preStatus}</span>
+                    </td>
+                    <td class="p-4 text-xs text-slate-400">${archivedDate}</td>
+                    <td class="p-4 text-xs text-slate-500 max-w-[140px] truncate" title="${archivedBy}">${archivedBy}</td>
+                    <td class="p-4 text-right">
+                        <div class="flex justify-end gap-2">
+                            <button onclick="window.restoreArchivedInstitution('${org.id}', '${org.name.replace(/'/g, "\\'")}')"
+                                class="text-xs px-3 py-1.5 rounded border border-emerald-700/40 text-emerald-400 hover:bg-emerald-500/10 transition-colors font-bold flex items-center gap-1">
+                                <i data-lucide="undo-2" class="w-3 h-3"></i> Restaurar
+                            </button>
+                            <button onclick="window.permanentlyDeleteInstitution('${org.id}', '${org.name.replace(/'/g, "\\'")}')"
+                                class="text-xs px-3 py-1.5 rounded border border-red-700/40 text-red-400 hover:bg-red-500/10 transition-colors font-bold flex items-center gap-1">
+                                <i data-lucide="trash-2" class="w-3 h-3"></i> Excluir
+                            </button>
+                        </div>
+                    </td>
+                </tr>
+            `;
+        }).join('');
+
+        container.innerHTML = `
+            <table class="w-full text-left text-sm text-slate-400">
+                <thead class="bg-slate-950 text-slate-500 uppercase text-[10px] font-bold border-b border-slate-800">
+                    <tr>
+                        <th class="p-4">Unidade</th>
+                        <th class="p-4">Status Anterior</th>
+                        <th class="p-4">Arquivado em</th>
+                        <th class="p-4">Arquivado por</th>
+                        <th class="p-4 text-right">Ações</th>
+                    </tr>
+                </thead>
+                <tbody>${rows}</tbody>
+            </table>
+        `;
+        if (window.lucide) window.lucide.createIcons();
+    } catch (err) {
+        console.error('loadArchivedInstitutions error:', err);
+        container.innerHTML = `<div class="p-8 text-center text-red-400 text-sm">Erro ao carregar: ${err.message}</div>`;
+    }
+};
+
+window.restoreArchivedInstitution = async function (orgId, orgName) {
+    if (!confirm(`Restaurar a unidade "${orgName}"?\n\nEla voltará ao status anterior ao arquivamento.`)) return;
+    try {
+        const orgRef = doc(db, 'institutions', orgId);
+        const orgSnap = await getDoc(orgRef);
+        const preStatus = orgSnap.data()?.pre_archive_status || 'CANCELED';
+        await updateDoc(orgRef, {
+            status: preStatus,
+            pre_archive_status: null,
+            archived_at: null,
+            archived_by: null,
+        });
+        window.showToast(`Unidade "${orgName}" restaurada com status ${preStatus}.`);
+        window.loadArchivedInstitutions();
+        // Refresh main institution list if visible
+        if (window.InstitutionsManager) window.InstitutionsManager.fetchInstitutions();
+    } catch (err) {
+        console.error('restoreArchivedInstitution error:', err);
+        window.showToast('Erro ao restaurar: ' + (err.message || err), 'error');
+    }
+};
+
+window.permanentlyDeleteInstitution = async function (orgId, orgName) {
+    const confirmed = confirm(
+        `⚠️ EXCLUSÃO PERMANENTE\n\nTem certeza que deseja excluir permanentemente a unidade "${orgName}"?\n\nEsta ação NÃO pode ser desfeita. Todos os dados da unidade serão perdidos.`
+    );
+    if (!confirmed) return;
+    const doubleConfirm = confirm(`Confirmação final: excluir permanentemente "${orgName}"?`);
+    if (!doubleConfirm) return;
+
+    try {
+        await deleteDoc(doc(db, 'institutions', orgId));
+        window.showToast(`Unidade "${orgName}" excluída permanentemente.`, 'warning');
+        window.loadArchivedInstitutions();
+    } catch (err) {
+        console.error('permanentlyDeleteInstitution error:', err);
+        window.showToast('Erro ao excluir: ' + (err.message || err), 'error');
+    }
+};
+// ─── End Arquivo Morto ───────────────────────────────────────────────────────
 
 export const dom = {
     get authContainer() { return document.getElementById('auth-container') },
@@ -151,6 +299,7 @@ function showToast(message, type = 'success') {
         backgroundColor: colors[type] || colors.success,
     }).showToast();
 }
+window.showToast = showToast;
 
 onAuthStateChanged(auth, async (user) => {
     if (user) {
@@ -172,7 +321,7 @@ onAuthStateChanged(auth, async (user) => {
                 dom.userEmailDisplay.textContent = user.email;
                 dom.userAvatar.textContent = user.email.substring(0, 2);
 
-                InstitutionsManager.init(db, storage);
+                InstitutionsManager.init(db, storage, functions);
                 injectHospitalBasics();
             } else {
                 await signOut(auth);
@@ -659,10 +808,32 @@ window.openGlobalRoleModal = function (roleData = null) {
     if (isSystem) systemBadge.classList.replace('hidden', 'flex');
     else systemBadge.classList.replace('flex', 'hidden');
 
+    const PROF_KEYS = ['councilNumber', 'councilUF', 'councilAcronym', 'councilCustomAcronym'];
     const customFieldsContainer = document.getElementById('global-role-custom-fields');
     customFieldsContainer.innerHTML = '';
-    if (isEdit && roleData.customFields && Array.isArray(roleData.customFields)) {
-        roleData.customFields.forEach(f => window.addGlobalRoleField(f.name, f.required, f.type));
+
+    // Reset checkboxes profissionais
+    PROF_KEYS.forEach(key => {
+        const cb = document.getElementById(`prof-required-${key}`);
+        if (cb) cb.checked = false;
+    });
+
+    if (isEdit) {
+        // Preferir required_fields (padrão seed); fallback para customFields (retrocompatibilidade)
+        const allFields = (Array.isArray(roleData.required_fields) && roleData.required_fields.length > 0)
+            ? roleData.required_fields
+            : (Array.isArray(roleData.customFields) ? roleData.customFields : []);
+
+        allFields.forEach(f => {
+            if (PROF_KEYS.includes(f.key)) {
+                // Popular checkbox profissional
+                const cb = document.getElementById(`prof-required-${f.key}`);
+                if (cb) cb.checked = f.required === true;
+            } else {
+                // Campos dinâmicos genéricos
+                window.addGlobalRoleField(f.name, f.required, f.type);
+            }
+        });
     }
 
     // Resetar e mapear Permissões (Checkboxes)
@@ -804,17 +975,36 @@ window.saveGlobalRole = async function (e) {
     const transferRaw = document.getElementById('global-role-transfer').value;
     const transfer_percentage = transferRaw !== '' ? parseFloat(transferRaw) : null;
 
-    // Coleta campos customizados
-    const required_fields = []; // Mudando o nome para required_fields pareando com sistema_hospitalar
+    // Campos de Identificação Profissional (seção fixa)
+    const PROF_DEFS = [
+        { key: 'councilNumber',        name: 'Número do Conselho', type: 'text' },
+        { key: 'councilUF',            name: 'UF do Conselho',     type: 'uf'   },
+        { key: 'councilAcronym',       name: 'Sigla do Conselho',  type: 'text' },
+        { key: 'councilCustomAcronym', name: 'Sigla Customizada',  type: 'text' }
+    ];
+    const professionalFields = PROF_DEFS.map(d => ({
+        key: d.key,
+        name: d.name,
+        label: d.name,
+        type: d.type,
+        required: document.getElementById(`prof-required-${d.key}`)?.checked === true
+    }));
+
+    // Coleta campos dinâmicos genéricos (excluindo chaves profissionais)
+    const PROF_KEYS_SAVE = PROF_DEFS.map(d => d.key);
+    const required_fields = [];
     document.querySelectorAll('#global-role-custom-fields > div:not(#global-role-custom-empty)').forEach(row => {
         const key = row.querySelector('.custom-field-key').value;
         const fieldName = row.querySelector('.custom-field-name').value.trim();
         const fieldType = row.querySelector('.custom-field-type').value;
         const fieldRequired = row.querySelector('.custom-field-required').checked;
-        if (fieldName) {
-            required_fields.push({ key: key, name: fieldName, type: fieldType, required: fieldRequired, label: fieldName }); // Mantendo name e label por compatibilidade
+        if (fieldName && !PROF_KEYS_SAVE.includes(key)) {
+            required_fields.push({ key, name: fieldName, type: fieldType, required: fieldRequired, label: fieldName });
         }
     });
+
+    // Array final: campos profissionais primeiro, depois dinâmicos
+    const finalFields = [...professionalFields, ...required_fields];
 
     // Coleta as Permissões marcadas
     const permissions = {};
@@ -832,8 +1022,8 @@ window.saveGlobalRole = async function (e) {
             acronym_female,
             description,
             transfer_percentage,
-            customFields: required_fields, // Salvando com as duas chaves por retrocompatibilidade se precisar
-            required_fields: required_fields,
+            customFields: finalFields, // Salvando com as duas chaves por retrocompatibilidade
+            required_fields: finalFields,
             permissions: permissions, // Adicionado as permissões no data payload
             updated_at: new Date()
         };

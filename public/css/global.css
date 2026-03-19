@@ -217,6 +217,10 @@ th, td { padding: 10px 14px; text-align: left; }
 .app-sidebar.collapsed #sidebar-nav {
     padding: 4px 8px;
     overflow-y: hidden;
+    scrollbar-width: none; /* Firefox */
+}
+.app-sidebar.collapsed #sidebar-nav::-webkit-scrollbar {
+    display: none; /* Chrome/Safari */
 }
 /* Collapsed: badge → só ícone */
 .app-sidebar.collapsed .sidebar-badge-wrapper {
@@ -572,4 +576,36 @@ input:focus, select:focus, textarea:focus {
     #toast-container, #footer-toggle,
     .no-print { display: none !important; }
     body { background: white; }
+}
+
+/* ─── Portal Cards ────────────────────────────────────────────── */
+.portal-card {
+    transition: transform 0.18s ease, box-shadow 0.18s ease, border-color 0.18s ease;
+    cursor: pointer;
+}
+.portal-card:hover {
+    transform: translateY(-4px);
+    box-shadow: 0 12px 28px -6px var(--portal-shadow, rgba(79,70,229,0.25));
+}
+.portal-card-admin    { --portal-shadow: rgba(79,70,229,0.30); }
+.portal-card-hospital { --portal-shadow: rgba(225,29,72,0.25); }
+.portal-card-panel    { --portal-shadow: rgba(100,116,139,0.20); }
+.portal-card-billing  { --portal-shadow: rgba(5,150,105,0.25); }
+
+/* ─── Context Modal Stepper ───────────────────────────────────── */
+.ctx-step-dot {
+    width: 8px; height: 8px;
+    border-radius: 50%;
+    background: var(--border);
+    transition: background 0.2s;
+}
+.ctx-step-dot.active { background: var(--brand); }
+
+/* ─── Portal Left Panel ───────────────────────────────────────── */
+.portal-left-panel {
+    background: linear-gradient(135deg, #0f1a35 0%, #1e2a4a 50%, #162040 100%);
+}
+
+@media (max-width: 1023px) {
+    .portal-left-panel { display: none !important; }
 }
