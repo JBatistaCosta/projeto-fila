@@ -318,7 +318,7 @@ export const InstitutionsManager = {
                             <span class="text-[9px] px-1.5 py-0.5 rounded border uppercase font-bold ml-2 ${badgeClasses}">${shortPlan}</span>
                         </div>
                         <div class="flex justify-between items-center mt-2">
-                            <div class="text-[10px] text-slate-500 truncate font-mono">${org.maintainer_cnpj || org.cnpj || 'Sem CNPJ'}</div>
+                            <div class="text-[10px] text-slate-500 truncate font-mono">${org.slug ? '/' + org.slug + '/' : ''} · ${org.maintainer_cnpj || org.cnpj || 'Sem CNPJ'}</div>
                             <div class="text-[9px] px-2 py-0.5 rounded-full border ${statusClasses} font-medium">${statusLabel}</div>
                         </div>
                         ${archiveBtn}
@@ -428,6 +428,16 @@ export const InstitutionsManager = {
                         <div class="col-span-2 md:col-span-1">
                             <label class="block text-xs font-bold text-slate-500 uppercase mb-1">Nome Fantasia (Unidade) <span class="text-red-500">*</span></label>
                             <input name="name" value="${org.name || ''}" class="w-full bg-slate-950 border border-slate-800 rounded p-2.5 focus:border-indigo-500 outline-none text-white" required placeholder="Ex: Hospital Central" />
+                        </div>
+                        <div class="col-span-2 md:col-span-1">
+                            <label class="block text-xs font-bold text-slate-500 uppercase mb-1">Sigla da Unidade <span class="text-red-500">*</span></label>
+                            <input name="slug" value="${org.slug || ''}"
+                                class="w-full bg-slate-950 border border-slate-800 rounded p-2.5 focus:border-indigo-500 outline-none text-white font-mono lowercase"
+                                required placeholder="ex: hospital-central"
+                                pattern="^[a-z0-9]+(-[a-z0-9]+)*$"
+                                title="Apenas letras minúsculas, números e hífens. Sem espaços."
+                                oninput="this.value = this.value.toLowerCase().replace(/[^a-z0-9-]/g, '').replace(/--+/g, '-')" />
+                            <p class="text-[10px] text-slate-600 mt-1">Identificador único para URL. Ex: regexmed.com.br/<strong>${org.slug || 'sigla'}</strong>/</p>
                         </div>
                         <div class="col-span-2 md:col-span-1">
                             <label class="block text-xs font-bold text-slate-500 uppercase mb-1">Tipo de Estabelecimento</label>
@@ -1506,8 +1516,26 @@ export const InstitutionsManager = {
         e.preventDefault();
         const f = e.target;
 
+        // Validar slug
+        const slugValue = f.slug.value.trim().toLowerCase();
+        if (!slugValue || !/^[a-z0-9]+(-[a-z0-9]+)*$/.test(slugValue)) {
+            if (window.Toastify) window.Toastify({ text: "Sigla inválida. Use apenas letras minúsculas, números e hífens.", backgroundColor: "#ef4444" }).showToast();
+            return;
+        }
+
+        // Verificar unicidade do slug
+        const slugQuery = await getDocs(
+            query(collection(this.db, 'institutions'), where('slug', '==', slugValue))
+        );
+        const isDuplicate = slugQuery.docs.some(d => d.id !== (this.selectedOrg?.id || ''));
+        if (isDuplicate) {
+            if (window.Toastify) window.Toastify({ text: "Essa sigla já está em uso por outra unidade.", backgroundColor: "#ef4444" }).showToast();
+            return;
+        }
+
         const data = {
             name: f.name.value,
+            slug: slugValue,
             cnes: f.cnes.value,
             maintainer_cnpj: f.maintainer_cnpj.value,
             maintainer_name: f.maintainer_name.value,
