@@ -7,6 +7,77 @@ const logger = require("firebase-functions/logger");
 const { archivePatientData } = require("./history.js");
 const { getAuth } = require("firebase-admin/auth");
 
+// ─── Resend E-mail Helper ────────────────────────────────────────
+/**
+ * Sends an invite e-mail via the Resend API.
+ * Requires the RESEND_API_KEY environment variable.
+ * @param {string} email
+ * @param {string} fullName
+ * @param {string} resetLink - Firebase password reset link
+ * @returns {Promise<{ok: boolean}>}
+ */
+async function sendViaResend(email, fullName, resetLink) {
+    const apiKey = process.env.RESEND_API_KEY;
+    if (!apiKey) throw new Error('RESEND_API_KEY n\u00e3o configurado nas vari\u00e1veis de ambiente das Functions.');
+
+    const htmlBody = `
+    <!DOCTYPE html>
+    <html lang="pt-BR">
+    <head><meta charset="UTF-8"><style>
+        body { font-family: 'Inter', sans-serif; background:#f3f4f6; margin:0; padding:40px 20px; }
+        .card { background:#ffffff; border-radius:12px; max-width:520px; margin:0 auto; overflow:hidden; box-shadow:0 4px 24px rgba(0,0,0,0.08); }
+        .header { background:#294d93; padding:32px; text-align:center; }
+        .header h1 { color:#ffffff; margin:0; font-size:22px; font-weight:700; letter-spacing:-0.5px; }
+        .header p { color:#a8bde0; margin:6px 0 0; font-size:13px; }
+        .body { padding:32px; }
+        .body p { color:#374151; font-size:15px; line-height:1.6; margin:0 0 16px; }
+        .btn { display:inline-block; background:#294d93; color:#ffffff !important; text-decoration:none; padding:14px 32px; border-radius:8px; font-weight:600; font-size:15px; }
+        .footer { padding:20px 32px; border-top:1px solid #e5e7eb; font-size:12px; color:#9ca3af; }
+    </style></head>
+    <body>
+        <div class="card">
+            <div class="header">
+                <h1>Bem-vindo(a) ao RegexMed</h1>
+                <p>Sistema de Gest\u00e3o de Atendimento</p>
+            </div>
+            <div class="body">
+                <p>Ol\u00e1, <strong>${fullName}</strong>!</p>
+                <p>Voc\u00ea foi convidado(a) para aceder ao <strong>RegexMed</strong>. Clique no bot\u00e3o abaixo para definir a sua senha e ativar o acesso:</p>
+                <p style="text-align:center; margin:28px 0;">
+                    <a class="btn" href="${resetLink}">Ativar Conta e Definir Senha</a>
+                </p>
+                <p>Este link \u00e9 v\u00e1lido por 24 horas. Ap\u00f3s expirar, solicite um novo convite ao seu administrador.</p>
+            </div>
+            <div class="footer">Se n\u00e3o esperava este e-mail, pode ignor\u00e1-lo com seguran\u00e7a. &copy; RegexMed.</div>
+        </div>
+    </body>
+    </html>`;
+
+    const res = await fetch('https://api.resend.com/emails', {
+        method: 'POST',
+        headers: {
+            'Authorization': `Bearer ${apiKey}`,
+            'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+            from: 'RegexMed <convites@regexmed.com.br>',
+            to: [email],
+            subject: 'Voc\u00ea foi convidado(a) para o RegexMed',
+            html: htmlBody,
+        })
+    });
+
+    if (res.status === 429) {
+        // Quota atingida — retorna flag para fallback
+        return { ok: false, quotaExceeded: true };
+    }
+    if (!res.ok) {
+        const errBody = await res.text();
+        throw new Error(`Resend API error ${res.status}: ${errBody}`);
+    }
+    return { ok: true };
+}
+
 // Initialize Firebase and Text-to-Speech client
 initializeApp();
 const ttsClient = new textToSpeech.TextToSpeechClient();
@@ -218,7 +289,48 @@ exports.secureInviteUser = onCall(async (request) => {
             created_at: now
         });
 
-        return { success: true, uid: uid, isNewUser };
+        // 4. E-mail de convite (agn\u00f3stico de provedor)
+        let emailProvider = 'FIREBASE'; // default seguro
+        try {
+            const emailSettingsSnap = await db.doc('system_configs/email_settings').get();
+            if (emailSettingsSnap.exists) {
+                emailProvider = emailSettingsSnap.data().active_provider || 'FIREBASE';
+            }
+        } catch (cfgErr) {
+            logger.warn('N\u00e3o foi poss\u00edvel ler system_configs/email_settings. Usando Firebase como fallback.', cfgErr);
+        }
+
+        // Gera sempre o link de reset (usado como fallback ou como provider principal)
+        let resetLink = null;
+        try {
+            resetLink = await auth.generatePasswordResetLink(email);
+        } catch (linkErr) {
+            logger.warn('N\u00e3o foi poss\u00edvel gerar link de reset:', linkErr.message);
+        }
+
+        if (emailProvider === 'RESEND' && resetLink) {
+            try {
+                const resendResult = await sendViaResend(email, fullName, resetLink);
+                if (resendResult.ok) {
+                    logger.info(`Convite enviado via Resend para ${email}`);
+                } else if (resendResult.quotaExceeded) {
+                    // Fallback autom\u00e1tico para Firebase
+                    logger.warn(`Resend quota atingida (429). Usando Firebase fallback para ${email}`);
+                    emailProvider = 'FIREBASE'; // ser\u00e1 logado abaixo
+                }
+            } catch (resendErr) {
+                logger.error(`Falha no Resend (${resendErr.message}). Tentando Firebase fallback para ${email}`);
+                emailProvider = 'FIREBASE';
+            }
+        }
+
+        if (emailProvider === 'FIREBASE') {
+            // O link de reset j\u00e1 foi gerado acima.
+            // Retornan\u00e1 o link no payload para o frontend mostrar ou enviar via sendPasswordResetEmail.
+            logger.info(`Convite via Firebase Auth para ${email}. Link gerado: ${resetLink ? 'sim' : 'n\u00e3o'}`);
+        }
+
+        return { success: true, uid: uid, isNewUser, emailProvider, resetLink };
 
     } catch (error) {
         logger.error("Error managing user:", error);

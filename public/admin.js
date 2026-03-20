@@ -13,6 +13,8 @@ import { Modals } from './uiadmin/modals.js';
 import { InstitutionsManager } from './uiadmin/InstitutionsManager.js';
 import { CatalogExplorerView } from './uiadmin/templates/catalogExplorer.js';
 
+import { EmailSettingsView } from './uiadmin/templates/emailSettings.js';
+
 // 1. Mount Base UI
 const appRoot = document.getElementById('app-root');
 appRoot.innerHTML = Layout.render();
@@ -23,7 +25,8 @@ document.getElementById('app-views').innerHTML =
     RolesView.render() +
     AuditView.render() +
     OfficialFilesView.render() +
-    CatalogExplorerView.render();
+    CatalogExplorerView.render() +
+    EmailSettingsView.render();
 document.getElementById('modals-root').innerHTML = Modals.render();
 
 // 2. Attach Global switchTab
@@ -33,6 +36,7 @@ window.switchTab = function (tabId) {
     document.getElementById('view-roles').classList.add('hidden');
     document.getElementById('view-official-files').classList.add('hidden');
     document.getElementById('view-catalog-explorer').classList.add('hidden');
+    document.getElementById('view-settings').classList.add('hidden');
 
     document.getElementById('nav-dashboard').classList.remove('bg-indigo-600', 'text-white', 'shadow-lg', 'shadow-indigo-900/30', 'border-indigo-500');
     document.getElementById('nav-dashboard').classList.add('text-slate-400', 'border-transparent');
@@ -44,6 +48,8 @@ window.switchTab = function (tabId) {
     document.getElementById('nav-official-files').classList.add('text-slate-400', 'border-transparent');
     document.getElementById('nav-catalog-explorer').classList.remove('bg-indigo-600', 'text-white', 'shadow-lg', 'shadow-indigo-900/30', 'border-indigo-500');
     document.getElementById('nav-catalog-explorer').classList.add('text-slate-400', 'border-transparent');
+    document.getElementById('nav-settings').classList.remove('bg-indigo-600', 'text-white', 'shadow-lg', 'shadow-indigo-900/30', 'border-indigo-500');
+    document.getElementById('nav-settings').classList.add('text-slate-400', 'border-transparent');
 
     if (tabId === 'dashboard') {
         document.getElementById('view-dashboard').classList.remove('hidden');
@@ -79,10 +85,87 @@ window.switchTab = function (tabId) {
         document.getElementById('page-title').innerHTML = '<i data-lucide="search" class="w-8 h-8 text-indigo-500"></i> Catálogo Global CMED';
         document.getElementById('page-subtitle').innerHTML = 'Base de dados consolidada da Anvisa com inteligência de insumos extraída.';
         if (window.initCatalogExplorer) window.initCatalogExplorer();
+    } else if (tabId === 'settings') {
+        document.getElementById('view-settings').classList.remove('hidden');
+        document.getElementById('nav-settings').classList.remove('text-slate-400', 'border-transparent');
+        document.getElementById('nav-settings').classList.add('bg-indigo-600', 'text-white', 'shadow-lg', 'shadow-indigo-900/30', 'border-indigo-500');
+        document.getElementById('page-title').innerHTML = '<i data-lucide="settings" class="w-8 h-8 text-indigo-500"></i> Configurações';
+        document.getElementById('page-subtitle').innerHTML = 'Gerencie as preferências globais de comunicação do sistema.';
+        if (window.loadEmailSettings) window.loadEmailSettings();
     }
 
     if (window.lucide) window.lucide.createIcons();
 };
+
+// ─── E-mail Settings ─────────────────────────────────────────────
+const EMAIL_SETTINGS_DOC = 'system_configs/email_settings';
+
+/** Renders the active state of toggle switches on the settings page */
+function _applyEmailProviderUI(provider) {
+    const providers = ['RESEND', 'FIREBASE'];
+    providers.forEach(p => {
+        const toggle = document.getElementById(`toggle-${p}`);
+        const card   = document.getElementById(`card-provider-${p}`);
+        const badge  = document.getElementById(`badge-${p}`);
+        if (!toggle) return;
+
+        if (p === provider) {
+            toggle.classList.add('active');
+            badge?.classList.remove('hidden');
+            card?.classList.add('border-[#294d93]', 'shadow-lg', 'shadow-[#294d93]/10');
+            card?.classList.remove('border-slate-700');
+        } else {
+            toggle.classList.remove('active');
+            badge?.classList.add('hidden');
+            card?.classList.remove('border-[#294d93]', 'shadow-lg', 'shadow-[#294d93]/10');
+            card?.classList.add('border-slate-700');
+        }
+    });
+
+    const statusEl = document.getElementById('email-settings-status');
+    if (statusEl) {
+        const label = provider === 'RESEND'
+            ? '\u2713 Resend (HTML Profissional, Fallback Firebase habilitado)'
+            : '\u2713 Firebase Auth (Nativo — custo zero)';
+        statusEl.innerHTML = `<span class="text-emerald-400 font-semibold">${label}</span>`;
+    }
+}
+
+/** Loads the current email provider setting from Firestore */
+window.loadEmailSettings = async function () {
+    try {
+        const snap = await getDoc(doc(db, EMAIL_SETTINGS_DOC));
+        const provider = snap.exists() ? (snap.data().active_provider || 'FIREBASE') : 'FIREBASE';
+        _applyEmailProviderUI(provider);
+    } catch (err) {
+        console.error('Erro ao carregar configura\u00e7\u00f5es de e-mail:', err);
+    }
+};
+
+/** Saves a new email provider to Firestore with RegexUI confirmation */
+window.setEmailProvider = async function (provider) {
+    const label = provider === 'RESEND' ? 'Resend (HTML Profissional)' : 'Firebase Auth (Nativo)';
+    const confirmed = await RegexUI.confirm(
+        'Mudar Motor de E-mail',
+        `Deseja mudar o motor de e-mail para ${label}?`,
+        { confirmText: 'Sim, confirmar', icon: 'question' }
+    );
+    if (!confirmed) return;
+
+    try {
+        await setDoc(doc(db, EMAIL_SETTINGS_DOC), {
+            active_provider: provider,
+            updated_at: new Date().toISOString()
+        }, { merge: true });
+
+        _applyEmailProviderUI(provider);
+        showToast(`Motor de e-mail alterado para ${label}.`, 'success');
+    } catch (err) {
+        console.error('Erro ao guardar configura\u00e7\u00e3o:', err);
+        RegexUI.error('Erro ao Guardar', err.message || 'N\u00e3o foi poss\u00edvel salvar a configura\u00e7\u00e3o.');
+    }
+};
+// ────────────────────────────────────────────────────────────────
 
 export const dom = {
     get authContainer() { return document.getElementById('auth-container') },
