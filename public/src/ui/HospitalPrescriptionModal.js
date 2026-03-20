@@ -163,16 +163,7 @@ export class HospitalPrescriptionModal {
             const item = this.items[globalIndex];
             if (!item) return;
 
-            const { isConfirmed } = await Swal.fire({
-                title: 'Remover Item',
-                text: `Remover "${item.name}" da prescrição?`,
-                icon: 'warning',
-                showCancelButton: true,
-                confirmButtonColor: '#ef4444',
-                cancelButtonColor: '#6366f1',
-                confirmButtonText: 'Sim, remover',
-                cancelButtonText: 'Cancelar'
-            });
+            const isConfirmed = await RegexUI.danger('Remover Item', `Remover "${item.name}" da prescrição?`, { confirmText: 'Sim, remover' });
             if (isConfirmed) {
                 this.items.splice(globalIndex, 1);
                 this.refreshList();

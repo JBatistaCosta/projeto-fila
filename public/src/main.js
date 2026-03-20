@@ -884,16 +884,11 @@ window.closeCompetencia = async function () {
     const MonthNames = ['Jan', 'Fev', 'Mar', 'Abr', 'Mai', 'Jun', 'Jul', 'Ago', 'Set', 'Out', 'Nov', 'Dez'];
     const periodLabel = `${String(month).padStart(2, '0')}/${year} (${MonthNames[month - 1]})`;
 
-    const { isConfirmed: confirmedClose } = await Swal.fire({
-        title: 'Encerrar Competência',
-        html: `Tem certeza que deseja <strong>ENCERRAR</strong> a competência <strong>${periodLabel}</strong>?<br><br>Esta ação impedirá novas edições em prontuários deste período.`,
-        icon: 'warning',
-        showCancelButton: true,
-        confirmButtonColor: '#ef4444',
-        cancelButtonColor: '#6366f1',
-        confirmButtonText: 'Sim, encerrar',
-        cancelButtonText: 'Cancelar'
-    });
+    const confirmedClose = await RegexUI.danger(
+        'Encerrar Competência',
+        `Tem certeza que deseja ENCERRAR a competência ${periodLabel}? Esta ação impedirá novas edições em prontuários deste período.`,
+        { confirmText: 'Sim, encerrar' }
+    );
     if (!confirmedClose) return;
 
     try {
@@ -1334,16 +1329,11 @@ window.finalizeBillingMirror = async function () {
     }
 
     // Confirm
-    const { isConfirmed: confirmedFaturar } = await Swal.fire({
-        title: 'Faturar Prontuário',
-        text: 'Deseja finalizar e marcar este prontuário como FATURADO? Esta ação impedirá cobranças duplicadas.',
-        icon: 'warning',
-        showCancelButton: true,
-        confirmButtonColor: '#6366f1',
-        cancelButtonColor: '#ef4444',
-        confirmButtonText: 'Sim, faturar',
-        cancelButtonText: 'Cancelar'
-    });
+    const confirmedFaturar = await RegexUI.confirm(
+        'Faturar Prontuário',
+        'Deseja finalizar e marcar este prontuário como FATURADO? Esta ação impedirá cobranças duplicadas.',
+        { confirmText: 'Sim, faturar', icon: 'question' }
+    );
     if (!confirmedFaturar) return;
 
     try {
@@ -1630,16 +1620,11 @@ window.finalizeIntBillingMirror = async function () {
     const procPrincipal = document.getElementById('billing-int-proc-principal')?.value?.trim() || '';
 
     if (!aihValue) { Toast.error('Preencha o número da AIH.'); return; }
-    const { isConfirmed: confirmedInt } = await Swal.fire({
-        title: 'Faturar Internação',
-        text: 'Deseja finalizar e marcar esta internação como FATURADA?',
-        icon: 'warning',
-        showCancelButton: true,
-        confirmButtonColor: '#6366f1',
-        cancelButtonColor: '#ef4444',
-        confirmButtonText: 'Sim, faturar',
-        cancelButtonText: 'Cancelar'
-    });
+    const confirmedInt = await RegexUI.confirm(
+        'Faturar Internação',
+        'Deseja finalizar e marcar esta internação como FATURADA?',
+        { confirmText: 'Sim, faturar', icon: 'question' }
+    );
     if (!confirmedInt) return;
 
     try {
@@ -4157,16 +4142,11 @@ window.deletePrescription = function (index) {
 
 // Lógica de Finalização de Atendimento
 async function handleFinalizeAttendance() {
-    const { isConfirmed: confirmedFinalize } = await Swal.fire({
-        title: 'Finalizar Atendimento',
-        text: 'Deseja finalizar o atendimento? Não será possível editar ou excluir receitas geradas após a finalização.',
-        icon: 'warning',
-        showCancelButton: true,
-        confirmButtonColor: '#6366f1',
-        cancelButtonColor: '#ef4444',
-        confirmButtonText: 'Sim, finalizar',
-        cancelButtonText: 'Cancelar'
-    });
+    const confirmedFinalize = await RegexUI.confirm(
+        'Finalizar Atendimento',
+        'Deseja finalizar o atendimento? Não será possível editar ou excluir receitas geradas após a finalização.',
+        { confirmText: 'Sim, finalizar', icon: 'question' }
+    );
     if (confirmedFinalize) {
         isAttendanceFinalized = true;
         renderPrescriptions(); // Vai redesenhar a lista ocultando os botões de Lápis(✏️) e Lixo(🗑️)
@@ -5029,12 +5009,7 @@ window.openPatientChart = function (patientId) {
         return;
     }
 
-    Swal.fire({
-        title: `Prontuário (Em breve)`,
-        html: `O prontuário integrado de <b>${p.nomeCompleto || p.patientName}</b> está sendo migrado para a nova interface.`,
-        icon: 'info',
-        confirmButtonText: 'Entendi'
-    });
+    RegexUI.success(`Prontuário (Em breve)`, `O prontuário integrado de ${p.nomeCompleto || p.patientName} está sendo migrado para a nova interface.`);
 };
 
 window.openDischargeModal = function (admId) {

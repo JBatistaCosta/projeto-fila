@@ -505,16 +505,11 @@ export class CertificateModal {
             const existingTemplate = this.templates.find(t => t.name.toLowerCase() === name.toLowerCase() && t.scope === scope);
 
             if (existingTemplate) {
-                const { isConfirmed: confirmedCertUpdate } = await Swal.fire({
-                    title: 'Modelo já existe',
-                    text: `Já existe um modelo chamado "${name}" no escopo ${scope}. Deseja atualizá-lo com este novo texto?`,
-                    icon: 'question',
-                    showCancelButton: true,
-                    confirmButtonColor: '#6366f1',
-                    cancelButtonColor: '#ef4444',
-                    confirmButtonText: 'Sim, atualizar',
-                    cancelButtonText: 'Cancelar'
-                });
+                const confirmedCertUpdate = await RegexUI.confirm(
+                    'Modelo já existe',
+                    `Já existe um modelo chamado "${name}" no escopo ${scope}. Deseja atualizá-lo com este novo texto?`,
+                    { confirmText: 'Sim, atualizar' }
+                );
                 if (!confirmedCertUpdate) {
                     return;
                 }
@@ -672,16 +667,11 @@ export class CertificateModal {
             }
 
             if (e.target.closest('.btn-delete-template')) {
-                const { isConfirmed: confirmedCertDelete } = await Swal.fire({
-                    title: 'Excluir Modelo',
-                    text: `Excluir definitivamente o modelo "${t.name}"?`,
-                    icon: 'warning',
-                    showCancelButton: true,
-                    confirmButtonColor: '#ef4444',
-                    cancelButtonColor: '#6366f1',
-                    confirmButtonText: 'Sim, excluir',
-                    cancelButtonText: 'Cancelar'
-                });
+                const confirmedCertDelete = await RegexUI.danger(
+                    'Excluir Modelo',
+                    `Excluir definitivamente o modelo "${t.name}"?`,
+                    { confirmText: 'Sim, excluir' }
+                );
                 if (confirmedCertDelete) {
                     try {
                         await deleteDoc(doc(db, t.dbPath, t.id));

@@ -773,16 +773,11 @@ export class PrescriptionModal {
             }
 
             if (e.target.closest('.btn-delete-template')) {
-                const { isConfirmed: confirmedDelete } = await Swal.fire({
-                    title: 'Excluir Modelo',
-                    text: `Tem a certeza que deseja excluir o modelo "${t.name || t.templateName}" permanentemente?`,
-                    icon: 'warning',
-                    showCancelButton: true,
-                    confirmButtonColor: '#ef4444',
-                    cancelButtonColor: '#6366f1',
-                    confirmButtonText: 'Sim, excluir',
-                    cancelButtonText: 'Cancelar'
-                });
+                const confirmedDelete = await RegexUI.danger(
+                    'Excluir Modelo',
+                    `Tem a certeza que deseja excluir o modelo "${t.name || t.templateName}" permanentemente?`,
+                    { confirmText: 'Sim, excluir' }
+                );
                 if (confirmedDelete) {
                     try {
                         await deleteDoc(doc(db, t.dbPath, t.id));
@@ -1083,16 +1078,11 @@ export class PrescriptionModal {
             );
 
             if (existingTemplate) {
-                const { isConfirmed: confirmedUpdate } = await Swal.fire({
-                    title: 'Modelo já existe',
-                    text: `Já existe um modelo chamado "${name}" no escopo ${scope}. Deseja atualizá-lo com esta nova receita?`,
-                    icon: 'question',
-                    showCancelButton: true,
-                    confirmButtonColor: '#6366f1',
-                    cancelButtonColor: '#ef4444',
-                    confirmButtonText: 'Sim, atualizar',
-                    cancelButtonText: 'Cancelar'
-                });
+                const confirmedUpdate = await RegexUI.confirm(
+                    'Modelo já existe',
+                    `Já existe um modelo chamado "${name}" no escopo ${scope}. Deseja atualizá-lo com esta nova receita?`,
+                    { confirmText: 'Sim, atualizar' }
+                );
                 if (!confirmedUpdate) {
                     return;
                 }

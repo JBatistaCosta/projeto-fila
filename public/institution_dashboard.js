@@ -505,16 +505,7 @@ document.getElementById('form-location')?.addEventListener('submit', async (e) =
 });
 
 window.deleteLocation = async function (id) {
-    const { isConfirmed } = await Swal.fire({
-        title: 'Excluir Ambiente',
-        text: 'Tem certeza que deseja excluir este ambiente?',
-        icon: 'warning',
-        showCancelButton: true,
-        confirmButtonColor: '#ef4444',
-        cancelButtonColor: '#6366f1',
-        confirmButtonText: 'Sim, excluir',
-        cancelButtonText: 'Cancelar'
-    });
+    const isConfirmed = await RegexUI.danger('Excluir Ambiente', 'Tem certeza que deseja excluir este ambiente?', { confirmText: 'Sim, excluir' });
     if (!isConfirmed) return;
     try {
         await deleteDoc(doc(db, 'hospital_locations', id));
@@ -1150,10 +1141,23 @@ document.getElementById('form-invite')?.addEventListener('submit', async (e) => 
     e.preventDefault();
     if (!currentInstId) return;
 
+    const emailValue = document.getElementById('invite-email').value;
+
+    // Passo 1 — Confirmação de segurança antes de enviar o convite
+    const confirmed = await RegexUI.confirm(
+        'Enviar Convite',
+        `Confirma o envio do convite para ${emailValue}?`,
+        { confirmText: 'Sim, enviar', cancelText: 'Cancelar', icon: 'question' }
+    );
+    if (!confirmed) return;
+
     const btn = document.getElementById('btn-send-invite');
     const oldHtml = btn.innerHTML;
     btn.disabled = true;
     btn.innerHTML = `<i data-lucide="loader-2" class="w-4 h-4 animate-spin"></i> Enviando...`;
+
+    // Passo 2 — Feedback de processamento imediato
+    showToast(`Enviando convite para ${emailValue}...`, 'info');
 
     const selectedRoles = Array.from(document.querySelectorAll('input[name="invite-roles"]:checked')).map(cb => cb.value);
 
@@ -1164,24 +1168,30 @@ document.getElementById('form-invite')?.addEventListener('submit', async (e) => 
 
     const payload = {
         establishmentId: currentInstId,
-        email: document.getElementById('invite-email').value,
+        email: emailValue,
         fullName: document.getElementById('invite-name').value,
         cpf: document.getElementById('invite-cpf').value || null,
         gender: document.getElementById('invite-gender').value || 'M',
         roles: selectedRoles,
-        customFields: customFields, // Envia para o Cloud Function
+        customFields: customFields,
         observation: 'Convidado via Painel Local'
     };
 
     try {
+        // Passo 3 — Execução da Cloud Function
         const secureInviteUser = httpsCallable(functions, 'secureInviteUser');
         const res = await secureInviteUser(payload);
-        showToast(`Convite enviado! Usuário ${res.data.isNewUser ? 'Criado.' : 'Atualizado.'}`);
+        // Passo 4 — Feedback de sucesso
+        showToast('Convite enviado com sucesso!', 'success');
         window.closeModal('modal-invite');
         window.loadLocalUsers();
     } catch (err) {
         console.error(err);
-        showToast(err.message || 'Erro ao convidar usuário.', 'error');
+        // Passo 4 (falha) — Modal de erro garantindo visibilidade ao administrador
+        RegexUI.error(
+            'Erro ao Enviar Convite',
+            err.message || 'Ocorreu um erro inesperado ao tentar enviar o convite. Tente novamente.'
+        );
     } finally {
         btn.disabled = false;
         btn.innerHTML = oldHtml;
@@ -1278,16 +1288,17 @@ window.loadLocalUsers = async function () {
 
 window.toggleUserStatus = async function (uid, email, action) {
     const actionLabel = action === 'REVOKE' ? 'REVOGAR' : 'RESTAURAR';
-    const { isConfirmed } = await Swal.fire({
-        title: `${actionLabel} Acesso`,
-        text: `Tem certeza que deseja ${actionLabel.toLowerCase()} o acesso de ${email}?`,
-        icon: action === 'REVOKE' ? 'warning' : 'question',
-        showCancelButton: true,
-        confirmButtonColor: action === 'REVOKE' ? '#ef4444' : '#10b981',
-        cancelButtonColor: '#6366f1',
-        confirmButtonText: `Sim, ${actionLabel.toLowerCase()}`,
-        cancelButtonText: 'Cancelar'
-    });
+    const isConfirmed = action === 'REVOKE'
+        ? await RegexUI.danger(
+            `${actionLabel} Acesso`,
+            `Tem certeza que deseja ${actionLabel.toLowerCase()} o acesso de ${email}?`,
+            { confirmText: `Sim, ${actionLabel.toLowerCase()}` }
+          )
+        : await RegexUI.confirm(
+            `${actionLabel} Acesso`,
+            `Tem certeza que deseja ${actionLabel.toLowerCase()} o acesso de ${email}?`,
+            { confirmText: `Sim, ${actionLabel.toLowerCase()}`, icon: 'question' }
+          );
     if (!isConfirmed) return;
 
     try {

@@ -276,16 +276,7 @@ async function handleAddRole(e) {
 }
 
 async function handleDeleteRole(roleId) {
-    const { isConfirmed: confirmedRole } = await Swal.fire({
-        title: 'Excluir Função',
-        text: 'Tem certeza que deseja excluir esta função? Isso pode afetar usuários existentes.',
-        icon: 'warning',
-        showCancelButton: true,
-        confirmButtonColor: '#ef4444',
-        cancelButtonColor: '#6366f1',
-        confirmButtonText: 'Sim, excluir',
-        cancelButtonText: 'Cancelar'
-    });
+    const confirmedRole = await RegexUI.danger('Excluir Função', 'Tem certeza que deseja excluir esta função? Isso pode afetar usuários existentes.', { confirmText: 'Sim, excluir' });
     if (!confirmedRole) return;
 
     try {
@@ -355,16 +346,7 @@ async function handleUserFormSubmit(e) {
 }
 
 async function handleDeleteUser(userId) {
-    const { isConfirmed: confirmedRevoke } = await Swal.fire({
-        title: 'Revogar Acesso',
-        text: 'Tem certeza que deseja revogar o acesso deste usuário? O acesso poderá ser restaurado posteriormente.',
-        icon: 'warning',
-        showCancelButton: true,
-        confirmButtonColor: '#ef4444',
-        cancelButtonColor: '#6366f1',
-        confirmButtonText: 'Sim, revogar',
-        cancelButtonText: 'Cancelar'
-    });
+    const confirmedRevoke = await RegexUI.danger('Revogar Acesso', 'Tem certeza que deseja revogar o acesso deste usuário? O acesso poderá ser restaurado posteriormente.', { confirmText: 'Sim, revogar' });
     if (!confirmedRevoke) return;
 
     try {

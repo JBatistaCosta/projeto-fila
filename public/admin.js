@@ -823,16 +823,7 @@ window.saveGlobalRole = async function (e) {
 };
 
 window.deleteGlobalRole = async function (roleId, roleName) {
-    const { isConfirmed } = await Swal.fire({
-        title: 'Excluir Cargo',
-        text: `Tem certeza que deseja excluir o cargo "${roleName}"?`,
-        icon: 'warning',
-        showCancelButton: true,
-        confirmButtonColor: '#ef4444',
-        cancelButtonColor: '#6366f1',
-        confirmButtonText: 'Sim, excluir',
-        cancelButtonText: 'Cancelar'
-    });
+    const isConfirmed = await RegexUI.danger('Excluir Cargo', `Tem certeza que deseja excluir o cargo "${roleName}"?`, { confirmText: 'Sim, excluir' });
     if (!isConfirmed) return;
 
     try {
@@ -1078,16 +1069,7 @@ window.loadOfficialFiles = async function loadOfficialFiles() {
 };
 
 window.deleteOfficialFileVersion = async function deleteOfficialFileVersion(docId, storagePath, storagePathLite) {
-    const { isConfirmed } = await Swal.fire({
-        title: 'Eliminar Versão',
-        text: 'Tem a certeza que deseja eliminar esta versão? Esta ação não pode ser desfeita e pode afetar a leitura dos dados.',
-        icon: 'warning',
-        showCancelButton: true,
-        confirmButtonColor: '#ef4444',
-        cancelButtonColor: '#6366f1',
-        confirmButtonText: 'Sim, eliminar',
-        cancelButtonText: 'Cancelar'
-    });
+    const isConfirmed = await RegexUI.danger('Eliminar Versão', 'Tem a certeza que deseja eliminar esta versão? Esta ação não pode ser desfeita e pode afetar a leitura dos dados.', { confirmText: 'Sim, eliminar' });
     if (!isConfirmed) {
         return;
     }
@@ -1274,7 +1256,7 @@ async function handleOfficialFileUpload(e, config) {
     // ═══════════════════════════════════════════════════════════════════
     const currentUser = auth.currentUser;
     if (!currentUser) {
-        Swal.fire({ icon: 'error', title: '⛔ Sessão Expirada', text: 'Faça login novamente para continuar.', confirmButtonColor: '#6366f1' });
+        RegexUI.error('⛔ Sessão Expirada', 'Faça login novamente para continuar.');
         return;
     }
 
@@ -1318,14 +1300,7 @@ async function handleOfficialFileUpload(e, config) {
             effectiveRole = 'superadmin';
             roleSource = 'dev-bypass';
         } else {
-            Swal.fire({
-                icon: 'warning',
-                title: 'Erro de Configuração',
-                html: `<p>Não foi possível ler seu perfil de usuário.</p>
-                       <p class="text-sm text-gray-500 mt-2">Verifique as <strong>Regras de Segurança</strong> do Firestore no Console Firebase.</p>
-                       <p class="text-xs text-gray-400 mt-1">Erro: ${permErr.message}</p>`,
-                confirmButtonColor: '#6366f1'
-            });
+            RegexUI.error('Erro de Configuração', `Não foi possível ler seu perfil de usuário. Verifique as Regras de Segurança do Firestore no Console Firebase.\n\nErro: ${permErr.message}`);
             return;
         }
     }

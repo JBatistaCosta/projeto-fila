@@ -438,16 +438,7 @@ export class MedicationManager {
     }
 
     async deleteMed(id) {
-        const { isConfirmed } = await Swal.fire({
-            title: 'Excluir Medicamento',
-            text: 'Tem certeza que deseja excluir este medicamento do catálogo?',
-            icon: 'warning',
-            showCancelButton: true,
-            confirmButtonColor: '#ef4444',
-            cancelButtonColor: '#6366f1',
-            confirmButtonText: 'Sim, excluir',
-            cancelButtonText: 'Cancelar'
-        });
+        const isConfirmed = await RegexUI.danger('Excluir Medicamento', 'Tem certeza que deseja excluir este medicamento do catálogo?', { confirmText: 'Sim, excluir' });
         if (!isConfirmed) return;
         await deleteMedicationFromCatalog(id);
         this.medications = this.medications.filter(m => m.id !== id);
