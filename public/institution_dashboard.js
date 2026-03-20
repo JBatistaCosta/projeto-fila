@@ -505,7 +505,17 @@ document.getElementById('form-location')?.addEventListener('submit', async (e) =
 });
 
 window.deleteLocation = async function (id) {
-    if (!confirm('Tem certeza que deseja excluir este ambiente?')) return;
+    const { isConfirmed } = await Swal.fire({
+        title: 'Excluir Ambiente',
+        text: 'Tem certeza que deseja excluir este ambiente?',
+        icon: 'warning',
+        showCancelButton: true,
+        confirmButtonColor: '#ef4444',
+        cancelButtonColor: '#6366f1',
+        confirmButtonText: 'Sim, excluir',
+        cancelButtonText: 'Cancelar'
+    });
+    if (!isConfirmed) return;
     try {
         await deleteDoc(doc(db, 'hospital_locations', id));
         showToast('Ambiente excluído.');
@@ -1267,7 +1277,18 @@ window.loadLocalUsers = async function () {
 }
 
 window.toggleUserStatus = async function (uid, email, action) {
-    if (!confirm(`Tem certeza que deseja ${action === 'REVOKE' ? 'REVOGAR' : 'RESTAURAR'} o acesso de ${email}?`)) return;
+    const actionLabel = action === 'REVOKE' ? 'REVOGAR' : 'RESTAURAR';
+    const { isConfirmed } = await Swal.fire({
+        title: `${actionLabel} Acesso`,
+        text: `Tem certeza que deseja ${actionLabel.toLowerCase()} o acesso de ${email}?`,
+        icon: action === 'REVOKE' ? 'warning' : 'question',
+        showCancelButton: true,
+        confirmButtonColor: action === 'REVOKE' ? '#ef4444' : '#10b981',
+        cancelButtonColor: '#6366f1',
+        confirmButtonText: `Sim, ${actionLabel.toLowerCase()}`,
+        cancelButtonText: 'Cancelar'
+    });
+    if (!isConfirmed) return;
 
     try {
         showToast('Processando...', 'success');

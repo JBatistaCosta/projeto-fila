@@ -1,0 +1,44 @@
+# Pastas de dependências e build
+node_modules/
+dist/
+build/
+.next/
+out/
+
+# Arquivos de log e bancos locais
+*.log
+*.sqlite
+*.db
+
+# Arquivos de trava (lockfiles) - são enormes e raramente úteis para lógica
+package-lock.json
+yarn.lock
+pnpm-lock.yaml
+
+# Imagens e Assets
+public/assets/
+*.png
+*.jpg
+*.svg
+
+# Arquivos de configuração e ambiente
+.env
+.env.local
+.env.development.local
+.env.test.local
+.env.production.local
+
+# Arquivos de sistema e IDE
+.DS_Store
+Thumbs.db
+
+# Arquivos de documentação e tutoriais
+.md
+
+# Arquivos de teste
+test_results/
+coverage/
+
+# Arquivos de build temporários
+*.tmp
+*.temp 

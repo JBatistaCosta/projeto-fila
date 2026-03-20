@@ -1242,10 +1242,19 @@ export const InstitutionsManager = {
     },
 
     async deleteLocation(id) {
-        if (confirm("Deseja realmente deletar este ambiente?")) {
-            await deleteDoc(doc(this.db, 'hospital_locations', id));
-            this.fetchLocations(this.selectedOrg.id);
-        }
+        const { isConfirmed } = await Swal.fire({
+            title: 'Deletar Ambiente',
+            text: 'Deseja realmente deletar este ambiente?',
+            icon: 'warning',
+            showCancelButton: true,
+            confirmButtonColor: '#ef4444',
+            cancelButtonColor: '#6366f1',
+            confirmButtonText: 'Sim, deletar',
+            cancelButtonText: 'Cancelar'
+        });
+        if (!isConfirmed) return;
+        await deleteDoc(doc(this.db, 'hospital_locations', id));
+        this.fetchLocations(this.selectedOrg.id);
     },
 
     async handleSaveOrg(e) {

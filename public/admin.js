@@ -823,7 +823,17 @@ window.saveGlobalRole = async function (e) {
 };
 
 window.deleteGlobalRole = async function (roleId, roleName) {
-    if (!confirm(`Tem certeza que deseja excluir o cargo "${roleName}"?`)) return;
+    const { isConfirmed } = await Swal.fire({
+        title: 'Excluir Cargo',
+        text: `Tem certeza que deseja excluir o cargo "${roleName}"?`,
+        icon: 'warning',
+        showCancelButton: true,
+        confirmButtonColor: '#ef4444',
+        cancelButtonColor: '#6366f1',
+        confirmButtonText: 'Sim, excluir',
+        cancelButtonText: 'Cancelar'
+    });
+    if (!isConfirmed) return;
 
     try {
         const { deleteDoc } = await import("https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js");
@@ -1068,7 +1078,17 @@ window.loadOfficialFiles = async function loadOfficialFiles() {
 };
 
 window.deleteOfficialFileVersion = async function deleteOfficialFileVersion(docId, storagePath, storagePathLite) {
-    if (!confirm('Tem a certeza que deseja eliminar esta versão? Esta ação não pode ser desfeita e pode afetar a leitura dos dados.')) {
+    const { isConfirmed } = await Swal.fire({
+        title: 'Eliminar Versão',
+        text: 'Tem a certeza que deseja eliminar esta versão? Esta ação não pode ser desfeita e pode afetar a leitura dos dados.',
+        icon: 'warning',
+        showCancelButton: true,
+        confirmButtonColor: '#ef4444',
+        cancelButtonColor: '#6366f1',
+        confirmButtonText: 'Sim, eliminar',
+        cancelButtonText: 'Cancelar'
+    });
+    if (!isConfirmed) {
         return;
     }
 

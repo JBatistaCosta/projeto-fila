@@ -505,7 +505,17 @@ export class CertificateModal {
             const existingTemplate = this.templates.find(t => t.name.toLowerCase() === name.toLowerCase() && t.scope === scope);
 
             if (existingTemplate) {
-                if (!confirm(`Já existe um modelo chamado "${name}" no escopo ${scope}. Deseja atualizá-lo com este novo texto?`)) {
+                const { isConfirmed: confirmedCertUpdate } = await Swal.fire({
+                    title: 'Modelo já existe',
+                    text: `Já existe um modelo chamado "${name}" no escopo ${scope}. Deseja atualizá-lo com este novo texto?`,
+                    icon: 'question',
+                    showCancelButton: true,
+                    confirmButtonColor: '#6366f1',
+                    cancelButtonColor: '#ef4444',
+                    confirmButtonText: 'Sim, atualizar',
+                    cancelButtonText: 'Cancelar'
+                });
+                if (!confirmedCertUpdate) {
                     return;
                 }
             }
@@ -662,7 +672,17 @@ export class CertificateModal {
             }
 
             if (e.target.closest('.btn-delete-template')) {
-                if (confirm(`Excluir definitivamente o modelo "${t.name}"?`)) {
+                const { isConfirmed: confirmedCertDelete } = await Swal.fire({
+                    title: 'Excluir Modelo',
+                    text: `Excluir definitivamente o modelo "${t.name}"?`,
+                    icon: 'warning',
+                    showCancelButton: true,
+                    confirmButtonColor: '#ef4444',
+                    cancelButtonColor: '#6366f1',
+                    confirmButtonText: 'Sim, excluir',
+                    cancelButtonText: 'Cancelar'
+                });
+                if (confirmedCertDelete) {
                     try {
                         await deleteDoc(doc(db, t.dbPath, t.id));
                         this.templates.splice(index, 1);

@@ -773,7 +773,17 @@ export class PrescriptionModal {
             }
 
             if (e.target.closest('.btn-delete-template')) {
-                if (confirm(`Tem a certeza que deseja excluir o modelo "${t.name || t.templateName}" permanentemente?`)) {
+                const { isConfirmed: confirmedDelete } = await Swal.fire({
+                    title: 'Excluir Modelo',
+                    text: `Tem a certeza que deseja excluir o modelo "${t.name || t.templateName}" permanentemente?`,
+                    icon: 'warning',
+                    showCancelButton: true,
+                    confirmButtonColor: '#ef4444',
+                    cancelButtonColor: '#6366f1',
+                    confirmButtonText: 'Sim, excluir',
+                    cancelButtonText: 'Cancelar'
+                });
+                if (confirmedDelete) {
                     try {
                         await deleteDoc(doc(db, t.dbPath, t.id));
                         this.templates.splice(index, 1);
@@ -1073,7 +1083,17 @@ export class PrescriptionModal {
             );
 
             if (existingTemplate) {
-                if (!confirm(`Já existe um modelo chamado "${name}" no escopo ${scope}. Deseja atualizá-lo com esta nova receita?`)) {
+                const { isConfirmed: confirmedUpdate } = await Swal.fire({
+                    title: 'Modelo já existe',
+                    text: `Já existe um modelo chamado "${name}" no escopo ${scope}. Deseja atualizá-lo com esta nova receita?`,
+                    icon: 'question',
+                    showCancelButton: true,
+                    confirmButtonColor: '#6366f1',
+                    cancelButtonColor: '#ef4444',
+                    confirmButtonText: 'Sim, atualizar',
+                    cancelButtonText: 'Cancelar'
+                });
+                if (!confirmedUpdate) {
                     return;
                 }
             }

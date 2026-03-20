@@ -31,7 +31,8 @@ export const Toast = {
         } else {
             // Fallback caso a biblioteca não carregue
             console.log(`[${type.toUpperCase()}] ${message}`);
-            if (type === 'error') alert(message);
+            if (type === 'error' && window.Swal) Swal.fire({ icon: 'error', title: 'Erro', text: message, confirmButtonColor: '#6366f1' });
+            else if (type === 'error') console.error(message);
         }
     },
 

@@ -884,7 +884,17 @@ window.closeCompetencia = async function () {
     const MonthNames = ['Jan', 'Fev', 'Mar', 'Abr', 'Mai', 'Jun', 'Jul', 'Ago', 'Set', 'Out', 'Nov', 'Dez'];
     const periodLabel = `${String(month).padStart(2, '0')}/${year} (${MonthNames[month - 1]})`;
 
-    if (!confirm(`Tem certeza que deseja ENCERRAR a competência ${periodLabel}?\n\nEsta ação impedirá novas edições em prontuários deste período.`)) return;
+    const { isConfirmed: confirmedClose } = await Swal.fire({
+        title: 'Encerrar Competência',
+        html: `Tem certeza que deseja <strong>ENCERRAR</strong> a competência <strong>${periodLabel}</strong>?<br><br>Esta ação impedirá novas edições em prontuários deste período.`,
+        icon: 'warning',
+        showCancelButton: true,
+        confirmButtonColor: '#ef4444',
+        cancelButtonColor: '#6366f1',
+        confirmButtonText: 'Sim, encerrar',
+        cancelButtonText: 'Cancelar'
+    });
+    if (!confirmedClose) return;
 
     try {
         const docRef = doc(db, `institutions/${state.establishmentId}/system_config`, 'billing_periods');
@@ -1324,7 +1334,17 @@ window.finalizeBillingMirror = async function () {
     }
 
     // Confirm
-    if (!confirm('Deseja finalizar e marcar este prontuário como FATURADO? Esta ação impedirá cobranças duplicadas.')) return;
+    const { isConfirmed: confirmedFaturar } = await Swal.fire({
+        title: 'Faturar Prontuário',
+        text: 'Deseja finalizar e marcar este prontuário como FATURADO? Esta ação impedirá cobranças duplicadas.',
+        icon: 'warning',
+        showCancelButton: true,
+        confirmButtonColor: '#6366f1',
+        cancelButtonColor: '#ef4444',
+        confirmButtonText: 'Sim, faturar',
+        cancelButtonText: 'Cancelar'
+    });
+    if (!confirmedFaturar) return;
 
     try {
         const updateData = {
@@ -1610,7 +1630,17 @@ window.finalizeIntBillingMirror = async function () {
     const procPrincipal = document.getElementById('billing-int-proc-principal')?.value?.trim() || '';
 
     if (!aihValue) { Toast.error('Preencha o número da AIH.'); return; }
-    if (!confirm('Deseja finalizar e marcar esta internação como FATURADA?')) return;
+    const { isConfirmed: confirmedInt } = await Swal.fire({
+        title: 'Faturar Internação',
+        text: 'Deseja finalizar e marcar esta internação como FATURADA?',
+        icon: 'warning',
+        showCancelButton: true,
+        confirmButtonColor: '#6366f1',
+        cancelButtonColor: '#ef4444',
+        confirmButtonText: 'Sim, faturar',
+        cancelButtonText: 'Cancelar'
+    });
+    if (!confirmedInt) return;
 
     try {
         const updateData = {
@@ -4126,8 +4156,18 @@ window.deletePrescription = function (index) {
 };
 
 // Lógica de Finalização de Atendimento
-function handleFinalizeAttendance() {
-    if (confirm("Deseja finalizar o atendimento? Não será possível editar ou excluir receitas geradas após a finalização.")) {
+async function handleFinalizeAttendance() {
+    const { isConfirmed: confirmedFinalize } = await Swal.fire({
+        title: 'Finalizar Atendimento',
+        text: 'Deseja finalizar o atendimento? Não será possível editar ou excluir receitas geradas após a finalização.',
+        icon: 'warning',
+        showCancelButton: true,
+        confirmButtonColor: '#6366f1',
+        cancelButtonColor: '#ef4444',
+        confirmButtonText: 'Sim, finalizar',
+        cancelButtonText: 'Cancelar'
+    });
+    if (confirmedFinalize) {
         isAttendanceFinalized = true;
         renderPrescriptions(); // Vai redesenhar a lista ocultando os botões de Lápis(✏️) e Lixo(🗑️)
         // Salva tudo no Firebase...

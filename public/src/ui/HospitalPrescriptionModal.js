@@ -159,11 +159,21 @@ export class HospitalPrescriptionModal {
         };
 
         // Remove item with confirmation
-        window.__hospRemoveItem = (globalIndex) => {
+        window.__hospRemoveItem = async (globalIndex) => {
             const item = this.items[globalIndex];
             if (!item) return;
 
-            if (confirm(`Remover "${item.name}" da prescrição?`)) {
+            const { isConfirmed } = await Swal.fire({
+                title: 'Remover Item',
+                text: `Remover "${item.name}" da prescrição?`,
+                icon: 'warning',
+                showCancelButton: true,
+                confirmButtonColor: '#ef4444',
+                cancelButtonColor: '#6366f1',
+                confirmButtonText: 'Sim, remover',
+                cancelButtonText: 'Cancelar'
+            });
+            if (isConfirmed) {
                 this.items.splice(globalIndex, 1);
                 this.refreshList();
                 Toast.info(`${item.name} removido.`);
