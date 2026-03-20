@@ -36,8 +36,11 @@ exports.updateSystemSettings = onCall(async (request) => {
 
         batch.set(configRef, {
             [category]: settings,
-            last_updated: FieldValue.serverTimestamp(),
-            updated_by: uid
+            metadata: {
+                last_updated: FieldValue.serverTimestamp(),
+                updated_by: uid,
+                version: 1.0
+            }
         }, { merge: true });
 
         batch.set(logRef, {
@@ -351,8 +354,10 @@ exports.secureInviteUser = onCall(async (request) => {
         try {
             const emailSettingsSnap = await db.doc('system_configs/general_settings').get();
             if (emailSettingsSnap.exists) {
-                emailProvider = emailSettingsSnap.data().active_email_provider ||
-                    emailSettingsSnap.data().active_provider || 'FIREBASE';
+                const d = emailSettingsSnap.data();
+                emailProvider = d.communication?.active_provider ||
+                    d.active_email_provider ||
+                    d.active_provider || 'FIREBASE';
             }
         } catch (cfgErr) {
             logger.warn('N\u00e3o foi poss\u00edvel ler system_configs/general_settings. Usando Firebase como fallback.', cfgErr);

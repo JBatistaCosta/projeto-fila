@@ -11,30 +11,57 @@ try {
     if (cached) applyTheme(JSON.parse(cached));
 } catch (_e) {}
 
+// ─── applyTheme: reads from the NEW nested schema ───────────────────────────
 function applyTheme(s) {
     if (!s) return;
     const r = document.documentElement;
-    if (s.color_primary)   r.style.setProperty('--color-primary', s.color_primary);
-    if (s.color_secondary) r.style.setProperty('--color-secondary', s.color_secondary);
-    if (s.color_bg_sidebar) r.style.setProperty('--color-bg-sidebar', s.color_bg_sidebar);
-    if (s.border_radius != null) r.style.setProperty('--border-radius-base', s.border_radius + 'px');
-    if (s.system_name)     document.title = s.system_name + ' — Admin';
-    // Font
-    if (s.font_family) {
+    // s can be the full general_settings doc OR just a flat theme cache
+    const theme  = s.visual_identity?.theme || s;
+    const ui     = s.advanced_ui || s;
+    const vi     = s.visual_identity || s;
+
+    if (theme.primary_color)   r.style.setProperty('--color-primary',    theme.primary_color);
+    if (theme.secondary_color) r.style.setProperty('--color-secondary',  theme.secondary_color);
+    if (theme.sidebar_bg)      r.style.setProperty('--color-bg-sidebar', theme.sidebar_bg);
+    // legacy flat keys (localStorage cache from old code)
+    if (theme.color_primary)   r.style.setProperty('--color-primary',    theme.color_primary);
+    if (theme.color_secondary) r.style.setProperty('--color-secondary',  theme.color_secondary);
+    if (theme.color_bg_sidebar)r.style.setProperty('--color-bg-sidebar', theme.color_bg_sidebar);
+
+    if (ui.border_radius != null) r.style.setProperty('--border-radius-base', ui.border_radius + 'px');
+
+    const dense = ui.dense_mode ?? false;
+    r.classList.toggle('dense', dense);
+
+    const name = vi.system_name || s.system_name;
+    if (name) document.title = name + ' — Admin';
+
+    const font = theme.font_family || s.font_family;
+    if (font) {
         let link = document.getElementById('gfont-link');
         if (!link) { link = document.createElement('link'); link.id = 'gfont-link'; link.rel = 'stylesheet'; document.head.appendChild(link); }
-        link.href = `https://fonts.googleapis.com/css2?family=${encodeURIComponent(s.font_family)}:wght@400;500;600;700&display=swap`;
-        r.style.setProperty('--font-family', `'${s.font_family}', sans-serif`);
+        link.href = `https://fonts.googleapis.com/css2?family=${encodeURIComponent(font)}:wght@400;500;600;700&display=swap`;
+        r.style.setProperty('--font-family', `'${font}', sans-serif`);
     }
-    // Custom CSS injection
-    if (s.custom_css !== undefined) {
-        let style = document.getElementById('custom-css');
-        if (!style) { style = document.createElement('style'); style.id = 'custom-css'; document.head.appendChild(style); }
-        style.textContent = s.custom_css;
+
+    const css = ui.custom_css ?? s.custom_css;
+    if (css !== undefined) {
+        let style = document.getElementById('rxm-custom-css');
+        if (!style) { style = document.createElement('style'); style.id = 'rxm-custom-css'; document.head.appendChild(style); }
+        style.textContent = css;
     }
-    // Color scheme
-    if (s.color_scheme === 'dark')  document.documentElement.classList.add('dark');
-    if (s.color_scheme === 'light') document.documentElement.classList.remove('dark');
+
+    const scheme = ui.dark_mode_policy || s.color_scheme;
+    if (scheme === 'ALWAYS_DARK'  || scheme === 'dark')  document.documentElement.classList.add('dark');
+    if (scheme === 'ALWAYS_LIGHT' || scheme === 'light') document.documentElement.classList.remove('dark');
+
+    // Favicon
+    const faviconUrl = s.visual_identity?.assets?.symbol_url;
+    if (faviconUrl) {
+        let fav = document.querySelector('link[rel~="icon"]');
+        if (!fav) { fav = document.createElement('link'); fav.rel = 'icon'; document.head.appendChild(fav); }
+        fav.href = faviconUrl;
+    }
 }
 
 import { Layout } from './uiadmin/layout.js';
@@ -175,9 +202,10 @@ const SYS_SETTINGS_DOC = 'system_configs/general_settings';
 window.sysSaveTab = async function (category) {
     const data = _collectTabData(category);
 
+    const labelMap = { communication: 'Comunicação', visual_identity: 'Identidade Visual', advanced_ui: 'UI & Aparência', security_ops: 'Segurança & Ops' };
     const { isConfirmed } = await Swal.fire({
         title: 'Confirmar Alteração?',
-        text: `As mudanças em "${category}" serão aplicadas globalmente.`,
+        text: `As mudanças em "${labelMap[category] || category}" serão aplicadas globalmente.`,
         icon: 'warning',
         showCancelButton: true,
         confirmButtonColor: '#294d93',
@@ -191,12 +219,23 @@ window.sysSaveTab = async function (category) {
     try {
         const result = await cfUpdateSystemSettings({ category, settings: data });
         if (result.data.success) {
-            // Update localStorage cache for branding/ui categories
-            if (['branding', 'ui'].includes(category)) {
+            // Cache branding + ui for fast startup
+            if (['visual_identity', 'advanced_ui'].includes(category)) {
                 const cached = JSON.parse(localStorage.getItem('rxm_theme') || '{}');
-                localStorage.setItem('rxm_theme', JSON.stringify({ ...cached, ...data }));
+                const merged = { ...cached };
+                if (category === 'visual_identity') {
+                    merged.visual_identity = data;
+                    // Flatten theme for applyTheme() compat
+                    if (data.theme) Object.assign(merged, data.theme);
+                    if (data.system_name) merged.system_name = data.system_name;
+                }
+                if (category === 'advanced_ui') {
+                    merged.advanced_ui = data;
+                    Object.assign(merged, data);
+                }
+                localStorage.setItem('rxm_theme', JSON.stringify(merged));
             }
-            applyTheme(data);
+            applyTheme({ [category]: data });
             Swal.fire({ icon: 'success', title: 'Configurações Atualizadas!', toast: true, position: 'top-end', showConfirmButton: false, timer: 3000, timerProgressBar: true });
         }
     } catch (err) {
@@ -205,30 +244,37 @@ window.sysSaveTab = async function (category) {
     }
 };
 
-/** Collects data from the active tab's fields */
+/** Collects data from each tab aligned to the new nested Firestore schema */
 function _collectTabData(category) {
     switch (category) {
         case 'communication': return {
-            active_email_provider: document.getElementById('sys-toggle-email')?.style.backgroundColor !== 'rgb(220, 223, 225)' ? 'RESEND' : 'FIREBASE',
-            email_monthly_quota: parseInt(document.getElementById('sys-email-quota')?.value || '1000', 10)
+            active_provider:       document.getElementById('sys-toggle-email')?.style.backgroundColor !== 'rgb(220, 223, 225)' ? 'RESEND' : 'FIREBASE',
+            resend_quota_limit:    parseInt(document.getElementById('sys-email-quota')?.value       || '3000', 10),
+            resend_alert_threshold: parseInt(document.getElementById('sys-email-alert-pct')?.value || '90',   10),
+            sender_name:           document.getElementById('sys-sender-name')?.value?.trim()    || 'RegexMed',
+            support_email:         document.getElementById('sys-support-email')?.value?.trim()  || '',
         };
-        case 'branding': return {
-            system_name:       document.getElementById('sys-system-name')?.value,
-            color_primary:     document.getElementById('sys-color-primary')?.value,
-            color_secondary:   document.getElementById('sys-color-secondary')?.value,
-            color_bg_sidebar:  document.getElementById('sys-color-sidebar')?.value,
-            font_family:       document.getElementById('sys-font-family')?.value,
+        case 'visual_identity': return {
+            system_name: document.getElementById('sys-system-name')?.value?.trim() || 'RegexMed',
+            theme: {
+                primary_color:   document.getElementById('sys-color-primary')?.value,
+                secondary_color: document.getElementById('sys-color-secondary')?.value,
+                sidebar_bg:      document.getElementById('sys-color-sidebar')?.value,
+                font_family:     document.getElementById('sys-font-family')?.value,
+            },
+            // assets are saved per-upload, not via batch save
         };
-        case 'ui': return {
-            border_radius:  parseInt(document.getElementById('sys-border-radius')?.value || '8', 10),
-            color_scheme:   document.querySelector('input[name="sys-color-scheme"]:checked')?.value || 'auto',
-            custom_css:     document.getElementById('sys-custom-css')?.value || '',
+        case 'advanced_ui': return {
+            border_radius:    parseInt(document.getElementById('sys-border-radius')?.value || '8', 10),
+            dark_mode_policy: document.querySelector('input[name="sys-color-scheme"]:checked')?.value || 'SYSTEM',
+            custom_css:       document.getElementById('sys-custom-css')?.value || '',
+            dense_mode:       document.getElementById('sys-toggle-dense')?.classList.contains('active') || false,
         };
-        case 'security': return {
-            maintenance_mode:       document.getElementById('sys-toggle-maintenance')?.classList.contains('active'),
-            session_timeout_minutes: parseInt(document.getElementById('sys-input-session-timeout')?.value || '30', 10),
-            require_mfa:            document.getElementById('sys-toggle-mfa')?.classList.contains('active'),
-            force_password_change:  document.getElementById('sys-toggle-force-pw')?.classList.contains('active'),
+        case 'security_ops': return {
+            maintenance_mode:    document.getElementById('sys-toggle-maintenance')?.classList.contains('active'),
+            session_timeout_mins: parseInt(document.getElementById('sys-input-session-timeout')?.value || '30', 10),
+            mfa_required:        document.getElementById('sys-toggle-mfa')?.classList.contains('active'),
+            force_password_reset: document.getElementById('sys-toggle-force-pw')?.classList.contains('active'),
         };
         default: return {};
     }
@@ -247,55 +293,64 @@ window.sysSwitchTab = function (tabId) {
     if (btn) { btn.classList.remove('text-slate-300'); btn.classList.add('bg-[#294d93]', 'text-white', 'shadow'); }
 };
 
-/** Opens the modal and loads all settings */
+/** Opens the modal and loads all settings from the new nested schema */
 window.openSystemSettings = async function () {
     const modal = document.getElementById('modal-system-settings');
     modal.classList.remove('hidden');
     modal.classList.add('flex');
-    sysSwitchTab('communication');  // default first tab
+    sysSwitchTab('communication');
     if (window.lucide) window.lucide.createIcons();
 
     try {
         const snap = await getDoc(doc(db, SYS_SETTINGS_DOC));
-        const s = snap.exists() ? snap.data() : {};
-        const com = s.communication || {};
-        const brd = s.branding || {};
-        const ui  = s.ui || {};
-        const sec = s.security || {};
+        const d = snap.exists() ? snap.data() : {};
+        const com = d.communication    || {};
+        const vi  = d.visual_identity  || {};
+        const aui = d.advanced_ui      || {};
+        const sec = d.security_ops     || {};
+        const th  = vi.theme           || {};
+        const ast = vi.assets          || {};
 
         // ─ Communication
-        _sysApplyEmailUI(com.active_email_provider || 'FIREBASE');
-        const quotaEl = document.getElementById('sys-email-quota');
-        if (quotaEl) quotaEl.value = com.email_monthly_quota || 1000;
-        _sysUpdateQuotaBar(com.email_monthly_quota || 1000, com.emails_sent_this_month || 0);
+        _sysApplyEmailUI(com.active_provider || 'FIREBASE');
+        _setIfExists('sys-email-quota',     com.resend_quota_limit    ?? 3000);
+        _setIfExists('sys-email-alert-pct', com.resend_alert_threshold ?? 90);
+        _setIfExists('sys-sender-name',     com.sender_name    || 'RegexMed');
+        _setIfExists('sys-support-email',   com.support_email  || '');
+        _sysUpdateQuotaBar(com.resend_quota_limit ?? 3000, com.emails_sent_this_month || 0, com.resend_alert_threshold ?? 90);
 
-        // ─ Branding
-        const nameEl = document.getElementById('sys-system-name');
-        if (nameEl) nameEl.value = brd.system_name || 'RegexMed';
-        _setIfExists('sys-color-primary',   brd.color_primary   || '#294d93');
-        _setIfExists('sys-color-secondary', brd.color_secondary || '#6366f1');
-        _setIfExists('sys-color-sidebar',   brd.color_bg_sidebar || '#0f172a');
-        _setIfExists('sys-font-family',     brd.font_family || 'Inter');
+        // ─ Visual Identity
+        _setIfExists('sys-system-name',     vi.system_name || 'RegexMed');
+        _setIfExists('sys-color-primary',   th.primary_color   || '#294d93');
+        _setIfExists('sys-color-secondary', th.secondary_color || '#dcdfe1');
+        _setIfExists('sys-color-sidebar',   th.sidebar_bg      || '#1f3b73');
+        _setIfExists('sys-font-family',     th.font_family     || 'Inter');
         // Asset previews
-        ['favicon','logo-h','logo-v'].forEach(k => {
-            const url = brd[k === 'favicon' ? 'favicon_url' : k === 'logo-h' ? 'logo_horizontal_url' : 'logo_vertical_url'];
-            const img = document.getElementById(`sys-preview-${k}`);
+        const assetMap = {
+            favicon:  { id: 'sys-preview-favicon', url: ast.symbol_url },
+            'logo-h': { id: 'sys-preview-logo-h', url: ast.logo_horizontal },
+            'logo-v': { id: 'sys-preview-logo-v', url: ast.logo_vertical },
+        };
+        Object.values(assetMap).forEach(({ id, url }) => {
+            const img = document.getElementById(id);
             if (url && img) { img.src = url; img.classList.remove('hidden'); }
         });
 
-        // ─ UI
+        // ─ Advanced UI
         const radEl = document.getElementById('sys-border-radius');
-        if (radEl) { radEl.value = ui.border_radius ?? 8; _sysUpdateRadiusLabel(ui.border_radius ?? 8); }
-        _setIfExists('sys-custom-css', ui.custom_css || '');
-        const schemeRadio = document.querySelector(`input[name="sys-color-scheme"][value="${ui.color_scheme || 'auto'}"]`);
-        if (schemeRadio) schemeRadio.checked = true;
+        if (radEl) { radEl.value = aui.border_radius ?? 8; _sysUpdateRadiusLabel(aui.border_radius ?? 8); }
+        _setIfExists('sys-custom-css', aui.custom_css || '');
+        const scheme = aui.dark_mode_policy || 'SYSTEM';
+        const schemeMap = { ALWAYS_DARK: 'dark', ALWAYS_LIGHT: 'light', SYSTEM: 'auto' };
+        const radio = document.querySelector(`input[name="sys-color-scheme"][value="${schemeMap[scheme] || 'auto'}"]`);
+        if (radio) radio.checked = true;
+        _sysApplyToggle('sys-toggle-dense', !!aui.dense_mode);
 
-        // ─ Security
+        // ─ Security & Ops
         _sysApplyToggle('sys-toggle-maintenance', !!sec.maintenance_mode);
-        _sysApplyToggle('sys-toggle-mfa',         !!sec.require_mfa);
-        _sysApplyToggle('sys-toggle-force-pw',    !!sec.force_password_change);
-        const toEl = document.getElementById('sys-input-session-timeout');
-        if (toEl) toEl.value = sec.session_timeout_minutes ?? 30;
+        _sysApplyToggle('sys-toggle-mfa',         !!sec.mfa_required);
+        _sysApplyToggle('sys-toggle-force-pw',    !!sec.force_password_reset);
+        _setIfExists('sys-input-session-timeout', sec.session_timeout_mins ?? 30);
         const badge = document.getElementById('sys-maintenance-badge');
         const card  = document.getElementById('sys-maintenance-card');
         if (sec.maintenance_mode) { badge?.classList.remove('hidden'); card?.classList.add('border-amber-500/40'); }
@@ -361,16 +416,16 @@ function _sysUpdateRadiusLabel(v) {
     const el = document.getElementById('sys-radius-value');
     if (el) el.textContent = v + 'px';
 }
-function _sysUpdateQuotaBar(quota, used) {
+function _sysUpdateQuotaBar(quota, used, alertPct = 90) {
     const pct = quota > 0 ? Math.min(100, Math.round((used / quota) * 100)) : 0;
     const bar = document.getElementById('sys-quota-bar');
     const pctEl = document.getElementById('sys-quota-pct');
     const usedEl = document.getElementById('sys-quota-used');
     const warn = document.getElementById('sys-quota-warning');
-    if (bar) { bar.style.width = pct + '%'; bar.style.background = pct >= 90 ? '#f59e0b' : '#294d93'; }
+    if (bar) { bar.style.width = pct + '%'; bar.style.background = pct >= alertPct ? '#f59e0b' : '#294d93'; }
     if (pctEl) pctEl.textContent = pct + '%';
     if (usedEl) usedEl.textContent = used;
-    if (warn) warn.classList.toggle('hidden', pct < 90);
+    if (warn) warn.classList.toggle('hidden', pct < alertPct);
 }
 
 /** Generic security toggle — just applies UI (saved via sysSaveTab) */
@@ -403,12 +458,14 @@ window.sysToggleMaintenance = async function () {
     sysToggleSetting('maintenance_mode', 'sys-toggle-maintenance');
 };
 
-/** Handles Storage upload and saves URL to Firestore via Cloud Function */
+/** Handles Storage upload and saves URL to Firestore assets via Cloud Function */
 window.sysHandleUpload = async function (input, assetKey) {
     const file = input.files?.[0];
     if (!file) return;
-    const previewId = `sys-preview-${assetKey === 'logo_horizontal' ? 'logo-h' : assetKey === 'logo_vertical' ? 'logo-v' : assetKey}`;
-    const previewImg = document.getElementById(previewId);
+
+    // Preview ID mapping
+    const previewMap = { symbol: 'sys-preview-favicon', logo_horizontal: 'sys-preview-logo-h', logo_vertical: 'sys-preview-logo-v', logo_with_slogan: 'sys-preview-logo-h' };
+    const previewImg = document.getElementById(previewMap[assetKey]);
 
     // Local preview
     const reader = new FileReader();
@@ -420,18 +477,19 @@ window.sysHandleUpload = async function (input, assetKey) {
         await uploadBytes(sRef, file);
         const url = await getDownloadURL(sRef);
 
-        // Save URL via Cloud Function
+        // Save under visual_identity.assets using nested schema key
         await cfUpdateSystemSettings({
-            category: 'branding',
-            settings: { [`${assetKey}_url`]: url }
+            category: 'visual_identity',
+            settings: { assets: { [assetKey]: url } }
         });
 
-        showToast(`${assetKey} actualizado com sucesso.`);
-        // Update favicon in the tab if applicable
-        if (assetKey === 'favicon') {
-            let favLink = document.querySelector('link[rel~="icon"]');
-            if (!favLink) { favLink = document.createElement('link'); favLink.rel = 'icon'; document.head.appendChild(favLink); }
-            favLink.href = url;
+        showToast(`Asset "${assetKey}" atualizado.`);
+
+        // Live update favicon
+        if (assetKey === 'symbol') {
+            let fav = document.querySelector('link[rel~="icon"]');
+            if (!fav) { fav = document.createElement('link'); fav.rel = 'icon'; document.head.appendChild(fav); }
+            fav.href = url;
         }
     } catch (err) {
         console.error('Upload error:', err);

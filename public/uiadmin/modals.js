@@ -438,15 +438,15 @@ export const Modals = {
                         class="sys-tab-btn w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium transition-all text-slate-300 hover:bg-slate-800">
                         <i data-lucide="mail" class="w-4 h-4 flex-shrink-0"></i> Comunicação
                     </button>
-                    <button onclick="sysSwitchTab('branding')" id="sys-tab-btn-branding"
+                    <button onclick="sysSwitchTab('visual_identity')" id="sys-tab-btn-visual_identity"
                         class="sys-tab-btn w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium transition-all text-slate-300 hover:bg-slate-800">
                         <i data-lucide="palette" class="w-4 h-4 flex-shrink-0"></i> Identidade Visual
                     </button>
-                    <button onclick="sysSwitchTab('ui')" id="sys-tab-btn-ui"
+                    <button onclick="sysSwitchTab('advanced_ui')" id="sys-tab-btn-advanced_ui"
                         class="sys-tab-btn w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium transition-all text-slate-300 hover:bg-slate-800">
                         <i data-lucide="sliders" class="w-4 h-4 flex-shrink-0"></i> UI &amp; Aparência
                     </button>
-                    <button onclick="sysSwitchTab('security')" id="sys-tab-btn-security"
+                    <button onclick="sysSwitchTab('security_ops')" id="sys-tab-btn-security_ops"
                         class="sys-tab-btn w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium transition-all text-slate-300 hover:bg-slate-800">
                         <i data-lucide="shield-alert" class="w-4 h-4 flex-shrink-0"></i> Segurança &amp; Ops
                     </button>
@@ -482,15 +482,38 @@ export const Modals = {
                             </p>
                         </div>
 
+                        <!-- Remetente -->
+                        <div class="bg-slate-950/50 border border-slate-800 rounded-xl p-5 grid grid-cols-2 gap-4">
+                            <div>
+                                <label class="block text-xs font-bold uppercase text-slate-500 mb-1.5">Nome do Remetente</label>
+                                <input type="text" id="sys-sender-name" placeholder="RegexMed"
+                                    class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white focus:border-indigo-500 outline-none">
+                            </div>
+                            <div>
+                                <label class="block text-xs font-bold uppercase text-slate-500 mb-1.5">E-mail de Suporte (Reply-to)</label>
+                                <input type="email" id="sys-support-email" placeholder="contato@dominio.com"
+                                    class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white focus:border-indigo-500 outline-none">
+                            </div>
+                        </div>
+
                         <!-- Cota mensal -->
                         <div class="bg-slate-950/50 border border-slate-800 rounded-xl p-5">
                             <div class="flex items-center justify-between gap-4 mb-3">
                                 <div>
                                     <p class="text-sm font-semibold text-white">Cota Mensal de E-mails</p>
-                                    <p class="text-xs text-slate-400">Alerta visual ao atingir 90%.</p>
+                                    <p class="text-xs text-slate-400">Alerta visual quando o uso ultrapassar o limiar configurado.</p>
                                 </div>
-                                <input type="number" id="sys-email-quota" min="100" max="100000" step="100" value="1000"
-                                    class="w-24 text-center bg-slate-900 border border-slate-700 rounded-lg px-2 py-1.5 text-sm text-white font-mono focus:border-indigo-500 outline-none">
+                                <div class="flex items-center gap-2">
+                                    <input type="number" id="sys-email-quota" min="100" max="100000" step="100" value="3000"
+                                        class="w-24 text-center bg-slate-900 border border-slate-700 rounded-lg px-2 py-1.5 text-sm text-white font-mono focus:border-indigo-500 outline-none">
+                                    <span class="text-xs text-slate-500">e-mails</span>
+                                </div>
+                            </div>
+                            <div class="flex items-center gap-3 mb-3">
+                                <label class="text-xs text-slate-400 flex-1">Limiar de Alerta</label>
+                                <input type="number" id="sys-email-alert-pct" min="50" max="99" value="90"
+                                    class="w-16 text-center bg-slate-900 border border-slate-700 rounded-lg px-2 py-1 text-sm text-white font-mono focus:border-indigo-500 outline-none">
+                                <span class="text-xs text-slate-500">%</span>
                             </div>
                             <div class="space-y-1">
                                 <div class="flex justify-between text-xs text-slate-500">
@@ -500,7 +523,7 @@ export const Modals = {
                                 <div class="h-2 bg-slate-800 rounded-full overflow-hidden">
                                     <div id="sys-quota-bar" class="h-2 rounded-full transition-all duration-500" style="width:0%;background:#294d93"></div>
                                 </div>
-                                <p id="sys-quota-warning" class="text-xs text-amber-400 hidden">⚠️ Atenção: 90% da cota atingida.</p>
+                                <p id="sys-quota-warning" class="text-xs text-amber-400 hidden">⚠️ Atenção: limiar de cota atingido.</p>
                             </div>
                         </div>
                         <div class="flex justify-end">
@@ -509,7 +532,7 @@ export const Modals = {
                     </div>
 
                     <!-- ── B: IDENTIDADE VISUAL ── -->
-                    <div id="sys-tab-branding" class="sys-tab-panel hidden space-y-5">
+                    <div id="sys-tab-visual_identity" class="sys-tab-panel hidden space-y-5">
                         <h4 class="text-sm font-bold text-white mb-1">Identidade Visual</h4>
 
                         <!-- Nome do sistema -->
@@ -563,41 +586,41 @@ export const Modals = {
                             <p class="text-xs font-bold uppercase text-slate-500 mb-3">Upload de Ativos (Logo / Favicon)</p>
                             <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
                                 <div>
-                                    <p class="text-xs text-slate-400 mb-2">Favicon / Ícone</p>
-                                    <label for="sys-upload-favicon" class="flex flex-col items-center justify-center h-24 rounded-xl border-2 border-dashed border-slate-700 hover:border-indigo-500/60 cursor-pointer transition-colors">
-                                        <img id="sys-preview-favicon" class="hidden max-h-10 mb-1 rounded" alt="Favicon preview">
-                                        <i data-lucide="image-plus" class="w-6 h-6 text-slate-500"></i>
-                                        <span class="text-[10px] text-slate-500 mt-1">PNG/SVG</span>
-                                    </label>
-                                    <input type="file" id="sys-upload-favicon" accept=".png,.svg,.ico" class="hidden" onchange="sysHandleUpload(this, 'favicon')">
+                                <p class="text-xs text-slate-400 mb-2">Favicon / Ícone</p>
+                                <label for="sys-upload-favicon" class="flex flex-col items-center justify-center h-24 rounded-xl border-2 border-dashed border-slate-700 hover:border-indigo-500/60 cursor-pointer transition-colors">
+                                <img id="sys-preview-favicon" class="hidden max-h-10 mb-1 rounded" alt="Favicon preview">
+                                <i data-lucide="image-plus" class="w-6 h-6 text-slate-500"></i>
+                                <span class="text-[10px] text-slate-500 mt-1">PNG/SVG</span>
+                                </label>
+                                <input type="file" id="sys-upload-favicon" accept=".png,.svg,.ico" class="hidden" onchange="sysHandleUpload(this, 'symbol')">
                                 </div>
                                 <div>
-                                    <p class="text-xs text-slate-400 mb-2">Logo Horizontal</p>
-                                    <label for="sys-upload-logo-h" class="flex flex-col items-center justify-center h-24 rounded-xl border-2 border-dashed border-slate-700 hover:border-indigo-500/60 cursor-pointer transition-colors">
-                                        <img id="sys-preview-logo-h" class="hidden max-h-10 mb-1 rounded" alt="Logo H preview">
-                                        <i data-lucide="image-plus" class="w-6 h-6 text-slate-500"></i>
-                                        <span class="text-[10px] text-slate-500 mt-1">PNG/SVG</span>
-                                    </label>
-                                    <input type="file" id="sys-upload-logo-h" accept=".png,.svg" class="hidden" onchange="sysHandleUpload(this, 'logo_horizontal')">
+                                <p class="text-xs text-slate-400 mb-2">Logo Horizontal</p>
+                                <label for="sys-upload-logo-h" class="flex flex-col items-center justify-center h-24 rounded-xl border-2 border-dashed border-slate-700 hover:border-indigo-500/60 cursor-pointer transition-colors">
+                                <img id="sys-preview-logo-h" class="hidden max-h-10 mb-1 rounded" alt="Logo H preview">
+                                <i data-lucide="image-plus" class="w-6 h-6 text-slate-500"></i>
+                                <span class="text-[10px] text-slate-500 mt-1">PNG/SVG</span>
+                                </label>
+                                <input type="file" id="sys-upload-logo-h" accept=".png,.svg" class="hidden" onchange="sysHandleUpload(this, 'logo_horizontal')">
                                 </div>
                                 <div>
-                                    <p class="text-xs text-slate-400 mb-2">Logo Vertical</p>
-                                    <label for="sys-upload-logo-v" class="flex flex-col items-center justify-center h-24 rounded-xl border-2 border-dashed border-slate-700 hover:border-indigo-500/60 cursor-pointer transition-colors">
-                                        <img id="sys-preview-logo-v" class="hidden max-h-10 mb-1 rounded" alt="Logo V preview">
-                                        <i data-lucide="image-plus" class="w-6 h-6 text-slate-500"></i>
-                                        <span class="text-[10px] text-slate-500 mt-1">PNG/SVG</span>
-                                    </label>
-                                    <input type="file" id="sys-upload-logo-v" accept=".png,.svg" class="hidden" onchange="sysHandleUpload(this, 'logo_vertical')">
+                                <p class="text-xs text-slate-400 mb-2">Logo Vertical</p>
+                                <label for="sys-upload-logo-v" class="flex flex-col items-center justify-center h-24 rounded-xl border-2 border-dashed border-slate-700 hover:border-indigo-500/60 cursor-pointer transition-colors">
+                                <img id="sys-preview-logo-v" class="hidden max-h-10 mb-1 rounded" alt="Logo V preview">
+                                <i data-lucide="image-plus" class="w-6 h-6 text-slate-500"></i>
+                                <span class="text-[10px] text-slate-500 mt-1">PNG/SVG</span>
+                                </label>
+                                <input type="file" id="sys-upload-logo-v" accept=".png,.svg" class="hidden" onchange="sysHandleUpload(this, 'logo_vertical')">
                                 </div>
                             </div>
                         </div>
                         <div class="flex justify-end">
-                            <button onclick="sysSaveTab('branding')" class="px-5 py-2 rounded-lg text-sm font-bold text-white transition-colors" style="background:#294d93">Guardar Identidade</button>
+                            <button onclick="sysSaveTab('visual_identity')" class="px-5 py-2 rounded-lg text-sm font-bold text-white transition-colors" style="background:#294d93">Guardar Identidade</button>
                         </div>
                     </div>
 
                     <!-- ── C: UI & APARÊNCIA ── -->
-                    <div id="sys-tab-ui" class="sys-tab-panel hidden space-y-5">
+                    <div id="sys-tab-advanced_ui" class="sys-tab-panel hidden space-y-5">
                         <h4 class="text-sm font-bold text-white mb-1">UI &amp; Aparência</h4>
 
                         <!-- Border Radius -->
@@ -640,13 +663,23 @@ export const Modals = {
                                 placeholder="/* Escreva o seu CSS aqui... */\n.btn-primary { background: var(--color-primary); }"
                                 class="w-full font-mono text-xs bg-slate-950 border border-slate-800 rounded-lg p-3 text-emerald-400 resize-y focus:border-indigo-500 outline-none leading-relaxed"></textarea>
                         </div>
+                        <!-- Dense Mode -->
+                        <div class="bg-slate-950/50 border border-slate-800 rounded-xl p-5 flex items-center justify-between gap-4">
+                            <div>
+                                <p class="text-sm font-semibold text-white">Modo Denso</p>
+                                <p class="text-xs text-slate-400 mt-0.5">Reduz padding e espaçamentos para mais dados na tela — ideal para médicos.</p>
+                            </div>
+                            <button type="button" id="sys-toggle-dense" onclick="sysToggleSetting('dense_mode', 'sys-toggle-dense')"
+                                class="switch-regexmed flex-shrink-0"><div class="switch-thumb"></div></button>
+                        </div>
+
                         <div class="flex justify-end">
-                            <button onclick="sysSaveTab('ui')" class="px-5 py-2 rounded-lg text-sm font-bold text-white transition-colors" style="background:#294d93">Guardar UI</button>
+                            <button onclick="sysSaveTab('advanced_ui')" class="px-5 py-2 rounded-lg text-sm font-bold text-white transition-colors" style="background:#294d93">Guardar UI</button>
                         </div>
                     </div>
 
                     <!-- ── D: SEGURANÇA & OPS ── -->
-                    <div id="sys-tab-security" class="sys-tab-panel hidden space-y-4">
+                    <div id="sys-tab-security_ops" class="sys-tab-panel hidden space-y-4">
                         <h4 class="text-sm font-bold text-white mb-1">Segurança &amp; Operações</h4>
 
                         <!-- Manutenção -->
@@ -696,7 +729,7 @@ export const Modals = {
                         </div>
 
                         <div class="flex justify-end">
-                            <button onclick="sysSaveTab('security')" class="px-5 py-2 rounded-lg text-sm font-bold text-white transition-colors" style="background:#294d93">Guardar Segurança</button>
+                            <button onclick="sysSaveTab('security_ops')" class="px-5 py-2 rounded-lg text-sm font-bold text-white transition-colors" style="background:#294d93">Guardar Segurança</button>
                         </div>
                     </div>
 
