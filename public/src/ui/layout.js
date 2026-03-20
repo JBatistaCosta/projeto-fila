@@ -158,6 +158,10 @@ export const Layout = {
                                 class="w-full bg-emerald-600 hover:bg-emerald-500 text-white font-bold py-3 rounded-xl transition shadow-lg shadow-emerald-600/20">
                                 Definir Senha e Entrar
                             </button>
+                            <button onclick="window.ctxCancelAndLogout()"
+                                class="w-full text-slate-500 hover:text-red-400 text-sm py-2 transition-colors">
+                                Cancelar e sair
+                            </button>
                         </div>
 
                         <!-- Error state -->
@@ -187,7 +191,16 @@ export const Layout = {
                             <h3 class="text-base font-bold text-white">Confirmar Acesso</h3>
                             <p class="text-[11px] text-slate-500 mt-0.5">Confirme sua lotação e ambiente de trabalho</p>
                         </div>
-                        <span id="ctx-portal-badge" class="text-xs font-bold px-3 py-1 rounded-full flex-shrink-0"></span>
+                        <div class="flex items-center gap-2 flex-shrink-0">
+                            <span id="ctx-portal-badge" class="text-xs font-bold px-3 py-1 rounded-full"></span>
+                            <button onclick="window.ctxCancelAndLogout()" title="Cancelar e sair"
+                                class="text-slate-600 hover:text-red-400 hover:bg-red-500/10 rounded-lg p-1.5 transition-colors"
+                                aria-label="Sair">
+                                <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor">
+                                    <path stroke-linecap="round" stroke-linejoin="round" d="M15.75 9V5.25A2.25 2.25 0 0 0 13.5 3h-6a2.25 2.25 0 0 0-2.25 2.25v13.5A2.25 2.25 0 0 0 7.5 21h6a2.25 2.25 0 0 0 2.25-2.25V15M12 9l-3 3m0 0 3 3m-3-3h12.75"/>
+                                </svg>
+                            </button>
+                        </div>
                     </div>
                     <!-- Stepper -->
                     <div class="flex items-center gap-1">

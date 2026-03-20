@@ -153,6 +153,17 @@ window.showPortalCards = function () {
     if (err) { err.textContent = ''; err.classList.add('hidden'); }
 };
 
+// Cancela o processo de login/contexto e faz logout (funciona em qualquer etapa)
+window.ctxCancelAndLogout = async function () {
+    try {
+        await signOut(auth);
+        // onAuthStateChanged detecta user=null e chama handleUserLogout → mostra portal cards
+    } catch (err) {
+        console.error('Erro ao fazer logout:', err);
+        window.showPortalCards();
+    }
+};
+
 // ─── Invite Acceptance Flow ────────────────────────────────────────────────────
 
 async function handleInviteAcceptance(token) {
@@ -831,6 +842,12 @@ function handleUserLogout(user) {
 
     dom.authContainer.classList.remove('hidden');
     dom.mainAppContainer.classList.add('hidden');
+
+    // Garantir que o context modal seja fechado e os portal cards apareçam
+    document.getElementById('context-modal')?.classList.add('hidden');
+    document.getElementById('invite-panel')?.classList.add('hidden');
+    document.getElementById('login-panel')?.classList.add('hidden');
+    document.getElementById('portal-cards-grid')?.classList.remove('hidden');
 }
 
 function handleQrCodeMode() {
