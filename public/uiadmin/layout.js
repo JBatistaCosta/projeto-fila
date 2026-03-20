@@ -70,7 +70,7 @@ export const Layout = {
             </div>
             <button id="btn-system-settings"
                 onclick="openSystemSettings()"
-                class="flex items-center justify-center gap-2 text-slate-400 hover:text-white hover:bg-[#294d93]/20 text-xs w-full py-2 rounded-lg transition-colors border border-transparent hover:border-[#294d93]/30 font-bold uppercase tracking-wide mb-2">
+                class="hidden flex items-center justify-center gap-2 text-slate-400 hover:text-white hover:bg-[#294d93]/20 text-xs w-full py-2 rounded-lg transition-colors border border-transparent hover:border-[#294d93]/30 font-bold uppercase tracking-wide mb-2">
                 <i data-lucide="settings-2" class="w-3.5 h-3.5"></i> Configurações do Sistema
             </button>
             <button id="logout-btn"

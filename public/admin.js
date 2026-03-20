@@ -2,6 +2,40 @@ import { db, auth, functions, storage } from './src/config/firebase.js';
 import { collection, getDocs, doc, getDoc, setDoc, updateDoc, deleteDoc } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
 import { onAuthStateChanged, signInWithEmailAndPassword, signOut } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
 import { httpsCallable } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-functions.js";
+import { ref as storageRef, uploadBytes, getDownloadURL } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-storage.js";
+
+// ─── Early theme cache ────────────────────────────────────────────
+// Applied BEFORE auth, avoiding the "flash" of default colors.
+try {
+    const cached = localStorage.getItem('rxm_theme');
+    if (cached) applyTheme(JSON.parse(cached));
+} catch (_e) {}
+
+function applyTheme(s) {
+    if (!s) return;
+    const r = document.documentElement;
+    if (s.color_primary)   r.style.setProperty('--color-primary', s.color_primary);
+    if (s.color_secondary) r.style.setProperty('--color-secondary', s.color_secondary);
+    if (s.color_bg_sidebar) r.style.setProperty('--color-bg-sidebar', s.color_bg_sidebar);
+    if (s.border_radius != null) r.style.setProperty('--border-radius-base', s.border_radius + 'px');
+    if (s.system_name)     document.title = s.system_name + ' — Admin';
+    // Font
+    if (s.font_family) {
+        let link = document.getElementById('gfont-link');
+        if (!link) { link = document.createElement('link'); link.id = 'gfont-link'; link.rel = 'stylesheet'; document.head.appendChild(link); }
+        link.href = `https://fonts.googleapis.com/css2?family=${encodeURIComponent(s.font_family)}:wght@400;500;600;700&display=swap`;
+        r.style.setProperty('--font-family', `'${s.font_family}', sans-serif`);
+    }
+    // Custom CSS injection
+    if (s.custom_css !== undefined) {
+        let style = document.getElementById('custom-css');
+        if (!style) { style = document.createElement('style'); style.id = 'custom-css'; document.head.appendChild(style); }
+        style.textContent = s.custom_css;
+    }
+    // Color scheme
+    if (s.color_scheme === 'dark')  document.documentElement.classList.add('dark');
+    if (s.color_scheme === 'light') document.documentElement.classList.remove('dark');
+}
 
 import { Layout } from './uiadmin/layout.js';
 import { AuthUI } from './uiadmin/auth.js';
@@ -97,153 +131,196 @@ window.switchTab = function (tabId) {
     if (window.lucide) window.lucide.createIcons();
 };
 
-// ─── E-mail Settings ─────────────────────────────────────────────
+// ─── E-mail Settings (legacy view — kept for backward compat) ───────────────
 const EMAIL_SETTINGS_DOC = 'system_configs/email_settings';
-
-/** Renders the active state of toggle switches on the settings page */
 function _applyEmailProviderUI(provider) {
-    const providers = ['RESEND', 'FIREBASE'];
-    providers.forEach(p => {
+    ['RESEND', 'FIREBASE'].forEach(p => {
         const toggle = document.getElementById(`toggle-${p}`);
         const card   = document.getElementById(`card-provider-${p}`);
         const badge  = document.getElementById(`badge-${p}`);
         if (!toggle) return;
-
         if (p === provider) {
-            toggle.classList.add('active');
-            badge?.classList.remove('hidden');
-            card?.classList.add('border-[#294d93]', 'shadow-lg', 'shadow-[#294d93]/10');
-            card?.classList.remove('border-slate-700');
+            toggle.classList.add('active'); badge?.classList.remove('hidden');
+            card?.classList.add('border-[#294d93]', 'shadow-lg'); card?.classList.remove('border-slate-700');
         } else {
-            toggle.classList.remove('active');
-            badge?.classList.add('hidden');
-            card?.classList.remove('border-[#294d93]', 'shadow-lg', 'shadow-[#294d93]/10');
-            card?.classList.add('border-slate-700');
+            toggle.classList.remove('active'); badge?.classList.add('hidden');
+            card?.classList.remove('border-[#294d93]', 'shadow-lg'); card?.classList.add('border-slate-700');
         }
     });
-
-    const statusEl = document.getElementById('email-settings-status');
-    if (statusEl) {
-        const label = provider === 'RESEND'
-            ? '\u2713 Resend (HTML Profissional, Fallback Firebase habilitado)'
-            : '\u2713 Firebase Auth (Nativo — custo zero)';
-        statusEl.innerHTML = `<span class="text-emerald-400 font-semibold">${label}</span>`;
-    }
+    const el = document.getElementById('email-settings-status');
+    if (el) el.innerHTML = `<span class="text-emerald-400 font-semibold">${provider === 'RESEND' ? '\u2713 Resend' : '\u2713 Firebase Auth'}</span>`;
 }
-
-/** Loads the current email provider setting from Firestore */
 window.loadEmailSettings = async function () {
     try {
         const snap = await getDoc(doc(db, EMAIL_SETTINGS_DOC));
-        const provider = snap.exists() ? (snap.data().active_provider || 'FIREBASE') : 'FIREBASE';
-        _applyEmailProviderUI(provider);
-    } catch (err) {
-        console.error('Erro ao carregar configura\u00e7\u00f5es de e-mail:', err);
-    }
+        _applyEmailProviderUI(snap.exists() ? (snap.data().active_provider || 'FIREBASE') : 'FIREBASE');
+    } catch (err) { console.error(err); }
 };
-
-/** Saves a new email provider to Firestore with RegexUI confirmation */
 window.setEmailProvider = async function (provider) {
-    const label = provider === 'RESEND' ? 'Resend (HTML Profissional)' : 'Firebase Auth (Nativo)';
-    const confirmed = await RegexUI.confirm(
-        'Mudar Motor de E-mail',
-        `Deseja mudar o motor de e-mail para ${label}?`,
-        { confirmText: 'Sim, confirmar', icon: 'question' }
-    );
-    if (!confirmed) return;
-
+    const label = provider === 'RESEND' ? 'Resend (HTML)' : 'Firebase Auth (Nativo)';
+    if (!await RegexUI.confirm('Mudar Motor de E-mail', `Mudar para ${label}?`)) return;
     try {
-        await setDoc(doc(db, EMAIL_SETTINGS_DOC), {
-            active_provider: provider,
-            updated_at: new Date().toISOString()
-        }, { merge: true });
-
-        _applyEmailProviderUI(provider);
-        showToast(`Motor de e-mail alterado para ${label}.`, 'success');
-    } catch (err) {
-        console.error('Erro ao guardar configura\u00e7\u00e3o:', err);
-        RegexUI.error('Erro ao Guardar', err.message || 'N\u00e3o foi poss\u00edvel salvar a configura\u00e7\u00e3o.');
-    }
+        await setDoc(doc(db, EMAIL_SETTINGS_DOC), { active_provider: provider, updated_at: new Date().toISOString() }, { merge: true });
+        _applyEmailProviderUI(provider); showToast(`Motor: ${label}`);
+    } catch (err) { RegexUI.error('Erro', err.message); }
 };
-// ────────────────────────────────────────────────────────────────
+// ──────────────────────────────────────────────────
 
-// ─── System Settings Modal ───────────────────────────────────
+// ─── Global System Settings Modal ──────────────────────────────
+// Cloud Function callable (validates isSuperAdmin server-side)
+const cfUpdateSystemSettings = httpsCallable(functions, 'updateSystemSettings');
 const SYS_SETTINGS_DOC = 'system_configs/general_settings';
 
-/** Helper: writes one field to system_configs/general_settings + audit log */
-async function _sysSave(field, value, currentUserUid) {
-    const now = new Date().toISOString();
-    await setDoc(doc(db, SYS_SETTINGS_DOC), { [field]: value, updated_at: now }, { merge: true });
-    await doc(db, 'audit_logs'); // import already available
-    // Audit log
-    const { addDoc, collection: fsCollection } = await import("https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js");
-    await addDoc(fsCollection(db, 'audit_logs'), {
-        action_type: 'SYSTEM_CONFIG_CHANGE',
-        actor_uid: currentUserUid || 'unknown',
-        actor_email: auth.currentUser?.email || 'unknown',
-        field_changed: field,
-        new_value: value,
-        establishment_id: 'SAAS_GLOBAL',
-        details: `Configuração "${field}" alterada para "${value}"`,
-        created_at: now
+/** Save a settings category via Cloud Function with Swal feedback */
+window.sysSaveTab = async function (category) {
+    const data = _collectTabData(category);
+
+    const { isConfirmed } = await Swal.fire({
+        title: 'Confirmar Alteração?',
+        text: `As mudanças em "${category}" serão aplicadas globalmente.`,
+        icon: 'warning',
+        showCancelButton: true,
+        confirmButtonColor: '#294d93',
+        cancelButtonColor: '#64748b',
+        confirmButtonText: 'Sim, aplicar',
+        cancelButtonText: 'Revisar'
     });
+    if (!isConfirmed) return;
+
+    Swal.fire({ title: 'Guardando...', text: 'Aguarde...', allowOutsideClick: false, didOpen: () => Swal.showLoading() });
+    try {
+        const result = await cfUpdateSystemSettings({ category, settings: data });
+        if (result.data.success) {
+            // Update localStorage cache for branding/ui categories
+            if (['branding', 'ui'].includes(category)) {
+                const cached = JSON.parse(localStorage.getItem('rxm_theme') || '{}');
+                localStorage.setItem('rxm_theme', JSON.stringify({ ...cached, ...data }));
+            }
+            applyTheme(data);
+            Swal.fire({ icon: 'success', title: 'Configurações Atualizadas!', toast: true, position: 'top-end', showConfirmButton: false, timer: 3000, timerProgressBar: true });
+        }
+    } catch (err) {
+        console.error(err);
+        Swal.fire({ icon: 'error', title: 'Erro ao salvar', text: err.message || 'Problema de conexão.', confirmButtonColor: '#294d93' });
+    }
+};
+
+/** Collects data from the active tab's fields */
+function _collectTabData(category) {
+    switch (category) {
+        case 'communication': return {
+            active_email_provider: document.getElementById('sys-toggle-email')?.style.backgroundColor !== 'rgb(220, 223, 225)' ? 'RESEND' : 'FIREBASE',
+            email_monthly_quota: parseInt(document.getElementById('sys-email-quota')?.value || '1000', 10)
+        };
+        case 'branding': return {
+            system_name:       document.getElementById('sys-system-name')?.value,
+            color_primary:     document.getElementById('sys-color-primary')?.value,
+            color_secondary:   document.getElementById('sys-color-secondary')?.value,
+            color_bg_sidebar:  document.getElementById('sys-color-sidebar')?.value,
+            font_family:       document.getElementById('sys-font-family')?.value,
+        };
+        case 'ui': return {
+            border_radius:  parseInt(document.getElementById('sys-border-radius')?.value || '8', 10),
+            color_scheme:   document.querySelector('input[name="sys-color-scheme"]:checked')?.value || 'auto',
+            custom_css:     document.getElementById('sys-custom-css')?.value || '',
+        };
+        case 'security': return {
+            maintenance_mode:       document.getElementById('sys-toggle-maintenance')?.classList.contains('active'),
+            session_timeout_minutes: parseInt(document.getElementById('sys-input-session-timeout')?.value || '30', 10),
+            require_mfa:            document.getElementById('sys-toggle-mfa')?.classList.contains('active'),
+            force_password_change:  document.getElementById('sys-toggle-force-pw')?.classList.contains('active'),
+        };
+        default: return {};
+    }
 }
 
-/** Opens the modal and loads current settings */
+/** Tab switcher inside the modal */
+window.sysSwitchTab = function (tabId) {
+    document.querySelectorAll('.sys-tab-panel').forEach(p => p.classList.add('hidden'));
+    document.querySelectorAll('.sys-tab-btn').forEach(b => {
+        b.classList.remove('bg-[#294d93]', 'text-white', 'shadow');
+        b.classList.add('text-slate-300');
+    });
+    const panel = document.getElementById(`sys-tab-${tabId}`);
+    const btn   = document.getElementById(`sys-tab-btn-${tabId}`);
+    if (panel) panel.classList.remove('hidden');
+    if (btn) { btn.classList.remove('text-slate-300'); btn.classList.add('bg-[#294d93]', 'text-white', 'shadow'); }
+};
+
+/** Opens the modal and loads all settings */
 window.openSystemSettings = async function () {
     const modal = document.getElementById('modal-system-settings');
     modal.classList.remove('hidden');
     modal.classList.add('flex');
+    sysSwitchTab('communication');  // default first tab
     if (window.lucide) window.lucide.createIcons();
 
     try {
         const snap = await getDoc(doc(db, SYS_SETTINGS_DOC));
         const s = snap.exists() ? snap.data() : {};
+        const com = s.communication || {};
+        const brd = s.branding || {};
+        const ui  = s.ui || {};
+        const sec = s.security || {};
 
-        // ─ E-mail toggle
-        _sysApplyEmailUI(s.active_email_provider || 'FIREBASE');
+        // ─ Communication
+        _sysApplyEmailUI(com.active_email_provider || 'FIREBASE');
+        const quotaEl = document.getElementById('sys-email-quota');
+        if (quotaEl) quotaEl.value = com.email_monthly_quota || 1000;
+        _sysUpdateQuotaBar(com.email_monthly_quota || 1000, com.emails_sent_this_month || 0);
 
-        // ─ Boolean toggles
-        _sysApplyToggle('sys-toggle-mfa', !!s.require_mfa);
-        _sysApplyToggle('sys-toggle-force-pw', !!s.force_password_change);
+        // ─ Branding
+        const nameEl = document.getElementById('sys-system-name');
+        if (nameEl) nameEl.value = brd.system_name || 'RegexMed';
+        _setIfExists('sys-color-primary',   brd.color_primary   || '#294d93');
+        _setIfExists('sys-color-secondary', brd.color_secondary || '#6366f1');
+        _setIfExists('sys-color-sidebar',   brd.color_bg_sidebar || '#0f172a');
+        _setIfExists('sys-font-family',     brd.font_family || 'Inter');
+        // Asset previews
+        ['favicon','logo-h','logo-v'].forEach(k => {
+            const url = brd[k === 'favicon' ? 'favicon_url' : k === 'logo-h' ? 'logo_horizontal_url' : 'logo_vertical_url'];
+            const img = document.getElementById(`sys-preview-${k}`);
+            if (url && img) { img.src = url; img.classList.remove('hidden'); }
+        });
 
-        // ─ Session timeout
-        const timeoutEl = document.getElementById('sys-input-session-timeout');
-        if (timeoutEl) timeoutEl.value = s.session_timeout_minutes ?? 30;
+        // ─ UI
+        const radEl = document.getElementById('sys-border-radius');
+        if (radEl) { radEl.value = ui.border_radius ?? 8; _sysUpdateRadiusLabel(ui.border_radius ?? 8); }
+        _setIfExists('sys-custom-css', ui.custom_css || '');
+        const schemeRadio = document.querySelector(`input[name="sys-color-scheme"][value="${ui.color_scheme || 'auto'}"]`);
+        if (schemeRadio) schemeRadio.checked = true;
 
-        // ─ Maintenance
-        _sysApplyToggle('sys-toggle-maintenance', !!s.maintenance_mode);
+        // ─ Security
+        _sysApplyToggle('sys-toggle-maintenance', !!sec.maintenance_mode);
+        _sysApplyToggle('sys-toggle-mfa',         !!sec.require_mfa);
+        _sysApplyToggle('sys-toggle-force-pw',    !!sec.force_password_change);
+        const toEl = document.getElementById('sys-input-session-timeout');
+        if (toEl) toEl.value = sec.session_timeout_minutes ?? 30;
         const badge = document.getElementById('sys-maintenance-badge');
         const card  = document.getElementById('sys-maintenance-card');
-        if (s.maintenance_mode) {
-            badge?.classList.remove('hidden');
-            card?.classList.add('border-amber-500/40');
-            card?.classList.remove('border-slate-800');
-        } else {
-            badge?.classList.add('hidden');
-            card?.classList.remove('border-amber-500/40');
-            card?.classList.add('border-slate-800');
-        }
+        if (sec.maintenance_mode) { badge?.classList.remove('hidden'); card?.classList.add('border-amber-500/40'); }
+        else { badge?.classList.add('hidden'); card?.classList.remove('border-amber-500/40'); }
     } catch (err) {
         console.error('Erro ao carregar system settings:', err);
     }
 };
 
 window.closeSystemSettings = function () {
-    const modal = document.getElementById('modal-system-settings');
-    modal.classList.add('hidden');
-    modal.classList.remove('flex');
+    document.getElementById('modal-system-settings')?.classList.add('hidden');
+    document.getElementById('modal-system-settings')?.classList.remove('flex');
 };
 
-/** Applies active/inactive state to a .switch-regexmed button */
+function _setIfExists(id, value) {
+    const el = document.getElementById(id);
+    if (el) el.value = value;
+}
+
 function _sysApplyToggle(id, isActive) {
     const btn = document.getElementById(id);
     if (!btn) return;
-    if (isActive) btn.classList.add('active');
-    else btn.classList.remove('active');
+    isActive ? btn.classList.add('active') : btn.classList.remove('active');
 }
 
-/** Applies email provider state to the custom toggle inside the modal */
 function _sysApplyEmailUI(provider) {
     const isResend = provider === 'RESEND';
     const btn   = document.getElementById('sys-toggle-email');
@@ -252,101 +329,113 @@ function _sysApplyEmailUI(provider) {
     const lblFb = document.getElementById('sys-lbl-firebase');
     const lblRs = document.getElementById('sys-lbl-resend');
     const notice = document.getElementById('sys-email-notice');
-
     if (btn)   btn.style.backgroundColor = isResend ? '#294d93' : '#dcdfe1';
     if (thumb) thumb.style.transform = isResend ? 'translateX(26px)' : 'translateX(2px)';
-    if (lbl)   lbl.textContent = isResend
-        ? '✓ Resend — E-mail HTML com branding RegexMed'
-        : '✓ Firebase Auth — Link nativo (custo zero)';
+    if (lbl)   lbl.textContent = isResend ? '\u2713 Resend — HTML Profissional' : '\u2713 Firebase Auth — Nativo';
     if (lblFb) lblFb.style.color = isResend ? '#64748b' : '#fb923c';
     if (lblRs) lblRs.style.color = isResend ? '#60a5fa' : '#64748b';
     if (notice) notice.classList.toggle('hidden', !isResend);
 }
 
-/** Toggles e-mail provider: FIREBASE ↔ RESEND */
-window.sysToggleEmailProvider = async function () {
+window.sysToggleEmailProvider = function () {
     const btn = document.getElementById('sys-toggle-email');
     const isResend = btn.style.backgroundColor !== 'rgb(220, 223, 225)' && btn.style.backgroundColor !== '' && btn.style.backgroundColor !== '#dcdfe1';
-    const next = isResend ? 'FIREBASE' : 'RESEND';
-    const label = next === 'RESEND' ? 'Resend (HTML Profissional)' : 'Firebase Auth (Nativo)';
-
-    const confirmed = await RegexUI.confirm(
-        'Mudar Motor de E-mail',
-        `Deseja mudar o motor de e-mail para ${label}?`,
-        { confirmText: 'Sim, confirmar', icon: 'question' }
-    );
-    if (!confirmed) return;
-
-    try {
-        await _sysSave('active_email_provider', next, auth.currentUser?.uid);
-        _sysApplyEmailUI(next);
-        showToast(`Motor de e-mail: ${label}`);
-    } catch (err) {
-        RegexUI.error('Erro', err.message);
-    }
+    _sysApplyEmailUI(isResend ? 'FIREBASE' : 'RESEND');
 };
 
-/** Generic boolean toggle for security settings */
-window.sysToggleSetting = async function (field, toggleId) {
+// Real-time preview functions
+window.sysPreviewColor = function (varName, value) {
+    document.documentElement.style.setProperty(varName, value);
+};
+window.sysPreviewFont = function (family) {
+    let link = document.getElementById('gfont-link');
+    if (!link) { link = document.createElement('link'); link.id = 'gfont-link'; link.rel = 'stylesheet'; document.head.appendChild(link); }
+    link.href = `https://fonts.googleapis.com/css2?family=${encodeURIComponent(family)}:wght@400;500;600;700&display=swap`;
+    document.documentElement.style.setProperty('--font-family', `'${family}', sans-serif`);
+};
+window.sysPreviewRadius = function (value) {
+    _sysUpdateRadiusLabel(value);
+    document.documentElement.style.setProperty('--border-radius-base', value + 'px');
+};
+function _sysUpdateRadiusLabel(v) {
+    const el = document.getElementById('sys-radius-value');
+    if (el) el.textContent = v + 'px';
+}
+function _sysUpdateQuotaBar(quota, used) {
+    const pct = quota > 0 ? Math.min(100, Math.round((used / quota) * 100)) : 0;
+    const bar = document.getElementById('sys-quota-bar');
+    const pctEl = document.getElementById('sys-quota-pct');
+    const usedEl = document.getElementById('sys-quota-used');
+    const warn = document.getElementById('sys-quota-warning');
+    if (bar) { bar.style.width = pct + '%'; bar.style.background = pct >= 90 ? '#f59e0b' : '#294d93'; }
+    if (pctEl) pctEl.textContent = pct + '%';
+    if (usedEl) usedEl.textContent = used;
+    if (warn) warn.classList.toggle('hidden', pct < 90);
+}
+
+/** Generic security toggle — just applies UI (saved via sysSaveTab) */
+window.sysToggleSetting = function (field, toggleId) {
     const btn = document.getElementById(toggleId);
-    const current = btn?.classList.contains('active');
-    const next = !current;
-
-    try {
-        await _sysSave(field, next, auth.currentUser?.uid);
-        _sysApplyToggle(toggleId, next);
-        showToast(`Configuração atualizada.`);
-    } catch (err) {
-        RegexUI.error('Erro', err.message);
+    if (!btn) return;
+    const next = !btn.classList.contains('active');
+    _sysApplyToggle(toggleId, next);
+    // Maintenance gets extra visual feedback inline
+    if (field === 'maintenance_mode') {
+        const badge = document.getElementById('sys-maintenance-badge');
+        const card  = document.getElementById('sys-maintenance-card');
+        if (next) { badge?.classList.remove('hidden'); card?.classList.add('border-amber-500/40'); }
+        else      { badge?.classList.add('hidden'); card?.classList.remove('border-amber-500/40'); }
     }
 };
 
-/** Saves session timeout with debounce */
-window.sysSaveSessionTimeout = async function (value) {
-    const minutes = parseInt(value, 10);
-    if (isNaN(minutes) || minutes < 5) return;
-    try {
-        await _sysSave('session_timeout_minutes', minutes, auth.currentUser?.uid);
-        showToast(`Expiração de sessão: ${minutes} min.`);
-    } catch (err) {
-        RegexUI.error('Erro', err.message);
-    }
-};
-
-/** Maintenance mode toggle — requires extra confirmation */
+/** Maintenance requires extra danger confirmation before toggling */
 window.sysToggleMaintenance = async function () {
     const btn = document.getElementById('sys-toggle-maintenance');
-    const current = btn?.classList.contains('active');
-    const next = !current;
-
+    const next = !btn?.classList.contains('active');
     if (next) {
-        // Extra-strong confirmation before enabling
         const confirmed = await RegexUI.danger(
-            '⚠️ Ativar Modo Manutenção',
-            'Todos os utilizadores (exceto Super Admins) serão bloqueados imediatamente. Continuar?',
-            { confirmText: 'Sim, ativar manutenção' }
+            '\u26a0\ufe0f Ativar Modo Manuten\u00e7\u00e3o',
+            'Todos os utilizadores (exceto Super Admins) ser\u00e3o bloqueados. Continuar?',
+            { confirmText: 'Sim, ativar' }
         );
         if (!confirmed) return;
     }
+    sysToggleSetting('maintenance_mode', 'sys-toggle-maintenance');
+};
+
+/** Handles Storage upload and saves URL to Firestore via Cloud Function */
+window.sysHandleUpload = async function (input, assetKey) {
+    const file = input.files?.[0];
+    if (!file) return;
+    const previewId = `sys-preview-${assetKey === 'logo_horizontal' ? 'logo-h' : assetKey === 'logo_vertical' ? 'logo-v' : assetKey}`;
+    const previewImg = document.getElementById(previewId);
+
+    // Local preview
+    const reader = new FileReader();
+    reader.onload = e => { if (previewImg) { previewImg.src = e.target.result; previewImg.classList.remove('hidden'); } };
+    reader.readAsDataURL(file);
 
     try {
-        await _sysSave('maintenance_mode', next, auth.currentUser?.uid);
-        _sysApplyToggle('sys-toggle-maintenance', next);
-        const badge = document.getElementById('sys-maintenance-badge');
-        const card  = document.getElementById('sys-maintenance-card');
-        if (next) {
-            badge?.classList.remove('hidden');
-            card?.classList.add('border-amber-500/40');
-            card?.classList.remove('border-slate-800');
-            showToast('Modo Manutenção ATIVADO — acesso bloqueado.', 'error');
-        } else {
-            badge?.classList.add('hidden');
-            card?.classList.remove('border-amber-500/40');
-            card?.classList.add('border-slate-800');
-            showToast('Modo Manutenção desativado.');
+        const sRef = storageRef(storage, `assets/branding/${assetKey}_${Date.now()}_${file.name}`);
+        await uploadBytes(sRef, file);
+        const url = await getDownloadURL(sRef);
+
+        // Save URL via Cloud Function
+        await cfUpdateSystemSettings({
+            category: 'branding',
+            settings: { [`${assetKey}_url`]: url }
+        });
+
+        showToast(`${assetKey} actualizado com sucesso.`);
+        // Update favicon in the tab if applicable
+        if (assetKey === 'favicon') {
+            let favLink = document.querySelector('link[rel~="icon"]');
+            if (!favLink) { favLink = document.createElement('link'); favLink.rel = 'icon'; document.head.appendChild(favLink); }
+            favLink.href = url;
         }
     } catch (err) {
-        RegexUI.error('Erro', err.message);
+        console.error('Upload error:', err);
+        RegexUI.error('Erro no Upload', err.message);
     }
 };
 // ────────────────────────────────────────────────────────────────
@@ -395,6 +484,20 @@ onAuthStateChanged(auth, async (user) => {
 
                 InstitutionsManager.init(db, storage);
                 injectHospitalBasics();
+
+                // ─ Load system theme from Firestore and cache it
+                try {
+                    const sysSnap = await getDoc(doc(db, 'system_configs/general_settings'));
+                    if (sysSnap.exists()) {
+                        const sysData = sysSnap.data();
+                        const theme = { ...((sysData.branding) || {}), ...((sysData.ui) || {}) };
+                        applyTheme(theme);
+                        localStorage.setItem('rxm_theme', JSON.stringify(theme));
+                    }
+                } catch (_e) {}
+
+                // ─ RBAC: Reveal the System Settings button (Super Admin only)
+                document.getElementById('btn-system-settings')?.classList.remove('hidden');
             } else {
                 await signOut(auth);
                 dom.loginError.textContent = "Acesso negado. Apenas Contas Master.";

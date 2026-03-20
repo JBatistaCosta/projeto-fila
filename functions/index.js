@@ -1,11 +1,68 @@
 const { onDocumentUpdated } = require("firebase-functions/v2/firestore");
 const { onRequest, onCall, HttpsError } = require("firebase-functions/v2/https");
 const { initializeApp } = require("firebase-admin/app");
-const { getFirestore } = require("firebase-admin/firestore");
+const { getFirestore, FieldValue } = require("firebase-admin/firestore");
 const textToSpeech = require('@google-cloud/text-to-speech');
 const logger = require("firebase-functions/logger");
 const { archivePatientData } = require("./history.js");
 const { getAuth } = require("firebase-admin/auth");
+
+/**
+ * Updates system_configs/general_settings.
+ * Validates isSuperAdmin, merges per-category settings, writes atomic audit log.
+ */
+exports.updateSystemSettings = onCall(async (request) => {
+    if (!request.auth) {
+        throw new HttpsError('unauthenticated', 'Acesso negado.');
+    }
+
+    const db = getFirestore();
+    const uid = request.auth.uid;
+
+    const userSnap = await db.collection('user_profiles').doc(uid).get();
+    if (!userSnap.exists || userSnap.data().isSuperAdmin !== true) {
+        throw new HttpsError('permission-denied', 'Apenas Super Admins podem alterar estas configurações.');
+    }
+
+    const { settings, category } = request.data;
+    if (!settings || !category) {
+        throw new HttpsError('invalid-argument', 'settings e category são obrigatórios.');
+    }
+
+    try {
+        const batch = db.batch();
+        const configRef = db.collection('system_configs').doc('general_settings');
+        const logRef   = db.collection('audit_logs').doc();
+
+        batch.set(configRef, {
+            [category]: settings,
+            last_updated: FieldValue.serverTimestamp(),
+            updated_by: uid
+        }, { merge: true });
+
+        batch.set(logRef, {
+            type: 'SYSTEM_CONFIG_CHANGE',
+            action_type: 'SYSTEM_CONFIG_CHANGE',
+            category: category,
+            admin_id: uid,
+            actor_uid: uid,
+            actor_email: request.auth.token.email || 'N/A',
+            admin_name: userSnap.data().name || 'Super Admin',
+            establishment_id: 'SAAS_GLOBAL',
+            timestamp: FieldValue.serverTimestamp(),
+            created_at: new Date(),
+            changes: settings,
+            details: `Configuração "${category}" atualizada pelo Super Admin.`,
+            ip: request.rawRequest?.ip || 'N/A'
+        });
+
+        await batch.commit();
+        return { success: true };
+    } catch (error) {
+        logger.error('Erro ao atualizar configurações do sistema:', error);
+        throw new HttpsError('internal', 'Erro ao salvar no banco de dados.');
+    }
+});
 
 // ─── Resend E-mail Helper ────────────────────────────────────────
 /**
