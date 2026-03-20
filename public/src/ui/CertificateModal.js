@@ -593,7 +593,12 @@ export class CertificateModal {
             const existingTemplate = this.templates.find(t => t.name.toLowerCase() === name.toLowerCase() && t.scope === scope);
 
             if (existingTemplate) {
-                if (!confirm(`Já existe um modelo chamado "${name}" no escopo ${scope}. Deseja atualizá-lo com este novo texto?`)) {
+                const confirmedCertUpdate = await RegexUI.confirm(
+                    'Modelo já existe',
+                    `Já existe um modelo chamado "${name}" no escopo ${scope}. Deseja atualizá-lo com este novo texto?`,
+                    { confirmText: 'Sim, atualizar' }
+                );
+                if (!confirmedCertUpdate) {
                     return;
                 }
             }
@@ -752,7 +757,12 @@ export class CertificateModal {
             }
 
             if (e.target.closest('.btn-delete-template')) {
-                if (confirm(`Excluir definitivamente o modelo "${t.name}"?`)) {
+                const confirmedCertDelete = await RegexUI.danger(
+                    'Excluir Modelo',
+                    `Excluir definitivamente o modelo "${t.name}"?`,
+                    { confirmText: 'Sim, excluir' }
+                );
+                if (confirmedCertDelete) {
                     try {
                         await deleteDoc(doc(db, t.dbPath, t.id));
                         this.templates.splice(index, 1);

@@ -5,7 +5,7 @@ export const Layout = {
 
     <!-- SIDEBAR -->
     <aside id="main-sidebar"
-        class="hidden w-64 border-r border-slate-800 flex-col bg-slate-950 z-10 transition-all duration-300">
+        class="hidden w-64 border-r border-slate-800 flex-col z-10 transition-all duration-300" style="background-color: #7DC9A0;">
         <div class="p-6 flex items-center gap-3 border-b border-slate-800">
             <div class="bg-indigo-600 p-2 rounded-lg shadow-lg shadow-indigo-900/20">
                 <i data-lucide="shield" class="w-5 h-5 text-white"></i>
@@ -79,6 +79,11 @@ export const Layout = {
                     <div id="user-email-display" class="text-xs font-bold truncate w-32 text-slate-300">...</div>
                 </div>
             </div>
+            <button id="btn-system-settings"
+                onclick="openSystemSettings()"
+                class="hidden flex items-center justify-center gap-2 text-slate-400 hover:text-white hover:bg-[#294d93]/20 text-xs w-full py-2 rounded-lg transition-colors border border-transparent hover:border-[#294d93]/30 font-bold uppercase tracking-wide mb-2">
+                <i data-lucide="settings-2" class="w-3.5 h-3.5"></i> Configurações do Sistema
+            </button>
             <button id="logout-btn"
                 class="flex items-center justify-center gap-2 text-red-400 hover:text-red-300 hover:bg-red-500/10 text-xs w-full py-2 rounded-lg transition-colors border border-transparent hover:border-red-500/20 font-bold uppercase tracking-wide">
                 <i data-lucide="log-out" class="w-3.5 h-3.5"></i> Encerrar Sessão

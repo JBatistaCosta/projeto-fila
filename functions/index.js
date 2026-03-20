@@ -2,7 +2,7 @@ const { onDocumentUpdated, onDocumentCreated } = require("firebase-functions/v2/
 const { onObjectFinalized } = require("firebase-functions/v2/storage");
 const { onRequest, onCall, HttpsError } = require("firebase-functions/v2/https");
 const { initializeApp } = require("firebase-admin/app");
-const { getFirestore } = require("firebase-admin/firestore");
+const { getFirestore, FieldValue } = require("firebase-admin/firestore");
 const { getStorage } = require("firebase-admin/storage");
 const textToSpeech = require('@google-cloud/text-to-speech');
 const logger = require("firebase-functions/logger");
@@ -10,6 +10,137 @@ const { archivePatientData } = require("./history.js");
 const { getAuth } = require("firebase-admin/auth");
 const { transformRows, loadToFirestore, reprocessRegexFields, normalizeSearch } = require("./cmedTransform.js");
 const crypto = require('crypto');
+
+/**
+ * Updates system_configs/general_settings.
+ * Validates isSuperAdmin, merges per-category settings, writes atomic audit log.
+ */
+exports.updateSystemSettings = onCall(async (request) => {
+    if (!request.auth) {
+        throw new HttpsError('unauthenticated', 'Acesso negado.');
+    }
+
+    const db = getFirestore();
+    const uid = request.auth.uid;
+
+    const userSnap = await db.collection('user_profiles').doc(uid).get();
+    if (!userSnap.exists || userSnap.data().isSuperAdmin !== true) {
+        throw new HttpsError('permission-denied', 'Apenas Super Admins podem alterar estas configurações.');
+    }
+
+    const { settings, category } = request.data;
+    if (!settings || !category) {
+        throw new HttpsError('invalid-argument', 'settings e category são obrigatórios.');
+    }
+
+    try {
+        const batch = db.batch();
+        const configRef = db.collection('system_configs').doc('general_settings');
+        const logRef   = db.collection('audit_logs').doc();
+
+        batch.set(configRef, {
+            [category]: settings,
+            metadata: {
+                last_updated: FieldValue.serverTimestamp(),
+                updated_by: uid,
+                version: 1.0
+            }
+        }, { merge: true });
+
+        batch.set(logRef, {
+            type: 'SYSTEM_CONFIG_CHANGE',
+            action_type: 'SYSTEM_CONFIG_CHANGE',
+            category: category,
+            admin_id: uid,
+            actor_uid: uid,
+            actor_email: request.auth.token.email || 'N/A',
+            admin_name: userSnap.data().name || 'Super Admin',
+            establishment_id: 'SAAS_GLOBAL',
+            timestamp: FieldValue.serverTimestamp(),
+            created_at: new Date(),
+            changes: settings,
+            details: `Configuração "${category}" atualizada pelo Super Admin.`,
+            ip: request.rawRequest?.ip || 'N/A'
+        });
+
+        await batch.commit();
+        return { success: true };
+    } catch (error) {
+        logger.error('Erro ao atualizar configurações do sistema:', error);
+        throw new HttpsError('internal', 'Erro ao salvar no banco de dados.');
+    }
+});
+
+// ─── Resend E-mail Helper ────────────────────────────────────────
+/**
+ * Sends an invite e-mail via the Resend API.
+ * Requires the RESEND_API_KEY environment variable.
+ * @param {string} email
+ * @param {string} fullName
+ * @param {string} resetLink - Firebase password reset link
+ * @returns {Promise<{ok: boolean}>}
+ */
+async function sendViaResend(email, fullName, resetLink) {
+    const apiKey = process.env.RESEND_API_KEY;
+    if (!apiKey) throw new Error('RESEND_API_KEY n\u00e3o configurado nas vari\u00e1veis de ambiente das Functions.');
+
+    const htmlBody = `
+    <!DOCTYPE html>
+    <html lang="pt-BR">
+    <head><meta charset="UTF-8"><style>
+        body { font-family: 'Inter', sans-serif; background:#f3f4f6; margin:0; padding:40px 20px; }
+        .card { background:#ffffff; border-radius:12px; max-width:520px; margin:0 auto; overflow:hidden; box-shadow:0 4px 24px rgba(0,0,0,0.08); }
+        .header { background:#294d93; padding:32px; text-align:center; }
+        .header h1 { color:#ffffff; margin:0; font-size:22px; font-weight:700; letter-spacing:-0.5px; }
+        .header p { color:#a8bde0; margin:6px 0 0; font-size:13px; }
+        .body { padding:32px; }
+        .body p { color:#374151; font-size:15px; line-height:1.6; margin:0 0 16px; }
+        .btn { display:inline-block; background:#294d93; color:#ffffff !important; text-decoration:none; padding:14px 32px; border-radius:8px; font-weight:600; font-size:15px; }
+        .footer { padding:20px 32px; border-top:1px solid #e5e7eb; font-size:12px; color:#9ca3af; }
+    </style></head>
+    <body>
+        <div class="card">
+            <div class="header">
+                <h1>Bem-vindo(a) ao RegexMed</h1>
+                <p>Sistema de Gest\u00e3o de Atendimento</p>
+            </div>
+            <div class="body">
+                <p>Ol\u00e1, <strong>${fullName}</strong>!</p>
+                <p>Voc\u00ea foi convidado(a) para aceder ao <strong>RegexMed</strong>. Clique no bot\u00e3o abaixo para definir a sua senha e ativar o acesso:</p>
+                <p style="text-align:center; margin:28px 0;">
+                    <a class="btn" href="${resetLink}">Ativar Conta e Definir Senha</a>
+                </p>
+                <p>Este link \u00e9 v\u00e1lido por 24 horas. Ap\u00f3s expirar, solicite um novo convite ao seu administrador.</p>
+            </div>
+            <div class="footer">Se n\u00e3o esperava este e-mail, pode ignor\u00e1-lo com seguran\u00e7a. &copy; RegexMed.</div>
+        </div>
+    </body>
+    </html>`;
+
+    const res = await fetch('https://api.resend.com/emails', {
+        method: 'POST',
+        headers: {
+            'Authorization': `Bearer ${apiKey}`,
+            'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+            from: 'RegexMed <convites@regexmed.com.br>',
+            to: [email],
+            subject: 'Voc\u00ea foi convidado(a) para o RegexMed',
+            html: htmlBody,
+        })
+    });
+
+    if (res.status === 429) {
+        // Quota atingida — retorna flag para fallback
+        return { ok: false, quotaExceeded: true };
+    }
+    if (!res.ok) {
+        const errBody = await res.text();
+        throw new Error(`Resend API error ${res.status}: ${errBody}`);
+    }
+    return { ok: true };
+}
 
 // Initialize Firebase and Text-to-Speech client
 initializeApp();
@@ -231,8 +362,46 @@ exports.secureInviteUser = onCall(async (request) => {
             created_at: now
         });
 
-        // --- Enviar email de convite (apenas para novos usuários) ---
-        if (isNewUser && email && establishmentId) {
+        // 4. E-mail de convite (agnóstico de provedores e sistemas)
+        let emailProvider = 'FIREBASE'; // default seguro
+        try {
+            const emailSettingsSnap = await db.doc('system_configs/general_settings').get();
+            if (emailSettingsSnap.exists) {
+                const d = emailSettingsSnap.data();
+                emailProvider = d.communication?.active_provider ||
+                    d.active_email_provider ||
+                    d.active_provider || 'FIREBASE';
+            }
+        } catch (cfgErr) {
+            logger.warn('Não foi possível ler system_configs/general_settings. Usando Firebase como fallback.', cfgErr);
+        }
+
+        // Gera sempre o link de reset (usado como fallback ou como provider principal)
+        let resetLink = null;
+        try {
+            resetLink = await auth.generatePasswordResetLink(email);
+        } catch (linkErr) {
+            logger.warn('Não foi possível gerar link de reset:', linkErr.message);
+        }
+
+        if (emailProvider === 'RESEND' && resetLink) {
+            try {
+                const resendResult = await sendViaResend(email, fullName, resetLink);
+                if (resendResult.ok) {
+                    logger.info(`Convite enviado via Resend para ${email}`);
+                } else if (resendResult.quotaExceeded) {
+                    // Fallback automático para Firebase
+                    logger.warn(`Resend quota atingida (429). Usando Firebase fallback para ${email}`);
+                    emailProvider = 'FIREBASE';
+                }
+            } catch (resendErr) {
+                logger.error(`Falha no Resend (${resendErr.message}). Tentando Firebase fallback para ${email}`);
+                emailProvider = 'FIREBASE';
+            }
+        }
+
+        // Se for FIREBASE (ou fallback), usa o sistema de _sendInviteEmail com Trigger Email que estava na HEAD
+        if (emailProvider === 'FIREBASE' && isNewUser && email && establishmentId) {
             try {
                 const instSnap = await db.doc(`institutions/${establishmentId}`).get();
                 const instName = instSnap.exists ? (instSnap.data().name || '') : '';
@@ -249,12 +418,11 @@ exports.secureInviteUser = onCall(async (request) => {
                     html: _buildInviteEmailHtml({ fullName, institutionName: instName, inviteLink: `${appUrl}/?invite=${token}`, expiresHours: 48 })
                 });
             } catch (emailErr) {
-                // Não falhar o convite por erro de email — logar e continuar
-                logger.warn('Falha ao enviar email de convite:', emailErr.message);
+                logger.warn('Falha ao enviar email de convite via Trigger Email extension:', emailErr.message);
             }
         }
 
-        return { success: true, uid: uid, isNewUser };
+        return { success: true, uid: uid, isNewUser, emailProvider, resetLink };
 
     } catch (error) {
         logger.error("Error managing user:", error);

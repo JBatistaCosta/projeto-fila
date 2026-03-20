@@ -406,6 +406,7 @@ export const Modals = {
         </div>
     </div>
 
+
     <!-- MODAL DE CONFIRMAÇÃO DE ATIVAÇÃO DE VERSÃO -->
     <div id="modal-confirm-activate"
         class="fixed inset-0 z-[100] flex items-center justify-center bg-slate-950/80 backdrop-blur-sm"
@@ -444,6 +445,9 @@ export const Modals = {
     </div>
 
     <!-- MODAL DE GESTíO DE ADMINS LOCAIS -->
+
+    <!-- MODAL DE GESTÃO DE ADMINS LOCAIS -->
+
     <div id="admin-manager-modal"
         class="fixed inset-0 z-[100] hidden items-center justify-center bg-slate-950/80 backdrop-blur-sm p-4">
         <div
@@ -488,6 +492,481 @@ export const Modals = {
                         </tr>
                     </tbody>
                 </table>
+            </div>
+        </div>
+    </div>
+
+    <!-- ╔══════════════════════════════════════════════════════╗ -->
+    <!-- ║     MODAL: CONFIGURAÇÕES GLOBAIS — SUPER ADMIN          ║ -->
+    <!-- ╚══════════════════════════════════════════════════════╝ -->
+    <div id="modal-system-settings"
+        class="fixed inset-0 z-[200] hidden items-center justify-center bg-slate-950/90 backdrop-blur-md p-4 overflow-y-auto">
+        <div class="bg-slate-900 border border-slate-700/50 rounded-2xl shadow-2xl w-full max-w-5xl mx-auto my-auto flex flex-col" style="max-height:92vh">
+
+            <!-- Header -->
+            <div class="flex items-center justify-between px-7 py-5 border-b border-slate-800 bg-slate-950/50 rounded-t-2xl flex-shrink-0">
+                <div class="flex items-center gap-3">
+                    <div class="p-2.5 rounded-xl" style="background:rgba(41,77,147,0.2);border:1px solid rgba(41,77,147,0.4)">
+                        <i data-lucide="settings-2" class="w-5 h-5" style="color:#7baade"></i>
+                    </div>
+                    <div>
+                        <h3 class="text-base font-bold text-white">Gestão Global do Sistema</h3>
+                        <p class="text-xs text-slate-500">Acesso restrito — Super Admin apenas</p>
+                    </div>
+                </div>
+                <button type="button" onclick="closeSystemSettings()"
+                    class="text-slate-400 hover:text-white p-1.5 rounded-lg hover:bg-slate-800 transition-colors">
+                    <i data-lucide="x" class="w-5 h-5"></i>
+                </button>
+            </div>
+
+            <!-- Body: sidebar-tabs + panel -->
+            <div class="flex flex-1 overflow-hidden">
+
+                <!-- Left Tab Nav -->
+                <div class="w-52 flex-shrink-0 border-r border-slate-800 bg-slate-950/40 p-4 space-y-1 overflow-y-auto">
+                    <button onclick="sysSwitchTab('communication')" id="sys-tab-btn-communication"
+                        class="sys-tab-btn w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium transition-all text-slate-300 hover:bg-slate-800">
+                        <i data-lucide="mail" class="w-4 h-4 flex-shrink-0"></i> Comunicação
+                    </button>
+                    <button onclick="sysSwitchTab('visual_identity')" id="sys-tab-btn-visual_identity"
+                        class="sys-tab-btn w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium transition-all text-slate-300 hover:bg-slate-800">
+                        <i data-lucide="palette" class="w-4 h-4 flex-shrink-0"></i> Identidade Visual
+                    </button>
+                    <button onclick="sysSwitchTab('advanced_ui')" id="sys-tab-btn-advanced_ui"
+                        class="sys-tab-btn w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium transition-all text-slate-300 hover:bg-slate-800">
+                        <i data-lucide="sliders" class="w-4 h-4 flex-shrink-0"></i> UI &amp; Aparência
+                    </button>
+                    <button onclick="sysSwitchTab('security_ops')" id="sys-tab-btn-security_ops"
+                        class="sys-tab-btn w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium transition-all text-slate-300 hover:bg-slate-800">
+                        <i data-lucide="shield-alert" class="w-4 h-4 flex-shrink-0"></i> Segurança &amp; Ops
+                    </button>
+                </div>
+
+                <!-- Tab Panels -->
+                <div class="flex-1 overflow-y-auto custom-scrollbar p-7">
+
+                    <!-- ── A: COMUNICAÇÃO ── -->
+                    <div id="sys-tab-communication" class="sys-tab-panel hidden space-y-5">
+                        <h4 class="text-sm font-bold text-white mb-1">Motor de E-mail</h4>
+                        <div class="bg-slate-950/50 border border-slate-800 rounded-xl p-5">
+                            <div class="flex items-center justify-between gap-4">
+                                <div>
+                                    <p class="text-sm font-semibold text-white">Provedor de Convites</p>
+                                    <p id="sys-email-provider-label" class="text-xs text-slate-400 mt-0.5">A carregar...</p>
+                                </div>
+                                <div class="flex items-center gap-3 flex-shrink-0">
+                                    <span id="sys-lbl-firebase" class="text-xs font-bold" style="color:#fb923c">Firebase</span>
+                                    <button type="button" id="sys-toggle-email" onclick="sysToggleEmailProvider()"
+                                        class="relative inline-flex h-6 w-11 items-center rounded-full transition-colors focus:outline-none"
+                                        style="background-color:#dcdfe1" aria-label="Toggle email provider">
+                                        <span id="sys-toggle-email-thumb"
+                                            class="inline-block h-4 w-4 transform rounded-full bg-white shadow transition-transform duration-200"
+                                            style="transform:translateX(2px)"></span>
+                                    </button>
+                                    <span id="sys-lbl-resend" class="text-xs font-bold text-slate-500">Resend</span>
+                                </div>
+                            </div>
+                            <p id="sys-email-notice" class="mt-3 text-xs text-amber-400 hidden">
+                                <i data-lucide="alert-triangle" class="w-3 h-3 inline mr-1"></i>
+                                Configure RESEND_API_KEY nas Cloud Functions para usar o envio HTML.
+                            </p>
+                        </div>
+
+                        <!-- Remetente -->
+                        <div class="bg-slate-950/50 border border-slate-800 rounded-xl p-5 grid grid-cols-2 gap-4">
+                            <div>
+                                <label class="block text-xs font-bold uppercase text-slate-500 mb-1.5">Nome do Remetente</label>
+                                <input type="text" id="sys-sender-name" placeholder="RegexMed"
+                                    class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white focus:border-indigo-500 outline-none">
+                            </div>
+                            <div>
+                                <label class="block text-xs font-bold uppercase text-slate-500 mb-1.5">E-mail de Suporte (Reply-to)</label>
+                                <input type="email" id="sys-support-email" placeholder="contato@dominio.com"
+                                    class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white focus:border-indigo-500 outline-none">
+                            </div>
+                        </div>
+
+                        <!-- Cota mensal -->
+                        <div class="bg-slate-950/50 border border-slate-800 rounded-xl p-5">
+                            <div class="flex items-center justify-between gap-4 mb-3">
+                                <div>
+                                    <p class="text-sm font-semibold text-white">Cota Mensal de E-mails</p>
+                                    <p class="text-xs text-slate-400">Alerta visual quando o uso ultrapassar o limiar configurado.</p>
+                                </div>
+                                <div class="flex items-center gap-2">
+                                    <input type="number" id="sys-email-quota" min="100" max="100000" step="100" value="3000"
+                                        class="w-24 text-center bg-slate-900 border border-slate-700 rounded-lg px-2 py-1.5 text-sm text-white font-mono focus:border-indigo-500 outline-none">
+                                    <span class="text-xs text-slate-500">e-mails</span>
+                                </div>
+                            </div>
+                            <div class="flex items-center gap-3 mb-3">
+                                <label class="text-xs text-slate-400 flex-1">Limiar de Alerta</label>
+                                <input type="number" id="sys-email-alert-pct" min="50" max="99" value="90"
+                                    class="w-16 text-center bg-slate-900 border border-slate-700 rounded-lg px-2 py-1 text-sm text-white font-mono focus:border-indigo-500 outline-none">
+                                <span class="text-xs text-slate-500">%</span>
+                            </div>
+                            <div class="space-y-1">
+                                <div class="flex justify-between text-xs text-slate-500">
+                                    <span>Uso do mês (<span id="sys-quota-used">0</span> enviados)</span>
+                                    <span id="sys-quota-pct">0%</span>
+                                </div>
+                                <div class="h-2 bg-slate-800 rounded-full overflow-hidden">
+                                    <div id="sys-quota-bar" class="h-2 rounded-full transition-all duration-500" style="width:0%;background:#294d93"></div>
+                                </div>
+                                <p id="sys-quota-warning" class="text-xs text-amber-400 hidden">⚠️ Atenção: limiar de cota atingido.</p>
+                            </div>
+                        </div>
+                        <div class="flex justify-end">
+                            <button onclick="sysSaveTab('communication')" class="px-5 py-2 rounded-lg text-sm font-bold text-white transition-colors" style="background:#294d93">Guardar Comunicação</button>
+                        </div>
+                    </div>
+
+                    <!-- ── B: IDENTIDADE VISUAL ── -->
+                    <div id="sys-tab-visual_identity" class="sys-tab-panel hidden space-y-5">
+                        <h4 class="text-sm font-bold text-white mb-1">Identidade Visual</h4>
+
+                        <!-- Nome do sistema -->
+                        <div class="bg-slate-950/50 border border-slate-800 rounded-xl p-5">
+                            <label class="block text-xs font-bold uppercase text-slate-500 mb-2">Nome do Sistema</label>
+                            <input type="text" id="sys-system-name" placeholder="RegexMed"
+                                class="w-full bg-slate-900 border border-slate-700 rounded-lg px-4 py-2.5 text-sm text-white focus:border-indigo-500 outline-none">
+                        </div>
+
+                        <!-- Paleta -->
+                        <div class="bg-slate-950/50 border border-slate-800 rounded-xl p-5">
+                            <p class="text-xs font-bold uppercase text-slate-500 mb-3">Paleta de Cores</p>
+                            <div class="grid grid-cols-3 gap-4">
+                                <label class="flex flex-col items-center gap-2">
+                                    <input type="color" id="sys-color-primary" value="#294d93"
+                                        oninput="sysPreviewColor('--color-primary', this.value)"
+                                        class="w-12 h-10 rounded-lg border-2 border-slate-700 cursor-pointer bg-transparent">
+                                    <span class="text-[10px] text-slate-400">Primário</span>
+                                </label>
+                                <label class="flex flex-col items-center gap-2">
+                                    <input type="color" id="sys-color-secondary" value="#6366f1"
+                                        oninput="sysPreviewColor('--color-secondary', this.value)"
+                                        class="w-12 h-10 rounded-lg border-2 border-slate-700 cursor-pointer bg-transparent">
+                                    <span class="text-[10px] text-slate-400">Secundário</span>
+                                </label>
+                                <label class="flex flex-col items-center gap-2">
+                                    <input type="color" id="sys-color-sidebar" value="#0f172a"
+                                        oninput="sysPreviewColor('--color-bg-sidebar', this.value)"
+                                        class="w-12 h-10 rounded-lg border-2 border-slate-700 cursor-pointer bg-transparent">
+                                    <span class="text-[10px] text-slate-400">Sidebar BG</span>
+                                </label>
+                            </div>
+                        </div>
+
+                        <!-- Tipografia -->
+                        <div class="bg-slate-950/50 border border-slate-800 rounded-xl p-5">
+                            <label class="block text-xs font-bold uppercase text-slate-500 mb-2">Tipografia</label>
+                            <select id="sys-font-family" onchange="sysPreviewFont(this.value)"
+                                class="w-full bg-slate-900 border border-slate-700 rounded-lg px-4 py-2.5 text-sm text-white focus:border-indigo-500 outline-none">
+                                <option value="Inter">Inter (Padrão)</option>
+                                <option value="Roboto">Roboto</option>
+                                <option value="Open Sans">Open Sans</option>
+                                <option value="Poppins">Poppins</option>
+                                <option value="Nunito">Nunito</option>
+                                <option value="Lato">Lato</option>
+                            </select>
+                        </div>
+
+                        <!-- Upload de Ativos -->
+                        <div class="bg-slate-950/50 border border-slate-800 rounded-xl p-5">
+                            <p class="text-xs font-bold uppercase text-slate-500 mb-3">Upload de Ativos (Logo / Favicon)</p>
+                            <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+                                <div>
+                                <p class="text-xs text-slate-400 mb-2">Favicon / Ícone</p>
+                                <label for="sys-upload-favicon" class="flex flex-col items-center justify-center h-24 rounded-xl border-2 border-dashed border-slate-700 hover:border-indigo-500/60 cursor-pointer transition-colors">
+                                <img id="sys-preview-favicon" class="hidden max-h-10 mb-1 rounded" alt="Favicon preview">
+                                <i data-lucide="image-plus" class="w-6 h-6 text-slate-500"></i>
+                                <span class="text-[10px] text-slate-500 mt-1">PNG/SVG</span>
+                                </label>
+                                <input type="file" id="sys-upload-favicon" accept=".png,.svg,.ico" class="hidden" onchange="sysHandleUpload(this, 'symbol')">
+                                </div>
+                                <div>
+                                <p class="text-xs text-slate-400 mb-2">Logo Horizontal</p>
+                                <label for="sys-upload-logo-h" class="flex flex-col items-center justify-center h-24 rounded-xl border-2 border-dashed border-slate-700 hover:border-indigo-500/60 cursor-pointer transition-colors">
+                                <img id="sys-preview-logo-h" class="hidden max-h-10 mb-1 rounded" alt="Logo H preview">
+                                <i data-lucide="image-plus" class="w-6 h-6 text-slate-500"></i>
+                                <span class="text-[10px] text-slate-500 mt-1">PNG/SVG</span>
+                                </label>
+                                <input type="file" id="sys-upload-logo-h" accept=".png,.svg" class="hidden" onchange="sysHandleUpload(this, 'logo_horizontal')">
+                                </div>
+                                <div>
+                                <p class="text-xs text-slate-400 mb-2">Logo Vertical</p>
+                                <label for="sys-upload-logo-v" class="flex flex-col items-center justify-center h-24 rounded-xl border-2 border-dashed border-slate-700 hover:border-indigo-500/60 cursor-pointer transition-colors">
+                                <img id="sys-preview-logo-v" class="hidden max-h-10 mb-1 rounded" alt="Logo V preview">
+                                <i data-lucide="image-plus" class="w-6 h-6 text-slate-500"></i>
+                                <span class="text-[10px] text-slate-500 mt-1">PNG/SVG</span>
+                                </label>
+                                <input type="file" id="sys-upload-logo-v" accept=".png,.svg" class="hidden" onchange="sysHandleUpload(this, 'logo_vertical')">
+                                </div>
+                            </div>
+                        </div>
+                        <div class="flex justify-end">
+                            <button onclick="sysSaveTab('visual_identity')" class="px-5 py-2 rounded-lg text-sm font-bold text-white transition-colors" style="background:#294d93">Guardar Identidade</button>
+                        </div>
+                    </div>
+
+                    <!-- ── C: UI & APARÊNCIA ── -->
+                    <div id="sys-tab-advanced_ui" class="sys-tab-panel hidden space-y-5">
+                        <h4 class="text-sm font-bold text-white mb-1">UI &amp; Aparência</h4>
+
+                        <!-- Border Radius -->
+                        <div class="bg-slate-950/50 border border-slate-800 rounded-xl p-5">
+                            <div class="flex items-center justify-between mb-3">
+                                <label class="text-sm font-semibold text-white">Arredondamento Global</label>
+                                <span id="sys-radius-value" class="text-xs font-mono text-indigo-400 bg-slate-800 px-2 py-0.5 rounded">8px</span>
+                            </div>
+                            <input type="range" id="sys-border-radius" min="0" max="20" value="8"
+                                class="w-full accent-indigo-500"
+                                oninput="sysPreviewRadius(this.value)">
+                            <div class="flex justify-between text-[10px] text-slate-600 mt-1">
+                                <span>0px (Quadrado)</span><span>20px (Arredondado)</span>
+                            </div>
+                        </div>
+
+                        <!-- Modo de Exibição -->
+                        <div class="bg-slate-950/50 border border-slate-800 rounded-xl p-5">
+                            <p class="text-sm font-semibold text-white mb-3">Modo de Exibição</p>
+                            <div class="flex gap-3">
+                                <label class="flex-1 flex items-center gap-2 p-3 rounded-lg border border-slate-700 cursor-pointer hover:border-indigo-500/50 transition-colors">
+                                    <input type="radio" name="sys-color-scheme" value="dark" class="text-indigo-500"> <span class="text-sm text-slate-300">Forçar Dark</span>
+                                </label>
+                                <label class="flex-1 flex items-center gap-2 p-3 rounded-lg border border-slate-700 cursor-pointer hover:border-indigo-500/50 transition-colors">
+                                    <input type="radio" name="sys-color-scheme" value="light" class="text-indigo-500"> <span class="text-sm text-slate-300">Forçar Light</span>
+                                </label>
+                                <label class="flex-1 flex items-center gap-2 p-3 rounded-lg border border-slate-700 cursor-pointer hover:border-indigo-500/50 transition-colors">
+                                    <input type="radio" name="sys-color-scheme" value="auto" checked class="text-indigo-500"> <span class="text-sm text-slate-300">Seguir Sistema</span>
+                                </label>
+                            </div>
+                        </div>
+
+                        <!-- CSS Customizado -->
+                        <div class="bg-slate-950/50 border border-slate-800 rounded-xl p-5">
+                            <div class="flex items-center justify-between mb-2">
+                                <p class="text-sm font-semibold text-white">CSS Customizado</p>
+                                <span class="text-[10px] text-slate-500 bg-slate-800 px-2 py-0.5 rounded font-mono">injectado no &lt;head&gt;</span>
+                            </div>
+                            <textarea id="sys-custom-css" rows="8" spellcheck="false"
+                                placeholder="/* Escreva o seu CSS aqui... */\n.btn-primary { background: var(--color-primary); }"
+                                class="w-full font-mono text-xs bg-slate-950 border border-slate-800 rounded-lg p-3 text-emerald-400 resize-y focus:border-indigo-500 outline-none leading-relaxed"></textarea>
+                        </div>
+                        <!-- Dense Mode -->
+                        <div class="bg-slate-950/50 border border-slate-800 rounded-xl p-5 flex items-center justify-between gap-4">
+                            <div>
+                                <p class="text-sm font-semibold text-white">Modo Denso</p>
+                                <p class="text-xs text-slate-400 mt-0.5">Reduz padding e espaçamentos para mais dados na tela — ideal para médicos.</p>
+                            </div>
+                            <button type="button" id="sys-toggle-dense" onclick="sysToggleSetting('dense_mode', 'sys-toggle-dense')"
+                                class="switch-regexmed flex-shrink-0"><div class="switch-thumb"></div></button>
+                        </div>
+
+                        <div class="flex justify-end">
+                            <button onclick="sysSaveTab('advanced_ui')" class="px-5 py-2 rounded-lg text-sm font-bold text-white transition-colors" style="background:#294d93">Guardar UI</button>
+                        </div>
+                    </div>
+
+                    <!-- ── D: SEGURANÇA & OPS ── -->
+                    <div id="sys-tab-security_ops" class="sys-tab-panel hidden space-y-4">
+                        <h4 class="text-sm font-bold text-white mb-1">Segurança &amp; Operações</h4>
+
+                        <!-- Manutenção -->
+                        <div id="sys-maintenance-card" class="bg-slate-950/50 border border-slate-800 rounded-xl p-5 flex items-center justify-between gap-4 transition-all">
+                            <div>
+                                <div class="flex items-center gap-2">
+                                    <p class="text-sm font-semibold text-white">Modo Manutenção Global</p>
+                                    <span id="sys-maintenance-badge" class="hidden text-[10px] font-bold uppercase tracking-wide bg-amber-500/15 text-amber-400 border border-amber-500/30 px-2 py-0.5 rounded-full">● Ativo</span>
+                                </div>
+                                <p class="text-xs text-slate-400 mt-0.5">Bloqueia todos os utilizadores, exceto Super Admins.</p>
+                            </div>
+                            <button type="button" id="sys-toggle-maintenance" onclick="sysToggleMaintenance()"
+                                class="switch-regexmed flex-shrink-0"><div class="switch-thumb"></div></button>
+                        </div>
+
+                        <!-- Session Timeout -->
+                        <div class="bg-slate-950/50 border border-slate-800 rounded-xl p-5 flex items-center justify-between gap-4">
+                            <div>
+                                <p class="text-sm font-semibold text-white">Timeout de Sessão</p>
+                                <p class="text-xs text-slate-400 mt-0.5">Minutos de inatividade antes do logout forçado.</p>
+                            </div>
+                            <div class="flex items-center gap-2 flex-shrink-0">
+                                <input type="number" id="sys-input-session-timeout" min="5" max="480" step="5" value="30"
+                                    class="w-20 text-center bg-slate-900 border border-slate-700 rounded-lg px-3 py-1.5 text-sm text-white font-mono focus:border-indigo-500 outline-none">
+                                <span class="text-xs text-slate-500">min</span>
+                            </div>
+                        </div>
+
+                        <!-- MFA -->
+                        <div class="bg-slate-950/50 border border-slate-800 rounded-xl p-5 flex items-center justify-between gap-4">
+                            <div>
+                                <p class="text-sm font-semibold text-white">MFA Obrigatório</p>
+                                <p class="text-xs text-slate-400 mt-0.5">Exige segundo fator para médicos e administradores.</p>
+                            </div>
+                            <button type="button" id="sys-toggle-mfa" onclick="sysToggleSetting('require_mfa', 'sys-toggle-mfa')"
+                                class="switch-regexmed flex-shrink-0"><div class="switch-thumb"></div></button>
+                        </div>
+
+                        <!-- Force PW Change -->
+                        <div class="bg-slate-950/50 border border-slate-800 rounded-xl p-5 flex items-center justify-between gap-4">
+                            <div>
+                                <p class="text-sm font-semibold text-white">Troca de Senha Obrigatória</p>
+                                <p class="text-xs text-slate-400 mt-0.5">Força redefinir senha no 1º acesso após convite.</p>
+                            </div>
+                            <button type="button" id="sys-toggle-force-pw" onclick="sysToggleSetting('force_password_change', 'sys-toggle-force-pw')"
+                                class="switch-regexmed flex-shrink-0"><div class="switch-thumb"></div></button>
+                        </div>
+
+                        <div class="flex justify-end">
+                            <button onclick="sysSaveTab('security_ops')" class="px-5 py-2 rounded-lg text-sm font-bold text-white transition-colors" style="background:#294d93">Guardar Segurança</button>
+                        </div>
+                    </div>
+
+                </div>
+            </div>
+
+            <!-- Footer -->
+            <div class="px-7 py-3.5 border-t border-slate-800 bg-slate-950/30 rounded-b-2xl flex items-center justify-between flex-shrink-0">
+                <p class="text-[11px] text-slate-600">Persiste em <code class="text-slate-500 text-[10px] bg-slate-900 px-1 rounded">system_configs/general_settings</code></p>
+                <button type="button" onclick="closeSystemSettings()"
+                    class="px-5 py-2 rounded-lg text-sm font-semibold text-slate-300 hover:text-white bg-slate-800 hover:bg-slate-700 transition-colors">Fechar</button>
+            </div>
+        </div>
+    </div>
+`;
+    }
+};
+
+    <div id="modal-system-settings"
+        class="fixed inset-0 z-[200] hidden items-center justify-center bg-slate-950/85 backdrop-blur-sm p-4 overflow-y-auto">
+
+        <div class="bg-slate-900 border border-slate-700/60 rounded-2xl shadow-2xl w-full max-w-3xl mx-auto my-auto flex flex-col">
+
+            <!-- Header -->
+            <div class="flex items-center justify-between px-7 py-5 border-b border-slate-800 bg-slate-950/40 rounded-t-2xl flex-shrink-0">
+                <div class="flex items-center gap-3">
+                    <div class="p-2 rounded-xl" style="background:rgba(41,77,147,0.2);border:1px solid rgba(41,77,147,0.35)">
+                        <i data-lucide="settings-2" class="w-5 h-5" style="color:#7baade"></i>
+                    </div>
+                    <div>
+                        <h3 class="text-base font-bold text-white tracking-tight">Configurações Gerais do Sistema</h3>
+                        <p class="text-xs text-slate-500 mt-0.5">Apenas Super Admins podem alterar estas definições.</p>
+                    </div>
+                </div>
+                <button type="button" onclick="closeSystemSettings()"
+                    class="text-slate-400 hover:text-white p-1.5 rounded-lg hover:bg-slate-800 transition-colors">
+                    <i data-lucide="x" class="w-5 h-5"></i>
+                </button>
+            </div>
+
+            <!-- Body -->
+            <div class="p-7 space-y-8 overflow-y-auto custom-scrollbar" style="max-height:72vh">
+
+                <!-- ── CATEGORIA: COMUNICAÇÃO ── -->
+                <div>
+                    <div class="flex items-center gap-2 mb-4">
+                        <i data-lucide="mail" class="w-4 h-4" style="color:#7baade"></i>
+                        <h4 class="text-xs font-bold uppercase tracking-widest text-slate-400">Comunicação</h4>
+                    </div>
+                    <div class="bg-slate-950/50 border border-slate-800 rounded-xl p-5">
+                        <div class="flex items-center justify-between gap-4">
+                            <div class="min-w-0">
+                                <p class="text-sm font-semibold text-white">Motor de E-mail</p>
+                                <p id="sys-email-provider-label" class="text-xs text-slate-400 mt-0.5">A carregar...</p>
+                            </div>
+                            <div class="flex items-center gap-3 flex-shrink-0">
+                                <span id="sys-lbl-firebase" class="text-xs font-bold transition-colors" style="color:#fb923c">Firebase</span>
+                                <button type="button" id="sys-toggle-email"
+                                    onclick="sysToggleEmailProvider()"
+                                    class="relative inline-flex h-6 w-11 items-center rounded-full transition-colors focus:outline-none"
+                                    style="background-color:#dcdfe1"
+                                    aria-label="Alternar motor de e-mail">
+                                    <span id="sys-toggle-email-thumb"
+                                        class="inline-block h-4 w-4 transform rounded-full bg-white shadow-md transition-transform duration-200"
+                                        style="transform:translateX(2px)"></span>
+                                </button>
+                                <span id="sys-lbl-resend" class="text-xs font-bold transition-colors text-slate-500">Resend</span>
+                            </div>
+                        </div>
+                        <p id="sys-email-notice" class="mt-3 text-xs text-slate-500 hidden">
+                            <i data-lucide="info" class="w-3 h-3 inline-block mr-1"></i>
+                            RESEND_API_KEY deve estar configurado nas Cloud Functions para o envio HTML funcionar.
+                        </p>
+                    </div>
+                </div>
+
+                <!-- ── CATEGORIA: SEGURANÇA ── -->
+                <div>
+                    <div class="flex items-center gap-2 mb-4">
+                        <i data-lucide="shield-alert" class="w-4 h-4 text-amber-400"></i>
+                        <h4 class="text-xs font-bold uppercase tracking-widest text-slate-400">Segurança</h4>
+                    </div>
+                    <div class="space-y-3">
+                        <div class="bg-slate-950/50 border border-slate-800 rounded-xl p-5 flex items-center justify-between gap-4">
+                            <div class="min-w-0">
+                                <p class="text-sm font-semibold text-white">MFA Obrigatório</p>
+                                <p class="text-xs text-slate-400 mt-0.5">Exige segundo fator para todos os médicos e administradores.</p>
+                            </div>
+                            <button type="button" id="sys-toggle-mfa"
+                                onclick="sysToggleSetting('require_mfa', 'sys-toggle-mfa')"
+                                class="switch-regexmed flex-shrink-0"><div class="switch-thumb"></div></button>
+                        </div>
+                        <div class="bg-slate-950/50 border border-slate-800 rounded-xl p-5 flex items-center justify-between gap-4">
+                            <div class="min-w-0">
+                                <p class="text-sm font-semibold text-white">Troca de Senha Obrigatória no 1º Acesso</p>
+                                <p class="text-xs text-slate-400 mt-0.5">Força o utilizador a definir nova senha após convite.</p>
+                            </div>
+                            <button type="button" id="sys-toggle-force-pw"
+                                onclick="sysToggleSetting('force_password_change', 'sys-toggle-force-pw')"
+                                class="switch-regexmed flex-shrink-0"><div class="switch-thumb"></div></button>
+                        </div>
+                        <div class="bg-slate-950/50 border border-slate-800 rounded-xl p-5 flex items-center justify-between gap-4">
+                            <div class="min-w-0">
+                                <p class="text-sm font-semibold text-white">Expiração de Sessão</p>
+                                <p class="text-xs text-slate-400 mt-0.5">Minutos de inatividade antes do logout automático.</p>
+                            </div>
+                            <div class="flex items-center gap-2 flex-shrink-0">
+                                <input type="number" id="sys-input-session-timeout"
+                                    min="5" max="480" step="5" value="30"
+                                    class="w-20 text-center bg-slate-900 border border-slate-700 rounded-lg px-3 py-1.5 text-sm text-white font-mono focus:border-indigo-500 outline-none"
+                                    onchange="sysSaveSessionTimeout(this.value)">
+                                <span class="text-xs text-slate-500">min</span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- ── CATEGORIA: OPERACIONAL ── -->
+                <div>
+                    <div class="flex items-center gap-2 mb-4">
+                        <i data-lucide="wrench" class="w-4 h-4 text-orange-400"></i>
+                        <h4 class="text-xs font-bold uppercase tracking-widest text-slate-400">Operacional</h4>
+                    </div>
+                    <div id="sys-maintenance-card" class="bg-slate-950/50 border border-slate-800 rounded-xl p-5 flex items-center justify-between gap-4 transition-all">
+                        <div class="min-w-0">
+                            <div class="flex items-center gap-2">
+                                <p class="text-sm font-semibold text-white">Modo Manutenção Global</p>
+                                <span id="sys-maintenance-badge" class="hidden text-[10px] font-bold uppercase tracking-wide bg-amber-500/15 text-amber-400 border border-amber-500/30 px-2 py-0.5 rounded-full">● Ativo</span>
+                            </div>
+                            <p class="text-xs text-slate-400 mt-0.5">Bloqueia todos os utilizadores (exceto Super Admins) para atualizações críticas.</p>
+                        </div>
+                        <button type="button" id="sys-toggle-maintenance"
+                            onclick="sysToggleMaintenance()"
+                            class="switch-regexmed flex-shrink-0"><div class="switch-thumb"></div></button>
+                    </div>
+                </div>
+
+            </div>
+
+            <!-- Footer -->
+            <div class="px-7 py-4 border-t border-slate-800 bg-slate-950/30 rounded-b-2xl flex items-center justify-between flex-shrink-0">
+                <p class="text-xs text-slate-600">Persiste em <code class="text-slate-500 text-[10px] bg-slate-900 px-1 rounded">system_configs/general_settings</code></p>
+                <button type="button" onclick="closeSystemSettings()"
+                    class="px-5 py-2 rounded-lg text-sm font-semibold text-slate-300 hover:text-white bg-slate-800 hover:bg-slate-700 transition-colors">
+                    Fechar
+                </button>
             </div>
         </div>
     </div>

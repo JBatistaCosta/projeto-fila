@@ -1506,10 +1506,10 @@ export const InstitutionsManager = {
     },
 
     async deleteLocation(id) {
-        if (confirm("Deseja realmente deletar este ambiente?")) {
-            await deleteDoc(doc(this.db, 'hospital_locations', id));
-            this.fetchLocations(this.selectedOrg.id);
-        }
+        const isConfirmed = await RegexUI.danger('Deletar Ambiente', 'Deseja realmente deletar este ambiente?', { confirmText: 'Sim, deletar' });
+        if (!isConfirmed) return;
+        await deleteDoc(doc(this.db, 'hospital_locations', id));
+        this.fetchLocations(this.selectedOrg.id);
     },
 
     async handleSaveOrg(e) {

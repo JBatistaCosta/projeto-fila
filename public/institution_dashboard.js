@@ -511,7 +511,8 @@ document.getElementById('form-location')?.addEventListener('submit', async (e) =
 });
 
 window.deleteLocation = async function (id) {
-    if (!confirm('Tem certeza que deseja excluir este ambiente?')) return;
+    const isConfirmed = await RegexUI.danger('Excluir Ambiente', 'Tem certeza que deseja excluir este ambiente?', { confirmText: 'Sim, excluir' });
+    if (!isConfirmed) return;
     try {
         await deleteDoc(doc(db, 'hospital_locations', id));
         showToast('Ambiente excluído.');
@@ -1246,9 +1247,22 @@ document.getElementById('form-invite')?.addEventListener('submit', async (e) => 
     e.preventDefault();
     if (!currentInstId) return;
 
+    const emailValue = document.getElementById('invite-email').value;
+
+    // Passo 1 — Confirmação de segurança antes de enviar o convite
+    const confirmed = await RegexUI.confirm(
+        'Enviar Convite',
+        `Confirma o envio do convite para ${emailValue}?`,
+        { confirmText: 'Sim, enviar', cancelText: 'Cancelar', icon: 'question' }
+    );
+    if (!confirmed) return;
+
     const btn = document.getElementById('btn-send-invite');
     const oldHtml = btn.innerHTML;
     btn.disabled = true;
+
+    // Passo 2 — Feedback de processamento imediato
+    showToast(`Enviando convite para ${emailValue}...`, 'info');
 
     const selectedRoles = Array.from(document.querySelectorAll('input[name="invite-roles"]:checked')).map(cb => cb.value);
     const customFields = {};
@@ -1305,7 +1319,7 @@ document.getElementById('form-invite')?.addEventListener('submit', async (e) => 
 
     const payload = {
         establishmentId: currentInstId,
-        email: document.getElementById('invite-email').value,
+        email: emailValue,
         fullName: document.getElementById('invite-name').value,
         cpf: document.getElementById('invite-cpf').value || null,
         gender: document.getElementById('invite-gender').value || 'M',
@@ -1315,14 +1329,20 @@ document.getElementById('form-invite')?.addEventListener('submit', async (e) => 
     };
 
     try {
+        // Passo 3 — Execução da Cloud Function
         const secureInviteUser = httpsCallable(functions, 'secureInviteUser');
         const res = await secureInviteUser(payload);
-        showToast(`Convite enviado! Usuário ${res.data.isNewUser ? 'Criado.' : 'Atualizado.'}`);
+        // Passo 4 — Feedback de sucesso
+        showToast('Convite enviado com sucesso!', 'success');
         window.closeModal('modal-invite');
         window.loadLocalUsers();
     } catch (err) {
         console.error(err);
-        showToast(err.message || 'Erro ao convidar usuário.', 'error');
+        // Passo 4 (falha) — Modal de erro garantindo visibilidade ao administrador
+        RegexUI.error(
+            'Erro ao Enviar Convite',
+            err.message || 'Ocorreu um erro inesperado ao tentar enviar o convite. Tente novamente.'
+        );
     } finally {
         btn.disabled = false;
         btn.innerHTML = oldHtml;
@@ -1416,7 +1436,7 @@ window.loadLocalUsers = async function () {
                                     <i data-lucide="ban" class="w-4 h-4"></i>
                                 </button>`
                     }
-                    ${isSuperAdmin ? `<button onclick="if(confirm('Super Admin: Excluir usu\u00e1rio ${(data.fullName || '').replace(/'/g, "\\'")}'?')) toggleUserStatus('${uid}', '${data.email}', 'REVOKE')" class="p-2 text-amber-500 hover:text-white hover:bg-amber-600 rounded transition ml-1" title="🛡️ Master Override">
+                    ${isSuperAdmin ? `<button onclick="superAdminOverride('${uid}', '${data.email}', '${(data.fullName || '').replace(/'/g, "\\\\'")}')" class="p-2 text-amber-500 hover:text-white hover:bg-amber-600 rounded transition ml-1" title="🛡️ Master Override">
                                     <i data-lucide="shield" class="w-4 h-4"></i>
                                 </button>` : ''}
                          </td>
@@ -1447,7 +1467,19 @@ window.resendInvite = async function (uid, email) {
 };
 
 window.toggleUserStatus = async function (uid, email, action) {
-    if (!confirm(`Tem certeza que deseja ${action === 'REVOKE' ? 'REVOGAR' : 'RESTAURAR'} o acesso de ${email}?`)) return;
+    const actionLabel = action === 'REVOKE' ? 'REVOGAR' : 'RESTAURAR';
+    const isConfirmed = action === 'REVOKE'
+        ? await RegexUI.danger(
+            `${actionLabel} Acesso`,
+            `Tem certeza que deseja ${actionLabel.toLowerCase()} o acesso de ${email}?`,
+            { confirmText: `Sim, ${actionLabel.toLowerCase()}` }
+          )
+        : await RegexUI.confirm(
+            `${actionLabel} Acesso`,
+            `Tem certeza que deseja ${actionLabel.toLowerCase()} o acesso de ${email}?`,
+            { confirmText: `Sim, ${actionLabel.toLowerCase()}`, icon: 'question' }
+          );
+    if (!isConfirmed) return;
 
     try {
         showToast('Processando...', 'success');
@@ -1458,6 +1490,18 @@ window.toggleUserStatus = async function (uid, email, action) {
     } catch (err) {
         console.error(err);
         showToast('Erro ao atualizar status', 'error');
+    }
+}
+
+// --- SUPER ADMIN OVERRIDE (usa RegexUI em vez de confirm nativo) ---
+window.superAdminOverride = async function (uid, email, fullName) {
+    const confirmed = await RegexUI.danger(
+        '🛡️ Super Admin Override',
+        `Excluir usuário "${fullName}"? Esta ação será executada com privilégios de Super Admin.`,
+        { confirmText: 'Sim, excluir' }
+    );
+    if (confirmed) {
+        toggleUserStatus(uid, email, 'REVOKE');
     }
 }
 

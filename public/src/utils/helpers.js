@@ -94,3 +94,112 @@ export const UFS = [
     'MT', 'MS', 'MG', 'PA', 'PB', 'PR', 'PE', 'PI', 'RJ', 'RN',
     'RS', 'RO', 'RR', 'SC', 'SP', 'SE', 'TO'
 ];
+
+// ─────────────────────────────────────────────────────────────────────────────
+// RegexUI — Wrapper global do SweetAlert2 com a paleta oficial do RegexMed
+// Disponível em window.RegexUI para todos os ficheiros (módulo e não-módulo)
+// ─────────────────────────────────────────────────────────────────────────────
+window.RegexUI = (() => {
+    /** Opções base partilhadas por todos os modais */
+    const defaults = {
+        confirmButtonColor: '#294d93',
+        cancelButtonColor: '#dcdfe1',
+        buttonsStyling: true,
+        customClass: {
+            popup: 'swal-regexmed-popup',
+            title: 'swal-regexmed-title',
+            htmlContainer: 'swal-regexmed-body',
+            confirmButton: 'swal-regexmed-confirm',
+            cancelButton: 'swal-regexmed-cancel',
+        },
+    };
+
+    /**
+     * Exibe um modal de confirmação com dois botões (Confirmar / Cancelar).
+     * @param {string} title - Título do modal.
+     * @param {string} text  - Corpo da mensagem.
+     * @param {object} [opts] - Opções adicionais para sobrescrever defaults.
+     * @returns {Promise<boolean>} true se o utilizador confirmar.
+     */
+    async function confirm(title, text, opts = {}) {
+        const result = await Swal.fire({
+            ...defaults,
+            title,
+            text,
+            icon: 'question',
+            showCancelButton: true,
+            confirmButtonText: opts.confirmText || 'Confirmar',
+            cancelButtonText: opts.cancelText || 'Cancelar',
+            ...opts,
+        });
+        return result.isConfirmed;
+    }
+
+    /**
+     * Variante de confirmação para ações destructivas (ícone de aviso, botão vermelho).
+     * @param {string} title
+     * @param {string} text
+     * @param {object} [opts]
+     * @returns {Promise<boolean>}
+     */
+    async function danger(title, text, opts = {}) {
+        const result = await Swal.fire({
+            ...defaults,
+            title,
+            text,
+            icon: 'warning',
+            showCancelButton: true,
+            confirmButtonColor: '#ef4444',
+            cancelButtonColor: '#dcdfe1',
+            confirmButtonText: opts.confirmText || 'Sim, continuar',
+            cancelButtonText: opts.cancelText || 'Cancelar',
+            ...opts,
+        });
+        return result.isConfirmed;
+    }
+
+    /**
+     * Pergunta rápida — atalho sobre confirm().
+     * @param {string} title
+     * @param {string} text
+     * @param {string} [confirmText]
+     * @returns {Promise<boolean>}
+     */
+    async function ask(title, text, confirmText = 'Sim') {
+        return confirm(title, text, { confirmText });
+    }
+
+    /**
+     * Modal de erro crítico — garante visibilidade total ao administrador.
+     * @param {string} title
+     * @param {string} text
+     */
+    function error(title, text) {
+        return Swal.fire({
+            ...defaults,
+            title,
+            text,
+            icon: 'error',
+            showCancelButton: false,
+            confirmButtonText: 'Entendido',
+        });
+    }
+
+    /**
+     * Modal de sucesso informativo.
+     * @param {string} title
+     * @param {string} text
+     */
+    function success(title, text) {
+        return Swal.fire({
+            ...defaults,
+            title,
+            text,
+            icon: 'success',
+            showCancelButton: false,
+            confirmButtonText: 'OK',
+        });
+    }
+
+    return { defaults, confirm, danger, ask, error, success };
+})();

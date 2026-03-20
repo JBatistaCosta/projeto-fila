@@ -114,8 +114,14 @@ service cloud.firestore {
       allow update, delete: if isResourceOwner();
     }
 
-    // --- 7. CONFIGURAÇÕES DO SISTEMA (ARQUIVOS OFICIAIS, ETC) ---
+    // ─── 7. CONFIGURAÇÕES DO SISTEMA (ARQUIVOS OFICIAIS, ETC) ---
     match /system_config/{configId} {
+      allow read: if isAuthenticated();
+      allow write: if isSuperAdmin();
+    }
+
+    // --- 7b. CONFIGURAÇÕES GERAIS (MULTI-PROVEDOR, TEMA, SEGURANÇA) ---
+    match /system_configs/{configId} {
       allow read: if isAuthenticated();
       allow write: if isSuperAdmin();
     }

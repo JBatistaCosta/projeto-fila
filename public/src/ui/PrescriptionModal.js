@@ -840,7 +840,12 @@ export class PrescriptionModal {
             }
 
             if (e.target.closest('.btn-delete-template')) {
-                if (confirm(`Tem a certeza que deseja excluir o modelo "${t.name || t.templateName}" permanentemente?`)) {
+                const confirmedDelete = await RegexUI.danger(
+                    'Excluir Modelo',
+                    `Tem a certeza que deseja excluir o modelo "${t.name || t.templateName}" permanentemente?`,
+                    { confirmText: 'Sim, excluir' }
+                );
+                if (confirmedDelete) {
                     try {
                         await deleteDoc(doc(db, t.dbPath, t.id));
                         this.templates.splice(index, 1);
@@ -1140,7 +1145,12 @@ export class PrescriptionModal {
             );
 
             if (existingTemplate) {
-                if (!confirm(`Já existe um modelo chamado "${name}" no escopo ${scope}. Deseja atualizá-lo com esta nova receita?`)) {
+                const confirmedUpdate = await RegexUI.confirm(
+                    'Modelo já existe',
+                    `Já existe um modelo chamado "${name}" no escopo ${scope}. Deseja atualizá-lo com esta nova receita?`,
+                    { confirmText: 'Sim, atualizar' }
+                );
+                if (!confirmedUpdate) {
                     return;
                 }
             }

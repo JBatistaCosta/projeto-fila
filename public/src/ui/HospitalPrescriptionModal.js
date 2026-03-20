@@ -172,11 +172,12 @@ export class HospitalPrescriptionModal {
         };
 
         // Remove item with confirmation
-        window.__hospRemoveItem = (globalIndex) => {
+        window.__hospRemoveItem = async (globalIndex) => {
             const item = this.items[globalIndex];
             if (!item) return;
 
-            if (confirm(`Remover "${item.name}" da prescrição?`)) {
+            const isConfirmed = await RegexUI.danger('Remover Item', `Remover "${item.name}" da prescrição?`, { confirmText: 'Sim, remover' });
+            if (isConfirmed) {
                 this.items.splice(globalIndex, 1);
                 this.refreshList();
                 Toast.info(`${item.name} removido.`);
