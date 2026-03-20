@@ -167,6 +167,190 @@ window.setEmailProvider = async function (provider) {
 };
 // ────────────────────────────────────────────────────────────────
 
+// ─── System Settings Modal ───────────────────────────────────
+const SYS_SETTINGS_DOC = 'system_configs/general_settings';
+
+/** Helper: writes one field to system_configs/general_settings + audit log */
+async function _sysSave(field, value, currentUserUid) {
+    const now = new Date().toISOString();
+    await setDoc(doc(db, SYS_SETTINGS_DOC), { [field]: value, updated_at: now }, { merge: true });
+    await doc(db, 'audit_logs'); // import already available
+    // Audit log
+    const { addDoc, collection: fsCollection } = await import("https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js");
+    await addDoc(fsCollection(db, 'audit_logs'), {
+        action_type: 'SYSTEM_CONFIG_CHANGE',
+        actor_uid: currentUserUid || 'unknown',
+        actor_email: auth.currentUser?.email || 'unknown',
+        field_changed: field,
+        new_value: value,
+        establishment_id: 'SAAS_GLOBAL',
+        details: `Configuração "${field}" alterada para "${value}"`,
+        created_at: now
+    });
+}
+
+/** Opens the modal and loads current settings */
+window.openSystemSettings = async function () {
+    const modal = document.getElementById('modal-system-settings');
+    modal.classList.remove('hidden');
+    modal.classList.add('flex');
+    if (window.lucide) window.lucide.createIcons();
+
+    try {
+        const snap = await getDoc(doc(db, SYS_SETTINGS_DOC));
+        const s = snap.exists() ? snap.data() : {};
+
+        // ─ E-mail toggle
+        _sysApplyEmailUI(s.active_email_provider || 'FIREBASE');
+
+        // ─ Boolean toggles
+        _sysApplyToggle('sys-toggle-mfa', !!s.require_mfa);
+        _sysApplyToggle('sys-toggle-force-pw', !!s.force_password_change);
+
+        // ─ Session timeout
+        const timeoutEl = document.getElementById('sys-input-session-timeout');
+        if (timeoutEl) timeoutEl.value = s.session_timeout_minutes ?? 30;
+
+        // ─ Maintenance
+        _sysApplyToggle('sys-toggle-maintenance', !!s.maintenance_mode);
+        const badge = document.getElementById('sys-maintenance-badge');
+        const card  = document.getElementById('sys-maintenance-card');
+        if (s.maintenance_mode) {
+            badge?.classList.remove('hidden');
+            card?.classList.add('border-amber-500/40');
+            card?.classList.remove('border-slate-800');
+        } else {
+            badge?.classList.add('hidden');
+            card?.classList.remove('border-amber-500/40');
+            card?.classList.add('border-slate-800');
+        }
+    } catch (err) {
+        console.error('Erro ao carregar system settings:', err);
+    }
+};
+
+window.closeSystemSettings = function () {
+    const modal = document.getElementById('modal-system-settings');
+    modal.classList.add('hidden');
+    modal.classList.remove('flex');
+};
+
+/** Applies active/inactive state to a .switch-regexmed button */
+function _sysApplyToggle(id, isActive) {
+    const btn = document.getElementById(id);
+    if (!btn) return;
+    if (isActive) btn.classList.add('active');
+    else btn.classList.remove('active');
+}
+
+/** Applies email provider state to the custom toggle inside the modal */
+function _sysApplyEmailUI(provider) {
+    const isResend = provider === 'RESEND';
+    const btn   = document.getElementById('sys-toggle-email');
+    const thumb = document.getElementById('sys-toggle-email-thumb');
+    const lbl   = document.getElementById('sys-email-provider-label');
+    const lblFb = document.getElementById('sys-lbl-firebase');
+    const lblRs = document.getElementById('sys-lbl-resend');
+    const notice = document.getElementById('sys-email-notice');
+
+    if (btn)   btn.style.backgroundColor = isResend ? '#294d93' : '#dcdfe1';
+    if (thumb) thumb.style.transform = isResend ? 'translateX(26px)' : 'translateX(2px)';
+    if (lbl)   lbl.textContent = isResend
+        ? '✓ Resend — E-mail HTML com branding RegexMed'
+        : '✓ Firebase Auth — Link nativo (custo zero)';
+    if (lblFb) lblFb.style.color = isResend ? '#64748b' : '#fb923c';
+    if (lblRs) lblRs.style.color = isResend ? '#60a5fa' : '#64748b';
+    if (notice) notice.classList.toggle('hidden', !isResend);
+}
+
+/** Toggles e-mail provider: FIREBASE ↔ RESEND */
+window.sysToggleEmailProvider = async function () {
+    const btn = document.getElementById('sys-toggle-email');
+    const isResend = btn.style.backgroundColor !== 'rgb(220, 223, 225)' && btn.style.backgroundColor !== '' && btn.style.backgroundColor !== '#dcdfe1';
+    const next = isResend ? 'FIREBASE' : 'RESEND';
+    const label = next === 'RESEND' ? 'Resend (HTML Profissional)' : 'Firebase Auth (Nativo)';
+
+    const confirmed = await RegexUI.confirm(
+        'Mudar Motor de E-mail',
+        `Deseja mudar o motor de e-mail para ${label}?`,
+        { confirmText: 'Sim, confirmar', icon: 'question' }
+    );
+    if (!confirmed) return;
+
+    try {
+        await _sysSave('active_email_provider', next, auth.currentUser?.uid);
+        _sysApplyEmailUI(next);
+        showToast(`Motor de e-mail: ${label}`);
+    } catch (err) {
+        RegexUI.error('Erro', err.message);
+    }
+};
+
+/** Generic boolean toggle for security settings */
+window.sysToggleSetting = async function (field, toggleId) {
+    const btn = document.getElementById(toggleId);
+    const current = btn?.classList.contains('active');
+    const next = !current;
+
+    try {
+        await _sysSave(field, next, auth.currentUser?.uid);
+        _sysApplyToggle(toggleId, next);
+        showToast(`Configuração atualizada.`);
+    } catch (err) {
+        RegexUI.error('Erro', err.message);
+    }
+};
+
+/** Saves session timeout with debounce */
+window.sysSaveSessionTimeout = async function (value) {
+    const minutes = parseInt(value, 10);
+    if (isNaN(minutes) || minutes < 5) return;
+    try {
+        await _sysSave('session_timeout_minutes', minutes, auth.currentUser?.uid);
+        showToast(`Expiração de sessão: ${minutes} min.`);
+    } catch (err) {
+        RegexUI.error('Erro', err.message);
+    }
+};
+
+/** Maintenance mode toggle — requires extra confirmation */
+window.sysToggleMaintenance = async function () {
+    const btn = document.getElementById('sys-toggle-maintenance');
+    const current = btn?.classList.contains('active');
+    const next = !current;
+
+    if (next) {
+        // Extra-strong confirmation before enabling
+        const confirmed = await RegexUI.danger(
+            '⚠️ Ativar Modo Manutenção',
+            'Todos os utilizadores (exceto Super Admins) serão bloqueados imediatamente. Continuar?',
+            { confirmText: 'Sim, ativar manutenção' }
+        );
+        if (!confirmed) return;
+    }
+
+    try {
+        await _sysSave('maintenance_mode', next, auth.currentUser?.uid);
+        _sysApplyToggle('sys-toggle-maintenance', next);
+        const badge = document.getElementById('sys-maintenance-badge');
+        const card  = document.getElementById('sys-maintenance-card');
+        if (next) {
+            badge?.classList.remove('hidden');
+            card?.classList.add('border-amber-500/40');
+            card?.classList.remove('border-slate-800');
+            showToast('Modo Manutenção ATIVADO — acesso bloqueado.', 'error');
+        } else {
+            badge?.classList.add('hidden');
+            card?.classList.remove('border-amber-500/40');
+            card?.classList.add('border-slate-800');
+            showToast('Modo Manutenção desativado.');
+        }
+    } catch (err) {
+        RegexUI.error('Erro', err.message);
+    }
+};
+// ────────────────────────────────────────────────────────────────
+
 export const dom = {
     get authContainer() { return document.getElementById('auth-container') },
     get mainContent() { return document.getElementById('main-content') },

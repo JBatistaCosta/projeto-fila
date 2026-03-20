@@ -68,6 +68,11 @@ export const Layout = {
                     <div id="user-email-display" class="text-xs font-bold truncate w-32 text-slate-300">...</div>
                 </div>
             </div>
+            <button id="btn-system-settings"
+                onclick="openSystemSettings()"
+                class="flex items-center justify-center gap-2 text-slate-400 hover:text-white hover:bg-[#294d93]/20 text-xs w-full py-2 rounded-lg transition-colors border border-transparent hover:border-[#294d93]/30 font-bold uppercase tracking-wide mb-2">
+                <i data-lucide="settings-2" class="w-3.5 h-3.5"></i> Configurações do Sistema
+            </button>
             <button id="logout-btn"
                 class="flex items-center justify-center gap-2 text-red-400 hover:text-red-300 hover:bg-red-500/10 text-xs w-full py-2 rounded-lg transition-colors border border-transparent hover:border-red-500/20 font-bold uppercase tracking-wide">
                 <i data-lucide="log-out" class="w-3.5 h-3.5"></i> Encerrar Sessão

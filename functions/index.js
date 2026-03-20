@@ -292,12 +292,13 @@ exports.secureInviteUser = onCall(async (request) => {
         // 4. E-mail de convite (agn\u00f3stico de provedor)
         let emailProvider = 'FIREBASE'; // default seguro
         try {
-            const emailSettingsSnap = await db.doc('system_configs/email_settings').get();
+            const emailSettingsSnap = await db.doc('system_configs/general_settings').get();
             if (emailSettingsSnap.exists) {
-                emailProvider = emailSettingsSnap.data().active_provider || 'FIREBASE';
+                emailProvider = emailSettingsSnap.data().active_email_provider ||
+                    emailSettingsSnap.data().active_provider || 'FIREBASE';
             }
         } catch (cfgErr) {
-            logger.warn('N\u00e3o foi poss\u00edvel ler system_configs/email_settings. Usando Firebase como fallback.', cfgErr);
+            logger.warn('N\u00e3o foi poss\u00edvel ler system_configs/general_settings. Usando Firebase como fallback.', cfgErr);
         }
 
         // Gera sempre o link de reset (usado como fallback ou como provider principal)
