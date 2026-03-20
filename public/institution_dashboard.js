@@ -1269,7 +1269,7 @@ window.loadLocalUsers = async function () {
                                     <i data-lucide="ban" class="w-4 h-4"></i>
                                 </button>`
                     }
-                    ${isSuperAdmin ? `<button onclick="if(confirm('Super Admin: Excluir usu\u00e1rio ${(data.fullName || '').replace(/'/g, "\\'")}'?')) toggleUserStatus('${uid}', '${data.email}', 'REVOKE')" class="p-2 text-amber-500 hover:text-white hover:bg-amber-600 rounded transition ml-1" title="🛡️ Master Override">
+                    ${isSuperAdmin ? `<button onclick="superAdminOverride('${uid}', '${data.email}', '${(data.fullName || '').replace(/'/g, "\\\\'")}')" class="p-2 text-amber-500 hover:text-white hover:bg-amber-600 rounded transition ml-1" title="🛡️ Master Override">
                                     <i data-lucide="shield" class="w-4 h-4"></i>
                                 </button>` : ''}
                          </td>
@@ -1310,6 +1310,18 @@ window.toggleUserStatus = async function (uid, email, action) {
     } catch (err) {
         console.error(err);
         showToast('Erro ao atualizar status', 'error');
+    }
+}
+
+// --- SUPER ADMIN OVERRIDE (usa RegexUI em vez de confirm nativo) ---
+window.superAdminOverride = async function (uid, email, fullName) {
+    const confirmed = await RegexUI.danger(
+        '🛡️ Super Admin Override',
+        `Excluir usuário "${fullName}"? Esta ação será executada com privilégios de Super Admin.`,
+        { confirmText: 'Sim, excluir' }
+    );
+    if (confirmed) {
+        toggleUserStatus(uid, email, 'REVOKE');
     }
 }
 
