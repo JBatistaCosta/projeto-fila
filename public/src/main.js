@@ -481,20 +481,20 @@ window.ctxGoNext = async function () {
         nextBtn.textContent = 'Carregando…';
         try {
             await _ctxLoadRoles(_ctxSelectedInstitution.id);
-            
+
             // Auto-avançar se houver apenas 1 cargo, nenhum cargo, ou se for Admin (ADM/admin/SYS_ADMIN)
-            const adminRoles = ['ADM', 'admin', 'SYS_ADMIN'];
+            const adminRoles = ['ADM', 'admin', 'ADMIN.', 'SYS_ADMIN'];
             const containsAdmin = _ctxRolesData.some(r => adminRoles.includes(r.id));
-            
+
             if (_ctxRolesData.length <= 1 || containsAdmin) {
                 // Se o usuário já tiver um papel pré-definido (ex: __no_role__), mantemos.
                 // Caso contrário, escolhemos o adm ou o único disponível
                 if (!_ctxSelectedRole) {
-                    _ctxSelectedRole = containsAdmin 
-                        ? (_ctxRolesData.find(r => adminRoles.includes(r.id)) || _ctxRolesData[0]) 
+                    _ctxSelectedRole = containsAdmin
+                        ? (_ctxRolesData.find(r => adminRoles.includes(r.id)) || _ctxRolesData[0])
                         : _ctxRolesData[0];
                 }
-                
+
                 if (!hasStep3) {
                     await _ctxFinalize();
                 } else {
@@ -504,7 +504,7 @@ window.ctxGoNext = async function () {
                 }
                 return;
             }
-            
+
             _ctxRenderStep(2);
         } catch (e) {
             Toast.error('Erro ao carregar cargos.');
@@ -794,24 +794,24 @@ function applyPermissionsToUI() {
         // ── MODE 2: boolean permissions object (legacy / admin-defined roles) ──
         // Se o usuário for is_sys_admin, p.module_* já estarão todos true pelo código do login.
         const viewPermissions = {
-            'reception': p.module_reception_view,
-            'cadastro': p.module_reception_view || p.module_triage || p.module_medical_record,
-            'triage': p.module_triage,
-            'doctor': p.module_medical_record,
-            'radiology': p.module_radiology || p.module_admin,
-            'nursing': p.module_nursing || p.module_admin,
-            'same': p.module_same || p.module_admin,
-            'pharmacy': p.module_pharmacy || p.module_admin,
-            'historico': p.module_medical_record || p.module_admin,
-            'monitoring': p.module_reception_view || p.module_admin,
+            'reception': p.module_reception_view || p.module_reception,
+            'cadastro': p.module_reception_view || p.module_reception || p.module_triage_view || p.module_triage || p.module_medical_record_view || p.module_medical_record,
+            'triage': p.module_triage_view || p.module_triage,
+            'doctor': p.module_medical_record_view || p.module_medical_record,
+            'radiology': p.module_radiology_view || p.module_radiology || p.module_admin_view || p.module_admin,
+            'nursing': p.module_nursing_view || p.module_nursing || p.module_admin_view || p.module_admin,
+            'same': p.module_same_view || p.module_same || p.module_admin_view || p.module_admin,
+            'pharmacy': p.module_pharmacy_view || p.module_pharmacy || p.module_admin_view || p.module_admin,
+            'historico': p.module_medical_record_view || p.module_medical_record || p.module_admin_view || p.module_admin,
+            'monitoring': p.module_reception_view || p.module_reception || p.module_admin_view || p.module_admin,
             'panel': true,
             'announcements': true, // Avisos liberados para todos
-            'inpatient': p.module_inpatient || p.module_admin,
-            'hygiene': p.module_hygiene || p.module_admin,
-            'indicadores': p.module_indicadores || p.module_admin,
-            'billing': p.module_billing || p.module_admin,
-            'reports': p.module_billing || p.module_admin,
-            'config': p.module_admin
+            'inpatient': p.module_inpatient_view || p.module_inpatient || p.module_admin_view || p.module_admin,
+            'hygiene': p.module_hygiene_view || p.module_hygiene || p.module_admin_view || p.module_admin,
+            'indicadores': p.module_indicadores_view || p.module_indicadores || p.module_admin_view || p.module_admin,
+            'billing': p.module_billing_view || p.module_billing || p.module_admin_view || p.module_admin,
+            'reports': p.module_billing_view || p.module_billing || p.module_admin_view || p.module_admin,
+            'config': p.module_admin_view || p.module_admin
         };
 
         dom.navButtons.forEach(btn => {
@@ -839,7 +839,7 @@ function applyPermissionsToUI() {
     const instLink = document.getElementById('nav-inst-dash-link');
     const usersLink = document.getElementById('nav-users-link');
     // Permite acesso se for Super Admin OU se tiver o cargo de Administrador (ADM)
-    const canManageUnit = state.permissions.is_sys_admin || state.permissions.module_admin;
+    const canManageUnit = state.permissions.is_sys_admin || state.permissions.module_admin || state.permissions.module_admin_view || state.permissions.module_admin_edit;
     if (canManageUnit) {
         if (instLink) {
             instLink.classList.remove('hidden');
@@ -2365,19 +2365,19 @@ function navigateTo(view) {
     if (state.permissions) {
         const p = state.permissions;
         const viewPermissions = {
-            'reception': p.module_reception_view,
-            'triage': p.module_triage,
-            'doctor': p.module_medical_record,
-            'historico': p.module_medical_record || p.module_admin,
-            'monitoring': p.module_reception_view || p.module_admin,
+            'reception': p.module_reception_view || p.module_reception,
+            'triage': p.module_triage_view || p.module_triage,
+            'doctor': p.module_medical_record_view || p.module_medical_record,
+            'historico': p.module_medical_record_view || p.module_medical_record || p.module_admin_view || p.module_admin,
+            'monitoring': p.module_reception_view || p.module_reception || p.module_admin_view || p.module_admin,
             'panel': true,
-            'cadastro': p.module_reception_view || p.module_triage || p.module_medical_record,
-            'config': p.module_admin,
-            'billing': p.module_billing || p.module_admin,
-            'reports': p.module_admin,
-            'nursing': p.module_inpatient || p.module_admin,
-            'inpatient': p.module_inpatient || p.module_admin,
-            'hygiene': p.module_hygiene || p.module_admin
+            'cadastro': p.module_reception_view || p.module_reception || p.module_triage_view || p.module_triage || p.module_medical_record_view || p.module_medical_record,
+            'config': p.module_admin_view || p.module_admin,
+            'billing': p.module_billing_view || p.module_billing || p.module_admin_view || p.module_admin,
+            'reports': p.module_billing_view || p.module_billing || p.module_admin_view || p.module_admin,
+            'nursing': p.module_nursing_view || p.module_nursing || p.module_admin_view || p.module_admin,
+            'inpatient': p.module_inpatient_view || p.module_inpatient || p.module_admin_view || p.module_admin,
+            'hygiene': p.module_hygiene_view || p.module_hygiene || p.module_admin_view || p.module_admin
         };
         if (viewPermissions[view] === false) {
             Toast.error("Acesso negado a este módulo.");
@@ -3316,7 +3316,7 @@ document.body.addEventListener('change', async (e) => {
                     fill('cidade', d.localidade);
                     fill('uf', d.uf);
                 }
-            } catch (_) {}
+            } catch (_) { }
         }
     }
 
@@ -3587,7 +3587,7 @@ function playCallSound(patient) {
 
 // --- CHAMAR NOVAMENTE (DENTRO DO FORMULÁRIO DE ATENDIMENTO) ---
 
-window.recallCurrentPatient = function(callType) {
+window.recallCurrentPatient = function (callType) {
     let patientId;
     if (callType === 'triage') patientId = window.selectedTriagePatientId;
     else if (callType === 'doctor') patientId = window.selectedDoctorPatientId;
@@ -3827,8 +3827,8 @@ async function handlePatientSearch(inputId, resultsId) {
     resultsContainer.innerHTML = `
         <ul class="mt-2 border rounded-lg divide-y overflow-hidden shadow-sm">
             ${state.cadastro.searchResults.map(p => {
-                const initials = (p.nomeCompleto || '?').split(' ').slice(0,2).map(w => w[0]).join('');
-                return `
+        const initials = (p.nomeCompleto || '?').split(' ').slice(0, 2).map(w => w[0]).join('');
+        return `
                 <li data-id="${p.id}" class="flex items-center justify-between p-3 bg-white hover:bg-blue-50 transition">
                     <div class="flex items-center gap-3">
                         <div class="w-9 h-9 rounded-full bg-blue-100 text-blue-700 font-bold text-sm flex items-center justify-center flex-shrink-0">${initials}</div>
@@ -3843,7 +3843,7 @@ async function handlePatientSearch(inputId, resultsId) {
                     </div>
                     <button data-action="${action}" class="bg-blue-100 hover:bg-blue-600 hover:text-white text-blue-800 px-3 py-1.5 rounded-lg text-xs font-bold transition">Selecionar</button>
                 </li>`;
-            }).join('')}
+    }).join('')}
         </ul>
     `;
 }
@@ -3933,11 +3933,11 @@ async function displayPatientData(patientId) {
     setVal('email', patient.email);
 
     const maeNaoConsta = document.getElementById('mae-nao-consta');
-    if (maeNaoConsta) { maeNaoConsta.checked = patient.maeNaoConsta || false; if (patient.maeNaoConsta) { const inp = document.getElementById('nomeMae'); if(inp) inp.disabled = true; } }
+    if (maeNaoConsta) { maeNaoConsta.checked = patient.maeNaoConsta || false; if (patient.maeNaoConsta) { const inp = document.getElementById('nomeMae'); if (inp) inp.disabled = true; } }
     const paiNaoConsta = document.getElementById('pai-nao-consta');
-    if (paiNaoConsta) { paiNaoConsta.checked = patient.paiNaoConsta || false; if (patient.paiNaoConsta) { const inp = document.getElementById('nomePai'); if(inp) inp.disabled = true; } }
+    if (paiNaoConsta) { paiNaoConsta.checked = patient.paiNaoConsta || false; if (patient.paiNaoConsta) { const inp = document.getElementById('nomePai'); if (inp) inp.disabled = true; } }
     const semNumero = document.getElementById('sem-numero');
-    if (semNumero) { semNumero.checked = patient.semNumero || false; if (patient.semNumero) { const inp = document.getElementById('numero'); if(inp) inp.disabled = true; } }
+    if (semNumero) { semNumero.checked = patient.semNumero || false; if (patient.semNumero) { const inp = document.getElementById('numero'); if (inp) inp.disabled = true; } }
 
     // Update sticky header
     const title = document.getElementById('form-title');
@@ -5860,16 +5860,16 @@ window.importVitalsToNotes = function () {
 
     // Build vitals block
     const parts = [];
-    if (t.pressao)    parts.push(`PA: ${t.pressao} mmHg`);
-    if (t.fc)         parts.push(`FC: ${t.fc} bpm`);
-    if (t.fr)         parts.push(`FR: ${t.fr} irpm`);
-    if (t.temp)       parts.push(`Temp: ${t.temp} °C`);
-    if (t.spo2)       parts.push(`SpO2: ${t.spo2}%${t.spo2_comp ? ` (${t.spo2_comp})` : ''}`);
-    if (t.hgt)        parts.push(`HGT: ${t.hgt} mg/dL`);
-    if (t.peso)       parts.push(`Peso: ${t.peso} kg`);
+    if (t.pressao) parts.push(`PA: ${t.pressao} mmHg`);
+    if (t.fc) parts.push(`FC: ${t.fc} bpm`);
+    if (t.fr) parts.push(`FR: ${t.fr} irpm`);
+    if (t.temp) parts.push(`Temp: ${t.temp} °C`);
+    if (t.spo2) parts.push(`SpO2: ${t.spo2}%${t.spo2_comp ? ` (${t.spo2_comp})` : ''}`);
+    if (t.hgt) parts.push(`HGT: ${t.hgt} mg/dL`);
+    if (t.peso) parts.push(`Peso: ${t.peso} kg`);
     if (t.glasgowTotal) {
         const gcsDetail = (gcs.ao || gcs.rv || gcs.rm)
-            ? ` (AO:${gcs.ao||'?'} | RV:${gcs.rv||'?'} | RM:${gcs.rm||'?'})`
+            ? ` (AO:${gcs.ao || '?'} | RV:${gcs.rv || '?'} | RM:${gcs.rm || '?'})`
             : '';
         parts.push(`GCS: ${t.glasgowTotal}${gcsDetail}`);
     }
@@ -5880,11 +5880,11 @@ window.importVitalsToNotes = function () {
     // Optional obstetric block
     if (t.dum || t.ig || t.gestacoes) {
         block += `\n--- DADOS OBSTÉTRICOS ---\n`;
-        if (t.dum)       block += `DUM: ${t.dum}  `;
-        if (t.ig)        block += `IG: ${t.ig}  `;
+        if (t.dum) block += `DUM: ${t.dum}  `;
+        if (t.ig) block += `IG: ${t.ig}  `;
         if (t.gestacoes) block += `G: ${t.gestacoes}  `;
-        if (t.partos)    block += `P: ${t.partos}  `;
-        if (t.abortos)   block += `A: ${t.abortos}`;
+        if (t.partos) block += `P: ${t.partos}  `;
+        if (t.abortos) block += `A: ${t.abortos}`;
         block += '\n';
     }
 

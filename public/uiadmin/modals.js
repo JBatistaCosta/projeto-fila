@@ -192,143 +192,162 @@ export const Modals = {
                     <div
                         class="flex items-center gap-2 mb-4 text-slate-400 text-sm bg-slate-950 p-3 rounded-lg border border-slate-800">
                         <i data-lucide="alert-circle" class="w-4 h-4"></i> Defina quais módulos do sistema este cargo
-                        pode acessar por padrão.
-                    </div>
-
-                    <div id="global-role-permissions-container"
-                        class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-                        <!-- Módulos renderizados -->
-                        <label
-                            class="flex items-center justify-between p-3 rounded-xl border border-slate-800 bg-slate-900 hover:border-emerald-500/30 cursor-pointer transition-colors group">
-                            <div>
-                                <div
-                                    class="text-xs font-bold text-white group-hover:text-emerald-400 transition-colors">
-                                    Recepção</div>
-                                <div class="text-[10px] text-slate-500">Acesso principal í  fila</div>
-                            </div>
-                            <input type="checkbox" id="perm-module_reception_view" value="module_reception_view"
-                                class="global-role-perm-checkbox rounded border-slate-700 text-emerald-500 focus:ring-emerald-500 bg-slate-950">
-                        </label>
-
-                        <label
-                            class="flex items-center justify-between p-3 rounded-xl border border-slate-800 bg-slate-900 hover:border-emerald-500/30 cursor-pointer transition-colors group">
-                            <div>
-                                <div
-                                    class="text-xs font-bold text-white group-hover:text-emerald-400 transition-colors">
-                                    Triagem</div>
-                                <div class="text-[10px] text-slate-500">Sinais vitais e risco</div>
-                            </div>
-                            <input type="checkbox" id="perm-module_triage" value="module_triage"
-                                class="global-role-perm-checkbox rounded border-slate-700 text-emerald-500 focus:ring-emerald-500 bg-slate-950">
-                        </label>
-
-                        <label
-                            class="flex items-center justify-between p-3 rounded-xl border border-slate-800 bg-slate-900 hover:border-emerald-500/30 cursor-pointer transition-colors group">
-                            <div>
-                                <div
-                                    class="text-xs font-bold text-white group-hover:text-emerald-400 transition-colors">
-                                    Prontuário Médico</div>
-                                <div class="text-[10px] text-slate-500">Prescrições e atestados</div>
-                            </div>
-                            <input type="checkbox" id="perm-module_medical_record" value="module_medical_record"
-                                class="global-role-perm-checkbox rounded border-slate-700 text-emerald-500 focus:ring-emerald-500 bg-slate-950">
-                        </label>
-
-                        <label
-                            class="flex items-center justify-between p-3 rounded-xl border border-slate-800 bg-slate-900 hover:border-emerald-500/30 cursor-pointer transition-colors group">
-                            <div>
-                                <div
-                                    class="text-xs font-bold text-white group-hover:text-emerald-400 transition-colors">
-                                    Farmácia</div>
-                                <div class="text-[10px] text-slate-500">Baixa em medicamentos</div>
-                            </div>
-                            <input type="checkbox" id="perm-module_pharmacy" value="module_pharmacy"
-                                class="global-role-perm-checkbox rounded border-slate-700 text-emerald-500 focus:ring-emerald-500 bg-slate-950">
-                        </label>
-
-                        <label
-                            class="flex items-center justify-between p-3 rounded-xl border border-slate-800 bg-slate-900 hover:border-emerald-500/30 cursor-pointer transition-colors group">
-                            <div>
-                                <div
-                                    class="text-xs font-bold text-white group-hover:text-emerald-400 transition-colors">
-                                    Gestão Local</div>
-                                <div class="text-[10px] text-slate-500">Administração da clínica</div>
-                            </div>
-                            <input type="checkbox" id="perm-module_admin" value="module_admin"
-                                class="global-role-perm-checkbox rounded border-slate-700 text-emerald-500 focus:ring-emerald-500 bg-slate-950">
-                        </label>
-
-                        <label
-                            class="flex items-center justify-between p-3 rounded-xl border border-slate-800 bg-slate-900 hover:border-emerald-500/30 cursor-pointer transition-colors group">
-                            <div>
-                                <div
-                                    class="text-xs font-bold text-white group-hover:text-emerald-400 transition-colors">
-                                    Radiologia</div>
-                                <div class="text-[10px] text-slate-500">Exames de imagem</div>
-                            </div>
-                            <input type="checkbox" id="perm-module_radiology" value="module_radiology"
-                                class="global-role-perm-checkbox rounded border-slate-700 text-emerald-500 focus:ring-emerald-500 bg-slate-950">
-                        </label>
-
-                        <label
-                            class="flex items-center justify-between p-3 rounded-xl border border-slate-800 bg-slate-900 hover:border-emerald-500/30 cursor-pointer transition-colors group">
-                            <div>
-                                <div
-                                    class="text-xs font-bold text-white group-hover:text-emerald-400 transition-colors">
-                                    Enfermaria</div>
-                                <div class="text-[10px] text-slate-500">Medicação e observação</div>
-                            </div>
-                            <input type="checkbox" id="perm-module_nursing" value="module_nursing"
-                                class="global-role-perm-checkbox rounded border-slate-700 text-emerald-500 focus:ring-emerald-500 bg-slate-950">
-                        </label>
-
-                        <label
-                            class="flex items-center justify-between p-3 rounded-xl border border-slate-800 bg-slate-900 hover:border-emerald-500/30 cursor-pointer transition-colors group">
-                            <div>
-                                <div
-                                    class="text-xs font-bold text-white group-hover:text-emerald-400 transition-colors">
-                                    Internamento</div>
-                                <div class="text-[10px] text-slate-500">Leitos e internações</div>
-                            </div>
-                            <input type="checkbox" id="perm-module_inpatient" value="module_inpatient"
-                                class="global-role-perm-checkbox rounded border-slate-700 text-emerald-500 focus:ring-emerald-500 bg-slate-950">
-                        </label>
-
-                        <label
-                            class="flex items-center justify-between p-3 rounded-xl border border-slate-800 bg-slate-900 hover:border-emerald-500/30 cursor-pointer transition-colors group">
-                            <div>
-                                <div
-                                    class="text-xs font-bold text-white group-hover:text-emerald-400 transition-colors">
-                                    SAME</div>
-                                <div class="text-[10px] text-slate-500">Arquivo médico eletrônico</div>
-                            </div>
-                            <input type="checkbox" id="perm-module_same" value="module_same"
-                                class="global-role-perm-checkbox rounded border-slate-700 text-emerald-500 focus:ring-emerald-500 bg-slate-950">
-                        </label>
-
-                        <label
-                            class="flex items-center justify-between p-3 rounded-xl border border-slate-800 bg-slate-900 hover:border-emerald-500/30 cursor-pointer transition-colors group">
-                            <div>
-                                <div
-                                    class="text-xs font-bold text-white group-hover:text-emerald-400 transition-colors">
-                                    Faturamento</div>
-                                <div class="text-[10px] text-slate-500">TISS e faturamento SUS</div>
-                            </div>
-                            <input type="checkbox" id="perm-module_billing" value="module_billing"
-                                class="global-role-perm-checkbox rounded border-slate-700 text-emerald-500 focus:ring-emerald-500 bg-slate-950">
-                        </label>
-
-                        <label
-                            class="flex items-center justify-between p-3 rounded-xl border border-slate-800 bg-slate-900 hover:border-emerald-500/30 cursor-pointer transition-colors group">
-                            <div>
-                                <div
-                                    class="text-xs font-bold text-white group-hover:text-emerald-400 transition-colors">
-                                    Indicadores</div>
-                                <div class="text-[10px] text-slate-500">Relatórios e dashboards</div>
-                            </div>
-                            <input type="checkbox" id="perm-module_indicadores" value="module_indicadores"
-                                class="global-role-perm-checkbox rounded border-slate-700 text-emerald-500 focus:ring-emerald-500 bg-slate-950">
-                        </label>
+                        pode acessar por padrão                    <div id="global-role-permissions-container" class="bg-slate-900 border border-slate-800 rounded-xl overflow-hidden">
+                        <table class="w-full text-left text-sm text-slate-400">
+                            <thead class="bg-slate-950/50 text-xs uppercase text-slate-500 font-bold border-b border-slate-800">
+                                <tr>
+                                    <th class="px-4 py-3">Módulo / Página</th>
+                                    <th class="px-4 py-3 text-center">Visualizar</th>
+                                    <th class="px-4 py-3 text-center">Editar (Gerir)</th>
+                                </tr>
+                            </thead>
+                            <tbody class="divide-y divide-slate-800/50">
+                                <!-- Recepção -->
+                                <tr class="hover:bg-slate-800/20 transition-colors">
+                                    <td class="px-4 py-3">
+                                        <div class="text-white font-bold text-xs">Recepção</div>
+                                        <div class="text-[10px] text-slate-500">Acesso principal à fila</div>
+                                    </td>
+                                    <td class="px-4 py-3 text-center">
+                                        <input type="checkbox" id="perm-module_reception_view" value="module_reception_view" class="global-role-perm-checkbox rounded border-slate-700 text-emerald-500 focus:ring-emerald-500 bg-slate-950">
+                                    </td>
+                                    <td class="px-4 py-3 text-center">
+                                        <input type="checkbox" id="perm-module_reception_edit" value="module_reception_edit" class="global-role-perm-checkbox rounded border-slate-700 text-indigo-500 focus:ring-indigo-500 bg-slate-950">
+                                    </td>
+                                </tr>
+                                <!-- Triagem -->
+                                <tr class="hover:bg-slate-800/20 transition-colors">
+                                    <td class="px-4 py-3">
+                                        <div class="text-white font-bold text-xs">Triagem</div>
+                                        <div class="text-[10px] text-slate-500">Sinais vitais e risco</div>
+                                    </td>
+                                    <td class="px-4 py-3 text-center">
+                                        <input type="checkbox" id="perm-module_triage_view" value="module_triage_view" class="global-role-perm-checkbox rounded border-slate-700 text-emerald-500 focus:ring-emerald-500 bg-slate-950">
+                                    </td>
+                                    <td class="px-4 py-3 text-center">
+                                        <input type="checkbox" id="perm-module_triage_edit" value="module_triage_edit" class="global-role-perm-checkbox rounded border-slate-700 text-indigo-500 focus:ring-indigo-500 bg-slate-950">
+                                    </td>
+                                </tr>
+                                <!-- Prontuário Médico -->
+                                <tr class="hover:bg-slate-800/20 transition-colors">
+                                    <td class="px-4 py-3">
+                                        <div class="text-white font-bold text-xs">Prontuário Médico</div>
+                                        <div class="text-[10px] text-slate-500">Prescrições e atestados</div>
+                                    </td>
+                                    <td class="px-4 py-3 text-center">
+                                        <input type="checkbox" id="perm-module_medical_record_view" value="module_medical_record_view" class="global-role-perm-checkbox rounded border-slate-700 text-emerald-500 focus:ring-emerald-500 bg-slate-950">
+                                    </td>
+                                    <td class="px-4 py-3 text-center">
+                                        <input type="checkbox" id="perm-module_medical_record_edit" value="module_medical_record_edit" class="global-role-perm-checkbox rounded border-slate-700 text-indigo-500 focus:ring-indigo-500 bg-slate-950">
+                                    </td>
+                                </tr>
+                                <!-- Farmácia -->
+                                <tr class="hover:bg-slate-800/20 transition-colors">
+                                    <td class="px-4 py-3">
+                                        <div class="text-white font-bold text-xs">Farmácia</div>
+                                        <div class="text-[10px] text-slate-500">Baixa em medicamentos</div>
+                                    </td>
+                                    <td class="px-4 py-3 text-center">
+                                        <input type="checkbox" id="perm-module_pharmacy_view" value="module_pharmacy_view" class="global-role-perm-checkbox rounded border-slate-700 text-emerald-500 focus:ring-emerald-500 bg-slate-950">
+                                    </td>
+                                    <td class="px-4 py-3 text-center">
+                                        <input type="checkbox" id="perm-module_pharmacy_edit" value="module_pharmacy_edit" class="global-role-perm-checkbox rounded border-slate-700 text-indigo-500 focus:ring-indigo-500 bg-slate-950">
+                                    </td>
+                                </tr>
+                                <!-- Gestão Local -->
+                                <tr class="hover:bg-slate-800/20 transition-colors">
+                                    <td class="px-4 py-3">
+                                        <div class="text-white font-bold text-xs">Gestão Local</div>
+                                        <div class="text-[10px] text-slate-500">Administração da clínica</div>
+                                    </td>
+                                    <td class="px-4 py-3 text-center">
+                                        <input type="checkbox" id="perm-module_admin_view" value="module_admin_view" class="global-role-perm-checkbox rounded border-slate-700 text-emerald-500 focus:ring-emerald-500 bg-slate-950">
+                                    </td>
+                                    <td class="px-4 py-3 text-center">
+                                        <input type="checkbox" id="perm-module_admin_edit" value="module_admin_edit" class="global-role-perm-checkbox rounded border-slate-700 text-indigo-500 focus:ring-indigo-500 bg-slate-950">
+                                    </td>
+                                </tr>
+                                <!-- Radiologia -->
+                                <tr class="hover:bg-slate-800/20 transition-colors">
+                                    <td class="px-4 py-3">
+                                        <div class="text-white font-bold text-xs">Radiologia</div>
+                                        <div class="text-[10px] text-slate-500">Exames de imagem</div>
+                                    </td>
+                                    <td class="px-4 py-3 text-center">
+                                        <input type="checkbox" id="perm-module_radiology_view" value="module_radiology_view" class="global-role-perm-checkbox rounded border-slate-700 text-emerald-500 focus:ring-emerald-500 bg-slate-950">
+                                    </td>
+                                    <td class="px-4 py-3 text-center">
+                                        <input type="checkbox" id="perm-module_radiology_edit" value="module_radiology_edit" class="global-role-perm-checkbox rounded border-slate-700 text-indigo-500 focus:ring-indigo-500 bg-slate-950">
+                                    </td>
+                                </tr>
+                                <!-- Enfermaria -->
+                                <tr class="hover:bg-slate-800/20 transition-colors">
+                                    <td class="px-4 py-3">
+                                        <div class="text-white font-bold text-xs">Enfermaria</div>
+                                        <div class="text-[10px] text-slate-500">Medicação e observação</div>
+                                    </td>
+                                    <td class="px-4 py-3 text-center">
+                                        <input type="checkbox" id="perm-module_nursing_view" value="module_nursing_view" class="global-role-perm-checkbox rounded border-slate-700 text-emerald-500 focus:ring-emerald-500 bg-slate-950">
+                                    </td>
+                                    <td class="px-4 py-3 text-center">
+                                        <input type="checkbox" id="perm-module_nursing_edit" value="module_nursing_edit" class="global-role-perm-checkbox rounded border-slate-700 text-indigo-500 focus:ring-indigo-500 bg-slate-950">
+                                    </td>
+                                </tr>
+                                <!-- Internamento -->
+                                <tr class="hover:bg-slate-800/20 transition-colors">
+                                    <td class="px-4 py-3">
+                                        <div class="text-white font-bold text-xs">Internamento</div>
+                                        <div class="text-[10px] text-slate-500">Leitos e internações</div>
+                                    </td>
+                                    <td class="px-4 py-3 text-center">
+                                        <input type="checkbox" id="perm-module_inpatient_view" value="module_inpatient_view" class="global-role-perm-checkbox rounded border-slate-700 text-emerald-500 focus:ring-emerald-500 bg-slate-950">
+                                    </td>
+                                    <td class="px-4 py-3 text-center">
+                                        <input type="checkbox" id="perm-module_inpatient_edit" value="module_inpatient_edit" class="global-role-perm-checkbox rounded border-slate-700 text-indigo-500 focus:ring-indigo-500 bg-slate-950">
+                                    </td>
+                                </tr>
+                                <!-- SAME -->
+                                <tr class="hover:bg-slate-800/20 transition-colors">
+                                    <td class="px-4 py-3">
+                                        <div class="text-white font-bold text-xs">SAME</div>
+                                        <div class="text-[10px] text-slate-500">Arquivo médico eletrônico</div>
+                                    </td>
+                                    <td class="px-4 py-3 text-center">
+                                        <input type="checkbox" id="perm-module_same_view" value="module_same_view" class="global-role-perm-checkbox rounded border-slate-700 text-emerald-500 focus:ring-emerald-500 bg-slate-950">
+                                    </td>
+                                    <td class="px-4 py-3 text-center">
+                                        <input type="checkbox" id="perm-module_same_edit" value="module_same_edit" class="global-role-perm-checkbox rounded border-slate-700 text-indigo-500 focus:ring-indigo-500 bg-slate-950">
+                                    </td>
+                                </tr>
+                                <!-- Faturamento -->
+                                <tr class="hover:bg-slate-800/20 transition-colors">
+                                    <td class="px-4 py-3">
+                                        <div class="text-white font-bold text-xs">Faturamento</div>
+                                        <div class="text-[10px] text-slate-500">TISS e faturamento SUS</div>
+                                    </td>
+                                    <td class="px-4 py-3 text-center">
+                                        <input type="checkbox" id="perm-module_billing_view" value="module_billing_view" class="global-role-perm-checkbox rounded border-slate-700 text-emerald-500 focus:ring-emerald-500 bg-slate-950">
+                                    </td>
+                                    <td class="px-4 py-3 text-center">
+                                        <input type="checkbox" id="perm-module_billing_edit" value="module_billing_edit" class="global-role-perm-checkbox rounded border-slate-700 text-indigo-500 focus:ring-indigo-500 bg-slate-950">
+                                    </td>
+                                </tr>
+                                <!-- Indicadores -->
+                                <tr class="hover:bg-slate-800/20 transition-colors">
+                                    <td class="px-4 py-3">
+                                        <div class="text-white font-bold text-xs">Indicadores</div>
+                                        <div class="text-[10px] text-slate-500">Relatórios e dashboards</div>
+                                    </td>
+                                    <td class="px-4 py-3 text-center">
+                                        <input type="checkbox" id="perm-module_indicadores_view" value="module_indicadores_view" class="global-role-perm-checkbox rounded border-slate-700 text-emerald-500 focus:ring-emerald-500 bg-slate-950">
+                                    </td>
+                                    <td class="px-4 py-3 text-center">
+                                        <input type="checkbox" id="perm-module_indicadores_edit" value="module_indicadores_edit" class="global-role-perm-checkbox rounded border-slate-700 text-indigo-500 focus:ring-indigo-500 bg-slate-950">
+                                    </td>
+                                </tr>
+                            </tbody>
+                        </table>
+                    </div>                    </label>
                     </div>
                 </div>
 
