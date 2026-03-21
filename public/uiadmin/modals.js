@@ -100,8 +100,10 @@ export const Modals = {
                             <i data-lucide="x" class="w-5 h-5"></i>
                         </button>
                     </div>
-                             <!-- FORMULÁRIO ENVOLVENDO TUDO -->
-                <form id="global-role-form" class="flex flex-col h-full overflow-hidden">
+                </div>
+
+                <!-- FORMULÁRIO ENVOLVENDO TUDO -->
+                <form id="global-role-form" class="flex-1 flex flex-col min-h-0 overflow-hidden">
                     <input type="hidden" id="global-role-id">
                     <input type="hidden" id="global-role-is-system" value="false">
 
