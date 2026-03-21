@@ -81,7 +81,7 @@ export const Modals = {
     <div id="global-role-modal"
         class="fixed inset-0 z-[100] hidden items-center justify-center bg-slate-950/80 backdrop-blur-sm p-4 overflow-y-auto">
         <div
-            class="bg-slate-900 border border-slate-800 rounded-2xl shadow-2xl w-full max-w-4xl mx-auto flex flex-col max-h-[90vh]">
+            class="bg-slate-900 border border-slate-800 rounded-2xl shadow-2xl w-full max-w-3xl mx-auto flex flex-col h-[85vh]">
 
             <!-- HEADER EDITíVEL -->
             <div class="p-6 border-b border-slate-800 bg-slate-950/30 flex-shrink-0">
