@@ -184,6 +184,7 @@ export const Modals = {
                                             class="w-full bg-slate-950 border border-emerald-500/50 rounded px-3 py-2 text-sm text-emerald-400 focus:border-emerald-400 outline-none">
                                     </div>
                                 </div>
+                            </div>
                         </div>
 
                         <!-- ABA: PERMISSÕES -->
