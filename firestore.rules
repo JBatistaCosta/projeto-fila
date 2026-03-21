@@ -181,6 +181,14 @@ service cloud.firestore {
       allow write: if isSuperAdmin();
     }
 
+    // --- 11b. CARGOS / ROLES (APP_ROLES GLOBALS) ---
+    // Leitura: Qualquer usuário autenticado (necessário para listar nomes de cargos)
+    // Escrita: Apenas SuperAdmins (gestão global)
+    match /app_roles/{roleId} {
+      allow read: if isAuthenticated();
+      allow write: if isSuperAdmin();
+    }
+
     // --- 12. TOKENS DE CONVITE ---
     // Acesso exclusivo via Admin SDK (Cloud Functions). Cliente nunca acessa diretamente.
     match /invite_tokens/{tokenId} {

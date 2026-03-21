@@ -113,8 +113,6 @@ export const InstitutionsManager = {
         try {
             const snap = await getDocs(collection(this.db, 'app_roles'));
             this.appRoles = snap.docs.map(d => ({ id: d.id, ...d.data() }));
-            console.log('--- [%] InstitutionsManager.fetchAppRoles: SETTING appRoles ---');
-            console.log(JSON.stringify(this.appRoles, null, 2));
             // Ensure ADM role exists in the list
             if (!this.appRoles.find(r => r.acronym === 'ADM')) {
                 this.appRoles.push({ id: '_adm', name: 'Administrador', acronym: 'ADM', description: 'Administrador da unidade', is_system: true });
