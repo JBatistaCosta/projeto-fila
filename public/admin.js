@@ -1227,7 +1227,7 @@ window.openGlobalRoleModal = function (roleData = null) {
         }
     });
 
-    window.switchGlobalRoleTab('PERMISSIONS');
+    window.switchGlobalRoleTab('MANAGEMENT');
 
     const titleText = document.getElementById('global-role-title-text');
     const saveBtnText = document.getElementById('global-role-save-text');
@@ -1241,25 +1241,35 @@ window.openGlobalRoleModal = function (roleData = null) {
 };
 
 window.switchGlobalRoleTab = function (tabId) {
+    document.getElementById('tab-management').classList.add('hidden');
+    document.getElementById('tab-management').classList.remove('block');
     document.getElementById('tab-permissions').classList.add('hidden');
     document.getElementById('tab-permissions').classList.remove('block');
     document.getElementById('tab-requirements').classList.add('hidden');
     document.getElementById('tab-requirements').classList.remove('block');
 
+    const btnMngt = document.getElementById('tab-btn-management');
     const btnPerm = document.getElementById('tab-btn-permissions');
     const btnReq = document.getElementById('tab-btn-requirements');
 
-    btnPerm.className = "flex-1 py-4 text-sm font-bold border-b-2 transition-colors flex items-center justify-center gap-2 border-transparent text-slate-500 hover:text-slate-300";
-    btnReq.className = "flex-1 py-4 text-sm font-bold border-b-2 transition-colors flex items-center justify-center gap-2 border-transparent text-slate-500 hover:text-slate-300";
+    const inactiveClass = "flex-1 py-4 text-sm font-bold border-b-2 transition-colors flex items-center justify-center gap-2 border-transparent text-slate-500 hover:text-slate-300 hover:bg-slate-800/30 rounded-t-lg";
 
-    if (tabId === 'PERMISSIONS') {
+    if (btnMngt) btnMngt.className = inactiveClass;
+    if (btnPerm) btnPerm.className = inactiveClass;
+    if (btnReq) btnReq.className = inactiveClass;
+
+    if (tabId === 'MANAGEMENT') {
+        document.getElementById('tab-management').classList.remove('hidden');
+        document.getElementById('tab-management').classList.add('block');
+        if (btnMngt) btnMngt.className = "flex-1 py-4 text-sm font-bold border-b-2 transition-colors flex items-center justify-center gap-2 border-indigo-500 text-indigo-400 bg-indigo-500/5 rounded-t-lg";
+    } else if (tabId === 'PERMISSIONS') {
         document.getElementById('tab-permissions').classList.remove('hidden');
         document.getElementById('tab-permissions').classList.add('block');
-        btnPerm.className = "flex-1 py-4 text-sm font-bold border-b-2 transition-colors flex items-center justify-center gap-2 border-indigo-500 text-indigo-400 bg-indigo-500/5";
+        if (btnPerm) btnPerm.className = "flex-1 py-4 text-sm font-bold border-b-2 transition-colors flex items-center justify-center gap-2 border-indigo-500 text-indigo-400 bg-indigo-500/5 rounded-t-lg";
     } else {
         document.getElementById('tab-requirements').classList.remove('hidden');
         document.getElementById('tab-requirements').classList.add('block');
-        btnReq.className = "flex-1 py-4 text-sm font-bold border-b-2 transition-colors flex items-center justify-center gap-2 border-emerald-500 text-emerald-400 bg-emerald-500/5";
+        if (btnReq) btnReq.className = "flex-1 py-4 text-sm font-bold border-b-2 transition-colors flex items-center justify-center gap-2 border-emerald-500 text-emerald-400 bg-emerald-500/5 rounded-t-lg";
     }
 };
 

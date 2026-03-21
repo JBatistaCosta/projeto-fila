@@ -100,95 +100,94 @@ export const Modals = {
                             <i data-lucide="x" class="w-5 h-5"></i>
                         </button>
                     </div>
-                </div>
-
-                <!-- FORMULíRIO DE DETALHES -->
-                <form id="global-role-form">
+                             <!-- FORMULÁRIO ENVOLVENDO TUDO -->
+                <form id="global-role-form" class="flex flex-col h-full overflow-hidden">
                     <input type="hidden" id="global-role-id">
                     <input type="hidden" id="global-role-is-system" value="false">
 
-                    <div class="grid grid-cols-6 gap-4 bg-slate-900/50 p-4 rounded-xl border border-slate-800/50">
-                        <!-- LINHA 1: NOMES -->
-                        <div class="col-span-6 md:col-span-3">
-                            <label class="block text-[10px] uppercase font-bold text-slate-500 mb-1">Nome
-                                (Masculino)</label>
-                            <input type="text" id="global-role-name" required placeholder="Ex: Médico Ortopedista"
-                                class="w-full bg-slate-950 border border-slate-700 rounded px-3 py-2 text-sm text-white focus:border-indigo-500 outline-none transition-all disabled:opacity-50 disabled:cursor-not-allowed">
-                        </div>
-                        <div class="col-span-6 md:col-span-3">
-                            <label class="block text-[10px] uppercase font-bold text-pink-500/70 mb-1">Nome
-                                (Feminino)</label>
-                            <input type="text" id="global-role-name-female" placeholder="Ex: Médica Ortopedista"
-                                class="w-full bg-slate-950 border border-slate-700 rounded px-3 py-2 text-sm text-white focus:border-pink-500 outline-none">
-                        </div>
+                    <!-- TABS DE NAVEGAÇÃO -->
+                    <div class="flex border-b border-slate-800 bg-slate-950/50 flex-shrink-0 pt-2 px-2">
+                        <button type="button" onclick="switchGlobalRoleTab('MANAGEMENT')" id="tab-btn-management"
+                            class="flex-1 py-4 text-sm font-bold border-b-2 transition-colors flex items-center justify-center gap-2 border-indigo-500 text-indigo-400 bg-indigo-500/5 rounded-t-lg">
+                            <i data-lucide="settings" class="w-4 h-4"></i> Gestão do Cargo
+                        </button>
+                        <button type="button" onclick="switchGlobalRoleTab('PERMISSIONS')" id="tab-btn-permissions"
+                            class="flex-1 py-4 text-sm font-bold border-b-2 transition-colors flex items-center justify-center gap-2 border-transparent text-slate-500 hover:text-slate-300 hover:bg-slate-800/30 rounded-t-lg">
+                            <i data-lucide="shield" class="w-4 h-4"></i> Acessos & Permissões
+                        </button>
+                        <button type="button" onclick="switchGlobalRoleTab('REQUIREMENTS')" id="tab-btn-requirements"
+                            class="flex-1 py-4 text-sm font-bold border-b-2 transition-colors flex items-center justify-center gap-2 border-transparent text-slate-500 hover:text-slate-300 hover:bg-slate-800/30 rounded-t-lg">
+                            <i data-lucide="file-check" class="w-4 h-4"></i> Requisitos de Posse
+                        </button>
+                    </div>
 
-                        <!-- LINHA 2: CBO E SIGLAS -->
-                        <div class="col-span-6 md:col-span-2">
-                            <label class="flex items-center gap-1 text-[10px] uppercase font-bold text-indigo-400 mb-1">
-                                <i data-lucide="hash" class="w-3 h-3"></i> CBO 2002
-                            </label>
-                            <input type="text" id="global-role-cbo" placeholder="Ex: 2251-12"
-                                class="w-full bg-slate-950 border border-slate-700 rounded px-3 py-2 text-sm text-white focus:border-indigo-500 outline-none font-mono">
-                        </div>
-                        <div class="col-span-6 md:col-span-2">
-                            <label class="flex items-center gap-1 text-[10px] uppercase font-bold text-slate-500 mb-1">
-                                <i data-lucide="tag" class="w-3 h-3"></i> Sigla (Masc)
-                            </label>
-                            <input type="text" id="global-role-acronym" placeholder="Ex: MED"
-                                class="w-full bg-slate-950 border border-slate-700 rounded px-3 py-2 text-sm text-white focus:border-indigo-500 outline-none uppercase">
-                        </div>
-                        <div class="col-span-6 md:col-span-2">
-                            <label
-                                class="flex items-center gap-1 text-[10px] uppercase font-bold text-pink-500/70 mb-1">
-                                <i data-lucide="tag" class="w-3 h-3"></i> Sigla (Fem)
-                            </label>
-                            <input type="text" id="global-role-acronym-female" placeholder="Ex: MED"
-                                class="w-full bg-slate-950 border border-slate-700 rounded px-3 py-2 text-sm text-white focus:border-pink-500 outline-none uppercase">
-                        </div>
+                    <!-- CONTEÚDO DAS ABAS -->
+                    <div class="p-6 flex-1 overflow-y-auto custom-scrollbar relative">
+                        
+                        <!-- ABA: GESTÃO DO CARGO -->
+                        <div id="tab-management" class="block animate-in fade-in slide-in-from-bottom-2">
+                            <div class="grid grid-cols-6 gap-4 bg-slate-900/50 p-4 rounded-xl border border-slate-800/50">
+                                <!-- LINHA 1: NOMES -->
+                                <div class="col-span-6 md:col-span-3">
+                                    <label class="block text-[10px] uppercase font-bold text-slate-500 mb-1">Nome
+                                        (Masculino)</label>
+                                    <input type="text" id="global-role-name" required placeholder="Ex: Médico Ortopedista"
+                                        class="w-full bg-slate-950 border border-slate-700 rounded px-3 py-2 text-sm text-white focus:border-indigo-500 outline-none transition-all disabled:opacity-50 disabled:cursor-not-allowed">
+                                </div>
+                                <div class="col-span-6 md:col-span-3">
+                                    <label class="block text-[10px] uppercase font-bold text-pink-500/70 mb-1">Nome
+                                        (Feminino)</label>
+                                    <input type="text" id="global-role-name-female" placeholder="Ex: Médica Ortopedista"
+                                        class="w-full bg-slate-950 border border-slate-700 rounded px-3 py-2 text-sm text-white focus:border-pink-500 outline-none">
+                                </div>
 
-                        <!-- LINHA 3: DESCRIÇíO -->
-                        <div class="col-span-6 flex items-end gap-4">
-                            <div class="flex-1">
-                                <label class="block text-[10px] uppercase font-bold text-slate-500 mb-1">Descrição /
-                                    Resumo Organizacional</label>
-                                <input type="text" id="global-role-description"
-                                    placeholder="Descreva brevemente a função..."
-                                    class="w-full bg-slate-950 border border-slate-700 rounded px-3 py-2 text-sm text-white focus:border-indigo-500 outline-none">
+                                <!-- LINHA 2: CBO E SIGLAS -->
+                                <div class="col-span-6 md:col-span-2">
+                                    <label class="flex items-center gap-1 text-[10px] uppercase font-bold text-indigo-400 mb-1">
+                                        <i data-lucide="hash" class="w-3 h-3"></i> CBO 2002
+                                    </label>
+                                    <input type="text" id="global-role-cbo" placeholder="Ex: 2251-12"
+                                        class="w-full bg-slate-950 border border-slate-700 rounded px-3 py-2 text-sm text-white focus:border-indigo-500 outline-none font-mono">
+                                </div>
+                                <div class="col-span-6 md:col-span-2">
+                                    <label class="flex items-center gap-1 text-[10px] uppercase font-bold text-slate-500 mb-1">
+                                        <i data-lucide="tag" class="w-3 h-3"></i> Sigla (Masc)
+                                    </label>
+                                    <input type="text" id="global-role-acronym" placeholder="Ex: MED"
+                                        class="w-full bg-slate-950 border border-slate-700 rounded px-3 py-2 text-sm text-white focus:border-indigo-500 outline-none uppercase">
+                                </div>
+                                <div class="col-span-6 md:col-span-2">
+                                    <label
+                                        class="flex items-center gap-1 text-[10px] uppercase font-bold text-pink-500/70 mb-1">
+                                        <i data-lucide="tag" class="w-3 h-3"></i> Sigla (Fem)
+                                    </label>
+                                    <input type="text" id="global-role-acronym-female" placeholder="Ex: MED"
+                                        class="w-full bg-slate-950 border border-slate-700 rounded px-3 py-2 text-sm text-white focus:border-pink-500 outline-none uppercase">
+                                </div>
+
+                                <!-- LINHA 3: DESCRIÇÃO -->
+                                <div class="col-span-6 flex items-end gap-4">
+                                    <div class="flex-1">
+                                        <label class="block text-[10px] uppercase font-bold text-slate-500 mb-1">Descrição /
+                                            Resumo Organizacional</label>
+                                        <input type="text" id="global-role-description"
+                                            placeholder="Descreva brevemente a função..."
+                                            class="w-full bg-slate-950 border border-slate-700 rounded px-3 py-2 text-sm text-white focus:border-indigo-500 outline-none">
+                                    </div>
+                                    <div class="w-48">
+                                        <label class="block text-[10px] uppercase font-bold text-emerald-500 mb-1">Percentual de
+                                            Repasse (%)</label>
+                                        <input type="number" id="global-role-transfer" placeholder="Ex: 60" min="0" max="100"
+                                            step="0.01"
+                                            class="w-full bg-slate-950 border border-emerald-500/50 rounded px-3 py-2 text-sm text-emerald-400 focus:border-emerald-400 outline-none">
+                                    </div>
+                                </div>
                             </div>
-                            <div class="w-48">
-                                <label class="block text-[10px] uppercase font-bold text-emerald-500 mb-1">Percentual de
-                                    Repasse (%)</label>
-                                <input type="number" id="global-role-transfer" placeholder="Ex: 60" min="0" max="100"
-                                    step="0.01"
-                                    class="w-full bg-slate-950 border border-emerald-500/50 rounded px-3 py-2 text-sm text-emerald-400 focus:border-emerald-400 outline-none">
-                            </div>
-                            <button type="button" id="global-role-save-btn" onclick="saveGlobalRole(event)"
-                                class="bg-indigo-600 hover:bg-indigo-500 text-white px-6 py-2 rounded-lg font-bold flex items-center gap-2 transition-colors h-[38px] flex-shrink-0">
-                                <i data-lucide="save" class="w-4 h-4"></i> <span id="global-role-save-text">Salvar
-                                    Novo Cargo</span>
-                            </button>
                         </div>
                     </div>
-                </form>
-            </div>
 
-            <!-- TABS DE NAVEGAÇíO -->
-            <div class="flex border-b border-slate-800 bg-slate-950/50 flex-shrink-0">
-                <button type="button" onclick="switchGlobalRoleTab('PERMISSIONS')" id="tab-btn-permissions"
-                    class="flex-1 py-4 text-sm font-bold border-b-2 transition-colors flex items-center justify-center gap-2 border-indigo-500 text-indigo-400 bg-indigo-500/5">
-                    <i data-lucide="shield" class="w-4 h-4"></i> Acessos & Permissões
-                </button>
-                <button type="button" onclick="switchGlobalRoleTab('REQUIREMENTS')" id="tab-btn-requirements"
-                    class="flex-1 py-4 text-sm font-bold border-b-2 transition-colors flex items-center justify-center gap-2 border-transparent text-slate-500 hover:text-slate-300">
-                    <i data-lucide="file-check" class="w-4 h-4"></i> Requisitos de Posse
-                </button>
-            </div>
-
-            <!-- CONTEíšDO DAS ABAS -->
-            <div class="p-6 flex-1 overflow-y-auto custom-scrollbar relative">
-
-                <!-- ABA: PERMISSí•ES -->
-                <div id="tab-permissions" class="block animate-in fade-in slide-in-from-bottom-2">
+                        <!-- ABA: PERMISSÕES -->
+                        <div id="tab-permissions" class="hidden animate-in fade-in slide-in-from-bottom-2">
                     <div
                         class="flex items-center gap-2 mb-4 text-slate-400 text-sm bg-slate-950 p-3 rounded-lg border border-slate-800">
                         <i data-lucide="alert-circle" class="w-4 h-4"></i> Defina quais módulos do sistema este cargo
@@ -421,8 +420,17 @@ export const Modals = {
                     </div>
                 </div>
 
+                    </div>
+                    
+                    <!-- FOOTER FIXO: BOTÃO SALVAR -->
+                    <div class="p-4 border-t border-slate-800 bg-slate-950 flex justify-end flex-shrink-0 shadow-[0_-4px_6px_-1px_rgba(0,0,0,0.3)]">
+                        <button type="button" id="global-role-save-btn" onclick="saveGlobalRole(event)"
+                            class="bg-indigo-600 hover:bg-indigo-500 text-white px-6 py-2.5 rounded-lg font-bold flex items-center gap-2 transition-all shadow-lg hover:shadow-indigo-500/25">
+                            <i data-lucide="save" class="w-4 h-4"></i> <span id="global-role-save-text">Salvar Cargo</span>
+                        </button>
+                    </div>
+                </form>
             </div>
-        </div>
     </div>
 
 
