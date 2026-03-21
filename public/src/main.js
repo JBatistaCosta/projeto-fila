@@ -482,10 +482,19 @@ window.ctxGoNext = async function () {
         try {
             await _ctxLoadRoles(_ctxSelectedInstitution.id);
             
-            // Auto-avançar se houver apenas 1 cargo disponível ou se for Administrador (com papel ADM)
-            const containsAdmin = _ctxRolesData.some(r => r.id === 'ADM');
-            if (_ctxRolesData.length === 1 || containsAdmin) {
-                _ctxSelectedRole = containsAdmin ? _ctxRolesData.find(r => r.id === 'ADM') : _ctxRolesData[0];
+            // Auto-avançar se houver apenas 1 cargo, nenhum cargo, ou se for Admin (ADM/admin/SYS_ADMIN)
+            const adminRoles = ['ADM', 'admin', 'SYS_ADMIN'];
+            const containsAdmin = _ctxRolesData.some(r => adminRoles.includes(r.id));
+            
+            if (_ctxRolesData.length <= 1 || containsAdmin) {
+                // Se o usuário já tiver um papel pré-definido (ex: __no_role__), mantemos.
+                // Caso contrário, escolhemos o adm ou o único disponível
+                if (!_ctxSelectedRole) {
+                    _ctxSelectedRole = containsAdmin 
+                        ? (_ctxRolesData.find(r => adminRoles.includes(r.id)) || _ctxRolesData[0]) 
+                        : _ctxRolesData[0];
+                }
+                
                 if (!hasStep3) {
                     await _ctxFinalize();
                 } else {
