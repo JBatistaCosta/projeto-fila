@@ -481,6 +481,21 @@ window.ctxGoNext = async function () {
         nextBtn.textContent = 'Carregando…';
         try {
             await _ctxLoadRoles(_ctxSelectedInstitution.id);
+            
+            // Auto-avançar se houver apenas 1 cargo disponível ou se for Administrador (com papel ADM)
+            const containsAdmin = _ctxRolesData.some(r => r.id === 'ADM');
+            if (_ctxRolesData.length === 1 || containsAdmin) {
+                _ctxSelectedRole = containsAdmin ? _ctxRolesData.find(r => r.id === 'ADM') : _ctxRolesData[0];
+                if (!hasStep3) {
+                    await _ctxFinalize();
+                } else {
+                    nextBtn.disabled = true;
+                    await _ctxLoadRooms(_ctxSelectedInstitution.id);
+                    _ctxRenderStep(3);
+                }
+                return;
+            }
+            
             _ctxRenderStep(2);
         } catch (e) {
             Toast.error('Erro ao carregar cargos.');
