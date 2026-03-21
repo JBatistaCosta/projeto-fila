@@ -5,7 +5,7 @@ export const Layout = {
 
     <!-- SIDEBAR -->
     <aside id="main-sidebar"
-        class="hidden w-64 border-r border-slate-800 flex-col z-10 transition-all duration-300" style="background-color: #7DC9A0;">
+        class="hidden w-64 bg-slate-900 border-r border-slate-800 flex-col z-10 transition-all duration-300">
         <div class="p-6 flex items-center gap-3 border-b border-slate-800">
             <div class="bg-indigo-600 p-2 rounded-lg shadow-lg shadow-indigo-900/20">
                 <i data-lucide="shield" class="w-5 h-5 text-white"></i>
