@@ -10,7 +10,7 @@ const { archivePatientData } = require("./history.js");
 const { getAuth } = require("firebase-admin/auth");
 const { transformRows, loadToFirestore, reprocessRegexFields, normalizeSearch } = require("./cmedTransform.js");
 const crypto = require('crypto');
-
+initializeApp();
 /**
  * Updates system_configs/general_settings.
  * Validates isSuperAdmin, merges per-category settings, writes atomic audit log.
