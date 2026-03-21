@@ -94,7 +94,8 @@ document.getElementById('app-views').innerHTML =
     CatalogExplorerView.render() +
     CatalogCid10View.render() +
     AiReviewView.render() +
-    ArchivedInstitutionsView.render();
+    ArchivedInstitutionsView.render() +
+    EmailSettingsView.render();
 document.getElementById('modals-root').innerHTML = Modals.render();
 
 // 2. Attach Global switchTab
@@ -631,7 +632,7 @@ window.sysHandleUpload = async function (input, assetKey) {
             fav.href = url;
         }
     } catch (err) {
-        console.error('Upload error:', err);
+        console.error('Erro no Upload:', err);
         RegexUI.error('Erro no Upload', err.message);
     }
 };
@@ -3398,3 +3399,45 @@ function pollEtlRunStatus(runId, btn, oldHtml) {
         }, TIMEOUT_MS);
     });
 }
+
+// ─── RESEND ANTIGRAVITY MODE (TEST DISPATCH) ──────────────────────
+window.testResend = async () => {
+    try {
+        const { getFunctions, httpsCallable } = await import("https://www.gstatic.com/firebasejs/11.6.1/firebase-functions.js");
+        const app = firebase.app(); // Reuses existing app
+        const functions = getFunctions(app, 'southamerica-east1');
+        
+        Toastify({
+            text: "Iniciando disparo do Antigravity Resend...",
+            duration: 3000,
+            gravity: "bottom", position: "right",
+            style: { background: "#4f46e5", color: "#fff", borderRadius: "10px" }
+        }).showToast();
+
+        const sendEmail = httpsCallable(functions, 'antigravitySendEmail');
+        
+        const res = await sendEmail({
+            to: firebase.auth().currentUser?.email || 'admin@regexmed.com.br',
+            subject: 'Teste Antigravity Resend',
+            html: '<div style="font-family: sans-serif; padding: 20px; background: #0f172a; color: white;"><h2>🚀 Antigravity Teste</h2><p>O painel do Resend foi integrado com sucesso nas Cloud Functions.</p></div>',
+            templateId: 'test-antigravity'
+        });
+
+        if (res.data.success) {
+            Swal.fire({
+                icon: 'success',
+                title: 'Disparo Confirmado!',
+                text: 'O e-mail foi entregue com ID: ' + res.data.messageId,
+                background: '#0f172a', color: '#fff', confirmButtonColor: '#4f46e5'
+            });
+        }
+    } catch (e) {
+        console.error(e);
+        Swal.fire({
+            icon: 'error',
+            title: 'Falha no Disparo',
+            text: e.message || 'Erro de permissão no firebase.',
+            background: '#0f172a', color: '#fff', confirmButtonColor: '#ef4444'
+        });
+    }
+};

@@ -200,5 +200,10 @@ service cloud.firestore {
     match /mail/{mailId} {
       allow read, write: if false;
     }
+
+    // --- 14. SETTINGS (ANTIGRAVITY MODE / RESEND) ---
+    match /settings/resendConfig {
+      allow read, write: if isSuperAdmin();
+    }
   }
 }

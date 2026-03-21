@@ -16,7 +16,8 @@
     "@google-cloud/text-to-speech": "^5.3.0",
     "@google/generative-ai": "^0.15.0",
     "firebase-admin": "^11.11.1",
-    "firebase-functions": "^7.0.5"
+    "firebase-functions": "^7.0.5",
+    "resend": "^6.9.4"
   },
   "devDependencies": {
     "firebase-functions-test": "^3.1.0"

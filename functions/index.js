@@ -10,7 +10,12 @@ const { archivePatientData } = require("./history.js");
 const { getAuth } = require("firebase-admin/auth");
 const { transformRows, loadToFirestore, reprocessRegexFields, normalizeSearch } = require("./cmedTransform.js");
 const crypto = require('crypto');
+const { Resend } = require("resend");
+const { defineSecret } = require("firebase-functions/params");
+
 initializeApp();
+
+const resendKey = defineSecret("RESEND_API_KEY");
 /**
  * Updates system_configs/general_settings.
  * Validates isSuperAdmin, merges per-category settings, writes atomic audit log.
@@ -1944,3 +1949,37 @@ exports.reprocessRegex = onCall(
         }
     }
 );
+
+// ─── ANTIGRAVITY RESEND DISPATCH ────────────────────────────────────────
+exports.antigravitySendEmail = onCall({ secrets: [resendKey] }, async (request) => {
+    // Validação estrita de Super Admin
+    if (!request.auth || !request.auth.token || !request.auth.token.isSuperAdmin) {
+        throw new HttpsError('permission-denied', 'Acesso restrito ao Super Administrador.');
+    }
+
+    const resend = new Resend(resendKey.value());
+    const { to, subject, html, templateId } = request.data;
+
+    if (!to || !subject || !html) {
+        throw new HttpsError('invalid-argument', 'Destinatário (to), assunto (subject) e conteúdo (html) são obrigatórios.');
+    }
+
+    try {
+        const response = await resend.emails.send({
+            from: 'Sistema <noreply@send.mail.regexmed.com.br>',
+            to,
+            subject,
+            html,
+            headers: templateId ? { 'X-Entity-Ref-ID': templateId } : undefined
+        });
+
+        if (response.error) {
+             throw new Error(response.error.message);
+        }
+
+        return { success: true, messageId: response.data?.id };
+    } catch (error) {
+        logger.error('Erro no disparo Resend via Antigravity:', error);
+        throw new HttpsError('internal', error.message);
+    }
+});
