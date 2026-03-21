@@ -39,45 +39,45 @@ import { Toast } from '../ui/toast.js';
 export const STATUS = Object.freeze({
 
     // ── Recepção ──────────────────────────
-    AWAITING_TRIAGE:            'aguardando-triagem',
-    AWAITING_RETURN:            'aguardando-retorno',
+    AWAITING_TRIAGE: 'aguardando-triagem',
+    AWAITING_RETURN: 'aguardando-retorno',
 
     // ── Triagem ──────────────────────────
-    CALLED_TRIAGE:              'chamado-triagem',
-    IN_TRIAGE:                  'em-triagem',
+    CALLED_TRIAGE: 'chamado-triagem',
+    IN_TRIAGE: 'em-triagem',
 
     // ── Atendimento Médico ───────────────
-    AWAITING_APPOINTMENT:       'aguardando-atendimento',
-    CALLED_DOCTOR:              'chamado-medico',
-    CALLED_RETURN:              'chamado-retorno',
-    IN_APPOINTMENT:             'em-atendimento',
-    IN_RETURN:                  'em-retorno',
+    AWAITING_APPOINTMENT: 'aguardando-atendimento',
+    CALLED_DOCTOR: 'chamado-medico',
+    CALLED_RETURN: 'chamado-retorno',
+    IN_APPOINTMENT: 'em-atendimento',
+    IN_RETURN: 'em-retorno',
 
     // ── Radiologia Ambulatorial ──────────
-    AWAITING_RX_AMBULATORIAL:   'aguardando-rx-ambulatorial',
-    CALLED_RX_AMBULATORIAL:     'chamado-rx-ambulatorial',
-    IN_RX_AMBULATORIAL:         'em-rx-ambulatorial',
+    AWAITING_RX_AMBULATORIAL: 'aguardando-rx-ambulatorial',
+    CALLED_RX_AMBULATORIAL: 'chamado-rx-ambulatorial',
+    IN_RX_AMBULATORIAL: 'em-rx-ambulatorial',
 
     // ── Radiologia Hospitalar ────────────
-    AWAITING_RX_HOSPITALAR:     'aguardando-rx-hospitalar',
-    CALLED_RX_HOSPITALAR:       'chamado-rx-hospitalar',
-    IN_RX_HOSPITALAR:           'em-rx-hospitalar',
+    AWAITING_RX_HOSPITALAR: 'aguardando-rx-hospitalar',
+    CALLED_RX_HOSPITALAR: 'chamado-rx-hospitalar',
+    IN_RX_HOSPITALAR: 'em-rx-hospitalar',
 
     // ── Enfermaria / Observação ──────────
-    IN_NURSING:                 'em-enfermaria',
-    AWAITING_ADMISSION:         'aguardando-internamento',
+    IN_NURSING: 'em-enfermaria',
+    AWAITING_ADMISSION: 'aguardando-internamento',
 
     // ── Terminais (geram arquivamento) ───
-    DISCHARGED:                 'atendido',
-    DISCHARGED_RX:              'atendido-rx',
-    ADMITTED:                   'internado',
-    EVASION:                    'evadido',
-    CANCELED:                   'cancelado-usuario',
-    NO_SHOW_TRIAGE:             'nao-compareceu-triagem',
-    NO_SHOW_DOCTOR:             'nao-compareceu-medico',
-    NO_SHOW_RX:                 'nao-compareceu-rx',
-    DISCHARGED_NURSING:         'alta-enfermaria',
-    DISCHARGED_ADMISSION:       'alta-internamento',
+    DISCHARGED: 'atendido',
+    DISCHARGED_RX: 'atendido-rx',
+    ADMITTED: 'internado',
+    EVASION: 'evadido',
+    CANCELED: 'cancelado-usuario',
+    NO_SHOW_TRIAGE: 'nao-compareceu-triagem',
+    NO_SHOW_DOCTOR: 'nao-compareceu-medico',
+    NO_SHOW_RX: 'nao-compareceu-rx',
+    DISCHARGED_NURSING: 'alta-enfermaria',
+    DISCHARGED_ADMISSION: 'alta-internamento',
 });
 
 
@@ -150,6 +150,7 @@ const _coreTransitions = new Map([
 
     [STATUS.AWAITING_RETURN, new Set([
         STATUS.CALLED_RETURN,
+        STATUS.IN_RETURN,
         STATUS.CALLED_DOCTOR,
         STATUS.CANCELED,
     ])],
@@ -169,6 +170,7 @@ const _coreTransitions = new Map([
     // ── ATENDIMENTO MÉDICO ──
     [STATUS.AWAITING_APPOINTMENT, new Set([
         STATUS.CALLED_DOCTOR,
+        STATUS.IN_APPOINTMENT,
         STATUS.CANCELED,
         STATUS.NO_SHOW_DOCTOR,
     ])],
@@ -190,6 +192,7 @@ const _coreTransitions = new Map([
         STATUS.AWAITING_RX_HOSPITALAR,
         STATUS.AWAITING_ADMISSION,
         STATUS.IN_NURSING,
+        STATUS.AWAITING_APPOINTMENT, // cancelar atendimento → retorna à fila
     ])],
 
     [STATUS.IN_RETURN, new Set([
@@ -198,6 +201,7 @@ const _coreTransitions = new Map([
         STATUS.AWAITING_RX_HOSPITALAR,
         STATUS.AWAITING_ADMISSION,
         STATUS.IN_NURSING,
+        STATUS.AWAITING_RETURN, // cancelar retorno → retorna à fila
     ])],
 
     // ── RADIOLOGIA AMBULATORIAL ──
@@ -565,16 +569,16 @@ export async function executeTransition(patientId, nextStatus, userId, extraFiel
 // ─────────────────────────────────────────────────────────────────────────
 
 const _coreRevertMap = new Map([
-    [STATUS.CALLED_TRIAGE,            STATUS.AWAITING_TRIAGE],
-    [STATUS.CALLED_DOCTOR,            STATUS.AWAITING_APPOINTMENT],
-    [STATUS.CALLED_RETURN,            STATUS.AWAITING_RETURN],
-    [STATUS.CALLED_RX_AMBULATORIAL,   STATUS.AWAITING_RX_AMBULATORIAL],
-    [STATUS.CALLED_RX_HOSPITALAR,     STATUS.AWAITING_RX_HOSPITALAR],
-    [STATUS.IN_TRIAGE,                STATUS.AWAITING_TRIAGE],
-    [STATUS.IN_APPOINTMENT,           STATUS.AWAITING_APPOINTMENT],
-    [STATUS.IN_RETURN,                STATUS.AWAITING_RETURN],
-    [STATUS.IN_RX_AMBULATORIAL,       STATUS.AWAITING_RX_AMBULATORIAL],
-    [STATUS.IN_RX_HOSPITALAR,         STATUS.AWAITING_RX_HOSPITALAR],
+    [STATUS.CALLED_TRIAGE, STATUS.AWAITING_TRIAGE],
+    [STATUS.CALLED_DOCTOR, STATUS.AWAITING_APPOINTMENT],
+    [STATUS.CALLED_RETURN, STATUS.AWAITING_RETURN],
+    [STATUS.CALLED_RX_AMBULATORIAL, STATUS.AWAITING_RX_AMBULATORIAL],
+    [STATUS.CALLED_RX_HOSPITALAR, STATUS.AWAITING_RX_HOSPITALAR],
+    [STATUS.IN_TRIAGE, STATUS.AWAITING_TRIAGE],
+    [STATUS.IN_APPOINTMENT, STATUS.AWAITING_APPOINTMENT],
+    [STATUS.IN_RETURN, STATUS.AWAITING_RETURN],
+    [STATUS.IN_RX_AMBULATORIAL, STATUS.AWAITING_RX_AMBULATORIAL],
+    [STATUS.IN_RX_HOSPITALAR, STATUS.AWAITING_RX_HOSPITALAR],
 ]);
 
 export function getRevertTarget(currentStatus) {

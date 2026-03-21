@@ -1,7 +1,68 @@
 import { db, auth, functions, storage } from './src/config/firebase.js';
-import { collection, getDocs, doc, getDoc, setDoc, updateDoc, deleteDoc, onSnapshot } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+import { collection, getDocs, doc, getDoc, setDoc, updateDoc, deleteDoc, onSnapshot, query, where } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
 import { onAuthStateChanged, signInWithEmailAndPassword, signOut } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
 import { httpsCallable } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-functions.js";
+import { ref as storageRef, uploadBytes, getDownloadURL } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-storage.js";
+
+// ─── Early theme cache ────────────────────────────────────────────
+// Applied BEFORE auth, avoiding the "flash" of default colors.
+try {
+    const cached = localStorage.getItem('rxm_theme');
+    if (cached) applyTheme(JSON.parse(cached));
+} catch (_e) {}
+
+// ─── applyTheme: reads from the NEW nested schema ───────────────────────────
+function applyTheme(s) {
+    if (!s) return;
+    const r = document.documentElement;
+    // s can be the full general_settings doc OR just a flat theme cache
+    const theme  = s.visual_identity?.theme || s;
+    const ui     = s.advanced_ui || s;
+    const vi     = s.visual_identity || s;
+
+    if (theme.primary_color)   r.style.setProperty('--color-primary',    theme.primary_color);
+    if (theme.secondary_color) r.style.setProperty('--color-secondary',  theme.secondary_color);
+    if (theme.sidebar_bg)      r.style.setProperty('--color-bg-sidebar', theme.sidebar_bg);
+    // legacy flat keys (localStorage cache from old code)
+    if (theme.color_primary)   r.style.setProperty('--color-primary',    theme.color_primary);
+    if (theme.color_secondary) r.style.setProperty('--color-secondary',  theme.color_secondary);
+    if (theme.color_bg_sidebar)r.style.setProperty('--color-bg-sidebar', theme.color_bg_sidebar);
+
+    if (ui.border_radius != null) r.style.setProperty('--border-radius-base', ui.border_radius + 'px');
+
+    const dense = ui.dense_mode ?? false;
+    r.classList.toggle('dense', dense);
+
+    const name = vi.system_name || s.system_name;
+    if (name) document.title = name + ' — Admin';
+
+    const font = theme.font_family || s.font_family;
+    if (font) {
+        let link = document.getElementById('gfont-link');
+        if (!link) { link = document.createElement('link'); link.id = 'gfont-link'; link.rel = 'stylesheet'; document.head.appendChild(link); }
+        link.href = `https://fonts.googleapis.com/css2?family=${encodeURIComponent(font)}:wght@400;500;600;700&display=swap`;
+        r.style.setProperty('--font-family', `'${font}', sans-serif`);
+    }
+
+    const css = ui.custom_css ?? s.custom_css;
+    if (css !== undefined) {
+        let style = document.getElementById('rxm-custom-css');
+        if (!style) { style = document.createElement('style'); style.id = 'rxm-custom-css'; document.head.appendChild(style); }
+        style.textContent = css;
+    }
+
+    const scheme = ui.dark_mode_policy || s.color_scheme;
+    if (scheme === 'ALWAYS_DARK'  || scheme === 'dark')  document.documentElement.classList.add('dark');
+    if (scheme === 'ALWAYS_LIGHT' || scheme === 'light') document.documentElement.classList.remove('dark');
+
+    // Favicon
+    const faviconUrl = s.visual_identity?.assets?.symbol_url;
+    if (faviconUrl) {
+        let fav = document.querySelector('link[rel~="icon"]');
+        if (!fav) { fav = document.createElement('link'); fav.rel = 'icon'; document.head.appendChild(fav); }
+        fav.href = faviconUrl;
+    }
+}
 
 import { Layout } from './uiadmin/layout.js';
 import { AuthUI } from './uiadmin/auth.js';
@@ -14,8 +75,11 @@ import { InstitutionsManager } from './uiadmin/InstitutionsManager.js';
 import { CatalogExplorerView } from './uiadmin/templates/catalogExplorer.js';
 import { CatalogCid10View } from './uiadmin/templates/catalogCid10.js';
 import { AiReviewView } from './uiadmin/templates/aiReview.js';
+import { ArchivedInstitutionsView } from './uiadmin/templates/archivedInstitutions.js';
 import { activateCatalogVersion, listCatalogVersions } from './src/modules/catalogModule.js';
 import { invalidateCache } from './src/services/catalogResolver.js';
+
+import { EmailSettingsView } from './uiadmin/templates/emailSettings.js';
 
 // 1. Mount Base UI
 const appRoot = document.getElementById('app-root');
@@ -29,7 +93,9 @@ document.getElementById('app-views').innerHTML =
     OfficialFilesView.render() +
     CatalogExplorerView.render() +
     CatalogCid10View.render() +
-    AiReviewView.render();
+    AiReviewView.render() +
+    ArchivedInstitutionsView.render() +
+    EmailSettingsView.render();
 document.getElementById('modals-root').innerHTML = Modals.render();
 
 // 2. Attach Global switchTab
@@ -41,6 +107,8 @@ window.switchTab = function (tabId) {
     document.getElementById('view-catalog-explorer').classList.add('hidden');
     document.getElementById('view-catalog-cid10').classList.add('hidden');
     document.getElementById('view-ai-review').classList.add('hidden');
+    const viewArchived = document.getElementById('view-archived-institutions');
+    if (viewArchived) viewArchived.classList.add('hidden');
 
     document.getElementById('nav-dashboard').classList.remove('bg-indigo-600', 'text-white', 'shadow-lg', 'shadow-indigo-900/30', 'border-indigo-500');
     document.getElementById('nav-dashboard').classList.add('text-slate-400', 'border-transparent');
@@ -59,6 +127,11 @@ window.switchTab = function (tabId) {
     if (navAiReview) {
         navAiReview.classList.remove('bg-indigo-600', 'text-white', 'shadow-lg', 'shadow-indigo-900/30', 'border-indigo-500');
         navAiReview.classList.add('text-slate-400', 'border-transparent');
+    }
+    const navArchived = document.getElementById('nav-archived-institutions');
+    if (navArchived) {
+        navArchived.classList.remove('bg-orange-600', 'text-white', 'shadow-lg', 'shadow-orange-900/30', 'border-orange-500');
+        navArchived.classList.add('text-slate-500', 'border-transparent');
     }
 
     if (tabId === 'dashboard') {
@@ -115,10 +188,455 @@ window.switchTab = function (tabId) {
         }
         document.getElementById('page-title').innerHTML = '<i data-lucide="sparkles" class="w-8 h-8 text-violet-500"></i> Revisão IA';
         document.getElementById('page-subtitle').innerHTML = 'Revise e aprove os campos extraídos por inteligência artificial.';
+    } else if (tabId === 'archived-institutions') {
+        const viewEl = document.getElementById('view-archived-institutions');
+        if (viewEl) viewEl.classList.remove('hidden');
+        const navArchived = document.getElementById('nav-archived-institutions');
+        if (navArchived) {
+            navArchived.classList.remove('text-slate-500', 'border-transparent');
+            navArchived.classList.add('bg-orange-600', 'text-white', 'shadow-lg', 'shadow-orange-900/30', 'border-orange-500');
+        }
+        document.getElementById('page-title').innerHTML = '<i data-lucide="archive" class="w-8 h-8 text-orange-500"></i> Arquivo Morto';
+        document.getElementById('page-subtitle').innerHTML = 'Unidades inativas removidas do sistema. Restaure ou exclua permanentemente.';
+        if (window.loadArchivedInstitutions) window.loadArchivedInstitutions();
     }
 
     if (window.lucide) window.lucide.createIcons();
 };
+
+// MODULO GESTAO GLOBAL RESOLVED
+// ─── Arquivo Morto ───────────────────────────────────────────────────────────
+window.loadArchivedInstitutions = async function () {
+    const container = document.getElementById('archived-institutions-body');
+    const countEl = document.getElementById('archived-count');
+    if (!container) return;
+
+    container.innerHTML = `<div class="p-10 text-center text-slate-600 flex flex-col items-center gap-3">
+        <i data-lucide="loader-2" class="w-8 h-8 animate-spin text-slate-700"></i>
+        <span class="text-sm">Carregando...</span>
+    </div>`;
+    if (window.lucide) window.lucide.createIcons();
+
+    try {
+        const snap = await getDocs(query(
+            collection(db, 'institutions'),
+            where('status', '==', 'ARCHIVED')
+        ));
+        const archived = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+        archived.sort((a, b) => {
+            const tA = a.archived_at ? new Date(a.archived_at).getTime() : 0;
+            const tB = b.archived_at ? new Date(b.archived_at).getTime() : 0;
+            return tB - tA; // Most recently archived first
+        });
+
+        if (countEl) countEl.textContent = archived.length;
+
+        if (archived.length === 0) {
+            container.innerHTML = `<div class="p-12 text-center text-slate-600 flex flex-col items-center gap-3">
+                <i data-lucide="archive" class="w-10 h-10 text-slate-800"></i>
+                <p class="text-sm font-medium text-slate-500">Nenhuma unidade arquivada.</p>
+                <p class="text-xs text-slate-700">Arquive unidades inativas (Suspensas ou Canceladas) no painel principal.</p>
+            </div>`;
+            if (window.lucide) window.lucide.createIcons();
+            return;
+        }
+
+        const rows = archived.map(org => {
+            const archivedDate = org.archived_at ? new Date(org.archived_at).toLocaleDateString('pt-BR') : '—';
+            const archivedBy = org.archived_by || '—';
+            const preStatus = org.pre_archive_status || '—';
+            return `
+                <tr class="border-b border-slate-800/50 hover:bg-slate-900/30 transition-colors">
+                    <td class="p-4">
+                        <div class="font-semibold text-white text-sm">${org.name}</div>
+                        <div class="text-[10px] text-slate-500 font-mono mt-0.5">${org.maintainer_cnpj || org.cnpj || 'Sem CNPJ'} ${org.cnes ? '· CNES: ' + org.cnes : ''}</div>
+                    </td>
+                    <td class="p-4">
+                        <span class="text-[9px] px-2 py-0.5 rounded border bg-slate-800 text-slate-400 border-slate-700 font-bold uppercase">${preStatus}</span>
+                    </td>
+                    <td class="p-4 text-xs text-slate-400">${archivedDate}</td>
+                    <td class="p-4 text-xs text-slate-500 max-w-[140px] truncate" title="${archivedBy}">${archivedBy}</td>
+                    <td class="p-4 text-right">
+                        <div class="flex justify-end gap-2">
+                            <button onclick="window.restoreArchivedInstitution('${org.id}', '${org.name.replace(/'/g, "\\'")}')"
+                                class="text-xs px-3 py-1.5 rounded border border-emerald-700/40 text-emerald-400 hover:bg-emerald-500/10 transition-colors font-bold flex items-center gap-1">
+                                <i data-lucide="undo-2" class="w-3 h-3"></i> Restaurar
+                            </button>
+                            <button onclick="window.permanentlyDeleteInstitution('${org.id}', '${org.name.replace(/'/g, "\\'")}')"
+                                class="text-xs px-3 py-1.5 rounded border border-red-700/40 text-red-400 hover:bg-red-500/10 transition-colors font-bold flex items-center gap-1">
+                                <i data-lucide="trash-2" class="w-3 h-3"></i> Excluir
+                            </button>
+                        </div>
+                    </td>
+                </tr>
+            `;
+        }).join('');
+
+        container.innerHTML = `
+            <table class="w-full text-left text-sm text-slate-400">
+                <thead class="bg-slate-950 text-slate-500 uppercase text-[10px] font-bold border-b border-slate-800">
+                    <tr>
+                        <th class="p-4">Unidade</th>
+                        <th class="p-4">Status Anterior</th>
+                        <th class="p-4">Arquivado em</th>
+                        <th class="p-4">Arquivado por</th>
+                        <th class="p-4 text-right">Ações</th>
+                    </tr>
+                </thead>
+                <tbody>${rows}</tbody>
+            </table>
+        `;
+        if (window.lucide) window.lucide.createIcons();
+    } catch (err) {
+        console.error('loadArchivedInstitutions error:', err);
+        container.innerHTML = `<div class="p-8 text-center text-red-400 text-sm">Erro ao carregar: ${err.message}</div>`;
+    }
+};
+
+window.restoreArchivedInstitution = async function (orgId, orgName) {
+    if (!confirm(`Restaurar a unidade "${orgName}"?\n\nEla voltará ao status anterior ao arquivamento.`)) return;
+    try {
+        const orgRef = doc(db, 'institutions', orgId);
+        const orgSnap = await getDoc(orgRef);
+        const preStatus = orgSnap.data()?.pre_archive_status || 'CANCELED';
+        await updateDoc(orgRef, {
+            status: preStatus,
+            pre_archive_status: null,
+            archived_at: null,
+            archived_by: null,
+        });
+        window.showToast(`Unidade "${orgName}" restaurada com status ${preStatus}.`);
+        window.loadArchivedInstitutions();
+        // Refresh main institution list if visible
+        if (window.InstitutionsManager) window.InstitutionsManager.fetchInstitutions();
+    } catch (err) {
+        console.error('restoreArchivedInstitution error:', err);
+        window.showToast('Erro ao restaurar: ' + (err.message || err), 'error');
+    }
+};
+
+window.permanentlyDeleteInstitution = async function (orgId, orgName) {
+    const confirmed = confirm(
+        `⚠️ EXCLUSÃO PERMANENTE\n\nTem certeza que deseja excluir permanentemente a unidade "${orgName}"?\n\nEsta ação NÃO pode ser desfeita. Todos os dados da unidade serão perdidos.`
+    );
+    if (!confirmed) return;
+    const doubleConfirm = confirm(`Confirmação final: excluir permanentemente "${orgName}"?`);
+    if (!doubleConfirm) return;
+
+    try {
+        await deleteDoc(doc(db, 'institutions', orgId));
+        window.showToast(`Unidade "${orgName}" excluída permanentemente.`, 'warning');
+        window.loadArchivedInstitutions();
+    } catch (err) {
+        console.error('permanentlyDeleteInstitution error:', err);
+        window.showToast('Erro ao excluir: ' + (err.message || err), 'error');
+    }
+};
+// ─── End Arquivo Morto ───────────────────────────────────────────────────────
+// ─── Global System Settings Modal ──────────────────────────────
+// Cloud Function callable (validates isSuperAdmin server-side)
+const cfUpdateSystemSettings = httpsCallable(functions, 'updateSystemSettings');
+const SYS_SETTINGS_DOC = 'system_configs/general_settings';
+
+/** Save a settings category via Cloud Function with Swal feedback */
+window.sysSaveTab = async function (category) {
+    const data = _collectTabData(category);
+
+    const labelMap = { communication: 'Comunicação', visual_identity: 'Identidade Visual', advanced_ui: 'UI & Aparência', security_ops: 'Segurança & Ops' };
+    const { isConfirmed } = await Swal.fire({
+        title: 'Confirmar Alteração?',
+        text: `As mudanças em "${labelMap[category] || category}" serão aplicadas globalmente.`,
+        icon: 'warning',
+        showCancelButton: true,
+        confirmButtonColor: '#294d93',
+        cancelButtonColor: '#64748b',
+        confirmButtonText: 'Sim, aplicar',
+        cancelButtonText: 'Revisar'
+    });
+    if (!isConfirmed) return;
+
+    Swal.fire({ title: 'Guardando...', text: 'Aguarde...', allowOutsideClick: false, didOpen: () => Swal.showLoading() });
+    try {
+        const result = await cfUpdateSystemSettings({ category, settings: data });
+        if (result.data.success) {
+            // Cache branding + ui for fast startup
+            if (['visual_identity', 'advanced_ui'].includes(category)) {
+                const cached = JSON.parse(localStorage.getItem('rxm_theme') || '{}');
+                const merged = { ...cached };
+                if (category === 'visual_identity') {
+                    merged.visual_identity = data;
+                    // Flatten theme for applyTheme() compat
+                    if (data.theme) Object.assign(merged, data.theme);
+                    if (data.system_name) merged.system_name = data.system_name;
+                }
+                if (category === 'advanced_ui') {
+                    merged.advanced_ui = data;
+                    Object.assign(merged, data);
+                }
+                localStorage.setItem('rxm_theme', JSON.stringify(merged));
+            }
+            applyTheme({ [category]: data });
+            Swal.fire({ icon: 'success', title: 'Configurações Atualizadas!', toast: true, position: 'top-end', showConfirmButton: false, timer: 3000, timerProgressBar: true });
+        }
+    } catch (err) {
+        console.error(err);
+        Swal.fire({ icon: 'error', title: 'Erro ao salvar', text: err.message || 'Problema de conexão.', confirmButtonColor: '#294d93' });
+    }
+};
+
+/** Collects data from each tab aligned to the new nested Firestore schema */
+function _collectTabData(category) {
+    switch (category) {
+        case 'communication': return {
+            active_provider:       document.getElementById('sys-toggle-email')?.style.backgroundColor !== 'rgb(220, 223, 225)' ? 'RESEND' : 'FIREBASE',
+            resend_quota_limit:    parseInt(document.getElementById('sys-email-quota')?.value       || '3000', 10),
+            resend_alert_threshold: parseInt(document.getElementById('sys-email-alert-pct')?.value || '90',   10),
+            sender_name:           document.getElementById('sys-sender-name')?.value?.trim()    || 'RegexMed',
+            support_email:         document.getElementById('sys-support-email')?.value?.trim()  || '',
+        };
+        case 'visual_identity': return {
+            system_name: document.getElementById('sys-system-name')?.value?.trim() || 'RegexMed',
+            theme: {
+                primary_color:   document.getElementById('sys-color-primary')?.value,
+                secondary_color: document.getElementById('sys-color-secondary')?.value,
+                sidebar_bg:      document.getElementById('sys-color-sidebar')?.value,
+                font_family:     document.getElementById('sys-font-family')?.value,
+            },
+            // assets are saved per-upload, not via batch save
+        };
+        case 'advanced_ui': return {
+            border_radius:    parseInt(document.getElementById('sys-border-radius')?.value || '8', 10),
+            dark_mode_policy: document.querySelector('input[name="sys-color-scheme"]:checked')?.value || 'SYSTEM',
+            custom_css:       document.getElementById('sys-custom-css')?.value || '',
+            dense_mode:       document.getElementById('sys-toggle-dense')?.classList.contains('active') || false,
+        };
+        case 'security_ops': return {
+            maintenance_mode:    document.getElementById('sys-toggle-maintenance')?.classList.contains('active'),
+            session_timeout_mins: parseInt(document.getElementById('sys-input-session-timeout')?.value || '30', 10),
+            mfa_required:        document.getElementById('sys-toggle-mfa')?.classList.contains('active'),
+            force_password_reset: document.getElementById('sys-toggle-force-pw')?.classList.contains('active'),
+        };
+        default: return {};
+    }
+}
+
+/** Tab switcher inside the modal */
+window.sysSwitchTab = function (tabId) {
+    document.querySelectorAll('.sys-tab-panel').forEach(p => p.classList.add('hidden'));
+    document.querySelectorAll('.sys-tab-btn').forEach(b => {
+        b.classList.remove('bg-[#294d93]', 'text-white', 'shadow');
+        b.classList.add('text-slate-300');
+    });
+    const panel = document.getElementById(`sys-tab-${tabId}`);
+    const btn   = document.getElementById(`sys-tab-btn-${tabId}`);
+    if (panel) panel.classList.remove('hidden');
+    if (btn) { btn.classList.remove('text-slate-300'); btn.classList.add('bg-[#294d93]', 'text-white', 'shadow'); }
+};
+
+/** Opens the modal and loads all settings from the new nested schema */
+window.openSystemSettings = async function () {
+    const modal = document.getElementById('modal-system-settings');
+    modal.classList.remove('hidden');
+    modal.classList.add('flex');
+    sysSwitchTab('communication');
+    if (window.lucide) window.lucide.createIcons();
+
+    try {
+        const snap = await getDoc(doc(db, SYS_SETTINGS_DOC));
+        const d = snap.exists() ? snap.data() : {};
+        const com = d.communication    || {};
+        const vi  = d.visual_identity  || {};
+        const aui = d.advanced_ui      || {};
+        const sec = d.security_ops     || {};
+        const th  = vi.theme           || {};
+        const ast = vi.assets          || {};
+
+        // ─ Communication
+        _sysApplyEmailUI(com.active_provider || 'FIREBASE');
+        _setIfExists('sys-email-quota',     com.resend_quota_limit    ?? 3000);
+        _setIfExists('sys-email-alert-pct', com.resend_alert_threshold ?? 90);
+        _setIfExists('sys-sender-name',     com.sender_name    || 'RegexMed');
+        _setIfExists('sys-support-email',   com.support_email  || '');
+        _sysUpdateQuotaBar(com.resend_quota_limit ?? 3000, com.emails_sent_this_month || 0, com.resend_alert_threshold ?? 90);
+
+        // ─ Visual Identity
+        _setIfExists('sys-system-name',     vi.system_name || 'RegexMed');
+        _setIfExists('sys-color-primary',   th.primary_color   || '#294d93');
+        _setIfExists('sys-color-secondary', th.secondary_color || '#dcdfe1');
+        _setIfExists('sys-color-sidebar',   th.sidebar_bg      || '#1f3b73');
+        _setIfExists('sys-font-family',     th.font_family     || 'Inter');
+        // Asset previews
+        const assetMap = {
+            favicon:  { id: 'sys-preview-favicon', url: ast.symbol_url },
+            'logo-h': { id: 'sys-preview-logo-h', url: ast.logo_horizontal },
+            'logo-v': { id: 'sys-preview-logo-v', url: ast.logo_vertical },
+        };
+        Object.values(assetMap).forEach(({ id, url }) => {
+            const img = document.getElementById(id);
+            if (url && img) { img.src = url; img.classList.remove('hidden'); }
+        });
+
+        // ─ Advanced UI
+        const radEl = document.getElementById('sys-border-radius');
+        if (radEl) { radEl.value = aui.border_radius ?? 8; _sysUpdateRadiusLabel(aui.border_radius ?? 8); }
+        _setIfExists('sys-custom-css', aui.custom_css || '');
+        const scheme = aui.dark_mode_policy || 'SYSTEM';
+        const schemeMap = { ALWAYS_DARK: 'dark', ALWAYS_LIGHT: 'light', SYSTEM: 'auto' };
+        const radio = document.querySelector(`input[name="sys-color-scheme"][value="${schemeMap[scheme] || 'auto'}"]`);
+        if (radio) radio.checked = true;
+        _sysApplyToggle('sys-toggle-dense', !!aui.dense_mode);
+
+        // ─ Security & Ops
+        _sysApplyToggle('sys-toggle-maintenance', !!sec.maintenance_mode);
+        _sysApplyToggle('sys-toggle-mfa',         !!sec.mfa_required);
+        _sysApplyToggle('sys-toggle-force-pw',    !!sec.force_password_reset);
+        _setIfExists('sys-input-session-timeout', sec.session_timeout_mins ?? 30);
+        const badge = document.getElementById('sys-maintenance-badge');
+        const card  = document.getElementById('sys-maintenance-card');
+        if (sec.maintenance_mode) { badge?.classList.remove('hidden'); card?.classList.add('border-amber-500/40'); }
+        else { badge?.classList.add('hidden'); card?.classList.remove('border-amber-500/40'); }
+    } catch (err) {
+        console.error('Erro ao carregar system settings:', err);
+    }
+};
+
+window.closeSystemSettings = function () {
+    document.getElementById('modal-system-settings')?.classList.add('hidden');
+    document.getElementById('modal-system-settings')?.classList.remove('flex');
+};
+
+function _setIfExists(id, value) {
+    const el = document.getElementById(id);
+    if (el) el.value = value;
+}
+
+function _sysApplyToggle(id, isActive) {
+    const btn = document.getElementById(id);
+    if (!btn) return;
+    isActive ? btn.classList.add('active') : btn.classList.remove('active');
+}
+
+function _sysApplyEmailUI(provider) {
+    const isResend = provider === 'RESEND';
+    const btn   = document.getElementById('sys-toggle-email');
+    const thumb = document.getElementById('sys-toggle-email-thumb');
+    const lbl   = document.getElementById('sys-email-provider-label');
+    const lblFb = document.getElementById('sys-lbl-firebase');
+    const lblRs = document.getElementById('sys-lbl-resend');
+    const notice = document.getElementById('sys-email-notice');
+    if (btn)   btn.style.backgroundColor = isResend ? '#294d93' : '#dcdfe1';
+    if (thumb) thumb.style.transform = isResend ? 'translateX(26px)' : 'translateX(2px)';
+    if (lbl)   lbl.textContent = isResend ? '\u2713 Resend — HTML Profissional' : '\u2713 Firebase Auth — Nativo';
+    if (lblFb) lblFb.style.color = isResend ? '#64748b' : '#fb923c';
+    if (lblRs) lblRs.style.color = isResend ? '#60a5fa' : '#64748b';
+    if (notice) notice.classList.toggle('hidden', !isResend);
+}
+
+window.sysToggleEmailProvider = function () {
+    const btn = document.getElementById('sys-toggle-email');
+    const isResend = btn.style.backgroundColor !== 'rgb(220, 223, 225)' && btn.style.backgroundColor !== '' && btn.style.backgroundColor !== '#dcdfe1';
+    _sysApplyEmailUI(isResend ? 'FIREBASE' : 'RESEND');
+};
+
+// Real-time preview functions
+window.sysPreviewColor = function (varName, value) {
+    document.documentElement.style.setProperty(varName, value);
+};
+window.sysPreviewFont = function (family) {
+    let link = document.getElementById('gfont-link');
+    if (!link) { link = document.createElement('link'); link.id = 'gfont-link'; link.rel = 'stylesheet'; document.head.appendChild(link); }
+    link.href = `https://fonts.googleapis.com/css2?family=${encodeURIComponent(family)}:wght@400;500;600;700&display=swap`;
+    document.documentElement.style.setProperty('--font-family', `'${family}', sans-serif`);
+};
+window.sysPreviewRadius = function (value) {
+    _sysUpdateRadiusLabel(value);
+    document.documentElement.style.setProperty('--border-radius-base', value + 'px');
+};
+function _sysUpdateRadiusLabel(v) {
+    const el = document.getElementById('sys-radius-value');
+    if (el) el.textContent = v + 'px';
+}
+function _sysUpdateQuotaBar(quota, used, alertPct = 90) {
+    const pct = quota > 0 ? Math.min(100, Math.round((used / quota) * 100)) : 0;
+    const bar = document.getElementById('sys-quota-bar');
+    const pctEl = document.getElementById('sys-quota-pct');
+    const usedEl = document.getElementById('sys-quota-used');
+    const warn = document.getElementById('sys-quota-warning');
+    if (bar) { bar.style.width = pct + '%'; bar.style.background = pct >= alertPct ? '#f59e0b' : '#294d93'; }
+    if (pctEl) pctEl.textContent = pct + '%';
+    if (usedEl) usedEl.textContent = used;
+    if (warn) warn.classList.toggle('hidden', pct < alertPct);
+}
+
+/** Generic security toggle — just applies UI (saved via sysSaveTab) */
+window.sysToggleSetting = function (field, toggleId) {
+    const btn = document.getElementById(toggleId);
+    if (!btn) return;
+    const next = !btn.classList.contains('active');
+    _sysApplyToggle(toggleId, next);
+    // Maintenance gets extra visual feedback inline
+    if (field === 'maintenance_mode') {
+        const badge = document.getElementById('sys-maintenance-badge');
+        const card  = document.getElementById('sys-maintenance-card');
+        if (next) { badge?.classList.remove('hidden'); card?.classList.add('border-amber-500/40'); }
+        else      { badge?.classList.add('hidden'); card?.classList.remove('border-amber-500/40'); }
+    }
+};
+
+/** Maintenance requires extra danger confirmation before toggling */
+window.sysToggleMaintenance = async function () {
+    const btn = document.getElementById('sys-toggle-maintenance');
+    const next = !btn?.classList.contains('active');
+    if (next) {
+        const confirmed = await RegexUI.danger(
+            '\u26a0\ufe0f Ativar Modo Manuten\u00e7\u00e3o',
+            'Todos os utilizadores (exceto Super Admins) ser\u00e3o bloqueados. Continuar?',
+            { confirmText: 'Sim, ativar' }
+        );
+        if (!confirmed) return;
+    }
+    sysToggleSetting('maintenance_mode', 'sys-toggle-maintenance');
+};
+
+/** Handles Storage upload and saves URL to Firestore assets via Cloud Function */
+window.sysHandleUpload = async function (input, assetKey) {
+    const file = input.files?.[0];
+    if (!file) return;
+
+    // Preview ID mapping
+    const previewMap = { symbol: 'sys-preview-favicon', logo_horizontal: 'sys-preview-logo-h', logo_vertical: 'sys-preview-logo-v', logo_with_slogan: 'sys-preview-logo-h' };
+    const previewImg = document.getElementById(previewMap[assetKey]);
+
+    // Local preview
+    const reader = new FileReader();
+    reader.onload = e => { if (previewImg) { previewImg.src = e.target.result; previewImg.classList.remove('hidden'); } };
+    reader.readAsDataURL(file);
+
+    try {
+        const sRef = storageRef(storage, `assets/branding/${assetKey}_${Date.now()}_${file.name}`);
+        await uploadBytes(sRef, file);
+        const url = await getDownloadURL(sRef);
+
+        // Save under visual_identity.assets using nested schema key
+        await cfUpdateSystemSettings({
+            category: 'visual_identity',
+            settings: { assets: { [assetKey]: url } }
+        });
+
+        showToast(`Asset "${assetKey}" atualizado.`);
+
+        // Live update favicon
+        if (assetKey === 'symbol') {
+            let fav = document.querySelector('link[rel~="icon"]');
+            if (!fav) { fav = document.createElement('link'); fav.rel = 'icon'; document.head.appendChild(fav); }
+            fav.href = url;
+        }
+    } catch (err) {
+        console.error('Erro no Upload:', err);
+        RegexUI.error('Erro no Upload', err.message);
+    }
+};
+// ────────────────────────────────────────────────────────────────
 
 export const dom = {
     get authContainer() { return document.getElementById('auth-container') },
@@ -151,6 +669,7 @@ function showToast(message, type = 'success') {
         backgroundColor: colors[type] || colors.success,
     }).showToast();
 }
+window.showToast = showToast;
 
 onAuthStateChanged(auth, async (user) => {
     if (user) {
@@ -172,8 +691,22 @@ onAuthStateChanged(auth, async (user) => {
                 dom.userEmailDisplay.textContent = user.email;
                 dom.userAvatar.textContent = user.email.substring(0, 2);
 
-                InstitutionsManager.init(db, storage);
+                InstitutionsManager.init(db, storage, functions);
                 injectHospitalBasics();
+
+                // ─ Load system theme from Firestore and cache it
+                try {
+                    const sysSnap = await getDoc(doc(db, 'system_configs/general_settings'));
+                    if (sysSnap.exists()) {
+                        const sysData = sysSnap.data();
+                        const theme = { ...((sysData.branding) || {}), ...((sysData.ui) || {}) };
+                        applyTheme(theme);
+                        localStorage.setItem('rxm_theme', JSON.stringify(theme));
+                    }
+                } catch (_e) {}
+
+                // ─ RBAC: Reveal the System Settings button (Super Admin only)
+                document.getElementById('btn-system-settings')?.classList.remove('hidden');
             } else {
                 await signOut(auth);
                 dom.loginError.textContent = "Acesso negado. Apenas Contas Master.";
@@ -659,10 +1192,32 @@ window.openGlobalRoleModal = function (roleData = null) {
     if (isSystem) systemBadge.classList.replace('hidden', 'flex');
     else systemBadge.classList.replace('flex', 'hidden');
 
+    const PROF_KEYS = ['councilNumber', 'councilUF', 'councilAcronym', 'councilCustomAcronym'];
     const customFieldsContainer = document.getElementById('global-role-custom-fields');
     customFieldsContainer.innerHTML = '';
-    if (isEdit && roleData.customFields && Array.isArray(roleData.customFields)) {
-        roleData.customFields.forEach(f => window.addGlobalRoleField(f.name, f.required, f.type));
+
+    // Reset checkboxes profissionais
+    PROF_KEYS.forEach(key => {
+        const cb = document.getElementById(`prof-required-${key}`);
+        if (cb) cb.checked = false;
+    });
+
+    if (isEdit) {
+        // Preferir required_fields (padrão seed); fallback para customFields (retrocompatibilidade)
+        const allFields = (Array.isArray(roleData.required_fields) && roleData.required_fields.length > 0)
+            ? roleData.required_fields
+            : (Array.isArray(roleData.customFields) ? roleData.customFields : []);
+
+        allFields.forEach(f => {
+            if (PROF_KEYS.includes(f.key)) {
+                // Popular checkbox profissional
+                const cb = document.getElementById(`prof-required-${f.key}`);
+                if (cb) cb.checked = f.required === true;
+            } else {
+                // Campos dinâmicos genéricos
+                window.addGlobalRoleField(f.name, f.required, f.type);
+            }
+        });
     }
 
     // Resetar e mapear Permissões (Checkboxes)
@@ -673,7 +1228,7 @@ window.openGlobalRoleModal = function (roleData = null) {
         }
     });
 
-    window.switchGlobalRoleTab('PERMISSIONS');
+    window.switchGlobalRoleTab('MANAGEMENT');
 
     const titleText = document.getElementById('global-role-title-text');
     const saveBtnText = document.getElementById('global-role-save-text');
@@ -687,25 +1242,35 @@ window.openGlobalRoleModal = function (roleData = null) {
 };
 
 window.switchGlobalRoleTab = function (tabId) {
+    document.getElementById('tab-management').classList.add('hidden');
+    document.getElementById('tab-management').classList.remove('block');
     document.getElementById('tab-permissions').classList.add('hidden');
     document.getElementById('tab-permissions').classList.remove('block');
     document.getElementById('tab-requirements').classList.add('hidden');
     document.getElementById('tab-requirements').classList.remove('block');
 
+    const btnMngt = document.getElementById('tab-btn-management');
     const btnPerm = document.getElementById('tab-btn-permissions');
     const btnReq = document.getElementById('tab-btn-requirements');
 
-    btnPerm.className = "flex-1 py-4 text-sm font-bold border-b-2 transition-colors flex items-center justify-center gap-2 border-transparent text-slate-500 hover:text-slate-300";
-    btnReq.className = "flex-1 py-4 text-sm font-bold border-b-2 transition-colors flex items-center justify-center gap-2 border-transparent text-slate-500 hover:text-slate-300";
+    const inactiveClass = "flex-1 py-4 text-sm font-bold border-b-2 transition-colors flex items-center justify-center gap-2 border-transparent text-slate-500 hover:text-slate-300 hover:bg-slate-800/30 rounded-t-lg";
 
-    if (tabId === 'PERMISSIONS') {
+    if (btnMngt) btnMngt.className = inactiveClass;
+    if (btnPerm) btnPerm.className = inactiveClass;
+    if (btnReq) btnReq.className = inactiveClass;
+
+    if (tabId === 'MANAGEMENT') {
+        document.getElementById('tab-management').classList.remove('hidden');
+        document.getElementById('tab-management').classList.add('block');
+        if (btnMngt) btnMngt.className = "flex-1 py-4 text-sm font-bold border-b-2 transition-colors flex items-center justify-center gap-2 border-indigo-500 text-indigo-400 bg-indigo-500/5 rounded-t-lg";
+    } else if (tabId === 'PERMISSIONS') {
         document.getElementById('tab-permissions').classList.remove('hidden');
         document.getElementById('tab-permissions').classList.add('block');
-        btnPerm.className = "flex-1 py-4 text-sm font-bold border-b-2 transition-colors flex items-center justify-center gap-2 border-indigo-500 text-indigo-400 bg-indigo-500/5";
+        if (btnPerm) btnPerm.className = "flex-1 py-4 text-sm font-bold border-b-2 transition-colors flex items-center justify-center gap-2 border-indigo-500 text-indigo-400 bg-indigo-500/5 rounded-t-lg";
     } else {
         document.getElementById('tab-requirements').classList.remove('hidden');
         document.getElementById('tab-requirements').classList.add('block');
-        btnReq.className = "flex-1 py-4 text-sm font-bold border-b-2 transition-colors flex items-center justify-center gap-2 border-emerald-500 text-emerald-400 bg-emerald-500/5";
+        if (btnReq) btnReq.className = "flex-1 py-4 text-sm font-bold border-b-2 transition-colors flex items-center justify-center gap-2 border-emerald-500 text-emerald-400 bg-emerald-500/5 rounded-t-lg";
     }
 };
 
@@ -804,17 +1369,36 @@ window.saveGlobalRole = async function (e) {
     const transferRaw = document.getElementById('global-role-transfer').value;
     const transfer_percentage = transferRaw !== '' ? parseFloat(transferRaw) : null;
 
-    // Coleta campos customizados
-    const required_fields = []; // Mudando o nome para required_fields pareando com sistema_hospitalar
+    // Campos de Identificação Profissional (seção fixa)
+    const PROF_DEFS = [
+        { key: 'councilNumber',        name: 'Número do Conselho', type: 'text' },
+        { key: 'councilUF',            name: 'UF do Conselho',     type: 'uf'   },
+        { key: 'councilAcronym',       name: 'Sigla do Conselho',  type: 'text' },
+        { key: 'councilCustomAcronym', name: 'Sigla Customizada',  type: 'text' }
+    ];
+    const professionalFields = PROF_DEFS.map(d => ({
+        key: d.key,
+        name: d.name,
+        label: d.name,
+        type: d.type,
+        required: document.getElementById(`prof-required-${d.key}`)?.checked === true
+    }));
+
+    // Coleta campos dinâmicos genéricos (excluindo chaves profissionais)
+    const PROF_KEYS_SAVE = PROF_DEFS.map(d => d.key);
+    const required_fields = [];
     document.querySelectorAll('#global-role-custom-fields > div:not(#global-role-custom-empty)').forEach(row => {
         const key = row.querySelector('.custom-field-key').value;
         const fieldName = row.querySelector('.custom-field-name').value.trim();
         const fieldType = row.querySelector('.custom-field-type').value;
         const fieldRequired = row.querySelector('.custom-field-required').checked;
-        if (fieldName) {
-            required_fields.push({ key: key, name: fieldName, type: fieldType, required: fieldRequired, label: fieldName }); // Mantendo name e label por compatibilidade
+        if (fieldName && !PROF_KEYS_SAVE.includes(key)) {
+            required_fields.push({ key, name: fieldName, type: fieldType, required: fieldRequired, label: fieldName });
         }
     });
+
+    // Array final: campos profissionais primeiro, depois dinâmicos
+    const finalFields = [...professionalFields, ...required_fields];
 
     // Coleta as Permissões marcadas
     const permissions = {};
@@ -832,8 +1416,8 @@ window.saveGlobalRole = async function (e) {
             acronym_female,
             description,
             transfer_percentage,
-            customFields: required_fields, // Salvando com as duas chaves por retrocompatibilidade se precisar
-            required_fields: required_fields,
+            customFields: finalFields, // Salvando com as duas chaves por retrocompatibilidade
+            required_fields: finalFields,
             permissions: permissions, // Adicionado as permissões no data payload
             updated_at: new Date()
         };
@@ -869,7 +1453,8 @@ window.saveGlobalRole = async function (e) {
 };
 
 window.deleteGlobalRole = async function (roleId, roleName) {
-    if (!confirm(`Tem certeza que deseja excluir o cargo "${roleName}"?`)) return;
+    const isConfirmed = await RegexUI.danger('Excluir Cargo', `Tem certeza que deseja excluir o cargo "${roleName}"?`, { confirmText: 'Sim, excluir' });
+    if (!isConfirmed) return;
 
     try {
         const { deleteDoc } = await import("https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js");
@@ -1846,7 +2431,8 @@ window.loadOfficialFiles = async function loadOfficialFiles() {
 };
 
 window.deleteOfficialFileVersion = async function deleteOfficialFileVersion(docId, storagePath, storagePathLite) {
-    if (!confirm('Tem a certeza que deseja eliminar esta versão? Esta ação não pode ser desfeita e pode afetar a leitura dos dados.')) {
+    const isConfirmed = await RegexUI.danger('Eliminar Versão', 'Tem a certeza que deseja eliminar esta versão? Esta ação não pode ser desfeita e pode afetar a leitura dos dados.', { confirmText: 'Sim, eliminar' });
+    if (!isConfirmed) {
         return;
     }
 
@@ -2200,7 +2786,7 @@ async function handleOfficialFileUpload(e, config) {
     // ═══════════════════════════════════════════════════════════════════
     const currentUser = auth.currentUser;
     if (!currentUser) {
-        Swal.fire({ icon: 'error', title: '⛔ Sessão Expirada', text: 'Faça login novamente para continuar.', confirmButtonColor: '#6366f1' });
+        RegexUI.error('⛔ Sessão Expirada', 'Faça login novamente para continuar.');
         return;
     }
 
@@ -2244,14 +2830,7 @@ async function handleOfficialFileUpload(e, config) {
             effectiveRole = 'superadmin';
             roleSource = 'dev-bypass';
         } else {
-            Swal.fire({
-                icon: 'warning',
-                title: 'Erro de Configuração',
-                html: `<p>Não foi possível ler seu perfil de usuário.</p>
-                       <p class="text-sm text-gray-500 mt-2">Verifique as <strong>Regras de Segurança</strong> do Firestore no Console Firebase.</p>
-                       <p class="text-xs text-gray-400 mt-1">Erro: ${permErr.message}</p>`,
-                confirmButtonColor: '#6366f1'
-            });
+            RegexUI.error('Erro de Configuração', `Não foi possível ler seu perfil de usuário. Verifique as Regras de Segurança do Firestore no Console Firebase.\n\nErro: ${permErr.message}`);
             return;
         }
     }
@@ -2820,3 +3399,45 @@ function pollEtlRunStatus(runId, btn, oldHtml) {
         }, TIMEOUT_MS);
     });
 }
+
+// ─── RESEND ANTIGRAVITY MODE (TEST DISPATCH) ──────────────────────
+window.testResend = async () => {
+    try {
+        const { getFunctions, httpsCallable } = await import("https://www.gstatic.com/firebasejs/11.6.1/firebase-functions.js");
+        const app = firebase.app(); // Reuses existing app
+        const functions = getFunctions(app, 'southamerica-east1');
+        
+        Toastify({
+            text: "Iniciando disparo do Antigravity Resend...",
+            duration: 3000,
+            gravity: "bottom", position: "right",
+            style: { background: "#4f46e5", color: "#fff", borderRadius: "10px" }
+        }).showToast();
+
+        const sendEmail = httpsCallable(functions, 'antigravitySendEmail');
+        
+        const res = await sendEmail({
+            to: firebase.auth().currentUser?.email || 'admin@regexmed.com.br',
+            subject: 'Teste Antigravity Resend',
+            html: '<div style="font-family: sans-serif; padding: 20px; background: #0f172a; color: white;"><h2>🚀 Antigravity Teste</h2><p>O painel do Resend foi integrado com sucesso nas Cloud Functions.</p></div>',
+            templateId: 'test-antigravity'
+        });
+
+        if (res.data.success) {
+            Swal.fire({
+                icon: 'success',
+                title: 'Disparo Confirmado!',
+                text: 'O e-mail foi entregue com ID: ' + res.data.messageId,
+                background: '#0f172a', color: '#fff', confirmButtonColor: '#4f46e5'
+            });
+        }
+    } catch (e) {
+        console.error(e);
+        Swal.fire({
+            icon: 'error',
+            title: 'Falha no Disparo',
+            text: e.message || 'Erro de permissão no firebase.',
+            background: '#0f172a', color: '#fff', confirmButtonColor: '#ef4444'
+        });
+    }
+};

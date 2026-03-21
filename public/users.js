@@ -276,7 +276,8 @@ async function handleAddRole(e) {
 }
 
 async function handleDeleteRole(roleId) {
-    if (!confirm("Tem certeza que deseja excluir esta função? Isso pode afetar usuários existentes.")) return;
+    const confirmedRole = await RegexUI.danger('Excluir Função', 'Tem certeza que deseja excluir esta função? Isso pode afetar usuários existentes.', { confirmText: 'Sim, excluir' });
+    if (!confirmedRole) return;
 
     try {
         const roleRef = doc(db, `institutions/${state.establishmentId}/roles`, roleId);
@@ -345,7 +346,8 @@ async function handleUserFormSubmit(e) {
 }
 
 async function handleDeleteUser(userId) {
-    if (!confirm("Tem certeza que deseja revogar o acesso deste usuário? O acesso poderá ser restaurado posteriormente.")) return;
+    const confirmedRevoke = await RegexUI.danger('Revogar Acesso', 'Tem certeza que deseja revogar o acesso deste usuário? O acesso poderá ser restaurado posteriormente.', { confirmText: 'Sim, revogar' });
+    if (!confirmedRevoke) return;
 
     try {
         const manageStatus = httpsCallable(functions, 'manageStaffStatus');

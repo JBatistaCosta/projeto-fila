@@ -7,7 +7,7 @@ import { renderLocationTree, getLocationIcon } from './uiadmin/templates/structu
 
 const auth = getAuth(app);
 const db = getFirestore(app);
-const functions = getFunctions(app, 'southamerica-east1');
+const functions = getFunctions(app);
 
 // Variáveis Globais da Sessão
 let currentInstId = null;
@@ -150,7 +150,13 @@ async function loadInstitutionDetails() {
 
         if (instSnap.exists()) {
             const data = instSnap.data();
-            document.getElementById('inst-name-display').innerText = data.name || 'Sem Nome';
+            const instName = data.name || data.tradeName || 'Sem Nome';
+            const nameEl = document.getElementById('inst-name-display');
+            if (nameEl) {
+                nameEl.innerText = instName;
+                nameEl.title = instName; // tooltip para nomes longos
+            }
+            document.title = `IronHealth — ${instName}`;
 
             // Popula form
             document.getElementById('df-name').value = data.name || '';
@@ -505,7 +511,8 @@ document.getElementById('form-location')?.addEventListener('submit', async (e) =
 });
 
 window.deleteLocation = async function (id) {
-    if (!confirm('Tem certeza que deseja excluir este ambiente?')) return;
+    const isConfirmed = await RegexUI.danger('Excluir Ambiente', 'Tem certeza que deseja excluir este ambiente?', { confirmText: 'Sim, excluir' });
+    if (!isConfirmed) return;
     try {
         await deleteDoc(doc(db, 'hospital_locations', id));
         showToast('Ambiente excluído.');
@@ -881,11 +888,39 @@ window.loadStructure = async function () {
     }
 }
 
+// --- MÓDULOS DISPONÍVEIS (mapeados para applyPermissionsToUI em main.js) ---
+const MODULE_DEFINITIONS = [
+    { key: 'module_reception_view', label: 'Recepção' },
+    { key: 'module_triage',         label: 'Triagem' },
+    { key: 'module_medical_record', label: 'Médico' },
+    { key: 'module_pharmacy',       label: 'Farmácia' },
+    { key: 'module_radiology',      label: 'Radiologia' },
+    { key: 'module_nursing',        label: 'Enfermaria' },
+    { key: 'module_same',           label: 'SAME' },
+    { key: 'module_inpatient',      label: 'Internamento' },
+    { key: 'module_hygiene',        label: 'Higienização' },
+    { key: 'module_billing',        label: 'Faturamento' },
+    { key: 'module_indicadores',    label: 'Indicadores' },
+    { key: 'module_admin',          label: 'Gestão Local' },
+];
+
+function renderRolePermissions(existingPerms = {}) {
+    const grid = document.getElementById('role-permissions-grid');
+    if (!grid) return;
+    grid.innerHTML = MODULE_DEFINITIONS.map(m => `
+        <label class="flex items-center gap-2 p-2 rounded-lg border border-slate-700 bg-slate-900 cursor-pointer hover:border-emerald-500/50 transition-colors text-xs text-slate-300">
+            <input type="checkbox" name="role-perm" value="${m.key}" ${existingPerms[m.key] ? 'checked' : ''}
+                class="rounded border-slate-600 text-emerald-600 focus:ring-emerald-600 bg-slate-800">
+            ${m.label}
+        </label>`).join('');
+}
+
 // --- CARGOS (ROLES) ---
 window.createNewRole = function () {
     document.getElementById('form-role').reset();
     document.getElementById('role-edit-id').value = '';
     document.getElementById('modal-role-title').innerHTML = '<i data-lucide="briefcase" class="w-5 h-5 text-emerald-500"></i> Novo Cargo (CBO)';
+    renderRolePermissions({});
     window.openModal('modal-role');
     if (window.lucide) window.lucide.createIcons();
 }
@@ -898,13 +933,23 @@ document.getElementById('form-role')?.addEventListener('submit', async (e) => {
     const oldHtml = btn.innerHTML;
     btn.disabled = true;
     btn.innerHTML = `<i data-lucide="loader-2" class="w-4 h-4 animate-spin"></i> Salvando...`;
+    if (window.lucide) window.lucide.createIcons();
 
     const editId = document.getElementById('role-edit-id').value;
+
+    // Collect permissions from checkboxes
+    const permissions = {};
+    MODULE_DEFINITIONS.forEach(m => { permissions[m.key] = false; });
+    document.querySelectorAll('input[name="role-perm"]:checked').forEach(cb => {
+        permissions[cb.value] = true;
+    });
+
     const data = {
         institution_id: currentInstId,
         name: document.getElementById('role-name').value,
         cbo: document.getElementById('role-cbo').value || null,
         acronym: document.getElementById('role-acronym').value || null,
+        permissions,
         updated_at: new Date()
     };
 
@@ -926,6 +971,7 @@ document.getElementById('form-role')?.addEventListener('submit', async (e) => {
     } finally {
         btn.disabled = false;
         btn.innerHTML = oldHtml;
+        if (window.lucide) window.lucide.createIcons();
     }
 });
 
@@ -948,10 +994,21 @@ window.loadRoles = async function () {
             if (data.institution_id === currentInstId || data.institution_id === null) {
                 count++;
                 const isGlobal = data.institution_id === null;
+                const permCount = data.permissions ? Object.values(data.permissions).filter(Boolean).length : 0;
+                // Encode permissions as base64 JSON to pass via inline handler
+                const permsEncoded = encodeURIComponent(JSON.stringify(data.permissions || {}));
                 html += `
-                    <div class="p-3 bg-slate-800/50 hover:bg-slate-800 rounded-lg cursor-pointer border border-transparent hover:border-emerald-500/30 transition-colors relative group">
+                    <div class="p-3 bg-slate-800/50 hover:bg-slate-800 rounded-lg border border-transparent hover:border-emerald-500/30 transition-colors relative group">
                         <div class="font-bold text-sm text-slate-300 pr-8">${data.name || doc.id}</div>
-                        <div class="text-[10px] text-slate-500 mt-1">${data.cbo || 'Sem CBO'} ${isGlobal ? '<span class="text-indigo-400 ml-2 border border-indigo-400/20 px-1 rounded bg-indigo-500/10">GLOBAL</span>' : ''}</div>
+                        <div class="text-[10px] text-slate-500 mt-1">
+                            ${data.cbo || 'Sem CBO'}
+                            ${isGlobal ? '<span class="text-indigo-400 ml-2 border border-indigo-400/20 px-1 rounded bg-indigo-500/10">GLOBAL</span>' : ''}
+                            <span class="text-emerald-400 ml-2">${permCount} módulo${permCount !== 1 ? 's' : ''}</span>
+                        </div>
+                        <button onclick="openRoleForEdit('${doc.id}', '${encodeURIComponent(data.name || '')}', '${encodeURIComponent(data.cbo || '')}', '${encodeURIComponent(data.acronym || '')}', '${permsEncoded}')"
+                            class="absolute top-2 right-2 p-1 text-slate-500 hover:text-emerald-400 hover:bg-slate-700 rounded transition-colors opacity-0 group-hover:opacity-100">
+                            <i data-lucide="pencil" class="w-3.5 h-3.5"></i>
+                        </button>
                     </div>
                  `;
             }
@@ -969,8 +1026,34 @@ window.loadRoles = async function () {
     }
 }
 
+window.openRoleForEdit = function (id, name, cbo, acronym, permsEncoded) {
+    const perms = JSON.parse(decodeURIComponent(permsEncoded));
+    document.getElementById('role-edit-id').value = id;
+    document.getElementById('role-name').value = decodeURIComponent(name);
+    document.getElementById('role-cbo').value = decodeURIComponent(cbo);
+    document.getElementById('role-acronym').value = decodeURIComponent(acronym);
+    document.getElementById('modal-role-title').innerHTML = '<i data-lucide="pencil" class="w-5 h-5 text-emerald-500"></i> Editar Cargo';
+    renderRolePermissions(perms);
+    window.openModal('modal-role');
+    if (window.lucide) window.lucide.createIcons();
+}
+
+
 // --- EQUIPE LOCAL (USERS) ---
+window._editingUserId = null; // Flag para distinguir edição de criação
+
 window.openInviteModal = async function () {
+    // Reset modo edição
+    window._editingUserId = null;
+    const emailField = document.getElementById('invite-email');
+    if (emailField) { emailField.removeAttribute('readonly'); emailField.classList.remove('opacity-50', 'cursor-not-allowed'); }
+
+    // Restaurar título e botão para modo criação
+    const modalTitle = document.querySelector('#modal-invite .text-xl');
+    if (modalTitle) modalTitle.innerHTML = '<i data-lucide="user-plus" class="w-5 h-5 text-emerald-500"></i> Convidar Membro';
+    const submitBtn = document.getElementById('btn-send-invite');
+    if (submitBtn) submitBtn.innerHTML = '<i data-lucide="send" class="w-4 h-4"></i> Enviar Convite';
+
     document.getElementById('form-invite').reset();
     document.getElementById('invite-custom-fields-container').innerHTML = '';
     window.openModal('modal-invite');
@@ -1006,23 +1089,88 @@ window.openInviteModal = async function () {
     }
 }
 
+window.openEditUserModal = async function (uid) {
+    if (!currentInstId || !uid) return;
+
+    try {
+        // 1. Buscar dados do usuário
+        const userRef = doc(db, `institutions/${currentInstId}/users`, uid);
+        const userSnap = await getDoc(userRef);
+        if (!userSnap.exists()) { showToast('Usuário não encontrado.', 'error'); return; }
+        const userData = userSnap.data();
+
+        // 2. Abrir o modal (carrega cargos e reseta form)
+        await window.openInviteModal();
+
+        // 3. Setar flag de edição
+        window._editingUserId = uid;
+
+        // 4. Alterar título e botão para modo edição
+        const modalTitle = document.querySelector('#modal-invite .text-xl');
+        if (modalTitle) modalTitle.innerHTML = '<i data-lucide="pencil" class="w-5 h-5 text-blue-400"></i> Editar Membro';
+        const submitBtn = document.getElementById('btn-send-invite');
+        if (submitBtn) submitBtn.innerHTML = '<i data-lucide="save" class="w-4 h-4"></i> Salvar Alterações';
+
+        // 5. Preencher campos básicos
+        document.getElementById('invite-name').value = userData.fullName || '';
+        const emailField = document.getElementById('invite-email');
+        emailField.value = userData.email || '';
+        emailField.setAttribute('readonly', true);
+        emailField.classList.add('opacity-50', 'cursor-not-allowed');
+
+        document.getElementById('invite-cpf').value = userData.cpf || '';
+        document.getElementById('invite-gender').value = userData.gender || 'M';
+
+        // 6. Marcar cargos atuais (aguardar renderização dos checkboxes)
+        await new Promise(r => setTimeout(r, 200)); // Espera cargos renderizarem
+        if (Array.isArray(userData.roles)) {
+            userData.roles.forEach(roleId => {
+                const cb = document.querySelector(`input[name="invite-roles"][value="${roleId}"]`);
+                if (cb) cb.checked = true;
+            });
+        }
+
+        // 7. Disparar renderização de campos customizados
+        window.handleRoleSelectionChange();
+
+        // 8. Preencher campos customizados (aguardar renderização)
+        if (userData.customFields && typeof userData.customFields === 'object') {
+            await new Promise(r => setTimeout(r, 100));
+            Object.entries(userData.customFields).forEach(([key, value]) => {
+                const input = document.querySelector(`[data-custom-field="${key}"]`);
+                if (input) input.value = value || '';
+            });
+        }
+
+        if (window.lucide) window.lucide.createIcons();
+
+    } catch (err) {
+        console.error('Erro ao abrir edição:', err);
+        showToast('Erro ao carregar dados do usuário.', 'error');
+    }
+}
+
 window.handleRoleSelectionChange = function () {
     const selectedRoles = Array.from(document.querySelectorAll('input[name="invite-roles"]:checked')).map(cb => cb.value);
     const customFieldsContainer = document.getElementById('invite-custom-fields-container');
 
     // Gather all required fields from selected roles
+    // Prioriza required_fields (padrão), fallback para customFields (retrocompatibilidade)
     const fieldsMap = new Map();
     selectedRoles.forEach(roleId => {
         const roleData = window.cachedRoles[roleId];
-        if (roleData && roleData.customFields && Array.isArray(roleData.customFields)) {
-            roleData.customFields.forEach(field => {
-                if (fieldsMap.has(field.name)) {
-                    if (field.required) fieldsMap.get(field.name).required = true;
-                } else {
-                    fieldsMap.set(field.name, { ...field });
-                }
-            });
-        }
+        if (!roleData) return;
+        const fields = (Array.isArray(roleData.required_fields) && roleData.required_fields.length > 0)
+            ? roleData.required_fields
+            : (Array.isArray(roleData.customFields) ? roleData.customFields : []);
+        fields.forEach(field => {
+            const mapKey = field.key || field.name;
+            if (fieldsMap.has(mapKey)) {
+                if (field.required) fieldsMap.get(mapKey).required = true;
+            } else {
+                fieldsMap.set(mapKey, { ...field });
+            }
+        });
     });
 
     if (fieldsMap.size === 0) {
@@ -1031,40 +1179,42 @@ window.handleRoleSelectionChange = function () {
     }
 
     let html = '<label class="block text-xs uppercase font-bold text-emerald-500 mb-2 border-t border-slate-800 pt-4">Campos Adicionais Requeridos pelo Cargo</label><div class="grid grid-cols-2 gap-4">';
-    fieldsMap.forEach((field, name) => {
+    fieldsMap.forEach((field, mapKey) => {
+        const fieldKey = field.key || mapKey;       // chave para data-custom-field
+        const fieldLabel = field.name || field.label || mapKey; // rótulo exibido
         const requiredAttr = field.required ? 'required' : '';
         const requiredLabel = field.required ? '<span class="text-red-400">*</span>' : '<span class="text-slate-500">(Opcional)</span>';
 
         let inputHtml = '';
         if (field.type === 'uf') {
             inputHtml = `
-                <select data-custom-field="${name}" data-custom-type="uf" ${requiredAttr} class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white focus:border-emerald-500 outline-none transition-colors">
+                <select data-custom-field="${fieldKey}" data-custom-type="uf" ${requiredAttr} class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white focus:border-emerald-500 outline-none transition-colors">
                     <option value="">Selecione UF</option>
                     <option value="AC">Acre</option><option value="AL">Alagoas</option><option value="AP">Amapá</option><option value="AM">Amazonas</option><option value="BA">Bahia</option><option value="CE">Ceará</option><option value="DF">Distrito Federal</option><option value="ES">Espírito Santo</option><option value="GO">Goiás</option><option value="MA">Maranhão</option><option value="MT">Mato Grosso</option><option value="MS">Mato Grosso do Sul</option><option value="MG">Minas Gerais</option><option value="PA">Pará</option><option value="PB">Paraíba</option><option value="PR">Paraná</option><option value="PE">Pernambuco</option><option value="PI">Piauí</option><option value="RJ">Rio de Janeiro</option><option value="RN">Rio Grande do Norte</option><option value="RS">Rio Grande do Sul</option><option value="RO">Rondônia</option><option value="RR">Roraima</option><option value="SC">Santa Catarina</option><option value="SP">São Paulo</option><option value="SE">Sergipe</option><option value="TO">Tocantins</option>
                 </select>
             `;
         } else if (field.type === 'date') {
-            inputHtml = `<input type="date" data-custom-field="${name}" data-custom-type="date" ${requiredAttr} class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white focus:border-emerald-500 outline-none transition-colors">`;
+            inputHtml = `<input type="date" data-custom-field="${fieldKey}" data-custom-type="date" ${requiredAttr} class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white focus:border-emerald-500 outline-none transition-colors">`;
         } else if (field.type === 'number') {
-            inputHtml = `<input type="number" data-custom-field="${name}" data-custom-type="number" ${requiredAttr} placeholder="Preencher ${name}" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white focus:border-emerald-500 outline-none transition-colors">`;
+            inputHtml = `<input type="number" data-custom-field="${fieldKey}" data-custom-type="number" ${requiredAttr} placeholder="Preencher ${fieldLabel}" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white focus:border-emerald-500 outline-none transition-colors">`;
         } else if (field.type === 'cbo_search') {
             inputHtml = `
                 <div class="relative w-full">
                     <div class="absolute inset-y-0 left-0 flex items-center pl-3 pointer-events-none text-emerald-500">
                         <i data-lucide="search" class="w-4 h-4"></i>
                     </div>
-                    <input type="text" data-custom-field="${name}" data-custom-type="cbo_search" ${requiredAttr} placeholder="Buscar CBO ou Cargo..." autocomplete="off" onkeyup="searchLocalCBO(this)" class="w-full bg-slate-950 border border-slate-700 rounded-lg pl-9 pr-3 py-2 text-sm text-white focus:border-emerald-500 outline-none transition-colors">
+                    <input type="text" data-custom-field="${fieldKey}" data-custom-type="cbo_search" ${requiredAttr} placeholder="Buscar CBO ou Cargo..." autocomplete="off" onkeyup="searchLocalCBO(this)" class="w-full bg-slate-950 border border-slate-700 rounded-lg pl-9 pr-3 py-2 text-sm text-white focus:border-emerald-500 outline-none transition-colors">
                     <ul class="cbo-autocomplete-results hidden absolute z-50 w-full bg-slate-900 border border-slate-700 rounded-lg mt-1 max-h-48 overflow-y-auto shadow-2xl custom-scrollbar text-xs text-slate-300"></ul>
                 </div>
             `;
         } else {
             // Default: text
-            inputHtml = `<input type="text" data-custom-field="${name}" data-custom-type="text" ${requiredAttr} placeholder="Preencher ${name}" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white focus:border-emerald-500 outline-none transition-colors">`;
+            inputHtml = `<input type="text" data-custom-field="${fieldKey}" data-custom-type="text" ${requiredAttr} placeholder="Preencher ${fieldLabel}" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white focus:border-emerald-500 outline-none transition-colors">`;
         }
 
         html += `
             <div class="col-span-2 md:col-span-1 border border-slate-800 p-3 rounded-lg bg-slate-900/50">
-                <label class="block text-[10px] uppercase font-bold text-slate-400 mb-1 flex justify-between items-center">${name} ${requiredLabel}</label>
+                <label class="block text-[10px] uppercase font-bold text-slate-400 mb-1 flex justify-between items-center">${fieldLabel} ${requiredLabel}</label>
                 ${inputHtml}
             </div>
         `;
@@ -1073,42 +1223,126 @@ window.handleRoleSelectionChange = function () {
     customFieldsContainer.innerHTML = html;
 };
 
+// Utilitário: restaurar modal de convite para estado inicial após fechar no modo edição
+function _resetInviteModal() {
+    window._editingUserId = null;
+    const emailField = document.getElementById('invite-email');
+    if (emailField) {
+        emailField.removeAttribute('readonly');
+        emailField.classList.remove('opacity-50', 'cursor-not-allowed');
+    }
+    const modalTitle = document.querySelector('#modal-invite .text-xl');
+    if (modalTitle) modalTitle.innerHTML = '<i data-lucide="user-plus" class="w-5 h-5 text-emerald-400"></i> Convidar Membro';
+    const submitBtn = document.getElementById('btn-send-invite');
+    if (submitBtn) submitBtn.innerHTML = '<i data-lucide="send" class="w-4 h-4"></i> Enviar Convite';
+}
+
+const _origCloseModal = window.closeModal;
+window.closeModal = function (modalId) {
+    if (modalId === 'modal-invite') _resetInviteModal();
+    _origCloseModal(modalId);
+};
+
 document.getElementById('form-invite')?.addEventListener('submit', async (e) => {
     e.preventDefault();
     if (!currentInstId) return;
 
+    const emailValue = document.getElementById('invite-email').value;
+
+    // Passo 1 — Confirmação de segurança antes de enviar o convite
+    const confirmed = await RegexUI.confirm(
+        'Enviar Convite',
+        `Confirma o envio do convite para ${emailValue}?`,
+        { confirmText: 'Sim, enviar', cancelText: 'Cancelar', icon: 'question' }
+    );
+    if (!confirmed) return;
+
     const btn = document.getElementById('btn-send-invite');
     const oldHtml = btn.innerHTML;
     btn.disabled = true;
-    btn.innerHTML = `<i data-lucide="loader-2" class="w-4 h-4 animate-spin"></i> Enviando...`;
+
+    // Passo 2 — Feedback de processamento imediato
+    showToast(`Enviando convite para ${emailValue}...`, 'info');
 
     const selectedRoles = Array.from(document.querySelectorAll('input[name="invite-roles"]:checked')).map(cb => cb.value);
-
     const customFields = {};
-    document.querySelectorAll('#invite-custom-fields-container input[data-custom-field]').forEach(input => {
-        customFields[input.getAttribute('data-custom-field')] = input.value.trim();
+    document.querySelectorAll('#invite-custom-fields-container [data-custom-field]').forEach(input => {
+        customFields[input.getAttribute('data-custom-field')] = input.value?.trim() || '';
     });
+
+    // ── MODO EDIÇÃO ──────────────────────────────────────────────────────────
+    if (window._editingUserId) {
+        btn.innerHTML = `<i data-lucide="loader-2" class="w-4 h-4 animate-spin"></i> Salvando...`;
+        const uid = window._editingUserId;
+        const fullName = document.getElementById('invite-name').value.trim();
+        const cpf = document.getElementById('invite-cpf').value.trim() || null;
+        const gender = document.getElementById('invite-gender').value || 'M';
+        const now = new Date();
+
+        // Campos de conselho profissional vindos dos custom fields
+        const councilNumber        = customFields['councilNumber']        || null;
+        const councilUF            = customFields['councilUF']            || null;
+        const councilAcronym       = customFields['councilAcronym']       || null;
+        const councilCustomAcronym = customFields['councilCustomAcronym'] || null;
+
+        try {
+            const userInstRef = doc(db, `institutions/${currentInstId}/users`, uid);
+            await updateDoc(userInstRef, {
+                fullName, cpf, gender, roles: selectedRoles,
+                councilNumber, councilUF, councilAcronym, councilCustomAcronym,
+                customFields, updatedAt: now
+            });
+
+            // Atualizar também o perfil global (nome, cpf, gênero)
+            const userProfileRef = doc(db, 'user_profiles', uid);
+            await updateDoc(userProfileRef, {
+                name: fullName, cpf, gender,
+                councilNumber, councilUF, councilAcronym, councilCustomAcronym,
+                updatedAt: now
+            });
+
+            showToast('Usuário atualizado com sucesso!');
+            window.closeModal('modal-invite');
+            window.loadLocalUsers();
+        } catch (err) {
+            console.error(err);
+            showToast(err.message || 'Erro ao salvar alterações.', 'error');
+        } finally {
+            btn.disabled = false;
+            btn.innerHTML = oldHtml;
+        }
+        return; // não continuar para o bloco de convite
+    }
+
+    // ── MODO CONVITE (padrão) ─────────────────────────────────────────────────
+    btn.innerHTML = `<i data-lucide="loader-2" class="w-4 h-4 animate-spin"></i> Enviando...`;
 
     const payload = {
         establishmentId: currentInstId,
-        email: document.getElementById('invite-email').value,
+        email: emailValue,
         fullName: document.getElementById('invite-name').value,
         cpf: document.getElementById('invite-cpf').value || null,
         gender: document.getElementById('invite-gender').value || 'M',
         roles: selectedRoles,
-        customFields: customFields, // Envia para o Cloud Function
+        customFields,
         observation: 'Convidado via Painel Local'
     };
 
     try {
+        // Passo 3 — Execução da Cloud Function
         const secureInviteUser = httpsCallable(functions, 'secureInviteUser');
         const res = await secureInviteUser(payload);
-        showToast(`Convite enviado! Usuário ${res.data.isNewUser ? 'Criado.' : 'Atualizado.'}`);
+        // Passo 4 — Feedback de sucesso
+        showToast('Convite enviado com sucesso!', 'success');
         window.closeModal('modal-invite');
         window.loadLocalUsers();
     } catch (err) {
         console.error(err);
-        showToast(err.message || 'Erro ao convidar usuário.', 'error');
+        // Passo 4 (falha) — Modal de erro garantindo visibilidade ao administrador
+        RegexUI.error(
+            'Erro ao Enviar Convite',
+            err.message || 'Ocorreu um erro inesperado ao tentar enviar o convite. Tente novamente.'
+        );
     } finally {
         btn.disabled = false;
         btn.innerHTML = oldHtml;
@@ -1125,10 +1359,15 @@ window.loadLocalUsers = async function () {
         const _collection = collection;
         const querySnapshot = await getDocs(_collection(db, `institutions/${currentInstId}/users`));
 
-        // Cache global roles for title resolution
+        // Cache roles da instituição (globais + específicos desta inst)
         const rolesSnap = await getDocs(_collection(db, 'app_roles'));
         const rolesCache = {};
-        rolesSnap.forEach(r => rolesCache[r.id] = r.data());
+        rolesSnap.forEach(r => {
+            const d = r.data();
+            if (d.institution_id === currentInstId || d.institution_id === null || d.institution_id === undefined) {
+                rolesCache[r.id] = d;
+            }
+        });
 
         let html = '';
         if (querySnapshot.empty) {
@@ -1137,7 +1376,12 @@ window.loadLocalUsers = async function () {
             querySnapshot.forEach(doc => {
                 const data = doc.data();
                 const uid = doc.id;
-                const rolesStr = data.roles && data.roles.length ? data.roles.join(', ') : 'Nenhum';
+                const rolesStr = data.roles && data.roles.length
+                    ? data.roles.map(r => {
+                        const rd = rolesCache[r];
+                        return rd ? (rd.name || rd.acronym || r) : `<span class="text-slate-600 text-[10px]" title="ID: ${r}">Cargo não identificado</span>`;
+                    }).join(', ')
+                    : 'Nenhum';
 
                 let statusBadge = `<span class="bg-slate-800 text-slate-400 px-2 py-1 rounded text-[10px] font-bold">DESCONHECIDO</span>`;
                 if (data.status === 'ACTIVE' || !data.status) statusBadge = `<span class="bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 px-2 py-1 rounded text-[10px] font-bold">ATIVO</span>`;
@@ -1177,7 +1421,13 @@ window.loadLocalUsers = async function () {
                          </td>
                          <td class="p-5 text-sm font-mono text-emerald-400">${rolesStr}</td>
                          <td class="p-5">${statusBadge}</td>
-                         <td class="p-5 text-right">
+                         <td class="p-5 text-right flex items-center justify-end gap-1">
+                             <button onclick="openEditUserModal('${uid}')" class="p-2 text-blue-400 hover:text-white hover:bg-blue-600 rounded transition" title="Editar">
+                                    <i data-lucide="pencil" class="w-4 h-4"></i>
+                                </button>
+                             <button onclick="resendInvite('${uid}', '${data.email}')" class="p-2 text-amber-400 hover:text-white hover:bg-amber-600 rounded transition" title="Reenviar Convite por Email">
+                                    <i data-lucide="mail" class="w-4 h-4"></i>
+                                </button>
                              ${data.status === 'REVOKED' ?
                         `<button onclick="toggleUserStatus('${uid}', '${data.email}', 'RESTORE')" class="p-2 text-emerald-500 hover:text-white hover:bg-emerald-600 rounded transition" title="Restaurar Acesso">
                                     <i data-lucide="check-circle" class="w-4 h-4"></i>
@@ -1186,7 +1436,7 @@ window.loadLocalUsers = async function () {
                                     <i data-lucide="ban" class="w-4 h-4"></i>
                                 </button>`
                     }
-                    ${isSuperAdmin ? `<button onclick="if(confirm('Super Admin: Excluir usu\u00e1rio ${(data.fullName || '').replace(/'/g, "\\'")}'?')) toggleUserStatus('${uid}', '${data.email}', 'REVOKE')" class="p-2 text-amber-500 hover:text-white hover:bg-amber-600 rounded transition ml-1" title="🛡️ Master Override">
+                    ${isSuperAdmin ? `<button onclick="superAdminOverride('${uid}', '${data.email}', '${(data.fullName || '').replace(/'/g, "\\\\'")}')" class="p-2 text-amber-500 hover:text-white hover:bg-amber-600 rounded transition ml-1" title="🛡️ Master Override">
                                     <i data-lucide="shield" class="w-4 h-4"></i>
                                 </button>` : ''}
                          </td>
@@ -1203,8 +1453,33 @@ window.loadLocalUsers = async function () {
     }
 }
 
+window.resendInvite = async function (uid, email) {
+    if (!confirm(`Reenviar email de convite para ${email}?`)) return;
+    try {
+        showToast('Reenviando convite...', 'success');
+        const resendFn = httpsCallable(functions, 'resendInviteEmail');
+        await resendFn({ uid, institutionId: currentInstId });
+        showToast(`Convite reenviado para ${email}`, 'success');
+    } catch (err) {
+        console.error(err);
+        showToast('Erro ao reenviar convite: ' + (err.message || err), 'error');
+    }
+};
+
 window.toggleUserStatus = async function (uid, email, action) {
-    if (!confirm(`Tem certeza que deseja ${action === 'REVOKE' ? 'REVOGAR' : 'RESTAURAR'} o acesso de ${email}?`)) return;
+    const actionLabel = action === 'REVOKE' ? 'REVOGAR' : 'RESTAURAR';
+    const isConfirmed = action === 'REVOKE'
+        ? await RegexUI.danger(
+            `${actionLabel} Acesso`,
+            `Tem certeza que deseja ${actionLabel.toLowerCase()} o acesso de ${email}?`,
+            { confirmText: `Sim, ${actionLabel.toLowerCase()}` }
+          )
+        : await RegexUI.confirm(
+            `${actionLabel} Acesso`,
+            `Tem certeza que deseja ${actionLabel.toLowerCase()} o acesso de ${email}?`,
+            { confirmText: `Sim, ${actionLabel.toLowerCase()}`, icon: 'question' }
+          );
+    if (!isConfirmed) return;
 
     try {
         showToast('Processando...', 'success');
@@ -1215,6 +1490,18 @@ window.toggleUserStatus = async function (uid, email, action) {
     } catch (err) {
         console.error(err);
         showToast('Erro ao atualizar status', 'error');
+    }
+}
+
+// --- SUPER ADMIN OVERRIDE (usa RegexUI em vez de confirm nativo) ---
+window.superAdminOverride = async function (uid, email, fullName) {
+    const confirmed = await RegexUI.danger(
+        '🛡️ Super Admin Override',
+        `Excluir usuário "${fullName}"? Esta ação será executada com privilégios de Super Admin.`,
+        { confirmText: 'Sim, excluir' }
+    );
+    if (confirmed) {
+        toggleUserStatus(uid, email, 'REVOKE');
     }
 }
 
@@ -1381,15 +1668,7 @@ window.loadValidityDashboard = async function () {
     }
 };
 
-// Auto-populate filter when loading validity dashboard
-const originalSwitchTab = window.switchTab;
-window.switchTab = function (tabId) {
-    if (originalSwitchTab) {
-        // We redefine it completely in the HTML scope usually, but let's hook into it or rely on the HTML directly.
-        // Actually, switchTab is declared in HTML, so we can't easily proxy it here without risk.
-        // The HTML already checks `tabId === 'validity' && loadValidityDashboard`. 
-    }
-}
+// NOTE: switchTab é declarado no HTML inline <script>. Não sobrescrever aqui.
 
 // Populate Sector Filter
 async function populateValidityFilter() {
@@ -1424,3 +1703,54 @@ window.loadValidityDashboard = async function () {
     await populateValidityFilter();
     await _loadVal();
 }
+
+// --- SALVAR DADOS BÁSICOS DA UNIDADE (inline form in "details-form") ---
+document.addEventListener('DOMContentLoaded', () => {
+    const detailsForm = document.getElementById('details-form');
+    if (!detailsForm) return;
+
+    detailsForm.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        if (!currentInstId) return;
+
+        const submitBtn = detailsForm.querySelector('button[type="submit"]');
+        const oldHtml = submitBtn ? submitBtn.innerHTML : '';
+        if (submitBtn) {
+            submitBtn.disabled = true;
+            submitBtn.innerHTML = `<i data-lucide="loader-2" class="w-4 h-4 animate-spin"></i> Salvando...`;
+            if (window.lucide) window.lucide.createIcons();
+        }
+
+        const name     = (document.getElementById('df-name')?.value || '').trim();
+        const tradeName = (document.getElementById('df-tradeName')?.value || '').trim();
+        const cnpj     = (document.getElementById('df-cnpj')?.value || '').trim();
+        const cnes     = (document.getElementById('df-cnes')?.value || '').trim();
+
+        try {
+            const instData = { name, tradeName, cnpj, cnes, updated_at: new Date() };
+
+            await updateDoc(doc(db, 'institutions', currentInstId), instData);
+
+            // Sincroniza também com o sub-documento de configurações para leitura pelo dashboard
+            await setDoc(
+                doc(db, 'institutions', currentInstId, 'configurations', 'main'),
+                instData,
+                { merge: true }
+            );
+
+            const nameDisplay = document.getElementById('inst-name-display');
+            if (nameDisplay) nameDisplay.innerText = name || 'Sem Nome';
+
+            showToast('Dados da unidade atualizados com sucesso!');
+        } catch (err) {
+            console.error(err);
+            showToast('Erro ao salvar dados da unidade.', 'error');
+        } finally {
+            if (submitBtn) {
+                submitBtn.disabled = false;
+                submitBtn.innerHTML = oldHtml;
+                if (window.lucide) window.lucide.createIcons();
+            }
+        }
+    });
+});

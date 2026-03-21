@@ -2,13 +2,150 @@ const { onDocumentUpdated, onDocumentCreated } = require("firebase-functions/v2/
 const { onObjectFinalized } = require("firebase-functions/v2/storage");
 const { onRequest, onCall, HttpsError } = require("firebase-functions/v2/https");
 const { initializeApp } = require("firebase-admin/app");
-const { getFirestore } = require("firebase-admin/firestore");
+const { getFirestore, FieldValue } = require("firebase-admin/firestore");
 const { getStorage } = require("firebase-admin/storage");
 const textToSpeech = require('@google-cloud/text-to-speech');
 const logger = require("firebase-functions/logger");
 const { archivePatientData } = require("./history.js");
 const { getAuth } = require("firebase-admin/auth");
 const { transformRows, loadToFirestore, reprocessRegexFields, normalizeSearch } = require("./cmedTransform.js");
+const crypto = require('crypto');
+const { Resend } = require("resend");
+const { defineSecret } = require("firebase-functions/params");
+
+initializeApp();
+
+const resendKey = defineSecret("RESEND_API_KEY");
+/**
+ * Updates system_configs/general_settings.
+ * Validates isSuperAdmin, merges per-category settings, writes atomic audit log.
+ */
+exports.updateSystemSettings = onCall(async (request) => {
+    if (!request.auth) {
+        throw new HttpsError('unauthenticated', 'Acesso negado.');
+    }
+
+    const db = getFirestore();
+    const uid = request.auth.uid;
+
+    const userSnap = await db.collection('user_profiles').doc(uid).get();
+    if (!userSnap.exists || userSnap.data().isSuperAdmin !== true) {
+        throw new HttpsError('permission-denied', 'Apenas Super Admins podem alterar estas configurações.');
+    }
+
+    const { settings, category } = request.data;
+    if (!settings || !category) {
+        throw new HttpsError('invalid-argument', 'settings e category são obrigatórios.');
+    }
+
+    try {
+        const batch = db.batch();
+        const configRef = db.collection('system_configs').doc('general_settings');
+        const logRef   = db.collection('audit_logs').doc();
+
+        batch.set(configRef, {
+            [category]: settings,
+            metadata: {
+                last_updated: FieldValue.serverTimestamp(),
+                updated_by: uid,
+                version: 1.0
+            }
+        }, { merge: true });
+
+        batch.set(logRef, {
+            type: 'SYSTEM_CONFIG_CHANGE',
+            action_type: 'SYSTEM_CONFIG_CHANGE',
+            category: category,
+            admin_id: uid,
+            actor_uid: uid,
+            actor_email: request.auth.token.email || 'N/A',
+            admin_name: userSnap.data().name || 'Super Admin',
+            establishment_id: 'SAAS_GLOBAL',
+            timestamp: FieldValue.serverTimestamp(),
+            created_at: new Date(),
+            changes: settings,
+            details: `Configuração "${category}" atualizada pelo Super Admin.`,
+            ip: request.rawRequest?.ip || 'N/A'
+        });
+
+        await batch.commit();
+        return { success: true };
+    } catch (error) {
+        logger.error('Erro ao atualizar configurações do sistema:', error);
+        throw new HttpsError('internal', 'Erro ao salvar no banco de dados.');
+    }
+});
+
+// ─── Resend E-mail Helper ────────────────────────────────────────
+/**
+ * Sends an invite e-mail via the Resend API.
+ * Requires the RESEND_API_KEY environment variable.
+ * @param {string} email
+ * @param {string} fullName
+ * @param {string} resetLink - Firebase password reset link
+ * @returns {Promise<{ok: boolean}>}
+ */
+async function sendViaResend(email, fullName, resetLink) {
+    const apiKey = process.env.RESEND_API_KEY;
+    if (!apiKey) throw new Error('RESEND_API_KEY n\u00e3o configurado nas vari\u00e1veis de ambiente das Functions.');
+
+    const htmlBody = `
+    <!DOCTYPE html>
+    <html lang="pt-BR">
+    <head><meta charset="UTF-8"><style>
+        body { font-family: 'Inter', sans-serif; background:#f3f4f6; margin:0; padding:40px 20px; }
+        .card { background:#ffffff; border-radius:12px; max-width:520px; margin:0 auto; overflow:hidden; box-shadow:0 4px 24px rgba(0,0,0,0.08); }
+        .header { background:#294d93; padding:32px; text-align:center; }
+        .header h1 { color:#ffffff; margin:0; font-size:22px; font-weight:700; letter-spacing:-0.5px; }
+        .header p { color:#a8bde0; margin:6px 0 0; font-size:13px; }
+        .body { padding:32px; }
+        .body p { color:#374151; font-size:15px; line-height:1.6; margin:0 0 16px; }
+        .btn { display:inline-block; background:#294d93; color:#ffffff !important; text-decoration:none; padding:14px 32px; border-radius:8px; font-weight:600; font-size:15px; }
+        .footer { padding:20px 32px; border-top:1px solid #e5e7eb; font-size:12px; color:#9ca3af; }
+    </style></head>
+    <body>
+        <div class="card">
+            <div class="header">
+                <h1>Bem-vindo(a) ao RegexMed</h1>
+                <p>Sistema de Gest\u00e3o de Atendimento</p>
+            </div>
+            <div class="body">
+                <p>Ol\u00e1, <strong>${fullName}</strong>!</p>
+                <p>Voc\u00ea foi convidado(a) para aceder ao <strong>RegexMed</strong>. Clique no bot\u00e3o abaixo para definir a sua senha e ativar o acesso:</p>
+                <p style="text-align:center; margin:28px 0;">
+                    <a class="btn" href="${resetLink}">Ativar Conta e Definir Senha</a>
+                </p>
+                <p>Este link \u00e9 v\u00e1lido por 24 horas. Ap\u00f3s expirar, solicite um novo convite ao seu administrador.</p>
+            </div>
+            <div class="footer">Se n\u00e3o esperava este e-mail, pode ignor\u00e1-lo com seguran\u00e7a. &copy; RegexMed.</div>
+        </div>
+    </body>
+    </html>`;
+
+    const res = await fetch('https://api.resend.com/emails', {
+        method: 'POST',
+        headers: {
+            'Authorization': `Bearer ${apiKey}`,
+            'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+            from: 'RegexMed <convites@regexmed.com.br>',
+            to: [email],
+            subject: 'Voc\u00ea foi convidado(a) para o RegexMed',
+            html: htmlBody,
+        })
+    });
+
+    if (res.status === 429) {
+        // Quota atingida — retorna flag para fallback
+        return { ok: false, quotaExceeded: true };
+    }
+    if (!res.ok) {
+        const errBody = await res.text();
+        throw new Error(`Resend API error ${res.status}: ${errBody}`);
+    }
+    return { ok: true };
+}
 
 // Initialize Firebase and Text-to-Speech client
 initializeApp();
@@ -31,7 +168,7 @@ exports.createInstitution = onCall(async (request) => {
         throw new HttpsError('permission-denied', 'Apenas Super Administradores podem criar instituições.');
     }
 
-    const { name, adminEmail, adminPassword } = request.data;
+    const { name, adminEmail, adminPassword, slug } = request.data;
     if (!name || !adminEmail || !adminPassword) {
         throw new HttpsError('invalid-argument', 'Nome, Email e Senha Administrativa são obrigatórios.');
     }
@@ -39,6 +176,7 @@ exports.createInstitution = onCall(async (request) => {
     try {
         const instRef = await db.collection('institutions').add({
             name: name,
+            slug: slug || null,
             adminEmail: adminEmail,
             adminName: 'Administrador Local',
             status: 'ACTIVE',
@@ -98,7 +236,13 @@ exports.secureInviteUser = onCall(async (request) => {
         throw new HttpsError('unauthenticated', 'The function must be called while authenticated.');
     }
 
-    const { email, fullName, roles, observation, cpf, gender, establishmentId, customFields, councilNumber, councilAcronym, councilCustomAcronym } = request.data;
+    const { email, fullName, roles, observation, cpf, gender, establishmentId, customFields, councilNumber, councilUF, councilAcronym, councilCustomAcronym } = request.data;
+
+    // Campos de conselho: aceita top-level OU via customFields (institution_dashboard envia via customFields)
+    const resolvedCouncilNumber        = councilNumber        || customFields?.councilNumber        || null;
+    const resolvedCouncilUF            = councilUF            || customFields?.councilUF            || null;
+    const resolvedCouncilAcronym       = councilAcronym       || customFields?.councilAcronym       || null;
+    const resolvedCouncilCustomAcronym = councilCustomAcronym || customFields?.councilCustomAcronym || null;
 
     // For SaaS super admin, establishmentId might be null.
     // We adjust the rule: if creating a global SaaS user, only SuperAdmins can do it.
@@ -171,9 +315,10 @@ exports.secureInviteUser = onCall(async (request) => {
             name: fullName,
             cpf: cpf || null,
             gender: gender || null,
-            councilNumber: councilNumber || null,
-            councilAcronym: councilAcronym || null,
-            councilCustomAcronym: councilCustomAcronym || null,
+            councilNumber: resolvedCouncilNumber,
+            councilUF: resolvedCouncilUF,
+            councilAcronym: resolvedCouncilAcronym,
+            councilCustomAcronym: resolvedCouncilCustomAcronym,
             activeInstitutionId: activeInstId,
             institutions: institutionsArray,
             updatedAt: now
@@ -197,9 +342,10 @@ exports.secureInviteUser = onCall(async (request) => {
                 roles, // Array of role strings
                 cpf: cpf || null,
                 gender: gender || null,
-                councilNumber: councilNumber || null,
-                councilAcronym: councilAcronym || null,
-                councilCustomAcronym: councilCustomAcronym || null,
+                councilNumber: resolvedCouncilNumber,
+                councilUF: resolvedCouncilUF,
+                councilAcronym: resolvedCouncilAcronym,
+                councilCustomAcronym: resolvedCouncilCustomAcronym,
                 status: 'ACTIVE',
                 customFields: customFields || {},
                 updatedAt: now,
@@ -221,12 +367,298 @@ exports.secureInviteUser = onCall(async (request) => {
             created_at: now
         });
 
-        return { success: true, uid: uid, isNewUser };
+        // 4. E-mail de convite (agnóstico de provedores e sistemas)
+        let emailProvider = 'FIREBASE'; // default seguro
+        try {
+            const emailSettingsSnap = await db.doc('system_configs/general_settings').get();
+            if (emailSettingsSnap.exists) {
+                const d = emailSettingsSnap.data();
+                emailProvider = d.communication?.active_provider ||
+                    d.active_email_provider ||
+                    d.active_provider || 'FIREBASE';
+            }
+        } catch (cfgErr) {
+            logger.warn('Não foi possível ler system_configs/general_settings. Usando Firebase como fallback.', cfgErr);
+        }
+
+        // Gera sempre o link de reset (usado como fallback ou como provider principal)
+        let resetLink = null;
+        try {
+            resetLink = await auth.generatePasswordResetLink(email);
+        } catch (linkErr) {
+            logger.warn('Não foi possível gerar link de reset:', linkErr.message);
+        }
+
+        if (emailProvider === 'RESEND' && resetLink) {
+            try {
+                const resendResult = await sendViaResend(email, fullName, resetLink);
+                if (resendResult.ok) {
+                    logger.info(`Convite enviado via Resend para ${email}`);
+                } else if (resendResult.quotaExceeded) {
+                    // Fallback automático para Firebase
+                    logger.warn(`Resend quota atingida (429). Usando Firebase fallback para ${email}`);
+                    emailProvider = 'FIREBASE';
+                }
+            } catch (resendErr) {
+                logger.error(`Falha no Resend (${resendErr.message}). Tentando Firebase fallback para ${email}`);
+                emailProvider = 'FIREBASE';
+            }
+        }
+
+        // Se for FIREBASE (ou fallback), usa o sistema de _sendInviteEmail com Trigger Email que estava na HEAD
+        if (emailProvider === 'FIREBASE' && isNewUser && email && establishmentId) {
+            try {
+                const instSnap = await db.doc(`institutions/${establishmentId}`).get();
+                const instName = instSnap.exists ? (instSnap.data().name || '') : '';
+                const appUrl = 'https://fila-atendimento-472912.web.app';
+                const { token } = await _generateInviteToken(db, {
+                    uid, email,
+                    institutionId: establishmentId,
+                    institutionName: instName,
+                    inviterName: request.auth.token.name || request.auth.token.email || ''
+                });
+                await _sendInviteEmail(db, {
+                    to: email,
+                    subject: `Convite de acesso — ${instName}`,
+                    html: _buildInviteEmailHtml({ fullName, institutionName: instName, inviteLink: `${appUrl}/?invite=${token}`, expiresHours: 48 })
+                });
+            } catch (emailErr) {
+                logger.warn('Falha ao enviar email de convite via Trigger Email extension:', emailErr.message);
+            }
+        }
+
+        return { success: true, uid: uid, isNewUser, emailProvider, resetLink };
 
     } catch (error) {
         logger.error("Error managing user:", error);
         throw new HttpsError('internal', error.message);
     }
+});
+
+// ─────────────────────────────────────────────────────────────────────────────
+// HELPERS INTERNOS — Email de Convite
+// ─────────────────────────────────────────────────────────────────────────────
+
+/**
+ * Gera um token de convite único de 48h, invalidando tokens anteriores do mesmo uid+instituição.
+ */
+async function _generateInviteToken(db, { uid, email, institutionId, institutionName, inviterName }) {
+    const now = new Date();
+    const expiresAt = new Date(now.getTime() + 48 * 60 * 60 * 1000);
+    const token = crypto.randomBytes(32).toString('hex');
+
+    // Invalidar tokens anteriores pendentes do mesmo uid + institutionId
+    const oldSnap = await db.collection('invite_tokens')
+        .where('uid', '==', uid)
+        .where('institutionId', '==', institutionId ?? null)
+        .where('used', '==', false)
+        .get();
+    if (!oldSnap.empty) {
+        const batch = db.batch();
+        oldSnap.forEach(d => batch.update(d.ref, { used: true, invalidatedAt: now }));
+        await batch.commit();
+    }
+
+    await db.collection('invite_tokens').doc(token).set({
+        token, uid, email,
+        institutionId: institutionId ?? null,
+        institutionName: institutionName ?? '',
+        inviterName: inviterName ?? '',
+        createdAt: now,
+        expiresAt,
+        used: false,
+        sentCount: 1,
+        lastSentAt: now
+    });
+    return { token, expiresAt };
+}
+
+/**
+ * Adiciona um documento na coleção `mail` para disparo pelo Firebase Trigger Email Extension.
+ */
+async function _sendInviteEmail(db, { to, subject, html }) {
+    await db.collection('mail').add({
+        to: [to],
+        message: { subject, html }
+    });
+}
+
+/**
+ * Constrói o HTML do email de convite com inline styles.
+ */
+function _buildInviteEmailHtml({ fullName, institutionName, inviteLink, expiresHours }) {
+    return `<!DOCTYPE html>
+<html lang="pt-BR">
+<head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0"></head>
+<body style="margin:0;padding:0;background:#0f172a;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Arial,sans-serif;">
+  <table width="100%" cellpadding="0" cellspacing="0" style="min-height:100vh;background:#0f172a;">
+    <tr><td align="center" style="padding:40px 16px;">
+      <table width="100%" style="max-width:520px;background:#1e293b;border-radius:16px;overflow:hidden;border:1px solid #334155;">
+        <!-- Header -->
+        <tr><td style="background:linear-gradient(135deg,#1e3a5f,#1e2a4a);padding:32px 40px;text-align:center;">
+          <div style="display:inline-block;width:56px;height:56px;background:#4f46e5;border-radius:14px;line-height:56px;font-size:28px;margin-bottom:16px;">🏥</div>
+          <h1 style="margin:0;color:#fff;font-size:22px;font-weight:800;letter-spacing:-0.5px;">IronHealth</h1>
+          <p style="margin:6px 0 0;color:#94a3b8;font-size:13px;">Gestão Hospitalar Integrada</p>
+        </td></tr>
+        <!-- Body -->
+        <tr><td style="padding:36px 40px;">
+          <p style="margin:0 0 8px;color:#94a3b8;font-size:13px;font-weight:600;text-transform:uppercase;letter-spacing:1px;">Convite de Acesso</p>
+          <h2 style="margin:0 0 20px;color:#f1f5f9;font-size:20px;font-weight:700;">Olá, ${fullName}!</h2>
+          <p style="margin:0 0 20px;color:#cbd5e1;font-size:14px;line-height:1.7;">
+            Você foi convidado(a) para acessar o sistema <strong style="color:#fff;">${institutionName}</strong> na plataforma IronHealth.
+          </p>
+          <p style="margin:0 0 28px;color:#cbd5e1;font-size:14px;line-height:1.7;">
+            Clique no botão abaixo para aceitar o convite e definir sua senha de acesso:
+          </p>
+          <!-- CTA Button -->
+          <div style="text-align:center;margin-bottom:28px;">
+            <a href="${inviteLink}" style="display:inline-block;background:#4f46e5;color:#fff;text-decoration:none;font-size:15px;font-weight:700;padding:14px 36px;border-radius:10px;letter-spacing:0.2px;">
+              Aceitar Convite →
+            </a>
+          </div>
+          <!-- Expiry notice -->
+          <div style="background:#0f172a;border:1px solid #334155;border-radius:10px;padding:14px 18px;margin-bottom:24px;">
+            <p style="margin:0;color:#94a3b8;font-size:12px;line-height:1.6;">
+              ⏰ <strong style="color:#f59e0b;">Atenção:</strong> Este link expira em <strong style="color:#fbbf24;">${expiresHours} horas</strong>.
+              Após esse prazo, solicite um novo convite ao administrador.
+            </p>
+          </div>
+          <!-- Link fallback -->
+          <p style="margin:0;color:#64748b;font-size:11px;line-height:1.6;">
+            Se o botão não funcionar, copie e cole este link no navegador:<br>
+            <a href="${inviteLink}" style="color:#818cf8;word-break:break-all;">${inviteLink}</a>
+          </p>
+        </td></tr>
+        <!-- Footer -->
+        <tr><td style="padding:20px 40px;border-top:1px solid #1e293b;text-align:center;">
+          <p style="margin:0;color:#475569;font-size:11px;">© ${new Date().getFullYear()} IronHealth · Este é um email automático, não responda.</p>
+        </td></tr>
+      </table>
+    </td></tr>
+  </table>
+</body>
+</html>`;
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// CLOUD FUNCTION: resendInviteEmail
+// ─────────────────────────────────────────────────────────────────────────────
+
+/**
+ * Reenvia o email de convite para um usuário já cadastrado.
+ * Parâmetros: { uid, institutionId }
+ */
+exports.resendInviteEmail = onCall(async (request) => {
+    if (!request.auth) {
+        throw new HttpsError('unauthenticated', 'Autenticação obrigatória.');
+    }
+
+    const { uid, institutionId } = request.data;
+    if (!uid) throw new HttpsError('invalid-argument', 'uid é obrigatório.');
+
+    const db = getFirestore();
+
+    // Verificar permissão: SuperAdmin ou ADM local da instituição
+    let isSuperAdmin = false;
+    const callerProfile = await db.collection('user_profiles').doc(request.auth.uid).get();
+    if (callerProfile.exists && callerProfile.data().isSuperAdmin === true) isSuperAdmin = true;
+
+    if (!isSuperAdmin && institutionId) {
+        const callerDoc = await db.doc(`institutions/${institutionId}/users/${request.auth.uid}`).get();
+        const callerData = callerDoc.data();
+        const isAdmin = callerData && callerData.roles &&
+            (callerData.roles.includes('admin') || callerData.roles.includes('ADM'));
+        if (!isAdmin) throw new HttpsError('permission-denied', 'Apenas administradores podem reenviar convites.');
+    } else if (!isSuperAdmin) {
+        throw new HttpsError('permission-denied', 'Permissão negada.');
+    }
+
+    // Buscar dados do usuário convidado
+    const targetProfile = await db.collection('user_profiles').doc(uid).get();
+    if (!targetProfile.exists) throw new HttpsError('not-found', 'Usuário não encontrado.');
+    const { email, name: fullName } = targetProfile.data();
+    if (!email) throw new HttpsError('internal', 'Email do usuário não encontrado.');
+
+    // Buscar nome da instituição
+    let instName = '';
+    if (institutionId) {
+        const instSnap = await db.doc(`institutions/${institutionId}`).get();
+        if (instSnap.exists) instName = instSnap.data().name || '';
+    }
+
+    // Gerar novo token (invalida anteriores)
+    const appUrl = 'https://fila-atendimento-472912.web.app';
+    const { token } = await _generateInviteToken(db, {
+        uid, email,
+        institutionId: institutionId ?? null,
+        institutionName: instName,
+        inviterName: request.auth.token.name || request.auth.token.email || ''
+    });
+
+    // Enviar email
+    await _sendInviteEmail(db, {
+        to: email,
+        subject: `Convite de acesso — ${instName}`,
+        html: _buildInviteEmailHtml({ fullName: fullName || email, institutionName: instName, inviteLink: `${appUrl}/?invite=${token}`, expiresHours: 48 })
+    });
+
+    // Auditoria
+    await db.collection('audit_logs').add({
+        action_type: 'RESEND_INVITE',
+        actor_uid: request.auth.uid,
+        actor_email: request.auth.token.email,
+        target_uid: uid,
+        target_email: email,
+        establishment_id: institutionId || 'SAAS_GLOBAL',
+        details: `Convite reenviado para ${email}`,
+        created_at: new Date()
+    });
+
+    return { success: true };
+});
+
+// ─────────────────────────────────────────────────────────────────────────────
+// CLOUD FUNCTION: acceptInvite
+// ─────────────────────────────────────────────────────────────────────────────
+
+/**
+ * Valida um token de convite e retorna um customToken para sign-in.
+ * Não requer autenticação prévia (request.auth pode ser null).
+ * Parâmetros: { token }
+ */
+exports.acceptInvite = onCall(async (request) => {
+    const { token } = request.data;
+    if (!token || typeof token !== 'string' || token.length !== 64) {
+        throw new HttpsError('invalid-argument', 'Token inválido.');
+    }
+
+    const db = getFirestore();
+    const auth = getAuth();
+
+    const tokenDoc = await db.collection('invite_tokens').doc(token).get();
+    if (!tokenDoc.exists) {
+        throw new HttpsError('not-found', 'Token de convite não encontrado.');
+    }
+
+    const data = tokenDoc.data();
+
+    if (data.used) {
+        throw new HttpsError('failed-precondition', 'Este convite já foi utilizado (used).');
+    }
+
+    const now = new Date();
+    const expiresAt = data.expiresAt instanceof Date ? data.expiresAt : data.expiresAt.toDate();
+    if (now > expiresAt) {
+        throw new HttpsError('deadline-exceeded', 'Este convite expirou (expired).');
+    }
+
+    // Marcar como usado
+    await tokenDoc.ref.update({ used: true, usedAt: now });
+
+    // Criar custom token para sign-in no cliente
+    const customToken = await auth.createCustomToken(data.uid);
+
+    return { customToken, email: data.email };
 });
 
 /**
@@ -1517,3 +1949,37 @@ exports.reprocessRegex = onCall(
         }
     }
 );
+
+// ─── ANTIGRAVITY RESEND DISPATCH ────────────────────────────────────────
+exports.antigravitySendEmail = onCall({ secrets: [resendKey] }, async (request) => {
+    // Validação estrita de Super Admin
+    if (!request.auth || !request.auth.token || !request.auth.token.isSuperAdmin) {
+        throw new HttpsError('permission-denied', 'Acesso restrito ao Super Administrador.');
+    }
+
+    const resend = new Resend(resendKey.value());
+    const { to, subject, html, templateId } = request.data;
+
+    if (!to || !subject || !html) {
+        throw new HttpsError('invalid-argument', 'Destinatário (to), assunto (subject) e conteúdo (html) são obrigatórios.');
+    }
+
+    try {
+        const response = await resend.emails.send({
+            from: 'Sistema <noreply@send.mail.regexmed.com.br>',
+            to,
+            subject,
+            html,
+            headers: templateId ? { 'X-Entity-Ref-ID': templateId } : undefined
+        });
+
+        if (response.error) {
+             throw new Error(response.error.message);
+        }
+
+        return { success: true, messageId: response.data?.id };
+    } catch (error) {
+        logger.error('Erro no disparo Resend via Antigravity:', error);
+        throw new HttpsError('internal', error.message);
+    }
+});

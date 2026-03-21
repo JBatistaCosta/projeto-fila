@@ -4,6 +4,8 @@ import {
     onAuthStateChanged,
     signInWithEmailAndPassword,
     createUserWithEmailAndPassword,
+    signInWithCustomToken,
+    updatePassword,
     signOut
 } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
 import {
@@ -12,6 +14,7 @@ import {
     limit, startAt, endAt, startAfter, runTransaction, increment, arrayUnion, arrayRemove, Timestamp
 } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
 import { ref, uploadBytes, getDownloadURL } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-storage.js";
+import { httpsCallable } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-functions.js";
 
 // UI e Serviços
 import { CertificateModal } from './ui/CertificateModal.js';
@@ -97,14 +100,30 @@ const urlParams = new URLSearchParams(window.location.search);
 const qrSessionId = urlParams.get('qrSessionId');
 const establishmentId = urlParams.get('establishmentId');
 
+// Capturar token de convite (se presente) e limpar URL imediatamente
+const _inviteToken = urlParams.get('invite') || null;
+if (_inviteToken) {
+    window.history.replaceState({}, '', window.location.pathname);
+}
+// Flag de módulo: true enquanto o usuário está na tela de definição de senha do convite.
+// Impede que onAuthStateChanged dispare handleUserLogin antes da senha ser definida.
+let _invitePasswordPending = false;
+
 if (qrSessionId && establishmentId) {
     handleQrCodeMode();
 } else {
     // Modo Normal (Estabelecimento)
     onAuthStateChanged(auth, async (user) => {
         if (user && !user.isAnonymous) {
+            // Se está na tela de definição de senha do convite, aguardar antes de continuar
+            if (_invitePasswordPending) return;
             await handleUserLogin(user);
         } else {
+            // Sem sessão: verificar se há token de convite pendente
+            if (_inviteToken) {
+                handleInviteAcceptance(_inviteToken);
+                return;
+            }
             handleUserLogout(user);
         }
     });
@@ -112,181 +131,504 @@ if (qrSessionId && establishmentId) {
 
 // --- LÓGICA DE LOGIN/LOGOUT ---
 
+// ─── Portal Card Labels & Badge Classes ───────────────────────────────────────
+const PORTAL_LABELS = { admin: 'Administração', hospital: 'Hospital / Clínica', panel: 'Painel de Avisos', billing: 'Faturamento' };
+const PORTAL_BADGE_CLASSES = { admin: 'bg-indigo-500/15 text-indigo-300 border border-indigo-500/30', hospital: 'bg-rose-500/15 text-rose-300 border border-rose-500/30', panel: 'bg-slate-400/15 text-slate-200 border border-slate-400/30', billing: 'bg-emerald-500/15 text-emerald-300 border border-emerald-500/30' };
+
+window.selectPortalCard = function (type) {
+    state.selectedPortal = type;
+    document.getElementById('portal-cards-grid').classList.add('hidden');
+    document.getElementById('login-panel').classList.remove('hidden');
+    const badge = document.getElementById('selected-portal-badge');
+    badge.textContent = PORTAL_LABELS[type] || type;
+    badge.className = `text-xs font-bold px-3 py-1 rounded-full ${PORTAL_BADGE_CLASSES[type] || ''}`;
+    document.getElementById('login-email')?.focus();
+};
+
+window.showPortalCards = function () {
+    document.getElementById('portal-cards-grid').classList.remove('hidden');
+    document.getElementById('login-panel').classList.add('hidden');
+    document.getElementById('invite-panel')?.classList.add('hidden');
+    const err = document.getElementById('login-error');
+    if (err) { err.textContent = ''; err.classList.add('hidden'); }
+};
+
+// Cancela o processo de login/contexto e faz logout (funciona em qualquer etapa)
+window.ctxCancelAndLogout = async function () {
+    try {
+        await signOut(auth);
+        // onAuthStateChanged detecta user=null e chama handleUserLogout → mostra portal cards
+    } catch (err) {
+        console.error('Erro ao fazer logout:', err);
+        window.showPortalCards();
+    }
+};
+
+// ─── Invite Acceptance Flow ────────────────────────────────────────────────────
+
+async function handleInviteAcceptance(token) {
+    // Garantir que o auth-container está visível e mostrar o painel de convite
+    const authContainer = document.getElementById('auth-container');
+    if (authContainer) authContainer.classList.remove('hidden');
+    document.getElementById('portal-cards-grid')?.classList.add('hidden');
+    document.getElementById('login-panel')?.classList.add('hidden');
+    const invitePanel = document.getElementById('invite-panel');
+    if (invitePanel) invitePanel.classList.remove('hidden');
+
+    try {
+        const acceptFn = httpsCallable(functions, 'acceptInvite');
+        const result = await acceptFn({ token });
+        const { customToken, email } = result.data;
+
+        // Atualizar label com email do usuário
+        const label = document.getElementById('invite-institution-label');
+        if (label) label.textContent = `Bem-vindo(a)! Acesso para: ${email}`;
+
+        // Sign in com custom token — ativar flag ANTES para bloquear onAuthStateChanged
+        _invitePasswordPending = true;
+        await signInWithCustomToken(auth, customToken);
+
+        // Mostrar formulário de senha
+        document.getElementById('invite-loading')?.classList.add('hidden');
+        document.getElementById('invite-form-section')?.classList.remove('hidden');
+        document.getElementById('invite-password')?.focus();
+
+    } catch (err) {
+        console.error('Erro ao aceitar convite:', err);
+        document.getElementById('invite-loading')?.classList.add('hidden');
+        document.getElementById('invite-error-section')?.classList.remove('hidden');
+        const msg = document.getElementById('invite-error-msg');
+        if (msg) {
+            if (err.message?.includes('expired') || err.code === 'functions/deadline-exceeded')
+                msg.textContent = 'Este convite expirou. Solicite um novo ao administrador.';
+            else if (err.message?.includes('used') || err.code === 'functions/failed-precondition')
+                msg.textContent = 'Este convite já foi utilizado. Faça login normalmente.';
+            else
+                msg.textContent = 'Link inválido ou expirado. Solicite um novo convite.';
+        }
+    }
+}
+
+window.submitInvitePassword = async function () {
+    const pwd = document.getElementById('invite-password')?.value?.trim() || '';
+    const conf = document.getElementById('invite-password-confirm')?.value?.trim() || '';
+
+    if (pwd !== conf) { Toast.error('As senhas não coincidem.'); return; }
+    if (pwd.length < 8) { Toast.error('A senha deve ter no mínimo 8 caracteres.'); return; }
+
+    const btn = document.querySelector('#invite-form-section button');
+    if (btn) { btn.disabled = true; btn.textContent = 'Aguarde...'; }
+
+    try {
+        await updatePassword(auth.currentUser, pwd);
+        Toast.success('Senha definida! Bem-vindo ao sistema.');
+
+        // Liberar flag e ocultar painel — onAuthStateChanged já não bloqueará mais
+        _invitePasswordPending = false;
+        document.getElementById('invite-panel')?.classList.add('hidden');
+
+        // Disparar manualmente o fluxo de login
+        await handleUserLogin(auth.currentUser);
+
+    } catch (err) {
+        Toast.error('Erro ao definir senha: ' + err.message);
+        if (btn) { btn.disabled = false; btn.textContent = 'Definir Senha e Entrar'; }
+    }
+};
+
+// ─── Context Modal State ───────────────────────────────────────────────────────
+let _ctxUser = null;
+let _ctxStep = 1;
+let _ctxInstitutions = []; // [{id, name, logoUrl}]
+let _ctxRolesData = [];    // [{id, name, acronym}]
+let _ctxRooms = [];        // [{id, name}]
+let _ctxSelectedInstitution = null;
+let _ctxSelectedRole = null;
+let _ctxSelectedRoom = null;
+
+// ─── handleUserLogin ───────────────────────────────────────────────────────────
 async function handleUserLogin(user) {
     state.user = user;
+    _ctxUser = user;
 
-    // --- NOVA LÓGICA: Ler estabelecimento do Perfil Global ---
     try {
         const profileRef = doc(db, 'user_profiles', user.uid);
         const profileSnap = await getDoc(profileRef);
 
-        if (profileSnap.exists()) {
-            const data = profileSnap.data();
-            // Suporte para o fallback do isSuperAdmin caso não tenha institution.
-            if (data.activeInstitutionId) {
-                state.establishmentId = data.activeInstitutionId;
-            } else if (data.institutions && data.institutions.length > 0) {
-                state.establishmentId = data.institutions[0]; // Pega a primeira que achar
+        let institutionIds = [];
+
+        if (!profileSnap.exists()) {
+            // Fallback legado
+            const oldSnap = await getDoc(doc(db, 'users', user.uid));
+            if (oldSnap.exists() && oldSnap.data().instituicao) {
+                institutionIds = [oldSnap.data().instituicao];
             }
         } else {
-            // FALLBACK LEGADO (Para o admin inicial não ficar trancado caso tenha apagado o perfil)
-            const oldRef = doc(db, 'users', user.uid);
-            const oldSnap = await getDoc(oldRef);
-            if (oldSnap.exists() && oldSnap.data().instituicao) {
-                state.establishmentId = oldSnap.data().instituicao;
+            const data = profileSnap.data();
+
+            // Super Admin → redirecionar sem modal
+            if (data.isSuperAdmin === true) {
+                Toast.info('Redirecionando para o Painel Super Admin...');
+                setTimeout(() => { window.location.href = '/admin.html'; }, 1200);
+                return;
             }
+
+            institutionIds = data.institutions || (data.activeInstitutionId ? [data.activeInstitutionId] : []);
         }
-    } catch (e) {
-        console.error("Erro lendo perfil global:", e);
-    }
-    // -----------------------------------------------------
 
-    // REMOVIDO: O bloco "HARDCODE TEMPORÁRIO PARA NÃO TRAVAR O ADMIN CENTRAL"
-
-    if (!state.establishmentId) {
-        console.error("Usuário sem Instituição vinculada.", user.email);
-
-        // Verifica se é Super Admin para redirecionar de forma inteligente
-        const profileRef = doc(db, 'user_profiles', user.uid);
-        const profileSnap = await getDoc(profileRef);
-        if (profileSnap.exists() && profileSnap.data().isSuperAdmin === true) {
-            Toast.info('Redirecionando para o Painel Super Admin...');
-            setTimeout(() => { window.location.href = '/admin.html'; }, 1500);
+        if (institutionIds.length === 0) {
+            Toast.error('Sua conta não possui uma instituição vinculada. Contate o Suporte.');
+            await signOut(auth);
             return;
         }
 
-        Toast.error('Sua conta não possui uma instituição vinculada. Contate o Suporte.');
+        // Buscar nomes das instituições em paralelo
+        _ctxInstitutions = await Promise.all(institutionIds.map(async (id) => {
+            try {
+                const snap = await getDoc(doc(db, 'institutions', id));
+                if (snap.exists()) {
+                    const d = snap.data();
+                    return { id, name: d.name || id, logoUrl: d.logoUrl || d.logo1_url || null, status: d.status };
+                }
+                return { id, name: id, logoUrl: null };
+            } catch { return { id, name: id, logoUrl: null }; }
+        }));
+
+        // Filtrar apenas instituições ativas (excluir ARCHIVED)
+        _ctxInstitutions = _ctxInstitutions.filter(i => i.status !== 'ARCHIVED');
+
+        if (_ctxInstitutions.length === 0) {
+            Toast.error('Nenhuma instituição ativa vinculada. Contate o Suporte.');
+            await signOut(auth);
+            return;
+        }
+
+        _ctxShowContextModal();
+
+    } catch (error) {
+        console.error("Erro setup inicial:", error);
+        Toast.error('Erro ao carregar dados do usuário.');
         await signOut(auth);
+    }
+}
+
+// ─── Context Modal — Exibição e Navegação ─────────────────────────────────────
+function _ctxShowContextModal() {
+    _ctxStep = 1;
+    _ctxSelectedInstitution = _ctxInstitutions.length === 1 ? _ctxInstitutions[0] : null;
+    _ctxSelectedRole = null;
+    _ctxSelectedRoom = null;
+
+    const hasStep3 = (state.selectedPortal === 'hospital' || state.selectedPortal === 'panel');
+
+    // Stepper visibility
+    document.getElementById('ctx-step3-indicator').classList.toggle('hidden', !hasStep3);
+    document.getElementById('ctx-line-2').classList.toggle('hidden', !hasStep3);
+
+    // Portal badge in modal
+    const ctxBadge = document.getElementById('ctx-portal-badge');
+    ctxBadge.textContent = PORTAL_LABELS[state.selectedPortal] || '';
+    ctxBadge.className = `text-xs font-bold px-3 py-1 rounded-full flex-shrink-0 ${PORTAL_BADGE_CLASSES[state.selectedPortal] || ''}`;
+
+    _ctxRenderStep(1);
+    document.getElementById('context-modal').classList.remove('hidden');
+    document.getElementById('context-modal').classList.add('flex');
+}
+
+function _ctxRenderStep(step) {
+    _ctxStep = step;
+
+    // Show/hide panels
+    ['ctx-step1', 'ctx-step2', 'ctx-step3'].forEach((id, i) => {
+        document.getElementById(id)?.classList.toggle('hidden', i + 1 !== step);
+    });
+
+    // Stepper dots & labels
+    const labels = ['Lotação', 'Cargo', 'Ambiente'];
+    [1, 2, 3].forEach(n => {
+        const dot = document.getElementById(`ctx-dot-${n}`);
+        const lbl = document.getElementById(`ctx-label-${n}`);
+        if (!dot || !lbl) return;
+        dot.classList.toggle('active', n <= step);
+        lbl.className = `text-[10px] font-bold uppercase tracking-wide ${n <= step ? 'text-indigo-400' : 'text-slate-600'}`;
+    });
+
+    // Back button
+    const backBtn = document.getElementById('ctx-back-btn');
+    backBtn.classList.toggle('hidden', step === 1);
+
+    // Next button label
+    const nextBtn = document.getElementById('ctx-next-btn');
+    const hasStep3 = (state.selectedPortal === 'hospital' || state.selectedPortal === 'panel');
+    const isLastStep = (step === 2 && !hasStep3) || step === 3;
+    nextBtn.textContent = isLastStep ? '✓ Entrar no Sistema' : 'Próximo →';
+
+    // Populate content
+    if (step === 1) _ctxRenderInstitutions();
+    if (step === 2) _ctxRenderRoles();
+    if (step === 3) _ctxRenderRooms();
+
+    // Enable/disable next based on selection
+    _ctxUpdateNextBtn();
+}
+
+function _ctxUpdateNextBtn() {
+    const nextBtn = document.getElementById('ctx-next-btn');
+    let enabled = false;
+    if (_ctxStep === 1) enabled = !!_ctxSelectedInstitution;
+    if (_ctxStep === 2) enabled = !!_ctxSelectedRole;
+    if (_ctxStep === 3) enabled = !!_ctxSelectedRoom;
+    nextBtn.disabled = !enabled;
+}
+
+function _ctxRenderInstitutions() {
+    const list = document.getElementById('ctx-institutions-list');
+    list.innerHTML = _ctxInstitutions.map(inst => `
+        <button onclick="_ctxSelectInstitution('${inst.id}')"
+            class="ctx-item-btn w-full flex items-center gap-3 p-3 rounded-xl border transition-all text-left
+                   ${_ctxSelectedInstitution?.id === inst.id ? 'border-indigo-500 bg-indigo-500/10' : 'border-slate-800 bg-slate-950 hover:border-slate-600'}"
+            data-inst-id="${inst.id}">
+            <div class="w-10 h-10 rounded-xl flex-shrink-0 bg-slate-800 flex items-center justify-center overflow-hidden">
+                ${inst.logoUrl ? `<img src="${inst.logoUrl}" class="w-full h-full object-contain" onerror="this.parentElement.innerHTML='🏥'">` : '<span class="text-lg">🏥</span>'}
+            </div>
+            <div class="flex-1 min-w-0">
+                <div class="text-sm font-bold text-white truncate">${inst.name}</div>
+                <div class="text-[10px] text-slate-500 font-mono">${inst.id.substring(0, 12)}…</div>
+            </div>
+            ${_ctxSelectedInstitution?.id === inst.id ? '<div class="w-5 h-5 rounded-full bg-indigo-500 flex items-center justify-center flex-shrink-0"><span class="text-white text-xs">✓</span></div>' : ''}
+        </button>
+    `).join('');
+}
+
+window._ctxSelectInstitution = function (id) {
+    _ctxSelectedInstitution = _ctxInstitutions.find(i => i.id === id) || null;
+    _ctxRenderInstitutions();
+    _ctxUpdateNextBtn();
+};
+
+function _ctxRenderRoles() {
+    const list = document.getElementById('ctx-roles-list');
+    if (_ctxRolesData.length === 0) {
+        list.innerHTML = '<p class="text-slate-500 text-sm text-center py-4">Nenhum cargo cadastrado nesta instituição.</p>';
+        return;
+    }
+    list.innerHTML = _ctxRolesData.map(role => `
+        <button onclick="_ctxSelectRole('${role.id}')"
+            class="ctx-item-btn w-full flex items-center gap-3 p-3 rounded-xl border transition-all text-left
+                   ${_ctxSelectedRole?.id === role.id ? 'border-indigo-500 bg-indigo-500/10' : 'border-slate-800 bg-slate-950 hover:border-slate-600'}"
+            data-role-id="${role.id}">
+            <div class="w-9 h-9 rounded-lg flex-shrink-0 bg-indigo-500/10 flex items-center justify-center text-indigo-400 text-sm font-bold">
+                ${(role.acronym || role.name || '?').substring(0, 3).toUpperCase()}
+            </div>
+            <div class="flex-1">
+                <div class="text-sm font-bold text-white">${role.name}</div>
+                ${role.cbo ? `<div class="text-[10px] text-slate-500">CBO ${role.cbo}</div>` : ''}
+            </div>
+            ${_ctxSelectedRole?.id === role.id ? '<div class="w-5 h-5 rounded-full bg-indigo-500 flex items-center justify-center flex-shrink-0"><span class="text-white text-xs">✓</span></div>' : ''}
+        </button>
+    `).join('');
+}
+
+window._ctxSelectRole = function (id) {
+    _ctxSelectedRole = _ctxRolesData.find(r => r.id === id) || null;
+    _ctxRenderRoles();
+    _ctxUpdateNextBtn();
+};
+
+function _ctxRenderRooms() {
+    const list = document.getElementById('ctx-rooms-list');
+    if (_ctxRooms.length === 0) {
+        list.innerHTML = '<p class="text-slate-500 text-sm text-center py-4">Nenhum ambiente cadastrado. Você ainda poderá entrar no sistema.</p>';
+        // Allow proceed without room
+        if (!_ctxSelectedRoom) _ctxSelectedRoom = { id: null, name: '' };
+        _ctxUpdateNextBtn();
+        return;
+    }
+    list.innerHTML = _ctxRooms.map(room => `
+        <button onclick="_ctxSelectRoom('${room.id}')"
+            class="ctx-item-btn w-full flex items-center gap-3 p-3 rounded-xl border transition-all text-left
+                   ${_ctxSelectedRoom?.id === room.id ? 'border-emerald-500 bg-emerald-500/10' : 'border-slate-800 bg-slate-950 hover:border-slate-600'}"
+            data-room-id="${room.id}">
+            <div class="w-9 h-9 rounded-lg flex-shrink-0 bg-emerald-500/10 flex items-center justify-center text-emerald-400">
+                <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" d="M3.75 21h16.5M4.5 3h15M5.25 3v18m13.5-18v18M9 6.75h1.5m-1.5 3h1.5m-1.5 3h1.5m3-6H15m-1.5 3H15m-1.5 3H15M9 21v-3.375c0-.621.504-1.125 1.125-1.125h3.75c.621 0 1.125.504 1.125 1.125V21"/></svg>
+            </div>
+            <div class="flex-1">
+                <div class="text-sm font-bold text-white">${room.name}</div>
+                ${room.typeLabel ? `<div class="text-[10px] text-slate-500">${room.typeLabel}</div>` : ''}
+            </div>
+            ${_ctxSelectedRoom?.id === room.id ? '<div class="w-5 h-5 rounded-full bg-emerald-500 flex items-center justify-center flex-shrink-0"><span class="text-white text-xs">✓</span></div>' : ''}
+        </button>
+    `).join('');
+}
+
+window._ctxSelectRoom = function (id) {
+    _ctxSelectedRoom = _ctxRooms.find(r => r.id === id) || null;
+    _ctxRenderRooms();
+    _ctxUpdateNextBtn();
+};
+
+window.ctxGoBack = function () {
+    if (_ctxStep > 1) _ctxRenderStep(_ctxStep - 1);
+};
+
+window.ctxGoNext = async function () {
+    const hasStep3 = (state.selectedPortal === 'hospital' || state.selectedPortal === 'panel');
+    const nextBtn = document.getElementById('ctx-next-btn');
+
+    if (_ctxStep === 1) {
+        // Load roles for chosen institution
+        nextBtn.disabled = true;
+        nextBtn.textContent = 'Carregando…';
+        try {
+            await _ctxLoadRoles(_ctxSelectedInstitution.id);
+
+            // Auto-avançar se houver apenas 1 cargo, nenhum cargo, ou se for Admin (ADM/admin/SYS_ADMIN)
+            const adminRoles = ['ADM', 'admin', 'ADMIN.', 'SYS_ADMIN'];
+            const containsAdmin = _ctxRolesData.some(r => adminRoles.includes(r.id));
+
+            if (_ctxRolesData.length <= 1 || containsAdmin) {
+                // Se o usuário já tiver um papel pré-definido (ex: __no_role__), mantemos.
+                // Caso contrário, escolhemos o adm ou o único disponível
+                if (!_ctxSelectedRole) {
+                    _ctxSelectedRole = containsAdmin
+                        ? (_ctxRolesData.find(r => adminRoles.includes(r.id)) || _ctxRolesData[0])
+                        : _ctxRolesData[0];
+                }
+
+                if (!hasStep3) {
+                    await _ctxFinalize();
+                } else {
+                    nextBtn.disabled = true;
+                    await _ctxLoadRooms(_ctxSelectedInstitution.id);
+                    _ctxRenderStep(3);
+                }
+                return;
+            }
+
+            _ctxRenderStep(2);
+        } catch (e) {
+            Toast.error('Erro ao carregar cargos.');
+            nextBtn.disabled = false;
+            nextBtn.textContent = 'Próximo →';
+        }
+    } else if (_ctxStep === 2) {
+        if (!hasStep3) {
+            await _ctxFinalize();
+        } else {
+            nextBtn.disabled = true;
+            nextBtn.textContent = 'Carregando…';
+            try {
+                await _ctxLoadRooms(_ctxSelectedInstitution.id);
+                _ctxRenderStep(3);
+            } catch (e) {
+                Toast.error('Erro ao carregar ambientes.');
+                nextBtn.disabled = false;
+                nextBtn.textContent = 'Próximo →';
+            }
+        }
+    } else if (_ctxStep === 3) {
+        await _ctxFinalize();
+    }
+};
+
+async function _ctxLoadRoles(institutionId) {
+    const instUserSnap = await getDoc(doc(db, `institutions/${institutionId}/users`, _ctxUser.uid));
+    const userRoles = instUserSnap.exists() ? (instUserSnap.data().roles || []) : [];
+
+    if (userRoles.length === 0) {
+        _ctxRolesData = [];
+        _ctxSelectedRole = { id: '__no_role__', name: 'Sem cargo definido', cbo: null, acronym: '' };
         return;
     }
 
+    const rolesSnap = await getDocs(collection(db, 'app_roles'));
+    _ctxRolesData = [];
+    rolesSnap.forEach(d => {
+        if (userRoles.includes(d.id)) {
+            _ctxRolesData.push({ id: d.id, name: d.data().name || d.id, cbo: d.data().cbo || null, acronym: d.data().acronym || '' });
+        }
+    });
+
+    // Pré-selecionar se único
+    if (_ctxRolesData.length === 1) _ctxSelectedRole = _ctxRolesData[0];
+}
+
+async function _ctxLoadRooms(institutionId) {
+    const q = query(collection(db, 'hospital_locations'),
+        where('institution_id', '==', institutionId),
+        orderBy('position'));
+    const snap = await getDocs(q);
+    const locs = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+
+    if (state.selectedPortal === 'hospital') {
+        // Salas de atendimento clínico
+        _ctxRooms = locs.filter(l => l.is_attendance === true && l.status !== 'INACTIVE');
+    } else {
+        // Panel: qualquer setor ativo
+        _ctxRooms = locs.filter(l => l.status !== 'INACTIVE');
+    }
+
+    _ctxRooms = _ctxRooms.map(l => ({ id: l.id, name: l.name || l.id, typeLabel: l.type_code || '' }));
+    if (_ctxRooms.length === 1) _ctxSelectedRoom = _ctxRooms[0];
+}
+
+async function _ctxFinalize() {
+    const nextBtn = document.getElementById('ctx-next-btn');
+    nextBtn.disabled = true;
+    nextBtn.textContent = 'Entrando…';
+
     try {
-        const userDoc = await getDoc(doc(db, "institutions", state.establishmentId));
-        let institutionData = {};
-        if (userDoc.exists()) {
-            institutionData = userDoc.data();
-            dom.establishmentNameDisplay.textContent = institutionData.name || 'Instituição';
-        }
+        const instId = _ctxSelectedInstitution.id;
+        const instName = _ctxSelectedInstitution.name;
+        const roleId = _ctxSelectedRole?.id !== '__no_role__' ? _ctxSelectedRole?.id : null;
+        const roleName = _ctxSelectedRole?.name || '';
+        const roomId = _ctxSelectedRoom?.id || null;
+        const roomName = _ctxSelectedRoom?.name || '';
 
-        const configRef = doc(db, `institutions/${state.establishmentId}/configurations/main`);
-        const configSnap = await getDoc(configRef);
-        if (configSnap.exists()) {
-            const configData = configSnap.data();
-            // Mescla dados do documento de instituição (topo) com a config interna (subcoleção)
-            state.config = {
-                ...defaultConfig,
-                ...configData,
-                nomeInstituicao: institutionData.name || configData.nomeInstituicao || defaultConfig.nomeInstituicao,
-                cnes: institutionData.cnes || configData.cnes || '',
-                nomeMantenedora: institutionData.mantenedora || configData.nomeMantenedora || '',
-                adminName: institutionData.adminName || configData.adminName || '',
-                adminEmail: institutionData.adminEmail || configData.adminEmail || ''
-            };
-        } else {
-            // Se a config/main ainda não existir, usa o do topo como base
-            state.config = {
-                ...defaultConfig,
-                nomeInstituicao: institutionData.name || defaultConfig.nomeInstituicao,
-                cnes: institutionData.cnes || '',
-                nomeMantenedora: institutionData.mantenedora || '',
-                adminName: institutionData.adminName || '',
-                adminEmail: institutionData.adminEmail || ''
-            };
-        }
-        updateHeaderUI();
-
-        // --- SISTEMA DE PERMISSÕES RBAC ---
-        state.permissions = {
-            module_reception_view: false,
-            module_triage: false,
-            module_medical_record: false,
-            module_pharmacy: false,
-            module_admin: false,
-            module_inpatient: false,
-            module_hygiene: false,
-            is_sys_admin: false // Super admin ou criador da clínica
+        // Persistir contexto
+        state.establishmentId = instId;
+        state.currentEnvironment = {
+            portal: state.selectedPortal,
+            institutionId: instId,
+            institutionName: instName,
+            roleId,
+            roleName,
+            roomId,
+            roomName,
         };
+        localStorage.setItem('contextSettings', JSON.stringify(state.currentEnvironment));
+        localStorage.removeItem('lastView');
 
-        // 1. Tentar pegar as roles do usuário nesta instituição
-        const instUserRef = doc(db, `institutions/${state.establishmentId}/users`, user.uid);
-        const instUserSnap = await getDoc(instUserRef);
-
-        let userRoles = [];
-        if (instUserSnap.exists()) {
-            const userData = instUserSnap.data();
-            userRoles = userData.roles || [];
-
-            // Administradores de sistema (donos/criadores) tem acesso full
-            if (userRoles.includes('SYS_ADMIN') || userRoles.includes('ADM')) {
-                state.permissions.is_sys_admin = true;
-                Object.keys(state.permissions).forEach(k => state.permissions[k] = true);
-            }
-
-            // --- Integração SUS: Tenta achar o CBO nos customFields ---
-            if (userData.customFields && typeof userData.customFields === 'object') {
-                // Procura alguma chave que lembre CBO na estrutura (dependendo de como foi salvo)
-                state.profissional_cbo = userData.customFields['CBO_Especialidade'] ||
-                    userData.customFields['CBO SUS'] ||
-                    userData.customFields['cbo_search'] ||
-                    null;
-
-                // Busca fallback iterando os valores caso a key tenha mudado
-                if (!state.profissional_cbo) {
-                    const cboKey = Object.keys(userData.customFields).find(k => k.toLowerCase().includes('cbo'));
-                    if (cboKey) state.profissional_cbo = userData.customFields[cboKey];
-                }
-            }
+        // Sincronizar doctorSettings (retrocompatibilidade)
+        if (state.selectedPortal === 'hospital' && roomId) {
+            const ds = JSON.parse(localStorage.getItem('doctorSettings') || '{}');
+            ds.room = roomId;
+            localStorage.setItem('doctorSettings', JSON.stringify(ds));
         }
 
-        state.userTitle = '';
-        state.userDisplayName = user.displayName || 'Usuário';
-
-        if (userRoles.length > 0 || state.permissions.is_sys_admin) {
-            const rolesSnap = await getDocs(collection(db, 'app_roles'));
-
-            rolesSnap.forEach(roleDoc => {
-                const roleData = roleDoc.data();
-
-                // Se o usuário possui este cargo
-                if (userRoles.includes(roleDoc.id)) {
-                    // Copiar todas as permissões concedidas neste cargo(módulos = true) para o state
-                    if (!state.permissions.is_sys_admin && roleData.permissions) {
-                        Object.keys(roleData.permissions).forEach(permKey => {
-                            if (roleData.permissions[permKey] === true) {
-                                state.permissions[permKey] = true;
-                            }
-                        });
-                    }
-
-                    // Identificador visual (Dra., Enfº)
-                    const uData = instUserSnap.exists() ? instUserSnap.data() : {};
-                    if (!state.userTitle) {
-                        if (uData.gender === 'F' && roleData.acronym_female) {
-                            state.userTitle = roleData.acronym_female + ' ';
-                        } else if (roleData.acronym) {
-                            state.userTitle = roleData.acronym + ' ';
-                        }
-                    }
-                }
-            });
+        // Redirecionar para Admin
+        if (state.selectedPortal === 'admin') {
+            window.location.href = `institution_dashboard.html?id=${instId}`;
+            return;
         }
 
-        const uData = instUserSnap.exists() ? instUserSnap.data() : {};
-        state.userDisplayName = state.userTitle + (uData.fullName || user.displayName || 'Usuário');
+        // Carregar config + RBAC
+        await _loadInstitutionConfig(instId);
+        await _loadUserPermissions(_ctxUser, instId);
 
         applyPermissionsToUI();
-        // ----------------------------------
 
-        // Instanciar dados vitais do SUS
-        window.susCboList = await SusDataService.getCbos();
-
+        // Fechar modal e exibir app
+        document.getElementById('context-modal').classList.add('hidden');
+        document.getElementById('context-modal').classList.remove('flex');
         dom.authContainer.classList.add('hidden');
         dom.mainAppContainer.classList.remove('hidden');
 
-        const savedView = localStorage.getItem('lastView');
-        const targetView = (savedView && Templates[savedView]) ? savedView : 'reception';
+        // Determinar view inicial pelo portal
+        const portalViews = { panel: 'panel', billing: 'billing' };
+        const targetView = portalViews[state.selectedPortal] || state.allowedModules?.[0] || 'reception';
 
-        // Inicializar Prescrição
+        window.susCboList = await SusDataService.getCbos();
         state.prescModal = new PrescriptionModal(state.establishmentId);
         state.prescModal.init();
 
@@ -296,68 +638,209 @@ async function handleUserLogin(user) {
         startClock();
         restoreSidebarState();
         setupMobileSheet();
-
-        // Configura o desbloqueio de áudio no primeiro clique
         AudioService.setupAutoUnlock();
-        // Pré-carregamento das logo.
-        if (typeof window.preloadInstitutionLogo === 'function') {
-            window.preloadInstitutionLogo();
-        }
+        if (typeof window.preloadInstitutionLogo === 'function') window.preloadInstitutionLogo();
 
     } catch (error) {
-        console.error("Erro setup inicial:", error);
-        Toast.error('Erro ao carregar dados.');
-        await signOut(auth);
+        console.error("Erro ao finalizar contexto:", error);
+        Toast.error('Erro ao inicializar. Tente novamente.');
+        nextBtn.disabled = false;
+        nextBtn.textContent = '✓ Entrar no Sistema';
     }
+}
+
+// ─── loadInstitutionConfig: carrega config da instituição ──────────────────────
+async function _loadInstitutionConfig(institutionId) {
+    const userDoc = await getDoc(doc(db, 'institutions', institutionId));
+    let institutionData = {};
+    if (userDoc.exists()) {
+        institutionData = userDoc.data();
+        if (dom.establishmentNameDisplay) dom.establishmentNameDisplay.textContent = institutionData.name || 'Instituição';
+    }
+
+    const configRef = doc(db, `institutions/${institutionId}/configurations/main`);
+    const configSnap = await getDoc(configRef);
+    if (configSnap.exists()) {
+        const configData = configSnap.data();
+        state.config = {
+            ...defaultConfig,
+            ...configData,
+            nomeInstituicao: institutionData.name || configData.nomeInstituicao || defaultConfig.nomeInstituicao,
+            cnes: institutionData.cnes || configData.cnes || '',
+            nomeMantenedora: institutionData.mantenedora || configData.nomeMantenedora || '',
+            adminName: institutionData.adminName || configData.adminName || '',
+            adminEmail: institutionData.adminEmail || configData.adminEmail || ''
+        };
+    } else {
+        state.config = {
+            ...defaultConfig,
+            nomeInstituicao: institutionData.name || defaultConfig.nomeInstituicao,
+            cnes: institutionData.cnes || '',
+            nomeMantenedora: institutionData.mantenedora || '',
+            adminName: institutionData.adminName || '',
+            adminEmail: institutionData.adminEmail || ''
+        };
+    }
+    updateHeaderUI();
+}
+
+// ─── loadUserPermissions: carrega RBAC do usuário para a instituição ───────────
+async function _loadUserPermissions(user, institutionId) {
+    state.permissions = {
+        module_reception_view: false, module_triage: false,
+        module_medical_record: false, module_pharmacy: false,
+        module_admin: false, module_inpatient: false,
+        module_hygiene: false, is_sys_admin: false
+    };
+
+    const instUserRef = doc(db, `institutions/${institutionId}/users`, user.uid);
+    const instUserSnap = await getDoc(instUserRef);
+
+    let userRoles = [];
+    if (instUserSnap.exists()) {
+        const userData = instUserSnap.data();
+        userRoles = userData.roles || [];
+
+        if (userRoles.includes('SYS_ADMIN') || userRoles.includes('ADM') || userRoles.includes('admin')) {
+            state.permissions.is_sys_admin = true;
+            Object.keys(state.permissions).forEach(k => state.permissions[k] = true);
+        }
+
+        if (userData.customFields && typeof userData.customFields === 'object') {
+            state.profissional_cbo = userData.customFields['CBO_Especialidade'] ||
+                userData.customFields['CBO SUS'] ||
+                userData.customFields['cbo_search'] || null;
+            if (!state.profissional_cbo) {
+                const cboKey = Object.keys(userData.customFields).find(k => k.toLowerCase().includes('cbo'));
+                if (cboKey) state.profissional_cbo = userData.customFields[cboKey];
+            }
+        }
+    }
+
+    state.userTitle = '';
+    state.userDisplayName = user.displayName || 'Usuário';
+    state.allowedModules = [];
+
+    if (userRoles.length > 0 || state.permissions.is_sys_admin) {
+        const rolesSnap = await getDocs(collection(db, 'app_roles'));
+        rolesSnap.forEach(roleDoc => {
+            const roleData = roleDoc.data();
+            if (userRoles.includes(roleDoc.id)) {
+                if (!state.permissions.is_sys_admin && roleData.permissions) {
+                    Object.keys(roleData.permissions).forEach(permKey => {
+                        if (roleData.permissions[permKey] === true) state.permissions[permKey] = true;
+                    });
+                }
+                if (Array.isArray(roleData.allowedModules)) {
+                    roleData.allowedModules.forEach(mod => {
+                        if (!state.allowedModules.includes(mod)) state.allowedModules.push(mod);
+                    });
+                }
+                const uData = instUserSnap.exists() ? instUserSnap.data() : {};
+                if (!state.userTitle) {
+                    state.userTitle = (uData.gender === 'F' && roleData.acronym_female)
+                        ? roleData.acronym_female + ' '
+                        : (roleData.acronym ? roleData.acronym + ' ' : '');
+                }
+            }
+        });
+    }
+
+    if (state.permissions.is_sys_admin || state.allowedModules.length === 0) {
+        state.allowedModules = null;
+    }
+
+    const uData = instUserSnap.exists() ? instUserSnap.data() : {};
+    state.userDisplayName = state.userTitle + (uData.fullName || user.displayName || 'Usuário');
 }
 
 function applyPermissionsToUI() {
     const p = state.permissions;
 
-    // Mapeamento Botões -> Permissões Necessárias
-    // Se o usuário for is_sys_admin, p.module_* já estarão todos true pelo código do login.
-    const viewPermissions = {
-        'reception': p.module_reception_view,
-        'triage': p.module_triage,
-        'doctor': p.module_medical_record,
-        'historico': p.module_medical_record || p.module_admin, // Histórico pode ser visto por médicos ou admins locais
-        'monitoring': p.module_reception_view || p.module_admin, // Painel de monitoramento
-        'panel': true, // Painel de TV sempre liberado para quem tem acesso
-        'cadastro': p.module_reception_view || p.module_triage || p.module_medical_record, // Quase todos precisam de cadastro
-        'config': p.module_admin, // Configurações da clínica
-        'billing': p.module_billing || p.module_admin, // Faturamento
-        'inpatient': p.module_inpatient || p.module_admin, // Internamento
-        'hygiene': p.module_hygiene || p.module_admin, // Higienização
-        'nursing': p.module_nursing || p.module_admin // Enfermagem
-    };
+    // ── MODE 1: allowedModules whitelist (from role.allowedModules array) ──
+    // If the user's role has an allowedModules array, it is the authoritative source.
+    const allowedMods = Array.isArray(state.allowedModules) && state.allowedModules.length > 0
+        ? state.allowedModules
+        : null;
 
-    dom.navButtons.forEach(btn => {
-        const viewName = btn.dataset.view;
-        if (viewPermissions[viewName] === false) {
-            btn.classList.add('hidden');
-        } else {
-            btn.classList.remove('hidden');
+    if (allowedMods) {
+        // Filter sidebar items by nav-item-wrapper class (added in layout.js)
+        document.querySelectorAll('.nav-item-wrapper[data-view]').forEach(el => {
+            const view = el.dataset.view;
+            if (!allowedMods.includes(view)) {
+                el.classList.add('hidden');
+            } else {
+                el.classList.remove('hidden');
+            }
+        });
+        // Filter mobile nav
+        document.querySelectorAll('#mobile-nav .nav-btn[data-view]').forEach(el => {
+            const view = el.dataset.view;
+            if (!allowedMods.includes(view)) {
+                el.classList.add('hidden');
+            } else {
+                el.classList.remove('hidden');
+            }
+        });
+
+        // Redirect if current view is not in the whitelist
+        if (state.currentView && !allowedMods.includes(state.currentView)) {
+            const firstAllowed = allowedMods[0];
+            if (firstAllowed) navigateTo(firstAllowed);
+            else Toast.error("Você não tem permissão para acessar nenhum módulo.");
         }
-    });
 
-    // Se a view atual não for permitida, redireciona
-    const currentViewPermitted = state.currentView && viewPermissions[state.currentView] !== false;
+    } else {
+        // ── MODE 2: boolean permissions object (legacy / admin-defined roles) ──
+        // Se o usuário for is_sys_admin, p.module_* já estarão todos true pelo código do login.
+        const viewPermissions = {
+            'reception': p.module_reception_view || p.module_reception,
+            'cadastro': p.module_reception_view || p.module_reception || p.module_triage_view || p.module_triage || p.module_medical_record_view || p.module_medical_record,
+            'triage': p.module_triage_view || p.module_triage,
+            'doctor': p.module_medical_record_view || p.module_medical_record,
+            'radiology': p.module_radiology_view || p.module_radiology || p.module_admin_view || p.module_admin,
+            'nursing': p.module_nursing_view || p.module_nursing || p.module_admin_view || p.module_admin,
+            'same': p.module_same_view || p.module_same || p.module_admin_view || p.module_admin,
+            'pharmacy': p.module_pharmacy_view || p.module_pharmacy || p.module_admin_view || p.module_admin,
+            'historico': p.module_medical_record_view || p.module_medical_record || p.module_admin_view || p.module_admin,
+            'monitoring': p.module_reception_view || p.module_reception || p.module_admin_view || p.module_admin,
+            'panel': true,
+            'announcements': true, // Avisos liberados para todos
+            'inpatient': p.module_inpatient_view || p.module_inpatient || p.module_admin_view || p.module_admin,
+            'hygiene': p.module_hygiene_view || p.module_hygiene || p.module_admin_view || p.module_admin,
+            'indicadores': p.module_indicadores_view || p.module_indicadores || p.module_admin_view || p.module_admin,
+            'billing': p.module_billing_view || p.module_billing || p.module_admin_view || p.module_admin,
+            'reports': p.module_billing_view || p.module_billing || p.module_admin_view || p.module_admin,
+            'config': p.module_admin_view || p.module_admin
+        };
 
-    if (!currentViewPermitted) {
-        // Acha a primeira view permitida
-        const allowedViews = Object.keys(viewPermissions).filter(k => viewPermissions[k]);
-        if (allowedViews.length > 0) {
-            navigateTo(allowedViews[0]);
-        } else {
-            // Nenhuma permissão
-            Toast.error("Você não tem permissão para acessar nenhum módulo.");
+        dom.navButtons.forEach(btn => {
+            const viewName = btn.dataset.view;
+            if (viewPermissions[viewName] === false) {
+                btn.classList.add('hidden');
+            } else {
+                btn.classList.remove('hidden');
+            }
+        });
+
+        // Se a view atual não for permitida, redireciona
+        const currentViewPermitted = state.currentView && viewPermissions[state.currentView] !== false;
+        if (!currentViewPermitted) {
+            const allowedViews = Object.keys(viewPermissions).filter(k => viewPermissions[k]);
+            if (allowedViews.length > 0) {
+                navigateTo(allowedViews[0]);
+            } else {
+                Toast.error("Você não tem permissão para acessar nenhum módulo.");
+            }
         }
     }
 
-    // --- VISIBILIDADE DE LINKS DE GESTÃO ---
+    // --- VISIBILIDADE DE LINKS DE GESTÃO (comum a ambos os modos) ---
     const instLink = document.getElementById('nav-inst-dash-link');
     const usersLink = document.getElementById('nav-users-link');
-    if (state.permissions.is_sys_admin) {
+    // Permite acesso se for Super Admin OU se tiver o cargo de Administrador (ADM)
+    const canManageUnit = state.permissions.is_sys_admin || state.permissions.module_admin || state.permissions.module_admin_view || state.permissions.module_admin_edit;
+    if (canManageUnit) {
         if (instLink) {
             instLink.classList.remove('hidden');
             instLink.href = `institution_dashboard.html?id=${state.establishmentId}`;
@@ -383,6 +866,12 @@ function handleUserLogout(user) {
 
     dom.authContainer.classList.remove('hidden');
     dom.mainAppContainer.classList.add('hidden');
+
+    // Garantir que o context modal seja fechado e os portal cards apareçam
+    document.getElementById('context-modal')?.classList.add('hidden');
+    document.getElementById('invite-panel')?.classList.add('hidden');
+    document.getElementById('login-panel')?.classList.add('hidden');
+    document.getElementById('portal-cards-grid')?.classList.remove('hidden');
 }
 
 function handleQrCodeMode() {
@@ -829,7 +1318,12 @@ window.closeCompetencia = async function () {
     const MonthNames = ['Jan', 'Fev', 'Mar', 'Abr', 'Mai', 'Jun', 'Jul', 'Ago', 'Set', 'Out', 'Nov', 'Dez'];
     const periodLabel = `${String(month).padStart(2, '0')}/${year} (${MonthNames[month - 1]})`;
 
-    if (!confirm(`Tem certeza que deseja ENCERRAR a competência ${periodLabel}?\n\nEsta ação impedirá novas edições em prontuários deste período.`)) return;
+    const confirmedClose = await RegexUI.danger(
+        'Encerrar Competência',
+        `Tem certeza que deseja ENCERRAR a competência ${periodLabel}? Esta ação impedirá novas edições em prontuários deste período.`,
+        { confirmText: 'Sim, encerrar' }
+    );
+    if (!confirmedClose) return;
 
     try {
         const docRef = doc(db, `institutions/${state.establishmentId}/system_config`, 'billing_periods');
@@ -1269,7 +1763,12 @@ window.finalizeBillingMirror = async function () {
     }
 
     // Confirm
-    if (!confirm('Deseja finalizar e marcar este prontuário como FATURADO? Esta ação impedirá cobranças duplicadas.')) return;
+    const confirmedFaturar = await RegexUI.confirm(
+        'Faturar Prontuário',
+        'Deseja finalizar e marcar este prontuário como FATURADO? Esta ação impedirá cobranças duplicadas.',
+        { confirmText: 'Sim, faturar', icon: 'question' }
+    );
+    if (!confirmedFaturar) return;
 
     try {
         const updateData = {
@@ -1555,7 +2054,12 @@ window.finalizeIntBillingMirror = async function () {
     const procPrincipal = document.getElementById('billing-int-proc-principal')?.value?.trim() || '';
 
     if (!aihValue) { Toast.error('Preencha o número da AIH.'); return; }
-    if (!confirm('Deseja finalizar e marcar esta internação como FATURADA?')) return;
+    const confirmedInt = await RegexUI.confirm(
+        'Faturar Internação',
+        'Deseja finalizar e marcar esta internação como FATURADA?',
+        { confirmText: 'Sim, faturar', icon: 'question' }
+    );
+    if (!confirmedInt) return;
 
     try {
         const updateData = {
@@ -1861,19 +2365,19 @@ function navigateTo(view) {
     if (state.permissions) {
         const p = state.permissions;
         const viewPermissions = {
-            'reception': p.module_reception_view,
-            'triage': p.module_triage,
-            'doctor': p.module_medical_record,
-            'historico': p.module_medical_record || p.module_admin,
-            'monitoring': p.module_reception_view || p.module_admin,
+            'reception': p.module_reception_view || p.module_reception,
+            'triage': p.module_triage_view || p.module_triage,
+            'doctor': p.module_medical_record_view || p.module_medical_record,
+            'historico': p.module_medical_record_view || p.module_medical_record || p.module_admin_view || p.module_admin,
+            'monitoring': p.module_reception_view || p.module_reception || p.module_admin_view || p.module_admin,
             'panel': true,
-            'cadastro': p.module_reception_view || p.module_triage || p.module_medical_record,
-            'config': p.module_admin,
-            'billing': p.module_billing || p.module_admin,
-            'reports': p.module_admin,
-            'nursing': p.module_inpatient || p.module_admin,
-            'inpatient': p.module_inpatient || p.module_admin,
-            'hygiene': p.module_hygiene || p.module_admin
+            'cadastro': p.module_reception_view || p.module_reception || p.module_triage_view || p.module_triage || p.module_medical_record_view || p.module_medical_record,
+            'config': p.module_admin_view || p.module_admin,
+            'billing': p.module_billing_view || p.module_billing || p.module_admin_view || p.module_admin,
+            'reports': p.module_billing_view || p.module_billing || p.module_admin_view || p.module_admin,
+            'nursing': p.module_nursing_view || p.module_nursing || p.module_admin_view || p.module_admin,
+            'inpatient': p.module_inpatient_view || p.module_inpatient || p.module_admin_view || p.module_admin,
+            'hygiene': p.module_hygiene_view || p.module_hygiene || p.module_admin_view || p.module_admin
         };
         if (viewPermissions[view] === false) {
             Toast.error("Acesso negado a este módulo.");
@@ -2122,20 +2626,46 @@ document.body.addEventListener('click', async (e) => {
         case 'submit-triage-form':
             window.submitTriageForm(id);
             break;
+        case 'reclassify-triage':
+            // Open reclassification form for patient already awaiting doctor
+            state.triageMode = 'reclassify';
+            state.triageReclassifyPatientId = id;
+            state.triageQueueCollapsed = true;
+            render();
+            break;
+        case 'cancel-reclassify':
+            state.triageMode = null;
+            state.triageReclassifyPatientId = null;
+            state.triageQueueCollapsed = false;
+            render();
+            break;
+        case 'submit-reclassify-form':
+            window.submitReclassifyForm(id);
+            break;
         case 'attend-patient-direct':
             await StatusEngine.executeTransition(id, STATUS.IN_APPOINTMENT, state.user.uid, { attendedBy: state.user.uid, callTimestamp: serverTimestamp() });
             window.selectDoctorPatient(id);
             state.doctorQueueCollapsed = true;
             render();
             break;
-        case 'start-consultation':
-            const p = state.patients.find(pat => pat.id === id);
-            const nextStatus = p.status === STATUS.CALLED_RETURN ? STATUS.IN_RETURN : STATUS.IN_APPOINTMENT;
-            await StatusEngine.executeTransition(id, nextStatus, state.user.uid, { callTimestamp: serverTimestamp() });
-            window.selectDoctorPatient(id);
-            state.doctorQueueCollapsed = true;
-            render();
+        case 'start-consultation': {
+            const scPat = state.patients.find(pat => pat.id === id);
+            if (!scPat) { Toast.error('Paciente não encontrado.'); break; }
+            // Supports direct attend (from aguardando) or after call
+            const scNext = (scPat.status === STATUS.CALLED_RETURN || scPat.status === STATUS.AWAITING_RETURN)
+                ? STATUS.IN_RETURN
+                : STATUS.IN_APPOINTMENT;
+            try {
+                await StatusEngine.executeTransition(id, scNext, state.user.uid, {
+                    attendedBy: state.user.uid,
+                    startAttendanceTimestamp: serverTimestamp()
+                });
+                window.selectDoctorPatient(id);
+                state.doctorQueueCollapsed = true;
+                render();
+            } catch (e) { /* Error already shown by StatusEngine */ }
             break;
+        }
         // atendimento radiologia
         case 'attend-radiology-ambulatorial':
             await StatusEngine.executeTransition(id, STATUS.IN_RX_AMBULATORIAL, state.user.uid, {
@@ -2166,6 +2696,14 @@ document.body.addEventListener('click', async (e) => {
             state.radiologyQueueCollapsed = true;
             render();
             break;
+
+        // ─── Lab Exam Modal ────────────────────────────────────────────
+        case 'open-lab-exam-modal': {
+            const labPat = state.patients.find(pt => pt.id === id);
+            if (!labPat) { Toast.error('Paciente não encontrado.'); break; }
+            window.openLabExamModal(labPat.id);
+            break;
+        }
 
         // ─── Exam Request Modal ────────────────────────────────────────
         case 'open-exam-modal': {
@@ -2766,7 +3304,20 @@ document.body.addEventListener('change', async (e) => {
 
     // 2. Cadastro: Busca de CEP
     if (e.target.matches('#cep')) {
-        Helpers.fetchAddressFromCEP(e.target.value);
+        const cep = e.target.value.replace(/\D/g, '');
+        if (cep.length === 8) {
+            try {
+                const r = await fetch(`https://viacep.com.br/ws/${cep}/json/`);
+                const d = await r.json();
+                if (!d.erro) {
+                    const fill = (id, val) => { const el = document.getElementById(id); if (el && val) el.value = val.toUpperCase(); };
+                    fill('logradouro', d.logradouro);
+                    fill('bairro', d.bairro);
+                    fill('cidade', d.localidade);
+                    fill('uf', d.uf);
+                }
+            } catch (_) { }
+        }
     }
 
     // 3. Cadastro: Checkboxes de controle
@@ -2951,7 +3502,16 @@ async function makeCall(patientId, callType) {
         })
     };
 
-    if (callType === 'doctor') {
+    // Detect recall scenario: patient already in a 'chamado-*' status called by this user
+    const isRecallDoctor = callType === 'doctor' && (patient.status === STATUS.CALLED_DOCTOR || patient.status === STATUS.CALLED_RETURN);
+    const isRecallTriage = callType === 'triage' && patient.status === STATUS.CALLED_TRIAGE;
+    const isRecallRadiology = callType === 'radiology' && patient.status === STATUS.CALLED_RX_AMBULATORIAL;
+    const isRecall = isRecallDoctor || isRecallTriage || isRecallRadiology;
+
+    if (isRecall) {
+        // Recall: apenas atualiza timestamps para re-disparar o áudio no Painel
+        // Não altera o status do paciente
+    } else if (callType === 'doctor') {
         const nextCallStatus = patient.status === STATUS.AWAITING_RETURN
             ? STATUS.CALLED_RETURN
             : STATUS.CALLED_DOCTOR;
@@ -2964,7 +3524,9 @@ async function makeCall(patientId, callType) {
     } else if (callType === 'triage') {
         updates.status = STATUS.CALLED_TRIAGE;
         updates.triagedBy = state.user.uid;
-    } else if (callType === 'radiology') updates.status = STATUS.CALLED_RX_AMBULATORIAL;
+    } else if (callType === 'radiology') {
+        updates.status = STATUS.CALLED_RX_AMBULATORIAL;
+    }
 
     await updateDoc(doc(db, `institutions/${state.establishmentId}/patients`, patientId), updates);
     queueCallForPanel({ ...patient, ...updates, calledByRoom: roomName });
@@ -3025,7 +3587,7 @@ function playCallSound(patient) {
 
 // --- CHAMAR NOVAMENTE (DENTRO DO FORMULÁRIO DE ATENDIMENTO) ---
 
-window.recallCurrentPatient = function(callType) {
+window.recallCurrentPatient = function (callType) {
     let patientId;
     if (callType === 'triage') patientId = window.selectedTriagePatientId;
     else if (callType === 'doctor') patientId = window.selectedDoctorPatientId;
@@ -3165,22 +3727,97 @@ async function generateVisitId() {
     return `${datePart}${randomLetter}${count.toString().padStart(3, '0')}`;
 }
 
-// Funções para Cadastro Permanente
+// ─── Cadastro Permanente — Prontuário Generator ─────────────────────────────
+/**
+ * Gera um prontuário único no formato AAMM-XXXX.
+ * Usa alfabeto seguro (sem 0, O, 1, I) e verifica unicidade no Firestore.
+ */
+async function gerarProntuarioUnico(db, establishmentId) {
+    const SAFE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+    const now = new Date();
+    const aa = String(now.getFullYear()).slice(-2);
+    const mm = String(now.getMonth() + 1).padStart(2, '0');
+    const prefix = aa + mm; // e.g. "2603"
+
+    while (true) {
+        let suffix = '';
+        for (let i = 0; i < 4; i++) {
+            suffix += SAFE_CHARS[Math.floor(Math.random() * SAFE_CHARS.length)];
+        }
+        const candidate = `${prefix}-${suffix}`;
+
+        const colRef = collection(db, `institutions/${establishmentId}/permanent_records`);
+        const existing = await getDocs(query(colRef, where('prontuario', '==', candidate), limit(1)));
+        if (existing.empty) return candidate;
+        // Collision (very rare) — retry
+    }
+}
+
+// ─── Cadastro Permanente — Validators ──────────────────────────────────────
+function _validateCPF(cpf) {
+    const c = cpf.replace(/\D/g, '');
+    if (c.length !== 11 || /^(\d)\1{10}$/.test(c)) return false;
+    let sum = 0;
+    for (let i = 0; i < 9; i++) sum += parseInt(c[i]) * (10 - i);
+    let r = (sum * 10) % 11; if (r === 10 || r === 11) r = 0;
+    if (r !== parseInt(c[9])) return false;
+    sum = 0;
+    for (let i = 0; i < 10; i++) sum += parseInt(c[i]) * (11 - i);
+    r = (sum * 10) % 11; if (r === 10 || r === 11) r = 0;
+    return r === parseInt(c[10]);
+}
+
+function _validateCNS(cns) {
+    const c = cns.replace(/\D/g, '');
+    if (c.length !== 15) return false;
+    // CNS digits 1, 7 or 8 as first digit are valid
+    if (!/^[1278]/.test(c)) return false;
+    return true;
+}
+
+// ─── Cadastro Permanente — Search (multi-criteria) ─────────────────────────
 async function handlePatientSearch(inputId, resultsId) {
-    const term = Helpers.normalizeText(document.getElementById(inputId).value);
-    if (term.length < 3) return Toast.error('Digite 3 letras.');
+    const raw = document.getElementById(inputId).value.trim();
+    if (raw.length < 3) return Toast.error('Digite ao menos 3 caracteres.');
 
     const resultsContainer = document.getElementById(resultsId);
-    resultsContainer.innerHTML = 'Pesquisando...';
+    resultsContainer.innerHTML = '<span class="text-sm text-gray-400">🔍 Pesquisando...</span>';
 
     const colRef = collection(db, `institutions/${state.establishmentId}/permanent_records`);
-    const q = query(colRef, orderBy('nomeCompleto_normalized'), startAt(term), endAt(term + '\uf8ff'), limit(5));
-    const snap = await getDocs(q);
+    const digits = raw.replace(/\D/g, '');
+    let snap;
+
+    try {
+        if (digits.length === 11) {
+            // Looks like a CPF — search by cpf field
+            snap = await getDocs(query(colRef, where('cpf_raw', '==', digits), limit(5)));
+            if (snap.empty) {
+                // Fallback: stored with mask
+                snap = await getDocs(query(colRef, where('cpf', '==', raw), limit(5)));
+            }
+        } else if (digits.length === 15) {
+            // Looks like a CNS
+            snap = await getDocs(query(colRef, where('cns_raw', '==', digits), limit(5)));
+        } else if (/^\d{6,8}$/.test(digits) && raw === digits) {
+            // Looks like a prontuário number
+            const pron = digits.padStart(8, '0');
+            snap = await getDocs(query(colRef, where('prontuario', '==', pron), limit(1)));
+        } else {
+            // Name search — normalized
+            const term = Helpers.normalizeText(raw);
+            snap = await getDocs(query(colRef, orderBy('nomeCompleto_normalized'), startAt(term), endAt(term + '\uf8ff'), limit(8)));
+        }
+    } catch (err) {
+        console.error('[handlePatientSearch]', err);
+        Toast.error('Erro na pesquisa.');
+        resultsContainer.innerHTML = '';
+        return;
+    }
 
     state.cadastro.searchResults = snap.docs.map(d => ({ id: d.id, ...d.data() }));
 
-    if (state.cadastro.searchResults.length === 0) {
-        resultsContainer.innerHTML = 'Nada encontrado.';
+    if (!state.cadastro.searchResults.length) {
+        resultsContainer.innerHTML = '<p class="text-sm text-gray-500 italic mt-2">Nenhum paciente encontrado.</p>';
         return;
     }
 
@@ -3188,28 +3825,59 @@ async function handlePatientSearch(inputId, resultsId) {
     const action = isReception ? 'select-patient-reception' : 'select-patient';
 
     resultsContainer.innerHTML = `
-        <ul class="border rounded divide-y">
-            ${state.cadastro.searchResults.map(p => `
-                <li data-id="${p.id}" class="p-2 flex justify-between">
-                    <div>
-                        <div class="font-bold">${p.nomeCompleto}</div>
-                        <div class="text-xs text-gray-500">DN: ${Helpers.formatBirthdateString(p.dataNascimento)}</div>
+        <ul class="mt-2 border rounded-lg divide-y overflow-hidden shadow-sm">
+            ${state.cadastro.searchResults.map(p => {
+        const initials = (p.nomeCompleto || '?').split(' ').slice(0, 2).map(w => w[0]).join('');
+        return `
+                <li data-id="${p.id}" class="flex items-center justify-between p-3 bg-white hover:bg-blue-50 transition">
+                    <div class="flex items-center gap-3">
+                        <div class="w-9 h-9 rounded-full bg-blue-100 text-blue-700 font-bold text-sm flex items-center justify-center flex-shrink-0">${initials}</div>
+                        <div>
+                            <div class="font-bold text-gray-800 text-sm">${p.nomeCompleto}</div>
+                            <div class="text-xs text-gray-500">
+                                DN: ${Helpers.formatBirthdateString(p.dataNascimento)}
+                                ${p.prontuario ? ` · Pront. <span class="font-mono">${p.prontuario}</span>` : ''}
+                                ${p.cpf ? ` · CPF: ${p.cpf}` : ''}
+                            </div>
+                        </div>
                     </div>
-                    <button data-action="${action}" class="bg-blue-100 text-blue-800 px-2 rounded text-xs font-bold">Selecionar</button>
-                </li>
-            `).join('')}
+                    <button data-action="${action}" class="bg-blue-100 hover:bg-blue-600 hover:text-white text-blue-800 px-3 py-1.5 rounded-lg text-xs font-bold transition">Selecionar</button>
+                </li>`;
+    }).join('')}
         </ul>
     `;
 }
 
 function importPatientToReception(id) {
     const p = state.cadastro.searchResults.find(x => x.id === id);
-    if (p) {
-        document.getElementById('patient-name').value = p.nomeCompleto;
-        document.getElementById('patient-birthdate').value = p.dataNascimento;
-        document.getElementById('imported-prontuario').value = p.prontuario;
-        document.getElementById('reception-search-results').innerHTML = `<div class="bg-green-100 p-2 rounded text-green-800">Paciente ${p.nomeCompleto} selecionado. <button data-action="edit-imported-patient" data-id="${p.prontuario}" class="ml-2 text-xs underline">Editar Cadastro</button></div>`;
-    }
+    if (!p) return;
+
+    document.getElementById('patient-name').value = p.nomeCompleto || '';
+    document.getElementById('patient-birthdate').value = p.dataNascimento || '';
+    document.getElementById('imported-prontuario').value = p.prontuario || '';
+
+    const initials = (p.nomeCompleto || 'P').split(' ').slice(0, 2).map(w => w[0]).join('').toUpperCase();
+    const age = p.dataNascimento ? Helpers.calculateAge(p.dataNascimento) : '';
+    document.getElementById('reception-search-results').innerHTML = `
+        <div class="mt-3 bg-emerald-50 border border-emerald-200 rounded-xl p-4 flex items-center gap-4 shadow-sm">
+            <div class="w-14 h-14 rounded-full bg-emerald-200 text-emerald-800 font-black text-2xl flex items-center justify-center flex-shrink-0">${initials}</div>
+            <div class="flex-1">
+                <div class="flex items-center gap-2">
+                    <span class="text-xs bg-emerald-500 text-white px-2 py-0.5 rounded-full font-bold">✓ Confirmado</span>
+                    ${p.prontuario ? `<span class="text-xs font-mono text-gray-500">Pront. ${p.prontuario}</span>` : ''}
+                </div>
+                <h4 class="text-base font-black text-gray-900 mt-0.5">${p.nomeCompleto}</h4>
+                <div class="text-xs text-gray-600">
+                    ${p.dataNascimento ? `${Helpers.formatBirthdateString(p.dataNascimento)}${age ? ' · ' + age : ''}` : ''}
+                    ${p.cpf ? ` · CPF: ${p.cpf}` : ''}
+                </div>
+            </div>
+            <div class="flex flex-col gap-1.5">
+                <button data-action="edit-imported-patient" data-id="${p.prontuario}" class="text-xs bg-white border border-gray-300 hover:border-blue-400 text-gray-700 hover:text-blue-700 px-3 py-1.5 rounded-lg font-medium transition">✏️ Editar Cadastro</button>
+                <button onclick="document.getElementById('reception-search-results').innerHTML=''" class="text-xs text-red-400 hover:text-red-600 text-center transition">Alterar seleção</button>
+            </div>
+        </div>
+    `;
 }
 
 async function loadPatientForEditing(prontuario) {
@@ -3220,7 +3888,7 @@ async function loadPatientForEditing(prontuario) {
         state.cadastro.searchResults = [patient];
         displayPatientData(patient.id);
     } else {
-        Toast.error("Paciente não encontrado.");
+        Toast.error('Paciente não encontrado.');
     }
 }
 
@@ -3232,54 +3900,57 @@ async function displayPatientData(patientId) {
     const form = document.getElementById('permanent-patient-form');
     if (!form) return;
 
-    // Personal data
     const setVal = (id, val) => { const el = document.getElementById(id); if (el) el.value = val || ''; };
+    const setSelect = (id, val) => { const el = document.getElementById(id); if (el) { el.value = val || ''; } };
+
     setVal('prontuario', patient.prontuario);
     setVal('nomeCompleto', patient.nomeCompleto || patient.name);
     setVal('dataNascimento', patient.dataNascimento);
     setVal('cns', patient.cns);
     setVal('cpf', patient.cpf);
-    setVal('nomeMae', patient.nomeMae);
-    setVal('nomePai', patient.nomePai);
+    setVal('nomeMae', patient.maeNaoConsta ? '' : (patient.nomeMae || ''));
+    setVal('nomePai', patient.paiNaoConsta ? '' : (patient.nomePai || ''));
     setVal('nacionalidade', patient.nacionalidade);
     setVal('municipioNascimento', patient.municipioNascimento);
-    setVal('ufNascimento', patient.ufNascimento);
+    setSelect('ufNascimento', patient.ufNascimento);
 
-    // Sex radio
-    const sexM = document.getElementById('sexo-m');
-    const sexF = document.getElementById('sexo-f');
-    if (sexM) sexM.checked = patient.sexo === 'M';
-    if (sexF) sexF.checked = patient.sexo === 'F';
+    // sexo is now a <select> (was previously radio buttons)
+    setSelect('sexo', patient.sexo);
+    // New fields
+    setSelect('corEtnia', patient.corEtnia);
+    setVal('profissao', patient.profissao);
 
-    // Address
     setVal('cep', patient.cep);
     setVal('logradouro', patient.logradouro);
-    setVal('numero', patient.numero);
+    setVal('numero', patient.semNumero ? 'S/N' : (patient.numero || ''));
     setVal('bairro', patient.bairro);
     setVal('complemento', patient.complemento);
     setVal('cidade', patient.cidade);
-    setVal('uf', patient.uf);
-
-    // Contact
+    setSelect('uf', patient.uf);
+    setVal('ibge', patient.ibge);
     setVal('tel1', patient.tel1);
     setVal('tel2', patient.tel2);
     setVal('email', patient.email);
 
-    // Checkboxes
     const maeNaoConsta = document.getElementById('mae-nao-consta');
-    if (maeNaoConsta) maeNaoConsta.checked = patient.maeNaoConsta || false;
+    if (maeNaoConsta) { maeNaoConsta.checked = patient.maeNaoConsta || false; if (patient.maeNaoConsta) { const inp = document.getElementById('nomeMae'); if (inp) inp.disabled = true; } }
     const paiNaoConsta = document.getElementById('pai-nao-consta');
-    if (paiNaoConsta) paiNaoConsta.checked = patient.paiNaoConsta || false;
+    if (paiNaoConsta) { paiNaoConsta.checked = patient.paiNaoConsta || false; if (patient.paiNaoConsta) { const inp = document.getElementById('nomePai'); if (inp) inp.disabled = true; } }
     const semNumero = document.getElementById('sem-numero');
-    if (semNumero) semNumero.checked = patient.semNumero || false;
+    if (semNumero) { semNumero.checked = patient.semNumero || false; if (patient.semNumero) { const inp = document.getElementById('numero'); if (inp) inp.disabled = true; } }
 
-    document.getElementById('form-title').textContent = 'Editar Cadastro';
+    // Update sticky header
+    const title = document.getElementById('form-title');
+    if (title) title.textContent = patient.nomeCompleto || 'Editar Cadastro';
+    const badge = document.getElementById('form-prontuario-badge');
+    if (badge && patient.prontuario) { badge.textContent = `Pront. ${patient.prontuario}`; badge.classList.remove('hidden'); }
+    const dot = document.getElementById('form-status-dot');
+    if (dot) dot.classList.replace('bg-emerald-500', 'bg-blue-500');
     document.getElementById('form-buttons').innerHTML = `
-        <button type="button" data-action="save-patient-changes" class="bg-blue-500 hover:bg-blue-600 text-white font-bold py-2 px-4 rounded-lg text-sm">Salvar Alterações</button>
-        <button type="button" data-action="delete-permanent-patient" class="bg-red-500 hover:bg-red-600 text-white font-bold py-2 px-4 rounded-lg text-sm">Excluir</button>
+        <button type="button" data-action="save-patient-changes" class="bg-blue-600 hover:bg-blue-700 text-white font-bold py-2 px-5 rounded-lg text-sm transition shadow-sm">💾 Salvar</button>
+        <button type="button" data-action="delete-permanent-patient" class="bg-red-500 hover:bg-red-600 text-white font-bold py-2 px-4 rounded-lg text-sm transition">🗑️ Excluir</button>
     `;
 
-    // Load visit history
     try {
         const visitsSnap = await getDocs(query(
             collection(db, `institutions/${state.establishmentId}/permanent_records/${patientId}/visits`),
@@ -3289,14 +3960,14 @@ async function displayPatientData(patientId) {
         const historyContainer = document.getElementById('patient-visit-history');
         if (historyContainer && visits.length > 0) {
             historyContainer.innerHTML = `
-                <div class="bg-white p-4 rounded-lg shadow-md">
-                    <h3 class="text-lg font-semibold mb-3 border-b pb-2">Histórico de Atendimentos (${visits.length})</h3>
+                <div class="bg-white rounded-xl border border-gray-200 shadow-sm p-4">
+                    <h3 class="text-sm font-bold text-gray-700 uppercase tracking-wide mb-3 border-b pb-2">📋 Histórico de Atendimentos (${visits.length})</h3>
                     <div class="space-y-2">
                         ${visits.map(v => `
-                            <div class="flex items-center justify-between p-3 bg-gray-50 rounded-lg border">
+                            <div class="flex items-center justify-between p-3 bg-gray-50 rounded-lg border text-sm">
                                 <div>
-                                    <span class="font-medium text-gray-800">${v.visitId || v.id}</span>
-                                    <span class="text-sm text-gray-500 ml-2">${v.createdAt?.toDate?.().toLocaleDateString('pt-BR') || '-'}</span>
+                                    <span class="font-medium text-gray-800 font-mono">${v.visitId || v.id}</span>
+                                    <span class="text-gray-400 ml-2">${v.createdAt?.toDate?.().toLocaleDateString('pt-BR') || '-'}</span>
                                 </div>
                                 <span class="text-xs px-2 py-1 rounded-full bg-blue-100 text-blue-800">${v.status || 'finalizado'}</span>
                             </div>
@@ -3307,64 +3978,83 @@ async function displayPatientData(patientId) {
         } else if (historyContainer) {
             historyContainer.innerHTML = '';
         }
-    } catch (err) {
-        console.error('Error loading visit history:', err);
-    }
+    } catch (err) { console.error('Error loading visit history:', err); }
 }
 
 function collectPatientFormData() {
     const getVal = (id) => { const el = document.getElementById(id); return el ? el.value.trim() : ''; };
     const getChecked = (id) => { const el = document.getElementById(id); return el ? el.checked : false; };
+    const stripMask = (v) => v.replace(/\D/g, '');
+
+    const cpfRaw = stripMask(getVal('cpf'));
+    const cnsRaw = stripMask(getVal('cns'));
+    const tel1Raw = stripMask(getVal('tel1'));
+    const tel2Raw = stripMask(getVal('tel2'));
+    const nomeCompleto = getVal('nomeCompleto').toUpperCase();
+
+    // sexo is now a <select>
+    const sexo = getVal('sexo') || '';
 
     return {
-        nomeCompleto: getVal('nomeCompleto'),
+        nomeCompleto,
+        nomeCompleto_normalized: Helpers.normalizeText(nomeCompleto),
         dataNascimento: getVal('dataNascimento'),
-        sexo: document.querySelector('input[name="sexo"]:checked')?.value || '',
-        cns: getVal('cns'),
+        sexo,
+        corEtnia: getVal('corEtnia'),
+        profissao: getVal('profissao').toUpperCase(),
+        // Store both display (masked) and raw (digits-only) for querying
         cpf: getVal('cpf'),
-        nomeMae: getChecked('mae-nao-consta') ? 'NÃO CONSTA' : getVal('nomeMae'),
+        cpf_raw: cpfRaw,
+        cns: getVal('cns'),
+        cns_raw: cnsRaw,
+        nomeMae: getChecked('mae-nao-consta') ? 'NÃO CONSTA' : getVal('nomeMae').toUpperCase(),
         maeNaoConsta: getChecked('mae-nao-consta'),
-        nomePai: getChecked('pai-nao-consta') ? 'NÃO CONSTA' : getVal('nomePai'),
+        nomePai: getChecked('pai-nao-consta') ? 'NÃO CONSTA' : getVal('nomePai').toUpperCase(),
         paiNaoConsta: getChecked('pai-nao-consta'),
         nacionalidade: getVal('nacionalidade'),
         municipioNascimento: getVal('municipioNascimento'),
         ufNascimento: getVal('ufNascimento'),
         cep: getVal('cep'),
-        logradouro: getVal('logradouro'),
+        logradouro: getVal('logradouro').toUpperCase(),
         numero: getChecked('sem-numero') ? 'S/N' : getVal('numero'),
         semNumero: getChecked('sem-numero'),
-        bairro: getVal('bairro'),
+        bairro: getVal('bairro').toUpperCase(),
         complemento: getVal('complemento'),
-        cidade: getVal('cidade'),
+        cidade: getVal('cidade').toUpperCase(),
         uf: getVal('uf'),
+        ibge: getVal('ibge'),
         tel1: getVal('tel1'),
+        tel1_raw: tel1Raw,
         tel2: getVal('tel2'),
-        email: getVal('email'),
+        tel2_raw: tel2Raw,
+        email: getVal('email').toLowerCase(),
         updatedAt: new Date()
     };
 }
 
 async function handleSavePatient(action) {
-    const form = document.getElementById('permanent-patient-form');
-    if (!form.reportValidity()) return;
-
     const data = collectPatientFormData();
     if (!data.nomeCompleto) { Toast.error('Nome é obrigatório.'); return; }
+
+    // CPF validation (if filled)
+    if (data.cpf_raw && !_validateCPF(data.cpf_raw)) {
+        Toast.error('CPF inválido. Verifique os dígitos e tente novamente.');
+        document.getElementById('cpf')?.focus();
+        return;
+    }
+    // CNS validation (if filled)
+    if (data.cns_raw && !_validateCNS(data.cns_raw)) {
+        Toast.error('CNS inválido. O CNS deve ter 15 dígitos e iniciar com 1, 2, 7 ou 8.');
+        document.getElementById('cns')?.focus();
+        return;
+    }
 
     try {
         const collRef = collection(db, `institutions/${state.establishmentId}/permanent_records`);
 
         if (action === 'save-new-patient') {
-            // Generate prontuário number
-            const counterRef = doc(db, `institutions/${state.establishmentId}/counters`, 'prontuario');
-            const counterSnap = await getDoc(counterRef);
-            let nextNum = 1;
-            if (counterSnap.exists()) {
-                nextNum = (counterSnap.data().current || 0) + 1;
-            }
-            await setDoc(counterRef, { current: nextNum }, { merge: true });
-
-            const prontuario = String(nextNum).padStart(8, '0');
+            // Generate unique prontuario in AAMM-XXXX format
+            const prontuario = await gerarProntuarioUnico(db, state.establishmentId);
             data.prontuario = prontuario;
             data.createdAt = new Date();
             data.institution_id = state.establishmentId;
@@ -3372,18 +4062,26 @@ async function handleSavePatient(action) {
             const newDocRef = await addDoc(collRef, data);
             state.cadastro.currentPatientId = newDocRef.id;
 
-            document.getElementById('prontuario').value = prontuario;
-            document.getElementById('form-title').textContent = 'Editar Cadastro';
+            // Update sticky header immediately
+            const prontuarioEl = document.getElementById('prontuario');
+            if (prontuarioEl) prontuarioEl.value = prontuario;
+            const title = document.getElementById('form-title');
+            if (title) title.textContent = data.nomeCompleto;
+            const badge = document.getElementById('form-prontuario-badge');
+            if (badge) { badge.textContent = `Pront. ${prontuario}`; badge.classList.remove('hidden'); }
+            const dot = document.getElementById('form-status-dot');
+            if (dot) { dot.classList.replace('bg-emerald-500', 'bg-blue-500'); }
             document.getElementById('form-buttons').innerHTML = `
-                <button type="button" data-action="save-patient-changes" class="bg-blue-500 hover:bg-blue-600 text-white font-bold py-2 px-4 rounded-lg text-sm">Salvar Alterações</button>
-                <button type="button" data-action="delete-permanent-patient" class="bg-red-500 hover:bg-red-600 text-white font-bold py-2 px-4 rounded-lg text-sm">Excluir</button>
+                <button type="button" data-action="save-patient-changes" class="bg-blue-600 hover:bg-blue-700 text-white font-bold py-2 px-5 rounded-lg text-sm transition shadow-sm">💾 Salvar</button>
+                <button type="button" data-action="delete-permanent-patient" class="bg-red-500 hover:bg-red-600 text-white font-bold py-2 px-4 rounded-lg text-sm">🗑️ Excluir</button>
             `;
-            Toast.success(`Paciente cadastrado! Prontuário: ${prontuario}`);
+            Toast.success(`✅ Paciente cadastrado! Prontuário: ${prontuario}`);
         } else {
-            // Update existing
             if (!state.cadastro.currentPatientId) { Toast.error('Nenhum paciente selecionado.'); return; }
             const docRef = doc(db, `institutions/${state.establishmentId}/permanent_records`, state.cadastro.currentPatientId);
             await updateDoc(docRef, data);
+            const title = document.getElementById('form-title');
+            if (title) title.textContent = data.nomeCompleto;
             Toast.success('Cadastro atualizado!');
         }
     } catch (err) {
@@ -3397,18 +4095,28 @@ async function handleNewPatientForm() {
     const form = document.getElementById('permanent-patient-form');
     if (form) {
         form.reset();
-        document.getElementById('form-title').textContent = 'Novo Paciente';
-        document.getElementById('form-buttons').innerHTML = `<button type="button" data-action="save-new-patient" class="bg-green-500 hover:bg-green-600 text-white font-bold py-2 px-4 rounded-lg text-sm">Salvar Novo</button>`;
+        // Re-enable any disabled fields
+        ['nomeMae', 'nomePai', 'numero'].forEach(id => { const el = document.getElementById(id); if (el) el.disabled = false; });
     }
+    const title = document.getElementById('form-title');
+    if (title) title.textContent = 'Novo Paciente';
+    const badge = document.getElementById('form-prontuario-badge');
+    if (badge) badge.classList.add('hidden');
+    const dot = document.getElementById('form-status-dot');
+    if (dot) dot.classList.replace('bg-blue-500', 'bg-emerald-500');
+    const btnContainer = document.getElementById('form-buttons');
+    if (btnContainer) btnContainer.innerHTML = `
+        <button type="button" data-action="save-new-patient" class="bg-emerald-600 hover:bg-emerald-700 text-white font-bold py-2 px-5 rounded-lg text-sm transition shadow-sm flex items-center gap-1">💾 Salvar</button>
+    `;
 }
 
 async function handleDeletePermanentPatient() {
     if (!state.cadastro.currentPatientId) return;
-    showConfirmationModal('Excluir cadastro?', async () => {
+    showConfirmationModal('Excluir cadastro permanentemente?', async () => {
         await deleteDoc(doc(db, `institutions/${state.establishmentId}/permanent_records`, state.cadastro.currentPatientId));
         hideModal();
         handleNewPatientForm();
-        Toast.success('Excluído.');
+        Toast.success('Cadastro excluído.');
     });
 }
 
@@ -4055,18 +4763,13 @@ window.viewPrescription = function (index) {
     if (!state.prescModal) return;
     const p = window.savedPrescriptions[index];
 
-    // Limpa a função de salvar, pois é só visualização
-    state.prescModal.onSave = null;
+    state.prescModal.onSave = null; // view-only: sem callback de salvar
 
-    // 3. ABRIR COM DADOS REAIS: Passamos o "p.patient" em vez do texto genérico
-    state.prescModal.open(p.patient);
+    // Abre em modo somente-leitura — badge, campos desabilitados, botões ocultos
+    state.prescModal.open(p.patient, true);
 
     state.prescModal.items = [...p.items]; // Injeta os itens salvos
     state.prescModal.refreshList();
-
-    // Esconde o botão de salvar durante a visualização
-    const btnSave = document.getElementById('btn-save-presc');
-    if (btnSave) btnSave.style.display = 'none';
 };
 
 window.editPrescription = function (index) {
@@ -4099,7 +4802,7 @@ window.editPrescription = function (index) {
     };
 
     const patientDataParaEdicao = { ...p.patient, receitaId: p.id };
-    state.prescModal.open(patientDataParaEdicao);
+    state.prescModal.open(patientDataParaEdicao, false); // false = modo edição
     state.prescModal.items = [...p.items];
     state.prescModal.refreshList();
 };
@@ -4125,8 +4828,13 @@ window.deletePrescription = function (index) {
 };
 
 // Lógica de Finalização de Atendimento
-function handleFinalizeAttendance() {
-    if (confirm("Deseja finalizar o atendimento? Não será possível editar ou excluir receitas geradas após a finalização.")) {
+async function handleFinalizeAttendance() {
+    const confirmedFinalize = await RegexUI.confirm(
+        'Finalizar Atendimento',
+        'Deseja finalizar o atendimento? Não será possível editar ou excluir receitas geradas após a finalização.',
+        { confirmText: 'Sim, finalizar', icon: 'question' }
+    );
+    if (confirmedFinalize) {
         isAttendanceFinalized = true;
         renderPrescriptions(); // Vai redesenhar a lista ocultando os botões de Lápis(✏️) e Lixo(🗑️)
         // Salva tudo no Firebase...
@@ -4727,6 +5435,93 @@ window.selectRisk = function (priority) {
     }
 };
 
+/**
+ * Salva a reclassificação de risco.
+ * - Não altera o status do paciente (permanece em aguardando-atendimento).
+ * - Move os dados anteriores para triageHistory via arrayUnion.
+ * - Atualiza triageData, priority e triageTimestamp com os novos dados.
+ */
+window.submitReclassifyForm = async function (id) {
+    const patientId = id || state.triageReclassifyPatientId;
+    if (!patientId) {
+        Toast.error('Nenhum paciente selecionado para reclassificação.');
+        return;
+    }
+
+    // --- Validações ---
+    const selectedRiskInput = document.getElementById('triage_selected_risk');
+    if (!selectedRiskInput || !selectedRiskInput.value) {
+        Toast.error('Selecione uma classificação de risco (Manchester).');
+        return;
+    }
+    const newPriority = parseInt(selectedRiskInput.value);
+
+    const newTriageData = window.collectTriageData();
+    if (!newTriageData.queixaPrincipal || !newTriageData.queixaPrincipal.trim()) {
+        Toast.error('A Queixa Principal é obrigatória.');
+        return;
+    }
+    if (!newTriageData.alergias || !newTriageData.alergias.trim()) {
+        Toast.error('O campo de Alergias é obrigatório (use o botão "NEGA ALERGIAS" se necessário).');
+        return;
+    }
+
+    // --- Busca dados atuais do paciente para arquivar no histórico ---
+    const patient = state.patients.find(p => p.id === patientId);
+    if (!patient) {
+        Toast.error('Paciente não encontrado na lista local. Atualize a página.');
+        return;
+    }
+
+    // Enforces hierarchy: new priority must be <= previous (higher priority)
+    if (patient.priority && newPriority > patient.priority) {
+        Toast.error('A nova classificação deve ser igual ou de maior prioridade (cor mais grave) que a anterior.');
+        return;
+    }
+
+    const triageHistoryEntry = {
+        ...(patient.triageData || {}),
+        priority: patient.priority || null,
+        triageTimestamp: patient.triageTimestamp || null,
+        triagedBy: patient.triagedBy || null,
+        triageNurseName: patient.triageNurseName || null,
+        archivedAt: new Date()
+    };
+
+    const nurseName = (JSON.parse(localStorage.getItem('triageSettings') || '{}')['triage-name'])
+        || state.user?.displayName || state.user?.email || 'Enfermagem';
+
+    try {
+        const patientRef = doc(db, `institutions/${state.establishmentId}/patients`, patientId);
+        await updateDoc(patientRef, {
+            // Archive previous triage into history array
+            triageHistory: arrayUnion(triageHistoryEntry),
+            // Update with new triage data (status stays aguardando-atendimento)
+            triageData: newTriageData,
+            priority: newPriority,
+            triageTimestamp: serverTimestamp(),
+            triagedBy: state.user.uid,
+            triageNurseName: nurseName,
+            // Update isPriority flag if changed
+            isPriority: document.getElementById('triage-is-priority')?.checked || false
+        });
+
+        Toast.success(`✅ Reclassificação salva! Nova prioridade: ${['', '🔴 EMERGÊNCIA', '🟠 MUITO URGENTE', '🟡 URGENTE', '🟢 POUCO URGENTE', '🔵 NÃO URGENTE', '⬜ ELETIVO'][newPriority] || newPriority}`);
+
+        // Clear reclassify mode
+        state.triageMode = null;
+        state.triageReclassifyPatientId = null;
+        state.triageQueueCollapsed = false;
+        if (window.autoSaveTriageTimer) clearTimeout(window.autoSaveTriageTimer);
+        render();
+    } catch (error) {
+        console.error('[Reclassify] Erro ao salvar:', error);
+        Toast.error('Erro ao salvar a reclassificação.');
+    }
+};
+
+
+
 // --- CID-10 Diagnósticos ---
 window._cid10State = { diagnoses: [], lastDoc: null, searchTerm: '', isCidCodeSearch: false };
 window._cid10SearchTimer = null;
@@ -5033,7 +5828,9 @@ window.selectDoctorPatient = function (id) {
     window.savedCertificates = [];
     window._pendingExams = {};
     window._examModality = {};
+    window._urgencyItems = []; // Feature 4: clear urgency items
     window._cid10State = { diagnoses: [], lastDoc: null, searchTerm: '', isCidCodeSearch: false };
+
 
     // 2. Lógica de UI (Abrir/Fechar painel lateral)
     if (window.selectedDoctorPatientId === id) {
@@ -5059,21 +5856,204 @@ window.importVitalsToNotes = function () {
     if (!evolField) return;
 
     const t = activeP.triageData;
-    let text = "\nSINAIS VITAIS ADMISSIONAIS:\n";
+    const gcs = t.glasgow || {};
+
+    // Build vitals block
     const parts = [];
     if (t.pressao) parts.push(`PA: ${t.pressao} mmHg`);
     if (t.fc) parts.push(`FC: ${t.fc} bpm`);
     if (t.fr) parts.push(`FR: ${t.fr} irpm`);
     if (t.temp) parts.push(`Temp: ${t.temp} °C`);
-    if (t.hgt) parts.push(`HGT: ${t.hgt} mg/dL`);
     if (t.spo2) parts.push(`SpO2: ${t.spo2}%${t.spo2_comp ? ` (${t.spo2_comp})` : ''}`);
+    if (t.hgt) parts.push(`HGT: ${t.hgt} mg/dL`);
     if (t.peso) parts.push(`Peso: ${t.peso} kg`);
-    if (t.glasgowTotal) parts.push(`Glasgow: ${t.glasgowTotal}`);
-    text += parts.join(", ") + ".\n";
+    if (t.glasgowTotal) {
+        const gcsDetail = (gcs.ao || gcs.rv || gcs.rm)
+            ? ` (AO:${gcs.ao || '?'} | RV:${gcs.rv || '?'} | RM:${gcs.rm || '?'})`
+            : '';
+        parts.push(`GCS: ${t.glasgowTotal}${gcsDetail}`);
+    }
 
-    evolField.value = evolField.value ? evolField.value + '\n' + text : text;
-    Toast.success('Sinais vitais importados para a evolução!');
+    let block = `--- SINAIS VITAIS ADMISSIONAIS ---\n`;
+    block += parts.join(' | ') + '\n';
+
+    // Optional obstetric block
+    if (t.dum || t.ig || t.gestacoes) {
+        block += `\n--- DADOS OBSTÉTRICOS ---\n`;
+        if (t.dum) block += `DUM: ${t.dum}  `;
+        if (t.ig) block += `IG: ${t.ig}  `;
+        if (t.gestacoes) block += `G: ${t.gestacoes}  `;
+        if (t.partos) block += `P: ${t.partos}  `;
+        if (t.abortos) block += `A: ${t.abortos}`;
+        block += '\n';
+    }
+
+    // Append with separator if there's already content
+    const existing = evolField.value;
+    evolField.value = existing
+        ? existing.trimEnd() + '\n\n' + block
+        : block;
+
+    // Move cursor to end
+    evolField.focus();
+    evolField.setSelectionRange(evolField.value.length, evolField.value.length);
+    evolField.scrollTop = evolField.scrollHeight;
+
+    Toast.success('Sinais vitais importados!');
 };
+
+// ─── PRESCRIÇÃO NA URGÊNCIA ───────────────────────────────────────────────
+window._urgencyItems = [];
+
+window._renderUrgencyList = function () {
+    const list = document.getElementById('urgency-presc-list');
+    const empty = document.getElementById('urgency-presc-empty');
+    if (!list) return;
+
+    list.querySelectorAll('.urgency-item').forEach(el => el.remove());
+
+    if (window._urgencyItems.length === 0) {
+        if (empty) empty.style.display = '';
+        return;
+    }
+    if (empty) empty.style.display = 'none';
+
+    window._urgencyItems.forEach((item, idx) => {
+        const div = document.createElement('div');
+        div.className = 'urgency-item flex items-center justify-between bg-white border border-orange-200 rounded-lg px-3 py-2 text-sm group';
+        div.innerHTML = `
+            <span class="flex items-center gap-2 min-w-0">
+                <span class="shrink-0 w-5 h-5 bg-orange-200 text-orange-800 rounded-full text-[10px] font-bold flex items-center justify-center">${idx + 1}</span>
+                <span class="text-gray-800 truncate">${item}</span>
+            </span>
+            <button class="shrink-0 opacity-0 group-hover:opacity-100 text-red-400 hover:text-red-600 text-xs px-1.5 py-0.5 rounded transition" onclick="window.removeUrgencyItem(${idx})" title="Remover">✕</button>
+        `;
+        list.appendChild(div);
+    });
+};
+
+window.addUrgencyItem = function () {
+    const input = document.getElementById('urgency-presc-input');
+    if (!input) return;
+    const val = input.value.trim();
+    if (!val) { Toast.info('Digite o item antes de adicionar.'); return; }
+    window._urgencyItems.push(val);
+    input.value = '';
+    input.focus();
+    window._renderUrgencyList();
+};
+
+window.removeUrgencyItem = function (idx) {
+    window._urgencyItems.splice(idx, 1);
+    window._renderUrgencyList();
+};
+
+window.openUrgencyTemplates = async function () {
+    if (!state.establishmentId) return;
+    try {
+        const snap = await getDocs(collection(db, `institutions/${state.establishmentId}/urgency_presc_templates`));
+        if (snap.empty) {
+            Toast.info('Nenhum modelo de urgência salvo. Adicione itens e use "Salvar como Modelo" (em breve).');
+            return;
+        }
+        // Simple picker using existing Swal
+        const { value: chosen } = await Swal.fire({
+            title: 'Modelos de Urgência',
+            input: 'select',
+            inputOptions: Object.fromEntries(snap.docs.map(d => [d.id, d.data().name || d.id])),
+            inputPlaceholder: 'Selecione um modelo...',
+            showCancelButton: true,
+            confirmButtonText: 'Carregar',
+            cancelButtonText: 'Cancelar'
+        });
+        if (!chosen) return;
+        const tmplDoc = snap.docs.find(d => d.id === chosen);
+        const items = tmplDoc?.data()?.items || [];
+        window._urgencyItems = [...window._urgencyItems, ...items];
+        window._renderUrgencyList();
+        Toast.success(`Modelo "${tmplDoc.data().name}" carregado!`);
+    } catch (e) {
+        console.error('Erro ao carregar modelos urgência:', e);
+        Toast.error('Erro ao carregar modelos.');
+    }
+};
+
+// ─── EXAMES LABORATORIAIS ─────────────────────────────────────────────────
+window.openLabExamModal = function (patientId) {
+    const patient = state.patients.find(p => p.id === patientId);
+    if (!patient) { Toast.error('Paciente não encontrado.'); return; }
+
+    if (!window._labExamModal) {
+        import('./ui/LabExamModal.js')
+            .then(({ LabExamModal }) => {
+                window._labExamModal = new LabExamModal(state.user.uid);
+                window._labExamModal.init().then(() => {
+                    window._labExamModal.open(patient);
+                    window._labExamModal.onSave = async (request) => {
+                        try {
+                            const updatedRequests = [...(patient.labRequests || []), request];
+                            await updateDoc(doc(db, `institutions/${state.establishmentId}/patients`, patientId), {
+                                labRequests: updatedRequests
+                            });
+                            Toast.success('Solicitação laboratorial salva!');
+                            render();
+                        } catch (e) {
+                            console.error('Erro ao salvar labRequest:', e);
+                            Toast.error('Erro ao salvar solicitação.');
+                        }
+                    };
+                });
+            })
+            .catch(() => Toast.info('Módulo de exames laboratoriais em implementação. Em breve disponível.'));
+        return;
+    }
+
+    window._labExamModal.open(patient);
+    window._labExamModal.onSave = async (request) => {
+        try {
+            const updatedRequests = [...(patient.labRequests || []), request];
+            await updateDoc(doc(db, `institutions/${state.establishmentId}/patients`, patientId), {
+                labRequests: updatedRequests
+            });
+            Toast.success('Solicitação laboratorial salva!');
+            render();
+        } catch (e) {
+            Toast.error('Erro ao salvar solicitação.');
+        }
+    };
+};
+
+window.deleteLabRequest = async function (idx) {
+    const activeP = state.patients.find(p => (p.status === 'em-atendimento' || p.status === 'em-retorno') && p.attendedBy === state.user.uid);
+    if (!activeP) return;
+    const updated = [...(activeP.labRequests || [])];
+    updated.splice(idx, 1);
+    try {
+        await updateDoc(doc(db, `institutions/${state.establishmentId}/patients`, activeP.id), { labRequests: updated });
+        Toast.success('Solicitação removida.');
+        render();
+    } catch (e) {
+        Toast.error('Erro ao remover.');
+    }
+};
+
+window.printLabRequest = function (idx) {
+    const activeP = state.patients.find(p => (p.status === 'em-atendimento' || p.status === 'em-retorno') && p.attendedBy === state.user.uid);
+    if (!activeP || !activeP.labRequests) return;
+    const req = activeP.labRequests[idx];
+    if (!req) return;
+
+    import('./ui/LabExamView.js')
+        .then(({ LabExamView }) => {
+            const html = LabExamView.getPrintHTML(req, state.config || {}, state.user || {});
+            const w = window.open('', '_blank', 'width=900,height=700');
+            if (w) { w.document.write(html); w.document.close(); w.onload = () => { w.focus(); w.print(); }; }
+        })
+        .catch(() => Toast.info('Visualização de impressão em implementação.'));
+};
+
+window.openLabExamModal._importPath = './ui/LabExamModal.js';
+
 
 window.setDoctorActiveTab = function (tabId) {
     // Hide all tab contents
@@ -5140,7 +6120,8 @@ window.finishDoctorConsultation = async function (patientId) {
             assessment: getVal('doctor_assessment'),
             cid: getVal('doctor_cid'),
             diagnosis: getVal('doctor_diagnosis'),
-            diagnoses: window._cid10State?.diagnoses || []
+            diagnoses: window._cid10State?.diagnoses || [],
+            urgencyPrescriptions: window._urgencyItems || []
         };
 
         const patient = state.patients.find(p => p.id === patientId);
@@ -5299,12 +6280,7 @@ window.openPatientChart = function (patientId) {
         return;
     }
 
-    Swal.fire({
-        title: `Prontuário (Em breve)`,
-        html: `O prontuário integrado de <b>${p.nomeCompleto || p.patientName}</b> está sendo migrado para a nova interface.`,
-        icon: 'info',
-        confirmButtonText: 'Entendi'
-    });
+    RegexUI.success(`Prontuário (Em breve)`, `O prontuário integrado de ${p.nomeCompleto || p.patientName} está sendo migrado para a nova interface.`);
 };
 
 window.openDischargeModal = function (admId) {

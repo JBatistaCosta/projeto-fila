@@ -81,13 +81,34 @@ export class PrescriptionModal {
         });
     }
 
-    open(patientData) {
+    open(patientData, isViewOnly = false) {
         this.patientData = patientData;
         this.items = [];
+        this._isViewOnly = isViewOnly;
 
         this.render(patientData);
 
-        // RECUPERAÇÃO DE RASCUNHO
+        if (isViewOnly) {
+            // 1. Badge no título
+            const titleEl = this.container.querySelector('#presc-modal-title, .presc-modal-title, h2, h3');
+            if (titleEl) {
+                titleEl.innerHTML += ` <span class="ml-2 text-xs font-bold bg-blue-100 text-blue-700 border border-blue-300 px-2 py-0.5 rounded-full">[VISUALIZAÇÃO]</span>`;
+            }
+            // 2. Desabilita todos os campos editáveis
+            this.container.querySelectorAll('input, select, textarea').forEach(el => {
+                el.disabled = true;
+                el.classList.add('opacity-60', 'cursor-not-allowed');
+            });
+            // 3. Oculta botões de ação (salvar, adicionar)
+            const hideIds = ['btn-save-presc', 'btn-add-med', 'btn-add-obs', 'btn-save-template', 'btn-manage-meds', 'btn-open-templates', 'btn-insert-bullet', 'btn-show-help'];
+            hideIds.forEach(id => {
+                const el = this.container.querySelector(`#${id}`);
+                if (el) el.classList.add('hidden');
+            });
+            return; // Skip draft recovery in view mode
+        }
+
+        // RECUPERAÇÃO DE RASCUNHO (somente em modo de edição)
         const draftKey = `draft_presc_${patientData.id || 'novo'}`;
         const draft = localStorage.getItem(draftKey);
 
@@ -819,7 +840,12 @@ export class PrescriptionModal {
             }
 
             if (e.target.closest('.btn-delete-template')) {
-                if (confirm(`Tem a certeza que deseja excluir o modelo "${t.name || t.templateName}" permanentemente?`)) {
+                const confirmedDelete = await RegexUI.danger(
+                    'Excluir Modelo',
+                    `Tem a certeza que deseja excluir o modelo "${t.name || t.templateName}" permanentemente?`,
+                    { confirmText: 'Sim, excluir' }
+                );
+                if (confirmedDelete) {
                     try {
                         await deleteDoc(doc(db, t.dbPath, t.id));
                         this.templates.splice(index, 1);
@@ -1119,7 +1145,12 @@ export class PrescriptionModal {
             );
 
             if (existingTemplate) {
-                if (!confirm(`Já existe um modelo chamado "${name}" no escopo ${scope}. Deseja atualizá-lo com esta nova receita?`)) {
+                const confirmedUpdate = await RegexUI.confirm(
+                    'Modelo já existe',
+                    `Já existe um modelo chamado "${name}" no escopo ${scope}. Deseja atualizá-lo com esta nova receita?`,
+                    { confirmText: 'Sim, atualizar' }
+                );
+                if (!confirmedUpdate) {
                     return;
                 }
             }

@@ -2,6 +2,8 @@
 // View module for hospital prescriptions — Contextual Interface Edition v2
 // Features: Sequential numbers, reorder arrows, edit/delete, drag & drop, contextual hover
 
+import { PrintUtils } from './PrintUtils.js';
+
 export const HospitalPrescriptionView = {
 
     // ── Category Definitions ──────────────────────────────────────────
@@ -315,26 +317,14 @@ export const HospitalPrescriptionView = {
         }).join('');
     },
 
-    // ── Print HTML (A4 portrait) ──────────────────────────────────────
+    // ── Print HTML (A4 portrait) ──────────────────────────────────────────────────
     getPrintHTML(prescription, config, authUser) {
         const now = new Date();
         const dateString = now.toLocaleDateString('pt-BR', { day: '2-digit', month: 'long', year: 'numeric' });
         const timeString = now.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
 
-        const localSettings = JSON.parse(localStorage.getItem('doctorSettings') || '{}');
-        const doctorName = localSettings.name || window.state?.userDisplayName || authUser?.displayName || 'Médico Responsável';
-        const doctorCRM = localSettings.crm || authUser?.crm || '___';
-        const doctorUF = localSettings.uf || authUser?.uf || 'UF';
-        const councilDisplay = localSettings.councilCustomAcronym || `CRM-${doctorUF}`;
-
-        const inst = {
-            logoLeft: config?.logo2_url || '', logoRight: config?.logo1_url || '',
-            mantenedora: config?.nomeMantenedora || 'PREFEITURA MUNICIPAL',
-            secundaria: config?.nomeSecundaria || 'SECRETARIA DE SAÚDE',
-            nome: config?.nomeInstituicao || 'UNIDADE DE SAÚDE',
-            cnes: config?.cnes || '', cidade: config?.cidade || '', uf: config?.uf || ''
-        };
-
+        const { doctorName, councilDisplay, doctorCRM, localSettings } = PrintUtils.resolveDoctorInfo(authUser);
+        const inst = config || {};
         const patient = prescription.patient || {};
         const items = prescription.items || [];
 
@@ -354,50 +344,34 @@ export const HospitalPrescriptionView = {
     <meta charset="UTF-8">
     <title>Prescrição Hospitalar - ${patient.name || ''}</title>
     <style>
-        @page { size: A4 portrait; margin: 10mm; }
-        * { box-sizing: border-box; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
-        body { margin:0; padding:20px; background:#f5f5f5; font-family:"Helvetica Neue",Helvetica,Arial,sans-serif; font-size:9pt; color:#1f2937; }
-        .page { background:white; width:210mm; min-height:280mm; padding:12mm 15mm; margin:0 auto; box-shadow:0 0 10px rgba(0,0,0,.1); display:flex; flex-direction:column; }
-        @media print { body{background:none;padding:0} .page{margin:0;box-shadow:none} }
-        .header-container{display:flex;flex-direction:column;border-bottom:2px solid #1f2937;padding-bottom:8px;margin-bottom:10px}
-        .header-top{display:flex;justify-content:space-between;align-items:center;gap:10px}
-        .header-logo{height:45px;max-width:110px;object-fit:contain}
-        .header-text{text-align:center;flex:1;line-height:1.2}
-        .header-mantenedora{font-size:7.5pt;text-transform:uppercase;color:#4b5563;font-weight:600}
-        .header-hospital{font-size:11.5pt;font-weight:800;text-transform:uppercase;margin-top:3px;color:#1f2937}
-        .doc-title{font-size:12pt;font-weight:700;text-transform:uppercase;border-left:5px solid #059669;padding-left:10px;margin:8px 0;color:#059669}
-        .info-box{border:1px solid #d1d5db;border-radius:5px;padding:7px 10px;margin-bottom:8px;font-size:9pt;background:#f9fafb}
-        .info-box div{margin-bottom:3px} .label{font-weight:700;color:#1f2937}
-        table{width:100%;border-collapse:collapse;margin-bottom:10px;font-size:8.5pt}
-        th{background:#059669;color:#fff;padding:6px 5px;text-align:left;font-weight:700;text-transform:uppercase;letter-spacing:.3px;border:1px solid #047857}
-        td{padding:5px 4px;border-bottom:1px solid #e5e7eb;vertical-align:top}
-        .stripe{background:#f0fdf4} .td-num{width:22px;text-align:center;font-weight:600;color:#6b7280}
-        .td-med{width:28%} .td-dose{width:12%} .td-via{width:10%;text-align:center} .td-freq{width:14%}
-        .td-obs{font-size:8pt;color:#6b7280;font-style:italic}
-        .via-badge{background:#d1fae5;color:#065f46;padding:2px 5px;border-radius:3px;font-weight:600;font-size:7.5pt}
-        .instructions-box{background:#fef3c7;border:1px solid #fcd34d;border-radius:5px;padding:8px;margin-bottom:10px;font-size:9pt}
-        .instructions-label{font-weight:700;color:#92400e;font-size:8pt;text-transform:uppercase;margin-bottom:3px}
-        .signature-area{margin-top:auto;padding-top:15px;text-align:center}
-        .signature-line{border-top:1.5px solid #1f2937;width:55%;margin:0 auto 5px}
-        .system-footer{margin-top:5px;padding-top:4px;border-top:1px dashed #9ca3af;font-size:7.5pt;color:#6b7280;display:flex;justify-content:space-between}
+        ${PrintUtils.getSharedPrintStyles()}
+        .doc-title { font-size:12pt; font-weight:700; text-transform:uppercase; border-left:5px solid #059669; padding-left:10px; margin:8px 0; color:#059669; }
+        .info-box { border:1px solid #d1d5db; border-radius:5px; padding:7px 10px; margin-bottom:8px; font-size:9pt; background:#f9fafb; }
+        .info-box div { margin-bottom:3px; } .label { font-weight:700; color:#1f2937; }
+        table { width:100%; border-collapse:collapse; margin-bottom:10px; font-size:8.5pt; }
+        th { background:#059669; color:#fff; padding:6px 5px; text-align:left; font-weight:700; text-transform:uppercase; letter-spacing:.3px; border:1px solid #047857; }
+        td { padding:5px 4px; border-bottom:1px solid #e5e7eb; vertical-align:top; }
+        .stripe { background:#f0fdf4; } .td-num { width:22px; text-align:center; font-weight:600; color:#6b7280; }
+        .td-med { width:28%; } .td-dose { width:12%; } .td-via { width:10%; text-align:center; } .td-freq { width:14%; }
+        .td-obs { font-size:8pt; color:#6b7280; font-style:italic; }
+        .via-badge { background:#d1fae5; color:#065f46; padding:2px 5px; border-radius:3px; font-weight:600; font-size:7.5pt; }
+        .instructions-box { background:#fef3c7; border:1px solid #fcd34d; border-radius:5px; padding:8px; margin-bottom:10px; font-size:9pt; }
+        .instructions-label { font-weight:700; color:#92400e; font-size:8pt; text-transform:uppercase; margin-bottom:3px; }
     </style>
 </head>
 <body>
-    <div class="page">
-        <div class="header-container"><div class="header-top">
-            ${inst.logoLeft ? `<img src="${inst.logoLeft}" class="header-logo">` : '<div style="width:40px"></div>'}
-            <div class="header-text"><div class="header-mantenedora">${inst.mantenedora}<br>${inst.secundaria}</div><div class="header-hospital">${inst.nome}</div></div>
-            ${inst.logoRight ? `<img src="${inst.logoRight}" class="header-logo">` : '<div style="width:40px"></div>'}
-        </div></div>
+    <div class="sheet">
+        ${PrintUtils.getSharedHeader(inst)}
         <div class="doc-title">PRESCRIÇÃO HOSPITALAR</div>
+        ${PrintUtils.getDoctorBlock(localSettings, inst, authUser)}
         <div class="info-box">
             <div><span class="label">Paciente:</span> ${patient.name || '___'} | <span class="label">Idade:</span> ${patient.age || '-'} | <span class="label">Sexo:</span> ${patient.gender || '-'}</div>
             <div><span class="label">Peso:</span> ${prescription.weight || '-'} kg | <span class="label">Leito:</span> ${prescription.bed || '-'} | <span class="label">Data:</span> ${dateString}</div>
         </div>
         <table><thead><tr><th>#</th><th>Medicamento</th><th>Dose</th><th>Via</th><th>Frequência</th><th>Observação</th></tr></thead><tbody>${itemsHtml}</tbody></table>
         ${prescription.instructions ? `<div class="instructions-box"><div class="instructions-label">⚠️ Instruções ao Enfermeiro</div><div>${prescription.instructions}</div></div>` : ''}
-        <div class="signature-area"><div style="height:20px"></div><div class="signature-line"></div><div style="font-size:8pt;font-weight:600">Dr(a). ${doctorName} — ${councilDisplay} ${doctorCRM}</div><div style="font-size:8pt;margin-top:3px;color:#6b7280">${inst.cidade || 'Local'} ${inst.uf ? '- ' + inst.uf : ''}, ${dateString}</div></div>
-        <div class="system-footer"><div>Impresso em ${dateString} às ${timeString}</div><div>CNES: ${inst.cnes || '---'}</div></div>
+        ${PrintUtils.getSignatureArea(`Dr(a). ${doctorName} — ${councilDisplay} ${doctorCRM}`, inst.cidade, inst.uf, dateString)}
+        ${PrintUtils.getSystemFooter(doctorName, dateString, timeString)}
     </div>
 </body>
 </html>`;

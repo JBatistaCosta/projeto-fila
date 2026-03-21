@@ -1,0 +1,863 @@
+// src/ui/LabExamModal.js
+// Modal for requesting laboratory exams — Full Edition + TUSS/TISS
+// Features: TUSS-coded catalog, search by name/code, custom exams, edit/reorder, templates
+
+import { db, state } from '../core/firebaseConfig.js';
+import {
+    collection, getDocs, doc, updateDoc, setDoc, deleteDoc,
+    increment, serverTimestamp
+} from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+import { Toast } from './toast.js';
+
+// ─── TUSS-Coded Lab Exam Catalog ───────────────────────────────────────────
+// Each item: { name, tuss }
+const LAB_EXAM_CATEGORIES = {
+    'Hematologia': [
+        { name: 'Hemograma Completo', tuss: '40304361' },
+        { name: 'Coagulograma (TP/TTPA)', tuss: '40304400' },
+        { name: 'Plaquetas (Contagem)', tuss: '40304329' },
+        { name: 'Reticulócitos', tuss: '40304442' },
+        { name: 'VHS (Velocidade de hemossedimentação)', tuss: '40304507' },
+        { name: 'Tempo de Sangramento (TS)', tuss: '40304485' },
+        { name: 'Tempo de Coagulação (TC)', tuss: '40304477' },
+        { name: 'INR', tuss: '40304400' },
+        { name: 'Fibrinogênio', tuss: '40304272' },
+        { name: 'D-Dímero', tuss: '40304230' },
+    ],
+    'Bioquímica': [
+        { name: 'Glicemia de Jejum', tuss: '40302040' },
+        { name: 'Glicemia Casual', tuss: '40302040' },
+        { name: 'Hemoglobina Glicada (HbA1c)', tuss: '40302105' },
+        { name: 'Creatinina', tuss: '40301630' },
+        { name: 'Ureia', tuss: '40302083' },
+        { name: 'TGO (AST)', tuss: '40302580' },
+        { name: 'TGP (ALT)', tuss: '40302580' },
+        { name: 'GGT (Gama GT)', tuss: '40302300' },
+        { name: 'Fosfatase Alcalina', tuss: '40302270' },
+        { name: 'Bilirrubinas (Total e Frações)', tuss: '40301150' },
+        { name: 'Proteínas Totais e Frações', tuss: '40301508' },
+        { name: 'Amilase', tuss: '40301087' },
+        { name: 'Lipase', tuss: '40301400' },
+        { name: 'LDH (Desidrogenase Láctica)', tuss: '40301389' },
+        { name: 'CK Total (Creatinofosfoquinase)', tuss: '40301222' },
+        { name: 'CK-MB', tuss: '40301230' },
+        { name: 'Troponina I ou T', tuss: '40302580' },
+        { name: 'PCR Quantitativo (Proteína C Reativa)', tuss: '40301508' },
+        { name: 'Ferritina', tuss: '40301265' },
+        { name: 'Ferro Sérico', tuss: '40301273' },
+        { name: 'TIBC (Capacidade de Ligação do Ferro)', tuss: '40301176' },
+        { name: 'Ácido Úrico', tuss: '40301010' },
+        { name: 'Colesterol Total e Frações (HDL/LDL)', tuss: '40301206' },
+        { name: 'Triglicérides', tuss: '40302571' },
+        { name: 'Albumina', tuss: '40301036' },
+    ],
+    'Eletrólitos': [
+        { name: 'Sódio (Na)', tuss: '40301567' },
+        { name: 'Potássio (K)', tuss: '40301494' },
+        { name: 'Cloro (Cl)', tuss: '40301192' },
+        { name: 'Magnésio (Mg)', tuss: '40301427' },
+        { name: 'Cálcio Total', tuss: '40301168' },
+        { name: 'Cálcio Iônico', tuss: '40301176' },
+        { name: 'Fósforo', tuss: '40301290' },
+    ],
+    'Função Renal / Urinálise': [
+        { name: 'Sumário de Urina (EAS)', tuss: '40311023' },
+        { name: 'Urinocultura', tuss: '40310060' },
+        { name: 'Creatinina Urinária 24h', tuss: '40301630' },
+        { name: 'Proteinúria 24h', tuss: '40301524' },
+        { name: 'Microalbuminúria', tuss: '40301443' },
+        { name: 'Clearance de Creatinina', tuss: '40301630' },
+    ],
+    'Hormonal / Tireóide': [
+        { name: 'TSH', tuss: '40316130' },
+        { name: 'T4 Livre', tuss: '40316122' },
+        { name: 'T3 Total', tuss: '40316114' },
+        { name: 'Prolactina', tuss: '40316084' },
+        { name: 'LH', tuss: '40316050' },
+        { name: 'FSH', tuss: '40316041' },
+        { name: 'Estradiol', tuss: '40316025' },
+        { name: 'Testosterona Total', tuss: '40316106' },
+        { name: 'Progesterona', tuss: '40316076' },
+        { name: 'Beta-hCG Quantitativo', tuss: '40302423' },
+        { name: 'PSA Total', tuss: '40316092' },
+        { name: 'PSA Livre', tuss: '40316092' },
+        { name: 'Insulina Basal', tuss: '40316033' },
+        { name: 'Cortisol', tuss: '40316017' },
+        { name: 'PTH (Paratormônio)', tuss: '40316068' },
+        { name: 'Vitamina D (25-OH)', tuss: '40302610' },
+        { name: 'Vitamina B12', tuss: '40302601' },
+    ],
+    'Infecção / Inflamatório': [
+        { name: 'Hemocultura (2 amostras)', tuss: '40310019' },
+        { name: 'Urocultura', tuss: '40310060' },
+        { name: 'VHS', tuss: '40304507' },
+        { name: 'PCR', tuss: '40301508' },
+        { name: 'Procalcitonina', tuss: '40301508' },
+        { name: 'Sorologia HIV (Anti-HIV 1 e 2)', tuss: '40307050' },
+        { name: 'VDRL', tuss: '40307204' },
+        { name: 'FTA-ABS (IgG/IgM)', tuss: '40307182' },
+        { name: 'Hepatite B — HBsAg', tuss: '40307077' },
+        { name: 'Hepatite B — Anti-HBs', tuss: '40307069' },
+        { name: 'Hepatite B — Anti-HBc Total', tuss: '40307042' },
+        { name: 'Hepatite C — Anti-HCV', tuss: '40307093' },
+        { name: 'Dengue NS1 + IgM/IgG', tuss: '40307298' },
+        { name: 'Toxoplasmose IgG', tuss: '40307220' },
+        { name: 'Toxoplasmose IgM', tuss: '40307239' },
+        { name: 'Rubéola IgG', tuss: '40307166' },
+        { name: 'Rubéola IgM', tuss: '40307174' },
+        { name: 'CMV IgG', tuss: '40307263' },
+        { name: 'CMV IgM', tuss: '40307271' },
+        { name: 'Anti-Streptolisina O (ASLO)', tuss: '40306062' },
+        { name: 'Chagas (Sorologia — IgG)', tuss: '40307018' },
+    ],
+    'Gasometria': [
+        { name: 'Gasometria Arterial', tuss: '40302016' },
+        { name: 'Gasometria Venosa', tuss: '40302016' },
+        { name: 'Lactato Arterial', tuss: '40301397' },
+    ],
+    'Coprológico': [
+        { name: 'Protoparasitológico de Fezes (3 amostras)', tuss: '40311040' },
+        { name: 'Coprocultura', tuss: '40310035' },
+        { name: 'Sangue Oculto nas Fezes', tuss: '40311058' },
+        { name: 'Gordura Fecal', tuss: '40311031' },
+    ],
+};
+
+// Pre-compute flat list with normalized search terms
+const ALL_EXAMS_FLAT = Object.entries(LAB_EXAM_CATEGORIES).flatMap(([cat, exams]) =>
+    exams.map(e => ({
+        ...e,
+        category: cat,
+        _search: _normalize(e.name) + ' ' + (e.tuss || ''),
+    }))
+);
+
+/** Normalize string for accent-insensitive search */
+function _normalize(str) {
+    return (str || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+}
+
+export class LabExamModal {
+    constructor(firebaseUserId) {
+        this.userId = firebaseUserId;
+        this.container = null;
+        this.patientData = null;
+        this.institutionData = {};
+        this.selectedExams = []; // [{ name, tuss, category, observation, isCustom }]
+        this.templates = [];
+        this.onSave = null;
+        this._dragIdx = null;
+    }
+
+    async init() {
+        this.institutionData = window.state?.config || {};
+        await this.loadTemplates();
+    }
+
+    // ─────────────────────────────────────────────────────────────────
+    // TEMPLATES — Load / Save / Sidebar / Manager
+    // ─────────────────────────────────────────────────────────────────
+
+    async loadTemplates() {
+        try {
+            const templates = [];
+            const estId = state.establishmentId;
+
+            const [estSnap, userSnap] = await Promise.all([
+                getDocs(collection(db, `institutions/${estId}/establishment_lab_templates`)).catch(() => null),
+                getDocs(collection(db, `institutions/${this.userId}/user_lab_templates`)).catch(() => null),
+            ]);
+
+            if (estSnap) {
+                estSnap.forEach(d => templates.push({
+                    id: d.id, ...d.data(), scope: 'Clínica',
+                    color: 'bg-blue-100 text-blue-700 border-blue-200',
+                    dbPath: `institutions/${estId}/establishment_lab_templates`
+                }));
+            }
+            if (userSnap) {
+                userSnap.forEach(d => templates.push({
+                    id: d.id, ...d.data(), scope: 'Pessoal',
+                    color: 'bg-green-100 text-green-700 border-green-200',
+                    dbPath: `institutions/${this.userId}/user_lab_templates`
+                }));
+            }
+
+            this.templates = templates.sort((a, b) => (b.usageCount || 0) - (a.usageCount || 0));
+            this._renderTemplateSidebar();
+        } catch (e) { console.error('[LabExamModal] loadTemplates:', e); }
+    }
+
+    _renderTemplateSidebar(searchTerm = '') {
+        const container = document.getElementById('lab-template-list-container');
+        if (!container) return;
+
+        const filtered = this.templates.filter(t =>
+            (t.name || '').toLowerCase().includes(searchTerm.toLowerCase()) ||
+            (t.items || []).some(i => (i.name || '').toLowerCase().includes(searchTerm.toLowerCase()))
+        );
+
+        if (!filtered.length) {
+            container.innerHTML = '<p class="text-sm text-gray-500 italic text-center mt-5">Nenhum modelo encontrado.</p>';
+            return;
+        }
+
+        const getBadge = (scope) => scope === 'Clínica'
+            ? '<span class="text-[10px] bg-blue-100 text-blue-700 border border-blue-200 px-2 py-0.5 rounded-full">🏥 Local</span>'
+            : '<span class="text-[10px] bg-green-100 text-green-700 border border-green-200 px-2 py-0.5 rounded-full">👤 Meu</span>';
+
+        container.innerHTML = filtered.map(t => `
+            <div class="lab-template-row bg-white border border-gray-200 rounded-lg shadow-sm overflow-hidden mb-2" data-id="${t.id}">
+                <div class="p-3 flex justify-between items-center hover:bg-gray-50 transition cursor-pointer lab-template-header">
+                    <div class="flex-1">
+                        <div class="flex items-center gap-2 mb-1">
+                            <h4 class="font-bold text-sm text-gray-800">${t.name || 'Sem Nome'}</h4>
+                            ${getBadge(t.scope)}
+                        </div>
+                        <div class="text-[10px] text-gray-400 font-medium">${(t.items || []).length} exames · Usado ${t.usageCount || 0}×</div>
+                    </div>
+                    <div class="flex items-center gap-2">
+                        <button class="btn-apply-lab-template text-xs font-bold bg-teal-50 text-teal-600 px-3 py-1.5 rounded hover:bg-teal-600 hover:text-white transition">Aplicar</button>
+                        <span class="transform transition-transform duration-200 text-gray-400 text-sm lab-icon-expand">▼</span>
+                    </div>
+                </div>
+                <div class="lab-template-preview hidden bg-gray-50 p-3 border-t border-gray-100 text-xs text-gray-600">
+                    <ul class="space-y-1">
+                        ${(t.items || []).map(i => `
+                            <li class="pl-2 border-l-2 ${i.isCustom ? 'border-amber-400' : 'border-teal-400'}">
+                                ${i.isCustom ? '✏️ ' : ''}<strong>${i.name}</strong>
+                                ${i.tuss ? `<span class="text-gray-400 text-[10px] ml-1">[${i.tuss}]</span>` : ''}
+                                ${i.observation ? `<br><span class="text-gray-400 italic">${i.observation}</span>` : ''}
+                            </li>
+                        `).join('')}
+                    </ul>
+                </div>
+            </div>
+        `).join('');
+    }
+
+    async _handleSaveTemplate() {
+        if (!this.selectedExams.length) return Toast.error('A lista de exames está vazia!');
+
+        const sidebar = this.container.querySelector('#lab-template-sidebar');
+        const backdrop = this.container.querySelector('#lab-template-sidebar-backdrop');
+        if (sidebar) sidebar.classList.remove('translate-x-full');
+        if (backdrop) backdrop.classList.remove('hidden');
+
+        const existing = document.getElementById('lab-inline-save-box');
+        if (existing) existing.remove();
+
+        const inlineHtml = `
+            <div id="lab-inline-save-box" class="bg-teal-50 border-b border-teal-200 p-4 shadow-inner relative flex-shrink-0 animate-fade-in z-[80]">
+                <label class="block text-xs font-bold text-gray-600 mb-1">Nome do Protocolo</label>
+                <input type="text" id="lab-inline-template-name" class="w-full bg-white border border-teal-300 rounded focus:border-teal-600 outline-none text-sm font-bold text-gray-800 p-2 mb-3" placeholder="Ex: Check-up Geral">
+                <label class="block text-xs font-bold text-gray-600 mb-1">Visibilidade</label>
+                <select id="lab-inline-template-scope" class="w-full bg-white border border-teal-300 rounded p-2 text-sm text-gray-700 outline-none">
+                    <option value="Pessoal">👤 Pessoal (Apenas eu)</option>
+                    <option value="Clínica">🏥 Institucional (Todos na unidade)</option>
+                </select>
+                <div class="flex justify-end gap-2 mt-4">
+                    <button id="lab-btn-inline-cancel" class="text-xs text-gray-500 hover:text-red-500 font-medium px-2 transition">Cancelar</button>
+                    <button id="lab-btn-inline-confirm" class="text-xs bg-teal-600 text-white px-4 py-1.5 rounded shadow hover:bg-teal-700 font-bold transition">Salvar Modelo</button>
+                </div>
+            </div>
+        `;
+
+        const listContainer = document.getElementById('lab-template-list-container');
+        if (!listContainer) return;
+        listContainer.insertAdjacentHTML('beforebegin', inlineHtml);
+
+        const inputName = document.getElementById('lab-inline-template-name');
+        inputName.focus();
+
+        const saveAction = async () => {
+            const name = inputName.value.trim();
+            const scope = document.getElementById('lab-inline-template-scope').value;
+            if (!name) return Toast.error('O nome não pode estar vazio.');
+
+            const existingTpl = this.templates.find(t =>
+                ((t.name || '').toLowerCase() === name.toLowerCase()) && t.scope === scope
+            );
+            if (existingTpl && !confirm(`Já existe um modelo "${name}" neste escopo. Atualizar?`)) return;
+
+            inputName.disabled = true;
+            document.getElementById('lab-btn-inline-confirm').innerText = 'Salvando...';
+
+            try {
+                const estId = state.establishmentId;
+                const path = scope === 'Clínica'
+                    ? `institutions/${estId}/establishment_lab_templates`
+                    : `institutions/${this.userId}/user_lab_templates`;
+
+                const itemsToSave = this.selectedExams.map(e => ({
+                    name: e.name, tuss: e.tuss || '', category: e.category || 'Personalizado',
+                    observation: e.observation || '', isCustom: !!e.isCustom
+                }));
+
+                if (existingTpl) {
+                    await updateDoc(doc(db, path, existingTpl.id), { items: itemsToSave });
+                    Toast.success('Modelo atualizado!');
+                } else {
+                    await setDoc(doc(collection(db, path)), { name, items: itemsToSave, usageCount: 0 });
+                    Toast.success('Novo modelo salvo!');
+                }
+
+                document.getElementById('lab-inline-save-box')?.remove();
+                await this.loadTemplates();
+            } catch (e) {
+                console.error('[LabExamModal] save template:', e);
+                Toast.error('Erro ao salvar modelo.');
+                inputName.disabled = false;
+                document.getElementById('lab-btn-inline-confirm').innerText = 'Salvar Modelo';
+            }
+        };
+
+        document.getElementById('lab-btn-inline-confirm').onclick = saveAction;
+        document.getElementById('lab-btn-inline-cancel').onclick = () => document.getElementById('lab-inline-save-box')?.remove();
+    }
+
+    _openTemplateManager() {
+        const getBadge = (scope) => scope === 'Clínica'
+            ? '<span class="text-[10px] bg-blue-100 text-blue-700 border border-blue-200 px-2 py-0.5 rounded-full">🏥 Local</span>'
+            : '<span class="text-[10px] bg-green-100 text-green-700 border border-green-200 px-2 py-0.5 rounded-full">👤 Meu</span>';
+
+        const managerHtml = `
+            <div id="lab-template-manager-overlay" class="fixed inset-0 bg-black bg-opacity-60 flex justify-center items-center z-[90] backdrop-blur-sm animate-fade-in">
+                <div class="bg-white rounded-xl shadow-2xl w-full max-w-3xl max-h-[85vh] flex flex-col overflow-hidden border border-gray-200">
+                    <div class="p-4 border-b bg-gray-50 flex justify-between items-center">
+                        <div>
+                            <h2 class="text-lg font-bold text-gray-800 flex items-center gap-2">⚙️ Gerenciar Modelos Lab</h2>
+                            <p class="text-xs text-gray-500 mt-1">Renomeie ou exclua modelos de exames laboratoriais.</p>
+                        </div>
+                        <button id="lab-btn-close-manager" class="text-gray-400 hover:text-red-500 font-bold text-2xl p-2 rounded-full hover:bg-red-50 transition">✕</button>
+                    </div>
+                    <div class="p-0 overflow-y-auto flex-1 bg-white custom-scrollbar">
+                        <table class="w-full text-left border-collapse">
+                            <thead class="bg-gray-50 sticky top-0 border-b border-gray-200 z-10 text-xs text-gray-500 uppercase">
+                                <tr><th class="py-3 px-4 font-bold">Nome</th><th class="py-3 px-4 font-bold w-24">Escopo</th><th class="py-3 px-4 font-bold w-20 text-center">Itens</th><th class="py-3 px-4 font-bold w-32 text-right">Ações</th></tr>
+                            </thead>
+                            <tbody id="lab-manager-list-body" class="text-sm"></tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+        `;
+
+        document.body.insertAdjacentHTML('beforeend', managerHtml);
+        const overlay = document.getElementById('lab-template-manager-overlay');
+        const tbody = document.getElementById('lab-manager-list-body');
+
+        const renderTable = () => {
+            tbody.innerHTML = this.templates.map((t, i) => `
+                <tr class="hover:bg-teal-50/50 transition group border-b border-gray-100" data-index="${i}">
+                    <td class="py-3 px-4">
+                        <div class="flex items-center gap-2">
+                            <span class="text-gray-400">📄</span>
+                            <span class="lab-tpl-name-display font-medium text-gray-800">${t.name || 'Sem Nome'}</span>
+                            <input type="text" class="lab-tpl-name-input hidden w-full border-b border-teal-500 outline-none bg-transparent py-1 text-gray-800 font-medium" value="${t.name || ''}">
+                        </div>
+                    </td>
+                    <td class="py-3 px-4">${getBadge(t.scope)}</td>
+                    <td class="py-3 px-4 text-center text-gray-500 font-mono text-xs">${(t.items || []).length}</td>
+                    <td class="py-3 px-4 text-right">
+                        <div class="flex justify-end gap-1">
+                            <button class="lab-btn-edit-name text-blue-500 hover:text-blue-700 p-1.5 rounded hover:bg-blue-100 transition" title="Renomear">✏️</button>
+                            <button class="lab-btn-save-name hidden text-green-600 hover:text-green-800 p-1.5 rounded hover:bg-green-100 transition" title="Confirmar">💾</button>
+                            <button class="lab-btn-delete-tpl text-red-500 hover:text-red-700 p-1.5 rounded hover:bg-red-100 transition" title="Excluir">🗑️</button>
+                        </div>
+                    </td>
+                </tr>
+            `).join('');
+        };
+
+        renderTable();
+
+        document.getElementById('lab-btn-close-manager').onclick = () => overlay.remove();
+        overlay.onclick = (e) => { if (e.target.id === 'lab-template-manager-overlay') overlay.remove(); };
+
+        tbody.addEventListener('click', async (e) => {
+            const row = e.target.closest('tr[data-index]');
+            if (!row) return;
+            const index = parseInt(row.dataset.index);
+            const t = this.templates[index];
+
+            if (e.target.closest('.lab-btn-edit-name')) {
+                row.querySelector('.lab-tpl-name-display').classList.add('hidden');
+                row.querySelector('.lab-btn-edit-name').classList.add('hidden');
+                const input = row.querySelector('.lab-tpl-name-input');
+                const btnSave = row.querySelector('.lab-btn-save-name');
+                input.classList.remove('hidden');
+                btnSave.classList.remove('hidden');
+                input.focus();
+            }
+
+            if (e.target.closest('.lab-btn-save-name')) {
+                const newName = row.querySelector('.lab-tpl-name-input').value.trim();
+                if (!newName) return Toast.error('O nome não pode ser vazio.');
+                try {
+                    await updateDoc(doc(db, t.dbPath, t.id), { name: newName });
+                    t.name = newName;
+                    renderTable();
+                    this._renderTemplateSidebar();
+                    Toast.success('Nome atualizado!');
+                } catch (err) { Toast.error('Erro ao renomear.'); console.error(err); }
+            }
+
+            if (e.target.closest('.lab-btn-delete-tpl')) {
+                if (confirm(`Excluir o modelo "${t.name}" permanentemente?`)) {
+                    try {
+                        await deleteDoc(doc(db, t.dbPath, t.id));
+                        this.templates.splice(index, 1);
+                        renderTable();
+                        this._renderTemplateSidebar();
+                        Toast.success('Modelo excluído!');
+                    } catch (err) { Toast.error('Erro ao excluir.'); console.error(err); }
+                }
+            }
+        });
+    }
+
+    // ─────────────────────────────────────────────────────────────────
+    // OPEN / RENDER
+    // ─────────────────────────────────────────────────────────────────
+
+    open(patientData) {
+        this.patientData = patientData;
+        this.selectedExams = [];
+        this.render();
+    }
+
+    render() {
+        const categoriesHtml = Object.entries(LAB_EXAM_CATEGORIES).map(([cat, exams]) => `
+            <div class="mb-2">
+                <button type="button" onclick="this.nextElementSibling.classList.toggle('hidden')"
+                    class="w-full text-left px-3 py-2 bg-teal-50 hover:bg-teal-100 text-teal-800 font-bold text-xs rounded-lg border border-teal-200 transition flex justify-between items-center">
+                    ${cat} <span class="text-[9px] text-teal-400 font-mono">${exams.length}</span> <span class="text-teal-400 text-sm">▾</span>
+                </button>
+                <div class="hidden mt-1 grid grid-cols-1 gap-0.5 pl-2">
+                    ${exams.map(ex => `
+                        <label class="flex items-center gap-2 cursor-pointer text-xs text-gray-700 py-1 px-2 hover:bg-gray-50 rounded group">
+                            <input type="checkbox" class="lab-exam-check" value="${ex.name}" data-cat="${cat}" data-tuss="${ex.tuss || ''}" onchange="window._labModalToggle(this)">
+                            <span class="flex-1">${ex.name}</span>
+                            <span class="text-[9px] text-gray-300 font-mono group-hover:text-teal-500 transition">${ex.tuss || ''}</span>
+                        </label>`).join('')}
+                </div>
+            </div>`).join('');
+
+        const html = `
+        <div id="lab-exam-modal-overlay" class="fixed inset-0 bg-black bg-opacity-50 flex justify-center items-center z-[75] backdrop-blur-sm">
+            <div class="bg-white rounded-xl shadow-2xl w-full max-w-4xl max-h-[92vh] flex flex-col overflow-hidden border border-gray-200 relative">
+                <!-- Header -->
+                <div class="bg-teal-600 text-white p-4 flex justify-between items-center flex-shrink-0">
+                    <div>
+                        <h2 class="text-lg font-bold">🔬 Solicitação de Exames Laboratoriais</h2>
+                        <p class="text-sm opacity-90 text-teal-100">Paciente: <strong>${this.patientData?.name || 'N/D'}</strong></p>
+                    </div>
+                    <div class="flex items-center gap-2">
+                        <button id="lab-btn-open-templates" class="bg-teal-700 hover:bg-teal-800 text-white px-3 py-1.5 rounded text-xs font-bold transition flex items-center gap-1">📑 Modelos</button>
+                        <button id="btn-close-lab-modal" class="text-teal-100 hover:text-white font-bold text-2xl p-1 rounded hover:bg-teal-700 transition">✕</button>
+                    </div>
+                </div>
+
+                <div class="flex-1 overflow-y-auto p-4 grid grid-cols-1 lg:grid-cols-2 gap-4 bg-gray-50">
+
+                    <!-- LEFT: Exam Picker -->
+                    <div class="flex flex-col gap-3">
+                        <!-- Search by name or TUSS code -->
+                        <div class="bg-white rounded-lg border border-gray-200 p-3">
+                            <h3 class="text-xs font-bold text-gray-600 uppercase mb-2">Busca por Nome ou Código TUSS</h3>
+                            <input type="text" id="lab-exam-search" oninput="window._labModalSearch(this.value)"
+                                placeholder="Ex: hemograma, 40304361, PCR..."
+                                class="w-full border border-gray-300 rounded-lg p-2 text-sm focus:ring-2 focus:ring-teal-500 outline-none">
+                            <div id="lab-search-results" class="mt-2 max-h-40 overflow-y-auto space-y-1"></div>
+                        </div>
+
+                        <!-- Custom exam -->
+                        <div class="bg-amber-50 rounded-lg border border-amber-200 p-3">
+                            <h3 class="text-xs font-bold text-amber-700 uppercase mb-2">✏️ Exame Personalizado (Texto Livre)</h3>
+                            <div class="flex gap-2 mb-2">
+                                <input type="text" id="lab-custom-exam-input"
+                                    placeholder="Nome do exame..."
+                                    class="flex-1 border border-amber-300 rounded-lg p-2 text-sm focus:ring-2 focus:ring-amber-400 outline-none bg-white">
+                                <button type="button" id="lab-btn-add-custom"
+                                    class="bg-amber-500 hover:bg-amber-600 text-white font-bold px-4 rounded-lg text-sm transition shadow-sm">+</button>
+                            </div>
+                            <div class="flex gap-2">
+                                <input type="text" id="lab-custom-tuss-input"
+                                    placeholder="Código TUSS (opcional)"
+                                    class="flex-1 border border-amber-200 rounded-lg p-2 text-xs focus:ring-2 focus:ring-amber-400 outline-none bg-white font-mono"
+                                    maxlength="10">
+                            </div>
+                        </div>
+
+                        <!-- Categories -->
+                        <div class="bg-white rounded-lg border border-gray-200 p-3 flex-1 overflow-y-auto max-h-[40vh]">
+                            <h3 class="text-xs font-bold text-gray-600 uppercase mb-2">Categorias</h3>
+                            ${categoriesHtml}
+                        </div>
+                    </div>
+
+                    <!-- RIGHT: Selected List + Options -->
+                    <div class="flex flex-col gap-3">
+                        <!-- Selected exams -->
+                        <div class="bg-white rounded-lg border border-gray-200 p-3 flex-1">
+                            <div class="flex justify-between items-center mb-2">
+                                <h3 class="text-xs font-bold text-gray-600 uppercase">
+                                    Exames Selecionados <span id="lab-selected-count" class="text-teal-600 font-bold">0</span>
+                                </h3>
+                                <button type="button" id="lab-btn-save-template" class="text-[10px] bg-gray-100 hover:bg-teal-100 text-gray-600 hover:text-teal-700 px-2 py-1 rounded font-bold transition">💾 Salvar como Modelo</button>
+                            </div>
+                            <div id="lab-selected-list" class="min-h-[80px] max-h-[35vh] overflow-y-auto space-y-1">
+                                <p class="text-xs text-gray-400 italic text-center py-4">Nenhum exame selecionado.</p>
+                            </div>
+                        </div>
+
+                        <!-- Options -->
+                        <div class="bg-white rounded-lg border border-gray-200 p-3 space-y-3">
+                            <h3 class="text-xs font-bold text-gray-600 uppercase mb-2">Opções</h3>
+                            <div>
+                                <label class="text-xs font-bold text-gray-600 block mb-1">Justificativa / CID</label>
+                                <input type="text" id="lab-justification"
+                                    class="w-full border border-gray-300 rounded-lg p-2 text-sm focus:ring-2 focus:ring-teal-500 outline-none"
+                                    placeholder="Ex: Investigação diagnóstica / J18.9">
+                            </div>
+                            <div>
+                                <label class="text-xs font-bold text-gray-600 block mb-1">Destino</label>
+                                <div class="flex gap-3">
+                                    <label class="flex items-center gap-2 cursor-pointer text-sm">
+                                        <input type="radio" name="lab-destination" value="interno" checked class="text-teal-600">
+                                        <span class="font-medium text-gray-700">🏥 Interno</span>
+                                    </label>
+                                    <label class="flex items-center gap-2 cursor-pointer text-sm">
+                                        <input type="radio" name="lab-destination" value="externo" class="text-teal-600">
+                                        <span class="font-medium text-gray-700">📄 Externo</span>
+                                    </label>
+                                </div>
+                            </div>
+                            <div>
+                                <label class="text-xs font-bold text-gray-600 block mb-1">Observações Gerais</label>
+                                <textarea id="lab-obs" rows="2"
+                                    class="w-full border border-gray-300 rounded-lg p-2 text-sm focus:ring-2 focus:ring-teal-500 outline-none resize-none"
+                                    placeholder="Instruções de coleta, urgência, etc."></textarea>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Footer -->
+                <div class="bg-white border-t border-gray-200 p-4 flex justify-end gap-3 flex-shrink-0">
+                    <button id="btn-cancel-lab" class="px-4 py-2 text-sm font-bold text-gray-600 hover:bg-gray-100 rounded transition">Cancelar</button>
+                    <button id="btn-save-print-lab" class="px-5 py-2 bg-teal-600 hover:bg-teal-700 text-white text-sm font-bold rounded shadow transition flex items-center gap-2">
+                        🖨️ Salvar e Imprimir
+                    </button>
+                    <button id="btn-save-lab" class="px-5 py-2 bg-teal-700 hover:bg-teal-800 text-white text-sm font-bold rounded shadow transition flex items-center gap-2">
+                        💾 Salvar
+                    </button>
+                </div>
+
+                <!-- Template Sidebar -->
+                <div id="lab-template-sidebar-backdrop" class="hidden fixed inset-0 bg-black bg-opacity-30 z-[76]"></div>
+                <div id="lab-template-sidebar" class="fixed top-0 right-0 h-full w-[380px] bg-white shadow-2xl z-[77] transform translate-x-full transition-transform duration-300 ease-in-out flex flex-col border-l border-gray-200">
+                    <div class="bg-teal-600 text-white p-4 flex justify-between items-center flex-shrink-0">
+                        <h3 class="font-bold text-sm">📑 Modelos de Exames Lab.</h3>
+                        <button id="lab-btn-close-templates" class="text-teal-200 hover:text-white text-xl">✕</button>
+                    </div>
+                    <div class="p-3 border-b bg-gray-50 flex-shrink-0">
+                        <input type="text" id="lab-input-search-templates" placeholder="Buscar modelo..."
+                            class="w-full border border-gray-300 rounded p-2 text-sm outline-none focus:ring-2 focus:ring-teal-500">
+                    </div>
+                    <div class="p-3 flex-shrink-0 border-b flex gap-2">
+                        <button id="lab-btn-manage-templates" class="flex-1 text-xs bg-gray-100 hover:bg-gray-200 text-gray-700 py-2 rounded font-bold transition">⚙️ Gerenciar</button>
+                    </div>
+                    <div id="lab-template-list-container" class="flex-1 overflow-y-auto p-3 custom-scrollbar"></div>
+                </div>
+            </div>
+        </div>`;
+
+        this.container = document.createElement('div');
+        this.container.innerHTML = html;
+        document.body.appendChild(this.container);
+
+        this._bindGlobals();
+        this._bindEvents();
+        this._renderTemplateSidebar();
+    }
+
+    // ─────────────────────────────────────────────────────────────────
+    // GLOBAL FUNCTIONS (inline handlers)
+    // ─────────────────────────────────────────────────────────────────
+
+    _bindGlobals() {
+        window._labModalToggle = (checkbox) => {
+            const name = checkbox.value;
+            const cat  = checkbox.dataset.cat;
+            const tuss = checkbox.dataset.tuss || '';
+            if (checkbox.checked) {
+                if (!this.selectedExams.some(e => e.name === name)) {
+                    this.selectedExams.push({ name, tuss, category: cat, observation: '', isCustom: false });
+                }
+            } else {
+                this.selectedExams = this.selectedExams.filter(e => e.name !== name);
+            }
+            this._refreshSelectedList();
+        };
+
+        window._labModalSearch = (term) => {
+            const container = document.getElementById('lab-search-results');
+            if (!container) return;
+            if (!term.trim()) { container.innerHTML = ''; return; }
+
+            const normalizedTerm = _normalize(term);
+            const results = ALL_EXAMS_FLAT.filter(e => e._search.includes(normalizedTerm)).slice(0, 12);
+
+            if (!results.length) {
+                container.innerHTML = '<p class="text-xs text-gray-400 italic">Nenhum resultado no catálogo.</p>';
+                return;
+            }
+            container.innerHTML = results.map(e => `
+                <label class="flex items-center gap-2 cursor-pointer text-xs text-gray-700 py-1.5 px-2 hover:bg-teal-50 rounded group">
+                    <input type="checkbox" value="${e.name}" data-cat="${e.category}" data-tuss="${e.tuss || ''}" onchange="window._labModalToggle(this)" ${this.selectedExams.some(s => s.name === e.name) ? 'checked' : ''}>
+                    <span class="flex-1">${e.name}</span>
+                    <span class="text-[9px] text-gray-300 font-mono group-hover:text-teal-500">${e.tuss || ''}</span>
+                    <span class="text-[9px] text-gray-300">(${e.category})</span>
+                </label>`).join('');
+        };
+
+        window._labRemoveSelected = (idx) => {
+            const removedName = this.selectedExams[idx]?.name;
+            this.selectedExams.splice(idx, 1);
+            if (removedName) {
+                this.container?.querySelectorAll(`input[value="${removedName}"]`).forEach(cb => { cb.checked = false; });
+            }
+            this._refreshSelectedList();
+        };
+
+        window._labMoveItem = (idx, dir) => {
+            const newIdx = idx + dir;
+            if (newIdx < 0 || newIdx >= this.selectedExams.length) return;
+            [this.selectedExams[idx], this.selectedExams[newIdx]] = [this.selectedExams[newIdx], this.selectedExams[idx]];
+            this._refreshSelectedList();
+        };
+
+        window._labEditObs = (idx) => {
+            const item = this.selectedExams[idx];
+            if (!item) return;
+            const obs = prompt('Observação para este exame:', item.observation || '');
+            if (obs !== null) {
+                item.observation = obs;
+                this._refreshSelectedList();
+            }
+        };
+    }
+
+    // ─────────────────────────────────────────────────────────────────
+    // SELECTED LIST UI
+    // ─────────────────────────────────────────────────────────────────
+
+    _refreshSelectedList() {
+        const container = this.container?.querySelector('#lab-selected-list');
+        const count = this.container?.querySelector('#lab-selected-count');
+        if (!container) return;
+        if (count) count.textContent = this.selectedExams.length;
+
+        if (!this.selectedExams.length) {
+            container.innerHTML = '<p class="text-xs text-gray-400 italic text-center py-4">Nenhum exame selecionado.</p>';
+            return;
+        }
+
+        container.innerHTML = this.selectedExams.map((e, i) => {
+            const bgClass = e.isCustom ? 'bg-amber-50 border-amber-200' : 'bg-teal-50 border-teal-100';
+            const catLabel = e.isCustom
+                ? '<span class="text-amber-500 text-[10px] font-bold">✏️ Personalizado</span>'
+                : `<span class="text-gray-400 text-[10px]">${e.category}</span>`;
+            const tussLabel = e.tuss ? `<span class="text-[9px] font-mono text-teal-500 bg-teal-50 border border-teal-200 px-1 rounded ml-1">${e.tuss}</span>` : '';
+            const obsDisplay = e.observation ? `<div class="text-[10px] text-gray-500 italic mt-0.5 truncate max-w-[200px]">📝 ${e.observation}</div>` : '';
+
+            return `
+            <div class="flex items-center gap-1 ${bgClass} border rounded px-2 py-1.5 text-xs group" draggable="true"
+                 ondragstart="window._labDragStart(event, ${i})" ondragover="event.preventDefault()" ondrop="window._labDrop(event, ${i})">
+                <div class="flex flex-col gap-0.5 opacity-50 group-hover:opacity-100 transition mr-1">
+                    <button type="button" onclick="window._labMoveItem(${i}, -1)" class="text-[10px] text-gray-400 hover:text-teal-600 leading-none"${i === 0 ? ' disabled' : ''}>▲</button>
+                    <button type="button" onclick="window._labMoveItem(${i}, 1)" class="text-[10px] text-gray-400 hover:text-teal-600 leading-none"${i === this.selectedExams.length - 1 ? ' disabled' : ''}>▼</button>
+                </div>
+                <div class="flex-1 min-w-0">
+                    <div class="text-gray-800 font-medium truncate">${e.name}${tussLabel}</div>
+                    ${catLabel}${obsDisplay}
+                </div>
+                <div class="flex items-center gap-0.5 opacity-0 group-hover:opacity-100 transition">
+                    <button type="button" onclick="window._labEditObs(${i})" class="text-blue-400 hover:text-blue-600 p-0.5 rounded hover:bg-blue-50" title="Observação">✏️</button>
+                    <button type="button" onclick="window._labRemoveSelected(${i})" class="text-red-400 hover:text-red-600 p-0.5 rounded hover:bg-red-50" title="Remover">🗑️</button>
+                </div>
+            </div>`;
+        }).join('');
+
+        window._labDragStart = (e, idx) => { this._dragIdx = idx; e.dataTransfer.effectAllowed = 'move'; };
+        window._labDrop = (e, targetIdx) => {
+            e.preventDefault();
+            if (this._dragIdx === null || this._dragIdx === targetIdx) return;
+            const [moved] = this.selectedExams.splice(this._dragIdx, 1);
+            this.selectedExams.splice(targetIdx, 0, moved);
+            this._dragIdx = null;
+            this._refreshSelectedList();
+        };
+    }
+
+    // ─────────────────────────────────────────────────────────────────
+    // EVENT BINDINGS
+    // ─────────────────────────────────────────────────────────────────
+
+    _bindEvents() {
+        const close = () => {
+            delete window._labModalToggle; delete window._labModalSearch;
+            delete window._labRemoveSelected; delete window._labMoveItem;
+            delete window._labEditObs; delete window._labDragStart; delete window._labDrop;
+            this.container.remove();
+        };
+        this.container.querySelector('#btn-close-lab-modal').onclick = close;
+        this.container.querySelector('#btn-cancel-lab').onclick = close;
+        this.container.querySelector('#lab-exam-modal-overlay').onclick = (e) => { if (e.target.id === 'lab-exam-modal-overlay') close(); };
+
+        // Save buttons
+        this.container.querySelector('#btn-save-lab').onclick = () => this._handleSave(false, close);
+        this.container.querySelector('#btn-save-print-lab').onclick = () => this._handleSave(true, close);
+
+        // Custom exam with optional TUSS
+        const customInput = this.container.querySelector('#lab-custom-exam-input');
+        const customTussInput = this.container.querySelector('#lab-custom-tuss-input');
+        const addCustom = () => {
+            const name = customInput.value.trim();
+            if (!name) return Toast.error('Digite o nome do exame.');
+            if (this.selectedExams.some(e => e.name.toLowerCase() === name.toLowerCase())) {
+                return Toast.info('Exame já adicionado.');
+            }
+            const tuss = customTussInput.value.trim();
+            this.selectedExams.push({ name, tuss, category: 'Personalizado', observation: '', isCustom: true });
+            this._refreshSelectedList();
+            customInput.value = '';
+            customTussInput.value = '';
+            Toast.success('Exame personalizado adicionado!');
+        };
+        this.container.querySelector('#lab-btn-add-custom').onclick = addCustom;
+        customInput.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); addCustom(); } });
+
+        // Save as template
+        this.container.querySelector('#lab-btn-save-template').onclick = () => this._handleSaveTemplate();
+
+        // Template sidebar
+        const sidebar = this.container.querySelector('#lab-template-sidebar');
+        const backdrop = this.container.querySelector('#lab-template-sidebar-backdrop');
+
+        const openSidebar = () => {
+            if (sidebar) sidebar.classList.remove('translate-x-full');
+            if (backdrop) backdrop.classList.remove('hidden');
+            this._renderTemplateSidebar();
+        };
+        const closeSidebar = () => {
+            if (sidebar) sidebar.classList.add('translate-x-full');
+            if (backdrop) backdrop.classList.add('hidden');
+        };
+
+        this.container.querySelector('#lab-btn-open-templates')?.addEventListener('click', openSidebar);
+        this.container.querySelector('#lab-btn-close-templates')?.addEventListener('click', closeSidebar);
+        backdrop?.addEventListener('click', closeSidebar);
+
+        this.container.querySelector('#lab-btn-manage-templates')?.addEventListener('click', () => this._openTemplateManager());
+
+        const searchInput = this.container.querySelector('#lab-input-search-templates');
+        if (searchInput) searchInput.addEventListener('input', (e) => this._renderTemplateSidebar(e.target.value));
+
+        // Template apply (event delegation)
+        const templateContainer = this.container.querySelector('#lab-template-list-container');
+        if (templateContainer) {
+            templateContainer.addEventListener('click', async (e) => {
+                const row = e.target.closest('.lab-template-row');
+                if (!row) return;
+
+                if (e.target.closest('.lab-template-header') && !e.target.closest('.btn-apply-lab-template')) {
+                    const preview = row.querySelector('.lab-template-preview');
+                    const icon = row.querySelector('.lab-icon-expand');
+                    if (preview.classList.contains('hidden')) {
+                        preview.classList.remove('hidden');
+                        icon?.classList.add('rotate-180');
+                    } else {
+                        preview.classList.add('hidden');
+                        icon?.classList.remove('rotate-180');
+                    }
+                    return;
+                }
+
+                if (e.target.closest('.btn-apply-lab-template')) {
+                    const templateId = row.dataset.id;
+                    const t = this.templates.find(tp => tp.id === templateId);
+                    if (!t || !t.items) return;
+
+                    let merged = 0;
+                    for (const item of t.items) {
+                        if (!this.selectedExams.some(e => e.name.toLowerCase() === item.name.toLowerCase())) {
+                            this.selectedExams.push({
+                                name: item.name, tuss: item.tuss || '',
+                                category: item.category || 'Modelo',
+                                observation: item.observation || '',
+                                isCustom: !!item.isCustom
+                            });
+                            merged++;
+                        }
+                    }
+                    this._refreshSelectedList();
+                    Toast.success(`Modelo aplicado! +${merged} exames (${t.items.length - merged} duplicados ignorados).`);
+                    closeSidebar();
+
+                    try {
+                        await updateDoc(doc(db, t.dbPath, templateId), { usageCount: increment(1) });
+                        this.loadTemplates();
+                    } catch (err) { console.error('[LabExamModal] increment usage:', err); }
+                }
+            });
+        }
+    }
+
+    // ─────────────────────────────────────────────────────────────────
+    // SAVE — persists { name, tuss, category, observation, isCustom }
+    // ─────────────────────────────────────────────────────────────────
+
+    _handleSave(andPrint, close) {
+        if (!this.selectedExams.length) { Toast.error('Selecione pelo menos um exame.'); return; }
+
+        const justification = this.container.querySelector('#lab-justification')?.value.trim() || '';
+        const obs = this.container.querySelector('#lab-obs')?.value.trim() || '';
+        const destination = this.container.querySelector('input[name="lab-destination"]:checked')?.value || 'externo';
+
+        const request = {
+            exams: this.selectedExams.map(e => ({
+                name: e.name,
+                tuss: e.tuss || '',
+                category: e.category || 'Personalizado',
+                observation: e.observation || '',
+                isCustom: !!e.isCustom
+            })),
+            justification, obs, destination,
+            createdAt: new Date().toISOString(),
+            patient: {
+                name: this.patientData?.name || '',
+                birthdate: this.patientData?.birthdate || '',
+                gender: this.patientData?.gender || '',
+                cpf: this.patientData?.cpf || '',
+                cns: this.patientData?.cns || ''
+            }
+        };
+
+        if (typeof this.onSave === 'function') this.onSave(request);
+
+        if (andPrint) {
+            import('./LabExamView.js')
+                .then(({ LabExamView }) => {
+                    const html = LabExamView.getPrintHTML(request, this.institutionData, window.state?.user || {});
+                    const w = window.open('', '_blank', 'width=900,height=700');
+                    if (w) { w.document.write(html); w.document.close(); w.onload = () => { w.focus(); w.print(); }; }
+                })
+                .catch(() => {});
+        }
+
+        close();
+    }
+}

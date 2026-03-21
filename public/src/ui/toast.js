@@ -31,7 +31,9 @@ export const Toast = {
         } else {
             // Fallback caso a biblioteca não carregue
             console.log(`[${type.toUpperCase()}] ${message}`);
-            if (type === 'error') alert(message);
+            if (type === 'error' && window.RegexUI) RegexUI.error('Erro', message);
+            else if (type === 'error' && window.Swal) Swal.fire({ icon: 'error', title: 'Erro', text: message, ...RegexUI?.defaults });
+            else if (type === 'error') console.error(message);
         }
     },
 

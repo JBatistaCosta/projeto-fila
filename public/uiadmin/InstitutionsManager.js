@@ -1,5 +1,6 @@
 import { collection, getDocs, doc, query, orderBy, setDoc, updateDoc, deleteDoc, getDoc, writeBatch, where } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
 import { ref, uploadBytes, getDownloadURL } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-storage.js";
+import { httpsCallable } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-functions.js";
 import { renderLocationTree } from "./templates/structure.js";
 
 const PLAN_LIMITS = {
@@ -13,10 +14,12 @@ const PLAN_LIMITS = {
 export const InstitutionsManager = {
     db: null,
     storage: null,
+    functions: null,
     institutions: [],
     locationTypes: [],
     locations: [],
     instUsers: [],
+    appRoles: [],
     selectedOrg: null,
     activeTab: 'DETAILS',
     addressForm: { cep: '', street: '', number: '', neighborhood: '', city: '', state: '', complement: '', ibge: '' },
@@ -26,6 +29,12 @@ export const InstitutionsManager = {
     modalParentId: null,
     modalName: '',
     modalType: '',
+
+    // User role management
+    isUserModalOpen: false,
+    editingUser: null,
+    editingUserRoles: [],
+    savingRoles: false,
 
     render() {
         return `
@@ -88,12 +97,27 @@ export const InstitutionsManager = {
         `;
     },
 
-    async init(dbInstance, storageInstance) {
+    async init(dbInstance, storageInstance, functionsInstance) {
         this.db = dbInstance;
         this.storage = storageInstance;
+        this.functions = functionsInstance;
         window.InstitutionsManager = this;
-        await this.fetchLocationTypes();
-        await this.fetchInstitutions();
+        await Promise.all([
+            this.fetchLocationTypes(),
+            this.fetchInstitutions(),
+            this.fetchAppRoles(),
+        ]);
+    },
+
+    async fetchAppRoles() {
+        try {
+            const snap = await getDocs(collection(this.db, 'app_roles'));
+            this.appRoles = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+            // Ensure ADM role exists in the list
+            if (!this.appRoles.find(r => r.acronym === 'ADM')) {
+                this.appRoles.push({ id: '_adm', name: 'Administrador', acronym: 'ADM', description: 'Administrador da unidade', is_system: true });
+            }
+        } catch (e) { console.error('fetchAppRoles error:', e); }
     },
 
     async fetchLocationTypes() {
@@ -204,7 +228,9 @@ export const InstitutionsManager = {
             if (window.lucide) window.lucide.createIcons();
 
             const snap = await getDocs(collection(this.db, 'institutions'));
-            this.institutions = snap.docs.map(doc => ({ id: doc.id, ...doc.data() }));
+            this.institutions = snap.docs
+                .map(doc => ({ id: doc.id, ...doc.data() }))
+                .filter(org => org.status !== 'ARCHIVED'); // Exclude soft-deleted
 
             // Sort locally to avoid Firebase dropping rows without created_at
             this.institutions.sort((a, b) => {
@@ -256,8 +282,12 @@ export const InstitutionsManager = {
     },
 
     getStatusLabel(status) {
-        const labels = { 'ACTIVE': 'Ativo', 'TRIAL': 'Trial', 'SUSPENDED': 'Suspenso', 'ONBOARDING': 'Configurando', 'CANCELED': 'Cancelado' };
+        const labels = { 'ACTIVE': 'Ativo', 'TRIAL': 'Trial', 'SUSPENDED': 'Suspenso', 'ONBOARDING': 'Configurando', 'CANCELED': 'Cancelado', 'ARCHIVED': 'Arquivado' };
         return labels[status] || status;
+    },
+
+    canBeArchived(status) {
+        return status === 'SUSPENDED' || status === 'CANCELED';
     },
 
     renderSidebar() {
@@ -272,20 +302,35 @@ export const InstitutionsManager = {
             const statusClasses = this.getStatusColor(org.status);
             const statusLabel = this.getStatusLabel(org.status);
             const shortPlan = org.plan_tier === 'PROFESSIONAL' ? 'PRO' : org.plan_tier === 'ADVANCED' ? 'ADV' : org.plan_tier;
+            const archiveBtn = this.canBeArchived(org.status)
+                ? `<button type="button" title="Arquivar unidade"
+                      onclick="event.stopPropagation(); window.InstitutionsManager.archiveInstitution('${org.id}', '${org.name.replace(/'/g, "\\'")}')"
+                      class="text-[9px] px-1.5 py-0.5 rounded border border-orange-700/40 text-orange-400 hover:bg-orange-500/10 transition-colors font-bold uppercase flex items-center gap-1 mt-1">
+                      <i data-lucide="archive" class="w-2.5 h-2.5"></i> Arquivar
+                   </button>`
+                : '';
 
             html += `
-                <button type="button" onclick="window.InstitutionsManager.handleSelectOrg('${org.id}')" class="w-full text-left p-3 rounded-lg border transition-all mb-1 ${activeClasses}">
-                    <div class="flex justify-between items-start mb-1">
-                        <div class="font-bold truncate text-sm flex-1">${org.name}</div>
-                        <span class="text-[9px] px-1.5 py-0.5 rounded border uppercase font-bold ml-2 ${badgeClasses}">${shortPlan}</span>
-                    </div>
-                    <div class="flex justify-between items-center mt-2">
-                        <div class="text-[10px] text-slate-500 truncate font-mono">${org.maintainer_cnpj || org.cnpj || 'Sem CNPJ'}</div>
-                        <div class="text-[9px] px-2 py-0.5 rounded-full border ${statusClasses} font-medium">${statusLabel}</div>
-                    </div>
-                </button>
+                <div class="relative mb-1">
+                    <button type="button" onclick="window.InstitutionsManager.handleSelectOrg('${org.id}')" class="w-full text-left p-3 rounded-lg border transition-all ${activeClasses}">
+                        <div class="flex justify-between items-start mb-1">
+                            <div class="font-bold truncate text-sm flex-1">${org.name}</div>
+                            <span class="text-[9px] px-1.5 py-0.5 rounded border uppercase font-bold ml-2 ${badgeClasses}">${shortPlan}</span>
+                        </div>
+                        <div class="flex justify-between items-center mt-2">
+                            <div class="text-[10px] text-slate-500 truncate font-mono">${org.slug ? '/' + org.slug + '/' : ''} · ${org.maintainer_cnpj || org.cnpj || 'Sem CNPJ'}</div>
+                            <div class="text-[9px] px-2 py-0.5 rounded-full border ${statusClasses} font-medium">${statusLabel}</div>
+                        </div>
+                        ${archiveBtn}
+                    </button>
+                </div>
             `;
         });
+
+        if (this.institutions.length === 0) {
+            html = '<div class="p-6 text-center text-slate-600 text-sm">Nenhuma instituição ativa.</div>';
+        }
+
         listContainer.innerHTML = html;
         if (window.lucide) window.lucide.createIcons();
     },
@@ -383,6 +428,16 @@ export const InstitutionsManager = {
                         <div class="col-span-2 md:col-span-1">
                             <label class="block text-xs font-bold text-slate-500 uppercase mb-1">Nome Fantasia (Unidade) <span class="text-red-500">*</span></label>
                             <input name="name" value="${org.name || ''}" class="w-full bg-slate-950 border border-slate-800 rounded p-2.5 focus:border-indigo-500 outline-none text-white" required placeholder="Ex: Hospital Central" />
+                        </div>
+                        <div class="col-span-2 md:col-span-1">
+                            <label class="block text-xs font-bold text-slate-500 uppercase mb-1">Sigla da Unidade <span class="text-red-500">*</span></label>
+                            <input name="slug" value="${org.slug || ''}"
+                                class="w-full bg-slate-950 border border-slate-800 rounded p-2.5 focus:border-indigo-500 outline-none text-white font-mono lowercase"
+                                required placeholder="ex: hospital-central"
+                                pattern="^[a-z0-9]+(-[a-z0-9]+)*$"
+                                title="Apenas letras minúsculas, números e hífens. Sem espaços."
+                                oninput="this.value = this.value.toLowerCase().replace(/[^a-z0-9-]/g, '').replace(/--+/g, '-')" />
+                            <p class="text-[10px] text-slate-600 mt-1">Identificador único para URL. Ex: regexmed.com.br/<strong>${org.slug || 'sigla'}</strong>/</p>
                         </div>
                         <div class="col-span-2 md:col-span-1">
                             <label class="block text-xs font-bold text-slate-500 uppercase mb-1">Tipo de Estabelecimento</label>
@@ -606,16 +661,40 @@ export const InstitutionsManager = {
         else if (this.activeTab === 'USERS') {
             let trs = '';
             if (this.instUsers.length === 0) {
-                trs = '<tr><td colspan="4" class="p-8 text-center text-slate-500">Nenhum usuário.</td></tr>';
+                trs = '<tr><td colspan="5" class="p-8 text-center text-slate-500">Nenhum usuário vinculado a esta instituição.</td></tr>';
             } else {
                 this.instUsers.forEach(u => {
+                    const roles = Array.isArray(u.roles) ? u.roles : (u.role ? [u.role] : []);
+                    const rolesBadges = roles.map(r => {
+                        const found = this.appRoles.find(ar => ar.acronym === r || ar.id === r || ar.name === r);
+                        const label = found ? found.name : r;
+                        const isAdmin = r === 'ADM' || r === 'admin';
+                        const cls = isAdmin
+                            ? 'bg-amber-500/10 text-amber-300 border border-amber-500/20'
+                            : 'bg-indigo-500/10 text-indigo-300 border border-indigo-500/20';
+                        return `<span class="${cls} px-2 py-0.5 rounded text-xs font-mono">${label}</span>`;
+                    }).join(' ');
+                    const statusCls = u.status === 'REVOKED'
+                        ? 'bg-red-500/10 text-red-400 border-red-500/20'
+                        : 'bg-emerald-500/10 text-emerald-400 border-emerald-500/20';
+                    const statusLabel = u.status === 'REVOKED' ? 'Revogado' : 'Ativo';
                     trs += `
                         <tr class="border-b border-slate-800/50 hover:bg-slate-900/50">
-                            <td class="p-4 text-white font-medium">${u.email}</td>
-                            <td class="p-4"><span class="bg-indigo-500/10 text-indigo-300 border border-indigo-500/20 px-2 py-1 rounded text-xs font-mono">${u.role}</span></td>
-                            <td class="p-4"><span class="bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 px-2 py-0.5 rounded text-[10px] font-bold uppercase">Vinculado</span></td>
-                            <td class="p-4 text-right">
-                                <button onclick="window.InstitutionsManager.deleteUser('${u.id}')" class="text-red-400 hover:text-red-300 text-xs font-bold">Remover</button>
+                            <td class="p-4 text-white font-medium">${u.fullName || '—'}</td>
+                            <td class="p-4 text-slate-400 text-xs">${u.email}</td>
+                            <td class="p-4 flex flex-wrap gap-1">${rolesBadges || '<span class="text-slate-600 text-xs">Nenhum</span>'}</td>
+                            <td class="p-4"><span class="${statusCls} border px-2 py-0.5 rounded text-[10px] font-bold uppercase">${statusLabel}</span></td>
+                            <td class="p-4 text-right flex justify-end gap-2">
+                                <button onclick="window.InstitutionsManager.openUserRoleModal('${u.id}')" class="text-indigo-400 hover:text-indigo-300 text-xs font-bold flex items-center gap-1" title="Editar Cargos">
+                                    <i data-lucide="pencil" class="w-3 h-3"></i> Cargos
+                                </button>
+                                ${u.status !== 'REVOKED' ? `
+                                <button onclick="window.InstitutionsManager.revokeUser('${u.id}', '${u.email}')" class="text-red-400 hover:text-red-300 text-xs font-bold flex items-center gap-1" title="Revogar Acesso">
+                                    <i data-lucide="user-x" class="w-3 h-3"></i> Revogar
+                                </button>` : `
+                                <button onclick="window.InstitutionsManager.restoreUser('${u.id}', '${u.email}')" class="text-emerald-400 hover:text-emerald-300 text-xs font-bold flex items-center gap-1" title="Restaurar Acesso">
+                                    <i data-lucide="user-check" class="w-3 h-3"></i> Restaurar
+                                </button>`}
                             </td>
                         </tr>
                     `;
@@ -626,11 +705,18 @@ export const InstitutionsManager = {
                 <div class="h-full animate-in fade-in slide-in-from-right-4 duration-500 flex flex-col">
                     <div class="flex justify-between items-center mb-6">
                         <h3 class="text-xl font-bold text-white flex items-center gap-2"><i data-lucide="user-cog" class="w-6 h-6 text-indigo-500"></i> Equipe da Instituição</h3>
+                        <span class="text-xs text-slate-500">${this.instUsers.length} usuário(s)</span>
                     </div>
                     <div class="bg-slate-950 border border-slate-800 rounded-xl overflow-hidden">
                         <table class="w-full text-left text-sm text-slate-400">
                             <thead class="bg-slate-900 text-slate-200 uppercase text-xs font-bold">
-                                <tr><th class="p-4">Administrador / Usuário Local</th><th class="p-4">Cargo Global</th><th class="p-4">Status</th><th class="p-4 text-right">Ações</th></tr>
+                                <tr>
+                                    <th class="p-4">Nome</th>
+                                    <th class="p-4">E-mail</th>
+                                    <th class="p-4">Cargos</th>
+                                    <th class="p-4">Status</th>
+                                    <th class="p-4 text-right">Ações</th>
+                                </tr>
                             </thead>
                             <tbody>
                                 ${trs}
@@ -1099,6 +1185,53 @@ export const InstitutionsManager = {
         const modalsArea = document.getElementById('inst-modals-area');
         if (!modalsArea) return;
 
+        // User role editing modal
+        if (this.isUserModalOpen && this.editingUser) {
+            const user = this.editingUser;
+            const rolesHtml = this.appRoles.map(role => {
+                const slug = role.acronym || role.id;
+                const checked = this.editingUserRoles.includes(slug) ? 'checked' : '';
+                const isAdmin = slug === 'ADM';
+                const iconCls = isAdmin ? 'text-amber-400' : 'text-indigo-400';
+                return `
+                    <label class="flex items-center gap-3 p-3 rounded-lg border border-slate-800 hover:border-slate-700 cursor-pointer transition-colors ${checked ? 'bg-slate-800/50' : ''}">
+                        <input type="checkbox" ${checked} onchange="window.InstitutionsManager.toggleUserRole('${slug}')"
+                            class="w-4 h-4 rounded border-slate-600 bg-slate-900 text-indigo-500 focus:ring-indigo-500 focus:ring-offset-0" />
+                        <div class="flex-1">
+                            <span class="text-white text-sm font-medium">${role.name}</span>
+                            <span class="text-slate-500 text-xs ml-1">(${slug})</span>
+                            ${role.description ? `<p class="text-slate-500 text-xs mt-0.5">${role.description}</p>` : ''}
+                        </div>
+                        ${isAdmin ? '<span class="text-amber-400 text-xs font-bold">⭐</span>' : ''}
+                    </label>
+                `;
+            }).join('');
+
+            modalsArea.innerHTML = `
+                <div class="fixed inset-0 bg-black/80 backdrop-blur-sm flex items-center justify-center z-50 p-4" onclick="if(event.target===this) window.InstitutionsManager.closeUserRoleModal()">
+                    <div class="bg-slate-900 border border-slate-800 p-6 rounded-xl w-full max-w-lg shadow-2xl max-h-[80vh] flex flex-col">
+                        <h3 class="text-xl font-bold mb-1 text-white flex items-center gap-2">
+                            <i data-lucide="user-cog" class="w-5 h-5 text-indigo-500"></i>
+                            Editar Cargos
+                        </h3>
+                        <p class="text-slate-400 text-sm mb-4">${user.fullName || user.email} <span class="text-slate-600 text-xs">(${user.email})</span></p>
+                        <div class="space-y-2 overflow-y-auto flex-1 pr-1">
+                            ${rolesHtml}
+                        </div>
+                        <div class="flex justify-end gap-2 mt-4 pt-4 border-t border-slate-800">
+                            <button type="button" onclick="window.InstitutionsManager.closeUserRoleModal()" class="text-slate-400 hover:text-white px-4 py-2 rounded transition-colors">Cancelar</button>
+                            <button type="button" onclick="window.InstitutionsManager.saveUserRoles()" ${this.savingRoles ? 'disabled' : ''}
+                                class="bg-indigo-600 text-white px-6 py-2 rounded font-bold hover:bg-indigo-500 disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-2 transition-all">
+                                ${this.savingRoles ? '<i data-lucide="loader-2" class="w-4 h-4 animate-spin"></i> Salvando...' : '<i data-lucide="save" class="w-4 h-4"></i> Salvar Cargos'}
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            `;
+            if (window.lucide) window.lucide.createIcons();
+            return;
+        }
+
         if (this.isModalOpen) {
             let optionsHtml = '<option value="">Selecione...</option>';
             ['STRUCTURE', 'CLINICAL', 'SUPPORT', 'DIAGNOSTIC', 'ADMIN'].forEach(cat => {
@@ -1177,6 +1310,137 @@ export const InstitutionsManager = {
         this.renderModals();
     },
 
+    // ─── User Role Management ───────────────────────────────────────
+
+    openUserRoleModal(userId) {
+        const user = this.instUsers.find(u => u.id === userId);
+        if (!user) return;
+        this.editingUser = user;
+        const roles = Array.isArray(user.roles) ? user.roles : (user.role ? [user.role] : []);
+        this.editingUserRoles = [...roles];
+        this.isUserModalOpen = true;
+        this.savingRoles = false;
+        this.renderModals();
+    },
+
+    closeUserRoleModal() {
+        this.isUserModalOpen = false;
+        this.editingUser = null;
+        this.editingUserRoles = [];
+        this.savingRoles = false;
+        this.renderModals();
+    },
+
+    toggleUserRole(roleSlug) {
+        const idx = this.editingUserRoles.indexOf(roleSlug);
+        if (idx >= 0) {
+            this.editingUserRoles.splice(idx, 1);
+        } else {
+            this.editingUserRoles.push(roleSlug);
+        }
+        this.renderModals();
+    },
+
+    async saveUserRoles() {
+        if (!this.editingUser || !this.selectedOrg || !this.functions) return;
+        if (this.editingUserRoles.length === 0) {
+            alert('Selecione pelo menos um cargo.');
+            return;
+        }
+        this.savingRoles = true;
+        this.renderModals();
+
+        try {
+            const inviteFn = httpsCallable(this.functions, 'secureInviteUser');
+            await inviteFn({
+                email: this.editingUser.email,
+                fullName: this.editingUser.fullName || this.editingUser.email,
+                roles: this.editingUserRoles,
+                establishmentId: this.selectedOrg.id,
+            });
+            this.closeUserRoleModal();
+            await this.fetchInstUsers(this.selectedOrg.id);
+        } catch (err) {
+            console.error('saveUserRoles error:', err);
+            alert('Erro ao salvar cargos: ' + (err.message || err));
+            this.savingRoles = false;
+            this.renderModals();
+        }
+    },
+
+    async revokeUser(userId, email) {
+        if (!confirm(`Revogar acesso de ${email}? O usuário perderá acesso a esta instituição.`)) return;
+        if (!this.functions || !this.selectedOrg) return;
+
+        try {
+            const manageFn = httpsCallable(this.functions, 'manageStaffStatus');
+            await manageFn({
+                userId: userId,
+                targetEmail: email,
+                establishmentId: this.selectedOrg.id,
+                action: 'REVOKE',
+            });
+            await this.fetchInstUsers(this.selectedOrg.id);
+        } catch (err) {
+            console.error('revokeUser error:', err);
+            alert('Erro ao revogar acesso: ' + (err.message || err));
+        }
+    },
+
+    async restoreUser(userId, email) {
+        if (!confirm(`Restaurar acesso de ${email}?`)) return;
+        if (!this.functions || !this.selectedOrg) return;
+
+        try {
+            const manageFn = httpsCallable(this.functions, 'manageStaffStatus');
+            await manageFn({
+                userId: userId,
+                targetEmail: email,
+                establishmentId: this.selectedOrg.id,
+                action: 'RESTORE',
+            });
+            await this.fetchInstUsers(this.selectedOrg.id);
+        } catch (err) {
+            console.error('restoreUser error:', err);
+            alert('Erro ao restaurar acesso: ' + (err.message || err));
+        }
+    },
+
+    // ─── End User Role Management ───────────────────────────────────
+
+    // ─── Institution Archive (Soft Delete) ──────────────────────────
+
+    async archiveInstitution(orgId, orgName) {
+        if (!confirm(`Arquivar a unidade "${orgName}"?\n\nEsta ação é reversível — a unidade poderá ser restaurada na página de Arquivo Morto.`)) return;
+
+        try {
+            const orgRef = doc(this.db, 'institutions', orgId);
+            const orgSnap = await getDoc(orgRef);
+            const currentStatus = orgSnap.data()?.status || 'CANCELED';
+
+            await updateDoc(orgRef, {
+                status: 'ARCHIVED',
+                pre_archive_status: currentStatus,
+                archived_at: new Date().toISOString(),
+                archived_by: document.getElementById('user-email-display')?.textContent || 'super_admin',
+            });
+
+            // Deselect if currently viewing this org
+            if (this.selectedOrg?.id === orgId) {
+                this.handleSelectOrg(null);
+            }
+
+            // Remove from local list and re-render
+            this.institutions = this.institutions.filter(i => i.id !== orgId);
+            this.renderSidebar();
+        } catch (err) {
+            console.error('archiveInstitution error:', err);
+            alert('Erro ao arquivar unidade: ' + (err.message || err));
+        }
+    },
+
+    // ─── End Institution Archive ─────────────────────────────────────
+
     async saveLocation() {
         const nameInput = document.getElementById('loc-modal-name');
         const typeInput = document.getElementById('loc-modal-type');
@@ -1242,18 +1506,36 @@ export const InstitutionsManager = {
     },
 
     async deleteLocation(id) {
-        if (confirm("Deseja realmente deletar este ambiente?")) {
-            await deleteDoc(doc(this.db, 'hospital_locations', id));
-            this.fetchLocations(this.selectedOrg.id);
-        }
+        const isConfirmed = await RegexUI.danger('Deletar Ambiente', 'Deseja realmente deletar este ambiente?', { confirmText: 'Sim, deletar' });
+        if (!isConfirmed) return;
+        await deleteDoc(doc(this.db, 'hospital_locations', id));
+        this.fetchLocations(this.selectedOrg.id);
     },
 
     async handleSaveOrg(e) {
         e.preventDefault();
         const f = e.target;
 
+        // Validar slug
+        const slugValue = f.slug.value.trim().toLowerCase();
+        if (!slugValue || !/^[a-z0-9]+(-[a-z0-9]+)*$/.test(slugValue)) {
+            if (window.Toastify) window.Toastify({ text: "Sigla inválida. Use apenas letras minúsculas, números e hífens.", backgroundColor: "#ef4444" }).showToast();
+            return;
+        }
+
+        // Verificar unicidade do slug
+        const slugQuery = await getDocs(
+            query(collection(this.db, 'institutions'), where('slug', '==', slugValue))
+        );
+        const isDuplicate = slugQuery.docs.some(d => d.id !== (this.selectedOrg?.id || ''));
+        if (isDuplicate) {
+            if (window.Toastify) window.Toastify({ text: "Essa sigla já está em uso por outra unidade.", backgroundColor: "#ef4444" }).showToast();
+            return;
+        }
+
         const data = {
             name: f.name.value,
+            slug: slugValue,
             cnes: f.cnes.value,
             maintainer_cnpj: f.maintainer_cnpj.value,
             maintainer_name: f.maintainer_name.value,

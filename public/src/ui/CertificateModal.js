@@ -19,10 +19,11 @@ export class CertificateModal {
         this.quill = null;
     }
 
-    async open(patientData) {
+    async open(patientData, isViewOnly = false) {
         this.patientData = patientData;
         this.isManuallyEdited = false;
         this.isPreviewMode = false;
+        this._isViewOnly = isViewOnly;
 
         const html = CertificateView.getModalHTML(patientData);
         this.container = document.createElement('div');
@@ -39,6 +40,25 @@ export class CertificateModal {
             const data = await getInstitutionData(this.userId);
             if (data) this.institutionData = data;
         } catch (e) { console.error("Erro dados instituição:", e); }
+
+        if (isViewOnly) {
+            // 1. Badge no título
+            const titleEl = this.container.querySelector('h2, h3, [class*="modal-title"]');
+            if (titleEl) {
+                titleEl.innerHTML += ` <span class="ml-2 text-xs font-bold bg-blue-100 text-blue-700 border border-blue-300 px-2 py-0.5 rounded-full">[VISUALIZAÇÃO]</span>`;
+            }
+            // 2. Desabilita todos os campos
+            this.container.querySelectorAll('input, select, textarea').forEach(el => {
+                el.disabled = true;
+                el.classList.add('opacity-60', 'cursor-not-allowed');
+            });
+            // 3. Oculta botões de ação
+            ['btn-save-cert', 'btn-add-cert', 'btn-save-template-cert', 'cert-save-btn'].forEach(id => {
+                const el = this.container.querySelector(`#${id}, .${id}`);
+                if (el) el.classList.add('hidden');
+            });
+            return; // Não carrega templates no modo visualização
+        }
 
         this.loadTemplates();
     }
@@ -573,7 +593,12 @@ export class CertificateModal {
             const existingTemplate = this.templates.find(t => t.name.toLowerCase() === name.toLowerCase() && t.scope === scope);
 
             if (existingTemplate) {
-                if (!confirm(`Já existe um modelo chamado "${name}" no escopo ${scope}. Deseja atualizá-lo com este novo texto?`)) {
+                const confirmedCertUpdate = await RegexUI.confirm(
+                    'Modelo já existe',
+                    `Já existe um modelo chamado "${name}" no escopo ${scope}. Deseja atualizá-lo com este novo texto?`,
+                    { confirmText: 'Sim, atualizar' }
+                );
+                if (!confirmedCertUpdate) {
                     return;
                 }
             }
@@ -732,7 +757,12 @@ export class CertificateModal {
             }
 
             if (e.target.closest('.btn-delete-template')) {
-                if (confirm(`Excluir definitivamente o modelo "${t.name}"?`)) {
+                const confirmedCertDelete = await RegexUI.danger(
+                    'Excluir Modelo',
+                    `Excluir definitivamente o modelo "${t.name}"?`,
+                    { confirmText: 'Sim, excluir' }
+                );
+                if (confirmedCertDelete) {
                     try {
                         await deleteDoc(doc(db, t.dbPath, t.id));
                         this.templates.splice(index, 1);

@@ -12,9 +12,87 @@ const app = initializeApp({
 const db = getFirestore(app);
 
 const defaultRoles = [
-    { name: 'Médico', name_female: 'Médica', acronym: 'MED', cbo: '2251-25', description: 'Profissional médico com CRM.', is_system: true, institution_id: null, permissions: { can_prescribe: true }, required_fields: [{ key: 'councilNumber', name: 'Nº do CRM', type: 'text', required: true }], created_at: new Date() },
-    { name: 'Enfermeiro', name_female: 'Enfermeira', acronym: 'ENF', cbo: '2235-05', is_system: true, institution_id: null, permissions: { can_manage_nursing: true }, required_fields: [{ key: 'councilNumber', name: 'Nº do COREN', type: 'text', required: true }], created_at: new Date() },
-    { name: 'Recepcionista', name_female: 'Recepcionista', acronym: 'REC', cbo: '4221-10', is_system: true, institution_id: null, permissions: { can_manage_queue: true }, required_fields: [], created_at: new Date() }
+    {
+        name: 'Médico', name_female: 'Médica', acronym: 'Dr.', acronym_female: 'Dra.',
+        cbo: '2251-25', description: 'Profissional médico com CRM.',
+        is_system: true, institution_id: null,
+        permissions: {
+            module_medical_record: true, module_inpatient: true,
+            module_radiology: true, module_pharmacy: true,
+            module_same: true, module_indicadores: true
+        },
+        allowedModules: ['doctor', 'inpatient', 'radiology', 'pharmacy', 'same', 'monitoring', 'panel'],
+        required_fields: [
+            { key: 'councilNumber',        name: 'Número do Conselho', type: 'text', required: true,  label: 'Número do Conselho' },
+            { key: 'councilUF',            name: 'UF do Conselho',     type: 'uf',   required: true,  label: 'UF do Conselho' },
+            { key: 'councilAcronym',       name: 'Sigla do Conselho',  type: 'text', required: false, label: 'Sigla do Conselho' },
+            { key: 'councilCustomAcronym', name: 'Sigla Customizada',  type: 'text', required: false, label: 'Sigla Customizada' }
+        ],
+        created_at: new Date()
+    },
+    {
+        name: 'Enfermeiro', name_female: 'Enfermeira', acronym: 'ENF', acronym_female: 'ENF',
+        cbo: '2235-05', description: 'Profissional de enfermagem com COREN.',
+        is_system: true, institution_id: null,
+        permissions: {
+            module_triage: true, module_nursing: true,
+            module_inpatient: true, module_medical_record: true
+        },
+        allowedModules: ['triage', 'nursing', 'inpatient', 'cadastro', 'monitoring', 'panel'],
+        required_fields: [
+            { key: 'councilNumber',        name: 'Número do Conselho', type: 'text', required: true,  label: 'Número do Conselho' },
+            { key: 'councilUF',            name: 'UF do Conselho',     type: 'uf',   required: true,  label: 'UF do Conselho' },
+            { key: 'councilAcronym',       name: 'Sigla do Conselho',  type: 'text', required: false, label: 'Sigla do Conselho' },
+            { key: 'councilCustomAcronym', name: 'Sigla Customizada',  type: 'text', required: false, label: 'Sigla Customizada' }
+        ],
+        created_at: new Date()
+    },
+    {
+        name: 'Recepcionista', name_female: 'Recepcionista', acronym: 'REC', acronym_female: 'REC',
+        cbo: '4221-10', description: 'Profissional responsável pela recepção e fila de espera.',
+        is_system: true, institution_id: null,
+        permissions: {
+            module_reception_view: true, module_triage: false, module_medical_record: false
+        },
+        allowedModules: ['reception', 'cadastro', 'monitoring', 'panel', 'announcements'],
+        required_fields: [
+            { key: 'councilNumber',        name: 'Número do Conselho', type: 'text', required: false, label: 'Número do Conselho' },
+            { key: 'councilUF',            name: 'UF do Conselho',     type: 'uf',   required: false, label: 'UF do Conselho' },
+            { key: 'councilAcronym',       name: 'Sigla do Conselho',  type: 'text', required: false, label: 'Sigla do Conselho' },
+            { key: 'councilCustomAcronym', name: 'Sigla Customizada',  type: 'text', required: false, label: 'Sigla Customizada' }
+        ],
+        created_at: new Date()
+    },
+    {
+        name: 'Faturista', name_female: 'Faturista', acronym: 'FAT', acronym_female: 'FAT',
+        cbo: '4131-10', description: 'Responsável por faturamento, SAME e relatórios.',
+        is_system: true, institution_id: null,
+        permissions: {
+            module_billing: true, module_same: true, module_indicadores: true
+        },
+        allowedModules: ['billing', 'same', 'reports', 'indicadores', 'monitoring', 'panel'],
+        required_fields: [
+            { key: 'councilNumber',        name: 'Número do Conselho', type: 'text', required: false, label: 'Número do Conselho' },
+            { key: 'councilUF',            name: 'UF do Conselho',     type: 'uf',   required: false, label: 'UF do Conselho' },
+            { key: 'councilAcronym',       name: 'Sigla do Conselho',  type: 'text', required: false, label: 'Sigla do Conselho' },
+            { key: 'councilCustomAcronym', name: 'Sigla Customizada',  type: 'text', required: false, label: 'Sigla Customizada' }
+        ],
+        created_at: new Date()
+    },
+    {
+        name: 'Painel (TV)', name_female: 'Painel (TV)', acronym: 'PAINEL', acronym_female: 'PAINEL',
+        cbo: null, description: 'Perfil restrito para exibição no painel de chamadas.',
+        is_system: true, institution_id: null,
+        permissions: { module_reception_view: false, module_triage: false, module_medical_record: false },
+        allowedModules: ['panel'],
+        required_fields: [
+            { key: 'councilNumber',        name: 'Número do Conselho', type: 'text', required: false, label: 'Número do Conselho' },
+            { key: 'councilUF',            name: 'UF do Conselho',     type: 'uf',   required: false, label: 'UF do Conselho' },
+            { key: 'councilAcronym',       name: 'Sigla do Conselho',  type: 'text', required: false, label: 'Sigla do Conselho' },
+            { key: 'councilCustomAcronym', name: 'Sigla Customizada',  type: 'text', required: false, label: 'Sigla Customizada' }
+        ],
+        created_at: new Date()
+    }
 ];
 
 async function run() {

@@ -461,7 +461,8 @@ export class MedicationManager {
     }
 
     async deleteMed(id) {
-        if (!confirm("Excluir?")) return;
+        const isConfirmed = await RegexUI.danger('Excluir Medicamento', 'Tem certeza que deseja excluir este medicamento do catálogo?', { confirmText: 'Sim, excluir' });
+        if (!isConfirmed) return;
         await deleteMedicationFromCatalog(id);
         this.medications = this.medications.filter(m => m.id !== id);
         this.updateListUI(this.medications);

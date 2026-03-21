@@ -64,7 +64,6 @@ h1, h2, h3, h4 {
     .text-\\[10px\\] { font-size: 0.75rem !important; }
     .text-\\[11px\\] { font-size: 0.8rem !important; }
 }
-
 th, td { padding: 10px 14px; text-align: left; }
 
 /* ─── Patient Called Pulse (softer) ───────────────────────────── */
@@ -217,6 +216,10 @@ th, td { padding: 10px 14px; text-align: left; }
 .app-sidebar.collapsed #sidebar-nav {
     padding: 4px 8px;
     overflow-y: hidden;
+    scrollbar-width: none; /* Firefox */
+}
+.app-sidebar.collapsed #sidebar-nav::-webkit-scrollbar {
+    display: none; /* Chrome/Safari */
 }
 /* Collapsed: badge → só ícone */
 .app-sidebar.collapsed .sidebar-badge-wrapper {
@@ -572,4 +575,69 @@ input:focus, select:focus, textarea:focus {
     #toast-container, #footer-toggle,
     .no-print { display: none !important; }
     body { background: white; }
+}
+
+/* ─── Portal Cards ────────────────────────────────────────────── */
+.portal-card {
+    transition: transform 0.18s ease, box-shadow 0.18s ease, border-color 0.18s ease;
+    cursor: pointer;
+}
+.portal-card:hover {
+    transform: translateY(-4px);
+    box-shadow: 0 12px 28px -6px var(--portal-shadow, rgba(79,70,229,0.25));
+}
+.portal-card-admin    { --portal-shadow: rgba(79,70,229,0.30); }
+.portal-card-hospital { --portal-shadow: rgba(225,29,72,0.25); }
+.portal-card-panel    { --portal-shadow: rgba(100,116,139,0.20); }
+.portal-card-billing  { --portal-shadow: rgba(5,150,105,0.25); }
+
+/* ─── Context Modal Stepper ───────────────────────────────────── */
+.ctx-step-dot {
+    width: 8px; height: 8px;
+    border-radius: 50%;
+    background: var(--border);
+    transition: background 0.2s;
+}
+.ctx-step-dot.active { background: var(--brand); }
+
+/* ─── Portal Left Panel ───────────────────────────────────────── */
+.portal-left-panel {
+    background: linear-gradient(135deg, #0f1a35 0%, #1e2a4a 50%, #162040 100%);
+}
+
+@media (max-width: 1023px) {
+    .portal-left-panel { display: none !important; }
+}
+
+/* ─── RegexMed Toggle Switch (.switch-regexmed) ──────────────── */
+/* Uso: <div class="switch-regexmed [active]"><div class="switch-thumb"></div></div> */
+.switch-regexmed {
+    position: relative;
+    width: 44px;
+    height: 24px;
+    background-color: #dcdfe1;
+    border-radius: 12px;
+    cursor: pointer;
+    transition: background-color 0.25s cubic-bezier(0.4, 0, 0.2, 1),
+                box-shadow 0.25s ease;
+    flex-shrink: 0;
+}
+.switch-regexmed.active {
+    background-color: #294d93;
+    box-shadow: 0 0 0 3px rgba(41, 77, 147, 0.20);
+}
+.switch-regexmed .switch-thumb {
+    position: absolute;
+    top: 3px;
+    left: 3px;
+    width: 18px;
+    height: 18px;
+    background: #ffffff;
+    border-radius: 50%;
+    box-shadow: 0 1px 4px rgba(0, 0, 0, 0.25);
+    transition: transform 0.25s cubic-bezier(0.4, 0, 0.2, 1);
+}
+.switch-regexmed.active .switch-thumb {
+    transform: translateX(20px);
+}
 }

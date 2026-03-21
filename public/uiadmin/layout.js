@@ -5,7 +5,7 @@ export const Layout = {
 
     <!-- SIDEBAR -->
     <aside id="main-sidebar"
-        class="hidden w-64 border-r border-slate-800 flex-col bg-slate-950 z-10 transition-all duration-300">
+        class="hidden w-64 bg-slate-900 border-r border-slate-800 flex-col z-10 transition-all duration-300">
         <div class="p-6 flex items-center gap-3 border-b border-slate-800">
             <div class="bg-indigo-600 p-2 rounded-lg shadow-lg shadow-indigo-900/20">
                 <i data-lucide="shield" class="w-5 h-5 text-white"></i>
@@ -55,8 +55,14 @@ export const Layout = {
                 <i data-lucide="sparkles" class="w-5 h-5 text-slate-500 group-hover:text-violet-400"></i>
                 Revisão IA
             </a>
+            <div class="border-t border-slate-800 my-2"></div>
+            <a href="#" onclick="switchTab('archived-institutions')" id="nav-archived-institutions"
+                class="flex items-center gap-3 px-4 py-3 rounded-lg text-sm font-medium transition-all duration-200 group text-slate-500 hover:bg-slate-900 hover:text-orange-300 border border-transparent mt-1">
+                <i data-lucide="archive" class="w-5 h-5 text-slate-600 group-hover:text-orange-400"></i>
+                Arquivo Morto
+            </a>
             <a href="index.html"
-                class="flex items-center gap-3 px-4 py-3 rounded-lg text-sm font-medium transition-all duration-200 group text-slate-400 hover:bg-slate-900 hover:text-white border border-transparent mt-4">
+                class="flex items-center gap-3 px-4 py-3 rounded-lg text-sm font-medium transition-all duration-200 group text-slate-400 hover:bg-slate-900 hover:text-white border border-transparent mt-1">
                 <i data-lucide="arrow-left" class="w-5 h-5 text-slate-500 group-hover:text-amber-400"></i>
                 Sair do Admin
             </a>
@@ -73,6 +79,11 @@ export const Layout = {
                     <div id="user-email-display" class="text-xs font-bold truncate w-32 text-slate-300">...</div>
                 </div>
             </div>
+            <button id="btn-system-settings"
+                onclick="openSystemSettings()"
+                class="hidden flex items-center justify-center gap-2 text-slate-400 hover:text-white hover:bg-[#294d93]/20 text-xs w-full py-2 rounded-lg transition-colors border border-transparent hover:border-[#294d93]/30 font-bold uppercase tracking-wide mb-2">
+                <i data-lucide="settings-2" class="w-3.5 h-3.5"></i> Configurações do Sistema
+            </button>
             <button id="logout-btn"
                 class="flex items-center justify-center gap-2 text-red-400 hover:text-red-300 hover:bg-red-500/10 text-xs w-full py-2 rounded-lg transition-colors border border-transparent hover:border-red-500/20 font-bold uppercase tracking-wide">
                 <i data-lucide="log-out" class="w-3.5 h-3.5"></i> Encerrar Sessão

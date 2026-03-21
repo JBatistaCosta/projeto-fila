@@ -58,6 +58,18 @@ export const state = {
         qr: null,
         activeInpatients: null,
         locations: null
+    },
+    // Portal de acesso selecionado na tela de login
+    selectedPortal: null, // 'admin' | 'hospital' | 'panel' | 'billing'
+    // Contexto de trabalho escolhido no modal pós-login
+    currentEnvironment: {
+        portal: null,
+        institutionId: null,
+        institutionName: null,
+        roleId: null,
+        roleName: null,
+        roomId: null,
+        roomName: null,
     }
 };
 
