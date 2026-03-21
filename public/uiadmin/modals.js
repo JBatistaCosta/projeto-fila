@@ -184,16 +184,17 @@ export const Modals = {
                                             class="w-full bg-slate-950 border border-emerald-500/50 rounded px-3 py-2 text-sm text-emerald-400 focus:border-emerald-400 outline-none">
                                     </div>
                                 </div>
-                            </div>
                         </div>
-                    </div>
 
                         <!-- ABA: PERMISSÕES -->
                         <div id="tab-permissions" class="hidden animate-in fade-in slide-in-from-bottom-2">
                     <div
                         class="flex items-center gap-2 mb-4 text-slate-400 text-sm bg-slate-950 p-3 rounded-lg border border-slate-800">
                         <i data-lucide="alert-circle" class="w-4 h-4"></i> Defina quais módulos do sistema este cargo
-                        pode acessar por padrão                    <div id="global-role-permissions-container" class="bg-slate-900 border border-slate-800 rounded-xl overflow-hidden">
+                        pode acessar por padrão
+                    </div>
+                    
+                    <div id="global-role-permissions-container" class="bg-slate-900 border border-slate-800 rounded-xl overflow-hidden">
                         <table class="w-full text-left text-sm text-slate-400">
                             <thead class="bg-slate-950/50 text-xs uppercase text-slate-500 font-bold border-b border-slate-800">
                                 <tr>
