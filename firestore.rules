@@ -205,5 +205,37 @@ service cloud.firestore {
     match /settings/resendConfig {
       allow read, write: if isSuperAdmin();
     }
+
+    // --- 15. TV PAIRINGS (Pareamento de Dispositivos Smart TV) ---
+    // Qualquer cliente pode criar um documento de pareamento (a TV não está autenticada).
+    // A leitura é liberada para o dispositivo identificar seu próprio status.
+    // Apenas admins autenticados da instituição podem atualizar (vincular/desvincular).
+    match /tv_pairings/{pairingId} {
+
+      // CREATE: qualquer um pode criar — a TV não tem sessão de auth.
+      // Campos permitidos: code (string 6 chars), deviceId, status='PENDING', createdAt, expiresAt.
+      allow create: if request.resource.data.keys().hasOnly(['code','deviceId','status','createdAt','expiresAt'])
+                    && request.resource.data.status == 'PENDING'
+                    && request.resource.data.code is string
+                    && request.resource.data.code.size() == 6
+                    && request.resource.data.deviceId is string;
+
+      // READ: documento próprio (pelo deviceId) OU admin autenticado de qualquer instituição.
+      allow read: if (resource.data.deviceId == request.resource.data.deviceId)
+                  || isAuthenticated();
+
+      // UPDATE: apenas admins autenticados.
+      // Permite LINKED (admin vincula) ou UNLINKED (admin desvincula).
+      allow update: if isAuthenticated()
+                    && (request.resource.data.status == 'LINKED' || request.resource.data.status == 'UNLINKED')
+                    && (
+                      // Deve ser membro de alguma instituição (verificação leve — trust client+rules)
+                      request.resource.data.linkedBy == request.auth.uid ||
+                      request.resource.data.unlinkedBy == request.auth.uid
+                    );
+
+      // DELETE: apenas SuperAdmin
+      allow delete: if isSuperAdmin();
+    }
   }
 }

@@ -82,6 +82,14 @@
                 class="w-full flex items-center gap-3 px-4 py-3 rounded-lg text-sm font-medium transition-all duration-200 text-slate-400 hover:bg-slate-900 hover:text-white border border-transparent">
                 <i data-lucide="shield-alert" class="w-5 h-5 group-hover:text-emerald-400"></i> Auditoria Local
             </button>
+            <button onclick="switchTab('functions')" id="nav-functions"
+                class="w-full flex items-center gap-3 px-4 py-3 rounded-lg text-sm font-medium transition-all duration-200 text-slate-400 hover:bg-slate-900 hover:text-white border border-transparent">
+                <i data-lucide="tag" class="w-5 h-5 group-hover:text-emerald-400"></i> Funções / Atribuições
+            </button>
+            <button onclick="switchTab('devices')" id="nav-devices"
+                class="w-full flex items-center gap-3 px-4 py-3 rounded-lg text-sm font-medium transition-all duration-200 text-slate-400 hover:bg-slate-900 hover:text-white border border-transparent">
+                <i data-lucide="tv-2" class="w-5 h-5 group-hover:text-emerald-400"></i> Dispositivos / TVs
+            </button>
         </nav>
 
         <div class="p-4 border-t border-slate-800 bg-slate-900/30">
@@ -332,6 +340,82 @@
                 </div>
             </div>
 
+            <!-- VIEW: FUNÇÕES / ATRIBUIÇÕES -->
+            <div id="view-functions" class="hidden animate-in fade-in duration-500 pt-2">
+                <div class="bg-slate-900 border border-slate-800 rounded-2xl overflow-hidden shadow-xl">
+                    <div class="p-6 border-b border-slate-800 flex justify-between items-center bg-slate-950/30">
+                        <h3 class="text-lg font-bold text-white flex items-center gap-2">
+                            <i data-lucide="tag" class="w-5 h-5 text-violet-400"></i> Funções por Cargo
+                        </h3>
+                    </div>
+                    <div class="p-6 border-b border-slate-800 bg-slate-950/20">
+                        <form id="form-function" class="flex flex-col sm:flex-row gap-3 items-end">
+                            <div class="flex-1">
+                                <label class="block text-xs text-slate-400 mb-1">Nome da Função</label>
+                                <input id="function-name" type="text" required placeholder="Ex: Atendimento Clínico"
+                                    class="w-full bg-slate-800 border border-slate-700 text-white rounded-lg px-3 py-2 text-sm focus:outline-none focus:border-violet-500">
+                            </div>
+                            <div class="flex-1">
+                                <label class="block text-xs text-slate-400 mb-1">Cargo vinculado</label>
+                                <select id="function-role-select" required
+                                    class="w-full bg-slate-800 border border-slate-700 text-white rounded-lg px-3 py-2 text-sm focus:outline-none focus:border-violet-500">
+                                    <option value="">Selecione um cargo...</option>
+                                </select>
+                            </div>
+                            <button type="submit"
+                                class="bg-violet-600 hover:bg-violet-500 text-white px-4 py-2 rounded-lg text-sm font-bold flex items-center gap-2 transition whitespace-nowrap">
+                                <i data-lucide="plus" class="w-4 h-4"></i> Adicionar
+                            </button>
+                        </form>
+                    </div>
+                    <div class="p-6">
+                        <div id="functions-table-body" class="space-y-2">
+                            <div class="p-4 text-center text-slate-500 text-sm">Nenhuma função cadastrada ainda.</div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- VIEW: DEVICES -->
+            <div id="view-devices" class="hidden space-y-6 animate-in fade-in duration-500 pt-2">
+
+                <!-- Pairing card -->
+                <div class="bg-slate-900 border border-slate-800 p-6 rounded-2xl shadow-xl">
+                    <h3 class="text-lg font-bold text-white mb-1 flex items-center gap-2">
+                        <i data-lucide="tv-2" class="w-5 h-5 text-emerald-400"></i> Vincular Nova TV
+                    </h3>
+                    <p class="text-slate-500 text-sm mb-6">Insira o código de 6 dígitos exibido na tela da TV para vinculá-la a esta unidade.</p>
+
+                    <div class="flex items-end gap-3 max-w-md">
+                        <div class="flex-1">
+                            <label class="block text-xs uppercase font-bold text-slate-500 mb-2">Código de Pareamento</label>
+                            <input type="text" id="pair-code-input" maxlength="6" placeholder="000000"
+                                class="w-full bg-slate-950 border border-slate-700 rounded-xl px-4 py-3 text-2xl font-bold font-mono text-white tracking-[0.4em] text-center focus:border-emerald-500 outline-none transition-colors placeholder-slate-700">
+                        </div>
+                        <button id="btn-pair-tv" onclick="window.linkTvDevice()"
+                            class="bg-emerald-600 hover:bg-emerald-500 text-white font-bold px-6 py-3 rounded-xl transition-colors flex items-center gap-2 text-sm whitespace-nowrap">
+                            <i data-lucide="link" class="w-4 h-4"></i> Vincular
+                        </button>
+                    </div>
+                    <div id="pair-error" class="hidden mt-3 text-sm text-red-400 font-medium"></div>
+                </div>
+
+                <!-- Linked devices list -->
+                <div class="bg-slate-900 border border-slate-800 p-6 rounded-2xl shadow-xl">
+                    <div class="flex items-center justify-between mb-4">
+                        <h3 class="text-lg font-bold text-white flex items-center gap-2">
+                            <i data-lucide="monitor-check" class="w-5 h-5 text-emerald-400"></i> TVs Vinculadas
+                        </h3>
+                        <button onclick="window.loadDevices()" class="text-slate-500 hover:text-white transition-colors p-1.5 hover:bg-slate-800 rounded-lg">
+                            <i data-lucide="refresh-cw" class="w-4 h-4"></i>
+                        </button>
+                    </div>
+                    <div id="devices-list">
+                        <p class="text-slate-600 text-sm text-center py-8">Nenhum dispositivo vinculado ainda.</p>
+                    </div>
+                </div>
+            </div>
+
         </div>
     </main>
 
@@ -524,6 +608,28 @@
             </form>
         </div>
 
+        <!-- Modal: Selecionar Local para TV -->
+        <div id="modal-pair-tv" class="hidden w-full max-w-md bg-slate-900 border border-slate-800 rounded-2xl shadow-2xl p-6">
+            <h3 class="text-lg font-bold text-white mb-1 flex items-center gap-2">
+                <i data-lucide="map-pin" class="w-5 h-5 text-emerald-400"></i> Selecionar Local da TV
+            </h3>
+            <p class="text-slate-500 text-sm mb-5">Em qual ambiente esta TV ficará instalada?</p>
+            <input type="hidden" id="pair-tv-doc-id">
+            <div class="mb-4">
+                <label class="block text-xs uppercase font-bold text-slate-500 mb-2">Local de Lotação</label>
+                <select id="pair-tv-location" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2.5 text-sm text-white focus:border-emerald-500 outline-none transition-colors">
+                    <option value="">Selecione...</option>
+                </select>
+            </div>
+            <div class="flex justify-end gap-3 pt-4 border-t border-slate-800">
+                <button type="button" onclick="closeModal('modal-pair-tv')" class="px-4 py-2 rounded-lg text-sm font-bold text-slate-400 hover:text-white hover:bg-slate-800 transition-colors">Cancelar</button>
+                <button type="button" onclick="window.confirmTvPairing()"
+                    class="bg-emerald-600 hover:bg-emerald-500 text-white px-6 py-2 rounded-lg text-sm font-bold flex items-center gap-2 transition-colors">
+                    <i data-lucide="link" class="w-4 h-4"></i> Confirmar Vinculação
+                </button>
+            </div>
+        </div>
+
     </div>
 
     <!-- Inicializa os ícones do Lucide no Body e Script principal -->
@@ -531,7 +637,7 @@
         lucide.createIcons();
 
         function switchTab(tabId) {
-            const views = ['details', 'structure', 'validity', 'roles', 'users', 'audit'];
+            const views = ['details', 'structure', 'validity', 'roles', 'users', 'audit', 'functions', 'devices'];
             views.forEach(v => {
                 const el = document.getElementById('view-' + v);
                 if (el) el.classList.add('hidden');
@@ -558,7 +664,9 @@
                 'validity': ['Monitoramento de Validades', 'Acompanhamento do ciclo de vida das prescrições ativas.'],
                 'roles': ['Gestão de Cargos', 'Definição de funções profissionais e acessos.'],
                 'users': ['Equipe Local', 'Gerenciamento dos profissionais na unidade.'],
-                'audit': ['Auditoria Local', 'Rastreio de atividades nesta instituição.']
+                'audit': ['Auditoria Local', 'Rastreio de atividades nesta instituição.'],
+                'functions': ['Funções / Atribuições', 'Definição das atribuições de trabalho por cargo.'],
+                'devices': ['Dispositivos / TVs', 'Gestão e pareamento de painéis de chamada.']
             };
 
             if (titles[tabId]) {
@@ -576,12 +684,19 @@
                 window.loadLocalUsers();
             } else if (tabId === 'validity' && typeof window.loadValidityDashboard === 'function') {
                 window.loadValidityDashboard();
+            } else if (tabId === 'functions' && typeof window.loadFunctions === 'function') {
+                window.loadFunctions();
+            } else if (tabId === 'devices' && typeof window.loadDevices === 'function') {
+                window.loadDevices();
             }
 
             if (window.lucide) window.lucide.createIcons();
         }
     </script>
+    <!-- SweetAlert2 e Helpers -->
+    <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
     <script type="text/javascript" src="https://cdn.jsdelivr.net/npm/toastify-js"></script>
+    <script type="module" src="./src/utils/helpers.js"></script>
     <script type="module" src="./institution_dashboard.js"></script>
 </body>
 

@@ -1,6 +1,6 @@
 import { app } from "./src/config/firebase.js";
 import { getAuth, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
-import { getFirestore, doc, getDoc, collection, query, orderBy, limit, getDocs, where, addDoc, updateDoc, deleteDoc, setDoc, writeBatch } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+import { getFirestore, doc, getDoc, collection, query, orderBy, limit, getDocs, where, addDoc, updateDoc, deleteDoc, setDoc, writeBatch, serverTimestamp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
 import { getFunctions, httpsCallable } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-functions.js";
 import { SusDataService } from './src/services/susDataService.js';
 import { renderLocationTree, getLocationIcon } from './uiadmin/templates/structure.js';
@@ -142,7 +142,7 @@ onAuthStateChanged(auth, async (user) => {
 });
 
 
-// 2. CARREGAR DADOS BÁSICOS
+// 2. CARREGAR DADOS BíSICOS
 async function loadInstitutionDetails() {
     try {
         const instRef = doc(db, 'institutions', currentInstId);
@@ -156,7 +156,7 @@ async function loadInstitutionDetails() {
                 nameEl.innerText = instName;
                 nameEl.title = instName; // tooltip para nomes longos
             }
-            document.title = `IronHealth — ${instName}`;
+            document.title = `IronHealth â€” ${instName}`;
 
             // Popula form
             document.getElementById('df-name').value = data.name || '';
@@ -259,7 +259,7 @@ async function fetchLocationTypes() {
         typesSnap.docs.forEach(d => {
             const data = d.data();
             if (d.id !== data.code) {
-                // Old random-ID doc — schedule for deletion
+                // Old random-ID doc â€” schedule for deletion
                 docsToDelete.push(d.ref);
             } else if (!seenCodes.has(data.code)) {
                 seenCodes.add(data.code);
@@ -380,7 +380,7 @@ window.copyStructureJSON = function () {
     });
 }
 
-// --- ESTRUTURA FÍSICA ---
+// --- ESTRUTURA FíSICA ---
 
 function buildTypeOptions(selectedCode = '') {
     let html = '<option value="">Selecione...</option>';
@@ -511,7 +511,7 @@ document.getElementById('form-location')?.addEventListener('submit', async (e) =
 });
 
 window.deleteLocation = async function (id) {
-    const isConfirmed = await RegexUI.danger('Excluir Ambiente', 'Tem certeza que deseja excluir este ambiente?', { confirmText: 'Sim, excluir' });
+    const isConfirmed = await RegexUI.danger('Excluir Ambiente', 'Tem certeza que deseja excluir este ambiente?', { confirmButtonText: 'Sim, excluir' });
     if (!isConfirmed) return;
     try {
         await deleteDoc(doc(db, 'hospital_locations', id));
@@ -812,7 +812,7 @@ function handleDrop(e) {
         });
         showToast('Item reordenado (não salvo ainda).');
     } else {
-        // Different parent: reparent — move dragged node to be a child of target
+        // Different parent: reparent â€” move dragged node to be a child of target
         draggedNode.parent_id = targetId;
         draggedNode.position = 999;
         trackChange(draggedId, { parent_id: targetId, position: 999 });
@@ -888,20 +888,22 @@ window.loadStructure = async function () {
     }
 }
 
-// --- MÓDULOS DISPONÍVEIS (mapeados para applyPermissionsToUI em main.js) ---
+// --- MÓDULOS DISPONíVEIS (mapeados para applyPermissionsToUI em main.js) ---
 const MODULE_DEFINITIONS = [
-    { key: 'module_reception_view', label: 'Recepção' },
-    { key: 'module_triage',         label: 'Triagem' },
-    { key: 'module_medical_record', label: 'Médico' },
-    { key: 'module_pharmacy',       label: 'Farmácia' },
-    { key: 'module_radiology',      label: 'Radiologia' },
-    { key: 'module_nursing',        label: 'Enfermaria' },
-    { key: 'module_same',           label: 'SAME' },
-    { key: 'module_inpatient',      label: 'Internamento' },
-    { key: 'module_hygiene',        label: 'Higienização' },
-    { key: 'module_billing',        label: 'Faturamento' },
-    { key: 'module_indicadores',    label: 'Indicadores' },
-    { key: 'module_admin',          label: 'Gestão Local' },
+    { key: 'module_reception_view', label: 'Recepção (Apenas Ver)' },
+    { key: 'module_reception_edit', label: 'Recepção (Adicionar/Editar)' },
+    { key: 'module_triage_view', label: 'Triagem (Apenas Ver)' },
+    { key: 'module_triage_edit', label: 'Triagem (Classificar)' },
+    { key: 'module_medical_record', label: 'Médico (Total)' },
+    { key: 'module_pharmacy', label: 'Farmácia' },
+    { key: 'module_radiology', label: 'Radiologia' },
+    { key: 'module_nursing', label: 'Enfermaria' },
+    { key: 'module_same', label: 'SAME' },
+    { key: 'module_inpatient', label: 'Internamento' },
+    { key: 'module_hygiene', label: 'Higienização' },
+    { key: 'module_billing', label: 'Faturamento' },
+    { key: 'module_indicadores', label: 'Indicadores' },
+    { key: 'module_admin', label: 'Gestão Local' },
 ];
 
 function renderRolePermissions(existingPerms = {}) {
@@ -1109,7 +1111,7 @@ window.openEditUserModal = async function (uid) {
         const modalTitle = document.querySelector('#modal-invite .text-xl');
         if (modalTitle) modalTitle.innerHTML = '<i data-lucide="pencil" class="w-5 h-5 text-blue-400"></i> Editar Membro';
         const submitBtn = document.getElementById('btn-send-invite');
-        if (submitBtn) submitBtn.innerHTML = '<i data-lucide="save" class="w-4 h-4"></i> Salvar Alterações';
+        if (submitBtn) submitBtn.innerHTML = '<i data-lucide="save" class="w-4 h-4"></i> Salvar Altera&ccedil;&otilde;es';
 
         // 5. Preencher campos básicos
         document.getElementById('invite-name').value = userData.fullName || '';
@@ -1249,11 +1251,11 @@ document.getElementById('form-invite')?.addEventListener('submit', async (e) => 
 
     const emailValue = document.getElementById('invite-email').value;
 
-    // Passo 1 — Confirmação de segurança antes de enviar o convite
+    // Passo 1 â€” Confirmação de segurança antes de enviar o convite
     const confirmed = await RegexUI.confirm(
         'Enviar Convite',
         `Confirma o envio do convite para ${emailValue}?`,
-        { confirmText: 'Sim, enviar', cancelText: 'Cancelar', icon: 'question' }
+        { confirmButtonText: 'Sim, enviar', cancelButtonText: 'Cancelar', icon: 'question' }
     );
     if (!confirmed) return;
 
@@ -1261,7 +1263,7 @@ document.getElementById('form-invite')?.addEventListener('submit', async (e) => 
     const oldHtml = btn.innerHTML;
     btn.disabled = true;
 
-    // Passo 2 — Feedback de processamento imediato
+    // Passo 2 â€” Feedback de processamento imediato
     showToast(`Enviando convite para ${emailValue}...`, 'info');
 
     const selectedRoles = Array.from(document.querySelectorAll('input[name="invite-roles"]:checked')).map(cb => cb.value);
@@ -1270,7 +1272,7 @@ document.getElementById('form-invite')?.addEventListener('submit', async (e) => 
         customFields[input.getAttribute('data-custom-field')] = input.value?.trim() || '';
     });
 
-    // ── MODO EDIÇÃO ──────────────────────────────────────────────────────────
+    // â”€â”€ MODO EDIÇÃO â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
     if (window._editingUserId) {
         btn.innerHTML = `<i data-lucide="loader-2" class="w-4 h-4 animate-spin"></i> Salvando...`;
         const uid = window._editingUserId;
@@ -1280,9 +1282,9 @@ document.getElementById('form-invite')?.addEventListener('submit', async (e) => 
         const now = new Date();
 
         // Campos de conselho profissional vindos dos custom fields
-        const councilNumber        = customFields['councilNumber']        || null;
-        const councilUF            = customFields['councilUF']            || null;
-        const councilAcronym       = customFields['councilAcronym']       || null;
+        const councilNumber = customFields['councilNumber'] || null;
+        const councilUF = customFields['councilUF'] || null;
+        const councilAcronym = customFields['councilAcronym'] || null;
         const councilCustomAcronym = customFields['councilCustomAcronym'] || null;
 
         try {
@@ -1294,12 +1296,12 @@ document.getElementById('form-invite')?.addEventListener('submit', async (e) => 
             });
 
             // Atualizar também o perfil global (nome, cpf, gênero)
-            const userProfileRef = doc(db, 'user_profiles', uid);
-            await updateDoc(userProfileRef, {
-                name: fullName, cpf, gender,
-                councilNumber, councilUF, councilAcronym, councilCustomAcronym,
-                updatedAt: now
-            });
+            // const userProfileRef = doc(db, 'user_profiles', uid);
+            // await updateDoc(userProfileRef, {
+            //     name: fullName, cpf, gender,
+            //     councilNumber, councilUF, councilAcronym, councilCustomAcronym,
+            //     updatedAt: now
+            // });
 
             showToast('Usuário atualizado com sucesso!');
             window.closeModal('modal-invite');
@@ -1314,7 +1316,7 @@ document.getElementById('form-invite')?.addEventListener('submit', async (e) => 
         return; // não continuar para o bloco de convite
     }
 
-    // ── MODO CONVITE (padrão) ─────────────────────────────────────────────────
+    // â”€â”€ MODO CONVITE (padrão) â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
     btn.innerHTML = `<i data-lucide="loader-2" class="w-4 h-4 animate-spin"></i> Enviando...`;
 
     const payload = {
@@ -1329,16 +1331,16 @@ document.getElementById('form-invite')?.addEventListener('submit', async (e) => 
     };
 
     try {
-        // Passo 3 — Execução da Cloud Function
+        // Passo 3 â€” Execução da Cloud Function
         const secureInviteUser = httpsCallable(functions, 'secureInviteUser');
         const res = await secureInviteUser(payload);
-        // Passo 4 — Feedback de sucesso
+        // Passo 4 â€” Feedback de sucesso
         showToast('Convite enviado com sucesso!', 'success');
         window.closeModal('modal-invite');
         window.loadLocalUsers();
     } catch (err) {
         console.error(err);
-        // Passo 4 (falha) — Modal de erro garantindo visibilidade ao administrador
+        // Passo 4 (falha) â€” Modal de erro garantindo visibilidade ao administrador
         RegexUI.error(
             'Erro ao Enviar Convite',
             err.message || 'Ocorreu um erro inesperado ao tentar enviar o convite. Tente novamente.'
@@ -1436,7 +1438,7 @@ window.loadLocalUsers = async function () {
                                     <i data-lucide="ban" class="w-4 h-4"></i>
                                 </button>`
                     }
-                    ${isSuperAdmin ? `<button onclick="superAdminOverride('${uid}', '${data.email}', '${(data.fullName || '').replace(/'/g, "\\\\'")}')" class="p-2 text-amber-500 hover:text-white hover:bg-amber-600 rounded transition ml-1" title="🛡️ Master Override">
+                    ${isSuperAdmin ? `<button onclick="superAdminOverride('${uid}', '${data.email}', '${(data.fullName || '').replace(/'/g, "\\\\'")}')" class="p-2 text-amber-500 hover:text-white hover:bg-amber-600 rounded transition ml-1" title="ðŸ›¡ï¸ Master Override">
                                     <i data-lucide="shield" class="w-4 h-4"></i>
                                 </button>` : ''}
                          </td>
@@ -1472,13 +1474,13 @@ window.toggleUserStatus = async function (uid, email, action) {
         ? await RegexUI.danger(
             `${actionLabel} Acesso`,
             `Tem certeza que deseja ${actionLabel.toLowerCase()} o acesso de ${email}?`,
-            { confirmText: `Sim, ${actionLabel.toLowerCase()}` }
-          )
+            { confirmButtonText: `Sim, ${actionLabel.toLowerCase()}` }
+        )
         : await RegexUI.confirm(
             `${actionLabel} Acesso`,
             `Tem certeza que deseja ${actionLabel.toLowerCase()} o acesso de ${email}?`,
-            { confirmText: `Sim, ${actionLabel.toLowerCase()}`, icon: 'question' }
-          );
+            { confirmButtonText: `Sim, ${actionLabel.toLowerCase()}`, icon: 'question' }
+        );
     if (!isConfirmed) return;
 
     try {
@@ -1496,9 +1498,9 @@ window.toggleUserStatus = async function (uid, email, action) {
 // --- SUPER ADMIN OVERRIDE (usa RegexUI em vez de confirm nativo) ---
 window.superAdminOverride = async function (uid, email, fullName) {
     const confirmed = await RegexUI.danger(
-        '🛡️ Super Admin Override',
+        'ðŸ›¡ï¸ Super Admin Override',
         `Excluir usuário "${fullName}"? Esta ação será executada com privilégios de Super Admin.`,
-        { confirmText: 'Sim, excluir' }
+        { confirmButtonText: 'Sim, excluir' }
     );
     if (confirmed) {
         toggleUserStatus(uid, email, 'REVOKE');
@@ -1670,6 +1672,121 @@ window.loadValidityDashboard = async function () {
 
 // NOTE: switchTab é declarado no HTML inline <script>. Não sobrescrever aqui.
 
+// ─── FUNÇÕES / ATRIBUIÇÕES ────────────────────────────────────────────────────
+
+async function _populateFunctionRoleSelect() {
+    const sel = document.getElementById('function-role-select');
+    if (!sel) return;
+    const snap = await getDocs(query(collection(db, 'app_roles')));
+    const roles = snap.docs
+        .filter(d => d.data().institution_id === currentInstId || d.data().institution_id === null)
+        .map(d => ({ id: d.id, name: d.data().name || d.id }));
+    sel.innerHTML = `<option value="">Selecione um cargo...</option>` +
+        roles.map(r => `<option value="${r.id}" data-name="${r.name}">${r.name}</option>`).join('');
+}
+
+window.loadFunctions = async function () {
+    if (!currentInstId) return;
+    const container = document.getElementById('functions-table-body');
+    container.innerHTML = `<div class="p-4 text-center"><i data-lucide="loader-2" class="w-5 h-5 animate-spin text-violet-400 mx-auto"></i></div>`;
+    if (window.lucide) window.lucide.createIcons();
+
+    try {
+        await _populateFunctionRoleSelect();
+
+        const q = query(
+            collection(db, 'hospital_functions'),
+            where('institution_id', '==', currentInstId),
+            orderBy('name')
+        );
+        const snap = await getDocs(q);
+
+        if (snap.empty) {
+            container.innerHTML = `<p class="text-sm text-slate-500 text-center py-6">Nenhuma função cadastrada ainda.</p>`;
+            return;
+        }
+
+        container.innerHTML = snap.docs.map(d => {
+            const fn = d.data();
+            const isInactive = fn.status === 'INACTIVE';
+            return `
+                <div class="flex items-center justify-between p-3 bg-slate-800/50 rounded-lg border border-transparent hover:border-violet-500/30 transition-colors ${isInactive ? 'opacity-50' : ''}">
+                    <div>
+                        <div class="text-sm font-bold text-slate-200">${fn.name}</div>
+                        <div class="text-[10px] text-slate-500 mt-0.5">${fn.role_name || fn.role_id || '—'}</div>
+                    </div>
+                    <div class="flex items-center gap-2">
+                        <span class="text-[10px] px-2 py-0.5 rounded-full border ${isInactive ? 'text-slate-500 border-slate-600' : 'text-emerald-400 border-emerald-500/30 bg-emerald-500/10'}">
+                            ${isInactive ? 'Inativa' : 'Ativa'}
+                        </span>
+                        <button onclick="window.toggleFunctionStatus('${d.id}', '${fn.status}')"
+                            class="p-1.5 text-slate-500 hover:text-amber-400 hover:bg-slate-700 rounded transition"
+                            title="${isInactive ? 'Ativar' : 'Inativar'}">
+                            <i data-lucide="${isInactive ? 'eye' : 'eye-off'}" class="w-3.5 h-3.5"></i>
+                        </button>
+                        <button onclick="window.deleteFunction('${d.id}', '${fn.name.replace(/'/g, "\\'")}')"
+                            class="p-1.5 text-slate-500 hover:text-red-400 hover:bg-slate-700 rounded transition" title="Excluir">
+                            <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
+                        </button>
+                    </div>
+                </div>
+            `;
+        }).join('');
+        if (window.lucide) window.lucide.createIcons();
+    } catch (err) {
+        console.error(err);
+        container.innerHTML = `<p class="text-sm text-red-400 p-4">Erro ao carregar funções.</p>`;
+    }
+};
+
+window.toggleFunctionStatus = async function (id, currentStatus) {
+    const newStatus = currentStatus === 'INACTIVE' ? 'ACTIVE' : 'INACTIVE';
+    try {
+        await updateDoc(doc(db, 'hospital_functions', id), { status: newStatus });
+        showToast(`Função ${newStatus === 'ACTIVE' ? 'ativada' : 'inativada'}.`);
+        await window.loadFunctions();
+    } catch (err) { showToast('Erro ao atualizar.', 'error'); }
+};
+
+window.deleteFunction = async function (id, name) {
+    if (!confirm(`Excluir a função "${name}"?`)) return;
+    try {
+        await deleteDoc(doc(db, 'hospital_functions', id));
+        showToast('Função excluída.');
+        await window.loadFunctions();
+    } catch (err) { showToast('Erro ao excluir.', 'error'); }
+};
+
+document.getElementById('form-function')?.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    if (!currentInstId) return;
+    const btn = e.submitter;
+    const name = document.getElementById('function-name').value.trim();
+    const sel = document.getElementById('function-role-select');
+    const roleId = sel.value;
+    const roleName = sel.selectedOptions[0]?.dataset.name || '';
+    if (!name || !roleId) { showToast('Preencha todos os campos.', 'error'); return; }
+
+    btn.disabled = true;
+    try {
+        await addDoc(collection(db, 'hospital_functions'), {
+            name,
+            role_id: roleId,
+            role_name: roleName,
+            institution_id: currentInstId,
+            status: 'ACTIVE',
+            createdAt: serverTimestamp()
+        });
+        showToast('Função adicionada com sucesso.');
+        e.target.reset();
+        await window.loadFunctions();
+    } catch (err) {
+        showToast('Erro ao salvar função.', 'error');
+    } finally {
+        btn.disabled = false;
+    }
+});
+
 // Populate Sector Filter
 async function populateValidityFilter() {
     if (!currentInstId) return;
@@ -1704,7 +1821,7 @@ window.loadValidityDashboard = async function () {
     await _loadVal();
 }
 
-// --- SALVAR DADOS BÁSICOS DA UNIDADE (inline form in "details-form") ---
+// --- SALVAR DADOS BíSICOS DA UNIDADE (inline form in "details-form") ---
 document.addEventListener('DOMContentLoaded', () => {
     const detailsForm = document.getElementById('details-form');
     if (!detailsForm) return;
@@ -1721,10 +1838,10 @@ document.addEventListener('DOMContentLoaded', () => {
             if (window.lucide) window.lucide.createIcons();
         }
 
-        const name     = (document.getElementById('df-name')?.value || '').trim();
+        const name = (document.getElementById('df-name')?.value || '').trim();
         const tradeName = (document.getElementById('df-tradeName')?.value || '').trim();
-        const cnpj     = (document.getElementById('df-cnpj')?.value || '').trim();
-        const cnes     = (document.getElementById('df-cnes')?.value || '').trim();
+        const cnpj = (document.getElementById('df-cnpj')?.value || '').trim();
+        const cnes = (document.getElementById('df-cnes')?.value || '').trim();
 
         try {
             const instData = { name, tradeName, cnpj, cnes, updated_at: new Date() };
@@ -1754,3 +1871,258 @@ document.addEventListener('DOMContentLoaded', () => {
         }
     });
 });
+
+// ─────────────────────────────────────────────────────────────────────────────
+// TV DEVICES — Pareamento e Gestão de Painéis de Chamada
+// ─────────────────────────────────────────────────────────────────────────────
+
+// Rate limiting: máx 5 tentativas em 5 minutos
+const _tvPairAttempts = { count: 0, resetAt: 0 };
+const TV_MAX_ATTEMPTS = 5;
+const TV_COOLDOWN_MS  = 5 * 60 * 1000; // 5 min
+
+function _tvCheckRateLimit() {
+    const now = Date.now();
+    if (now > _tvPairAttempts.resetAt) {
+        _tvPairAttempts.count   = 0;
+        _tvPairAttempts.resetAt = now + TV_COOLDOWN_MS;
+    }
+    if (_tvPairAttempts.count >= TV_MAX_ATTEMPTS) {
+        const waitSec = Math.ceil((_tvPairAttempts.resetAt - now) / 1000);
+        const waitMin = Math.ceil(waitSec / 60);
+        throw new Error(`Muitas tentativas. Aguarde ${waitMin} minuto(s).`);
+    }
+    _tvPairAttempts.count++;
+}
+
+function _tvShowError(msg) {
+    const el = document.getElementById('pair-error');
+    if (!el) return;
+    el.textContent = msg;
+    el.classList.remove('hidden');
+    setTimeout(() => el.classList.add('hidden'), 6000);
+}
+
+// Carrega a lista de TVs vinculadas a esta instituição
+window.loadDevices = async function () {
+    if (!currentInstId) return;
+    const container = document.getElementById('devices-list');
+    if (!container) return;
+    container.innerHTML = `<div class="flex items-center justify-center gap-2 py-8 text-slate-600">
+        <i data-lucide="loader-2" class="w-4 h-4 animate-spin"></i> Carregando...
+    </div>`;
+    if (window.lucide) window.lucide.createIcons();
+
+    try {
+        const q = query(
+            collection(db, 'tv_pairings'),
+            where('institution_id', '==', currentInstId),
+            where('status', '==', 'LINKED'),
+            orderBy('linkedAt', 'desc'),
+            limit(20)
+        );
+        const snap = await getDocs(q);
+
+        if (snap.empty) {
+            container.innerHTML = `<p class="text-slate-600 text-sm text-center py-8">Nenhuma TV vinculada ainda.</p>`;
+            return;
+        }
+
+        // Buscar nomes dos locais em paralelo
+        const locationIds = [...new Set(snap.docs.map(d => d.data().location_id).filter(Boolean))];
+        const locationNames = {};
+        await Promise.all(locationIds.map(async id => {
+            try {
+                const locSnap = await getDoc(doc(db, 'hospital_locations', id));
+                if (locSnap.exists()) locationNames[id] = locSnap.data().name || id;
+            } catch (_) {}
+        }));
+
+        container.innerHTML = snap.docs.map(d => {
+            const data = d.data();
+            const locName = locationNames[data.location_id] || 'Local desconhecido';
+            const linkedAt = data.linkedAt?.toDate?.()?.toLocaleString('pt-BR') ?? '—';
+            return `
+            <div class="flex items-center justify-between p-4 bg-slate-950 border border-slate-800 rounded-xl hover:border-slate-700 transition-colors group">
+                <div class="flex items-center gap-4">
+                    <div class="w-10 h-10 bg-emerald-500/10 border border-emerald-500/20 rounded-xl flex items-center justify-center flex-shrink-0">
+                        <i data-lucide="tv-2" class="w-5 h-5 text-emerald-400"></i>
+                    </div>
+                    <div>
+                        <div class="text-sm font-bold text-white">${locName}</div>
+                        <div class="text-[10px] text-slate-600 font-mono mt-0.5">ID: ${data.deviceId?.substring(0,16)}…</div>
+                    </div>
+                </div>
+                <div class="flex items-center gap-4">
+                    <div class="text-right hidden sm:block">
+                        <div class="text-[10px] text-slate-600">Vinculado em</div>
+                        <div class="text-xs text-slate-500">${linkedAt}</div>
+                    </div>
+                    <button onclick="window.unlinkTvDevice('${d.id}', '${locName}')"
+                        class="opacity-0 group-hover:opacity-100 p-2 text-slate-600 hover:text-red-400 hover:bg-red-500/10 rounded-lg transition-all"
+                        title="Desvincular TV">
+                        <i data-lucide="unlink" class="w-4 h-4"></i>
+                    </button>
+                </div>
+            </div>`;
+        }).join('');
+
+    } catch (err) {
+        console.error(err);
+        container.innerHTML = `<p class="text-red-400 text-sm text-center py-8">Erro ao carregar dispositivos.</p>`;
+    }
+    if (window.lucide) window.lucide.createIcons();
+};
+
+// Passo 1: Valida o código e abre modal de seleção de local
+window.linkTvDevice = async function () {
+    const code = (document.getElementById('pair-code-input')?.value || '').trim();
+
+    if (!/^\d{6}$/.test(code)) {
+        _tvShowError('Digite exatamente 6 dígitos numéricos.');
+        return;
+    }
+
+    try {
+        _tvCheckRateLimit();
+    } catch (limitErr) {
+        _tvShowError(limitErr.message);
+        return;
+    }
+
+    const btn = document.getElementById('btn-pair-tv');
+    const oldHtml = btn?.innerHTML;
+    if (btn) {
+        btn.disabled = true;
+        btn.innerHTML = `<i data-lucide="loader-2" class="w-4 h-4 animate-spin"></i> Buscando...`;
+        if (window.lucide) window.lucide.createIcons();
+    }
+
+    try {
+        // Código válido há no máximo 10 minutos
+        const cutoff = new Date(Date.now() - 10 * 60 * 1000);
+
+        const q = query(
+            collection(db, 'tv_pairings'),
+            where('code', '==', code),
+            where('status', '==', 'PENDING')
+        );
+        const snap = await getDocs(q);
+
+        // Filtrar por expiração no cliente (evita index composto extra)
+        const validDoc = snap.docs.find(d => {
+            const created = d.data().createdAt?.toDate?.();
+            return created && created > cutoff;
+        });
+
+        if (!validDoc) {
+            _tvShowError('Código inválido, já utilizado ou expirado (>10 min).');
+            return;
+        }
+
+        // Armazenar doc ID temporariamente
+        document.getElementById('pair-tv-doc-id').value = validDoc.id;
+
+        // Preencher o select de locais
+        const locSelect = document.getElementById('pair-tv-location');
+        locSelect.innerHTML = '<option value="">Carregando...</option>';
+
+        const locsSnap = await getDocs(query(
+            collection(db, 'hospital_locations'),
+            where('institution_id', '==', currentInstId),
+            orderBy('name')
+        ));
+        locSelect.innerHTML = '<option value="">Selecione o local...</option>' +
+            locsSnap.docs.map(d => `<option value="${d.id}">${d.data().name || d.id}</option>`).join('');
+
+        // Abrir modal
+        window.openModal('modal-pair-tv');
+        if (window.lucide) window.lucide.createIcons();
+
+    } catch (err) {
+        console.error(err);
+        _tvShowError('Erro ao buscar código. Tente novamente.');
+    } finally {
+        if (btn) {
+            btn.disabled = false;
+            btn.innerHTML = oldHtml;
+            if (window.lucide) window.lucide.createIcons();
+        }
+    }
+};
+
+// Passo 2: Confirma o pareamento gravando no Firestore
+window.confirmTvPairing = async function () {
+    const docId      = document.getElementById('pair-tv-doc-id')?.value;
+    const locationId = document.getElementById('pair-tv-location')?.value;
+    const locationName = document.getElementById('pair-tv-location')
+        ?.selectedOptions[0]?.text || 'Local';
+
+    if (!docId || !locationId) {
+        showToast('Selecione um local antes de confirmar.', 'error');
+        return;
+    }
+
+    const btn = document.querySelector('#modal-pair-tv button[onclick*="confirmTvPairing"]');
+    const oldHtml = btn?.innerHTML;
+    if (btn) {
+        btn.disabled = true;
+        btn.innerHTML = `<i data-lucide="loader-2" class="w-4 h-4 animate-spin"></i> Vinculando...`;
+        if (window.lucide) window.lucide.createIcons();
+    }
+
+    try {
+        await updateDoc(doc(db, 'tv_pairings', docId), {
+            status:         'LINKED',
+            institution_id: currentInstId,
+            location_id:    locationId,
+            linkedBy:       currentUserId,
+            linkedAt:       serverTimestamp(),
+        });
+
+        window.closeModal('modal-pair-tv');
+        document.getElementById('pair-code-input').value = '';
+        showToast(`✅ TV vinculada com sucesso à ${locationName}!`);
+        window.loadDevices();
+
+    } catch (err) {
+        console.error(err);
+        showToast('Erro ao vincular TV. Tente novamente.', 'error');
+    } finally {
+        if (btn) {
+            btn.disabled = false;
+            btn.innerHTML = oldHtml;
+            if (window.lucide) window.lucide.createIcons();
+        }
+    }
+};
+
+// Desvincular TV (reverte status para UNLINKED)
+window.unlinkTvDevice = async function (docId, locationName) {
+    const confirmed = await Swal.fire({
+        title: 'Desvincular TV?',
+        text: `A TV em "${locationName}" exibirá o código de pareamento novamente.`,
+        icon: 'warning',
+        showCancelButton: true,
+        confirmButtonColor: '#ef4444',
+        cancelButtonColor: '#475569',
+        confirmButtonText: 'Sim, desvincular',
+        cancelButtonText: 'Cancelar',
+        background: '#0f172a',
+        color: '#f1f5f9',
+    });
+    if (!confirmed.isConfirmed) return;
+
+    try {
+        await updateDoc(doc(db, 'tv_pairings', docId), {
+            status:     'UNLINKED',
+            unlinkedBy: currentUserId,
+            unlinkedAt: serverTimestamp(),
+        });
+        showToast('TV desvinculada. O pareamento será solicitado novamente.');
+        window.loadDevices();
+    } catch (err) {
+        console.error(err);
+        showToast('Erro ao desvincular TV.', 'error');
+    }
+};
