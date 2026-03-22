@@ -39,8 +39,8 @@ export const Layout = {
                         <img src="/assets/logo.png" alt="RegexMed Logotipo" class="h-16 w-auto mb-4 mx-auto">
                     </div>
 
-                    <!-- ── PORTAL CARDS GRID (shown after login, filled dynamically) ── -->
-                    <div id="portal-cards-grid" class="hidden w-full max-w-md">
+                    <!-- ── PORTAL CARDS GRID (visible by default) ── -->
+                    <div id="portal-cards-grid" class="w-full max-w-md">
                         <div class="text-center mb-8">
                             <h2 class="text-xl font-black text-slate-800">Bem-vindo</h2>
                             <p class="text-slate-500 text-sm mt-1">Selecione sua área de acesso</p>
@@ -50,8 +50,15 @@ export const Layout = {
                         </div>
                     </div>
 
-                    <!-- ── LOGIN PANEL (visible by default) ── -->
-                    <div id="login-panel" class="w-full max-w-md">
+                    <!-- ── LOGIN PANEL (shown after card click) ── -->
+                    <div id="login-panel" class="hidden w-full max-w-md">
+                        <div class="flex items-center gap-3 mb-6 px-2">
+                            <button onclick="showPortalCards()" class="text-slate-500 hover:text-slate-800 transition-colors flex items-center gap-1.5 text-sm font-medium">
+                                <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" d="M10.5 19.5 3 12m0 0 7.5-7.5M3 12h18"/></svg>
+                                Trocar acesso
+                            </button>
+                            <span id="selected-portal-badge" class="text-xs font-bold px-3 py-1 rounded-full"></span>
+                        </div>
                         <form id="login-form" class="space-y-5 bg-white rounded-3xl shadow-2xl shadow-slate-200/50 border border-slate-100 p-8 sm:p-10">
                             <div>
                                 <label class="text-xs font-bold text-slate-500 uppercase tracking-wide block mb-2">Email</label>

@@ -71,6 +71,11 @@ window.renderCurrentView = function () { render(); };
 // --- INICIALIZAÇÃO DO LAYOUT ---
 document.getElementById('app').innerHTML = Layout.render();
 
+// Renderizar os 4 cards estáticos na inicialização
+window.addEventListener('load', () => {
+    _renderPortalCards(['ADMIN', 'CLINICAL', 'BILLING', 'TV']);
+});
+
 // --- REFERÊNCIAS DOM ---
 const dom = {
     app: document.getElementById('app'),
@@ -225,30 +230,25 @@ window.selectPortalCard = function (category) {
     state.selectedPortal = cfg.portalType;  // 'admin' | 'hospital' | 'billing' | 'panel'
     state.activePortal   = category;        // 'ADMIN' | 'CLINICAL' | 'BILLING' | 'TV'
 
+    // Mostrar login panel (usuário não autenticado ainda)
     document.getElementById('portal-cards-grid').classList.add('hidden');
+    document.getElementById('login-panel').classList.remove('hidden');
 
-    // Badge no context modal
-    const ctxBadge = document.getElementById('ctx-portal-badge');
-    if (ctxBadge) {
-        ctxBadge.textContent = cfg.label;
-        ctxBadge.className = `text-xs font-bold px-3 py-1 rounded-full flex-shrink-0 ${PORTAL_BADGE_CLASSES[cfg.portalType] || ''}`;
-    }
-    _ctxShowContextModal();
+    // Atualizar badge do login panel
+    const badge = document.getElementById('selected-portal-badge');
+    badge.textContent = cfg.label;
+    badge.className = `text-xs font-bold px-3 py-1 rounded-full ${PORTAL_BADGE_CLASSES[cfg.portalType] || ''}`;
+    document.getElementById('login-email')?.focus();
 };
 
 window.showPortalCards = function () {
     document.getElementById('context-modal').classList.add('hidden');
     document.getElementById('context-modal').classList.remove('flex');
+    document.getElementById('login-panel').classList.add('hidden');
     document.getElementById('invite-panel')?.classList.add('hidden');
-    // Se o utilizador está autenticado, mostra os portal-cards dinâmicos;
-    // caso contrário (ex: volta do invite com erro), mostra o login.
-    if (state.user) {
-        document.getElementById('portal-cards-grid').classList.remove('hidden');
-        document.getElementById('login-panel').classList.add('hidden');
-    } else {
-        document.getElementById('portal-cards-grid').classList.add('hidden');
-        document.getElementById('login-panel').classList.remove('hidden');
-    }
+    document.getElementById('portal-cards-grid').classList.remove('hidden');
+    const err = document.getElementById('login-error');
+    if (err) { err.textContent = ''; err.classList.add('hidden'); }
 };
 
 // Cancela o processo de login/contexto e faz logout (funciona em qualquer etapa)
@@ -403,36 +403,8 @@ async function handleUserLogin(user) {
             return;
         }
 
-        // Carregar role IDs de todas as instituições em paralelo
-        const allRoleIds = new Set();
-        await Promise.all(_ctxInstitutions.map(async inst => {
-            try {
-                const snap = await getDoc(doc(db, `institutions/${inst.id}/users`, user.uid));
-                (snap.data()?.roles || []).forEach(id => allRoleIds.add(id));
-            } catch (_) {}
-        }));
-
-        // Cruzar com app_roles para obter nomes
-        let allRolesForPortal = [];
-        if (allRoleIds.size > 0) {
-            const rolesSnap = await getDocs(collection(db, 'app_roles'));
-            rolesSnap.forEach(d => {
-                if (allRoleIds.has(d.id)) allRolesForPortal.push({ id: d.id, name: d.data().name || d.id });
-            });
-        }
-
-        const availableCategories = _getAvailablePortals(allRolesForPortal);
-
-        // Auto-skip: se só existe 1 categoria disponível, entra directamente
-        if (availableCategories.length === 1) {
-            selectPortalCard(availableCategories[0]);
-            return;
-        }
-
-        // Mostrar grid de portais dinâmico
-        _renderPortalCards(availableCategories);
-        document.getElementById('portal-cards-grid').classList.remove('hidden');
-        document.getElementById('login-panel').classList.add('hidden');
+        // Mostrar context modal direto (cards estáticos já foram mostrados antes do login)
+        _ctxShowContextModal();
 
     } catch (error) {
         console.error("Erro setup inicial:", error);
@@ -1156,11 +1128,11 @@ function handleUserLogout(user) {
     state.activePortal        = null;
     state.strictAnonymization = false;
 
-    // Garantir que o context modal seja fechado e o login apareça
+    // Garantir que o context modal seja fechado e apareçam os cards
     document.getElementById('context-modal')?.classList.add('hidden');
     document.getElementById('invite-panel')?.classList.add('hidden');
-    document.getElementById('portal-cards-grid')?.classList.add('hidden');
-    document.getElementById('login-panel')?.classList.remove('hidden');
+    document.getElementById('login-panel')?.classList.add('hidden');
+    document.getElementById('portal-cards-grid')?.classList.remove('hidden');
 }
 
 function handleQrCodeMode() {
