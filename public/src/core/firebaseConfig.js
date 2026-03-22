@@ -60,7 +60,9 @@ export const state = {
         locations: null
     },
     // Portal de acesso selecionado na tela de login
-    selectedPortal: null, // 'admin' | 'hospital' | 'panel' | 'billing'
+    selectedPortal: null,      // 'admin' | 'hospital' | 'panel' | 'billing'
+    activePortal: null,        // 'ADMIN' | 'CLINICAL' | 'BILLING' | 'TV'
+    strictAnonymization: false, // LGPD: mascarar dados sensíveis no portal Faturamento
     // Contexto de trabalho escolhido no modal pós-login
     currentEnvironment: {
         portal: null,

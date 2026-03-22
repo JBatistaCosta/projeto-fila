@@ -132,25 +132,123 @@ if (qrSessionId && establishmentId) {
 // --- LÓGICA DE LOGIN/LOGOUT ---
 
 // ─── Portal Card Labels & Badge Classes ───────────────────────────────────────
-const PORTAL_LABELS = { admin: 'Administração', hospital: 'Hospital / Clínica', panel: 'Painel de Avisos', billing: 'Faturamento' };
-const PORTAL_BADGE_CLASSES = { admin: 'bg-indigo-500/15 text-indigo-300 border border-indigo-500/30', hospital: 'bg-rose-500/15 text-rose-300 border border-rose-500/30', panel: 'bg-slate-400/15 text-slate-200 border border-slate-400/30', billing: 'bg-emerald-500/15 text-emerald-300 border border-emerald-500/30' };
+const PORTAL_LABELS = { admin: 'Administração', hospital: 'Hospital / Clínica', panel: 'Painel / TV', billing: 'Faturamento' };
+const PORTAL_BADGE_CLASSES = { admin: 'bg-blue-500/15 text-blue-300 border border-blue-500/30', hospital: 'bg-rose-500/15 text-rose-300 border border-rose-500/30', panel: 'bg-slate-400/15 text-slate-200 border border-slate-400/30', billing: 'bg-emerald-500/15 text-emerald-300 border border-emerald-500/30' };
 
-window.selectPortalCard = function (type) {
-    state.selectedPortal = type;
+// ─── PORTAL_CONFIG: mapeia categorias de portal para roles e visual ───────────
+const PORTAL_CONFIG = {
+    ADMIN: {
+        portalType: 'admin',
+        roles: ['admin', 'diretor', 'gestor', 'gerente'],
+        color: 'slate',
+        label: 'Administração',
+        sub: 'Gestão da Unidade',
+        svg: `<path stroke-linecap="round" stroke-linejoin="round" d="M9 12.75 11.25 15 15 9.75m-3-7.036A11.959 11.959 0 0 1 3.598 6 11.99 11.99 0 0 0 3 9.749c0 5.592 3.824 10.29 9 11.623 5.176-1.332 9-6.03 9-11.622 0-1.31-.21-2.571-.598-3.751h-.152c-3.196 0-6.1-1.248-8.25-3.285Z"/>`
+    },
+    CLINICAL: {
+        portalType: 'hospital',
+        roles: ['medico', 'enfermeiro', 'recepcao', 'recepcionista', 'tecnico', 'fisio', 'fisioterapeuta', 'assistente_social', 'farmaceutico', 'nutricionista', 'psicologo'],
+        color: 'blue',
+        label: 'Hospital / Clínica',
+        sub: 'Atendimento clínico',
+        svg: `<path stroke-linecap="round" stroke-linejoin="round" d="M21 8.25c0-2.485-2.099-4.5-4.688-4.5-1.935 0-3.597 1.126-4.312 2.733-.715-1.607-2.377-2.733-4.313-2.733C5.1 3.75 3 5.765 3 8.25c0 7.22 9 12 9 12s9-4.78 9-12Z"/>`
+    },
+    BILLING: {
+        portalType: 'billing',
+        roles: ['faturista', 'auditor', 'admin', 'contabilidade', 'financeiro'],
+        color: 'violet',
+        label: 'Faturamento / Auditoria',
+        sub: 'TISS & Indicadores',
+        svg: `<path stroke-linecap="round" stroke-linejoin="round" d="M3 13.125C3 12.504 3.504 12 4.125 12h2.25c.621 0 1.125.504 1.125 1.125v6.75C7.5 20.496 6.996 21 6.375 21h-2.25A1.125 1.125 0 0 1 3 19.875v-6.75ZM9.75 8.625c0-.621.504-1.125 1.125-1.125h2.25c.621 0 1.125.504 1.125 1.125v11.25c0 .621-.504 1.125-1.125 1.125h-2.25a1.125 1.125 0 0 1-1.125-1.125V8.625ZM16.5 4.125c0-.621.504-1.125 1.125-1.125h2.25C20.496 3 21 3.504 21 4.125v15.75c0 .621-.504 1.125-1.125 1.125h-2.25a1.125 1.125 0 0 1-1.125-1.125V4.125Z"/>`
+    },
+    TV: {
+        portalType: 'panel',
+        roles: ['admin', 'painel_tv', 'display', 'recepcao'],
+        color: 'amber',
+        label: 'Painel / TV',
+        sub: 'Display TV / Sala',
+        svg: `<path stroke-linecap="round" stroke-linejoin="round" d="M9 17.25v1.007a3 3 0 0 1-.879 2.122L7.5 21h9l-.621-.621A3 3 0 0 1 15 18.257V17.25m6-12V15a2.25 2.25 0 0 1-2.25 2.25H5.25A2.25 2.25 0 0 1 3 15V5.25m18 0A2.25 2.25 0 0 0 18.75 3H5.25A2.25 2.25 0 0 0 3 5.25m18 0H3"/>`
+    }
+};
+
+// Normaliza nome de cargo para comparação sem acento e em lowercase
+function _normalizeRoleName(name) {
+    return (name || '').toLowerCase()
+        .normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+        .replace(/\s+/g, '_').replace(/[^a-z0-9_]/g, '');
+}
+
+// Retorna array de chaves PORTAL_CONFIG disponíveis para o utilizador com base nos seus cargos
+function _getAvailablePortals(userRoles) {
+    if (state.permissions?.is_sys_admin) return Object.keys(PORTAL_CONFIG);
+    const available = [];
+    for (const [category, cfg] of Object.entries(PORTAL_CONFIG)) {
+        const hasRole = userRoles.some(role => {
+            const normalized = _normalizeRoleName(role.name);
+            return cfg.roles.some(r => normalized.includes(r) || r.includes(normalized));
+        });
+        if (hasRole) available.push(category);
+    }
+    return available.length > 0 ? available : Object.keys(PORTAL_CONFIG); // fallback: todos
+}
+
+// Renderiza dinamicamente os cards de portal filtrados
+function _renderPortalCards(availableCategories) {
+    const colorMap = {
+        slate:  { border: 'hover:border-slate-500 hover:shadow-slate-500/10', icon_bg: 'bg-slate-100', icon_col: 'text-slate-600 group-hover:bg-slate-200' },
+        blue:   { border: 'hover:border-blue-500 hover:shadow-blue-500/10',   icon_bg: 'bg-blue-50',   icon_col: 'text-blue-600 group-hover:bg-blue-100'   },
+        violet: { border: 'hover:border-violet-500 hover:shadow-violet-500/10', icon_bg: 'bg-violet-50', icon_col: 'text-violet-600 group-hover:bg-violet-100' },
+        amber:  { border: 'hover:border-amber-500 hover:shadow-amber-500/10', icon_bg: 'bg-amber-50',  icon_col: 'text-amber-600 group-hover:bg-amber-100' }
+    };
+    const container = document.getElementById('portal-cards-dynamic');
+    if (!container) return;
+    container.innerHTML = availableCategories.map(cat => {
+        const cfg = PORTAL_CONFIG[cat];
+        const c = colorMap[cfg.color] || colorMap.slate;
+        return `
+            <button onclick="selectPortalCard('${cat}')"
+                class="portal-card bg-white border border-slate-200 ${c.border} hover:shadow-xl rounded-2xl p-5 flex flex-col items-start gap-4 text-left group transition-all duration-200 shadow-md shadow-slate-200/50">
+                <div class="w-11 h-11 rounded-xl ${c.icon_bg} flex items-center justify-center ${c.icon_col} transition-colors">
+                    <svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor">${cfg.svg}</svg>
+                </div>
+                <div>
+                    <div class="text-sm font-bold text-slate-800 leading-tight">${cfg.label}</div>
+                    <div class="text-[11px] text-slate-500 mt-1">${cfg.sub}</div>
+                </div>
+            </button>`;
+    }).join('');
+}
+
+window.selectPortalCard = function (category) {
+    const cfg = PORTAL_CONFIG[category];
+    if (!cfg) return;
+    state.selectedPortal = cfg.portalType;  // 'admin' | 'hospital' | 'billing' | 'panel'
+    state.activePortal   = category;        // 'ADMIN' | 'CLINICAL' | 'BILLING' | 'TV'
+
     document.getElementById('portal-cards-grid').classList.add('hidden');
-    document.getElementById('login-panel').classList.remove('hidden');
-    const badge = document.getElementById('selected-portal-badge');
-    badge.textContent = PORTAL_LABELS[type] || type;
-    badge.className = `text-xs font-bold px-3 py-1 rounded-full ${PORTAL_BADGE_CLASSES[type] || ''}`;
-    document.getElementById('login-email')?.focus();
+
+    // Badge no context modal
+    const ctxBadge = document.getElementById('ctx-portal-badge');
+    if (ctxBadge) {
+        ctxBadge.textContent = cfg.label;
+        ctxBadge.className = `text-xs font-bold px-3 py-1 rounded-full flex-shrink-0 ${PORTAL_BADGE_CLASSES[cfg.portalType] || ''}`;
+    }
+    _ctxShowContextModal();
 };
 
 window.showPortalCards = function () {
-    document.getElementById('portal-cards-grid').classList.remove('hidden');
-    document.getElementById('login-panel').classList.add('hidden');
+    document.getElementById('context-modal').classList.add('hidden');
+    document.getElementById('context-modal').classList.remove('flex');
     document.getElementById('invite-panel')?.classList.add('hidden');
-    const err = document.getElementById('login-error');
-    if (err) { err.textContent = ''; err.classList.add('hidden'); }
+    // Se o utilizador está autenticado, mostra os portal-cards dinâmicos;
+    // caso contrário (ex: volta do invite com erro), mostra o login.
+    if (state.user) {
+        document.getElementById('portal-cards-grid').classList.remove('hidden');
+        document.getElementById('login-panel').classList.add('hidden');
+    } else {
+        document.getElementById('portal-cards-grid').classList.add('hidden');
+        document.getElementById('login-panel').classList.remove('hidden');
+    }
 };
 
 // Cancela o processo de login/contexto e faz logout (funciona em qualquer etapa)
@@ -245,6 +343,8 @@ let _ctxRooms = [];        // [{id, name}]
 let _ctxSelectedInstitution = null;
 let _ctxSelectedRole = null;
 let _ctxSelectedRoom = null;
+let _ctxFunctions = [];
+let _ctxSelectedFunction = null;
 
 // ─── handleUserLogin ───────────────────────────────────────────────────────────
 async function handleUserLogin(user) {
@@ -303,7 +403,36 @@ async function handleUserLogin(user) {
             return;
         }
 
-        _ctxShowContextModal();
+        // Carregar role IDs de todas as instituições em paralelo
+        const allRoleIds = new Set();
+        await Promise.all(_ctxInstitutions.map(async inst => {
+            try {
+                const snap = await getDoc(doc(db, `institutions/${inst.id}/users`, user.uid));
+                (snap.data()?.roles || []).forEach(id => allRoleIds.add(id));
+            } catch (_) {}
+        }));
+
+        // Cruzar com app_roles para obter nomes
+        let allRolesForPortal = [];
+        if (allRoleIds.size > 0) {
+            const rolesSnap = await getDocs(collection(db, 'app_roles'));
+            rolesSnap.forEach(d => {
+                if (allRoleIds.has(d.id)) allRolesForPortal.push({ id: d.id, name: d.data().name || d.id });
+            });
+        }
+
+        const availableCategories = _getAvailablePortals(allRolesForPortal);
+
+        // Auto-skip: se só existe 1 categoria disponível, entra directamente
+        if (availableCategories.length === 1) {
+            selectPortalCard(availableCategories[0]);
+            return;
+        }
+
+        // Mostrar grid de portais dinâmico
+        _renderPortalCards(availableCategories);
+        document.getElementById('portal-cards-grid').classList.remove('hidden');
+        document.getElementById('login-panel').classList.add('hidden');
 
     } catch (error) {
         console.error("Erro setup inicial:", error);
@@ -318,16 +447,20 @@ function _ctxShowContextModal() {
     _ctxSelectedInstitution = _ctxInstitutions.length === 1 ? _ctxInstitutions[0] : null;
     _ctxSelectedRole = null;
     _ctxSelectedRoom = null;
+    _ctxSelectedFunction = null;
 
     const hasStep3 = (state.selectedPortal === 'hospital' || state.selectedPortal === 'panel');
 
     // Stepper visibility
     document.getElementById('ctx-step3-indicator').classList.toggle('hidden', !hasStep3);
     document.getElementById('ctx-line-2').classList.toggle('hidden', !hasStep3);
+    document.getElementById('ctx-step4-indicator').classList.toggle('hidden', !hasStep3);
+    document.getElementById('ctx-line-3').classList.toggle('hidden', !hasStep3);
 
-    // Portal badge in modal
+    // Portal badge in modal — usa PORTAL_CONFIG se activePortal estiver definido
     const ctxBadge = document.getElementById('ctx-portal-badge');
-    ctxBadge.textContent = PORTAL_LABELS[state.selectedPortal] || '';
+    const _activeCfg = state.activePortal ? PORTAL_CONFIG[state.activePortal] : null;
+    ctxBadge.textContent = _activeCfg?.label || PORTAL_LABELS[state.selectedPortal] || '';
     ctxBadge.className = `text-xs font-bold px-3 py-1 rounded-full flex-shrink-0 ${PORTAL_BADGE_CLASSES[state.selectedPortal] || ''}`;
 
     _ctxRenderStep(1);
@@ -339,18 +472,18 @@ function _ctxRenderStep(step) {
     _ctxStep = step;
 
     // Show/hide panels
-    ['ctx-step1', 'ctx-step2', 'ctx-step3'].forEach((id, i) => {
+    ['ctx-step1', 'ctx-step2', 'ctx-step3', 'ctx-step4'].forEach((id, i) => {
         document.getElementById(id)?.classList.toggle('hidden', i + 1 !== step);
     });
 
     // Stepper dots & labels
-    const labels = ['Lotação', 'Cargo', 'Ambiente'];
-    [1, 2, 3].forEach(n => {
+    const labels = ['Unidade', 'Cargo', 'Lotação', 'Função'];
+    [1, 2, 3, 4].forEach(n => {
         const dot = document.getElementById(`ctx-dot-${n}`);
         const lbl = document.getElementById(`ctx-label-${n}`);
         if (!dot || !lbl) return;
         dot.classList.toggle('active', n <= step);
-        lbl.className = `text-[10px] font-bold uppercase tracking-wide ${n <= step ? 'text-indigo-400' : 'text-slate-600'}`;
+        lbl.className = `text-[10px] font-bold uppercase tracking-wide ${n <= step ? 'text-blue-400' : 'text-slate-600'}`;
     });
 
     // Back button
@@ -360,13 +493,14 @@ function _ctxRenderStep(step) {
     // Next button label
     const nextBtn = document.getElementById('ctx-next-btn');
     const hasStep3 = (state.selectedPortal === 'hospital' || state.selectedPortal === 'panel');
-    const isLastStep = (step === 2 && !hasStep3) || step === 3;
+    const isLastStep = (step === 2 && !hasStep3) || step === 4;
     nextBtn.textContent = isLastStep ? '✓ Entrar no Sistema' : 'Próximo →';
 
     // Populate content
     if (step === 1) _ctxRenderInstitutions();
     if (step === 2) _ctxRenderRoles();
     if (step === 3) _ctxRenderRooms();
+    if (step === 4) _ctxRenderFunctions();
 
     // Enable/disable next based on selection
     _ctxUpdateNextBtn();
@@ -378,6 +512,7 @@ function _ctxUpdateNextBtn() {
     if (_ctxStep === 1) enabled = !!_ctxSelectedInstitution;
     if (_ctxStep === 2) enabled = !!_ctxSelectedRole;
     if (_ctxStep === 3) enabled = !!_ctxSelectedRoom;
+    if (_ctxStep === 4) enabled = !!_ctxSelectedFunction;
     nextBtn.disabled = !enabled;
 }
 
@@ -386,13 +521,13 @@ function _ctxRenderInstitutions() {
     list.innerHTML = _ctxInstitutions.map(inst => `
         <button onclick="_ctxSelectInstitution('${inst.id}')"
             class="ctx-item-btn w-full flex items-center gap-3 p-3 rounded-xl border transition-all text-left
-                   ${_ctxSelectedInstitution?.id === inst.id ? 'border-indigo-500 bg-indigo-500/10' : 'border-slate-800 bg-slate-950 hover:border-slate-600'}"
+                   ${_ctxSelectedInstitution?.id === inst.id ? 'border-indigo-500 bg-indigo-50 shadow-sm' : 'border-slate-200 bg-white hover:border-indigo-300 hover:bg-slate-50'}"
             data-inst-id="${inst.id}">
-            <div class="w-10 h-10 rounded-xl flex-shrink-0 bg-slate-800 flex items-center justify-center overflow-hidden">
+            <div class="w-10 h-10 rounded-xl flex-shrink-0 bg-slate-100 border border-slate-200 flex items-center justify-center overflow-hidden">
                 ${inst.logoUrl ? `<img src="${inst.logoUrl}" class="w-full h-full object-contain" onerror="this.parentElement.innerHTML='🏥'">` : '<span class="text-lg">🏥</span>'}
             </div>
             <div class="flex-1 min-w-0">
-                <div class="text-sm font-bold text-white truncate">${inst.name}</div>
+                <div class="text-sm font-bold text-slate-800 truncate">${inst.name}</div>
                 <div class="text-[10px] text-slate-500 font-mono">${inst.id.substring(0, 12)}…</div>
             </div>
             ${_ctxSelectedInstitution?.id === inst.id ? '<div class="w-5 h-5 rounded-full bg-indigo-500 flex items-center justify-center flex-shrink-0"><span class="text-white text-xs">✓</span></div>' : ''}
@@ -415,13 +550,13 @@ function _ctxRenderRoles() {
     list.innerHTML = _ctxRolesData.map(role => `
         <button onclick="_ctxSelectRole('${role.id}')"
             class="ctx-item-btn w-full flex items-center gap-3 p-3 rounded-xl border transition-all text-left
-                   ${_ctxSelectedRole?.id === role.id ? 'border-indigo-500 bg-indigo-500/10' : 'border-slate-800 bg-slate-950 hover:border-slate-600'}"
+                   ${_ctxSelectedRole?.id === role.id ? 'border-indigo-500 bg-indigo-50 shadow-sm' : 'border-slate-200 bg-white hover:border-indigo-300 hover:bg-slate-50'}"
             data-role-id="${role.id}">
-            <div class="w-9 h-9 rounded-lg flex-shrink-0 bg-indigo-500/10 flex items-center justify-center text-indigo-400 text-sm font-bold">
+            <div class="w-9 h-9 rounded-lg flex-shrink-0 bg-indigo-50 border border-indigo-100 flex items-center justify-center text-indigo-600 text-sm font-bold">
                 ${(role.acronym || role.name || '?').substring(0, 3).toUpperCase()}
             </div>
             <div class="flex-1">
-                <div class="text-sm font-bold text-white">${role.name}</div>
+                <div class="text-sm font-bold text-slate-800">${role.name}</div>
                 ${role.cbo ? `<div class="text-[10px] text-slate-500">CBO ${role.cbo}</div>` : ''}
             </div>
             ${_ctxSelectedRole?.id === role.id ? '<div class="w-5 h-5 rounded-full bg-indigo-500 flex items-center justify-center flex-shrink-0"><span class="text-white text-xs">✓</span></div>' : ''}
@@ -447,13 +582,13 @@ function _ctxRenderRooms() {
     list.innerHTML = _ctxRooms.map(room => `
         <button onclick="_ctxSelectRoom('${room.id}')"
             class="ctx-item-btn w-full flex items-center gap-3 p-3 rounded-xl border transition-all text-left
-                   ${_ctxSelectedRoom?.id === room.id ? 'border-emerald-500 bg-emerald-500/10' : 'border-slate-800 bg-slate-950 hover:border-slate-600'}"
+                   ${_ctxSelectedRoom?.id === room.id ? 'border-emerald-500 bg-emerald-50 shadow-sm' : 'border-slate-200 bg-white hover:border-emerald-300 hover:bg-slate-50'}"
             data-room-id="${room.id}">
-            <div class="w-9 h-9 rounded-lg flex-shrink-0 bg-emerald-500/10 flex items-center justify-center text-emerald-400">
+            <div class="w-9 h-9 rounded-lg flex-shrink-0 bg-emerald-50 border border-emerald-100 flex items-center justify-center text-emerald-600">
                 <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" d="M3.75 21h16.5M4.5 3h15M5.25 3v18m13.5-18v18M9 6.75h1.5m-1.5 3h1.5m-1.5 3h1.5m3-6H15m-1.5 3H15m-1.5 3H15M9 21v-3.375c0-.621.504-1.125 1.125-1.125h3.75c.621 0 1.125.504 1.125 1.125V21"/></svg>
             </div>
             <div class="flex-1">
-                <div class="text-sm font-bold text-white">${room.name}</div>
+                <div class="text-sm font-bold text-slate-800">${room.name}</div>
                 ${room.typeLabel ? `<div class="text-[10px] text-slate-500">${room.typeLabel}</div>` : ''}
             </div>
             ${_ctxSelectedRoom?.id === room.id ? '<div class="w-5 h-5 rounded-full bg-emerald-500 flex items-center justify-center flex-shrink-0"><span class="text-white text-xs">✓</span></div>' : ''}
@@ -471,6 +606,18 @@ window.ctxGoBack = function () {
     if (_ctxStep > 1) _ctxRenderStep(_ctxStep - 1);
 };
 
+// Filtra os cargos disponíveis no Step 2 com base no portal activo (PORTAL_CONFIG)
+function _ctxFilterRolesByPortal(roles, activePortal) {
+    if (!activePortal) return roles;
+    const cfg = PORTAL_CONFIG[activePortal];
+    if (!cfg) return roles;
+    const filtered = roles.filter(role => {
+        const n = _normalizeRoleName(role.name);
+        return cfg.roles.some(r => n.includes(r) || r.includes(n));
+    });
+    return filtered.length > 0 ? filtered : roles; // fallback seguro
+}
+
 window.ctxGoNext = async function () {
     const hasStep3 = (state.selectedPortal === 'hospital' || state.selectedPortal === 'panel');
     const nextBtn = document.getElementById('ctx-next-btn');
@@ -482,11 +629,15 @@ window.ctxGoNext = async function () {
         try {
             await _ctxLoadRoles(_ctxSelectedInstitution.id);
 
+            // Filtrar cargos pelo portal activo
+            _ctxRolesData = _ctxFilterRolesByPortal(_ctxRolesData, state.activePortal);
+            if (_ctxRolesData.length === 1) _ctxSelectedRole = _ctxRolesData[0];
+
             // Auto-avançar se houver apenas 1 cargo, nenhum cargo, ou se for Admin (ADM/admin/SYS_ADMIN)
             const adminRoles = ['ADM', 'admin', 'ADMIN.', 'SYS_ADMIN'];
             const containsAdmin = _ctxRolesData.some(r => adminRoles.includes(r.id));
 
-            if (_ctxRolesData.length <= 1 || containsAdmin) {
+            if (_ctxRolesData.length === 0 || containsAdmin) {
                 // Se o usuário já tiver um papel pré-definido (ex: __no_role__), mantemos.
                 // Caso contrário, escolhemos o adm ou o único disponível
                 if (!_ctxSelectedRole) {
@@ -527,30 +678,56 @@ window.ctxGoNext = async function () {
             }
         }
     } else if (_ctxStep === 3) {
+        nextBtn.disabled = true;
+        nextBtn.textContent = 'Carregando…';
+        try {
+            await _ctxLoadFunctions(_ctxSelectedInstitution.id, _ctxSelectedRole?.id);
+            _ctxRenderStep(4);
+        } catch (e) {
+            Toast.error('Erro ao carregar funções.');
+            nextBtn.disabled = false;
+            nextBtn.textContent = 'Próximo →';
+        }
+    } else if (_ctxStep === 4) {
         await _ctxFinalize();
     }
 };
 
 async function _ctxLoadRoles(institutionId) {
+    // 1. Busca os IDs dos cargos que o usuário tem na instituição
     const instUserSnap = await getDoc(doc(db, `institutions/${institutionId}/users`, _ctxUser.uid));
-    const userRoles = instUserSnap.exists() ? (instUserSnap.data().roles || []) : [];
+    const userRolesIDs = instUserSnap.exists() ? (instUserSnap.data().roles || []) : [];
 
-    if (userRoles.length === 0) {
+    if (userRolesIDs.length === 0) {
         _ctxRolesData = [];
         _ctxSelectedRole = { id: '__no_role__', name: 'Sem cargo definido', cbo: null, acronym: '' };
         return;
     }
 
+    // 2. Busca o dicionário global de cargos (app_roles)
     const rolesSnap = await getDocs(collection(db, 'app_roles'));
     _ctxRolesData = [];
+
     rolesSnap.forEach(d => {
-        if (userRoles.includes(d.id)) {
-            _ctxRolesData.push({ id: d.id, name: d.data().name || d.id, cbo: d.data().cbo || null, acronym: d.data().acronym || '' });
+        const roleId = d.id;
+        const roleData = d.data();
+
+        // Verifica se o ID deste cargo está no array de cargos do usuário
+        if (userRolesIDs.includes(roleId)) {
+            _ctxRolesData.push({
+                id: roleId,
+                // Prioriza o 'name' salvo na coleção app_roles. Se falhar, usa o ID.
+                name: roleData.name || roleId,
+                cbo: roleData.cbo || null,
+                acronym: roleData.acronym || ''
+            });
         }
     });
 
-    // Pré-selecionar se único
-    if (_ctxRolesData.length === 1) _ctxSelectedRole = _ctxRolesData[0];
+    // Pré-selecionar se houver apenas 1
+    if (_ctxRolesData.length === 1) {
+        _ctxSelectedRole = _ctxRolesData[0];
+    }
 }
 
 async function _ctxLoadRooms(institutionId) {
@@ -572,6 +749,97 @@ async function _ctxLoadRooms(institutionId) {
     if (_ctxRooms.length === 1) _ctxSelectedRoom = _ctxRooms[0];
 }
 
+async function _ctxLoadFunctions(instId, roleId) {
+    // Tenta Firestore primeiro
+    try {
+        const q = query(
+            collection(db, 'hospital_functions'),
+            where('institution_id', '==', instId),
+            where('role_id', '==', roleId)
+        );
+        const snap = await getDocs(q);
+        const firestoreFns = snap.docs
+            .map(d => ({ id: d.id, ...d.data() }))
+            .filter(f => f.status !== 'INACTIVE');
+        if (firestoreFns.length > 0) {
+            _ctxFunctions = firestoreFns.map(f => ({ id: f.id, name: f.name }));
+            return;
+        }
+    } catch (_) { /* cai no estático */ }
+
+    // Mapeamento estático por nome/id do cargo
+    const rn = (_ctxSelectedRole?.name || '').toLowerCase();
+    const ri = (roleId || '').toLowerCase();
+    const is = (k) => rn.includes(k) || ri.includes(k);
+
+    if (is('méd') || is('med')) {
+        _ctxFunctions = [
+            { id: 'f_med_1', name: 'Atendimento Clínico' },
+            { id: 'f_med_2', name: 'Sala Vermelha / Emergência' },
+            { id: 'f_med_3', name: 'Pequenas Cirurgias' },
+            { id: 'f_med_4', name: 'Ultrassonografia / Imagem' },
+            { id: 'f_med_5', name: 'Médico Diarista / Evolução' },
+            { id: 'f_med_6', name: 'Parecerista / Interconsulta' },
+        ];
+    } else if (is('enfermeiro') || is('enf')) {
+        _ctxFunctions = [
+            { id: 'f_enf_1', name: 'Triagem / Classificação de Risco' },
+            { id: 'f_enf_2', name: 'Atendimento / Evolução' },
+            { id: 'f_enf_3', name: 'Gestão de Leitos / Regulação (NIR)' },
+            { id: 'f_enf_4', name: 'CCIH / Supervisão' },
+            { id: 'f_enf_5', name: 'Sala de Parada / Emergência' },
+        ];
+    } else if (is('técnico') || is('tecnico') || is('tec')) {
+        _ctxFunctions = [
+            { id: 'f_tec_1', name: 'Medicação e Observação' },
+            { id: 'f_tec_2', name: 'Sinais Vitais' },
+            { id: 'f_tec_3', name: 'Sala de Curativos' },
+            { id: 'f_tec_4', name: 'Posto de Enfermagem (Internamento)' },
+            { id: 'f_tec_5', name: 'Coleta de Laboratório' },
+        ];
+    } else if (is('recep') || is('atend') || is('adm') || is('admin')) {
+        _ctxFunctions = [
+            { id: 'f_rec_1', name: 'Acolhimento / Fichas (Padrão)' },
+            { id: 'f_rec_2', name: 'Internamento / Admissão' },
+            { id: 'f_rec_3', name: 'SAME (Arquivo Médico)' },
+            { id: 'f_rec_4', name: 'Faturamento / Faturamento SUS' },
+        ];
+    } else if (is('farm')) {
+        _ctxFunctions = [
+            { id: 'f_far_1', name: 'Dispensação Ambulatorial (Padrão)' },
+            { id: 'f_far_2', name: 'Farmácia Satélite / Internamento' },
+            { id: 'f_far_3', name: 'Controle de Estoque / Almoxarifado' },
+            { id: 'f_far_4', name: 'Farmácia Clínica' },
+        ];
+    } else {
+        _ctxFunctions = [{ id: 'f_default', name: 'Atendimento Padrão' }];
+    }
+}
+
+function _ctxRenderFunctions() {
+    const list = document.getElementById('ctx-functions-list');
+    list.innerHTML = _ctxFunctions.map(fn => `
+        <button onclick="window._ctxSelectFunction('${fn.id}')"
+            class="ctx-item-btn w-full flex items-center gap-3 p-3 rounded-xl border transition-all text-left
+                   ${_ctxSelectedFunction?.id === fn.id ? 'border-violet-500 bg-violet-50 shadow-sm' : 'border-slate-200 bg-white hover:border-violet-300 hover:bg-slate-50'}">
+            <div class="w-9 h-9 rounded-lg flex-shrink-0 bg-violet-50 border border-violet-100 flex items-center justify-center text-violet-600">
+                <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M9.568 3H5.25A2.25 2.25 0 0 0 3 5.25v4.318c0 .597.237 1.17.659 1.591l9.581 9.581c.699.699 1.78.872 2.607.33a18.095 18.095 0 0 0 5.223-5.223c.542-.827.369-1.908-.33-2.607L11.16 3.66A2.25 2.25 0 0 0 9.568 3Z"/>
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M6 6h.008v.008H6V6Z"/>
+                </svg>
+            </div>
+            <div class="flex-1"><div class="text-sm font-bold text-slate-800">${fn.name}</div></div>
+            ${_ctxSelectedFunction?.id === fn.id ? '<div class="w-5 h-5 rounded-full bg-violet-500 flex items-center justify-center flex-shrink-0"><span class="text-white text-xs">✓</span></div>' : ''}
+        </button>
+    `).join('');
+}
+
+window._ctxSelectFunction = function (id) {
+    _ctxSelectedFunction = _ctxFunctions.find(f => f.id === id) || null;
+    _ctxRenderFunctions();
+    _ctxUpdateNextBtn();
+};
+
 async function _ctxFinalize() {
     const nextBtn = document.getElementById('ctx-next-btn');
     nextBtn.disabled = true;
@@ -584,17 +852,31 @@ async function _ctxFinalize() {
         const roleName = _ctxSelectedRole?.name || '';
         const roomId = _ctxSelectedRoom?.id || null;
         const roomName = _ctxSelectedRoom?.name || '';
+        const functionId = (_ctxSelectedFunction?.id && _ctxSelectedFunction.id !== '__default__') ? _ctxSelectedFunction.id : null;
+        const functionName = _ctxSelectedFunction?.name || '';
+
+        // LGPD: strictAnonymization para Faturamento quando utilizador não é auditor
+        if (state.activePortal === 'BILLING') {
+            const rn = _normalizeRoleName(_ctxSelectedRole?.name);
+            state.strictAnonymization = !rn.includes('auditor');
+        } else {
+            state.strictAnonymization = false;
+        }
 
         // Persistir contexto
         state.establishmentId = instId;
         state.currentEnvironment = {
             portal: state.selectedPortal,
+            activePortal: state.activePortal,
             institutionId: instId,
             institutionName: instName,
             roleId,
             roleName,
             roomId,
             roomName,
+            functionId,
+            functionName,
+            strictAnonymization: state.strictAnonymization,
         };
         localStorage.setItem('contextSettings', JSON.stringify(state.currentEnvironment));
         localStorage.removeItem('lastView');
@@ -687,10 +969,12 @@ async function _loadInstitutionConfig(institutionId) {
 // ─── loadUserPermissions: carrega RBAC do usuário para a instituição ───────────
 async function _loadUserPermissions(user, institutionId) {
     state.permissions = {
-        module_reception_view: false, module_triage: false,
-        module_medical_record: false, module_pharmacy: false,
-        module_admin: false, module_inpatient: false,
-        module_hygiene: false, is_sys_admin: false
+        module_reception_view: false, module_reception_edit: false,
+        module_triage_view: false, module_triage_edit: false,
+        module_triage: false, module_medical_record: false,
+        module_pharmacy: false, module_admin: false,
+        module_inpatient: false, module_hygiene: false,
+        is_sys_admin: false
     };
 
     const instUserRef = doc(db, `institutions/${institutionId}/users`, user.uid);
@@ -794,9 +1078,9 @@ function applyPermissionsToUI() {
         // ── MODE 2: boolean permissions object (legacy / admin-defined roles) ──
         // Se o usuário for is_sys_admin, p.module_* já estarão todos true pelo código do login.
         const viewPermissions = {
-            'reception': p.module_reception_view || p.module_reception,
-            'cadastro': p.module_reception_view || p.module_reception || p.module_triage_view || p.module_triage || p.module_medical_record_view || p.module_medical_record,
-            'triage': p.module_triage_view || p.module_triage,
+            'reception': p.module_reception_view || p.module_reception_edit || p.module_reception,
+            'cadastro': p.module_reception_view || p.module_reception_edit || p.module_reception || p.module_triage_view || p.module_triage_edit || p.module_triage || p.module_medical_record_view || p.module_medical_record,
+            'triage': p.module_triage_view || p.module_triage_edit || p.module_triage,
             'doctor': p.module_medical_record_view || p.module_medical_record,
             'radiology': p.module_radiology_view || p.module_radiology || p.module_admin_view || p.module_admin,
             'nursing': p.module_nursing_view || p.module_nursing || p.module_admin_view || p.module_admin,
@@ -867,11 +1151,16 @@ function handleUserLogout(user) {
     dom.authContainer.classList.remove('hidden');
     dom.mainAppContainer.classList.add('hidden');
 
-    // Garantir que o context modal seja fechado e os portal cards apareçam
+    // Resetar estado do portal
+    state.selectedPortal      = null;
+    state.activePortal        = null;
+    state.strictAnonymization = false;
+
+    // Garantir que o context modal seja fechado e o login apareça
     document.getElementById('context-modal')?.classList.add('hidden');
     document.getElementById('invite-panel')?.classList.add('hidden');
-    document.getElementById('login-panel')?.classList.add('hidden');
-    document.getElementById('portal-cards-grid')?.classList.remove('hidden');
+    document.getElementById('portal-cards-grid')?.classList.add('hidden');
+    document.getElementById('login-panel')?.classList.remove('hidden');
 }
 
 function handleQrCodeMode() {
@@ -962,6 +1251,19 @@ function render() {
                 state.isPanelAudioActive,
                 state
             );
+        } else if (state.currentView === 'reception') {
+            const canEditReception = !!(state.permissions?.module_reception_edit || state.permissions?.is_sys_admin);
+            activeViewElement.innerHTML = Templates.reception(
+                state.patients,
+                state.user.uid,
+                state.attendedToday,
+                state.config,
+                state.announcementTemplates,
+                state.currentAnnouncement,
+                state.isPanelAudioActive,
+                state.cadastro,
+                canEditReception
+            );
         } else {
             activeViewElement.innerHTML = Templates[state.currentView](
                 state.patients,
@@ -1016,7 +1318,7 @@ if (!state.billingData) {
 
 window.switchBillingTab = function (tabId) {
     document.querySelectorAll('.billing-tab').forEach(tab => {
-        tab.classList.remove('border-indigo-500', 'text-indigo-600', 'bg-indigo-50/50');
+        tab.classList.remove('border-blue-500', 'text-blue-600', 'bg-blue-50/50');
         tab.classList.add('border-transparent', 'text-slate-400');
     });
     document.querySelectorAll('.billing-content').forEach(c => c.classList.add('hidden'));
@@ -1024,7 +1326,7 @@ window.switchBillingTab = function (tabId) {
     const activeTab = document.getElementById(`billing-tab-${tabId}`);
     const activeContent = document.getElementById(`billing-content-${tabId}`);
     if (activeTab) {
-        activeTab.classList.add('border-indigo-500', 'text-indigo-600', 'bg-indigo-50/50');
+        activeTab.classList.add('border-blue-500', 'text-blue-600', 'bg-blue-50/50');
         activeTab.classList.remove('border-transparent', 'text-slate-400');
     }
     if (activeContent) activeContent.classList.remove('hidden');
@@ -1408,7 +1710,7 @@ window.searchBillingCid = function (term) {
             container.innerHTML = results.map(c => {
                 const code = c.codigo || c.code || c.CODIGO || '';
                 const desc = c.descricao || c.name || c.DESCRICAO || '';
-                return `<div class="flex items-center gap-2 p-1.5 hover:bg-indigo-50 rounded cursor-pointer transition text-xs"
+                return `<div class="flex items-center gap-2 p-1.5 hover:bg-blue-50 rounded cursor-pointer transition text-xs"
                     onclick="window.selectBillingCid('${code}')">
                     <span class="font-mono bg-blue-50 text-blue-700 px-1.5 py-0.5 rounded border border-blue-200 text-[10px]">${code}</span>
                     <span class="text-slate-600 truncate">${desc}</span>
@@ -1670,7 +1972,7 @@ window.quickSearchSigtap = function (term) {
         }
         container.innerHTML = `
             <div class="flex items-center gap-2 p-3 text-slate-400 text-xs">
-                <div class="w-4 h-4 border-2 border-indigo-300 border-t-indigo-600 rounded-full animate-spin"></div>
+                <div class="w-4 h-4 border-2 border-blue-300 border-t-indigo-600 rounded-full animate-spin"></div>
                 Buscando na tabela SIGTAP...
             </div>`;
 
@@ -1701,14 +2003,14 @@ window.quickSearchSigtap = function (term) {
                 const safeDesc = desc.replace(/'/g, "\\'").replace(/"/g, '&quot;');
 
                 return `
-                <div class="flex items-center gap-3 p-3 hover:bg-indigo-50 rounded-lg cursor-pointer transition group border-b border-slate-50 last:border-0"
+                <div class="flex items-center gap-3 p-3 hover:bg-blue-50 rounded-lg cursor-pointer transition group border-b border-slate-50 last:border-0"
                     onclick="window.quickAddSigtapItem('${code}', '${safeDesc}', ${valorNum})">
-                    <div class="flex-shrink-0 w-8 h-8 bg-indigo-100 rounded-lg flex items-center justify-center text-indigo-600 text-xs font-bold group-hover:bg-indigo-500 group-hover:text-white transition">
+                    <div class="flex-shrink-0 w-8 h-8 bg-blue-100 rounded-lg flex items-center justify-center text-blue-600 text-xs font-bold group-hover:bg-blue-500 group-hover:text-white transition">
                         📋
                     </div>
                     <div class="flex-1 min-w-0">
                         <div class="flex items-center gap-2">
-                            <span class="font-mono text-xs bg-indigo-50 text-indigo-700 px-2 py-0.5 rounded border border-indigo-200 font-bold">${code}</span>
+                            <span class="font-mono text-xs bg-blue-50 text-blue-700 px-2 py-0.5 rounded border border-blue-200 font-bold">${code}</span>
                             <span class="text-[10px] text-slate-400">SIGTAP</span>
                         </div>
                         <p class="text-xs text-slate-700 mt-0.5 truncate">${desc}</p>
@@ -1718,7 +2020,7 @@ window.quickSearchSigtap = function (term) {
                         <p class="text-xs font-bold text-emerald-700">R$ ${valorNum.toFixed(2).replace('.', ',')}</p>
                         <p class="text-[9px] text-slate-400">valor SUS</p>
                     </div>` : ''}
-                    <div class="flex-shrink-0 text-indigo-400 group-hover:text-indigo-600 transition">
+                    <div class="flex-shrink-0 text-blue-400 group-hover:text-blue-600 transition">
                         <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"/></svg>
                     </div>
                 </div>`;
@@ -2271,13 +2573,13 @@ function refreshPendingExamsUI(prefix) {
             const side = ex.side && ex.side !== 'N/A' ? ` (${ex.side})` : '';
             const inc = (ex.incidences || []).join(' + ');
             const contrast = ex.contrast === 'com' ? '💉 c/ contr.' : ex.contrast === 'com-sem' ? '💉 c/s contr.' : '';
-            const modColors = { RX: 'bg-purple-200 text-purple-800', TC: 'bg-blue-200 text-blue-800', RNM: 'bg-indigo-200 text-indigo-800', USG: 'bg-teal-200 text-teal-800', ECG: 'bg-green-200 text-green-800' };
+            const modColors = { RX: 'bg-purple-200 text-purple-800', TC: 'bg-blue-200 text-blue-800', RNM: 'bg-blue-200 text-blue-800', USG: 'bg-teal-200 text-teal-800', ECG: 'bg-green-200 text-green-800' };
 
             const div = document.createElement('div');
-            div.className = 'pending-exam-item flex items-center justify-between bg-indigo-50 border border-indigo-100 rounded-lg px-2 py-1.5 group';
+            div.className = 'pending-exam-item flex items-center justify-between bg-blue-50 border border-blue-100 rounded-lg px-2 py-1.5 group';
             div.innerHTML = `
                 <div class="flex items-center gap-2 min-w-0">
-                    <span class="w-4 h-4 bg-indigo-200 text-indigo-800 rounded-full text-[9px] font-bold flex items-center justify-center shrink-0">${i + 1}</span>
+                    <span class="w-4 h-4 bg-blue-200 text-blue-800 rounded-full text-[9px] font-bold flex items-center justify-center shrink-0">${i + 1}</span>
                     <span class="text-[10px] font-black px-1 py-0.5 rounded ${modColors[ex.modality] || 'bg-gray-200 text-gray-800'}">${ex.modality}</span>
                     <span class="text-xs font-medium text-gray-800 truncate">${ex.bodyPart}${side}</span>
                     ${inc ? `<span class="text-[10px] text-purple-500">📐 ${inc}</span>` : ''}
@@ -2365,8 +2667,8 @@ function navigateTo(view) {
     if (state.permissions) {
         const p = state.permissions;
         const viewPermissions = {
-            'reception': p.module_reception_view || p.module_reception,
-            'triage': p.module_triage_view || p.module_triage,
+            'reception': p.module_reception_view || p.module_reception_edit || p.module_reception,
+            'triage': p.module_triage_view || p.module_triage_edit || p.module_triage,
             'doctor': p.module_medical_record_view || p.module_medical_record,
             'historico': p.module_medical_record_view || p.module_medical_record || p.module_admin_view || p.module_admin,
             'monitoring': p.module_reception_view || p.module_reception || p.module_admin_view || p.module_admin,
@@ -5671,9 +5973,9 @@ function _renderCid10Dropdown(docs, hasMore) {
         const v = d.data();
         const alreadySelected = window._cid10State.diagnoses.some(x => x.code === v.code);
         const el = document.createElement('div');
-        el.className = `flex items-center justify-between px-3 py-2 hover:bg-indigo-50 cursor-pointer border-b border-gray-100 ${alreadySelected ? 'opacity-50' : ''}`;
+        el.className = `flex items-center justify-between px-3 py-2 hover:bg-blue-50 cursor-pointer border-b border-gray-100 ${alreadySelected ? 'opacity-50' : ''}`;
         el.innerHTML = `<div>
-            <span class="font-mono font-bold text-indigo-600 text-xs">${v.code}</span>
+            <span class="font-mono font-bold text-blue-600 text-xs">${v.code}</span>
             <span class="ml-1 text-gray-700 text-xs">${v.name}</span>
         </div>${alreadySelected ? '<span class="text-xs text-gray-400">✓</span>' : ''}`;
         el.onclick = () => window._cid10Select(v.code, v.name);
@@ -5682,7 +5984,7 @@ function _renderCid10Dropdown(docs, hasMore) {
     if (hasMore) {
         const moreBtn = document.createElement('div');
         moreBtn.className = 'px-3 py-2 text-center';
-        moreBtn.innerHTML = `<button class="text-xs text-indigo-600 hover:underline font-bold">Mais resultados →</button>`;
+        moreBtn.innerHTML = `<button class="text-xs text-blue-600 hover:underline font-bold">Mais resultados →</button>`;
         moreBtn.querySelector('button').onclick = () => window._cid10SearchMore();
         dropdown.appendChild(moreBtn);
     }
@@ -5700,9 +6002,9 @@ function _appendCid10Dropdown(docs, hasMore) {
         const v = d.data();
         const alreadySelected = window._cid10State.diagnoses.some(x => x.code === v.code);
         const el = document.createElement('div');
-        el.className = `flex items-center justify-between px-3 py-2 hover:bg-indigo-50 cursor-pointer border-b border-gray-100 ${alreadySelected ? 'opacity-50' : ''}`;
+        el.className = `flex items-center justify-between px-3 py-2 hover:bg-blue-50 cursor-pointer border-b border-gray-100 ${alreadySelected ? 'opacity-50' : ''}`;
         el.innerHTML = `<div>
-            <span class="font-mono font-bold text-indigo-600 text-xs">${v.code}</span>
+            <span class="font-mono font-bold text-blue-600 text-xs">${v.code}</span>
             <span class="ml-1 text-gray-700 text-xs">${v.name}</span>
         </div>${alreadySelected ? '<span class="text-xs text-gray-400">✓</span>' : ''}`;
         el.onclick = () => window._cid10Select(v.code, v.name);
@@ -5711,7 +6013,7 @@ function _appendCid10Dropdown(docs, hasMore) {
     if (hasMore) {
         const footer = document.createElement('div');
         footer.className = 'px-3 py-2 text-center';
-        footer.innerHTML = `<button onclick="window._cid10SearchMore()" class="text-xs text-indigo-600 hover:underline font-bold">Mais resultados →</button>`;
+        footer.innerHTML = `<button onclick="window._cid10SearchMore()" class="text-xs text-blue-600 hover:underline font-bold">Mais resultados →</button>`;
         dropdown.appendChild(footer);
     }
 }
@@ -5765,13 +6067,13 @@ window._renderCid10List = function () {
 
     // ── Diagnóstico Principal (em destaque) ──────────────────────────
     let html = `
-        <div class="bg-indigo-50 border-2 border-indigo-300 rounded-lg p-2.5 mb-1.5 shadow-sm">
+        <div class="bg-blue-50 border-2 border-blue-300 rounded-lg p-2.5 mb-1.5 shadow-sm">
             <div class="flex items-center justify-between gap-2">
                 <div class="flex items-center gap-2 min-w-0">
-                    <span class="shrink-0 px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-indigo-600 text-white tracking-wide">
+                    <span class="shrink-0 px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-blue-600 text-white tracking-wide">
                         PRINCIPAL
                     </span>
-                    <span class="font-mono font-bold text-indigo-700 text-sm">${primary.code}</span>
+                    <span class="font-mono font-bold text-blue-700 text-sm">${primary.code}</span>
                 </div>
                 <button onclick="window._cid10Remove(0)" class="shrink-0 text-xs text-red-400 hover:text-red-600 hover:bg-red-50 border border-red-200 rounded px-1.5 py-0.5 transition-colors" title="Remover diagnóstico principal">✕</button>
             </div>
@@ -5787,11 +6089,11 @@ window._renderCid10List = function () {
             <div class="flex items-center justify-between gap-2 bg-white border border-gray-200 rounded px-2 py-1.5 text-xs hover:border-gray-300 transition-colors group">
                 <div class="flex items-center gap-1.5 min-w-0">
                     <span class="shrink-0 px-1.5 py-0.5 rounded text-[10px] font-bold bg-gray-100 text-gray-500">SEC</span>
-                    <span class="font-mono font-bold text-indigo-600">${d.code}</span>
+                    <span class="font-mono font-bold text-blue-600">${d.code}</span>
                     <span class="text-gray-600 truncate">${d.name}</span>
                 </div>
                 <div class="flex items-center gap-1 shrink-0 opacity-60 group-hover:opacity-100 transition-opacity">
-                    <button onclick="window._cid10SetPrimary(${idx})" class="text-[10px] text-indigo-500 hover:text-white hover:bg-indigo-500 border border-indigo-200 rounded px-1.5 py-0.5 transition-colors" title="Tornar diagnóstico principal">⬆ Principal</button>
+                    <button onclick="window._cid10SetPrimary(${idx})" class="text-[10px] text-blue-500 hover:text-white hover:bg-blue-500 border border-blue-200 rounded px-1.5 py-0.5 transition-colors" title="Tornar diagnóstico principal">⬆ Principal</button>
                     <button onclick="window._cid10Remove(${idx})" class="text-[10px] text-red-400 hover:text-white hover:bg-red-500 border border-red-200 rounded px-1.5 py-0.5 transition-colors" title="Remover">✕</button>
                 </div>
             </div>`;
@@ -6064,13 +6366,13 @@ window.setDoctorActiveTab = function (tabId) {
 
     // Update tab button styles
     document.querySelectorAll('.doctor-tab').forEach(btn => {
-        btn.classList.remove('bg-white', 'text-indigo-600', 'border-b-2', 'border-indigo-600');
+        btn.classList.remove('bg-white', 'text-blue-600', 'border-b-2', 'border-blue-600');
         btn.classList.add('text-gray-500');
     });
     const activeBtn = document.querySelector(`.doctor-tab[data-tab="${tabId}"]`);
     if (activeBtn) {
         activeBtn.classList.remove('text-gray-500');
-        activeBtn.classList.add('bg-white', 'text-indigo-600', 'border-b-2', 'border-indigo-600');
+        activeBtn.classList.add('bg-white', 'text-blue-600', 'border-b-2', 'border-blue-600');
     }
 };
 
