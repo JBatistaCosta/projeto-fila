@@ -1496,16 +1496,6 @@ window.loadValidityDashboard = async function () {
     }
 };
 
-// Auto-populate filter when loading validity dashboard
-const originalSwitchTab = window.switchTab;
-window.switchTab = function (tabId) {
-    if (originalSwitchTab) {
-        // We redefine it completely in the HTML scope usually, but let's hook into it or rely on the HTML directly.
-        // Actually, switchTab is declared in HTML, so we can't easily proxy it here without risk.
-        // The HTML already checks `tabId === 'validity' && loadValidityDashboard`. 
-    }
-}
-
 // Populate Sector Filter
 async function populateValidityFilter() {
     if (!currentInstId) return;
