@@ -178,6 +178,12 @@ function _renderPortalCards(availableCategories) {
 
 // Global function for portal card selection
 window.selectPortalCard = async function (category) {
+    // Redirect TV portal directly to the paired TV panel (no keyboard needed)
+    if (category === 'TV') {
+        window.location.href = 'tv.html';
+        return;
+    }
+
     const cfg = PORTAL_CONFIG[category];
     if (!cfg) return;
     state.selectedPortal = cfg.portalType;

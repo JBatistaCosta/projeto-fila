@@ -37,18 +37,36 @@ service cloud.firestore {
     match /institutions/{institutionId} {
       allow read: if isSuperAdmin() ||
                     (request.auth != null && exists(/databases/$(database)/documents/institutions/$(institutionId)/users/$(request.auth.uid)));
-                    
+
       // NOVO: Permite que SuperAdmin faça tudo, mas permite UPDATE se o usuário for 'ADM' local
       allow create, delete: if isSuperAdmin();
-      allow update: if isSuperAdmin() || 
-                    (request.auth != null && 
+      allow update: if isSuperAdmin() ||
+                    (request.auth != null &&
                      exists(/databases/$(database)/documents/institutions/$(institutionId)/users/$(request.auth.uid)) &&
                      'ADM' in get(/databases/$(database)/documents/institutions/$(institutionId)/users/$(request.auth.uid)).data.roles);
+
+      // TV Commands — TVs are unauthenticated displays; only ADMs may write.
+      match /configurations/tv_commands {
+        allow read: if true;
+        allow write: if isSuperAdmin() ||
+                       (request.auth != null &&
+                        exists(/databases/$(database)/documents/institutions/$(institutionId)/users/$(request.auth.uid)) &&
+                        'ADM' in get(/databases/$(database)/documents/institutions/$(institutionId)/users/$(request.auth.uid)).data.roles);
+      }
 
       match /{document=**} {
         allow read, write: if isSuperAdmin() ||
           (request.auth != null && exists(/databases/$(database)/documents/institutions/$(institutionId)/users/$(request.auth.uid)));
       }
+    }
+
+    // --- TV PAIRINGS (global collection) ---
+    // TVs write their own pairing doc without auth; admins update to link them.
+    match /tv_pairings/{deviceId} {
+      allow read:   if true;   // TV checks its own LINKED status without auth
+      allow create: if true;   // TV registers itself without auth
+      allow update: if true;   // TV updates timestamps; admin links/unlinks
+      allow delete: if isSuperAdmin() || request.auth != null;
     }
 
     // --- 2. MEDICAMENTOS (CATÁLOGO GLOBAL) ---

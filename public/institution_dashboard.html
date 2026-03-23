@@ -82,6 +82,10 @@
                 class="w-full flex items-center gap-3 px-4 py-3 rounded-lg text-sm font-medium transition-all duration-200 text-slate-400 hover:bg-slate-900 hover:text-white border border-transparent">
                 <i data-lucide="shield-alert" class="w-5 h-5 group-hover:text-emerald-400"></i> Auditoria Local
             </button>
+            <button onclick="switchTab('devices')" id="nav-devices"
+                class="w-full flex items-center gap-3 px-4 py-3 rounded-lg text-sm font-medium transition-all duration-200 text-slate-400 hover:bg-slate-900 hover:text-white border border-transparent">
+                <i data-lucide="tv-2" class="w-5 h-5 group-hover:text-emerald-400"></i> Dispositivos TV
+            </button>
         </nav>
 
         <div class="p-4 border-t border-slate-800 bg-slate-900/30">
@@ -332,6 +336,77 @@
                 </div>
             </div>
 
+            <!-- VIEW: DEVICES TV -->
+            <div id="view-devices" class="hidden animate-in fade-in duration-500 pt-2 space-y-6">
+
+                <!-- Command panel -->
+                <div class="bg-slate-900 border border-slate-800 rounded-2xl p-6 shadow-xl">
+                    <h3 class="text-base font-bold text-white flex items-center gap-2 mb-1">
+                        <i data-lucide="radio" class="w-5 h-5 text-indigo-400"></i>
+                        Controlo Remoto dos Painéis
+                    </h3>
+                    <p class="text-xs text-slate-500 mb-5">Envie comandos para todos os ecrãs vinculados a esta instituição.</p>
+                    <div class="flex flex-wrap gap-3">
+                        <button onclick="window.sendTvCommand('REFRESH')"
+                            class="flex items-center gap-2 bg-indigo-600 hover:bg-indigo-500 text-white px-5 py-2.5 rounded-lg text-sm font-bold transition-colors shadow-lg shadow-indigo-900/30">
+                            <i data-lucide="refresh-cw" class="w-4 h-4"></i>
+                            Recarregar Painéis
+                        </button>
+                        <button onclick="window.sendTvCommand('ALERT')"
+                            class="flex items-center gap-2 bg-amber-600 hover:bg-amber-500 text-white px-5 py-2.5 rounded-lg text-sm font-bold transition-colors shadow-lg shadow-amber-900/30">
+                            <i data-lucide="megaphone" class="w-4 h-4"></i>
+                            Alerta Geral
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Devices table -->
+                <div class="bg-slate-900 border border-slate-800 rounded-2xl overflow-hidden shadow-xl">
+                    <div class="p-6 border-b border-slate-800 flex justify-between items-center bg-slate-950/30">
+                        <h3 class="text-base font-bold text-white flex items-center gap-2">
+                            <i data-lucide="tv-2" class="w-5 h-5 text-slate-400"></i>
+                            Dispositivos Vinculados
+                        </h3>
+                        <button onclick="window.loadPairedDevices()"
+                            class="p-2 text-slate-400 hover:text-white hover:bg-slate-800 rounded-lg transition-colors border border-transparent hover:border-slate-700">
+                            <i data-lucide="refresh-cw" class="w-4 h-4"></i>
+                        </button>
+                    </div>
+
+                    <!-- Pairing form -->
+                    <div class="p-6 border-b border-slate-800 bg-slate-950/20">
+                        <p class="text-xs font-bold text-slate-500 uppercase tracking-wider mb-3">Vincular Novo Dispositivo</p>
+                        <div class="flex gap-3 items-end">
+                            <div class="flex-1">
+                                <label class="block text-xs text-slate-500 mb-1">Código exibido na TV (6 dígitos)</label>
+                                <input type="text" id="tv-pair-code" maxlength="6" placeholder="000000"
+                                    class="w-full bg-slate-950 border border-slate-700 rounded-lg px-4 py-2.5 text-sm text-white font-mono tracking-widest focus:border-emerald-500 outline-none transition-colors">
+                            </div>
+                            <div class="flex-1">
+                                <label class="block text-xs text-slate-500 mb-1">Localização (opcional)</label>
+                                <select id="tv-pair-location"
+                                    class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2.5 text-sm text-white focus:border-emerald-500 outline-none transition-colors">
+                                    <option value="">Geral / Sem localização</option>
+                                </select>
+                            </div>
+                            <button onclick="window.pairTvDevice()"
+                                class="flex items-center gap-2 bg-emerald-600 hover:bg-emerald-500 text-white px-5 py-2.5 rounded-lg text-sm font-bold transition-colors whitespace-nowrap">
+                                <i data-lucide="link" class="w-4 h-4"></i>
+                                Vincular
+                            </button>
+                        </div>
+                    </div>
+
+                    <div id="devices-table-container">
+                        <div class="p-10 text-center text-slate-500 flex flex-col items-center gap-2">
+                            <i data-lucide="tv-2" class="w-8 h-8 text-slate-700"></i>
+                            <span class="text-sm">Nenhum dispositivo vinculado ainda.</span>
+                            <span class="text-xs text-slate-600">Abra tv.html num ecrã e insira o código acima.</span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
         </div>
     </main>
 
@@ -531,7 +606,7 @@
         lucide.createIcons();
 
         function switchTab(tabId) {
-            const views = ['details', 'structure', 'validity', 'roles', 'users', 'audit'];
+            const views = ['details', 'structure', 'validity', 'roles', 'users', 'audit', 'devices'];
             views.forEach(v => {
                 const el = document.getElementById('view-' + v);
                 if (el) el.classList.add('hidden');
@@ -558,7 +633,8 @@
                 'validity': ['Monitoramento de Validades', 'Acompanhamento do ciclo de vida das prescrições ativas.'],
                 'roles': ['Gestão de Cargos', 'Definição de funções profissionais e acessos.'],
                 'users': ['Equipe Local', 'Gerenciamento dos profissionais na unidade.'],
-                'audit': ['Auditoria Local', 'Rastreio de atividades nesta instituição.']
+                'audit': ['Auditoria Local', 'Rastreio de atividades nesta instituição.'],
+                'devices': ['Dispositivos TV', 'Painéis vinculados e controlo remoto.']
             };
 
             if (titles[tabId]) {
@@ -576,6 +652,8 @@
                 window.loadLocalUsers();
             } else if (tabId === 'validity' && typeof window.loadValidityDashboard === 'function') {
                 window.loadValidityDashboard();
+            } else if (tabId === 'devices' && typeof window.loadPairedDevices === 'function') {
+                window.loadPairedDevices();
             }
 
             if (window.lucide) window.lucide.createIcons();

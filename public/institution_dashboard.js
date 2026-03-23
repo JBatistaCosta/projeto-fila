@@ -1,8 +1,9 @@
 import { app } from "./src/config/firebase.js";
 import { getAuth, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
-import { getFirestore, doc, getDoc, collection, query, orderBy, limit, getDocs, where, addDoc, updateDoc, deleteDoc, setDoc, writeBatch } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+import { getFirestore, doc, getDoc, collection, query, orderBy, limit, getDocs, where, addDoc, updateDoc, deleteDoc, setDoc, writeBatch, serverTimestamp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
 import { getFunctions, httpsCallable } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-functions.js";
 import { SusDataService } from './src/services/susDataService.js';
+import { RegexUI } from "./src/utils/helpers.js";
 import { renderLocationTree, getLocationIcon } from './uiadmin/templates/structure.js';
 
 const auth = getAuth(app);
@@ -452,6 +453,13 @@ document.getElementById('form-location')?.addEventListener('submit', async (e) =
 
     try {
         if (editId) {
+            // Atualizar também o perfil global (nome, cpf, gênero)
+            // const userProfileRef = doc(db, 'user_profiles', uid);
+            // await updateDoc(userProfileRef, {
+            //     name: fullName, cpf, gender,
+            //     councilNumber, councilUF, councilAcronym, councilCustomAcronym,
+            //     updatedAt: now
+            // });
             await updateDoc(doc(db, 'hospital_locations', editId), {
                 name,
                 type_code: typeCode,
@@ -505,7 +513,7 @@ document.getElementById('form-location')?.addEventListener('submit', async (e) =
 });
 
 window.deleteLocation = async function (id) {
-    const isConfirmed = await RegexUI.danger('Excluir Ambiente', 'Tem certeza que deseja excluir este ambiente?', { confirmText: 'Sim, excluir' });
+    const isConfirmed = await RegexUI.danger('Excluir Ambiente', 'Tem certeza que deseja excluir este ambiente?', { confirmButtonText: 'Sim, excluir' });
     if (!isConfirmed) return;
     try {
         await deleteDoc(doc(db, 'hospital_locations', id));
@@ -1147,7 +1155,7 @@ document.getElementById('form-invite')?.addEventListener('submit', async (e) => 
     const confirmed = await RegexUI.confirm(
         'Enviar Convite',
         `Confirma o envio do convite para ${emailValue}?`,
-        { confirmText: 'Sim, enviar', cancelText: 'Cancelar', icon: 'question' }
+        { confirmButtonText: 'Sim, enviar', cancelButtonText: 'Cancelar', icon: 'question' }
     );
     if (!confirmed) return;
 
@@ -1292,12 +1300,12 @@ window.toggleUserStatus = async function (uid, email, action) {
         ? await RegexUI.danger(
             `${actionLabel} Acesso`,
             `Tem certeza que deseja ${actionLabel.toLowerCase()} o acesso de ${email}?`,
-            { confirmText: `Sim, ${actionLabel.toLowerCase()}` }
+            { confirmButtonText: `Sim, ${actionLabel.toLowerCase()}` }
           )
         : await RegexUI.confirm(
             `${actionLabel} Acesso`,
             `Tem certeza que deseja ${actionLabel.toLowerCase()} o acesso de ${email}?`,
-            { confirmText: `Sim, ${actionLabel.toLowerCase()}`, icon: 'question' }
+            { confirmButtonText: `Sim, ${actionLabel.toLowerCase()}`, icon: 'question' }
           );
     if (!isConfirmed) return;
 
@@ -1318,7 +1326,7 @@ window.superAdminOverride = async function (uid, email, fullName) {
     const confirmed = await RegexUI.danger(
         '🛡️ Super Admin Override',
         `Excluir usuário "${fullName}"? Esta ação será executada com privilégios de Super Admin.`,
-        { confirmText: 'Sim, excluir' }
+        { confirmButtonText: 'Sim, excluir' }
     );
     if (confirmed) {
         toggleUserStatus(uid, email, 'REVOKE');
@@ -1576,3 +1584,274 @@ document.addEventListener('DOMContentLoaded', () => {
         }
     });
 });
+
+// ═══════════════════════════════════════════════════════════════════
+//  TV DEVICES — Pairing, Commands & Remote Control
+// ═══════════════════════════════════════════════════════════════════
+
+/**
+ * Load all paired TV devices for the current institution
+ * and render them in the devices table.
+ */
+window.loadPairedDevices = async function () {
+    const container = document.getElementById('devices-table-container');
+    if (!container || !currentInstId) return;
+
+    container.innerHTML = `
+        <div class="p-10 text-center text-slate-500 flex flex-col items-center gap-2">
+            <i data-lucide="loader-2" class="w-8 h-8 animate-spin text-indigo-500"></i>
+            <span class="text-sm">A carregar dispositivos…</span>
+        </div>`;
+    if (window.lucide) window.lucide.createIcons();
+
+    try {
+        const snap = await getDocs(
+            query(
+                collection(db, 'tv_pairings'),
+                where('institution_id', '==', currentInstId)
+            )
+        );
+
+        if (snap.empty) {
+            container.innerHTML = `
+                <div class="p-10 text-center text-slate-500 flex flex-col items-center gap-2">
+                    <i data-lucide="tv-2" class="w-8 h-8 text-slate-700"></i>
+                    <span class="text-sm">Nenhum dispositivo vinculado ainda.</span>
+                    <span class="text-xs text-slate-600">Abra tv.html num ecrã e insira o código acima.</span>
+                </div>`;
+            if (window.lucide) window.lucide.createIcons();
+            return;
+        }
+
+        const rows = snap.docs.map(d => {
+            const data = d.data();
+            const linkedAt = data.linkedAt?.toDate?.()?.toLocaleDateString('pt-BR') ?? '—';
+            const statusBadge = data.status === 'LINKED'
+                ? `<span class="inline-flex items-center gap-1 bg-emerald-900/40 text-emerald-400 border border-emerald-700/50 text-[10px] font-bold px-2 py-0.5 rounded-full">
+                       <span class="w-1.5 h-1.5 bg-emerald-400 rounded-full animate-pulse"></span>Vinculado
+                   </span>`
+                : `<span class="inline-flex items-center gap-1 bg-slate-800 text-slate-500 border border-slate-700 text-[10px] font-bold px-2 py-0.5 rounded-full">
+                       <span class="w-1.5 h-1.5 bg-slate-500 rounded-full"></span>Pendente
+                   </span>`;
+            return `
+                <tr class="border-b border-slate-800 hover:bg-slate-900/50 transition-colors">
+                    <td class="px-5 py-3 text-xs font-mono text-slate-400">${d.id.slice(0,12)}…</td>
+                    <td class="px-5 py-3 text-xs text-slate-300">${data.locationName || '—'}</td>
+                    <td class="px-5 py-3">${statusBadge}</td>
+                    <td class="px-5 py-3 text-xs text-slate-500">${linkedAt}</td>
+                    <td class="px-5 py-3 text-right">
+                        <button onclick="window.unlinkTvDevice('${d.id}')"
+                            class="text-xs text-red-400 hover:text-red-300 hover:bg-red-900/20 border border-red-900/30 px-3 py-1 rounded-lg transition-colors">
+                            Desvincular
+                        </button>
+                    </td>
+                </tr>`;
+        }).join('');
+
+        container.innerHTML = `
+            <div class="overflow-x-auto">
+                <table class="w-full text-left">
+                    <thead>
+                        <tr class="bg-slate-950 text-[10px] uppercase tracking-wider text-slate-500 font-bold">
+                            <th class="px-5 py-3">ID Dispositivo</th>
+                            <th class="px-5 py-3">Localização</th>
+                            <th class="px-5 py-3">Status</th>
+                            <th class="px-5 py-3">Vinculado em</th>
+                            <th class="px-5 py-3 text-right">Ações</th>
+                        </tr>
+                    </thead>
+                    <tbody class="divide-y divide-slate-800/60">${rows}</tbody>
+                </table>
+            </div>`;
+
+        // Populate location selector while we're here
+        _populateTvLocationSelect();
+
+    } catch (err) {
+        console.error('[TV] loadPairedDevices:', err);
+        container.innerHTML = `<div class="p-8 text-center text-red-400 text-sm">Erro ao carregar dispositivos.</div>`;
+    }
+    if (window.lucide) window.lucide.createIcons();
+};
+
+/**
+ * Populate the location dropdown in the pairing form.
+ */
+async function _populateTvLocationSelect() {
+    const sel = document.getElementById('tv-pair-location');
+    if (!sel || !currentInstId) return;
+    try {
+        const snap = await getDocs(
+            query(collection(db, 'hospital_locations'),
+                  where('institution_id', '==', currentInstId),
+                  orderBy('name'))
+        );
+        const opts = snap.docs.map(d =>
+            `<option value="${d.id}">${d.data().name || d.id}</option>`
+        ).join('');
+        sel.innerHTML = `<option value="">Geral / Sem localização</option>${opts}`;
+    } catch (_) { /* non-critical */ }
+}
+
+/**
+ * Pair a TV device using the 6-digit code entered by admin.
+ */
+window.pairTvDevice = async function () {
+    const code     = (document.getElementById('tv-pair-code')?.value || '').trim();
+    const locId    = document.getElementById('tv-pair-location')?.value || '';
+    const locName  = document.getElementById('tv-pair-location')?.selectedOptions[0]?.text || '';
+
+    if (!/^\d{6}$/.test(code)) {
+        showToast('Insira um código de 6 dígitos válido.', 'error');
+        return;
+    }
+
+    try {
+        // Find the device with this code and PENDING status
+        const snap = await getDocs(
+            query(collection(db, 'tv_pairings'),
+                  where('code', '==', code),
+                  where('status', '==', 'PENDING'),
+                  limit(1))
+        );
+
+        if (snap.empty) {
+            showToast('Código não encontrado ou já utilizado.', 'error');
+            return;
+        }
+
+        const pairingDoc = snap.docs[0];
+
+        // Get institution name
+        const instSnap = await getDoc(doc(db, 'institutions', currentInstId));
+        const instName = instSnap.data()?.name || 'Clínica';
+
+        await updateDoc(pairingDoc.ref, {
+            status:       'LINKED',
+            institution_id: currentInstId,
+            location_id:  locId   || null,
+            locationName: locId ? locName.replace('Geral / Sem localização', '') : 'Geral',
+            instName,
+            linkedBy:     currentUserId,
+            linkedAt:     serverTimestamp(),
+            updatedAt:    serverTimestamp()
+        });
+
+        showToast('Dispositivo vinculado com sucesso!');
+        document.getElementById('tv-pair-code').value = '';
+        window.loadPairedDevices();
+    } catch (err) {
+        console.error('[TV] pairTvDevice:', err);
+        showToast('Erro ao vincular dispositivo.', 'error');
+    }
+};
+
+/**
+ * Unlink a TV device.
+ */
+window.unlinkTvDevice = async function (deviceId) {
+    const confirmed = await RegexUI.danger(
+        'Desvincular Dispositivo',
+        'Este ecrã voltará ao modo de pareamento. Continuar?',
+        { confirmText: 'Desvincular' }
+    );
+    if (!confirmed) return;
+
+    try {
+        await updateDoc(doc(db, 'tv_pairings', deviceId), {
+            status:        'PENDING',
+            institution_id: null,
+            location_id:   null,
+            locationName:  null,
+            instName:      null,
+            updatedAt:     serverTimestamp()
+        });
+        showToast('Dispositivo desvinculado.');
+        window.loadPairedDevices();
+    } catch (err) {
+        console.error('[TV] unlinkTvDevice:', err);
+        showToast('Erro ao desvincular dispositivo.', 'error');
+    }
+};
+
+/**
+ * Send a remote command to all paired TV panels.
+ *
+ * type = 'REFRESH' → all TVs reload
+ * type = 'ALERT'   → prompt for message, broadcast globalAlert
+ *
+ * After 35 s the globalAlert is automatically cleared (timeout-based).
+ */
+window.sendTvCommand = async function (type) {
+    if (!currentInstId) return;
+
+    const cmdRef = doc(db, `institutions/${currentInstId}/configurations/tv_commands`);
+
+    if (type === 'REFRESH') {
+        const ok = await RegexUI.confirm(
+            'Recarregar Painéis',
+            'Todos os ecrãs desta unidade serão recarregados agora. Confirmar?',
+            { confirmText: 'Recarregar' }
+        );
+        if (!ok) return;
+
+        try {
+            await setDoc(cmdRef, {
+                lastCommand: 'REFRESH',
+                timestamp:   serverTimestamp()
+            }, { merge: true });
+            showToast('Comando de recarga enviado a todos os painéis.');
+        } catch (err) {
+            console.error('[TV] sendTvCommand REFRESH:', err);
+            showToast('Erro ao enviar comando.', 'error');
+        }
+        return;
+    }
+
+    if (type === 'ALERT') {
+        const { value: message } = await Swal.fire({
+            title: 'Alerta Geral',
+            input: 'textarea',
+            inputLabel: 'Mensagem a exibir nos ecrãs (30 segundos)',
+            inputPlaceholder: 'Ex: Sistema do convênio fora do ar…',
+            inputAttributes: { rows: 3 },
+            showCancelButton: true,
+            confirmButtonText: 'Enviar Alerta',
+            cancelButtonText: 'Cancelar',
+            confirmButtonColor: '#d97706',
+            cancelButtonColor: '#dcdfe1',
+            customClass: {
+                popup: 'swal-regexmed-popup',
+                title: 'swal-regexmed-title',
+            },
+            inputValidator: (v) => (!v || !v.trim()) ? 'Escreva uma mensagem.' : null
+        });
+
+        if (!message || !message.trim()) return;
+
+        try {
+            await setDoc(cmdRef, {
+                globalAlert:    message.trim(),
+                alertTimestamp: serverTimestamp(),
+                lastCommand:    'ALERT',
+                timestamp:      serverTimestamp()
+            }, { merge: true });
+
+            showToast('Alerta enviado. Os ecrãs irão exibir a mensagem.');
+
+            // Auto-clear the globalAlert after 35 s so TVs loaded after TTL don't see stale message
+            setTimeout(async () => {
+                try {
+                    await setDoc(cmdRef, {
+                        globalAlert:    '',
+                        alertTimestamp: serverTimestamp()
+                    }, { merge: true });
+                } catch (_) { /* silent cleanup */ }
+            }, 35000);
+
+        } catch (err) {
+            console.error('[TV] sendTvCommand ALERT:', err);
+            showToast('Erro ao enviar alerta.', 'error');
+        }
+    }
+};
