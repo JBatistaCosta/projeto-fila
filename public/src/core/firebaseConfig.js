@@ -59,6 +59,8 @@ export const state = {
         activeInpatients: null,
         locations: null
     },
+    // Permissões RBAC carregadas no login
+    permissions: {},
     // Portal de acesso selecionado na tela de login
     selectedPortal: null,      // 'admin' | 'hospital' | 'panel' | 'billing'
     activePortal: null,        // 'ADMIN' | 'CLINICAL' | 'BILLING' | 'TV'
