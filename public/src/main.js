@@ -222,22 +222,13 @@ window.selectPortalCard = async function (category) {
         return; // aguarda login → handleUserLogin → _ctxFinalize → selectPortalCard (com user)
     }
 
-    // ── Pós-login: usuário autenticado (chamado de _ctxFinalize) ─────────────
-    // Badge no context modal (se existir)
+    // ── Pós-login: usuário autenticado ───────────────────────────────────────
+    // Apenas atualiza badge e abre o context modal com o portal já pré-selecionado.
+    // _completeLogin é chamado exclusivamente pelo _ctxFinalize, após garantir
+    // que state.establishmentId e todas as permissões estejam preenchidas.
     const ctxBadge = document.getElementById('ctx-portal-badge');
     if (ctxBadge) ctxBadge.textContent = cfg.label;
-
-    // Set strictAnonymization flag based on portal and role
-    if (state.activePortal === 'BILLING') {
-        const hasAuditorRole = state.permissions?.is_sys_admin ||
-            (state.userTitle?.toLowerCase().includes('auditor'));
-        state.strictAnonymization = !hasAuditorRole;
-    } else {
-        state.strictAnonymization = false;
-    }
-
-    // Completar o login e mostrar a aplicação
-    await _completeLogin(state.user);
+    _ctxShowContextModal();
 };
 
 // Function to show portal cards grid
@@ -915,25 +906,10 @@ async function _ctxFinalize() {
         await _loadInstitutionConfig(instId);
         await _loadUserPermissions(_ctxUser, instId);
 
-        // --- PORTAL DINÂMICO: Determinar portais disponíveis baseado no cargo selecionado ---
-        // Usa _ctxSelectedRole (já disponível no escopo do context modal)
-        const allRolesForPortal = _ctxSelectedRole
-            ? [{ id: _ctxSelectedRole.id, name: _ctxSelectedRole.name }]
-            : [];
-
-        const availableCategories = _getAvailablePortals(allRolesForPortal);
-
-        // Auto-skip: se só existe 1 categoria disponível, seleciona direto
-        if (availableCategories.length === 1) {
-            await window.selectPortalCard(availableCategories[0]);
-            // _completeLogin já é chamado dentro de selectPortalCard — não chamar novamente
-        } else {
-            // Mostrar grid de portais dinâmico
-            _renderPortalCards(availableCategories);
-            document.getElementById('portal-cards-grid')?.classList.remove('hidden');
-            dom.authContainer.classList.add('hidden');
-            // NÃO chamar _completeLogin() aqui — aguarda clique no card
-        }
+        // Estado completamente preenchido (establishmentId, permissions, config) —
+        // chamar _completeLogin aqui garante que nenhum serviço (SUS, PrescriptionModal,
+        // StatusEngine) é inicializado antes do contexto estar pronto.
+        await _completeLogin(_ctxUser);
 
     } catch (error) {
         console.error("Erro setup inicial:", error);
