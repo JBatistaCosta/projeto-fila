@@ -99,7 +99,39 @@ export const UFS = [
 // RegexUI — Wrapper global do SweetAlert2 com a paleta oficial do RegexMed
 // Disponível em window.RegexUI para todos os ficheiros (módulo e não-módulo)
 // ─────────────────────────────────────────────────────────────────────────────
-window.RegexUI = (() => {
+/**
+ * Mascara dados sensíveis para conformidade LGPD
+ * @param {string} text - Texto a ser mascarado
+ * @param {string} type - Tipo de dado: 'name' ou 'cpf'
+ * @returns {string} Texto mascarado
+ */
+export function maskSensitiveData(text, type) {
+    if (!text) return text;
+
+    if (type === 'name') {
+        // "JOÃO SILVA" → "JO** SI***"
+        const parts = text.split(' ');
+        return parts.map(part => {
+            if (part.length <= 2) return part;
+            return part.charAt(0) + part.charAt(1) + '*'.repeat(Math.max(0, part.length - 2));
+        }).join(' ');
+    }
+
+    if (type === 'cpf') {
+        // "123.456.789-00" → "***.456.***-**"
+        return text.replace(/\d/g, (char, index) => {
+            // Mantém dígitos nas posições do meio (456, 789)
+            if ((index >= 4 && index <= 6) || (index >= 8 && index <= 10)) {
+                return char;
+            }
+            return '*';
+        });
+    }
+
+    return text;
+}
+
+export const RegexUI = (() => {
     /** Opções base partilhadas por todos os modais */
     const defaults = {
         confirmButtonColor: '#294d93',
@@ -203,3 +235,6 @@ window.RegexUI = (() => {
 
     return { defaults, confirm, danger, ask, error, success };
 })();
+
+window.RegexUI = RegexUI;
+window.maskSensitiveData = maskSensitiveData;

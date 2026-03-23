@@ -58,7 +58,11 @@ export const state = {
         qr: null,
         activeInpatients: null,
         locations: null
-    }
+    },
+    // Portal dinâmico e Anonimização LGPD
+    activePortal: null,          // 'ADMIN' | 'CLINICAL' | 'BILLING' | 'TV'
+    selectedPortal: null,        // 'admin' | 'hospital' | 'billing' | 'panel'
+    strictAnonymization: false   // LGPD: mascarar dados sensíveis no portal Faturamento
 };
 
 // Expose state globally for legacy inline HTML handlers to work
