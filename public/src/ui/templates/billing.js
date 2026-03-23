@@ -18,6 +18,16 @@ export function billing(patients, userId, state) {
 
     return `
     <div class="max-w-7xl mx-auto">
+        <!-- LGPD Privacy Badge (if active) -->
+        ${state?.strictAnonymization ? `
+        <div class="bg-blue-50 border-l-4 border-blue-500 p-4 mb-6 rounded-r-lg">
+            <p class="text-sm font-bold text-blue-700 flex items-center gap-2">
+                <span class="text-lg">🛡️</span>
+                Modo de Privacidade Ativo (LGPD) — Dados sensíveis estão mascarados
+            </p>
+        </div>
+        ` : ''}
+
         <!-- Header -->
         <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 mb-6">
             <div>
@@ -195,8 +205,8 @@ export function billing(patients, userId, state) {
                                             </td>
                                             <td class="p-3 text-xs text-slate-600">${dateStr}</td>
                                             <td class="p-3">
-                                                <div class="font-semibold text-slate-800 text-xs">${r.name || '—'}</div>
-                                                <div class="text-[9px] text-slate-400">${r.cpf || r.visitId || ''}</div>
+                                                <div class="font-semibold text-slate-800 text-xs">${state?.strictAnonymization ? window.maskSensitiveData(r.name, 'name') : (r.name || '—')}</div>
+                                                <div class="text-[9px] text-slate-400">${state?.strictAnonymization ? window.maskSensitiveData(r.cpf, 'cpf') : (r.cpf || r.visitId || '')}</div>
                                             </td>
                                             <td class="p-3">
                                                 ${hasCid
@@ -354,8 +364,8 @@ export function billing(patients, userId, state) {
                                     <td class="p-3 text-xs text-slate-600">${admDate ? admDate.toLocaleDateString('pt-BR') : '—'}</td>
                                     <td class="p-3 text-xs text-slate-600">${disDate ? disDate.toLocaleDateString('pt-BR') : '—'}</td>
                                     <td class="p-3">
-                                        <div class="font-semibold text-slate-800 text-xs">${ir.name || ir.patientName || '—'}</div>
-                                        <div class="text-[9px] text-slate-400">${ir.cpf || ''}</div>
+                                        <div class="font-semibold text-slate-800 text-xs">${state?.strictAnonymization ? window.maskSensitiveData(ir.name || ir.patientName, 'name') : (ir.name || ir.patientName || '—')}</div>
+                                        <div class="text-[9px] text-slate-400">${state?.strictAnonymization ? window.maskSensitiveData(ir.cpf, 'cpf') : (ir.cpf || '')}</div>
                                     </td>
                                     <td class="p-3 text-center">
                                         <span class="inline-flex items-center gap-1 text-xs font-bold ${typeof days === 'number' ? 'text-violet-700 bg-violet-50 border border-violet-200' : 'text-slate-400'} px-2 py-0.5 rounded">
@@ -532,8 +542,8 @@ function buildDetailPanel(r, idx) {
                 <!-- Patient Info -->
                 <div class="bg-slate-50 rounded-lg p-3">
                     <p class="text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-1">Paciente</p>
-                    <p class="text-sm font-bold text-slate-800">${r.name || '—'}</p>
-                    <p class="text-[10px] text-slate-400">${r.cpf || ''} ${r.visitId ? `• ${r.visitId}` : ''}</p>
+                    <p class="text-sm font-bold text-slate-800">${window.state?.strictAnonymization ? window.maskSensitiveData(r.name, 'name') : (r.name || '—')}</p>
+                    <p class="text-[10px] text-slate-400">${window.state?.strictAnonymization ? window.maskSensitiveData(r.cpf, 'cpf') : (r.cpf || '')} ${r.visitId ? `• ${r.visitId}` : ''}</p>
                     <p class="text-[10px] text-slate-400 mt-1">${fullDateStr}</p>
                 </div>
 
