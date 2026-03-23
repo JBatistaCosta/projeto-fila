@@ -483,12 +483,6 @@ async function _completeLogin(user) {
         Toast.error('Erro ao carregar dados.');
         await signOut(auth);
     }
-
-    } catch (error) {
-        console.error("Erro setup inicial:", error);
-        Toast.error('Erro ao carregar dados.');
-        await signOut(auth);
-    }
 }
 
 function applyPermissionsToUI() {
