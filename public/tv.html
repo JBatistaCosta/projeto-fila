@@ -144,39 +144,33 @@
         </div>
     </header>
 
-    <!-- BODY: CURRENT CALL (left) + HISTORY (right) -->
-    <div class="flex flex-1 overflow-hidden">
+    <!-- BODY: CURRENT CALL (full width) -->
+    <div class="flex-1 flex flex-col items-center justify-center px-8 bg-slate-950">
+        <div class="text-[10px] font-black uppercase tracking-[0.3em] text-slate-500 mb-4">Chamando Agora</div>
 
-        <!-- LEFT: CURRENTLY CALLING -->
-        <div class="flex-1 flex flex-col items-center justify-center px-8 border-r border-slate-800 bg-slate-950">
-            <div class="text-[10px] font-black uppercase tracking-[0.3em] text-slate-500 mb-4">Chamando Agora</div>
+        <div class="ticket-badge text-indigo-400 mb-2" id="current-ticket">—</div>
 
-            <div class="ticket-badge text-indigo-400 mb-2" id="current-ticket">—</div>
-
-            <div class="text-xl font-bold text-white text-center max-w-xs mt-2 truncate" id="current-name">
-                Aguardando chamada…
-            </div>
-            <div class="text-sm text-slate-500 mt-1" id="current-room">—</div>
-
-            <!-- Wave animation bar -->
-            <div class="flex gap-1 mt-10 items-end h-8" id="wave-bars">
-                <div class="w-1.5 rounded-full bg-indigo-500/30 animate-pulse" style="height:60%;animation-delay:0s"></div>
-                <div class="w-1.5 rounded-full bg-indigo-500/50 animate-pulse" style="height:80%;animation-delay:.1s"></div>
-                <div class="w-1.5 rounded-full bg-indigo-500/80 animate-pulse" style="height:100%;animation-delay:.2s"></div>
-                <div class="w-1.5 rounded-full bg-indigo-500/80 animate-pulse" style="height:100%;animation-delay:.3s"></div>
-                <div class="w-1.5 rounded-full bg-indigo-500/50 animate-pulse" style="height:80%;animation-delay:.4s"></div>
-                <div class="w-1.5 rounded-full bg-indigo-500/30 animate-pulse" style="height:60%;animation-delay:.5s"></div>
-            </div>
+        <div class="text-2xl font-bold text-white text-center max-w-lg mt-2 truncate" id="current-name">
+            Aguardando chamada…
         </div>
+        <div class="text-base text-slate-500 mt-2 font-semibold" id="current-room">—</div>
 
-        <!-- RIGHT: RECENT CALLS LOG -->
-        <div class="w-72 flex flex-col flex-shrink-0 bg-slate-900">
-            <div class="px-5 py-3 border-b border-slate-800">
-                <p class="text-[10px] font-black uppercase tracking-widest text-slate-500">Últimas Chamadas</p>
-            </div>
-            <div class="flex-1 overflow-y-auto" id="call-history-list">
-                <div class="p-5 text-center text-slate-600 text-sm">Nenhuma chamada ainda.</div>
-            </div>
+        <!-- Wave animation bar -->
+        <div class="flex gap-1 mt-10 items-end h-8" id="wave-bars">
+            <div class="w-1.5 rounded-full bg-indigo-500/30 animate-pulse" style="height:60%;animation-delay:0s"></div>
+            <div class="w-1.5 rounded-full bg-indigo-500/50 animate-pulse" style="height:80%;animation-delay:.1s"></div>
+            <div class="w-1.5 rounded-full bg-indigo-500/80 animate-pulse" style="height:100%;animation-delay:.2s"></div>
+            <div class="w-1.5 rounded-full bg-indigo-500/80 animate-pulse" style="height:100%;animation-delay:.3s"></div>
+            <div class="w-1.5 rounded-full bg-indigo-500/50 animate-pulse" style="height:80%;animation-delay:.4s"></div>
+            <div class="w-1.5 rounded-full bg-indigo-500/30 animate-pulse" style="height:60%;animation-delay:.5s"></div>
+        </div>
+    </div>
+
+    <!-- HISTORY GRID — 5 horizontal cards above ticker -->
+    <div class="flex-shrink-0 px-6 py-3 border-t border-slate-800 bg-slate-900/50">
+        <p class="text-[9px] font-black uppercase tracking-[0.3em] text-slate-600 mb-2">Últimas Chamadas</p>
+        <div id="history-container" class="grid grid-cols-5 gap-3">
+            <div class="col-span-5 text-center text-slate-700 text-xs py-1">Nenhuma chamada ainda.</div>
         </div>
     </div>
 

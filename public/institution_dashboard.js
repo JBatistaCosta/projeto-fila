@@ -1626,6 +1626,10 @@ window.loadPairedDevices = async function () {
         const rows = snap.docs.map(d => {
             const data = d.data();
             const linkedAt = data.linkedAt?.toDate?.()?.toLocaleDateString('pt-BR') ?? '—';
+            const roomCount = (data.linked_location_ids || []).length;
+            const roomsLabel = roomCount > 0
+                ? `<span class="text-xs text-slate-300">${data.locationName || `${roomCount} sala(s)`}</span>`
+                : `<span class="text-xs text-slate-500 italic">Todas as salas</span>`;
             const statusBadge = data.status === 'LINKED'
                 ? `<span class="inline-flex items-center gap-1 bg-emerald-900/40 text-emerald-400 border border-emerald-700/50 text-[10px] font-bold px-2 py-0.5 rounded-full">
                        <span class="w-1.5 h-1.5 bg-emerald-400 rounded-full animate-pulse"></span>Vinculado
@@ -1636,10 +1640,14 @@ window.loadPairedDevices = async function () {
             return `
                 <tr class="border-b border-slate-800 hover:bg-slate-900/50 transition-colors">
                     <td class="px-5 py-3 text-xs font-mono text-slate-400">${d.id.slice(0,12)}…</td>
-                    <td class="px-5 py-3 text-xs text-slate-300">${data.locationName || '—'}</td>
+                    <td class="px-5 py-3">${roomsLabel}</td>
                     <td class="px-5 py-3">${statusBadge}</td>
                     <td class="px-5 py-3 text-xs text-slate-500">${linkedAt}</td>
-                    <td class="px-5 py-3 text-right">
+                    <td class="px-5 py-3 text-right flex items-center justify-end gap-2">
+                        <button onclick="window.editTvDeviceRooms('${d.id}')"
+                            class="text-xs text-indigo-400 hover:text-indigo-300 hover:bg-indigo-900/20 border border-indigo-900/30 px-3 py-1 rounded-lg transition-colors">
+                            Editar Salas
+                        </button>
                         <button onclick="window.unlinkTvDevice('${d.id}')"
                             class="text-xs text-red-400 hover:text-red-300 hover:bg-red-900/20 border border-red-900/30 px-3 py-1 rounded-lg transition-colors">
                             Desvincular
@@ -1654,7 +1662,7 @@ window.loadPairedDevices = async function () {
                     <thead>
                         <tr class="bg-slate-950 text-[10px] uppercase tracking-wider text-slate-500 font-bold">
                             <th class="px-5 py-3">ID Dispositivo</th>
-                            <th class="px-5 py-3">Localização</th>
+                            <th class="px-5 py-3">Salas</th>
                             <th class="px-5 py-3">Status</th>
                             <th class="px-5 py-3">Vinculado em</th>
                             <th class="px-5 py-3 text-right">Ações</th>
@@ -1664,8 +1672,8 @@ window.loadPairedDevices = async function () {
                 </table>
             </div>`;
 
-        // Populate location selector while we're here
-        _populateTvLocationSelect();
+        // Populate room checkboxes in pairing form
+        _populateTvRoomCheckboxes();
 
     } catch (err) {
         console.error('[TV] loadPairedDevices:', err);
@@ -1675,36 +1683,48 @@ window.loadPairedDevices = async function () {
 };
 
 /**
- * Populate the location dropdown in the pairing form.
+ * Populate the room checkboxes in the pairing form.
  */
-async function _populateTvLocationSelect() {
-    const sel = document.getElementById('tv-pair-location');
-    if (!sel || !currentInstId) return;
+async function _populateTvRoomCheckboxes() {
+    const container = document.getElementById('tv-rooms-list');
+    if (!container || !currentInstId) return;
     try {
         const snap = await getDocs(
             query(collection(db, 'hospital_locations'),
                   where('institution_id', '==', currentInstId),
                   orderBy('name'))
         );
-        const opts = snap.docs.map(d =>
-            `<option value="${d.id}">${d.data().name || d.id}</option>`
-        ).join('');
-        sel.innerHTML = `<option value="">Geral / Sem localização</option>${opts}`;
-    } catch (_) { /* non-critical */ }
+        if (snap.empty) {
+            container.innerHTML = '<p class="text-xs text-slate-500 px-2 py-1">Nenhuma sala cadastrada.</p>';
+            return;
+        }
+        container.innerHTML = snap.docs.map(d => `
+            <label class="flex items-center gap-2 cursor-pointer hover:bg-slate-800 px-2 py-1.5 rounded-lg transition-colors">
+                <input type="checkbox" name="tv-room" value="${d.id}" data-name="${(d.data().name || d.id).replace(/"/g, '&quot;')}"
+                    class="w-3.5 h-3.5 rounded accent-emerald-500 flex-shrink-0">
+                <span class="text-xs text-slate-300 truncate">${d.data().name || d.id}</span>
+            </label>`).join('');
+    } catch (_) {
+        container.innerHTML = '<p class="text-xs text-red-400 px-2 py-1">Erro ao carregar salas.</p>';
+    }
 }
 
 /**
  * Pair a TV device using the 6-digit code entered by admin.
  */
 window.pairTvDevice = async function () {
-    const code     = (document.getElementById('tv-pair-code')?.value || '').trim();
-    const locId    = document.getElementById('tv-pair-location')?.value || '';
-    const locName  = document.getElementById('tv-pair-location')?.selectedOptions[0]?.text || '';
+    const code = (document.getElementById('tv-pair-code')?.value || '').trim();
 
     if (!/^\d{6}$/.test(code)) {
         showToast('Insira um código de 6 dígitos válido.', 'error');
         return;
     }
+
+    const checked = [...document.querySelectorAll('#tv-rooms-list input[name="tv-room"]:checked')];
+    const linked_location_ids = checked.map(cb => cb.value);
+    const locationName = checked.length > 0
+        ? checked.map(cb => cb.dataset.name).join(', ')
+        : 'Geral';
 
     try {
         // Find the device with this code and PENDING status
@@ -1727,18 +1747,20 @@ window.pairTvDevice = async function () {
         const instName = instSnap.data()?.name || 'Clínica';
 
         await updateDoc(pairingDoc.ref, {
-            status:       'LINKED',
-            institution_id: currentInstId,
-            location_id:  locId   || null,
-            locationName: locId ? locName.replace('Geral / Sem localização', '') : 'Geral',
+            status:              'LINKED',
+            institution_id:      currentInstId,
+            linked_location_ids: linked_location_ids,
+            locationName,
             instName,
-            linkedBy:     currentUserId,
-            linkedAt:     serverTimestamp(),
-            updatedAt:    serverTimestamp()
+            linkedBy:            currentUserId,
+            linkedAt:            serverTimestamp(),
+            updatedAt:           serverTimestamp()
         });
 
         showToast('Dispositivo vinculado com sucesso!');
         document.getElementById('tv-pair-code').value = '';
+        document.querySelectorAll('#tv-rooms-list input[name="tv-room"]')
+            .forEach(cb => { cb.checked = false; });
         window.loadPairedDevices();
     } catch (err) {
         console.error('[TV] pairTvDevice:', err);
@@ -1759,18 +1781,93 @@ window.unlinkTvDevice = async function (deviceId) {
 
     try {
         await updateDoc(doc(db, 'tv_pairings', deviceId), {
-            status:        'PENDING',
-            institution_id: null,
-            location_id:   null,
-            locationName:  null,
-            instName:      null,
-            updatedAt:     serverTimestamp()
+            status:              'PENDING',
+            institution_id:      null,
+            linked_location_ids: [],
+            locationName:        null,
+            instName:            null,
+            updatedAt:           serverTimestamp()
         });
         showToast('Dispositivo desvinculado.');
         window.loadPairedDevices();
     } catch (err) {
         console.error('[TV] unlinkTvDevice:', err);
         showToast('Erro ao desvincular dispositivo.', 'error');
+    }
+};
+
+/**
+ * Edit the monitored rooms for a paired TV device without unlinking it.
+ */
+window.editTvDeviceRooms = async function (deviceId) {
+    if (!currentInstId) return;
+
+    // Load current pairing data
+    let currentLinked = [];
+    try {
+        const pairSnap = await getDoc(doc(db, 'tv_pairings', deviceId));
+        if (!pairSnap.exists()) { showToast('Dispositivo não encontrado.', 'error'); return; }
+        currentLinked = pairSnap.data().linked_location_ids || [];
+    } catch (err) {
+        showToast('Erro ao carregar dados do dispositivo.', 'error');
+        return;
+    }
+
+    // Load all locations
+    let locDocs = [];
+    try {
+        const locSnap = await getDocs(
+            query(collection(db, 'hospital_locations'),
+                  where('institution_id', '==', currentInstId),
+                  orderBy('name'))
+        );
+        locDocs = locSnap.docs;
+    } catch (_) {}
+
+    const checkboxesHtml = locDocs.length > 0
+        ? locDocs.map(d => `
+            <label class="flex items-center gap-2 cursor-pointer hover:bg-slate-700/50 px-3 py-2 rounded-lg transition-colors">
+                <input type="checkbox" name="edit-room" value="${d.id}"
+                    data-name="${(d.data().name || d.id).replace(/"/g, '&quot;')}"
+                    ${currentLinked.includes(d.id) ? 'checked' : ''}
+                    class="w-4 h-4 rounded accent-emerald-500 flex-shrink-0">
+                <span class="text-sm text-slate-200">${d.data().name || d.id}</span>
+            </label>`).join('')
+        : '<p class="text-sm text-slate-500 px-3 py-2">Nenhuma sala cadastrada.</p>';
+
+    const { isConfirmed } = await Swal.fire({
+        title: 'Editar Salas Monitoradas',
+        html: `<p class="text-slate-400 text-sm mb-3 text-left">Selecione as salas que este ecrã deve monitorar. Deixe tudo desmarcado para monitorar todas.</p>
+               <div class="text-left space-y-0.5 max-h-60 overflow-y-auto border border-slate-700 rounded-xl p-2 bg-slate-900">
+                   ${checkboxesHtml}
+               </div>`,
+        showCancelButton: true,
+        confirmButtonText: 'Salvar',
+        cancelButtonText: 'Cancelar',
+        confirmButtonColor: '#059669',
+        background: '#1e293b',
+        color: '#f1f5f9',
+    });
+
+    if (!isConfirmed) return;
+
+    const checked = [...document.querySelectorAll('.swal2-html-container input[name="edit-room"]:checked')];
+    const linked_location_ids = checked.map(cb => cb.value);
+    const locationName = checked.length > 0
+        ? checked.map(cb => cb.dataset.name).join(', ')
+        : 'Geral';
+
+    try {
+        await updateDoc(doc(db, 'tv_pairings', deviceId), {
+            linked_location_ids,
+            locationName,
+            updatedAt: serverTimestamp()
+        });
+        showToast('Salas atualizadas com sucesso!');
+        window.loadPairedDevices();
+    } catch (err) {
+        console.error('[TV] editTvDeviceRooms:', err);
+        showToast('Erro ao atualizar salas.', 'error');
     }
 };
 

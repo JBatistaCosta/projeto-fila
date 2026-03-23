@@ -24,7 +24,7 @@ const CODE_TTL_MS      = 10 * 60 * 1000;   // 10 min
 const ALERT_TTL_MS     = 30 * 1000;        // 30 s auto-dismiss
 const RATE_LIMIT_COUNT = 5;
 const RATE_LIMIT_MS    = 5 * 60 * 1000;    // 5 min window
-const MAX_HISTORY      = 10;
+const MAX_HISTORY      = 5;
 
 // ─────────────────────────────────────────────────────────────────────────────
 // State
@@ -176,10 +176,10 @@ function listenForPairing() {
         if (data.status === 'LINKED' && data.institution_id) {
             // Save config locally
             tvConfig = {
-                institution_id: data.institution_id,
-                location_id:    data.location_id    || null,
-                locationName:   data.locationName   || '',
-                instName:       data.instName       || 'Clínica'
+                institution_id:      data.institution_id,
+                linked_location_ids: data.linked_location_ids || [],
+                locationName:        data.locationName        || '',
+                instName:            data.instName            || 'Clínica'
             };
             localStorage.setItem('tv_config', JSON.stringify(tvConfig));
 
@@ -233,6 +233,14 @@ function listenToQueue() {
     unsubQueue = onSnapshot(q, (snap) => {
         if (snap.empty) return;
         const p = snap.docs[0].data();
+
+        // Client-side filter: only show calls from monitored rooms (if configured)
+        const linkedIds = tvConfig.linked_location_ids || [];
+        if (linkedIds.length > 0) {
+            const originId = p.origin_location_id || p.location_id || null;
+            if (originId && !linkedIds.includes(originId)) return;
+        }
+
         updateCurrentCall(p);
     });
 
@@ -246,19 +254,22 @@ function listenToQueue() {
     });
 }
 
+// Extract only the first two words of a name (LGPD — avoid full name on display)
+function _firstTwoNames(fullName) {
+    return (fullName || '').trim().split(/\s+/).slice(0, 2).join(' ').toUpperCase();
+}
+
 function updateCurrentCall(patient) {
-    const ticket    = patient.queueTicket || patient.ticket || patient.id?.slice(-4).toUpperCase() || '—';
-    const name      = patient.name        || '—';
-    const room      = patient.calledRoom  || patient.room  || '—';
+    const ticket = patient.queueTicket || patient.ticket || patient.id?.slice(-4).toUpperCase() || '—';
+    const name   = patient.name        || '—';
+    const room   = patient.calledRoom  || patient.room  || '—';
 
     if (el('current-ticket')) el('current-ticket').textContent = ticket;
     if (el('current-name'))   el('current-name').textContent   = name;
     if (el('current-room'))   el('current-room').textContent   = `→ ${room}`;
 
-    // Append to history
-    callHistory.unshift({ ticket, name, room, time: new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }) });
-    if (callHistory.length > MAX_HISTORY) callHistory.pop();
-    renderHistory();
+    // Update history with LGPD-friendly truncated name
+    updateHistory({ ticket, name, room, origin_location_id: patient.origin_location_id });
 
     // Brief highlight
     const ticketEl = el('current-ticket');
@@ -268,22 +279,33 @@ function updateCurrentCall(patient) {
     }
 }
 
+function updateHistory(callData) {
+    const ticket = callData.ticket || '—';
+    const name   = _firstTwoNames(callData.name);
+    const room   = callData.room   || '—';
+    const time   = new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+
+    // Avoid duplicate entry for rapid re-fires of same ticket
+    if (callHistory.length > 0 && callHistory[0].ticket === ticket) return;
+
+    callHistory.unshift({ ticket, name, room, time });
+    if (callHistory.length > MAX_HISTORY) callHistory.pop();
+    renderHistory();
+}
+
 function renderHistory() {
-    const list = el('call-history-list');
-    if (!list) return;
+    const container = el('history-container');
+    if (!container) return;
     if (callHistory.length === 0) {
-        list.innerHTML = '<div class="p-5 text-center text-slate-600 text-sm">Nenhuma chamada ainda.</div>';
+        container.innerHTML = '<div class="col-span-5 text-center text-slate-700 text-xs py-1">Nenhuma chamada ainda.</div>';
         return;
     }
-    list.innerHTML = callHistory.map((c, i) => `
-        <div class="call-row flex items-center gap-3 px-5 py-3 border-b border-slate-800/60 ${i === 0 ? 'bg-indigo-600/10' : ''}">
-            <span class="font-black text-base ${i === 0 ? 'text-indigo-300' : 'text-slate-500'} font-mono w-14 flex-shrink-0">
-                ${c.ticket}
-            </span>
-            <div class="flex-1 min-w-0">
-                <div class="text-xs font-medium text-slate-300 truncate">${c.name}</div>
-                <div class="text-[10px] text-slate-600">${c.room} • ${c.time}</div>
-            </div>
+    container.innerHTML = callHistory.map((c, i) => `
+        <div class="call-row bg-slate-950/80 border-l-4 ${i === 0 ? 'border-indigo-500' : 'border-slate-700/50'} pl-3 pr-2 py-2 rounded-r-xl shadow-md min-w-0 overflow-hidden">
+            <p class="text-xs font-mono font-black ${i === 0 ? 'text-indigo-400' : 'text-slate-500'} truncate leading-tight">${c.ticket}</p>
+            <p class="text-sm font-bold text-white truncate leading-tight">${c.name}</p>
+            <p class="text-[11px] ${i === 0 ? 'text-indigo-400' : 'text-slate-500'} font-semibold uppercase tracking-tight truncate">${c.room}</p>
+            <p class="text-[10px] text-slate-600 mt-0.5">${c.time}</p>
         </div>`
     ).join('');
 }
@@ -366,10 +388,11 @@ async function boot() {
             deviceId = localStorage.getItem('tv_device_id') || generateDeviceId();
             const pairSnap = await getDoc(doc(db, 'tv_pairings', deviceId));
             if (pairSnap.exists() && pairSnap.data().status === 'LINKED') {
-                // Refresh meta in case admin renamed location
+                // Refresh meta in case admin renamed location or changed rooms
                 const d = pairSnap.data();
-                tvConfig.locationName = d.locationName || tvConfig.locationName;
-                tvConfig.instName     = d.instName     || tvConfig.instName;
+                tvConfig.locationName        = d.locationName        || tvConfig.locationName;
+                tvConfig.instName            = d.instName            || tvConfig.instName;
+                tvConfig.linked_location_ids = d.linked_location_ids || tvConfig.linked_location_ids || [];
                 localStorage.setItem('tv_config', JSON.stringify(tvConfig));
 
                 initPanel();

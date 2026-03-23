@@ -379,23 +379,56 @@
             <!-- VIEW: DEVICES -->
             <div id="view-devices" class="hidden space-y-6 animate-in fade-in duration-500 pt-2">
 
+                <!-- Remote Control -->
+                <div class="bg-slate-900 border border-slate-800 p-6 rounded-2xl shadow-xl">
+                    <h3 class="text-lg font-bold text-white mb-1 flex items-center gap-2">
+                        <i data-lucide="radio" class="w-5 h-5 text-amber-400"></i> Controlo Remoto
+                    </h3>
+                    <p class="text-slate-500 text-sm mb-5">Envie comandos a todos os painéis TV vinculados a esta unidade.</p>
+                    <div class="flex flex-wrap gap-3">
+                        <button onclick="window.sendTvCommand('REFRESH')"
+                            class="flex items-center gap-2 bg-slate-800 hover:bg-slate-700 border border-slate-700 text-white font-semibold px-5 py-2.5 rounded-xl transition-colors text-sm">
+                            <i data-lucide="refresh-cw" class="w-4 h-4 text-indigo-400"></i> Recarregar Painéis
+                        </button>
+                        <button onclick="window.sendTvCommand('ALERT')"
+                            class="flex items-center gap-2 bg-amber-600 hover:bg-amber-500 text-white font-bold px-5 py-2.5 rounded-xl transition-colors text-sm shadow-lg shadow-amber-900/30">
+                            <i data-lucide="megaphone" class="w-4 h-4"></i> Alerta Geral
+                        </button>
+                    </div>
+                </div>
+
                 <!-- Pairing card -->
                 <div class="bg-slate-900 border border-slate-800 p-6 rounded-2xl shadow-xl">
                     <h3 class="text-lg font-bold text-white mb-1 flex items-center gap-2">
                         <i data-lucide="tv-2" class="w-5 h-5 text-emerald-400"></i> Vincular Nova TV
                     </h3>
-                    <p class="text-slate-500 text-sm mb-6">Insira o código de 6 dígitos exibido na tela da TV para vinculá-la a esta unidade.</p>
+                    <p class="text-slate-500 text-sm mb-6">Insira o código de 6 dígitos exibido na tela da TV e selecione as salas que este ecrã deve monitorar.</p>
 
-                    <div class="flex items-end gap-3 max-w-md">
-                        <div class="flex-1">
+                    <div class="flex items-start gap-4 flex-wrap">
+                        <!-- Code input -->
+                        <div class="flex-shrink-0">
                             <label class="block text-xs uppercase font-bold text-slate-500 mb-2">Código de Pareamento</label>
-                            <input type="text" id="pair-code-input" maxlength="6" placeholder="000000"
-                                class="w-full bg-slate-950 border border-slate-700 rounded-xl px-4 py-3 text-2xl font-bold font-mono text-white tracking-[0.4em] text-center focus:border-emerald-500 outline-none transition-colors placeholder-slate-700">
+                            <input type="text" id="tv-pair-code" maxlength="6" placeholder="000000"
+                                class="w-40 bg-slate-950 border border-slate-700 rounded-xl px-4 py-3 text-2xl font-bold font-mono text-white tracking-[0.4em] text-center focus:border-emerald-500 outline-none transition-colors placeholder-slate-700">
                         </div>
-                        <button id="btn-pair-tv" onclick="window.linkTvDevice()"
-                            class="bg-emerald-600 hover:bg-emerald-500 text-white font-bold px-6 py-3 rounded-xl transition-colors flex items-center gap-2 text-sm whitespace-nowrap">
-                            <i data-lucide="link" class="w-4 h-4"></i> Vincular
-                        </button>
+
+                        <!-- Room checkboxes -->
+                        <div class="flex-1 min-w-48">
+                            <label class="block text-xs uppercase font-bold text-slate-500 mb-2">Salas Monitoradas</label>
+                            <div id="tv-rooms-list"
+                                class="max-h-36 overflow-y-auto space-y-0.5 bg-slate-950 border border-slate-700 rounded-xl p-2">
+                                <p class="text-xs text-slate-500 px-2 py-1">A carregar salas…</p>
+                            </div>
+                            <p class="text-[10px] text-slate-600 mt-1">Deixe tudo desmarcado para monitorar chamadas de qualquer sala.</p>
+                        </div>
+
+                        <!-- Vincular button -->
+                        <div class="flex-shrink-0 pt-6">
+                            <button onclick="window.pairTvDevice()"
+                                class="bg-emerald-600 hover:bg-emerald-500 text-white font-bold px-6 py-3 rounded-xl transition-colors flex items-center gap-2 text-sm whitespace-nowrap h-[52px]">
+                                <i data-lucide="link" class="w-4 h-4"></i> Vincular
+                            </button>
+                        </div>
                     </div>
                     <div id="pair-error" class="hidden mt-3 text-sm text-red-400 font-medium"></div>
                 </div>
@@ -410,7 +443,7 @@
                             <i data-lucide="refresh-cw" class="w-4 h-4"></i>
                         </button>
                     </div>
-                    <div id="devices-list">
+                    <div id="devices-table-container">
                         <p class="text-slate-600 text-sm text-center py-8">Nenhum dispositivo vinculado ainda.</p>
                     </div>
                 </div>
