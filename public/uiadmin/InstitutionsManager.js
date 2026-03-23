@@ -48,13 +48,13 @@ export const InstitutionsManager = {
                             <h3 class="font-bold text-slate-400 uppercase text-xs tracking-wider flex items-center gap-2">
                                 <i data-lucide="building-2" class="w-4 h-4"></i> Clientes
                             </h3>
-                            <button type="button" onclick="window.InstitutionsManager.handleSelectOrg(null)" class="p-1.5 hover:bg-indigo-500/20 text-indigo-400 rounded-lg transition-colors">
+                            <button type="button" onclick="window.InstitutionsManager.handleSelectOrg(null)" class="p-1.5 hover:bg-blue-500/20 text-blue-400 rounded-lg transition-colors">
                                 <i data-lucide="plus" class="w-4 h-4"></i>
                             </button>
                         </div>
                         <div id="inst-sidebar-list" class="flex-1 overflow-auto p-2 space-y-1 custom-scrollbar">
                             <div class="p-8 text-center text-slate-500 flex flex-col items-center">
-                                <i data-lucide="loader-2" class="w-8 h-8 animate-spin text-indigo-500 mb-4"></i>
+                                <i data-lucide="loader-2" class="w-8 h-8 animate-spin text-blue-500 mb-4"></i>
                                 Carregando...
                             </div>
                         </div>
@@ -65,7 +65,7 @@ export const InstitutionsManager = {
                         
                         <!-- DETAIL TABS -->
                         <div class="flex border-b border-slate-800 bg-slate-950/50 overflow-x-auto" id="inst-tabs-container">
-                            <button type="button" onclick="window.InstitutionsManager.switchInstTab('DETAILS')" id="inst-tab-DETAILS" class="px-6 py-4 text-sm font-bold border-b-2 transition-colors flex items-center gap-2 whitespace-nowrap border-indigo-500 text-indigo-400">
+                            <button type="button" onclick="window.InstitutionsManager.switchInstTab('DETAILS')" id="inst-tab-DETAILS" class="px-6 py-4 text-sm font-bold border-b-2 transition-colors flex items-center gap-2 whitespace-nowrap border-blue-500 text-blue-400">
                                 <i data-lucide="building-2" class="w-4 h-4"></i> Dados
                             </button>
                             <button type="button" onclick="window.InstitutionsManager.switchInstTab('STRUCTURE')" id="inst-tab-STRUCTURE" class="opacity-50 cursor-not-allowed text-slate-600 px-6 py-4 text-sm font-bold border-b-2 transition-colors flex items-center gap-2 whitespace-nowrap border-transparent hover:text-slate-300">
@@ -115,7 +115,7 @@ export const InstitutionsManager = {
             this.appRoles = snap.docs.map(d => ({ id: d.id, ...d.data() }));
             // Ensure ADM role exists in the list
             if (!this.appRoles.find(r => r.acronym === 'ADM')) {
-                this.appRoles.push({ id: '_adm', name: 'Administrador', acronym: 'ADM', description: 'Administrador da unidade', is_system: true });
+                this.appRoles.push({ id: 'ADM', name: 'Administrador Hospitalar', acronym: 'ADM', description: 'Administrador da unidade', is_system: true });
             }
         } catch (e) { console.error('fetchAppRoles error:', e); }
     },
@@ -224,7 +224,7 @@ export const InstitutionsManager = {
     async fetchInstitutions() {
         try {
             const listContainer = document.getElementById('inst-sidebar-list');
-            if (listContainer) listContainer.innerHTML = `<div class="p-8 text-center text-slate-500 flex flex-col items-center"><i data-lucide="loader-2" class="w-8 h-8 animate-spin text-indigo-500 mb-4"></i> Carregando...</div>`;
+            if (listContainer) listContainer.innerHTML = `<div class="p-8 text-center text-slate-500 flex flex-col items-center"><i data-lucide="loader-2" class="w-8 h-8 animate-spin text-blue-500 mb-4"></i> Carregando...</div>`;
             if (window.lucide) window.lucide.createIcons();
 
             const snap = await getDocs(collection(this.db, 'institutions'));
@@ -265,7 +265,7 @@ export const InstitutionsManager = {
 
     getPlanBadge(plan) {
         if (plan === 'ENTERPRISE') return 'bg-purple-500/10 text-purple-300 border-purple-500/20';
-        if (plan === 'PROFESSIONAL') return 'bg-indigo-500/10 text-indigo-300 border-indigo-500/20';
+        if (plan === 'PROFESSIONAL') return 'bg-blue-500/10 text-blue-300 border-blue-500/20';
         if (plan === 'ADVANCED') return 'bg-orange-500/10 text-orange-300 border-orange-500/20';
         return 'bg-slate-800 text-slate-400 border-slate-700';
     },
@@ -297,7 +297,7 @@ export const InstitutionsManager = {
         let html = '';
         this.institutions.forEach(org => {
             const isSelected = this.selectedOrg && this.selectedOrg.id === org.id;
-            const activeClasses = isSelected ? 'bg-indigo-600/10 border-indigo-500 text-white shadow-md' : 'bg-transparent border-transparent text-slate-400 hover:bg-slate-800 hover:text-slate-200';
+            const activeClasses = isSelected ? 'bg-blue-600/10 border-blue-500 text-white shadow-md' : 'bg-transparent border-transparent text-slate-400 hover:bg-slate-800 hover:text-slate-200';
             const badgeClasses = this.getPlanBadge(org.plan_tier);
             const statusClasses = this.getStatusColor(org.status);
             const statusLabel = this.getStatusLabel(org.status);
@@ -370,7 +370,7 @@ export const InstitutionsManager = {
                 } else {
                     btn.disabled = false;
                     if (this.activeTab === t) {
-                        btn.className = "px-6 py-4 text-sm font-bold border-b-2 transition-colors flex items-center gap-2 whitespace-nowrap border-indigo-500 text-indigo-400";
+                        btn.className = "px-6 py-4 text-sm font-bold border-b-2 transition-colors flex items-center gap-2 whitespace-nowrap border-blue-500 text-blue-400";
                     } else {
                         btn.className = "px-6 py-4 text-sm font-bold border-b-2 transition-colors flex items-center gap-2 whitespace-nowrap border-transparent text-slate-500 hover:text-slate-300 cursor-pointer";
                     }
@@ -395,15 +395,15 @@ export const InstitutionsManager = {
                 <form id="inst-details-form" onsubmit="window.InstitutionsManager.handleSaveOrg(event)" class="max-w-4xl space-y-8 animate-in fade-in slide-in-from-bottom-4 duration-500">
                     
                     <div class="bg-slate-950/30 p-6 rounded-xl border border-slate-800">
-                        <h4 class="text-sm font-bold text-indigo-400 uppercase tracking-wider mb-4 flex items-center gap-2"><i data-lucide="briefcase" class="w-4 h-4"></i> Dados da Mantenedora (Matriz)</h4>
+                        <h4 class="text-sm font-bold text-blue-400 uppercase tracking-wider mb-4 flex items-center gap-2"><i data-lucide="briefcase" class="w-4 h-4"></i> Dados da Mantenedora (Matriz)</h4>
                         <div class="grid grid-cols-2 gap-4">
                             <div class="col-span-2 md:col-span-1">
                                 <label class="block text-xs font-bold text-slate-500 uppercase mb-1">CNPJ Mantenedora <span class="text-red-500">*</span></label>
-                                <input name="maintainer_cnpj" value="${org.maintainer_cnpj || ''}" class="w-full bg-slate-900 border border-slate-700 rounded p-2.5 focus:border-indigo-500 outline-none font-mono text-white" required placeholder="00.000.000/0000-00" />
+                                <input name="maintainer_cnpj" value="${org.maintainer_cnpj || ''}" class="w-full bg-slate-900 border border-slate-700 rounded p-2.5 focus:border-blue-500 outline-none font-mono text-white" required placeholder="00.000.000/0000-00" />
                             </div>
                             <div class="col-span-2 md:col-span-1">
                                 <label class="block text-xs font-bold text-slate-500 uppercase mb-1">Razão Social Mantenedora <span class="text-red-500">*</span></label>
-                                <input name="maintainer_name" value="${org.maintainer_name || ''}" class="w-full bg-slate-900 border border-slate-700 rounded p-2.5 focus:border-indigo-500 outline-none text-white" required placeholder="Ex: Associação Beneficente..." />
+                                <input name="maintainer_name" value="${org.maintainer_name || ''}" class="w-full bg-slate-900 border border-slate-700 rounded p-2.5 focus:border-blue-500 outline-none text-white" required placeholder="Ex: Associação Beneficente..." />
                             </div>
                             <div>
                                 <label class="block text-xs font-bold text-slate-500 uppercase mb-1">Natureza Jurídica</label>
@@ -424,15 +424,15 @@ export const InstitutionsManager = {
                     </div>
 
                     <div class="grid grid-cols-2 gap-6 pt-2">
-                        <div class="col-span-2 flex items-center gap-2 text-sm font-bold text-indigo-400 uppercase tracking-wider border-b border-slate-800 pb-2"><i data-lucide="activity" class="w-4 h-4"></i> Dados da Unidade de Saúde</div>
+                        <div class="col-span-2 flex items-center gap-2 text-sm font-bold text-blue-400 uppercase tracking-wider border-b border-slate-800 pb-2"><i data-lucide="activity" class="w-4 h-4"></i> Dados da Unidade de Saúde</div>
                         <div class="col-span-2 md:col-span-1">
                             <label class="block text-xs font-bold text-slate-500 uppercase mb-1">Nome Fantasia (Unidade) <span class="text-red-500">*</span></label>
-                            <input name="name" value="${org.name || ''}" class="w-full bg-slate-950 border border-slate-800 rounded p-2.5 focus:border-indigo-500 outline-none text-white" required placeholder="Ex: Hospital Central" />
+                            <input name="name" value="${org.name || ''}" class="w-full bg-slate-950 border border-slate-800 rounded p-2.5 focus:border-blue-500 outline-none text-white" required placeholder="Ex: Hospital Central" />
                         </div>
                         <div class="col-span-2 md:col-span-1">
                             <label class="block text-xs font-bold text-slate-500 uppercase mb-1">Sigla da Unidade <span class="text-red-500">*</span></label>
                             <input name="slug" value="${org.slug || ''}"
-                                class="w-full bg-slate-950 border border-slate-800 rounded p-2.5 focus:border-indigo-500 outline-none text-white font-mono lowercase"
+                                class="w-full bg-slate-950 border border-slate-800 rounded p-2.5 focus:border-blue-500 outline-none text-white font-mono lowercase"
                                 required placeholder="ex: hospital-central"
                                 pattern="^[a-z0-9]+(-[a-z0-9]+)*$"
                                 title="Apenas letras minúsculas, números e hífens. Sem espaços."
@@ -451,28 +451,28 @@ export const InstitutionsManager = {
                         </div>
                         <div>
                             <label class="block text-xs font-bold text-slate-500 uppercase mb-1">CNES (Obrigatório) <span class="text-red-500">*</span></label>
-                            <input name="cnes" value="${org.cnes || ''}" class="w-full bg-slate-950 border border-slate-800 rounded p-2.5 focus:border-indigo-500 outline-none text-white font-mono" required placeholder="0000000" />
+                            <input name="cnes" value="${org.cnes || ''}" class="w-full bg-slate-950 border border-slate-800 rounded p-2.5 focus:border-blue-500 outline-none text-white font-mono" required placeholder="0000000" />
                         </div>
                         <div>
                             <label class="block text-xs font-bold text-slate-500 uppercase mb-1">CNPJ Próprio</label>
-                            <input name="cnpj" value="${org.cnpj || ''}" class="w-full bg-slate-950 border border-slate-800 rounded p-2.5 focus:border-indigo-500 outline-none text-white font-mono" placeholder="Apenas se tiver CNPJ próprio" />
+                            <input name="cnpj" value="${org.cnpj || ''}" class="w-full bg-slate-950 border border-slate-800 rounded p-2.5 focus:border-blue-500 outline-none text-white font-mono" placeholder="Apenas se tiver CNPJ próprio" />
                         </div>
                     </div>
 
                     <div class="grid grid-cols-2 gap-6 pt-2">
-                        <div class="col-span-2 flex items-center gap-2 text-sm font-bold text-indigo-400 uppercase tracking-wider border-b border-slate-800 pb-2"><i data-lucide="phone" class="w-4 h-4"></i> Contato & Responsável</div>
+                        <div class="col-span-2 flex items-center gap-2 text-sm font-bold text-blue-400 uppercase tracking-wider border-b border-slate-800 pb-2"><i data-lucide="phone" class="w-4 h-4"></i> Contato & Responsável</div>
                         <div>
                             <label class="block text-xs font-bold text-slate-500 uppercase mb-1">Responsável pela Unidade</label>
-                            <input name="responsible_name" value="${org.responsible_name || ''}" class="w-full bg-slate-950 border border-slate-800 rounded p-2.5 focus:border-indigo-500 outline-none text-white" placeholder="Dr. Fulano" />
+                            <input name="responsible_name" value="${org.responsible_name || ''}" class="w-full bg-slate-950 border border-slate-800 rounded p-2.5 focus:border-blue-500 outline-none text-white" placeholder="Dr. Fulano" />
                         </div>
                         <div>
                             <label class="block text-xs font-bold text-slate-500 uppercase mb-1">Telefones (Geral)</label>
-                            <input name="contact_phones" value="${org.contact_phones || ''}" class="w-full bg-slate-950 border border-slate-800 rounded p-2.5 focus:border-indigo-500 outline-none text-white" placeholder="(00) 0000-0000" />
+                            <input name="contact_phones" value="${org.contact_phones || ''}" class="w-full bg-slate-950 border border-slate-800 rounded p-2.5 focus:border-blue-500 outline-none text-white" placeholder="(00) 0000-0000" />
                         </div>
                     </div>
 
                     <div class="grid grid-cols-2 gap-6 bg-slate-950/50 p-6 rounded-xl border border-slate-800 mt-4">
-                        <div class="col-span-2 flex items-center gap-2 text-sm font-bold text-indigo-400 uppercase tracking-wider mb-2"><i data-lucide="credit-card" class="w-4 h-4"></i> Status e Plano (SaaS)</div>
+                        <div class="col-span-2 flex items-center gap-2 text-sm font-bold text-blue-400 uppercase tracking-wider mb-2"><i data-lucide="credit-card" class="w-4 h-4"></i> Status e Plano (SaaS)</div>
                         <div>
                             <label class="block text-xs font-bold text-slate-500 uppercase mb-1">Status</label>
                             <select name="status" class="w-full bg-slate-900 border border-slate-700 rounded p-2.5 outline-none text-white">
@@ -511,7 +511,7 @@ export const InstitutionsManager = {
                     ` : ''}
 
                     <div class="pt-6 border-t border-slate-800 flex justify-end sticky bottom-0 bg-slate-900/95 p-4 -mx-4 -mb-4 backdrop-blur z-20">
-                        <button type="submit" class="bg-indigo-600 hover:bg-indigo-500 text-white px-8 py-3 rounded-lg font-bold flex items-center gap-2 shadow-lg shadow-indigo-500/20 transition-all hover:scale-105">
+                        <button type="submit" class="bg-blue-600 hover:bg-blue-500 text-white px-8 py-3 rounded-lg font-bold flex items-center gap-2 shadow-lg shadow-blue-500/20 transition-all hover:scale-105">
                             <i data-lucide="save" class="w-5 h-5"></i> ${this.selectedOrg ? 'Salvar Dados' : 'Provisionar Instituição'}
                         </button>
                     </div>
@@ -534,7 +534,7 @@ export const InstitutionsManager = {
                     <div class="mb-4 bg-slate-950 p-4 rounded-xl border border-slate-800 shadow-sm">
                         <div class="flex justify-between items-start mb-4">
                             <div>
-                                <h3 class="font-bold text-white text-lg flex items-center gap-2">${org.name} <span class="text-xs bg-indigo-500/20 text-indigo-300 px-2 py-0.5 rounded border border-indigo-500/50 uppercase">${plan.label}</span></h3>
+                                <h3 class="font-bold text-white text-lg flex items-center gap-2">${org.name} <span class="text-xs bg-blue-500/20 text-blue-300 px-2 py-0.5 rounded border border-blue-500/50 uppercase">${plan.label}</span></h3>
                                 <p class="text-xs text-slate-500 font-mono">Gerenciamento de Espaço Físico</p>
                             </div>
                             <div class="flex gap-2">
@@ -618,7 +618,7 @@ export const InstitutionsManager = {
                     { key: 'maintainer_logo_url', label: 'Logotipo Mantenedora' },
                     { key: 'additional_logo_url', label: 'Logo Adicional' }
                 ].map(item => `
-                                <div onclick="window.InstitutionsManager.triggerFileUpload('${item.key}')" class="bg-slate-900 border-2 border-dashed border-slate-800 rounded-xl p-4 flex flex-col items-center justify-center text-center transition-colors relative group overflow-hidden cursor-pointer hover:border-indigo-500/50">
+                                <div onclick="window.InstitutionsManager.triggerFileUpload('${item.key}')" class="bg-slate-900 border-2 border-dashed border-slate-800 rounded-xl p-4 flex flex-col items-center justify-center text-center transition-colors relative group overflow-hidden cursor-pointer hover:border-blue-500/50">
                                     ${org[item.key] ?
                         `<img src="${org[item.key]}" alt="${item.label}" class="w-full h-24 object-contain mb-2" />` :
                         `<div class="w-12 h-12 bg-slate-800 rounded-full flex items-center justify-center mb-3"><i data-lucide="upload" class="w-5 h-5 text-slate-400"></i></div>`
@@ -645,7 +645,7 @@ export const InstitutionsManager = {
                                         <div class="bg-blue-500/10 p-2 rounded"><i data-lucide="file-text" class="w-4 h-4 text-blue-400"></i></div>
                                         <div class="flex flex-col">
                                             <span class="text-sm text-slate-300">${item.label}</span>
-                                            ${org[item.key] ? `<a href="${org[item.key]}" target="_blank" class="text-[10px] text-indigo-400 hover:underline">Ver arquivo atual</a>` : ''}
+                                            ${org[item.key] ? `<a href="${org[item.key]}" target="_blank" class="text-[10px] text-blue-400 hover:underline">Ver arquivo atual</a>` : ''}
                                         </div>
                                     </div>
                                     <button onclick="window.InstitutionsManager.triggerFileUpload('${item.key}')" type="button" class="text-xs bg-slate-800 hover:bg-slate-700 text-white px-3 py-1.5 rounded border border-slate-700 transition-colors">
@@ -671,7 +671,7 @@ export const InstitutionsManager = {
                         const isAdmin = r === 'ADM' || r === 'admin';
                         const cls = isAdmin
                             ? 'bg-amber-500/10 text-amber-300 border border-amber-500/20'
-                            : 'bg-indigo-500/10 text-indigo-300 border border-indigo-500/20';
+                            : 'bg-blue-500/10 text-blue-300 border border-blue-500/20';
                         return `<span class="${cls} px-2 py-0.5 rounded text-xs font-mono">${label}</span>`;
                     }).join(' ');
                     const statusCls = u.status === 'REVOKED'
@@ -685,7 +685,7 @@ export const InstitutionsManager = {
                             <td class="p-4 flex flex-wrap gap-1">${rolesBadges || '<span class="text-slate-600 text-xs">Nenhum</span>'}</td>
                             <td class="p-4"><span class="${statusCls} border px-2 py-0.5 rounded text-[10px] font-bold uppercase">${statusLabel}</span></td>
                             <td class="p-4 text-right flex justify-end gap-2">
-                                <button onclick="window.InstitutionsManager.openUserRoleModal('${u.id}')" class="text-indigo-400 hover:text-indigo-300 text-xs font-bold flex items-center gap-1" title="Editar Cargos">
+                                <button onclick="window.InstitutionsManager.openUserRoleModal('${u.id}')" class="text-blue-400 hover:text-blue-300 text-xs font-bold flex items-center gap-1" title="Editar Cargos">
                                     <i data-lucide="pencil" class="w-3 h-3"></i> Cargos
                                 </button>
                                 ${u.status !== 'REVOKED' ? `
@@ -704,7 +704,7 @@ export const InstitutionsManager = {
             container.innerHTML = `
                 <div class="h-full animate-in fade-in slide-in-from-right-4 duration-500 flex flex-col">
                     <div class="flex justify-between items-center mb-6">
-                        <h3 class="text-xl font-bold text-white flex items-center gap-2"><i data-lucide="user-cog" class="w-6 h-6 text-indigo-500"></i> Equipe da Instituição</h3>
+                        <h3 class="text-xl font-bold text-white flex items-center gap-2"><i data-lucide="user-cog" class="w-6 h-6 text-blue-500"></i> Equipe da Instituição</h3>
                         <span class="text-xs text-slate-500">${this.instUsers.length} usuário(s)</span>
                     </div>
                     <div class="bg-slate-950 border border-slate-800 rounded-xl overflow-hidden">
@@ -743,8 +743,8 @@ export const InstitutionsManager = {
                        <h3 class="text-xl font-bold text-white mb-2">Banco de Pacientes</h3>
                        <div class="flex gap-2 w-full max-w-md relative">
                           <i data-lucide="search" class="w-4 h-4 text-slate-500 absolute left-3 top-3"></i>
-                          <input class="w-full bg-slate-900 border border-slate-700 rounded-lg py-2.5 pl-10 pr-4 text-white focus:border-indigo-500 outline-none" placeholder="Buscar por CPF, CNS ou Nome..." />
-                          <button class="bg-indigo-600 hover:bg-indigo-500 text-white px-4 rounded-lg font-bold flex items-center gap-2 shadow-lg shadow-indigo-500/20 transition-all hover:scale-105"><i data-lucide="lock" class="w-4 h-4"></i> Acessar</button>
+                          <input class="w-full bg-slate-900 border border-slate-700 rounded-lg py-2.5 pl-10 pr-4 text-white focus:border-blue-500 outline-none" placeholder="Buscar por CPF, CNS ou Nome..." />
+                          <button class="bg-blue-600 hover:bg-blue-500 text-white px-4 rounded-lg font-bold flex items-center gap-2 shadow-lg shadow-blue-500/20 transition-all hover:scale-105"><i data-lucide="lock" class="w-4 h-4"></i> Acessar</button>
                        </div>
                        <p class="mt-4 text-xs text-slate-600 font-mono">Para acessar as fichas completas, solicite Token do Encarregado de Dados.</p>
                     </div>
@@ -808,7 +808,7 @@ export const InstitutionsManager = {
             const input = document.createElement('input');
             input.type = 'text';
             input.value = currentName;
-            input.className = 'bg-slate-800 border border-indigo-500 text-white text-sm font-medium px-1 py-0.5 rounded outline-none w-full min-w-[120px]';
+            input.className = 'bg-slate-800 border border-blue-500 text-white text-sm font-medium px-1 py-0.5 rounded outline-none w-full min-w-[120px]';
 
             span.textContent = '';
             span.appendChild(input);
@@ -861,13 +861,13 @@ export const InstitutionsManager = {
         // Prevent dropping on self
         if (target.getAttribute('data-id') === this.draggedNodeId) return;
 
-        target.classList.add('border-indigo-500', 'bg-slate-800/80');
+        target.classList.add('border-blue-500', 'bg-slate-800/80');
     },
 
     handleDragLeave(e) {
         const target = e.target.closest('[draggable="true"]');
         if (target) {
-            target.classList.remove('border-indigo-500', 'bg-slate-800/80');
+            target.classList.remove('border-blue-500', 'bg-slate-800/80');
         }
     },
 
@@ -876,7 +876,7 @@ export const InstitutionsManager = {
         const targetElement = e.target.closest('[draggable="true"]');
         if (!targetElement) return;
 
-        targetElement.classList.remove('border-indigo-500', 'bg-slate-800/80');
+        targetElement.classList.remove('border-blue-500', 'bg-slate-800/80');
 
         const draggedId = e.dataTransfer.getData('text/plain');
         const draggedParentId = e.dataTransfer.getData('parent');
@@ -1192,11 +1192,11 @@ export const InstitutionsManager = {
                 const slug = role.acronym || role.id;
                 const checked = this.editingUserRoles.includes(slug) ? 'checked' : '';
                 const isAdmin = slug === 'ADM';
-                const iconCls = isAdmin ? 'text-amber-400' : 'text-indigo-400';
+                const iconCls = isAdmin ? 'text-amber-400' : 'text-blue-400';
                 return `
                     <label class="flex items-center gap-3 p-3 rounded-lg border border-slate-800 hover:border-slate-700 cursor-pointer transition-colors ${checked ? 'bg-slate-800/50' : ''}">
                         <input type="checkbox" ${checked} onchange="window.InstitutionsManager.toggleUserRole('${slug}')"
-                            class="w-4 h-4 rounded border-slate-600 bg-slate-900 text-indigo-500 focus:ring-indigo-500 focus:ring-offset-0" />
+                            class="w-4 h-4 rounded border-slate-600 bg-slate-900 text-blue-500 focus:ring-blue-500 focus:ring-offset-0" />
                         <div class="flex-1">
                             <span class="text-white text-sm font-medium">${role.name}</span>
                             <span class="text-slate-500 text-xs ml-1">(${slug})</span>
@@ -1211,7 +1211,7 @@ export const InstitutionsManager = {
                 <div class="fixed inset-0 bg-black/80 backdrop-blur-sm flex items-center justify-center z-50 p-4" onclick="if(event.target===this) window.InstitutionsManager.closeUserRoleModal()">
                     <div class="bg-slate-900 border border-slate-800 p-6 rounded-xl w-full max-w-lg shadow-2xl max-h-[80vh] flex flex-col">
                         <h3 class="text-xl font-bold mb-1 text-white flex items-center gap-2">
-                            <i data-lucide="user-cog" class="w-5 h-5 text-indigo-500"></i>
+                            <i data-lucide="user-cog" class="w-5 h-5 text-blue-500"></i>
                             Editar Cargos
                         </h3>
                         <p class="text-slate-400 text-sm mb-4">${user.fullName || user.email} <span class="text-slate-600 text-xs">(${user.email})</span></p>
@@ -1221,7 +1221,7 @@ export const InstitutionsManager = {
                         <div class="flex justify-end gap-2 mt-4 pt-4 border-t border-slate-800">
                             <button type="button" onclick="window.InstitutionsManager.closeUserRoleModal()" class="text-slate-400 hover:text-white px-4 py-2 rounded transition-colors">Cancelar</button>
                             <button type="button" onclick="window.InstitutionsManager.saveUserRoles()" ${this.savingRoles ? 'disabled' : ''}
-                                class="bg-indigo-600 text-white px-6 py-2 rounded font-bold hover:bg-indigo-500 disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-2 transition-all">
+                                class="bg-blue-600 text-white px-6 py-2 rounded font-bold hover:bg-blue-500 disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-2 transition-all">
                                 ${this.savingRoles ? '<i data-lucide="loader-2" class="w-4 h-4 animate-spin"></i> Salvando...' : '<i data-lucide="save" class="w-4 h-4"></i> Salvar Cargos'}
                             </button>
                         </div>
@@ -1247,23 +1247,23 @@ export const InstitutionsManager = {
                 <div class="fixed inset-0 bg-black/80 backdrop-blur-sm flex items-center justify-center z-50 p-4">
                     <div class="bg-slate-900 border border-slate-800 p-6 rounded-xl w-full max-w-md shadow-2xl">
                         <h3 class="text-xl font-bold mb-4 text-white flex items-center gap-2">
-                            <i data-lucide="${this.editingNodeId ? 'pencil' : 'plus'}" class="w-5 h-5 text-indigo-500"></i>
+                            <i data-lucide="${this.editingNodeId ? 'pencil' : 'plus'}" class="w-5 h-5 text-blue-500"></i>
                             ${this.editingNodeId ? 'Editar' : 'Novo'} Ambiente
                         </h3>
                         <div class="space-y-4">
                             <div>
                                 <label class="block text-xs font-bold text-slate-500 uppercase mb-1">Nome do Local</label>
-                                <input type="text" id="loc-modal-name" value="${this.modalName}" class="w-full bg-slate-950 border border-slate-800 rounded p-3 text-white focus:border-indigo-500 outline-none" placeholder="Ex: Sala 104" />
+                                <input type="text" id="loc-modal-name" value="${this.modalName}" class="w-full bg-slate-950 border border-slate-800 rounded p-3 text-white focus:border-blue-500 outline-none" placeholder="Ex: Sala 104" />
                             </div>
                             <div>
                                 <label class="block text-xs font-bold text-slate-500 uppercase mb-1">Tipo de Ambiente</label>
-                                <select id="loc-modal-type" class="w-full bg-slate-950 border border-slate-800 rounded p-3 text-white focus:border-indigo-500 outline-none">
+                                <select id="loc-modal-type" class="w-full bg-slate-950 border border-slate-800 rounded p-3 text-white focus:border-blue-500 outline-none">
                                     ${optionsHtml}
                                 </select>
                             </div>
                             <div class="grid grid-cols-2 gap-3 mt-2 p-3 border border-slate-800 rounded bg-slate-950/50">
                                 <div class="col-span-2">
-                                    <label class="block text-xs uppercase font-bold text-indigo-400 mb-1 flex items-center gap-1"><i data-lucide="clock" class="w-3 h-3"></i> Regras de Validade</label>
+                                    <label class="block text-xs uppercase font-bold text-blue-400 mb-1 flex items-center gap-1"><i data-lucide="clock" class="w-3 h-3"></i> Regras de Validade</label>
                                 </div>
                                 <div>
                                     <label class="block text-xs font-bold text-slate-500 mb-1">Horas</label>
@@ -1280,7 +1280,7 @@ export const InstitutionsManager = {
                             </div>
                             <div class="flex justify-end gap-2 mt-4 pt-4 border-t border-slate-800">
                                 <button type="button" onclick="window.InstitutionsManager.closeLocationModal()" class="text-slate-400 hover:text-white px-4 py-2 rounded">Cancelar</button>
-                                <button type="button" onclick="window.InstitutionsManager.saveLocation()" class="bg-indigo-600 text-white px-6 py-2 rounded font-bold hover:bg-indigo-500">Salvar</button>
+                                <button type="button" onclick="window.InstitutionsManager.saveLocation()" class="bg-blue-600 text-white px-6 py-2 rounded font-bold hover:bg-blue-500">Salvar</button>
                             </div>
                         </div>
                     </div>

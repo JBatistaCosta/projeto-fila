@@ -80,6 +80,24 @@ const defaultRoles = [
         created_at: new Date()
     },
     {
+        name: 'Administrador Hospitalar', name_female: 'Administradora Hospitalar', acronym: 'ADM', acronym_female: 'ADM',
+        cbo: '2521-05', description: 'Profissional responsável pela gestão administrativa e técnica da unidade.',
+        is_system: true, institution_id: null,
+        permissions: {
+            module_admin: true,
+            module_billing: true,
+            module_indicadores: true
+        },
+        allowedModules: ['admin', 'billing', 'reports', 'indicadores', 'monitoring', 'panel'],
+        required_fields: [
+            { key: 'councilNumber',        name: 'Número do Conselho', type: 'text', required: false, label: 'Número do Conselho' },
+            { key: 'councilUF',            name: 'UF do Conselho',     type: 'uf',   required: false, label: 'UF do Conselho' },
+            { key: 'councilAcronym',       name: 'Sigla do Conselho',  type: 'text', required: false, label: 'Sigla do Conselho' },
+            { key: 'councilCustomAcronym', name: 'Sigla Customizada',  type: 'text', required: false, label: 'Sigla Customizada' }
+        ],
+        created_at: new Date()
+    },
+    {
         name: 'Painel (TV)', name_female: 'Painel (TV)', acronym: 'PAINEL', acronym_female: 'PAINEL',
         cbo: null, description: 'Perfil restrito para exibição no painel de chamadas.',
         is_system: true, institution_id: null,

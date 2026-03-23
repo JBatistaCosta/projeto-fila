@@ -1228,7 +1228,12 @@ window.loadLocalUsers = async function () {
             querySnapshot.forEach(doc => {
                 const data = doc.data();
                 const uid = doc.id;
-                const rolesStr = data.roles && data.roles.length ? data.roles.join(', ') : 'Nenhum';
+                const rolesStr = data.roles && data.roles.length
+                    ? data.roles.map(r => {
+                        const found = Object.values(rolesCache).find(role => role.acronym === r || role.id === r);
+                        return found ? found.name : r;
+                    }).join(', ')
+                    : 'Nenhum';
 
                 let statusBadge = `<span class="bg-slate-800 text-slate-400 px-2 py-1 rounded text-[10px] font-bold">DESCONHECIDO</span>`;
                 if (data.status === 'ACTIVE' || !data.status) statusBadge = `<span class="bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 px-2 py-1 rounded text-[10px] font-bold">ATIVO</span>`;
