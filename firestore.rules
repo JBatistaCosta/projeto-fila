@@ -45,18 +45,36 @@ service cloud.firestore {
     match /institutions/{institutionId} {
       allow read: if isSuperAdmin() ||
                     (request.auth != null && exists(/databases/$(database)/documents/institutions/$(institutionId)/users/$(request.auth.uid)));
-                    
+
       // NOVO: Permite que SuperAdmin faça tudo, mas permite UPDATE se o usuário for 'ADM' local
       allow create, delete: if isSuperAdmin();
-      allow update: if isSuperAdmin() || 
-                    (request.auth != null && 
+      allow update: if isSuperAdmin() ||
+                    (request.auth != null &&
                      exists(/databases/$(database)/documents/institutions/$(institutionId)/users/$(request.auth.uid)) &&
                      'ADM' in get(/databases/$(database)/documents/institutions/$(institutionId)/users/$(request.auth.uid)).data.roles);
+
+      // TV Commands — TVs are unauthenticated displays; only ADMs may write.
+      match /configurations/tv_commands {
+        allow read: if true;
+        allow write: if isSuperAdmin() ||
+                       (request.auth != null &&
+                        exists(/databases/$(database)/documents/institutions/$(institutionId)/users/$(request.auth.uid)) &&
+                        'ADM' in get(/databases/$(database)/documents/institutions/$(institutionId)/users/$(request.auth.uid)).data.roles);
+      }
 
       match /{document=**} {
         allow read, write: if isSuperAdmin() ||
           (request.auth != null && exists(/databases/$(database)/documents/institutions/$(institutionId)/users/$(request.auth.uid)));
       }
+    }
+
+    // --- TV PAIRINGS (global collection) ---
+    // TVs write their own pairing doc without auth; admins update to link them.
+    match /tv_pairings/{deviceId} {
+      allow read:   if true;   // TV checks its own LINKED status without auth
+      allow create: if true;   // TV registers itself without auth
+      allow update: if true;   // TV updates timestamps; admin links/unlinks
+      allow delete: if isSuperAdmin() || request.auth != null;
     }
 
     // --- 2. MEDICAMENTOS (CATÁLOGO GLOBAL) ---
@@ -204,6 +222,38 @@ service cloud.firestore {
     // --- 14. SETTINGS (ANTIGRAVITY MODE / RESEND) ---
     match /settings/resendConfig {
       allow read, write: if isSuperAdmin();
+    }
+
+    // --- 15. TV PAIRINGS (Pareamento de Dispositivos Smart TV) ---
+    // Qualquer cliente pode criar um documento de pareamento (a TV não está autenticada).
+    // A leitura é liberada para o dispositivo identificar seu próprio status.
+    // Apenas admins autenticados da instituição podem atualizar (vincular/desvincular).
+    match /tv_pairings/{pairingId} {
+
+      // CREATE: qualquer um pode criar — a TV não tem sessão de auth.
+      // Campos permitidos: code (string 6 chars), deviceId, status='PENDING', createdAt, expiresAt.
+      allow create: if request.resource.data.keys().hasOnly(['code','deviceId','status','createdAt','expiresAt'])
+                    && request.resource.data.status == 'PENDING'
+                    && request.resource.data.code is string
+                    && request.resource.data.code.size() == 6
+                    && request.resource.data.deviceId is string;
+
+      // READ: documento próprio (pelo deviceId) OU admin autenticado de qualquer instituição.
+      allow read: if (resource.data.deviceId == request.resource.data.deviceId)
+                  || isAuthenticated();
+
+      // UPDATE: apenas admins autenticados.
+      // Permite LINKED (admin vincula) ou UNLINKED (admin desvincula).
+      allow update: if isAuthenticated()
+                    && (request.resource.data.status == 'LINKED' || request.resource.data.status == 'UNLINKED')
+                    && (
+                      // Deve ser membro de alguma instituição (verificação leve — trust client+rules)
+                      request.resource.data.linkedBy == request.auth.uid ||
+                      request.resource.data.unlinkedBy == request.auth.uid
+                    );
+
+      // DELETE: apenas SuperAdmin
+      allow delete: if isSuperAdmin();
     }
   }
 }

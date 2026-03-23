@@ -71,12 +71,12 @@ export function billingMirrorInt(record, billingItems = []) {
                     <div class="space-y-3">
                         <div>
                             <p class="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Paciente</p>
-                            <p class="text-lg font-black text-slate-800">${r.name || r.patientName || '—'}</p>
+                            <p class="text-lg font-black text-slate-800">${window.state?.strictAnonymization ? window.maskSensitiveData(r.name || r.patientName, 'name') : (r.name || r.patientName || '—')}</p>
                         </div>
                         <div class="grid grid-cols-2 gap-3">
                             <div>
                                 <p class="text-[10px] font-bold text-slate-400 uppercase tracking-wider">CPF</p>
-                                <p class="text-sm font-medium text-slate-700 font-mono">${r.cpf || '—'}</p>
+                                <p class="text-sm font-medium text-slate-700 font-mono">${window.state?.strictAnonymization ? window.maskSensitiveData(r.cpf, 'cpf') : (r.cpf || '—')}</p>
                             </div>
                             <div>
                                 <p class="text-[10px] font-bold text-slate-400 uppercase tracking-wider">CNS</p>

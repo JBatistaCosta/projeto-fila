@@ -5,7 +5,7 @@ import { getFirestore } from "https://www.gstatic.com/firebasejs/11.6.1/firebase
 import { getStorage } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-storage.js";
 import { getFunctions } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-functions.js";
 
-const firebaseConfig = {
+export const firebaseConfig = {
     // ... Mantém as chaves/configuração aqui ...
     apiKey: "AIzaSyB7vn_hqxOIbdi3NjF54_l_wUdHR166wxY",
     authDomain: "fila-atendimento-472912.firebaseapp.com",
