@@ -3,11 +3,12 @@ import { getAuth, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/
 import { getFirestore, doc, getDoc, collection, query, orderBy, limit, getDocs, where, addDoc, updateDoc, deleteDoc, setDoc, writeBatch, serverTimestamp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
 import { getFunctions, httpsCallable } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-functions.js";
 import { SusDataService } from './src/services/susDataService.js';
+import { RegexUI } from "./src/utils/helpers.js";
 import { renderLocationTree, getLocationIcon } from './uiadmin/templates/structure.js';
 
 const auth = getAuth(app);
 const db = getFirestore(app);
-const functions = getFunctions(app);
+const functions = getFunctions(app, 'southamerica-east1');
 
 // Variáveis Globais da Sessão
 let currentInstId = null;
@@ -142,7 +143,7 @@ onAuthStateChanged(auth, async (user) => {
 });
 
 
-// 2. CARREGAR DADOS BíSICOS
+// 2. CARREGAR DADOS BÁSICOS
 async function loadInstitutionDetails() {
     try {
         const instRef = doc(db, 'institutions', currentInstId);
@@ -150,13 +151,7 @@ async function loadInstitutionDetails() {
 
         if (instSnap.exists()) {
             const data = instSnap.data();
-            const instName = data.name || data.tradeName || 'Sem Nome';
-            const nameEl = document.getElementById('inst-name-display');
-            if (nameEl) {
-                nameEl.innerText = instName;
-                nameEl.title = instName; // tooltip para nomes longos
-            }
-            document.title = `IronHealth â€” ${instName}`;
+            document.getElementById('inst-name-display').innerText = data.name || 'Sem Nome';
 
             // Popula form
             document.getElementById('df-name').value = data.name || '';
@@ -259,7 +254,7 @@ async function fetchLocationTypes() {
         typesSnap.docs.forEach(d => {
             const data = d.data();
             if (d.id !== data.code) {
-                // Old random-ID doc â€” schedule for deletion
+                // Old random-ID doc — schedule for deletion
                 docsToDelete.push(d.ref);
             } else if (!seenCodes.has(data.code)) {
                 seenCodes.add(data.code);
@@ -380,7 +375,7 @@ window.copyStructureJSON = function () {
     });
 }
 
-// --- ESTRUTURA FíSICA ---
+// --- ESTRUTURA FÍSICA ---
 
 function buildTypeOptions(selectedCode = '') {
     let html = '<option value="">Selecione...</option>';
@@ -458,6 +453,13 @@ document.getElementById('form-location')?.addEventListener('submit', async (e) =
 
     try {
         if (editId) {
+            // Atualizar também o perfil global (nome, cpf, gênero)
+            // const userProfileRef = doc(db, 'user_profiles', uid);
+            // await updateDoc(userProfileRef, {
+            //     name: fullName, cpf, gender,
+            //     councilNumber, councilUF, councilAcronym, councilCustomAcronym,
+            //     updatedAt: now
+            // });
             await updateDoc(doc(db, 'hospital_locations', editId), {
                 name,
                 type_code: typeCode,
@@ -812,7 +814,7 @@ function handleDrop(e) {
         });
         showToast('Item reordenado (não salvo ainda).');
     } else {
-        // Different parent: reparent â€” move dragged node to be a child of target
+        // Different parent: reparent — move dragged node to be a child of target
         draggedNode.parent_id = targetId;
         draggedNode.position = 999;
         trackChange(draggedId, { parent_id: targetId, position: 999 });
@@ -888,22 +890,20 @@ window.loadStructure = async function () {
     }
 }
 
-// --- MÓDULOS DISPONíVEIS (mapeados para applyPermissionsToUI em main.js) ---
+// --- MÓDULOS DISPONÍVEIS (mapeados para applyPermissionsToUI em main.js) ---
 const MODULE_DEFINITIONS = [
-    { key: 'module_reception_view', label: 'Recepção (Apenas Ver)' },
-    { key: 'module_reception_edit', label: 'Recepção (Adicionar/Editar)' },
-    { key: 'module_triage_view', label: 'Triagem (Apenas Ver)' },
-    { key: 'module_triage_edit', label: 'Triagem (Classificar)' },
-    { key: 'module_medical_record', label: 'Médico (Total)' },
-    { key: 'module_pharmacy', label: 'Farmácia' },
-    { key: 'module_radiology', label: 'Radiologia' },
-    { key: 'module_nursing', label: 'Enfermaria' },
-    { key: 'module_same', label: 'SAME' },
-    { key: 'module_inpatient', label: 'Internamento' },
-    { key: 'module_hygiene', label: 'Higienização' },
-    { key: 'module_billing', label: 'Faturamento' },
-    { key: 'module_indicadores', label: 'Indicadores' },
-    { key: 'module_admin', label: 'Gestão Local' },
+    { key: 'module_reception_view', label: 'Recepção' },
+    { key: 'module_triage',         label: 'Triagem' },
+    { key: 'module_medical_record', label: 'Médico' },
+    { key: 'module_pharmacy',       label: 'Farmácia' },
+    { key: 'module_radiology',      label: 'Radiologia' },
+    { key: 'module_nursing',        label: 'Enfermaria' },
+    { key: 'module_same',           label: 'SAME' },
+    { key: 'module_inpatient',      label: 'Internamento' },
+    { key: 'module_hygiene',        label: 'Higienização' },
+    { key: 'module_billing',        label: 'Faturamento' },
+    { key: 'module_indicadores',    label: 'Indicadores' },
+    { key: 'module_admin',          label: 'Gestão Local' },
 ];
 
 function renderRolePermissions(existingPerms = {}) {
@@ -1042,20 +1042,7 @@ window.openRoleForEdit = function (id, name, cbo, acronym, permsEncoded) {
 
 
 // --- EQUIPE LOCAL (USERS) ---
-window._editingUserId = null; // Flag para distinguir edição de criação
-
 window.openInviteModal = async function () {
-    // Reset modo edição
-    window._editingUserId = null;
-    const emailField = document.getElementById('invite-email');
-    if (emailField) { emailField.removeAttribute('readonly'); emailField.classList.remove('opacity-50', 'cursor-not-allowed'); }
-
-    // Restaurar título e botão para modo criação
-    const modalTitle = document.querySelector('#modal-invite .text-xl');
-    if (modalTitle) modalTitle.innerHTML = '<i data-lucide="user-plus" class="w-5 h-5 text-emerald-500"></i> Convidar Membro';
-    const submitBtn = document.getElementById('btn-send-invite');
-    if (submitBtn) submitBtn.innerHTML = '<i data-lucide="send" class="w-4 h-4"></i> Enviar Convite';
-
     document.getElementById('form-invite').reset();
     document.getElementById('invite-custom-fields-container').innerHTML = '';
     window.openModal('modal-invite');
@@ -1091,88 +1078,23 @@ window.openInviteModal = async function () {
     }
 }
 
-window.openEditUserModal = async function (uid) {
-    if (!currentInstId || !uid) return;
-
-    try {
-        // 1. Buscar dados do usuário
-        const userRef = doc(db, `institutions/${currentInstId}/users`, uid);
-        const userSnap = await getDoc(userRef);
-        if (!userSnap.exists()) { showToast('Usuário não encontrado.', 'error'); return; }
-        const userData = userSnap.data();
-
-        // 2. Abrir o modal (carrega cargos e reseta form)
-        await window.openInviteModal();
-
-        // 3. Setar flag de edição
-        window._editingUserId = uid;
-
-        // 4. Alterar título e botão para modo edição
-        const modalTitle = document.querySelector('#modal-invite .text-xl');
-        if (modalTitle) modalTitle.innerHTML = '<i data-lucide="pencil" class="w-5 h-5 text-blue-400"></i> Editar Membro';
-        const submitBtn = document.getElementById('btn-send-invite');
-        if (submitBtn) submitBtn.innerHTML = '<i data-lucide="save" class="w-4 h-4"></i> Salvar Altera&ccedil;&otilde;es';
-
-        // 5. Preencher campos básicos
-        document.getElementById('invite-name').value = userData.fullName || '';
-        const emailField = document.getElementById('invite-email');
-        emailField.value = userData.email || '';
-        emailField.setAttribute('readonly', true);
-        emailField.classList.add('opacity-50', 'cursor-not-allowed');
-
-        document.getElementById('invite-cpf').value = userData.cpf || '';
-        document.getElementById('invite-gender').value = userData.gender || 'M';
-
-        // 6. Marcar cargos atuais (aguardar renderização dos checkboxes)
-        await new Promise(r => setTimeout(r, 200)); // Espera cargos renderizarem
-        if (Array.isArray(userData.roles)) {
-            userData.roles.forEach(roleId => {
-                const cb = document.querySelector(`input[name="invite-roles"][value="${roleId}"]`);
-                if (cb) cb.checked = true;
-            });
-        }
-
-        // 7. Disparar renderização de campos customizados
-        window.handleRoleSelectionChange();
-
-        // 8. Preencher campos customizados (aguardar renderização)
-        if (userData.customFields && typeof userData.customFields === 'object') {
-            await new Promise(r => setTimeout(r, 100));
-            Object.entries(userData.customFields).forEach(([key, value]) => {
-                const input = document.querySelector(`[data-custom-field="${key}"]`);
-                if (input) input.value = value || '';
-            });
-        }
-
-        if (window.lucide) window.lucide.createIcons();
-
-    } catch (err) {
-        console.error('Erro ao abrir edição:', err);
-        showToast('Erro ao carregar dados do usuário.', 'error');
-    }
-}
-
 window.handleRoleSelectionChange = function () {
     const selectedRoles = Array.from(document.querySelectorAll('input[name="invite-roles"]:checked')).map(cb => cb.value);
     const customFieldsContainer = document.getElementById('invite-custom-fields-container');
 
     // Gather all required fields from selected roles
-    // Prioriza required_fields (padrão), fallback para customFields (retrocompatibilidade)
     const fieldsMap = new Map();
     selectedRoles.forEach(roleId => {
         const roleData = window.cachedRoles[roleId];
-        if (!roleData) return;
-        const fields = (Array.isArray(roleData.required_fields) && roleData.required_fields.length > 0)
-            ? roleData.required_fields
-            : (Array.isArray(roleData.customFields) ? roleData.customFields : []);
-        fields.forEach(field => {
-            const mapKey = field.key || field.name;
-            if (fieldsMap.has(mapKey)) {
-                if (field.required) fieldsMap.get(mapKey).required = true;
-            } else {
-                fieldsMap.set(mapKey, { ...field });
-            }
-        });
+        if (roleData && roleData.customFields && Array.isArray(roleData.customFields)) {
+            roleData.customFields.forEach(field => {
+                if (fieldsMap.has(field.name)) {
+                    if (field.required) fieldsMap.get(field.name).required = true;
+                } else {
+                    fieldsMap.set(field.name, { ...field });
+                }
+            });
+        }
     });
 
     if (fieldsMap.size === 0) {
@@ -1181,42 +1103,40 @@ window.handleRoleSelectionChange = function () {
     }
 
     let html = '<label class="block text-xs uppercase font-bold text-emerald-500 mb-2 border-t border-slate-800 pt-4">Campos Adicionais Requeridos pelo Cargo</label><div class="grid grid-cols-2 gap-4">';
-    fieldsMap.forEach((field, mapKey) => {
-        const fieldKey = field.key || mapKey;       // chave para data-custom-field
-        const fieldLabel = field.name || field.label || mapKey; // rótulo exibido
+    fieldsMap.forEach((field, name) => {
         const requiredAttr = field.required ? 'required' : '';
         const requiredLabel = field.required ? '<span class="text-red-400">*</span>' : '<span class="text-slate-500">(Opcional)</span>';
 
         let inputHtml = '';
         if (field.type === 'uf') {
             inputHtml = `
-                <select data-custom-field="${fieldKey}" data-custom-type="uf" ${requiredAttr} class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white focus:border-emerald-500 outline-none transition-colors">
+                <select data-custom-field="${name}" data-custom-type="uf" ${requiredAttr} class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white focus:border-emerald-500 outline-none transition-colors">
                     <option value="">Selecione UF</option>
                     <option value="AC">Acre</option><option value="AL">Alagoas</option><option value="AP">Amapá</option><option value="AM">Amazonas</option><option value="BA">Bahia</option><option value="CE">Ceará</option><option value="DF">Distrito Federal</option><option value="ES">Espírito Santo</option><option value="GO">Goiás</option><option value="MA">Maranhão</option><option value="MT">Mato Grosso</option><option value="MS">Mato Grosso do Sul</option><option value="MG">Minas Gerais</option><option value="PA">Pará</option><option value="PB">Paraíba</option><option value="PR">Paraná</option><option value="PE">Pernambuco</option><option value="PI">Piauí</option><option value="RJ">Rio de Janeiro</option><option value="RN">Rio Grande do Norte</option><option value="RS">Rio Grande do Sul</option><option value="RO">Rondônia</option><option value="RR">Roraima</option><option value="SC">Santa Catarina</option><option value="SP">São Paulo</option><option value="SE">Sergipe</option><option value="TO">Tocantins</option>
                 </select>
             `;
         } else if (field.type === 'date') {
-            inputHtml = `<input type="date" data-custom-field="${fieldKey}" data-custom-type="date" ${requiredAttr} class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white focus:border-emerald-500 outline-none transition-colors">`;
+            inputHtml = `<input type="date" data-custom-field="${name}" data-custom-type="date" ${requiredAttr} class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white focus:border-emerald-500 outline-none transition-colors">`;
         } else if (field.type === 'number') {
-            inputHtml = `<input type="number" data-custom-field="${fieldKey}" data-custom-type="number" ${requiredAttr} placeholder="Preencher ${fieldLabel}" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white focus:border-emerald-500 outline-none transition-colors">`;
+            inputHtml = `<input type="number" data-custom-field="${name}" data-custom-type="number" ${requiredAttr} placeholder="Preencher ${name}" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white focus:border-emerald-500 outline-none transition-colors">`;
         } else if (field.type === 'cbo_search') {
             inputHtml = `
                 <div class="relative w-full">
                     <div class="absolute inset-y-0 left-0 flex items-center pl-3 pointer-events-none text-emerald-500">
                         <i data-lucide="search" class="w-4 h-4"></i>
                     </div>
-                    <input type="text" data-custom-field="${fieldKey}" data-custom-type="cbo_search" ${requiredAttr} placeholder="Buscar CBO ou Cargo..." autocomplete="off" onkeyup="searchLocalCBO(this)" class="w-full bg-slate-950 border border-slate-700 rounded-lg pl-9 pr-3 py-2 text-sm text-white focus:border-emerald-500 outline-none transition-colors">
+                    <input type="text" data-custom-field="${name}" data-custom-type="cbo_search" ${requiredAttr} placeholder="Buscar CBO ou Cargo..." autocomplete="off" onkeyup="searchLocalCBO(this)" class="w-full bg-slate-950 border border-slate-700 rounded-lg pl-9 pr-3 py-2 text-sm text-white focus:border-emerald-500 outline-none transition-colors">
                     <ul class="cbo-autocomplete-results hidden absolute z-50 w-full bg-slate-900 border border-slate-700 rounded-lg mt-1 max-h-48 overflow-y-auto shadow-2xl custom-scrollbar text-xs text-slate-300"></ul>
                 </div>
             `;
         } else {
             // Default: text
-            inputHtml = `<input type="text" data-custom-field="${fieldKey}" data-custom-type="text" ${requiredAttr} placeholder="Preencher ${fieldLabel}" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white focus:border-emerald-500 outline-none transition-colors">`;
+            inputHtml = `<input type="text" data-custom-field="${name}" data-custom-type="text" ${requiredAttr} placeholder="Preencher ${name}" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white focus:border-emerald-500 outline-none transition-colors">`;
         }
 
         html += `
             <div class="col-span-2 md:col-span-1 border border-slate-800 p-3 rounded-lg bg-slate-900/50">
-                <label class="block text-[10px] uppercase font-bold text-slate-400 mb-1 flex justify-between items-center">${fieldLabel} ${requiredLabel}</label>
+                <label class="block text-[10px] uppercase font-bold text-slate-400 mb-1 flex justify-between items-center">${name} ${requiredLabel}</label>
                 ${inputHtml}
             </div>
         `;
@@ -1225,33 +1145,13 @@ window.handleRoleSelectionChange = function () {
     customFieldsContainer.innerHTML = html;
 };
 
-// Utilitário: restaurar modal de convite para estado inicial após fechar no modo edição
-function _resetInviteModal() {
-    window._editingUserId = null;
-    const emailField = document.getElementById('invite-email');
-    if (emailField) {
-        emailField.removeAttribute('readonly');
-        emailField.classList.remove('opacity-50', 'cursor-not-allowed');
-    }
-    const modalTitle = document.querySelector('#modal-invite .text-xl');
-    if (modalTitle) modalTitle.innerHTML = '<i data-lucide="user-plus" class="w-5 h-5 text-emerald-400"></i> Convidar Membro';
-    const submitBtn = document.getElementById('btn-send-invite');
-    if (submitBtn) submitBtn.innerHTML = '<i data-lucide="send" class="w-4 h-4"></i> Enviar Convite';
-}
-
-const _origCloseModal = window.closeModal;
-window.closeModal = function (modalId) {
-    if (modalId === 'modal-invite') _resetInviteModal();
-    _origCloseModal(modalId);
-};
-
 document.getElementById('form-invite')?.addEventListener('submit', async (e) => {
     e.preventDefault();
     if (!currentInstId) return;
 
     const emailValue = document.getElementById('invite-email').value;
 
-    // Passo 1 â€” Confirmação de segurança antes de enviar o convite
+    // Passo 1 — Confirmação de segurança antes de enviar o convite
     const confirmed = await RegexUI.confirm(
         'Enviar Convite',
         `Confirma o envio do convite para ${emailValue}?`,
@@ -1262,62 +1162,17 @@ document.getElementById('form-invite')?.addEventListener('submit', async (e) => 
     const btn = document.getElementById('btn-send-invite');
     const oldHtml = btn.innerHTML;
     btn.disabled = true;
+    btn.innerHTML = `<i data-lucide="loader-2" class="w-4 h-4 animate-spin"></i> Enviando...`;
 
-    // Passo 2 â€” Feedback de processamento imediato
+    // Passo 2 — Feedback de processamento imediato
     showToast(`Enviando convite para ${emailValue}...`, 'info');
 
     const selectedRoles = Array.from(document.querySelectorAll('input[name="invite-roles"]:checked')).map(cb => cb.value);
+
     const customFields = {};
-    document.querySelectorAll('#invite-custom-fields-container [data-custom-field]').forEach(input => {
-        customFields[input.getAttribute('data-custom-field')] = input.value?.trim() || '';
+    document.querySelectorAll('#invite-custom-fields-container input[data-custom-field]').forEach(input => {
+        customFields[input.getAttribute('data-custom-field')] = input.value.trim();
     });
-
-    // â”€â”€ MODO EDIÇÃO â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
-    if (window._editingUserId) {
-        btn.innerHTML = `<i data-lucide="loader-2" class="w-4 h-4 animate-spin"></i> Salvando...`;
-        const uid = window._editingUserId;
-        const fullName = document.getElementById('invite-name').value.trim();
-        const cpf = document.getElementById('invite-cpf').value.trim() || null;
-        const gender = document.getElementById('invite-gender').value || 'M';
-        const now = new Date();
-
-        // Campos de conselho profissional vindos dos custom fields
-        const councilNumber = customFields['councilNumber'] || null;
-        const councilUF = customFields['councilUF'] || null;
-        const councilAcronym = customFields['councilAcronym'] || null;
-        const councilCustomAcronym = customFields['councilCustomAcronym'] || null;
-
-        try {
-            const userInstRef = doc(db, `institutions/${currentInstId}/users`, uid);
-            await updateDoc(userInstRef, {
-                fullName, cpf, gender, roles: selectedRoles,
-                councilNumber, councilUF, councilAcronym, councilCustomAcronym,
-                customFields, updatedAt: now
-            });
-
-            // Atualizar também o perfil global (nome, cpf, gênero)
-            // const userProfileRef = doc(db, 'user_profiles', uid);
-            // await updateDoc(userProfileRef, {
-            //     name: fullName, cpf, gender,
-            //     councilNumber, councilUF, councilAcronym, councilCustomAcronym,
-            //     updatedAt: now
-            // });
-
-            showToast('Usuário atualizado com sucesso!');
-            window.closeModal('modal-invite');
-            window.loadLocalUsers();
-        } catch (err) {
-            console.error(err);
-            showToast(err.message || 'Erro ao salvar alterações.', 'error');
-        } finally {
-            btn.disabled = false;
-            btn.innerHTML = oldHtml;
-        }
-        return; // não continuar para o bloco de convite
-    }
-
-    // â”€â”€ MODO CONVITE (padrão) â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
-    btn.innerHTML = `<i data-lucide="loader-2" class="w-4 h-4 animate-spin"></i> Enviando...`;
 
     const payload = {
         establishmentId: currentInstId,
@@ -1326,21 +1181,21 @@ document.getElementById('form-invite')?.addEventListener('submit', async (e) => 
         cpf: document.getElementById('invite-cpf').value || null,
         gender: document.getElementById('invite-gender').value || 'M',
         roles: selectedRoles,
-        customFields,
+        customFields: customFields,
         observation: 'Convidado via Painel Local'
     };
 
     try {
-        // Passo 3 â€” Execução da Cloud Function
+        // Passo 3 — Execução da Cloud Function
         const secureInviteUser = httpsCallable(functions, 'secureInviteUser');
         const res = await secureInviteUser(payload);
-        // Passo 4 â€” Feedback de sucesso
+        // Passo 4 — Feedback de sucesso
         showToast('Convite enviado com sucesso!', 'success');
         window.closeModal('modal-invite');
         window.loadLocalUsers();
     } catch (err) {
         console.error(err);
-        // Passo 4 (falha) â€” Modal de erro garantindo visibilidade ao administrador
+        // Passo 4 (falha) — Modal de erro garantindo visibilidade ao administrador
         RegexUI.error(
             'Erro ao Enviar Convite',
             err.message || 'Ocorreu um erro inesperado ao tentar enviar o convite. Tente novamente.'
@@ -1361,15 +1216,10 @@ window.loadLocalUsers = async function () {
         const _collection = collection;
         const querySnapshot = await getDocs(_collection(db, `institutions/${currentInstId}/users`));
 
-        // Cache roles da instituição (globais + específicos desta inst)
+        // Cache global roles for title resolution
         const rolesSnap = await getDocs(_collection(db, 'app_roles'));
         const rolesCache = {};
-        rolesSnap.forEach(r => {
-            const d = r.data();
-            if (d.institution_id === currentInstId || d.institution_id === null || d.institution_id === undefined) {
-                rolesCache[r.id] = d;
-            }
-        });
+        rolesSnap.forEach(r => rolesCache[r.id] = r.data());
 
         let html = '';
         if (querySnapshot.empty) {
@@ -1378,12 +1228,7 @@ window.loadLocalUsers = async function () {
             querySnapshot.forEach(doc => {
                 const data = doc.data();
                 const uid = doc.id;
-                const rolesStr = data.roles && data.roles.length
-                    ? data.roles.map(r => {
-                        const rd = rolesCache[r];
-                        return rd ? (rd.name || rd.acronym || r) : `<span class="text-slate-600 text-[10px]" title="ID: ${r}">Cargo não identificado</span>`;
-                    }).join(', ')
-                    : 'Nenhum';
+                const rolesStr = data.roles && data.roles.length ? data.roles.join(', ') : 'Nenhum';
 
                 let statusBadge = `<span class="bg-slate-800 text-slate-400 px-2 py-1 rounded text-[10px] font-bold">DESCONHECIDO</span>`;
                 if (data.status === 'ACTIVE' || !data.status) statusBadge = `<span class="bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 px-2 py-1 rounded text-[10px] font-bold">ATIVO</span>`;
@@ -1423,13 +1268,7 @@ window.loadLocalUsers = async function () {
                          </td>
                          <td class="p-5 text-sm font-mono text-emerald-400">${rolesStr}</td>
                          <td class="p-5">${statusBadge}</td>
-                         <td class="p-5 text-right flex items-center justify-end gap-1">
-                             <button onclick="openEditUserModal('${uid}')" class="p-2 text-blue-400 hover:text-white hover:bg-blue-600 rounded transition" title="Editar">
-                                    <i data-lucide="pencil" class="w-4 h-4"></i>
-                                </button>
-                             <button onclick="resendInvite('${uid}', '${data.email}')" class="p-2 text-amber-400 hover:text-white hover:bg-amber-600 rounded transition" title="Reenviar Convite por Email">
-                                    <i data-lucide="mail" class="w-4 h-4"></i>
-                                </button>
+                         <td class="p-5 text-right">
                              ${data.status === 'REVOKED' ?
                         `<button onclick="toggleUserStatus('${uid}', '${data.email}', 'RESTORE')" class="p-2 text-emerald-500 hover:text-white hover:bg-emerald-600 rounded transition" title="Restaurar Acesso">
                                     <i data-lucide="check-circle" class="w-4 h-4"></i>
@@ -1438,7 +1277,7 @@ window.loadLocalUsers = async function () {
                                     <i data-lucide="ban" class="w-4 h-4"></i>
                                 </button>`
                     }
-                    ${isSuperAdmin ? `<button onclick="superAdminOverride('${uid}', '${data.email}', '${(data.fullName || '').replace(/'/g, "\\\\'")}')" class="p-2 text-amber-500 hover:text-white hover:bg-amber-600 rounded transition ml-1" title="ðŸ›¡ï¸ Master Override">
+                    ${isSuperAdmin ? `<button onclick="superAdminOverride('${uid}', '${data.email}', '${(data.fullName || '').replace(/'/g, "\\\\'")}')" class="p-2 text-amber-500 hover:text-white hover:bg-amber-600 rounded transition ml-1" title="🛡️ Master Override">
                                     <i data-lucide="shield" class="w-4 h-4"></i>
                                 </button>` : ''}
                          </td>
@@ -1455,19 +1294,6 @@ window.loadLocalUsers = async function () {
     }
 }
 
-window.resendInvite = async function (uid, email) {
-    if (!confirm(`Reenviar email de convite para ${email}?`)) return;
-    try {
-        showToast('Reenviando convite...', 'success');
-        const resendFn = httpsCallable(functions, 'resendInviteEmail');
-        await resendFn({ uid, institutionId: currentInstId });
-        showToast(`Convite reenviado para ${email}`, 'success');
-    } catch (err) {
-        console.error(err);
-        showToast('Erro ao reenviar convite: ' + (err.message || err), 'error');
-    }
-};
-
 window.toggleUserStatus = async function (uid, email, action) {
     const actionLabel = action === 'REVOKE' ? 'REVOGAR' : 'RESTAURAR';
     const isConfirmed = action === 'REVOKE'
@@ -1475,12 +1301,12 @@ window.toggleUserStatus = async function (uid, email, action) {
             `${actionLabel} Acesso`,
             `Tem certeza que deseja ${actionLabel.toLowerCase()} o acesso de ${email}?`,
             { confirmButtonText: `Sim, ${actionLabel.toLowerCase()}` }
-        )
+          )
         : await RegexUI.confirm(
             `${actionLabel} Acesso`,
             `Tem certeza que deseja ${actionLabel.toLowerCase()} o acesso de ${email}?`,
             { confirmButtonText: `Sim, ${actionLabel.toLowerCase()}`, icon: 'question' }
-        );
+          );
     if (!isConfirmed) return;
 
     try {
@@ -1498,7 +1324,7 @@ window.toggleUserStatus = async function (uid, email, action) {
 // --- SUPER ADMIN OVERRIDE (usa RegexUI em vez de confirm nativo) ---
 window.superAdminOverride = async function (uid, email, fullName) {
     const confirmed = await RegexUI.danger(
-        'ðŸ›¡ï¸ Super Admin Override',
+        '🛡️ Super Admin Override',
         `Excluir usuário "${fullName}"? Esta ação será executada com privilégios de Super Admin.`,
         { confirmButtonText: 'Sim, excluir' }
     );
@@ -1670,122 +1496,15 @@ window.loadValidityDashboard = async function () {
     }
 };
 
-// NOTE: switchTab é declarado no HTML inline <script>. Não sobrescrever aqui.
-
-// ─── FUNÇÕES / ATRIBUIÇÕES ────────────────────────────────────────────────────
-
-async function _populateFunctionRoleSelect() {
-    const sel = document.getElementById('function-role-select');
-    if (!sel) return;
-    const snap = await getDocs(query(collection(db, 'app_roles')));
-    const roles = snap.docs
-        .filter(d => d.data().institution_id === currentInstId || d.data().institution_id === null)
-        .map(d => ({ id: d.id, name: d.data().name || d.id }));
-    sel.innerHTML = `<option value="">Selecione um cargo...</option>` +
-        roles.map(r => `<option value="${r.id}" data-name="${r.name}">${r.name}</option>`).join('');
+// Auto-populate filter when loading validity dashboard
+const originalSwitchTab = window.switchTab;
+window.switchTab = function (tabId) {
+    if (originalSwitchTab) {
+        // We redefine it completely in the HTML scope usually, but let's hook into it or rely on the HTML directly.
+        // Actually, switchTab is declared in HTML, so we can't easily proxy it here without risk.
+        // The HTML already checks `tabId === 'validity' && loadValidityDashboard`. 
+    }
 }
-
-window.loadFunctions = async function () {
-    if (!currentInstId) return;
-    const container = document.getElementById('functions-table-body');
-    container.innerHTML = `<div class="p-4 text-center"><i data-lucide="loader-2" class="w-5 h-5 animate-spin text-violet-400 mx-auto"></i></div>`;
-    if (window.lucide) window.lucide.createIcons();
-
-    try {
-        await _populateFunctionRoleSelect();
-
-        const q = query(
-            collection(db, 'hospital_functions'),
-            where('institution_id', '==', currentInstId),
-            orderBy('name')
-        );
-        const snap = await getDocs(q);
-
-        if (snap.empty) {
-            container.innerHTML = `<p class="text-sm text-slate-500 text-center py-6">Nenhuma função cadastrada ainda.</p>`;
-            return;
-        }
-
-        container.innerHTML = snap.docs.map(d => {
-            const fn = d.data();
-            const isInactive = fn.status === 'INACTIVE';
-            return `
-                <div class="flex items-center justify-between p-3 bg-slate-800/50 rounded-lg border border-transparent hover:border-violet-500/30 transition-colors ${isInactive ? 'opacity-50' : ''}">
-                    <div>
-                        <div class="text-sm font-bold text-slate-200">${fn.name}</div>
-                        <div class="text-[10px] text-slate-500 mt-0.5">${fn.role_name || fn.role_id || '—'}</div>
-                    </div>
-                    <div class="flex items-center gap-2">
-                        <span class="text-[10px] px-2 py-0.5 rounded-full border ${isInactive ? 'text-slate-500 border-slate-600' : 'text-emerald-400 border-emerald-500/30 bg-emerald-500/10'}">
-                            ${isInactive ? 'Inativa' : 'Ativa'}
-                        </span>
-                        <button onclick="window.toggleFunctionStatus('${d.id}', '${fn.status}')"
-                            class="p-1.5 text-slate-500 hover:text-amber-400 hover:bg-slate-700 rounded transition"
-                            title="${isInactive ? 'Ativar' : 'Inativar'}">
-                            <i data-lucide="${isInactive ? 'eye' : 'eye-off'}" class="w-3.5 h-3.5"></i>
-                        </button>
-                        <button onclick="window.deleteFunction('${d.id}', '${fn.name.replace(/'/g, "\\'")}')"
-                            class="p-1.5 text-slate-500 hover:text-red-400 hover:bg-slate-700 rounded transition" title="Excluir">
-                            <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
-                        </button>
-                    </div>
-                </div>
-            `;
-        }).join('');
-        if (window.lucide) window.lucide.createIcons();
-    } catch (err) {
-        console.error(err);
-        container.innerHTML = `<p class="text-sm text-red-400 p-4">Erro ao carregar funções.</p>`;
-    }
-};
-
-window.toggleFunctionStatus = async function (id, currentStatus) {
-    const newStatus = currentStatus === 'INACTIVE' ? 'ACTIVE' : 'INACTIVE';
-    try {
-        await updateDoc(doc(db, 'hospital_functions', id), { status: newStatus });
-        showToast(`Função ${newStatus === 'ACTIVE' ? 'ativada' : 'inativada'}.`);
-        await window.loadFunctions();
-    } catch (err) { showToast('Erro ao atualizar.', 'error'); }
-};
-
-window.deleteFunction = async function (id, name) {
-    if (!confirm(`Excluir a função "${name}"?`)) return;
-    try {
-        await deleteDoc(doc(db, 'hospital_functions', id));
-        showToast('Função excluída.');
-        await window.loadFunctions();
-    } catch (err) { showToast('Erro ao excluir.', 'error'); }
-};
-
-document.getElementById('form-function')?.addEventListener('submit', async (e) => {
-    e.preventDefault();
-    if (!currentInstId) return;
-    const btn = e.submitter;
-    const name = document.getElementById('function-name').value.trim();
-    const sel = document.getElementById('function-role-select');
-    const roleId = sel.value;
-    const roleName = sel.selectedOptions[0]?.dataset.name || '';
-    if (!name || !roleId) { showToast('Preencha todos os campos.', 'error'); return; }
-
-    btn.disabled = true;
-    try {
-        await addDoc(collection(db, 'hospital_functions'), {
-            name,
-            role_id: roleId,
-            role_name: roleName,
-            institution_id: currentInstId,
-            status: 'ACTIVE',
-            createdAt: serverTimestamp()
-        });
-        showToast('Função adicionada com sucesso.');
-        e.target.reset();
-        await window.loadFunctions();
-    } catch (err) {
-        showToast('Erro ao salvar função.', 'error');
-    } finally {
-        btn.disabled = false;
-    }
-});
 
 // Populate Sector Filter
 async function populateValidityFilter() {
@@ -1821,7 +1540,7 @@ window.loadValidityDashboard = async function () {
     await _loadVal();
 }
 
-// --- SALVAR DADOS BíSICOS DA UNIDADE (inline form in "details-form") ---
+// --- SALVAR DADOS BÁSICOS DA UNIDADE (inline form in "details-form") ---
 document.addEventListener('DOMContentLoaded', () => {
     const detailsForm = document.getElementById('details-form');
     if (!detailsForm) return;
@@ -1838,22 +1557,16 @@ document.addEventListener('DOMContentLoaded', () => {
             if (window.lucide) window.lucide.createIcons();
         }
 
-        const name = (document.getElementById('df-name')?.value || '').trim();
+        const name     = (document.getElementById('df-name')?.value || '').trim();
         const tradeName = (document.getElementById('df-tradeName')?.value || '').trim();
-        const cnpj = (document.getElementById('df-cnpj')?.value || '').trim();
-        const cnes = (document.getElementById('df-cnes')?.value || '').trim();
+        const cnpj     = (document.getElementById('df-cnpj')?.value || '').trim();
+        const cnes     = (document.getElementById('df-cnes')?.value || '').trim();
 
         try {
-            const instData = { name, tradeName, cnpj, cnes, updated_at: new Date() };
-
-            await updateDoc(doc(db, 'institutions', currentInstId), instData);
-
-            // Sincroniza também com o sub-documento de configurações para leitura pelo dashboard
-            await setDoc(
-                doc(db, 'institutions', currentInstId, 'configurations', 'main'),
-                instData,
-                { merge: true }
-            );
+            await updateDoc(doc(db, 'institutions', currentInstId), {
+                name, tradeName, cnpj, cnes,
+                updated_at: new Date()
+            });
 
             const nameDisplay = document.getElementById('inst-name-display');
             if (nameDisplay) nameDisplay.innerText = name || 'Sem Nome';
@@ -1872,257 +1585,273 @@ document.addEventListener('DOMContentLoaded', () => {
     });
 });
 
-// ─────────────────────────────────────────────────────────────────────────────
-// TV DEVICES — Pareamento e Gestão de Painéis de Chamada
-// ─────────────────────────────────────────────────────────────────────────────
+// ═══════════════════════════════════════════════════════════════════
+//  TV DEVICES — Pairing, Commands & Remote Control
+// ═══════════════════════════════════════════════════════════════════
 
-// Rate limiting: máx 5 tentativas em 5 minutos
-const _tvPairAttempts = { count: 0, resetAt: 0 };
-const TV_MAX_ATTEMPTS = 5;
-const TV_COOLDOWN_MS  = 5 * 60 * 1000; // 5 min
+/**
+ * Load all paired TV devices for the current institution
+ * and render them in the devices table.
+ */
+window.loadPairedDevices = async function () {
+    const container = document.getElementById('devices-table-container');
+    if (!container || !currentInstId) return;
 
-function _tvCheckRateLimit() {
-    const now = Date.now();
-    if (now > _tvPairAttempts.resetAt) {
-        _tvPairAttempts.count   = 0;
-        _tvPairAttempts.resetAt = now + TV_COOLDOWN_MS;
-    }
-    if (_tvPairAttempts.count >= TV_MAX_ATTEMPTS) {
-        const waitSec = Math.ceil((_tvPairAttempts.resetAt - now) / 1000);
-        const waitMin = Math.ceil(waitSec / 60);
-        throw new Error(`Muitas tentativas. Aguarde ${waitMin} minuto(s).`);
-    }
-    _tvPairAttempts.count++;
-}
-
-function _tvShowError(msg) {
-    const el = document.getElementById('pair-error');
-    if (!el) return;
-    el.textContent = msg;
-    el.classList.remove('hidden');
-    setTimeout(() => el.classList.add('hidden'), 6000);
-}
-
-// Carrega a lista de TVs vinculadas a esta instituição
-window.loadDevices = async function () {
-    if (!currentInstId) return;
-    const container = document.getElementById('devices-list');
-    if (!container) return;
-    container.innerHTML = `<div class="flex items-center justify-center gap-2 py-8 text-slate-600">
-        <i data-lucide="loader-2" class="w-4 h-4 animate-spin"></i> Carregando...
-    </div>`;
+    container.innerHTML = `
+        <div class="p-10 text-center text-slate-500 flex flex-col items-center gap-2">
+            <i data-lucide="loader-2" class="w-8 h-8 animate-spin text-indigo-500"></i>
+            <span class="text-sm">A carregar dispositivos…</span>
+        </div>`;
     if (window.lucide) window.lucide.createIcons();
 
     try {
-        const q = query(
-            collection(db, 'tv_pairings'),
-            where('institution_id', '==', currentInstId),
-            where('status', '==', 'LINKED'),
-            orderBy('linkedAt', 'desc'),
-            limit(20)
+        const snap = await getDocs(
+            query(
+                collection(db, 'tv_pairings'),
+                where('institution_id', '==', currentInstId)
+            )
         );
-        const snap = await getDocs(q);
 
         if (snap.empty) {
-            container.innerHTML = `<p class="text-slate-600 text-sm text-center py-8">Nenhuma TV vinculada ainda.</p>`;
+            container.innerHTML = `
+                <div class="p-10 text-center text-slate-500 flex flex-col items-center gap-2">
+                    <i data-lucide="tv-2" class="w-8 h-8 text-slate-700"></i>
+                    <span class="text-sm">Nenhum dispositivo vinculado ainda.</span>
+                    <span class="text-xs text-slate-600">Abra tv.html num ecrã e insira o código acima.</span>
+                </div>`;
+            if (window.lucide) window.lucide.createIcons();
             return;
         }
 
-        // Buscar nomes dos locais em paralelo
-        const locationIds = [...new Set(snap.docs.map(d => d.data().location_id).filter(Boolean))];
-        const locationNames = {};
-        await Promise.all(locationIds.map(async id => {
-            try {
-                const locSnap = await getDoc(doc(db, 'hospital_locations', id));
-                if (locSnap.exists()) locationNames[id] = locSnap.data().name || id;
-            } catch (_) {}
-        }));
-
-        container.innerHTML = snap.docs.map(d => {
+        const rows = snap.docs.map(d => {
             const data = d.data();
-            const locName = locationNames[data.location_id] || 'Local desconhecido';
-            const linkedAt = data.linkedAt?.toDate?.()?.toLocaleString('pt-BR') ?? '—';
+            const linkedAt = data.linkedAt?.toDate?.()?.toLocaleDateString('pt-BR') ?? '—';
+            const statusBadge = data.status === 'LINKED'
+                ? `<span class="inline-flex items-center gap-1 bg-emerald-900/40 text-emerald-400 border border-emerald-700/50 text-[10px] font-bold px-2 py-0.5 rounded-full">
+                       <span class="w-1.5 h-1.5 bg-emerald-400 rounded-full animate-pulse"></span>Vinculado
+                   </span>`
+                : `<span class="inline-flex items-center gap-1 bg-slate-800 text-slate-500 border border-slate-700 text-[10px] font-bold px-2 py-0.5 rounded-full">
+                       <span class="w-1.5 h-1.5 bg-slate-500 rounded-full"></span>Pendente
+                   </span>`;
             return `
-            <div class="flex items-center justify-between p-4 bg-slate-950 border border-slate-800 rounded-xl hover:border-slate-700 transition-colors group">
-                <div class="flex items-center gap-4">
-                    <div class="w-10 h-10 bg-emerald-500/10 border border-emerald-500/20 rounded-xl flex items-center justify-center flex-shrink-0">
-                        <i data-lucide="tv-2" class="w-5 h-5 text-emerald-400"></i>
-                    </div>
-                    <div>
-                        <div class="text-sm font-bold text-white">${locName}</div>
-                        <div class="text-[10px] text-slate-600 font-mono mt-0.5">ID: ${data.deviceId?.substring(0,16)}…</div>
-                    </div>
-                </div>
-                <div class="flex items-center gap-4">
-                    <div class="text-right hidden sm:block">
-                        <div class="text-[10px] text-slate-600">Vinculado em</div>
-                        <div class="text-xs text-slate-500">${linkedAt}</div>
-                    </div>
-                    <button onclick="window.unlinkTvDevice('${d.id}', '${locName}')"
-                        class="opacity-0 group-hover:opacity-100 p-2 text-slate-600 hover:text-red-400 hover:bg-red-500/10 rounded-lg transition-all"
-                        title="Desvincular TV">
-                        <i data-lucide="unlink" class="w-4 h-4"></i>
-                    </button>
-                </div>
-            </div>`;
+                <tr class="border-b border-slate-800 hover:bg-slate-900/50 transition-colors">
+                    <td class="px-5 py-3 text-xs font-mono text-slate-400">${d.id.slice(0,12)}…</td>
+                    <td class="px-5 py-3 text-xs text-slate-300">${data.locationName || '—'}</td>
+                    <td class="px-5 py-3">${statusBadge}</td>
+                    <td class="px-5 py-3 text-xs text-slate-500">${linkedAt}</td>
+                    <td class="px-5 py-3 text-right">
+                        <button onclick="window.unlinkTvDevice('${d.id}')"
+                            class="text-xs text-red-400 hover:text-red-300 hover:bg-red-900/20 border border-red-900/30 px-3 py-1 rounded-lg transition-colors">
+                            Desvincular
+                        </button>
+                    </td>
+                </tr>`;
         }).join('');
 
+        container.innerHTML = `
+            <div class="overflow-x-auto">
+                <table class="w-full text-left">
+                    <thead>
+                        <tr class="bg-slate-950 text-[10px] uppercase tracking-wider text-slate-500 font-bold">
+                            <th class="px-5 py-3">ID Dispositivo</th>
+                            <th class="px-5 py-3">Localização</th>
+                            <th class="px-5 py-3">Status</th>
+                            <th class="px-5 py-3">Vinculado em</th>
+                            <th class="px-5 py-3 text-right">Ações</th>
+                        </tr>
+                    </thead>
+                    <tbody class="divide-y divide-slate-800/60">${rows}</tbody>
+                </table>
+            </div>`;
+
+        // Populate location selector while we're here
+        _populateTvLocationSelect();
+
     } catch (err) {
-        console.error(err);
-        container.innerHTML = `<p class="text-red-400 text-sm text-center py-8">Erro ao carregar dispositivos.</p>`;
+        console.error('[TV] loadPairedDevices:', err);
+        container.innerHTML = `<div class="p-8 text-center text-red-400 text-sm">Erro ao carregar dispositivos.</div>`;
     }
     if (window.lucide) window.lucide.createIcons();
 };
 
-// Passo 1: Valida o código e abre modal de seleção de local
-window.linkTvDevice = async function () {
-    const code = (document.getElementById('pair-code-input')?.value || '').trim();
+/**
+ * Populate the location dropdown in the pairing form.
+ */
+async function _populateTvLocationSelect() {
+    const sel = document.getElementById('tv-pair-location');
+    if (!sel || !currentInstId) return;
+    try {
+        const snap = await getDocs(
+            query(collection(db, 'hospital_locations'),
+                  where('institution_id', '==', currentInstId),
+                  orderBy('name'))
+        );
+        const opts = snap.docs.map(d =>
+            `<option value="${d.id}">${d.data().name || d.id}</option>`
+        ).join('');
+        sel.innerHTML = `<option value="">Geral / Sem localização</option>${opts}`;
+    } catch (_) { /* non-critical */ }
+}
+
+/**
+ * Pair a TV device using the 6-digit code entered by admin.
+ */
+window.pairTvDevice = async function () {
+    const code     = (document.getElementById('tv-pair-code')?.value || '').trim();
+    const locId    = document.getElementById('tv-pair-location')?.value || '';
+    const locName  = document.getElementById('tv-pair-location')?.selectedOptions[0]?.text || '';
 
     if (!/^\d{6}$/.test(code)) {
-        _tvShowError('Digite exatamente 6 dígitos numéricos.');
+        showToast('Insira um código de 6 dígitos válido.', 'error');
         return;
     }
 
     try {
-        _tvCheckRateLimit();
-    } catch (limitErr) {
-        _tvShowError(limitErr.message);
-        return;
-    }
-
-    const btn = document.getElementById('btn-pair-tv');
-    const oldHtml = btn?.innerHTML;
-    if (btn) {
-        btn.disabled = true;
-        btn.innerHTML = `<i data-lucide="loader-2" class="w-4 h-4 animate-spin"></i> Buscando...`;
-        if (window.lucide) window.lucide.createIcons();
-    }
-
-    try {
-        // Código válido há no máximo 10 minutos
-        const cutoff = new Date(Date.now() - 10 * 60 * 1000);
-
-        const q = query(
-            collection(db, 'tv_pairings'),
-            where('code', '==', code),
-            where('status', '==', 'PENDING')
+        // Find the device with this code and PENDING status
+        const snap = await getDocs(
+            query(collection(db, 'tv_pairings'),
+                  where('code', '==', code),
+                  where('status', '==', 'PENDING'),
+                  limit(1))
         );
-        const snap = await getDocs(q);
 
-        // Filtrar por expiração no cliente (evita index composto extra)
-        const validDoc = snap.docs.find(d => {
-            const created = d.data().createdAt?.toDate?.();
-            return created && created > cutoff;
-        });
-
-        if (!validDoc) {
-            _tvShowError('Código inválido, já utilizado ou expirado (>10 min).');
+        if (snap.empty) {
+            showToast('Código não encontrado ou já utilizado.', 'error');
             return;
         }
 
-        // Armazenar doc ID temporariamente
-        document.getElementById('pair-tv-doc-id').value = validDoc.id;
+        const pairingDoc = snap.docs[0];
 
-        // Preencher o select de locais
-        const locSelect = document.getElementById('pair-tv-location');
-        locSelect.innerHTML = '<option value="">Carregando...</option>';
+        // Get institution name
+        const instSnap = await getDoc(doc(db, 'institutions', currentInstId));
+        const instName = instSnap.data()?.name || 'Clínica';
 
-        const locsSnap = await getDocs(query(
-            collection(db, 'hospital_locations'),
-            where('institution_id', '==', currentInstId),
-            orderBy('name')
-        ));
-        locSelect.innerHTML = '<option value="">Selecione o local...</option>' +
-            locsSnap.docs.map(d => `<option value="${d.id}">${d.data().name || d.id}</option>`).join('');
+        await updateDoc(pairingDoc.ref, {
+            status:       'LINKED',
+            institution_id: currentInstId,
+            location_id:  locId   || null,
+            locationName: locId ? locName.replace('Geral / Sem localização', '') : 'Geral',
+            instName,
+            linkedBy:     currentUserId,
+            linkedAt:     serverTimestamp(),
+            updatedAt:    serverTimestamp()
+        });
 
-        // Abrir modal
-        window.openModal('modal-pair-tv');
-        if (window.lucide) window.lucide.createIcons();
-
+        showToast('Dispositivo vinculado com sucesso!');
+        document.getElementById('tv-pair-code').value = '';
+        window.loadPairedDevices();
     } catch (err) {
-        console.error(err);
-        _tvShowError('Erro ao buscar código. Tente novamente.');
-    } finally {
-        if (btn) {
-            btn.disabled = false;
-            btn.innerHTML = oldHtml;
-            if (window.lucide) window.lucide.createIcons();
-        }
+        console.error('[TV] pairTvDevice:', err);
+        showToast('Erro ao vincular dispositivo.', 'error');
     }
 };
 
-// Passo 2: Confirma o pareamento gravando no Firestore
-window.confirmTvPairing = async function () {
-    const docId      = document.getElementById('pair-tv-doc-id')?.value;
-    const locationId = document.getElementById('pair-tv-location')?.value;
-    const locationName = document.getElementById('pair-tv-location')
-        ?.selectedOptions[0]?.text || 'Local';
+/**
+ * Unlink a TV device.
+ */
+window.unlinkTvDevice = async function (deviceId) {
+    const confirmed = await RegexUI.danger(
+        'Desvincular Dispositivo',
+        'Este ecrã voltará ao modo de pareamento. Continuar?',
+        { confirmText: 'Desvincular' }
+    );
+    if (!confirmed) return;
 
-    if (!docId || !locationId) {
-        showToast('Selecione um local antes de confirmar.', 'error');
+    try {
+        await updateDoc(doc(db, 'tv_pairings', deviceId), {
+            status:        'PENDING',
+            institution_id: null,
+            location_id:   null,
+            locationName:  null,
+            instName:      null,
+            updatedAt:     serverTimestamp()
+        });
+        showToast('Dispositivo desvinculado.');
+        window.loadPairedDevices();
+    } catch (err) {
+        console.error('[TV] unlinkTvDevice:', err);
+        showToast('Erro ao desvincular dispositivo.', 'error');
+    }
+};
+
+/**
+ * Send a remote command to all paired TV panels.
+ *
+ * type = 'REFRESH' → all TVs reload
+ * type = 'ALERT'   → prompt for message, broadcast globalAlert
+ *
+ * After 35 s the globalAlert is automatically cleared (timeout-based).
+ */
+window.sendTvCommand = async function (type) {
+    if (!currentInstId) return;
+
+    const cmdRef = doc(db, `institutions/${currentInstId}/configurations/tv_commands`);
+
+    if (type === 'REFRESH') {
+        const ok = await RegexUI.confirm(
+            'Recarregar Painéis',
+            'Todos os ecrãs desta unidade serão recarregados agora. Confirmar?',
+            { confirmText: 'Recarregar' }
+        );
+        if (!ok) return;
+
+        try {
+            await setDoc(cmdRef, {
+                lastCommand: 'REFRESH',
+                timestamp:   serverTimestamp()
+            }, { merge: true });
+            showToast('Comando de recarga enviado a todos os painéis.');
+        } catch (err) {
+            console.error('[TV] sendTvCommand REFRESH:', err);
+            showToast('Erro ao enviar comando.', 'error');
+        }
         return;
     }
 
-    const btn = document.querySelector('#modal-pair-tv button[onclick*="confirmTvPairing"]');
-    const oldHtml = btn?.innerHTML;
-    if (btn) {
-        btn.disabled = true;
-        btn.innerHTML = `<i data-lucide="loader-2" class="w-4 h-4 animate-spin"></i> Vinculando...`;
-        if (window.lucide) window.lucide.createIcons();
-    }
-
-    try {
-        await updateDoc(doc(db, 'tv_pairings', docId), {
-            status:         'LINKED',
-            institution_id: currentInstId,
-            location_id:    locationId,
-            linkedBy:       currentUserId,
-            linkedAt:       serverTimestamp(),
+    if (type === 'ALERT') {
+        const { value: message } = await Swal.fire({
+            title: 'Alerta Geral',
+            input: 'textarea',
+            inputLabel: 'Mensagem a exibir nos ecrãs (30 segundos)',
+            inputPlaceholder: 'Ex: Sistema do convênio fora do ar…',
+            inputAttributes: { rows: 3 },
+            showCancelButton: true,
+            confirmButtonText: 'Enviar Alerta',
+            cancelButtonText: 'Cancelar',
+            confirmButtonColor: '#d97706',
+            cancelButtonColor: '#dcdfe1',
+            customClass: {
+                popup: 'swal-regexmed-popup',
+                title: 'swal-regexmed-title',
+            },
+            inputValidator: (v) => (!v || !v.trim()) ? 'Escreva uma mensagem.' : null
         });
 
-        window.closeModal('modal-pair-tv');
-        document.getElementById('pair-code-input').value = '';
-        showToast(`✅ TV vinculada com sucesso à ${locationName}!`);
-        window.loadDevices();
+        if (!message || !message.trim()) return;
 
-    } catch (err) {
-        console.error(err);
-        showToast('Erro ao vincular TV. Tente novamente.', 'error');
-    } finally {
-        if (btn) {
-            btn.disabled = false;
-            btn.innerHTML = oldHtml;
-            if (window.lucide) window.lucide.createIcons();
+        try {
+            await setDoc(cmdRef, {
+                globalAlert:    message.trim(),
+                alertTimestamp: serverTimestamp(),
+                lastCommand:    'ALERT',
+                timestamp:      serverTimestamp()
+            }, { merge: true });
+
+            showToast('Alerta enviado. Os ecrãs irão exibir a mensagem.');
+
+            // Auto-clear the globalAlert after 35 s so TVs loaded after TTL don't see stale message
+            setTimeout(async () => {
+                try {
+                    await setDoc(cmdRef, {
+                        globalAlert:    '',
+                        alertTimestamp: serverTimestamp()
+                    }, { merge: true });
+                } catch (_) { /* silent cleanup */ }
+            }, 35000);
+
+        } catch (err) {
+            console.error('[TV] sendTvCommand ALERT:', err);
+            showToast('Erro ao enviar alerta.', 'error');
         }
-    }
-};
-
-// Desvincular TV (reverte status para UNLINKED)
-window.unlinkTvDevice = async function (docId, locationName) {
-    const confirmed = await Swal.fire({
-        title: 'Desvincular TV?',
-        text: `A TV em "${locationName}" exibirá o código de pareamento novamente.`,
-        icon: 'warning',
-        showCancelButton: true,
-        confirmButtonColor: '#ef4444',
-        cancelButtonColor: '#475569',
-        confirmButtonText: 'Sim, desvincular',
-        cancelButtonText: 'Cancelar',
-        background: '#0f172a',
-        color: '#f1f5f9',
-    });
-    if (!confirmed.isConfirmed) return;
-
-    try {
-        await updateDoc(doc(db, 'tv_pairings', docId), {
-            status:     'UNLINKED',
-            unlinkedBy: currentUserId,
-            unlinkedAt: serverTimestamp(),
-        });
-        showToast('TV desvinculada. O pareamento será solicitado novamente.');
-        window.loadDevices();
-    } catch (err) {
-        console.error(err);
-        showToast('Erro ao desvincular TV.', 'error');
     }
 };

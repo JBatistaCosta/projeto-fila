@@ -1,327 +1,385 @@
-// src/tv.js — Smart TV Pairing & Call Panel
-import { app } from './config/firebase.js';
+// src/tv.js — Smart TV Pairing & Panel Controller
+// Flow: generate code → admin pairs → onSnapshot activates panel
+// Command receiver: listens to institutions/{instId}/configurations/tv_commands
+
+import { initializeApp } from 'https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js';
 import {
-    getFirestore, doc, getDoc, addDoc, collection,
-    onSnapshot, updateDoc, serverTimestamp, query,
-    where, orderBy, limit, Timestamp
-} from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+    getFirestore, doc, setDoc, getDoc, onSnapshot,
+    collection, query, where, orderBy, limit,
+    serverTimestamp, getDocs
+} from 'https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js';
+import { firebaseConfig } from './config/firebase.js';
 
-const db = getFirestore(app);
-const TV_CONFIG_KEY = 'tv_config';
-const PAIRING_TTL_MS = 10 * 60 * 1000; // 10 minutes
+// ─────────────────────────────────────────────────────────────────────────────
+// Firebase init (tv.html is a standalone page outside the main SPA)
+// ─────────────────────────────────────────────────────────────────────────────
+const app = initializeApp(firebaseConfig, 'tv-panel');
+const db  = getFirestore(app);
 
-// ─── Utilities ────────────────────────────────────────────────────────────────
+// ─────────────────────────────────────────────────────────────────────────────
+// Constants
+// ─────────────────────────────────────────────────────────────────────────────
+const CODE_LENGTH      = 6;
+const CODE_TTL_MS      = 10 * 60 * 1000;   // 10 min
+const ALERT_TTL_MS     = 30 * 1000;        // 30 s auto-dismiss
+const RATE_LIMIT_COUNT = 5;
+const RATE_LIMIT_MS    = 5 * 60 * 1000;    // 5 min window
+const MAX_HISTORY      = 10;
+
+// ─────────────────────────────────────────────────────────────────────────────
+// State
+// ─────────────────────────────────────────────────────────────────────────────
+let deviceId    = null;
+let pairingCode = null;
+let tvConfig    = null;   // { institution_id, location_id, locationName, instName }
+let unsubPairing  = null;
+let unsubQueue    = null;
+let unsubCommands = null;
+let alertTimer    = null;
+let callHistory   = [];
+let clockInterval = null;
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Helpers
+// ─────────────────────────────────────────────────────────────────────────────
+function generateDeviceId() {
+    const chars = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789';
+    return Array.from({ length: 32 }, () => chars[Math.floor(Math.random() * chars.length)]).join('');
+}
 
 function generateCode() {
     return String(Math.floor(100000 + Math.random() * 900000));
 }
 
-function generateUUID() {
-    return crypto.randomUUID?.() ??
-        'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, c => {
-            const r = Math.random() * 16 | 0;
-            return (c === 'x' ? r : (r & 0x3 | 0x8)).toString(16);
-        });
+function el(id) { return document.getElementById(id); }
+
+function showScreen(name) {
+    ['pairing-screen', 'panel-screen'].forEach(id => {
+        const node = el(id);
+        if (node) node.classList.add('hidden');
+    });
+    const target = el(name);
+    if (target) {
+        target.classList.remove('hidden');
+        target.classList.add('flex');
+    }
 }
 
-function formatCodeDigits(code) {
-    const digits = code.split('');
-    return digits.map((d, i) => {
-        const sep = i === 2 ? '<span class="digit-separator">·</span>' : '';
-        return `${sep}<span class="digit-block">${d}</span>`;
-    }).join('');
-}
-
-function formatTime(date) {
-    return date.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
-}
-
-function formatDate(date) {
-    return date.toLocaleDateString('pt-BR', { weekday: 'long', day: 'numeric', month: 'long' });
-}
-
-// ─── Wake Lock ────────────────────────────────────────────────────────────────
-
-let wakeLock = null;
-async function requestWakeLock() {
-    try {
-        if ('wakeLock' in navigator) {
-            wakeLock = await navigator.wakeLock.request('screen');
-        }
-    } catch (_) {}
-}
-document.addEventListener('visibilitychange', async () => {
-    if (document.visibilityState === 'visible') await requestWakeLock();
-});
-
-// ─── Clock ────────────────────────────────────────────────────────────────────
-
-function startClock(clockId, dateId) {
+// ─────────────────────────────────────────────────────────────────────────────
+// Clock
+// ─────────────────────────────────────────────────────────────────────────────
+function startClock() {
     function tick() {
         const now = new Date();
-        const clockEl = document.getElementById(clockId);
-        if (clockEl) clockEl.textContent = formatTime(now);
-        if (dateId) {
-            const dateEl = document.getElementById(dateId);
-            if (dateEl) dateEl.textContent = formatDate(now);
-        }
+        const h = String(now.getHours()).padStart(2, '0');
+        const m = String(now.getMinutes()).padStart(2, '0');
+        const clockEl = el('clock-display');
+        if (clockEl) clockEl.textContent = `${h}:${m}`;
     }
     tick();
-    setInterval(tick, 1000);
+    clockInterval = setInterval(tick, 15000);
 }
 
-// ─── PAIRING MODE ─────────────────────────────────────────────────────────────
-
-let _pairingUnsubscribe = null;
-let _countdownInterval = null;
-
-async function initPairingMode() {
-    document.getElementById('screen-pairing').classList.remove('hidden');
-    await requestWakeLock();
-    startClock('pair-clock');
-    await startNewPairing();
+// ─────────────────────────────────────────────────────────────────────────────
+// Wake Lock — prevents TV from sleeping
+// ─────────────────────────────────────────────────────────────────────────────
+async function requestWakeLock() {
+    if ('wakeLock' in navigator) {
+        try {
+            await navigator.wakeLock.request('screen');
+        } catch (_) { /* not critical */ }
+    }
 }
 
-async function startNewPairing() {
-    // Clear previous listener
-    if (_pairingUnsubscribe) { _pairingUnsubscribe(); _pairingUnsubscribe = null; }
-    if (_countdownInterval) { clearInterval(_countdownInterval); }
-
-    const code = generateCode();
-    const deviceId = generateUUID();
-    const expiresAt = new Date(Date.now() + PAIRING_TTL_MS);
-
-    // Render code digits
-    document.getElementById('code-display').innerHTML = formatCodeDigits(code);
-
-    // Generate QR code pointing to admin pairing page
-    const pairUrl = `${location.origin}/institution_dashboard.html#pair:${code}`;
-    const canvas = document.getElementById('qr-canvas');
-    QRCode.toCanvas(canvas, pairUrl, { width: 160, margin: 1, color: { dark: '#000', light: '#fff' } });
-
-    // Reset countdown bar animation
-    const bar = document.getElementById('countdown-bar');
-    bar.style.animation = 'none';
-    bar.offsetHeight; // reflow
-    bar.style.animation = 'countdown-tick 600s linear forwards';
-
-    // Countdown timer display
-    let remaining = PAIRING_TTL_MS;
-    _countdownInterval = setInterval(() => {
-        remaining -= 1000;
-        if (remaining <= 0) {
-            clearInterval(_countdownInterval);
-            startNewPairing(); // regenerate
-            return;
-        }
-        const m = Math.floor(remaining / 60000);
-        const s = Math.floor((remaining % 60000) / 1000);
-        const el = document.getElementById('countdown-seconds');
-        if (el) el.textContent = `${m}:${String(s).padStart(2, '0')}`;
-    }, 1000);
-
-    // Create Firestore pairing doc
+// ─────────────────────────────────────────────────────────────────────────────
+// QR Code generation
+// ─────────────────────────────────────────────────────────────────────────────
+async function renderQR(text) {
+    const container = el('qrcode-container');
+    if (!container || typeof QRCode === 'undefined') return;
+    container.innerHTML = '';
     try {
-        const pairingRef = await addDoc(collection(db, 'tv_pairings'), {
-            code,
+        const canvas = document.createElement('canvas');
+        await QRCode.toCanvas(canvas, text, {
+            width: 120,
+            color: { dark: '#6366f1', light: '#0f172a' }
+        });
+        container.appendChild(canvas);
+    } catch (_) { /* silent */ }
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// PAIRING SCREEN — generate or reuse code
+// ─────────────────────────────────────────────────────────────────────────────
+async function initPairing() {
+    showScreen('pairing-screen');
+
+    // Persist device ID across reloads
+    deviceId = localStorage.getItem('tv_device_id');
+    if (!deviceId) {
+        deviceId = generateDeviceId();
+        localStorage.setItem('tv_device_id', deviceId);
+    }
+
+    if (el('device-id-label')) {
+        el('device-id-label').textContent = `ID: ${deviceId.slice(0, 12)}…`;
+    }
+
+    // Reuse existing valid code or create new one
+    const stored = JSON.parse(localStorage.getItem('tv_pairing_code') || 'null');
+    const now = Date.now();
+
+    if (stored && stored.code && (now - stored.createdAt) < CODE_TTL_MS) {
+        pairingCode = stored.code;
+    } else {
+        pairingCode = generateCode();
+        localStorage.setItem('tv_pairing_code', JSON.stringify({
+            code: pairingCode,
+            createdAt: now
+        }));
+    }
+
+    // Show code in UI
+    if (el('pairing-code')) el('pairing-code').textContent = pairingCode;
+
+    // Render QR linking to tv.html?code={code} (for admin mobile use)
+    const qrPayload = `${location.origin}/tv.html?code=${pairingCode}`;
+    await renderQR(qrPayload);
+
+    // Write/refresh the Firestore pairing document (allows admin to find by code)
+    try {
+        await setDoc(doc(db, 'tv_pairings', deviceId), {
+            code: pairingCode,
             deviceId,
             status: 'PENDING',
+            institution_id: null,
+            location_id: null,
             createdAt: serverTimestamp(),
-            expiresAt: Timestamp.fromDate(expiresAt),
+            updatedAt: serverTimestamp()
         });
-
-        // Listen for LINKED status
-        _pairingUnsubscribe = onSnapshot(doc(db, 'tv_pairings', pairingRef.id), async (snap) => {
-            if (!snap.exists()) return;
-            const data = snap.data();
-            if (data.status === 'LINKED') {
-                clearInterval(_countdownInterval);
-                _pairingUnsubscribe();
-                await handleLinked(data, deviceId);
-            }
-        });
-
-    } catch (err) {
-        console.error('Erro ao criar pareamento:', err);
+    } catch (e) {
+        console.warn('[TV] Could not write pairing doc:', e);
     }
+
+    // Listen for admin pairing
+    listenForPairing();
 }
 
-async function handleLinked(data, deviceId) {
-    // Fetch location name
-    let locationName = 'Local de Atendimento';
-    try {
-        const locSnap = await getDoc(doc(db, 'hospital_locations', data.location_id));
-        if (locSnap.exists()) locationName = locSnap.data().name || locationName;
-    } catch (_) {}
-
-    // Show linking animation
-    document.getElementById('screen-pairing').classList.add('hidden');
-    document.getElementById('screen-linking').classList.remove('hidden');
-    document.getElementById('linking-location-name').textContent = locationName;
-
-    // Save config
-    const tvConfig = {
-        deviceId,
-        institutionId: data.institution_id,
-        locationId: data.location_id,
-        locationName,
-        linkedAt: Date.now(),
-    };
-    localStorage.setItem(TV_CONFIG_KEY, JSON.stringify(tvConfig));
-
-    // Transition to panel after 2.5s
-    setTimeout(() => {
-        document.getElementById('screen-linking').classList.add('hidden');
-        initPanelMode(tvConfig);
-    }, 2500);
-}
-
-// ─── PANEL MODE ───────────────────────────────────────────────────────────────
-
-window.tvUnlink = function () {
-    if (confirm('Desvincular este dispositivo? O código de pareamento será exibido novamente.')) {
-        localStorage.removeItem(TV_CONFIG_KEY);
-        location.reload();
-    }
-};
-
-let _recentCalls = [];
-
-async function initPanelMode(config) {
-    document.getElementById('screen-panel').classList.remove('hidden');
-    await requestWakeLock();
-    startClock('panel-clock', 'panel-date');
-
-    // Load institution info (with real-time location name update)
-    setupInstitutionListener(config.institutionId);
-    setupLocationListener(config.locationId);
-    setupCallsListener(config.institutionId, config.locationId);
-}
-
-function setupInstitutionListener(instId) {
-    onSnapshot(doc(db, 'institutions', instId), (snap) => {
+// ─────────────────────────────────────────────────────────────────────────────
+// Listen for pairing status change
+// ─────────────────────────────────────────────────────────────────────────────
+function listenForPairing() {
+    if (unsubPairing) unsubPairing();
+    unsubPairing = onSnapshot(doc(db, 'tv_pairings', deviceId), (snap) => {
         if (!snap.exists()) return;
         const data = snap.data();
-        const nameEl = document.getElementById('panel-inst-name');
-        if (nameEl) nameEl.textContent = data.name || 'Instituição';
+        if (data.status === 'LINKED' && data.institution_id) {
+            // Save config locally
+            tvConfig = {
+                institution_id: data.institution_id,
+                location_id:    data.location_id    || null,
+                locationName:   data.locationName   || '',
+                instName:       data.instName       || 'Clínica'
+            };
+            localStorage.setItem('tv_config', JSON.stringify(tvConfig));
 
-        // Logo
-        const logoUrl = data.logoUrl || data.logo1_url;
-        if (logoUrl) {
-            const logoContainer = document.getElementById('panel-inst-logo');
-            const logoImg = document.getElementById('panel-inst-logo-img');
-            if (logoContainer && logoImg) {
-                logoImg.src = logoUrl;
-                logoContainer.classList.remove('hidden');
-                logoContainer.classList.add('flex');
+            unsubPairing();
+            initPanel();
+        }
+    });
+
+    // Auto-expire: regenerate code after TTL
+    setTimeout(() => {
+        if (!tvConfig) {
+            localStorage.removeItem('tv_pairing_code');
+            initPairing(); // restart with fresh code
+        }
+    }, CODE_TTL_MS);
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// PANEL — live queue + command receiver
+// ─────────────────────────────────────────────────────────────────────────────
+function initPanel() {
+    showScreen('panel-screen');
+    requestWakeLock();
+    startClock();
+
+    const instName = tvConfig.instName    || 'Clínica';
+    const locName  = tvConfig.locationName || 'Geral';
+
+    if (el('panel-inst-name'))     el('panel-inst-name').textContent   = instName;
+    if (el('panel-location-name')) el('panel-location-name').textContent = locName;
+
+    listenToQueue();
+    listenToCommands();
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Queue listener — real-time patient call updates
+// ─────────────────────────────────────────────────────────────────────────────
+function listenToQueue() {
+    if (unsubQueue) unsubQueue();
+    const instId = tvConfig.institution_id;
+
+    // Listen to the 'patients' sub-collection, ordered by lastCalledAt desc
+    const q = query(
+        collection(db, `institutions/${instId}/patients`),
+        where('status', '==', 'aguardando_medico'),
+        orderBy('lastCalledAt', 'desc'),
+        limit(1)
+    );
+
+    unsubQueue = onSnapshot(q, (snap) => {
+        if (snap.empty) return;
+        const p = snap.docs[0].data();
+        updateCurrentCall(p);
+    });
+
+    // Also listen for waiting count
+    const qAll = query(
+        collection(db, `institutions/${instId}/patients`),
+        where('status', 'in', ['aguardando_triagem', 'aguardando_medico'])
+    );
+    onSnapshot(qAll, (snap) => {
+        if (el('waiting-count')) el('waiting-count').textContent = snap.size;
+    });
+}
+
+function updateCurrentCall(patient) {
+    const ticket    = patient.queueTicket || patient.ticket || patient.id?.slice(-4).toUpperCase() || '—';
+    const name      = patient.name        || '—';
+    const room      = patient.calledRoom  || patient.room  || '—';
+
+    if (el('current-ticket')) el('current-ticket').textContent = ticket;
+    if (el('current-name'))   el('current-name').textContent   = name;
+    if (el('current-room'))   el('current-room').textContent   = `→ ${room}`;
+
+    // Append to history
+    callHistory.unshift({ ticket, name, room, time: new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }) });
+    if (callHistory.length > MAX_HISTORY) callHistory.pop();
+    renderHistory();
+
+    // Brief highlight
+    const ticketEl = el('current-ticket');
+    if (ticketEl) {
+        ticketEl.classList.add('text-white');
+        setTimeout(() => ticketEl.classList.replace('text-white', 'text-indigo-400'), 3000);
+    }
+}
+
+function renderHistory() {
+    const list = el('call-history-list');
+    if (!list) return;
+    if (callHistory.length === 0) {
+        list.innerHTML = '<div class="p-5 text-center text-slate-600 text-sm">Nenhuma chamada ainda.</div>';
+        return;
+    }
+    list.innerHTML = callHistory.map((c, i) => `
+        <div class="call-row flex items-center gap-3 px-5 py-3 border-b border-slate-800/60 ${i === 0 ? 'bg-indigo-600/10' : ''}">
+            <span class="font-black text-base ${i === 0 ? 'text-indigo-300' : 'text-slate-500'} font-mono w-14 flex-shrink-0">
+                ${c.ticket}
+            </span>
+            <div class="flex-1 min-w-0">
+                <div class="text-xs font-medium text-slate-300 truncate">${c.name}</div>
+                <div class="text-[10px] text-slate-600">${c.room} • ${c.time}</div>
+            </div>
+        </div>`
+    ).join('');
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// ★ COMMAND RECEIVER — onSnapshot on tv_commands document
+// ─────────────────────────────────────────────────────────────────────────────
+function listenToCommands() {
+    if (unsubCommands) unsubCommands();
+    const instId = tvConfig.institution_id;
+    const cmdRef = doc(db, `institutions/${instId}/configurations/tv_commands`);
+
+    let lastCommandTs = null;  // avoid re-firing on first load
+
+    unsubCommands = onSnapshot(cmdRef, (snap) => {
+        if (!snap.exists()) return;
+        const data = snap.data();
+
+        // ── REFRESH ──────────────────────────────────────────────────────────
+        if (data.lastCommand === 'REFRESH') {
+            const ts = data.timestamp?.seconds ?? 0;
+            if (lastCommandTs !== null && ts > lastCommandTs) {
+                window.location.reload();
+            }
+            lastCommandTs = ts;
+        } else if (lastCommandTs === null) {
+            lastCommandTs = data.timestamp?.seconds ?? 0;
+        }
+
+        // ── GLOBAL ALERT ─────────────────────────────────────────────────────
+        const alertText = (data.globalAlert || '').trim();
+        const alertTs   = data.alertTimestamp?.seconds ?? 0;
+
+        if (alertText) {
+            const alertKey = `tv_last_alert_${instId}`;
+            const seenTs   = parseInt(localStorage.getItem(alertKey) || '0', 10);
+
+            // Only show if this is a NEW alert (timestamp > last seen)
+            if (alertTs > seenTs) {
+                localStorage.setItem(alertKey, String(alertTs));
+                showGlobalAlert(alertText);
             }
         }
     });
 }
 
-function setupLocationListener(locationId) {
-    onSnapshot(doc(db, 'hospital_locations', locationId), (snap) => {
-        if (!snap.exists()) return;
-        const el = document.getElementById('panel-location-name');
-        if (el) el.textContent = snap.data().name || 'Local';
+// ─────────────────────────────────────────────────────────────────────────────
+// Alert Modal
+// ─────────────────────────────────────────────────────────────────────────────
+function showGlobalAlert(message) {
+    const overlay  = el('alert-overlay');
+    const textNode = el('alert-text');
+    if (!overlay || !textNode) return;
 
-        // Update localStorage with new name
-        const config = JSON.parse(localStorage.getItem(TV_CONFIG_KEY) || '{}');
-        config.locationName = snap.data().name || config.locationName;
-        localStorage.setItem(TV_CONFIG_KEY, JSON.stringify(config));
-    });
+    textNode.textContent = message;
+    overlay.classList.add('active');
+
+    // Auto-dismiss after 30 s
+    if (alertTimer) clearTimeout(alertTimer);
+    alertTimer = setTimeout(dismissAlert, ALERT_TTL_MS);
 }
 
-function setupCallsListener(instId, locationId) {
-    // Listen to the currentAnnouncement/latest doc used by the main panel
-    const refLatest = doc(db, `institutions/${instId}/currentAnnouncement/latest`);
-    let lastTimestamp = null;
+window.dismissAlert = function () {
+    const overlay = el('alert-overlay');
+    if (overlay) overlay.classList.remove('active');
+    if (alertTimer) { clearTimeout(alertTimer); alertTimer = null; }
+};
 
-    onSnapshot(refLatest, (snap) => {
-        if (!snap.exists()) return;
-        const data = snap.data();
+// ─────────────────────────────────────────────────────────────────────────────
+// BOOT
+// ─────────────────────────────────────────────────────────────────────────────
+async function boot() {
+    // Check for persisted config from a previous successful pairing
+    const saved = localStorage.getItem('tv_config');
+    if (saved) {
+        try {
+            tvConfig = JSON.parse(saved);
 
-        // Only process new announcements
-        const ts = data.createdAt?.seconds;
-        if (ts && ts === lastTimestamp) return;
-        lastTimestamp = ts;
+            // Verify the pairing is still LINKED in Firestore
+            deviceId = localStorage.getItem('tv_device_id') || generateDeviceId();
+            const pairSnap = await getDoc(doc(db, 'tv_pairings', deviceId));
+            if (pairSnap.exists() && pairSnap.data().status === 'LINKED') {
+                // Refresh meta in case admin renamed location
+                const d = pairSnap.data();
+                tvConfig.locationName = d.locationName || tvConfig.locationName;
+                tvConfig.instName     = d.instName     || tvConfig.instName;
+                localStorage.setItem('tv_config', JSON.stringify(tvConfig));
 
-        showCurrentCall(data);
-    });
-}
-
-function showCurrentCall(announcement) {
-    const idleEl = document.getElementById('panel-idle');
-    const callEl = document.getElementById('panel-call');
-    const recentEl = document.getElementById('panel-recent');
-
-    if (!announcement || !announcement.patientName) {
-        // No call — idle state
-        if (idleEl) idleEl.classList.remove('hidden');
-        if (callEl) callEl.classList.add('hidden');
-        return;
+                initPanel();
+                return;
+            }
+        } catch (_) { /* fall through to pairing */ }
     }
 
-    // Update call display
-    const ticketEl = document.getElementById('panel-call-ticket');
-    const nameEl = document.getElementById('panel-call-name');
-    const roomEl = document.getElementById('panel-call-room');
-
-    if (ticketEl) ticketEl.textContent = announcement.ticket || '';
-    if (nameEl) nameEl.textContent = (announcement.patientName || '').toUpperCase();
-    if (roomEl) roomEl.textContent = announcement.roomName ? `Dirija-se a: ${announcement.roomName}` : '';
-
-    // Show call, hide idle
-    if (idleEl) idleEl.classList.add('hidden');
-    if (callEl) {
-        callEl.classList.remove('hidden');
-        callEl.classList.remove('call-in');
-        void callEl.offsetWidth; // reflow for re-trigger animation
-        callEl.classList.add('call-in');
-    }
-
-    // Add to recent calls
-    _recentCalls.unshift({
-        name: announcement.patientName,
-        ticket: announcement.ticket || '',
-        room: announcement.roomName || '',
-        time: new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })
-    });
-    if (_recentCalls.length > 5) _recentCalls = _recentCalls.slice(0, 5);
-    renderRecentCalls(recentEl);
-
-    // Auto-clear after 30s
-    setTimeout(() => {
-        if (callEl) callEl.classList.add('hidden');
-        if (idleEl) idleEl.classList.remove('hidden');
-    }, 30000);
+    // No valid config → show pairing screen
+    await initPairing();
 }
 
-function renderRecentCalls(recentEl) {
-    if (!recentEl || _recentCalls.length < 2) return;
-    recentEl.classList.remove('hidden');
-    const listEl = document.getElementById('panel-recent-list');
-    if (!listEl) return;
-    // Show from index 1 (0 is the current one)
-    listEl.innerHTML = _recentCalls.slice(1).map(c => `
-        <div class="flex items-center justify-between px-5 py-3 bg-slate-900/60 border border-slate-800 rounded-xl">
-            <div class="flex items-center gap-3">
-                <span class="text-slate-600 text-xs font-mono">${c.ticket}</span>
-                <span class="text-slate-400 text-sm font-semibold">${c.name}</span>
-            </div>
-            <div class="flex items-center gap-4">
-                ${c.room ? `<span class="text-slate-600 text-xs">${c.room}</span>` : ''}
-                <span class="text-slate-700 text-xs font-mono">${c.time}</span>
-            </div>
-        </div>
-    `).join('');
-}
-
-// ─── Entry Point ──────────────────────────────────────────────────────────────
-
-const savedConfig = JSON.parse(localStorage.getItem(TV_CONFIG_KEY) || 'null');
-if (savedConfig && savedConfig.institutionId && savedConfig.locationId) {
-    initPanelMode(savedConfig);
-} else {
-    initPairingMode();
-}
+boot();

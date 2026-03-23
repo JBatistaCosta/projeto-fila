@@ -406,7 +406,7 @@
                         <h3 class="text-lg font-bold text-white flex items-center gap-2">
                             <i data-lucide="monitor-check" class="w-5 h-5 text-emerald-400"></i> TVs Vinculadas
                         </h3>
-                        <button onclick="window.loadDevices()" class="text-slate-500 hover:text-white transition-colors p-1.5 hover:bg-slate-800 rounded-lg">
+                        <button onclick="window.loadPairedDevices()" class="text-slate-500 hover:text-white transition-colors p-1.5 hover:bg-slate-800 rounded-lg">
                             <i data-lucide="refresh-cw" class="w-4 h-4"></i>
                         </button>
                     </div>
@@ -686,8 +686,8 @@
                 window.loadValidityDashboard();
             } else if (tabId === 'functions' && typeof window.loadFunctions === 'function') {
                 window.loadFunctions();
-            } else if (tabId === 'devices' && typeof window.loadDevices === 'function') {
-                window.loadDevices();
+            } else if (tabId === 'devices' && typeof window.loadPairedDevices === 'function') {
+                window.loadPairedDevices();
             }
 
             if (window.lucide) window.lucide.createIcons();
