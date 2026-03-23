@@ -49,6 +49,19 @@ export const Layout = {
                     </div>
                 </div>
             </div>
+
+            <!-- Portal Cards Grid (Dynamic Portal Selection) -->
+            <div id="portal-cards-grid" class="hidden min-h-screen flex items-center justify-center bg-gradient-to-br from-slate-100 to-indigo-50 p-4">
+                <div class="w-full max-w-md">
+                    <div class="text-center mb-8">
+                        <h2 class="text-2xl font-black text-slate-800">Bem-vindo</h2>
+                        <p class="text-slate-500 text-sm mt-1">Selecione sua área de acesso</p>
+                    </div>
+                    <div id="portal-cards-dynamic" class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                        <!-- Preenchido dinamicamente por _renderPortalCards() -->
+                    </div>
+                </div>
+            </div>
         </div>
 
         <div id="main-app-container" class="hidden">

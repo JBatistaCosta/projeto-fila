@@ -92,6 +92,125 @@ const dom = {
     showLoginBtn: document.querySelector('a[href="#"][onclick*="login-view"]')
 };
 
+// --- PORTAL CONFIGURATION ---
+const PORTAL_CONFIG = {
+    ADMIN: {
+        portalType: 'admin',
+        roles: ['admin', 'diretor', 'gestor', 'gerente'],
+        color: 'slate',
+        label: 'Administração',
+        sub: 'Gestão da Unidade',
+        svg: `<path stroke-linecap="round" stroke-linejoin="round" d="M9 12.75 11.25 15 15 9.75m-3-7.036A11.959 11.959 0 0 1 3.598 6 11.99 11.99 0 0 0 3 9.749c0 5.592 3.824 10.29 9 11.623 5.176-1.332 9-6.03 9-11.622 0-1.31-.21-2.571-.598-3.751h-.152c-3.196 0-6.1-1.248-8.25-3.285Z"/>`
+    },
+    CLINICAL: {
+        portalType: 'hospital',
+        roles: ['medico', 'enfermeiro', 'recepcao', 'recepcionista', 'tecnico', 'fisio', 'fisioterapeuta', 'assistente_social', 'farmaceutico', 'nutricionista', 'psicologo'],
+        color: 'blue',
+        label: 'Hospital / Clínica',
+        sub: 'Atendimento clínico',
+        svg: `<path stroke-linecap="round" stroke-linejoin="round" d="M21 8.25c0-2.485-2.099-4.5-4.688-4.5-1.935 0-3.597 1.126-4.312 2.733-.715-1.607-2.377-2.733-4.313-2.733C5.1 3.75 3 5.765 3 8.25c0 7.22 9 12 9 12s9-4.78 9-12Z"/>`
+    },
+    BILLING: {
+        portalType: 'billing',
+        roles: ['faturista', 'auditor', 'admin', 'contabilidade', 'financeiro'],
+        color: 'violet',
+        label: 'Faturamento / Auditoria',
+        sub: 'TISS & Indicadores',
+        svg: `<path stroke-linecap="round" stroke-linejoin="round" d="M3 13.125C3 12.504 3.504 12 4.125 12h2.25c.621 0 1.125.504 1.125 1.125v6.75C7.5 20.496 6.996 21 6.375 21h-2.25A1.125 1.125 0 0 1 3 19.875v-6.75ZM9.75 8.625c0-.621.504-1.125 1.125-1.125h2.25c.621 0 1.125.504 1.125 1.125v11.25c0 .621-.504 1.125-1.125 1.125h-2.25a1.125 1.125 0 0 1-1.125-1.125V8.625ZM16.5 4.125c0-.621.504-1.125 1.125-1.125h2.25C20.496 3 21 3.504 21 4.125v15.75c0 .621-.504 1.125-1.125 1.125h-2.25a1.125 1.125 0 0 1-1.125-1.125V4.125Z"/>`
+    },
+    TV: {
+        portalType: 'panel',
+        roles: ['admin', 'painel_tv', 'display', 'recepcao'],
+        color: 'amber',
+        label: 'Painel / TV',
+        sub: 'Display TV / Sala',
+        svg: `<path stroke-linecap="round" stroke-linejoin="round" d="M9 17.25v1.007a3 3 0 0 1-.879 2.122L7.5 21h9l-.621-.621A3 3 0 0 1 15 18.257V17.25m6-12V15a2.25 2.25 0 0 1-2.25 2.25H5.25A2.25 2.25 0 0 1 3 15V5.25m18 0A2.25 2.25 0 0 0 18.75 3H5.25A2.25 2.25 0 0 0 3 5.25m18 0H3"/>`
+    }
+};
+
+// Helper: Normalizar nomes de cargos
+function _normalizeRoleName(name) {
+    return (name || '').toLowerCase()
+        .normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+        .replace(/\s+/g, '_').replace(/[^a-z0-9_]/g, '');
+}
+
+// Helper: Obter portais disponíveis baseado em roles
+function _getAvailablePortals(userRoles) {
+    if (state.permissions?.is_sys_admin) return Object.keys(PORTAL_CONFIG);
+    const available = [];
+    for (const [category, cfg] of Object.entries(PORTAL_CONFIG)) {
+        const hasRole = userRoles.some(role => {
+            const normalized = _normalizeRoleName(role.name);
+            return cfg.roles.some(r => normalized.includes(r) || r.includes(normalized));
+        });
+        if (hasRole) available.push(category);
+    }
+    return available.length > 0 ? available : Object.keys(PORTAL_CONFIG);
+}
+
+// Helper: Renderizar cards de portais dinamicamente
+function _renderPortalCards(availableCategories) {
+    const colorMap = {
+        slate:  { border: 'hover:border-slate-500 hover:shadow-slate-500/10', icon_bg: 'bg-slate-100', icon_col: 'text-slate-600 group-hover:bg-slate-200' },
+        blue:   { border: 'hover:border-blue-500 hover:shadow-blue-500/10',   icon_bg: 'bg-blue-50',   icon_col: 'text-blue-600 group-hover:bg-blue-100'   },
+        violet: { border: 'hover:border-violet-500 hover:shadow-violet-500/10',icon_bg: 'bg-violet-50', icon_col: 'text-violet-600 group-hover:bg-violet-100'},
+        amber:  { border: 'hover:border-amber-500 hover:shadow-amber-500/10', icon_bg: 'bg-amber-50',  icon_col: 'text-amber-600 group-hover:bg-amber-100' }
+    };
+    const container = document.getElementById('portal-cards-dynamic');
+    if (!container) return;
+    container.innerHTML = availableCategories.map(cat => {
+        const cfg = PORTAL_CONFIG[cat];
+        const c = colorMap[cfg.color] || colorMap.slate;
+        return `
+            <button onclick="selectPortalCard('${cat}')"
+                class="portal-card bg-white border border-slate-200 ${c.border} hover:shadow-xl rounded-2xl p-5 flex flex-col items-start gap-4 text-left group transition-all duration-200 shadow-md shadow-slate-200/50">
+                <div class="w-11 h-11 rounded-xl ${c.icon_bg} flex items-center justify-center ${c.icon_col} transition-colors">
+                    <svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor">${cfg.svg}</svg>
+                </div>
+                <div>
+                    <div class="text-sm font-bold text-slate-800 leading-tight">${cfg.label}</div>
+                    <div class="text-[11px] text-slate-500 mt-1">${cfg.sub}</div>
+                </div>
+            </button>`;
+    }).join('');
+}
+
+// Global function for portal card selection
+window.selectPortalCard = async function (category) {
+    const cfg = PORTAL_CONFIG[category];
+    if (!cfg) return;
+    state.selectedPortal = cfg.portalType;
+    state.activePortal = category;
+
+    document.getElementById('portal-cards-grid')?.classList.add('hidden');
+
+    // Badge no context modal (se existir)
+    const ctxBadge = document.getElementById('ctx-portal-badge');
+    if (ctxBadge) {
+        ctxBadge.textContent = cfg.label;
+    }
+
+    // Set strictAnonymization flag based on portal and role
+    if (state.activePortal === 'BILLING') {
+        // Check if user has 'auditor' role
+        const hasAuditorRole = state.permissions?.is_sys_admin ||
+            (state.userTitle?.toLowerCase().includes('auditor'));
+        state.strictAnonymization = !hasAuditorRole;
+    } else {
+        state.strictAnonymization = false;
+    }
+
+    // Completar o login e mostrar a aplicação
+    await _completeLogin(state.user);
+};
+
+// Function to show portal cards grid
+window.showPortalCards = function () {
+    document.getElementById('portal-cards-grid')?.classList.remove('hidden');
+    document.getElementById('context-modal')?.classList.add('hidden');
+};
+
 // --- INICIALIZAÇÃO E ROTEAMENTO ---
 const urlParams = new URLSearchParams(window.location.search);
 const qrSessionId = urlParams.get('qrSessionId');
@@ -292,13 +411,52 @@ async function handleUserLogin(user) {
         const uData = instUserSnap.exists() ? instUserSnap.data() : {};
         state.userDisplayName = state.userTitle + (uData.fullName || user.displayName || 'Usuário');
 
+        // --- PORTAL DINÂMICO: Determinar portais disponíveis baseado em roles ---
+        // Construir array de roles com nomes para _getAvailablePortals
+        let allRolesForPortal = [];
+        if (userRoles.length > 0 || state.permissions.is_sys_admin) {
+            const rolesSnap2 = await getDocs(collection(db, 'app_roles'));
+            rolesSnap2.forEach(roleDoc => {
+                if (userRoles.includes(roleDoc.id) || state.permissions.is_sys_admin) {
+                    allRolesForPortal.push({
+                        id: roleDoc.id,
+                        name: roleDoc.data().name || roleDoc.id
+                    });
+                }
+            });
+        }
+
+        const availableCategories = _getAvailablePortals(allRolesForPortal);
+
+        // Auto-skip: se só existe 1 categoria disponível, seleciona direto
+        if (availableCategories.length === 1) {
+            window.selectPortalCard(availableCategories[0]);
+            // Continue com o fluxo normal sem mostrar cards
+            await _completeLogin(user);
+        } else {
+            // Mostrar grid de portais dinâmico
+            _renderPortalCards(availableCategories);
+            document.getElementById('portal-cards-grid')?.classList.remove('hidden');
+            dom.authContainer.classList.add('hidden');
+            // NÃO chamar _completeLogin() aqui — aguarda clique no card
+        }
+
+    } catch (error) {
+        console.error("Erro setup inicial:", error);
+        Toast.error('Erro ao carregar dados.');
+        await signOut(auth);
+    }
+}
+
+// Função interna para completar o login após seleção de portal
+async function _completeLogin(user) {
+    try {
         applyPermissionsToUI();
         // ----------------------------------
 
         // Instanciar dados vitais do SUS
         window.susCboList = await SusDataService.getCbos();
 
-        dom.authContainer.classList.add('hidden');
         dom.mainAppContainer.classList.remove('hidden');
 
         const savedView = localStorage.getItem('lastView');
@@ -320,6 +478,11 @@ async function handleUserLogin(user) {
         if (typeof window.preloadInstitutionLogo === 'function') {
             window.preloadInstitutionLogo();
         }
+    } catch (error) {
+        console.error("Erro ao completar login:", error);
+        Toast.error('Erro ao carregar dados.');
+        await signOut(auth);
+    }
 
     } catch (error) {
         console.error("Erro setup inicial:", error);
@@ -430,12 +593,16 @@ function handleUserLogout(user) {
     state.prescModal = null;
     clearAllListeners();
     state.patients = [];
+    state.selectedPortal = null;
+    state.activePortal = null;
+    state.strictAnonymization = false;
 
     if (dom.loginForm) dom.loginForm.reset();
     if (dom.registerForm) dom.registerForm.reset();
     if (dom.loginError) dom.loginError.textContent = '';
     if (dom.registerError) dom.registerError.textContent = '';
 
+    document.getElementById('portal-cards-grid')?.classList.add('hidden');
     dom.authContainer.classList.remove('hidden');
     dom.mainAppContainer.classList.add('hidden');
 }
