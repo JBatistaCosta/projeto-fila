@@ -184,6 +184,14 @@ function _renderPortalCards(availableCategories) {
     }).join('');
 }
 
+// Mapeamento de cores dos badges por portal (para o painel de login)
+const PORTAL_BADGE_LOGIN_CLASSES = {
+    ADMIN:    'bg-slate-100 text-slate-700 border border-slate-200',
+    CLINICAL: 'bg-blue-100 text-blue-700 border border-blue-200',
+    BILLING:  'bg-violet-100 text-violet-700 border border-violet-200',
+    TV:       'bg-amber-100 text-amber-700 border border-amber-200',
+};
+
 // Global function for portal card selection
 window.selectPortalCard = async function (category) {
     // Redirect TV portal directly to the paired TV panel (no keyboard needed)
@@ -199,15 +207,28 @@ window.selectPortalCard = async function (category) {
 
     document.getElementById('portal-cards-grid')?.classList.add('hidden');
 
+    // ── Pré-login: usuário ainda não autenticado ──────────────────────────────
+    // Apenas salva a seleção e exibe o formulário de login.
+    if (!state.user) {
+        const loginPanel = document.getElementById('login-panel');
+        if (loginPanel) loginPanel.classList.remove('hidden');
+
+        // Badge "Portal selecionado" no topo do formulário de login
+        const badge = document.getElementById('selected-portal-badge');
+        if (badge) {
+            badge.textContent = cfg.label;
+            badge.className = `text-xs font-bold px-3 py-1 rounded-full ${PORTAL_BADGE_LOGIN_CLASSES[category] || ''}`;
+        }
+        return; // aguarda login → handleUserLogin → _ctxFinalize → selectPortalCard (com user)
+    }
+
+    // ── Pós-login: usuário autenticado (chamado de _ctxFinalize) ─────────────
     // Badge no context modal (se existir)
     const ctxBadge = document.getElementById('ctx-portal-badge');
-    if (ctxBadge) {
-        ctxBadge.textContent = cfg.label;
-    }
+    if (ctxBadge) ctxBadge.textContent = cfg.label;
 
     // Set strictAnonymization flag based on portal and role
     if (state.activePortal === 'BILLING') {
-        // Check if user has 'auditor' role
         const hasAuditorRole = state.permissions?.is_sys_admin ||
             (state.userTitle?.toLowerCase().includes('auditor'));
         state.strictAnonymization = !hasAuditorRole;
@@ -426,7 +447,8 @@ async function handleUserLogin(user) {
             return;
         }
 
-        // Mostrar context modal direto (cards estáticos já foram mostrados antes do login)
+        // Esconder painel de login e mostrar modal de contexto
+        document.getElementById('login-panel')?.classList.add('hidden');
         _ctxShowContextModal();
 
     } catch (error) {
@@ -893,20 +915,11 @@ async function _ctxFinalize() {
         await _loadInstitutionConfig(instId);
         await _loadUserPermissions(_ctxUser, instId);
 
-        // --- PORTAL DINÂMICO: Determinar portais disponíveis baseado em roles ---
-        // Construir array de roles com nomes para _getAvailablePortals
-        let allRolesForPortal = [];
-        if (userRoles.length > 0 || state.permissions.is_sys_admin) {
-            const rolesSnap2 = await getDocs(collection(db, 'app_roles'));
-            rolesSnap2.forEach(roleDoc => {
-                if (userRoles.includes(roleDoc.id) || state.permissions.is_sys_admin) {
-                    allRolesForPortal.push({
-                        id: roleDoc.id,
-                        name: roleDoc.data().name || roleDoc.id
-                    });
-                }
-            });
-        }
+        // --- PORTAL DINÂMICO: Determinar portais disponíveis baseado no cargo selecionado ---
+        // Usa _ctxSelectedRole (já disponível no escopo do context modal)
+        const allRolesForPortal = _ctxSelectedRole
+            ? [{ id: _ctxSelectedRole.id, name: _ctxSelectedRole.name }]
+            : [];
 
         const availableCategories = _getAvailablePortals(allRolesForPortal);
 
