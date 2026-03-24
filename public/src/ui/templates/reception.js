@@ -146,8 +146,8 @@ function _bindCadastroListeners() {
     const cnsEl = document.getElementById('cns');
     if (cnsEl) cnsEl.addEventListener('input', () => { cnsEl.value = _applyMask(cnsEl.value, '000 0000 0000 0000'); });
 
-    // Phone masks
-    ['tel1', 'tel2'].forEach(id => {
+    // Phone masks (contato principal + emergência)
+    ['tel1', 'tel2', 'emergency-tel'].forEach(id => {
         const el = document.getElementById(id);
         if (el) el.addEventListener('input', () => { el.value = _applyMask(el.value, '(00) 00000-0000'); });
     });
@@ -204,8 +204,8 @@ function _bindCadastroListeners() {
         if (check && inp) check.addEventListener('change', () => { inp.disabled = check.checked; if (check.checked) inp.value = ''; });
     });
 
-    // Auto-uppercase: logradouro, bairro, cidade, municipioNascimento
-    ['logradouro', 'bairro', 'cidade', 'profissao', 'municipioNascimento'].forEach(id => {
+    // Auto-uppercase: logradouro, bairro, cidade, municipioNascimento, emergency-name
+    ['logradouro', 'bairro', 'cidade', 'profissao', 'municipioNascimento', 'emergency-name'].forEach(id => {
         const el = document.getElementById(id);
         if (el) el.addEventListener('input', () => {
             const pos = el.selectionStart;
@@ -414,6 +414,17 @@ export const cadastro = (canEdit = false) => {
                             class="w-full rounded-lg border border-gray-300 p-2.5 text-sm font-mono focus:ring-2 focus:ring-blue-500 outline-none transition">
                     </div>
                 </div>
+                <!-- Conferência de Identidade -->
+                <div class="mx-4 mb-4 p-3 bg-blue-50 border border-blue-200 rounded-lg flex flex-col gap-1.5">
+                    <label class="flex items-center gap-2 cursor-pointer select-none">
+                        <input type="checkbox" id="doc-verified"
+                            class="h-4 w-4 rounded border-blue-400 text-blue-600 focus:ring-blue-500">
+                        <span class="text-xs font-bold text-blue-800">✅ Documento original conferido no ato da admissão</span>
+                    </label>
+                    <div id="last-verification-info" class="hidden text-[11px] text-blue-600 pl-6">
+                        Última conferência em: <span id="last-verification-date" class="font-semibold"></span>
+                    </div>
+                </div>
             </div>
 
             <!-- Card 3: Endereço -->
@@ -508,6 +519,42 @@ export const cadastro = (canEdit = false) => {
                         <label for="email" class="block text-xs font-bold text-gray-600 mb-1">✉️ Email</label>
                         <input type="email" id="email" name="email" placeholder="paciente@email.com"
                             class="w-full rounded-lg border border-gray-300 p-2.5 text-sm focus:ring-2 focus:ring-emerald-500 outline-none transition">
+                    </div>
+                </div>
+            </div>
+
+            <!-- Card 5: Contato de Emergência -->
+            <div class="bg-white rounded-xl border border-red-200 shadow-sm overflow-hidden">
+                <div class="bg-red-50 border-b border-red-100 px-4 py-2.5 flex items-center gap-2">
+                    <span class="text-red-600 text-lg">🚨</span>
+                    <h4 class="font-bold text-red-800 text-sm uppercase tracking-wide">Contato de Emergência</h4>
+                    <span class="text-[10px] text-red-400 font-medium ml-auto">Opcional</span>
+                </div>
+                <div class="p-4 grid grid-cols-1 md:grid-cols-3 gap-4">
+                    <div class="md:col-span-1">
+                        <label for="emergency-name" class="block text-xs font-bold text-gray-600 mb-1">Nome do Responsável</label>
+                        <input type="text" id="emergency-name" name="emergency-name"
+                            placeholder="NOME COMPLETO"
+                            class="w-full rounded-lg border border-gray-300 p-2.5 text-sm focus:ring-2 focus:ring-red-400 outline-none transition uppercase">
+                    </div>
+                    <div>
+                        <label for="emergency-relation" class="block text-xs font-bold text-gray-600 mb-1">Vínculo / Parentesco</label>
+                        <select id="emergency-relation" name="emergency-relation"
+                            class="w-full rounded-lg border border-gray-300 p-2.5 text-sm focus:ring-2 focus:ring-red-400 outline-none transition bg-white">
+                            <option value="">-- Selecionar --</option>
+                            <option value="Pai">Pai</option>
+                            <option value="Mãe">Mãe</option>
+                            <option value="Cônjuge">Cônjuge</option>
+                            <option value="Filho(a)">Filho(a)</option>
+                            <option value="Irmão/Irmã">Irmão/Irmã</option>
+                            <option value="Outro">Outro</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label for="emergency-tel" class="block text-xs font-bold text-gray-600 mb-1">📞 Telefone de Contato</label>
+                        <input type="tel" id="emergency-tel" name="emergency-tel"
+                            placeholder="(00) 00000-0000" maxlength="15" inputmode="numeric"
+                            class="w-full rounded-lg border border-gray-300 p-2.5 text-sm font-mono focus:ring-2 focus:ring-red-400 outline-none transition">
                     </div>
                 </div>
             </div>

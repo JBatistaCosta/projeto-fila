@@ -4316,6 +4316,25 @@ async function displayPatientData(patientId) {
     setVal('tel2', patient.tel2);
     setVal('email', patient.email);
 
+    // Contato de emergência
+    setVal('emergency-name', patient.emergencyName);
+    setSelect('emergency-relation', patient.emergencyRelation);
+    setVal('emergency-tel', patient.emergencyTel);
+
+    // Conferência de identidade
+    const docVerifiedEl = document.getElementById('doc-verified');
+    if (docVerifiedEl) docVerifiedEl.checked = patient.doc_verified || false;
+    const lastVerifInfo = document.getElementById('last-verification-info');
+    const lastVerifDate = document.getElementById('last-verification-date');
+    if (lastVerifInfo && lastVerifDate && patient.doc_verified_at) {
+        const ts = patient.doc_verified_at?.toDate ? patient.doc_verified_at.toDate() : new Date(patient.doc_verified_at);
+        const verifiedByName = patient.doc_verified_name ? ` por ${patient.doc_verified_name}` : '';
+        lastVerifDate.textContent = ts.toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }) + verifiedByName;
+        lastVerifInfo.classList.remove('hidden');
+    } else if (lastVerifInfo) {
+        lastVerifInfo.classList.add('hidden');
+    }
+
     const maeNaoConsta = document.getElementById('mae-nao-consta');
     if (maeNaoConsta) { maeNaoConsta.checked = patient.maeNaoConsta || false; if (patient.maeNaoConsta) { const inp = document.getElementById('nomeMae'); if (inp) inp.disabled = true; } }
     const paiNaoConsta = document.getElementById('pai-nao-consta');
@@ -4374,12 +4393,13 @@ function collectPatientFormData() {
     const cnsRaw = stripMask(getVal('cns'));
     const tel1Raw = stripMask(getVal('tel1'));
     const tel2Raw = stripMask(getVal('tel2'));
+    const emergencyTelRaw = stripMask(getVal('emergency-tel'));
     const nomeCompleto = getVal('nomeCompleto').toUpperCase();
 
     // sexo is now a <select>
     const sexo = getVal('sexo') || '';
 
-    return {
+    const data = {
         nomeCompleto,
         nomeCompleto_normalized: Helpers.normalizeText(nomeCompleto),
         dataNascimento: getVal('dataNascimento'),
@@ -4412,8 +4432,24 @@ function collectPatientFormData() {
         tel2: getVal('tel2'),
         tel2_raw: tel2Raw,
         email: getVal('email').toLowerCase(),
+        // Contato de emergência
+        emergencyName: getVal('emergency-name').toUpperCase(),
+        emergencyRelation: getVal('emergency-relation'),
+        emergencyTel: getVal('emergency-tel'),
+        emergencyTel_raw: emergencyTelRaw,
         updatedAt: new Date()
     };
+
+    // Conferência de identidade documental
+    const docVerified = getChecked('doc-verified');
+    data.doc_verified = docVerified;
+    if (docVerified) {
+        data.doc_verified_at = serverTimestamp();
+        data.doc_verified_by = state.user?.uid || null;
+        data.doc_verified_name = state.user?.displayName || null;
+    }
+
+    return data;
 }
 
 async function handleSavePatient(action) {
