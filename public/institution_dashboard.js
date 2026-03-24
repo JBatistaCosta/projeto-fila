@@ -993,7 +993,7 @@ window.loadRoles = async function () {
 
         querySnapshot.forEach(doc => {
             const data = doc.data();
-            if (data.institution_id === currentInstId || data.institution_id === null) {
+            if (data.institution_id == null || data.institution_id === currentInstId) {
                 count++;
                 const isGlobal = data.institution_id === null;
                 const permCount = data.permissions ? Object.values(data.permissions).filter(Boolean).length : 0;
@@ -1059,7 +1059,7 @@ window.openInviteModal = async function () {
 
         querySnapshot.forEach(doc => {
             const data = doc.data();
-            if (data.institution_id === currentInstId || data.institution_id === null) {
+            if (data.institution_id == null || data.institution_id === currentInstId) {
                 window.cachedRoles[doc.id] = data;
                 html += `
                     <label class="flex items-start gap-2 p-2 rounded-lg border border-slate-700 bg-slate-900 cursor-pointer hover:border-emerald-500/50 transition-colors">
@@ -1222,12 +1222,14 @@ window.loadLocalUsers = async function () {
         rolesSnap.forEach(r => rolesCache[r.id] = r.data());
 
         let html = '';
+        window.localUsersCache = {};
         if (querySnapshot.empty) {
             html = `<tr><td colspan="4" class="p-8 text-center text-slate-500">Nenhum usuário encontrado.</td></tr>`;
         } else {
             querySnapshot.forEach(doc => {
                 const data = doc.data();
                 const uid = doc.id;
+                window.localUsersCache[uid] = { ...data, uid };
                 const rolesStr = data.roles && data.roles.length
                     ? data.roles.map(r => {
                         const found = rolesCache[r];
@@ -1257,11 +1259,17 @@ window.loadLocalUsers = async function () {
                          <td class="p-5 text-sm font-mono text-emerald-400">${rolesStr}</td>
                          <td class="p-5">${statusBadge}</td>
                          <td class="p-5 text-right">
+                             <button onclick="openManageRolesModal('${uid}')" class="p-2 text-slate-400 hover:text-white hover:bg-slate-600 rounded transition" title="Gerenciar Cargos">
+                                 <i data-lucide="shield-check" class="w-4 h-4"></i>
+                             </button>
+                             <button onclick="resendUserAccess('${uid}')" class="p-2 text-blue-400 hover:text-white hover:bg-blue-600 rounded transition ml-1" title="Reenviar link de acesso">
+                                 <i data-lucide="mail" class="w-4 h-4"></i>
+                             </button>
                              ${data.status === 'REVOKED' ?
-                        `<button onclick="toggleUserStatus('${uid}', '${data.email}', 'RESTORE')" class="p-2 text-emerald-500 hover:text-white hover:bg-emerald-600 rounded transition" title="Restaurar Acesso">
+                        `<button onclick="toggleUserStatus('${uid}', '${data.email}', 'RESTORE')" class="p-2 text-emerald-500 hover:text-white hover:bg-emerald-600 rounded transition ml-1" title="Restaurar Acesso">
                                     <i data-lucide="check-circle" class="w-4 h-4"></i>
                                 </button>` :
-                        `<button onclick="toggleUserStatus('${uid}', '${data.email}', 'REVOKE')" class="p-2 text-red-500 hover:text-white hover:bg-red-600 rounded transition" title="Revogar Acesso">
+                        `<button onclick="toggleUserStatus('${uid}', '${data.email}', 'REVOKE')" class="p-2 text-red-500 hover:text-white hover:bg-red-600 rounded transition ml-1" title="Revogar Acesso">
                                     <i data-lucide="ban" class="w-4 h-4"></i>
                                 </button>`
                     }
@@ -1320,6 +1328,123 @@ window.superAdminOverride = async function (uid, email, fullName) {
         toggleUserStatus(uid, email, 'REVOKE');
     }
 }
+
+// --- GERENCIAR CARGOS DE FUNCIONÁRIO ---
+
+window.openManageRolesModal = async function (uid) {
+    const userData = window.localUsersCache?.[uid];
+    if (!userData) return;
+
+    document.getElementById('manage-roles-user-name').textContent =
+        userData.fullName || userData.email || uid;
+    document.getElementById('btn-save-roles').dataset.uid = uid;
+
+    window.openModal('modal-manage-roles');
+    if (window.lucide) window.lucide.createIcons();
+
+    const container = document.getElementById('manage-roles-container');
+    container.innerHTML = `<div class="text-slate-500 text-xs text-center col-span-2 py-4">Carregando...</div>`;
+    try {
+        const snap = await getDocs(query(collection(db, 'app_roles')));
+        let html = '';
+        snap.forEach(roleDoc => {
+            const d = roleDoc.data();
+            if (d.institution_id == null || d.institution_id === currentInstId) {
+                const checked = (userData.roles || []).includes(roleDoc.id) ? 'checked' : '';
+                html += `
+                    <label class="flex items-start gap-2 p-2 rounded-lg border border-slate-700 bg-slate-900 cursor-pointer hover:border-emerald-500/50 transition-colors">
+                        <input type="checkbox" name="manage-role" value="${roleDoc.id}"
+                            class="mt-0.5 rounded border-slate-600 text-emerald-600 focus:ring-emerald-600 bg-slate-800" ${checked}>
+                        <div>
+                            <div class="text-xs font-bold text-white">${d.name}</div>
+                            <div class="text-[9px] text-slate-500 uppercase">${d.cbo || d.acronym || 'Sem Especialidade'}</div>
+                        </div>
+                    </label>`;
+            }
+        });
+        container.innerHTML = html ||
+            `<p class="text-slate-500 text-xs col-span-2 text-center py-4">Nenhum cargo disponível.</p>`;
+        if (window.lucide) window.lucide.createIcons();
+    } catch (err) {
+        container.innerHTML = `<div class="text-red-500 text-xs text-center col-span-2 py-4">Erro ao carregar cargos.</div>`;
+    }
+};
+
+window.saveUserRoles = async function () {
+    const btn = document.getElementById('btn-save-roles');
+    const uid = btn.dataset.uid;
+    const userData = window.localUsersCache?.[uid];
+    if (!uid || !userData) return;
+
+    const newRoles = Array.from(
+        document.querySelectorAll('#manage-roles-container input[name="manage-role"]:checked')
+    ).map(cb => cb.value);
+
+    const oldRoles = userData.roles || [];
+
+    // Resolver nomes para exibição no diff
+    const snap = await getDocs(query(collection(db, 'app_roles')));
+    const roleNames = {};
+    snap.forEach(d => { roleNames[d.id] = d.data().name || d.id; });
+
+    const added   = newRoles.filter(r => !oldRoles.includes(r));
+    const removed = oldRoles.filter(r => !newRoles.includes(r));
+
+    if (added.length === 0 && removed.length === 0) {
+        showToast('Nenhuma alteração detectada.', 'info');
+        return;
+    }
+
+    let diffHtml = `Confirma as seguintes alterações para <strong>${userData.fullName || userData.email}</strong>?<br><br>`;
+    if (added.length)   diffHtml += `<span style="color:#34d399">+ Adicionando:</span> ${added.map(r => roleNames[r] || r).join(', ')}<br>`;
+    if (removed.length) diffHtml += `<span style="color:#f87171">− Removendo:</span> ${removed.map(r => roleNames[r] || r).join(', ')}`;
+
+    const confirmed = await RegexUI.confirm('Alterar Cargos', diffHtml, {
+        confirmButtonText: 'Sim, confirmar',
+        cancelButtonText: 'Cancelar',
+        icon: 'question'
+    });
+    if (!confirmed) return;
+
+    btn.disabled = true;
+    try {
+        const fn = httpsCallable(functions, 'secureInviteUser');
+        await fn({
+            email: userData.email,
+            fullName: userData.fullName,
+            roles: newRoles,
+            gender: userData.gender || userData.sexo || 'M',
+            cpf: userData.cpf || null,
+            establishmentId: currentInstId
+        });
+        showToast('Cargos atualizados com sucesso!', 'success');
+        window.closeModal('modal-manage-roles');
+        window.loadLocalUsers();
+    } catch (err) {
+        showToast('Erro ao atualizar cargos: ' + (err.message || err), 'error');
+    } finally {
+        btn.disabled = false;
+    }
+};
+
+window.resendUserAccess = async function (uid) {
+    const user = window.localUsersCache?.[uid];
+    const label = user?.fullName || user?.email || 'este usuário';
+    const confirmed = await RegexUI.confirm(
+        'Reenviar Link de Acesso',
+        `Enviar link de redefinição de senha para <strong>${label}</strong>?`,
+        { confirmButtonText: 'Sim, reenviar', cancelButtonText: 'Cancelar', icon: 'question' }
+    );
+    if (!confirmed) return;
+    try {
+        showToast('Enviando...', 'info');
+        const fn = httpsCallable(functions, 'resendInviteEmail');
+        await fn({ uid, institutionId: currentInstId });
+        showToast('Link de acesso reenviado com sucesso!', 'success');
+    } catch (err) {
+        showToast('Erro ao reenviar: ' + (err.message || err), 'error');
+    }
+};
 
 // --- BUSCA DINÂMICA DE CBO SUS ---
 window.searchLocalCBO = function (inputElem) {
