@@ -41,7 +41,7 @@ exports.updateSystemSettings = onCall(async (request) => {
     try {
         const batch = db.batch();
         const configRef = db.collection('system_configs').doc('general_settings');
-        const logRef   = db.collection('audit_logs').doc();
+        const logRef = db.collection('audit_logs').doc();
 
         batch.set(configRef, {
             [category]: settings,
@@ -85,9 +85,9 @@ exports.updateSystemSettings = onCall(async (request) => {
  * @param {string} resetLink - Firebase password reset link
  * @returns {Promise<{ok: boolean}>}
  */
-async function sendViaResend(email, fullName, resetLink) {
-    const apiKey = process.env.RESEND_API_KEY;
-    if (!apiKey) throw new Error('RESEND_API_KEY n\u00e3o configurado nas vari\u00e1veis de ambiente das Functions.');
+async function sendViaResend(email, fullName, resetLink, apiKey) {
+    // const apiKey = process.env.RESEND_API_KEY;
+    if (!apiKey) throw new Error('API Key do Resend ausente no envio.');
 
     const htmlBody = `
     <!DOCTYPE html>
@@ -122,6 +122,19 @@ async function sendViaResend(email, fullName, resetLink) {
     </body>
     </html>`;
 
+    let fromEmail = 'RegexMed <noreply@mail.regexmed.com.br>';
+    try {
+        const { getFirestore } = require("firebase-admin/firestore");
+        const configSnap = await getFirestore().doc('settings/resendConfig').get();
+        if (configSnap.exists && configSnap.data().from_email) {
+            fromEmail = configSnap.data().from_email;
+        }
+    } catch (e) {
+        console.warn('Could not read settings/resendConfig for from_email.');
+    }
+
+    console.log(`[Resend Debug] Tentando enviar e-mail utilizando o remetente: "${fromEmail}"`);
+
     const res = await fetch('https://api.resend.com/emails', {
         method: 'POST',
         headers: {
@@ -129,7 +142,7 @@ async function sendViaResend(email, fullName, resetLink) {
             'Content-Type': 'application/json',
         },
         body: JSON.stringify({
-            from: 'RegexMed <convites@regexmed.com.br>',
+            from: fromEmail,
             to: [email],
             subject: 'Voc\u00ea foi convidado(a) para o RegexMed',
             html: htmlBody,
@@ -147,8 +160,7 @@ async function sendViaResend(email, fullName, resetLink) {
     return { ok: true };
 }
 
-// Initialize Firebase and Text-to-Speech client
-initializeApp();
+// Initialize Text-to-Speech client
 const ttsClient = new textToSpeech.TextToSpeechClient();
 
 /**
@@ -231,7 +243,7 @@ exports.createInstitution = onCall(async (request) => {
  * Creates or updates a user in Firebase Auth and Firestore, and logs the action.
  * Callable function for the frontend 'users.js' and 'SaasStaffManager'.
  */
-exports.secureInviteUser = onCall(async (request) => {
+exports.secureInviteUser = onCall({ secrets: [resendKey] }, async (request) => {
     if (!request.auth) {
         throw new HttpsError('unauthenticated', 'The function must be called while authenticated.');
     }
@@ -239,9 +251,9 @@ exports.secureInviteUser = onCall(async (request) => {
     const { email, fullName, roles, observation, cpf, gender, establishmentId, customFields, councilNumber, councilUF, councilAcronym, councilCustomAcronym } = request.data;
 
     // Campos de conselho: aceita top-level OU via customFields (institution_dashboard envia via customFields)
-    const resolvedCouncilNumber        = councilNumber        || customFields?.councilNumber        || null;
-    const resolvedCouncilUF            = councilUF            || customFields?.councilUF            || null;
-    const resolvedCouncilAcronym       = councilAcronym       || customFields?.councilAcronym       || null;
+    const resolvedCouncilNumber = councilNumber || customFields?.councilNumber || null;
+    const resolvedCouncilUF = councilUF || customFields?.councilUF || null;
+    const resolvedCouncilAcronym = councilAcronym || customFields?.councilAcronym || null;
     const resolvedCouncilCustomAcronym = councilCustomAcronym || customFields?.councilCustomAcronym || null;
 
     // For SaaS super admin, establishmentId might be null.
@@ -367,36 +379,35 @@ exports.secureInviteUser = onCall(async (request) => {
             created_at: now
         });
 
-        // 4. E-mail de convite (agnóstico de provedores e sistemas)
-        let emailProvider = 'FIREBASE'; // default seguro
+        // 4. E-mail de convite — RESEND é o provider padrão; FIREBASE Trigger Email como fallback
+        let emailProvider = 'RESEND'; // default de produção
         try {
             const emailSettingsSnap = await db.doc('system_configs/general_settings').get();
             if (emailSettingsSnap.exists) {
                 const d = emailSettingsSnap.data();
                 emailProvider = d.communication?.active_provider ||
                     d.active_email_provider ||
-                    d.active_provider || 'FIREBASE';
+                    d.active_provider || 'RESEND';
             }
         } catch (cfgErr) {
-            logger.warn('Não foi possível ler system_configs/general_settings. Usando Firebase como fallback.', cfgErr);
+            logger.warn('Não foi possível ler system_configs/general_settings. Usando Resend como padrão.', cfgErr);
         }
 
-        // Gera sempre o link de reset (usado como fallback ou como provider principal)
+        // Link de ativação gerido pelo Firebase (24h, seguro, sem tokens manuais)
         let resetLink = null;
         try {
             resetLink = await auth.generatePasswordResetLink(email);
         } catch (linkErr) {
-            logger.warn('Não foi possível gerar link de reset:', linkErr.message);
+            logger.warn('Não foi possível gerar link de ativação:', linkErr.message);
         }
 
         if (emailProvider === 'RESEND' && resetLink) {
             try {
-                const resendResult = await sendViaResend(email, fullName, resetLink);
+                const resendResult = await sendViaResend(email, fullName, resetLink, resendKey.value());
                 if (resendResult.ok) {
                     logger.info(`Convite enviado via Resend para ${email}`);
                 } else if (resendResult.quotaExceeded) {
-                    // Fallback automático para Firebase
-                    logger.warn(`Resend quota atingida (429). Usando Firebase fallback para ${email}`);
+                    logger.warn(`Resend quota atingida (429). Usando Firebase Trigger Email como fallback para ${email}`);
                     emailProvider = 'FIREBASE';
                 }
             } catch (resendErr) {
@@ -405,22 +416,15 @@ exports.secureInviteUser = onCall(async (request) => {
             }
         }
 
-        // Se for FIREBASE (ou fallback), usa o sistema de _sendInviteEmail com Trigger Email que estava na HEAD
-        if (emailProvider === 'FIREBASE' && isNewUser && email && establishmentId) {
+        // Fallback: Firebase Trigger Email Extension — usa o mesmo resetLink, sem tokens manuais
+        if (emailProvider === 'FIREBASE' && resetLink && isNewUser) {
             try {
-                const instSnap = await db.doc(`institutions/${establishmentId}`).get();
-                const instName = instSnap.exists ? (instSnap.data().name || '') : '';
-                const appUrl = 'https://fila-atendimento-472912.web.app';
-                const { token } = await _generateInviteToken(db, {
-                    uid, email,
-                    institutionId: establishmentId,
-                    institutionName: instName,
-                    inviterName: request.auth.token.name || request.auth.token.email || ''
-                });
+                const instSnap = establishmentId ? await db.doc(`institutions/${establishmentId}`).get() : null;
+                const instName = instSnap?.exists ? (instSnap.data().name || '') : '';
                 await _sendInviteEmail(db, {
                     to: email,
-                    subject: `Convite de acesso — ${instName}`,
-                    html: _buildInviteEmailHtml({ fullName, institutionName: instName, inviteLink: `${appUrl}/?invite=${token}`, expiresHours: 48 })
+                    subject: `Convite de acesso${instName ? ` — ${instName}` : ''}`,
+                    html: _buildInviteEmailHtml({ fullName, institutionName: instName, inviteLink: resetLink })
                 });
             } catch (emailErr) {
                 logger.warn('Falha ao enviar email de convite via Trigger Email extension:', emailErr.message);
@@ -440,40 +444,6 @@ exports.secureInviteUser = onCall(async (request) => {
 // ─────────────────────────────────────────────────────────────────────────────
 
 /**
- * Gera um token de convite único de 48h, invalidando tokens anteriores do mesmo uid+instituição.
- */
-async function _generateInviteToken(db, { uid, email, institutionId, institutionName, inviterName }) {
-    const now = new Date();
-    const expiresAt = new Date(now.getTime() + 48 * 60 * 60 * 1000);
-    const token = crypto.randomBytes(32).toString('hex');
-
-    // Invalidar tokens anteriores pendentes do mesmo uid + institutionId
-    const oldSnap = await db.collection('invite_tokens')
-        .where('uid', '==', uid)
-        .where('institutionId', '==', institutionId ?? null)
-        .where('used', '==', false)
-        .get();
-    if (!oldSnap.empty) {
-        const batch = db.batch();
-        oldSnap.forEach(d => batch.update(d.ref, { used: true, invalidatedAt: now }));
-        await batch.commit();
-    }
-
-    await db.collection('invite_tokens').doc(token).set({
-        token, uid, email,
-        institutionId: institutionId ?? null,
-        institutionName: institutionName ?? '',
-        inviterName: inviterName ?? '',
-        createdAt: now,
-        expiresAt,
-        used: false,
-        sentCount: 1,
-        lastSentAt: now
-    });
-    return { token, expiresAt };
-}
-
-/**
  * Adiciona um documento na coleção `mail` para disparo pelo Firebase Trigger Email Extension.
  */
 async function _sendInviteEmail(db, { to, subject, html }) {
@@ -486,7 +456,10 @@ async function _sendInviteEmail(db, { to, subject, html }) {
 /**
  * Constrói o HTML do email de convite com inline styles.
  */
-function _buildInviteEmailHtml({ fullName, institutionName, inviteLink, expiresHours }) {
+function _buildInviteEmailHtml({ fullName, institutionName, inviteLink }) {
+    const contextLine = institutionName
+        ? `Você foi convidado(a) para acessar o sistema <strong style="color:#fff;">${institutionName}</strong> na plataforma RegexMed.`
+        : `Você foi convidado(a) para ingressar na plataforma <strong style="color:#fff;">RegexMed</strong>.`;
     return `<!DOCTYPE html>
 <html lang="pt-BR">
 <head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0"></head>
@@ -497,29 +470,27 @@ function _buildInviteEmailHtml({ fullName, institutionName, inviteLink, expiresH
         <!-- Header -->
         <tr><td style="background:linear-gradient(135deg,#1e3a5f,#1e2a4a);padding:32px 40px;text-align:center;">
           <div style="display:inline-block;width:56px;height:56px;background:#4f46e5;border-radius:14px;line-height:56px;font-size:28px;margin-bottom:16px;">🏥</div>
-          <h1 style="margin:0;color:#fff;font-size:22px;font-weight:800;letter-spacing:-0.5px;">IronHealth</h1>
+          <h1 style="margin:0;color:#fff;font-size:22px;font-weight:800;letter-spacing:-0.5px;">RegexMed</h1>
           <p style="margin:6px 0 0;color:#94a3b8;font-size:13px;">Gestão Hospitalar Integrada</p>
         </td></tr>
         <!-- Body -->
         <tr><td style="padding:36px 40px;">
           <p style="margin:0 0 8px;color:#94a3b8;font-size:13px;font-weight:600;text-transform:uppercase;letter-spacing:1px;">Convite de Acesso</p>
           <h2 style="margin:0 0 20px;color:#f1f5f9;font-size:20px;font-weight:700;">Olá, ${fullName}!</h2>
-          <p style="margin:0 0 20px;color:#cbd5e1;font-size:14px;line-height:1.7;">
-            Você foi convidado(a) para acessar o sistema <strong style="color:#fff;">${institutionName}</strong> na plataforma IronHealth.
-          </p>
+          <p style="margin:0 0 20px;color:#cbd5e1;font-size:14px;line-height:1.7;">${contextLine}</p>
           <p style="margin:0 0 28px;color:#cbd5e1;font-size:14px;line-height:1.7;">
-            Clique no botão abaixo para aceitar o convite e definir sua senha de acesso:
+            Clique no botão abaixo para definir sua senha e ativar seu acesso:
           </p>
           <!-- CTA Button -->
           <div style="text-align:center;margin-bottom:28px;">
             <a href="${inviteLink}" style="display:inline-block;background:#4f46e5;color:#fff;text-decoration:none;font-size:15px;font-weight:700;padding:14px 36px;border-radius:10px;letter-spacing:0.2px;">
-              Aceitar Convite →
+              Ativar Conta
             </a>
           </div>
           <!-- Expiry notice -->
           <div style="background:#0f172a;border:1px solid #334155;border-radius:10px;padding:14px 18px;margin-bottom:24px;">
             <p style="margin:0;color:#94a3b8;font-size:12px;line-height:1.6;">
-              ⏰ <strong style="color:#f59e0b;">Atenção:</strong> Este link expira em <strong style="color:#fbbf24;">${expiresHours} horas</strong>.
+              ⏰ <strong style="color:#f59e0b;">Atenção:</strong> Este link expira em <strong style="color:#fbbf24;">24 horas</strong>.
               Após esse prazo, solicite um novo convite ao administrador.
             </p>
           </div>
@@ -531,7 +502,7 @@ function _buildInviteEmailHtml({ fullName, institutionName, inviteLink, expiresH
         </td></tr>
         <!-- Footer -->
         <tr><td style="padding:20px 40px;border-top:1px solid #1e293b;text-align:center;">
-          <p style="margin:0;color:#475569;font-size:11px;">© ${new Date().getFullYear()} IronHealth · Este é um email automático, não responda.</p>
+          <p style="margin:0;color:#475569;font-size:11px;">© ${new Date().getFullYear()} RegexMed · Este é um email automático, não responda.</p>
         </td></tr>
       </table>
     </td></tr>
@@ -539,6 +510,7 @@ function _buildInviteEmailHtml({ fullName, institutionName, inviteLink, expiresH
 </body>
 </html>`;
 }
+
 
 // ─────────────────────────────────────────────────────────────────────────────
 // CLOUD FUNCTION: resendInviteEmail
@@ -548,7 +520,7 @@ function _buildInviteEmailHtml({ fullName, institutionName, inviteLink, expiresH
  * Reenvia o email de convite para um usuário já cadastrado.
  * Parâmetros: { uid, institutionId }
  */
-exports.resendInviteEmail = onCall(async (request) => {
+exports.resendInviteEmail = onCall({ secrets: [resendKey] }, async (request) => {
     if (!request.auth) {
         throw new HttpsError('unauthenticated', 'Autenticação obrigatória.');
     }
@@ -586,21 +558,31 @@ exports.resendInviteEmail = onCall(async (request) => {
         if (instSnap.exists) instName = instSnap.data().name || '';
     }
 
-    // Gerar novo token (invalida anteriores)
-    const appUrl = 'https://fila-atendimento-472912.web.app';
-    const { token } = await _generateInviteToken(db, {
-        uid, email,
-        institutionId: institutionId ?? null,
-        institutionName: instName,
-        inviterName: request.auth.token.name || request.auth.token.email || ''
-    });
+    const auth = getAuth();
+    let resetLink = null;
+    try {
+        resetLink = await auth.generatePasswordResetLink(email);
+    } catch (linkErr) {
+        throw new HttpsError('internal', 'Não foi possível gerar o link de redefinição de senha para este convite.');
+    }
+    try {
+        await sendViaResend(email, fullName || email, resetLink, resendKey.value());
+    } catch (err) {
+        throw new HttpsError('internal', 'Falha ao reenviar e-mail: ' + err.message);
+    }
 
-    // Enviar email
-    await _sendInviteEmail(db, {
-        to: email,
-        subject: `Convite de acesso — ${instName}`,
-        html: _buildInviteEmailHtml({ fullName: fullName || email, institutionName: instName, inviteLink: `${appUrl}/?invite=${token}`, expiresHours: 48 })
-    });
+
+
+
+
+
+
+
+
+
+
+
+
 
     // Auditoria
     await db.collection('audit_logs').add({
@@ -897,13 +879,13 @@ exports.extractMedicationFields = onCall(
         const runId = clientRunId || `ai_${Date.now()}`;
         const runRef = db.collection('etl_runs').doc(runId);
         await runRef.set({
-            type:        'ai_extraction',
-            version_id:  versionId,
-            status:      'running',
-            total:       0,
-            processed:   0,
-            errors:      0,
-            started_at:  new Date(),
+            type: 'ai_extraction',
+            version_id: versionId,
+            status: 'running',
+            total: 0,
+            processed: 0,
+            errors: 0,
+            started_at: new Date(),
         }, { merge: true });
 
         // Marca status como "running"
@@ -952,7 +934,7 @@ exports.extractMedicationFields = onCall(
             await versionRef.update({
                 'ai_extraction_progress.total': totalMeds,
             });
-            await runRef.update({ total: totalMeds + startOffset, processed: startOffset }).catch(() => {});
+            await runRef.update({ total: totalMeds + startOffset, processed: startOffset }).catch(() => { });
 
             if (totalMeds === 0) {
                 await versionRef.update({
@@ -960,7 +942,7 @@ exports.extractMedicationFields = onCall(
                     'ai_extraction_progress.processed': 0,
                     'ai_extraction_progress.below_threshold': 0,
                 });
-                await runRef.update({ status: 'completed', completed_at: new Date() }).catch(() => {});
+                await runRef.update({ status: 'completed', completed_at: new Date() }).catch(() => { });
                 return { success: true, processed: 0, total: 0, runId };
             }
 
@@ -1028,10 +1010,10 @@ FORMATO DE RESPOSTA: JSON array puro, sem markdown, sem explicações.`;
                 if (cancelSnap.data()?.cancel_requested === true) {
                     await versionRef.update({ ai_extraction_status: 'cancelled' });
                     await runRef.update({
-                        status:                'cancelled',
-                        processed:             startOffset + totalProcessed,
+                        status: 'cancelled',
+                        processed: startOffset + totalProcessed,
                         last_processed_offset: startOffset + totalProcessed,
-                        cancelled_at:          new Date(),
+                        cancelled_at: new Date(),
                     });
                     logger.info(`[AI Extraction] Cancelado pelo utilizador — ${totalProcessed}/${totalMeds}`);
                     return { success: false, runId, total: totalMeds, processed: totalProcessed, cancelled: true };
@@ -1156,7 +1138,7 @@ FORMATO DE RESPOSTA: JSON array puro, sem markdown, sem explicações.`;
                     'ai_extraction_progress.processed': totalProcessed,
                     'ai_extraction_progress.below_threshold': totalBelowThreshold,
                 });
-                await runRef.update({ processed: startOffset + totalProcessed }).catch(() => {});
+                await runRef.update({ processed: startOffset + totalProcessed }).catch(() => { });
             }
 
             // Marca como concluído
@@ -1169,11 +1151,11 @@ FORMATO DE RESPOSTA: JSON array puro, sem markdown, sem explicações.`;
             logger.info(`[AI Extraction] Concluída: ${totalProcessed}/${totalMeds} processados, ${totalBelowThreshold} abaixo do threshold (${threshold}%)`);
 
             await runRef.update({
-                status:                'completed',
-                processed:             startOffset + totalProcessed,
+                status: 'completed',
+                processed: startOffset + totalProcessed,
                 last_processed_offset: startOffset + totalProcessed,
-                completed_at:          new Date(),
-            }).catch(() => {});
+                completed_at: new Date(),
+            }).catch(() => { });
 
             return {
                 success: true,
@@ -1188,13 +1170,13 @@ FORMATO DE RESPOSTA: JSON array puro, sem markdown, sem explicações.`;
             logger.error('[AI Extraction] Erro fatal:', err);
             await versionRef.update({
                 ai_extraction_status: 'error',
-            }).catch(() => {});
+            }).catch(() => { });
             await runRef.update({
-                status:                'failed',
-                error_message:         err.message,
+                status: 'failed',
+                error_message: err.message,
                 last_processed_offset: startOffset + (totalProcessed || 0),
-                failed_at:             new Date(),
-            }).catch(() => {});
+                failed_at: new Date(),
+            }).catch(() => { });
             throw new HttpsError('internal', `Erro na extração IA: ${err.message}`);
         }
     }
@@ -1438,7 +1420,7 @@ exports.onCmedFileUpload = onObjectFinalized(
             if (!validRows.length) throw new Error('Nenhum medicamento válido após transformação.');
 
             const aiRequiredCount = validRows.filter(r => r.data.ai_required).length;
-            const compoundCount   = validRows.filter(r => r.data.is_compound).length;
+            const compoundCount = validRows.filter(r => r.data.is_compound).length;
             logger.info(`[ETL CF] Transform: ${validRows.length} válidos, ${aiRequiredCount} IA, ${compoundCount} compostos`);
 
             // ── [2] Cria versão INATIVA em catalog_versions ───────────────
@@ -1450,30 +1432,30 @@ exports.onCmedFileUpload = onObjectFinalized(
             } catch (_) { /* primeira versão */ }
 
             const newVersion = currentVersion + 1;
-            const versionId  = `cmed_v${newVersion}_${Date.now()}`;
+            const versionId = `cmed_v${newVersion}_${Date.now()}`;
 
             // Lê metadados do etl_run para source_file e raw_path
-            const runSnap  = await runRef.get();
-            const runData  = runSnap.data() || {};
-            const sourceFile    = runData.source_file || 'desconhecido.xlsx';
+            const runSnap = await runRef.get();
+            const runData = runSnap.data() || {};
+            const sourceFile = runData.source_file || 'desconhecido.xlsx';
             const rawStoragePath = runData.raw_path || filePath;
             const rawDownloadUrl = runData.raw_download_url || null;
 
             const versionRef = db.collection('catalog_versions').doc(versionId);
             await versionRef.set({
-                status:                 'inactive',
-                version:                newVersion,
-                source_file:            sourceFile,
-                row_count:              validRows.length,
-                etl_run_id:             runId,
-                raw_storage_path:       rawStoragePath,
-                raw_download_url:       rawDownloadUrl,
-                created_at:             new Date(),
-                activated_at:           null,
-                ai_extraction_status:   'pending',
+                status: 'inactive',
+                version: newVersion,
+                source_file: sourceFile,
+                row_count: validRows.length,
+                etl_run_id: runId,
+                raw_storage_path: rawStoragePath,
+                raw_download_url: rawDownloadUrl,
+                created_at: new Date(),
+                activated_at: null,
+                ai_extraction_status: 'pending',
                 ai_extraction_progress: { total: validRows.length, processed: 0, below_threshold: 0 },
-                ai_required_count:      aiRequiredCount,
-                compound_count:         compoundCount,
+                ai_required_count: aiRequiredCount,
+                compound_count: compoundCount,
             });
             logger.info(`[ETL CF] Versão ${versionId} (v${newVersion}) criada como INATIVA`);
 
@@ -1487,15 +1469,15 @@ exports.onCmedFileUpload = onObjectFinalized(
             // ── [4] Regista em official_table_versions ─────────────────────
             try {
                 await db.collection('official_table_versions').add({
-                    type:                'cmed',
-                    url:                 rawDownloadUrl || '',
-                    storagePath:         rawStoragePath,
-                    updatedAt:           new Date(),
-                    version:             newVersion,
-                    row_count:           totalSaved,
-                    source_file:         sourceFile,
-                    etl_run_id:          runId,
-                    catalog_version_id:  versionId,
+                    type: 'cmed',
+                    url: rawDownloadUrl || '',
+                    storagePath: rawStoragePath,
+                    updatedAt: new Date(),
+                    version: newVersion,
+                    row_count: totalSaved,
+                    source_file: sourceFile,
+                    etl_run_id: runId,
+                    catalog_version_id: versionId,
                 });
             } catch (err) {
                 logger.warn('[ETL CF] Falha ao registar em official_table_versions (não crítico):', err.message);
@@ -1503,9 +1485,9 @@ exports.onCmedFileUpload = onObjectFinalized(
 
             // ── Conclui ───────────────────────────────────────────────────
             await runRef.update({
-                status:       'completed',
-                saved_count:  totalSaved,
-                version_id:   versionId,
+                status: 'completed',
+                saved_count: totalSaved,
+                version_id: versionId,
                 completed_at: new Date(),
             });
 
@@ -1515,10 +1497,10 @@ exports.onCmedFileUpload = onObjectFinalized(
         } catch (err) {
             logger.error('[ETL CF] Erro fatal:', err);
             await runRef.update({
-                status:        'failed',
+                status: 'failed',
                 error_message: err.message,
-                failed_at:     new Date(),
-            }).catch(() => {});
+                failed_at: new Date(),
+            }).catch(() => { });
             return null; // Não relança — evita retry automático em falhas determinísticas
         }
     }
@@ -1631,9 +1613,9 @@ async function loadCid10ToFirestore(validRows, db, runRef) {
         // Atualiza progresso no etl_runs
         await runRef.update({
             processed: totalSaved,
-            total:     validRows.length,
-            status:    'loading',
-        }).catch(() => {});
+            total: validRows.length,
+            status: 'loading',
+        }).catch(() => { });
     }
 
     return totalSaved;
@@ -1693,9 +1675,9 @@ exports.onCid10RawUpload = onObjectFinalized(
             if (validRows.length === 0) {
                 logger.warn('[CID-10 ETL] Nenhuma linha válida após transform. Verifique colunas SUBCAT/DESCRICAO.');
                 await runRef.update({
-                    status:        'failed',
+                    status: 'failed',
                     error_message: 'Nenhuma linha válida — verifique se o CSV contém as colunas SUBCAT e DESCRICAO.',
-                    failed_at:     new Date(),
+                    failed_at: new Date(),
                 });
                 return null;
             }
@@ -1720,21 +1702,21 @@ exports.onCid10RawUpload = onObjectFinalized(
             }
 
             await db.collection('official_table_versions').add({
-                type:         'cid_10',
-                url:          runData.raw_download_url || '',
-                storagePath:  runData.raw_path || filePath,
-                updatedAt:    new Date(),
-                row_count:    totalSaved,
-                source_file:  runData.source_file || 'unknown.csv',
-                etl_run_id:   runId,
+                type: 'cid_10',
+                url: runData.raw_download_url || '',
+                storagePath: runData.raw_path || filePath,
+                updatedAt: new Date(),
+                row_count: totalSaved,
+                source_file: runData.source_file || 'unknown.csv',
+                etl_run_id: runId,
                 // Reativações ficam marcadas como ativas automaticamente
-                is_active:    isReactivation,
+                is_active: isReactivation,
             });
 
             // ── Completar ────────────────────────────────────────────────
             await runRef.update({
-                status:       'completed',
-                saved_count:  totalSaved,
+                status: 'completed',
+                saved_count: totalSaved,
                 completed_at: new Date(),
             });
 
@@ -1744,10 +1726,10 @@ exports.onCid10RawUpload = onObjectFinalized(
         } catch (err) {
             logger.error('[CID-10 ETL] Erro fatal:', err);
             await runRef.update({
-                status:        'failed',
+                status: 'failed',
                 error_message: err.message,
-                failed_at:     new Date(),
-            }).catch(() => {});
+                failed_at: new Date(),
+            }).catch(() => { });
             return null;
         }
     }
@@ -1792,16 +1774,16 @@ exports.reprocessRegex = onCall(
         const runId = clientRunId || `regex_${Date.now()}`;
         const runRef = db.collection('etl_runs').doc(runId);
         await runRef.set({
-            type:        'regex_reprocess',
-            version_id:  versionId,
-            status:      'running',
-            total:       0,
-            processed:   0,
-            updated:     0,
-            errors:      0,
-            filters:     filters,
+            type: 'regex_reprocess',
+            version_id: versionId,
+            status: 'running',
+            total: 0,
+            processed: 0,
+            updated: 0,
+            errors: 0,
+            filters: filters,
             start_offset: startOffset,
-            started_at:  new Date(),
+            started_at: new Date(),
         }, { merge: true });
 
         logger.info(`[Regex Reprocess] Iniciando para versão: ${versionId}, runId: ${runId}, offset: ${startOffset}, filters: ${JSON.stringify(filters)}`);
@@ -1853,12 +1835,12 @@ exports.reprocessRegex = onCall(
                 const runSnap = await runRef.get();
                 if (runSnap.data()?.cancel_requested === true) {
                     await runRef.update({
-                        status:                'cancelled',
-                        processed:             startOffset + processed,
+                        status: 'cancelled',
+                        processed: startOffset + processed,
                         updated,
                         errors,
                         last_processed_offset: startOffset + processed,
-                        cancelled_at:          new Date(),
+                        cancelled_at: new Date(),
                     });
                     logger.info(`[Regex Reprocess] Cancelado pelo utilizador — ${processed}/${totalDocs}`);
                     return { runId, total: totalDocs, processed, updated, errors, cancelled: true };
@@ -1894,7 +1876,7 @@ exports.reprocessRegex = onCall(
                     processed: startOffset + processed,
                     updated,
                     errors,
-                }).catch(() => {});
+                }).catch(() => { });
 
                 const chunkNum = Math.floor(i / CHUNK) + 1;
                 const totalChunks = Math.ceil(docs.length / CHUNK);
@@ -1923,12 +1905,12 @@ exports.reprocessRegex = onCall(
 
             // ── Conclui ────────────────────────────────────────────────
             await runRef.update({
-                status:                'completed',
-                processed:             startOffset + processed,
+                status: 'completed',
+                processed: startOffset + processed,
                 updated,
                 errors,
                 last_processed_offset: startOffset + processed,
-                completed_at:          new Date(),
+                completed_at: new Date(),
             });
 
             const result = { runId, total: totalDocs, processed, updated, errors };
@@ -1939,11 +1921,11 @@ exports.reprocessRegex = onCall(
             const snap = await runRef.get();
             if (snap.exists && !['failed', 'cancelled'].includes(snap.data().status)) {
                 await runRef.update({
-                    status:                'failed',
-                    error_message:         err.message,
+                    status: 'failed',
+                    error_message: err.message,
                     last_processed_offset: startOffset,
-                    failed_at:             new Date(),
-                }).catch(() => {});
+                    failed_at: new Date(),
+                }).catch(() => { });
             }
             throw err;
         }
@@ -1974,7 +1956,7 @@ exports.antigravitySendEmail = onCall({ secrets: [resendKey] }, async (request) 
         });
 
         if (response.error) {
-             throw new Error(response.error.message);
+            throw new Error(response.error.message);
         }
 
         return { success: true, messageId: response.data?.id };
