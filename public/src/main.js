@@ -6,7 +6,8 @@ import {
     createUserWithEmailAndPassword,
     signInWithCustomToken,
     updatePassword,
-    signOut
+    signOut,
+    sendPasswordResetEmail
 } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
 import {
     collection, addDoc, onSnapshot, doc, updateDoc, setDoc, getDoc,
@@ -446,6 +447,40 @@ async function handleUserLogin(user) {
         console.error("Erro setup inicial:", error);
         Toast.error('Erro ao carregar dados do usuário.');
         await signOut(auth);
+    }
+}
+
+// ─── handleForgotPassword ──────────────────────────────────────────────────────
+async function handleForgotPassword() {
+    const email = document.getElementById('forgot-email')?.value?.trim();
+    const feedback = document.getElementById('forgot-feedback');
+    const btn = document.getElementById('forgot-submit-btn');
+
+    if (!email) {
+        feedback.textContent = 'Informe um endereço de email.';
+        feedback.className = 'text-sm text-center text-red-500';
+        feedback.classList.remove('hidden');
+        return;
+    }
+
+    btn.disabled = true;
+    btn.textContent = 'Enviando...';
+
+    try {
+        await sendPasswordResetEmail(auth, email);
+        feedback.textContent = 'Link enviado! Verifique sua caixa de entrada (e o spam).';
+        feedback.className = 'text-sm text-center text-emerald-600 font-medium';
+        feedback.classList.remove('hidden');
+        btn.classList.add('hidden');
+    } catch (err) {
+        const msg = err.code === 'auth/user-not-found'
+            ? 'Nenhuma conta encontrada com esse email.'
+            : 'Não foi possível enviar o email. Tente novamente.';
+        feedback.textContent = msg;
+        feedback.className = 'text-sm text-center text-red-500';
+        feedback.classList.remove('hidden');
+        btn.disabled = false;
+        btn.textContent = 'Enviar link de recuperação';
     }
 }
 
@@ -3568,6 +3603,25 @@ document.body.addEventListener('click', async (e) => {
         }
     }
 });
+
+// --- FORGOT PASSWORD ---
+document.getElementById('forgot-password-btn')?.addEventListener('click', () => {
+    document.getElementById('login-form').classList.add('hidden');
+    document.getElementById('forgot-panel').classList.remove('hidden');
+    const typedEmail = document.getElementById('login-email')?.value;
+    if (typedEmail) document.getElementById('forgot-email').value = typedEmail;
+});
+
+document.getElementById('forgot-back-btn')?.addEventListener('click', () => {
+    document.getElementById('forgot-panel').classList.add('hidden');
+    document.getElementById('login-form').classList.remove('hidden');
+    const feedback = document.getElementById('forgot-feedback');
+    if (feedback) feedback.classList.add('hidden');
+    const btn = document.getElementById('forgot-submit-btn');
+    if (btn) { btn.classList.remove('hidden'); btn.disabled = false; btn.textContent = 'Enviar link de recuperação'; }
+});
+
+document.getElementById('forgot-submit-btn')?.addEventListener('click', handleForgotPassword);
 
 // --- SUBMITS ---
 document.body.addEventListener('submit', async (e) => {
