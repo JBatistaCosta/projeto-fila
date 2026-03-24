@@ -236,8 +236,9 @@ export class CertificateModal {
             this.isPreviewMode = !this.isPreviewMode;
             if (this.isPreviewMode) {
                 previewBox.innerHTML = this.getRenderedText(this.getEditorHTML());
-                // Usa style.display para vencer a especificidade do CSS custom (#cert-quill-editor { display: flex })
+                // style.display inline vence a especificidade do CSS (#cert-quill-editor { display: flex })
                 if (editorContainer) editorContainer.style.display = 'none';
+                if (quillToolbar) quillToolbar.style.display = 'none';
                 previewBox.classList.remove('hidden');
                 btnTogglePreview.innerHTML = `✏️ Voltar ao Editor`;
                 btnTogglePreview.classList.replace('bg-blue-50', 'bg-gray-800');
@@ -248,8 +249,9 @@ export class CertificateModal {
                     editorTitle.classList.add('text-blue-600');
                 }
             } else {
-                // Restaura display padrão (CSS custom aplica flex)
-                if (editorContainer) editorContainer.style.display = '';
+                // Restaura display explícito para vencer qualquer regra CSS residual
+                if (editorContainer) editorContainer.style.display = 'flex';
+                if (quillToolbar) quillToolbar.style.display = 'block';
                 previewBox.classList.add('hidden');
                 btnTogglePreview.innerHTML = `👁️ Ver Prévia`;
                 btnTogglePreview.classList.replace('bg-gray-800', 'bg-blue-50');
