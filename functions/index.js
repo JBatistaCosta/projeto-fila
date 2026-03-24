@@ -243,7 +243,7 @@ exports.createInstitution = onCall(async (request) => {
  * Creates or updates a user in Firebase Auth and Firestore, and logs the action.
  * Callable function for the frontend 'users.js' and 'SaasStaffManager'.
  */
-exports.secureInviteUser = onCall({ secrets: [resendKey] }, async (request) => {
+exports.secureInviteUser = onCall({ secrets: [resendKey], cors: true }, async (request) => {
     if (!request.auth) {
         throw new HttpsError('unauthenticated', 'The function must be called while authenticated.');
     }
@@ -520,7 +520,7 @@ function _buildInviteEmailHtml({ fullName, institutionName, inviteLink }) {
  * Reenvia o email de convite para um usuário já cadastrado.
  * Parâmetros: { uid, institutionId }
  */
-exports.resendInviteEmail = onCall({ secrets: [resendKey] }, async (request) => {
+exports.resendInviteEmail = onCall({ secrets: [resendKey], cors: true }, async (request) => {
     if (!request.auth) {
         throw new HttpsError('unauthenticated', 'Autenticação obrigatória.');
     }

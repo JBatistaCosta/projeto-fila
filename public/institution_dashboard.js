@@ -1395,11 +1395,12 @@ window.saveUserRoles = async function () {
         return;
     }
 
-    let diffHtml = `Confirma as seguintes alterações para <strong>${userData.fullName || userData.email}</strong>?<br><br>`;
-    if (added.length)   diffHtml += `<span style="color:#34d399">+ Adicionando:</span> ${added.map(r => roleNames[r] || r).join(', ')}<br>`;
-    if (removed.length) diffHtml += `<span style="color:#f87171">− Removendo:</span> ${removed.map(r => roleNames[r] || r).join(', ')}`;
+    const name = userData.fullName || userData.email;
+    let diffMsg = `Confirma as alterações para "${name}"?\n`;
+    if (added.length)   diffMsg += `\n+ Adicionando: ${added.map(r => roleNames[r] || r).join(', ')}`;
+    if (removed.length) diffMsg += `\n− Removendo: ${removed.map(r => roleNames[r] || r).join(', ')}`;
 
-    const confirmed = await RegexUI.confirm('Alterar Cargos', diffHtml, {
+    const confirmed = await RegexUI.confirm('Alterar Cargos', diffMsg, {
         confirmButtonText: 'Sim, confirmar',
         cancelButtonText: 'Cancelar',
         icon: 'question'
