@@ -1230,7 +1230,7 @@ window.loadLocalUsers = async function () {
                 const uid = doc.id;
                 const rolesStr = data.roles && data.roles.length
                     ? data.roles.map(r => {
-                        const found = Object.values(rolesCache).find(role => role.acronym === r || role.id === r);
+                        const found = rolesCache[r];
                         return found ? found.name : r;
                     }).join(', ')
                     : 'Nenhum';
@@ -1239,24 +1239,7 @@ window.loadLocalUsers = async function () {
                 if (data.status === 'ACTIVE' || !data.status) statusBadge = `<span class="bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 px-2 py-1 rounded text-[10px] font-bold">ATIVO</span>`;
                 if (data.status === 'REVOKED') statusBadge = `<span class="bg-red-500/10 text-red-400 border border-red-500/20 px-2 py-1 rounded text-[10px] font-bold">REVOGADO</span>`;
 
-                let userTitle = '';
-                if (data.roles && data.roles.length > 0) {
-                    // Tries to map the first applicable role acronym
-                    for (const roleCode of data.roles) {
-                        const rData = rolesCache[roleCode];
-                        if (rData) {
-                            if (data.gender === 'F' && rData.acronym_female) {
-                                userTitle = rData.acronym_female + ' ';
-                                break;
-                            } else if (rData.acronym) {
-                                userTitle = rData.acronym + ' ';
-                                break;
-                            }
-                        }
-                    }
-                }
-
-                const displayName = userTitle + (data.fullName || 'Sem Nome');
+                const displayName = data.fullName || 'Sem Nome';
 
                 html += `
                      <tr class="hover:bg-slate-800/50 transition-colors group">
