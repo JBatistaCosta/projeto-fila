@@ -7,7 +7,7 @@ import {
     UFS
 } from '../../utils/helpers.js';
 
-export const reception = (patients) => {
+export const reception = (patients, _uid, _attended, _config, _annTemplates, _annCurrent, _isPanelAudio, _cadastro, canEdit = false) => {
     const waitingForTriage = patients.filter(p => p.status === 'aguardando-triagem' || p.status === 'chamado-triagem');
 
     return `
@@ -72,7 +72,7 @@ export const reception = (patients) => {
                             <button type="button" data-action="listen-birthdate" class="p-2 bg-gray-200 hover:bg-gray-300 rounded-full" title="Falar data de nascimento">
                             <svg class="h-5 w-5 text-gray-600" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor"><path d="M7 4a3 3 0 016 0v6a3 3 0 11-6 0V4z" /><path fill-rule="evenodd" d="M5.5 8.5A.5.5 0 016 9v1a4 4 0 004 4h.01a4 4 0 004-4V9a.5.5 0 011 0v1a5 5 0 01-4.5 4.975V17h1.5a.5.5 0 010 1h-5a.5.5 0 010-1H10v-2.025A5 5 0 015.5 10V9a.5.5 0 01.5-.5z" clip-rule="evenodd" /></svg>
                         </button>
-                        <button type="button" data-action="calculate-age" class="bg-indigo-500 hover:bg-indigo-600 text-white font-bold py-2 px-3 rounded-lg text-xs">Calcular</button>
+                        <button type="button" data-action="calculate-age" class="bg-blue-500 hover:bg-blue-600 text-white font-bold py-2 px-3 rounded-lg text-xs">Calcular</button>
                     </div>
                     <span id="calculated-age" class="text-sm font-medium text-gray-900 mt-1 inline-block"></span>
                 </div>
@@ -88,7 +88,7 @@ export const reception = (patients) => {
                 </div>
                 <div class="md:col-span-3 flex gap-4">
                     <button type="submit" class="flex-1 bg-blue-500 hover:bg-blue-600 text-white font-bold py-3 px-4 rounded-lg">Adicionar Paciente</button>
-                    <button type="button" data-action="send-to-radiology" class="flex-1 bg-indigo-500 hover:bg-indigo-600 text-white font-bold py-3 px-4 rounded-lg">Exame RX</button>
+                    <button type="button" data-action="send-to-radiology" class="flex-1 bg-blue-500 hover:bg-blue-600 text-white font-bold py-3 px-4 rounded-lg">Exame RX</button>
                 </div>
             </form>
         </div>
@@ -215,7 +215,7 @@ function _bindCadastroListeners() {
     });
 }
 
-export const cadastro = () => {
+export const cadastro = (canEdit = false) => {
     // Schedule listener binding after DOM update
     setTimeout(_bindCadastroListeners, 150);
 
@@ -240,12 +240,12 @@ export const cadastro = () => {
                         🔍 Pesquisar
                     </button>
                 </div>
-                <div>
+                ${canEdit ? `<div>
                     <button data-action="new-patient-form"
                         class="w-full bg-emerald-600 hover:bg-emerald-700 text-white font-bold py-2.5 px-4 rounded-lg text-sm transition shadow-sm">
                         ➕ Novo Paciente
                     </button>
-                </div>
+                </div>` : ''}
             </div>
             <div id="patient-search-results-container" class="mt-3"></div>
         </div>
@@ -261,10 +261,10 @@ export const cadastro = () => {
                     <span id="form-prontuario-badge" class="hidden text-xs font-mono bg-blue-100 text-blue-700 border border-blue-200 px-2 py-0.5 rounded-full"></span>
                 </div>
                 <div id="form-buttons" class="flex gap-2 flex-shrink-0">
-                    <button type="button" data-action="save-new-patient"
+                    ${canEdit ? `<button type="button" data-action="save-new-patient"
                         class="bg-emerald-600 hover:bg-emerald-700 text-white font-bold py-2 px-5 rounded-lg text-sm transition shadow-sm flex items-center gap-1">
                         💾 Salvar
-                    </button>
+                    </button>` : `<span class="text-xs text-amber-600 bg-amber-50 border border-amber-200 px-3 py-1.5 rounded-lg">🔒 Acesso somente leitura</span>`}
                 </div>
             </div>
 
@@ -352,11 +352,11 @@ export const cadastro = () => {
             </div>
 
             <!-- Card 2: Documentação -->
-            <div class="bg-white rounded-xl border border-indigo-200 shadow-sm overflow-hidden">
-                <div class="bg-indigo-50 border-b border-indigo-100 px-4 py-2.5 flex items-center gap-2">
-                    <span class="text-indigo-600 text-lg">🪪</span>
-                    <h4 class="font-bold text-indigo-800 text-sm uppercase tracking-wide">Documentação Única</h4>
-                    <span class="text-[10px] text-indigo-500 font-medium ml-auto">Campos únicos por paciente — essenciais para RNDS</span>
+            <div class="bg-white rounded-xl border border-blue-200 shadow-sm overflow-hidden">
+                <div class="bg-blue-50 border-b border-blue-100 px-4 py-2.5 flex items-center gap-2">
+                    <span class="text-blue-600 text-lg">🪪</span>
+                    <h4 class="font-bold text-blue-800 text-sm uppercase tracking-wide">Documentação Única</h4>
+                    <span class="text-[10px] text-blue-500 font-medium ml-auto">Campos únicos por paciente — essenciais para RNDS</span>
                 </div>
                 <div class="p-4 grid grid-cols-1 md:grid-cols-3 gap-4">
                     <div>
@@ -370,12 +370,12 @@ export const cadastro = () => {
                     <div>
                         <label for="cpf" class="block text-xs font-bold text-gray-600 mb-1">CPF</label>
                         <input type="text" id="cpf" name="cpf" placeholder="000.000.000-00" maxlength="14" inputmode="numeric"
-                            class="w-full rounded-lg border border-gray-300 p-2.5 text-sm font-mono focus:ring-2 focus:ring-indigo-500 outline-none transition">
+                            class="w-full rounded-lg border border-gray-300 p-2.5 text-sm font-mono focus:ring-2 focus:ring-blue-500 outline-none transition">
                     </div>
                     <div>
                         <label for="cns" class="block text-xs font-bold text-gray-600 mb-1">CNS — Cartão Nacional de Saúde</label>
                         <input type="text" id="cns" name="cns" placeholder="000 0000 0000 0000" maxlength="19" inputmode="numeric"
-                            class="w-full rounded-lg border border-gray-300 p-2.5 text-sm font-mono focus:ring-2 focus:ring-indigo-500 outline-none transition">
+                            class="w-full rounded-lg border border-gray-300 p-2.5 text-sm font-mono focus:ring-2 focus:ring-blue-500 outline-none transition">
                     </div>
                 </div>
             </div>

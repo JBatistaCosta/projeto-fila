@@ -22,7 +22,7 @@ import { CertificateModal } from './ui/CertificateModal.js';
 import { PrescriptionModal } from './ui/PrescriptionModal.js';
 import { ExamModal } from './ui/ExamModal.js';
 import { HospitalPrescriptionModal } from './ui/HospitalPrescriptionModal.js';
-import { Templates } from './ui/templates.js';
+import { Templates } from './ui/templates.js?v=2';
 import { AudioService } from './services/audioService.js';
 import { SusDataService } from './services/susDataService.js';
 import * as Helpers from './utils/helpers.js';
@@ -1324,6 +1324,9 @@ function render() {
                 state.cadastro,
                 canEditReception
             );
+        } else if (state.currentView === 'cadastro') {
+            const canEditCadastro = !!(state.permissions?.module_reception_edit || state.permissions?.is_sys_admin);
+            activeViewElement.innerHTML = Templates.cadastro(canEditCadastro);
         } else {
             activeViewElement.innerHTML = Templates[state.currentView](
                 state.patients,

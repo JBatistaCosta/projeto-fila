@@ -1,7 +1,7 @@
 // src/ui/templates.js
 
 // Import all separated modules
-import { reception, cadastro } from './templates/reception.js';
+import { reception, cadastro } from './templates/reception.js?v=2';
 import { triage } from './templates/triage.js';
 import { doctor } from './templates/doctor.js';
 import { radiology } from './templates/radiology.js';
