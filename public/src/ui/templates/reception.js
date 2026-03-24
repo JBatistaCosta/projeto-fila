@@ -204,8 +204,8 @@ function _bindCadastroListeners() {
         if (check && inp) check.addEventListener('change', () => { inp.disabled = check.checked; if (check.checked) inp.value = ''; });
     });
 
-    // Auto-uppercase: logradouro, bairro, cidade
-    ['logradouro', 'bairro', 'cidade', 'profissao'].forEach(id => {
+    // Auto-uppercase: logradouro, bairro, cidade, municipioNascimento
+    ['logradouro', 'bairro', 'cidade', 'profissao', 'municipioNascimento'].forEach(id => {
         const el = document.getElementById(id);
         if (el) el.addEventListener('input', () => {
             const pos = el.selectionStart;
@@ -213,6 +213,26 @@ function _bindCadastroListeners() {
             el.setSelectionRange(pos, pos);
         });
     });
+
+    // Mostrar/ocultar campos de nascimento conforme nacionalidade
+    const nacionalidadeEl = document.getElementById('nacionalidade');
+    const nascimentoBrFields = document.getElementById('nascimento-br-fields');
+    function _toggleNascimentoBr() {
+        if (!nascimentoBrFields) return;
+        const isBr = (nacionalidadeEl?.value || '').trim().toLowerCase() === 'brasileira';
+        nascimentoBrFields.classList.toggle('hidden', !isBr);
+        if (!isBr) {
+            const mun = document.getElementById('municipioNascimento');
+            const ufN = document.getElementById('ufNascimento');
+            if (mun) mun.value = '';
+            if (ufN) ufN.value = '';
+        }
+    }
+    if (nacionalidadeEl) {
+        nacionalidadeEl.addEventListener('input', _toggleNascimentoBr);
+        nacionalidadeEl.addEventListener('change', _toggleNascimentoBr);
+        _toggleNascimentoBr(); // estado inicial
+    }
 }
 
 export const cadastro = (canEdit = false) => {
@@ -320,6 +340,22 @@ export const cadastro = (canEdit = false) => {
                         <datalist id="nacionalidades">
                             <option value="Brasileira"><option value="Estrangeira">
                         </datalist>
+                    </div>
+                    <!-- Campos de nascimento — visíveis apenas quando Nacionalidade = Brasileira -->
+                    <div id="nascimento-br-fields" class="hidden md:col-span-2 grid grid-cols-2 gap-4">
+                        <div>
+                            <label for="municipioNascimento" class="block text-xs font-bold text-gray-600 mb-1">Município de Nascimento</label>
+                            <input type="text" id="municipioNascimento" name="municipioNascimento"
+                                class="w-full rounded-lg border border-gray-300 p-2.5 text-sm focus:ring-2 focus:ring-blue-500 outline-none transition uppercase">
+                        </div>
+                        <div>
+                            <label for="ufNascimento" class="block text-xs font-bold text-gray-600 mb-1">UF de Nascimento</label>
+                            <select id="ufNascimento" name="ufNascimento"
+                                class="w-full rounded-lg border border-gray-300 p-2.5 text-sm focus:ring-2 focus:ring-blue-500 outline-none transition bg-white">
+                                <option value="">--</option>
+                                ${UFS.map(uf => `<option value="${uf}">${uf}</option>`).join('')}
+                            </select>
+                        </div>
                     </div>
                     <div class="md:col-span-2">
                         <label for="nomeMae" class="block text-xs font-bold text-gray-600 mb-1">Nome da Mãe</label>
@@ -433,19 +469,6 @@ export const cadastro = (canEdit = false) => {
                     <div class="md:col-span-1">
                         <label for="uf" class="block text-xs font-bold text-gray-600 mb-1">UF</label>
                         <select id="uf" name="uf"
-                            class="w-full rounded-lg border border-gray-300 p-2.5 text-sm focus:ring-2 focus:ring-orange-500 outline-none transition bg-white">
-                            <option value="">--</option>
-                            ${UFS.map(uf => `<option value="${uf}">${uf}</option>`).join('')}
-                        </select>
-                    </div>
-                    <div>
-                        <label for="municipioNascimento" class="block text-xs font-bold text-gray-600 mb-1">Município de Nascimento</label>
-                        <input type="text" id="municipioNascimento" name="municipioNascimento"
-                            class="w-full rounded-lg border border-gray-300 p-2.5 text-sm focus:ring-2 focus:ring-orange-500 outline-none transition">
-                    </div>
-                    <div>
-                        <label for="ufNascimento" class="block text-xs font-bold text-gray-600 mb-1">UF de Nascimento</label>
-                        <select id="ufNascimento" name="ufNascimento"
                             class="w-full rounded-lg border border-gray-300 p-2.5 text-sm focus:ring-2 focus:ring-orange-500 outline-none transition bg-white">
                             <option value="">--</option>
                             ${UFS.map(uf => `<option value="${uf}">${uf}</option>`).join('')}
