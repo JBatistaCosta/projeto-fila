@@ -257,18 +257,18 @@ export class TemplatesAdminModal {
                             <!-- Bundle: separate S/O fields; Section/Snippet: single Quill -->
                             <div id="tpl-single-editor-wrap">
                                 <label class="block text-xs font-bold text-gray-600 mb-1">Conteúdo</label>
-                                <div id="tpl-admin-editor" class="bg-white border border-gray-300 rounded-lg" style="min-height:220px;"></div>
+                                <div id="tpl-admin-editor" class="bg-white border border-gray-300 rounded-lg" style="min-height:200px; max-height:38vh; overflow-y:auto;"></div>
                             </div>
 
                             <!-- Bundle extra fields -->
                             <div id="tpl-bundle-wrap" class="hidden space-y-3">
                                 <div>
                                     <label class="block text-xs font-bold text-blue-600 mb-1">📝 Subjetivo (S)</label>
-                                    <div id="tpl-bundle-subj" class="bg-white border border-gray-300 rounded-lg" style="min-height:140px;"></div>
+                                    <div id="tpl-bundle-subj" class="bg-white border border-gray-300 rounded-lg" style="min-height:130px; max-height:22vh; overflow-y:auto;"></div>
                                 </div>
                                 <div>
                                     <label class="block text-xs font-bold text-teal-600 mb-1">🔍 Objetivo (O)</label>
-                                    <div id="tpl-bundle-obj" class="bg-white border border-gray-300 rounded-lg" style="min-height:140px;"></div>
+                                    <div id="tpl-bundle-obj" class="bg-white border border-gray-300 rounded-lg" style="min-height:130px; max-height:22vh; overflow-y:auto;"></div>
                                 </div>
                             </div>
 

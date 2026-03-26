@@ -1407,6 +1407,19 @@ function render() {
                 window._soapEditors.subjective.init();
                 window._soapEditors.objective.init();
 
+                // Load snippets from Firestore and wire into SOAP editors for /slash commands
+                if (state.establishmentId) {
+                    getDocs(query(
+                        collection(db, `institutions/${state.establishmentId}/doctor_snippets`),
+                        orderBy('trigger')
+                    )).then(snap => {
+                        const snippets = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+                        window._doctorSnippets = snippets;
+                        window._soapEditors?.subjective?._updateSnippets(snippets);
+                        window._soapEditors?.objective?._updateSnippets(snippets);
+                    }).catch(e => console.warn('[SOAP] snippets load:', e));
+                }
+
                 // Restore draft HTML from data-draft attribute (set by template via encodeURIComponent)
                 const subjEl = document.getElementById('doctor-subj-editor');
                 const objEl  = document.getElementById('doctor-obj-editor');

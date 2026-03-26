@@ -63,7 +63,7 @@ export class DoctorSOAPEditor {
         el.style.position = 'relative';
 
         if (this.variables.length)  this._setupVariablesMenu();
-        if (this.snippets.length)   this._setupSlashCommands();
+        this._setupSlashCommands(); // always register — snippets may arrive later via _updateSnippets()
     }
 
     // ─────────────────────────────────────────────────────────
@@ -228,14 +228,19 @@ export class DoctorSOAPEditor {
     // ─────────────────────────────────────────────────────────
 
     _setupSlashCommands() {
-        if (!this.quill || !this.snippets.length) return;
-        const snippets = this.snippets;
+        if (!this.quill) return;
+        // Always register the listener even if this.snippets is empty at init time.
+        // _updateSnippets() populates this.snippets after snippets load from Firestore,
+        // so we read this.snippets dynamically inside the handler instead of capturing it.
 
         const menu = this._createDropdown('slash-menu-' + this.section);
         this._slashMenu = menu;
 
         this.quill.on('text-change', (_delta, _old, source) => {
             if (source !== 'user') return;
+            // Read this.snippets dynamically — it may have been updated via _updateSnippets()
+            if (!this.snippets.length) { this._hideMenu(menu); return; }
+
             const sel = this.quill.getSelection();
             if (!sel) { this._hideMenu(menu); return; }
 
@@ -245,7 +250,7 @@ export class DoctorSOAPEditor {
 
             if (match) {
                 const search   = match[1].toLowerCase();
-                const filtered = snippets.filter(s =>
+                const filtered = this.snippets.filter(s =>
                     s.trigger.toLowerCase().startsWith(search) ||
                     s.name.toLowerCase().includes(search)
                 ).slice(0, 8);
