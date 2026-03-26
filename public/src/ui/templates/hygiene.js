@@ -42,7 +42,7 @@ export const hygiene = (state) => {
             <!-- Header -->
             <div class="p-4 bg-white flex justify-between items-center shadow-sm shrink-0 border-b">
                 <h1 class="text-xl font-black text-slate-800 flex items-center gap-2">
-                    <span class="p-2 bg-indigo-100 text-indigo-600 rounded-xl">🧹</span>
+                    <span class="p-2 bg-blue-100 text-blue-600 rounded-xl">🧹</span>
                     Apoio & Higienização
                 </h1>
             </div>

@@ -842,20 +842,22 @@ export class LabExamModal {
                 birthdate: this.patientData?.birthdate || '',
                 gender: this.patientData?.gender || '',
                 cpf: this.patientData?.cpf || '',
-                cns: this.patientData?.cns || ''
+                cns: this.patientData?.cns || '',
+                address: this.patientData?.address || ''
             }
         };
 
         if (typeof this.onSave === 'function') this.onSave(request);
 
         if (andPrint) {
-            import('./LabExamView.js')
-                .then(({ LabExamView }) => {
-                    const html = LabExamView.getPrintHTML(request, this.institutionData, window.state?.user || {});
-                    const w = window.open('', '_blank', 'width=900,height=700');
-                    if (w) { w.document.write(html); w.document.close(); w.onload = () => { w.focus(); w.print(); }; }
-                })
-                .catch(() => {});
+            const config = window.state?.config || this.institutionData;
+            Promise.all([
+                import('./LabExamView.js'),
+                import('./PrintUtils.js')
+            ]).then(([{ LabExamView }, { PrintUtils }]) => {
+                const html = LabExamView.getPrintHTML(request, config, window.state?.user || {});
+                PrintUtils.openPrintWindow(html);
+            }).catch(() => {});
         }
 
         close();

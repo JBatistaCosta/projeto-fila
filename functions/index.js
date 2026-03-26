@@ -12,6 +12,7 @@ const { transformRows, loadToFirestore, reprocessRegexFields, normalizeSearch } 
 const crypto = require('crypto');
 const { Resend } = require("resend");
 const { defineSecret } = require("firebase-functions/params");
+const cors = require('cors');
 
 initializeApp();
 
@@ -20,7 +21,7 @@ const resendKey = defineSecret("RESEND_API_KEY");
  * Updates system_configs/general_settings.
  * Validates isSuperAdmin, merges per-category settings, writes atomic audit log.
  */
-exports.updateSystemSettings = onCall(async (request) => {
+exports.updateSystemSettings = onCall({ cors: true }, async (request) => {
     if (!request.auth) {
         throw new HttpsError('unauthenticated', 'Acesso negado.');
     }
@@ -166,7 +167,7 @@ const ttsClient = new textToSpeech.TextToSpeechClient();
 /**
  * Creates an Institution. Restricted to SuperAdmin.
  */
-exports.createInstitution = onCall(async (request) => {
+exports.createInstitution = onCall({ cors: true }, async (request) => {
     if (!request.auth) {
         throw new HttpsError('unauthenticated', 'The function must be called while authenticated.');
     }
@@ -243,200 +244,236 @@ exports.createInstitution = onCall(async (request) => {
  * Creates or updates a user in Firebase Auth and Firestore, and logs the action.
  * Callable function for the frontend 'users.js' and 'SaasStaffManager'.
  */
-exports.secureInviteUser = onCall({ secrets: [resendKey], cors: true }, async (request) => {
-    if (!request.auth) {
-        throw new HttpsError('unauthenticated', 'The function must be called while authenticated.');
-    }
+// Whitelist de origens permitidas para secureInviteUser e resendInviteEmail
+const INVITE_ALLOWED_ORIGINS = [
+    'https://sistema.regexmed.com.br',
+    'https://fila-atendimento-472912.web.app',
+    'https://fila-atendimento-472912.firebaseapp.com',
+];
 
-    const { email, fullName, roles, observation, cpf, gender, establishmentId, customFields, councilNumber, councilUF, councilAcronym, councilCustomAcronym } = request.data;
+// Handler CORS explícito — resolve preflight OPTIONS de forma confiável
+const inviteCorsHandler = cors({
+    origin: INVITE_ALLOWED_ORIGINS,
+    methods: ['POST', 'OPTIONS'],
+    allowedHeaders: ['Content-Type', 'Authorization'],
+    optionsSuccessStatus: 204,
+});
 
-    // Campos de conselho: aceita top-level OU via customFields (institution_dashboard envia via customFields)
-    const resolvedCouncilNumber = councilNumber || customFields?.councilNumber || null;
-    const resolvedCouncilUF = councilUF || customFields?.councilUF || null;
-    const resolvedCouncilAcronym = councilAcronym || customFields?.councilAcronym || null;
-    const resolvedCouncilCustomAcronym = councilCustomAcronym || customFields?.councilCustomAcronym || null;
+exports.secureInviteUser = onRequest({ secrets: [resendKey], region: 'southamerica-east1', invoker: 'public' }, (req, res) => {
+    return inviteCorsHandler(req, res, async () => {
+        if (req.method !== 'POST') return res.status(405).send({ error: 'Método não permitido.' });
 
-    // For SaaS super admin, establishmentId might be null.
-    // We adjust the rule: if creating a global SaaS user, only SuperAdmins can do it.
-    // If creating a local user, local admins can do it.
-
-    const db = getFirestore();
-    const auth = getAuth();
-
-    let isSuperAdmin = false;
-    const profileSnap = await db.collection('user_profiles').doc(request.auth.uid).get();
-    if (profileSnap.exists && profileSnap.data().isSuperAdmin === true) {
-        isSuperAdmin = true;
-    }
-
-    if (!establishmentId && !isSuperAdmin) {
-        throw new HttpsError('permission-denied', 'Apenas SuperAdmins podem convidar usuários globais SaaS.');
-    }
-
-    if (establishmentId && !isSuperAdmin) {
-        const callerDoc = await db.doc(`institutions/${establishmentId}/users/${request.auth.uid}`).get();
-        const callerData = callerDoc.data();
-        const isAdmin = callerData && callerData.roles && (callerData.roles.includes('admin') || callerData.roles.includes('ADM'));
-        if (!isAdmin) {
-            throw new HttpsError('permission-denied', 'Apenas administradores locais podem gerenciar usuários nesta instituição.');
-        }
-    }
-
-    // Default password for new invites
-    const tempPassword = Math.random().toString(36).slice(-8) + 'A1!';
-
-    try {
-        let uid;
-        let isNewUser = false;
+        // Verificação de identidade via Bearer token
+        const authHeader = req.headers.authorization || '';
+        if (!authHeader.startsWith('Bearer ')) return res.status(403).send({ error: 'Token de autenticação ausente.' });
+        let decodedToken;
         try {
-            const existingUser = await auth.getUserByEmail(email);
-            uid = existingUser.uid;
-        } catch (e) {
-            if (e.code === 'auth/user-not-found') {
-                const userRecord = await auth.createUser({
-                    email: email,
-                    password: tempPassword,
-                    displayName: fullName
-                });
-                uid = userRecord.uid;
-                isNewUser = true;
-            } else {
-                throw e;
+            decodedToken = await getAuth().verifyIdToken(authHeader.split('Bearer ')[1]);
+        } catch (_) {
+            return res.status(401).send({ error: 'Token inválido ou expirado.' });
+        }
+
+        const { email, fullName, roles, observation, cpf, gender, establishmentId, customFields, councilNumber, councilUF, councilAcronym, councilCustomAcronym } = req.body;
+
+        // Campos de conselho: aceita top-level OU via customFields (institution_dashboard envia via customFields)
+        const resolvedCouncilNumber = councilNumber || customFields?.councilNumber || null;
+        const resolvedCouncilUF = councilUF || customFields?.councilUF || null;
+        const resolvedCouncilAcronym = councilAcronym || customFields?.councilAcronym || null;
+        const resolvedCouncilCustomAcronym = councilCustomAcronym || customFields?.councilCustomAcronym || null;
+
+        // Auditoria: registra quem convidou quem
+        logger.info('[secureInviteUser] Convite iniciado', {
+            callerUid: decodedToken.uid,
+            callerEmail: decodedToken.email || 'desconhecido',
+            invitedEmail: email,
+            invitedFullName: fullName,
+            establishmentId: establishmentId || 'global',
+            roles: roles || [],
+            timestamp: new Date().toISOString(),
+        });
+
+        // For SaaS super admin, establishmentId might be null.
+        // We adjust the rule: if creating a global SaaS user, only SuperAdmins can do it.
+        // If creating a local user, local admins can do it.
+
+        const db = getFirestore();
+        const auth = getAuth();
+
+        let isSuperAdmin = false;
+        const profileSnap = await db.collection('user_profiles').doc(decodedToken.uid).get();
+        if (profileSnap.exists && profileSnap.data().isSuperAdmin === true) {
+            isSuperAdmin = true;
+        }
+
+        if (!establishmentId && !isSuperAdmin) {
+            return res.status(403).send({ error: 'Apenas SuperAdmins podem convidar usuários globais SaaS.' });
+        }
+
+        if (establishmentId && !isSuperAdmin) {
+            const callerDoc = await db.doc(`institutions/${establishmentId}/users/${decodedToken.uid}`).get();
+            const callerData = callerDoc.data();
+            const isAdmin = callerData && callerData.roles && (callerData.roles.includes('admin') || callerData.roles.includes('ADM'));
+            if (!isAdmin) {
+                return res.status(403).send({ error: 'Apenas administradores locais podem gerenciar usuários nesta instituição.' });
             }
         }
 
-        const now = new Date();
+        // Default password for new invites
+        const tempPassword = Math.random().toString(36).slice(-8) + 'A1!';
 
-        // 1. Perfil Global do Usuário (user_profiles/{uid})
-        const profileRef = db.doc(`user_profiles/${uid}`);
-        const userProfileSnap = await profileRef.get();
-        let institutionsArray = establishmentId ? [establishmentId] : [];
-        let activeInstId = establishmentId || null;
-
-        if (userProfileSnap.exists) {
-            const data = userProfileSnap.data();
-            institutionsArray = data.institutions || [];
-            if (establishmentId && !institutionsArray.includes(establishmentId)) {
-                institutionsArray.push(establishmentId);
+        try {
+            let uid;
+            let isNewUser = false;
+            try {
+                const existingUser = await auth.getUserByEmail(email);
+                uid = existingUser.uid;
+            } catch (e) {
+                if (e.code === 'auth/user-not-found') {
+                    const userRecord = await auth.createUser({
+                        email: email,
+                        password: tempPassword,
+                        displayName: fullName
+                    });
+                    uid = userRecord.uid;
+                    isNewUser = true;
+                } else {
+                    throw e;
+                }
             }
-            activeInstId = data.activeInstitutionId || activeInstId;
-        }
 
-        const userGlobalData = {
-            email,
-            name: fullName,
-            cpf: cpf || null,
-            gender: gender || null,
-            councilNumber: resolvedCouncilNumber,
-            councilUF: resolvedCouncilUF,
-            councilAcronym: resolvedCouncilAcronym,
-            councilCustomAcronym: resolvedCouncilCustomAcronym,
-            activeInstitutionId: activeInstId,
-            institutions: institutionsArray,
-            updatedAt: now
-        };
+            const now = new Date();
 
-        // If it's a SaaS invite (no establishmentId), we might flag them or add SaaS roles
-        if (!establishmentId) {
-            userGlobalData.saasRoles = roles;
-            userGlobalData.status = 'ACTIVE';
-            userGlobalData.observation = observation;
-            if (isNewUser) userGlobalData.createdAt = now;
-        }
+            // 1. Perfil Global do Usuário (user_profiles/{uid})
+            const profileRef = db.doc(`user_profiles/${uid}`);
+            const userProfileSnap = await profileRef.get();
+            let institutionsArray = establishmentId ? [establishmentId] : [];
+            let activeInstId = establishmentId || null;
 
-        await profileRef.set(userGlobalData, { merge: true });
+            if (userProfileSnap.exists) {
+                const data = userProfileSnap.data();
+                institutionsArray = data.institutions || [];
+                if (establishmentId && !institutionsArray.includes(establishmentId)) {
+                    institutionsArray.push(establishmentId);
+                }
+                activeInstId = data.activeInstitutionId || activeInstId;
+            }
 
-        // 2. Dados locais na Instituição
-        if (establishmentId) {
-            const userInstData = {
-                fullName,
+            const userGlobalData = {
                 email,
-                roles, // Array of role strings
+                name: fullName,
                 cpf: cpf || null,
                 gender: gender || null,
                 councilNumber: resolvedCouncilNumber,
                 councilUF: resolvedCouncilUF,
                 councilAcronym: resolvedCouncilAcronym,
                 councilCustomAcronym: resolvedCouncilCustomAcronym,
-                status: 'ACTIVE',
-                customFields: customFields || {},
-                updatedAt: now,
-                createdAt: isNewUser ? now : undefined
+                activeInstitutionId: activeInstId,
+                institutions: institutionsArray,
+                updatedAt: now
             };
-            Object.keys(userInstData).forEach(key => userInstData[key] === undefined && delete userInstData[key]);
-            await db.doc(`institutions/${establishmentId}/users/${uid}`).set(userInstData, { merge: true });
-        }
 
-        // 3. Auditoria
-        await db.collection('audit_logs').add({
-            action_type: 'INVITE',
-            actor_uid: request.auth.uid,
-            actor_email: request.auth.token.email,
-            target_uid: uid,
-            target_email: email,
-            establishment_id: establishmentId || 'SAAS_GLOBAL',
-            details: `Convite enviado/atualizado. Cargos: ${roles.join(', ')}`,
-            created_at: now
-        });
-
-        // 4. E-mail de convite — RESEND é o provider padrão; FIREBASE Trigger Email como fallback
-        let emailProvider = 'RESEND'; // default de produção
-        try {
-            const emailSettingsSnap = await db.doc('system_configs/general_settings').get();
-            if (emailSettingsSnap.exists) {
-                const d = emailSettingsSnap.data();
-                emailProvider = d.communication?.active_provider ||
-                    d.active_email_provider ||
-                    d.active_provider || 'RESEND';
+            // If it's a SaaS invite (no establishmentId), we might flag them or add SaaS roles
+            if (!establishmentId) {
+                userGlobalData.saasRoles = roles;
+                userGlobalData.status = 'ACTIVE';
+                userGlobalData.observation = observation;
+                if (isNewUser) userGlobalData.createdAt = now;
             }
-        } catch (cfgErr) {
-            logger.warn('Não foi possível ler system_configs/general_settings. Usando Resend como padrão.', cfgErr);
-        }
 
-        // Link de ativação gerido pelo Firebase (24h, seguro, sem tokens manuais)
-        let resetLink = null;
-        try {
-            resetLink = await auth.generatePasswordResetLink(email);
-        } catch (linkErr) {
-            logger.warn('Não foi possível gerar link de ativação:', linkErr.message);
-        }
+            await profileRef.set(userGlobalData, { merge: true });
 
-        if (emailProvider === 'RESEND' && resetLink) {
+            // 2. Dados locais na Instituição
+            if (establishmentId) {
+                const userInstData = {
+                    fullName,
+                    email,
+                    roles, // Array of role strings
+                    cpf: cpf || null,
+                    gender: gender || null,
+                    councilNumber: resolvedCouncilNumber,
+                    councilUF: resolvedCouncilUF,
+                    councilAcronym: resolvedCouncilAcronym,
+                    councilCustomAcronym: resolvedCouncilCustomAcronym,
+                    status: 'ACTIVE',
+                    customFields: customFields || {},
+                    updatedAt: now,
+                    createdAt: isNewUser ? now : undefined
+                };
+                Object.keys(userInstData).forEach(key => userInstData[key] === undefined && delete userInstData[key]);
+                await db.doc(`institutions/${establishmentId}/users/${uid}`).set(userInstData, { merge: true });
+            }
+
+            // 3. Auditoria
+            await db.collection('audit_logs').add({
+                action_type: 'INVITE',
+                actor_uid: decodedToken.uid,
+                actor_email: decodedToken.email,
+                target_uid: uid,
+                target_email: email,
+                establishment_id: establishmentId || 'SAAS_GLOBAL',
+                details: `Convite enviado/atualizado. Cargos: ${roles.join(', ')}`,
+                created_at: now
+            });
+
+            // 4. E-mail de convite — RESEND é o provider padrão; FIREBASE Trigger Email como fallback
+            let emailProvider = 'RESEND'; // default de produção
             try {
-                const resendResult = await sendViaResend(email, fullName, resetLink, resendKey.value());
-                if (resendResult.ok) {
-                    logger.info(`Convite enviado via Resend para ${email}`);
-                } else if (resendResult.quotaExceeded) {
-                    logger.warn(`Resend quota atingida (429). Usando Firebase Trigger Email como fallback para ${email}`);
+                const emailSettingsSnap = await db.doc('system_configs/general_settings').get();
+                if (emailSettingsSnap.exists) {
+                    const d = emailSettingsSnap.data();
+                    emailProvider = d.communication?.active_provider ||
+                        d.active_email_provider ||
+                        d.active_provider || 'RESEND';
+                }
+            } catch (cfgErr) {
+                logger.warn('Não foi possível ler system_configs/general_settings. Usando Resend como padrão.', cfgErr);
+            }
+
+            // Link de ativação gerido pelo Firebase (24h, seguro, sem tokens manuais)
+            let resetLink = null;
+            try {
+                resetLink = await auth.generatePasswordResetLink(email);
+            } catch (linkErr) {
+                logger.warn('Não foi possível gerar link de ativação:', linkErr.message);
+            }
+
+            if (emailProvider === 'RESEND' && resetLink) {
+                try {
+                    const resendResult = await sendViaResend(email, fullName, resetLink, resendKey.value());
+                    if (resendResult.ok) {
+                        logger.info(`Convite enviado via Resend para ${email}`);
+                    } else if (resendResult.quotaExceeded) {
+                        logger.warn(`Resend quota atingida (429). Usando Firebase Trigger Email como fallback para ${email}`);
+                        emailProvider = 'FIREBASE';
+                    }
+                } catch (resendErr) {
+                    logger.error(`Falha no Resend (${resendErr.message}). Tentando Firebase fallback para ${email}`);
                     emailProvider = 'FIREBASE';
                 }
-            } catch (resendErr) {
-                logger.error(`Falha no Resend (${resendErr.message}). Tentando Firebase fallback para ${email}`);
-                emailProvider = 'FIREBASE';
             }
-        }
 
-        // Fallback: Firebase Trigger Email Extension — usa o mesmo resetLink, sem tokens manuais
-        if (emailProvider === 'FIREBASE' && resetLink && isNewUser) {
-            try {
-                const instSnap = establishmentId ? await db.doc(`institutions/${establishmentId}`).get() : null;
-                const instName = instSnap?.exists ? (instSnap.data().name || '') : '';
-                await _sendInviteEmail(db, {
-                    to: email,
-                    subject: `Convite de acesso${instName ? ` — ${instName}` : ''}`,
-                    html: _buildInviteEmailHtml({ fullName, institutionName: instName, inviteLink: resetLink })
-                });
-            } catch (emailErr) {
-                logger.warn('Falha ao enviar email de convite via Trigger Email extension:', emailErr.message);
+            // Fallback: Firebase Trigger Email Extension — usa o mesmo resetLink, sem tokens manuais
+            if (emailProvider === 'FIREBASE' && resetLink && isNewUser) {
+                try {
+                    const instSnap = establishmentId ? await db.doc(`institutions/${establishmentId}`).get() : null;
+                    const instName = instSnap?.exists ? (instSnap.data().name || '') : '';
+                    await _sendInviteEmail(db, {
+                        to: email,
+                        subject: `Convite de acesso${instName ? ` — ${instName}` : ''}`,
+                        html: _buildInviteEmailHtml({ fullName, institutionName: instName, inviteLink: resetLink })
+                    });
+                } catch (emailErr) {
+                    logger.warn('Falha ao enviar email de convite via Trigger Email extension:', emailErr.message);
+                }
             }
+
+            return res.status(200).send({ data: { success: true, uid, isNewUser, emailProvider, resetLink } });
+
+        } catch (error) {
+            logger.error("Error managing user:", error);
+            return res.status(500).send({ error: error.message });
         }
-
-        return { success: true, uid: uid, isNewUser, emailProvider, resetLink };
-
-    } catch (error) {
-        logger.error("Error managing user:", error);
-        throw new HttpsError('internal', error.message);
-    }
+    });
 });
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -520,83 +557,93 @@ function _buildInviteEmailHtml({ fullName, institutionName, inviteLink }) {
  * Reenvia o email de convite para um usuário já cadastrado.
  * Parâmetros: { uid, institutionId }
  */
-exports.resendInviteEmail = onCall({ secrets: [resendKey], cors: true }, async (request) => {
-    if (!request.auth) {
-        throw new HttpsError('unauthenticated', 'Autenticação obrigatória.');
-    }
+exports.resendInviteEmail = onRequest({ secrets: [resendKey], region: 'southamerica-east1', invoker: 'public' }, (req, res) => {
+    return inviteCorsHandler(req, res, async () => {
+        if (req.method !== 'POST') return res.status(405).send({ error: 'Método não permitido.' });
 
-    const { uid, institutionId } = request.data;
-    if (!uid) throw new HttpsError('invalid-argument', 'uid é obrigatório.');
+        // Verificação de identidade via Bearer token
+        const authHeader = req.headers.authorization || '';
+        if (!authHeader.startsWith('Bearer ')) return res.status(403).send({ error: 'Token de autenticação ausente.' });
+        let decodedToken;
+        try {
+            decodedToken = await getAuth().verifyIdToken(authHeader.split('Bearer ')[1]);
+        } catch (_) {
+            return res.status(401).send({ error: 'Token inválido ou expirado.' });
+        }
 
-    const db = getFirestore();
+        const { uid, institutionId } = req.body;
+        if (!uid) return res.status(400).send({ error: 'uid é obrigatório.' });
 
-    // Verificar permissão: SuperAdmin ou ADM local da instituição
-    let isSuperAdmin = false;
-    const callerProfile = await db.collection('user_profiles').doc(request.auth.uid).get();
-    if (callerProfile.exists && callerProfile.data().isSuperAdmin === true) isSuperAdmin = true;
+        const db = getFirestore();
 
-    if (!isSuperAdmin && institutionId) {
-        const callerDoc = await db.doc(`institutions/${institutionId}/users/${request.auth.uid}`).get();
-        const callerData = callerDoc.data();
-        const isAdmin = callerData && callerData.roles &&
-            (callerData.roles.includes('admin') || callerData.roles.includes('ADM'));
-        if (!isAdmin) throw new HttpsError('permission-denied', 'Apenas administradores podem reenviar convites.');
-    } else if (!isSuperAdmin) {
-        throw new HttpsError('permission-denied', 'Permissão negada.');
-    }
+        // Verificar permissão: SuperAdmin ou ADM local da instituição
+        let isSuperAdmin = false;
+        const callerProfile = await db.collection('user_profiles').doc(decodedToken.uid).get();
+        if (callerProfile.exists && callerProfile.data().isSuperAdmin === true) isSuperAdmin = true;
 
-    // Buscar dados do usuário convidado
-    const targetProfile = await db.collection('user_profiles').doc(uid).get();
-    if (!targetProfile.exists) throw new HttpsError('not-found', 'Usuário não encontrado.');
-    const { email, name: fullName } = targetProfile.data();
-    if (!email) throw new HttpsError('internal', 'Email do usuário não encontrado.');
+        if (!isSuperAdmin && institutionId) {
+            const callerDoc = await db.doc(`institutions/${institutionId}/users/${decodedToken.uid}`).get();
+            const callerData = callerDoc.data();
+            const isAdmin = callerData && callerData.roles &&
+                (callerData.roles.includes('admin') || callerData.roles.includes('ADM'));
+            if (!isAdmin) return res.status(403).send({ error: 'Apenas administradores podem reenviar convites.' });
+        } else if (!isSuperAdmin) {
+            return res.status(403).send({ error: 'Permissão negada.' });
+        }
 
-    // Buscar nome da instituição
-    let instName = '';
-    if (institutionId) {
-        const instSnap = await db.doc(`institutions/${institutionId}`).get();
-        if (instSnap.exists) instName = instSnap.data().name || '';
-    }
+        // Buscar dados do usuário convidado
+        const targetProfile = await db.collection('user_profiles').doc(uid).get();
+        if (!targetProfile.exists) return res.status(404).send({ error: 'Usuário não encontrado.' });
+        const { email, name: fullName } = targetProfile.data();
+        if (!email) return res.status(500).send({ error: 'Email do usuário não encontrado.' });
 
-    const auth = getAuth();
-    let resetLink = null;
-    try {
-        resetLink = await auth.generatePasswordResetLink(email);
-    } catch (linkErr) {
-        throw new HttpsError('internal', 'Não foi possível gerar o link de redefinição de senha para este convite.');
-    }
-    try {
-        await sendViaResend(email, fullName || email, resetLink, resendKey.value());
-    } catch (err) {
-        throw new HttpsError('internal', 'Falha ao reenviar e-mail: ' + err.message);
-    }
+        // Buscar nome da instituição
+        let instName = '';
+        if (institutionId) {
+            const instSnap = await db.doc(`institutions/${institutionId}`).get();
+            if (instSnap.exists) instName = instSnap.data().name || '';
+        }
 
-
-
-
-
-
-
-
-
-
-
+        const auth = getAuth();
+        let resetLink = null;
+        try {
+            resetLink = await auth.generatePasswordResetLink(email);
+        } catch (linkErr) {
+            return res.status(500).send({ error: 'Não foi possível gerar o link de redefinição de senha para este convite.' });
+        }
+        try {
+            await sendViaResend(email, fullName || email, resetLink, resendKey.value());
+        } catch (err) {
+            return res.status(500).send({ error: 'Falha ao reenviar e-mail: ' + err.message });
+        }
 
 
 
-    // Auditoria
-    await db.collection('audit_logs').add({
-        action_type: 'RESEND_INVITE',
-        actor_uid: request.auth.uid,
-        actor_email: request.auth.token.email,
-        target_uid: uid,
-        target_email: email,
-        establishment_id: institutionId || 'SAAS_GLOBAL',
-        details: `Convite reenviado para ${email}`,
-        created_at: new Date()
+
+
+
+
+
+
+
+
+
+
+
+        // Auditoria
+        await db.collection('audit_logs').add({
+            action_type: 'RESEND_INVITE',
+            actor_uid: decodedToken.uid,
+            actor_email: decodedToken.email,
+            target_uid: uid,
+            target_email: email,
+            establishment_id: institutionId || 'SAAS_GLOBAL',
+            details: `Convite reenviado para ${email}`,
+            created_at: new Date()
+        });
+
+        return res.status(200).send({ data: { success: true } });
     });
-
-    return { success: true };
 });
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -608,7 +655,7 @@ exports.resendInviteEmail = onCall({ secrets: [resendKey], cors: true }, async (
  * Não requer autenticação prévia (request.auth pode ser null).
  * Parâmetros: { token }
  */
-exports.acceptInvite = onCall(async (request) => {
+exports.acceptInvite = onCall({ cors: true }, async (request) => {
     const { token } = request.data;
     if (!token || typeof token !== 'string' || token.length !== 64) {
         throw new HttpsError('invalid-argument', 'Token inválido.');
@@ -646,7 +693,7 @@ exports.acceptInvite = onCall(async (request) => {
 /**
  * Revokes or Restores user access and logs it.
  */
-exports.manageStaffStatus = onCall(async (request) => {
+exports.manageStaffStatus = onCall({ cors: true }, async (request) => {
     if (!request.auth) {
         throw new HttpsError('unauthenticated', 'The function must be called while authenticated.');
     }
@@ -726,7 +773,7 @@ exports.manageStaffStatus = onCall(async (request) => {
  * Assigns or removes the ADM role for a user within an institution.
  * Used by SuperAdmin (and local ADMs) for delegation of local administration.
  */
-exports.assignInstitutionAdmin = onCall(async (request) => {
+exports.assignInstitutionAdmin = onCall({ cors: true }, async (request) => {
     if (!request.auth) {
         throw new HttpsError('unauthenticated', 'The function must be called while authenticated.');
     }
@@ -846,6 +893,7 @@ exports.extractMedicationFields = onCall(
         timeoutSeconds: 540,
         memory: '512MiB',
         maxInstances: 2,
+        cors: true,
     },
     async (request) => {
         if (!request.auth) {
@@ -1195,6 +1243,7 @@ exports.extractSingleMedication = onCall(
         timeoutSeconds: 30,
         memory: '256MiB',
         maxInstances: 5,
+        cors: true,
     },
     async (request) => {
         if (!request.auth) {
@@ -1745,7 +1794,7 @@ exports.onCid10RawUpload = onObjectFinalized(
  * Requer SuperAdmin (custom claim isSuperAdmin = true).
  */
 exports.reprocessRegex = onCall(
-    { timeoutSeconds: 540, memory: '512MiB' },
+    { timeoutSeconds: 540, memory: '512MiB', cors: true },
     async (request) => {
         // ── Auth check ─────────────────────────────────────────────────
         if (!request.auth) {
@@ -1933,7 +1982,7 @@ exports.reprocessRegex = onCall(
 );
 
 // ─── ANTIGRAVITY RESEND DISPATCH ────────────────────────────────────────
-exports.antigravitySendEmail = onCall({ secrets: [resendKey] }, async (request) => {
+exports.antigravitySendEmail = onCall({ secrets: [resendKey], cors: true }, async (request) => {
     // Validação estrita de Super Admin
     if (!request.auth || !request.auth.token || !request.auth.token.isSuperAdmin) {
         throw new HttpsError('permission-denied', 'Acesso restrito ao Super Administrador.');

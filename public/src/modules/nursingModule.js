@@ -84,9 +84,9 @@ export async function executeAdministration(patientId, prescIndex, medIndex) {
                    <input id="swal-scan-patient" class="w-full text-sm border-2 border-sky-200 rounded p-2 focus:border-sky-500 outline-none" placeholder="Aguardando Bip da pulseira..." autofocus>
                 </div>
                 
-                <div class="bg-indigo-50 p-3 rounded-lg border border-indigo-100 relative">
-                   <label class="text-xs font-bold text-indigo-800 block mb-1">Passo 2: Scanner da Medicação (Lote/EAN)</label>
-                   <input id="swal-scan-med" class="w-full text-sm border-2 border-indigo-200 rounded p-2 focus:border-indigo-500 outline-none" placeholder="Aguardando Bip da caixa/ampola...">
+                <div class="bg-blue-50 p-3 rounded-lg border border-blue-100 relative">
+                   <label class="text-xs font-bold text-blue-800 block mb-1">Passo 2: Scanner da Medicação (Lote/EAN)</label>
+                   <input id="swal-scan-med" class="w-full text-sm border-2 border-blue-200 rounded p-2 focus:border-blue-500 outline-none" placeholder="Aguardando Bip da caixa/ampola...">
                 </div>
 
                 ${isSos ? `

@@ -37,7 +37,7 @@ function renderRadiologyRow(p, queueType) {
     if (isAttending) {
         actionsHtml = `
             <span class="text-green-600 font-bold text-sm whitespace-nowrap animate-pulse">▶ ATEND.</span>
-            <button data-action="open-rx-attendance" data-id="${p.id}" title="Abrir Atendimento" class="py-1.5 px-2.5 bg-indigo-100 text-indigo-700 rounded-lg hover:bg-indigo-200 text-sm min-h-[32px]">📋</button>
+            <button data-action="open-rx-attendance" data-id="${p.id}" title="Abrir Atendimento" class="py-1.5 px-2.5 bg-blue-100 text-blue-700 rounded-lg hover:bg-blue-200 text-sm min-h-[32px]">📋</button>
             <button data-action="cancel-attend-radiology" data-id="${p.id}" title="Cancelar" class="ml-1 text-red-500 hover:text-red-700 text-sm py-1.5 px-2.5 bg-red-50 rounded-lg min-h-[32px]">✕</button>`;
     } else if (isCalled) {
         actionsHtml = `
@@ -49,6 +49,7 @@ function renderRadiologyRow(p, queueType) {
         actionsHtml = `
             <button data-action="call-radiology" data-id="${p.id}" title="Chamar" class="py-1.5 px-3 bg-purple-600 text-white rounded-lg hover:bg-purple-700 text-sm font-bold min-h-[32px]">🔊 Chamar</button>
             <button data-action="attend-radiology${suffix}" data-id="${p.id}" title="Atender direto" class="py-1.5 px-2.5 bg-green-100 text-green-700 rounded-lg hover:bg-green-200 text-sm min-h-[32px]">▶</button>
+            <button data-action="no-show-radiology" data-id="${p.id}" title="Evasão" class="py-1.5 px-2.5 bg-gray-100 text-gray-600 rounded-lg hover:bg-gray-200 text-sm min-h-[32px]">🚫</button>
             <button data-action="delete-patient" data-id="${p.id}" title="Excluir" class="py-1.5 px-2.5 bg-gray-100 text-gray-500 rounded-lg hover:bg-red-100 text-sm min-h-[32px]">🗑</button>`;
     }
 
@@ -56,7 +57,7 @@ function renderRadiologyRow(p, queueType) {
         <tr class="${rowClass} border-b transition-colors text-sm">
             <td class="px-2 py-2 text-center text-[10px] text-gray-400 whitespace-nowrap">${admDate}</td>
             <td class="px-2 py-2 text-center text-xs text-gray-600 whitespace-nowrap">${admTime}</td>
-            <td class="px-2 py-2 text-center text-xs font-bold text-indigo-700 whitespace-nowrap">${waitTime}</td>
+            <td class="px-2 py-2 text-center text-xs font-bold text-blue-700 whitespace-nowrap">${waitTime}</td>
             <td class="px-2 py-2 text-center">
                 <span class="text-[10px] font-bold px-1.5 py-0.5 rounded ${style.bg} ${style.text} whitespace-nowrap">${style.label}</span>
             </td>
@@ -131,7 +132,7 @@ function renderActiveAttendance(patient) {
     return `
         <div class="bg-white rounded-xl shadow-lg border border-purple-200 flex flex-col h-full overflow-hidden">
             <!-- Patient Header -->
-            <div class="bg-gradient-to-r from-purple-600 to-indigo-600 px-4 py-3 text-white">
+            <div class="bg-gradient-to-r from-purple-600 to-blue-600 px-4 py-3 text-white">
                 <div class="flex justify-between items-start">
                     <div>
                         <h3 class="text-lg font-bold tracking-tight">${patient.name}</h3>
@@ -181,9 +182,9 @@ function renderActiveAttendance(patient) {
                         <span class="text-[9px] text-gray-400">${origin}</span>
                     </button>
                     <button data-action="rx-finish-to-doctor" data-id="${patient.id}"
-                        class="flex flex-col items-center gap-1 p-3 bg-white border-2 border-indigo-200 rounded-xl hover:bg-indigo-50 hover:border-indigo-400 transition-all shadow-sm hover:shadow group">
+                        class="flex flex-col items-center gap-1 p-3 bg-white border-2 border-blue-200 rounded-xl hover:bg-blue-50 hover:border-blue-400 transition-all shadow-sm hover:shadow group">
                         <span class="text-2xl group-hover:scale-110 transition-transform">🩺</span>
-                        <span class="text-xs font-bold text-indigo-700">Consultório Médico</span>
+                        <span class="text-xs font-bold text-blue-700">Consultório Médico</span>
                         <span class="text-[9px] text-gray-400">Retorno p/ Médico</span>
                     </button>
                     <button data-action="rx-finish-to-triage" data-id="${patient.id}"

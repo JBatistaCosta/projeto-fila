@@ -7,7 +7,7 @@ export const OfficialFilesView = {
                     <div class="p-6 border-b border-slate-800 flex justify-between items-center bg-slate-950/30">
                         <div>
                             <h3 class="text-lg font-bold text-white flex items-center gap-2">
-                                <i data-lucide="file-json" class="w-5 h-5 text-indigo-400"></i>
+                                <i data-lucide="file-json" class="w-5 h-5 text-blue-400"></i>
                                 Tabelas e Arquivos Oficiais
                             </h3>
                             <p class="text-xs text-slate-400 mt-1">Gerencie os arquivos JSON brutos utilizados para
@@ -28,11 +28,11 @@ export const OfficialFilesView = {
                             <div
                                 class="bg-slate-950/50 border border-slate-800 rounded-xl p-6 shadow-inner relative overflow-hidden group">
                                 <div
-                                    class="absolute top-0 right-0 w-32 h-32 bg-indigo-500/5 rounded-bl-full -z-10 transition-transform group-hover:scale-110">
+                                    class="absolute top-0 right-0 w-32 h-32 bg-blue-500/5 rounded-bl-full -z-10 transition-transform group-hover:scale-110">
                                 </div>
                                 <div class="flex items-center gap-3 mb-4">
                                     <div
-                                        class="bg-indigo-500/10 p-2.5 rounded-lg border border-indigo-500/20 text-indigo-400">
+                                        class="bg-blue-500/10 p-2.5 rounded-lg border border-blue-500/20 text-blue-400">
                                         <i data-lucide="file-text" class="w-5 h-5"></i>
                                     </div>
                                     <div>
@@ -42,14 +42,14 @@ export const OfficialFilesView = {
                                 </div>
                                 <form id="form-upload-sigtap" class="flex flex-col gap-4">
                                     <input type="file" id="input-file-sigtap" required accept=".zip,.json,.csv"
-                                        class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-1.5 text-sm text-white focus:border-indigo-500 outline-none transition-colors file:mr-4 file:py-1 file:px-3 file:rounded file:border-0 file:text-xs file:font-semibold file:bg-indigo-600 file:text-white hover:file:bg-indigo-500 cursor-pointer">
+                                        class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-1.5 text-sm text-white focus:border-blue-500 outline-none transition-colors file:mr-4 file:py-1 file:px-3 file:rounded file:border-0 file:text-xs file:font-semibold file:bg-blue-600 file:text-white hover:file:bg-blue-500 cursor-pointer">
 
                                     <div class="flex gap-4">
                                         <div class="flex-1">
                                             <label class="block text-[10px] uppercase font-bold text-slate-500 mb-1">Mês
                                                 Ref.</label>
                                             <select id="input-month-sigtap"
-                                                class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white focus:border-indigo-500 outline-none transition-colors">
+                                                class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white focus:border-blue-500 outline-none transition-colors">
                                                 <option value="01">01 - Jan</option>
                                                 <option value="02">02 - Fev</option>
                                                 <option value="03">03 - Mar</option>
@@ -69,11 +69,11 @@ export const OfficialFilesView = {
                                                 Ref.</label>
                                             <input type="number" id="input-year-sigtap" min="2020" max="2050"
                                                 value="2026"
-                                                class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white focus:border-indigo-500 outline-none transition-colors">
+                                                class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white focus:border-blue-500 outline-none transition-colors">
                                         </div>
                                     </div>
                                     <button type="submit" id="btn-upload-sigtap"
-                                        class="bg-slate-800 hover:bg-indigo-600 text-white px-4 py-2 rounded-lg text-sm font-bold w-full transition-colors flex justify-center items-center gap-2">
+                                        class="bg-slate-800 hover:bg-blue-600 text-white px-4 py-2 rounded-lg text-sm font-bold w-full transition-colors flex justify-center items-center gap-2">
                                         <i data-lucide="upload" class="w-4 h-4"></i> Enviar SIGTAP
                                     </button>
                                 </form>
@@ -215,7 +215,7 @@ export const OfficialFilesView = {
                         <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4" id="official-files-container">
                             <div
                                 class="col-span-1 md:col-span-2 lg:col-span-3 p-12 text-center text-slate-500 flex flex-col items-center">
-                                <i data-lucide="loader-2" class="w-8 h-8 animate-spin text-indigo-500 mb-4"></i>
+                                <i data-lucide="loader-2" class="w-8 h-8 animate-spin text-blue-500 mb-4"></i>
                                 Lendo configuração de tabelas do Firestore...
                             </div>
                         </div>

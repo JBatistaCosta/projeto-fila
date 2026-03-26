@@ -5,19 +5,11 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>IronHealth - Painel da Instituição</title>
-    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Tailwind CSS v3 — build estático (produção).
+         Rebuild: cd public && npx tailwindcss -i ./src/input.css -o ./css/style.css --minify -->
+    <link rel="stylesheet" href="css/style.css">
     <script src="https://unpkg.com/lucide@latest"></script>
-    <script>
-        tailwind.config = {
-            theme: {
-                extend: {
-                    colors: {
-                        slate: { 800: '#1e293b', 900: '#0f172a', 950: '#020617' }
-                    }
-                }
-            }
-        }
-    </script>
+
     <link rel="stylesheet" type="text/css" href="https://cdn.jsdelivr.net/npm/toastify-js/src/toastify.min.css">
     <style>
         .custom-scrollbar::-webkit-scrollbar {

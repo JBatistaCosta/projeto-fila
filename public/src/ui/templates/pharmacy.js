@@ -98,16 +98,16 @@ export const pharmacy = () => {
                         </div>
 
                         <!-- Selected Item Preview -->
-                        <div id="stock-selected-preview" class="hidden bg-indigo-50 border border-indigo-100 p-4 rounded-xl flex gap-4 items-start">
-                            <div class="bg-white p-2 text-indigo-500 rounded-lg border border-indigo-100 shadow-sm mt-1">
+                        <div id="stock-selected-preview" class="hidden bg-blue-50 border border-blue-100 p-4 rounded-xl flex gap-4 items-start">
+                            <div class="bg-white p-2 text-blue-500 rounded-lg border border-blue-100 shadow-sm mt-1">
                                 <i data-lucide="pill" class="w-5 h-5"></i>
                             </div>
                             <div class="flex-1">
-                                <h4 id="preview-med-name" class="font-bold text-indigo-900 text-sm"></h4>
-                                <p id="preview-med-desc" class="text-xs text-indigo-700 mt-0.5 line-clamp-2"></p>
+                                <h4 id="preview-med-name" class="font-bold text-blue-900 text-sm"></h4>
+                                <p id="preview-med-desc" class="text-xs text-blue-700 mt-0.5 line-clamp-2"></p>
                                 <div class="flex gap-2 mt-2">
-                                    <span id="preview-med-sigtap" class="text-[10px] font-mono bg-white text-indigo-600 px-2 py-0.5 rounded border border-indigo-100"></span>
-                                    <span id="preview-med-class" class="text-[10px] bg-white text-indigo-600 px-2 py-0.5 rounded border border-indigo-100"></span>
+                                    <span id="preview-med-sigtap" class="text-[10px] font-mono bg-white text-blue-600 px-2 py-0.5 rounded border border-blue-100"></span>
+                                    <span id="preview-med-class" class="text-[10px] bg-white text-blue-600 px-2 py-0.5 rounded border border-blue-100"></span>
                                 </div>
                             </div>
                             <input type="hidden" id="stock-hidden-item-id">

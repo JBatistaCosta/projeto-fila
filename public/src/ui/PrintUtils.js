@@ -139,5 +139,40 @@ export const PrintUtils = {
         const doctorUF       = localSettings.uf   || user.uf  || 'UF';
         const councilDisplay = localSettings.councilCustomAcronym || `CRM-${doctorUF}`;
         return { doctorName, doctorCRM, doctorUF, councilDisplay, localSettings };
+    },
+
+    /**
+     * Formata data de nascimento para dd/mm/aaaa, ignorando fuso horário.
+     * Aceita ISO (yyyy-mm-dd) ou já formatado (dd/mm/yyyy).
+     */
+    formatBirthdate(raw) {
+        if (!raw) return '--/--/----';
+        if (/^\d{2}\/\d{2}\/\d{4}$/.test(raw)) return raw;
+        if (/^\d{4}-\d{2}-\d{2}/.test(raw)) {
+            const [y, m, d] = raw.split('T')[0].split('-');
+            return `${d}/${m}/${y}`;
+        }
+        return raw;
+    },
+
+    /**
+     * Abre janela de impressão aguardando o carregamento completo das imagens
+     * (logotipos) antes de disparar window.print().
+     */
+    openPrintWindow(html) {
+        const w = window.open('', '_blank', 'width=950,height=800');
+        if (!w) return;
+        w.document.write(html);
+        w.document.close();
+        w.onload = () => {
+            const imgs = Array.from(w.document.images);
+            if (!imgs.length) { w.focus(); w.print(); return; }
+            let done = 0;
+            const check = () => { if (++done >= imgs.length) { w.focus(); w.print(); } };
+            imgs.forEach(img => {
+                if (img.complete) check();
+                else { img.onload = check; img.onerror = check; }
+            });
+        };
     }
 };

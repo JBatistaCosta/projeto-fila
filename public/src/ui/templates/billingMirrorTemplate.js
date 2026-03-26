@@ -56,7 +56,7 @@ export function billingMirror(record, billingItems = []) {
                                 ${qty > 1 ? `<span class="text-[10px] bg-slate-700 px-1 rounded ml-1">x${qty}</span>` : ''}
                             </td>
                             <td class="px-4 py-3 text-sm text-right font-mono text-slate-400">${formatCurrency(sh * 100)}</td>
-                            <td class="px-4 py-3 text-sm text-right font-mono font-bold text-indigo-400 bg-indigo-500/5">${formatCurrency(sp * 100)}</td>
+                            <td class="px-4 py-3 text-sm text-right font-mono font-bold text-blue-400 bg-blue-500/5">${formatCurrency(sp * 100)}</td>
                             <td class="px-4 py-3 text-sm text-right font-mono text-slate-400">${formatCurrency(sa * 100)}</td>
                             <td class="px-4 py-3 text-sm text-right">
                                 <button onclick="window.removeBillingMirrorItem(${index})" class="text-red-400 hover:text-red-300 transition" title="Remover item">
@@ -80,7 +80,7 @@ export function billingMirror(record, billingItems = []) {
                                 ${qty > 1 ? `<span class="text-[10px] bg-slate-700 px-1 rounded ml-1 text-white">x${qty}</span>` : ''}
                             </td>
                             <td class="px-4 py-3 text-sm text-right font-mono text-slate-500">${formatCurrency(fallbackSh * 100)}</td>
-                            <td class="px-4 py-3 text-sm text-right font-mono text-slate-500 bg-indigo-500/5">-</td>
+                            <td class="px-4 py-3 text-sm text-right font-mono text-slate-500 bg-blue-500/5">-</td>
                             <td class="px-4 py-3 text-sm text-right font-mono text-slate-500">-</td>
                             <td class="px-4 py-3 text-sm text-right">
                                 <button onclick="window.removeBillingMirrorItem(${index})" class="text-red-400 hover:text-red-300 transition" title="Remover item">
@@ -98,12 +98,12 @@ export function billingMirror(record, billingItems = []) {
                 <div class="flex justify-between items-center border-b border-slate-800 pb-4 mb-4">
                     <div>
                         <h2 class="text-xl font-bold flex items-center gap-2">
-                            <i data-lucide="file-spreadsheet" class="w-6 h-6 text-indigo-400"></i>
+                            <i data-lucide="file-spreadsheet" class="w-6 h-6 text-blue-400"></i>
                             Espelho de Faturamento (AIH/APAC)
                         </h2>
                         <p class="text-xs text-slate-400 mt-1">Conta Hospitalar - Referência: ${record.id || 'N/A'}</p>
                     </div>
-                    <div class="bg-indigo-500/10 text-indigo-400 border border-indigo-500/20 px-3 py-1 rounded shadow text-xs font-bold uppercase">
+                    <div class="bg-blue-500/10 text-blue-400 border border-blue-500/20 px-3 py-1 rounded shadow text-xs font-bold uppercase">
                         ${record.status === 'AUDITADA' || record.faturamento_status === 'AUDITADA' ? '<i data-lucide="check-circle" class="w-3 h-3 inline"></i> Auditada' : 'Em Aberto'}
                     </div>
                 </div>
@@ -114,7 +114,7 @@ export function billingMirror(record, billingItems = []) {
                             <tr class="bg-slate-950 text-xs uppercase text-slate-400">
                                 <th class="px-4 py-3 font-semibold">Procedimento SIGTAP</th>
                                 <th class="px-4 py-3 font-semibold text-right">Vl. Hospitalar (SH)</th>
-                                <th class="px-4 py-3 font-semibold text-right text-indigo-400 bg-indigo-500/5">Vl. Profissional (SP)</th>
+                                <th class="px-4 py-3 font-semibold text-right text-blue-400 bg-blue-500/5">Vl. Profissional (SP)</th>
                                 <th class="px-4 py-3 font-semibold text-right">Ambulatorial (SA)</th>
                                 <th class="px-4 py-3 font-semibold text-right">Ação</th>
                             </tr>
@@ -129,11 +129,11 @@ export function billingMirror(record, billingItems = []) {
                 <div class="bg-slate-800/50 p-4 rounded-xl border border-slate-700/50 mb-6 flex items-end gap-3 flex-wrap">
                     <div class="flex-1 min-w-[200px]">
                         <label class="text-[10px] text-slate-400 uppercase font-black tracking-wider block mb-1">Cód SIGTAP</label>
-                        <input type="text" id="mirror-new-code" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white focus:border-indigo-500 outline-none" placeholder="Ex: 0301010072">
+                        <input type="text" id="mirror-new-code" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white focus:border-blue-500 outline-none" placeholder="Ex: 0301010072">
                     </div>
                     <div class="w-24">
                         <label class="text-[10px] text-slate-400 uppercase font-black tracking-wider block mb-1">Qtd</label>
-                        <input type="number" id="mirror-new-qty" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white focus:border-indigo-500 outline-none" value="1" min="1">
+                        <input type="number" id="mirror-new-qty" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white focus:border-blue-500 outline-none" value="1" min="1">
                     </div>
                     <div>
                         <button onclick="window.addBillingMirrorItem('billing', document.getElementById('mirror-new-code').value, '', document.getElementById('mirror-new-qty').value, 0)" 
@@ -148,9 +148,9 @@ export function billingMirror(record, billingItems = []) {
                         <span class="text-[10px] uppercase text-slate-500 font-bold block mb-1">Total Hosp. (SH)</span>
                         <div class="text-xl font-mono text-slate-300">${formatCurrency(totalSH * 100)}</div>
                     </div>
-                    <div class="bg-indigo-500/10 p-4 rounded-xl border border-indigo-500/20">
-                        <span class="text-[10px] uppercase text-indigo-400 font-bold block mb-1">Total Honorários (SP)</span>
-                        <div class="text-xl font-mono font-bold text-indigo-400">${formatCurrency(totalSP * 100)}</div>
+                    <div class="bg-blue-500/10 p-4 rounded-xl border border-blue-500/20">
+                        <span class="text-[10px] uppercase text-blue-400 font-bold block mb-1">Total Honorários (SP)</span>
+                        <div class="text-xl font-mono font-bold text-blue-400">${formatCurrency(totalSP * 100)}</div>
                     </div>
                     <div class="bg-emerald-500/10 p-4 rounded-xl border border-emerald-500/20">
                         <span class="text-[10px] uppercase text-emerald-400 font-bold block mb-1">Valor Total da Conta</span>
@@ -191,7 +191,7 @@ export function billingMirror(record, billingItems = []) {
         <div class="p-6">
             <div id="${containerId}" class="bg-slate-900 border border-slate-800 rounded-2xl p-6 shadow-xl w-full max-w-4xl mx-auto flex flex-col gap-6 text-white min-h-[400px]">
                 <div class="flex flex-col items-center justify-center p-12 text-slate-500 h-full">
-                    <i data-lucide="loader-2" class="w-8 h-8 animate-spin text-indigo-500 mb-4"></i>
+                    <i data-lucide="loader-2" class="w-8 h-8 animate-spin text-blue-500 mb-4"></i>
                     <p class="font-bold">A carregar o SIGTAP...</p>
                     <p class="text-xs opacity-70 mt-1">Isso pode levar alguns segundos dependendo da base local.</p>
                 </div>

@@ -5,6 +5,7 @@ import { collection, getDocs, doc, setDoc, updateDoc, deleteDoc } from "https://
 import { getInstitutionData } from '../services/prescriptionService.js';
 import { CertificateView } from './CertificateView.js';
 import { Toast } from './toast.js';
+import { institutionNow } from '../utils/helpers.js';
 
 export class CertificateModal {
     constructor(firebaseUserId) {
@@ -35,6 +36,7 @@ export class CertificateModal {
         this.initQuill();
         this.bindEvents();
         this.generateDefaultText();
+        this._loadDraft();
 
         try {
             const data = await getInstitutionData(this.userId);
@@ -133,12 +135,11 @@ export class CertificateModal {
     // ── Cálculos de idade / data ──────────────────────────────────────
     calculateDisplayAge(dateString) {
         if (!dateString) return '___';
-        const today = new Date();
-        const birth = new Date(dateString);
-        let age = today.getFullYear() - birth.getFullYear();
-        if (today.getMonth() < birth.getMonth() || (today.getMonth() === birth.getMonth() && today.getDate() < birth.getDate())) {
-            age--;
-        }
+        const [by, bm, bd] = dateString.split('-').map(Number);
+        if (!by || !bm || !bd) return '___';
+        const now = institutionNow();
+        let age = now.year - by;
+        if (now.month < bm || (now.month === bm && now.day < bd)) age--;
         return age + " anos";
     }
 
@@ -218,6 +219,7 @@ export class CertificateModal {
                 if (typeof this.onSave === 'function') {
                     // Manda HTML rico + texto plano para o main.js
                     this.onSave({ text: plainText, html, cid, days, date, companion });
+                    this._clearDraft();
                     close();
                 } else {
                     Toast.info("Função de salvamento não configurada.");
@@ -282,11 +284,12 @@ export class CertificateModal {
         btnDec.onclick = () => updateDays(-1);
         btnInc.onclick = () => updateDays(1);
 
-        // --- LÓGICA DO BOTÃO AMANHÃ ---
+        // --- LÓGICA DO BOTÃO AMANHÃ (fuso da instituição) ---
         this.container.querySelector('#btn-cert-tomorrow').onclick = () => {
-            const tomorrow = new Date();
-            tomorrow.setDate(tomorrow.getDate() + 1);
-            this.container.querySelector('#cert-start-date').value = tomorrow.toISOString().split('T')[0];
+            const now = institutionNow();
+            const tomorrow = new Date(now.year, now.month - 1, now.day + 1);
+            const iso = `${tomorrow.getFullYear()}-${String(tomorrow.getMonth() + 1).padStart(2, '0')}-${String(tomorrow.getDate()).padStart(2, '0')}`;
+            this.container.querySelector('#cert-start-date').value = iso;
             this.updatePreviewIfActive();
             if (!this.isManuallyEdited) this.generateDefaultText();
         };
@@ -396,7 +399,64 @@ export class CertificateModal {
             Toast.success("Modelo aplicado!");
             closeSidebar();
         });
+
+        // ── Rascunho automático (draft) ───────────────────────────────
+        let _certDraftTimer;
+        const _saveCertDraft = () => {
+            clearTimeout(_certDraftTimer);
+            _certDraftTimer = setTimeout(() => this._saveDraft(), 400);
+        };
+        ['cert-cid', 'cert-companion'].forEach(id => {
+            const el = this.container.querySelector(`#${id}`);
+            if (el) el.addEventListener('input', _saveCertDraft);
+        });
+        this.container.querySelector('#cert-start-date')?.addEventListener('change', _saveCertDraft);
+        btnDec.addEventListener('click', _saveCertDraft);
+        btnInc.addEventListener('click', _saveCertDraft);
+        if (this.quill) this.quill.on('text-change', _saveCertDraft);
     }
+
+    // ── Draft (rascunho) ──────────────────────────────────────────────
+    _draftKey() { return `draft_cert_${this.patientData?.id || 'unknown'}`; }
+
+    _saveDraft() {
+        if (this._isViewOnly) return;
+        const draft = {
+            days: this.container?.querySelector('#cert-days')?.value || '',
+            date: this.container?.querySelector('#cert-start-date')?.value || '',
+            cid: this.container?.querySelector('#cert-cid')?.value || '',
+            companion: this.container?.querySelector('#cert-companion')?.value || '',
+            html: this.quill?.root.innerHTML || '',
+            isManuallyEdited: this.isManuallyEdited,
+        };
+        try { localStorage.setItem(this._draftKey(), JSON.stringify(draft)); } catch (_) {}
+    }
+
+    _loadDraft() {
+        const raw = localStorage.getItem(this._draftKey());
+        if (!raw) return false;
+        try {
+            const d = JSON.parse(raw);
+            if (d.days) { const el = this.container.querySelector('#cert-days'); if (el) el.value = d.days; }
+            if (d.date) { const el = this.container.querySelector('#cert-start-date'); if (el) el.value = d.date; }
+            if (d.cid) {
+                const el = this.container.querySelector('#cert-cid');
+                if (el) { el.value = d.cid; this.container.querySelector('#cid-container')?.classList.remove('hidden'); this.container.querySelector('#cid-toggle-icon') && (this.container.querySelector('#cid-toggle-icon').innerText = '➖'); }
+            }
+            if (d.companion) {
+                const el = this.container.querySelector('#cert-companion');
+                if (el) { el.value = d.companion; this.container.querySelector('#companion-container')?.classList.remove('hidden'); this.container.querySelector('#companion-toggle-icon') && (this.container.querySelector('#companion-toggle-icon').innerText = '➖'); }
+            }
+            if (d.html && this.quill) {
+                this.quill.root.innerHTML = d.html;
+                this.isManuallyEdited = d.isManuallyEdited ?? true;
+            }
+            Toast.info('Rascunho anterior do atestado recuperado.');
+            return true;
+        } catch (_) { return false; }
+    }
+
+    _clearDraft() { try { localStorage.removeItem(this._draftKey()); } catch (_) {} }
 
     // ── Menu de variáveis @{...} para Quill ──────────────────────────
     setupQuillVariablesMenu() {
@@ -491,10 +551,7 @@ export class CertificateModal {
         };
 
         const html = CertificateView.getPrintHTML(certData, globalConfig, globalUser);
-        const printWindow = window.open('', '', 'height=800,width=1200');
-        printWindow.document.write(html);
-        printWindow.document.close();
-        printWindow.onload = () => { setTimeout(() => { printWindow.print(); printWindow.close(); }, 500); };
+        import('./PrintUtils.js').then(({ PrintUtils }) => PrintUtils.openPrintWindow(html));
     }
 
     // ── Templates ─────────────────────────────────────────────────────

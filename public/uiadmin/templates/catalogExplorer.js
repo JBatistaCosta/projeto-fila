@@ -13,7 +13,7 @@ export const CatalogExplorerView = {
                         <div class="flex flex-col md:flex-row justify-between items-start md:items-center gap-4 mb-6">
                             <div>
                                 <h3 class="text-lg font-bold text-white flex items-center gap-2">
-                                    <i data-lucide="search" class="w-5 h-5 text-indigo-400"></i>
+                                    <i data-lucide="search" class="w-5 h-5 text-blue-400"></i>
                                     Explorador de Catálogo Global
                                 </h3>
                                 <p class="text-xs text-slate-400 mt-1">Consulte a base CMED/Anvisa completa e os insumos extraídos por IA.</p>
@@ -22,7 +22,7 @@ export const CatalogExplorerView = {
                                 <button id="btn-catalog-find-replace" class="px-3 py-1.5 bg-amber-500/10 text-amber-400 border border-amber-500/20 rounded-lg text-xs font-bold hover:bg-amber-500/20 transition-all flex items-center gap-1.5">
                                     <i data-lucide="replace" class="w-3.5 h-3.5"></i> Localizar e Substituir
                                 </button>
-                                <span id="catalog-count-badge" class="bg-indigo-500/10 text-indigo-400 text-[10px] font-bold px-2 py-1 rounded border border-indigo-500/20">
+                                <span id="catalog-count-badge" class="bg-blue-500/10 text-blue-400 text-[10px] font-bold px-2 py-1 rounded border border-blue-500/20">
                                     CARREGANDO TOTAL...
                                 </span>
                             </div>
@@ -31,7 +31,7 @@ export const CatalogExplorerView = {
                         <!-- SEARCH BAR -->
                         <div class="grid grid-cols-1 md:grid-cols-12 gap-3">
                             <div class="md:col-span-3">
-                                <select id="catalog-search-field" class="w-full bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-sm text-slate-300 focus:border-indigo-500 outline-none transition-all">
+                                <select id="catalog-search-field" class="w-full bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-sm text-slate-300 focus:border-blue-500 outline-none transition-all">
                                     <option value="name">Substância</option>
                                     <option value="trade_name">Produto (Comercial)</option>
                                     <option value="default_manufacturer">Laboratório</option>
@@ -39,17 +39,17 @@ export const CatalogExplorerView = {
                             </div>
                             <div class="md:col-span-4 relative">
                                 <input type="text" id="catalog-search-input" placeholder="Digite para pesquisar..."
-                                    class="w-full bg-slate-950 border border-slate-800 rounded-lg pl-10 pr-3 py-2 text-sm text-white focus:border-indigo-500 outline-none transition-all">
+                                    class="w-full bg-slate-950 border border-slate-800 rounded-lg pl-10 pr-3 py-2 text-sm text-white focus:border-blue-500 outline-none transition-all">
                                 <i data-lucide="search" class="w-4 h-4 text-slate-500 absolute left-3 top-2.5"></i>
                             </div>
                             <div class="md:col-span-3">
-                                <select id="catalog-filter-class" class="w-full bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-sm text-slate-300 focus:border-indigo-500 outline-none transition-all">
+                                <select id="catalog-filter-class" class="w-full bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-sm text-slate-300 focus:border-blue-500 outline-none transition-all">
                                     <option value="all">Todas as Classes</option>
                                 </select>
                             </div>
                             <div class="md:col-span-2 flex items-center gap-2">
                                 <label class="flex items-center gap-2 cursor-pointer group">
-                                    <input type="checkbox" id="catalog-filter-controlled" class="w-4 h-4 rounded border-slate-800 bg-slate-950 text-indigo-600 focus:ring-offset-slate-900 focus:ring-indigo-500">
+                                    <input type="checkbox" id="catalog-filter-controlled" class="w-4 h-4 rounded border-slate-800 bg-slate-950 text-blue-600 focus:ring-offset-slate-900 focus:ring-blue-500">
                                     <span class="text-xs text-slate-400 group-hover:text-slate-200 transition-colors">Portaria 344</span>
                                 </label>
                             </div>
@@ -330,7 +330,7 @@ function _renderRows(docs) {
         row.innerHTML = `
             <td class="py-3 px-4 text-[10px] text-slate-600 font-mono">${globalIdx}</td>
             <td class="py-3 px-4">
-                <div class="font-bold text-white text-sm group-hover:text-indigo-400 transition-colors leading-tight">${med.name || '—'}</div>
+                <div class="font-bold text-white text-sm group-hover:text-blue-400 transition-colors leading-tight">${med.name || '—'}</div>
                 <div class="text-[10px] text-slate-500 font-mono mt-0.5">${med.id}</div>
             </td>
             <td class="py-3 px-4">
@@ -338,7 +338,7 @@ function _renderRows(docs) {
                 <div class="text-[10px] text-slate-500 italic">${med.default_manufacturer || '—'}</div>
             </td>
             <td class="py-3 px-4">
-                <span class="text-xs text-indigo-400 font-bold">${med.form || '—'}</span>
+                <span class="text-xs text-blue-400 font-bold">${med.form || '—'}</span>
             </td>
             <td class="py-3 px-4">
                 <span class="text-xs text-white font-bold">${med.concentration || '—'}</span>

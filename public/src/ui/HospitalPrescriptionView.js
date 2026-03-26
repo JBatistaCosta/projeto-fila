@@ -36,7 +36,7 @@ export const HospitalPrescriptionView = {
         sky: { bg: 'bg-sky-50', border: 'border-sky-200', badge: 'bg-sky-100 text-sky-700', hoverTrigger: 'hover:bg-sky-100 hover:border-sky-300 hover:text-sky-700' },
         emerald: { bg: 'bg-emerald-50', border: 'border-emerald-200', badge: 'bg-emerald-100 text-emerald-700', hoverTrigger: 'hover:bg-emerald-100 hover:border-emerald-300 hover:text-emerald-700' },
         rose: { bg: 'bg-rose-50', border: 'border-rose-200', badge: 'bg-rose-100 text-rose-700', hoverTrigger: 'hover:bg-rose-100 hover:border-rose-300 hover:text-rose-700' },
-        indigo: { bg: 'bg-indigo-50', border: 'border-indigo-200', badge: 'bg-indigo-100 text-indigo-700', hoverTrigger: 'hover:bg-indigo-100 hover:border-indigo-300 hover:text-indigo-700' },
+        indigo: { bg: 'bg-blue-50', border: 'border-blue-200', badge: 'bg-blue-100 text-blue-700', hoverTrigger: 'hover:bg-blue-100 hover:border-blue-300 hover:text-blue-700' },
         slate: { bg: 'bg-slate-50', border: 'border-slate-200', badge: 'bg-slate-200 text-slate-600', hoverTrigger: 'hover:bg-slate-100 hover:border-slate-300 hover:text-slate-600' },
     },
 
@@ -320,8 +320,9 @@ export const HospitalPrescriptionView = {
     // ── Print HTML (A4 portrait) ──────────────────────────────────────────────────
     getPrintHTML(prescription, config, authUser) {
         const now = new Date();
-        const dateString = now.toLocaleDateString('pt-BR', { day: '2-digit', month: 'long', year: 'numeric' });
-        const timeString = now.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+        const TZ = 'America/Sao_Paulo';
+        const dateString = now.toLocaleDateString('pt-BR', { timeZone: TZ, day: '2-digit', month: 'long', year: 'numeric' });
+        const timeString = now.toLocaleTimeString('pt-BR', { timeZone: TZ, hour: '2-digit', minute: '2-digit' });
 
         const { doctorName, councilDisplay, doctorCRM, localSettings } = PrintUtils.resolveDoctorInfo(authUser);
         const inst = config || {};
@@ -365,7 +366,14 @@ export const HospitalPrescriptionView = {
         <div class="doc-title">PRESCRIÇÃO HOSPITALAR</div>
         ${PrintUtils.getDoctorBlock(localSettings, inst, authUser)}
         <div class="info-box">
-            <div><span class="label">Paciente:</span> ${patient.name || '___'} | <span class="label">Idade:</span> ${patient.age || '-'} | <span class="label">Sexo:</span> ${patient.gender || '-'}</div>
+            <div style="margin-bottom:3px;"><span class="label">Paciente:</span> ${patient.name || '___'}</div>
+            <div style="margin-bottom:3px;">
+                <span class="label">Nascimento:</span> ${PrintUtils.formatBirthdate(patient.birthdate)} ${patient.age ? `(${patient.age})` : ''}
+                ${patient.gender ? ` &nbsp;|&nbsp; <span class="label">Sexo:</span> ${patient.gender}` : ''}
+                ${patient.cpf ? ` &nbsp;|&nbsp; <span class="label">CPF:</span> ${patient.cpf}` : ''}
+                ${patient.cns ? ` &nbsp;|&nbsp; <span class="label">CNS:</span> ${patient.cns}` : ''}
+            </div>
+            ${patient.address ? `<div style="margin-bottom:3px;"><span class="label">Endereço:</span> ${patient.address}</div>` : ''}
             <div><span class="label">Peso:</span> ${prescription.weight || '-'} kg | <span class="label">Leito:</span> ${prescription.bed || '-'} | <span class="label">Data:</span> ${dateString}</div>
         </div>
         <table><thead><tr><th>#</th><th>Medicamento</th><th>Dose</th><th>Via</th><th>Frequência</th><th>Observação</th></tr></thead><tbody>${itemsHtml}</tbody></table>

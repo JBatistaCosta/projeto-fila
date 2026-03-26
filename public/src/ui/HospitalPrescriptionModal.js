@@ -582,7 +582,8 @@ export class HospitalPrescriptionModal {
                 age: this.calculateDisplayAge(this.patientData?.birthdate),
                 gender: this.patientData?.gender || '',
                 cpf: this.patientData?.cpf || '',
-                cns: this.patientData?.cns || ''
+                cns: this.patientData?.cns || '',
+                address: this.patientData?.address || ''
             }
         };
 
@@ -599,12 +600,8 @@ export class HospitalPrescriptionModal {
 
     // ── Print ─────────────────────────────────────────────────────────
     printPrescription(prescription) {
-        const printHTML = HospitalPrescriptionView.getPrintHTML(prescription, this.institutionData, window.state?.user || {});
-        const printWin = window.open('', '_blank', 'width=1000,height=800');
-        if (printWin) {
-            printWin.document.write(printHTML);
-            printWin.document.close();
-            printWin.onload = () => { printWin.focus(); printWin.print(); };
-        }
+        const config = window.state?.config || this.institutionData;
+        const printHTML = HospitalPrescriptionView.getPrintHTML(prescription, config, window.state?.user || {});
+        import('./PrintUtils.js').then(({ PrintUtils }) => PrintUtils.openPrintWindow(printHTML));
     }
 }

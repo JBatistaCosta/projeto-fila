@@ -6,6 +6,19 @@ import { collection, getDocs, addDoc, deleteDoc, doc, getDoc, updateDoc, setDoc,
 import { onAuthStateChanged } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
 import { httpsCallable } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-functions.js";
 
+const _SECURE_FN_BASE = 'https://southamerica-east1-fila-atendimento-472912.cloudfunctions.net';
+async function _callSecureFn(fnName, payload) {
+    const token = await auth.currentUser.getIdToken();
+    const response = await fetch(`${_SECURE_FN_BASE}/${fnName}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` },
+        body: JSON.stringify(payload),
+    });
+    const json = await response.json();
+    if (!response.ok) throw new Error(json.error || `Erro ${response.status}`);
+    return json;
+}
+
 // Lógica de autenticação e banco de dados
 onAuthStateChanged(auth, async (user) => {
     if (user) {
@@ -231,6 +244,7 @@ function renderUsersTable() {
                 <td class="py-3 px-4 text-sm text-gray-600">${escapeHtml(user.email)}</td>
                 <td class="py-3 px-4">${userRoles}</td>
                 <td class="py-3 px-4 text-center space-x-2">
+                    <button data-action="resend-invite" data-email="${user.email}" data-id="${user.id}" class="text-green-600 hover:underline text-sm mr-2">Reenviar Convite</button>
                     <button data-action="edit-user" data-id="${user.id}" class="text-blue-600 hover:underline text-sm">Editar</button>
                     ${(state.isSuperAdmin || state.currentUserRoles.includes('ADM') || state.currentUserRoles.includes('SYS_ADMIN'))
                 ? `<button data-action="delete-user" data-id="${user.id}" class="text-red-600 hover:underline text-sm">Excluir</button>`
@@ -324,8 +338,7 @@ async function handleUserFormSubmit(e) {
     }
 
     try {
-        const inviteUser = httpsCallable(functions, 'secureInviteUser');
-        await inviteUser({
+        await _callSecureFn('secureInviteUser', {
             email: userData.email,
             fullName: userData.fullName,
             roles: userData.roles,
@@ -428,6 +441,15 @@ document.getElementById('users-table-container').addEventListener('click', e => 
 
     if (action === 'edit-user') {
         openUserModal(id);
+    }
+    if (action === 'resend-invite') {
+        const confirmed = confirm('Deseja reenviar o convite por e-mail para este usuário?');
+        if (confirmed) {
+            showToast('A processar envio...', 'info');
+            _callSecureFn('resendInviteEmail', { uid: id, institutionId: state.establishmentId })
+                .then(() => showToast('Convite reenviado com sucesso!', 'success'))
+                .catch(err => showToast('Erro ao reenviar convite: ' + err.message, 'error'));
+        }
     }
     if (action === 'delete-user') {
         handleDeleteUser(id);

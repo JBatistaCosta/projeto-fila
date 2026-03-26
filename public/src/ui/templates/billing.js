@@ -56,7 +56,7 @@ export function billing(patients, userId, state) {
                     <span class="hidden sm:inline">📊 </span>Dashboard
                 </button>
                 <button onclick="window.switchBillingTab('ambulatorial')" id="billing-tab-ambulatorial"
-                    class="billing-tab flex-1 px-4 py-3 text-sm font-bold text-center transition-all border-b-2 border-indigo-500 text-indigo-600 bg-indigo-50/50">
+                    class="billing-tab flex-1 px-4 py-3 text-sm font-bold text-center transition-all border-b-2 border-blue-500 text-blue-600 bg-blue-50/50">
                     <span class="hidden sm:inline">🏥 </span>Ambulatorial (PA)
                 </button>
                 <button onclick="window.switchBillingTab('internamento')" id="billing-tab-internamento"
@@ -78,12 +78,12 @@ export function billing(patients, userId, state) {
             <div id="billing-content-ambulatorial" class="billing-content p-6">
                 <!-- KPI Cards -->
                 <div class="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
-                    <div class="bg-gradient-to-br from-indigo-50 to-indigo-100/50 rounded-xl p-4 border border-indigo-200/50">
+                    <div class="bg-gradient-to-br from-blue-50 to-blue-100/50 rounded-xl p-4 border border-blue-200/50">
                         <div class="flex items-center gap-3">
-                            <div class="w-10 h-10 bg-indigo-500 rounded-lg flex items-center justify-center text-white text-lg shadow-md shadow-indigo-500/20">📋</div>
+                            <div class="w-10 h-10 bg-blue-500 rounded-lg flex items-center justify-center text-white text-lg shadow-md shadow-blue-500/20">📋</div>
                             <div>
-                                <p class="text-[10px] font-bold text-indigo-400 uppercase tracking-wider">Atendimentos</p>
-                                <p class="text-2xl font-black text-indigo-700">${stats.total || 0}</p>
+                                <p class="text-[10px] font-bold text-blue-400 uppercase tracking-wider">Atendimentos</p>
+                                <p class="text-2xl font-black text-blue-700">${stats.total || 0}</p>
                             </div>
                         </div>
                     </div>
@@ -122,21 +122,21 @@ export function billing(patients, userId, state) {
                         <div class="flex-1">
                             <label class="block text-[10px] font-bold text-slate-500 uppercase tracking-wider mb-1">Competência</label>
                             <div class="flex gap-2">
-                                <select id="billing-filter-month" class="flex-1 rounded-lg border-slate-200 p-2 text-sm focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-400">
+                                <select id="billing-filter-month" class="flex-1 rounded-lg border-slate-200 p-2 text-sm focus:ring-2 focus:ring-blue-500/20 focus:border-blue-400">
                                     ${[...Array(12)].map((_, i) => `<option value="${i + 1}" ${i + 1 === new Date().getMonth() + 1 ? 'selected' : ''}>${String(i + 1).padStart(2, '0')} - ${MonthNames[i]}</option>`).join('')}
                                 </select>
-                                <input type="number" id="billing-filter-year" value="${new Date().getFullYear()}" min="2020" max="2050" class="w-24 rounded-lg border-slate-200 p-2 text-sm focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-400">
+                                <input type="number" id="billing-filter-year" value="${new Date().getFullYear()}" min="2020" max="2050" class="w-24 rounded-lg border-slate-200 p-2 text-sm focus:ring-2 focus:ring-blue-500/20 focus:border-blue-400">
                             </div>
                         </div>
                         <div class="flex-1">
                             <label class="block text-[10px] font-bold text-slate-500 uppercase tracking-wider mb-1">Status</label>
-                            <select id="billing-filter-status" class="w-full rounded-lg border-slate-200 p-2 text-sm focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-400">
+                            <select id="billing-filter-status" class="w-full rounded-lg border-slate-200 p-2 text-sm focus:ring-2 focus:ring-blue-500/20 focus:border-blue-400">
                                 <option value="">Todos</option>
                                 <option value="complete">✅ Codificado</option>
                                 <option value="pending">⚠️ Pendente</option>
                             </select>
                         </div>
-                        <button onclick="window.loadBillingData()" class="bg-indigo-600 hover:bg-indigo-700 text-white px-5 py-2 rounded-lg text-sm font-bold transition shadow-sm flex items-center gap-2 whitespace-nowrap">
+                        <button onclick="window.loadBillingData()" class="bg-blue-600 hover:bg-blue-700 text-white px-5 py-2 rounded-lg text-sm font-bold transition shadow-sm flex items-center gap-2 whitespace-nowrap">
                             🔍 Consultar
                         </button>
                     </div>
@@ -154,7 +154,7 @@ export function billing(patients, userId, state) {
                                 </h3>
                                 <div class="flex gap-2">
                                     <button onclick="window.exportBillingCSV()" class="text-xs font-bold text-slate-500 hover:text-slate-600 bg-slate-50 hover:bg-slate-100 px-3 py-1.5 rounded-lg transition" ${records.length === 0 ? 'disabled' : ''}>📥 CSV</button>
-                                    <button onclick="window.exportBillingBPA()" class="text-xs font-bold text-indigo-600 hover:text-indigo-700 bg-indigo-50 hover:bg-indigo-100 px-3 py-1.5 rounded-lg transition" ${records.length === 0 ? 'disabled' : ''}>📑 BPA</button>
+                                    <button onclick="window.exportBillingBPA()" class="text-xs font-bold text-blue-600 hover:text-blue-700 bg-blue-50 hover:bg-blue-100 px-3 py-1.5 rounded-lg transition" ${records.length === 0 ? 'disabled' : ''}>📑 BPA</button>
                                 </div>
                             </div>
                             <div class="overflow-x-auto">
@@ -173,7 +173,7 @@ export function billing(patients, userId, state) {
                                         ${isLoading ? `
                                         <tr><td colspan="6" class="p-8 text-center text-slate-400">
                                             <div class="flex flex-col items-center gap-2">
-                                                <div class="w-8 h-8 border-4 border-indigo-200 border-t-indigo-600 rounded-full animate-spin"></div>
+                                                <div class="w-8 h-8 border-4 border-blue-200 border-t-indigo-600 rounded-full animate-spin"></div>
                                                 <span>Consultando prontuários...</span>
                                             </div>
                                         </td></tr>` : records.length === 0 ? `
@@ -196,7 +196,7 @@ export function billing(patients, userId, state) {
         const isSelected = idx === selectedIdx;
 
         return `
-                                        <tr class="cursor-pointer transition-colors ${isSelected ? 'bg-indigo-50 ring-1 ring-indigo-200' : isPending ? 'bg-red-50/30 hover:bg-slate-50/80' : 'hover:bg-slate-50/80'}"
+                                        <tr class="cursor-pointer transition-colors ${isSelected ? 'bg-blue-50 ring-1 ring-blue-200' : isPending ? 'bg-red-50/30 hover:bg-slate-50/80' : 'hover:bg-slate-50/80'}"
                                             onclick="window.openBillingDetail(${idx})">
                                             <td class="p-3 text-center">
                                                 ${isPending
@@ -219,7 +219,7 @@ export function billing(patients, userId, state) {
                 : `<span class="text-[10px] text-red-400">—</span>`}
                                             </td>
                                             <td class="p-3 text-center">
-                                                <button class="text-indigo-500 hover:text-indigo-700 transition" title="Vincular cobrança">
+                                                <button class="text-blue-500 hover:text-blue-700 transition" title="Vincular cobrança">
                                                     <svg class="w-4 h-4 inline" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13.828 10.172a4 4 0 00-5.656 0l-4 4a4 4 0 105.656 5.656l1.102-1.101m-.758-4.899a4 4 0 005.656 0l4-4a4 4 0 00-5.656-5.656l-1.1 1.1"/></svg>
                                                 </button>
                                             </td>
@@ -411,16 +411,16 @@ export function billing(patients, userId, state) {
                         <p class="text-xs text-slate-500 mb-2">Exporta o espelho da conta para XML compatível com operadoras de saúde.</p>
                         <div class="text-xs text-emerald-500 font-bold group-hover:text-emerald-600">Gerar XML →</div>
                     </div>
-                    <div class="bg-white rounded-xl p-5 border border-slate-200 hover:border-indigo-300 transition-colors group cursor-pointer" onclick="window.exportBPAFile()">
+                    <div class="bg-white rounded-xl p-5 border border-slate-200 hover:border-blue-300 transition-colors group cursor-pointer" onclick="window.exportBPAFile()">
                         <div class="flex items-center gap-3 mb-3">
-                            <div class="w-10 h-10 bg-indigo-100 rounded-lg flex items-center justify-center text-lg group-hover:bg-indigo-500 group-hover:text-white transition-colors">📑</div>
+                            <div class="w-10 h-10 bg-blue-100 rounded-lg flex items-center justify-center text-lg group-hover:bg-blue-500 group-hover:text-white transition-colors">📑</div>
                             <div>
                                 <h4 class="font-bold text-slate-800 text-sm">BPA Magnético</h4>
                                 <p class="text-[10px] text-slate-400">SIA/SUS Posicional</p>
                             </div>
                         </div>
                         <p class="text-xs text-slate-500 mb-2">Exporta BPA-i individualizado no formato texto posicional do SIA/SUS.</p>
-                        <div class="text-xs text-indigo-500 font-bold group-hover:text-indigo-600">Gerar BPA →</div>
+                        <div class="text-xs text-blue-500 font-bold group-hover:text-blue-600">Gerar BPA →</div>
                     </div>
                     <div class="bg-white rounded-xl p-5 border border-slate-200 hover:border-amber-300 transition-colors group cursor-pointer" onclick="window.exportBillingCSV()">
                         <div class="flex items-center gap-3 mb-3">
@@ -548,16 +548,16 @@ function buildDetailPanel(r, idx) {
                 </div>
 
                 <!-- Professional Card -->
-                <div class="bg-gradient-to-br from-indigo-50 to-indigo-100/50 rounded-lg p-3 border border-indigo-200/50">
-                    <p class="text-[10px] font-bold text-indigo-400 uppercase tracking-wider mb-2">Profissional Responsável</p>
+                <div class="bg-gradient-to-br from-blue-50 to-blue-100/50 rounded-lg p-3 border border-blue-200/50">
+                    <p class="text-[10px] font-bold text-blue-400 uppercase tracking-wider mb-2">Profissional Responsável</p>
                     <div class="flex items-center gap-3">
-                        <div class="w-10 h-10 bg-indigo-500 rounded-lg flex items-center justify-center text-white text-sm font-bold shadow-md">
+                        <div class="w-10 h-10 bg-blue-500 rounded-lg flex items-center justify-center text-white text-sm font-bold shadow-md">
                             ${(doctorName[0] || 'D').toUpperCase()}
                         </div>
                         <div>
-                            <p class="text-sm font-bold text-indigo-800">${doctorName}</p>
-                            <p class="text-xs text-indigo-600 font-medium">${councilDisplay}</p>
-                            ${r.doctorCbo ? `<p class="text-[10px] text-indigo-400">CBO: ${r.doctorCbo}</p>` : ''}
+                            <p class="text-sm font-bold text-blue-800">${doctorName}</p>
+                            <p class="text-xs text-blue-600 font-medium">${councilDisplay}</p>
+                            ${r.doctorCbo ? `<p class="text-[10px] text-blue-400">CBO: ${r.doctorCbo}</p>` : ''}
                         </div>
                     </div>
                 </div>
@@ -574,7 +574,7 @@ function buildDetailPanel(r, idx) {
                     <label class="block text-[10px] font-bold text-slate-500 uppercase tracking-wider mb-1">CID-10</label>
                     <div class="flex gap-2">
                         <input type="text" id="billing-detail-cid" value="${cidDisplay}" placeholder="Buscar CID-10..."
-                            class="flex-1 rounded-lg border-slate-200 p-2 text-sm focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-400"
+                            class="flex-1 rounded-lg border-slate-200 p-2 text-sm focus:ring-2 focus:ring-blue-500/20 focus:border-blue-400"
                             oninput="window.searchBillingCid(this.value)">
                         ${hasCid ? '<span class="flex items-center text-emerald-500 text-sm">✓</span>' : ''}
                     </div>
@@ -586,7 +586,7 @@ function buildDetailPanel(r, idx) {
                     <label class="block text-[10px] font-bold text-slate-500 uppercase tracking-wider mb-1">Procedimento SIGTAP/TUSS</label>
                     <div class="flex gap-2">
                         <input type="text" id="billing-detail-proc" value="${procDisplay}" placeholder="Buscar procedimento..."
-                            class="flex-1 rounded-lg border-slate-200 p-2 text-sm focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-400"
+                            class="flex-1 rounded-lg border-slate-200 p-2 text-sm focus:ring-2 focus:ring-blue-500/20 focus:border-blue-400"
                             oninput="window.searchBillingProc(this.value)">
                         ${hasProc ? '<span class="flex items-center text-emerald-500 text-sm">✓</span>' : ''}
                     </div>
@@ -595,7 +595,7 @@ function buildDetailPanel(r, idx) {
 
                 <!-- Save Button -->
                 <button onclick="window.saveBillingLinkage(${idx})"
-                    class="w-full bg-indigo-600 hover:bg-indigo-700 text-white font-bold py-2.5 rounded-lg text-sm transition shadow-md shadow-indigo-600/20 flex items-center justify-center gap-2">
+                    class="w-full bg-blue-600 hover:bg-blue-700 text-white font-bold py-2.5 rounded-lg text-sm transition shadow-md shadow-blue-600/20 flex items-center justify-center gap-2">
                     💾 Salvar Vinculação
                 </button>
 

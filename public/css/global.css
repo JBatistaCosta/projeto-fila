@@ -601,8 +601,9 @@ input:focus, select:focus, textarea:focus {
 .ctx-step-dot.active { background: var(--brand); }
 
 /* ─── Portal Left Panel ───────────────────────────────────────── */
+/* background gerenciado pelas classes Tailwind no template (from-white via-white to-slate-100) */
 .portal-left-panel {
-    background: linear-gradient(135deg, #0f1a35 0%, #1e2a4a 50%, #162040 100%);
+    background: radial-gradient(ellipse at center, #ffffff 0%, #ffffff 50%, #f1f5f9 100%);
 }
 
 @media (max-width: 1023px) {

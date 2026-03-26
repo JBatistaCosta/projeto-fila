@@ -1,8 +1,9 @@
 // src/ui/CertificateView.js
+import { institutionNow } from '../utils/helpers.js';
 
 export class CertificateView {
     static getModalHTML(patient) {
-        const today = new Date().toISOString().split('T')[0];
+        const today = institutionNow().toISODate();
 
         return `
         <div id="cert-modal-overlay" class="fixed inset-0 bg-black bg-opacity-50 flex justify-center items-center z-[70] backdrop-blur-sm animate-fade-in">
@@ -61,7 +62,7 @@ export class CertificateView {
                                             <span>Incluir CID-10</span>
                                             <span id="cid-toggle-icon" class="text-gray-400">➕</span>
                                         </button>
-                                        <button id="btn-import-cid-from-consult" class="shrink-0 text-xs text-indigo-600 hover:text-indigo-800 border border-indigo-200 hover:bg-indigo-50 rounded px-2 py-2 transition" title="Inserir CID-10 do atendimento atual">⬇ Do atendimento</button>
+                                        <button id="btn-import-cid-from-consult" class="shrink-0 text-xs text-blue-600 hover:text-blue-800 border border-blue-200 hover:bg-blue-50 rounded px-2 py-2 transition" title="Inserir CID-10 do atendimento atual">⬇ Do atendimento</button>
                                     </div>
                                     <div id="cid-container" class="hidden mt-2">
                                         <input type="text" id="cert-cid" class="w-full border border-gray-300 rounded-lg p-2 text-sm focus:ring-2 focus:ring-blue-500 outline-none uppercase h-[40px]" placeholder="Ex: J03.9">
@@ -151,10 +152,11 @@ export class CertificateView {
         const doctorUF = localSettings.uf || user.uf || 'UF';
         const councilDisplay = localSettings.councilCustomAcronym || `CRM-${doctorUF}`;
 
-        // 3. Formatar datas
+        // 3. Formatar datas (fuso da instituição)
         const now = new Date();
-        const dateString = now.toLocaleDateString('pt-BR', { day: '2-digit', month: 'long', year: 'numeric' });
-        const timeString = now.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+        const TZ = 'America/Sao_Paulo';
+        const dateString = now.toLocaleDateString('pt-BR', { timeZone: TZ, day: '2-digit', month: 'long', year: 'numeric' });
+        const timeString = now.toLocaleTimeString('pt-BR', { timeZone: TZ, hour: '2-digit', minute: '2-digit' });
 
         // Suporta tanto HTML rico (Quill) quanto texto puro (legado)
         const formattedText = certData.isHTML

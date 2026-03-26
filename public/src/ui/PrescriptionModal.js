@@ -110,14 +110,16 @@ export class PrescriptionModal {
 
         // RECUPERAÇÃO DE RASCUNHO (somente em modo de edição)
         const draftKey = `draft_presc_${patientData.id || 'novo'}`;
-        const draft = localStorage.getItem(draftKey);
+        const draftRaw = localStorage.getItem(draftKey);
 
-        if (draft) {
+        if (draftRaw) {
             try {
-                this.items = JSON.parse(draft);
-                this.refreshList();
+                const draft = JSON.parse(draftRaw);
+                if (draft.items) { this.items = draft.items; this.refreshList(); }
+                if (draft.weight) { const el = document.getElementById('presc-weight'); if (el) el.value = draft.weight; }
+                if (draft.address) { const el = document.getElementById('presc-address'); if (el) el.value = draft.address; }
                 Toast.info("Rascunho anterior recuperado!");
-            } catch (e) { console.error("Erro ao ler rascunho", e); }
+            } catch (e) { /* draft corrompido — ignora */ }
         }
     }
 
@@ -206,6 +208,11 @@ export class PrescriptionModal {
 
         input.addEventListener('input', updatePreview);
         input.addEventListener('focus', updatePreview);
+    }
+
+    _getActiveSearchSources() {
+        return Array.from(this.container.querySelectorAll('.med-source-toggle.active'))
+            .map(b => b.dataset.source);
     }
 
     bindEvents() {
@@ -319,12 +326,20 @@ export class PrescriptionModal {
                 resultsContainer.classList.remove('hidden');
 
                 const institutionId = window.state?.establishmentId ?? null;
+                const activeSources = this._getActiveSearchSources();
+
+                if (activeSources.length === 0) {
+                    resultsContainer.innerHTML = `<div class="p-3 text-xs text-amber-600 bg-amber-50 rounded">
+                        Nenhuma fonte de busca ativa. Ative ao menos uma fonte nos botões acima.
+                    </div>`;
+                    return;
+                }
 
                 try {
                     const results = await searchMedications(term, 'receita', {
-                        userId: this.userId,
-                        institutionId,
-                        includeGlobal: true,
+                        userId: activeSources.includes('personal') ? this.userId : null,
+                        institutionId: activeSources.includes('institutional') ? institutionId : null,
+                        includeGlobal: activeSources.includes('global'),
                         favoritesCache: this._favoritesCache,
                         institutionalCache: this._institutionalIds,
                     });
@@ -464,6 +479,44 @@ export class PrescriptionModal {
                 }
             }, 600);
         });
+
+        // ── Toggle de fontes de busca ──────────────────────────────────────
+        const sourceColors = {
+            personal:      { on: ['bg-violet-100','text-violet-700','border-violet-300'], off: ['bg-gray-100','text-gray-400','border-gray-200'] },
+            institutional: { on: ['bg-teal-100','text-teal-700','border-teal-300'],       off: ['bg-gray-100','text-gray-400','border-gray-200'] },
+            global:        { on: ['bg-blue-100','text-blue-700','border-blue-300'],        off: ['bg-gray-100','text-gray-400','border-gray-200'] },
+        };
+
+        this.container.querySelectorAll('.med-source-toggle').forEach(btn => {
+            btn.addEventListener('click', () => {
+                btn.classList.toggle('active');
+                const source = btn.dataset.source;
+                const isActive = btn.classList.contains('active');
+                const c = sourceColors[source];
+                btn.classList.remove(...c.on, ...c.off);
+                btn.classList.add(...(isActive ? c.on : c.off));
+                btn.style.textDecoration = isActive ? '' : 'line-through';
+                btn.style.opacity = isActive ? '1' : '0.6';
+
+                // Persistir preferência
+                try {
+                    localStorage.setItem('presc_search_sources', JSON.stringify(this._getActiveSearchSources()));
+                } catch (_) {}
+            });
+        });
+
+        // Restaurar preferência salva
+        try {
+            const saved = JSON.parse(localStorage.getItem('presc_search_sources'));
+            if (saved && Array.isArray(saved)) {
+                ['personal','institutional','global'].forEach(src => {
+                    if (!saved.includes(src)) {
+                        const btn = this.container.querySelector(`.med-source-toggle[data-source="${src}"]`);
+                        if (btn) btn.click();
+                    }
+                });
+            }
+        } catch (_) {}
 
         this._outsideClickListener = (e) => {
             if (
@@ -1239,9 +1292,16 @@ export class PrescriptionModal {
             cpf: document.getElementById('presc-cpf')?.value || '',
             weight: document.getElementById('presc-weight')?.value || '',
             address: document.getElementById('presc-address')?.value || '',
-            birthdate: document.getElementById('presc-dob')?.value
-                ? new Date(document.getElementById('presc-dob').value).toLocaleDateString('pt-BR')
-                : '',
+            birthdate: (() => {
+                const v = document.getElementById('presc-dob')?.value || '';
+                if (!v) return '';
+                // Se YYYY-MM-DD → converte para dd/mm/aaaa sem passar por Date (evita UTC -1 dia)
+                if (/^\d{4}-\d{2}-\d{2}$/.test(v)) {
+                    const [y, m, d] = v.split('-');
+                    return `${d}/${m}/${y}`;
+                }
+                return v; // Já está no formato dd/mm/aaaa
+            })(),
             age: document.getElementById('presc-dob')?.value
                 ? this.calculateDisplayAge(document.getElementById('presc-dob').value)
                 : '',
@@ -1251,17 +1311,7 @@ export class PrescriptionModal {
 
         if (typeof PrescriptionView !== 'undefined' && typeof PrescriptionView.getPrintHTML === 'function') {
             const html = PrescriptionView.getPrintHTML(pData, globalConfig, globalUser, type);
-
-            const printWindow = window.open('', '', 'height=800,width=1200');
-            printWindow.document.write(html);
-            printWindow.document.close();
-
-            printWindow.onload = () => {
-                setTimeout(() => {
-                    printWindow.print();
-                    printWindow.close();
-                }, 500);
-            };
+            import('./PrintUtils.js').then(({ PrintUtils }) => PrintUtils.openPrintWindow(html));
         } else {
             console.error("Classe PrescriptionView não encontrada!");
             alert("Erro interno: Visualizador de impressão não configurado.");
@@ -1286,9 +1336,14 @@ export class PrescriptionModal {
     }
 
     calculateDisplayAge(dateString) {
-        const today = new Date(); const birth = new Date(dateString);
-        let age = today.getFullYear() - birth.getFullYear();
-        if (today.getMonth() < birth.getMonth() || (today.getMonth() === birth.getMonth() && today.getDate() < birth.getDate())) age--;
+        // Usa string split para evitar UTC rollover (new Date('YYYY-MM-DD') = meia-noite UTC)
+        const [by, bm, bd] = dateString.split('-').map(Number);
+        if (!by || !bm || !bd) return '---';
+        const now = new Date();
+        const nowTZ = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo', year: 'numeric', month: '2-digit', day: '2-digit' }).format(now);
+        const [ny, nm, nd] = nowTZ.split('-').map(Number);
+        let age = ny - by;
+        if (nm < bm || (nm === bm && nd < bd)) age--;
         return age + " anos";
     }
 
@@ -1298,7 +1353,12 @@ export class PrescriptionModal {
 
         const draftKey = `draft_presc_${this.patientData?.id || 'novo'}`;
         if (this.items.length > 0) {
-            localStorage.setItem(draftKey, JSON.stringify(this.items));
+            const draft = {
+                items: this.items,
+                weight: document.getElementById('presc-weight')?.value || '',
+                address: document.getElementById('presc-address')?.value || '',
+            };
+            try { localStorage.setItem(draftKey, JSON.stringify(draft)); } catch (_) {}
         } else {
             localStorage.removeItem(draftKey);
         }

@@ -1,7 +1,7 @@
 import { db } from '../config/firebase.js';
 import { collection, query, where, orderBy, limit, getDocs } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
 
-const CACHE_KEY_PREFIX = 'ironhealth_sus_data_';
+const CACHE_KEY_PREFIX = 'regexmed_sus_data_';
 
 export const SusDataService = {
     /**

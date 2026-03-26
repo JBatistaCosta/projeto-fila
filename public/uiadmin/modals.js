@@ -1,11 +1,11 @@
 export const Modals = {
     render() {
-        return `    <!-- MODAL DE EDIÇíO DE INSTITUIÇíO -->
+        return `    <!-- MODAL DE EDIÇÃO DE INSTITUIÇÃO -->
     <div id="edit-inst-modal"
         class="fixed inset-0 z-[100] hidden items-center justify-center bg-slate-950/80 backdrop-blur-sm">
         <div class="bg-slate-900 border border-slate-800 rounded-2xl p-6 shadow-2xl w-full max-w-lg mx-4">
             <h3 class="text-xl font-bold text-white mb-4 border-b border-slate-800 pb-4 flex items-center gap-2">
-                <i data-lucide="edit" class="w-5 h-5 text-indigo-400"></i> Editar Instituição
+                <i data-lucide="edit" class="w-5 h-5 text-blue-400"></i> Editar Instituição
             </h3>
             <form id="edit-inst-form" class="space-y-4">
                 <input type="hidden" id="edit-inst-id">
@@ -13,14 +13,14 @@ export const Modals = {
                 <div>
                     <label class="block text-[10px] uppercase font-bold text-slate-500 mb-1">Nome(Fantasia)</label>
                     <input type="text" id="edit-inst-name" required
-                        class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white focus:border-indigo-500 outline-none">
+                        class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white focus:border-blue-500 outline-none">
                 </div>
 
                 <div class="grid grid-cols-2 gap-4">
                     <div>
                         <label class="block text-[10px] uppercase font-bold text-slate-500 mb-1">Status</label>
                         <select id="edit-inst-status"
-                            class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white focus:border-indigo-500 outline-none">
+                            class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white focus:border-blue-500 outline-none">
                             <option value="ACTIVE">Ativo</option>
                             <option value="INACTIVE">Inativo</option>
                         </select>
@@ -28,7 +28,7 @@ export const Modals = {
                     <div>
                         <label class="block text-[10px] uppercase font-bold text-slate-500 mb-1">Plano</label>
                         <select id="edit-inst-plan"
-                            class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white focus:border-indigo-500 outline-none">
+                            class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white focus:border-blue-500 outline-none">
                             <option value="FREE">Free</option>
                             <option value="BASIC">Basic</option>
                             <option value="PREMIUM">Premium</option>
@@ -41,12 +41,12 @@ export const Modals = {
                     <div>
                         <label class="block text-[10px] uppercase font-bold text-slate-500 mb-1">CNES</label>
                         <input type="text" id="edit-inst-cnes"
-                            class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white focus:border-indigo-500 outline-none">
+                            class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white focus:border-blue-500 outline-none">
                     </div>
                     <div>
                         <label class="block text-[10px] uppercase font-bold text-slate-500 mb-1">Mantenedora</label>
                         <input type="text" id="edit-inst-mantenedora"
-                            class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white focus:border-indigo-500 outline-none">
+                            class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white focus:border-blue-500 outline-none">
                     </div>
                 </div>
 
@@ -69,7 +69,7 @@ export const Modals = {
                     <button type="button" onclick="closeEditInstModal()"
                         class="px-4 py-2 rounded-lg bg-slate-800 text-white hover:bg-slate-700 transition-colors">Cancelar</button>
                     <button type="submit" id="edit-inst-save-btn"
-                        class="px-4 py-2 rounded-lg bg-indigo-600 text-white hover:bg-indigo-500 transition-colors flex items-center gap-2">
+                        class="px-4 py-2 rounded-lg bg-blue-600 text-white hover:bg-blue-500 transition-colors flex items-center gap-2">
                         <i data-lucide="save" class="w-4 h-4"></i> Salvar
                     </button>
                 </div>
@@ -77,7 +77,7 @@ export const Modals = {
         </div>
     </div>
 
-    <!-- MODAL DE CRIAÇíO/EDIÇíO DE CARGOS GLOBAIS -->
+    <!-- MODAL DE CRIAÇÃO/EDIÇÃO DE CARGOS GLOBAIS -->
     <div id="global-role-modal"
         class="fixed inset-0 z-[100] hidden items-center justify-center bg-slate-950/80 backdrop-blur-sm p-4 overflow-y-auto">
         <div
@@ -87,7 +87,7 @@ export const Modals = {
             <div class="p-6 border-b border-slate-800 bg-slate-950/30 flex-shrink-0">
                 <div class="flex justify-between items-start mb-4">
                     <h3 class="text-xl font-bold text-white flex items-center gap-2" id="global-role-modal-title">
-                        <i data-lucide="briefcase" class="w-5 h-5 text-indigo-400"></i> <span
+                        <i data-lucide="briefcase" class="w-5 h-5 text-blue-400"></i> <span
                             id="global-role-title-text">Novo Cargo Global</span>
                     </h3>
                     <div class="flex items-center gap-2">
@@ -110,7 +110,7 @@ export const Modals = {
                     <!-- TABS DE NAVEGAÇÃO -->
                     <div class="flex border-b border-slate-800 bg-slate-950/50 flex-shrink-0 pt-2 px-2">
                         <button type="button" onclick="switchGlobalRoleTab('MANAGEMENT')" id="tab-btn-management"
-                            class="flex-1 py-4 text-sm font-bold border-b-2 transition-colors flex items-center justify-center gap-2 border-indigo-500 text-indigo-400 bg-indigo-500/5 rounded-t-lg">
+                            class="flex-1 py-4 text-sm font-bold border-b-2 transition-colors flex items-center justify-center gap-2 border-blue-500 text-blue-400 bg-blue-500/5 rounded-t-lg">
                             <i data-lucide="settings" class="w-4 h-4"></i> Gestão do Cargo
                         </button>
                         <button type="button" onclick="switchGlobalRoleTab('PERMISSIONS')" id="tab-btn-permissions"
@@ -134,7 +134,7 @@ export const Modals = {
                                     <label class="block text-[10px] uppercase font-bold text-slate-500 mb-1">Nome
                                         (Masculino)</label>
                                     <input type="text" id="global-role-name" required placeholder="Ex: Médico Ortopedista"
-                                        class="w-full bg-slate-950 border border-slate-700 rounded px-3 py-2 text-sm text-white focus:border-indigo-500 outline-none transition-all disabled:opacity-50 disabled:cursor-not-allowed">
+                                        class="w-full bg-slate-950 border border-slate-700 rounded px-3 py-2 text-sm text-white focus:border-blue-500 outline-none transition-all disabled:opacity-50 disabled:cursor-not-allowed">
                                 </div>
                                 <div class="col-span-6 md:col-span-3">
                                     <label class="block text-[10px] uppercase font-bold text-pink-500/70 mb-1">Nome
@@ -145,18 +145,18 @@ export const Modals = {
 
                                 <!-- LINHA 2: CBO E SIGLAS -->
                                 <div class="col-span-6 md:col-span-2">
-                                    <label class="flex items-center gap-1 text-[10px] uppercase font-bold text-indigo-400 mb-1">
+                                    <label class="flex items-center gap-1 text-[10px] uppercase font-bold text-blue-400 mb-1">
                                         <i data-lucide="hash" class="w-3 h-3"></i> CBO 2002
                                     </label>
                                     <input type="text" id="global-role-cbo" placeholder="Ex: 2251-12"
-                                        class="w-full bg-slate-950 border border-slate-700 rounded px-3 py-2 text-sm text-white focus:border-indigo-500 outline-none font-mono">
+                                        class="w-full bg-slate-950 border border-slate-700 rounded px-3 py-2 text-sm text-white focus:border-blue-500 outline-none font-mono">
                                 </div>
                                 <div class="col-span-6 md:col-span-2">
                                     <label class="flex items-center gap-1 text-[10px] uppercase font-bold text-slate-500 mb-1">
                                         <i data-lucide="tag" class="w-3 h-3"></i> Sigla (Masc)
                                     </label>
                                     <input type="text" id="global-role-acronym" placeholder="Ex: MED"
-                                        class="w-full bg-slate-950 border border-slate-700 rounded px-3 py-2 text-sm text-white focus:border-indigo-500 outline-none uppercase">
+                                        class="w-full bg-slate-950 border border-slate-700 rounded px-3 py-2 text-sm text-white focus:border-blue-500 outline-none uppercase">
                                 </div>
                                 <div class="col-span-6 md:col-span-2">
                                     <label
@@ -174,7 +174,7 @@ export const Modals = {
                                             Resumo Organizacional</label>
                                         <input type="text" id="global-role-description"
                                             placeholder="Descreva brevemente a função..."
-                                            class="w-full bg-slate-950 border border-slate-700 rounded px-3 py-2 text-sm text-white focus:border-indigo-500 outline-none">
+                                            class="w-full bg-slate-950 border border-slate-700 rounded px-3 py-2 text-sm text-white focus:border-blue-500 outline-none">
                                     </div>
                                     <div class="w-48">
                                         <label class="block text-[10px] uppercase font-bold text-emerald-500 mb-1">Percentual de
@@ -215,7 +215,7 @@ export const Modals = {
                                         <input type="checkbox" id="perm-module_reception_view" value="module_reception_view" class="global-role-perm-checkbox rounded border-slate-700 text-emerald-500 focus:ring-emerald-500 bg-slate-950">
                                     </td>
                                     <td class="px-4 py-3 text-center">
-                                        <input type="checkbox" id="perm-module_reception_edit" value="module_reception_edit" class="global-role-perm-checkbox rounded border-slate-700 text-indigo-500 focus:ring-indigo-500 bg-slate-950">
+                                        <input type="checkbox" id="perm-module_reception_edit" value="module_reception_edit" class="global-role-perm-checkbox rounded border-slate-700 text-blue-500 focus:ring-blue-500 bg-slate-950">
                                     </td>
                                 </tr>
                                 <!-- Triagem -->
@@ -228,7 +228,7 @@ export const Modals = {
                                         <input type="checkbox" id="perm-module_triage_view" value="module_triage_view" class="global-role-perm-checkbox rounded border-slate-700 text-emerald-500 focus:ring-emerald-500 bg-slate-950">
                                     </td>
                                     <td class="px-4 py-3 text-center">
-                                        <input type="checkbox" id="perm-module_triage_edit" value="module_triage_edit" class="global-role-perm-checkbox rounded border-slate-700 text-indigo-500 focus:ring-indigo-500 bg-slate-950">
+                                        <input type="checkbox" id="perm-module_triage_edit" value="module_triage_edit" class="global-role-perm-checkbox rounded border-slate-700 text-blue-500 focus:ring-blue-500 bg-slate-950">
                                     </td>
                                 </tr>
                                 <!-- Prontuário Médico -->
@@ -241,7 +241,7 @@ export const Modals = {
                                         <input type="checkbox" id="perm-module_medical_record_view" value="module_medical_record_view" class="global-role-perm-checkbox rounded border-slate-700 text-emerald-500 focus:ring-emerald-500 bg-slate-950">
                                     </td>
                                     <td class="px-4 py-3 text-center">
-                                        <input type="checkbox" id="perm-module_medical_record_edit" value="module_medical_record_edit" class="global-role-perm-checkbox rounded border-slate-700 text-indigo-500 focus:ring-indigo-500 bg-slate-950">
+                                        <input type="checkbox" id="perm-module_medical_record_edit" value="module_medical_record_edit" class="global-role-perm-checkbox rounded border-slate-700 text-blue-500 focus:ring-blue-500 bg-slate-950">
                                     </td>
                                 </tr>
                                 <!-- Farmácia -->
@@ -254,7 +254,7 @@ export const Modals = {
                                         <input type="checkbox" id="perm-module_pharmacy_view" value="module_pharmacy_view" class="global-role-perm-checkbox rounded border-slate-700 text-emerald-500 focus:ring-emerald-500 bg-slate-950">
                                     </td>
                                     <td class="px-4 py-3 text-center">
-                                        <input type="checkbox" id="perm-module_pharmacy_edit" value="module_pharmacy_edit" class="global-role-perm-checkbox rounded border-slate-700 text-indigo-500 focus:ring-indigo-500 bg-slate-950">
+                                        <input type="checkbox" id="perm-module_pharmacy_edit" value="module_pharmacy_edit" class="global-role-perm-checkbox rounded border-slate-700 text-blue-500 focus:ring-blue-500 bg-slate-950">
                                     </td>
                                 </tr>
                                 <!-- Gestão Local -->
@@ -267,7 +267,7 @@ export const Modals = {
                                         <input type="checkbox" id="perm-module_admin_view" value="module_admin_view" class="global-role-perm-checkbox rounded border-slate-700 text-emerald-500 focus:ring-emerald-500 bg-slate-950">
                                     </td>
                                     <td class="px-4 py-3 text-center">
-                                        <input type="checkbox" id="perm-module_admin_edit" value="module_admin_edit" class="global-role-perm-checkbox rounded border-slate-700 text-indigo-500 focus:ring-indigo-500 bg-slate-950">
+                                        <input type="checkbox" id="perm-module_admin_edit" value="module_admin_edit" class="global-role-perm-checkbox rounded border-slate-700 text-blue-500 focus:ring-blue-500 bg-slate-950">
                                     </td>
                                 </tr>
                                 <!-- Radiologia -->
@@ -280,7 +280,7 @@ export const Modals = {
                                         <input type="checkbox" id="perm-module_radiology_view" value="module_radiology_view" class="global-role-perm-checkbox rounded border-slate-700 text-emerald-500 focus:ring-emerald-500 bg-slate-950">
                                     </td>
                                     <td class="px-4 py-3 text-center">
-                                        <input type="checkbox" id="perm-module_radiology_edit" value="module_radiology_edit" class="global-role-perm-checkbox rounded border-slate-700 text-indigo-500 focus:ring-indigo-500 bg-slate-950">
+                                        <input type="checkbox" id="perm-module_radiology_edit" value="module_radiology_edit" class="global-role-perm-checkbox rounded border-slate-700 text-blue-500 focus:ring-blue-500 bg-slate-950">
                                     </td>
                                 </tr>
                                 <!-- Enfermaria -->
@@ -293,7 +293,7 @@ export const Modals = {
                                         <input type="checkbox" id="perm-module_nursing_view" value="module_nursing_view" class="global-role-perm-checkbox rounded border-slate-700 text-emerald-500 focus:ring-emerald-500 bg-slate-950">
                                     </td>
                                     <td class="px-4 py-3 text-center">
-                                        <input type="checkbox" id="perm-module_nursing_edit" value="module_nursing_edit" class="global-role-perm-checkbox rounded border-slate-700 text-indigo-500 focus:ring-indigo-500 bg-slate-950">
+                                        <input type="checkbox" id="perm-module_nursing_edit" value="module_nursing_edit" class="global-role-perm-checkbox rounded border-slate-700 text-blue-500 focus:ring-blue-500 bg-slate-950">
                                     </td>
                                 </tr>
                                 <!-- Internamento -->
@@ -306,7 +306,7 @@ export const Modals = {
                                         <input type="checkbox" id="perm-module_inpatient_view" value="module_inpatient_view" class="global-role-perm-checkbox rounded border-slate-700 text-emerald-500 focus:ring-emerald-500 bg-slate-950">
                                     </td>
                                     <td class="px-4 py-3 text-center">
-                                        <input type="checkbox" id="perm-module_inpatient_edit" value="module_inpatient_edit" class="global-role-perm-checkbox rounded border-slate-700 text-indigo-500 focus:ring-indigo-500 bg-slate-950">
+                                        <input type="checkbox" id="perm-module_inpatient_edit" value="module_inpatient_edit" class="global-role-perm-checkbox rounded border-slate-700 text-blue-500 focus:ring-blue-500 bg-slate-950">
                                     </td>
                                 </tr>
                                 <!-- SAME -->
@@ -319,7 +319,7 @@ export const Modals = {
                                         <input type="checkbox" id="perm-module_same_view" value="module_same_view" class="global-role-perm-checkbox rounded border-slate-700 text-emerald-500 focus:ring-emerald-500 bg-slate-950">
                                     </td>
                                     <td class="px-4 py-3 text-center">
-                                        <input type="checkbox" id="perm-module_same_edit" value="module_same_edit" class="global-role-perm-checkbox rounded border-slate-700 text-indigo-500 focus:ring-indigo-500 bg-slate-950">
+                                        <input type="checkbox" id="perm-module_same_edit" value="module_same_edit" class="global-role-perm-checkbox rounded border-slate-700 text-blue-500 focus:ring-blue-500 bg-slate-950">
                                     </td>
                                 </tr>
                                 <!-- Faturamento -->
@@ -332,7 +332,7 @@ export const Modals = {
                                         <input type="checkbox" id="perm-module_billing_view" value="module_billing_view" class="global-role-perm-checkbox rounded border-slate-700 text-emerald-500 focus:ring-emerald-500 bg-slate-950">
                                     </td>
                                     <td class="px-4 py-3 text-center">
-                                        <input type="checkbox" id="perm-module_billing_edit" value="module_billing_edit" class="global-role-perm-checkbox rounded border-slate-700 text-indigo-500 focus:ring-indigo-500 bg-slate-950">
+                                        <input type="checkbox" id="perm-module_billing_edit" value="module_billing_edit" class="global-role-perm-checkbox rounded border-slate-700 text-blue-500 focus:ring-blue-500 bg-slate-950">
                                     </td>
                                 </tr>
                                 <!-- Indicadores -->
@@ -345,7 +345,7 @@ export const Modals = {
                                         <input type="checkbox" id="perm-module_indicadores_view" value="module_indicadores_view" class="global-role-perm-checkbox rounded border-slate-700 text-emerald-500 focus:ring-emerald-500 bg-slate-950">
                                     </td>
                                     <td class="px-4 py-3 text-center">
-                                        <input type="checkbox" id="perm-module_indicadores_edit" value="module_indicadores_edit" class="global-role-perm-checkbox rounded border-slate-700 text-indigo-500 focus:ring-indigo-500 bg-slate-950">
+                                        <input type="checkbox" id="perm-module_indicadores_edit" value="module_indicadores_edit" class="global-role-perm-checkbox rounded border-slate-700 text-blue-500 focus:ring-blue-500 bg-slate-950">
                                     </td>
                                 </tr>
                             </tbody>
@@ -429,7 +429,7 @@ export const Modals = {
                     <!-- FOOTER FIXO: BOTÃO SALVAR -->
                     <div class="p-4 border-t border-slate-800 bg-slate-950 flex justify-end flex-shrink-0 shadow-[0_-4px_6px_-1px_rgba(0,0,0,0.3)]">
                         <button type="button" id="global-role-save-btn" onclick="saveGlobalRole(event)"
-                            class="bg-indigo-600 hover:bg-indigo-500 text-white px-6 py-2.5 rounded-lg font-bold flex items-center gap-2 transition-all shadow-lg hover:shadow-indigo-500/25">
+                            class="bg-blue-600 hover:bg-blue-500 text-white px-6 py-2.5 rounded-lg font-bold flex items-center gap-2 transition-all shadow-lg hover:shadow-blue-500/25">
                             <i data-lucide="save" class="w-4 h-4"></i> <span id="global-role-save-text">Salvar Cargo</span>
                         </button>
                     </div>
@@ -475,7 +475,7 @@ export const Modals = {
         </div>
     </div>
 
-    <!-- MODAL DE GESTíO DE ADMINS LOCAIS -->
+    <!-- MODAL DE GESTÃO DE ADMINS LOCAIS -->
 
     <!-- MODAL DE GESTÃO DE ADMINS LOCAIS -->
 
@@ -500,7 +500,7 @@ export const Modals = {
             <div class="p-6 flex-1 overflow-y-auto custom-scrollbar">
                 <div
                     class="mb-4 flex items-center gap-2 text-sm text-slate-400 bg-slate-950 p-3 rounded-lg border border-slate-800">
-                    <i data-lucide="info" class="w-4 h-4 text-indigo-400 flex-shrink-0"></i>
+                    <i data-lucide="info" class="w-4 h-4 text-blue-400 flex-shrink-0"></i>
                     Ative ou desative o papel <strong class="text-amber-400 mx-1">ADM</strong> para cada usuário desta
                     instituição.
                 </div>
@@ -517,7 +517,7 @@ export const Modals = {
                     <tbody id="admin-manager-users-body" class="divide-y divide-slate-800/50">
                         <tr>
                             <td colspan="4" class="p-8 text-center text-slate-500">
-                                <i data-lucide="loader-2" class="w-6 h-6 animate-spin text-indigo-500 mx-auto mb-2"></i>
+                                <i data-lucide="loader-2" class="w-6 h-6 animate-spin text-blue-500 mx-auto mb-2"></i>
                                 Carregando usuários...
                             </td>
                         </tr>
@@ -609,12 +609,12 @@ export const Modals = {
                             <div>
                                 <label class="block text-xs font-bold uppercase text-slate-500 mb-1.5">Nome do Remetente</label>
                                 <input type="text" id="sys-sender-name" placeholder="RegexMed"
-                                    class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white focus:border-indigo-500 outline-none">
+                                    class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white focus:border-blue-500 outline-none">
                             </div>
                             <div>
                                 <label class="block text-xs font-bold uppercase text-slate-500 mb-1.5">E-mail de Suporte (Reply-to)</label>
                                 <input type="email" id="sys-support-email" placeholder="contato@dominio.com"
-                                    class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white focus:border-indigo-500 outline-none">
+                                    class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white focus:border-blue-500 outline-none">
                             </div>
                         </div>
 
@@ -627,14 +627,14 @@ export const Modals = {
                                 </div>
                                 <div class="flex items-center gap-2">
                                     <input type="number" id="sys-email-quota" min="100" max="100000" step="100" value="3000"
-                                        class="w-24 text-center bg-slate-900 border border-slate-700 rounded-lg px-2 py-1.5 text-sm text-white font-mono focus:border-indigo-500 outline-none">
+                                        class="w-24 text-center bg-slate-900 border border-slate-700 rounded-lg px-2 py-1.5 text-sm text-white font-mono focus:border-blue-500 outline-none">
                                     <span class="text-xs text-slate-500">e-mails</span>
                                 </div>
                             </div>
                             <div class="flex items-center gap-3 mb-3">
                                 <label class="text-xs text-slate-400 flex-1">Limiar de Alerta</label>
                                 <input type="number" id="sys-email-alert-pct" min="50" max="99" value="90"
-                                    class="w-16 text-center bg-slate-900 border border-slate-700 rounded-lg px-2 py-1 text-sm text-white font-mono focus:border-indigo-500 outline-none">
+                                    class="w-16 text-center bg-slate-900 border border-slate-700 rounded-lg px-2 py-1 text-sm text-white font-mono focus:border-blue-500 outline-none">
                                 <span class="text-xs text-slate-500">%</span>
                             </div>
                             <div class="space-y-1">
@@ -661,7 +661,7 @@ export const Modals = {
                         <div class="bg-slate-950/50 border border-slate-800 rounded-xl p-5">
                             <label class="block text-xs font-bold uppercase text-slate-500 mb-2">Nome do Sistema</label>
                             <input type="text" id="sys-system-name" placeholder="RegexMed"
-                                class="w-full bg-slate-900 border border-slate-700 rounded-lg px-4 py-2.5 text-sm text-white focus:border-indigo-500 outline-none">
+                                class="w-full bg-slate-900 border border-slate-700 rounded-lg px-4 py-2.5 text-sm text-white focus:border-blue-500 outline-none">
                         </div>
 
                         <!-- Paleta -->
@@ -693,7 +693,7 @@ export const Modals = {
                         <div class="bg-slate-950/50 border border-slate-800 rounded-xl p-5">
                             <label class="block text-xs font-bold uppercase text-slate-500 mb-2">Tipografia</label>
                             <select id="sys-font-family" onchange="sysPreviewFont(this.value)"
-                                class="w-full bg-slate-900 border border-slate-700 rounded-lg px-4 py-2.5 text-sm text-white focus:border-indigo-500 outline-none">
+                                class="w-full bg-slate-900 border border-slate-700 rounded-lg px-4 py-2.5 text-sm text-white focus:border-blue-500 outline-none">
                                 <option value="Inter">Inter (Padrão)</option>
                                 <option value="Roboto">Roboto</option>
                                 <option value="Open Sans">Open Sans</option>
@@ -709,7 +709,7 @@ export const Modals = {
                             <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
                                 <div>
                                 <p class="text-xs text-slate-400 mb-2">Favicon / Ícone</p>
-                                <label for="sys-upload-favicon" class="flex flex-col items-center justify-center h-24 rounded-xl border-2 border-dashed border-slate-700 hover:border-indigo-500/60 cursor-pointer transition-colors">
+                                <label for="sys-upload-favicon" class="flex flex-col items-center justify-center h-24 rounded-xl border-2 border-dashed border-slate-700 hover:border-blue-500/60 cursor-pointer transition-colors">
                                 <img id="sys-preview-favicon" class="hidden max-h-10 mb-1 rounded" alt="Favicon preview">
                                 <i data-lucide="image-plus" class="w-6 h-6 text-slate-500"></i>
                                 <span class="text-[10px] text-slate-500 mt-1">PNG/SVG</span>
@@ -718,7 +718,7 @@ export const Modals = {
                                 </div>
                                 <div>
                                 <p class="text-xs text-slate-400 mb-2">Logo Horizontal</p>
-                                <label for="sys-upload-logo-h" class="flex flex-col items-center justify-center h-24 rounded-xl border-2 border-dashed border-slate-700 hover:border-indigo-500/60 cursor-pointer transition-colors">
+                                <label for="sys-upload-logo-h" class="flex flex-col items-center justify-center h-24 rounded-xl border-2 border-dashed border-slate-700 hover:border-blue-500/60 cursor-pointer transition-colors">
                                 <img id="sys-preview-logo-h" class="hidden max-h-10 mb-1 rounded" alt="Logo H preview">
                                 <i data-lucide="image-plus" class="w-6 h-6 text-slate-500"></i>
                                 <span class="text-[10px] text-slate-500 mt-1">PNG/SVG</span>
@@ -727,7 +727,7 @@ export const Modals = {
                                 </div>
                                 <div>
                                 <p class="text-xs text-slate-400 mb-2">Logo Vertical</p>
-                                <label for="sys-upload-logo-v" class="flex flex-col items-center justify-center h-24 rounded-xl border-2 border-dashed border-slate-700 hover:border-indigo-500/60 cursor-pointer transition-colors">
+                                <label for="sys-upload-logo-v" class="flex flex-col items-center justify-center h-24 rounded-xl border-2 border-dashed border-slate-700 hover:border-blue-500/60 cursor-pointer transition-colors">
                                 <img id="sys-preview-logo-v" class="hidden max-h-10 mb-1 rounded" alt="Logo V preview">
                                 <i data-lucide="image-plus" class="w-6 h-6 text-slate-500"></i>
                                 <span class="text-[10px] text-slate-500 mt-1">PNG/SVG</span>
@@ -749,7 +749,7 @@ export const Modals = {
                         <div class="bg-slate-950/50 border border-slate-800 rounded-xl p-5">
                             <div class="flex items-center justify-between mb-3">
                                 <label class="text-sm font-semibold text-white">Arredondamento Global</label>
-                                <span id="sys-radius-value" class="text-xs font-mono text-indigo-400 bg-slate-800 px-2 py-0.5 rounded">8px</span>
+                                <span id="sys-radius-value" class="text-xs font-mono text-blue-400 bg-slate-800 px-2 py-0.5 rounded">8px</span>
                             </div>
                             <input type="range" id="sys-border-radius" min="0" max="20" value="8"
                                 class="w-full accent-indigo-500"
@@ -763,14 +763,14 @@ export const Modals = {
                         <div class="bg-slate-950/50 border border-slate-800 rounded-xl p-5">
                             <p class="text-sm font-semibold text-white mb-3">Modo de Exibição</p>
                             <div class="flex gap-3">
-                                <label class="flex-1 flex items-center gap-2 p-3 rounded-lg border border-slate-700 cursor-pointer hover:border-indigo-500/50 transition-colors">
-                                    <input type="radio" name="sys-color-scheme" value="dark" class="text-indigo-500"> <span class="text-sm text-slate-300">Forçar Dark</span>
+                                <label class="flex-1 flex items-center gap-2 p-3 rounded-lg border border-slate-700 cursor-pointer hover:border-blue-500/50 transition-colors">
+                                    <input type="radio" name="sys-color-scheme" value="dark" class="text-blue-500"> <span class="text-sm text-slate-300">Forçar Dark</span>
                                 </label>
-                                <label class="flex-1 flex items-center gap-2 p-3 rounded-lg border border-slate-700 cursor-pointer hover:border-indigo-500/50 transition-colors">
-                                    <input type="radio" name="sys-color-scheme" value="light" class="text-indigo-500"> <span class="text-sm text-slate-300">Forçar Light</span>
+                                <label class="flex-1 flex items-center gap-2 p-3 rounded-lg border border-slate-700 cursor-pointer hover:border-blue-500/50 transition-colors">
+                                    <input type="radio" name="sys-color-scheme" value="light" class="text-blue-500"> <span class="text-sm text-slate-300">Forçar Light</span>
                                 </label>
-                                <label class="flex-1 flex items-center gap-2 p-3 rounded-lg border border-slate-700 cursor-pointer hover:border-indigo-500/50 transition-colors">
-                                    <input type="radio" name="sys-color-scheme" value="auto" checked class="text-indigo-500"> <span class="text-sm text-slate-300">Seguir Sistema</span>
+                                <label class="flex-1 flex items-center gap-2 p-3 rounded-lg border border-slate-700 cursor-pointer hover:border-blue-500/50 transition-colors">
+                                    <input type="radio" name="sys-color-scheme" value="auto" checked class="text-blue-500"> <span class="text-sm text-slate-300">Seguir Sistema</span>
                                 </label>
                             </div>
                         </div>
@@ -783,7 +783,7 @@ export const Modals = {
                             </div>
                             <textarea id="sys-custom-css" rows="8" spellcheck="false"
                                 placeholder="/* Escreva o seu CSS aqui... */\n.btn-primary { background: var(--color-primary); }"
-                                class="w-full font-mono text-xs bg-slate-950 border border-slate-800 rounded-lg p-3 text-emerald-400 resize-y focus:border-indigo-500 outline-none leading-relaxed"></textarea>
+                                class="w-full font-mono text-xs bg-slate-950 border border-slate-800 rounded-lg p-3 text-emerald-400 resize-y focus:border-blue-500 outline-none leading-relaxed"></textarea>
                         </div>
                         <!-- Dense Mode -->
                         <div class="bg-slate-950/50 border border-slate-800 rounded-xl p-5 flex items-center justify-between gap-4">
@@ -825,7 +825,7 @@ export const Modals = {
                             </div>
                             <div class="flex items-center gap-2 flex-shrink-0">
                                 <input type="number" id="sys-input-session-timeout" min="5" max="480" step="5" value="30"
-                                    class="w-20 text-center bg-slate-900 border border-slate-700 rounded-lg px-3 py-1.5 text-sm text-white font-mono focus:border-indigo-500 outline-none">
+                                    class="w-20 text-center bg-slate-900 border border-slate-700 rounded-lg px-3 py-1.5 text-sm text-white font-mono focus:border-blue-500 outline-none">
                                 <span class="text-xs text-slate-500">min</span>
                             </div>
                         </div>

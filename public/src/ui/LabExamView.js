@@ -96,13 +96,14 @@ export const LabExamView = {
 
         <div class="section-label">PACIENTE</div>
         <div class="patient-box">
-            <div><strong>Nome:</strong> ${patient.name || '___'}</div>
-            <div>
-                <strong>Nasc.:</strong> ${patient.birthdate || '--/--/----'}
+            <div style="margin-bottom: 3px;"><strong>Nome:</strong> ${patient.name || '___'}</div>
+            <div style="margin-bottom: 3px;">
+                <strong>Nascimento:</strong> ${PrintUtils.formatBirthdate(patient.birthdate)} ${patient.age ? `(${patient.age})` : ''}
                 ${patient.gender ? ` &nbsp;|&nbsp; <strong>Sexo:</strong> ${patient.gender}` : ''}
                 ${patient.cpf ? ` &nbsp;|&nbsp; <strong>CPF:</strong> ${patient.cpf}` : ''}
                 ${patient.cns ? ` &nbsp;|&nbsp; <strong>CNS:</strong> ${patient.cns}` : ''}
             </div>
+            ${patient.address ? `<div><strong>Endereço:</strong> ${patient.address}</div>` : ''}
         </div>
 
         ${(request.justification || request.obs) ? `

@@ -1,6 +1,20 @@
 import { collection, getDocs, doc, query, orderBy, setDoc, updateDoc, deleteDoc, getDoc, writeBatch, where } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
 import { ref, uploadBytes, getDownloadURL } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-storage.js";
 import { httpsCallable } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-functions.js";
+import { getAuth } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+
+const _SECURE_FN_BASE = 'https://southamerica-east1-fila-atendimento-472912.cloudfunctions.net';
+async function _callSecureFn(fnName, payload) {
+    const token = await getAuth().currentUser.getIdToken();
+    const response = await fetch(`${_SECURE_FN_BASE}/${fnName}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` },
+        body: JSON.stringify(payload),
+    });
+    const json = await response.json();
+    if (!response.ok) throw new Error(json.error || `Erro ${response.status}`);
+    return json;
+}
 import { renderLocationTree } from "./templates/structure.js";
 
 const PLAN_LIMITS = {
@@ -826,11 +840,11 @@ export const InstitutionsManager = {
                     const loc = this.locations.find(l => l.id === id);
                     if (loc) loc.name = newName;
                     this.renderTabContent();
-                    if (window.Toastify) window.Toastify({ text: "Nome atualizado.", backgroundColor: "#4f46e5" }).showToast();
+                    if (window.Toastify) window.Toastify({ text: "Nome atualizado.", style: { background: "#4f46e5" } }).showToast();
                 } catch (err) {
                     console.error(err);
                     span.textContent = currentName;
-                    if (window.Toastify) window.Toastify({ text: "Erro ao renomear.", backgroundColor: "#ef4444" }).showToast();
+                    if (window.Toastify) window.Toastify({ text: "Erro ao renomear.", style: { background: "#ef4444" } }).showToast();
                 }
             };
 
@@ -887,7 +901,7 @@ export const InstitutionsManager = {
         if (!draggedId || draggedId === targetId) return;
 
         if (draggedParentId !== targetParentId) {
-            if (window.Toastify) window.Toastify({ text: "Mover entre categorias ainda não suportado.", backgroundColor: "#f59e0b" }).showToast();
+            if (window.Toastify) window.Toastify({ text: "Mover entre categorias ainda não suportado.", style: { background: "#f59e0b" } }).showToast();
             return;
         }
 
@@ -966,7 +980,7 @@ export const InstitutionsManager = {
             await batch.commit();
         } catch (e) {
             console.error("Error moving node:", e);
-            if (window.Toastify) window.Toastify({ text: "Erro ao mover. Tente novamente.", backgroundColor: "#ef4444" }).showToast();
+            if (window.Toastify) window.Toastify({ text: "Erro ao mover. Tente novamente.", style: { background: "#ef4444" } }).showToast();
             await this.fetchLocations(this.selectedOrg.id); // Rollback
         }
     },
@@ -996,10 +1010,10 @@ export const InstitutionsManager = {
             // Optimistic: add locally and re-render in place (no scroll reset)
             this.locations.push({ id: newDocRef.id, ...newData });
             this.renderTabContent();
-            if (window.Toastify) window.Toastify({ text: "Item duplicado!", backgroundColor: "#4f46e5" }).showToast();
+            if (window.Toastify) window.Toastify({ text: "Item duplicado!", style: { background: "#4f46e5" } }).showToast();
         } catch (err) {
             console.error(err);
-            if (window.Toastify) window.Toastify({ text: "Erro ao duplicar.", backgroundColor: "#ef4444" }).showToast();
+            if (window.Toastify) window.Toastify({ text: "Erro ao duplicar.", style: { background: "#ef4444" } }).showToast();
         }
     },
 
@@ -1021,16 +1035,16 @@ export const InstitutionsManager = {
             node[field] = newValue;
             this.renderTabContent();
             const label = field === 'is_bed' ? 'Leito' : field === 'has_stock' ? 'Estoque' : 'Atendimento';
-            if (window.Toastify) window.Toastify({ text: `${label} ${newValue ? 'ativado' : 'desativado'}.`, backgroundColor: "#4f46e5" }).showToast();
+            if (window.Toastify) window.Toastify({ text: `${label} ${newValue ? 'ativado' : 'desativado'}.`, style: { background: "#4f46e5" } }).showToast();
         } catch (err) {
             console.error(err);
-            if (window.Toastify) window.Toastify({ text: "Erro ao atualizar.", backgroundColor: "#ef4444" }).showToast();
+            if (window.Toastify) window.Toastify({ text: "Erro ao atualizar.", style: { background: "#ef4444" } }).showToast();
         }
     },
 
     handleExportStructure() {
         if (this.locations.length === 0) {
-            if (window.Toastify) window.Toastify({ text: 'Nada para exportar.', backgroundColor: "#ef4444" }).showToast();
+            if (window.Toastify) window.Toastify({ text: 'Nada para exportar.', style: { background: "#ef4444" } }).showToast();
             return;
         }
 
@@ -1055,7 +1069,7 @@ export const InstitutionsManager = {
         const treeStr = JSON.stringify(buildExportTree(null), null, 2);
 
         navigator.clipboard.writeText(treeStr).then(() => {
-            if (window.Toastify) window.Toastify({ text: 'Estrutura JSON copiada!', backgroundColor: "#4f46e5" }).showToast();
+            if (window.Toastify) window.Toastify({ text: 'Estrutura JSON copiada!', style: { background: "#4f46e5" } }).showToast();
         }).catch(() => {
             const ta = document.createElement('textarea');
             ta.value = treeStr;
@@ -1063,7 +1077,7 @@ export const InstitutionsManager = {
             ta.select();
             document.execCommand('copy');
             document.body.removeChild(ta);
-            if (window.Toastify) window.Toastify({ text: 'Estrutura JSON copiada!', backgroundColor: "#4f46e5" }).showToast();
+            if (window.Toastify) window.Toastify({ text: 'Estrutura JSON copiada!', style: { background: "#4f46e5" } }).showToast();
         });
     },
 
@@ -1091,7 +1105,7 @@ export const InstitutionsManager = {
 
         try {
             const tree = JSON.parse(importJson);
-            if (window.Toastify) window.Toastify({ text: "Importando, aguarde...", backgroundColor: "#f59e0b" }).showToast();
+            if (window.Toastify) window.Toastify({ text: "Importando, aguarde...", style: { background: "#f59e0b" } }).showToast();
 
             const batch = writeBatch(this.db);
             let count = 0;
@@ -1131,12 +1145,12 @@ export const InstitutionsManager = {
             flattenTree(tree);
 
             await batch.commit();
-            if (window.Toastify) window.Toastify({ text: `Sucesso! ${count} locais importados.`, backgroundColor: "#4f46e5" }).showToast();
+            if (window.Toastify) window.Toastify({ text: `Sucesso! ${count} locais importados.`, style: { background: "#4f46e5" } }).showToast();
 
             await this.fetchLocations(this.selectedOrg.id);
         } catch (error) {
             console.error("Import error:", error);
-            if (window.Toastify) window.Toastify({ text: 'Erro ao analisar JSON ou importar. Verifique o formato.', backgroundColor: "#ef4444" }).showToast();
+            if (window.Toastify) window.Toastify({ text: 'Erro ao analisar JSON ou importar. Verifique o formato.', style: { background: "#ef4444" } }).showToast();
         }
     },
 
@@ -1155,7 +1169,7 @@ export const InstitutionsManager = {
         const fileName = `${this.selectedOrg.id}/${this.uploadingField}_${Date.now()}.${fileExt}`;
         const storageRef = ref(this.storage, `institution-assets/${fileName}`);
 
-        if (window.Toastify) window.Toastify({ text: "Iniciando upload...", backgroundColor: "#f59e0b" }).showToast();
+        if (window.Toastify) window.Toastify({ text: "Iniciando upload...", style: { background: "#f59e0b" } }).showToast();
 
         try {
             const snapshot = await uploadBytes(storageRef, file);
@@ -1171,10 +1185,10 @@ export const InstitutionsManager = {
             this.institutions = this.institutions.map(org => org.id === this.selectedOrg.id ? this.selectedOrg : org);
             this.renderTabContent();
 
-            if (window.Toastify) window.Toastify({ text: "Arquivo salvo com sucesso!", backgroundColor: "#4f46e5" }).showToast();
+            if (window.Toastify) window.Toastify({ text: "Arquivo salvo com sucesso!", style: { background: "#4f46e5" } }).showToast();
         } catch (error) {
             console.error(error);
-            if (window.Toastify) window.Toastify({ text: "Erro ao fazer upload.", backgroundColor: "#ef4444" }).showToast();
+            if (window.Toastify) window.Toastify({ text: "Erro ao fazer upload.", style: { background: "#ef4444" } }).showToast();
         } finally {
             event.target.value = ''; // Reset input
             this.uploadingField = null;
@@ -1351,8 +1365,7 @@ export const InstitutionsManager = {
         this.renderModals();
 
         try {
-            const inviteFn = httpsCallable(this.functions, 'secureInviteUser');
-            await inviteFn({
+            await _callSecureFn('secureInviteUser', {
                 email: this.editingUser.email,
                 fullName: this.editingUser.fullName || this.editingUser.email,
                 roles: this.editingUserRoles,
@@ -1476,7 +1489,7 @@ export const InstitutionsManager = {
         try {
             if (this.editingNodeId) {
                 await updateDoc(doc(this.db, 'hospital_locations', this.editingNodeId), locationData);
-                if (window.Toastify) window.Toastify({ text: "Atualizado!", backgroundColor: "#4f46e5" }).showToast();
+                if (window.Toastify) window.Toastify({ text: "Atualizado!", style: { background: "#4f46e5" } }).showToast();
             } else {
                 const newDocRef = doc(collection(this.db, 'hospital_locations'));
                 await setDoc(newDocRef, {
@@ -1498,7 +1511,7 @@ export const InstitutionsManager = {
                     console.log(`Inventário criado automaticamente para o local de estoque: ${newDocRef.id}`);
                 }
 
-                if (window.Toastify) window.Toastify({ text: "Criado!", backgroundColor: "#4f46e5" }).showToast();
+                if (window.Toastify) window.Toastify({ text: "Criado!", style: { background: "#4f46e5" } }).showToast();
             }
             this.closeLocationModal();
             this.fetchLocations(this.selectedOrg.id);
@@ -1519,7 +1532,7 @@ export const InstitutionsManager = {
         // Validar slug
         const slugValue = f.slug.value.trim().toLowerCase();
         if (!slugValue || !/^[a-z0-9]+(-[a-z0-9]+)*$/.test(slugValue)) {
-            if (window.Toastify) window.Toastify({ text: "Sigla inválida. Use apenas letras minúsculas, números e hífens.", backgroundColor: "#ef4444" }).showToast();
+            if (window.Toastify) window.Toastify({ text: "Sigla inválida. Use apenas letras minúsculas, números e hífens.", style: { background: "#ef4444" } }).showToast();
             return;
         }
 
@@ -1529,7 +1542,7 @@ export const InstitutionsManager = {
         );
         const isDuplicate = slugQuery.docs.some(d => d.id !== (this.selectedOrg?.id || ''));
         if (isDuplicate) {
-            if (window.Toastify) window.Toastify({ text: "Essa sigla já está em uso por outra unidade.", backgroundColor: "#ef4444" }).showToast();
+            if (window.Toastify) window.Toastify({ text: "Essa sigla já está em uso por outra unidade.", style: { background: "#ef4444" } }).showToast();
             return;
         }
 
@@ -1553,19 +1566,19 @@ export const InstitutionsManager = {
         try {
             if (this.selectedOrg) {
                 await updateDoc(doc(this.db, 'institutions', this.selectedOrg.id), data);
-                if (window.Toastify) window.Toastify({ text: "Instituição atualizada!", backgroundColor: "#4f46e5" }).showToast();
+                if (window.Toastify) window.Toastify({ text: "Instituição atualizada!", style: { background: "#4f46e5" } }).showToast();
             } else {
                 // To maintain parity with Firebase Functions, we'd normally call a func to create admin.
                 // For direct DB insert (fallback if not using the cloud function):
                 // Note: project had an HTTP callable before, let's keep vanilla DB insert for now since instructions don't specify the cloud function link yet.
                 const newRef = doc(collection(this.db, 'institutions'));
                 await setDoc(newRef, { ...data, created_at: new Date().toISOString() });
-                if (window.Toastify) window.Toastify({ text: "Instituição Criada!", backgroundColor: "#10b981" }).showToast();
+                if (window.Toastify) window.Toastify({ text: "Instituição Criada!", style: { background: "#10b981" } }).showToast();
             }
             this.fetchInstitutions();
         } catch (err) {
             console.error(err);
-            if (window.Toastify) window.Toastify({ text: "Erro ao salvar", backgroundColor: "#ef4444" }).showToast();
+            if (window.Toastify) window.Toastify({ text: "Erro ao salvar", style: { background: "#ef4444" } }).showToast();
         }
     }
 };

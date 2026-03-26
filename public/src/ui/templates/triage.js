@@ -9,6 +9,7 @@ import {
 import { renderQueueTable, renderReclassifyTable } from './queueTable.js';
 
 export const triage = (patients, userUid, state) => {
+    const canEdit = !!(state?.permissions?.module_triage_edit || state?.permissions?.is_sys_admin);
     // 1. Lógica para pacientes AGUARDANDO TRIAGEM
     const toTriage = patients.filter(p => p.status === 'aguardando-triagem' || p.status === 'chamado-triagem' || (p.status === 'em-triagem' && p.triagedBy === userUid));
     const activePatient = toTriage.find(p => p.status === 'em-triagem' && p.triagedBy === userUid)
@@ -79,10 +80,10 @@ export const triage = (patients, userUid, state) => {
     // COLUNA 1: Fila de Triagem
     if (isCollapsed) {
         html += `
-            <div class="lg:w-16 min-w-[64px] bg-white rounded-lg shadow-md overflow-hidden flex flex-col items-center py-4 cursor-pointer hover:bg-slate-50 transition border border-indigo-200 shrink-0" onclick="window.toggleTriageQueue()" title="Expandir Fila">
-                <svg xmlns="http://www.w3.org/2000/svg" class="h-6 w-6 text-indigo-500 mb-4" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4.354a4 4 0 110 5.292M15 21H3v-1a6 6 0 0112 0v1zm0 0h6v-1a6 6 0 00-9-5.197M13 7a4 4 0 11-8 0 4 4 0 018 0z" /></svg>
-                <span class="text-indigo-800 font-bold tracking-widest text-xs" style="writing-mode: vertical-rl; text-orientation: mixed;">FILA DE TRIAGEM (${toTriage.length})</span>
-                <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5 text-indigo-400 mt-4" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7" /></svg>
+            <div class="lg:w-16 min-w-[64px] bg-white rounded-lg shadow-md overflow-hidden flex flex-col items-center py-4 cursor-pointer hover:bg-slate-50 transition border border-blue-200 shrink-0" onclick="window.toggleTriageQueue()" title="Expandir Fila">
+                <svg xmlns="http://www.w3.org/2000/svg" class="h-6 w-6 text-blue-500 mb-4" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4.354a4 4 0 110 5.292M15 21H3v-1a6 6 0 0112 0v1zm0 0h6v-1a6 6 0 00-9-5.197M13 7a4 4 0 11-8 0 4 4 0 018 0z" /></svg>
+                <span class="text-blue-800 font-bold tracking-widest text-xs" style="writing-mode: vertical-rl; text-orientation: mixed;">FILA DE TRIAGEM (${toTriage.length})</span>
+                <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5 text-blue-400 mt-4" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7" /></svg>
             </div>
         `;
     } else {
@@ -96,7 +97,7 @@ export const triage = (patients, userUid, state) => {
                     <button onclick="window.toggleTriageQueue()" class="p-1.5 text-blue-400 hover:text-blue-600 hover:bg-blue-100 rounded-md transition-colors" title="Recolher Fila"><svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 19l-7-7 7-7" /></svg></button>
                 </div>
                 <div class="overflow-y-auto flex-1">
-                    ${renderQueueTable(toTriage, 'triage', 'Fila Triagem', 'bg-blue-50/50')}
+                    ${renderQueueTable(toTriage, 'triage', 'Fila Triagem', 'bg-blue-50/50', canEdit)}
                     ${renderReclassifyTable(awaitingDoctor)}
                 </div>
             </div>
@@ -108,8 +109,16 @@ export const triage = (patients, userUid, state) => {
 
     if (activePatient) {
         const isReclassify = state.triageMode === 'reclassify';
-        const tD = isReclassify ? {} : (activePatient.triageData || {});
+        let tD = isReclassify ? {} : (activePatient.triageData || {});
         const prevTD = activePatient.triageData || {};  // always the last real triage
+
+        // Override tD com rascunho do localStorage — protege contra re-renders do onSnapshot
+        if (!isReclassify) {
+            try {
+                const _triageDraftRaw = localStorage.getItem(`draft_triage_${state.establishmentId || 'x'}_${activePatient.id}`);
+                if (_triageDraftRaw) Object.assign(tD, JSON.parse(_triageDraftRaw));
+            } catch (_) {}
+        }
         const prevPriority = activePatient.priority || 0;
         // Risk hierarchy: lower number = higher priority. Nurse can only set same or higher priority (lower or equal number).
         // Buttons with id > prevPriority are disabled during reclassify.
@@ -173,7 +182,7 @@ export const triage = (patients, userUid, state) => {
                         <span class="text-amber-700 text-xs font-bold">Classificação Anterior:</span>
                         <span class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-xs font-bold
                             ${prevPriority === 1 ? 'bg-red-600 text-white' : prevPriority === 2 ? 'bg-orange-500 text-white' : prevPriority === 3 ? 'bg-yellow-300 text-gray-900' : prevPriority === 4 ? 'bg-green-600 text-white' : prevPriority === 5 ? 'bg-blue-500 text-white' : 'bg-white text-gray-600 border'}">
-                            ${{ 1:'🔴 EMERGÊNCIA', 2:'🟠 MUITO URGENTE', 3:'🟡 URGENTE', 4:'🟢 POUCO URGENTE', 5:'🔵 NÃO URGENTE', 6:'⬜ ELETIVO' }[prevPriority] || '—'}
+                            ${{ 1: '🔴 EMERGÊNCIA', 2: '🟠 MUITO URGENTE', 3: '🟡 URGENTE', 4: '🟢 POUCO URGENTE', 5: '🔵 NÃO URGENTE', 6: '⬜ ELETIVO' }[prevPriority] || '—'}
                         </span>
                     </div>
                 </div>` : ''}
@@ -212,11 +221,11 @@ export const triage = (patients, userUid, state) => {
                     <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 text-sm">
                         <div class="bg-white p-2 rounded-lg border border-slate-100">
                             <label class="block text-[10px] text-slate-500 mb-0.5 flex items-center gap-1">🏋️ Peso (kg)</label>
-                            <input type="number" id="vital_weight" value="${tD.peso || ''}" class="w-full border-0 border-b border-slate-200 text-center font-bold text-sm bg-transparent outline-none focus:border-indigo-400" placeholder="--">
+                            <input type="number" id="vital_weight" value="${tD.peso || ''}" class="w-full border-0 border-b border-slate-200 text-center font-bold text-sm bg-transparent outline-none focus:border-blue-400" placeholder="--">
                         </div>
                         <div class="bg-white p-2 rounded-lg border border-slate-100">
                             <label class="block text-[10px] text-slate-500 mb-0.5 flex items-center gap-1">📏 Estatura (cm)</label>
-                            <input type="number" id="vital_height" value="${tD.altura || ''}" class="w-full border-0 border-b border-slate-200 text-center font-bold text-sm bg-transparent outline-none focus:border-indigo-400" placeholder="--">
+                            <input type="number" id="vital_height" value="${tD.altura || ''}" class="w-full border-0 border-b border-slate-200 text-center font-bold text-sm bg-transparent outline-none focus:border-blue-400" placeholder="--">
                         </div>
                         <div class="bg-white p-2 rounded-lg border border-slate-100 col-span-2 sm:col-span-2">
                             <label class="block text-[10px] text-slate-500 mb-0.5 flex items-center gap-1">🫀 Pressão Arterial</label>
@@ -228,19 +237,19 @@ export const triage = (patients, userUid, state) => {
                         </div>
                         <div class="bg-white p-2 rounded-lg border border-slate-100">
                             <label class="block text-[10px] text-slate-500 mb-0.5 flex items-center gap-1">🌡️ Temp (°C)</label>
-                            <input type="number" id="vital_temp" value="${tD.temp || ''}" class="w-full border-0 border-b border-slate-200 text-center font-bold text-sm bg-transparent outline-none focus:border-indigo-400" placeholder="°C">
+                            <input type="number" id="vital_temp" value="${tD.temp || ''}" class="w-full border-0 border-b border-slate-200 text-center font-bold text-sm bg-transparent outline-none focus:border-blue-400" placeholder="°C">
                         </div>
                         <div class="bg-white p-2 rounded-lg border border-slate-100">
                             <label class="block text-[10px] text-slate-500 mb-0.5 flex items-center gap-1">❤️ FC (bpm)</label>
-                            <input type="number" id="vital_hr" value="${tD.fc || ''}" class="w-full border-0 border-b border-slate-200 text-center font-bold text-sm bg-transparent outline-none focus:border-indigo-400" placeholder="bpm">
+                            <input type="number" id="vital_hr" value="${tD.fc || ''}" class="w-full border-0 border-b border-slate-200 text-center font-bold text-sm bg-transparent outline-none focus:border-blue-400" placeholder="bpm">
                         </div>
                         <div class="bg-white p-2 rounded-lg border border-slate-100">
                             <label class="block text-[10px] text-slate-500 mb-0.5 flex items-center gap-1">🫁 FR (irpm)</label>
-                            <input type="number" id="vital_rr" value="${tD.fr || ''}" class="w-full border-0 border-b border-slate-200 text-center font-bold text-sm bg-transparent outline-none focus:border-indigo-400" placeholder="irpm">
+                            <input type="number" id="vital_rr" value="${tD.fr || ''}" class="w-full border-0 border-b border-slate-200 text-center font-bold text-sm bg-transparent outline-none focus:border-blue-400" placeholder="irpm">
                         </div>
                         <div class="bg-white p-2 rounded-lg border border-slate-100">
                             <label class="block text-[10px] text-slate-500 mb-0.5 flex items-center gap-1">🩸 HGT</label>
-                            <input type="number" id="vital_hgt" value="${tD.hgt || ''}" class="w-full border-0 border-b border-slate-200 text-center font-bold text-sm bg-transparent outline-none focus:border-indigo-400" placeholder="mg/dL">
+                            <input type="number" id="vital_hgt" value="${tD.hgt || ''}" class="w-full border-0 border-b border-slate-200 text-center font-bold text-sm bg-transparent outline-none focus:border-blue-400" placeholder="mg/dL">
                         </div>
                         <div class="bg-white p-2 rounded-lg border border-slate-100 col-span-2">
                             <label class="block text-[10px] text-slate-500 mb-0.5 flex items-center gap-1">💨 SpO2 (%)</label>
@@ -332,7 +341,7 @@ export const triage = (patients, userUid, state) => {
                         <!-- Glasgow (Segmented Buttons) -->
                         <div class="bg-slate-50 p-3 rounded-xl border border-slate-200">
                             <div class="flex justify-between items-center mb-3">
-                                <h3 class="text-xs font-bold text-slate-500 uppercase">Escala de Glasgow: <span id="gcs_total_display" class="text-lg text-indigo-700 ml-1 font-black">${tD.glasgowTotal || '-'}</span></h3>
+                                <h3 class="text-xs font-bold text-slate-500 uppercase">Escala de Glasgow: <span id="gcs_total_display" class="text-lg text-blue-700 ml-1 font-black">${tD.glasgowTotal || '-'}</span></h3>
                             </div>
 
                             <!-- Abertura Ocular (O) -->
@@ -394,7 +403,7 @@ export const triage = (patients, userUid, state) => {
             const isSelected = (isReclassify ? parseInt(document.getElementById('triage_selected_risk')?.value || '0') : activePatient.priority) === risk.id;
             // In reclassify mode, disable buttons that are LOWER priority than previous (higher id number)
             const isDisabled = isReclassify && prevPriority > 0 && risk.id > prevPriority;
-            const circleStateClasses = isSelected ? 'scale-125 border-indigo-600 shadow-xl opacity-100 ring-4 ring-indigo-200' : isDisabled ? 'scale-90 border-transparent opacity-20' : 'scale-90 border-transparent opacity-40 hover:opacity-80 hover:scale-100';
+            const circleStateClasses = isSelected ? 'scale-125 border-blue-600 shadow-xl opacity-100 ring-4 ring-blue-200' : isDisabled ? 'scale-90 border-transparent opacity-20' : 'scale-90 border-transparent opacity-40 hover:opacity-80 hover:scale-100';
             const labelStateClasses = isSelected ? 'font-extrabold text-slate-900 scale-110' : isDisabled ? 'font-bold text-slate-300' : 'font-bold text-slate-500';
             const cursorClass = isDisabled ? 'cursor-not-allowed grayscale' : 'cursor-pointer';
             const onClickAttr = isDisabled ? '' : `onclick="window.selectTriageRisk(${risk.id}, this)"`;
@@ -414,9 +423,9 @@ export const triage = (patients, userUid, state) => {
                 <div class="mt-auto flex justify-end gap-4 pt-4 border-t">
                     <button data-action="cancel-reclassify" data-id="${activePatient.id}" class="px-6 py-2 border border-gray-300 text-gray-700 font-bold rounded-lg hover:bg-gray-100 flex items-center gap-2 transition">❌ Cancelar</button>
                     ${isReclassify
-                        ? `<button data-action="submit-reclassify-form" data-id="${activePatient.id}" class="px-8 py-2 bg-blue-600 text-white font-bold rounded-lg hover:bg-blue-700 shadow-md flex items-center gap-2 transition hover:-translate-y-0.5">↻ Salvar Reclassificação</button>`
-                        : `<button data-action="submit-triage-form" data-id="${activePatient.id}" class="px-8 py-2 bg-indigo-600 text-white font-bold rounded-lg hover:bg-indigo-700 shadow-md flex items-center gap-2 transition hover:-translate-y-0.5">✅ Finalizar Triagem</button>`
-                    }
+                ? `<button data-action="submit-reclassify-form" data-id="${activePatient.id}" class="px-8 py-2 bg-blue-600 text-white font-bold rounded-lg hover:bg-blue-700 shadow-md flex items-center gap-2 transition hover:-translate-y-0.5">↻ Salvar Reclassificação</button>`
+                : `<button data-action="submit-triage-form" data-id="${activePatient.id}" class="px-8 py-2 bg-blue-600 text-white font-bold rounded-lg hover:bg-blue-700 shadow-md flex items-center gap-2 transition hover:-translate-y-0.5">✅ Finalizar Triagem</button>`
+            }
                 </div>
             </div>
         `;

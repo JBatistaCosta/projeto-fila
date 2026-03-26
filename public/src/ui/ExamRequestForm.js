@@ -82,13 +82,13 @@ export function renderExamRequestPanel(context, existingRequests = [], patientId
             </div>
 
             <!-- STEP 2: Exams list for this request -->
-            <div class="bg-white border-2 border-indigo-200 rounded-lg p-3 mb-3">
+            <div class="bg-white border-2 border-blue-200 rounded-lg p-3 mb-3">
                 <div class="flex items-center justify-between mb-2">
                     <div class="flex items-center gap-2">
-                        <span class="w-5 h-5 bg-indigo-500 text-white rounded-full text-[10px] font-black flex items-center justify-center">2</span>
-                        <span class="text-xs font-bold text-indigo-700 uppercase">Exames desta Solicitação</span>
+                        <span class="w-5 h-5 bg-blue-500 text-white rounded-full text-[10px] font-black flex items-center justify-center">2</span>
+                        <span class="text-xs font-bold text-blue-700 uppercase">Exames desta Solicitação</span>
                     </div>
-                    <span id="${prefix}-pending-count" class="text-[10px] bg-indigo-100 text-indigo-700 px-2 py-0.5 rounded-full font-bold">0 exame(s)</span>
+                    <span id="${prefix}-pending-count" class="text-[10px] bg-blue-100 text-blue-700 px-2 py-0.5 rounded-full font-bold">0 exame(s)</span>
                 </div>
 
                 <!-- Pending exams list -->
@@ -160,7 +160,7 @@ export function renderExamRequestPanel(context, existingRequests = [], patientId
 
                     <!-- Add to pending list button -->
                     <button type="button" onclick="window.addExamToPending('${prefix}')"
-                        class="w-full py-2 bg-indigo-500 text-white rounded-lg hover:bg-indigo-600 text-sm font-bold transition shadow-sm flex items-center justify-center gap-2">
+                        class="w-full py-2 bg-blue-500 text-white rounded-lg hover:bg-blue-600 text-sm font-bold transition shadow-sm flex items-center justify-center gap-2">
                         <span class="text-base">+</span> Adicionar Exame à Lista
                     </button>
                 </div>
@@ -199,7 +199,7 @@ function renderRequestGroup(req, reqIndex, context) {
     return `
         <div class="bg-white ${borderColor} border-2 rounded-xl overflow-hidden shadow-sm group/req">
             <!-- Request Header -->
-            <div class="bg-gradient-to-r from-purple-50 to-indigo-50 px-3 py-2 border-b flex items-center justify-between">
+            <div class="bg-gradient-to-r from-purple-50 to-blue-50 px-3 py-2 border-b flex items-center justify-between">
                 <div class="flex-1 min-w-0">
                     <div class="flex items-center gap-2 flex-wrap">
                         <span class="text-[10px] bg-purple-600 text-white px-2 py-0.5 rounded-full font-bold">#${reqIndex + 1}</span>
@@ -247,7 +247,7 @@ function renderExamInGroup(ex, examIndex, reqIndex, context) {
     const modColors = {
         'RX': 'bg-purple-200 text-purple-800',
         'TC': 'bg-blue-200 text-blue-800',
-        'RNM': 'bg-indigo-200 text-indigo-800',
+        'RNM': 'bg-blue-200 text-blue-800',
         'USG': 'bg-teal-200 text-teal-800',
         'ECG': 'bg-green-200 text-green-800'
     };

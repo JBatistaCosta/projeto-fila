@@ -98,7 +98,7 @@ export function billingDashboard(state) {
                         ${institutions.map(inst => `<option value="${inst.id}">${inst.name || inst.nomeInstituicao || inst.id}</option>`).join('')}
                     </select>
                 </div>` : ''}
-                <button onclick="window.refreshBillingDashboard()" class="bg-indigo-600 hover:bg-indigo-700 text-white font-bold py-2 px-4 rounded-lg text-sm transition flex items-center gap-2 shadow-sm">
+                <button onclick="window.refreshBillingDashboard()" class="bg-blue-600 hover:bg-blue-700 text-white font-bold py-2 px-4 rounded-lg text-sm transition flex items-center gap-2 shadow-sm">
                     🔄 Atualizar
                 </button>
             </div>
@@ -126,19 +126,19 @@ export function billingDashboard(state) {
             </div>
 
             <!-- Faturado (Confirmed) -->
-            <div class="bg-gradient-to-br from-indigo-50 via-white to-indigo-100/50 rounded-xl p-5 border border-indigo-200/60 shadow-sm group hover:shadow-md transition-shadow">
+            <div class="bg-gradient-to-br from-blue-50 via-white to-blue-100/50 rounded-xl p-5 border border-blue-200/60 shadow-sm group hover:shadow-md transition-shadow">
                 <div class="flex items-start justify-between">
                     <div>
-                        <p class="text-[10px] font-bold text-indigo-400 uppercase tracking-wider">Faturado (Confirmado)</p>
-                        <p class="text-2xl font-black text-indigo-700 mt-1">${fmtMoney(totalFaturado)}</p>
-                        <p class="text-[10px] text-indigo-500 mt-1">${allRecords.filter(r => r.billing_status === 'faturado').length} registro${allRecords.filter(r => r.billing_status === 'faturado').length !== 1 ? 's' : ''}</p>
+                        <p class="text-[10px] font-bold text-blue-400 uppercase tracking-wider">Faturado (Confirmado)</p>
+                        <p class="text-2xl font-black text-blue-700 mt-1">${fmtMoney(totalFaturado)}</p>
+                        <p class="text-[10px] text-blue-500 mt-1">${allRecords.filter(r => r.billing_status === 'faturado').length} registro${allRecords.filter(r => r.billing_status === 'faturado').length !== 1 ? 's' : ''}</p>
                     </div>
-                    <div class="w-12 h-12 bg-indigo-500 rounded-xl flex items-center justify-center text-white text-xl shadow-lg shadow-indigo-500/30 group-hover:scale-110 transition-transform">
+                    <div class="w-12 h-12 bg-blue-500 rounded-xl flex items-center justify-center text-white text-xl shadow-lg shadow-blue-500/30 group-hover:scale-110 transition-transform">
                         ✅
                     </div>
                 </div>
-                <div class="mt-3 h-1.5 bg-indigo-100 rounded-full overflow-hidden">
-                    <div class="h-full bg-indigo-500 rounded-full transition-all" style="width: ${totalBruto > 0 ? Math.round(totalFaturado / totalBruto * 100) : 0}%"></div>
+                <div class="mt-3 h-1.5 bg-blue-100 rounded-full overflow-hidden">
+                    <div class="h-full bg-blue-500 rounded-full transition-all" style="width: ${totalBruto > 0 ? Math.round(totalFaturado / totalBruto * 100) : 0}%"></div>
                 </div>
             </div>
 
@@ -231,7 +231,7 @@ export function billingDashboard(state) {
                             <tr class="hover:bg-slate-50/80 transition-colors">
                                 <td class="p-3">
                                     <div class="flex items-center gap-2.5">
-                                        <div class="w-8 h-8 bg-gradient-to-br from-violet-500 to-indigo-600 rounded-lg flex items-center justify-center text-white text-xs font-bold shadow-sm flex-shrink-0">
+                                        <div class="w-8 h-8 bg-gradient-to-br from-violet-500 to-blue-600 rounded-lg flex items-center justify-center text-white text-xs font-bold shadow-sm flex-shrink-0">
                                             ${(p.name[0] || 'D').toUpperCase()}
                                         </div>
                                         <div class="min-w-0">
@@ -264,7 +264,7 @@ export function billingDashboard(state) {
         <!-- ═══════════════════════════════════════════════════════ -->
         <div class="grid grid-cols-2 sm:grid-cols-4 gap-4">
             <div class="bg-white rounded-xl p-4 border border-slate-100 text-center">
-                <p class="text-3xl font-black text-indigo-600">${records.length}</p>
+                <p class="text-3xl font-black text-blue-600">${records.length}</p>
                 <p class="text-[10px] font-bold text-slate-400 uppercase tracking-wider mt-1">Ambulatorial</p>
             </div>
             <div class="bg-white rounded-xl p-4 border border-slate-100 text-center">

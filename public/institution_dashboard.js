@@ -2,6 +2,19 @@ import { app } from "./src/config/firebase.js";
 import { getAuth, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
 import { getFirestore, doc, getDoc, collection, query, orderBy, limit, getDocs, where, addDoc, updateDoc, deleteDoc, setDoc, writeBatch, serverTimestamp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
 import { getFunctions, httpsCallable } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-functions.js";
+
+const _SECURE_FN_BASE = 'https://southamerica-east1-fila-atendimento-472912.cloudfunctions.net';
+async function _callSecureFn(fnName, payload) {
+    const token = await auth.currentUser.getIdToken();
+    const response = await fetch(`${_SECURE_FN_BASE}/${fnName}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` },
+        body: JSON.stringify(payload),
+    });
+    const json = await response.json();
+    if (!response.ok) throw new Error(json.error || `Erro ${response.status}`);
+    return json;
+}
 import { SusDataService } from './src/services/susDataService.js';
 import { RegexUI } from "./src/utils/helpers.js";
 import { renderLocationTree, getLocationIcon } from './uiadmin/templates/structure.js';
@@ -60,7 +73,7 @@ function showToast(text, type = 'success') {
         duration: 3000,
         gravity: "top",
         position: "right",
-        backgroundColor: type === 'success' ? "#10b981" : "#ef4444",
+        style: { background: type === 'success' ? "#10b981" : "#ef4444" },
         stopOnFocus: true,
         className: "rounded-lg shadow-xl font-bold text-sm tracking-wide"
     }).showToast();
@@ -1187,8 +1200,7 @@ document.getElementById('form-invite')?.addEventListener('submit', async (e) => 
 
     try {
         // Passo 3 — Execução da Cloud Function
-        const secureInviteUser = httpsCallable(functions, 'secureInviteUser');
-        const res = await secureInviteUser(payload);
+        const res = await _callSecureFn('secureInviteUser', payload);
         // Passo 4 — Feedback de sucesso
         showToast('Convite enviado com sucesso!', 'success');
         window.closeModal('modal-invite');
@@ -1409,8 +1421,7 @@ window.saveUserRoles = async function () {
 
     btn.disabled = true;
     try {
-        const fn = httpsCallable(functions, 'secureInviteUser');
-        await fn({
+        await _callSecureFn('secureInviteUser', {
             email: userData.email,
             fullName: userData.fullName,
             roles: newRoles,
@@ -1439,8 +1450,7 @@ window.resendUserAccess = async function (uid) {
     if (!confirmed) return;
     try {
         showToast('Enviando...', 'info');
-        const fn = httpsCallable(functions, 'resendInviteEmail');
-        await fn({ uid, institutionId: currentInstId });
+        await _callSecureFn('resendInviteEmail', { uid, institutionId: currentInstId });
         showToast('Link de acesso reenviado com sucesso!', 'success');
     } catch (err) {
         showToast('Erro ao reenviar: ' + (err.message || err), 'error');
