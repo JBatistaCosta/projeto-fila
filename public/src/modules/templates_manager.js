@@ -10,7 +10,7 @@ import { state } from '../core/firebaseConfig.js';
 import {
     collection, doc, getDocs, getDoc, addDoc, updateDoc, deleteDoc,
     query, where, orderBy, serverTimestamp, Timestamp
-} from 'https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore.js';
+} from 'https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js';
 import { getAvailableTags } from '../services/template_engine.js';
 import { formulaEngine } from '../services/FormulaEngine.js';
 

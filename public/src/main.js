@@ -48,11 +48,8 @@ import {
 } from './modules/pharmacyModule.js';
 
 import { calculateExpiration } from './modules/prescriptionModule.js';
-import { nursingModule } from './modules/nursingModule.js';
-import { initNursingModule } from './modules/nursingModule.js';
+import { nursingModule, initNursingModule } from './modules/nursingModule.js';
 import { doctorTemplateEngine } from './services/DoctorTemplateEngine.js';
-import { openTemplatesManager } from './modules/templates_manager.js';
-import { initSnippetDropdown, destroySnippetDropdown } from './ui/snippet_dropdown.js';
 
 // Expor módulos para escopo global (handlers HTML baseados em strings)
 window.initPharmacyModule = initPharmacyModule;
@@ -67,8 +64,9 @@ window.handlePharmacyTabSwitch = handlePharmacyTabSwitch;
 
 window.initNursingModule = initNursingModule;
 
-// Templates & Snippets
-window.openTemplatesManager = openTemplatesManager;
+// Templates & Snippets — openTemplatesManager é alias de openTemplatesAdmin (TemplatesAdminModal)
+// (openTemplatesManager vinha do Antigravity; mantemos o alias para compatibilidade)
+window.openTemplatesManager = (...args) => window.openTemplatesAdmin?.(...args);
 
 window.STATUS = STATUS;
 window.StatusEngine = StatusEngine;
@@ -1378,8 +1376,7 @@ function render() {
         if (window.startConsultationTimer) window.startConsultationTimer();
         // Auto-expand evolution textarea
         setupAutoExpand();
-        // Initialize snippet dropdown on SOAP fields
-        setTimeout(() => initSnippetDropdown(), 50);
+        // Nota: snippet dropdown (/ e ;) é gerenciado pelo DoctorSOAPEditor via Quill text-change.
         // Restaurar aba ativa após re-render do onSnapshot (ex: salvar exame)
         if (state._doctorActiveTab && state._doctorActiveTab !== 'prescriptions') {
             window.setDoctorActiveTab(state._doctorActiveTab);
@@ -6864,6 +6861,21 @@ window.saveConsultationTemplate = async function () {
         console.error(e);
         Toast.error('Erro ao salvar modelo.');
     }
+};
+
+// ─── GESTÃO DE MODELOS E SNIPPETS ────────────────────────────────────────
+
+/**
+ * Abre o modal de administração de modelos e snippets.
+ * Lazy-loaded: instanciado apenas na primeira chamada.
+ * Visível apenas para admins/diretores (verificação feita no template doctor.js).
+ */
+window.openTemplatesAdmin = async function (opts = {}) {
+    if (!window._templatesAdminModal) {
+        const { TemplatesAdminModal } = await import('./ui/TemplatesAdminModal.js');
+        window._templatesAdminModal = new TemplatesAdminModal(state.user.uid);
+    }
+    window._templatesAdminModal.open(opts);
 };
 
 // ─── HELPERS ─────────────────────────────────────────────────────────────

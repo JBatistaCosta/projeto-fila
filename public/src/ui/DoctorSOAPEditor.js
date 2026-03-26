@@ -158,6 +158,14 @@ export class DoctorSOAPEditor {
         this._slashMenu = null;
     }
 
+    /**
+     * Atualiza a lista de snippets ao vivo (chamado por TemplatesAdminModal após salvar).
+     * @param {Array<{trigger, name, content}>} snippets
+     */
+    _updateSnippets(snippets = []) {
+        this.snippets = snippets;
+    }
+
     // ─────────────────────────────────────────────────────────
     // Menu @{variáveis} — padrão CertificateModal:462-527
     // ─────────────────────────────────────────────────────────

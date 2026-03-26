@@ -159,33 +159,23 @@ export const doctor = (patients, userUid, state) => {
             const savedDiagnoses = dn.diagnoses && dn.diagnoses.length
                 ? dn.diagnoses
                 : (dn.cid ? [{ code: dn.cid, name: dn.diagnosis || '' }] : []);
-            // Verifica se há rascunho local com diagnósticos CID-10
-            let draftDiagnoses = null;
-            try {
-                const _draftRaw = localStorage.getItem(`draft_doctor_${state.establishmentId || 'x'}_${activePatient.id}`);
-                if (_draftRaw) {
-                    const _draftParsed = JSON.parse(_draftRaw);
-                    if (_draftParsed.cid10Diagnoses && _draftParsed.cid10Diagnoses.length) {
-                        draftDiagnoses = _draftParsed.cid10Diagnoses;
-                    }
-                }
-            } catch (_) {}
+            // Lê o rascunho uma única vez para restaurar CID-10, urgência e SOAP
+            const _earlyDraft = (() => {
+                try {
+                    const raw = localStorage.getItem(`draft_doctor_${state.establishmentId || 'x'}_${activePatient.id}`);
+                    return raw ? JSON.parse(raw) : null;
+                } catch (_) { return null; }
+            })();
+            // Restaurar diagnósticos CID-10
             if (!window._cid10State) window._cid10State = { diagnoses: [], lastDoc: null, searchTerm: '' };
-            window._cid10State.diagnoses = draftDiagnoses || savedDiagnoses;
-            // Re-render list after DOM is ready (template is injected as HTML string)
+            window._cid10State.diagnoses =
+                (_earlyDraft?.cid10Diagnoses?.length ? _earlyDraft.cid10Diagnoses : null) || savedDiagnoses;
             if (typeof window._renderCid10List === 'function') {
                 setTimeout(() => window._renderCid10List(), 0);
             }
-            // Restaurar itens de urgência do draft (protege contra re-renders do onSnapshot)
-            let _draftUrgencyItems = null;
-            try {
-                const _uRaw = localStorage.getItem(`draft_doctor_${state.establishmentId || 'x'}_${activePatient.id}`);
-                if (_uRaw) {
-                    const _uParsed = JSON.parse(_uRaw);
-                    if (_uParsed.urgencyItems?.length) _draftUrgencyItems = _uParsed.urgencyItems;
-                }
-            } catch (_) {}
-            window._urgencyItems = _draftUrgencyItems
+            // Restaurar itens de urgência (v2 traz objetos {text,raw,...}; v1 traz strings)
+            window._urgencyItems =
+                (_earlyDraft?.urgencyItems?.length ? _earlyDraft.urgencyItems : null)
                 || activePatient.doctorNotes?.urgencyPrescriptions
                 || [];
             if (typeof window._renderUrgencyList === 'function') {
@@ -193,25 +183,27 @@ export const doctor = (patients, userUid, state) => {
             }
         }
 
-        // SOAP: carrega rascunho v2 (subjective/objective HTML) ou migra v1 (evolution texto)
+        // Permissão de gestão de modelos (admin/diretor)
+        const _isTemplateAdmin = (() => {
+            if (state.permissions?.is_sys_admin) return true;
+            const role = (window._ctxSelectedRole?.name || '').toLowerCase();
+            return ['admin','diretor','gestor','gerente','clinical_director','unit_admin'].some(r => role.includes(r));
+        })();
+
+        // SOAP: reutiliza _earlyDraft (já lido acima) ou lê se activePatient não tinha dados de urgência
         const _draftData = (() => {
-            try {
-                const raw = localStorage.getItem(`draft_doctor_${state.establishmentId || 'x'}_${activePatient.id}`);
-                if (!raw) return null;
-                const d = JSON.parse(raw);
-                // Migração v1→v2: 'evolution' texto puro → 'subjective'
-                if (d.evolution && !d.subjective && d._version !== 2) {
-                    return { subjective: d.evolution, objective: '', assessment: d.assessment || '', _migrated: true };
-                }
-                return d;
-            } catch (_) { return null; }
+            const d = _earlyDraft ?? null;
+            if (!d) return null;
+            // Migração v1→v2: 'evolution' texto puro → 'subjective'
+            if (d.evolution && !d.subjective && d._version !== 2) {
+                return { subjective: d.evolution, objective: '', assessment: d.assessment || '', _migrated: true };
+            }
+            return d;
         })();
         // Valores iniciais para os editores Quill (HTML ou texto puro — Quill aceita ambos)
         const _defaultSubjective = _draftData?.subjective ?? dn.subjective ?? dn.evolution ?? '';
         const _defaultObjective  = _draftData?.objective  ?? dn.objective  ?? '';
         const _draftAssess       = _draftData?.assessment ?? null;
-        // Compatibilidade: manter defaultEvolution para qualquer referência restante
-        const defaultEvolution = _defaultSubjective;
 
         // Render prescriptions
         const receitasList = activePatient.receitas || [];
@@ -342,6 +334,13 @@ export const doctor = (patients, userUid, state) => {
                             <svg xmlns="http://www.w3.org/2000/svg" class="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2"/></svg>
                             Modelos de Atendimento
                         </button>
+                        ${_isTemplateAdmin ? `
+                        <button onclick="window.openTemplatesAdmin()"
+                            class="text-xs text-gray-500 hover:text-gray-700 px-2.5 py-1.5 border border-gray-200 rounded-lg hover:bg-gray-50 transition flex items-center gap-1.5"
+                            title="Gerenciar modelos e snippets">
+                            <svg xmlns="http://www.w3.org/2000/svg" class="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z"/><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/></svg>
+                            Gerenciar
+                        </button>` : ''}
                     </div>
 
                     <!-- S — Subjetivo (Anamnese) -->
