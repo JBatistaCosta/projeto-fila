@@ -151,6 +151,14 @@ export const doctor = (patients, userUid, state) => {
         const gcs = tD.glasgow || {};
         const dn = activePatient.doctorNotes || {};
 
+        // Lê o rascunho uma única vez — acessível em todo o bloco activePatient
+        const _earlyDraft = (() => {
+            try {
+                const raw = localStorage.getItem(`draft_doctor_${state.establishmentId || 'x'}_${activePatient.id}`);
+                return raw ? JSON.parse(raw) : null;
+            } catch (_) { return null; }
+        })();
+
         // Inject globals for prescriptions/certificates/diagnoses
         if (typeof window !== 'undefined') {
             window.savedPrescriptions = activePatient.receitas || [];
@@ -159,13 +167,6 @@ export const doctor = (patients, userUid, state) => {
             const savedDiagnoses = dn.diagnoses && dn.diagnoses.length
                 ? dn.diagnoses
                 : (dn.cid ? [{ code: dn.cid, name: dn.diagnosis || '' }] : []);
-            // Lê o rascunho uma única vez para restaurar CID-10, urgência e SOAP
-            const _earlyDraft = (() => {
-                try {
-                    const raw = localStorage.getItem(`draft_doctor_${state.establishmentId || 'x'}_${activePatient.id}`);
-                    return raw ? JSON.parse(raw) : null;
-                } catch (_) { return null; }
-            })();
             // Restaurar diagnósticos CID-10
             if (!window._cid10State) window._cid10State = { diagnoses: [], lastDoc: null, searchTerm: '' };
             window._cid10State.diagnoses =
