@@ -198,13 +198,13 @@ export class TemplatesAdminModal {
 
                 <!-- LEFT: List panel -->
                 <div class="w-72 flex-shrink-0 border-r flex flex-col bg-gray-50 min-h-0">
-                    <div class="p-3 border-b bg-white flex gap-2">
+                    <div class="px-3 pt-3 pb-2 border-b bg-white space-y-2">
                         <input id="tpl-search" type="text" placeholder="Buscar modelos..."
-                            class="flex-1 text-sm px-3 py-1.5 border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-400">
+                            class="w-full text-sm px-3 py-1.5 border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-400">
                         <button id="tpl-new-btn"
-                            class="shrink-0 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold px-3 py-1.5 rounded-lg transition flex items-center gap-1">
+                            class="w-full bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold px-3 py-2 rounded-lg transition flex items-center justify-center gap-1.5">
                             <svg class="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"/></svg>
-                            Novo
+                            Novo Modelo
                         </button>
                     </div>
                     <div id="tpl-list" class="flex-1 overflow-y-auto p-2 space-y-1">
