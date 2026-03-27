@@ -160,7 +160,7 @@ export class TemplatesAdminModal {
         this.container.className = 'fixed inset-0 z-[9999] flex items-center justify-center bg-black/50 p-4';
 
         this.container.innerHTML = `
-        <div class="bg-white rounded-2xl shadow-2xl w-full max-w-6xl max-h-[95vh] flex flex-col overflow-hidden">
+        <div class="bg-white rounded-2xl shadow-2xl w-full max-w-6xl h-[90vh] flex flex-col overflow-hidden">
 
             <!-- HEADER -->
             <div class="flex items-center justify-between px-6 py-4 border-b bg-gradient-to-r from-indigo-600 to-indigo-700 rounded-t-2xl">
@@ -197,7 +197,7 @@ export class TemplatesAdminModal {
             <div class="flex flex-1 overflow-hidden min-h-0">
 
                 <!-- LEFT: List panel -->
-                <div class="w-72 flex-shrink-0 border-r flex flex-col bg-gray-50">
+                <div class="w-72 flex-shrink-0 border-r flex flex-col bg-gray-50 min-h-0">
                     <div class="p-3 border-b bg-white flex gap-2">
                         <input id="tpl-search" type="text" placeholder="Buscar modelos..."
                             class="flex-1 text-sm px-3 py-1.5 border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-400">
