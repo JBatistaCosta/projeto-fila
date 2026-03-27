@@ -619,6 +619,12 @@ window._ctxSelectRole = function (id) {
 
 function _ctxRenderRooms() {
     const list = document.getElementById('ctx-rooms-list');
+    // Mostra qual instituição está sendo exibida (evita confusão em usuários com múltiplos vínculos)
+    const instHeader = _ctxSelectedInstitution?.name
+        ? `<p class="text-xs text-slate-400 text-center mb-2 pb-2 border-b border-slate-100">
+               🏥 Ambientes de <strong class="text-slate-600">${_ctxSelectedInstitution.name}</strong>
+           </p>`
+        : '';
     if (_ctxRooms.length === 0) {
         list.innerHTML = '<p class="text-slate-500 text-sm text-center py-4">Nenhum ambiente cadastrado. Você ainda poderá entrar no sistema.</p>';
         // Allow proceed without room
@@ -626,7 +632,7 @@ function _ctxRenderRooms() {
         _ctxUpdateNextBtn();
         return;
     }
-    list.innerHTML = _ctxRooms.map(room => `
+    list.innerHTML = instHeader + _ctxRooms.map(room => `
         <button onclick="_ctxSelectRoom('${room.id}')"
             class="ctx-item-btn w-full flex items-center gap-3 p-3 rounded-xl border transition-all text-left
                    ${_ctxSelectedRoom?.id === room.id ? 'border-emerald-500 bg-emerald-50 shadow-sm' : 'border-slate-200 bg-white hover:border-emerald-300 hover:bg-slate-50'}"
@@ -782,7 +788,10 @@ async function _ctxLoadRooms(institutionId) {
         where('institution_id', '==', institutionId),
         orderBy('position'));
     const snap = await getDocs(q);
-    const locs = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+    // Filtro defensivo: garante que apenas ambientes desta instituição apareçam,
+    // corrigindo possíveis inconsistências de institution_id no Firestore.
+    const locs = snap.docs.map(d => ({ id: d.id, ...d.data() }))
+        .filter(l => l.institution_id === institutionId);
 
     if (state.selectedPortal === 'hospital') {
         // Salas de atendimento clínico
@@ -6883,6 +6892,17 @@ window.saveConsultationTemplate = async function () {
  * Lazy-loaded: instanciado apenas na primeira chamada.
  * Visível apenas para admins/diretores (verificação feita no template doctor.js).
  */
+/**
+ * Abre o modal de gestão de ambientes / grafo de lotação.
+ * Cria/edita/exclui hospital_locations, sempre corrigindo institution_id.
+ * Visível apenas para admins (verificação feita no template settings.js).
+ */
+window.openLocationsAdmin = async function () {
+    const { LocationsAdminModal } = await import('./ui/LocationsAdminModal.js');
+    const modal = new LocationsAdminModal();
+    await modal.open();
+};
+
 window.openTemplatesAdmin = async function (opts = {}) {
     if (!window._templatesAdminModal) {
         const { TemplatesAdminModal } = await import('./ui/TemplatesAdminModal.js');
