@@ -5,7 +5,7 @@
 'use strict';
 
 // ── Casing sets ──────────────────────────────────────────────────────────────
-const UNIT_LOWERCASE  = new Set(['MG', 'MCG', 'MMOL', 'MOL', 'G', 'KG']);
+const UNIT_LOWERCASE = new Set(['MG', 'MCG', 'MMOL', 'MOL', 'G', 'KG']);
 const UNIT_VOLUME_CASE = { ML: 'mL', L: 'L', MEQ: 'mEq' };
 const MEDICAL_UPPERCASE = new Set([
     'UI', 'U',
@@ -17,12 +17,12 @@ const MEDICAL_UPPERCASE = new Set([
 
 // ── Embalagens ────────────────────────────────────────────────────────────────
 const PACKAGING_MAP = {
-    CT: 'Cartucho',    BL: 'Blister',       AL: 'Alumínio',
-    FA: 'Frasco-Ampola', AMP: 'Ampola',     FR: 'Frasco',
-    VD: 'Vidro',       ENV: 'Envelope',     BIS: 'Bisnaga',
-    SER: 'Seringa',    BOLS: 'Bolsa',       TUB: 'Tubo',
-    FLAC: 'Flaconete', SACHE: 'Sachê',     PATCH: 'Adesivo',
-    PLAS: 'Plástico',  INC: 'Incolor',      OPC: 'Opaco',
+    CT: 'Cartucho', BL: 'Blister', AL: 'Alumínio',
+    FA: 'Frasco-Ampola', AMP: 'Ampola', FR: 'Frasco',
+    VD: 'Vidro', ENV: 'Envelope', BIS: 'Bisnaga',
+    SER: 'Seringa', BOLS: 'Bolsa', TUB: 'Tubo',
+    FLAC: 'Flaconete', SACHE: 'Sachê', PATCH: 'Adesivo',
+    PLAS: 'Plástico', INC: 'Incolor', OPC: 'Opaco',
 };
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -33,8 +33,8 @@ function formatMedicalName(str) {
     if (!str || typeof str !== 'string') return str ?? '';
     return str.trim().toLowerCase().split(/\s+/).map(word => {
         const clean = word.replace(/[^a-z0-9]/gi, '').toUpperCase();
-        if (UNIT_LOWERCASE.has(clean))    return word.toLowerCase();
-        if (UNIT_VOLUME_CASE[clean])       return UNIT_VOLUME_CASE[clean];
+        if (UNIT_LOWERCASE.has(clean)) return word.toLowerCase();
+        if (UNIT_VOLUME_CASE[clean]) return UNIT_VOLUME_CASE[clean];
         if (MEDICAL_UPPERCASE.has(clean)) return word.toUpperCase();
         return word.charAt(0).toUpperCase() + word.slice(1);
     }).join(' ');
@@ -44,7 +44,7 @@ function formatTherapeuticClass(str) {
     if (!str || typeof str !== 'string') return str ?? '';
     const parts = str.split(/\s*-\s*/);
     if (parts.length >= 2) {
-        const code        = parts[0].trim().toUpperCase();
+        const code = parts[0].trim().toUpperCase();
         const description = formatMedicalName(parts.slice(1).join(' - '));
         return `${code} - ${description}`;
     }
@@ -96,7 +96,7 @@ function parseSubstances(substanceRaw, concentrationList = []) {
         .map(p => p.trim())
         .filter(p => p.length > 0)
         .map((name, idx) => ({
-            name:   formatMedicalName(name),
+            name: formatMedicalName(name),
             dosage: idx < concentrationList.length ? concentrationList[idx] : null,
         }));
 
@@ -108,12 +108,12 @@ function parseSubstances(substanceRaw, concentrationList = []) {
 
 function computeRegexConfidence(data) {
     let score = 0;
-    if (data.form)                                            score += 25;
-    if (data.concentration)                                   score += 25;
-    if (data.substances_detailed?.some(s => s.dosage))        score += 20;
-    if (data.package_factor > 1)                              score += 10;
-    if (data.unit_volume)                                     score += 10;
-    if (data.packaging_acronyms?.length > 0)                  score += 10;
+    if (data.form) score += 25;
+    if (data.concentration) score += 25;
+    if (data.substances_detailed?.some(s => s.dosage)) score += 20;
+    if (data.package_factor > 1) score += 10;
+    if (data.unit_volume) score += 10;
+    if (data.packaging_acronyms?.length > 0) score += 10;
 
     const hasUnpairedSubstance = data.is_compound &&
         data.substances_detailed?.some(s => !s.dosage);
@@ -146,42 +146,42 @@ function parseCurrency(val) {
 function detectForm(p) {
     const has = (...tokens) => tokens.some(t => p.includes(t));
 
-    if (has('LIOF', 'PO LIOF') || (has('PO', 'PO INJ') && has('INJ')))  return 'Pó para Injetável';
-    if (has('EMULS') && has('INJ'))                                       return 'Emulsão Injetável';
-    if (has('SUSP') && has('INJ'))                                        return 'Suspensão Injetável';
-    if (has('SOL') && (has('INJ', 'EV', 'IV', 'IM', 'SC', 'INJET')))    return 'Solução Injetável';
+    if (has('LIOF', 'PO LIOF') || (has('PO', 'PO INJ') && has('INJ'))) return 'Pó para Injetável';
+    if (has('EMULS') && has('INJ')) return 'Emulsão Injetável';
+    if (has('SUSP') && has('INJ')) return 'Suspensão Injetável';
+    if (has('SOL') && (has('INJ', 'EV', 'IV', 'IM', 'SC', 'INJET'))) return 'Solução Injetável';
     if (has('AER', 'AEROSS', 'SPRAY', 'NEBUL', 'INAL', 'PULV', 'DISP')) return 'Aerossol / Spray';
-    if (has('ADESIV', 'PATCH', 'TRANSDERM', 'SISTEM TRANS'))             return 'Adesivo Transdérmico';
-    if (has('COMP', 'DRG', 'DRAGEA', 'COMPRIMIDO'))                      return 'Comprimido / Drágea';
-    if (has('PAST', 'PASTILHA'))                                          return 'Pastilha';
-    if (has('CAP') && !has('CAPILAR', 'CAPACIDADE', 'CAPSULA GEL'))      return 'Cápsula';
-    if (has('CAPSULA GEL', 'GEL MOL', 'CAP MOL'))                        return 'Cápsula Gelatinosa Mole';
-    if (has('GRAN', 'GRANUL'))                                            return 'Granulado / Sachê';
-    if (has('SACHE', 'SACHÊ', 'SACHET'))                                  return 'Granulado / Sachê';
-    if (has('GEL') && !has('CAPSULA GEL'))                               return 'Gel';
-    if (has('POM', 'POMADA'))                                             return 'Pomada / Creme';
-    if (has('CREM VAG', 'CR VAG', 'CREME VAG'))                          return 'Creme Vaginal';
-    if (has('CREM', 'CREME'))                                             return 'Pomada / Creme';
-    if (has('LOC', 'LOCAO'))                                              return 'Loção';
-    if (has('EMULS'))                                                     return 'Emulsão';
-    if (has('OLEO', 'OLEO MED'))                                          return 'Óleo';
-    if (has('COLIRIO', 'COL OFT', 'OFTAL', 'OFT'))                      return 'Colírio / Oftálmico';
-    if (has('OTICO', 'AURIC', 'OTIC'))                                    return 'Solução Otológica';
-    if (has('XPE', 'XAROPE'))                                             return 'Xarope';
-    if (has('GOTA', 'GOTAS'))                                             return 'Gotas';
-    if (has('SUSP', 'SUSPENSAO', 'SUSPENSÃO'))                           return 'Suspensão Oral';
-    if (has('SOL') && has('ORAL', 'OR '))                                return 'Solução Oral';
-    if (has('SOL') && has('TOP', 'TOPIC'))                               return 'Solução Tópica';
-    if (has('SOL') && has('NAS', 'NASAL'))                               return 'Solução Nasal';
-    if (has('SOL') && has('OFT', 'OFTAL'))                               return 'Colírio / Oftálmico';
-    if (has('SOL'))                                                        return 'Solução';
-    if (has('PO') && has('ORAL', 'SUSP', 'SOL ORAL'))                   return 'Pó para Suspensão Oral';
-    if (has('PO'))                                                         return 'Pó para Solução Oral';
-    if (has('ENV', 'ENVELOPE'))                                            return 'Granulado / Sachê';
-    if (has('SUP', 'SUPOSIT'))                                            return 'Supositório';
-    if (has('OVULO', 'OVUL'))                                             return 'Óvulo Vaginal';
-    if (has('SHAMP', 'XAMPU', 'SHAMPOO'))                                return 'Shampoo Medicinal';
-    if (has('IMPL', 'IMPLANTE'))                                          return 'Implante';
+    if (has('ADESIV', 'PATCH', 'TRANSDERM', 'SISTEM TRANS')) return 'Adesivo Transdérmico';
+    if (has('COMP', 'DRG', 'DRAGEA', 'COMPRIMIDO')) return 'Comprimido / Drágea';
+    if (has('PAST', 'PASTILHA')) return 'Pastilha';
+    if (has('CAP') && !has('CAPILAR', 'CAPACIDADE', 'CAPSULA GEL')) return 'Cápsula';
+    if (has('CAPSULA GEL', 'GEL MOL', 'CAP MOL')) return 'Cápsula Gelatinosa Mole';
+    if (has('GRAN', 'GRANUL')) return 'Granulado / Sachê';
+    if (has('SACHE', 'SACHÊ', 'SACHET')) return 'Granulado / Sachê';
+    if (has('GEL') && !has('CAPSULA GEL')) return 'Gel';
+    if (has('POM', 'POMADA')) return 'Pomada / Creme';
+    if (has('CREM VAG', 'CR VAG', 'CREME VAG')) return 'Creme Vaginal';
+    if (has('CREM', 'CREME')) return 'Pomada / Creme';
+    if (has('LOC', 'LOCAO')) return 'Loção';
+    if (has('EMULS')) return 'Emulsão';
+    if (has('OLEO', 'OLEO MED')) return 'Óleo';
+    if (has('COLIRIO', 'COL OFT', 'OFTAL', 'OFT')) return 'Colírio / Oftálmico';
+    if (has('OTICO', 'AURIC', 'OTIC')) return 'Solução Otológica';
+    if (has('XPE', 'XAROPE')) return 'Xarope';
+    if (has('GOTA', 'GOTAS')) return 'Gotas';
+    if (has('SUSP', 'SUSPENSAO', 'SUSPENSÃO')) return 'Suspensão Oral';
+    if (has('SOL') && has('ORAL', 'OR ')) return 'Solução Oral';
+    if (has('SOL') && has('TOP', 'TOPIC')) return 'Solução Tópica';
+    if (has('SOL') && has('NAS', 'NASAL')) return 'Solução Nasal';
+    if (has('SOL') && has('OFT', 'OFTAL')) return 'Colírio / Oftálmico';
+    if (has('SOL')) return 'Solução';
+    if (has('PO') && has('ORAL', 'SUSP', 'SOL ORAL')) return 'Pó para Suspensão Oral';
+    if (has('PO')) return 'Pó para Solução Oral';
+    if (has('ENV', 'ENVELOPE')) return 'Granulado / Sachê';
+    if (has('SUP', 'SUPOSIT')) return 'Supositório';
+    if (has('OVULO', 'OVUL')) return 'Óvulo Vaginal';
+    if (has('SHAMP', 'XAMPU', 'SHAMPOO')) return 'Shampoo Medicinal';
+    if (has('IMPL', 'IMPLANTE')) return 'Implante';
     return '';
 }
 
@@ -292,11 +292,11 @@ function transformRows(rawJson) {
         ]);
         const ean1Raw = findCol(row, ['EAN 1', 'EAN1', 'CODIGO BARRAS', 'EAN']);
 
-        const regClean  = registroRaw?.replace(/\D/g, '');
+        const regClean = registroRaw?.replace(/\D/g, '');
         const ean1Clean = ean1Raw?.replace(/\D/g, '');
-        const docId     = (regClean && registroRaw !== '-') ? regClean
+        const docId = (regClean && registroRaw !== '-') ? regClean
             : (ean1Clean && ean1Raw !== '-') ? ean1Clean
-            : null;
+                : null;
         if (!docId) { skipped++; return; }
 
         const ean2Raw = findCol(row, ['EAN 2', 'EAN2']);
@@ -305,23 +305,23 @@ function transformRows(rawJson) {
             .map(e => e?.replace(/\D/g, ''))
             .filter(e => e && e.length >= 7);
 
-        const presentationRaw  = findCol(row, ['APRESENTAÇÃO', 'APRESENTACAO', 'CONCENTRAÇÃO', 'CONCENTRACAO', 'APRESENT', 'FORM']);
-        const tradeRaw         = findCol(row, ['PRODUTO', 'NOME COMERCIAL', 'TRADE_NAME', 'NOME PRODUTO', 'NOME DO PRODUTO']);
-        const manufacturerRaw  = findCol(row, ['LABORATÓRIO', 'LABORATORIO', 'FABRICANTE', 'MANUFACTURER', 'EMPRESA', 'DETENTOR']);
-        const tClassRaw        = findCol(row, ['CLASSE TERAPÊUTICA', 'CLASSE TERAPEUTICA', 'THERAPEUTIC_CLASS', 'CLASSE']);
-        const tarjaRaw         = findCol(row, ['TARJA', 'TIPO_RECEITUARIO', 'CONTROL_TYPE', 'TIPO RECEITUARIO', 'LISTA CONTROLE']);
-        const pfRaw            = findCol(row, ['PF SEM IMPOSTOS', 'PF 0%', 'BASE_COST', 'PF0', 'PRECO FAB', 'PF SEM IMPOSTO']);
-        const pmvgRaw          = findCol(row, ['PMVG', 'PMVG SEM IMPOSTOS', 'PMVG 0%', 'GOV_MAX_PRICE', 'PMVG SEM IMPOSTO']);
-        const sigtapRaw        = findCol(row, ['SIGTAP_CODE', 'SIGTAP', 'CODIGO SIGTAP']);
-        const hospRaw          = findCol(row, ['RESTRIÇÃO HOSPITALAR', 'RESTRICAO HOSPITALAR', 'HOSPITAL_ONLY', 'USO HOSPITALAR', 'RESTR HOSPITALAR']);
-        const taxListRaw       = findCol(row, ['LISTA', 'TIPO LISTA', 'TAX_LIST_TYPE', 'LISTA PIS COFINS', 'TIPO DE LISTA']);
+        const presentationRaw = findCol(row, ['APRESENTAÇÃO', 'APRESENTACAO', 'CONCENTRAÇÃO', 'CONCENTRACAO', 'APRESENT', 'FORM']);
+        const tradeRaw = findCol(row, ['PRODUTO', 'NOME COMERCIAL', 'TRADE_NAME', 'NOME PRODUTO', 'NOME DO PRODUTO']);
+        const manufacturerRaw = findCol(row, ['LABORATÓRIO', 'LABORATORIO', 'FABRICANTE', 'MANUFACTURER', 'EMPRESA', 'DETENTOR']);
+        const tClassRaw = findCol(row, ['CLASSE TERAPÊUTICA', 'CLASSE TERAPEUTICA', 'THERAPEUTIC_CLASS', 'CLASSE']);
+        const tarjaRaw = findCol(row, ['TARJA', 'TIPO_RECEITUARIO', 'CONTROL_TYPE', 'TIPO RECEITUARIO', 'LISTA CONTROLE']);
+        const pfRaw = findCol(row, ['PF SEM IMPOSTOS', 'PF 0%', 'BASE_COST', 'PF0', 'PRECO FAB', 'PF SEM IMPOSTO']);
+        const pmvgRaw = findCol(row, ['PMVG', 'PMVG SEM IMPOSTOS', 'PMVG 0%', 'GOV_MAX_PRICE', 'PMVG SEM IMPOSTO']);
+        const sigtapRaw = findCol(row, ['SIGTAP_CODE', 'SIGTAP', 'CODIGO SIGTAP']);
+        const hospRaw = findCol(row, ['RESTRIÇÃO HOSPITALAR', 'RESTRICAO HOSPITALAR', 'HOSPITAL_ONLY', 'USO HOSPITALAR', 'RESTR HOSPITALAR']);
+        const taxListRaw = findCol(row, ['LISTA', 'TIPO LISTA', 'TAX_LIST_TYPE', 'LISTA PIS COFINS', 'TIPO DE LISTA']);
 
-        const substance    = formatMedicalName(substanceRaw);
-        const tradeName    = tradeRaw         ? formatMedicalName(tradeRaw)          : substance;
-        const manufacturer = manufacturerRaw  ? formatMedicalName(manufacturerRaw)   : null;
-        const tClass       = tClassRaw        ? formatTherapeuticClass(tClassRaw)    : null;
+        const substance = formatMedicalName(substanceRaw);
+        const tradeName = tradeRaw ? formatMedicalName(tradeRaw) : substance;
+        const manufacturer = manufacturerRaw ? formatMedicalName(manufacturerRaw) : null;
+        const tClass = tClassRaw ? formatTherapeuticClass(tClassRaw) : null;
 
-        const tUpper  = tarjaRaw.toUpperCase();
+        const tUpper = tarjaRaw.toUpperCase();
         const tcUpper = (tClassRaw || '').toUpperCase();
         const is_high_alert = tUpper.includes('PRETA')
             || tcUpper.includes('OPIAC')
@@ -335,9 +335,9 @@ function transformRows(rawJson) {
         const tlUpper = taxListRaw.toUpperCase();
         const tax_list_type = tlUpper.includes('POSITIV') ? 'Positiva'
             : tlUpper.includes('NEGATIV') ? 'Negativa'
-            : tlUpper.includes('NEUTR')   ? 'Neutra'
-            : tlUpper.includes('ISENT')   ? 'Isenta'
-            : null;
+                : tlUpper.includes('NEUTR') ? 'Neutra'
+                    : tlUpper.includes('ISENT') ? 'Isenta'
+                        : null;
 
         const {
             concentration, concentrationList, form, unit_volume, package_factor,
@@ -351,23 +351,23 @@ function transformRows(rawJson) {
             package_factor, unit_volume, packaging_acronyms,
         });
 
-        const substanceNames    = substances_detailed.map(s => s.name);
-        const search_terms      = generateSearchTerms(substance, tradeName, registroRaw, ...ean_list, ...substanceNames);
+        const substanceNames = substances_detailed.map(s => s.name);
+        const search_terms = generateSearchTerms(substance, tradeName, registroRaw, ...ean_list, ...substanceNames);
         const search_name_index = normalizeSearch(`${substance} ${tradeName}`);
 
         validRows.push({
             id: docId,
             data: {
-                registro_anvisa:      registroRaw    || null,
+                registro_anvisa: registroRaw || null,
                 ean_list,
-                sigtap_code:          sigtapRaw      || null,
-                name:                 substance,
-                trade_name:           tradeName,
+                sigtap_code: sigtapRaw || null,
+                name: substance,
+                trade_name: tradeName,
                 default_manufacturer: manufacturer,
-                presentation:         presentationRaw ? formatMedicalName(presentationRaw) : null,
-                form:                 form            || null,
+                presentation: presentationRaw ? formatMedicalName(presentationRaw) : null,
+                form: form || null,
                 concentration,
-                concentration_list:   concentrationList,
+                concentration_list: concentrationList,
                 unit_volume,
                 package_factor,
                 packaging_acronyms,
@@ -376,19 +376,19 @@ function transformRows(rawJson) {
                 is_compound,
                 regex_confidence,
                 ai_required,
-                ai_extraction:        null,
-                therapeutic_class:    tClass,
-                control_type:         tarjaRaw        || null,
+                ai_extraction: null,
+                therapeutic_class: tClass,
+                control_type: tarjaRaw || null,
                 tax_list_type,
                 is_high_alert,
                 hospital_only,
-                base_cost:            parseCurrency(pfRaw),
-                base_cost_raw:        pfRaw           || null,
-                govt_max_price:       parseCurrency(pmvgRaw),
+                base_cost: parseCurrency(pfRaw),
+                base_cost_raw: pfRaw || null,
+                govt_max_price: parseCurrency(pmvgRaw),
                 search_terms,
                 search_name_index,
-                is_standardized:      false,
-                updated_at:           new Date(),
+                is_standardized: false,
+                updated_at: new Date(),
             },
         });
     });
@@ -409,9 +409,9 @@ async function loadToFirestore(validRows, versionId, db) {
     const totalChunks = Math.ceil(validRows.length / CHUNK);
 
     for (let i = 0; i < validRows.length; i += CHUNK) {
-        const chunk    = validRows.slice(i, i + CHUNK);
-        const batch    = db.batch();
-        const medsCol  = db.collection('catalog_versions').doc(versionId).collection('medications');
+        const chunk = validRows.slice(i, i + CHUNK);
+        const batch = db.batch();
+        const medsCol = db.collection('catalog_versions').doc(versionId).collection('medications');
 
         chunk.forEach(({ id, data }) => {
             batch.set(medsCol.doc(id), data);
@@ -437,10 +437,10 @@ async function loadToFirestore(validRows, versionId, db) {
  */
 function reprocessRegexFields(medData) {
     const presentationRaw = medData.presentation || null;
-    const substanceRaw    = medData.name || '';
-    const tradeName       = medData.trade_name || substanceRaw;
-    const registroAnvisa  = medData.registro_anvisa || '';
-    const eanList         = medData.ean_list || [];
+    const substanceRaw = medData.name || '';
+    const tradeName = medData.trade_name || substanceRaw;
+    const registroAnvisa = medData.registro_anvisa || '';
+    const eanList = medData.ean_list || [];
 
     // Re-aplica parsePresentation no campo de apresentação original
     const {
@@ -458,22 +458,22 @@ function reprocessRegexFields(medData) {
     });
 
     // Regenera índice de busca
-    const substanceNames    = substances_detailed.map(s => s.name);
-    const search_terms      = generateSearchTerms(substanceRaw, tradeName, registroAnvisa, ...eanList, ...substanceNames);
+    const substanceNames = substances_detailed.map(s => s.name);
+    const search_terms = generateSearchTerms(substanceRaw, tradeName, registroAnvisa, ...eanList, ...substanceNames);
     const search_name_index = normalizeSearch(`${substanceRaw} ${tradeName}`);
 
     // Reformata nomes com casing farmacêutico
-    const nameFormatted      = formatMedicalName(substanceRaw);
+    const nameFormatted = formatMedicalName(substanceRaw);
     const tradeNameFormatted = formatMedicalName(tradeName);
-    const presFormatted      = presentationRaw ? formatMedicalName(presentationRaw) : null;
+    const presFormatted = presentationRaw ? formatMedicalName(presentationRaw) : null;
 
     return {
-        name:                 nameFormatted,
-        trade_name:           tradeNameFormatted,
-        presentation:         presFormatted,
-        form:                 form || null,
+        name: nameFormatted,
+        trade_name: tradeNameFormatted,
+        presentation: presFormatted,
+        form: form || null,
         concentration,
-        concentration_list:   concentrationList,
+        concentration_list: concentrationList,
         unit_volume,
         package_factor,
         packaging_acronyms,
@@ -484,7 +484,7 @@ function reprocessRegexFields(medData) {
         ai_required,
         search_terms,
         search_name_index,
-        updated_at:           new Date(),
+        updated_at: new Date(),
     };
 }
 

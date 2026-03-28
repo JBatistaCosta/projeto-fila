@@ -7,11 +7,11 @@ export function sanitizeInput(text) {
         return DOMPurify.sanitize(text, { ALLOWED_TAGS: [] }).trim();
     }
     return text.replace(/&/g, "&amp;")
-               .replace(/</g, "&lt;")
-               .replace(/>/g, "&gt;")
-               .replace(/"/g, "&quot;")
-               .replace(/'/g, "&#039;")
-               .trim();
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;")
+        .replace(/'/g, "&#039;")
+        .trim();
 }
 
 export function normalizeText(text = '') {
@@ -42,8 +42,8 @@ export function formatBirthdateString(dateStr) {
     return `${day}/${month}/${year}`;
 }
 
-export function formatMonth(date) { 
-    if (!date) return ''; 
+export function formatMonth(date) {
+    if (!date) return '';
     return date.toLocaleDateString('pt-BR', { month: 'long', year: 'numeric' }).replace(/^\w/, c => c.toUpperCase());
 }
 
@@ -69,7 +69,7 @@ export function calculateAge(birthDateString) {
 
 // --- LÓGICA DE NEGÓCIO (STATUS E PRIORIDADE) ---
 export function getPriorityClass(p) {
-    switch(p) {
+    switch (p) {
         case 1: return { text: 'EMERGÊNCIA', bgc: 'bg-red-100', textc: 'text-red-800' };
         case 2: return { text: 'MUITO URGENTE', bgc: 'bg-orange-100', textc: 'text-orange-800' };
         case 3: return { text: 'URGENTE', bgc: 'bg-yellow-100', textc: 'text-yellow-800' };
@@ -97,7 +97,7 @@ export function applyMask(input, mask) {
     let k = 0;
     for (let i = 0; i < mask.length; i++) {
         if (k >= value.length) break;
-        if (mask[i] === '0') { maskedValue += value[k++]; } 
+        if (mask[i] === '0') { maskedValue += value[k++]; }
         else { maskedValue += mask[i]; }
     }
     input.value = maskedValue;
@@ -106,12 +106,12 @@ export function applyMask(input, mask) {
 export function parseSpokenDate(text) {
     text = text.toLowerCase().replace(/ de /g, '/').replace(/ e /g, '');
     const months = { 'janeiro': '01', 'fevereiro': '02', 'março': '03', 'abril': '04', 'maio': '05', 'junho': '06', 'julho': '07', 'agosto': '08', 'setembro': '09', 'outubro': '10', 'novembro': '11', 'dezembro': '12' };
-    for(const m in months) text = text.replace(m, months[m]);
+    for (const m in months) text = text.replace(m, months[m]);
     const parts = text.match(/(\d{1,2})\/(\d{1,2})\/(\d{2,4})/);
     if (parts) {
         let y = parts[3];
         if (y.length === 2) y = (parseInt(y) > (new Date().getFullYear() % 100)) ? '19' + y : '20' + y;
-        return `${y}-${parts[2].padStart(2,'0')}-${parts[1].padStart(2,'0')}`;
+        return `${y}-${parts[2].padStart(2, '0')}-${parts[1].padStart(2, '0')}`;
     }
     return text;
 }

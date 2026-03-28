@@ -60,6 +60,40 @@ export class FormulaEngine {
             return this.evaluate(formulaInside, contextData);
         });
     }
+
+    /**
+     * Preview de fórmula com peso fictício (para teste do Diretor).
+     * @param {string} formula
+     * @param {number} fictitiousWeight - Peso fictício em kg
+     * @returns {{ result: string, isValid: boolean }}
+     */
+    previewWithFictitious(formula, fictitiousWeight = 70) {
+        if (!formula) return { result: '', isValid: false };
+        const result = this.evaluate(formula, { peso: fictitiousWeight, anos: 30, meses: 360 });
+        const isValid = result !== '[Erro]' && result !== 'Erro' && result !== '';
+        return { result, isValid };
+    }
+
+    /**
+     * Avalia fórmula e retorna tanto o resultado quanto a memória de cálculo.
+     * @param {string} formula - Ex: "peso * 10 / 3"
+     * @param {object} contextData - { peso: 72, ... }
+     * @returns {{ result: string, memory: string }}
+     */
+    formatWithMemory(formula, contextData = {}) {
+        if (!formula) return { result: '', memory: '' };
+
+        // Monta string da memória substituindo variáveis pelos valores
+        let memoryExpr = formula;
+        Object.entries(contextData).forEach(([key, val]) => {
+            memoryExpr = memoryExpr.replace(new RegExp(`\\b${key}\\b`, 'g'), String(val));
+        });
+
+        const result = this.evaluate(formula, contextData);
+        const memory = `${memoryExpr} = ${result}`;
+
+        return { result, memory };
+    }
 }
 
 export const formulaEngine = new FormulaEngine();

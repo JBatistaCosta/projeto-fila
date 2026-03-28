@@ -55,7 +55,7 @@ export const doctor = (patients, userUid, state) => {
     let html = `
         <div class="flex justify-between items-center mb-4">
             <h2 class="text-2xl font-semibold text-gray-700 flex items-center gap-2">
-                <svg xmlns="http://www.w3.org/2000/svg" class="h-6 w-6 text-indigo-600" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4.318 6.318a4.5 4.5 0 000 6.364L12 20.364l7.682-7.682a4.5 4.5 0 00-6.364-6.364L12 7.636l-1.318-1.318a4.5 4.5 0 00-6.364 0z" /></svg>
+                <svg xmlns="http://www.w3.org/2000/svg" class="h-6 w-6 text-blue-600" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4.318 6.318a4.5 4.5 0 000 6.364L12 20.364l7.682-7.682a4.5 4.5 0 00-6.364-6.364L12 7.636l-1.318-1.318a4.5 4.5 0 00-6.364 0z" /></svg>
                 Atendimento Médico
             </h2>
             <button onclick="document.getElementById('doctor-config-panel').classList.toggle('hidden')" 
@@ -115,26 +115,26 @@ export const doctor = (patients, userUid, state) => {
     // COLUMN 1: Patient Queue (cards)
     if (isCollapsed) {
         html += `
-            <div class="lg:w-16 min-w-[64px] bg-white rounded-lg shadow-md overflow-hidden flex flex-col items-center py-4 cursor-pointer hover:bg-slate-50 transition border border-indigo-200 shrink-0" onclick="window.toggleDoctorQueue()" title="Expandir Fila">
-                <svg xmlns="http://www.w3.org/2000/svg" class="h-6 w-6 text-indigo-500 mb-4" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4.318 6.318a4.5 4.5 0 000 6.364L12 20.364l7.682-7.682a4.5 4.5 0 00-6.364-6.364L12 7.636l-1.318-1.318a4.5 4.5 0 00-6.364 0z" /></svg>
-                <span class="text-indigo-800 font-bold tracking-widest text-xs" style="writing-mode: vertical-rl; text-orientation: mixed;">FILA MÉDICA (${allQueuePatients.length})</span>
-                <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5 text-indigo-400 mt-4" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7" /></svg>
+            <div class="lg:w-16 min-w-[64px] bg-white rounded-lg shadow-md overflow-hidden flex flex-col items-center py-4 cursor-pointer hover:bg-slate-50 transition border border-blue-200 shrink-0" onclick="window.toggleDoctorQueue()" title="Expandir Fila">
+                <svg xmlns="http://www.w3.org/2000/svg" class="h-6 w-6 text-blue-500 mb-4" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4.318 6.318a4.5 4.5 0 000 6.364L12 20.364l7.682-7.682a4.5 4.5 0 00-6.364-6.364L12 7.636l-1.318-1.318a4.5 4.5 0 00-6.364 0z" /></svg>
+                <span class="text-blue-800 font-bold tracking-widest text-xs" style="writing-mode: vertical-rl; text-orientation: mixed;">FILA MÉDICA (${allQueuePatients.length})</span>
+                <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5 text-blue-400 mt-4" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7" /></svg>
             </div>
         `;
     } else {
         html += `
             <div class="bg-white rounded-lg shadow-md overflow-hidden flex flex-col max-h-[80vh] shrink-0 transition-all duration-300" style="min-width:0; flex: 0 0 auto; width:100%;">
-                <div class="p-3 border-b bg-indigo-50 border-indigo-100 flex justify-between items-center">
-                    <h2 class="text-sm font-bold text-indigo-800 flex items-center gap-2">
+                <div class="p-3 border-b bg-blue-50 border-blue-100 flex justify-between items-center">
+                    <h2 class="text-sm font-bold text-blue-800 flex items-center gap-2">
                         <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4.318 6.318a4.5 4.5 0 000 6.364L12 20.364l7.682-7.682a4.5 4.5 0 00-6.364-6.364L12 7.636l-1.318-1.318a4.5 4.5 0 00-6.364 0z" /></svg>
                         Fila Médica (${allQueuePatients.length})
                     </h2>
-                    <button onclick="window.toggleDoctorQueue()" class="p-1.5 text-indigo-400 hover:text-indigo-600 hover:bg-indigo-100 rounded-md transition-colors" title="Recolher Fila">
+                    <button onclick="window.toggleDoctorQueue()" class="p-1.5 text-blue-400 hover:text-blue-600 hover:bg-blue-100 rounded-md transition-colors" title="Recolher Fila">
                         <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 19l-7-7 7-7" /></svg>
                     </button>
                 </div>
                 <div class="overflow-y-auto flex-1">
-                    ${renderQueueTable(allQueuePatients, 'doctor', 'Fila Médica', 'bg-indigo-50/50')}
+                    ${renderQueueTable(allQueuePatients, 'doctor', 'Fila Médica', 'bg-blue-50/50')}
                     ${returning.length > 0 ? renderReturnTable(returning) : ''}
                 </div>
             </div>
@@ -151,24 +151,60 @@ export const doctor = (patients, userUid, state) => {
         const gcs = tD.glasgow || {};
         const dn = activePatient.doctorNotes || {};
 
+        // Lê o rascunho uma única vez — acessível em todo o bloco activePatient
+        const _earlyDraft = (() => {
+            try {
+                const raw = localStorage.getItem(`draft_doctor_${state.establishmentId || 'x'}_${activePatient.id}`);
+                return raw ? JSON.parse(raw) : null;
+            } catch (_) { return null; }
+        })();
+
         // Inject globals for prescriptions/certificates/diagnoses
         if (typeof window !== 'undefined') {
             window.savedPrescriptions = activePatient.receitas || [];
             window.savedCertificates = activePatient.atestados || [];
-            // Pre-populate CID-10 state from saved doctorNotes
+            // Pre-populate CID-10 state: prioriza rascunho local sobre Firestore
             const savedDiagnoses = dn.diagnoses && dn.diagnoses.length
                 ? dn.diagnoses
                 : (dn.cid ? [{ code: dn.cid, name: dn.diagnosis || '' }] : []);
+            // Restaurar diagnósticos CID-10
             if (!window._cid10State) window._cid10State = { diagnoses: [], lastDoc: null, searchTerm: '' };
-            window._cid10State.diagnoses = savedDiagnoses;
-            // Re-render list after DOM is ready (template is injected as HTML string)
+            window._cid10State.diagnoses =
+                (_earlyDraft?.cid10Diagnoses?.length ? _earlyDraft.cid10Diagnoses : null) || savedDiagnoses;
             if (typeof window._renderCid10List === 'function') {
                 setTimeout(() => window._renderCid10List(), 0);
             }
+            // Restaurar itens de urgência (v2 traz objetos {text,raw,...}; v1 traz strings)
+            window._urgencyItems =
+                (_earlyDraft?.urgencyItems?.length ? _earlyDraft.urgencyItems : null)
+                || activePatient.doctorNotes?.urgencyPrescriptions
+                || [];
+            if (typeof window._renderUrgencyList === 'function') {
+                setTimeout(() => window._renderUrgencyList(), 0);
+            }
         }
 
-        // Evolution starts clean — doctor types directly. Use import button for vitals.
-        const defaultEvolution = dn.evolution || '';
+        // Permissão de gestão de modelos (admin/diretor)
+        const _isTemplateAdmin = (() => {
+            if (state.permissions?.is_sys_admin) return true;
+            const role = (window._ctxSelectedRole?.name || '').toLowerCase();
+            return ['admin','diretor','gestor','gerente','clinical_director','unit_admin'].some(r => role.includes(r));
+        })();
+
+        // SOAP: reutiliza _earlyDraft (já lido acima) ou lê se activePatient não tinha dados de urgência
+        const _draftData = (() => {
+            const d = _earlyDraft ?? null;
+            if (!d) return null;
+            // Migração v1→v2: 'evolution' texto puro → 'subjective'
+            if (d.evolution && !d.subjective && d._version !== 2) {
+                return { subjective: d.evolution, objective: '', assessment: d.assessment || '', _migrated: true };
+            }
+            return d;
+        })();
+        // Valores iniciais para os editores Quill (HTML ou texto puro — Quill aceita ambos)
+        const _defaultSubjective = _draftData?.subjective ?? dn.subjective ?? dn.evolution ?? '';
+        const _defaultObjective  = _draftData?.objective  ?? dn.objective  ?? '';
+        const _draftAssess       = _draftData?.assessment ?? null;
 
         // Render prescriptions
         const receitasList = activePatient.receitas || [];
@@ -219,7 +255,7 @@ export const doctor = (patients, userUid, state) => {
                 <div class="flex justify-between items-start border-b pb-4 mb-4">
                     <div class="flex-1">
                         <h1 class="text-2xl font-bold text-gray-800 flex items-center gap-2">
-                            <svg xmlns="http://www.w3.org/2000/svg" class="h-6 w-6 text-indigo-600" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z" /></svg>
+                            <svg xmlns="http://www.w3.org/2000/svg" class="h-6 w-6 text-blue-600" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z" /></svg>
                             ${activePatient.name}
                             <span class="text-sm text-gray-500 font-normal">#${activePatient.visitId || 'N/A'}</span>
                         </h1>
@@ -257,7 +293,7 @@ export const doctor = (patients, userUid, state) => {
                         <div class="bg-white p-2 rounded border"><span class="block text-gray-400">FR</span><b>${tD.fr || '-'} irpm</b></div>
                         <div class="bg-white p-2 rounded border"><span class="block text-gray-400">HGT</span><b>${tD.hgt || '-'}</b></div>
                         <div class="bg-white p-2 rounded border"><span class="block text-gray-400">SpO2</span><b class="text-blue-600">${tD.spo2 || '-'}%</b>${tD.spo2_comp ? `<span class="block text-[10px] text-gray-500">(${tD.spo2_comp})</span>` : ''}</div>
-                        <div class="bg-white p-2 rounded border"><span class="block text-gray-400">Glasgow</span><b>${tD.glasgowTotal || '-'}</b>${(gcs.ao || gcs.rv || gcs.rm) ? `<span class="block text-[10px] text-gray-500">AO:${gcs.ao||'?'} RV:${gcs.rv||'?'} RM:${gcs.rm||'?'}</span>` : ''}</div>
+                        <div class="bg-white p-2 rounded border"><span class="block text-gray-400">Glasgow</span><b>${tD.glasgowTotal || '-'}</b>${(gcs.ao || gcs.rv || gcs.rm) ? `<span class="block text-[10px] text-gray-500">AO:${gcs.ao || '?'} RV:${gcs.rv || '?'} RM:${gcs.rm || '?'}</span>` : ''}</div>
                     </div>
 
                     <div class="grid grid-cols-1 md:grid-cols-2 gap-3 text-sm mb-2">
@@ -292,19 +328,66 @@ export const doctor = (patients, userUid, state) => {
 
                 <!-- SOAP NOTES -->
                 <div class="space-y-3 mb-4">
-                    <div>
-                        <label class="text-sm font-bold text-gray-700 flex items-center gap-2 mb-1">
-                            <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" /></svg>
-                            Anamnese e exame físico (S/O)
-                        </label>
-                        <textarea id="doctor_evolution" rows="20" class="w-full p-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-indigo-500 text-sm" style="min-height:300px; resize:vertical;" placeholder="Anamnese, exame físico, subjetivo e objetivo...">${defaultEvolution}</textarea>
+                    <!-- Botão de Modelos de Atendimento (bundle) -->
+                    <div class="flex justify-end">
+                        <button onclick="window.openConsultationTemplates()"
+                            class="text-xs text-indigo-600 hover:text-indigo-800 font-bold px-3 py-1.5 bg-indigo-50 border border-indigo-200 rounded-lg hover:bg-indigo-100 transition flex items-center gap-1.5">
+                            <svg xmlns="http://www.w3.org/2000/svg" class="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2"/></svg>
+                            Modelos de Atendimento
+                        </button>
+                        ${_isTemplateAdmin ? `
+                        <button onclick="window.openTemplatesAdmin()"
+                            class="text-xs text-gray-500 hover:text-gray-700 px-2.5 py-1.5 border border-gray-200 rounded-lg hover:bg-gray-50 transition flex items-center gap-1.5"
+                            title="Gerenciar modelos e snippets">
+                            <svg xmlns="http://www.w3.org/2000/svg" class="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z"/><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/></svg>
+                            Gerenciar
+                        </button>` : ''}
                     </div>
+
+                    <!-- S — Subjetivo (Anamnese) -->
+                    <div>
+                        <div class="flex justify-between items-center mb-1">
+                            <label class="text-sm font-bold text-gray-700 flex items-center gap-2">
+                                <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4 text-blue-500" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 10h.01M12 10h.01M16 10h.01M9 16H5a2 2 0 01-2-2V6a2 2 0 012-2h14a2 2 0 012 2v8a2 2 0 01-2 2h-5l-5 5v-5z"/></svg>
+                                <span class="text-blue-700">S</span> — Subjetivo (Anamnese)
+                            </label>
+                            <button onclick="window.openSectionTemplates('subjective')"
+                                class="text-xs text-blue-600 hover:text-blue-800 font-bold px-2 py-1 bg-blue-50 border border-blue-200 rounded hover:bg-blue-100 transition flex items-center gap-1">
+                                📑 Modelos
+                            </button>
+                        </div>
+                        <!-- Container Quill — inicializado em main.js após render() -->
+                        <div id="doctor-subj-editor"
+                             class="bg-white border border-gray-300 rounded-lg soap-quill-editor"
+                             style="min-height:180px;"
+                             data-draft="${encodeURIComponent(_defaultSubjective)}"></div>
+                    </div>
+
+                    <!-- O — Objetivo (Exame Físico) -->
+                    <div>
+                        <div class="flex justify-between items-center mb-1">
+                            <label class="text-sm font-bold text-gray-700 flex items-center gap-2">
+                                <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4 text-teal-500" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-3 7h3m-3 4h3m-6-4h.01M9 16h.01"/></svg>
+                                <span class="text-teal-700">O</span> — Objetivo (Exame Físico)
+                            </label>
+                            <button onclick="window.openSectionTemplates('objective')"
+                                class="text-xs text-teal-600 hover:text-teal-800 font-bold px-2 py-1 bg-teal-50 border border-teal-200 rounded hover:bg-teal-100 transition flex items-center gap-1">
+                                📑 Modelos
+                            </button>
+                        </div>
+                        <div id="doctor-obj-editor"
+                             class="bg-white border border-gray-300 rounded-lg soap-quill-editor"
+                             style="min-height:180px;"
+                             data-draft="${encodeURIComponent(_defaultObjective)}"></div>
+                    </div>
+
+                    <!-- A — Avaliação / Conduta -->
                     <div>
                         <label class="text-sm font-bold text-gray-700 flex items-center gap-2 mb-1">
-                            <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 6l3 1m0 0l-3 9a5.002 5.002 0 006.001 0M6 7l3 9M6 7l6-2m6 2l3-1m-3 1l-3 9a5.002 5.002 0 006.001 0M18 7l3 9m-3-9l-6-2m0-2v2m0 16V5m0 16H9m3 0h3" /></svg>
-                            Avaliação (A)
+                            <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4 text-orange-500" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 6l3 1m0 0l-3 9a5.002 5.002 0 006.001 0M6 7l3 9M6 7l6-2m6 2l3-1m-3 1l-3 9a5.002 5.002 0 006.001 0M18 7l3 9m-3-9l-6-2m0-2v2m0 16V5m0 16H9m3 0h3" /></svg>
+                            <span class="text-orange-700">A</span> — Avaliação / Conduta
                         </label>
-                        <textarea id="doctor_assessment" class="w-full h-16 p-2 border border-gray-300 rounded focus:ring-2 focus:ring-indigo-500 text-sm" placeholder="Impressão diagnóstica...">${dn.assessment || ''}</textarea>
+                        <textarea id="doctor_assessment" data-snippet-enabled="true" class="w-full h-16 p-2 border border-gray-300 rounded focus:ring-2 focus:ring-blue-500 text-sm" placeholder="Impressão diagnóstica... (/ ou ; para snippets)">${_draftAssess ?? dn.assessment ?? ''}</textarea>
                     </div>
                     <!-- CID-10: Busca e Lista de Diagnósticos -->
                     <div class="border border-gray-200 rounded-lg p-3 bg-gray-50/50">
@@ -314,13 +397,13 @@ export const doctor = (patients, userUid, state) => {
                         </label>
                         <div class="relative mb-2">
                             <input type="text" id="cid10-search-input"
-                                class="w-full p-2 pr-8 border border-gray-300 rounded text-sm focus:ring-2 focus:ring-indigo-500 bg-white"
+                                class="w-full p-2 pr-8 border border-gray-300 rounded text-sm focus:ring-2 focus:ring-blue-500 bg-white"
                                 placeholder="Buscar CID-10 (ex: pneumonia, J18...)"
                                 autocomplete="off"
                                 oninput="window._cid10Search(this.value)">
-                            <span id="cid10-search-spinner" class="hidden absolute right-2 top-2.5 text-indigo-400 text-xs">⏳</span>
+                            <span id="cid10-search-spinner" class="hidden absolute right-2 top-2.5 text-blue-400 text-xs">⏳</span>
+                            <div id="cid10-dropdown" class="hidden absolute z-50 w-full top-full left-0 bg-white border border-gray-200 rounded-lg shadow-xl max-h-60 overflow-y-auto text-sm mt-0.5"></div>
                         </div>
-                        <div id="cid10-dropdown" class="hidden absolute z-50 bg-white border border-gray-200 rounded-lg shadow-xl max-h-64 overflow-y-auto text-sm" style="width:320px"></div>
                         <div id="cid10-selected-list" class="space-y-1 mt-1"></div>
                         <!-- Hidden backward-compat inputs read by main.js finish consultation handler -->
                         <input type="hidden" id="doctor_cid" value="${dn.cid || ''}">
@@ -340,7 +423,7 @@ export const doctor = (patients, userUid, state) => {
                     <div class="flex gap-2 mb-2">
                         <input type="text" id="urgency-presc-input"
                             class="flex-1 border border-orange-300 rounded-lg p-2 text-sm focus:ring-2 focus:ring-orange-400 outline-none bg-white"
-                            placeholder="Medicação, exame imediato (ECG/RX), orientação..."
+                            placeholder="Ex: Dipirona @{peso*15}mg EV 6/6h, ECG, orientações..."
                             onkeydown="if(event.key==='Enter'){event.preventDefault(); window.addUrgencyItem();}"
                         >
                         <button onclick="window.addUrgencyItem()" class="bg-orange-500 hover:bg-orange-600 text-white font-bold px-4 py-2 rounded-lg text-sm transition shadow-sm">+</button>
@@ -353,7 +436,7 @@ export const doctor = (patients, userUid, state) => {
                 <!-- TABS: Receitas / Atestados / Exames / Encaminhamento -->
                 <div class="bg-white border rounded shadow-sm overflow-hidden flex-1 flex flex-col mb-4">
                     <div class="bg-gray-50 border-b flex flex-wrap">
-                        <button onclick="window.setDoctorActiveTab('prescriptions')" class="doctor-tab flex items-center gap-2 px-4 py-2 text-sm font-bold bg-white text-indigo-600 border-b-2 border-indigo-600" data-tab="prescriptions">💊 Receitas</button>
+                        <button onclick="window.setDoctorActiveTab('prescriptions')" class="doctor-tab flex items-center gap-2 px-4 py-2 text-sm font-bold bg-white text-blue-600 border-b-2 border-blue-600" data-tab="prescriptions">💊 Receitas</button>
                         <button onclick="window.setDoctorActiveTab('hosp-prescriptions')" class="doctor-tab flex items-center gap-2 px-4 py-2 text-sm font-bold text-gray-500" data-tab="hosp-prescriptions">💉 Prescrição Hosp.</button>
                         <button onclick="window.setDoctorActiveTab('certificates')" class="doctor-tab flex items-center gap-2 px-4 py-2 text-sm font-bold text-gray-500" data-tab="certificates">📝 Atestados</button>
                         <button onclick="window.setDoctorActiveTab('exams')" class="doctor-tab flex items-center gap-2 px-4 py-2 text-sm font-bold text-gray-500" data-tab="exams">🩻 Radiologia e Imagem</button>
@@ -418,14 +501,14 @@ export const doctor = (patients, userUid, state) => {
                             </div>
                             <div id="lab-exam-requests-list" class="space-y-2">
                                 ${(activePatient.labRequests || []).length === 0
-                                    ? '<p class="text-sm text-slate-500 italic">Nenhuma solicitação laboratorial.</p>'
-                                    : (activePatient.labRequests || []).map((req, idx) => `
+                ? '<p class="text-sm text-slate-500 italic">Nenhuma solicitação laboratorial.</p>'
+                : (activePatient.labRequests || []).map((req, idx) => `
                                     <div class="flex justify-between items-center bg-white p-3 border border-slate-200 rounded-xl shadow-sm mb-2 border-l-4 border-l-teal-500">
                                         <div class="flex items-center gap-3">
                                             <span class="text-xl bg-teal-100 p-2 rounded-xl text-teal-600">🔬</span>
                                             <div>
                                                 <div class="text-[10px] text-slate-400 font-bold">${req.createdAt ? new Date(req.createdAt).toLocaleDateString('pt-BR') : ''}</div>
-                                                <div class="font-bold text-sm text-slate-800">${req.exams?.map(e=>e.name||e).join(', ') || 'Solicitação Lab.'}</div>
+                                                <div class="font-bold text-sm text-slate-800">${req.exams?.map(e => e.name || e).join(', ') || 'Solicitação Lab.'}</div>
                                                 <div class="text-[10px] text-teal-600 font-bold">${req.destination === 'interno' ? '🏥 Interno' : '📄 Externo/Impressão'}</div>
                                             </div>
                                         </div>
@@ -434,7 +517,7 @@ export const doctor = (patients, userUid, state) => {
                                             <button onclick="window.deleteLabRequest(${idx})" class="text-red-500 hover:text-red-700 p-1.5 bg-red-100 rounded-lg text-xs" title="Excluir">🗑️</button>
                                         </div>
                                     </div>`).join('')
-                                }
+            }
                             </div>
                         </div>
                         <!-- Tab: Referral -->
@@ -509,7 +592,7 @@ export const doctor = (patients, userUid, state) => {
                 <!-- FOOTER ACTIONS -->
                 <div class="mt-auto flex justify-end gap-4 pt-4 border-t">
                     <button data-action="cancel-attendance" data-id="${activePatient.id}" class="px-6 py-2 border border-gray-300 text-gray-700 font-bold rounded-lg hover:bg-gray-100 flex items-center gap-2 transition">❌ Cancelar</button>
-                    <button data-action="finish-consultation" data-id="${activePatient.id}" class="px-8 py-2 bg-indigo-600 text-white font-bold rounded-lg hover:bg-indigo-700 shadow-md flex items-center gap-2 transition hover:-translate-y-0.5">✅ Finalizar Atendimento</button>
+                    <button data-action="finish-consultation" data-id="${activePatient.id}" class="px-8 py-2 bg-blue-600 text-white font-bold rounded-lg hover:bg-blue-700 shadow-md flex items-center gap-2 transition hover:-translate-y-0.5">✅ Finalizar Atendimento</button>
                 </div>
             </div>
         `;

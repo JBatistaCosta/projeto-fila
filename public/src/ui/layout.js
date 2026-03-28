@@ -68,11 +68,35 @@ export const Layout = {
                                 <label class="text-xs font-bold text-slate-500 uppercase tracking-wide block mb-2">Senha</label>
                                 <input type="password" id="login-password" required autocomplete="current-password" class="w-full bg-slate-50 border border-slate-200 text-slate-800 placeholder-slate-400 focus:ring-2 focus:ring-blue-600 focus:border-transparent rounded-xl px-4 py-3 text-sm outline-none transition-all">
                             </div>
+                            <div class="text-right -mt-1">
+                                <button type="button" id="forgot-password-btn" class="text-xs text-blue-500 hover:text-blue-700 font-medium transition-colors">Esqueceu a senha?</button>
+                            </div>
                             <button type="submit" id="login-submit-btn" class="w-full bg-blue-600 hover:bg-blue-700 shadow-lg shadow-blue-600/30 rounded-xl text-white font-semibold py-3 transition-colors flex items-center justify-center gap-2 mt-2">
                                 <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" d="M15.75 9V5.25A2.25 2.25 0 0 0 13.5 3h-6a2.25 2.25 0 0 0-2.25 2.25v13.5A2.25 2.25 0 0 0 7.5 21h6a2.25 2.25 0 0 0 2.25-2.25V15m3 0 3-3m0 0-3-3m3 3H9"/></svg>
                                 Entrar
                             </button>
                         </form>
+
+                        <!-- ── FORGOT PASSWORD PANEL ── -->
+                        <div id="forgot-panel" class="hidden space-y-4 bg-white rounded-3xl shadow-2xl shadow-slate-200/50 border border-slate-100 p-8 sm:p-10">
+                            <div class="flex items-center gap-3 mb-2">
+                                <button type="button" id="forgot-back-btn" class="text-slate-500 hover:text-slate-800 transition-colors flex items-center gap-1.5 text-sm font-medium">
+                                    <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" d="M10.5 19.5 3 12m0 0 7.5-7.5M3 12h18"/></svg>
+                                    Voltar
+                                </button>
+                            </div>
+                            <h3 class="text-lg font-black text-slate-800">Recuperar senha</h3>
+                            <p class="text-sm text-slate-500">Informe seu email cadastrado. Enviaremos um link para redefinir a senha.</p>
+                            <div>
+                                <label class="text-xs font-bold text-slate-500 uppercase tracking-wide block mb-2">Email</label>
+                                <input type="email" id="forgot-email" autocomplete="email" class="w-full bg-slate-50 border border-slate-200 text-slate-800 placeholder-slate-400 focus:ring-2 focus:ring-blue-600 focus:border-transparent rounded-xl px-4 py-3 text-sm outline-none transition-all">
+                            </div>
+                            <button type="button" id="forgot-submit-btn" class="w-full bg-blue-600 hover:bg-blue-700 shadow-lg shadow-blue-600/30 rounded-xl text-white font-semibold py-3 transition-colors flex items-center justify-center gap-2">
+                                Enviar link de recuperação
+                            </button>
+                            <p id="forgot-feedback" class="text-sm text-center hidden"></p>
+                        </div>
+
                         <p id="login-error" class="text-red-500 text-sm mt-4 text-center hidden"></p>
                         <p class="text-center text-xs text-slate-500 mt-6 font-medium">O acesso é gerenciado pela sua Instituição.<br>Solicite ao Administrador local.</p>
                     </div>

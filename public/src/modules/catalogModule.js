@@ -165,62 +165,62 @@ function detectForm(p) {
     const has = (...tokens) => tokens.some(t => p.includes(t));
 
     // ── Injetáveis (mais específicos primeiro) ────────────────────────────
-    if (has('LIOF', 'PO LIOF') || (has('PO', 'PO INJ') && has('INJ')))   return 'Pó para Injetável';
-    if (has('EMULS') && has('INJ'))                                        return 'Emulsão Injetável';
-    if (has('SUSP') && has('INJ'))                                         return 'Suspensão Injetável';
-    if (has('SOL') && (has('INJ', 'EV', 'IV', 'IM', 'SC', 'INJET')))     return 'Solução Injetável';
+    if (has('LIOF', 'PO LIOF') || (has('PO', 'PO INJ') && has('INJ'))) return 'Pó para Injetável';
+    if (has('EMULS') && has('INJ')) return 'Emulsão Injetável';
+    if (has('SUSP') && has('INJ')) return 'Suspensão Injetável';
+    if (has('SOL') && (has('INJ', 'EV', 'IV', 'IM', 'SC', 'INJET'))) return 'Solução Injetável';
 
     // ── Inaladores / Aerossóis ─────────────────────────────────────────────
     if (has('AER', 'AEROSS', 'SPRAY', 'NEBUL', 'INAL', 'PULV', 'DISP')) return 'Aerossol / Spray';
 
     // ── Adesivos Transdérmicos ─────────────────────────────────────────────
-    if (has('ADESIV', 'PATCH', 'TRANSDERM', 'SISTEM TRANS'))              return 'Adesivo Transdérmico';
+    if (has('ADESIV', 'PATCH', 'TRANSDERM', 'SISTEM TRANS')) return 'Adesivo Transdérmico';
 
     // ── Formas Orais Sólidas ───────────────────────────────────────────────
-    if (has('COMP', 'DRG', 'DRAGEA', 'COMPRIMIDO'))                       return 'Comprimido / Drágea';
-    if (has('PAST', 'PASTILHA'))                                           return 'Pastilha';
-    if (has('CAP') && !has('CAPILAR', 'CAPACIDADE', 'CAPSULA GEL'))       return 'Cápsula';
-    if (has('CAPSULA GEL', 'GEL MOL', 'CAP MOL'))                        return 'Cápsula Gelatinosa Mole';
-    if (has('GRAN', 'GRANUL'))                                             return 'Granulado / Sachê';
-    if (has('SACHE', 'SACHÊ', 'SACHET'))                                  return 'Granulado / Sachê';
+    if (has('COMP', 'DRG', 'DRAGEA', 'COMPRIMIDO')) return 'Comprimido / Drágea';
+    if (has('PAST', 'PASTILHA')) return 'Pastilha';
+    if (has('CAP') && !has('CAPILAR', 'CAPACIDADE', 'CAPSULA GEL')) return 'Cápsula';
+    if (has('CAPSULA GEL', 'GEL MOL', 'CAP MOL')) return 'Cápsula Gelatinosa Mole';
+    if (has('GRAN', 'GRANUL')) return 'Granulado / Sachê';
+    if (has('SACHE', 'SACHÊ', 'SACHET')) return 'Granulado / Sachê';
 
     // ── Géis, Pomadas, Cremes ─────────────────────────────────────────────
-    if (has('GEL') && !has('CAPSULA GEL'))                                return 'Gel';
-    if (has('POM', 'POMADA'))                                              return 'Pomada / Creme';
-    if (has('CREM VAG', 'CR VAG', 'CREME VAG'))                           return 'Creme Vaginal';
-    if (has('CREM', 'CREME'))                                              return 'Pomada / Creme';
-    if (has('LOC', 'LOCAO'))                                               return 'Loção';
-    if (has('EMULS'))                                                      return 'Emulsão';
-    if (has('OLEO', 'OLEO MED'))                                          return 'Óleo';
+    if (has('GEL') && !has('CAPSULA GEL')) return 'Gel';
+    if (has('POM', 'POMADA')) return 'Pomada / Creme';
+    if (has('CREM VAG', 'CR VAG', 'CREME VAG')) return 'Creme Vaginal';
+    if (has('CREM', 'CREME')) return 'Pomada / Creme';
+    if (has('LOC', 'LOCAO')) return 'Loção';
+    if (has('EMULS')) return 'Emulsão';
+    if (has('OLEO', 'OLEO MED')) return 'Óleo';
 
     // ── Oftálmicos / Otológicos ────────────────────────────────────────────
-    if (has('COLIRIO', 'COL OFT', 'OFTAL', 'OFT'))                       return 'Colírio / Oftálmico';
-    if (has('OTICO', 'AURIC', 'OTIC'))                                    return 'Solução Otológica';
+    if (has('COLIRIO', 'COL OFT', 'OFTAL', 'OFT')) return 'Colírio / Oftálmico';
+    if (has('OTICO', 'AURIC', 'OTIC')) return 'Solução Otológica';
 
     // ── Líquidos Orais ─────────────────────────────────────────────────────
-    if (has('XPE', 'XAROPE'))                                             return 'Xarope';
-    if (has('GOTA', 'GOTAS'))                                             return 'Gotas';
-    if (has('SUSP', 'SUSPENSAO', 'SUSPENSÃO'))                            return 'Suspensão Oral';
-    if (has('SOL') && has('ORAL', 'OR '))                                 return 'Solução Oral';
-    if (has('SOL') && has('TOP', 'TOPIC'))                                return 'Solução Tópica';
-    if (has('SOL') && has('NAS', 'NASAL'))                                return 'Solução Nasal';
-    if (has('SOL') && has('OFT', 'OFTAL'))                                return 'Colírio / Oftálmico';
-    if (has('SOL'))                                                        return 'Solução';
+    if (has('XPE', 'XAROPE')) return 'Xarope';
+    if (has('GOTA', 'GOTAS')) return 'Gotas';
+    if (has('SUSP', 'SUSPENSAO', 'SUSPENSÃO')) return 'Suspensão Oral';
+    if (has('SOL') && has('ORAL', 'OR ')) return 'Solução Oral';
+    if (has('SOL') && has('TOP', 'TOPIC')) return 'Solução Tópica';
+    if (has('SOL') && has('NAS', 'NASAL')) return 'Solução Nasal';
+    if (has('SOL') && has('OFT', 'OFTAL')) return 'Colírio / Oftálmico';
+    if (has('SOL')) return 'Solução';
 
     // ── Pós ────────────────────────────────────────────────────────────────
-    if (has('PO') && has('ORAL', 'SUSP', 'SOL ORAL'))                    return 'Pó para Suspensão Oral';
-    if (has('PO'))                                                         return 'Pó para Solução Oral';
+    if (has('PO') && has('ORAL', 'SUSP', 'SOL ORAL')) return 'Pó para Suspensão Oral';
+    if (has('PO')) return 'Pó para Solução Oral';
 
     // ── Sachês / Envelopes isolados ────────────────────────────────────────
-    if (has('ENV', 'ENVELOPE'))                                            return 'Granulado / Sachê';
+    if (has('ENV', 'ENVELOPE')) return 'Granulado / Sachê';
 
     // ── Formas Retais / Vaginais ───────────────────────────────────────────
-    if (has('SUP', 'SUPOSIT'))                                             return 'Supositório';
-    if (has('OVULO', 'OVUL'))                                              return 'Óvulo Vaginal';
+    if (has('SUP', 'SUPOSIT')) return 'Supositório';
+    if (has('OVULO', 'OVUL')) return 'Óvulo Vaginal';
 
     // ── Shampoo / Implante ─────────────────────────────────────────────────
-    if (has('SHAMP', 'XAMPU', 'SHAMPOO'))                                 return 'Shampoo Medicinal';
-    if (has('IMPL', 'IMPLANTE'))                                           return 'Implante';
+    if (has('SHAMP', 'XAMPU', 'SHAMPOO')) return 'Shampoo Medicinal';
+    if (has('IMPL', 'IMPLANTE')) return 'Implante';
 
     return '';
 }
@@ -427,12 +427,12 @@ async function backupRawToStorage(rawJson, fileName, runId, firestoreFns) {
 
         // Regista versão no Firestore (log de auditoria)
         await firestoreFns.setDoc(firestoreFns.docRef(db, 'etl_runs', runId), {
-            source_file:      fileName,
-            raw_path:         storagePath,
+            source_file: fileName,
+            raw_path: storagePath,
             raw_download_url: downloadUrl,
-            row_count:        rawJson.length,
-            status:           'raw_uploaded',
-            created_at:       firestoreFns.serverTimestamp(),
+            row_count: rawJson.length,
+            status: 'raw_uploaded',
+            created_at: firestoreFns.serverTimestamp(),
         });
 
         console.log(`[ETL:0b] Raw backup → ${storagePath} (${rawJson.length} linhas)`);
@@ -540,16 +540,16 @@ export async function activateCatalogVersion(versionId, userId) {
 
     // Activa a nova versão
     await updateDoc(versionRef, {
-        status:       'active',
+        status: 'active',
         activated_at: serverTimestamp(),
     });
 
     // Actualiza ponteiro singleton
     await setDoc(doc(db, 'system_config', 'active_catalog_version'), {
-        version_id:     versionId,
+        version_id: versionId,
         version_number: newVersionNumber,
-        updated_at:     serverTimestamp(),
-        updated_by:     userId,
+        updated_at: serverTimestamp(),
+        updated_by: userId,
     });
 
     console.log(`[Catalog] Versão ${versionId} (v${newVersionNumber}) ACTIVADA. Anterior: ${previousVersionId}`);

@@ -9,24 +9,24 @@ import { ref as storageRef, uploadBytes, getDownloadURL } from "https://www.gsta
 try {
     const cached = localStorage.getItem('rxm_theme');
     if (cached) applyTheme(JSON.parse(cached));
-} catch (_e) {}
+} catch (_e) { }
 
 // ─── applyTheme: reads from the NEW nested schema ───────────────────────────
 function applyTheme(s) {
     if (!s) return;
     const r = document.documentElement;
     // s can be the full general_settings doc OR just a flat theme cache
-    const theme  = s.visual_identity?.theme || s;
-    const ui     = s.advanced_ui || s;
-    const vi     = s.visual_identity || s;
+    const theme = s.visual_identity?.theme || s;
+    const ui = s.advanced_ui || s;
+    const vi = s.visual_identity || s;
 
-    if (theme.primary_color)   r.style.setProperty('--color-primary',    theme.primary_color);
-    if (theme.secondary_color) r.style.setProperty('--color-secondary',  theme.secondary_color);
-    if (theme.sidebar_bg)      r.style.setProperty('--color-bg-sidebar', theme.sidebar_bg);
+    if (theme.primary_color) r.style.setProperty('--color-primary', theme.primary_color);
+    if (theme.secondary_color) r.style.setProperty('--color-secondary', theme.secondary_color);
+    if (theme.sidebar_bg) r.style.setProperty('--color-bg-sidebar', theme.sidebar_bg);
     // legacy flat keys (localStorage cache from old code)
-    if (theme.color_primary)   r.style.setProperty('--color-primary',    theme.color_primary);
-    if (theme.color_secondary) r.style.setProperty('--color-secondary',  theme.color_secondary);
-    if (theme.color_bg_sidebar)r.style.setProperty('--color-bg-sidebar', theme.color_bg_sidebar);
+    if (theme.color_primary) r.style.setProperty('--color-primary', theme.color_primary);
+    if (theme.color_secondary) r.style.setProperty('--color-secondary', theme.color_secondary);
+    if (theme.color_bg_sidebar) r.style.setProperty('--color-bg-sidebar', theme.color_bg_sidebar);
 
     if (ui.border_radius != null) r.style.setProperty('--border-radius-base', ui.border_radius + 'px');
 
@@ -52,7 +52,7 @@ function applyTheme(s) {
     }
 
     const scheme = ui.dark_mode_policy || s.color_scheme;
-    if (scheme === 'ALWAYS_DARK'  || scheme === 'dark')  document.documentElement.classList.add('dark');
+    if (scheme === 'ALWAYS_DARK' || scheme === 'dark') document.documentElement.classList.add('dark');
     if (scheme === 'ALWAYS_LIGHT' || scheme === 'light') document.documentElement.classList.remove('dark');
 
     // Favicon
@@ -110,22 +110,22 @@ window.switchTab = function (tabId) {
     const viewArchived = document.getElementById('view-archived-institutions');
     if (viewArchived) viewArchived.classList.add('hidden');
 
-    document.getElementById('nav-dashboard').classList.remove('bg-indigo-600', 'text-white', 'shadow-lg', 'shadow-indigo-900/30', 'border-indigo-500');
+    document.getElementById('nav-dashboard').classList.remove('bg-blue-600', 'text-white', 'shadow-lg', 'shadow-blue-900/30', 'border-blue-500');
     document.getElementById('nav-dashboard').classList.add('text-slate-400', 'border-transparent');
-    document.getElementById('nav-auditoria').classList.remove('bg-indigo-600', 'text-white', 'shadow-lg', 'shadow-indigo-900/30', 'border-indigo-500');
+    document.getElementById('nav-auditoria').classList.remove('bg-blue-600', 'text-white', 'shadow-lg', 'shadow-blue-900/30', 'border-blue-500');
     document.getElementById('nav-auditoria').classList.add('text-slate-400', 'border-transparent');
-    document.getElementById('nav-roles').classList.remove('bg-indigo-600', 'text-white', 'shadow-lg', 'shadow-indigo-900/30', 'border-indigo-500');
+    document.getElementById('nav-roles').classList.remove('bg-blue-600', 'text-white', 'shadow-lg', 'shadow-blue-900/30', 'border-blue-500');
     document.getElementById('nav-roles').classList.add('text-slate-400', 'border-transparent');
-    document.getElementById('nav-official-files').classList.remove('bg-indigo-600', 'text-white', 'shadow-lg', 'shadow-indigo-900/30', 'border-indigo-500');
+    document.getElementById('nav-official-files').classList.remove('bg-blue-600', 'text-white', 'shadow-lg', 'shadow-blue-900/30', 'border-blue-500');
     document.getElementById('nav-official-files').classList.add('text-slate-400', 'border-transparent');
-    document.getElementById('nav-catalog-explorer').classList.remove('bg-indigo-600', 'text-white', 'shadow-lg', 'shadow-indigo-900/30', 'border-indigo-500');
+    document.getElementById('nav-catalog-explorer').classList.remove('bg-blue-600', 'text-white', 'shadow-lg', 'shadow-blue-900/30', 'border-blue-500');
     document.getElementById('nav-catalog-explorer').classList.add('text-slate-400', 'border-transparent');
-    document.getElementById('nav-catalog-cid10').classList.remove('bg-indigo-600', 'text-white', 'shadow-lg', 'shadow-indigo-900/30', 'border-indigo-500');
+    document.getElementById('nav-catalog-cid10').classList.remove('bg-blue-600', 'text-white', 'shadow-lg', 'shadow-blue-900/30', 'border-blue-500');
     document.getElementById('nav-catalog-cid10').classList.add('text-slate-400', 'border-transparent');
 
     const navAiReview = document.getElementById('nav-ai-review');
     if (navAiReview) {
-        navAiReview.classList.remove('bg-indigo-600', 'text-white', 'shadow-lg', 'shadow-indigo-900/30', 'border-indigo-500');
+        navAiReview.classList.remove('bg-blue-600', 'text-white', 'shadow-lg', 'shadow-blue-900/30', 'border-blue-500');
         navAiReview.classList.add('text-slate-400', 'border-transparent');
     }
     const navArchived = document.getElementById('nav-archived-institutions');
@@ -137,42 +137,42 @@ window.switchTab = function (tabId) {
     if (tabId === 'dashboard') {
         document.getElementById('view-dashboard').classList.remove('hidden');
         document.getElementById('nav-dashboard').classList.remove('text-slate-400', 'border-transparent');
-        document.getElementById('nav-dashboard').classList.add('bg-indigo-600', 'text-white', 'shadow-lg', 'shadow-indigo-900/30', 'border-indigo-500');
+        document.getElementById('nav-dashboard').classList.add('bg-blue-600', 'text-white', 'shadow-lg', 'shadow-blue-900/30', 'border-blue-500');
         document.getElementById('page-title').innerHTML = 'Gestão de Hospitais';
         document.getElementById('page-subtitle').innerHTML = 'Crie e gerencie os espaços de trabalho dos seus clientes globais.';
     } else if (tabId === 'auditoria') {
         document.getElementById('view-auditoria').classList.remove('hidden');
         document.getElementById('nav-auditoria').classList.remove('text-slate-400', 'border-transparent');
-        document.getElementById('nav-auditoria').classList.add('bg-indigo-600', 'text-white', 'shadow-lg', 'shadow-indigo-900/30', 'border-indigo-500');
-        document.getElementById('page-title').innerHTML = '<i data-lucide="history" class="w-8 h-8 text-indigo-500"></i> Auditoria de Sistema';
+        document.getElementById('nav-auditoria').classList.add('bg-blue-600', 'text-white', 'shadow-lg', 'shadow-blue-900/30', 'border-blue-500');
+        document.getElementById('page-title').innerHTML = '<i data-lucide="history" class="w-8 h-8 text-blue-500"></i> Auditoria de Sistema';
         document.getElementById('page-subtitle').innerHTML = 'Rastreamento de todas as ações administrativas do SaaS.';
         if (window.loadGlobalAudit) window.loadGlobalAudit();
     } else if (tabId === 'roles') {
         document.getElementById('view-roles').classList.remove('hidden');
         document.getElementById('nav-roles').classList.remove('text-slate-400', 'border-transparent');
-        document.getElementById('nav-roles').classList.add('bg-indigo-600', 'text-white', 'shadow-lg', 'shadow-indigo-900/30', 'border-indigo-500');
-        document.getElementById('page-title').innerHTML = '<i data-lucide="briefcase" class="w-8 h-8 text-indigo-500"></i> Cargos Globais';
+        document.getElementById('nav-roles').classList.add('bg-blue-600', 'text-white', 'shadow-lg', 'shadow-blue-900/30', 'border-blue-500');
+        document.getElementById('page-title').innerHTML = '<i data-lucide="briefcase" class="w-8 h-8 text-blue-500"></i> Cargos Globais';
         document.getElementById('page-subtitle').innerHTML = 'Crie cargos (funções/CBO) padrões que poderão ser usados por todos os clientes.';
         if (window.loadGlobalRoles) window.loadGlobalRoles();
     } else if (tabId === 'official-files') {
         document.getElementById('view-official-files').classList.remove('hidden');
         document.getElementById('nav-official-files').classList.remove('text-slate-400', 'border-transparent');
-        document.getElementById('nav-official-files').classList.add('bg-indigo-600', 'text-white', 'shadow-lg', 'shadow-indigo-900/30', 'border-indigo-500');
-        document.getElementById('page-title').innerHTML = '<i data-lucide="file-json" class="w-8 h-8 text-indigo-500"></i> Tabelas Oficiais';
+        document.getElementById('nav-official-files').classList.add('bg-blue-600', 'text-white', 'shadow-lg', 'shadow-blue-900/30', 'border-blue-500');
+        document.getElementById('page-title').innerHTML = '<i data-lucide="file-json" class="w-8 h-8 text-blue-500"></i> Tabelas Oficiais';
         document.getElementById('page-subtitle').innerHTML = 'Gerencie SIGTAP, CID-10, CBO e outras tabelas globais do sistema.';
         if (window.loadOfficialFiles) window.loadOfficialFiles();
         if (window.loadCmedStatus) window.loadCmedStatus();
     } else if (tabId === 'catalog-explorer') {
         document.getElementById('view-catalog-explorer').classList.remove('hidden');
         document.getElementById('nav-catalog-explorer').classList.remove('text-slate-400', 'border-transparent');
-        document.getElementById('nav-catalog-explorer').classList.add('bg-indigo-600', 'text-white', 'shadow-lg', 'shadow-indigo-900/30', 'border-indigo-500');
-        document.getElementById('page-title').innerHTML = '<i data-lucide="search" class="w-8 h-8 text-indigo-500"></i> Catálogo Global CMED';
+        document.getElementById('nav-catalog-explorer').classList.add('bg-blue-600', 'text-white', 'shadow-lg', 'shadow-blue-900/30', 'border-blue-500');
+        document.getElementById('page-title').innerHTML = '<i data-lucide="search" class="w-8 h-8 text-blue-500"></i> Catálogo Global CMED';
         document.getElementById('page-subtitle').innerHTML = 'Base de dados consolidada da Anvisa com inteligência de insumos extraída.';
         if (window.initCatalogExplorer) window.initCatalogExplorer();
     } else if (tabId === 'catalog-cid10') {
         document.getElementById('view-catalog-cid10').classList.remove('hidden');
         document.getElementById('nav-catalog-cid10').classList.remove('text-slate-400', 'border-transparent');
-        document.getElementById('nav-catalog-cid10').classList.add('bg-indigo-600', 'text-white', 'shadow-lg', 'shadow-indigo-900/30', 'border-indigo-500');
+        document.getElementById('nav-catalog-cid10').classList.add('bg-blue-600', 'text-white', 'shadow-lg', 'shadow-blue-900/30', 'border-blue-500');
         document.getElementById('page-title').innerHTML = '<i data-lucide="file-heart" class="w-8 h-8 text-emerald-500"></i> Catálogo CID-10';
         document.getElementById('page-subtitle').innerHTML = 'Classificação Internacional de Doenças — base completa para consulta.';
         if (window.initCatalogCid10) window.initCatalogCid10();
@@ -181,10 +181,10 @@ window.switchTab = function (tabId) {
         const navAi = document.getElementById('nav-ai-review');
         if (navAi) {
             navAi.classList.remove('text-slate-400', 'border-transparent');
-            navAi.classList.add('bg-indigo-600', 'text-white', 'shadow-lg', 'shadow-indigo-900/30', 'border-indigo-500');
+            navAi.classList.add('bg-blue-600', 'text-white', 'shadow-lg', 'shadow-blue-900/30', 'border-blue-500');
         } else {
             document.getElementById('nav-official-files').classList.remove('text-slate-400', 'border-transparent');
-            document.getElementById('nav-official-files').classList.add('bg-indigo-600', 'text-white', 'shadow-lg', 'shadow-indigo-900/30', 'border-indigo-500');
+            document.getElementById('nav-official-files').classList.add('bg-blue-600', 'text-white', 'shadow-lg', 'shadow-blue-900/30', 'border-blue-500');
         }
         document.getElementById('page-title').innerHTML = '<i data-lucide="sparkles" class="w-8 h-8 text-violet-500"></i> Revisão IA';
         document.getElementById('page-subtitle').innerHTML = 'Revise e aprove os campos extraídos por inteligência artificial.';
@@ -388,32 +388,32 @@ window.sysSaveTab = async function (category) {
 function _collectTabData(category) {
     switch (category) {
         case 'communication': return {
-            active_provider:       document.getElementById('sys-toggle-email')?.style.backgroundColor !== 'rgb(220, 223, 225)' ? 'RESEND' : 'FIREBASE',
-            resend_quota_limit:    parseInt(document.getElementById('sys-email-quota')?.value       || '3000', 10),
-            resend_alert_threshold: parseInt(document.getElementById('sys-email-alert-pct')?.value || '90',   10),
-            sender_name:           document.getElementById('sys-sender-name')?.value?.trim()    || 'RegexMed',
-            support_email:         document.getElementById('sys-support-email')?.value?.trim()  || '',
+            active_provider: document.getElementById('sys-toggle-email')?.style.backgroundColor !== 'rgb(220, 223, 225)' ? 'RESEND' : 'FIREBASE',
+            resend_quota_limit: parseInt(document.getElementById('sys-email-quota')?.value || '3000', 10),
+            resend_alert_threshold: parseInt(document.getElementById('sys-email-alert-pct')?.value || '90', 10),
+            sender_name: document.getElementById('sys-sender-name')?.value?.trim() || 'RegexMed',
+            support_email: document.getElementById('sys-support-email')?.value?.trim() || '',
         };
         case 'visual_identity': return {
             system_name: document.getElementById('sys-system-name')?.value?.trim() || 'RegexMed',
             theme: {
-                primary_color:   document.getElementById('sys-color-primary')?.value,
+                primary_color: document.getElementById('sys-color-primary')?.value,
                 secondary_color: document.getElementById('sys-color-secondary')?.value,
-                sidebar_bg:      document.getElementById('sys-color-sidebar')?.value,
-                font_family:     document.getElementById('sys-font-family')?.value,
+                sidebar_bg: document.getElementById('sys-color-sidebar')?.value,
+                font_family: document.getElementById('sys-font-family')?.value,
             },
             // assets are saved per-upload, not via batch save
         };
         case 'advanced_ui': return {
-            border_radius:    parseInt(document.getElementById('sys-border-radius')?.value || '8', 10),
+            border_radius: parseInt(document.getElementById('sys-border-radius')?.value || '8', 10),
             dark_mode_policy: document.querySelector('input[name="sys-color-scheme"]:checked')?.value || 'SYSTEM',
-            custom_css:       document.getElementById('sys-custom-css')?.value || '',
-            dense_mode:       document.getElementById('sys-toggle-dense')?.classList.contains('active') || false,
+            custom_css: document.getElementById('sys-custom-css')?.value || '',
+            dense_mode: document.getElementById('sys-toggle-dense')?.classList.contains('active') || false,
         };
         case 'security_ops': return {
-            maintenance_mode:    document.getElementById('sys-toggle-maintenance')?.classList.contains('active'),
+            maintenance_mode: document.getElementById('sys-toggle-maintenance')?.classList.contains('active'),
             session_timeout_mins: parseInt(document.getElementById('sys-input-session-timeout')?.value || '30', 10),
-            mfa_required:        document.getElementById('sys-toggle-mfa')?.classList.contains('active'),
+            mfa_required: document.getElementById('sys-toggle-mfa')?.classList.contains('active'),
             force_password_reset: document.getElementById('sys-toggle-force-pw')?.classList.contains('active'),
         };
         default: return {};
@@ -428,7 +428,7 @@ window.sysSwitchTab = function (tabId) {
         b.classList.add('text-slate-300');
     });
     const panel = document.getElementById(`sys-tab-${tabId}`);
-    const btn   = document.getElementById(`sys-tab-btn-${tabId}`);
+    const btn = document.getElementById(`sys-tab-btn-${tabId}`);
     if (panel) panel.classList.remove('hidden');
     if (btn) { btn.classList.remove('text-slate-300'); btn.classList.add('bg-[#294d93]', 'text-white', 'shadow'); }
 };
@@ -444,30 +444,30 @@ window.openSystemSettings = async function () {
     try {
         const snap = await getDoc(doc(db, SYS_SETTINGS_DOC));
         const d = snap.exists() ? snap.data() : {};
-        const com = d.communication    || {};
-        const vi  = d.visual_identity  || {};
-        const aui = d.advanced_ui      || {};
-        const sec = d.security_ops     || {};
-        const th  = vi.theme           || {};
-        const ast = vi.assets          || {};
+        const com = d.communication || {};
+        const vi = d.visual_identity || {};
+        const aui = d.advanced_ui || {};
+        const sec = d.security_ops || {};
+        const th = vi.theme || {};
+        const ast = vi.assets || {};
 
         // ─ Communication
         _sysApplyEmailUI(com.active_provider || 'FIREBASE');
-        _setIfExists('sys-email-quota',     com.resend_quota_limit    ?? 3000);
+        _setIfExists('sys-email-quota', com.resend_quota_limit ?? 3000);
         _setIfExists('sys-email-alert-pct', com.resend_alert_threshold ?? 90);
-        _setIfExists('sys-sender-name',     com.sender_name    || 'RegexMed');
-        _setIfExists('sys-support-email',   com.support_email  || '');
+        _setIfExists('sys-sender-name', com.sender_name || 'RegexMed');
+        _setIfExists('sys-support-email', com.support_email || '');
         _sysUpdateQuotaBar(com.resend_quota_limit ?? 3000, com.emails_sent_this_month || 0, com.resend_alert_threshold ?? 90);
 
         // ─ Visual Identity
-        _setIfExists('sys-system-name',     vi.system_name || 'RegexMed');
-        _setIfExists('sys-color-primary',   th.primary_color   || '#294d93');
+        _setIfExists('sys-system-name', vi.system_name || 'RegexMed');
+        _setIfExists('sys-color-primary', th.primary_color || '#294d93');
         _setIfExists('sys-color-secondary', th.secondary_color || '#dcdfe1');
-        _setIfExists('sys-color-sidebar',   th.sidebar_bg      || '#1f3b73');
-        _setIfExists('sys-font-family',     th.font_family     || 'Inter');
+        _setIfExists('sys-color-sidebar', th.sidebar_bg || '#1f3b73');
+        _setIfExists('sys-font-family', th.font_family || 'Inter');
         // Asset previews
         const assetMap = {
-            favicon:  { id: 'sys-preview-favicon', url: ast.symbol_url },
+            favicon: { id: 'sys-preview-favicon', url: ast.symbol_url },
             'logo-h': { id: 'sys-preview-logo-h', url: ast.logo_horizontal },
             'logo-v': { id: 'sys-preview-logo-v', url: ast.logo_vertical },
         };
@@ -488,11 +488,11 @@ window.openSystemSettings = async function () {
 
         // ─ Security & Ops
         _sysApplyToggle('sys-toggle-maintenance', !!sec.maintenance_mode);
-        _sysApplyToggle('sys-toggle-mfa',         !!sec.mfa_required);
-        _sysApplyToggle('sys-toggle-force-pw',    !!sec.force_password_reset);
+        _sysApplyToggle('sys-toggle-mfa', !!sec.mfa_required);
+        _sysApplyToggle('sys-toggle-force-pw', !!sec.force_password_reset);
         _setIfExists('sys-input-session-timeout', sec.session_timeout_mins ?? 30);
         const badge = document.getElementById('sys-maintenance-badge');
-        const card  = document.getElementById('sys-maintenance-card');
+        const card = document.getElementById('sys-maintenance-card');
         if (sec.maintenance_mode) { badge?.classList.remove('hidden'); card?.classList.add('border-amber-500/40'); }
         else { badge?.classList.add('hidden'); card?.classList.remove('border-amber-500/40'); }
     } catch (err) {
@@ -518,15 +518,15 @@ function _sysApplyToggle(id, isActive) {
 
 function _sysApplyEmailUI(provider) {
     const isResend = provider === 'RESEND';
-    const btn   = document.getElementById('sys-toggle-email');
+    const btn = document.getElementById('sys-toggle-email');
     const thumb = document.getElementById('sys-toggle-email-thumb');
-    const lbl   = document.getElementById('sys-email-provider-label');
+    const lbl = document.getElementById('sys-email-provider-label');
     const lblFb = document.getElementById('sys-lbl-firebase');
     const lblRs = document.getElementById('sys-lbl-resend');
     const notice = document.getElementById('sys-email-notice');
-    if (btn)   btn.style.backgroundColor = isResend ? '#294d93' : '#dcdfe1';
+    if (btn) btn.style.backgroundColor = isResend ? '#294d93' : '#dcdfe1';
     if (thumb) thumb.style.transform = isResend ? 'translateX(26px)' : 'translateX(2px)';
-    if (lbl)   lbl.textContent = isResend ? '\u2713 Resend — HTML Profissional' : '\u2713 Firebase Auth — Nativo';
+    if (lbl) lbl.textContent = isResend ? '\u2713 Resend — HTML Profissional' : '\u2713 Firebase Auth — Nativo';
     if (lblFb) lblFb.style.color = isResend ? '#64748b' : '#fb923c';
     if (lblRs) lblRs.style.color = isResend ? '#60a5fa' : '#64748b';
     if (notice) notice.classList.toggle('hidden', !isResend);
@@ -577,9 +577,9 @@ window.sysToggleSetting = function (field, toggleId) {
     // Maintenance gets extra visual feedback inline
     if (field === 'maintenance_mode') {
         const badge = document.getElementById('sys-maintenance-badge');
-        const card  = document.getElementById('sys-maintenance-card');
+        const card = document.getElementById('sys-maintenance-card');
         if (next) { badge?.classList.remove('hidden'); card?.classList.add('border-amber-500/40'); }
-        else      { badge?.classList.add('hidden'); card?.classList.remove('border-amber-500/40'); }
+        else { badge?.classList.add('hidden'); card?.classList.remove('border-amber-500/40'); }
     }
 };
 
@@ -656,9 +656,9 @@ export const dom = {
 function showToast(message, type = 'success') {
     const colors = {
         success: '#4f46e5', // Indigo-600
-        error:   '#ef4444', // Red-500
+        error: '#ef4444', // Red-500
         warning: '#f59e0b', // Amber-500
-        info:    '#3b82f6', // Blue-500
+        info: '#3b82f6', // Blue-500
     };
     Toastify({
         text: message,
@@ -666,7 +666,7 @@ function showToast(message, type = 'success') {
         close: true,
         gravity: "top",
         position: "right",
-        backgroundColor: colors[type] || colors.success,
+        style: { background: colors[type] || colors.success },
     }).showToast();
 }
 window.showToast = showToast;
@@ -703,7 +703,7 @@ onAuthStateChanged(auth, async (user) => {
                         applyTheme(theme);
                         localStorage.setItem('rxm_theme', JSON.stringify(theme));
                     }
-                } catch (_e) {}
+                } catch (_e) { }
 
                 // ─ RBAC: Reveal the System Settings button (Super Admin only)
                 document.getElementById('btn-system-settings')?.classList.remove('hidden');
@@ -1071,7 +1071,7 @@ window.loadGlobalRoles = async function () {
         </div>
         <div id="roles-table-wrapper">
         <div class="p-12 text-center text-slate-500 flex flex-col items-center">
-            <i data-lucide="loader-2" class="w-8 h-8 animate-spin text-indigo-500 mb-4"></i>
+            <i data-lucide="loader-2" class="w-8 h-8 animate-spin text-blue-500 mb-4"></i>
             Coletando cargos...
         </div>
         </div>`;
@@ -1135,7 +1135,7 @@ window.loadGlobalRoles = async function () {
                         <td class="p-4 text-sm text-slate-400 font-mono">${data.acronym || '-'}</td>
                         <td class="p-4 text-sm text-slate-400 font-mono">${data.cbo || '-'}</td>
                         <td class="p-4 text-center">
-                            <button onclick="openGlobalRoleModal(${escapedData})" class="p-1.5 text-slate-400 hover:text-indigo-400 transition-colors rounded hover:bg-slate-800/50" title="Editar Cargo">
+                            <button onclick="openGlobalRoleModal(${escapedData})" class="p-1.5 text-slate-400 hover:text-blue-400 transition-colors rounded hover:bg-slate-800/50" title="Editar Cargo">
                                 <i data-lucide="edit" class="w-4 h-4"></i>
                             </button>
                             <button onclick="deleteGlobalRole('${doc.id}', '${data.name}')" class="p-1.5 text-slate-400 hover:text-red-400 transition-colors rounded hover:bg-slate-800/50" title="Excluir Cargo">
@@ -1262,11 +1262,11 @@ window.switchGlobalRoleTab = function (tabId) {
     if (tabId === 'MANAGEMENT') {
         document.getElementById('tab-management').classList.remove('hidden');
         document.getElementById('tab-management').classList.add('block');
-        if (btnMngt) btnMngt.className = "flex-1 py-4 text-sm font-bold border-b-2 transition-colors flex items-center justify-center gap-2 border-indigo-500 text-indigo-400 bg-indigo-500/5 rounded-t-lg";
+        if (btnMngt) btnMngt.className = "flex-1 py-4 text-sm font-bold border-b-2 transition-colors flex items-center justify-center gap-2 border-blue-500 text-blue-400 bg-blue-500/5 rounded-t-lg";
     } else if (tabId === 'PERMISSIONS') {
         document.getElementById('tab-permissions').classList.remove('hidden');
         document.getElementById('tab-permissions').classList.add('block');
-        if (btnPerm) btnPerm.className = "flex-1 py-4 text-sm font-bold border-b-2 transition-colors flex items-center justify-center gap-2 border-indigo-500 text-indigo-400 bg-indigo-500/5 rounded-t-lg";
+        if (btnPerm) btnPerm.className = "flex-1 py-4 text-sm font-bold border-b-2 transition-colors flex items-center justify-center gap-2 border-blue-500 text-blue-400 bg-blue-500/5 rounded-t-lg";
     } else {
         document.getElementById('tab-requirements').classList.remove('hidden');
         document.getElementById('tab-requirements').classList.add('block');
@@ -1311,8 +1311,8 @@ window.addGlobalRoleField = function (name = '', isRequired = false, type = 'tex
         </select>
 
         <label class="flex items-center gap-1.5 cursor-pointer border-l border-slate-800 pl-3 flex-shrink-0 w-24">
-            <input type="checkbox" class="custom-field-required rounded border-slate-700 bg-slate-900 text-indigo-600 focus:ring-indigo-600" ${isRequired ? 'checked' : ''}>
-            <span class="text-[10px] uppercase font-bold ${isRequired ? 'text-indigo-400' : 'text-slate-500'} toggle-label">Obrigat.</span>
+            <input type="checkbox" class="custom-field-required rounded border-slate-700 bg-slate-900 text-blue-600 focus:ring-blue-600" ${isRequired ? 'checked' : ''}>
+            <span class="text-[10px] uppercase font-bold ${isRequired ? 'text-blue-400' : 'text-slate-500'} toggle-label">Obrigat.</span>
         </label>
         <button type="button" onclick="this.closest('.flex').remove(); window.updateGlobalRoleEmptyState();" class="p-2 text-slate-500 hover:text-red-400 hover:bg-red-500/10 rounded transition-colors ml-1" title="Remover Campo">
             <i data-lucide="trash-2" class="w-4 h-4"></i>
@@ -1325,9 +1325,9 @@ window.addGlobalRoleField = function (name = '', isRequired = false, type = 'tex
     const label = row.querySelector('.toggle-label');
     checkbox.addEventListener('change', (e) => {
         if (e.target.checked) {
-            label.classList.replace('text-slate-500', 'text-indigo-400');
+            label.classList.replace('text-slate-500', 'text-blue-400');
         } else {
-            label.classList.replace('text-indigo-400', 'text-slate-500');
+            label.classList.replace('text-blue-400', 'text-slate-500');
         }
     });
 
@@ -1371,10 +1371,10 @@ window.saveGlobalRole = async function (e) {
 
     // Campos de Identificação Profissional (seção fixa)
     const PROF_DEFS = [
-        { key: 'councilNumber',        name: 'Número do Conselho', type: 'text' },
-        { key: 'councilUF',            name: 'UF do Conselho',     type: 'uf'   },
-        { key: 'councilAcronym',       name: 'Sigla do Conselho',  type: 'text' },
-        { key: 'councilCustomAcronym', name: 'Sigla Customizada',  type: 'text' }
+        { key: 'councilNumber', name: 'Número do Conselho', type: 'text' },
+        { key: 'councilUF', name: 'UF do Conselho', type: 'uf' },
+        { key: 'councilAcronym', name: 'Sigla do Conselho', type: 'text' },
+        { key: 'councilCustomAcronym', name: 'Sigla Customizada', type: 'text' }
     ];
     const professionalFields = PROF_DEFS.map(d => ({
         key: d.key,
@@ -1474,7 +1474,7 @@ window.loadGlobalAudit = async function loadGlobalAudit() {
     const auditContainer = document.getElementById('audit-table-container');
     auditContainer.innerHTML = `
         <div class="p-12 text-center text-slate-500 flex flex-col items-center">
-            <i data-lucide="loader-2" class="w-8 h-8 animate-spin text-indigo-500 mb-4"></i>
+            <i data-lucide="loader-2" class="w-8 h-8 animate-spin text-blue-500 mb-4"></i>
             Coletando logs globais...
         </div>`;
 
@@ -1596,101 +1596,101 @@ window.loadCmedStatus = async function loadCmedStatus() {
             </div>
             <div class="p-3 space-y-2">
                 ${topVersions.map(v => {
-                    const isActive = v.status === 'active';
-                    const borderColor = isActive ? 'border-emerald-500/50 bg-emerald-500/5' : 'border-slate-700 bg-slate-900/50';
+            const isActive = v.status === 'active';
+            const borderColor = isActive ? 'border-emerald-500/50 bg-emerald-500/5' : 'border-slate-700 bg-slate-900/50';
 
-                    // Data de criação
-                    const ts = v.activated_at || v.created_at;
-                    const dateStr = ts?.seconds
-                        ? new Date(ts.seconds * 1000).toLocaleString('pt-BR', {
-                            day: '2-digit', month: '2-digit', year: 'numeric',
-                            hour: '2-digit', minute: '2-digit'
-                          })
-                        : ts instanceof Date
-                            ? ts.toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' })
-                            : '—';
+            // Data de criação
+            const ts = v.activated_at || v.created_at;
+            const dateStr = ts?.seconds
+                ? new Date(ts.seconds * 1000).toLocaleString('pt-BR', {
+                    day: '2-digit', month: '2-digit', year: 'numeric',
+                    hour: '2-digit', minute: '2-digit'
+                })
+                : ts instanceof Date
+                    ? ts.toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' })
+                    : '—';
 
-                    // Badge ativa/inativa
-                    const statusBadge = isActive
-                        ? '<span class="text-emerald-400 font-bold bg-emerald-500/10 px-1.5 py-0.5 rounded border border-emerald-500/20 text-[9px]">ATIVA</span>'
-                        : '<span class="text-slate-400 font-bold bg-slate-800 px-1.5 py-0.5 rounded border border-slate-700 text-[9px]">INATIVA</span>';
+            // Badge ativa/inativa
+            const statusBadge = isActive
+                ? '<span class="text-emerald-400 font-bold bg-emerald-500/10 px-1.5 py-0.5 rounded border border-emerald-500/20 text-[9px]">ATIVA</span>'
+                : '<span class="text-slate-400 font-bold bg-slate-800 px-1.5 py-0.5 rounded border border-slate-700 text-[9px]">INATIVA</span>';
 
-                    // AI extraction status badge
-                    const aiStatus = v.ai_extraction_status || 'pending';
-                    const aiProgress = v.ai_extraction_progress || {};
-                    let aiBadge = '';
-                    if (aiStatus === 'completed') {
-                        const pct = aiProgress.total > 0
-                            ? ((aiProgress.total - (aiProgress.below_threshold || 0)) / aiProgress.total * 100).toFixed(1)
-                            : '—';
-                        aiBadge = `<span class="text-violet-400 bg-violet-500/10 px-1.5 py-0.5 rounded border border-violet-500/20 text-[9px] flex items-center gap-1">
+            // AI extraction status badge
+            const aiStatus = v.ai_extraction_status || 'pending';
+            const aiProgress = v.ai_extraction_progress || {};
+            let aiBadge = '';
+            if (aiStatus === 'completed') {
+                const pct = aiProgress.total > 0
+                    ? ((aiProgress.total - (aiProgress.below_threshold || 0)) / aiProgress.total * 100).toFixed(1)
+                    : '—';
+                aiBadge = `<span class="text-violet-400 bg-violet-500/10 px-1.5 py-0.5 rounded border border-violet-500/20 text-[9px] flex items-center gap-1">
                             <i data-lucide="sparkles" class="w-2.5 h-2.5"></i> IA ${pct}%
                         </span>`;
-                    } else if (aiStatus === 'running') {
-                        const pct = aiProgress.total > 0
-                            ? ((aiProgress.processed || 0) / aiProgress.total * 100).toFixed(0)
-                            : '0';
-                        aiBadge = `<span class="text-amber-400 bg-amber-500/10 px-1.5 py-0.5 rounded border border-amber-500/20 text-[9px] flex items-center gap-1">
+            } else if (aiStatus === 'running') {
+                const pct = aiProgress.total > 0
+                    ? ((aiProgress.processed || 0) / aiProgress.total * 100).toFixed(0)
+                    : '0';
+                aiBadge = `<span class="text-amber-400 bg-amber-500/10 px-1.5 py-0.5 rounded border border-amber-500/20 text-[9px] flex items-center gap-1">
                             <i data-lucide="loader-2" class="w-2.5 h-2.5 animate-spin"></i> IA ${pct}%
                         </span>`;
-                    } else {
-                        aiBadge = `<span class="text-slate-500 bg-slate-800 px-1.5 py-0.5 rounded border border-slate-700 text-[9px] flex items-center gap-1">
+            } else {
+                aiBadge = `<span class="text-slate-500 bg-slate-800 px-1.5 py-0.5 rounded border border-slate-700 text-[9px] flex items-center gap-1">
                             <i data-lucide="sparkles" class="w-2.5 h-2.5"></i> IA Pendente
                         </span>`;
-                    }
+            }
 
-                    // Nome do arquivo (curto)
-                    const fileName = v.source_file ?? '—';
-                    const fileShort = fileName.length > 25 ? fileName.substring(0, 23) + '…' : fileName;
+            // Nome do arquivo (curto)
+            const fileName = v.source_file ?? '—';
+            const fileShort = fileName.length > 25 ? fileName.substring(0, 23) + '…' : fileName;
 
-                    // Botão de ativar (apenas inativas)
-                    const activateBtn = !isActive
-                        ? `<button onclick="window.confirmActivateVersion('${v.id}', ${v.version})"
+            // Botão de ativar (apenas inativas)
+            const activateBtn = !isActive
+                ? `<button onclick="window.confirmActivateVersion('${v.id}', ${v.version})"
                             class="text-[9px] font-bold text-fuchsia-400 hover:text-white bg-fuchsia-500/10 hover:bg-fuchsia-600 px-2 py-1 rounded border border-fuchsia-500/20 hover:border-fuchsia-500 transition-all flex items-center gap-1"
                             title="Tornar esta versão ativa para todos os utilizadores">
                             <i data-lucide="power" class="w-3 h-3"></i> Ativar
                         </button>`
-                        : '';
+                : '';
 
-                    // Botão de extração IA
-                    let aiBtn = '';
-                    if (aiStatus === 'pending') {
-                        aiBtn = `<button onclick="window.runAiExtraction('${v.id}', ${v.version})"
+            // Botão de extração IA
+            let aiBtn = '';
+            if (aiStatus === 'pending') {
+                aiBtn = `<button onclick="window.runAiExtraction('${v.id}', ${v.version})"
                             class="text-[9px] font-bold text-violet-400 hover:text-white bg-violet-500/10 hover:bg-violet-600 px-2 py-1 rounded border border-violet-500/20 hover:border-violet-500 transition-all flex items-center gap-1"
                             title="Executar extração IA com Gemini Flash">
                             <i data-lucide="sparkles" class="w-3 h-3"></i> Extrair IA
                         </button>`;
-                    } else if (aiStatus === 'completed') {
-                        aiBtn = `<button onclick="window.runAiExtraction('${v.id}', ${v.version}, 80)"
+            } else if (aiStatus === 'completed') {
+                aiBtn = `<button onclick="window.runAiExtraction('${v.id}', ${v.version}, 80)"
                             class="text-[9px] font-bold text-slate-400 hover:text-violet-400 bg-slate-800 hover:bg-violet-500/10 px-2 py-1 rounded border border-slate-700 hover:border-violet-500/20 transition-all flex items-center gap-1"
                             title="Re-scan apenas itens de baixa confiança">
                             <i data-lucide="refresh-cw" class="w-3 h-3"></i> Re-scan
                         </button>`;
-                    } else if (aiStatus === 'error') {
-                        aiBtn = `<button onclick="window.runAiExtraction('${v.id}', ${v.version})"
+            } else if (aiStatus === 'error') {
+                aiBtn = `<button onclick="window.runAiExtraction('${v.id}', ${v.version})"
                             class="text-[9px] font-bold text-red-400 hover:text-white bg-red-500/10 hover:bg-red-600 px-2 py-1 rounded border border-red-500/20 hover:border-red-500 transition-all flex items-center gap-1"
                             title="Tentar novamente a extração IA">
                             <i data-lucide="alert-circle" class="w-3 h-3"></i> Retry IA
                         </button>`;
-                    }
-                    // Botão de reprocessamento regex
-                    const regexBtn = `<button onclick="window.runRegexReprocess('${v.id}', ${v.version})"
+            }
+            // Botão de reprocessamento regex
+            const regexBtn = `<button onclick="window.runRegexReprocess('${v.id}', ${v.version})"
                         class="text-[9px] font-bold text-cyan-400 hover:text-white bg-cyan-500/10 hover:bg-cyan-600 px-2 py-1 rounded border border-cyan-500/20 hover:border-cyan-500 transition-all flex items-center gap-1"
                         title="Reprocessar parsing regex (forma, concentração, confiança)">
                         <i data-lucide="regex" class="w-3 h-3"></i> Regex
                     </button>`;
 
-                    // Botão de revisão (apenas se IA já foi executada)
-                    const reviewBtn = (aiStatus === 'completed')
-                        ? `<button onclick="window.openAiReview('${v.id}', ${v.version})"
+            // Botão de revisão (apenas se IA já foi executada)
+            const reviewBtn = (aiStatus === 'completed')
+                ? `<button onclick="window.openAiReview('${v.id}', ${v.version})"
                             class="text-[9px] font-bold text-sky-400 hover:text-white bg-sky-500/10 hover:bg-sky-600 px-2 py-1 rounded border border-sky-500/20 hover:border-sky-500 transition-all flex items-center gap-1"
                             title="Revisar campos extraídos pela IA">
                             <i data-lucide="eye" class="w-3 h-3"></i> Revisar
                         </button>`
-                        : '';
-                    // running → no button (in progress)
+                : '';
+            // running → no button (in progress)
 
-                    return `
+            return `
                         <div class="flex items-center justify-between p-2.5 rounded-lg border ${borderColor} transition-all">
                             <div class="flex flex-col gap-1.5 min-w-0 flex-1">
                                 <div class="flex items-center gap-2 flex-wrap">
@@ -1720,7 +1720,7 @@ window.loadCmedStatus = async function loadCmedStatus() {
                                 ${activateBtn}
                             </div>
                         </div>`;
-                }).join('')}
+        }).join('')}
             </div>`;
 
         panel.classList.remove('hidden');
@@ -1838,11 +1838,11 @@ window.runRegexReprocess = async function runRegexReprocess(versionId, versionNu
         // 1. Cria doc de tracking
         const { serverTimestamp } = await import('https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js');
         await setDoc(doc(db, 'etl_runs', runId), {
-            type:        'regex_reprocess',
-            version_id:  versionId,
-            status:      'pending',
+            type: 'regex_reprocess',
+            version_id: versionId,
+            status: 'pending',
             filters,
-            created_at:  serverTimestamp(),
+            created_at: serverTimestamp(),
         });
 
         // 2. Fire-and-forget
@@ -1926,11 +1926,11 @@ window.runAiExtraction = async function runAiExtraction(versionId, versionNumber
         // 1. Cria doc de tracking
         const { serverTimestamp } = await import('https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js');
         await setDoc(doc(db, 'etl_runs', runId), {
-            type:        'ai_extraction',
-            version_id:  versionId,
-            status:      'pending',
-            filters:     { scope: formData.scope, threshold: formData.threshold },
-            created_at:  serverTimestamp(),
+            type: 'ai_extraction',
+            version_id: versionId,
+            status: 'pending',
+            filters: { scope: formData.scope, threshold: formData.threshold },
+            created_at: serverTimestamp(),
         });
 
         // 2. Fire-and-forget
@@ -2049,8 +2049,8 @@ window.renderAiReviewPage = function renderAiReviewPage() {
             const isApproved = ai.approved === true;
 
             const confColor = conf >= 90 ? 'text-emerald-400' :
-                              conf >= 70 ? 'text-amber-400' :
-                              conf >= 50 ? 'text-orange-400' : 'text-red-400';
+                conf >= 70 ? 'text-amber-400' :
+                    conf >= 50 ? 'text-orange-400' : 'text-red-400';
 
             const approvedBadge = isApproved
                 ? '<span class="text-[8px] bg-emerald-500/10 text-emerald-400 px-1 rounded">OK</span>'
@@ -2270,7 +2270,7 @@ window.loadOfficialFiles = async function loadOfficialFiles() {
     const filesContainer = document.getElementById('official-files-container');
     filesContainer.innerHTML = `
         <div class="col-span-1 md:col-span-2 lg:col-span-3 p-12 text-center text-slate-500 flex flex-col items-center">
-            <i data-lucide="loader-2" class="w-8 h-8 animate-spin text-indigo-500 mb-4"></i>
+            <i data-lucide="loader-2" class="w-8 h-8 animate-spin text-blue-500 mb-4"></i>
             Coletando versões das tabelas oficiais...
         </div>`;
 
@@ -2330,9 +2330,9 @@ window.loadOfficialFiles = async function loadOfficialFiles() {
 
                 // Display card for the table type
                 html += `
-                    <div class="bg-slate-950 p-5 rounded-xl border border-slate-800 hover:border-indigo-500/50 transition-colors group">
+                    <div class="bg-slate-950 p-5 rounded-xl border border-slate-800 hover:border-blue-500/50 transition-colors group">
                         <div class="flex items-center gap-4 mb-4">
-                            <div class="bg-slate-900 p-3 rounded-lg text-slate-400 group-hover:text-indigo-400 group-hover:bg-indigo-500/10 transition-colors">
+                            <div class="bg-slate-900 p-3 rounded-lg text-slate-400 group-hover:text-blue-400 group-hover:bg-blue-500/10 transition-colors">
                                 <i data-lucide="${iconStr}" class="w-6 h-6"></i>
                             </div>
                             <div>
@@ -2380,7 +2380,7 @@ window.loadOfficialFiles = async function loadOfficialFiles() {
                     const isCid10Type = fileType === 'cid_10';
                     const activateBtn = !isActive
                         ? `<button onclick="window.activateOfficialFileVersion('${v.id}', '${fileType}', ${v.version || 0}, '${v.url || ''}', '${v.storagePath || ''}')"
-                            class="text-[9px] font-bold text-indigo-400 hover:text-white bg-indigo-500/10 hover:bg-indigo-600 px-2 py-1 rounded border border-indigo-500/20 hover:border-indigo-500 transition-all flex items-center gap-1"
+                            class="text-[9px] font-bold text-blue-400 hover:text-white bg-blue-500/10 hover:bg-blue-600 px-2 py-1 rounded border border-blue-500/20 hover:border-blue-500 transition-all flex items-center gap-1"
                             title="${isCid10Type ? 'Ativar esta versão (reprocessa catálogo Firestore via ETL)' : 'Tornar esta versão a ativa para todos os utilizadores'}">
                             <i data-lucide="power" class="w-3 h-3"></i> Ativar
                           </button>`
@@ -2399,7 +2399,7 @@ window.loadOfficialFiles = async function loadOfficialFiles() {
                                         <div class="flex gap-1 items-center">
                                             ${activateBtn}
                                             <a href="${v.url}" target="_blank" rel="noopener noreferrer"
-                                               class="text-[10px] text-slate-400 hover:text-indigo-300 hover:bg-indigo-500/20 bg-slate-800 p-2 rounded transition-colors" title="Ver Arquivo .JSON Hospedado">
+                                               class="text-[10px] text-slate-400 hover:text-blue-300 hover:bg-blue-500/20 bg-slate-800 p-2 rounded transition-colors" title="Ver Arquivo .JSON Hospedado">
                                                 <i data-lucide="external-link" class="w-3.5 h-3.5"></i>
                                             </a>
                                             <button onclick="deleteOfficialFileVersion('${v.id}', '${v.storagePath || ''}', '${v.storagePathLite || ''}')"
@@ -2466,9 +2466,9 @@ window.deleteOfficialFileVersion = async function deleteOfficialFileVersion(docI
 // ── ATIVAR VERSÃO DE ARQUIVO OFICIAL (SIGTAP / CBO / TUSS / CID-10) ─────────
 window.activateOfficialFileVersion = async function activateOfficialFileVersion(docId, fileType, versionNum, fileUrl, rawStoragePath) {
     const label = {
-        cid_10:   'CID-10',
-        sigtap:   'SIGTAP',
-        tuss:     'TUSS',
+        cid_10: 'CID-10',
+        sigtap: 'SIGTAP',
+        tuss: 'TUSS',
         sus_cbos: 'CBO',
     }[fileType] || fileType;
 
@@ -2504,7 +2504,7 @@ window.activateOfficialFileVersion = async function activateOfficialFileVersion(
         }
 
         // 3. Invalida cache localStorage para este tipo
-        const prefix = 'ironhealth_sus_data_';
+        const prefix = 'regexmed_sus_data_';
         Object.keys(localStorage)
             .filter(k => k.startsWith(`${prefix}${fileType}`))
             .forEach(k => localStorage.removeItem(k));
@@ -2560,13 +2560,13 @@ window.reactivateCid10Version = async function reactivateCid10Version(rawStorage
         ).catch(() => ({ serverTimestamp }));
 
         await setDoc(doc(db, 'etl_runs', runId), {
-            type:             'cid10_reactivate',
-            source_file:      `Reativação v${versionNum}`,
-            raw_path:         newStoragePath,
+            type: 'cid10_reactivate',
+            source_file: `Reativação v${versionNum}`,
+            raw_path: newStoragePath,
             raw_download_url: downloadUrl,
-            row_count:        rawJson.length,
-            status:           'raw_uploaded',
-            created_at:       serverTimestamp(),
+            row_count: rawJson.length,
+            status: 'raw_uploaded',
+            created_at: serverTimestamp(),
         });
 
         // 4. Re-upload para o Storage (trigger de onCid10RawUpload)
@@ -2581,11 +2581,11 @@ window.reactivateCid10Version = async function reactivateCid10Version(rawStorage
             let settled = false;
             const STATUS_LABELS = {
                 raw_uploaded: 'Aguardando Cloud Function…',
-                running:      'Iniciando processamento…',
+                running: 'Iniciando processamento…',
                 transforming: 'Mapeando diagnósticos…',
-                loading:      'Gravando no Firestore…',
-                completed:    '✅ CID-10 reativado!',
-                failed:       '❌ Falha no processamento',
+                loading: 'Gravando no Firestore…',
+                completed: '✅ CID-10 reativado!',
+                failed: '❌ Falha no processamento',
             };
             const unsub = onSnapshot(runRef, async (snap) => {
                 if (settled || !snap.exists()) return;
@@ -2597,7 +2597,7 @@ window.reactivateCid10Version = async function reactivateCid10Version(rawStorage
                     settled = true;
                     unsub();
                     showToast(`✅ CID-10 v${versionNum} reativado! ${(data.saved_count || 0).toLocaleString('pt-BR')} diagnósticos carregados.`, 'success');
-                    await window.loadOfficialFiles().catch(() => {});
+                    await window.loadOfficialFiles().catch(() => { });
                     resolve();
                 } else if (status === 'failed' || status === 'error') {
                     settled = true;
@@ -2618,7 +2618,7 @@ window.reactivateCid10Version = async function reactivateCid10Version(rawStorage
                     settled = true;
                     unsub();
                     showToast('ETL CID-10 em andamento (continua em background).', 'info');
-                    window.loadOfficialFiles().catch(() => {});
+                    window.loadOfficialFiles().catch(() => { });
                     resolve();
                 }
             }, 12 * 60 * 1000);
@@ -2941,13 +2941,13 @@ async function handleOfficialFileUpload(e, config) {
             // [2] Criar doc de tracking em etl_runs
             const { serverTimestamp } = await import('https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js');
             await setDoc(doc(db, 'etl_runs', runId), {
-                type:             'cid10_import',
-                source_file:      file.name,
-                raw_path:         storagePath,
+                type: 'cid10_import',
+                source_file: file.name,
+                raw_path: storagePath,
                 raw_download_url: downloadUrl,
-                row_count:        jsonArray.length,
-                status:           'raw_uploaded',
-                created_at:       serverTimestamp(),
+                row_count: jsonArray.length,
+                status: 'raw_uploaded',
+                created_at: serverTimestamp(),
             });
 
             showToast('Upload concluído! Cloud Function processando…', 'info');
@@ -3132,7 +3132,7 @@ function pollProcessingRunStatus(runId, label) {
         runRef,
         async (snap) => {
             if (settled || !snap.exists()) return;
-            const data   = snap.data();
+            const data = snap.data();
             const status = data.status;
 
             if (!startedAt && data.started_at) {
@@ -3140,12 +3140,12 @@ function pollProcessingRunStatus(runId, label) {
             }
 
             if (status === 'running' || status === 'processing') {
-                const total     = data.total || 0;
+                const total = data.total || 0;
                 const processed = data.processed || 0;
-                const updated   = data.updated || 0;
-                const errors    = data.errors || 0;
-                const pct       = total > 0 ? Math.round((processed / total) * 100) : 0;
-                const eta       = _estimateEta(startedAt, processed, total);
+                const updated = data.updated || 0;
+                const errors = data.errors || 0;
+                const pct = total > 0 ? Math.round((processed / total) * 100) : 0;
+                const eta = _estimateEta(startedAt, processed, total);
 
                 // Atualiza HTML dentro do Swal
                 const htmlEl = document.getElementById('swal-progress-inner');
@@ -3161,7 +3161,7 @@ function pollProcessingRunStatus(runId, label) {
                 const updated = data.updated ?? data.processed ?? 0;
                 const total = data.total ?? 0;
                 showToast(`${label}: Concluído! ${updated}/${total}`, 'success');
-                await window.loadCmedStatus?.().catch(() => {});
+                await window.loadCmedStatus?.().catch(() => { });
             }
 
             if (status === 'cancelled') {
@@ -3169,10 +3169,10 @@ function pollProcessingRunStatus(runId, label) {
                 unsubscribe();
                 Swal.close();
                 const processed = data.processed || 0;
-                const total     = data.total || 0;
-                const offset    = data.last_processed_offset || processed;
+                const total = data.total || 0;
+                const offset = data.last_processed_offset || processed;
                 showToast(`${label}: Cancelado — ${processed}/${total} processados`, 'warning');
-                await window.loadCmedStatus?.().catch(() => {});
+                await window.loadCmedStatus?.().catch(() => { });
                 // Oferece retomar
                 if (offset > 0 && offset < total) {
                     _offerResume(runId, label, data);
@@ -3184,10 +3184,10 @@ function pollProcessingRunStatus(runId, label) {
                 unsubscribe();
                 Swal.close();
                 const processed = data.processed || 0;
-                const total     = data.total || 0;
-                const offset    = data.last_processed_offset || 0;
+                const total = data.total || 0;
+                const offset = data.last_processed_offset || 0;
                 showToast(`${label}: Falha — ${data.error_message || 'Erro desconhecido'}`, 'error');
-                await window.loadCmedStatus?.().catch(() => {});
+                await window.loadCmedStatus?.().catch(() => { });
                 // Oferece retomar se houve progresso parcial
                 if (offset > 0 && offset < total) {
                     _offerResume(runId, label, data);
@@ -3218,7 +3218,7 @@ function _buildProgressHtml(pct, processed, total, updated, eta, errors = 0) {
     const etaStr = eta ? `~${eta}` : '—';
     return `<div id="swal-progress-inner">
         <div class="w-full bg-gray-200 rounded-full h-3 mt-2 mb-3 overflow-hidden">
-            <div class="h-full rounded-full transition-all duration-500 ${pct >= 100 ? 'bg-green-500' : 'bg-indigo-500'}"
+            <div class="h-full rounded-full transition-all duration-500 ${pct >= 100 ? 'bg-green-500' : 'bg-blue-500'}"
                  style="width: ${pct}%"></div>
         </div>
         <div style="display:flex; justify-content:space-between; font-size:12px; color:#666;">
@@ -3243,10 +3243,10 @@ function _estimateEta(startedAt, processed, total) {
 
 /** Oferece retomar um run cancelado/falhado via SweetAlert */
 async function _offerResume(oldRunId, label, runData) {
-    const offset    = runData.last_processed_offset || 0;
-    const total     = runData.total || 0;
+    const offset = runData.last_processed_offset || 0;
+    const total = runData.total || 0;
     const remaining = total - offset;
-    const type      = runData.type; // 'regex_reprocess' ou 'ai_extraction'
+    const type = runData.type; // 'regex_reprocess' ou 'ai_extraction'
     const versionId = runData.version_id;
 
     const { isConfirmed } = await Swal.fire({
@@ -3263,7 +3263,7 @@ async function _offerResume(oldRunId, label, runData) {
     if (!isConfirmed) return;
 
     const newRunId = `${type === 'ai_extraction' ? 'ai' : 'regex'}_resume_${Date.now()}`;
-    const filters  = runData.filters || {};
+    const filters = runData.filters || {};
 
     try {
         const { serverTimestamp } = await import('https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js');
@@ -3310,12 +3310,12 @@ async function _offerResume(oldRunId, label, runData) {
 function pollEtlRunStatus(runId, btn, oldHtml) {
     const STATUS_LABELS = {
         raw_uploaded: 'Aguardando Cloud Function…',
-        running:      'Iniciando processamento…',
+        running: 'Iniciando processamento…',
         transforming: 'Mapeando substâncias…',
-        loading:      'Gravando no Firestore…',
-        completed:    '✅ Concluído!',
-        failed:       '❌ Falha no processamento',
-        error:        '❌ Erro no processamento',
+        loading: 'Gravando no Firestore…',
+        completed: '✅ Concluído!',
+        failed: '❌ Falha no processamento',
+        error: '❌ Erro no processamento',
     };
 
     const TIMEOUT_MS = 10 * 60 * 1000; // 10 minutos
@@ -3330,9 +3330,9 @@ function pollEtlRunStatus(runId, btn, oldHtml) {
                 if (settled) return;
                 if (!snap.exists()) return; // doc ainda não existe
 
-                const data   = snap.data();
+                const data = snap.data();
                 const status = data.status || 'raw_uploaded';
-                const label  = STATUS_LABELS[status] || status;
+                const label = STATUS_LABELS[status] || status;
 
                 btn.innerHTML = `<i data-lucide="loader-2" class="w-4 h-4 animate-spin text-white"></i> ${label}`;
                 if (window.lucide) window.lucide.createIcons();
@@ -3341,8 +3341,8 @@ function pollEtlRunStatus(runId, btn, oldHtml) {
                     settled = true;
                     unsubscribe();
 
-                    const saved   = data.saved_count ?? '';
-                    const version = data.version_id   ?? '';
+                    const saved = data.saved_count ?? '';
+                    const version = data.version_id ?? '';
                     showToast(
                         `✅ Versão CMED criada com ${saved} medicamentos (INATIVA). Active-a no painel.`,
                         'success'
@@ -3353,8 +3353,8 @@ function pollEtlRunStatus(runId, btn, oldHtml) {
                     if (window.lucide) window.lucide.createIcons();
 
                     // Refresca painéis de status e grid de versões
-                    if (window.loadCmedStatus)    await window.loadCmedStatus().catch(() => {});
-                    if (window.loadOfficialFiles) await window.loadOfficialFiles().catch(() => {});
+                    if (window.loadCmedStatus) await window.loadCmedStatus().catch(() => { });
+                    if (window.loadOfficialFiles) await window.loadOfficialFiles().catch(() => { });
 
                     resolve();
 
@@ -3406,7 +3406,7 @@ window.testResend = async () => {
         const { getFunctions, httpsCallable } = await import("https://www.gstatic.com/firebasejs/11.6.1/firebase-functions.js");
         const app = firebase.app(); // Reuses existing app
         const functions = getFunctions(app, 'southamerica-east1');
-        
+
         Toastify({
             text: "Iniciando disparo do Antigravity Resend...",
             duration: 3000,
@@ -3415,7 +3415,7 @@ window.testResend = async () => {
         }).showToast();
 
         const sendEmail = httpsCallable(functions, 'antigravitySendEmail');
-        
+
         const res = await sendEmail({
             to: firebase.auth().currentUser?.email || 'admin@regexmed.com.br',
             subject: 'Teste Antigravity Resend',

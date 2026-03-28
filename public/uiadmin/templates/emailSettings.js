@@ -9,14 +9,14 @@ export const EmailSettingsView = {
             <div class="mb-8 flex justify-between items-end">
                 <div>
                     <div class="flex items-center gap-3 mb-1">
-                        <div class="p-2.5 rounded-xl bg-indigo-500/20 border border-indigo-500/30 shadow-[0_0_15px_rgba(99,102,241,0.2)]">
-                            <i data-lucide="rocket" class="w-6 h-6 text-indigo-400"></i>
+                        <div class="p-2.5 rounded-xl bg-blue-500/20 border border-blue-500/30 shadow-[0_0_15px_rgba(99,102,241,0.2)]">
+                            <i data-lucide="rocket" class="w-6 h-6 text-blue-400"></i>
                         </div>
                         <div>
-                            <p class="text-[10px] uppercase tracking-widest text-indigo-500 font-bold flex items-center gap-2">
+                            <p class="text-[10px] uppercase tracking-widest text-blue-500 font-bold flex items-center gap-2">
                                 <span class="relative flex h-2 w-2">
-                                  <span class="animate-ping absolute inline-flex h-full w-full rounded-full bg-indigo-400 opacity-75"></span>
-                                  <span class="relative inline-flex rounded-full h-2 w-2 bg-indigo-500"></span>
+                                  <span class="animate-ping absolute inline-flex h-full w-full rounded-full bg-blue-400 opacity-75"></span>
+                                  <span class="relative inline-flex rounded-full h-2 w-2 bg-blue-500"></span>
                                 </span>
                                 Antigravity Mode
                             </p>
@@ -28,7 +28,7 @@ export const EmailSettingsView = {
                     </p>
                 </div>
                 
-                <button type="button" onclick="window.testResend()" class="bg-indigo-600 hover:bg-indigo-500 text-white px-5 py-2.5 rounded-lg font-bold flex items-center gap-2 transition-all shadow-lg shadow-indigo-600/20 hover:shadow-indigo-500/40 border border-indigo-500/50 hover:-translate-y-0.5">
+                <button type="button" onclick="window.testResend()" class="bg-blue-600 hover:bg-blue-500 text-white px-5 py-2.5 rounded-lg font-bold flex items-center gap-2 transition-all shadow-lg shadow-blue-600/20 hover:shadow-blue-500/40 border border-blue-500/50 hover:-translate-y-0.5">
                     <i data-lucide="send" class="w-4 h-4"></i> Disparar Teste
                 </button>
             </div>
@@ -37,19 +37,19 @@ export const EmailSettingsView = {
             <div class="grid grid-cols-1 lg:grid-cols-3 gap-6 mb-8">
                 
                 <!-- Cota Card -->
-                <div class="bg-gradient-to-br from-slate-900 to-slate-950 border border-slate-800 rounded-2xl p-6 relative overflow-hidden group hover:border-indigo-500/50 transition-colors">
+                <div class="bg-gradient-to-br from-slate-900 to-slate-950 border border-slate-800 rounded-2xl p-6 relative overflow-hidden group hover:border-blue-500/50 transition-colors">
                     <div class="absolute top-0 right-0 p-4 opacity-10 group-hover:opacity-20 transition-opacity">
-                        <i data-lucide="pie-chart" class="w-24 h-24 text-indigo-400"></i>
+                        <i data-lucide="pie-chart" class="w-24 h-24 text-blue-400"></i>
                     </div>
                     <p class="text-slate-400 text-xs font-bold tracking-wider uppercase mb-1">Cota Mensal</p>
                     <div class="flex items-end gap-2 mb-4">
-                        <h4 class="text-4xl font-mono font-bold text-white">4.2<span class="text-indigo-500">%</span></h4>
+                        <h4 class="text-4xl font-mono font-bold text-white">4.2<span class="text-blue-500">%</span></h4>
                         <span class="text-slate-500 text-sm mb-1 line-through">126 / 3000 envios</span>
                     </div>
                     
                     <!-- Progress Bar -->
                     <div class="w-full bg-slate-800 rounded-full h-2 mb-2 overflow-hidden border border-slate-700">
-                        <div class="bg-gradient-to-r from-indigo-600 to-fuchsia-500 h-2 rounded-full shadow-[0_0_10px_rgba(99,102,241,0.5)]" style="width: 4.2%"></div>
+                        <div class="bg-gradient-to-r from-blue-600 to-fuchsia-500 h-2 rounded-full shadow-[0_0_10px_rgba(99,102,241,0.5)]" style="width: 4.2%"></div>
                     </div>
                     <p class="text-[10px] text-slate-500 text-right">Renova em 14 dias</p>
                 </div>
@@ -94,10 +94,10 @@ export const EmailSettingsView = {
                 <div class="bg-slate-900 border border-slate-800 rounded-2xl flex flex-col overflow-hidden">
                     <div class="p-4 border-b border-slate-800 flex justify-between items-center bg-slate-900/50">
                         <h4 class="font-bold text-white flex items-center gap-2">
-                            <i data-lucide="file-code-2" class="w-4 h-4 text-indigo-400"></i>
+                            <i data-lucide="file-code-2" class="w-4 h-4 text-blue-400"></i>
                             Editor de Templates
                         </h4>
-                        <select class="bg-slate-950 border border-slate-700 text-slate-300 text-xs rounded px-2 py-1 outline-none focus:border-indigo-500">
+                        <select class="bg-slate-950 border border-slate-700 text-slate-300 text-xs rounded px-2 py-1 outline-none focus:border-blue-500">
                             <option>Convite / Boas-vindas</option>
                             <option>Redefinição de Senha</option>
                         </select>
@@ -141,7 +141,7 @@ export const EmailSettingsView = {
                                 <tr class="hover:bg-slate-800/20">
                                     <td class="px-4 py-3"><div class="text-white text-xs">admin@hospital.com</div><div class="text-[10px]">Há 2 horas</div></td>
                                     <td class="px-4 py-3 text-xs">Reset de Senha</td>
-                                    <td class="px-4 py-3 text-right"><span class="bg-indigo-500/10 text-indigo-400 px-2 py-0.5 rounded text-[10px] font-bold border border-indigo-500/20">Aberto</span></td>
+                                    <td class="px-4 py-3 text-right"><span class="bg-blue-500/10 text-blue-400 px-2 py-0.5 rounded text-[10px] font-bold border border-blue-500/20">Aberto</span></td>
                                 </tr>
                                 <tr class="hover:bg-slate-800/20">
                                     <td class="px-4 py-3"><div class="text-white text-xs">falso.email@dominio.err...</div><div class="text-[10px]">Há 1 dia</div></td>

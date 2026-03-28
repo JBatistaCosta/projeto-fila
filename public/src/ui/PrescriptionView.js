@@ -1,5 +1,7 @@
 // src/ui/PrescriptionView.js
 
+import { PrintUtils } from './PrintUtils.js';
+
 export const PrescriptionView = {
 
     /**
@@ -93,6 +95,23 @@ export const PrescriptionView = {
                                     <textarea id="input-med-name" rows="1" autocomplete="off" class="w-full border p-2 rounded focus:ring-2 ring-blue-200 outline-none resize-y text-sm transition-shadow" placeholder="Busque no catálogo (Nome Comercial/Genérico)..."></textarea>
                                     <div id="search-results-ambulatory" class="absolute z-50 w-full mt-1 bg-white border border-slate-200 rounded-lg shadow-2xl max-h-64 overflow-y-auto hidden"></div>
                                 </div>
+                                <div id="med-source-toggles" class="flex gap-1.5 mt-1.5">
+                                    <button type="button" data-source="personal"
+                                        class="med-source-toggle active text-[10px] font-bold px-2 py-1 rounded-full border transition-all duration-150
+                                               bg-violet-100 text-violet-700 border-violet-300">
+                                        ★ Favoritos
+                                    </button>
+                                    <button type="button" data-source="institutional"
+                                        class="med-source-toggle active text-[10px] font-bold px-2 py-1 rounded-full border transition-all duration-150
+                                               bg-teal-100 text-teal-700 border-teal-300">
+                                        &#127973; Padronizados
+                                    </button>
+                                    <button type="button" data-source="global"
+                                        class="med-source-toggle active text-[10px] font-bold px-2 py-1 rounded-full border transition-all duration-150
+                                               bg-blue-100 text-blue-700 border-blue-300">
+                                        &#127760; Global
+                                    </button>
+                                </div>
                                 <input type="hidden" id="input-med-special" value="false">
                             </div>
                             
@@ -131,7 +150,7 @@ export const PrescriptionView = {
 
                   <div class="flex-none bg-gray-100 p-4 rounded-b-xl border-t flex flex-col md:flex-row justify-between items-center gap-4">
                      <div class="flex items-center gap-2 w-full md:w-auto bg-white p-1 rounded border shadow-sm">
-                        <button id="btn-open-templates" class="bg-indigo-50 hover:bg-indigo-100 text-indigo-700 font-bold py-1 px-3 rounded shadow-sm border border-indigo-200 flex items-center gap-2 transition">
+                        <button id="btn-open-templates" class="bg-blue-50 hover:bg-blue-100 text-blue-700 font-bold py-1 px-3 rounded shadow-sm border border-blue-200 flex items-center gap-2 transition">
                             <span>📑</span> Abrir Protocolos
                         </button>
                         <button id="btn-load-template" class="text-blue-600 hover:bg-blue-50 px-2 py-1 rounded text-sm font-bold">Carregar</button>
@@ -228,8 +247,9 @@ export const PrescriptionView = {
      */
     getPrintHTML(data, config, authUser, type = 'SIMPLES') {
         const now = new Date();
-        const dateString = now.toLocaleDateString('pt-BR', { day: '2-digit', month: 'long', year: 'numeric' });
-        const timeString = now.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+        const TZ = 'America/Sao_Paulo';
+        const dateString = now.toLocaleDateString('pt-BR', { timeZone: TZ, day: '2-digit', month: 'long', year: 'numeric' });
+        const timeString = now.toLocaleTimeString('pt-BR', { timeZone: TZ, hour: '2-digit', minute: '2-digit' });
 
         const localSettings = JSON.parse(localStorage.getItem('doctorSettings') || '{}');
         const doctorName = localSettings.name || window.state?.userDisplayName || authUser.displayName || 'Médico Responsável';
@@ -417,8 +437,8 @@ export const PrescriptionView = {
                 <div class="data-box">
                     <div style="margin-bottom: 3px;"><strong>Nome:</strong> ${data.name}</div>
                     <div style="margin-bottom: 3px;">
-                        <strong>Nascimento:</strong> ${data.birthdate || '--/--/----'} ${data.age ? `(${data.age})` : ''} 
-                        ${data.gender ? ` &nbsp;|&nbsp; <strong>Sexo:</strong> ${data.gender}` : ''} 
+                        <strong>Nascimento:</strong> ${PrintUtils.formatBirthdate(data.birthdate)} ${data.age ? `(${data.age})` : ''}
+                        ${data.gender ? ` &nbsp;|&nbsp; <strong>Sexo:</strong> ${data.gender}` : ''}
                         ${data.cpf ? ` &nbsp;|&nbsp; <strong>CPF:</strong> ${data.cpf}` : ''}
                         ${data.cns ? ` &nbsp;|&nbsp; <strong>CNS:</strong> ${data.cns}` : ''}
                     </div>

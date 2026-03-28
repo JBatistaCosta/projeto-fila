@@ -68,15 +68,6 @@ service cloud.firestore {
       }
     }
 
-    // --- TV PAIRINGS (global collection) ---
-    // TVs write their own pairing doc without auth; admins update to link them.
-    match /tv_pairings/{deviceId} {
-      allow read:   if true;   // TV checks its own LINKED status without auth
-      allow create: if true;   // TV registers itself without auth
-      allow update: if true;   // TV updates timestamps; admin links/unlinks
-      allow delete: if isSuperAdmin() || request.auth != null;
-    }
-
     // --- 2. MEDICAMENTOS (CATÁLOGO GLOBAL) ---
     match /medications/{medicationId} {
       // Qualquer médico logado pode ler e escrever no catálogo
@@ -226,33 +217,56 @@ service cloud.firestore {
 
     // --- 15. TV PAIRINGS (Pareamento de Dispositivos Smart TV) ---
     // Qualquer cliente pode criar um documento de pareamento (a TV não está autenticada).
-    // A leitura é liberada para o dispositivo identificar seu próprio status.
-    // Apenas admins autenticados da instituição podem atualizar (vincular/desvincular).
+    // A leitura é liberada para o dispositivo identificar seu próprio status sem auth.
+    // Apenas admins com cargo ADM ou SYS_ADMIN podem vincular/desvincular.
     match /tv_pairings/{pairingId} {
 
-      // CREATE: qualquer um pode criar — a TV não tem sessão de auth.
-      // Campos permitidos: code (string 6 chars), deviceId, status='PENDING', createdAt, expiresAt.
-      allow create: if request.resource.data.keys().hasOnly(['code','deviceId','status','createdAt','expiresAt'])
+      // READ: TV (sem auth) precisa consultar o status do próprio pareamento.
+      allow read: if true;
+
+      // CREATE: TV (sem auth) registra-se; valida campos e status inicial PENDING.
+      allow create: if request.resource.data.keys().hasOnly(['code', 'deviceId', 'status', 'createdAt', 'expiresAt'])
                     && request.resource.data.status == 'PENDING'
                     && request.resource.data.code is string
                     && request.resource.data.code.size() == 6
                     && request.resource.data.deviceId is string;
 
-      // READ: documento próprio (pelo deviceId) OU admin autenticado de qualquer instituição.
-      allow read: if (resource.data.deviceId == request.resource.data.deviceId)
-                  || isAuthenticated();
+      // UPDATE — Caminho 1: TV (sem auth) atualiza apenas heartbeat enquanto aguarda vínculo.
+      // Restringe campos a lastSeen/updatedAt e só permite quando status ainda é PENDING.
+      allow update: if !isAuthenticated()
+                    && resource.data.status == 'PENDING'
+                    && request.resource.data.diff(resource.data).affectedKeys()
+                         .hasOnly(['lastSeen', 'updatedAt']);
 
-      // UPDATE: apenas admins autenticados.
-      // Permite LINKED (admin vincula) ou UNLINKED (admin desvincula).
+      // UPDATE — Caminho 2: Admin vincula a TV a uma instituição (PENDING → LINKED).
+      // Valida: autenticado · transição de status · apenas campos de vínculo · cargo ADM/SYS_ADMIN.
       allow update: if isAuthenticated()
-                    && (request.resource.data.status == 'LINKED' || request.resource.data.status == 'UNLINKED')
+                    && resource.data.status == 'PENDING'
+                    && request.resource.data.status == 'LINKED'
+                    && request.resource.data.diff(resource.data).affectedKeys()
+                         .hasOnly(['status', 'institution_id', 'location_id', 'linkedBy', 'linkedAt'])
+                    && request.resource.data.linkedBy == request.auth.uid
                     && (
-                      // Deve ser membro de alguma instituição (verificação leve — trust client+rules)
-                      request.resource.data.linkedBy == request.auth.uid ||
-                      request.resource.data.unlinkedBy == request.auth.uid
-                    );
+                         isSuperAdmin() ||
+                         'ADM' in get(/databases/$(database)/documents/institutions/$(request.resource.data.institution_id)/users/$(request.auth.uid)).data.roles ||
+                         'SYS_ADMIN' in get(/databases/$(database)/documents/institutions/$(request.resource.data.institution_id)/users/$(request.auth.uid)).data.roles
+                       );
 
-      // DELETE: apenas SuperAdmin
+      // UPDATE — Caminho 3: Admin desvincula a TV (LINKED → UNLINKED).
+      // institution_id lido do recurso existente (resource.data) pois está sendo removido.
+      allow update: if isAuthenticated()
+                    && resource.data.status == 'LINKED'
+                    && request.resource.data.status == 'UNLINKED'
+                    && request.resource.data.diff(resource.data).affectedKeys()
+                         .hasOnly(['status', 'unlinkedBy', 'unlinkedAt'])
+                    && request.resource.data.unlinkedBy == request.auth.uid
+                    && (
+                         isSuperAdmin() ||
+                         'ADM' in get(/databases/$(database)/documents/institutions/$(resource.data.institution_id)/users/$(request.auth.uid)).data.roles ||
+                         'SYS_ADMIN' in get(/databases/$(database)/documents/institutions/$(resource.data.institution_id)/users/$(request.auth.uid)).data.roles
+                       );
+
+      // DELETE: apenas SuperAdmin.
       allow delete: if isSuperAdmin();
     }
   }

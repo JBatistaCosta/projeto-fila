@@ -11,7 +11,7 @@ export const RolesView = {
                         </h3>
                         <div class="flex items-center gap-3">
                             <button onclick="window.openGlobalRoleModal()"
-                                class="bg-indigo-600 hover:bg-indigo-500 text-white px-4 py-2 rounded-lg text-sm font-bold flex items-center gap-2 transition-colors">
+                                class="bg-blue-600 hover:bg-blue-500 text-white px-4 py-2 rounded-lg text-sm font-bold flex items-center gap-2 transition-colors">
                                 <i data-lucide="plus" class="w-4 h-4"></i> Novo Cargo Global
                             </button>
                             <button onclick="window.loadGlobalRoles()"
@@ -24,7 +24,7 @@ export const RolesView = {
 
                     <div class="overflow-x-auto" id="global-roles-container">
                         <div class="p-12 text-center text-slate-500 flex flex-col items-center">
-                            <i data-lucide="loader-2" class="w-8 h-8 animate-spin text-indigo-500 mb-4"></i>
+                            <i data-lucide="loader-2" class="w-8 h-8 animate-spin text-blue-500 mb-4"></i>
                             Carregando cargos...
                         </div>
                     </div>

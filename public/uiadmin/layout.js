@@ -7,13 +7,11 @@ export const Layout = {
     <aside id="main-sidebar"
         class="hidden w-64 bg-slate-900 border-r border-slate-800 flex-col z-10 transition-all duration-300">
         <div class="p-6 flex items-center gap-3 border-b border-slate-800">
-            <div class="bg-indigo-600 p-2 rounded-lg shadow-lg shadow-indigo-900/20">
-                <i data-lucide="shield" class="w-5 h-5 text-white"></i>
-            </div>
+            <img src="/assets/symbol.png" class="h-8 w-auto mr-2" alt="RegexMed Símbolo">
             <div>
-                <h1 class="font-bold tracking-tight text-white">IronHealth</h1>
+                <h1 class="font-bold tracking-tight text-white">RegexMed</h1>
                 <span
-                    class="text-[10px] uppercase text-indigo-400 font-bold tracking-widest bg-indigo-500/10 px-1.5 py-0.5 rounded border border-indigo-500/20">
+                    class="text-[10px] uppercase text-blue-400 font-bold tracking-widest bg-blue-500/10 px-1.5 py-0.5 rounded border border-blue-500/20">
                     SUPER ADMIN
                 </span>
             </div>
@@ -21,7 +19,7 @@ export const Layout = {
 
         <nav class="flex-1 p-4 space-y-1 overflow-y-auto custom-scrollbar">
             <a href="#" onclick="switchTab('dashboard')" id="nav-dashboard"
-                class="flex items-center gap-3 px-4 py-3 rounded-lg text-sm font-medium transition-all duration-200 group bg-indigo-600 text-white shadow-lg shadow-indigo-900/30 border border-indigo-500">
+                class="flex items-center gap-3 px-4 py-3 rounded-lg text-sm font-medium transition-all duration-200 group bg-blue-600 text-white shadow-lg shadow-blue-900/30 border border-blue-500">
                 <i data-lucide="building-2" class="w-5 h-5 text-current group-hover:text-white"></i>
                 Hospitais (Clientes)
             </a>
@@ -71,7 +69,7 @@ export const Layout = {
         <div class="p-4 border-t border-slate-800 bg-slate-900/30">
             <div class="flex items-center gap-3 mb-4">
                 <div id="user-avatar"
-                    class="w-8 h-8 rounded-full bg-gradient-to-br from-indigo-500 to-purple-600 flex items-center justify-center text-xs font-bold border border-white/10 uppercase">
+                    class="w-8 h-8 rounded-full bg-gradient-to-br from-blue-500 to-purple-600 flex items-center justify-center text-xs font-bold border border-white/10 uppercase">
                     --
                 </div>
                 <div class="overflow-hidden">

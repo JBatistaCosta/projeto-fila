@@ -38,7 +38,7 @@ function renderNursingRow(p) {
                         👤 Atender
                     </button>
                     <button data-action="nursing-call" data-id="${p.id}"
-                        class="py-2 px-3 bg-indigo-500 text-white rounded-lg hover:bg-indigo-600 text-xs font-bold transition shadow-sm">
+                        class="py-2 px-3 bg-blue-500 text-white rounded-lg hover:bg-blue-600 text-xs font-bold transition shadow-sm">
                         📢 Chamar
                     </button>
                 </div>
@@ -191,6 +191,16 @@ export const nursing = (patients, userUid, state) => {
         const age = calculateAge(patient.birthdate);
         const ageStr = age ? `${age} anos` : '';
         const arrival = patient.doctorFinishTimestamp ? formatTime(patient.doctorFinishTimestamp) : '--:--';
+
+        // Leitura dos rascunhos — protege contra re-renders do onSnapshot
+        const _nursEvolDraft = (() => {
+            try { return localStorage.getItem(`draft_nurs_evol_${state.establishmentId || 'x'}_${patient.id}`) || ''; }
+            catch (_) { return ''; }
+        })();
+        const _nursVitalsDraft = (() => {
+            try { return JSON.parse(localStorage.getItem(`draft_nurs_vitals_${state.establishmentId || 'x'}_${patient.id}`) || 'null'); }
+            catch (_) { return null; }
+        })();
         const typeLabel = patient.nursingType === 'internamento' ? '🛏️ INTERNAMENTO' : '💊 OBSERVAÇÃO';
         const typeColor = patient.nursingType === 'internamento' ? 'from-orange-500 to-amber-500' : 'from-emerald-500 to-teal-500';
 
@@ -311,27 +321,27 @@ export const nursing = (patients, userUid, state) => {
                                 <div class="grid grid-cols-3 gap-2 mb-3">
                                     <div>
                                         <label class="text-[10px] text-slate-500 block mb-0.5">🫀 PA</label>
-                                        <input type="text" id="nurs-pa" class="w-full text-xs border border-slate-200 rounded-lg px-2 py-1.5 focus:ring-2 focus:ring-sky-500/20 outline-none" placeholder="120/80">
+                                        <input type="text" id="nurs-pa" value="${_nursVitalsDraft?.pa || ''}" class="w-full text-xs border border-slate-200 rounded-lg px-2 py-1.5 focus:ring-2 focus:ring-sky-500/20 outline-none" placeholder="120/80">
                                     </div>
                                     <div>
                                         <label class="text-[10px] text-slate-500 block mb-0.5">❤️ FC</label>
-                                        <input type="number" id="nurs-fc" class="w-full text-xs border border-slate-200 rounded-lg px-2 py-1.5 focus:ring-2 focus:ring-sky-500/20 outline-none" placeholder="bpm">
+                                        <input type="number" id="nurs-fc" value="${_nursVitalsDraft?.fc || ''}" class="w-full text-xs border border-slate-200 rounded-lg px-2 py-1.5 focus:ring-2 focus:ring-sky-500/20 outline-none" placeholder="bpm">
                                     </div>
                                     <div>
                                         <label class="text-[10px] text-slate-500 block mb-0.5">🫁 FR</label>
-                                        <input type="number" id="nurs-fr" class="w-full text-xs border border-slate-200 rounded-lg px-2 py-1.5 focus:ring-2 focus:ring-sky-500/20 outline-none" placeholder="irpm">
+                                        <input type="number" id="nurs-fr" value="${_nursVitalsDraft?.fr || ''}" class="w-full text-xs border border-slate-200 rounded-lg px-2 py-1.5 focus:ring-2 focus:ring-sky-500/20 outline-none" placeholder="irpm">
                                     </div>
                                     <div>
                                         <label class="text-[10px] text-slate-500 block mb-0.5">🌡️ Temp</label>
-                                        <input type="number" id="nurs-temp" class="w-full text-xs border border-slate-200 rounded-lg px-2 py-1.5 focus:ring-2 focus:ring-sky-500/20 outline-none" step="0.1" placeholder="°C">
+                                        <input type="number" id="nurs-temp" value="${_nursVitalsDraft?.temp || ''}" class="w-full text-xs border border-slate-200 rounded-lg px-2 py-1.5 focus:ring-2 focus:ring-sky-500/20 outline-none" step="0.1" placeholder="°C">
                                     </div>
                                     <div>
                                         <label class="text-[10px] text-slate-500 block mb-0.5">💨 SpO2</label>
-                                        <input type="number" id="nurs-spo2" class="w-full text-xs border border-slate-200 rounded-lg px-2 py-1.5 focus:ring-2 focus:ring-sky-500/20 outline-none" placeholder="%">
+                                        <input type="number" id="nurs-spo2" value="${_nursVitalsDraft?.spo2 || ''}" class="w-full text-xs border border-slate-200 rounded-lg px-2 py-1.5 focus:ring-2 focus:ring-sky-500/20 outline-none" placeholder="%">
                                     </div>
                                     <div>
                                         <label class="text-[10px] text-slate-500 block mb-0.5">🩸 Glicemia</label>
-                                        <input type="number" id="nurs-glic" class="w-full text-xs border border-slate-200 rounded-lg px-2 py-1.5 focus:ring-2 focus:ring-sky-500/20 outline-none" placeholder="mg/dl">
+                                        <input type="number" id="nurs-glic" value="${_nursVitalsDraft?.glic || ''}" class="w-full text-xs border border-slate-200 rounded-lg px-2 py-1.5 focus:ring-2 focus:ring-sky-500/20 outline-none" placeholder="mg/dl">
                                     </div>
                                 </div>
                                 <button data-action="nursing-save-vitals" data-id="${patient.id}" class="w-full py-2 bg-sky-500 text-white rounded-lg hover:bg-sky-600 text-xs font-bold transition shadow-sm">
@@ -347,9 +357,9 @@ export const nursing = (patients, userUid, state) => {
                         <div class="p-3 border-b border-slate-200 bg-white flex-shrink-0">
                             <label class="text-[10px] font-black text-slate-400 uppercase tracking-wider block mb-1.5">Nova Evolução</label>
                             <div class="flex gap-2">
-                                <textarea id="timeline-new-evolution" rows="2" class="flex-1 text-sm border border-slate-200 rounded-lg px-3 py-2 focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-400 outline-none resize-none placeholder:text-slate-300 auto-expand" 
-                                    placeholder="Registrar evolução, intercorrência..."></textarea>
-                                <button data-action="nursing-save-evolution" data-id="${patient.id}" class="self-end px-4 py-2 bg-indigo-600 text-white rounded-lg hover:bg-indigo-700 text-xs font-bold transition shadow-sm shadow-indigo-600/20 shrink-0">
+                                <textarea id="timeline-new-evolution" rows="2" class="flex-1 text-sm border border-slate-200 rounded-lg px-3 py-2 focus:ring-2 focus:ring-blue-500/20 focus:border-blue-400 outline-none resize-none placeholder:text-slate-300 auto-expand"
+                                    placeholder="Registrar evolução, intercorrência...">${_nursEvolDraft}</textarea>
+                                <button data-action="nursing-save-evolution" data-id="${patient.id}" class="self-end px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 text-xs font-bold transition shadow-sm shadow-blue-600/20 shrink-0">
                                     ✈️ Enviar
                                 </button>
                             </div>

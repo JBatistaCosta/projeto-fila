@@ -169,7 +169,7 @@ export class MedicationManager {
                             <div class="p-3 border-b flex items-center gap-2 bg-gray-50">
                                 <span class="text-gray-400">🔍</span>
                                 <input type="text" id="search-meds" class="flex-1 bg-transparent outline-none text-sm" placeholder="Buscar por nome, marca ou substância...">
-                                <button id="btn-toggle-global-search" title="Buscar no catálogo CMED global" class="text-lg text-gray-400 hover:text-indigo-600 transition-colors" style="line-height:1">🌐</button>
+                                <button id="btn-toggle-global-search" title="Buscar no catálogo CMED global" class="text-lg text-gray-400 hover:text-blue-600 transition-colors" style="line-height:1">🌐</button>
                             </div>
                             <div class="flex-grow overflow-y-auto p-0 custom-scrollbar">
                                 <table class="w-full text-sm text-left">
@@ -512,12 +512,12 @@ export class MedicationManager {
                 const displayName = v.trade_name || v.name || d.id;
                 const sub = [v.name, v.presentation].filter(Boolean).join(' · ');
                 const mfr = v.manufacturer || '';
-                return `<tr class="hover:bg-indigo-50 transition border-b cursor-pointer" onclick="window._medMgrGlobalSelect(${JSON.stringify(JSON.stringify(v))})">
+                return `<tr class="hover:bg-blue-50 transition border-b cursor-pointer" onclick="window._medMgrGlobalSelect(${JSON.stringify(JSON.stringify(v))})">
                     <td class="px-4 py-2">
                         <div class="font-bold text-gray-800 text-sm">${displayName}</div>
                         <div class="text-[10px] text-gray-500">${sub}</div>
                     </td>
-                    <td class="px-4 py-2 text-xs text-indigo-500 align-middle">🌐 Global</td>
+                    <td class="px-4 py-2 text-xs text-blue-500 align-middle">🌐 Global</td>
                     <td class="px-4 py-2 text-xs text-gray-400 align-middle">${mfr}</td>
                 </tr>`;
             }).join('');

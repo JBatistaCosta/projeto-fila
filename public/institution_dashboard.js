@@ -1,13 +1,29 @@
 import { app } from "./src/config/firebase.js";
+import { state } from "./src/core/firebaseConfig.js";
 import { getAuth, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
 import { getFirestore, doc, getDoc, collection, query, orderBy, limit, getDocs, where, addDoc, updateDoc, deleteDoc, setDoc, writeBatch, serverTimestamp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+import { getStorage, ref as storageRef, uploadBytes, getDownloadURL } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-storage.js";
 import { getFunctions, httpsCallable } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-functions.js";
+
+const _SECURE_FN_BASE = 'https://southamerica-east1-fila-atendimento-472912.cloudfunctions.net';
+async function _callSecureFn(fnName, payload) {
+    const token = await auth.currentUser.getIdToken();
+    const response = await fetch(`${_SECURE_FN_BASE}/${fnName}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` },
+        body: JSON.stringify(payload),
+    });
+    const json = await response.json();
+    if (!response.ok) throw new Error(json.error || `Erro ${response.status}`);
+    return json;
+}
 import { SusDataService } from './src/services/susDataService.js';
 import { RegexUI } from "./src/utils/helpers.js";
 import { renderLocationTree, getLocationIcon } from './uiadmin/templates/structure.js';
 
 const auth = getAuth(app);
 const db = getFirestore(app);
+const storage = getStorage(app);
 const functions = getFunctions(app, 'southamerica-east1');
 
 // Variáveis Globais da Sessão
@@ -60,7 +76,7 @@ function showToast(text, type = 'success') {
         duration: 3000,
         gravity: "top",
         position: "right",
-        backgroundColor: type === 'success' ? "#10b981" : "#ef4444",
+        style: { background: type === 'success' ? "#10b981" : "#ef4444" },
         stopOnFocus: true,
         className: "rounded-lg shadow-xl font-bold text-sm tracking-wide"
     }).showToast();
@@ -993,7 +1009,7 @@ window.loadRoles = async function () {
 
         querySnapshot.forEach(doc => {
             const data = doc.data();
-            if (data.institution_id === currentInstId || data.institution_id === null) {
+            if (data.institution_id == null || data.institution_id === currentInstId) {
                 count++;
                 const isGlobal = data.institution_id === null;
                 const permCount = data.permissions ? Object.values(data.permissions).filter(Boolean).length : 0;
@@ -1059,7 +1075,7 @@ window.openInviteModal = async function () {
 
         querySnapshot.forEach(doc => {
             const data = doc.data();
-            if (data.institution_id === currentInstId || data.institution_id === null) {
+            if (data.institution_id == null || data.institution_id === currentInstId) {
                 window.cachedRoles[doc.id] = data;
                 html += `
                     <label class="flex items-start gap-2 p-2 rounded-lg border border-slate-700 bg-slate-900 cursor-pointer hover:border-emerald-500/50 transition-colors">
@@ -1187,8 +1203,7 @@ document.getElementById('form-invite')?.addEventListener('submit', async (e) => 
 
     try {
         // Passo 3 — Execução da Cloud Function
-        const secureInviteUser = httpsCallable(functions, 'secureInviteUser');
-        const res = await secureInviteUser(payload);
+        const res = await _callSecureFn('secureInviteUser', payload);
         // Passo 4 — Feedback de sucesso
         showToast('Convite enviado com sucesso!', 'success');
         window.closeModal('modal-invite');
@@ -1222,36 +1237,26 @@ window.loadLocalUsers = async function () {
         rolesSnap.forEach(r => rolesCache[r.id] = r.data());
 
         let html = '';
+        window.localUsersCache = {};
         if (querySnapshot.empty) {
             html = `<tr><td colspan="4" class="p-8 text-center text-slate-500">Nenhum usuário encontrado.</td></tr>`;
         } else {
             querySnapshot.forEach(doc => {
                 const data = doc.data();
                 const uid = doc.id;
-                const rolesStr = data.roles && data.roles.length ? data.roles.join(', ') : 'Nenhum';
+                window.localUsersCache[uid] = { ...data, uid };
+                const rolesStr = data.roles && data.roles.length
+                    ? data.roles.map(r => {
+                        const found = rolesCache[r];
+                        return found ? found.name : r;
+                    }).join(', ')
+                    : 'Nenhum';
 
                 let statusBadge = `<span class="bg-slate-800 text-slate-400 px-2 py-1 rounded text-[10px] font-bold">DESCONHECIDO</span>`;
                 if (data.status === 'ACTIVE' || !data.status) statusBadge = `<span class="bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 px-2 py-1 rounded text-[10px] font-bold">ATIVO</span>`;
                 if (data.status === 'REVOKED') statusBadge = `<span class="bg-red-500/10 text-red-400 border border-red-500/20 px-2 py-1 rounded text-[10px] font-bold">REVOGADO</span>`;
 
-                let userTitle = '';
-                if (data.roles && data.roles.length > 0) {
-                    // Tries to map the first applicable role acronym
-                    for (const roleCode of data.roles) {
-                        const rData = rolesCache[roleCode];
-                        if (rData) {
-                            if (data.gender === 'F' && rData.acronym_female) {
-                                userTitle = rData.acronym_female + ' ';
-                                break;
-                            } else if (rData.acronym) {
-                                userTitle = rData.acronym + ' ';
-                                break;
-                            }
-                        }
-                    }
-                }
-
-                const displayName = userTitle + (data.fullName || 'Sem Nome');
+                const displayName = data.fullName || 'Sem Nome';
 
                 html += `
                      <tr class="hover:bg-slate-800/50 transition-colors group">
@@ -1269,11 +1274,17 @@ window.loadLocalUsers = async function () {
                          <td class="p-5 text-sm font-mono text-emerald-400">${rolesStr}</td>
                          <td class="p-5">${statusBadge}</td>
                          <td class="p-5 text-right">
+                             <button onclick="openManageRolesModal('${uid}')" class="p-2 text-slate-400 hover:text-white hover:bg-slate-600 rounded transition" title="Gerenciar Cargos">
+                                 <i data-lucide="shield-check" class="w-4 h-4"></i>
+                             </button>
+                             <button onclick="resendUserAccess('${uid}')" class="p-2 text-blue-400 hover:text-white hover:bg-blue-600 rounded transition ml-1" title="Reenviar link de acesso">
+                                 <i data-lucide="mail" class="w-4 h-4"></i>
+                             </button>
                              ${data.status === 'REVOKED' ?
-                        `<button onclick="toggleUserStatus('${uid}', '${data.email}', 'RESTORE')" class="p-2 text-emerald-500 hover:text-white hover:bg-emerald-600 rounded transition" title="Restaurar Acesso">
+                        `<button onclick="toggleUserStatus('${uid}', '${data.email}', 'RESTORE')" class="p-2 text-emerald-500 hover:text-white hover:bg-emerald-600 rounded transition ml-1" title="Restaurar Acesso">
                                     <i data-lucide="check-circle" class="w-4 h-4"></i>
                                 </button>` :
-                        `<button onclick="toggleUserStatus('${uid}', '${data.email}', 'REVOKE')" class="p-2 text-red-500 hover:text-white hover:bg-red-600 rounded transition" title="Revogar Acesso">
+                        `<button onclick="toggleUserStatus('${uid}', '${data.email}', 'REVOKE')" class="p-2 text-red-500 hover:text-white hover:bg-red-600 rounded transition ml-1" title="Revogar Acesso">
                                     <i data-lucide="ban" class="w-4 h-4"></i>
                                 </button>`
                     }
@@ -1332,6 +1343,122 @@ window.superAdminOverride = async function (uid, email, fullName) {
         toggleUserStatus(uid, email, 'REVOKE');
     }
 }
+
+// --- GERENCIAR CARGOS DE FUNCIONÁRIO ---
+
+window.openManageRolesModal = async function (uid) {
+    const userData = window.localUsersCache?.[uid];
+    if (!userData) return;
+
+    document.getElementById('manage-roles-user-name').textContent =
+        userData.fullName || userData.email || uid;
+    document.getElementById('btn-save-roles').dataset.uid = uid;
+
+    window.openModal('modal-manage-roles');
+    if (window.lucide) window.lucide.createIcons();
+
+    const container = document.getElementById('manage-roles-container');
+    container.innerHTML = `<div class="text-slate-500 text-xs text-center col-span-2 py-4">Carregando...</div>`;
+    try {
+        const snap = await getDocs(query(collection(db, 'app_roles')));
+        let html = '';
+        snap.forEach(roleDoc => {
+            const d = roleDoc.data();
+            if (d.institution_id == null || d.institution_id === currentInstId) {
+                const checked = (userData.roles || []).includes(roleDoc.id) ? 'checked' : '';
+                html += `
+                    <label class="flex items-start gap-2 p-2 rounded-lg border border-slate-700 bg-slate-900 cursor-pointer hover:border-emerald-500/50 transition-colors">
+                        <input type="checkbox" name="manage-role" value="${roleDoc.id}"
+                            class="mt-0.5 rounded border-slate-600 text-emerald-600 focus:ring-emerald-600 bg-slate-800" ${checked}>
+                        <div>
+                            <div class="text-xs font-bold text-white">${d.name}</div>
+                            <div class="text-[9px] text-slate-500 uppercase">${d.cbo || d.acronym || 'Sem Especialidade'}</div>
+                        </div>
+                    </label>`;
+            }
+        });
+        container.innerHTML = html ||
+            `<p class="text-slate-500 text-xs col-span-2 text-center py-4">Nenhum cargo disponível.</p>`;
+        if (window.lucide) window.lucide.createIcons();
+    } catch (err) {
+        container.innerHTML = `<div class="text-red-500 text-xs text-center col-span-2 py-4">Erro ao carregar cargos.</div>`;
+    }
+};
+
+window.saveUserRoles = async function () {
+    const btn = document.getElementById('btn-save-roles');
+    const uid = btn.dataset.uid;
+    const userData = window.localUsersCache?.[uid];
+    if (!uid || !userData) return;
+
+    const newRoles = Array.from(
+        document.querySelectorAll('#manage-roles-container input[name="manage-role"]:checked')
+    ).map(cb => cb.value);
+
+    const oldRoles = userData.roles || [];
+
+    // Resolver nomes para exibição no diff
+    const snap = await getDocs(query(collection(db, 'app_roles')));
+    const roleNames = {};
+    snap.forEach(d => { roleNames[d.id] = d.data().name || d.id; });
+
+    const added   = newRoles.filter(r => !oldRoles.includes(r));
+    const removed = oldRoles.filter(r => !newRoles.includes(r));
+
+    if (added.length === 0 && removed.length === 0) {
+        showToast('Nenhuma alteração detectada.', 'info');
+        return;
+    }
+
+    const name = userData.fullName || userData.email;
+    let diffMsg = `Confirma as alterações para "${name}"?\n`;
+    if (added.length)   diffMsg += `\n+ Adicionando: ${added.map(r => roleNames[r] || r).join(', ')}`;
+    if (removed.length) diffMsg += `\n− Removendo: ${removed.map(r => roleNames[r] || r).join(', ')}`;
+
+    const confirmed = await RegexUI.confirm('Alterar Cargos', diffMsg, {
+        confirmButtonText: 'Sim, confirmar',
+        cancelButtonText: 'Cancelar',
+        icon: 'question'
+    });
+    if (!confirmed) return;
+
+    btn.disabled = true;
+    try {
+        await _callSecureFn('secureInviteUser', {
+            email: userData.email,
+            fullName: userData.fullName,
+            roles: newRoles,
+            gender: userData.gender || userData.sexo || 'M',
+            cpf: userData.cpf || null,
+            establishmentId: currentInstId
+        });
+        showToast('Cargos atualizados com sucesso!', 'success');
+        window.closeModal('modal-manage-roles');
+        window.loadLocalUsers();
+    } catch (err) {
+        showToast('Erro ao atualizar cargos: ' + (err.message || err), 'error');
+    } finally {
+        btn.disabled = false;
+    }
+};
+
+window.resendUserAccess = async function (uid) {
+    const user = window.localUsersCache?.[uid];
+    const label = user?.fullName || user?.email || 'este usuário';
+    const confirmed = await RegexUI.confirm(
+        'Reenviar Link de Acesso',
+        `Enviar link de redefinição de senha para <strong>${label}</strong>?`,
+        { confirmButtonText: 'Sim, reenviar', cancelButtonText: 'Cancelar', icon: 'question' }
+    );
+    if (!confirmed) return;
+    try {
+        showToast('Enviando...', 'info');
+        await _callSecureFn('resendInviteEmail', { uid, institutionId: currentInstId });
+        showToast('Link de acesso reenviado com sucesso!', 'success');
+    } catch (err) {
+        showToast('Erro ao reenviar: ' + (err.message || err), 'error');
+    }
+};
 
 // --- BUSCA DINÂMICA DE CBO SUS ---
 window.searchLocalCBO = function (inputElem) {
@@ -1941,4 +2068,170 @@ window.sendTvCommand = async function (type) {
             showToast('Erro ao enviar alerta.', 'error');
         }
     }
+};
+
+// ─── Configurações da Instituição ────────────────────────────────────────────
+
+const _UFS = ['AC','AL','AP','AM','BA','CE','DF','ES','GO','MA','MT','MS','MG',
+              'PA','PB','PR','PE','PI','RJ','RN','RS','RO','RR','SC','SP','SE','TO'];
+
+/** Carrega configurações de institutions/{id}/configurations/main e preenche o form */
+window.loadConfig = async function () {
+    if (!currentInstId) return;
+    try {
+        // Popula select de UFs
+        const ufSel = document.getElementById('cfg-uf');
+        if (ufSel && ufSel.options.length <= 1) {
+            _UFS.forEach(uf => {
+                const opt = document.createElement('option');
+                opt.value = uf; opt.textContent = uf;
+                ufSel.appendChild(opt);
+            });
+        }
+
+        // Configura preview de logo ao selecionar arquivo
+        const setupLogoPreview = (inputId, previewId) => {
+            const input = document.getElementById(inputId);
+            const preview = document.getElementById(previewId);
+            if (input && !input._previewBound) {
+                input._previewBound = true;
+                input.addEventListener('change', e => {
+                    const file = e.target.files[0];
+                    if (file && preview) {
+                        preview.src = URL.createObjectURL(file);
+                        preview.classList.remove('hidden');
+                    }
+                });
+            }
+        };
+        setupLogoPreview('cfg-logo1-upload', 'cfg-logo1-preview');
+        setupLogoPreview('cfg-logo2-upload', 'cfg-logo2-preview');
+
+        const snap = await getDoc(doc(db, `institutions/${currentInstId}/configurations/main`));
+        const cfg  = snap.exists() ? snap.data() : {};
+
+        const set = (id, val) => { const el = document.getElementById(id); if (el) el.value = val ?? ''; };
+        const setChecked = (id, val) => { const el = document.getElementById(id); if (el) el.checked = !!val; };
+        const setLabel   = (id, val) => { const el = document.getElementById(id); if (el) el.textContent = val ?? ''; };
+
+        set('cfg-nome',        cfg.nomeInstituicao);
+        set('cfg-cnes',        cfg.cnes);
+        set('cfg-mantenedora', cfg.nomeMantenedora);
+        set('cfg-secundaria',  cfg.nomeSecundaria);
+        set('cfg-endereco',    cfg.endereco);
+        set('cfg-cidade',      cfg.cidade);
+        set('cfg-uf',          cfg.uf);
+        set('cfg-contato1',    cfg.contato1);
+        set('cfg-contato2',    cfg.contato2);
+        set('cfg-admin-name',  cfg.adminName);
+        set('cfg-admin-email', cfg.adminEmail);
+
+        const tts  = cfg.ttsVolume  ?? 5;
+        const bell = cfg.bellVolume ?? 5;
+        set('cfg-tts-volume',  tts);
+        set('cfg-bell-volume', bell);
+        setLabel('cfg-tts-label',  tts);
+        setLabel('cfg-bell-label', bell);
+        setChecked('cfg-strict-inventory', cfg.strict_inventory_control);
+
+        // Previews de logo existentes
+        const showLogo = (url, previewId) => {
+            if (!url) return;
+            const el = document.getElementById(previewId);
+            if (el) { el.src = url; el.classList.remove('hidden'); }
+        };
+        showLogo(cfg.logo1_url, 'cfg-logo1-preview');
+        showLogo(cfg.logo2_url, 'cfg-logo2-preview');
+
+        document.getElementById('cfg-save-status').textContent = '';
+    } catch (err) {
+        console.error('[Config] loadConfig:', err);
+        showToast('Erro ao carregar configurações.', 'error');
+    }
+};
+
+/** Faz upload de logo para o Storage e retorna a URL pública */
+async function _uploadLogoAdmin(file, slot) {
+    const path = `institutions/${currentInstId}/logos/${slot}_${Date.now()}`;
+    const snap  = await uploadBytes(storageRef(storage, path), file);
+    return await getDownloadURL(snap.ref);
+}
+
+/** Coleta o form e salva em Firestore */
+window.saveConfigAdmin = async function () {
+    if (!currentInstId) return;
+
+    const btn    = document.querySelector('[onclick="window.saveConfigAdmin()"]');
+    const status = document.getElementById('cfg-save-status');
+    if (btn)    { btn.disabled = true; btn.textContent = 'Salvando…'; }
+    if (status) status.textContent = '';
+
+    try {
+        const get = id => document.getElementById(id)?.value?.trim() ?? '';
+
+        const cfg = {
+            nomeInstituicao:          get('cfg-nome'),
+            cnes:                     get('cfg-cnes'),
+            nomeMantenedora:          get('cfg-mantenedora'),
+            nomeSecundaria:           get('cfg-secundaria'),
+            endereco:                 get('cfg-endereco'),
+            cidade:                   get('cfg-cidade'),
+            uf:                       get('cfg-uf'),
+            contato1:                 get('cfg-contato1'),
+            contato2:                 get('cfg-contato2'),
+            adminName:                get('cfg-admin-name'),
+            adminEmail:               get('cfg-admin-email'),
+            ttsVolume:                document.getElementById('cfg-tts-volume')?.value ?? 5,
+            bellVolume:               document.getElementById('cfg-bell-volume')?.value ?? 5,
+            strict_inventory_control: document.getElementById('cfg-strict-inventory')?.checked ?? false,
+        };
+
+        // Upload de logos se novos arquivos foram selecionados
+        const file1 = document.getElementById('cfg-logo1-upload')?.files[0];
+        const file2 = document.getElementById('cfg-logo2-upload')?.files[0];
+        if (file1) cfg.logo1_url = await _uploadLogoAdmin(file1, 'logo1');
+        if (file2) cfg.logo2_url = await _uploadLogoAdmin(file2, 'logo2');
+
+        // 1. Salva configuração local
+        await setDoc(doc(db, `institutions/${currentInstId}/configurations/main`), cfg, { merge: true });
+
+        // 2. Sincroniza campos principais no documento raiz da instituição
+        await updateDoc(doc(db, 'institutions', currentInstId), {
+            name:                     cfg.nomeInstituicao,
+            cnes:                     cfg.cnes,
+            mantenedora:              cfg.nomeMantenedora,
+            adminName:                cfg.adminName,
+            adminEmail:               cfg.adminEmail,
+            strict_inventory_control: cfg.strict_inventory_control,
+            updatedAt:                serverTimestamp(),
+        });
+
+        showToast('Configurações salvas com sucesso!');
+        if (status) status.textContent = '✓ Salvo';
+    } catch (err) {
+        console.error('[Config] saveConfigAdmin:', err);
+        showToast('Erro ao salvar configurações.', 'error');
+    } finally {
+        if (btn) {
+            btn.disabled = false;
+            btn.innerHTML = '<i data-lucide="save" class="w-4 h-4 inline-block mr-1"></i> Salvar Configurações';
+            if (window.lucide) window.lucide.createIcons();
+        }
+    }
+};
+
+/**
+ * Abre o modal de gestão de ambientes/lotação a partir do dashboard de administração.
+ * Injeta currentInstId em state.establishmentId para que LocationsAdminModal funcione
+ * fora do contexto do main.js.
+ */
+window.openLocationsAdmin = async function () {
+    if (!currentInstId) { showToast('Instituição não identificada.', 'error'); return; }
+    // LocationsAdminModal usa state.establishmentId (de firebaseConfig.js)
+    state.establishmentId = currentInstId;
+    state.config = state.config || {};
+    state.config.nomeInstituicao = document.getElementById('cfg-nome')?.value || state.config.nomeInstituicao || '';
+    const { LocationsAdminModal } = await import('./src/ui/LocationsAdminModal.js');
+    const modal = new LocationsAdminModal();
+    await modal.open();
 };

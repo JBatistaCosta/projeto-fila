@@ -3,7 +3,7 @@ export const reports = (patients, uid, state) => {
     <div class="h-full flex flex-col bg-slate-50 relative animate-fade-in max-w-7xl mx-auto">
         <div class="flex-shrink-0 bg-white border-b border-slate-200 px-6 py-5">
             <h2 class="text-2xl font-black text-slate-800 flex items-center gap-3">
-                <i data-lucide="receipt" class="w-7 h-7 text-indigo-500"></i>
+                <i data-lucide="receipt" class="w-7 h-7 text-blue-500"></i>
                 Repasse Médico
             </h2>
             <p class="text-slate-500 text-sm mt-1">Gere extratos de honorários a partir das contas auditadas e configuradas com percentual de repasse.</p>
@@ -15,16 +15,16 @@ export const reports = (patients, uid, state) => {
                 <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
                     <div>
                         <label class="block text-xs font-bold text-slate-500 uppercase mb-1">Médico / Profissional</label>
-                        <select id="report-doctor-select" class="w-full bg-slate-50 border border-slate-200 p-2.5 rounded-lg text-sm text-slate-700 outline-none focus:border-indigo-500">
+                        <select id="report-doctor-select" class="w-full bg-slate-50 border border-slate-200 p-2.5 rounded-lg text-sm text-slate-700 outline-none focus:border-blue-500">
                             <option value="">Carregando profissionais...</option>
                         </select>
                     </div>
                     <div>
                         <label class="block text-xs font-bold text-slate-500 uppercase mb-1">Competência</label>
-                        <input type="month" id="report-competence" class="w-full bg-slate-50 border border-slate-200 p-2.5 rounded-lg text-sm text-slate-700 outline-none focus:border-indigo-500">
+                        <input type="month" id="report-competence" class="w-full bg-slate-50 border border-slate-200 p-2.5 rounded-lg text-sm text-slate-700 outline-none focus:border-blue-500">
                     </div>
                     <div class="flex items-end">
-                        <button onclick="window.generateTransferReport()" class="w-full bg-indigo-600 hover:bg-indigo-700 text-white font-bold p-2.5 rounded-lg transition-colors flex items-center justify-center gap-2 h-[42px]">
+                        <button onclick="window.generateTransferReport()" class="w-full bg-blue-600 hover:bg-blue-700 text-white font-bold p-2.5 rounded-lg transition-colors flex items-center justify-center gap-2 h-[42px]">
                             <i data-lucide="search" class="w-4 h-4"></i> Gerar Relatório
                         </button>
                     </div>
@@ -32,7 +32,7 @@ export const reports = (patients, uid, state) => {
             </div>
 
             <div id="report-loading" class="hidden py-10 text-center">
-                <i data-lucide="loader-2" class="w-8 h-8 animate-spin text-indigo-500 mx-auto mb-3"></i>
+                <i data-lucide="loader-2" class="w-8 h-8 animate-spin text-blue-500 mx-auto mb-3"></i>
                 <p class="text-slate-500 font-semibold">Processando Atendimentos...</p>
             </div>
 
@@ -46,7 +46,7 @@ export const reports = (patients, uid, state) => {
                          </div>
                          <div class="text-right">
                             <p class="text-xs font-bold text-slate-400 uppercase">Percentual Base</p>
-                            <p class="text-2xl font-black text-indigo-600" id="report-percentage-display">--%</p>
+                            <p class="text-2xl font-black text-blue-600" id="report-percentage-display">--%</p>
                          </div>
                      </div>
                      
@@ -57,7 +57,7 @@ export const reports = (patients, uid, state) => {
                                     <th class="p-4 font-bold">Data</th>
                                     <th class="p-4 font-bold">Paciente</th>
                                     <th class="p-4 font-bold">Procedimento</th>
-                                    <th class="p-4 font-bold text-right text-indigo-400">Vl. SP (Original)</th>
+                                    <th class="p-4 font-bold text-right text-blue-400">Vl. SP (Original)</th>
                                     <th class="p-4 font-bold text-right text-emerald-500">Repasse LÍQUIDO</th>
                                 </tr>
                             </thead>
@@ -252,7 +252,7 @@ export const reports = (patients, uid, state) => {
                                     <td class="p-4 text-sm text-slate-500">\${localeDate}</td>
                                     <td class="p-4 text-sm text-slate-800 font-bold">\${atendimento.patientName || '-'}</td>
                                     <td class="p-4 text-sm text-slate-600">\${item.code} - \${item.description} \${item.qty > 1 ? '<span class="text-[10px] bg-slate-200 px-1 rounded ml-1">x'+item.qty+'</span>' : ''}</td>
-                                    <td class="p-4 text-sm text-right text-indigo-500 font-mono">\${window._formatRepasseCurrency(spValue * item.qty)}</td>
+                                    <td class="p-4 text-sm text-right text-blue-500 font-mono">\${window._formatRepasseCurrency(spValue * item.qty)}</td>
                                     <td class="p-4 text-sm text-right text-emerald-600 font-mono font-bold">\${window._formatRepasseCurrency(liquidValue * item.qty)}</td>
                                 </tr>
                                 \`;

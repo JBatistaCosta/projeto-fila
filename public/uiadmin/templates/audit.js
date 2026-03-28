@@ -18,7 +18,7 @@ export const AuditView = {
 
                     <div class="overflow-x-auto" id="audit-table-container">
                         <div class="p-12 text-center text-slate-500 flex flex-col items-center">
-                            <i data-lucide="loader-2" class="w-8 h-8 animate-spin text-indigo-500 mb-4"></i>
+                            <i data-lucide="loader-2" class="w-8 h-8 animate-spin text-blue-500 mb-4"></i>
                             Carregando logs...
                         </div>
                     </div>

@@ -1,5 +1,52 @@
 // src/utils/helpers.js
 
+// ─────────────────────────────────────────────────────────────────────────────
+// Gestão de fuso horário institucional (padrão: America/Sao_Paulo)
+// ─────────────────────────────────────────────────────────────────────────────
+const INSTITUTION_TZ = 'America/Sao_Paulo';
+
+/**
+ * Retorna um objeto Date-like com ano/mês/dia/hora do fuso da instituição.
+ * Usa Intl.DateTimeFormat para extrair as partes no timezone correto.
+ */
+export function institutionNow(tz = INSTITUTION_TZ) {
+    const parts = {};
+    new Intl.DateTimeFormat('en-CA', {
+        timeZone: tz, year: 'numeric', month: '2-digit', day: '2-digit',
+        hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false,
+    }).formatToParts(new Date()).forEach(p => { parts[p.type] = p.value; });
+    return {
+        year: parseInt(parts.year, 10),
+        month: parseInt(parts.month, 10),   // 1-12
+        day: parseInt(parts.day, 10),
+        hour: parseInt(parts.hour, 10),
+        minute: parseInt(parts.minute, 10),
+        second: parseInt(parts.second, 10),
+        /** ISO string YYYY-MM-DD */
+        toISODate() { return `${parts.year}-${parts.month}-${parts.day}`; },
+        /** dd/mm/aaaa */
+        toBRDate() { return `${parts.day}/${parts.month}/${parts.year}`; },
+    };
+}
+
+/**
+ * Formata qualquer Firestore Timestamp / Date / millis para string legível
+ * no fuso horário da instituição.
+ * @param {object|Date|number} timestamp - Firestore timestamp (.seconds), Date, ou millis
+ * @param {object} [opts] - opções de Intl.DateTimeFormat (ex: { dateStyle: 'short', timeStyle: 'short' })
+ * @returns {string}
+ */
+export function formatToInstitutionTime(timestamp, opts = {}) {
+    if (!timestamp) return '-';
+    let date;
+    if (timestamp instanceof Date) date = timestamp;
+    else if (typeof timestamp === 'number') date = new Date(timestamp);
+    else if (timestamp.seconds) date = new Date(timestamp.seconds * 1000);
+    else return '-';
+    const defaults = { timeZone: INSTITUTION_TZ, day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' };
+    return new Intl.DateTimeFormat('pt-BR', { ...defaults, ...opts }).format(date);
+}
+
 export function sanitizeInput(text) {
     if (!text || typeof text !== 'string') return text;
     return text
@@ -14,18 +61,20 @@ export function sanitizeInput(text) {
 
 export function calculateAge(birthDateString) {
     if (!birthDateString) return '';
-    const birthDate = new Date(birthDateString);
-    birthDate.setUTCHours(12);
-    const today = new Date();
-    let years = today.getFullYear() - birthDate.getFullYear();
-    let months = today.getMonth() - birthDate.getMonth();
-    let days = today.getDate() - birthDate.getDate();
+    // Aceita YYYY-MM-DD
+    const [by, bm, bd] = birthDateString.split('-').map(Number);
+    if (!by || !bm || !bd) return '';
+    // Usa data atual no fuso da instituição (evita erro de virada UTC)
+    const now = institutionNow();
+    let years = now.year - by;
+    let months = (now.month) - bm;
+    let days = now.day - bd;
     if (months < 0 || (months === 0 && days < 0)) {
         years--;
         months = (months + 12) % 12;
     }
     if (days < 0) {
-        const p = new Date(today.getFullYear(), today.getMonth(), 0);
+        const p = new Date(now.year, now.month, 0); // último dia do mês anterior
         days += p.getDate();
         months--;
         if (months < 0) {
@@ -40,13 +89,32 @@ export function calculateAge(birthDateString) {
 
 export function formatTimestamp(ts) {
     if (!ts) return '-';
-    return new Date(ts.seconds * 1000).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+    return new Date(ts.seconds * 1000).toLocaleTimeString('pt-BR', { timeZone: INSTITUTION_TZ, hour: '2-digit', minute: '2-digit' });
 }
 
 export function formatBirthdateString(dateStr) {
     if (!dateStr || !dateStr.includes('-')) return '-';
     const [year, month, day] = dateStr.split('-');
     return `${day}/${month}/${year}`;
+}
+
+/**
+ * Converte uma data de nascimento para dd/mm/aaaa SEM passar por new Date().
+ * Aceita tanto YYYY-MM-DD quanto dd/mm/aaaa ou dd/mm/yyyy.
+ * Nunca sofre recuo de fuso (UTC -1 dia).
+ * @param {string} dateStr
+ * @returns {string}
+ */
+export function formatPlainDate(dateStr) {
+    if (!dateStr) return '--/--/----';
+    // YYYY-MM-DD → dd/mm/aaaa
+    if (/^\d{4}-\d{2}-\d{2}$/.test(dateStr)) {
+        const [y, m, d] = dateStr.split('-');
+        return `${d}/${m}/${y}`;
+    }
+    // Já está em dd/mm/aaaa
+    if (/^\d{2}\/\d{2}\/\d{4}$/.test(dateStr)) return dateStr;
+    return dateStr;
 }
 
 export function getPriorityClass(p) {
@@ -78,11 +146,12 @@ export function normalizeText(text = '') {
 
 export function formatDate(date, fromDateObject = false) {
     if (!date) return '-';
-    // Se o input for um Timestamp do Firestore (tem .seconds), converte. 
+    // Se o input for um Timestamp do Firestore (tem .seconds), converte.
     // Se for Date JS (fromDateObject=true), usa direto.
     const d = (fromDateObject || date instanceof Date) ? date : new Date(date.seconds * 1000);
 
     return d.toLocaleDateString('pt-BR', {
+        timeZone: INSTITUTION_TZ,
         day: '2-digit',
         month: '2-digit',
         year: 'numeric'

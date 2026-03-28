@@ -4,10 +4,11 @@ import {
     getPriorityClass,
     getFinalStatusText,
     calculateAge,
+    institutionNow,
     UFS
 } from '../../utils/helpers.js';
 
-export const reception = (patients) => {
+export const reception = (patients, _uid, _attended, _config, _annTemplates, _annCurrent, _isPanelAudio, _cadastro, canEdit = false) => {
     const waitingForTriage = patients.filter(p => p.status === 'aguardando-triagem' || p.status === 'chamado-triagem');
 
     return `
@@ -72,7 +73,7 @@ export const reception = (patients) => {
                             <button type="button" data-action="listen-birthdate" class="p-2 bg-gray-200 hover:bg-gray-300 rounded-full" title="Falar data de nascimento">
                             <svg class="h-5 w-5 text-gray-600" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor"><path d="M7 4a3 3 0 016 0v6a3 3 0 11-6 0V4z" /><path fill-rule="evenodd" d="M5.5 8.5A.5.5 0 016 9v1a4 4 0 004 4h.01a4 4 0 004-4V9a.5.5 0 011 0v1a5 5 0 01-4.5 4.975V17h1.5a.5.5 0 010 1h-5a.5.5 0 010-1H10v-2.025A5 5 0 015.5 10V9a.5.5 0 01.5-.5z" clip-rule="evenodd" /></svg>
                         </button>
-                        <button type="button" data-action="calculate-age" class="bg-indigo-500 hover:bg-indigo-600 text-white font-bold py-2 px-3 rounded-lg text-xs">Calcular</button>
+                        <button type="button" data-action="calculate-age" class="bg-blue-500 hover:bg-blue-600 text-white font-bold py-2 px-3 rounded-lg text-xs">Calcular</button>
                     </div>
                     <span id="calculated-age" class="text-sm font-medium text-gray-900 mt-1 inline-block"></span>
                 </div>
@@ -88,7 +89,7 @@ export const reception = (patients) => {
                 </div>
                 <div class="md:col-span-3 flex gap-4">
                     <button type="submit" class="flex-1 bg-blue-500 hover:bg-blue-600 text-white font-bold py-3 px-4 rounded-lg">Adicionar Paciente</button>
-                    <button type="button" data-action="send-to-radiology" class="flex-1 bg-indigo-500 hover:bg-indigo-600 text-white font-bold py-3 px-4 rounded-lg">Exame RX</button>
+                    <button type="button" data-action="send-to-radiology" class="flex-1 bg-blue-500 hover:bg-blue-600 text-white font-bold py-3 px-4 rounded-lg">Exame RX</button>
                 </div>
             </form>
         </div>
@@ -146,8 +147,45 @@ function _bindCadastroListeners() {
     const cnsEl = document.getElementById('cns');
     if (cnsEl) cnsEl.addEventListener('input', () => { cnsEl.value = _applyMask(cnsEl.value, '000 0000 0000 0000'); });
 
-    // Phone masks
-    ['tel1', 'tel2'].forEach(id => {
+    // Data de nascimento: máscara dd/mm/aaaa + badge de idade + blindagem rollover
+    const dataNascEl = document.getElementById('dataNascimento');
+    const ageBadge = document.getElementById('age-badge');
+    if (dataNascEl) {
+        const _setInvalid = (msg) => {
+            if (ageBadge) { ageBadge.textContent = msg; ageBadge.className = 'ml-1.5 px-1.5 py-0.5 rounded text-[10px] font-bold bg-red-100 text-red-700'; }
+            dataNascEl.dataset.invalid = '1';
+        };
+        dataNascEl.addEventListener('input', () => {
+            dataNascEl.value = _applyMask(dataNascEl.value, '00/00/0000');
+            if (!ageBadge) return;
+            const raw = dataNascEl.value.replace(/\D/g, '');
+            if (raw.length < 8) { ageBadge.classList.add('hidden'); delete dataNascEl.dataset.invalid; return; }
+            const d = parseInt(raw.substring(0, 2), 10);
+            const mInput = parseInt(raw.substring(2, 4), 10);
+            const y = parseInt(raw.substring(4, 8), 10);
+            // Blindagem contra Date rollover (ex: 31/02 → 03/03)
+            const birth = new Date(y, mInput - 1, d);
+            if (birth.getFullYear() !== y || (birth.getMonth() + 1) !== mInput || birth.getDate() !== d) {
+                _setInvalid('Data inexistente'); return;
+            }
+            // Comparar com data atual no fuso da instituição
+            const now = institutionNow();
+            const nowDate = new Date(now.year, now.month - 1, now.day);
+            if (birth > nowDate) { _setInvalid('Data futura'); return; }
+            let age = now.year - y;
+            if (now.month < mInput || (now.month === mInput && now.day < d)) age--;
+            if (age > 130 || age < 0) {
+                _setInvalid('ERRO');
+            } else {
+                ageBadge.textContent = `${age} anos`;
+                ageBadge.className = 'ml-1.5 px-1.5 py-0.5 rounded text-[10px] font-bold bg-blue-100 text-blue-700';
+                delete dataNascEl.dataset.invalid;
+            }
+        });
+    }
+
+    // Phone masks (contato principal + emergência)
+    ['tel1', 'tel2', 'emergency-tel'].forEach(id => {
         const el = document.getElementById(id);
         if (el) el.addEventListener('input', () => { el.value = _applyMask(el.value, '(00) 00000-0000'); });
     });
@@ -204,8 +242,8 @@ function _bindCadastroListeners() {
         if (check && inp) check.addEventListener('change', () => { inp.disabled = check.checked; if (check.checked) inp.value = ''; });
     });
 
-    // Auto-uppercase: logradouro, bairro, cidade
-    ['logradouro', 'bairro', 'cidade', 'profissao'].forEach(id => {
+    // Auto-uppercase: logradouro, bairro, cidade, municipioNascimento, emergency-name
+    ['logradouro', 'bairro', 'cidade', 'profissao', 'municipioNascimento', 'emergency-name'].forEach(id => {
         const el = document.getElementById(id);
         if (el) el.addEventListener('input', () => {
             const pos = el.selectionStart;
@@ -213,9 +251,87 @@ function _bindCadastroListeners() {
             el.setSelectionRange(pos, pos);
         });
     });
+
+    // Mostrar/ocultar campos de nascimento conforme nacionalidade
+    const nacionalidadeEl = document.getElementById('nacionalidade');
+    const nascimentoBrFields = document.getElementById('nascimento-br-fields');
+    function _toggleNascimentoBr() {
+        if (!nascimentoBrFields) return;
+        const isBr = (nacionalidadeEl?.value || '').trim().toLowerCase() === 'brasileira';
+        nascimentoBrFields.classList.toggle('hidden', !isBr);
+        if (!isBr) {
+            const mun = document.getElementById('municipioNascimento');
+            const ufN = document.getElementById('ufNascimento');
+            if (mun) mun.value = '';
+            if (ufN) ufN.value = '';
+        }
+    }
+    if (nacionalidadeEl) {
+        nacionalidadeEl.addEventListener('input', _toggleNascimentoBr);
+        nacionalidadeEl.addEventListener('change', _toggleNascimentoBr);
+        _toggleNascimentoBr(); // estado inicial
+    }
+
+    // Botões de sexo (M/F/I) — cores distintas por género
+    const SEXO_COLORS = {
+        M: ['bg-blue-500',   'text-white', 'shadow-md', 'scale-110', 'border-blue-500'],
+        F: ['bg-pink-500',   'text-white', 'shadow-md', 'scale-110', 'border-pink-500'],
+        I: ['bg-purple-500', 'text-white', 'shadow-md', 'scale-110', 'border-purple-500'],
+    };
+    const SEXO_BASE_TEXT = { M: 'text-blue-600', F: 'text-pink-600', I: 'text-purple-600' };
+    const ALL_SEXO_ACTIVE = ['bg-blue-500','bg-pink-500','bg-purple-500','text-white','shadow-md','scale-110','border-blue-500','border-pink-500','border-purple-500'];
+
+    // Helper global — reutilizado em main.js para displayPatientData, loadDraft e reset
+    window._activateSexoBtn = function(value) {
+        document.querySelectorAll('.sexo-btn').forEach(btn => {
+            btn.classList.remove(...ALL_SEXO_ACTIVE);
+            // Restaura cor de texto base (resolve conflito text-*-600 vs text-white)
+            const base = SEXO_BASE_TEXT[btn.dataset.sexo];
+            if (base) btn.classList.add(base);
+            if (value && btn.dataset.sexo === value) {
+                btn.classList.remove(base);
+                btn.classList.add(...(SEXO_COLORS[value] || []));
+            }
+        });
+    };
+
+    document.querySelectorAll('.sexo-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+            window._activateSexoBtn(btn.dataset.sexo);
+            const sexoInput = document.getElementById('sexo');
+            if (sexoInput) {
+                sexoInput.value = btn.dataset.sexo;
+                sexoInput.dispatchEvent(new Event('input', { bubbles: true }));
+            }
+        });
+    });
+
+    // Botões de limpeza (X) em cada input
+    document.querySelectorAll('.clear-input-btn').forEach(btn => {
+        const targetId = btn.dataset.clearFor;
+        const field = document.getElementById(targetId);
+        if (!field) return;
+        const updateClearVisibility = () => btn.classList.toggle('hidden', !field.value);
+        field.addEventListener('input', updateClearVisibility);
+        updateClearVisibility(); // estado inicial (visível ao editar paciente com valor)
+        btn.addEventListener('click', (e) => {
+            e.preventDefault();
+            field.value = '';
+            field.focus();
+            field.dispatchEvent(new Event('input', { bubbles: true }));
+        });
+    });
 }
 
-export const cadastro = () => {
+// SVG do botão de limpeza reutilizado em todos os inputs
+const _CLEAR_BTN = (id) => `<button type="button" data-clear-for="${id}" title="Limpar"
+    class="clear-input-btn absolute right-2.5 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600 cursor-pointer hidden z-10">
+    <svg xmlns="http://www.w3.org/2000/svg" class="h-3.5 w-3.5" viewBox="0 0 20 20" fill="currentColor">
+        <path fill-rule="evenodd" d="M4.293 4.293a1 1 0 011.414 0L10 8.586l4.293-4.293a1 1 0 111.414 1.414L11.414 10l4.293 4.293a1 1 0 01-1.414 1.414L10 11.414l-4.293 4.293a1 1 0 01-1.414-1.414L8.586 10 4.293 5.707a1 1 0 010-1.414z" clip-rule="evenodd" />
+    </svg>
+</button>`;
+
+export const cadastro = (canEdit = false) => {
     // Schedule listener binding after DOM update
     setTimeout(_bindCadastroListeners, 150);
 
@@ -240,12 +356,12 @@ export const cadastro = () => {
                         🔍 Pesquisar
                     </button>
                 </div>
-                <div>
+                ${canEdit ? `<div>
                     <button data-action="new-patient-form"
                         class="w-full bg-emerald-600 hover:bg-emerald-700 text-white font-bold py-2.5 px-4 rounded-lg text-sm transition shadow-sm">
                         ➕ Novo Paciente
                     </button>
-                </div>
+                </div>` : ''}
             </div>
             <div id="patient-search-results-container" class="mt-3"></div>
         </div>
@@ -261,10 +377,10 @@ export const cadastro = () => {
                     <span id="form-prontuario-badge" class="hidden text-xs font-mono bg-blue-100 text-blue-700 border border-blue-200 px-2 py-0.5 rounded-full"></span>
                 </div>
                 <div id="form-buttons" class="flex gap-2 flex-shrink-0">
-                    <button type="button" data-action="save-new-patient"
+                    ${canEdit ? `<button type="button" data-action="save-new-patient"
                         class="bg-emerald-600 hover:bg-emerald-700 text-white font-bold py-2 px-5 rounded-lg text-sm transition shadow-sm flex items-center gap-1">
                         💾 Salvar
-                    </button>
+                    </button>` : `<span class="text-xs text-amber-600 bg-amber-50 border border-amber-200 px-3 py-1.5 rounded-lg">🔒 Acesso somente leitura</span>`}
                 </div>
             </div>
 
@@ -275,28 +391,48 @@ export const cadastro = () => {
                     <h4 class="font-bold text-blue-800 text-sm uppercase tracking-wide">Identificação e Dados Pessoais</h4>
                 </div>
                 <div class="p-4 grid grid-cols-1 md:grid-cols-4 gap-4">
+                    <!-- Linha 1: Nome Completo (3) | Data de Nascimento (1) -->
                     <div class="md:col-span-3">
                         <label for="nomeCompleto" class="block text-xs font-bold text-gray-600 mb-1">
                             Nome Completo <span class="text-red-500">*</span>
                         </label>
-                        <input type="text" id="nomeCompleto" name="nomeCompleto" required autocomplete="off"
-                            placeholder="NOME EM MAIÚSCULAS (auto-formatado)"
-                            class="w-full rounded-lg border border-gray-300 p-2.5 text-sm focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none transition uppercase">
+                        <div class="relative group">
+                            <input type="text" id="nomeCompleto" name="nomeCompleto" required autocomplete="off"
+                                placeholder="NOME EM MAIÚSCULAS (auto-formatado)"
+                                class="w-full rounded-lg border border-gray-300 p-2.5 pr-8 text-sm focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none transition uppercase">
+                            ${_CLEAR_BTN('nomeCompleto')}
+                        </div>
                     </div>
                     <div>
-                        <label for="dataNascimento" class="block text-xs font-bold text-gray-600 mb-1">Data de Nascimento</label>
-                        <input type="date" id="dataNascimento" name="dataNascimento"
-                            class="w-full rounded-lg border border-gray-300 p-2.5 text-sm focus:ring-2 focus:ring-blue-500 outline-none transition">
+                        <label for="dataNascimento" class="block text-xs font-bold text-gray-600 mb-1">
+                            Data de Nascimento
+                            <span id="age-badge" class="hidden ml-1.5 px-1.5 py-0.5 rounded text-[10px] font-bold"></span>
+                        </label>
+                        <div class="relative group">
+                            <input type="text" id="dataNascimento" name="dataNascimento"
+                                placeholder="dd/mm/aaaa" maxlength="10" inputmode="numeric"
+                                class="w-full rounded-lg border border-gray-300 p-2.5 pr-8 text-sm font-mono focus:ring-2 focus:ring-blue-500 outline-none transition">
+                            ${_CLEAR_BTN('dataNascimento')}
+                        </div>
                     </div>
-                    <div class="md:col-span-2"> 
+                    <!-- Linha 2: Sexo (1) | Cor/Etnia (1) | Profissão (2) -->
+                    <div class="md:col-span-1">
                         <label class="block text-xs font-bold text-gray-600 mb-1">Sexo <span class="text-red-500">*</span></label>
-                        <select id="sexo" name="sexo"
-                            class="w-full rounded-lg border border-gray-300 p-2.5 text-sm focus:ring-2 focus:ring-blue-500 outline-none transition bg-white">
-                            <option value="">-- Selecionar --</option>
-                            <option value="M">♂️ Masculino</option>
-                            <option value="F">♀️ Feminino</option>
-                            <option value="I">⚧️ Indeterminado</option>
-                        </select>
+                        <input type="hidden" id="sexo" name="sexo" value="">
+                        <div class="flex gap-1.5">
+                            <button type="button" data-sexo="M" title="Masculino"
+                                class="sexo-btn flex-1 py-2 rounded-lg border border-blue-200 font-bold text-blue-600 hover:bg-blue-50 transition-all duration-150 flex items-center justify-center gap-0.5">
+                                <span class="text-lg leading-none">♂</span><span class="text-[10px]">M</span>
+                            </button>
+                            <button type="button" data-sexo="F" title="Feminino"
+                                class="sexo-btn flex-1 py-2 rounded-lg border border-pink-200 font-bold text-pink-600 hover:bg-pink-50 transition-all duration-150 flex items-center justify-center gap-0.5">
+                                <span class="text-lg leading-none">♀</span><span class="text-[10px]">F</span>
+                            </button>
+                            <button type="button" data-sexo="I" title="Indeterminado"
+                                class="sexo-btn flex-1 py-2 rounded-lg border border-purple-200 font-bold text-purple-600 hover:bg-purple-50 transition-all duration-150 flex items-center justify-center gap-0.5">
+                                <span class="text-lg leading-none">⚧</span><span class="text-[10px]">I</span>
+                            </button>
+                        </div>
                     </div>
                     <div>
                         <label for="corEtnia" class="block text-xs font-bold text-gray-600 mb-1">Cor / Etnia
@@ -313,19 +449,25 @@ export const cadastro = () => {
                             <option value="Sem Informacao">Sem Informação</option>
                         </select>
                     </div>
-                    <div>
-                        <label for="nacionalidade" class="block text-xs font-bold text-gray-600 mb-1">Nacionalidade</label>
-                        <input list="nacionalidades" id="nacionalidade" name="nacionalidade"
-                            class="w-full rounded-lg border border-gray-300 p-2.5 text-sm focus:ring-2 focus:ring-blue-500 outline-none transition">
-                        <datalist id="nacionalidades">
-                            <option value="Brasileira"><option value="Estrangeira">
-                        </datalist>
+                    <div class="md:col-span-2">
+                        <label for="profissao" class="block text-xs font-bold text-gray-600 mb-1">💼 Profissão</label>
+                        <div class="relative group">
+                            <input type="text" id="profissao" name="profissao"
+                                placeholder="INFORME A PROFISSÃO ATUAL"
+                                class="w-full rounded-lg border border-gray-300 p-2.5 pr-8 text-sm focus:ring-2 focus:ring-blue-500 outline-none transition uppercase">
+                            ${_CLEAR_BTN('profissao')}
+                        </div>
+                        <p class="text-[10px] text-gray-400 mt-0.5">ℹ️ Se aposentado, informar a profissão anterior</p>
                     </div>
+                    <!-- Linha 3: Nome da Mãe (2) | Nome do Pai (2) -->
                     <div class="md:col-span-2">
                         <label for="nomeMae" class="block text-xs font-bold text-gray-600 mb-1">Nome da Mãe</label>
                         <div class="flex items-center gap-3">
-                            <input type="text" id="nomeMae" name="nomeMae"
-                                class="flex-1 rounded-lg border border-gray-300 p-2.5 text-sm focus:ring-2 focus:ring-blue-500 outline-none transition uppercase">
+                            <div class="flex-1 relative group">
+                                <input type="text" id="nomeMae" name="nomeMae"
+                                    class="w-full rounded-lg border border-gray-300 p-2.5 pr-8 text-sm focus:ring-2 focus:ring-blue-500 outline-none transition uppercase">
+                                ${_CLEAR_BTN('nomeMae')}
+                            </div>
                             <label class="flex items-center gap-1.5 text-xs text-gray-500 cursor-pointer whitespace-nowrap">
                                 <input type="checkbox" id="mae-nao-consta" class="h-3.5 w-3.5"> Não consta
                             </label>
@@ -334,29 +476,58 @@ export const cadastro = () => {
                     <div class="md:col-span-2">
                         <label for="nomePai" class="block text-xs font-bold text-gray-600 mb-1">Nome do Pai</label>
                         <div class="flex items-center gap-3">
-                            <input type="text" id="nomePai" name="nomePai"
-                                class="flex-1 rounded-lg border border-gray-300 p-2.5 text-sm focus:ring-2 focus:ring-blue-500 outline-none transition uppercase">
+                            <div class="flex-1 relative group">
+                                <input type="text" id="nomePai" name="nomePai"
+                                    class="w-full rounded-lg border border-gray-300 p-2.5 pr-8 text-sm focus:ring-2 focus:ring-blue-500 outline-none transition uppercase">
+                                ${_CLEAR_BTN('nomePai')}
+                            </div>
                             <label class="flex items-center gap-1.5 text-xs text-gray-500 cursor-pointer whitespace-nowrap">
                                 <input type="checkbox" id="pai-nao-consta" class="h-3.5 w-3.5"> Não consta
                             </label>
                         </div>
                     </div>
-                    <div class="md:col-span-2">
-                        <label for="profissao" class="block text-xs font-bold text-gray-600 mb-1">💼 Profissão</label>
-                        <input type="text" id="profissao" name="profissao"
-                            placeholder="INFORME A PROFISSÃO ATUAL"
-                            class="w-full rounded-lg border border-gray-300 p-2.5 text-sm focus:ring-2 focus:ring-blue-500 outline-none transition uppercase">
-                        <p class="text-[10px] text-gray-400 mt-0.5">ℹ️ Se aposentado, informar a profissão anterior</p>
+                    <!-- Linha 4 (Dinâmica): Nacionalidade (1) | UF Nascimento (1) | Município Nascimento (2) -->
+                    <div class="md:col-span-4 grid grid-cols-1 md:grid-cols-4 gap-4">
+                        <div>
+                            <label for="nacionalidade" class="block text-xs font-bold text-gray-600 mb-1">Nacionalidade</label>
+                            <div class="relative group">
+                                <input list="nacionalidades" id="nacionalidade" name="nacionalidade" value="Brasileira"
+                                    class="w-full rounded-lg border border-gray-300 p-2.5 pr-8 text-sm focus:ring-2 focus:ring-blue-500 outline-none transition">
+                                ${_CLEAR_BTN('nacionalidade')}
+                                <datalist id="nacionalidades">
+                                    <option value="Brasileira"><option value="Estrangeira">
+                                </datalist>
+                            </div>
+                        </div>
+                        <!-- Campos de nascimento — visíveis apenas quando Nacionalidade = Brasileira -->
+                        <div id="nascimento-br-fields" class="md:col-span-3 grid grid-cols-3 gap-4">
+                            <div>
+                                <label for="ufNascimento" class="block text-xs font-bold text-gray-600 mb-1">UF de Nascimento</label>
+                                <select id="ufNascimento" name="ufNascimento"
+                                    class="w-full rounded-lg border border-gray-300 p-2.5 text-sm focus:ring-2 focus:ring-blue-500 outline-none transition bg-white">
+                                    <option value="">--</option>
+                                    ${UFS.map(uf => `<option value="${uf}">${uf}</option>`).join('')}
+                                </select>
+                            </div>
+                            <div class="col-span-2">
+                                <label for="municipioNascimento" class="block text-xs font-bold text-gray-600 mb-1">Município de Nascimento</label>
+                                <div class="relative group">
+                                    <input type="text" id="municipioNascimento" name="municipioNascimento"
+                                        class="w-full rounded-lg border border-gray-300 p-2.5 pr-8 text-sm focus:ring-2 focus:ring-blue-500 outline-none transition uppercase">
+                                    ${_CLEAR_BTN('municipioNascimento')}
+                                </div>
+                            </div>
+                        </div>
                     </div>
                 </div>
             </div>
 
             <!-- Card 2: Documentação -->
-            <div class="bg-white rounded-xl border border-indigo-200 shadow-sm overflow-hidden">
-                <div class="bg-indigo-50 border-b border-indigo-100 px-4 py-2.5 flex items-center gap-2">
-                    <span class="text-indigo-600 text-lg">🪪</span>
-                    <h4 class="font-bold text-indigo-800 text-sm uppercase tracking-wide">Documentação Única</h4>
-                    <span class="text-[10px] text-indigo-500 font-medium ml-auto">Campos únicos por paciente — essenciais para RNDS</span>
+            <div class="bg-white rounded-xl border border-blue-200 shadow-sm overflow-hidden">
+                <div class="bg-blue-50 border-b border-blue-100 px-4 py-2.5 flex items-center gap-2">
+                    <span class="text-blue-600 text-lg">🪪</span>
+                    <h4 class="font-bold text-blue-800 text-sm uppercase tracking-wide">Documentação Única</h4>
+                    <span class="text-[10px] text-blue-500 font-medium ml-auto">Campos únicos por paciente — essenciais para RNDS</span>
                 </div>
                 <div class="p-4 grid grid-cols-1 md:grid-cols-3 gap-4">
                     <div>
@@ -369,13 +540,30 @@ export const cadastro = () => {
                     </div>
                     <div>
                         <label for="cpf" class="block text-xs font-bold text-gray-600 mb-1">CPF</label>
-                        <input type="text" id="cpf" name="cpf" placeholder="000.000.000-00" maxlength="14" inputmode="numeric"
-                            class="w-full rounded-lg border border-gray-300 p-2.5 text-sm font-mono focus:ring-2 focus:ring-indigo-500 outline-none transition">
+                        <div class="relative group">
+                            <input type="text" id="cpf" name="cpf" placeholder="000.000.000-00" maxlength="14" inputmode="numeric"
+                                class="w-full rounded-lg border border-gray-300 p-2.5 pr-8 text-sm font-mono focus:ring-2 focus:ring-blue-500 outline-none transition">
+                            ${_CLEAR_BTN('cpf')}
+                        </div>
                     </div>
                     <div>
                         <label for="cns" class="block text-xs font-bold text-gray-600 mb-1">CNS — Cartão Nacional de Saúde</label>
-                        <input type="text" id="cns" name="cns" placeholder="000 0000 0000 0000" maxlength="19" inputmode="numeric"
-                            class="w-full rounded-lg border border-gray-300 p-2.5 text-sm font-mono focus:ring-2 focus:ring-indigo-500 outline-none transition">
+                        <div class="relative group">
+                            <input type="text" id="cns" name="cns" placeholder="000 0000 0000 0000" maxlength="19" inputmode="numeric"
+                                class="w-full rounded-lg border border-gray-300 p-2.5 pr-8 text-sm font-mono focus:ring-2 focus:ring-blue-500 outline-none transition">
+                            ${_CLEAR_BTN('cns')}
+                        </div>
+                    </div>
+                </div>
+                <!-- Conferência de Identidade -->
+                <div class="mx-4 mb-4 p-3 bg-blue-50 border border-blue-200 rounded-lg flex flex-col gap-1.5">
+                    <label class="flex items-center gap-2 cursor-pointer select-none">
+                        <input type="checkbox" id="doc-verified"
+                            class="h-4 w-4 rounded border-blue-400 text-blue-600 focus:ring-blue-500">
+                        <span class="text-xs font-bold text-blue-800">✅ Documento original conferido no ato da admissão</span>
+                    </label>
+                    <div id="last-verification-info" class="hidden text-[11px] text-blue-600 pl-6">
+                        Última conferência em: <span id="last-verification-date" class="font-semibold"></span>
                     </div>
                 </div>
             </div>
@@ -391,9 +579,10 @@ export const cadastro = () => {
                         <label for="cep" class="block text-xs font-bold text-gray-600 mb-1">CEP
                             <span class="text-[10px] text-gray-400 font-normal ml-1">(auto-preenche)</span>
                         </label>
-                        <div class="relative">
+                        <div class="relative group">
                             <input type="text" id="cep" name="cep" placeholder="00000-000" maxlength="9" inputmode="numeric"
-                                class="w-full rounded-lg border border-gray-300 p-2.5 text-sm font-mono focus:ring-2 focus:ring-orange-500 outline-none transition pr-8">
+                                class="w-full rounded-lg border border-gray-300 p-2.5 text-sm font-mono focus:ring-2 focus:ring-orange-500 outline-none transition pr-14">
+                            ${_CLEAR_BTN('cep').replace('right-2.5', 'right-8')}
                             <svg id="cep-loader" class="hidden animate-spin h-4 w-4 text-orange-500 absolute right-2.5 top-3" fill="none" viewBox="0 0 24 24">
                                 <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"/>
                                 <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8H4z"/>
@@ -402,8 +591,11 @@ export const cadastro = () => {
                     </div>
                     <div class="md:col-span-2">
                         <label for="logradouro" class="block text-xs font-bold text-gray-600 mb-1">Logradouro</label>
-                        <input type="text" id="logradouro" name="logradouro"
-                            class="w-full rounded-lg border border-gray-300 p-2.5 text-sm focus:ring-2 focus:ring-orange-500 outline-none transition uppercase">
+                        <div class="relative group">
+                            <input type="text" id="logradouro" name="logradouro"
+                                class="w-full rounded-lg border border-gray-300 p-2.5 pr-8 text-sm focus:ring-2 focus:ring-orange-500 outline-none transition uppercase">
+                            ${_CLEAR_BTN('logradouro')}
+                        </div>
                     </div>
                     <div>
                         <label for="numero" class="block text-xs font-bold text-gray-600 mb-1">Número</label>
@@ -417,35 +609,31 @@ export const cadastro = () => {
                     </div>
                     <div>
                         <label for="bairro" class="block text-xs font-bold text-gray-600 mb-1">Bairro</label>
-                        <input type="text" id="bairro" name="bairro"
-                            class="w-full rounded-lg border border-gray-300 p-2.5 text-sm focus:ring-2 focus:ring-orange-500 outline-none transition uppercase">
+                        <div class="relative group">
+                            <input type="text" id="bairro" name="bairro"
+                                class="w-full rounded-lg border border-gray-300 p-2.5 pr-8 text-sm focus:ring-2 focus:ring-orange-500 outline-none transition uppercase">
+                            ${_CLEAR_BTN('bairro')}
+                        </div>
                     </div>
                     <div>
                         <label for="complemento" class="block text-xs font-bold text-gray-600 mb-1">Complemento</label>
-                        <input type="text" id="complemento" name="complemento"
-                            class="w-full rounded-lg border border-gray-300 p-2.5 text-sm focus:ring-2 focus:ring-orange-500 outline-none transition">
+                        <div class="relative group">
+                            <input type="text" id="complemento" name="complemento"
+                                class="w-full rounded-lg border border-gray-300 p-2.5 pr-8 text-sm focus:ring-2 focus:ring-orange-500 outline-none transition">
+                            ${_CLEAR_BTN('complemento')}
+                        </div>
                     </div>
                     <div>
                         <label for="cidade" class="block text-xs font-bold text-gray-600 mb-1">Cidade</label>
-                        <input type="text" id="cidade" name="cidade"
-                            class="w-full rounded-lg border border-gray-300 p-2.5 text-sm focus:ring-2 focus:ring-orange-500 outline-none transition uppercase">
+                        <div class="relative group">
+                            <input type="text" id="cidade" name="cidade"
+                                class="w-full rounded-lg border border-gray-300 p-2.5 pr-8 text-sm focus:ring-2 focus:ring-orange-500 outline-none transition uppercase">
+                            ${_CLEAR_BTN('cidade')}
+                        </div>
                     </div>
                     <div class="md:col-span-1">
                         <label for="uf" class="block text-xs font-bold text-gray-600 mb-1">UF</label>
                         <select id="uf" name="uf"
-                            class="w-full rounded-lg border border-gray-300 p-2.5 text-sm focus:ring-2 focus:ring-orange-500 outline-none transition bg-white">
-                            <option value="">--</option>
-                            ${UFS.map(uf => `<option value="${uf}">${uf}</option>`).join('')}
-                        </select>
-                    </div>
-                    <div>
-                        <label for="municipioNascimento" class="block text-xs font-bold text-gray-600 mb-1">Município de Nascimento</label>
-                        <input type="text" id="municipioNascimento" name="municipioNascimento"
-                            class="w-full rounded-lg border border-gray-300 p-2.5 text-sm focus:ring-2 focus:ring-orange-500 outline-none transition">
-                    </div>
-                    <div>
-                        <label for="ufNascimento" class="block text-xs font-bold text-gray-600 mb-1">UF de Nascimento</label>
-                        <select id="ufNascimento" name="ufNascimento"
                             class="w-full rounded-lg border border-gray-300 p-2.5 text-sm focus:ring-2 focus:ring-orange-500 outline-none transition bg-white">
                             <option value="">--</option>
                             ${UFS.map(uf => `<option value="${uf}">${uf}</option>`).join('')}
@@ -473,18 +661,69 @@ export const cadastro = () => {
                         <label for="tel1" class="block text-xs font-bold text-gray-600 mb-1">
                             📱 Telefone / WhatsApp Principal
                         </label>
-                        <input type="tel" id="tel1" name="tel1" placeholder="(00) 00000-0000" maxlength="15" inputmode="numeric"
-                            class="w-full rounded-lg border border-gray-300 p-2.5 text-sm font-mono focus:ring-2 focus:ring-emerald-500 outline-none transition">
+                        <div class="relative group">
+                            <input type="tel" id="tel1" name="tel1" placeholder="(00) 00000-0000" maxlength="15" inputmode="numeric"
+                                class="w-full rounded-lg border border-gray-300 p-2.5 pr-8 text-sm font-mono focus:ring-2 focus:ring-emerald-500 outline-none transition">
+                            ${_CLEAR_BTN('tel1')}
+                        </div>
                     </div>
                     <div>
                         <label for="tel2" class="block text-xs font-bold text-gray-600 mb-1">📞 Telefone Secundário</label>
-                        <input type="tel" id="tel2" name="tel2" placeholder="(00) 00000-0000" maxlength="15" inputmode="numeric"
-                            class="w-full rounded-lg border border-gray-300 p-2.5 text-sm font-mono focus:ring-2 focus:ring-emerald-500 outline-none transition">
+                        <div class="relative group">
+                            <input type="tel" id="tel2" name="tel2" placeholder="(00) 00000-0000" maxlength="15" inputmode="numeric"
+                                class="w-full rounded-lg border border-gray-300 p-2.5 pr-8 text-sm font-mono focus:ring-2 focus:ring-emerald-500 outline-none transition">
+                            ${_CLEAR_BTN('tel2')}
+                        </div>
                     </div>
                     <div>
                         <label for="email" class="block text-xs font-bold text-gray-600 mb-1">✉️ Email</label>
-                        <input type="email" id="email" name="email" placeholder="paciente@email.com"
-                            class="w-full rounded-lg border border-gray-300 p-2.5 text-sm focus:ring-2 focus:ring-emerald-500 outline-none transition">
+                        <div class="relative group">
+                            <input type="email" id="email" name="email" placeholder="paciente@email.com"
+                                class="w-full rounded-lg border border-gray-300 p-2.5 pr-8 text-sm focus:ring-2 focus:ring-emerald-500 outline-none transition">
+                            ${_CLEAR_BTN('email')}
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Card 5: Contato de Emergência -->
+            <div class="bg-white rounded-xl border border-red-200 shadow-sm overflow-hidden">
+                <div class="bg-red-50 border-b border-red-100 px-4 py-2.5 flex items-center gap-2">
+                    <span class="text-red-600 text-lg">🚨</span>
+                    <h4 class="font-bold text-red-800 text-sm uppercase tracking-wide">Contato de Emergência</h4>
+                    <span class="text-[10px] text-red-400 font-medium ml-auto">Opcional</span>
+                </div>
+                <div class="p-4 grid grid-cols-1 md:grid-cols-3 gap-4">
+                    <div class="md:col-span-1">
+                        <label for="emergency-name" class="block text-xs font-bold text-gray-600 mb-1">Nome do Responsável</label>
+                        <div class="relative group">
+                            <input type="text" id="emergency-name" name="emergency-name"
+                                placeholder="NOME COMPLETO"
+                                class="w-full rounded-lg border border-gray-300 p-2.5 pr-8 text-sm focus:ring-2 focus:ring-red-400 outline-none transition uppercase">
+                            ${_CLEAR_BTN('emergency-name')}
+                        </div>
+                    </div>
+                    <div>
+                        <label for="emergency-relation" class="block text-xs font-bold text-gray-600 mb-1">Vínculo / Parentesco</label>
+                        <select id="emergency-relation" name="emergency-relation"
+                            class="w-full rounded-lg border border-gray-300 p-2.5 text-sm focus:ring-2 focus:ring-red-400 outline-none transition bg-white">
+                            <option value="">-- Selecionar --</option>
+                            <option value="Pai">Pai</option>
+                            <option value="Mãe">Mãe</option>
+                            <option value="Cônjuge">Cônjuge</option>
+                            <option value="Filho(a)">Filho(a)</option>
+                            <option value="Irmão/Irmã">Irmão/Irmã</option>
+                            <option value="Outro">Outro</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label for="emergency-tel" class="block text-xs font-bold text-gray-600 mb-1">📞 Telefone de Contato</label>
+                        <div class="relative group">
+                            <input type="tel" id="emergency-tel" name="emergency-tel"
+                                placeholder="(00) 00000-0000" maxlength="15" inputmode="numeric"
+                                class="w-full rounded-lg border border-gray-300 p-2.5 pr-8 text-sm font-mono focus:ring-2 focus:ring-red-400 outline-none transition">
+                            ${_CLEAR_BTN('emergency-tel')}
+                        </div>
                     </div>
                 </div>
             </div>

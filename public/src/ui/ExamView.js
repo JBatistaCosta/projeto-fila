@@ -17,7 +17,7 @@ export const ExamView = {
                 <div class="bg-white w-11/12 max-w-4xl h-[90vh] rounded-xl shadow-2xl flex flex-col animate-fade-in-up border border-purple-200">
                   
                   <!-- HEADER -->
-                  <div class="flex-none flex justify-between items-center border-b p-4 bg-gradient-to-r from-purple-50 to-indigo-50 rounded-t-xl">
+                  <div class="flex-none flex justify-between items-center border-b p-4 bg-gradient-to-r from-purple-50 to-blue-50 rounded-t-xl">
                     <h2 class="text-xl font-bold text-gray-800 flex items-center gap-2">
                         <span class="w-8 h-8 bg-purple-600 text-white rounded-lg flex items-center justify-center text-sm">🔬</span>
                         Solicitação de Exame de Imagem
@@ -68,13 +68,13 @@ export const ExamView = {
                     </div>
 
                     <!-- STEP 2: Exams list -->
-                    <div class="bg-indigo-50/50 border-2 border-indigo-200 rounded-xl p-4">
+                    <div class="bg-blue-50/50 border-2 border-blue-200 rounded-xl p-4">
                         <div class="flex items-center justify-between mb-3">
                             <div class="flex items-center gap-2">
-                                <span class="w-6 h-6 bg-indigo-600 text-white rounded-full text-xs font-black flex items-center justify-center">2</span>
-                                <span class="text-sm font-bold text-indigo-800 uppercase">Exames desta Solicitação</span>
+                                <span class="w-6 h-6 bg-blue-600 text-white rounded-full text-xs font-black flex items-center justify-center">2</span>
+                                <span class="text-sm font-bold text-blue-800 uppercase">Exames desta Solicitação</span>
                             </div>
-                            <span id="exam-modal-pending-count" class="text-[10px] bg-indigo-100 text-indigo-700 px-2 py-0.5 rounded-full font-bold">0 exame(s)</span>
+                            <span id="exam-modal-pending-count" class="text-[10px] bg-blue-100 text-blue-700 px-2 py-0.5 rounded-full font-bold">0 exame(s)</span>
                         </div>
 
                         <!-- Pending exams list -->
@@ -144,7 +144,7 @@ export const ExamView = {
 
                             <!-- Add button -->
                             <button type="button" id="btn-add-exam-to-pending"
-                                class="w-full py-2 bg-indigo-500 text-white rounded-lg hover:bg-indigo-600 text-sm font-bold transition shadow-sm flex items-center justify-center gap-2">
+                                class="w-full py-2 bg-blue-500 text-white rounded-lg hover:bg-blue-600 text-sm font-bold transition shadow-sm flex items-center justify-center gap-2">
                                 <span class="text-base">+</span> Adicionar Exame à Lista
                             </button>
                         </div>
@@ -217,7 +217,7 @@ export const ExamView = {
                 const side = ex.side && ex.side !== 'N/A' ? ` (${ex.side})` : '';
                 const inc = (ex.incidences || []).join(' + ');
                 const contrast = ex.contrast === 'com' ? ' c/ contraste' : ex.contrast === 'com-sem' ? ' c/s contraste' : '';
-                const modColors = { RX: 'bg-purple-100 text-purple-800', TC: 'bg-blue-100 text-blue-800', RNM: 'bg-indigo-100 text-indigo-800', USG: 'bg-teal-100 text-teal-800', ECG: 'bg-green-100 text-green-800' };
+                const modColors = { RX: 'bg-purple-100 text-purple-800', TC: 'bg-blue-100 text-blue-800', RNM: 'bg-blue-100 text-blue-800', USG: 'bg-teal-100 text-teal-800', ECG: 'bg-green-100 text-green-800' };
                 return `<span class="inline-flex items-center gap-1 text-xs">
                     <span class="text-[10px] font-black px-1 py-0.5 rounded ${modColors[ex.modality] || 'bg-gray-100'}">${ex.modality}</span>
                     ${ex.bodyPart}${side}${inc ? ' [' + inc + ']' : ''}${contrast}
@@ -254,8 +254,9 @@ export const ExamView = {
      */
     getPrintHTML(request, config, authUser) {
         const now = new Date();
-        const dateString = now.toLocaleDateString('pt-BR', { day: '2-digit', month: 'long', year: 'numeric' });
-        const timeString = now.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+        const TZ = 'America/Sao_Paulo';
+        const dateString = now.toLocaleDateString('pt-BR', { timeZone: TZ, day: '2-digit', month: 'long', year: 'numeric' });
+        const timeString = now.toLocaleTimeString('pt-BR', { timeZone: TZ, hour: '2-digit', minute: '2-digit' });
 
         const { doctorName, localSettings } = PrintUtils.resolveDoctorInfo(authUser);
         const patient = request.patient || {};
@@ -312,12 +313,13 @@ export const ExamView = {
                     <div class="section-label">PACIENTE</div>
                     <div class="data-box">
                         <div style="margin-bottom: 3px;"><strong>Nome:</strong> ${patient.name || '___'}</div>
-                        <div>
-                            <strong>Nascimento:</strong> ${patient.birthdate || '--/--/----'} ${patient.age ? `(${patient.age})` : ''}
+                        <div style="margin-bottom: 3px;">
+                            <strong>Nascimento:</strong> ${PrintUtils.formatBirthdate(patient.birthdate)} ${patient.age ? `(${patient.age})` : ''}
                             ${patient.gender ? ` &nbsp;|&nbsp; <strong>Sexo:</strong> ${patient.gender}` : ''}
                             ${patient.cpf ? ` &nbsp;|&nbsp; <strong>CPF:</strong> ${patient.cpf}` : ''}
                             ${patient.cns ? ` &nbsp;|&nbsp; <strong>CNS:</strong> ${patient.cns}` : ''}
                         </div>
+                        ${patient.address ? `<div><strong>Endereço:</strong> ${patient.address}</div>` : ''}
                     </div>
 
                     <!-- Clinical Indication -->
@@ -368,7 +370,7 @@ export const ExamView = {
 
             return `
                 <div class="bg-white ${borderColor} border-2 rounded-xl overflow-hidden shadow-sm mb-3">
-                    <div class="bg-gradient-to-r from-purple-50 to-indigo-50 px-3 py-2 border-b flex items-center justify-between">
+                    <div class="bg-gradient-to-r from-purple-50 to-blue-50 px-3 py-2 border-b flex items-center justify-between">
                         <div class="flex-1 min-w-0">
                             <div class="flex items-center gap-2 flex-wrap">
                                 <span class="text-[10px] bg-purple-600 text-white px-2 py-0.5 rounded-full font-bold">#${ri + 1}</span>
@@ -391,7 +393,7 @@ export const ExamView = {
                     ` : ''}
                     <div class="divide-y divide-gray-100">
                         ${exams.map((ex, ei) => {
-                const modColors = { RX: 'bg-purple-200 text-purple-800', TC: 'bg-blue-200 text-blue-800', RNM: 'bg-indigo-200 text-indigo-800', USG: 'bg-teal-200 text-teal-800', ECG: 'bg-green-200 text-green-800' };
+                const modColors = { RX: 'bg-purple-200 text-purple-800', TC: 'bg-blue-200 text-blue-800', RNM: 'bg-blue-200 text-blue-800', USG: 'bg-teal-200 text-teal-800', ECG: 'bg-green-200 text-green-800' };
                 const modClass = modColors[ex.modality] || 'bg-gray-200 text-gray-800';
                 const side = ex.side && ex.side !== 'N/A' ? ` (${ex.side})` : '';
                 const inc = (ex.incidences || []).join(' + ');

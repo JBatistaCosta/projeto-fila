@@ -246,22 +246,39 @@ export const config = (patients, uid, attendedToday, configData, announcementTem
                         </div>
                     </fieldset>
 
-                    <fieldset class="border p-4 rounded-md">
-                        <legend class="text-lg font-semibold px-2">Estrutura de Atendimento</legend>
-                        <div class="mt-2">
-                            <label for="room-count" class="block text-sm font-medium text-gray-700">Número de Salas de Atendimento</label>
-                            <input type="number" id="room-count" min="1" value="${state.config.roomCount}" class="mt-1 block w-32 rounded-md border-gray-300 shadow-sm p-2">
-                        </div>
-                        <div id="room-names-container" class="grid grid-cols-1 md:grid-cols-3 gap-4 mt-4">
-                            ${renderRoomInputs()}
-                        </div>
+                    <fieldset class="border p-4 rounded-md border-emerald-200 bg-emerald-50/30">
+                        <legend class="text-lg font-semibold px-2 text-emerald-800">Estrutura de Ambientes (Lotação)</legend>
+                        <p class="text-sm text-gray-600 mt-2 mb-4">
+                            Gerencie os ambientes físicos da instituição — consultórios, salas, leitos, farmácias, etc.
+                            Os ambientes marcados como <strong>🏥 Aparece no login</strong> são exibidos na etapa de seleção de lotação
+                            quando os profissionais entram no sistema.
+                        </p>
+                        <button type="button" onclick="window.openLocationsAdmin()"
+                            class="flex items-center gap-2 px-4 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-bold rounded-lg transition shadow-sm">
+                            <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                                    d="M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16m14 0h2m-2 0h-5m-9 0H3m2 0h5M9 7h1m-1 4h1m4-4h1m-1 4h1m-5 10v-5a1 1 0 011-1h2a1 1 0 011 1v5m-4 0h4"/>
+                            </svg>
+                            Gerenciar Ambientes e Lotação
+                        </button>
+                        <!-- Campos legados (compatibilidade retroativa) -->
+                        <details class="mt-4">
+                            <summary class="text-xs text-gray-400 cursor-pointer hover:text-gray-600">⚙ Configuração legada de salas (texto simples)</summary>
+                            <div class="mt-3">
+                                <label for="room-count" class="block text-sm font-medium text-gray-700">Número de Salas</label>
+                                <input type="number" id="room-count" min="1" value="${state.config.roomCount}" class="mt-1 block w-32 rounded-md border-gray-300 shadow-sm p-2">
+                            </div>
+                            <div id="room-names-container" class="grid grid-cols-1 md:grid-cols-3 gap-4 mt-4">
+                                ${renderRoomInputs()}
+                            </div>
+                        </details>
                     </fieldset>
 
                     <fieldset class="border p-4 rounded-md">
                         <legend class="text-lg font-semibold px-2">Gestão de Farmácia e Suprimentos</legend>
                         <div class="mt-2">
                             <label class="flex items-center space-x-3 cursor-pointer">
-                                <input type="checkbox" id="config-strict-inventory" class="form-checkbox h-5 w-5 text-indigo-600 rounded bg-gray-100 border-gray-300 focus:ring-indigo-500" ${state.config.strict_inventory_control ? 'checked' : ''}>
+                                <input type="checkbox" id="config-strict-inventory" class="form-checkbox h-5 w-5 text-blue-600 rounded bg-gray-100 border-gray-300 focus:ring-blue-500" ${state.config.strict_inventory_control ? 'checked' : ''}>
                                 <div class="flex flex-col">
                                     <span class="text-sm font-bold text-gray-800">Ativar Controlo Rigoroso de Estoque (FEFO)</span>
                                     <span class="text-xs text-gray-500">Exige bipe de código de barras, Lote e Validade em todas as movimentações.</span>

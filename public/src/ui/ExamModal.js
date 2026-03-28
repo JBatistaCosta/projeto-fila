@@ -177,16 +177,10 @@ export class ExamModal {
      * Print a single request
      */
     printRequest(request) {
-        const printHTML = ExamView.getPrintHTML(request, this.institutionData, window.state?.user || {});
-        const printWin = window.open('', '_blank', 'width=900,height=700');
-        if (printWin) {
-            printWin.document.write(printHTML);
-            printWin.document.close();
-            printWin.onload = () => {
-                printWin.focus();
-                printWin.print();
-            };
-        }
+        // usa state.config (contém logo1_url/logo2_url de configurations/main)
+        const config = window.state?.config || this.institutionData;
+        const printHTML = ExamView.getPrintHTML(request, config, window.state?.user || {});
+        import('./PrintUtils.js').then(({ PrintUtils }) => PrintUtils.openPrintWindow(printHTML));
     }
 
     refreshPendingList() {
@@ -204,13 +198,13 @@ export class ExamModal {
                 const side = ex.side && ex.side !== 'N/A' ? ` (${ex.side})` : '';
                 const inc = (ex.incidences || []).join(' + ');
                 const contrast = ex.contrast === 'com' ? '💉 c/ contr.' : ex.contrast === 'com-sem' ? '💉 c/s contr.' : '';
-                const modColors = { RX: 'bg-purple-200 text-purple-800', TC: 'bg-blue-200 text-blue-800', RNM: 'bg-indigo-200 text-indigo-800', USG: 'bg-teal-200 text-teal-800', ECG: 'bg-green-200 text-green-800' };
+                const modColors = { RX: 'bg-purple-200 text-purple-800', TC: 'bg-blue-200 text-blue-800', RNM: 'bg-blue-200 text-blue-800', USG: 'bg-teal-200 text-teal-800', ECG: 'bg-green-200 text-green-800' };
 
                 const div = document.createElement('div');
-                div.className = 'pending-exam-item flex items-center justify-between bg-indigo-50 border border-indigo-100 rounded-lg px-3 py-2 group';
+                div.className = 'pending-exam-item flex items-center justify-between bg-blue-50 border border-blue-100 rounded-lg px-3 py-2 group';
                 div.innerHTML = `
                     <div class="flex items-center gap-2 min-w-0">
-                        <span class="w-5 h-5 bg-indigo-200 text-indigo-800 rounded-full text-[10px] font-bold flex items-center justify-center shrink-0">${i + 1}</span>
+                        <span class="w-5 h-5 bg-blue-200 text-blue-800 rounded-full text-[10px] font-bold flex items-center justify-center shrink-0">${i + 1}</span>
                         <span class="text-[10px] font-black px-1.5 py-0.5 rounded ${modColors[ex.modality] || 'bg-gray-200 text-gray-800'}">${ex.modality}</span>
                         <span class="text-sm font-medium text-gray-800 truncate">${ex.bodyPart}${side}</span>
                         ${inc ? `<span class="text-[10px] text-purple-500">📐 ${inc}</span>` : ''}

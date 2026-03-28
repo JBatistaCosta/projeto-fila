@@ -6,7 +6,8 @@ import {
     createUserWithEmailAndPassword,
     signInWithCustomToken,
     updatePassword,
-    signOut
+    signOut,
+    sendPasswordResetEmail
 } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
 import {
     collection, addDoc, onSnapshot, doc, updateDoc, setDoc, getDoc,
@@ -21,7 +22,7 @@ import { CertificateModal } from './ui/CertificateModal.js';
 import { PrescriptionModal } from './ui/PrescriptionModal.js';
 import { ExamModal } from './ui/ExamModal.js';
 import { HospitalPrescriptionModal } from './ui/HospitalPrescriptionModal.js';
-import { Templates } from './ui/templates.js';
+import { Templates } from './ui/templates.js?v=2';
 import { AudioService } from './services/audioService.js';
 import { SusDataService } from './services/susDataService.js';
 import * as Helpers from './utils/helpers.js';
@@ -47,8 +48,8 @@ import {
 } from './modules/pharmacyModule.js';
 
 import { calculateExpiration } from './modules/prescriptionModule.js';
-import { nursingModule } from './modules/nursingModule.js';
-import { initNursingModule } from './modules/nursingModule.js';
+import { nursingModule, initNursingModule } from './modules/nursingModule.js';
+import { doctorTemplateEngine } from './services/DoctorTemplateEngine.js';
 
 // Expor módulos para escopo global (handlers HTML baseados em strings)
 window.initPharmacyModule = initPharmacyModule;
@@ -62,6 +63,10 @@ window.onPharmacyLocationChange = onPharmacyLocationChange;
 window.handlePharmacyTabSwitch = handlePharmacyTabSwitch;
 
 window.initNursingModule = initNursingModule;
+
+// Templates & Snippets — openTemplatesManager é alias de openTemplatesAdmin (TemplatesAdminModal)
+// (openTemplatesManager vinha do Antigravity; mantemos o alias para compatibilidade)
+window.openTemplatesManager = (...args) => window.openTemplatesAdmin?.(...args);
 
 window.STATUS = STATUS;
 window.StatusEngine = StatusEngine;
@@ -222,22 +227,13 @@ window.selectPortalCard = async function (category) {
         return; // aguarda login → handleUserLogin → _ctxFinalize → selectPortalCard (com user)
     }
 
-    // ── Pós-login: usuário autenticado (chamado de _ctxFinalize) ─────────────
-    // Badge no context modal (se existir)
+    // ── Pós-login: usuário autenticado ───────────────────────────────────────
+    // Apenas atualiza badge e abre o context modal com o portal já pré-selecionado.
+    // _completeLogin é chamado exclusivamente pelo _ctxFinalize, após garantir
+    // que state.establishmentId e todas as permissões estejam preenchidas.
     const ctxBadge = document.getElementById('ctx-portal-badge');
     if (ctxBadge) ctxBadge.textContent = cfg.label;
-
-    // Set strictAnonymization flag based on portal and role
-    if (state.activePortal === 'BILLING') {
-        const hasAuditorRole = state.permissions?.is_sys_admin ||
-            (state.userTitle?.toLowerCase().includes('auditor'));
-        state.strictAnonymization = !hasAuditorRole;
-    } else {
-        state.strictAnonymization = false;
-    }
-
-    // Completar o login e mostrar a aplicação
-    await _completeLogin(state.user);
+    _ctxShowContextModal();
 };
 
 // Function to show portal cards grid
@@ -458,6 +454,40 @@ async function handleUserLogin(user) {
     }
 }
 
+// ─── handleForgotPassword ──────────────────────────────────────────────────────
+async function handleForgotPassword() {
+    const email = document.getElementById('forgot-email')?.value?.trim();
+    const feedback = document.getElementById('forgot-feedback');
+    const btn = document.getElementById('forgot-submit-btn');
+
+    if (!email) {
+        feedback.textContent = 'Informe um endereço de email.';
+        feedback.className = 'text-sm text-center text-red-500';
+        feedback.classList.remove('hidden');
+        return;
+    }
+
+    btn.disabled = true;
+    btn.textContent = 'Enviando...';
+
+    try {
+        await sendPasswordResetEmail(auth, email);
+        feedback.textContent = 'Link enviado! Verifique sua caixa de entrada (e o spam).';
+        feedback.className = 'text-sm text-center text-emerald-600 font-medium';
+        feedback.classList.remove('hidden');
+        btn.classList.add('hidden');
+    } catch (err) {
+        const msg = err.code === 'auth/user-not-found'
+            ? 'Nenhuma conta encontrada com esse email.'
+            : 'Não foi possível enviar o email. Tente novamente.';
+        feedback.textContent = msg;
+        feedback.className = 'text-sm text-center text-red-500';
+        feedback.classList.remove('hidden');
+        btn.disabled = false;
+        btn.textContent = 'Enviar link de recuperação';
+    }
+}
+
 // ─── Context Modal — Exibição e Navegação ─────────────────────────────────────
 function _ctxShowContextModal() {
     _ctxStep = 1;
@@ -589,6 +619,12 @@ window._ctxSelectRole = function (id) {
 
 function _ctxRenderRooms() {
     const list = document.getElementById('ctx-rooms-list');
+    // Mostra qual instituição está sendo exibida (evita confusão em usuários com múltiplos vínculos)
+    const instHeader = _ctxSelectedInstitution?.name
+        ? `<p class="text-xs text-slate-400 text-center mb-2 pb-2 border-b border-slate-100">
+               🏥 Ambientes de <strong class="text-slate-600">${_ctxSelectedInstitution.name}</strong>
+           </p>`
+        : '';
     if (_ctxRooms.length === 0) {
         list.innerHTML = '<p class="text-slate-500 text-sm text-center py-4">Nenhum ambiente cadastrado. Você ainda poderá entrar no sistema.</p>';
         // Allow proceed without room
@@ -596,7 +632,7 @@ function _ctxRenderRooms() {
         _ctxUpdateNextBtn();
         return;
     }
-    list.innerHTML = _ctxRooms.map(room => `
+    list.innerHTML = instHeader + _ctxRooms.map(room => `
         <button onclick="_ctxSelectRoom('${room.id}')"
             class="ctx-item-btn w-full flex items-center gap-3 p-3 rounded-xl border transition-all text-left
                    ${_ctxSelectedRoom?.id === room.id ? 'border-emerald-500 bg-emerald-50 shadow-sm' : 'border-slate-200 bg-white hover:border-emerald-300 hover:bg-slate-50'}"
@@ -752,14 +788,25 @@ async function _ctxLoadRooms(institutionId) {
         where('institution_id', '==', institutionId),
         orderBy('position'));
     const snap = await getDocs(q);
-    const locs = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+    // Filtro defensivo: garante que apenas ambientes desta instituição apareçam,
+    // corrigindo possíveis inconsistências de institution_id no Firestore.
+    const locs = snap.docs.map(d => ({ id: d.id, ...d.data() }))
+        .filter(l => l.institution_id === institutionId);
+
+    // Permissão por cargo: se allowed_roles estiver preenchido, apenas esses cargos têm acesso.
+    // allowed_roles vazio (ou ausente) = todos os cargos têm permissão.
+    const _selectedRoleId = _ctxSelectedRole?.id;
+    const _roleAllowed = (l) => {
+        if (!l.allowed_roles?.length) return true;
+        return _selectedRoleId && l.allowed_roles.includes(_selectedRoleId);
+    };
 
     if (state.selectedPortal === 'hospital') {
-        // Salas de atendimento clínico
-        _ctxRooms = locs.filter(l => l.is_attendance === true && l.status !== 'INACTIVE');
+        // Salas de atendimento clínico — filtra is_attendance + permissão de cargo
+        _ctxRooms = locs.filter(l => l.is_attendance === true && l.status !== 'INACTIVE' && _roleAllowed(l));
     } else {
-        // Panel: qualquer setor ativo
-        _ctxRooms = locs.filter(l => l.status !== 'INACTIVE');
+        // Panel: qualquer setor ativo — também respeita permissão de cargo
+        _ctxRooms = locs.filter(l => l.status !== 'INACTIVE' && _roleAllowed(l));
     }
 
     _ctxRooms = _ctxRooms.map(l => ({ id: l.id, name: l.name || l.id, typeLabel: l.type_code || '' }));
@@ -915,25 +962,10 @@ async function _ctxFinalize() {
         await _loadInstitutionConfig(instId);
         await _loadUserPermissions(_ctxUser, instId);
 
-        // --- PORTAL DINÂMICO: Determinar portais disponíveis baseado no cargo selecionado ---
-        // Usa _ctxSelectedRole (já disponível no escopo do context modal)
-        const allRolesForPortal = _ctxSelectedRole
-            ? [{ id: _ctxSelectedRole.id, name: _ctxSelectedRole.name }]
-            : [];
-
-        const availableCategories = _getAvailablePortals(allRolesForPortal);
-
-        // Auto-skip: se só existe 1 categoria disponível, seleciona direto
-        if (availableCategories.length === 1) {
-            await window.selectPortalCard(availableCategories[0]);
-            // _completeLogin já é chamado dentro de selectPortalCard — não chamar novamente
-        } else {
-            // Mostrar grid de portais dinâmico
-            _renderPortalCards(availableCategories);
-            document.getElementById('portal-cards-grid')?.classList.remove('hidden');
-            dom.authContainer.classList.add('hidden');
-            // NÃO chamar _completeLogin() aqui — aguarda clique no card
-        }
+        // Estado completamente preenchido (establishmentId, permissions, config) —
+        // chamar _completeLogin aqui garante que nenhum serviço (SUS, PrescriptionModal,
+        // StatusEngine) é inicializado antes do contexto estar pronto.
+        await _completeLogin(_ctxUser);
 
     } catch (error) {
         console.error("Erro setup inicial:", error);
@@ -1019,6 +1051,7 @@ async function _loadUserPermissions(user, institutionId) {
         module_triage: false, module_medical_record: false,
         module_pharmacy: false, module_admin: false,
         module_inpatient: false, module_hygiene: false,
+        module_templates_admin: false, module_templates_edit: false,
         is_sys_admin: false
     };
 
@@ -1258,6 +1291,14 @@ function render() {
                 state
             );
         } else if (state.currentView === 'doctor') {
+            // Auto-sync: após reload selectedDoctorPatientId pode ser null enquanto há paciente em atendimento
+            const _activeDocPat = state.patients?.find(p =>
+                (p.status === 'em-atendimento' || p.status === 'em-retorno') &&
+                p.attendedBy === state.user?.uid
+            );
+            if (_activeDocPat && !window.selectedDoctorPatientId) {
+                window.selectedDoctorPatientId = _activeDocPat.id;
+            }
             activeViewElement.innerHTML = Templates.doctor(
                 state.patients,
                 state.user.uid,
@@ -1313,6 +1354,23 @@ function render() {
                 state.cadastro,
                 canEditReception
             );
+        } else if (state.currentView === 'cadastro') {
+            const canEditCadastro = !!(state.permissions?.module_reception_edit || state.permissions?.is_sys_admin);
+            activeViewElement.innerHTML = Templates.cadastro(canEditCadastro);
+            // Auto-save draft ao digitar + restaurar rascunho ao re-renderizar (onSnapshot)
+            setTimeout(() => {
+                const _cadForm = document.getElementById('permanent-patient-form');
+                if (_cadForm) {
+                    let _draftTimer;
+                    _cadForm.addEventListener('input', () => {
+                        clearTimeout(_draftTimer);
+                        _draftTimer = setTimeout(saveDraft, 400);
+                    });
+                    // Restaurar rascunho se estiver em modo de novo paciente (prontuário vazio)
+                    const _prontuario = document.getElementById('prontuario');
+                    if (!_prontuario?.value) loadDraft();
+                }
+            }, 200);
         } else {
             activeViewElement.innerHTML = Templates[state.currentView](
                 state.patients,
@@ -1335,6 +1393,85 @@ function render() {
         if (window.startConsultationTimer) window.startConsultationTimer();
         // Auto-expand evolution textarea
         setupAutoExpand();
+        // Nota: snippet dropdown (/ e ;) é gerenciado pelo DoctorSOAPEditor via Quill text-change.
+        // Restaurar aba ativa após re-render do onSnapshot (ex: salvar exame)
+        if (state._doctorActiveTab && state._doctorActiveTab !== 'prescriptions') {
+            window.setDoctorActiveTab(state._doctorActiveTab);
+        }
+        // Init SOAP Quill editors if a patient is selected
+        if (window.selectedDoctorPatientId) {
+            (async () => {
+                const { DoctorSOAPEditor } = await import('./ui/DoctorSOAPEditor.js');
+                window._soapEditors?.subjective?.destroy();
+                window._soapEditors?.objective?.destroy();
+
+                const vars = ['@{nome}','@{anos}','@{peso}','@{sexo}','@{sexo_artigo}','@{sexo_extenso}',
+                    '@{pa}','@{fc}','@{fr}','@{temp}','@{spo2}','@{hgt}','@{glasgow}',
+                    '@{cns}','@{cpf}','@{data}','@{queixa}','@{alergias}','@{comorbidades}'];
+
+                window._soapEditors = {
+                    subjective: new DoctorSOAPEditor('doctor-subj-editor', {
+                        section: 'subjective',
+                        placeholder: 'Anamnese, queixa principal, história da doença...',
+                        variables: vars
+                    }),
+                    objective: new DoctorSOAPEditor('doctor-obj-editor', {
+                        section: 'objective',
+                        placeholder: 'Exame físico, sinais vitais, achados...',
+                        variables: vars
+                    })
+                };
+                window._soapEditors.subjective.init();
+                window._soapEditors.objective.init();
+
+                // Load snippets from Firestore and wire into SOAP editors for /slash commands
+                if (state.establishmentId) {
+                    getDocs(query(
+                        collection(db, `institutions/${state.establishmentId}/doctor_snippets`),
+                        orderBy('trigger')
+                    )).then(snap => {
+                        const snippets = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+                        window._doctorSnippets = snippets;
+                        window._soapEditors?.subjective?._updateSnippets(snippets);
+                        window._soapEditors?.objective?._updateSnippets(snippets);
+                    }).catch(e => console.warn('[SOAP] snippets load:', e));
+                }
+
+                // Restore draft HTML from data-draft attribute (set by template via encodeURIComponent)
+                const subjEl = document.getElementById('doctor-subj-editor');
+                const objEl  = document.getElementById('doctor-obj-editor');
+                if (subjEl?.dataset?.draft) {
+                    try { window._soapEditors.subjective.setHTML(decodeURIComponent(subjEl.dataset.draft)); } catch(_) {}
+                }
+                if (objEl?.dataset?.draft) {
+                    try { window._soapEditors.objective.setHTML(decodeURIComponent(objEl.dataset.draft)); } catch(_) {}
+                }
+
+                // Restore cursor selections
+                try {
+                    const raw = localStorage.getItem(_doctorDraftKey(window.selectedDoctorPatientId));
+                    if (raw) {
+                        const d = JSON.parse(raw);
+                        if (d.selections?.subjective) {
+                            const s = d.selections.subjective;
+                            window._soapEditors.subjective.setSelection(s.index, s.length);
+                        }
+                        if (d.selections?.objective) {
+                            const s = d.selections.objective;
+                            window._soapEditors.objective.setSelection(s.index, s.length);
+                        }
+                    }
+                } catch(_) {}
+
+                // Wire Quill text-change for auto-save
+                const _quillSave = () => {
+                    if (window._doctorDraftTimer) clearTimeout(window._doctorDraftTimer);
+                    window._doctorDraftTimer = setTimeout(() => saveDoctorDraft(window.selectedDoctorPatientId), 400);
+                };
+                window._soapEditors.subjective.quill?.on('text-change', _quillSave);
+                window._soapEditors.objective.quill?.on('text-change', _quillSave);
+            })();
+        }
     }
     // Setup local settings for modules with config panels
     if (['reception', 'triage', 'radiology'].includes(state.currentView)) {
@@ -2712,6 +2849,12 @@ function setupExamFormListeners() {
 
 
 function navigateTo(view) {
+    // Admin pleno: redireciona "Configurações" para o painel de administração
+    if (view === 'config' && state.permissions?.module_admin && state.establishmentId) {
+        window.location.href = `institution_dashboard.html?id=${state.establishmentId}&tab=config`;
+        return;
+    }
+
     // Bloquear navegação via JS para rotas sem permissão
     if (state.permissions) {
         const p = state.permissions;
@@ -2784,14 +2927,24 @@ function setupAllListeners() {
     state.unsubscribe = onSnapshot(q, (snapshot) => {
         const newPatients = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
 
-        // Verificar chamadas para som
-        const lastCalledOld = state.patients.find(p => p.id === state.lastCalledPatientId);
-        const lastCalledNew = newPatients.find(p => p.status.startsWith('chamado-'));
+        // Verificar chamadas para som — rastreia TODOS os pacientes chamados por timestamp individual
+        if (!state._calledTimestamps) state._calledTimestamps = {};
+        const newCalledPatients = newPatients.filter(p => p.status?.startsWith('chamado-'));
 
-        if (lastCalledNew && (!lastCalledOld || lastCalledNew.callTimestamp?.seconds > (lastCalledOld.callTimestamp?.seconds || 0))) {
-            state.lastCalledPatientId = lastCalledNew.id;
-            if (state.currentView === 'panel' && state.isPanelAudioActive) {
-                playCallSound(lastCalledNew);
+        for (const cp of newCalledPatients) {
+            const prevTs = state._calledTimestamps[cp.id] || 0;
+            const newTs = cp.callTimestamp?.seconds || 0;
+            if (newTs > prevTs) {
+                state._calledTimestamps[cp.id] = newTs;
+                if (state.currentView === 'panel' && state.isPanelAudioActive) {
+                    queueCallForPanel(cp);
+                }
+            }
+        }
+        // Limpa entradas de pacientes que já não estão chamados
+        for (const id of Object.keys(state._calledTimestamps)) {
+            if (!newCalledPatients.some(p => p.id === id)) {
+                delete state._calledTimestamps[id];
             }
         }
         state.patients = newPatients;
@@ -3474,6 +3627,7 @@ document.body.addEventListener('click', async (e) => {
                 state.nursingQueueCollapsed = true;
                 Toast.success('Atendimento de enfermagem iniciado.');
                 render();
+                setTimeout(() => { loadNursEvolDraft(id); loadNursVitalsDraft(id); }, 200);
             }
             break;
         }
@@ -3505,6 +3659,7 @@ document.body.addEventListener('click', async (e) => {
             await updateDoc(doc(db, `institutions/${state.establishmentId}/patients/${id}`), {
                 timeline: arrayUnion(entry)
             });
+            clearNursEvolDraft(id);
             Toast.success('Evolução registrada na timeline.');
             render();
             break;
@@ -3551,6 +3706,7 @@ document.body.addEventListener('click', async (e) => {
             await updateDoc(doc(db, `institutions/${state.establishmentId}/patients/${id}`), {
                 timeline: arrayUnion(vitalsEntry)
             });
+            clearNursVitalsDraft(id);
             Toast.success('Sinais vitais registrados na timeline.');
             render();
             break;
@@ -3592,6 +3748,25 @@ document.body.addEventListener('click', async (e) => {
         }
     }
 });
+
+// --- FORGOT PASSWORD ---
+document.getElementById('forgot-password-btn')?.addEventListener('click', () => {
+    document.getElementById('login-form').classList.add('hidden');
+    document.getElementById('forgot-panel').classList.remove('hidden');
+    const typedEmail = document.getElementById('login-email')?.value;
+    if (typedEmail) document.getElementById('forgot-email').value = typedEmail;
+});
+
+document.getElementById('forgot-back-btn')?.addEventListener('click', () => {
+    document.getElementById('forgot-panel').classList.add('hidden');
+    document.getElementById('login-form').classList.remove('hidden');
+    const feedback = document.getElementById('forgot-feedback');
+    if (feedback) feedback.classList.add('hidden');
+    const btn = document.getElementById('forgot-submit-btn');
+    if (btn) { btn.classList.remove('hidden'); btn.disabled = false; btn.textContent = 'Enviar link de recuperação'; }
+});
+
+document.getElementById('forgot-submit-btn')?.addEventListener('click', handleForgotPassword);
 
 // --- SUBMITS ---
 document.body.addEventListener('submit', async (e) => {
@@ -3636,6 +3811,26 @@ document.body.addEventListener('input', (e) => {
 
     if (e.target.closest('#triage-form-container')) {
         if (window.handleTriageChange) window.handleTriageChange(e.target);
+    }
+
+    // Doctor draft auto-save (Quill editors fire separately via text-change)
+    if (e.target.matches('#doctor_assessment')) {
+        if (window._doctorDraftTimer) clearTimeout(window._doctorDraftTimer);
+        window._doctorDraftTimer = setTimeout(() => saveDoctorDraft(window.selectedDoctorPatientId), 400);
+    }
+
+    // Nursing evolution draft auto-save
+    if (e.target.matches('#timeline-new-evolution')) {
+        const pid = e.target.closest('[data-patient-id]')?.dataset?.patientId || window.selectedDoctorPatientId;
+        if (window._nursEvolDraftTimer) clearTimeout(window._nursEvolDraftTimer);
+        window._nursEvolDraftTimer = setTimeout(() => saveNursEvolDraft(pid), 400);
+    }
+
+    // Nursing vitals draft auto-save
+    if (e.target.matches('#nurs-pa, #nurs-fc, #nurs-fr, #nurs-temp, #nurs-spo2, #nurs-glic')) {
+        const pid = e.target.closest('[data-patient-id]')?.dataset?.patientId || window.selectedDoctorPatientId;
+        if (window._nursVitalsDraftTimer) clearTimeout(window._nursVitalsDraftTimer);
+        window._nursVitalsDraftTimer = setTimeout(() => saveNursVitalsDraft(pid), 400);
     }
 });
 
@@ -4256,7 +4451,15 @@ async function displayPatientData(patientId) {
 
     setVal('prontuario', patient.prontuario);
     setVal('nomeCompleto', patient.nomeCompleto || patient.name);
-    setVal('dataNascimento', patient.dataNascimento);
+    // dataNascimento: Firestore guarda ISO (YYYY-MM-DD), input mostra dd/mm/aaaa
+    if (patient.dataNascimento && patient.dataNascimento.includes('-')) {
+        const [y, m, d] = patient.dataNascimento.split('-');
+        setVal('dataNascimento', `${d}/${m}/${y}`);
+    } else {
+        setVal('dataNascimento', patient.dataNascimento);
+    }
+    // Disparar cálculo do badge de idade
+    document.getElementById('dataNascimento')?.dispatchEvent(new Event('input', { bubbles: true }));
     setVal('cns', patient.cns);
     setVal('cpf', patient.cpf);
     setVal('nomeMae', patient.maeNaoConsta ? '' : (patient.nomeMae || ''));
@@ -4265,8 +4468,10 @@ async function displayPatientData(patientId) {
     setVal('municipioNascimento', patient.municipioNascimento);
     setSelect('ufNascimento', patient.ufNascimento);
 
-    // sexo is now a <select> (was previously radio buttons)
-    setSelect('sexo', patient.sexo);
+    // sexo: hidden input + botões visuais
+    const sexoHidden = document.getElementById('sexo');
+    if (sexoHidden) sexoHidden.value = patient.sexo || '';
+    if (window._activateSexoBtn) window._activateSexoBtn(patient.sexo || null);
     // New fields
     setSelect('corEtnia', patient.corEtnia);
     setVal('profissao', patient.profissao);
@@ -4282,6 +4487,25 @@ async function displayPatientData(patientId) {
     setVal('tel1', patient.tel1);
     setVal('tel2', patient.tel2);
     setVal('email', patient.email);
+
+    // Contato de emergência
+    setVal('emergency-name', patient.emergencyName);
+    setSelect('emergency-relation', patient.emergencyRelation);
+    setVal('emergency-tel', patient.emergencyTel);
+
+    // Conferência de identidade
+    const docVerifiedEl = document.getElementById('doc-verified');
+    if (docVerifiedEl) docVerifiedEl.checked = patient.doc_verified || false;
+    const lastVerifInfo = document.getElementById('last-verification-info');
+    const lastVerifDate = document.getElementById('last-verification-date');
+    if (lastVerifInfo && lastVerifDate && patient.doc_verified_at) {
+        const ts = patient.doc_verified_at?.toDate ? patient.doc_verified_at.toDate() : new Date(patient.doc_verified_at);
+        const verifiedByName = patient.doc_verified_name ? ` por ${patient.doc_verified_name}` : '';
+        lastVerifDate.textContent = ts.toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }) + verifiedByName;
+        lastVerifInfo.classList.remove('hidden');
+    } else if (lastVerifInfo) {
+        lastVerifInfo.classList.add('hidden');
+    }
 
     const maeNaoConsta = document.getElementById('mae-nao-consta');
     if (maeNaoConsta) { maeNaoConsta.checked = patient.maeNaoConsta || false; if (patient.maeNaoConsta) { const inp = document.getElementById('nomeMae'); if (inp) inp.disabled = true; } }
@@ -4341,15 +4565,23 @@ function collectPatientFormData() {
     const cnsRaw = stripMask(getVal('cns'));
     const tel1Raw = stripMask(getVal('tel1'));
     const tel2Raw = stripMask(getVal('tel2'));
+    const emergencyTelRaw = stripMask(getVal('emergency-tel'));
     const nomeCompleto = getVal('nomeCompleto').toUpperCase();
 
     // sexo is now a <select>
     const sexo = getVal('sexo') || '';
 
-    return {
+    const data = {
         nomeCompleto,
         nomeCompleto_normalized: Helpers.normalizeText(nomeCompleto),
-        dataNascimento: getVal('dataNascimento'),
+        dataNascimento: (() => {
+            const raw = getVal('dataNascimento');
+            if (raw.length === 10 && raw.includes('/')) {
+                const [dd, mm, yyyy] = raw.split('/');
+                return `${yyyy}-${mm}-${dd}`;
+            }
+            return raw;
+        })(),
         sexo,
         corEtnia: getVal('corEtnia'),
         profissao: getVal('profissao').toUpperCase(),
@@ -4379,13 +4611,31 @@ function collectPatientFormData() {
         tel2: getVal('tel2'),
         tel2_raw: tel2Raw,
         email: getVal('email').toLowerCase(),
+        // Contato de emergência
+        emergencyName: getVal('emergency-name').toUpperCase(),
+        emergencyRelation: getVal('emergency-relation'),
+        emergencyTel: getVal('emergency-tel'),
+        emergencyTel_raw: emergencyTelRaw,
         updatedAt: new Date()
     };
+
+    // Conferência de identidade documental
+    const docVerified = getChecked('doc-verified');
+    data.doc_verified = docVerified;
+    if (docVerified) {
+        data.doc_verified_at = serverTimestamp();
+        data.doc_verified_by = state.user?.uid || null;
+        data.doc_verified_name = state.user?.displayName || null;
+    }
+
+    return data;
 }
 
 async function handleSavePatient(action) {
     const data = collectPatientFormData();
     if (!data.nomeCompleto) { Toast.error('Nome é obrigatório.'); return; }
+    const _dataNascEl = document.getElementById('dataNascimento');
+    if (_dataNascEl?.dataset.invalid) { Toast.error('Data de nascimento inválida.'); _dataNascEl.focus(); return; }
 
     // CPF validation (if filled)
     if (data.cpf_raw && !_validateCPF(data.cpf_raw)) {
@@ -4411,6 +4661,7 @@ async function handleSavePatient(action) {
             data.institution_id = state.establishmentId;
 
             const newDocRef = await addDoc(collRef, data);
+            clearDraft(); // limpa rascunho após salvar novo paciente
             state.cadastro.currentPatientId = newDocRef.id;
 
             // Update sticky header immediately
@@ -4449,6 +4700,11 @@ async function handleNewPatientForm() {
         // Re-enable any disabled fields
         ['nomeMae', 'nomePai', 'numero'].forEach(id => { const el = document.getElementById(id); if (el) el.disabled = false; });
     }
+    // Resetar botões de sexo
+    if (window._activateSexoBtn) window._activateSexoBtn(null);
+    // Atualizar visibilidade dos botões X (campos agora vazios)
+    document.querySelectorAll('.clear-input-btn').forEach(btn => btn.classList.add('hidden'));
+
     const title = document.getElementById('form-title');
     if (title) title.textContent = 'Novo Paciente';
     const badge = document.getElementById('form-prontuario-badge');
@@ -4459,7 +4715,82 @@ async function handleNewPatientForm() {
     if (btnContainer) btnContainer.innerHTML = `
         <button type="button" data-action="save-new-patient" class="bg-emerald-600 hover:bg-emerald-700 text-white font-bold py-2 px-5 rounded-lg text-sm transition shadow-sm flex items-center gap-1">💾 Salvar</button>
     `;
+    // Carregar rascunho se existir (após listeners serem ativados)
+    setTimeout(loadDraft, 160);
 }
+
+// ─── Draft System (localStorage) ────────────────────────────────────────────
+const _DRAFT_KEY = () => `draft_patient_${state.establishmentId || 'default'}`;
+
+function saveDraft() {
+    const prontuario = document.getElementById('prontuario');
+    if (prontuario?.value) return; // edição de paciente existente — não sobrescreve rascunho
+    const getVal = id => { const el = document.getElementById(id); return el ? el.value : ''; };
+    const getChecked = id => { const el = document.getElementById(id); return el ? el.checked : false; };
+    try {
+        localStorage.setItem(_DRAFT_KEY(), JSON.stringify({
+            nomeCompleto: getVal('nomeCompleto'), dataNascimento: getVal('dataNascimento'),
+            sexo: getVal('sexo'), corEtnia: getVal('corEtnia'), profissao: getVal('profissao'),
+            nomeMae: getVal('nomeMae'), maeNaoConsta: getChecked('mae-nao-consta'),
+            nomePai: getVal('nomePai'), paiNaoConsta: getChecked('pai-nao-consta'),
+            nacionalidade: getVal('nacionalidade'), ufNascimento: getVal('ufNascimento'),
+            municipioNascimento: getVal('municipioNascimento'),
+            cpf: getVal('cpf'), cns: getVal('cns'),
+            cep: getVal('cep'), logradouro: getVal('logradouro'), numero: getVal('numero'),
+            semNumero: getChecked('sem-numero'), bairro: getVal('bairro'),
+            complemento: getVal('complemento'), cidade: getVal('cidade'), uf: getVal('uf'),
+            tel1: getVal('tel1'), tel2: getVal('tel2'), email: getVal('email'),
+            emergencyName: getVal('emergency-name'), emergencyRelation: getVal('emergency-relation'),
+            emergencyTel: getVal('emergency-tel'), docVerified: getChecked('doc-verified'),
+        }));
+    } catch (_) {}
+}
+
+function loadDraft() {
+    try {
+        const raw = localStorage.getItem(_DRAFT_KEY());
+        if (!raw) return;
+        const d = JSON.parse(raw);
+        const setVal = (id, v) => { const el = document.getElementById(id); if (el && v) el.value = v; };
+        const setCheck = (id, v) => { const el = document.getElementById(id); if (el) el.checked = !!v; };
+        const setSelectEl = (id, v) => { const el = document.getElementById(id); if (el && v) el.value = v; };
+        setVal('nomeCompleto', d.nomeCompleto); setVal('dataNascimento', d.dataNascimento);
+        setVal('profissao', d.profissao); setSelectEl('corEtnia', d.corEtnia);
+        setVal('nomeMae', d.nomeMae); setCheck('mae-nao-consta', d.maeNaoConsta);
+        setVal('nomePai', d.nomePai); setCheck('pai-nao-consta', d.paiNaoConsta);
+        setVal('nacionalidade', d.nacionalidade); setSelectEl('ufNascimento', d.ufNascimento);
+        setVal('municipioNascimento', d.municipioNascimento);
+        setVal('cpf', d.cpf); setVal('cns', d.cns);
+        setVal('cep', d.cep); setVal('logradouro', d.logradouro); setVal('numero', d.numero);
+        setCheck('sem-numero', d.semNumero); setVal('bairro', d.bairro);
+        setVal('complemento', d.complemento); setVal('cidade', d.cidade); setSelectEl('uf', d.uf);
+        setVal('tel1', d.tel1); setVal('tel2', d.tel2); setVal('email', d.email);
+        setVal('emergency-name', d.emergencyName); setSelectEl('emergency-relation', d.emergencyRelation);
+        setVal('emergency-tel', d.emergencyTel); setCheck('doc-verified', d.docVerified);
+        // Restaurar botões de sexo
+        if (d.sexo) {
+            const sexoHidden = document.getElementById('sexo');
+            if (sexoHidden) sexoHidden.value = d.sexo;
+            if (window._activateSexoBtn) window._activateSexoBtn(d.sexo);
+        }
+        // Atualizar visibilidade dos botões X para campos restaurados
+        document.querySelectorAll('.clear-input-btn').forEach(btn => {
+            const field = document.getElementById(btn.dataset.clearFor);
+            if (field) btn.classList.toggle('hidden', !field.value);
+        });
+        // Disparar toggles condicionais
+        document.getElementById('nacionalidade')?.dispatchEvent(new Event('input'));
+        document.getElementById('mae-nao-consta')?.dispatchEvent(new Event('change'));
+        document.getElementById('pai-nao-consta')?.dispatchEvent(new Event('change'));
+        document.getElementById('sem-numero')?.dispatchEvent(new Event('change'));
+        document.getElementById('dataNascimento')?.dispatchEvent(new Event('input', { bubbles: true }));
+    } catch (_) {}
+}
+
+function clearDraft() {
+    try { localStorage.removeItem(_DRAFT_KEY()); } catch (_) {}
+}
+// ─────────────────────────────────────────────────────────────────────────────
 
 async function handleDeletePermanentPatient() {
     if (!state.cadastro.currentPatientId) return;
@@ -4937,7 +5268,7 @@ async function handlePrintPatientSheet() {
         printWindow.document.getElementById('ficha-nome-paciente').value = patient.nomeCompleto || '';
         if (patient.sexo === 'F') printWindow.document.getElementById('ficha-sexo-f').checked = true;
         if (patient.sexo === 'M') printWindow.document.getElementById('ficha-sexo-m').checked = true;
-        printWindow.document.getElementById('ficha-data-nascimento').value = patient.dataNascimento || '';
+        printWindow.document.getElementById('ficha-data-nascimento').value = patient.dataNascimento ? Helpers.formatBirthdateString(patient.dataNascimento) : '';
         if (patient.dataNascimento) printWindow.document.getElementById('ficha-idade').value = calculateAge(patient.dataNascimento);
         printWindow.document.getElementById('ficha-cpf').value = patient.cpf || '';
         printWindow.document.getElementById('ficha-cns').value = patient.cns || '';
@@ -5716,6 +6047,8 @@ window.handleTriageChange = function (target) {
 
             // Apenas atualiza silenciosamente
             await updateDoc(doc(db, `institutions / ${state.establishmentId}/patients`, window.selectedTriagePatientId), updates);
+            // Backup em localStorage (fallback de rede)
+            saveTriageDraft(window.selectedTriagePatientId, triageData);
         } catch (e) { console.error("Erro AutoSave Triagem:", e); }
     }, 1500); // Salva após 1.5s sem digitar
 };
@@ -5767,6 +6100,7 @@ window.submitTriageForm = async function (id) {
         });
 
         Toast.success('Triagem concluída com sucesso!');
+        clearTriageDraft(patientId);
         window.selectedTriagePatientId = null; // Limpa seleção
         state.triageQueueCollapsed = false; // Expande ao terminar
         if (window.autoSaveTriageTimer) clearTimeout(window.autoSaveTriageTimer);
@@ -5909,7 +6243,7 @@ window._cid10Search = function (term) {
     if (!dropdown) return;
 
     const trimmed = term.trim();
-    if (trimmed.length < 2) {
+    if (trimmed.length < 3) {
         dropdown.classList.add('hidden');
         return;
     }
@@ -6068,13 +6402,9 @@ function _appendCid10Dropdown(docs, hasMore) {
 }
 
 function _positionCid10Dropdown(dropdown) {
-    const input = document.getElementById('cid10-search-input');
-    if (!input) return;
-    const rect = input.getBoundingClientRect();
-    dropdown.style.position = 'fixed';
-    dropdown.style.top = (rect.bottom + 2) + 'px';
-    dropdown.style.left = rect.left + 'px';
-    dropdown.style.width = rect.width + 'px';
+    // Dropdown agora usa position:absolute dentro de div.relative (CSS puro).
+    // Nenhum cálculo JS necessário — top:100% + left:0 + w-full no template.
+    // Função mantida como no-op para não quebrar chamadas existentes.
 }
 
 window._cid10Select = function (code, name) {
@@ -6086,12 +6416,16 @@ window._cid10Select = function (code, name) {
     if (input) input.value = '';
     window._renderCid10List();
     window._cid10SyncHiddenInputs();
+    // Salvar draft com CID-10 atualizado
+    saveDoctorDraft(window.selectedDoctorPatientId);
+    // Foco permanece onde estava (não redirecionar para evolução)
 };
 
 window._cid10Remove = function (idx) {
     window._cid10State.diagnoses.splice(idx, 1);
     window._renderCid10List();
     window._cid10SyncHiddenInputs();
+    saveDoctorDraft(window.selectedDoctorPatientId);
 };
 
 window._cid10SetPrimary = function (idx) {
@@ -6100,6 +6434,7 @@ window._cid10SetPrimary = function (idx) {
     window._cid10State.diagnoses.unshift(item);
     window._renderCid10List();
     window._cid10SyncHiddenInputs();
+    saveDoctorDraft(window.selectedDoctorPatientId);
 };
 
 window._renderCid10List = function () {
@@ -6192,6 +6527,9 @@ window.selectDoctorPatient = function (id) {
         state.doctorQueueCollapsed = true;
     }
     render();
+    if (window.selectedDoctorPatientId) {
+        setTimeout(() => loadDoctorDraft(window.selectedDoctorPatientId), 200);
+    }
 };
 
 window.toggleDoctorQueue = function () {
@@ -6202,9 +6540,6 @@ window.toggleDoctorQueue = function () {
 window.importVitalsToNotes = function () {
     const activeP = state.patients.find(p => (p.status === 'em-atendimento' || p.status === 'em-retorno') && p.attendedBy === state.user.uid);
     if (!activeP || !activeP.triageData) { Toast.info('Sem dados de triagem para importar.'); return; }
-
-    const evolField = document.getElementById('doctor_evolution');
-    if (!evolField) return;
 
     const t = activeP.triageData;
     const gcs = t.glasgow || {};
@@ -6225,30 +6560,27 @@ window.importVitalsToNotes = function () {
         parts.push(`GCS: ${t.glasgowTotal}${gcsDetail}`);
     }
 
-    let block = `--- SINAIS VITAIS ADMISSIONAIS ---\n`;
-    block += parts.join(' | ') + '\n';
+    let htmlBlock = `<p><strong>--- SINAIS VITAIS ADMISSIONAIS ---</strong></p><p>${parts.join(' | ')}</p>`;
 
     // Optional obstetric block
     if (t.dum || t.ig || t.gestacoes) {
-        block += `\n--- DADOS OBSTÉTRICOS ---\n`;
-        if (t.dum) block += `DUM: ${t.dum}  `;
-        if (t.ig) block += `IG: ${t.ig}  `;
-        if (t.gestacoes) block += `G: ${t.gestacoes}  `;
-        if (t.partos) block += `P: ${t.partos}  `;
-        if (t.abortos) block += `A: ${t.abortos}`;
-        block += '\n';
+        const obs = [];
+        if (t.dum) obs.push(`DUM: ${t.dum}`);
+        if (t.ig) obs.push(`IG: ${t.ig}`);
+        if (t.gestacoes) obs.push(`G: ${t.gestacoes}`);
+        if (t.partos) obs.push(`P: ${t.partos}`);
+        if (t.abortos) obs.push(`A: ${t.abortos}`);
+        htmlBlock += `<p><strong>--- DADOS OBSTÉTRICOS ---</strong></p><p>${obs.join('  ')}</p>`;
     }
 
-    // Append with separator if there's already content
-    const existing = evolField.value;
-    evolField.value = existing
-        ? existing.trimEnd() + '\n\n' + block
-        : block;
-
-    // Move cursor to end
-    evolField.focus();
-    evolField.setSelectionRange(evolField.value.length, evolField.value.length);
-    evolField.scrollTop = evolField.scrollHeight;
+    // Insert into objective Quill editor
+    const objEditor = window._soapEditors?.objective;
+    if (objEditor) {
+        objEditor.appendHTML(htmlBlock);
+    } else {
+        Toast.info('Editor objetivo não disponível.');
+        return;
+    }
 
     Toast.success('Sinais vitais importados!');
 };
@@ -6270,16 +6602,37 @@ window._renderUrgencyList = function () {
     if (empty) empty.style.display = 'none';
 
     window._urgencyItems.forEach((item, idx) => {
+        // Support both legacy string items and new structured {text, calcMemory, calcLatex}
+        const itemText = typeof item === 'string' ? item : (item.text || '');
+        const calcMemory = typeof item === 'object' ? item.calcMemory : null;
+        const calcLatex  = typeof item === 'object' ? item.calcLatex  : null;
+
         const div = document.createElement('div');
-        div.className = 'urgency-item flex items-center justify-between bg-white border border-orange-200 rounded-lg px-3 py-2 text-sm group';
+        div.className = 'urgency-item flex items-start justify-between bg-white border border-orange-200 rounded-lg px-3 py-2 text-sm group';
+
+        const calcBadge = calcLatex && typeof katex !== 'undefined'
+            ? `<div class="katex-calc text-[10px] text-blue-600 bg-blue-50 px-2 py-0.5 rounded mt-0.5"></div>`
+            : (calcMemory ? `<div class="text-[10px] text-blue-600 bg-blue-50 px-2 py-0.5 rounded mt-0.5">${calcMemory}</div>` : '');
+
         div.innerHTML = `
-            <span class="flex items-center gap-2 min-w-0">
-                <span class="shrink-0 w-5 h-5 bg-orange-200 text-orange-800 rounded-full text-[10px] font-bold flex items-center justify-center">${idx + 1}</span>
-                <span class="text-gray-800 truncate">${item}</span>
+            <span class="flex items-start gap-2 min-w-0">
+                <span class="shrink-0 w-5 h-5 bg-orange-200 text-orange-800 rounded-full text-[10px] font-bold flex items-center justify-center mt-0.5">${idx + 1}</span>
+                <span class="min-w-0">
+                    <span class="text-gray-800 truncate block">${itemText}</span>
+                    ${calcBadge}
+                </span>
             </span>
-            <button class="shrink-0 opacity-0 group-hover:opacity-100 text-red-400 hover:text-red-600 text-xs px-1.5 py-0.5 rounded transition" onclick="window.removeUrgencyItem(${idx})" title="Remover">✕</button>
+            <button class="shrink-0 opacity-0 group-hover:opacity-100 text-red-400 hover:text-red-600 text-xs px-1.5 py-0.5 rounded transition ml-1 mt-0.5" onclick="window.removeUrgencyItem(${idx})" title="Remover">✕</button>
         `;
         list.appendChild(div);
+
+        // Render KaTeX after inserting into DOM
+        if (calcLatex && typeof katex !== 'undefined') {
+            const calcEl = div.querySelector('.katex-calc');
+            if (calcEl) {
+                try { katex.render(calcLatex, calcEl, { throwOnError: false }); } catch(_) { calcEl.textContent = calcMemory || ''; }
+            }
+        }
     });
 };
 
@@ -6288,15 +6641,30 @@ window.addUrgencyItem = function () {
     if (!input) return;
     const val = input.value.trim();
     if (!val) { Toast.info('Digite o item antes de adicionar.'); return; }
-    window._urgencyItems.push(val);
+
+    // Resolve @{formulas} if present
+    const hasFormula = /@\{[^}]+\}/.test(val);
+    if (hasFormula) {
+        const activeP = state.patients.find(p =>
+            (p.status === 'em-atendimento' || p.status === 'em-retorno') && p.attendedBy === state.user.uid
+        );
+        const ctx = doctorTemplateEngine.buildContext(activeP || {}, activeP?.triageData || {});
+        const resolved = doctorTemplateEngine.resolveUrgencyItem(val, ctx);
+        window._urgencyItems.push(resolved);
+    } else {
+        window._urgencyItems.push(val);
+    }
+
     input.value = '';
     input.focus();
     window._renderUrgencyList();
+    saveDoctorDraft(window.selectedDoctorPatientId);
 };
 
 window.removeUrgencyItem = function (idx) {
     window._urgencyItems.splice(idx, 1);
     window._renderUrgencyList();
+    saveDoctorDraft(window.selectedDoctorPatientId);
 };
 
 window.openUrgencyTemplates = async function () {
@@ -6322,12 +6690,249 @@ window.openUrgencyTemplates = async function () {
         const items = tmplDoc?.data()?.items || [];
         window._urgencyItems = [...window._urgencyItems, ...items];
         window._renderUrgencyList();
+        saveDoctorDraft(window.selectedDoctorPatientId);
         Toast.success(`Modelo "${tmplDoc.data().name}" carregado!`);
     } catch (e) {
         console.error('Erro ao carregar modelos urgência:', e);
         Toast.error('Erro ao carregar modelos.');
     }
 };
+
+// ─── MODELOS DE SEÇÃO / ATENDIMENTO ──────────────────────────────────────
+
+/**
+ * Abre sidebar de modelos para uma seção específica (subjective | objective | urgency).
+ * Carrega de system_doctor_section_templates e institutions/.../doctor_section_templates.
+ */
+window.openSectionTemplates = async function (section) {
+    if (!state.establishmentId) return;
+    try {
+        const [sysSnap, instSnap] = await Promise.all([
+            getDocs(query(collection(db, 'system_doctor_section_templates'), where('section', '==', section))),
+            getDocs(query(collection(db, `institutions/${state.establishmentId}/doctor_section_templates`), where('section', '==', section)))
+        ]);
+
+        const templates = [
+            ...sysSnap.docs.map(d => ({ id: d.id, ...d.data(), _scope: 'system' })),
+            ...instSnap.docs.map(d => ({ id: d.id, ...d.data(), _scope: d.data().scope || 'clinic' }))
+        ];
+
+        if (!templates.length) {
+            const { isConfirmed } = await Swal.fire({
+                title: `Modelos de ${section === 'subjective' ? 'Subjetivo' : section === 'objective' ? 'Objetivo' : 'Urgência'}`,
+                text: 'Nenhum modelo salvo. Deseja salvar o conteúdo atual como modelo?',
+                icon: 'info',
+                showCancelButton: true,
+                confirmButtonText: 'Salvar como modelo',
+                cancelButtonText: 'Cancelar'
+            });
+            if (isConfirmed) window.saveSectionTemplate(section);
+            return;
+        }
+
+        const scopeLabel = { system: '🟣', clinic: '🔵', personal: '🟢' };
+        const { value: chosen } = await Swal.fire({
+            title: `Modelos — ${section === 'subjective' ? 'Subjetivo' : section === 'objective' ? 'Objetivo' : 'Urgência'}`,
+            input: 'select',
+            inputOptions: Object.fromEntries(
+                templates.map(t => [t.id, `${scopeLabel[t._scope] || '⚪'} ${t.name || t.id}`])
+            ),
+            inputPlaceholder: 'Selecione um modelo...',
+            showCancelButton: true,
+            showDenyButton: true,
+            confirmButtonText: 'Aplicar',
+            denyButtonText: 'Salvar atual',
+            cancelButtonText: 'Cancelar'
+        });
+
+        if (!chosen) return;
+        const tmpl = templates.find(t => t.id === chosen);
+        if (!tmpl) return;
+
+        const editor = window._soapEditors?.[section === 'subjective' ? 'subjective' : 'objective'];
+        if (!editor) return;
+
+        const { isConfirmed: replace } = await Swal.fire({
+            title: 'Aplicar modelo',
+            text: 'Substituir o conteúdo atual ou adicionar ao final?',
+            icon: 'question',
+            showCancelButton: true,
+            confirmButtonText: 'Substituir',
+            cancelButtonText: 'Adicionar ao final'
+        });
+
+        const activeP = state.patients.find(p =>
+            (p.status === 'em-atendimento' || p.status === 'em-retorno') && p.attendedBy === state.user.uid
+        );
+        const ctx = doctorTemplateEngine.buildContext(activeP || {}, activeP?.triageData || {});
+        const resolved = doctorTemplateEngine.resolve(tmpl.content || '', ctx);
+
+        if (replace) {
+            editor.replaceHTML(resolved);
+        } else {
+            editor.appendHTML(resolved);
+        }
+        Toast.success(`Modelo "${tmpl.name}" aplicado!`);
+    } catch (e) {
+        console.error('Erro ao abrir modelos de seção:', e);
+        Toast.error('Erro ao carregar modelos.');
+    }
+};
+
+window.saveSectionTemplate = async function (section) {
+    const editor = window._soapEditors?.[section === 'subjective' ? 'subjective' : 'objective'];
+    if (!editor) return;
+    const html = editor.getHTML();
+    if (!html || editor.isEmpty()) { Toast.info('Editor vazio. Nada a salvar.'); return; }
+
+    const { value: name } = await Swal.fire({
+        title: 'Nome do modelo',
+        input: 'text',
+        inputPlaceholder: 'Ex: Exame Físico Normal',
+        showCancelButton: true
+    });
+    if (!name) return;
+
+    try {
+        await setDoc(doc(collection(db, `institutions/${state.establishmentId}/doctor_section_templates`)), {
+            name, section, content: html, scope: 'personal',
+            createdBy: state.user.uid, usageCount: 0, createdAt: serverTimestamp()
+        });
+        Toast.success('Modelo salvo!');
+    } catch (e) {
+        console.error(e);
+        Toast.error('Erro ao salvar modelo.');
+    }
+};
+
+/**
+ * Abre picker de modelos de atendimento (bundles: S + O + urgência).
+ */
+window.openConsultationTemplates = async function () {
+    if (!state.establishmentId) return;
+    try {
+        const [sysSnap, instSnap] = await Promise.all([
+            getDocs(collection(db, 'system_doctor_consultation_templates')),
+            getDocs(collection(db, `institutions/${state.establishmentId}/doctor_consultation_templates`))
+        ]);
+
+        const templates = [
+            ...sysSnap.docs.map(d => ({ id: d.id, ...d.data(), _scope: 'system' })),
+            ...instSnap.docs.map(d => ({ id: d.id, ...d.data(), _scope: d.data().scope || 'clinic' }))
+        ];
+
+        if (!templates.length) {
+            Toast.info('Nenhum modelo de atendimento salvo ainda.');
+            return;
+        }
+
+        const scopeLabel = { system: '🟣', clinic: '🔵', personal: '🟢' };
+        const { value: chosen } = await Swal.fire({
+            title: 'Modelos de Atendimento',
+            input: 'select',
+            inputOptions: Object.fromEntries(
+                templates.map(t => [t.id, `${scopeLabel[t._scope] || '⚪'} ${t.name || t.id}`])
+            ),
+            inputPlaceholder: 'Selecione um modelo...',
+            showCancelButton: true,
+            confirmButtonText: 'Carregar',
+            cancelButtonText: 'Cancelar'
+        });
+        if (!chosen) return;
+        const tmpl = templates.find(t => t.id === chosen);
+        if (!tmpl) return;
+
+        const activeP = state.patients.find(p =>
+            (p.status === 'em-atendimento' || p.status === 'em-retorno') && p.attendedBy === state.user.uid
+        );
+        const ctx = doctorTemplateEngine.buildContext(activeP || {}, activeP?.triageData || {});
+
+        if (tmpl.subjective && window._soapEditors?.subjective) {
+            window._soapEditors.subjective.replaceHTML(doctorTemplateEngine.resolve(tmpl.subjective, ctx));
+        }
+        if (tmpl.objective && window._soapEditors?.objective) {
+            window._soapEditors.objective.replaceHTML(doctorTemplateEngine.resolve(tmpl.objective, ctx));
+        }
+        if (tmpl.urgencyItems?.length) {
+            const resolved = tmpl.urgencyItems.map(i => {
+                const raw = typeof i === 'string' ? i : (i.raw || i.text || '');
+                if (/@\{[^}]+\}/.test(raw)) return doctorTemplateEngine.resolveUrgencyItem(raw, ctx);
+                return typeof i === 'string' ? i : i;
+            });
+            window._urgencyItems = [...window._urgencyItems, ...resolved];
+            window._renderUrgencyList();
+        }
+        saveDoctorDraft(window.selectedDoctorPatientId);
+        Toast.success(`Modelo "${tmpl.name}" carregado!`);
+    } catch (e) {
+        console.error('Erro ao carregar modelos de atendimento:', e);
+        Toast.error('Erro ao carregar modelos.');
+    }
+};
+
+window.saveConsultationTemplate = async function () {
+    const subjEditor = window._soapEditors?.subjective;
+    const objEditor  = window._soapEditors?.objective;
+    if (!subjEditor && !objEditor) { Toast.info('Nenhum editor disponível.'); return; }
+
+    const { value: name } = await Swal.fire({
+        title: 'Nome do modelo de atendimento',
+        input: 'text',
+        inputPlaceholder: 'Ex: Consulta de Clínica Geral',
+        showCancelButton: true
+    });
+    if (!name) return;
+
+    try {
+        await setDoc(doc(collection(db, `institutions/${state.establishmentId}/doctor_consultation_templates`)), {
+            name,
+            subjective: subjEditor?.getHTML() || '',
+            objective:  objEditor?.getHTML()  || '',
+            urgencyItems: window._urgencyItems || [],
+            scope: 'personal',
+            createdBy: state.user.uid, usageCount: 0, createdAt: serverTimestamp()
+        });
+        Toast.success('Modelo de atendimento salvo!');
+    } catch (e) {
+        console.error(e);
+        Toast.error('Erro ao salvar modelo.');
+    }
+};
+
+// ─── GESTÃO DE MODELOS E SNIPPETS ────────────────────────────────────────
+
+/**
+ * Abre o modal de administração de modelos e snippets.
+ * Lazy-loaded: instanciado apenas na primeira chamada.
+ * Visível apenas para admins/diretores (verificação feita no template doctor.js).
+ */
+/**
+ * Abre o modal de gestão de ambientes / grafo de lotação.
+ * Cria/edita/exclui hospital_locations, sempre corrigindo institution_id.
+ * Visível apenas para admins (verificação feita no template settings.js).
+ */
+window.openLocationsAdmin = async function () {
+    const { LocationsAdminModal } = await import('./ui/LocationsAdminModal.js');
+    const modal = new LocationsAdminModal();
+    await modal.open();
+};
+
+window.openTemplatesAdmin = async function (opts = {}) {
+    if (!window._templatesAdminModal) {
+        const { TemplatesAdminModal } = await import('./ui/TemplatesAdminModal.js');
+        window._templatesAdminModal = new TemplatesAdminModal(state.user.uid);
+    }
+    window._templatesAdminModal.open(opts);
+};
+
+// ─── HELPERS ─────────────────────────────────────────────────────────────
+
+/** Formata um Firestore Timestamp para exibição no fuso de Brasília */
+function formatTimestampBR(firestoreTs, opts = {}) {
+    if (!firestoreTs?.toDate) return '--';
+    return firestoreTs.toDate().toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo', ...opts });
+}
+window.formatTimestampBR = formatTimestampBR;
 
 // ─── EXAMES LABORATORIAIS ─────────────────────────────────────────────────
 window.openLabExamModal = function (patientId) {
@@ -6394,11 +6999,10 @@ window.printLabRequest = function (idx) {
     const req = activeP.labRequests[idx];
     if (!req) return;
 
-    import('./ui/LabExamView.js')
-        .then(({ LabExamView }) => {
+    Promise.all([import('./ui/LabExamView.js'), import('./ui/PrintUtils.js')])
+        .then(([{ LabExamView }, { PrintUtils }]) => {
             const html = LabExamView.getPrintHTML(req, state.config || {}, state.user || {});
-            const w = window.open('', '_blank', 'width=900,height=700');
-            if (w) { w.document.write(html); w.document.close(); w.onload = () => { w.focus(); w.print(); }; }
+            PrintUtils.openPrintWindow(html);
         })
         .catch(() => Toast.info('Visualização de impressão em implementação.'));
 };
@@ -6407,6 +7011,8 @@ window.openLabExamModal._importPath = './ui/LabExamModal.js';
 
 
 window.setDoctorActiveTab = function (tabId) {
+    // Persiste a aba ativa para sobreviver a re-renders do onSnapshot
+    if (tabId) state._doctorActiveTab = tabId;
     // Hide all tab contents
     document.querySelectorAll('.doctor-tab-content').forEach(el => el.classList.add('hidden'));
     // Show selected tab content
@@ -6466,13 +7072,24 @@ window.finishDoctorConsultation = async function (patientId) {
     showConfirmationModal(confirmText, async () => {
         window.isAttendanceFinalized = true;
 
+        const subjEditor = window._soapEditors?.subjective;
+        const objEditor  = window._soapEditors?.objective;
         const doctorNotes = {
-            evolution: getVal('doctor_evolution'),
+            // Structured SOAP fields (rich HTML)
+            subjective:     subjEditor?.getHTML()  || '',
+            objective:      objEditor?.getHTML()   || '',
+            subjectiveText: subjEditor?.getText()  || '',
+            objectiveText:  objEditor?.getText()   || '',
+            // Backward compat: concatenated plain text for nursing/reports
+            evolution: [subjEditor?.getText(), objEditor?.getText()].filter(Boolean).join('\n\n') || getVal('doctor_evolution'),
             assessment: getVal('doctor_assessment'),
             cid: getVal('doctor_cid'),
             diagnosis: getVal('doctor_diagnosis'),
             diagnoses: window._cid10State?.diagnoses || [],
-            urgencyPrescriptions: window._urgencyItems || []
+            urgencyPrescriptions: (window._urgencyItems || []).map(i => typeof i === 'string' ? { text: i } : i),
+            templateVarsSnapshot: window._templateVarsSnapshots || [],
+            finishedAt: serverTimestamp(),
+            timezone: 'America/Sao_Paulo'
         };
 
         const patient = state.patients.find(p => p.id === patientId);
@@ -6526,6 +7143,7 @@ window.finishDoctorConsultation = async function (patientId) {
                 });
             }
 
+            clearDoctorDraft(patientId);
             window.savedPrescriptions = [];
             window.savedCertificates = [];
             window.selectedDoctorPatientId = null;
@@ -6725,6 +7343,126 @@ async function handleSearchSAME() {
     if (window.lucide) window.lucide.createIcons();
 }
 
+// ─────────────────────────────────────────────────────────────────────────────
+// DRAFT SYSTEM — localStorage auto-save for Doctor, Triage, Nursing panels
+// ─────────────────────────────────────────────────────────────────────────────
+
+function _doctorDraftKey(patientId) { return `draft_doctor_${state.establishmentId || 'x'}_${patientId}`; }
+function _triageDraftKey(patientId) { return `draft_triage_${state.establishmentId || 'x'}_${patientId}`; }
+function _nursEvolDraftKey(patientId) { return `draft_nurs_evol_${state.establishmentId || 'x'}_${patientId}`; }
+function _nursVitalsDraftKey(patientId) { return `draft_nurs_vitals_${state.establishmentId || 'x'}_${patientId}`; }
+
+function saveDoctorDraft(patientId) {
+    // Fallback: se selectedDoctorPatientId for null (ex: reload de página), busca o paciente ativo
+    const resolvedId = patientId
+        || state.patients?.find(p =>
+            (p.status === 'em-atendimento' || p.status === 'em-retorno') &&
+            p.attendedBy === state.user?.uid
+        )?.id;
+    if (!resolvedId) return;
+    const subjEditor = window._soapEditors?.subjective;
+    const objEditor  = window._soapEditors?.objective;
+    const d = {
+        subjective: subjEditor?.getHTML() || '',
+        objective:  objEditor?.getHTML()  || '',
+        assessment: document.getElementById('doctor_assessment')?.value || '',
+        cid10Diagnoses: window._cid10State?.diagnoses || [],
+        urgencyItems: window._urgencyItems || [],
+        selections: {
+            subjective: subjEditor?.getSelection() || null,
+            objective:  objEditor?.getSelection()  || null,
+        },
+        _version: 2
+    };
+    try { localStorage.setItem(_doctorDraftKey(resolvedId), JSON.stringify(d)); } catch (_) {}
+}
+
+function loadDoctorDraft(patientId) {
+    if (!patientId) return;
+    try {
+        const raw = localStorage.getItem(_doctorDraftKey(patientId));
+        if (!raw) return;
+        const d = JSON.parse(raw);
+        // Urgency items and CID state are restored directly
+        if (d.urgencyItems?.length) {
+            window._urgencyItems = d.urgencyItems;
+            window._renderUrgencyList?.();
+        }
+        if (d.cid10Diagnoses?.length && window._cid10State) {
+            window._cid10State.diagnoses = d.cid10Diagnoses;
+        }
+        const hasContent = d.subjective || d.objective || d.assessment;
+        if (hasContent) {
+            Toast.info('📋 Rascunho médico recuperado.');
+        }
+    } catch (_) {}
+}
+
+function clearDoctorDraft(patientId) {
+    if (!patientId) return;
+    try { localStorage.removeItem(_doctorDraftKey(patientId)); } catch (_) {}
+}
+
+function saveTriageDraft(patientId, data) {
+    if (!patientId || !data) return;
+    try { localStorage.setItem(_triageDraftKey(patientId), JSON.stringify(data)); } catch (_) {}
+}
+
+function clearTriageDraft(patientId) {
+    if (!patientId) return;
+    try { localStorage.removeItem(_triageDraftKey(patientId)); } catch (_) {}
+}
+
+function saveNursEvolDraft(patientId) {
+    if (!patientId) return;
+    const v = document.getElementById('timeline-new-evolution')?.value || '';
+    try { localStorage.setItem(_nursEvolDraftKey(patientId), v); } catch (_) {}
+}
+
+function loadNursEvolDraft(patientId) {
+    if (!patientId) return;
+    try {
+        const v = localStorage.getItem(_nursEvolDraftKey(patientId));
+        const el = document.getElementById('timeline-new-evolution');
+        if (el && v) { el.value = v; }
+    } catch (_) {}
+}
+
+function clearNursEvolDraft(patientId) {
+    if (!patientId) return;
+    try { localStorage.removeItem(_nursEvolDraftKey(patientId)); } catch (_) {}
+}
+
+function saveNursVitalsDraft(patientId) {
+    if (!patientId) return;
+    const get = id => document.getElementById(id)?.value || '';
+    const d = { pa: get('nurs-pa'), fc: get('nurs-fc'), fr: get('nurs-fr'), temp: get('nurs-temp'), spo2: get('nurs-spo2'), glic: get('nurs-glic') };
+    try { localStorage.setItem(_nursVitalsDraftKey(patientId), JSON.stringify(d)); } catch (_) {}
+}
+
+function loadNursVitalsDraft(patientId) {
+    if (!patientId) return;
+    try {
+        const raw = localStorage.getItem(_nursVitalsDraftKey(patientId));
+        if (!raw) return;
+        const d = JSON.parse(raw);
+        const set = (id, v) => { const el = document.getElementById(id); if (el && v) el.value = v; };
+        set('nurs-pa', d.pa); set('nurs-fc', d.fc); set('nurs-fr', d.fr);
+        set('nurs-temp', d.temp); set('nurs-spo2', d.spo2); set('nurs-glic', d.glic);
+    } catch (_) {}
+}
+
+function clearNursVitalsDraft(patientId) {
+    if (!patientId) return;
+    try { localStorage.removeItem(_nursVitalsDraftKey(patientId)); } catch (_) {}
+}
+
+// Expose for nursing panel load (called after panel renders)
+window._loadNursingDrafts = function (patientId) {
+    loadNursEvolDraft(patientId);
+    loadNursVitalsDraft(patientId);
+};
+
 async function handleViewPatientSAME(patientId) {
     if (!state.establishmentId) return;
     const detail = document.getElementById('same-patient-detail');
@@ -6750,7 +7488,7 @@ async function handleViewPatientSAME(patientId) {
                 </button>
             </div>
             <div class="grid grid-cols-2 md:grid-cols-4 gap-6 text-sm">
-                <div><span class="text-gray-400 text-[10px] font-bold uppercase tracking-wider block mb-1">Data Nasc.</span><span class="text-gray-800 font-medium">${p.dataNascimento || '-'}</span></div>
+                <div><span class="text-gray-400 text-[10px] font-bold uppercase tracking-wider block mb-1">Data Nasc.</span><span class="text-gray-800 font-medium">${p.dataNascimento ? Helpers.formatBirthdateString(p.dataNascimento) : '-'}</span></div>
                 <div><span class="text-gray-400 text-[10px] font-bold uppercase tracking-wider block mb-1">Sexo</span><span class="text-gray-800 font-medium">${p.sexo === 'M' ? 'Masculino' : p.sexo === 'F' ? 'Feminino' : '-'}</span></div>
                 <div><span class="text-gray-400 text-[10px] font-bold uppercase tracking-wider block mb-1">CPF</span><span class="text-gray-800 font-mono">${p.cpf || '-'}</span></div>
                 <div><span class="text-gray-400 text-[10px] font-bold uppercase tracking-wider block mb-1">CNS</span><span class="text-gray-800 font-mono">${p.cns || '-'}</span></div>

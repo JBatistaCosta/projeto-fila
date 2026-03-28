@@ -47,7 +47,7 @@ export function renderLocationTree(locations, parentId = null, locationTypes = [
                         ${hasChildren ? `<i data-lucide="chevron-down" class="w-3 h-3 text-slate-400 chevron-icon transition-transform"></i>` : `<div class="w-3 h-3"></div>`}
                     </button>
                     
-                    <div draggable="true" data-action="drag-node" data-id="${loc.id}" data-parent="${loc.parent_id}" class="flex items-center gap-2 bg-slate-900 border border-slate-800 px-3 py-2 rounded-lg hover:border-indigo-500/50 transition-all min-w-[380px] cursor-grab active:cursor-grabbing">
+                    <div draggable="true" data-action="drag-node" data-id="${loc.id}" data-parent="${loc.parent_id}" class="flex items-center gap-2 bg-slate-900 border border-slate-800 px-3 py-2 rounded-lg hover:border-blue-500/50 transition-all min-w-[380px] cursor-grab active:cursor-grabbing">
                         <i data-lucide="${icon}" class="w-4 h-4 text-slate-400 pointer-events-none"></i>
                         <div class="flex-1 flex flex-col">
                             <div class="flex items-center gap-2">

@@ -16,12 +16,12 @@ const riskColors = {
 
 function formatDate(ts) {
     if (!ts || !ts.seconds) return '--/--';
-    return new Date(ts.seconds * 1000).toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' });
+    return new Date(ts.seconds * 1000).toLocaleDateString('pt-BR', { timeZone: 'America/Sao_Paulo', day: '2-digit', month: '2-digit' });
 }
 
 function formatTime(ts) {
     if (!ts || !ts.seconds) return '--:--';
-    return new Date(ts.seconds * 1000).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+    return new Date(ts.seconds * 1000).toLocaleTimeString('pt-BR', { timeZone: 'America/Sao_Paulo', hour: '2-digit', minute: '2-digit' });
 }
 
 function formatWait(fromTs) {
@@ -48,7 +48,7 @@ function renderPagination(totalItems, pageId) {
 /**
  * Renders a queue table row for a patient
  */
-function renderQueueRow(p, queueType, extraCols = '') {
+function renderQueueRow(p, queueType, extraCols = '', canEdit = true) {
     const style = riskColors[p.priority] || riskColors[6];
     const admDate = formatDate(p.receptionTimestamp);
     const admTime = formatTime(p.receptionTimestamp);
@@ -82,14 +82,15 @@ function renderQueueRow(p, queueType, extraCols = '') {
         } else if (isCalled) {
             actionsHtml = `
                 <button data-action="recall-triage" data-id="${p.id}" title="Chamar Novamente" class="py-1.5 px-2.5 bg-blue-100 text-blue-700 rounded-lg hover:bg-blue-200 text-sm min-h-[32px]">🔊</button>
-                <button data-action="start-triage" data-id="${p.id}" title="Atender" class="py-1.5 px-2.5 bg-green-100 text-green-700 rounded-lg hover:bg-green-200 text-sm min-h-[32px]">▶</button>
+                ${canEdit ? `<button data-action="start-triage" data-id="${p.id}" title="Atender" class="py-1.5 px-2.5 bg-green-100 text-green-700 rounded-lg hover:bg-green-200 text-sm min-h-[32px]">▶</button>` : ''}
                 <button data-action="cancel-call-triage" data-id="${p.id}" title="Cancelar" class="py-1.5 px-2.5 bg-yellow-100 text-yellow-700 rounded-lg hover:bg-yellow-200 text-sm min-h-[32px]">↩</button>
                 <button data-action="no-show-triage" data-id="${p.id}" title="Evasão" class="py-1.5 px-2.5 bg-gray-100 text-gray-600 rounded-lg hover:bg-gray-200 text-sm min-h-[32px]">🚫</button>
                 <button data-action="delete-patient" data-id="${p.id}" title="Excluir" class="py-1.5 px-2.5 bg-red-50 text-red-500 rounded-lg hover:bg-red-100 text-sm min-h-[32px]">🗑</button>`;
         } else {
             actionsHtml = `
                 <button data-action="call-for-triage" data-id="${p.id}" title="Chamar" class="py-1.5 px-3 bg-blue-600 text-white rounded-lg hover:bg-blue-700 text-sm font-bold min-h-[32px]">🔊 Chamar</button>
-                <button data-action="start-triage" data-id="${p.id}" title="Atender direto" class="py-1.5 px-2.5 bg-green-100 text-green-700 rounded-lg hover:bg-green-200 text-sm min-h-[32px]">▶</button>
+                ${canEdit ? `<button data-action="start-triage" data-id="${p.id}" title="Atender direto" class="py-1.5 px-2.5 bg-green-100 text-green-700 rounded-lg hover:bg-green-200 text-sm min-h-[32px]">▶</button>` : ''}
+                <button data-action="no-show-triage" data-id="${p.id}" title="Evasão" class="py-1.5 px-2.5 bg-gray-100 text-gray-600 rounded-lg hover:bg-gray-200 text-sm min-h-[32px]">🚫</button>
                 <button data-action="delete-patient" data-id="${p.id}" title="Excluir" class="py-1.5 px-2.5 bg-gray-100 text-gray-500 rounded-lg hover:bg-red-100 text-sm min-h-[32px]">🗑</button>`;
         }
     } else if (queueType === 'reclassify-triage') {
@@ -140,7 +141,7 @@ function renderQueueRow(p, queueType, extraCols = '') {
             <td class="px-2 py-2 text-center text-[10px] text-gray-400 whitespace-nowrap">${admDate}</td>
             <td class="px-2 py-2 text-center text-xs text-gray-600 whitespace-nowrap">${admTime}</td>
             <td class="px-2 py-2 text-center text-xs text-gray-600 whitespace-nowrap">${triageTime}</td>
-            <td class="px-2 py-2 text-center text-xs font-bold text-indigo-700 whitespace-nowrap">${waitTime}</td>
+            <td class="px-2 py-2 text-center text-xs font-bold text-blue-700 whitespace-nowrap">${waitTime}</td>
             <td class="px-2 py-2 text-center">
                 <span class="text-[10px] font-bold px-1.5 py-0.5 rounded ${style.bg} ${style.text} whitespace-nowrap">${style.label}</span>
             </td>
@@ -149,7 +150,7 @@ function renderQueueRow(p, queueType, extraCols = '') {
             <td class="px-2 py-2 text-xs text-gray-600 whitespace-nowrap">${p.age || '-'}</td>${extraCols}
             <td class="px-1 py-2 text-center">
                 <div class="relative group inline-block">
-                    <button class="p-1 bg-indigo-50 text-indigo-600 rounded-full hover:bg-indigo-100 text-xs font-bold w-6 h-6 flex items-center justify-center" title="Info Triagem">i</button>
+                    <button class="p-1 bg-blue-50 text-blue-600 rounded-full hover:bg-blue-100 text-xs font-bold w-6 h-6 flex items-center justify-center" title="Info Triagem">i</button>
                     <div class="absolute z-50 hidden group-hover:block bottom-full left-1/2 -translate-x-1/2 mb-2 w-64 bg-gray-900 text-white text-xs rounded-lg shadow-xl p-3 pointer-events-none">
                         <div class="mb-1"><span class="text-yellow-300 font-bold">QP:</span> ${qp || 'Não informado'}</div>
                         <div><span class="text-blue-300 font-bold">Hist:</span> ${hist || 'Não informado'}</div>
@@ -176,7 +177,7 @@ const HEADER_COLS = `
 /**
  * Renders a full queue table with pagination
  */
-export function renderQueueTable(patients, queueType, title, titleColor = 'bg-indigo-50') {
+export function renderQueueTable(patients, queueType, title, titleColor = 'bg-blue-50', canEdit = true) {
     if (patients.length === 0) {
         return `<p class="text-center text-gray-400 py-6 italic">Nenhum paciente na fila.</p>`;
     }
@@ -195,7 +196,7 @@ export function renderQueueTable(patients, queueType, title, titleColor = 'bg-in
     const rowsHtml = patients.map((p, i) => {
         const pageIdx = Math.floor(i / ITEMS_PER_PAGE);
         const hidden = pageIdx > 0 ? ' style="display:none"' : '';
-        const row = renderQueueRow(p, queueType);
+        const row = renderQueueRow(p, queueType, '', canEdit);
         // Inject page data attributes into the <tr>
         return row.replace('<tr class="', `<tr data-queue-page="${pageId}" data-page="${pageIdx}"${hidden} class="`);
     }).join('');
