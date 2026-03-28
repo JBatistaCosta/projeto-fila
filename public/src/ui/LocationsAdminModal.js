@@ -33,6 +33,7 @@ export class LocationsAdminModal {
     constructor() {
         this.container  = null;
         this._locations = [];
+        this._roles     = [];   // [{id, name, acronym}] carregados de app_roles
         this._editingId = null;
         this._searchTerm = '';
     }
@@ -45,7 +46,8 @@ export class LocationsAdminModal {
         if (this.container) this.close();
         this._render();
         this._bindEvents();
-        await this._load();
+        // Carrega locais e cargos em paralelo
+        await Promise.all([this._load(), this._loadRoles()]);
         this._renderList();
         this._showEmpty();
         // Expose for list item onclick
@@ -71,6 +73,14 @@ export class LocationsAdminModal {
             orderBy('position')
         )).catch(e => { console.warn('[LocationsAdmin]', e); return { docs: [] }; });
         this._locations = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+    }
+
+    async _loadRoles() {
+        const snap = await getDocs(collection(db, 'app_roles'))
+            .catch(() => ({ docs: [] }));
+        this._roles = snap.docs
+            .map(d => ({ id: d.id, name: d.data().name || d.id, acronym: d.data().acronym || '' }))
+            .sort((a, b) => a.name.localeCompare(b.name, 'pt-BR'));
     }
 
     // ─────────────────────────────────────────────────────────────────────────
@@ -220,6 +230,32 @@ export class LocationsAdminModal {
                             </label>
                         </div>
 
+                        <!-- Restrição por cargo -->
+                        <div class="border border-indigo-100 rounded-xl p-4 bg-indigo-50/30 space-y-3">
+                            <div class="flex items-center justify-between">
+                                <p class="text-xs font-bold text-gray-700 flex items-center gap-1.5">
+                                    <svg class="h-4 w-4 text-indigo-400" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0z"/>
+                                    </svg>
+                                    Restrição por Cargo
+                                </p>
+                                <label class="flex items-center gap-2 cursor-pointer select-none">
+                                    <input type="checkbox" id="loc-restrict-roles"
+                                        class="rounded text-indigo-600 focus:ring-indigo-400 h-4 w-4">
+                                    <span class="text-xs font-semibold text-indigo-700">Restringir por cargo</span>
+                                </label>
+                            </div>
+                            <p class="text-[11px] text-gray-400 leading-relaxed">
+                                Quando ativado, apenas profissionais dos cargos selecionados verão este ambiente
+                                na etapa de seleção de lotação ao entrar no sistema.
+                                Deixe desativado para aparecer a todos os cargos.
+                            </p>
+                            <div id="loc-roles-checkboxes"
+                                class="hidden grid grid-cols-2 gap-2 pt-1 max-h-48 overflow-y-auto">
+                                <!-- preenchido dinamicamente em _openForm() -->
+                            </div>
+                        </div>
+
                         <!-- Metadados (edição) -->
                         <div id="loc-meta" class="hidden text-xs text-gray-400 bg-gray-50 rounded-lg px-3 py-2 space-y-0.5 font-mono border border-gray-100"></div>
 
@@ -280,6 +316,11 @@ export class LocationsAdminModal {
             c.querySelector('#loc-is-bed').checked        = !!t.is_bed;
             c.querySelector('#loc-has-stock').checked     = !!t.has_stock;
         });
+
+        // Toggle de restrição por cargo
+        c.querySelector('#loc-restrict-roles').addEventListener('change', e => {
+            c.querySelector('#loc-roles-checkboxes').classList.toggle('hidden', !e.target.checked);
+        });
     }
 
     // ─────────────────────────────────────────────────────────────────────────
@@ -303,10 +344,11 @@ export class LocationsAdminModal {
         }
 
         listEl.innerHTML = filtered.map(l => {
-            const active  = l.status !== 'INACTIVE';
-            const badges  = [l.is_attendance && '🏥', l.is_bed && '🛏', l.has_stock && '💊'].filter(Boolean).join(' ');
+            const active   = l.status !== 'INACTIVE';
+            const badges   = [l.is_attendance && '🏥', l.is_bed && '🛏', l.has_stock && '💊'].filter(Boolean).join(' ');
             const typeName = LOCATION_TYPES.find(t => t.code === l.type_code)?.name || l.type_code || '';
             const selected = l.id === this._editingId;
+            const roleCount = l.allowed_roles?.length || 0;
 
             return `
             <button onclick="window._locAdminModal._openForm('${l.id}')"
@@ -319,10 +361,11 @@ export class LocationsAdminModal {
                     <span class="text-sm font-semibold truncate ${active ? 'text-gray-800' : 'text-gray-400'}">${l.name || l.id}</span>
                     <span class="text-xs flex-shrink-0">${badges}</span>
                 </div>
-                <div class="text-[10px] text-gray-400 mt-0.5 flex items-center gap-2">
+                <div class="text-[10px] text-gray-400 mt-0.5 flex items-center gap-2 flex-wrap">
                     <span>${typeName}</span>
                     ${!active ? '<span class="text-red-400 font-bold uppercase text-[9px]">Inativo</span>' : ''}
-                    ${l.parent_id ? '<span class="text-blue-300">↳ subambiente</span>' : ''}
+                    ${l.parent_id ? '<span class="text-blue-300">↳ sub</span>' : ''}
+                    ${roleCount ? `<span class="text-indigo-400 font-semibold">👤 ${roleCount} cargo${roleCount > 1 ? 's' : ''}</span>` : ''}
                 </div>
             </button>`;
         }).join('');
@@ -349,6 +392,20 @@ export class LocationsAdminModal {
                 .map(l => `<option value="${l.id}">${l.name || l.id}</option>`)
                 .join('');
 
+        // Render role checkboxes (common to both new and edit)
+        const rolesBox   = c.querySelector('#loc-roles-checkboxes');
+        const restrictCk = c.querySelector('#loc-restrict-roles');
+        rolesBox.innerHTML = this._roles.length
+            ? this._roles.map(r => `
+                <label class="flex items-center gap-2 cursor-pointer px-2 py-1.5 rounded-lg hover:bg-indigo-50 transition">
+                    <input type="checkbox" class="loc-role-ck rounded text-indigo-600 focus:ring-indigo-400 h-4 w-4" value="${r.id}">
+                    <span class="text-sm text-gray-700 leading-tight">
+                        <span class="font-semibold">${r.name}</span>
+                        ${r.acronym ? `<span class="text-gray-400 text-[10px] ml-1">${r.acronym}</span>` : ''}
+                    </span>
+                </label>`).join('')
+            : '<p class="text-xs text-gray-400 col-span-2">Nenhum cargo encontrado.</p>';
+
         if (id) {
             const loc = this._locations.find(l => l.id === id);
             if (!loc) { this._showEmpty(); return; }
@@ -364,6 +421,14 @@ export class LocationsAdminModal {
             delBtn.classList.remove('hidden');
             delBtn.classList.add('flex');
 
+            // Restore role restriction state
+            const allowedRoles = loc.allowed_roles || [];
+            restrictCk.checked = allowedRoles.length > 0;
+            rolesBox.classList.toggle('hidden', allowedRoles.length === 0);
+            rolesBox.querySelectorAll('.loc-role-ck').forEach(ck => {
+                ck.checked = allowedRoles.includes(ck.value);
+            });
+
             const meta = c.querySelector('#loc-meta');
             meta.classList.remove('hidden');
             meta.innerHTML = `<span>ID: ${loc.id}</span>${loc.institution_id ? ` · inst: ${loc.institution_id}` : ''}`;
@@ -378,6 +443,12 @@ export class LocationsAdminModal {
             c.querySelector('#loc-has-stock').checked     = false;
             delBtn.classList.add('hidden');
             delBtn.classList.remove('flex');
+
+            // Reset role restriction
+            restrictCk.checked = false;
+            rolesBox.classList.add('hidden');
+            rolesBox.querySelectorAll('.loc-role-ck').forEach(ck => { ck.checked = false; });
+
             c.querySelector('#loc-meta').classList.add('hidden');
         }
 
@@ -419,6 +490,12 @@ export class LocationsAdminModal {
         const isBed  = c.querySelector('#loc-is-bed').checked;
         const hasSt  = c.querySelector('#loc-has-stock').checked;
 
+        // Coleta IDs de cargos selecionados (array vazio = sem restrição)
+        const restricted = c.querySelector('#loc-restrict-roles').checked;
+        const allowedRoles = restricted
+            ? [...c.querySelectorAll('.loc-role-ck:checked')].map(ck => ck.value)
+            : [];
+
         if (!name) { Toast.error('Informe o nome do ambiente.'); return; }
         const estId = state.establishmentId;
         if (!estId) { Toast.error('Estabelecimento não encontrado.'); return; }
@@ -438,6 +515,7 @@ export class LocationsAdminModal {
                 is_attendance: isAtt,
                 is_bed:        isBed,
                 has_stock:     hasSt,
+                allowed_roles: allowedRoles,   // [] = sem restrição; [id,...] = apenas esses cargos
                 updatedAt:     serverTimestamp(),
             };
 
