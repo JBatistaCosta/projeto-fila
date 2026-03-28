@@ -1,4 +1,5 @@
 import { app } from "./src/config/firebase.js";
+import { state } from "./src/core/firebaseConfig.js";
 import { getAuth, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
 import { getFirestore, doc, getDoc, collection, query, orderBy, limit, getDocs, where, addDoc, updateDoc, deleteDoc, setDoc, writeBatch, serverTimestamp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
 import { getStorage, ref as storageRef, uploadBytes, getDownloadURL } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-storage.js";
@@ -2217,4 +2218,20 @@ window.saveConfigAdmin = async function () {
             if (window.lucide) window.lucide.createIcons();
         }
     }
+};
+
+/**
+ * Abre o modal de gestão de ambientes/lotação a partir do dashboard de administração.
+ * Injeta currentInstId em state.establishmentId para que LocationsAdminModal funcione
+ * fora do contexto do main.js.
+ */
+window.openLocationsAdmin = async function () {
+    if (!currentInstId) { showToast('Instituição não identificada.', 'error'); return; }
+    // LocationsAdminModal usa state.establishmentId (de firebaseConfig.js)
+    state.establishmentId = currentInstId;
+    state.config = state.config || {};
+    state.config.nomeInstituicao = document.getElementById('cfg-nome')?.value || state.config.nomeInstituicao || '';
+    const { LocationsAdminModal } = await import('./src/ui/LocationsAdminModal.js');
+    const modal = new LocationsAdminModal();
+    await modal.open();
 };
