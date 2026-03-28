@@ -232,25 +232,25 @@ export class LocationsAdminModal {
                             </label>
                         </div>
 
-                        <!-- Restrição por cargo -->
+                        <!-- Permissão por cargo -->
                         <div class="border border-indigo-100 rounded-xl p-4 bg-indigo-50/30 space-y-3">
                             <div class="flex items-center justify-between">
                                 <p class="text-xs font-bold text-gray-700 flex items-center gap-1.5">
                                     <svg class="h-4 w-4 text-indigo-400" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0z"/>
                                     </svg>
-                                    Restrição por Cargo
+                                    Permissão por Cargo
                                 </p>
                                 <label class="flex items-center gap-2 cursor-pointer select-none">
                                     <input type="checkbox" id="loc-restrict-roles"
                                         class="rounded text-indigo-600 focus:ring-indigo-400 h-4 w-4">
-                                    <span class="text-xs font-semibold text-indigo-700">Restringir por cargo</span>
+                                    <span class="text-xs font-semibold text-indigo-700">Definir permissão por cargo</span>
                                 </label>
                             </div>
                             <p class="text-[11px] text-gray-400 leading-relaxed">
-                                Quando ativado, apenas profissionais dos cargos selecionados verão este ambiente
+                                Quando ativado, apenas os cargos selecionados têm permissão de acessar este ambiente
                                 na etapa de seleção de lotação ao entrar no sistema.
-                                Deixe desativado para aparecer a todos os cargos.
+                                Deixe desativado para conceder acesso a todos os cargos.
                             </p>
                             <div id="loc-roles-checkboxes"
                                 class="hidden grid grid-cols-2 gap-2 pt-1 max-h-48 overflow-y-auto">
@@ -319,7 +319,7 @@ export class LocationsAdminModal {
             c.querySelector('#loc-has-stock').checked     = !!t.has_stock;
         });
 
-        // Toggle de restrição por cargo
+        // Toggle de permissão por cargo
         c.querySelector('#loc-restrict-roles').addEventListener('change', e => {
             c.querySelector('#loc-roles-checkboxes').classList.toggle('hidden', !e.target.checked);
         });
@@ -418,7 +418,7 @@ export class LocationsAdminModal {
                 <div class="text-[10px] text-gray-400 mt-0.5 flex items-center gap-1.5 flex-wrap leading-none">
                     <span>${typeName}</span>
                     ${!active ? '<span class="text-red-400 font-bold uppercase">Inativo</span>' : ''}
-                    ${roleCount ? `<span class="text-indigo-400 font-semibold">👤 ${roleCount}</span>` : ''}
+                    ${roleCount ? `<span class="text-indigo-400 font-semibold" title="${roleCount} cargo${roleCount > 1 ? 's' : ''} com permissão">🔑 ${roleCount}</span>` : ''}
                 </div>
             </button>
         </div>`;
@@ -587,7 +587,7 @@ export class LocationsAdminModal {
                 is_attendance: isAtt,
                 is_bed:        isBed,
                 has_stock:     hasSt,
-                allowed_roles: allowedRoles,   // [] = sem restrição; [id,...] = apenas esses cargos
+                allowed_roles: allowedRoles,   // [] = todos os cargos; [id,...] = apenas esses têm permissão
                 updatedAt:     serverTimestamp(),
             };
 

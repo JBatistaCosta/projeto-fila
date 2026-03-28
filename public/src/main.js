@@ -793,8 +793,8 @@ async function _ctxLoadRooms(institutionId) {
     const locs = snap.docs.map(d => ({ id: d.id, ...d.data() }))
         .filter(l => l.institution_id === institutionId);
 
-    // Filtro por cargo: se allowed_roles estiver preenchido, exibe apenas para o cargo selecionado.
-    // allowed_roles vazio (ou ausente) = sem restrição — aparece para todos.
+    // Permissão por cargo: se allowed_roles estiver preenchido, apenas esses cargos têm acesso.
+    // allowed_roles vazio (ou ausente) = todos os cargos têm permissão.
     const _selectedRoleId = _ctxSelectedRole?.id;
     const _roleAllowed = (l) => {
         if (!l.allowed_roles?.length) return true;
@@ -802,10 +802,10 @@ async function _ctxLoadRooms(institutionId) {
     };
 
     if (state.selectedPortal === 'hospital') {
-        // Salas de atendimento clínico — filtra is_attendance + cargo
+        // Salas de atendimento clínico — filtra is_attendance + permissão de cargo
         _ctxRooms = locs.filter(l => l.is_attendance === true && l.status !== 'INACTIVE' && _roleAllowed(l));
     } else {
-        // Panel: qualquer setor ativo — também respeita cargo
+        // Panel: qualquer setor ativo — também respeita permissão de cargo
         _ctxRooms = locs.filter(l => l.status !== 'INACTIVE' && _roleAllowed(l));
     }
 
