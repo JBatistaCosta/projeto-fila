@@ -31,11 +31,12 @@ const LOCATION_TYPES = [
 
 export class LocationsAdminModal {
     constructor() {
-        this.container  = null;
-        this._locations = [];
-        this._roles     = [];   // [{id, name, acronym}] carregados de app_roles
-        this._editingId = null;
+        this.container   = null;
+        this._locations  = [];
+        this._roles      = [];       // [{id, name, acronym}] carregados de app_roles
+        this._editingId  = null;
         this._searchTerm = '';
+        this._collapsed  = null;     // null = não inicializado; Set<id> após primeiro render
     }
 
     // ─────────────────────────────────────────────────────────────────────────
@@ -57,6 +58,7 @@ export class LocationsAdminModal {
     close() {
         this.container?.remove();
         this.container = null;
+        this._collapsed = null;
         if (window._locAdminModal === this) delete window._locAdminModal;
     }
 
@@ -324,51 +326,110 @@ export class LocationsAdminModal {
     }
 
     // ─────────────────────────────────────────────────────────────────────────
-    // List
+    // List — árvore colapsável (flat quando há busca ativa)
     // ─────────────────────────────────────────────────────────────────────────
 
     _renderList() {
-        const filtered = this._locations.filter(l =>
-            !this._searchTerm ||
-            (l.name || '').toLowerCase().includes(this._searchTerm) ||
-            (l.type_code || '').toLowerCase().includes(this._searchTerm)
-        );
-
         const listEl = this.container.querySelector('#loc-list');
 
-        if (!filtered.length) {
-            listEl.innerHTML = `<div class="text-center text-gray-400 text-sm py-8">${
-                this._searchTerm ? 'Nenhum resultado.' : 'Nenhum ambiente cadastrado.<br>Clique em "Novo Ambiente" para começar.'
-            }</div>`;
+        // ── Modo busca → lista plana com todos os matches ─────────────────────
+        if (this._searchTerm) {
+            const filtered = this._locations.filter(l =>
+                (l.name || '').toLowerCase().includes(this._searchTerm) ||
+                (l.type_code || '').toLowerCase().includes(this._searchTerm)
+            );
+            if (!filtered.length) {
+                listEl.innerHTML = '<div class="text-center text-gray-400 text-sm py-8">Nenhum resultado.</div>';
+                return;
+            }
+            listEl.innerHTML = filtered.map(l => this._nodeHTML(l, 0)).join('');
             return;
         }
 
-        listEl.innerHTML = filtered.map(l => {
-            const active   = l.status !== 'INACTIVE';
-            const badges   = [l.is_attendance && '🏥', l.is_bed && '🛏', l.has_stock && '💊'].filter(Boolean).join(' ');
-            const typeName = LOCATION_TYPES.find(t => t.code === l.type_code)?.name || l.type_code || '';
-            const selected = l.id === this._editingId;
-            const roleCount = l.allowed_roles?.length || 0;
+        // ── Modo árvore ───────────────────────────────────────────────────────
+        if (!this._locations.length) {
+            listEl.innerHTML = '<div class="text-center text-gray-400 text-sm py-8">Nenhum ambiente cadastrado.<br>Clique em "Novo Ambiente" para começar.</div>';
+            return;
+        }
 
-            return `
+        // Inicializa collapsed com todos os nós que têm filhos (= todos guardados)
+        if (this._collapsed === null) {
+            const parentIds = new Set(
+                this._locations.map(l => l.parent_id).filter(Boolean)
+            );
+            this._collapsed = new Set(parentIds);
+        }
+
+        const html = this._buildTree(null, 0);
+        listEl.innerHTML = html || '<div class="text-center text-gray-400 text-sm py-8">Nenhum ambiente na raiz.</div>';
+    }
+
+    /** Constrói recursivamente o HTML da árvore a partir de parentId */
+    _buildTree(parentId, depth) {
+        const children = this._locations
+            .filter(l => (l.parent_id || null) === (parentId || null))
+            .sort((a, b) => ((a.position ?? 9999) - (b.position ?? 9999)) || (a.name || '').localeCompare(b.name || '', 'pt-BR'));
+
+        return children.map(l => {
+            const hasChildren = this._locations.some(c => c.parent_id === l.id);
+            const isCollapsed = this._collapsed.has(l.id);
+            let html = this._nodeHTML(l, depth, hasChildren, isCollapsed);
+            if (hasChildren && !isCollapsed) {
+                html += this._buildTree(l.id, depth + 1);
+            }
+            return html;
+        }).join('');
+    }
+
+    /** HTML de uma única linha da árvore/lista */
+    _nodeHTML(l, depth, hasChildren = false, isCollapsed = false) {
+        const active     = l.status !== 'INACTIVE';
+        const badges     = [l.is_attendance && '🏥', l.is_bed && '🛏', l.has_stock && '💊'].filter(Boolean).join(' ');
+        const typeName   = LOCATION_TYPES.find(t => t.code === l.type_code)?.name || l.type_code || '';
+        const selected   = l.id === this._editingId;
+        const roleCount  = l.allowed_roles?.length || 0;
+        const indent     = depth * 20;
+
+        const toggleBtn = hasChildren
+            ? `<button onclick="event.stopPropagation();window._locAdminModal._toggleNode('${l.id}')"
+                    title="${isCollapsed ? 'Expandir' : 'Recolher'}"
+                    class="flex-shrink-0 w-5 h-5 flex items-center justify-center text-gray-400 hover:text-emerald-600 transition rounded">
+                    <svg class="w-3 h-3 transition-transform ${isCollapsed ? '' : 'rotate-90'}" fill="currentColor" viewBox="0 0 20 20">
+                        <path fill-rule="evenodd" d="M7.293 14.707a1 1 0 010-1.414L10.586 10 7.293 6.707a1 1 0 011.414-1.414l4 4a1 1 0 010 1.414l-4 4a1 1 0 01-1.414 0z" clip-rule="evenodd"/>
+                    </svg>
+               </button>`
+            : `<span class="flex-shrink-0 w-5 h-5 flex items-center justify-center">
+                   ${depth > 0 ? '<span class="text-gray-200 text-xs">└</span>' : ''}
+               </span>`;
+
+        return `
+        <div class="flex items-center gap-1 py-0.5" style="padding-left:${indent}px">
+            ${toggleBtn}
             <button onclick="window._locAdminModal._openForm('${l.id}')"
-                class="w-full text-left px-3 py-2.5 rounded-xl border transition-all ${
+                class="flex-1 min-w-0 text-left px-2.5 py-2 rounded-lg border transition-all ${
                     selected  ? 'border-emerald-400 bg-emerald-50 shadow-sm' :
                     active    ? 'border-gray-200 bg-white hover:border-emerald-300 hover:bg-emerald-50/50' :
                                 'border-gray-100 bg-gray-50 opacity-60'
                 }">
                 <div class="flex items-center justify-between gap-1">
                     <span class="text-sm font-semibold truncate ${active ? 'text-gray-800' : 'text-gray-400'}">${l.name || l.id}</span>
-                    <span class="text-xs flex-shrink-0">${badges}</span>
+                    <span class="text-xs flex-shrink-0 leading-none">${badges}</span>
                 </div>
-                <div class="text-[10px] text-gray-400 mt-0.5 flex items-center gap-2 flex-wrap">
+                <div class="text-[10px] text-gray-400 mt-0.5 flex items-center gap-1.5 flex-wrap leading-none">
                     <span>${typeName}</span>
-                    ${!active ? '<span class="text-red-400 font-bold uppercase text-[9px]">Inativo</span>' : ''}
-                    ${l.parent_id ? '<span class="text-blue-300">↳ sub</span>' : ''}
-                    ${roleCount ? `<span class="text-indigo-400 font-semibold">👤 ${roleCount} cargo${roleCount > 1 ? 's' : ''}</span>` : ''}
+                    ${!active ? '<span class="text-red-400 font-bold uppercase">Inativo</span>' : ''}
+                    ${roleCount ? `<span class="text-indigo-400 font-semibold">👤 ${roleCount}</span>` : ''}
                 </div>
-            </button>`;
-        }).join('');
+            </button>
+        </div>`;
+    }
+
+    /** Expande / recolhe um nó pai */
+    _toggleNode(id) {
+        if (!this._collapsed) return;
+        if (this._collapsed.has(id)) this._collapsed.delete(id);
+        else                          this._collapsed.add(id);
+        this._renderList();
     }
 
     // ─────────────────────────────────────────────────────────────────────────
@@ -377,6 +438,17 @@ export class LocationsAdminModal {
 
     _openForm(id) {
         this._editingId = id;
+
+        // Expande todos os ancestrais do item selecionado para garantir visibilidade
+        if (id && this._collapsed) {
+            const loc = this._locations.find(l => l.id === id);
+            let cur = loc?.parent_id;
+            while (cur) {
+                this._collapsed.delete(cur);
+                cur = this._locations.find(l => l.id === cur)?.parent_id || null;
+            }
+        }
+
         const c = this.container;
         c.querySelector('#loc-empty-state').classList.add('hidden');
         c.querySelector('#loc-form').classList.remove('hidden');
