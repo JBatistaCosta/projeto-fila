@@ -2849,6 +2849,12 @@ function setupExamFormListeners() {
 
 
 function navigateTo(view) {
+    // Admin pleno: redireciona "Configurações" para o painel de administração
+    if (view === 'config' && state.permissions?.module_admin && state.establishmentId) {
+        window.location.href = `institution_dashboard.html?id=${state.establishmentId}&tab=config`;
+        return;
+    }
+
     // Bloquear navegação via JS para rotas sem permissão
     if (state.permissions) {
         const p = state.permissions;

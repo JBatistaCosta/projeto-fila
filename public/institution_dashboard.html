@@ -82,6 +82,10 @@
                 class="w-full flex items-center gap-3 px-4 py-3 rounded-lg text-sm font-medium transition-all duration-200 text-slate-400 hover:bg-slate-900 hover:text-white border border-transparent">
                 <i data-lucide="tv-2" class="w-5 h-5 group-hover:text-emerald-400"></i> Dispositivos / TVs
             </button>
+            <button onclick="switchTab('config')" id="nav-config"
+                class="w-full flex items-center gap-3 px-4 py-3 rounded-lg text-sm font-medium transition-all duration-200 text-slate-400 hover:bg-slate-900 hover:text-white border border-transparent">
+                <i data-lucide="settings-2" class="w-5 h-5 group-hover:text-emerald-400"></i> Configurações
+            </button>
         </nav>
 
         <div class="p-4 border-t border-slate-800 bg-slate-900/30">
@@ -441,6 +445,151 @@
                 </div>
             </div>
 
+            <!-- VIEW: CONFIG -->
+            <div id="view-config" class="hidden space-y-6 animate-in fade-in duration-500 pt-2">
+
+                <!-- Identidade Visual -->
+                <div class="bg-slate-900 border border-slate-800 p-6 rounded-2xl shadow-xl">
+                    <h3 class="text-lg font-bold text-white mb-5 flex items-center gap-2 border-b border-slate-800 pb-4">
+                        <i data-lucide="image" class="w-5 h-5 text-emerald-400"></i> Identidade Visual
+                    </h3>
+                    <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+                        <div>
+                            <label class="block text-xs uppercase font-bold text-slate-500 mb-2">Logo da Instituição</label>
+                            <div class="flex items-center gap-3">
+                                <img id="cfg-logo1-preview" src="" alt="" class="hidden h-16 w-auto max-w-[120px] object-contain rounded-lg border border-slate-700 bg-slate-950 p-1">
+                                <label class="cursor-pointer flex items-center gap-2 px-3 py-2 bg-slate-800 hover:bg-slate-700 border border-slate-700 rounded-lg text-sm text-slate-300 transition-colors">
+                                    <i data-lucide="upload" class="w-4 h-4 text-emerald-400"></i> Escolher arquivo
+                                    <input type="file" id="cfg-logo1-upload" accept="image/*" class="hidden">
+                                </label>
+                            </div>
+                        </div>
+                        <div>
+                            <label class="block text-xs uppercase font-bold text-slate-500 mb-2">Logo da Mantenedora</label>
+                            <div class="flex items-center gap-3">
+                                <img id="cfg-logo2-preview" src="" alt="" class="hidden h-16 w-auto max-w-[120px] object-contain rounded-lg border border-slate-700 bg-slate-950 p-1">
+                                <label class="cursor-pointer flex items-center gap-2 px-3 py-2 bg-slate-800 hover:bg-slate-700 border border-slate-700 rounded-lg text-sm text-slate-300 transition-colors">
+                                    <i data-lucide="upload" class="w-4 h-4 text-emerald-400"></i> Escolher arquivo
+                                    <input type="file" id="cfg-logo2-upload" accept="image/*" class="hidden">
+                                </label>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Informações da Instituição -->
+                <div class="bg-slate-900 border border-slate-800 p-6 rounded-2xl shadow-xl">
+                    <h3 class="text-lg font-bold text-white mb-5 flex items-center gap-2 border-b border-slate-800 pb-4">
+                        <i data-lucide="building-2" class="w-5 h-5 text-emerald-400"></i> Informações da Instituição
+                    </h3>
+                    <div class="grid grid-cols-1 md:grid-cols-4 gap-4">
+                        <div class="md:col-span-3">
+                            <label class="block text-xs uppercase font-bold text-slate-500 mb-1">Nome da Instituição</label>
+                            <input type="text" id="cfg-nome" placeholder="Nome completo da unidade"
+                                class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2.5 text-sm text-white focus:border-emerald-500 outline-none transition-colors">
+                        </div>
+                        <div class="md:col-span-1">
+                            <label class="block text-xs uppercase font-bold text-slate-500 mb-1">CNES</label>
+                            <input type="text" id="cfg-cnes" placeholder="0000000" maxlength="7"
+                                class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2.5 text-sm text-white focus:border-emerald-500 outline-none transition-colors">
+                        </div>
+                        <div class="md:col-span-2">
+                            <label class="block text-xs uppercase font-bold text-slate-500 mb-1">Nome da Mantenedora</label>
+                            <input type="text" id="cfg-mantenedora"
+                                class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2.5 text-sm text-white focus:border-emerald-500 outline-none transition-colors">
+                        </div>
+                        <div class="md:col-span-2">
+                            <label class="block text-xs uppercase font-bold text-slate-500 mb-1">Mantenedora Secundária</label>
+                            <input type="text" id="cfg-secundaria"
+                                class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2.5 text-sm text-white focus:border-emerald-500 outline-none transition-colors">
+                        </div>
+                        <div class="md:col-span-4">
+                            <label class="block text-xs uppercase font-bold text-slate-500 mb-1">Endereço</label>
+                            <input type="text" id="cfg-endereco"
+                                class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2.5 text-sm text-white focus:border-emerald-500 outline-none transition-colors">
+                        </div>
+                        <div class="md:col-span-2">
+                            <label class="block text-xs uppercase font-bold text-slate-500 mb-1">Cidade</label>
+                            <input type="text" id="cfg-cidade"
+                                class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2.5 text-sm text-white focus:border-emerald-500 outline-none transition-colors">
+                        </div>
+                        <div class="md:col-span-1">
+                            <label class="block text-xs uppercase font-bold text-slate-500 mb-1">UF</label>
+                            <select id="cfg-uf"
+                                class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2.5 text-sm text-white focus:border-emerald-500 outline-none transition-colors">
+                                <option value="">—</option>
+                            </select>
+                        </div>
+                        <div class="md:col-span-2">
+                            <label class="block text-xs uppercase font-bold text-slate-500 mb-1">Telefone 1</label>
+                            <input type="text" id="cfg-contato1"
+                                class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2.5 text-sm text-white focus:border-emerald-500 outline-none transition-colors">
+                        </div>
+                        <div class="md:col-span-2">
+                            <label class="block text-xs uppercase font-bold text-slate-500 mb-1">Telefone 2</label>
+                            <input type="text" id="cfg-contato2"
+                                class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2.5 text-sm text-white focus:border-emerald-500 outline-none transition-colors">
+                        </div>
+                        <div class="md:col-span-2">
+                            <label class="block text-xs uppercase font-bold text-slate-500 mb-1">Nome do Responsável</label>
+                            <input type="text" id="cfg-admin-name"
+                                class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2.5 text-sm text-white focus:border-emerald-500 outline-none transition-colors">
+                        </div>
+                        <div class="md:col-span-2">
+                            <label class="block text-xs uppercase font-bold text-slate-500 mb-1">E-mail do Responsável</label>
+                            <input type="email" id="cfg-admin-email"
+                                class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2.5 text-sm text-white focus:border-emerald-500 outline-none transition-colors">
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Sistema -->
+                <div class="bg-slate-900 border border-slate-800 p-6 rounded-2xl shadow-xl">
+                    <h3 class="text-lg font-bold text-white mb-5 flex items-center gap-2 border-b border-slate-800 pb-4">
+                        <i data-lucide="sliders-horizontal" class="w-5 h-5 text-emerald-400"></i> Sistema de Atendimento
+                    </h3>
+                    <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+                        <div>
+                            <label class="block text-xs uppercase font-bold text-slate-500 mb-2">
+                                Volume da Voz (TTS) — <span id="cfg-tts-label" class="text-emerald-400">5</span>
+                            </label>
+                            <input type="range" id="cfg-tts-volume" min="0" max="10" value="5"
+                                oninput="document.getElementById('cfg-tts-label').textContent=this.value"
+                                class="w-full h-2 bg-slate-700 rounded-lg appearance-none cursor-pointer accent-emerald-500">
+                        </div>
+                        <div>
+                            <label class="block text-xs uppercase font-bold text-slate-500 mb-2">
+                                Volume do Sino — <span id="cfg-bell-label" class="text-emerald-400">5</span>
+                            </label>
+                            <input type="range" id="cfg-bell-volume" min="0" max="10" value="5"
+                                oninput="document.getElementById('cfg-bell-label').textContent=this.value"
+                                class="w-full h-2 bg-slate-700 rounded-lg appearance-none cursor-pointer accent-emerald-500">
+                        </div>
+                        <div class="md:col-span-2">
+                            <label class="flex items-start gap-3 cursor-pointer group">
+                                <input type="checkbox" id="cfg-strict-inventory"
+                                    class="rounded bg-slate-700 border-slate-600 text-emerald-500 focus:ring-emerald-500 h-4 w-4 mt-0.5">
+                                <div>
+                                    <span class="text-sm font-bold text-white group-hover:text-emerald-400 transition-colors">Controle Rigoroso de Estoque (FEFO)</span>
+                                    <p class="text-xs text-slate-500 mt-0.5">Exige código de barras, lote e validade em todas as movimentações de farmácia.</p>
+                                </div>
+                            </label>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Ação: Salvar -->
+                <div class="flex items-center gap-4">
+                    <button onclick="window.saveConfigAdmin()"
+                        class="flex items-center gap-2 bg-emerald-600 hover:bg-emerald-500 text-white font-bold px-6 py-3 rounded-xl transition-colors shadow-lg shadow-emerald-900/30 text-sm">
+                        <i data-lucide="save" class="w-4 h-4"></i> Salvar Configurações
+                    </button>
+                    <p id="cfg-save-status" class="text-sm text-slate-500"></p>
+                </div>
+
+            </div>
+            <!-- /VIEW: CONFIG -->
+
         </div>
     </main>
 
@@ -699,7 +848,7 @@
         lucide.createIcons();
 
         function switchTab(tabId) {
-            const views = ['details', 'structure', 'validity', 'roles', 'users', 'audit', 'functions', 'devices'];
+            const views = ['details', 'structure', 'validity', 'roles', 'users', 'audit', 'functions', 'devices', 'config'];
             views.forEach(v => {
                 const el = document.getElementById('view-' + v);
                 if (el) el.classList.add('hidden');
@@ -728,7 +877,8 @@
                 'users': ['Equipe Local', 'Gerenciamento dos profissionais na unidade.'],
                 'audit': ['Auditoria Local', 'Rastreio de atividades nesta instituição.'],
                 'functions': ['Funções / Atribuições', 'Definição das atribuições de trabalho por cargo.'],
-                'devices': ['Dispositivos / TVs', 'Gestão e pareamento de painéis de chamada.']
+                'devices': ['Dispositivos / TVs', 'Gestão e pareamento de painéis de chamada.'],
+                'config': ['Configurações', 'Identidade visual, contatos e parâmetros do sistema.']
             };
 
             if (titles[tabId]) {
@@ -750,10 +900,21 @@
                 window.loadFunctions();
             } else if (tabId === 'devices' && typeof window.loadPairedDevices === 'function') {
                 window.loadPairedDevices();
+            } else if (tabId === 'config' && typeof window.loadConfig === 'function') {
+                window.loadConfig();
             }
 
             if (window.lucide) window.lucide.createIcons();
         }
+
+        // Abre aba indicada pelo parâmetro ?tab= na URL (ex: institution_dashboard.html?id=...&tab=config)
+        (function () {
+            const tab = new URLSearchParams(window.location.search).get('tab');
+            if (tab) {
+                // Aguarda o módulo JS carregar antes de trocar de aba
+                window.addEventListener('load', () => switchTab(tab));
+            }
+        })();
     </script>
     <!-- SweetAlert2 e Helpers -->
     <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>

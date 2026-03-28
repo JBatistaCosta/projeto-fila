@@ -1,6 +1,7 @@
 import { app } from "./src/config/firebase.js";
 import { getAuth, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
 import { getFirestore, doc, getDoc, collection, query, orderBy, limit, getDocs, where, addDoc, updateDoc, deleteDoc, setDoc, writeBatch, serverTimestamp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+import { getStorage, ref as storageRef, uploadBytes, getDownloadURL } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-storage.js";
 import { getFunctions, httpsCallable } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-functions.js";
 
 const _SECURE_FN_BASE = 'https://southamerica-east1-fila-atendimento-472912.cloudfunctions.net';
@@ -21,6 +22,7 @@ import { renderLocationTree, getLocationIcon } from './uiadmin/templates/structu
 
 const auth = getAuth(app);
 const db = getFirestore(app);
+const storage = getStorage(app);
 const functions = getFunctions(app, 'southamerica-east1');
 
 // Variáveis Globais da Sessão
@@ -2063,6 +2065,156 @@ window.sendTvCommand = async function (type) {
         } catch (err) {
             console.error('[TV] sendTvCommand ALERT:', err);
             showToast('Erro ao enviar alerta.', 'error');
+        }
+    }
+};
+
+// ─── Configurações da Instituição ────────────────────────────────────────────
+
+const _UFS = ['AC','AL','AP','AM','BA','CE','DF','ES','GO','MA','MT','MS','MG',
+              'PA','PB','PR','PE','PI','RJ','RN','RS','RO','RR','SC','SP','SE','TO'];
+
+/** Carrega configurações de institutions/{id}/configurations/main e preenche o form */
+window.loadConfig = async function () {
+    if (!currentInstId) return;
+    try {
+        // Popula select de UFs
+        const ufSel = document.getElementById('cfg-uf');
+        if (ufSel && ufSel.options.length <= 1) {
+            _UFS.forEach(uf => {
+                const opt = document.createElement('option');
+                opt.value = uf; opt.textContent = uf;
+                ufSel.appendChild(opt);
+            });
+        }
+
+        // Configura preview de logo ao selecionar arquivo
+        const setupLogoPreview = (inputId, previewId) => {
+            const input = document.getElementById(inputId);
+            const preview = document.getElementById(previewId);
+            if (input && !input._previewBound) {
+                input._previewBound = true;
+                input.addEventListener('change', e => {
+                    const file = e.target.files[0];
+                    if (file && preview) {
+                        preview.src = URL.createObjectURL(file);
+                        preview.classList.remove('hidden');
+                    }
+                });
+            }
+        };
+        setupLogoPreview('cfg-logo1-upload', 'cfg-logo1-preview');
+        setupLogoPreview('cfg-logo2-upload', 'cfg-logo2-preview');
+
+        const snap = await getDoc(doc(db, `institutions/${currentInstId}/configurations/main`));
+        const cfg  = snap.exists() ? snap.data() : {};
+
+        const set = (id, val) => { const el = document.getElementById(id); if (el) el.value = val ?? ''; };
+        const setChecked = (id, val) => { const el = document.getElementById(id); if (el) el.checked = !!val; };
+        const setLabel   = (id, val) => { const el = document.getElementById(id); if (el) el.textContent = val ?? ''; };
+
+        set('cfg-nome',        cfg.nomeInstituicao);
+        set('cfg-cnes',        cfg.cnes);
+        set('cfg-mantenedora', cfg.nomeMantenedora);
+        set('cfg-secundaria',  cfg.nomeSecundaria);
+        set('cfg-endereco',    cfg.endereco);
+        set('cfg-cidade',      cfg.cidade);
+        set('cfg-uf',          cfg.uf);
+        set('cfg-contato1',    cfg.contato1);
+        set('cfg-contato2',    cfg.contato2);
+        set('cfg-admin-name',  cfg.adminName);
+        set('cfg-admin-email', cfg.adminEmail);
+
+        const tts  = cfg.ttsVolume  ?? 5;
+        const bell = cfg.bellVolume ?? 5;
+        set('cfg-tts-volume',  tts);
+        set('cfg-bell-volume', bell);
+        setLabel('cfg-tts-label',  tts);
+        setLabel('cfg-bell-label', bell);
+        setChecked('cfg-strict-inventory', cfg.strict_inventory_control);
+
+        // Previews de logo existentes
+        const showLogo = (url, previewId) => {
+            if (!url) return;
+            const el = document.getElementById(previewId);
+            if (el) { el.src = url; el.classList.remove('hidden'); }
+        };
+        showLogo(cfg.logo1_url, 'cfg-logo1-preview');
+        showLogo(cfg.logo2_url, 'cfg-logo2-preview');
+
+        document.getElementById('cfg-save-status').textContent = '';
+    } catch (err) {
+        console.error('[Config] loadConfig:', err);
+        showToast('Erro ao carregar configurações.', 'error');
+    }
+};
+
+/** Faz upload de logo para o Storage e retorna a URL pública */
+async function _uploadLogoAdmin(file, slot) {
+    const path = `institutions/${currentInstId}/logos/${slot}_${Date.now()}`;
+    const snap  = await uploadBytes(storageRef(storage, path), file);
+    return await getDownloadURL(snap.ref);
+}
+
+/** Coleta o form e salva em Firestore */
+window.saveConfigAdmin = async function () {
+    if (!currentInstId) return;
+
+    const btn    = document.querySelector('[onclick="window.saveConfigAdmin()"]');
+    const status = document.getElementById('cfg-save-status');
+    if (btn)    { btn.disabled = true; btn.textContent = 'Salvando…'; }
+    if (status) status.textContent = '';
+
+    try {
+        const get = id => document.getElementById(id)?.value?.trim() ?? '';
+
+        const cfg = {
+            nomeInstituicao:          get('cfg-nome'),
+            cnes:                     get('cfg-cnes'),
+            nomeMantenedora:          get('cfg-mantenedora'),
+            nomeSecundaria:           get('cfg-secundaria'),
+            endereco:                 get('cfg-endereco'),
+            cidade:                   get('cfg-cidade'),
+            uf:                       get('cfg-uf'),
+            contato1:                 get('cfg-contato1'),
+            contato2:                 get('cfg-contato2'),
+            adminName:                get('cfg-admin-name'),
+            adminEmail:               get('cfg-admin-email'),
+            ttsVolume:                document.getElementById('cfg-tts-volume')?.value ?? 5,
+            bellVolume:               document.getElementById('cfg-bell-volume')?.value ?? 5,
+            strict_inventory_control: document.getElementById('cfg-strict-inventory')?.checked ?? false,
+        };
+
+        // Upload de logos se novos arquivos foram selecionados
+        const file1 = document.getElementById('cfg-logo1-upload')?.files[0];
+        const file2 = document.getElementById('cfg-logo2-upload')?.files[0];
+        if (file1) cfg.logo1_url = await _uploadLogoAdmin(file1, 'logo1');
+        if (file2) cfg.logo2_url = await _uploadLogoAdmin(file2, 'logo2');
+
+        // 1. Salva configuração local
+        await setDoc(doc(db, `institutions/${currentInstId}/configurations/main`), cfg, { merge: true });
+
+        // 2. Sincroniza campos principais no documento raiz da instituição
+        await updateDoc(doc(db, 'institutions', currentInstId), {
+            name:                     cfg.nomeInstituicao,
+            cnes:                     cfg.cnes,
+            mantenedora:              cfg.nomeMantenedora,
+            adminName:                cfg.adminName,
+            adminEmail:               cfg.adminEmail,
+            strict_inventory_control: cfg.strict_inventory_control,
+            updatedAt:                serverTimestamp(),
+        });
+
+        showToast('Configurações salvas com sucesso!');
+        if (status) status.textContent = '✓ Salvo';
+    } catch (err) {
+        console.error('[Config] saveConfigAdmin:', err);
+        showToast('Erro ao salvar configurações.', 'error');
+    } finally {
+        if (btn) {
+            btn.disabled = false;
+            btn.innerHTML = '<i data-lucide="save" class="w-4 h-4 inline-block mr-1"></i> Salvar Configurações';
+            if (window.lucide) window.lucide.createIcons();
         }
     }
 };
