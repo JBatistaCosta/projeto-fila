@@ -204,6 +204,14 @@ service cloud.firestore {
       allow read, write: if false;
     }
 
+    // --- 16. SEGREDOS DE UNIDADE (QR/AES-256) ---
+    // Contém as chaves de criptografia por instituição.
+    // NENHUM cliente pode ler ou escrever — acesso exclusivo do Admin SDK via Cloud Function.
+    // Violação desta regra exporia chaves de criptografia de dados clínicos (LGPD art. 46).
+    match /unit_secrets/{unitId} {
+      allow read, write: if false;
+    }
+
     // --- 13. FILA DE EMAILS (Firebase Trigger Email Extension) ---
     // A extension lê desta coleção automaticamente. Escrita apenas via Cloud Functions (Admin SDK).
     match /mail/{mailId} {

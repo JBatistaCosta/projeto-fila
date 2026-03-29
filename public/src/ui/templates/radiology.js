@@ -30,27 +30,29 @@ function renderRadiologyRow(p, queueType) {
     const examsCount = requests.reduce((sum, r) => sum + (r.exams?.length || 0), 0);
     const examsLabel = examsCount > 0 ? `${examsCount} exame${examsCount > 1 ? 's' : ''}` : 'Sem exames';
 
-    // Actions
+    // Actions — ordem: CHAMAR → CHAMAR NOVAMENTE → ATENDER → CANCELAR → NÃO COMPARECEU → EXCLUIR
     let actionsHtml = '';
     const suffix = queueType === 'hospitalar' ? '-hospitalar' : '-ambulatorial';
+    const btnDeleteRx = `<button data-action="delete-patient" data-id="${p.id}" title="Excluir da fila" class="py-1.5 px-2.5 bg-red-50 text-red-500 rounded-lg hover:bg-red-100 text-sm min-h-[32px]">🗑</button>`;
 
     if (isAttending) {
         actionsHtml = `
             <span class="text-green-600 font-bold text-sm whitespace-nowrap animate-pulse">▶ ATEND.</span>
             <button data-action="open-rx-attendance" data-id="${p.id}" title="Abrir Atendimento" class="py-1.5 px-2.5 bg-blue-100 text-blue-700 rounded-lg hover:bg-blue-200 text-sm min-h-[32px]">📋</button>
-            <button data-action="cancel-attend-radiology" data-id="${p.id}" title="Cancelar" class="ml-1 text-red-500 hover:text-red-700 text-sm py-1.5 px-2.5 bg-red-50 rounded-lg min-h-[32px]">✕</button>`;
+            <button data-action="cancel-attend-radiology" data-id="${p.id}" title="Cancelar e Devolver à Fila" class="ml-1 text-red-500 hover:text-red-700 text-sm py-1.5 px-2.5 bg-red-50 rounded-lg min-h-[32px]">↩ Cancelar</button>`;
     } else if (isCalled) {
         actionsHtml = `
-            <button data-action="recall-radiology" data-id="${p.id}" title="Chamar Novamente" class="py-1.5 px-2.5 bg-blue-100 text-blue-700 rounded-lg hover:bg-blue-200 text-sm min-h-[32px]">🔊</button>
-            <button data-action="attend-radiology${suffix}" data-id="${p.id}" title="Atender" class="py-1.5 px-2.5 bg-green-100 text-green-700 rounded-lg hover:bg-green-200 text-sm min-h-[32px]">▶</button>
-            <button data-action="cancel-call-radiology" data-id="${p.id}" title="Cancelar" class="py-1.5 px-2.5 bg-yellow-100 text-yellow-700 rounded-lg hover:bg-yellow-200 text-sm min-h-[32px]">↩</button>
-            <button data-action="no-show-radiology" data-id="${p.id}" title="Evasão" class="py-1.5 px-2.5 bg-gray-100 text-gray-600 rounded-lg hover:bg-gray-200 text-sm min-h-[32px]">🚫</button>`;
+            <button data-action="recall-radiology" data-id="${p.id}" title="Chamar Novamente" class="py-1.5 px-2.5 bg-blue-100 text-blue-700 rounded-lg hover:bg-blue-200 text-sm min-h-[32px]">🔊 Chamar Nov.</button>
+            <button data-action="attend-radiology${suffix}" data-id="${p.id}" title="Atender" class="py-1.5 px-2.5 bg-green-600 text-white rounded-lg hover:bg-green-700 text-sm font-bold min-h-[32px]">▶ Atender</button>
+            <button data-action="cancel-call-radiology" data-id="${p.id}" title="Cancelar Chamada" class="py-1.5 px-2.5 bg-yellow-100 text-yellow-700 rounded-lg hover:bg-yellow-200 text-sm min-h-[32px]">↩</button>
+            <button data-action="no-show-radiology" data-id="${p.id}" title="Não Compareceu" class="py-1.5 px-2.5 bg-gray-100 text-gray-600 rounded-lg hover:bg-gray-200 text-sm min-h-[32px]">🚫</button>
+            ${btnDeleteRx}`;
     } else {
         actionsHtml = `
             <button data-action="call-radiology" data-id="${p.id}" title="Chamar" class="py-1.5 px-3 bg-purple-600 text-white rounded-lg hover:bg-purple-700 text-sm font-bold min-h-[32px]">🔊 Chamar</button>
-            <button data-action="attend-radiology${suffix}" data-id="${p.id}" title="Atender direto" class="py-1.5 px-2.5 bg-green-100 text-green-700 rounded-lg hover:bg-green-200 text-sm min-h-[32px]">▶</button>
-            <button data-action="no-show-radiology" data-id="${p.id}" title="Evasão" class="py-1.5 px-2.5 bg-gray-100 text-gray-600 rounded-lg hover:bg-gray-200 text-sm min-h-[32px]">🚫</button>
-            <button data-action="delete-patient" data-id="${p.id}" title="Excluir" class="py-1.5 px-2.5 bg-gray-100 text-gray-500 rounded-lg hover:bg-red-100 text-sm min-h-[32px]">🗑</button>`;
+            <button data-action="attend-radiology${suffix}" data-id="${p.id}" title="Atender" class="py-1.5 px-2.5 bg-green-600 text-white rounded-lg hover:bg-green-700 text-sm font-bold min-h-[32px]">▶ Atender</button>
+            <button data-action="no-show-radiology" data-id="${p.id}" title="Não Compareceu" class="py-1.5 px-2.5 bg-gray-100 text-gray-600 rounded-lg hover:bg-gray-200 text-sm min-h-[32px]">🚫</button>
+            ${btnDeleteRx}`;
     }
 
     return `

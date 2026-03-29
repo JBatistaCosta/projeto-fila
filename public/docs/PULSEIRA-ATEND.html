@@ -1,0 +1,224 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Pulseira de Atendimento</title>
+    <style>
+        @page {
+            size: 250mm 25mm landscape;
+            margin: 0;
+        }
+
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+            -webkit-print-color-adjust: exact;
+            print-color-adjust: exact;
+        }
+
+        body {
+            font-family: Arial, Helvetica, sans-serif;
+            background: white;
+        }
+
+        .pulseira {
+            width: 250mm;
+            height: 25mm;
+            display: flex;
+            align-items: center;
+            gap: 3mm;
+            padding: 1.5mm 3mm;
+            border: 0.5mm dashed #999;
+            overflow: hidden;
+            position: relative;
+        }
+
+        /* Corte guia nas extremidades */
+        .pulseira::before,
+        .pulseira::after {
+            content: '✂';
+            position: absolute;
+            top: 50%;
+            transform: translateY(-50%);
+            font-size: 10px;
+            color: #ccc;
+        }
+        .pulseira::before { left: 0.5mm; }
+        .pulseira::after  { right: 0.5mm; }
+
+        .qr-area {
+            flex-shrink: 0;
+            margin-left: 4mm;
+        }
+
+        .qr-area canvas {
+            width: 1.5cm;
+            height: 1.5cm;
+            display: block;
+        }
+
+        .qr-label {
+            font-size: 5.5px;
+            color: #666;
+            text-align: center;
+            margin-top: 0.5mm;
+            text-transform: uppercase;
+        }
+
+        .divider {
+            width: 0.3mm;
+            height: 20mm;
+            background: #ddd;
+            flex-shrink: 0;
+        }
+
+        .info {
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            gap: 1mm;
+            overflow: hidden;
+        }
+
+        .nome {
+            font-weight: bold;
+            font-size: 10px;
+            color: #000;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+
+        .dados {
+            font-size: 7.5px;
+            color: #333;
+            line-height: 1.3;
+        }
+
+        .dados span {
+            margin-right: 3mm;
+        }
+
+        .dados .label {
+            font-weight: bold;
+            color: #555;
+        }
+
+        /* Campo ALERGIAS em destaque */
+        .alergias-block {
+            flex-shrink: 0;
+            max-width: 75mm;
+            min-width: 35mm;
+            height: 20mm;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            border-radius: 1.5mm;
+            overflow: hidden;
+        }
+
+        .alergias-header {
+            background: #cc0000;
+            color: white;
+            font-weight: bold;
+            font-size: 7px;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+            width: 100%;
+            text-align: center;
+            padding: 1mm 2mm;
+        }
+
+        .alergias-content {
+            background: #fff0f0;
+            border: 0.5mm solid #cc0000;
+            border-top: none;
+            width: 100%;
+            flex: 1;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 1mm 2mm;
+        }
+
+        .alergias-text {
+            font-size: 7.5px;
+            font-weight: bold;
+            color: #cc0000;
+            text-align: center;
+            word-break: break-word;
+            line-height: 1.3;
+            text-transform: uppercase;
+        }
+
+        .sem-alergias {
+            color: #2d7a2d;
+            font-size: 7px;
+            font-weight: bold;
+        }
+
+        @media screen {
+            body {
+                background: #f5f5f5;
+                display: flex;
+                justify-content: center;
+                align-items: center;
+                min-height: 100vh;
+            }
+            .pulseira {
+                margin: 20px auto;
+                box-shadow: 0 2px 8px rgba(0,0,0,0.15);
+            }
+        }
+
+        @media print {
+            body { background: white; }
+            .pulseira { border-style: dashed; margin: 0; }
+        }
+    </style>
+</head>
+<body>
+
+    <div class="pulseira">
+
+        <!-- QR Code do Atendimento -->
+        <div class="qr-area">
+            <canvas id="qr-attendance"></canvas>
+            <div class="qr-label">Atendimento</div>
+        </div>
+
+        <div class="divider"></div>
+
+        <!-- Dados do Paciente -->
+        <div class="info">
+            <div class="nome" id="puls-nome">Nome do Paciente</div>
+            <div class="dados">
+                <span><span class="label">DN:</span> <span id="puls-dn">--/--/----</span></span>
+                <span><span class="label">Atend.:</span> <span id="puls-atend">---</span></span>
+            </div>
+            <div class="dados">
+                <span><span class="label">Mãe:</span> <span id="puls-mae">---</span></span>
+            </div>
+        </div>
+
+        <div class="divider"></div>
+
+        <!-- Alergias em Destaque -->
+        <div class="alergias-block">
+            <div class="alergias-header">⚠ Alergias</div>
+            <div class="alergias-content">
+                <div class="alergias-text" id="puls-alergias">
+                    <span class="sem-alergias">SEM ALERGIAS<br>CONHECIDAS</span>
+                </div>
+            </div>
+        </div>
+
+    </div>
+
+    <script src="https://cdn.jsdelivr.net/npm/qrcode@1.5.3/build/qrcode.min.js"></script>
+</body>
+</html>

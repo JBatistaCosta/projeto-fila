@@ -2014,3 +2014,137 @@ exports.antigravitySendEmail = onCall({ secrets: [resendKey], cors: true }, asyn
         throw new HttpsError('internal', error.message);
     }
 });
+
+// ─── GESTÃO DE SEGREDOS DE UNIDADE ────────────────────────────────────────────
+//
+// A coleção `unit_secrets` é invisível para o Client SDK (regra: allow read,write: if false).
+// Apenas o Admin SDK (Cloud Functions) consegue ler/escrever nela.
+//
+// Estrutura de cada documento:
+//   unit_secrets/{unitId} → { encryption_key: string, created_at, created_by, rotated_at }
+//
+// Fluxo seguro:
+//   1. SuperAdmin chama provisionUnitSecret para gerar a chave da unidade.
+//   2. Após login, o cliente chama getUnitSecret.
+//   3. A chave retornada é armazenada em closure JS (nunca em localStorage/sessionStorage).
+//   4. Toda requisição de chave é registrada no Cloud Logging para auditoria LGPD.
+// ──────────────────────────────────────────────────────────────────────────────
+
+/**
+ * getUnitSecret — retorna a chave de criptografia AES-256 da unidade do usuário.
+ *
+ * Requisitos:
+ *   • Usuário autenticado (Firebase Auth)
+ *   • unitId informado deve constar nas instituições do perfil do usuário
+ *
+ * Auditoria: cada chamada gera entrada em Cloud Logging com uid e IP.
+ */
+exports.getUnitSecret = onCall({ cors: true }, async (request) => {
+    if (!request.auth) {
+        throw new HttpsError('unauthenticated', 'Autenticação obrigatória.');
+    }
+
+    const db = getFirestore();
+    const uid = request.auth.uid;
+    const unitId = request.data?.unitId;
+
+    if (!unitId || typeof unitId !== 'string') {
+        throw new HttpsError('invalid-argument', 'unitId é obrigatório e deve ser uma string.');
+    }
+
+    // Verificar se o usuário pertence à unidade solicitada
+    const instUserSnap = await db
+        .collection(`institutions/${unitId}/users`)
+        .doc(uid)
+        .get();
+
+    if (!instUserSnap.exists) {
+        logger.warn('unit_secret_denied', { uid, unitId, reason: 'user_not_in_institution' });
+        throw new HttpsError('permission-denied', 'Acesso negado: usuário não pertence à unidade.');
+    }
+
+    // Buscar o segredo na coleção privada (somente Admin SDK tem acesso)
+    const secretSnap = await db.collection('unit_secrets').doc(unitId).get();
+
+    if (!secretSnap.exists) {
+        logger.warn('unit_secret_not_found', { uid, unitId });
+        throw new HttpsError('not-found', `Chave de criptografia não configurada para a unidade ${unitId}. Contate o Suporte.`);
+    }
+
+    const encryptionKey = secretSnap.data().encryption_key;
+
+    // Auditoria: registrar acesso com uid e IP para conformidade LGPD
+    const clientIp = request.rawRequest?.ip
+        || request.rawRequest?.headers?.['x-forwarded-for']
+        || 'unknown';
+
+    logger.info('unit_secret_accessed', {
+        event: 'QR_KEY_FETCH',
+        uid,
+        unitId,
+        ip: clientIp,
+        timestamp: new Date().toISOString()
+    });
+
+    return { key: encryptionKey };
+});
+
+/**
+ * provisionUnitSecret — gera e armazena uma chave AES-256 aleatória para uma unidade.
+ * Exclusivo de SuperAdmins. Deve ser chamado uma vez por instituição (ou na rotação de chave).
+ *
+ * ATENÇÃO: rotacionar a chave invalida todos os QR Codes já gerados com a chave anterior.
+ */
+exports.provisionUnitSecret = onCall({ cors: true }, async (request) => {
+    if (!request.auth) {
+        throw new HttpsError('unauthenticated', 'Autenticação obrigatória.');
+    }
+
+    const db = getFirestore();
+    const uid = request.auth.uid;
+
+    // Somente SuperAdmins podem provisionar segredos
+    const userSnap = await db.collection('user_profiles').doc(uid).get();
+    if (!userSnap.exists || userSnap.data().isSuperAdmin !== true) {
+        throw new HttpsError('permission-denied', 'Apenas Super Admins podem provisionar segredos de unidade.');
+    }
+
+    const unitId = request.data?.unitId;
+    if (!unitId || typeof unitId !== 'string') {
+        throw new HttpsError('invalid-argument', 'unitId é obrigatório.');
+    }
+
+    // Verificar se a unidade existe
+    const instSnap = await db.collection('institutions').doc(unitId).get();
+    if (!instSnap.exists) {
+        throw new HttpsError('not-found', `Instituição ${unitId} não encontrada.`);
+    }
+
+    // Gerar chave aleatória de 32 bytes (256 bits) em hex (64 caracteres)
+    const newKey = crypto.randomBytes(32).toString('hex');
+
+    const existingSnap = await db.collection('unit_secrets').doc(unitId).get();
+    const isRotation = existingSnap.exists;
+
+    await db.collection('unit_secrets').doc(unitId).set({
+        encryption_key: newKey,
+        created_at: isRotation ? existingSnap.data().created_at : FieldValue.serverTimestamp(),
+        created_by: isRotation ? existingSnap.data().created_by : uid,
+        rotated_at: isRotation ? FieldValue.serverTimestamp() : null,
+        rotated_by: isRotation ? uid : null
+    });
+
+    logger.info('unit_secret_provisioned', {
+        event: isRotation ? 'QR_KEY_ROTATED' : 'QR_KEY_CREATED',
+        uid,
+        unitId,
+        timestamp: new Date().toISOString()
+    });
+
+    return {
+        success: true,
+        message: isRotation
+            ? `Chave rotacionada com sucesso para ${unitId}. QR Codes anteriores foram invalidados.`
+            : `Chave criada com sucesso para ${unitId}.`
+    };
+});

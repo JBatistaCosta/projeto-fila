@@ -143,6 +143,7 @@ const _coreTransitions = new Map([
     // ── RECEPÇÃO → TRIAGEM ──
     [STATUS.AWAITING_TRIAGE, new Set([
         STATUS.CALLED_TRIAGE,
+        STATUS.IN_TRIAGE,           // Atender direto sem chamar antes
         STATUS.AWAITING_RX_AMBULATORIAL,
         STATUS.CANCELED,
         STATUS.NO_SHOW_TRIAGE,
@@ -159,6 +160,7 @@ const _coreTransitions = new Map([
     [STATUS.CALLED_TRIAGE, new Set([
         STATUS.IN_TRIAGE,
         STATUS.AWAITING_TRIAGE,
+        STATUS.CANCELED,            // Excluir da fila quando chamado
         STATUS.NO_SHOW_TRIAGE,
     ])],
 
@@ -178,12 +180,15 @@ const _coreTransitions = new Map([
     [STATUS.CALLED_DOCTOR, new Set([
         STATUS.IN_APPOINTMENT,
         STATUS.AWAITING_APPOINTMENT,
+        STATUS.CANCELED,            // Excluir da fila quando chamado
         STATUS.NO_SHOW_DOCTOR,
     ])],
 
     [STATUS.CALLED_RETURN, new Set([
         STATUS.IN_RETURN,
         STATUS.AWAITING_RETURN,
+        STATUS.CANCELED,            // Excluir da fila quando chamado
+        STATUS.NO_SHOW_DOCTOR,
     ])],
 
     [STATUS.IN_APPOINTMENT, new Set([
@@ -207,6 +212,7 @@ const _coreTransitions = new Map([
     // ── RADIOLOGIA AMBULATORIAL ──
     [STATUS.AWAITING_RX_AMBULATORIAL, new Set([
         STATUS.CALLED_RX_AMBULATORIAL,
+        STATUS.IN_RX_AMBULATORIAL,      // Atender direto sem chamar antes
         STATUS.CANCELED,
         STATUS.NO_SHOW_RX,
     ])],
@@ -214,6 +220,7 @@ const _coreTransitions = new Map([
     [STATUS.CALLED_RX_AMBULATORIAL, new Set([
         STATUS.IN_RX_AMBULATORIAL,
         STATUS.AWAITING_RX_AMBULATORIAL,
+        STATUS.CANCELED,                // Excluir da fila quando chamado
         STATUS.NO_SHOW_RX,
     ])],
 
@@ -226,12 +233,16 @@ const _coreTransitions = new Map([
     // ── RADIOLOGIA HOSPITALAR ──
     [STATUS.AWAITING_RX_HOSPITALAR, new Set([
         STATUS.CALLED_RX_HOSPITALAR,
+        STATUS.IN_RX_HOSPITALAR,        // Atender direto sem chamar antes
+        STATUS.CANCELED,
         STATUS.NO_SHOW_RX,
     ])],
 
     [STATUS.CALLED_RX_HOSPITALAR, new Set([
         STATUS.IN_RX_HOSPITALAR,
         STATUS.AWAITING_RX_HOSPITALAR,
+        STATUS.CANCELED,                // Excluir da fila quando chamado
+        STATUS.NO_SHOW_RX,
     ])],
 
     [STATUS.IN_RX_HOSPITALAR, new Set([

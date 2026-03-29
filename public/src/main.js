@@ -34,6 +34,13 @@ import { billingDashboard, getBillingChartData } from './ui/templates/billingDas
 import { Toast } from './ui/toast.js';
 import { SaveTemplateDialog } from './ui/SaveTemplateDialog.js';
 import { STATUS, StatusEngine, canTransition, isTerminal } from './modules/patientStatusEngine.js';
+import {
+    generatePatientQRData,
+    generateAttendanceQRData,
+    decryptQRPayload,
+    parseAttendanceQRPayload,
+    renderQRToCanvas
+} from './utils/qrUtils.js';
 
 // Módulos Especializados
 import {
@@ -374,6 +381,11 @@ window.submitInvitePassword = async function () {
         if (btn) { btn.disabled = false; btn.textContent = 'Definir Senha e Entrar'; }
     }
 };
+
+// ─── Chave de criptografia da unidade (em memória, nunca persistida) ──────────
+// Populada via Cloud Function getUnitSecret após login bem-sucedido.
+// Nunca armazenada em localStorage/sessionStorage — vive apenas neste closure.
+let _unitEncryptionKey = null;
 
 // ─── Context Modal State ───────────────────────────────────────────────────────
 let _ctxUser = null;
@@ -963,6 +975,18 @@ async function _ctxFinalize() {
         await _loadInstitutionConfig(instId);
         await _loadUserPermissions(_ctxUser, instId);
 
+        // Buscar chave de criptografia da unidade via Cloud Function (Admin SDK → unit_secrets).
+        // Armazenada em closure JS (_unitEncryptionKey) — nunca em localStorage/sessionStorage.
+        // Falha silenciosa: o sistema funciona sem QR criptografado, mas o scanner avisa.
+        try {
+            const getUnitSecretFn = httpsCallable(functions, 'getUnitSecret');
+            const result = await getUnitSecretFn({ unitId: instId });
+            _unitEncryptionKey = result.data?.key || null;
+        } catch (e) {
+            _unitEncryptionKey = null;
+            console.warn('[QR Security] Chave de unidade não disponível:', e.message);
+        }
+
         // Estado completamente preenchido (establishmentId, permissions, config) —
         // chamar _completeLogin aqui garante que nenhum serviço (SUS, PrescriptionModal,
         // StatusEngine) é inicializado antes do contexto estar pronto.
@@ -1217,6 +1241,8 @@ function applyPermissionsToUI() {
 
 function handleUserLogout(user) {
     if (user && user.isAnonymous) signOut(auth);
+    // Limpar chave de criptografia da memória ao fazer logout
+    _unitEncryptionKey = null;
     state.user = null;
     state.prescModal = null;
     clearAllListeners();
@@ -1392,6 +1418,7 @@ function render() {
         setupDoctorLocalSettings();
         // Start consultation timer if there's an active patient
         if (window.startConsultationTimer) window.startConsultationTimer();
+        if (window.initDoctorQRScanner) window.initDoctorQRScanner();
         // Auto-expand evolution textarea
         setupAutoExpand();
         // Nota: snippet dropdown (/ e ;) é gerenciado pelo DoctorSOAPEditor via Quill text-change.
@@ -2948,7 +2975,8 @@ function setupAllListeners() {
                 delete state._calledTimestamps[id];
             }
         }
-        state.patients = newPatients;
+        // Filtrar pacientes com soft-delete (isDeleted: true são removidos da fila ativa)
+        state.patients = newPatients.filter(p => !p.isDeleted);
         render();
     });
 
@@ -3147,12 +3175,19 @@ document.body.addEventListener('click', async (e) => {
         case 'submit-reclassify-form':
             window.submitReclassifyForm(id);
             break;
-        case 'attend-patient-direct':
-            await StatusEngine.executeTransition(id, STATUS.IN_APPOINTMENT, state.user.uid, { attendedBy: state.user.uid, callTimestamp: serverTimestamp() });
+        case 'attend-patient-direct': {
+            const adPat = state.patients.find(pt => pt.id === id);
+            if (!adPat) { Toast.error('Paciente não encontrado.'); break; }
+            // Retorno vai para IN_RETURN; demais vão para IN_APPOINTMENT
+            const adNext = (adPat.status === STATUS.AWAITING_RETURN || adPat.status === STATUS.CALLED_RETURN)
+                ? STATUS.IN_RETURN
+                : STATUS.IN_APPOINTMENT;
+            await StatusEngine.executeTransition(id, adNext, state.user.uid, { attendedBy: state.user.uid, callTimestamp: serverTimestamp() });
             window.selectDoctorPatient(id);
             state.doctorQueueCollapsed = true;
             render();
             break;
+        }
         case 'start-consultation': {
             const scPat = state.patients.find(pat => pat.id === id);
             if (!scPat) { Toast.error('Paciente não encontrado.'); break; }
@@ -3438,7 +3473,13 @@ document.body.addEventListener('click', async (e) => {
             window.finishDoctorConsultation(id);
             break;
         case 'delete-patient': showConfirmationModal('Remover da fila?', async () => {
-            await StatusEngine.executeTransition(id, STATUS.CANCELLED_USER, state.user.uid, { deletedBy: state.user.uid });
+            // Soft delete: marca o paciente como excluído sem remover o documento.
+            // O onSnapshot filtra isDeleted:true da fila ativa; dado permanece no Firestore.
+            await updateDoc(doc(db, `institutions/${state.establishmentId}/patients`, id), {
+                isDeleted: true,
+                deletedAt: serverTimestamp(),
+                deletedBy: state.user.uid
+            });
             hideModal();
         }); break;
         case 'no-show-triage': showConfirmationModal('Não compareceu?', async () => { await StatusEngine.executeTransition(id, STATUS.NO_SHOW_TRIAGE, state.user.uid, {}, { reason: 'Paciente não compareceu à chamada de triagem' }); hideModal(); }); break;
@@ -3580,6 +3621,8 @@ document.body.addEventListener('click', async (e) => {
         case 'save-config': handleSaveConfig(); break;
         case 'search-indicadores': handleSearchIndicadores(); break;
         case 'print-sheet': handlePrintPatientSheet(); break;
+        case 'print-label': handlePrintPatientLabel(); break;
+        case 'print-wristband': handlePrintWristband(); break;
         case 'create-announcement-template': saveAnnouncementTemplate(); break;
         case 'play-announcement': triggerAnnouncement(document.getElementById('announcement-text').value); break;
         case 'play-template-announcement':
@@ -4927,6 +4970,76 @@ function setupDoctorLocalSettings() {
     if (document.getElementById('local-doc-council-custom')) document.getElementById('local-doc-council-custom').value = saved.councilCustomAcronym || '';
 }
 
+/**
+ * Processa a leitura do QR Code criptografado da pulseira/ficha no módulo médico.
+ * Descriptografa com AES-256, valida os campos e exibe feedback visual.
+ * A chave AES vem de _unitEncryptionKey (Cloud Function getUnitSecret, carregada no login).
+ * Se a chave não estiver disponível, bloqueia o scan e exibe "Sessão de Segurança Expirada".
+ */
+window.processDoctorQRScan = function () {
+    const input = document.getElementById('doctor-qr-scan-input');
+    const result = document.getElementById('doctor-qr-scan-result');
+    if (!input || !result) return;
+
+    const scanned = input.value.trim();
+    if (!scanned) {
+        result.innerHTML = `<div class="text-xs text-amber-600 bg-amber-50 border border-amber-200 rounded px-3 py-2">⚠ Nenhum dado lido. Aponte o scanner para o QR Code da ficha ou pulseira.</div>`;
+        return;
+    }
+
+    // Bloquear operação se a chave não estiver em memória
+    if (!_unitEncryptionKey) {
+        result.innerHTML = `<div class="text-xs text-red-600 bg-red-50 border border-red-200 rounded px-3 py-2 font-semibold">🔒 Sessão de Segurança Expirada — Faça logout e login novamente para recarregar as credenciais de criptografia.</div>`;
+        return;
+    }
+
+    try {
+        const decrypted = decryptQRPayload(scanned, _unitEncryptionKey);
+        const payload = parseAttendanceQRPayload(decrypted);
+
+        // Validação cruzada com o paciente ativo no consultório
+        const activePatient = state.patients?.find(p =>
+            (p.status === 'em-atendimento' || p.status === 'em-retorno') &&
+            p.attendedBy === state.user?.uid
+        );
+
+        let matchBadge = '';
+        if (activePatient) {
+            const idMatch  = payload.idPac === activePatient.id;
+            const prnMatch = payload.idAtd === (activePatient.prontuario || '');
+            if (idMatch && prnMatch) {
+                matchBadge = `<span class="ml-2 px-2 py-0.5 bg-emerald-100 text-emerald-700 rounded text-[10px] font-bold border border-emerald-200">✔ PACIENTE CONFIRMADO</span>`;
+            } else {
+                matchBadge = `<span class="ml-2 px-2 py-0.5 bg-red-100 text-red-700 rounded text-[10px] font-bold border border-red-200">✘ PACIENTE DIFERENTE</span>`;
+            }
+        }
+
+        // Formatação da data para exibição
+        const dnFmt = payload.dn
+            ? (payload.dn.includes('-')
+                ? (() => { const [y,m,d] = payload.dn.split('-'); return `${d}/${m}/${y}`; })()
+                : payload.dn)
+            : '--/--/----';
+
+        result.innerHTML = `
+            <div class="text-xs bg-emerald-50 border border-emerald-200 rounded-lg px-3 py-2 space-y-1">
+                <div class="flex items-center gap-1 font-bold text-emerald-700">🔓 QR Verificado ${matchBadge}</div>
+                <div class="grid grid-cols-2 gap-x-4 gap-y-0.5 text-slate-700 mt-1">
+                    <div><span class="text-slate-400">Paciente:</span> <b>${payload.nm || '—'}</b></div>
+                    <div><span class="text-slate-400">Atend.:</span> ${payload.idAtd || '—'}</div>
+                    <div><span class="text-slate-400">DN:</span> ${dnFmt}</div>
+                    <div><span class="text-slate-400">Mãe:</span> ${payload.ma || '—'}</div>
+                </div>
+            </div>`;
+
+    } catch (err) {
+        result.innerHTML = `<div class="text-xs bg-red-50 border border-red-200 rounded-lg px-3 py-2 text-red-700 font-bold">
+            ❌ QR inválido ou chave incorreta.<br>
+            <span class="font-normal text-red-500">${err.message}</span>
+        </div>`;
+    }
+};
+
 window.saveDoctorLocalSettings = function () {
     const settings = {
         room: document.getElementById('local-room-select')?.value || '',
@@ -5281,16 +5394,109 @@ async function handlePrintPatientSheet() {
 
         printWindow.document.close();
 
-        printWindow.onload = function () {
+        printWindow.onload = async function () {
+            try {
+                const attendanceQR = generateAttendanceQRData(patient, patient.prontuario || '');
+                await renderQRToCanvas(printWindow.document, 'qr-attendance', attendanceQR, 200, 'M');
+            } catch (e) {
+                console.warn('QR atendimento não gerado:', e);
+            }
             setTimeout(function () {
                 printWindow.print();
                 printWindow.close();
-            }, 250); // Um pequeno atraso para garantir que as imagens carreguem
+            }, 250);
         };
 
     } catch (error) {
         console.error("Erro ao imprimir ficha:", error);
         showToast('Ocorreu um erro inesperado ao gerar a ficha.', 'error');
+    }
+}
+
+async function handlePrintPatientLabel() {
+    if (!state.cadastro.currentPatientId) {
+        showToast('Nenhum paciente selecionado.', 'error');
+        return;
+    }
+    const patient = state.cadastro.searchResults.find(p => p.id === state.cadastro.currentPatientId);
+    if (!patient) {
+        showToast('Dados do paciente não encontrados.', 'error');
+        return;
+    }
+    try {
+        const response = await fetch('docs/ETIQUETA-PRONT.html');
+        if (!response.ok) {
+            showToast('Erro ao carregar modelo da etiqueta.', 'error');
+            return;
+        }
+        const template = await response.text();
+        const printWindow = window.open('', '_blank', 'height=300,width=500');
+        printWindow.document.write(template);
+        printWindow.document.close();
+        printWindow.onload = async function () {
+            printWindow.document.getElementById('lbl-nome').textContent = patient.nomeCompleto || '';
+            printWindow.document.getElementById('lbl-dn').textContent = patient.dataNascimento ? Helpers.formatBirthdateString(patient.dataNascimento) : '--/--/----';
+            printWindow.document.getElementById('lbl-pront').textContent = patient.prontuario || '---';
+            try {
+                const qrData = generatePatientQRData(patient);
+                await renderQRToCanvas(printWindow.document, 'qr-patient', qrData);
+            } catch (e) {
+                console.warn('QR geração falhou na etiqueta:', e);
+            }
+            setTimeout(function () {
+                printWindow.print();
+                printWindow.close();
+            }, 250);
+        };
+    } catch (error) {
+        console.error('Erro ao imprimir etiqueta:', error);
+        showToast('Ocorreu um erro ao gerar a etiqueta.', 'error');
+    }
+}
+
+async function handlePrintWristband() {
+    if (!state.cadastro.currentPatientId) {
+        showToast('Nenhum paciente selecionado.', 'error');
+        return;
+    }
+    const patient = state.cadastro.searchResults.find(p => p.id === state.cadastro.currentPatientId);
+    if (!patient) {
+        showToast('Dados do paciente não encontrados.', 'error');
+        return;
+    }
+    try {
+        const response = await fetch('docs/PULSEIRA-ATEND.html');
+        if (!response.ok) {
+            showToast('Erro ao carregar modelo da pulseira.', 'error');
+            return;
+        }
+        const template = await response.text();
+        const printWindow = window.open('', '_blank', 'height=300,width=900');
+        printWindow.document.write(template);
+        printWindow.document.close();
+        printWindow.onload = async function () {
+            printWindow.document.getElementById('puls-nome').textContent = patient.nomeCompleto || '';
+            printWindow.document.getElementById('puls-dn').textContent = patient.dataNascimento ? Helpers.formatBirthdateString(patient.dataNascimento) : '--/--/----';
+            printWindow.document.getElementById('puls-atend').textContent = patient.prontuario || '---';
+            printWindow.document.getElementById('puls-mae').textContent = patient.nomeMae || '---';
+            const alergEl = printWindow.document.getElementById('puls-alergias');
+            if (patient.alergias && patient.alergias.trim()) {
+                alergEl.innerHTML = `<span style="color:#cc0000;font-weight:bold;">${patient.alergias.toUpperCase()}</span>`;
+            }
+            try {
+                const attendanceQR = generateAttendanceQRData(patient, patient.prontuario || '');
+                await renderQRToCanvas(printWindow.document, 'qr-attendance', attendanceQR);
+            } catch (e) {
+                console.warn('QR geração falhou na pulseira:', e);
+            }
+            setTimeout(function () {
+                printWindow.print();
+                printWindow.close();
+            }, 250);
+        };
+    } catch (error) {
+        console.error('Erro ao imprimir pulseira:', error);
+        showToast('Ocorreu um erro ao gerar a pulseira.', 'error');
     }
 }
 
@@ -7082,6 +7288,22 @@ window.setDoctorActiveTab = function (tabId) {
 };
 
 window._consultationTimerInterval = null;
+/**
+ * Inicializa o campo de scanner QR do consultório médico.
+ * Dispara processDoctorQRScan ao pressionar Enter no input.
+ * Chamado após renderização da view doctor.
+ */
+window.initDoctorQRScanner = function () {
+    const input = document.getElementById('doctor-qr-scan-input');
+    if (!input) return;
+    input.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') {
+            e.preventDefault();
+            window.processDoctorQRScan();
+        }
+    });
+};
+
 window.startConsultationTimer = function () {
     if (window._consultationTimerInterval) clearInterval(window._consultationTimerInterval);
 
