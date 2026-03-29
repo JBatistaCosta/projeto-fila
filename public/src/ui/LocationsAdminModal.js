@@ -164,12 +164,12 @@ export class LocationsAdminModal {
                         <!-- Nome + Tipo -->
                         <div class="flex gap-3 flex-wrap">
                             <div class="flex-1 min-w-[200px]">
-                                <label class="block text-xs font-bold text-gray-600 mb-1">Nome do Ambiente <span class="text-red-500">*</span></label>
+                                <label class="block text-xs font-bold text-gray-900 mb-1">Nome do Ambiente <span class="text-red-500">*</span></label>
                                 <input id="loc-name" type="text" placeholder="Ex: Consultório Médico 1"
                                     class="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:ring-2 focus:ring-emerald-400 focus:outline-none">
                             </div>
                             <div class="w-56">
-                                <label class="block text-xs font-bold text-gray-600 mb-1">Tipo de Ambiente</label>
+                                <label class="block text-xs font-bold text-gray-900 mb-1">Tipo de Ambiente</label>
                                 <select id="loc-type"
                                     class="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:ring-2 focus:ring-emerald-400 focus:outline-none bg-white">
                                     ${LOCATION_TYPES.map(t => `<option value="${t.code}">${t.name}</option>`).join('')}
@@ -180,7 +180,7 @@ export class LocationsAdminModal {
                         <!-- Status + Pai + Posição -->
                         <div class="flex gap-3 flex-wrap">
                             <div class="w-36">
-                                <label class="block text-xs font-bold text-gray-600 mb-1">Status</label>
+                                <label class="block text-xs font-bold text-gray-900 mb-1">Status</label>
                                 <select id="loc-status"
                                     class="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:ring-2 focus:ring-emerald-400 focus:outline-none bg-white">
                                     <option value="ACTIVE">🟢 Ativo</option>
@@ -188,14 +188,14 @@ export class LocationsAdminModal {
                                 </select>
                             </div>
                             <div class="flex-1 min-w-[180px]">
-                                <label class="block text-xs font-bold text-gray-600 mb-1">Ambiente pai (hierarquia)</label>
+                                <label class="block text-xs font-bold text-gray-900 mb-1">Ambiente pai (hierarquia)</label>
                                 <select id="loc-parent"
                                     class="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:ring-2 focus:ring-emerald-400 focus:outline-none bg-white">
                                     <option value="">— Nenhum (raiz) —</option>
                                 </select>
                             </div>
                             <div class="w-24">
-                                <label class="block text-xs font-bold text-gray-600 mb-1">Posição</label>
+                                <label class="block text-xs font-bold text-gray-900 mb-1">Posição</label>
                                 <input id="loc-position" type="number" value="100" min="0"
                                     class="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:ring-2 focus:ring-emerald-400 focus:outline-none">
                             </div>
@@ -235,7 +235,7 @@ export class LocationsAdminModal {
                         <!-- Permissão por cargo -->
                         <div class="border border-indigo-100 rounded-xl p-4 bg-indigo-50/30 space-y-3">
                             <div class="flex items-center justify-between">
-                                <p class="text-xs font-bold text-gray-700 flex items-center gap-1.5">
+                                <p class="text-xs font-bold text-gray-900 flex items-center gap-1.5">
                                     <svg class="h-4 w-4 text-indigo-400" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0z"/>
                                     </svg>
@@ -244,7 +244,7 @@ export class LocationsAdminModal {
                                 <label class="flex items-center gap-2 cursor-pointer select-none">
                                     <input type="checkbox" id="loc-restrict-roles"
                                         class="rounded text-indigo-600 focus:ring-indigo-400 h-4 w-4">
-                                    <span class="text-xs font-semibold text-indigo-700">Definir permissão por cargo</span>
+                                    <span class="text-xs font-semibold text-indigo-900">Definir permissão por cargo</span>
                                 </label>
                             </div>
                             <p class="text-[11px] text-gray-400 leading-relaxed">

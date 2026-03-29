@@ -32,6 +32,7 @@ import { billingMirrorInt } from './ui/templates/billingMirrorInt.js';
 import { generateTISS, generateBPA, downloadFile } from './services/exportService.js';
 import { billingDashboard, getBillingChartData } from './ui/templates/billingDashboard.js';
 import { Toast } from './ui/toast.js';
+import { SaveTemplateDialog } from './ui/SaveTemplateDialog.js';
 import { STATUS, StatusEngine, canTransition, isTerminal } from './modules/patientStatusEngine.js';
 
 // Módulos Especializados
@@ -6780,29 +6781,41 @@ window.openSectionTemplates = async function (section) {
 };
 
 window.saveSectionTemplate = async function (section) {
-    const editor = window._soapEditors?.[section === 'subjective' ? 'subjective' : 'objective'];
-    if (!editor) return;
-    const html = editor.getHTML();
-    if (!html || editor.isEmpty()) { Toast.info('Editor vazio. Nada a salvar.'); return; }
+    if (!state.establishmentId) { Toast.info('Nenhuma instituição selecionada.'); return; }
 
-    const { value: name } = await Swal.fire({
-        title: 'Nome do modelo',
-        input: 'text',
-        inputPlaceholder: 'Ex: Exame Físico Normal',
-        showCancelButton: true
-    });
-    if (!name) return;
-
-    try {
-        await setDoc(doc(collection(db, `institutions/${state.establishmentId}/doctor_section_templates`)), {
-            name, section, content: html, scope: 'personal',
-            createdBy: state.user.uid, usageCount: 0, createdAt: serverTimestamp()
-        });
-        Toast.success('Modelo salvo!');
-    } catch (e) {
-        console.error(e);
-        Toast.error('Erro ao salvar modelo.');
+    let content = '';
+    if (section === 'assessment') {
+        content = document.getElementById('doctor_assessment')?.value?.trim() || '';
+        if (!content) { Toast.info('Campo de Avaliação vazio. Nada a salvar.'); return; }
+    } else {
+        const editor = window._soapEditors?.[section];
+        if (!editor || editor.isEmpty()) { Toast.info('Editor vazio. Nada a salvar.'); return; }
+        content = editor.getHTML();
     }
+
+    new SaveTemplateDialog({
+        section,
+        onConfirm: async (name, scope) => {
+            try {
+                await addDoc(collection(db, `institutions/${state.establishmentId}/doctor_section_templates`), {
+                    name, section, content, scope,
+                    createdBy: state.user?.uid || '',
+                    institutionId: state.establishmentId,
+                    usageCount: 0,
+                    createdAt: serverTimestamp()
+                });
+                Toast.success(`Modelo "${name}" salvo!`);
+            } catch (e) {
+                console.error('[saveSectionTemplate]', e);
+                Toast.error('Erro ao salvar modelo.');
+            }
+        }
+    }).open();
+};
+
+/** Alias direto para os botões "💾 Salvar" de cada campo SOAP. */
+window.saveFieldAsTemplate = function (section) {
+    window.saveSectionTemplate(section);
 };
 
 /**
@@ -6871,32 +6884,69 @@ window.openConsultationTemplates = async function () {
 };
 
 window.saveConsultationTemplate = async function () {
+    if (!state.establishmentId) { Toast.info('Nenhuma instituição selecionada.'); return; }
     const subjEditor = window._soapEditors?.subjective;
     const objEditor  = window._soapEditors?.objective;
-    if (!subjEditor && !objEditor) { Toast.info('Nenhum editor disponível.'); return; }
+    const assessment = document.getElementById('doctor_assessment')?.value?.trim() || '';
 
-    const { value: name } = await Swal.fire({
-        title: 'Nome do modelo de atendimento',
-        input: 'text',
-        inputPlaceholder: 'Ex: Consulta de Clínica Geral',
-        showCancelButton: true
-    });
-    if (!name) return;
+    const hasContent = !subjEditor?.isEmpty() || !objEditor?.isEmpty() || assessment;
+    if (!hasContent) { Toast.info('Atendimento vazio. Preencha pelo menos um campo antes de salvar.'); return; }
 
-    try {
-        await setDoc(doc(collection(db, `institutions/${state.establishmentId}/doctor_consultation_templates`)), {
-            name,
-            subjective: subjEditor?.getHTML() || '',
-            objective:  objEditor?.getHTML()  || '',
-            urgencyItems: window._urgencyItems || [],
-            scope: 'personal',
-            createdBy: state.user.uid, usageCount: 0, createdAt: serverTimestamp()
-        });
-        Toast.success('Modelo de atendimento salvo!');
-    } catch (e) {
-        console.error(e);
-        Toast.error('Erro ao salvar modelo.');
-    }
+    new SaveTemplateDialog({
+        section: null,  // atendimento completo
+        onConfirm: async (name, scope) => {
+            try {
+                await addDoc(collection(db, `institutions/${state.establishmentId}/doctor_consultation_templates`), {
+                    name,
+                    subjective:    subjEditor?.getHTML()  || '',
+                    objective:     objEditor?.getHTML()   || '',
+                    assessment,
+                    cid10Diagnoses: window._cid10State?.diagnoses || [],
+                    urgencyItems:  window._urgencyItems   || [],
+                    scope,
+                    createdBy:     state.user?.uid || '',
+                    institutionId: state.establishmentId,
+                    usageCount:    0,
+                    createdAt:     serverTimestamp()
+                });
+                Toast.success(`Modelo "${name}" salvo!`);
+            } catch (e) {
+                console.error('[saveConsultationTemplate]', e);
+                Toast.error('Erro ao salvar modelo de atendimento.');
+            }
+        }
+    }).open();
+};
+
+/** Alias para o botão "💾 Salvar como Modelo" no cabeçalho SOAP. */
+window.saveEncounterAsTemplate = function () {
+    window.saveConsultationTemplate();
+};
+
+/** Salva os itens de urgência atuais como modelo reutilizável. */
+window.saveUrgencyAsTemplate = async function () {
+    if (!state.establishmentId) { Toast.info('Nenhuma instituição selecionada.'); return; }
+    const items = window._urgencyItems || [];
+    if (!items.length) { Toast.info('Nenhum item de urgência para salvar.'); return; }
+
+    new SaveTemplateDialog({
+        section: 'urgency',
+        onConfirm: async (name, scope) => {
+            try {
+                await addDoc(collection(db, `institutions/${state.establishmentId}/urgency_presc_templates`), {
+                    name, items, scope,
+                    createdBy:     state.user?.uid || '',
+                    institutionId: state.establishmentId,
+                    usageCount:    0,
+                    createdAt:     serverTimestamp()
+                });
+                Toast.success(`Modelo "${name}" salvo!`);
+            } catch (e) {
+                console.error('[saveUrgencyAsTemplate]', e);
+                Toast.error('Erro ao salvar modelo de urgência.');
+            }
+        }
+    }).open();
 };
 
 // ─── GESTÃO DE MODELOS E SNIPPETS ────────────────────────────────────────

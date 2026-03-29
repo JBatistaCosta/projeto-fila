@@ -329,7 +329,13 @@ export const doctor = (patients, userUid, state) => {
                 <!-- SOAP NOTES -->
                 <div class="space-y-3 mb-4">
                     <!-- Botão de Modelos de Atendimento (bundle) -->
-                    <div class="flex justify-end">
+                    <div class="flex justify-end gap-1.5">
+                        <button onclick="window.saveEncounterAsTemplate()"
+                            class="text-xs text-indigo-600 hover:text-indigo-800 font-bold px-3 py-1.5 bg-indigo-50 border border-indigo-200 rounded-lg hover:bg-indigo-100 transition flex items-center gap-1.5"
+                            title="Salvar campos S+O+A atuais como modelo de atendimento">
+                            <svg xmlns="http://www.w3.org/2000/svg" class="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7H5a2 2 0 00-2 2v9a2 2 0 002 2h14a2 2 0 002-2V9a2 2 0 00-2-2h-3M8 7V5a2 2 0 012-2h4a2 2 0 012 2v2M8 7h8"/></svg>
+                            Salvar como Modelo
+                        </button>
                         <button onclick="window.openConsultationTemplates()"
                             class="text-xs text-indigo-600 hover:text-indigo-800 font-bold px-3 py-1.5 bg-indigo-50 border border-indigo-200 rounded-lg hover:bg-indigo-100 transition flex items-center gap-1.5">
                             <svg xmlns="http://www.w3.org/2000/svg" class="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2"/></svg>
@@ -351,10 +357,18 @@ export const doctor = (patients, userUid, state) => {
                                 <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4 text-blue-500" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 10h.01M12 10h.01M16 10h.01M9 16H5a2 2 0 01-2-2V6a2 2 0 012-2h14a2 2 0 012 2v8a2 2 0 01-2 2h-5l-5 5v-5z"/></svg>
                                 <span class="text-blue-700">S</span> — Subjetivo (Anamnese)
                             </label>
-                            <button onclick="window.openSectionTemplates('subjective')"
-                                class="text-xs text-blue-600 hover:text-blue-800 font-bold px-2 py-1 bg-blue-50 border border-blue-200 rounded hover:bg-blue-100 transition flex items-center gap-1">
-                                📑 Modelos
-                            </button>
+                            <div class="flex items-center gap-1">
+                                <button onclick="window.saveFieldAsTemplate('subjective')"
+                                    class="text-xs text-blue-600 hover:text-blue-800 font-bold px-2 py-1 bg-blue-50 border border-blue-200 rounded hover:bg-blue-100 transition flex items-center gap-1"
+                                    title="Salvar Subjetivo como modelo">
+                                    <svg xmlns="http://www.w3.org/2000/svg" class="h-3 w-3" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7H5a2 2 0 00-2 2v9a2 2 0 002 2h14a2 2 0 002-2V9a2 2 0 00-2-2h-3M8 7V5a2 2 0 012-2h4a2 2 0 012 2v2M8 7h8"/></svg>
+                                    Salvar
+                                </button>
+                                <button onclick="window.openSectionTemplates('subjective')"
+                                    class="text-xs text-blue-600 hover:text-blue-800 font-bold px-2 py-1 bg-blue-50 border border-blue-200 rounded hover:bg-blue-100 transition flex items-center gap-1">
+                                    📑 Modelos
+                                </button>
+                            </div>
                         </div>
                         <!-- Container Quill — inicializado em main.js após render() -->
                         <div id="doctor-subj-editor"
@@ -370,10 +384,18 @@ export const doctor = (patients, userUid, state) => {
                                 <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4 text-teal-500" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-3 7h3m-3 4h3m-6-4h.01M9 16h.01"/></svg>
                                 <span class="text-teal-700">O</span> — Objetivo (Exame Físico)
                             </label>
-                            <button onclick="window.openSectionTemplates('objective')"
-                                class="text-xs text-teal-600 hover:text-teal-800 font-bold px-2 py-1 bg-teal-50 border border-teal-200 rounded hover:bg-teal-100 transition flex items-center gap-1">
-                                📑 Modelos
-                            </button>
+                            <div class="flex items-center gap-1">
+                                <button onclick="window.saveFieldAsTemplate('objective')"
+                                    class="text-xs text-teal-600 hover:text-teal-800 font-bold px-2 py-1 bg-teal-50 border border-teal-200 rounded hover:bg-teal-100 transition flex items-center gap-1"
+                                    title="Salvar Objetivo como modelo">
+                                    <svg xmlns="http://www.w3.org/2000/svg" class="h-3 w-3" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7H5a2 2 0 00-2 2v9a2 2 0 002 2h14a2 2 0 002-2V9a2 2 0 00-2-2h-3M8 7V5a2 2 0 012-2h4a2 2 0 012 2v2M8 7h8"/></svg>
+                                    Salvar
+                                </button>
+                                <button onclick="window.openSectionTemplates('objective')"
+                                    class="text-xs text-teal-600 hover:text-teal-800 font-bold px-2 py-1 bg-teal-50 border border-teal-200 rounded hover:bg-teal-100 transition flex items-center gap-1">
+                                    📑 Modelos
+                                </button>
+                            </div>
                         </div>
                         <div id="doctor-obj-editor"
                              class="bg-white border border-gray-300 rounded-lg soap-quill-editor"
@@ -383,10 +405,18 @@ export const doctor = (patients, userUid, state) => {
 
                     <!-- A — Avaliação / Conduta -->
                     <div>
-                        <label class="text-sm font-bold text-gray-700 flex items-center gap-2 mb-1">
-                            <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4 text-orange-500" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 6l3 1m0 0l-3 9a5.002 5.002 0 006.001 0M6 7l3 9M6 7l6-2m6 2l3-1m-3 1l-3 9a5.002 5.002 0 006.001 0M18 7l3 9m-3-9l-6-2m0-2v2m0 16V5m0 16H9m3 0h3" /></svg>
-                            <span class="text-orange-700">A</span> — Avaliação / Conduta
-                        </label>
+                        <div class="flex justify-between items-center mb-1">
+                            <label class="text-sm font-bold text-gray-700 flex items-center gap-2">
+                                <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4 text-orange-500" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 6l3 1m0 0l-3 9a5.002 5.002 0 006.001 0M6 7l3 9M6 7l6-2m6 2l3-1m-3 1l-3 9a5.002 5.002 0 006.001 0M18 7l3 9m-3-9l-6-2m0-2v2m0 16V5m0 16H9m3 0h3" /></svg>
+                                <span class="text-orange-700">A</span> — Avaliação / Conduta
+                            </label>
+                            <button onclick="window.saveFieldAsTemplate('assessment')"
+                                class="text-xs text-orange-600 hover:text-orange-800 font-bold px-2 py-1 bg-orange-50 border border-orange-200 rounded hover:bg-orange-100 transition flex items-center gap-1"
+                                title="Salvar Avaliação como modelo">
+                                <svg xmlns="http://www.w3.org/2000/svg" class="h-3 w-3" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7H5a2 2 0 00-2 2v9a2 2 0 002 2h14a2 2 0 002-2V9a2 2 0 00-2-2h-3M8 7V5a2 2 0 012-2h4a2 2 0 012 2v2M8 7h8"/></svg>
+                                Salvar
+                            </button>
+                        </div>
                         <textarea id="doctor_assessment" data-snippet-enabled="true" class="w-full h-16 p-2 border border-gray-300 rounded focus:ring-2 focus:ring-blue-500 text-sm" placeholder="Impressão diagnóstica... (/ ou ; para snippets)">${_draftAssess ?? dn.assessment ?? ''}</textarea>
                     </div>
                     <!-- CID-10: Busca e Lista de Diagnósticos -->
@@ -418,7 +448,15 @@ export const doctor = (patients, userUid, state) => {
                             <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" /></svg>
                             🚨 Prescrição na Urgência
                         </label>
-                        <button onclick="window.openUrgencyTemplates()" class="text-xs text-orange-600 hover:text-orange-800 font-bold px-2 py-1 bg-white border border-orange-200 rounded hover:bg-orange-50 transition flex items-center gap-1">📑 Modelos</button>
+                        <div class="flex items-center gap-1">
+                            <button onclick="window.saveUrgencyAsTemplate()"
+                                class="text-xs text-orange-600 hover:text-orange-800 font-bold px-2 py-1 bg-white border border-orange-200 rounded hover:bg-orange-50 transition flex items-center gap-1"
+                                title="Salvar itens de urgência como modelo">
+                                <svg xmlns="http://www.w3.org/2000/svg" class="h-3 w-3" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7H5a2 2 0 00-2 2v9a2 2 0 002 2h14a2 2 0 002-2V9a2 2 0 00-2-2h-3M8 7V5a2 2 0 012-2h4a2 2 0 012 2v2M8 7h8"/></svg>
+                                Salvar
+                            </button>
+                            <button onclick="window.openUrgencyTemplates()" class="text-xs text-orange-600 hover:text-orange-800 font-bold px-2 py-1 bg-white border border-orange-200 rounded hover:bg-orange-50 transition flex items-center gap-1">📑 Modelos</button>
+                        </div>
                     </div>
                     <div class="flex gap-2 mb-2">
                         <input type="text" id="urgency-presc-input"
