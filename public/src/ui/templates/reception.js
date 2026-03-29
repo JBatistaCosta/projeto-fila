@@ -321,6 +321,33 @@ function _bindCadastroListeners() {
             field.dispatchEvent(new Event('input', { bubbles: true }));
         });
     });
+
+    // Preview QR em tempo real no cabeçalho do formulário
+    let _qrDebounce = null;
+    const _updateQRPreview = () => {
+        clearTimeout(_qrDebounce);
+        _qrDebounce = setTimeout(() => {
+            const canvas = document.getElementById('reception-qr-preview');
+            if (!canvas || !window.QRCode) return;
+            const nome = document.getElementById('nomeCompleto')?.value || '';
+            const dn   = document.getElementById('dataNascimento')?.value || '';
+            const mae  = document.getElementById('nomeMae')?.value || '';
+            if (!nome && !dn) { canvas.style.opacity = '0.2'; return; }
+            canvas.style.opacity = '1';
+            const payload = { i: window._currentCadastroId || 'NOVO', n: nome, d: dn, m: mae };
+            const raw = JSON.stringify(payload);
+            let h = 5381;
+            for (let i = 0; i < raw.length; i++) h = ((h << 5) + h + raw.charCodeAt(i)) | 0;
+            payload.k = (h >>> 0).toString(16).slice(-4).padStart(4, '0');
+            window.QRCode.toCanvas(canvas, JSON.stringify(payload), {
+                width: 80, margin: 1, errorCorrectionLevel: 'M'
+            }).catch(() => {});
+        }, 300);
+    };
+    ['nomeCompleto', 'dataNascimento', 'nomeMae'].forEach(id => {
+        document.getElementById(id)?.addEventListener('input', _updateQRPreview);
+    });
+    _updateQRPreview();
 }
 
 // SVG do botão de limpeza reutilizado em todos os inputs
@@ -376,11 +403,28 @@ export const cadastro = (canEdit = false) => {
                     <h3 id="form-title" class="text-base font-bold text-gray-800 truncate">Novo Paciente</h3>
                     <span id="form-prontuario-badge" class="hidden text-xs font-mono bg-blue-100 text-blue-700 border border-blue-200 px-2 py-0.5 rounded-full"></span>
                 </div>
+                <!-- Preview QR em tempo real -->
+                <div class="flex items-center gap-1 flex-shrink-0" title="QR Code do paciente (atualiza em tempo real)">
+                    <canvas id="reception-qr-preview" width="80" height="80"
+                        style="width:40px;height:40px;opacity:0.2;border-radius:3px;"></canvas>
+                </div>
                 <div id="form-buttons" class="flex gap-2 flex-shrink-0">
                     ${canEdit ? `<button type="button" data-action="save-new-patient"
                         class="bg-emerald-600 hover:bg-emerald-700 text-white font-bold py-2 px-5 rounded-lg text-sm transition shadow-sm flex items-center gap-1">
                         💾 Salvar
                     </button>` : `<span class="text-xs text-amber-600 bg-amber-50 border border-amber-200 px-3 py-1.5 rounded-lg">🔒 Acesso somente leitura</span>`}
+                    <button type="button" data-action="print-sheet"
+                        class="bg-blue-600 hover:bg-blue-700 text-white font-bold py-2 px-3 rounded-lg text-sm transition shadow-sm" title="Imprimir Ficha de Atendimento">
+                        🖨 Ficha
+                    </button>
+                    <button type="button" data-action="print-label"
+                        class="bg-purple-600 hover:bg-purple-700 text-white font-bold py-2 px-3 rounded-lg text-sm transition shadow-sm" title="Imprimir Etiqueta Prontuário (50×25mm)">
+                        🏷 Etiqueta
+                    </button>
+                    <button type="button" data-action="print-wristband"
+                        class="bg-red-600 hover:bg-red-700 text-white font-bold py-2 px-3 rounded-lg text-sm transition shadow-sm" title="Imprimir Pulseira de Atendimento">
+                        💊 Pulseira
+                    </button>
                 </div>
             </div>
 

@@ -276,6 +276,35 @@ export const doctor = (patients, userUid, state) => {
                     </div>
                 </div>
 
+                <!-- QR SCANNER SEGURO — leitura da pulseira/ficha criptografada -->
+                <div id="doctor-qr-scanner-panel" class="mb-4">
+                    <button onclick="document.getElementById('doctor-qr-scanner-inner').classList.toggle('hidden')"
+                        class="w-full flex items-center justify-between px-3 py-2 bg-slate-100 hover:bg-slate-200 rounded-lg border border-slate-200 text-xs font-bold text-slate-600 transition">
+                        <span class="flex items-center gap-1.5">🔒 Verificar Pulseira / QR Seguro</span>
+                        <span class="text-slate-400 text-[10px]">▼</span>
+                    </button>
+                    <div id="doctor-qr-scanner-inner" class="hidden mt-2 p-3 bg-slate-50 border border-slate-200 rounded-lg space-y-2">
+                        <p class="text-[10px] text-slate-500">Mire o leitor na Pulseira ou Ficha de Atendimento para verificar a identidade do paciente.</p>
+                        <div class="flex gap-2">
+                            <input id="doctor-qr-scan-input"
+                                type="text"
+                                class="flex-1 text-xs border border-slate-300 rounded-lg px-3 py-2 font-mono focus:outline-none focus:border-blue-400 focus:ring-1 focus:ring-blue-300 bg-white"
+                                placeholder="Aguardando leitura do scanner…"
+                                autocomplete="off"
+                                spellcheck="false">
+                            <button onclick="window.processDoctorQRScan()"
+                                class="px-3 py-2 bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold rounded-lg transition shrink-0">
+                                Verificar
+                            </button>
+                            <button onclick="document.getElementById('doctor-qr-scan-input').value='';document.getElementById('doctor-qr-scan-result').innerHTML=''"
+                                class="px-3 py-2 bg-slate-200 hover:bg-slate-300 text-slate-600 text-xs font-bold rounded-lg transition shrink-0">
+                                Limpar
+                            </button>
+                        </div>
+                        <div id="doctor-qr-scan-result"></div>
+                    </div>
+                </div>
+
                 <!-- TRIAGE VITALS GRID -->
                 <div class="bg-gray-50 p-4 rounded-lg border border-gray-200 mb-4">
                     <div class="flex justify-between items-center mb-3">
