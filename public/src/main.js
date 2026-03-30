@@ -3635,7 +3635,8 @@ document.body.addEventListener('click', async (e) => {
         case 'search-indicadores': handleSearchIndicadores(); break;
         case 'print-sheet':     handlePrintPatientSheet(); break;
         case 'print-sheet-pro': handlePrintPatientSheetPro(id); break;
-        case 'print-aih':       handlePrintAIH(id); break;
+        case 'print-aih':              handlePrintAIH(id); break;
+        case 'print-folha-admissao':   window.handlePrintFolhaAdmissao(id); break;
         case 'print-label':     handlePrintPatientLabel(); break;
         case 'print-wristband': handlePrintWristband(); break;
         case 'create-announcement-template': saveAnnouncementTemplate(); break;
@@ -3889,6 +3890,16 @@ document.body.addEventListener('input', (e) => {
     if (e.target.matches('#doctor_assessment')) {
         if (window._doctorDraftTimer) clearTimeout(window._doctorDraftTimer);
         window._doctorDraftTimer = setTimeout(() => saveDoctorDraft(window.selectedDoctorPatientId), 400);
+    }
+
+    // AIH + Folha de Admissão — auto-save nos campos
+    if (e.target.closest('#aih-form-fields')) {
+        if (window._doctorDraftTimer) clearTimeout(window._doctorDraftTimer);
+        window._doctorDraftTimer = setTimeout(() => { window.collectAihFromDom?.(); }, 400);
+    }
+    if (e.target.closest('#fa-form-fields')) {
+        if (window._doctorDraftTimer) clearTimeout(window._doctorDraftTimer);
+        window._doctorDraftTimer = setTimeout(() => { window.collectFaFromDom?.(); }, 400);
     }
 
     // Nursing evolution draft auto-save
@@ -7032,6 +7043,8 @@ window.selectDoctorPatient = function (id) {
     window._examModality = {};
     window._urgencyItems = []; // Feature 4: clear urgency items
     window._cid10State = { diagnoses: [], lastDoc: null, searchTerm: '', isCidCodeSearch: false };
+    window._aihDraft = null; window._aihFinalized = false;
+    window._faDraft  = null; window._faFinalized  = false;
 
 
     // 2. Lógica de UI (Abrir/Fechar painel lateral)
@@ -7103,6 +7116,12 @@ window.importVitalsToNotes = function () {
 
 // ─── PRESCRIÇÃO NA URGÊNCIA ───────────────────────────────────────────────
 window._urgencyItems = [];
+
+// ─── AIH + FOLHA DE ADMISSÃO — estado em memória (per-patient, persisted via draft) ─
+window._aihDraft     = null;   // { carater, clinica, cidPrincipal, ... }
+window._aihFinalized = false;  // true após "Finalizar AIH"
+window._faDraft      = null;   // { motivo, hda, antecedentes, ... }
+window._faFinalized  = false;  // true após "Finalizar Folha de Admissão"
 
 window._renderUrgencyList = function () {
     const list = document.getElementById('urgency-presc-list');
@@ -7212,6 +7231,330 @@ window.openUrgencyTemplates = async function () {
         console.error('Erro ao carregar modelos urgência:', e);
         Toast.error('Erro ao carregar modelos.');
     }
+};
+
+// ─── AIH — persistência local + importação + finalização ─────────────────
+
+window.collectAihFromDom = function () {
+    const g = id => document.getElementById(id);
+    window._aihDraft = {
+        carater:            g('aih-carater')?.value          || '',
+        clinica:            g('aih-clinica')?.value          || '',
+        cidPrincipal:       (g('aih-cid-principal')?.value   || '').toUpperCase(),
+        diagnosticoNome:    g('aih-diagnostico-nome')?.value || '',
+        cidSecundario:      (g('aih-cid-secundario')?.value  || '').toUpperCase(),
+        diagSecundarioNome: g('aih-diag-secundario-nome')?.value || '',
+        procCodigo:         g('aih-proc-codigo')?.value      || '',
+        procNome:           g('aih-proc-nome')?.value        || '',
+        justificativa:      g('aih-justificativa')?.value    || '',
+        examesComp:         g('aih-exames-comp')?.value      || '',
+    };
+    saveDoctorDraft(window.selectedDoctorPatientId);
+};
+
+window.importCidToAih = function (type) {
+    const diags = window._cid10State?.diagnoses || [];
+    const idx = type === 'principal' ? 0 : 1;
+    const d = diags[idx];
+    if (!d) { Toast.info(idx === 0 ? 'Nenhum CID principal na consulta.' : 'Nenhum CID secundário na consulta.'); return; }
+    if (type === 'principal') {
+        const cidEl = document.getElementById('aih-cid-principal');
+        const nomEl = document.getElementById('aih-diagnostico-nome');
+        if (cidEl) cidEl.value = d.code || d.cid || '';
+        if (nomEl) nomEl.value = d.name || d.description || '';
+    } else {
+        const cidEl = document.getElementById('aih-cid-secundario');
+        const nomEl = document.getElementById('aih-diag-secundario-nome');
+        if (cidEl) cidEl.value = d.code || d.cid || '';
+        if (nomEl) nomEl.value = d.name || d.description || '';
+    }
+    window.collectAihFromDom();
+    Toast.success(`CID ${type === 'principal' ? 'principal' : 'secundário'} importado.`);
+};
+
+window.importSoapToAih = function () {
+    const subj   = window._soapEditors?.subjective?.getText?.() || '';
+    const obj    = window._soapEditors?.objective?.getText?.()  || '';
+    const assess = document.getElementById('doctor_assessment')?.value || '';
+    const soText = [subj.trim(), obj.trim(), assess.trim()].filter(Boolean).join('\n\n');
+    const justEl = document.getElementById('aih-justificativa');
+    if (justEl && soText) justEl.value = soText;
+    // Sinais vitais → examesComp
+    const pat  = state.patients?.find(p => p.id === window.selectedDoctorPatientId);
+    const tD   = pat?.triageData || {};
+    const partsV = [
+        tD.pressao && `PA: ${tD.pressao}`,
+        tD.fc      && `FC: ${tD.fc}bpm`,
+        tD.fr      && `FR: ${tD.fr}irpm`,
+        tD.temp    && `Temp: ${tD.temp}°C`,
+        tD.spo2    && `SpO2: ${tD.spo2}%`,
+        tD.hgt     && `HGT: ${tD.hgt}`,
+        tD.peso    && `Peso: ${tD.peso}kg`,
+    ].filter(Boolean);
+    if (partsV.length) {
+        const exEl = document.getElementById('aih-exames-comp');
+        if (exEl) exEl.value = (exEl.value ? exEl.value + '\n' : '') + partsV.join(' | ');
+    }
+    window.collectAihFromDom();
+    Toast.success('S/V/O importado para AIH.');
+};
+
+window.finalizeAih = function () {
+    window.collectAihFromDom();
+    if (!window._aihDraft?.justificativa?.trim()) {
+        Toast.error('Preencha a Justificativa do Internamento antes de finalizar.'); return;
+    }
+    window._aihFinalized = true;
+    saveDoctorDraft(window.selectedDoctorPatientId);
+    const sumEl = document.getElementById('aih-sum-cid');
+    if (sumEl) sumEl.textContent = [window._aihDraft.cidPrincipal, window._aihDraft.diagnosticoNome].filter(Boolean).join(' — ') || 'AIH preenchida';
+    document.getElementById('aih-form-fields')?.classList.add('hidden');
+    document.getElementById('aih-finalized-summary')?.classList.remove('hidden');
+    // Auto-preencher hipóteses diagnósticas da Folha se estiver vazia
+    const faHipEl = document.getElementById('fa-hipoteses');
+    if (faHipEl && !faHipEl.value.trim()) {
+        const hipParts = [
+            window._aihDraft.cidPrincipal && window._aihDraft.diagnosticoNome
+                ? `${window._aihDraft.cidPrincipal} – ${window._aihDraft.diagnosticoNome}` : '',
+            window._aihDraft.cidSecundario && window._aihDraft.diagSecundarioNome
+                ? `${window._aihDraft.cidSecundario} – ${window._aihDraft.diagSecundarioNome}` : '',
+        ].filter(Boolean);
+        if (hipParts.length) faHipEl.value = hipParts.join('\n');
+    }
+    document.getElementById('folha-admissao-section')?.classList.remove('hidden');
+};
+
+window.editAih = function () {
+    window._aihFinalized = false;
+    document.getElementById('aih-form-fields')?.classList.remove('hidden');
+    document.getElementById('aih-finalized-summary')?.classList.add('hidden');
+    if (window._aihDraft) {
+        const set = (id, val) => { const e = document.getElementById(id); if (e) e.value = val || ''; };
+        set('aih-carater', window._aihDraft.carater);
+        set('aih-clinica', window._aihDraft.clinica);
+        set('aih-cid-principal', window._aihDraft.cidPrincipal);
+        set('aih-diagnostico-nome', window._aihDraft.diagnosticoNome);
+        set('aih-cid-secundario', window._aihDraft.cidSecundario);
+        set('aih-diag-secundario-nome', window._aihDraft.diagSecundarioNome);
+        set('aih-proc-codigo', window._aihDraft.procCodigo);
+        set('aih-proc-nome', window._aihDraft.procNome);
+        set('aih-justificativa', window._aihDraft.justificativa);
+        set('aih-exames-comp', window._aihDraft.examesComp);
+    }
+    saveDoctorDraft(window.selectedDoctorPatientId);
+};
+
+window.discardAih = function () {
+    showConfirmationModal('Descartar dados da AIH e Folha de Admissão?', () => {
+        window._aihDraft = null; window._aihFinalized = false;
+        window._faDraft  = null; window._faFinalized  = false;
+        ['aih-carater','aih-clinica','aih-cid-principal','aih-diagnostico-nome',
+         'aih-cid-secundario','aih-diag-secundario-nome','aih-proc-codigo',
+         'aih-proc-nome','aih-justificativa','aih-exames-comp',
+         'fa-motivo','fa-hda','fa-antecedentes','fa-medicamentos',
+         'fa-alergias','fa-exame-fisico','fa-hipoteses','fa-conduta-inicial'].forEach(id => {
+            const el = document.getElementById(id); if (el) el.value = '';
+        });
+        document.getElementById('aih-form-fields')?.classList.remove('hidden');
+        document.getElementById('aih-finalized-summary')?.classList.add('hidden');
+        document.getElementById('fa-form-fields')?.classList.remove('hidden');
+        document.getElementById('fa-finalized-summary')?.classList.add('hidden');
+        document.getElementById('folha-admissao-section')?.classList.add('hidden');
+        saveDoctorDraft(window.selectedDoctorPatientId);
+        hideModal();
+    });
+};
+
+window.openAihTemplates = async function () {
+    if (!state.establishmentId) return;
+    try {
+        const snap = await getDocs(collection(db, `institutions/${state.establishmentId}/aih_templates`));
+        if (snap.empty) {
+            const { isConfirmed } = await Swal.fire({ title: 'Modelos de AIH', text: 'Nenhum modelo salvo. Deseja salvar o atual como modelo?', icon: 'info', showCancelButton: true, confirmButtonText: 'Salvar', cancelButtonText: 'Cancelar' });
+            if (isConfirmed) window.saveAihAsTemplate();
+            return;
+        }
+        const { value: result, isDenied } = await Swal.fire({
+            title: 'Modelos de AIH', input: 'select',
+            inputOptions: Object.fromEntries(snap.docs.map(d => [d.id, d.data().name || d.id])),
+            inputPlaceholder: 'Selecione um modelo...',
+            showCancelButton: true, showDenyButton: true,
+            confirmButtonText: 'Carregar', denyButtonText: 'Salvar atual', cancelButtonText: 'Cancelar'
+        });
+        if (isDenied) { window.saveAihAsTemplate(); return; }
+        if (!result) return;
+        const tmpl = snap.docs.find(d => d.id === result)?.data();
+        if (!tmpl) return;
+        const set = (id, val) => { const e = document.getElementById(id); if (e) e.value = val || ''; };
+        set('aih-carater', tmpl.carater); set('aih-clinica', tmpl.clinica);
+        set('aih-cid-principal', tmpl.cidPrincipal); set('aih-diagnostico-nome', tmpl.diagnosticoNome);
+        set('aih-cid-secundario', tmpl.cidSecundario); set('aih-diag-secundario-nome', tmpl.diagSecundarioNome);
+        set('aih-proc-codigo', tmpl.procCodigo); set('aih-proc-nome', tmpl.procNome);
+        set('aih-justificativa', tmpl.justificativa); set('aih-exames-comp', tmpl.examesComp);
+        window.collectAihFromDom();
+        Toast.success(`Modelo "${tmpl.name}" carregado!`);
+    } catch (e) { console.error(e); Toast.error('Erro ao carregar modelos de AIH.'); }
+};
+
+window.saveAihAsTemplate = async function () {
+    window.collectAihFromDom();
+    const { value: name } = await Swal.fire({ title: 'Salvar Modelo de AIH', input: 'text', inputPlaceholder: 'Nome do modelo...', showCancelButton: true, confirmButtonText: 'Salvar' });
+    if (!name?.trim()) return;
+    try {
+        const ref = doc(collection(db, `institutions/${state.establishmentId}/aih_templates`));
+        await setDoc(ref, { name: name.trim(), ...(window._aihDraft || {}), createdAt: serverTimestamp() });
+        Toast.success(`Modelo "${name.trim()}" salvo!`);
+    } catch (e) { console.error(e); Toast.error('Erro ao salvar modelo.'); }
+};
+
+// ─── FOLHA DE ADMISSÃO — persistência + finalização + modelos ─────────────
+
+window.collectFaFromDom = function () {
+    const g = id => document.getElementById(id);
+    window._faDraft = {
+        motivo:         g('fa-motivo')?.value         || '',
+        hda:            g('fa-hda')?.value            || '',
+        antecedentes:   g('fa-antecedentes')?.value   || '',
+        medicamentos:   g('fa-medicamentos')?.value   || '',
+        alergias:       g('fa-alergias')?.value       || '',
+        exameFisico:    g('fa-exame-fisico')?.value   || '',
+        hipoteses:      g('fa-hipoteses')?.value      || '',
+        condutaInicial: g('fa-conduta-inicial')?.value || '',
+    };
+    saveDoctorDraft(window.selectedDoctorPatientId);
+};
+
+window.appendFaAntecedente = function (text) {
+    const el = document.getElementById('fa-antecedentes');
+    if (!el) return;
+    el.value = el.value ? el.value + ', ' + text : text;
+    window.collectFaFromDom();
+};
+
+window.finalizeFolhaAdmissao = function () {
+    window.collectFaFromDom();
+    if (!window._faDraft?.motivo?.trim() && !window._faDraft?.hda?.trim()) {
+        Toast.error('Preencha ao menos o Motivo ou a HDA antes de finalizar.'); return;
+    }
+    window._faFinalized = true;
+    saveDoctorDraft(window.selectedDoctorPatientId);
+    const sumEl = document.getElementById('fa-sum-text');
+    if (sumEl) sumEl.textContent = (window._faDraft.motivo || window._faDraft.hda || '').substring(0, 80);
+    document.getElementById('fa-form-fields')?.classList.add('hidden');
+    document.getElementById('fa-finalized-summary')?.classList.remove('hidden');
+};
+
+window.editFolhaAdmissao = function () {
+    window._faFinalized = false;
+    document.getElementById('fa-form-fields')?.classList.remove('hidden');
+    document.getElementById('fa-finalized-summary')?.classList.add('hidden');
+    if (window._faDraft) {
+        const set = (id, val) => { const e = document.getElementById(id); if (e) e.value = val || ''; };
+        set('fa-motivo', window._faDraft.motivo);
+        set('fa-hda', window._faDraft.hda);
+        set('fa-antecedentes', window._faDraft.antecedentes);
+        set('fa-medicamentos', window._faDraft.medicamentos);
+        set('fa-alergias', window._faDraft.alergias);
+        set('fa-exame-fisico', window._faDraft.exameFisico);
+        set('fa-hipoteses', window._faDraft.hipoteses);
+        set('fa-conduta-inicial', window._faDraft.condutaInicial);
+    }
+    saveDoctorDraft(window.selectedDoctorPatientId);
+};
+
+window.discardFolhaAdmissao = function () {
+    showConfirmationModal('Descartar a Folha de Admissão?', () => {
+        window._faDraft = null; window._faFinalized = false;
+        ['fa-motivo','fa-hda','fa-antecedentes','fa-medicamentos',
+         'fa-alergias','fa-exame-fisico','fa-hipoteses','fa-conduta-inicial'].forEach(id => {
+            const el = document.getElementById(id); if (el) el.value = '';
+        });
+        document.getElementById('fa-form-fields')?.classList.remove('hidden');
+        document.getElementById('fa-finalized-summary')?.classList.add('hidden');
+        saveDoctorDraft(window.selectedDoctorPatientId);
+        hideModal();
+    });
+};
+
+window.openFaTemplates = async function () {
+    if (!state.establishmentId) return;
+    try {
+        const snap = await getDocs(collection(db, `institutions/${state.establishmentId}/folha_admissao_templates`));
+        if (snap.empty) {
+            const { isConfirmed } = await Swal.fire({ title: 'Modelos de Folha de Admissão', text: 'Nenhum modelo salvo. Deseja salvar o atual como modelo?', icon: 'info', showCancelButton: true, confirmButtonText: 'Salvar', cancelButtonText: 'Cancelar' });
+            if (isConfirmed) window.saveFaAsTemplate();
+            return;
+        }
+        const { value: result, isDenied } = await Swal.fire({
+            title: 'Modelos de Folha de Admissão', input: 'select',
+            inputOptions: Object.fromEntries(snap.docs.map(d => [d.id, d.data().name || d.id])),
+            inputPlaceholder: 'Selecione um modelo...',
+            showCancelButton: true, showDenyButton: true,
+            confirmButtonText: 'Carregar', denyButtonText: 'Salvar atual', cancelButtonText: 'Cancelar'
+        });
+        if (isDenied) { window.saveFaAsTemplate(); return; }
+        if (!result) return;
+        const tmpl = snap.docs.find(d => d.id === result)?.data();
+        if (!tmpl) return;
+        const set = (id, val) => { const e = document.getElementById(id); if (e) e.value = val || ''; };
+        set('fa-motivo', tmpl.motivo); set('fa-hda', tmpl.hda);
+        set('fa-antecedentes', tmpl.antecedentes); set('fa-medicamentos', tmpl.medicamentos);
+        set('fa-alergias', tmpl.alergias); set('fa-exame-fisico', tmpl.exameFisico);
+        set('fa-hipoteses', tmpl.hipoteses); set('fa-conduta-inicial', tmpl.condutaInicial);
+        window.collectFaFromDom();
+        Toast.success(`Modelo "${tmpl.name}" carregado!`);
+    } catch (e) { console.error(e); Toast.error('Erro ao carregar modelos de Folha.'); }
+};
+
+window.saveFaAsTemplate = async function () {
+    window.collectFaFromDom();
+    const { value: name } = await Swal.fire({ title: 'Salvar Modelo de Folha de Admissão', input: 'text', inputPlaceholder: 'Nome do modelo...', showCancelButton: true, confirmButtonText: 'Salvar' });
+    if (!name?.trim()) return;
+    try {
+        const ref = doc(collection(db, `institutions/${state.establishmentId}/folha_admissao_templates`));
+        await setDoc(ref, { name: name.trim(), ...(window._faDraft || {}), createdAt: serverTimestamp() });
+        Toast.success(`Modelo "${name.trim()}" salvo!`);
+    } catch (e) { console.error(e); Toast.error('Erro ao salvar modelo.'); }
+};
+
+window.handlePrintFolhaAdmissao = async function (patientId) {
+    const pid = patientId || window.selectedDoctorPatientId;
+    if (!pid) { Toast.error('Nenhum paciente para gerar Folha de Admissão.'); return; }
+    let patient = (state.patients || []).find(p => p.id === pid)
+               || (state.cadastro?.searchResults || []).find(p => p.id === pid);
+    if (!patient) { Toast.error('Dados do paciente não encontrados.'); return; }
+    if (!patient.nomeCompleto && patient.name) patient.nomeCompleto = patient.name;
+    const { doctorName, doctorCRM, doctorUF } = PrintUtils.resolveDoctorInfo(state.user);
+    const now = new Date();
+    const data = {
+        instNome:    state.config?.nomeInstituicao || '',
+        instCnes:    state.config?.cnes            || '',
+        instCidade:  state.config?.cidade          || '',
+        dataEmissao: now.toLocaleDateString('pt-BR'),
+        horaEmissao: now.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }),
+        pacNome:     patient.nomeCompleto || '',
+        pacDN:       patient.dataNascimento ? Helpers.formatBirthdateString(patient.dataNascimento) : '',
+        pacSexo:     patient.sexo || '',
+        pacCPF:      patient.cpf  || '',
+        pacCNS:      patient.cns  || '',
+        medNome:     doctorName,
+        medCRM:      `CRM-${doctorUF} ${doctorCRM}`,
+        faData:      window._faDraft || patient.faData || {},
+        aihData:     window._aihDraft || patient.aihData || {},
+    };
+    try {
+        const resp = await fetch('docs/FOLHA-ADMISSAO.html');
+        if (!resp.ok) { Toast.error('Modelo FOLHA-ADMISSAO.html não encontrado.'); return; }
+        const html = await resp.text();
+        const w = window.open('', '_blank', 'width=950,height=800');
+        if (!w) { Toast.error('Bloqueio de popup. Permita popups para imprimir.'); return; }
+        w.document.write(html);
+        w.document.close();
+        w.onload = () => {
+            if (typeof w.populateFolhaAdmissao === 'function') w.populateFolhaAdmissao(data);
+            setTimeout(() => { w.focus(); w.print(); }, 400);
+        };
+    } catch (e) { console.error(e); Toast.error('Erro ao gerar Folha de Admissão.'); }
 };
 
 // ─── MODELOS DE SEÇÃO / ATENDIMENTO ──────────────────────────────────────
@@ -7689,20 +8032,24 @@ window.finishDoctorConsultation = async function (patientId) {
                     });
                     Toast.success('Paciente encaminhado para Radiologia.');
                 } else if (permDest === 'internamento') {
-                    // Coleta dados do painel AIH preenchido pelo médico
+                    // Lê do draft em memória (prioridade) ou faz fallback para DOM (form ainda aberto)
+                    if (!window._aihFinalized) window.collectAihFromDom?.();
                     const aihData = {
-                        carater:            document.getElementById('aih-carater')?.value        || 'urgencia',
-                        clinica:            document.getElementById('aih-clinica')?.value        || 'clinica',
-                        cidPrincipal:       (document.getElementById('aih-cid-principal')?.value || '').toUpperCase(),
-                        diagnosticoNome:    document.getElementById('aih-diagnostico-nome')?.value || '',
-                        cidSecundario:      (document.getElementById('aih-cid-secundario')?.value || '').toUpperCase(),
-                        diagSecundarioNome: document.getElementById('aih-diag-secundario-nome')?.value || '',
-                        procCodigo:         document.getElementById('aih-proc-codigo')?.value    || '',
-                        procNome:           document.getElementById('aih-proc-nome')?.value      || '',
-                        justificativa:      document.getElementById('aih-justificativa')?.value  || '',
-                        examesComp:         document.getElementById('aih-exames-comp')?.value    || '',
-                        emitidoEm:          new Date().toISOString(),
-                        emitidoPor:         state.user?.uid,
+                        ...(window._aihDraft || {
+                            carater:            document.getElementById('aih-carater')?.value        || 'urgencia',
+                            clinica:            document.getElementById('aih-clinica')?.value        || 'clinica',
+                            cidPrincipal:       (document.getElementById('aih-cid-principal')?.value || '').toUpperCase(),
+                            diagnosticoNome:    document.getElementById('aih-diagnostico-nome')?.value || '',
+                            cidSecundario:      (document.getElementById('aih-cid-secundario')?.value || '').toUpperCase(),
+                            diagSecundarioNome: document.getElementById('aih-diag-secundario-nome')?.value || '',
+                            procCodigo:         document.getElementById('aih-proc-codigo')?.value    || '',
+                            procNome:           document.getElementById('aih-proc-nome')?.value      || '',
+                            justificativa:      document.getElementById('aih-justificativa')?.value  || '',
+                            examesComp:         document.getElementById('aih-exames-comp')?.value    || '',
+                        }),
+                        emitidoEm:  new Date().toISOString(),
+                        emitidoPor: state.user?.uid,
+                        faData:     window._faDraft || null,
                     };
                     // Internamento: paciente passa primeiro pelo posto de enfermagem (aviso),
                     // e a enfermagem confirma o encaminhamento para AWAITING_ADMISSION.
@@ -7980,11 +8327,15 @@ function saveDoctorDraft(patientId) {
         assessment: document.getElementById('doctor_assessment')?.value || '',
         cid10Diagnoses: window._cid10State?.diagnoses || [],
         urgencyItems: window._urgencyItems || [],
+        aihData:      window._aihDraft     || null,
+        aihFinalized: window._aihFinalized || false,
+        faData:       window._faDraft      || null,
+        faFinalized:  window._faFinalized  || false,
         selections: {
             subjective: subjEditor?.getSelection() || null,
             objective:  objEditor?.getSelection()  || null,
         },
-        _version: 2
+        _version: 3
     };
     try { localStorage.setItem(_doctorDraftKey(resolvedId), JSON.stringify(d)); } catch (_) {}
 }
@@ -8003,7 +8354,39 @@ function loadDoctorDraft(patientId) {
         if (d.cid10Diagnoses?.length && window._cid10State) {
             window._cid10State.diagnoses = d.cid10Diagnoses;
         }
-        const hasContent = d.subjective || d.objective || d.assessment;
+        // Restaurar AIH
+        if (d.aihData) {
+            window._aihDraft     = d.aihData;
+            window._aihFinalized = d.aihFinalized || false;
+            const setA = (id, val) => { const e = document.getElementById(id); if (e) e.value = val || ''; };
+            setA('aih-carater', d.aihData.carater);
+            setA('aih-clinica', d.aihData.clinica);
+            setA('aih-cid-principal', d.aihData.cidPrincipal);
+            setA('aih-diagnostico-nome', d.aihData.diagnosticoNome);
+            setA('aih-cid-secundario', d.aihData.cidSecundario);
+            setA('aih-diag-secundario-nome', d.aihData.diagSecundarioNome);
+            setA('aih-proc-codigo', d.aihData.procCodigo);
+            setA('aih-proc-nome', d.aihData.procNome);
+            setA('aih-justificativa', d.aihData.justificativa);
+            setA('aih-exames-comp', d.aihData.examesComp);
+            if (d.aihFinalized) { setTimeout(() => window.finalizeAih?.(), 50); }
+        }
+        // Restaurar Folha de Admissão
+        if (d.faData) {
+            window._faDraft    = d.faData;
+            window._faFinalized = d.faFinalized || false;
+            const setF = (id, val) => { const e = document.getElementById(id); if (e) e.value = val || ''; };
+            setF('fa-motivo', d.faData.motivo);
+            setF('fa-hda', d.faData.hda);
+            setF('fa-antecedentes', d.faData.antecedentes);
+            setF('fa-medicamentos', d.faData.medicamentos);
+            setF('fa-alergias', d.faData.alergias);
+            setF('fa-exame-fisico', d.faData.exameFisico);
+            setF('fa-hipoteses', d.faData.hipoteses);
+            setF('fa-conduta-inicial', d.faData.condutaInicial);
+            if (d.faFinalized) { setTimeout(() => window.finalizeFolhaAdmissao?.(), 100); }
+        }
+        const hasContent = d.subjective || d.objective || d.assessment || d.aihData;
         if (hasContent) {
             Toast.info('📋 Rascunho médico recuperado.');
         }
