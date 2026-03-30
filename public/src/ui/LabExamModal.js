@@ -421,10 +421,29 @@ export class LabExamModal {
     // OPEN / RENDER
     // ─────────────────────────────────────────────────────────────────
 
-    open(patientData) {
+    open(patientData, existingRequest = null) {
         this.patientData = patientData;
-        this.selectedExams = [];
-        this.render();
+        if (existingRequest) {
+            // Clona profundamente os exames para evitar mutar o original antes de salvar
+            this.selectedExams = existingRequest.exams.map(e => ({ ...e }));
+            this.render();
+            // Após o render, preenche os campos adicionais
+            setTimeout(() => {
+                if (!this.container) return;
+                const justif = this.container.querySelector('#lab-justification');
+                if (justif) justif.value = existingRequest.justification || '';
+                const obs = this.container.querySelector('#lab-obs');
+                if (obs) obs.value = existingRequest.obs || '';
+                if (existingRequest.destination) {
+                    const destRadio = this.container.querySelector(`input[name="lab-destination"][value="${existingRequest.destination}"]`);
+                    if (destRadio) destRadio.checked = true;
+                }
+                this._refreshSelectedList();
+            }, 0);
+        } else {
+            this.selectedExams = [];
+            this.render();
+        }
     }
 
     render() {

@@ -22,7 +22,7 @@ export class HospitalPrescriptionModal {
         this._editingItemIndex = -1;  // item-level inline edit index
         this._dragIndex = -1;
         // Cache para busca multi-fonte (carregados no init)
-        this._institutionalIds = new Set();
+        this._institutionalIds = new Map();
     }
 
     async init() {

@@ -37,7 +37,8 @@ export class SaveTemplateDialog {
 
         this._el = document.createElement('div');
         this._el.id = 'save-template-dialog-overlay';
-        this._el.className = 'fixed inset-0 z-[10000] flex items-center justify-center bg-black/60 p-4';
+        this._el.className = 'fixed inset-0 flex items-center justify-center bg-black/60 p-4';
+        this._el.style.zIndex = '1050';
 
         this._el.innerHTML = `
             <div class="bg-slate-900 border border-slate-700 rounded-2xl shadow-2xl w-full max-w-sm p-6 text-white">

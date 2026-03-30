@@ -17,6 +17,9 @@ export class MedicationManager {
         this.container = null;
         this.onClose = null; // Callback para sincronização com outros modais
         this.globalSearchMode = false;
+        this.currentPage = 1;
+        this.itemsPerPage = 10;
+        this.filteredMeds = [];
     }
 
     async open() {
@@ -37,7 +40,9 @@ export class MedicationManager {
                 return a.name.localeCompare(b.name);
             });
             
-            this.updateListUI(this.medications);
+            this.filteredMeds = [...this.medications];
+            this.currentPage = 1;
+            this.updateListUI(this.filteredMeds);
         } catch (error) {
             console.error(error);
             Toast.error("Erro ao carregar catálogo.");
@@ -186,6 +191,14 @@ export class MedicationManager {
                                     <p>Nenhum medicamento encontrado.</p>
                                 </div>
                             </div>
+                            <!-- Paginação -->
+                            <div class="p-3 border-t bg-gray-50 flex items-center justify-between text-xs text-gray-600">
+                                <div id="pagination-info">Mostrando 0 a 0 de 0</div>
+                                <div class="flex gap-2">
+                                    <button id="btn-prev-page" class="px-3 py-1 bg-white border rounded hover:bg-gray-100 shadow-sm disabled:opacity-50 disabled:cursor-not-allowed transition">Anterior</button>
+                                    <button id="btn-next-page" class="px-3 py-1 bg-white border rounded hover:bg-gray-100 shadow-sm disabled:opacity-50 disabled:cursor-not-allowed transition">Próxima</button>
+                                </div>
+                            </div>
                         </div>
                     </div>
                 </div>
@@ -282,14 +295,48 @@ export class MedicationManager {
 
     updateListUI(meds, isLoading = false) {
         const tbody = document.getElementById('med-table-body');
+        const paginationInfo = document.getElementById('pagination-info');
+        const btnPrev = document.getElementById('btn-prev-page');
+        const btnNext = document.getElementById('btn-next-page');
+
         if (!tbody) return;
         
-        if (isLoading) { tbody.innerHTML = '<tr><td colspan="3" class="p-4 text-center">Carregando...</td></tr>'; return; }
-        if (meds.length === 0) { tbody.innerHTML = ''; document.getElementById('empty-state').classList.remove('hidden'); return; }
+        if (isLoading) { 
+            tbody.innerHTML = '<tr><td colspan="3" class="p-4 text-center">Carregando...</td></tr>'; 
+            if (paginationInfo) paginationInfo.textContent = 'Carregando...';
+            if (btnPrev) btnPrev.disabled = true;
+            if (btnNext) btnNext.disabled = true;
+            return; 
+        }
+        
+        if (meds.length === 0) { 
+            tbody.innerHTML = ''; 
+            document.getElementById('empty-state').classList.remove('hidden'); 
+            if (paginationInfo) paginationInfo.textContent = '0 resultados';
+            if (btnPrev) btnPrev.disabled = true;
+            if (btnNext) btnNext.disabled = true;
+            return; 
+        }
         
         document.getElementById('empty-state').classList.add('hidden');
 
-        tbody.innerHTML = meds.map(m => {
+        // Lógica de Paginação
+        const totalItems = meds.length;
+        const totalPages = Math.ceil(totalItems / this.itemsPerPage);
+        if (this.currentPage > totalPages) this.currentPage = totalPages;
+        if (this.currentPage < 1) this.currentPage = 1;
+
+        const startIndex = (this.currentPage - 1) * this.itemsPerPage;
+        const endIndex = Math.min(startIndex + this.itemsPerPage, totalItems);
+        const paginatedMeds = meds.slice(startIndex, endIndex);
+
+        if (paginationInfo) {
+            paginationInfo.textContent = `Mostrando ${startIndex + 1} a ${endIndex} de ${totalItems} (${totalPages} págs)`;
+        }
+        if (btnPrev) btnPrev.disabled = this.currentPage === 1;
+        if (btnNext) btnNext.disabled = this.currentPage === totalPages;
+
+        tbody.innerHTML = paginatedMeds.map(m => {
             const protoCount = m.protocols ? m.protocols.length : (m.usage ? 1 : 0);
             return `
             <tr class="hover:bg-blue-50 transition border-b group">
@@ -338,6 +385,28 @@ export class MedicationManager {
             document.getElementById('advanced-section').classList.toggle('hidden');
         };
 
+        const btnPrev = document.getElementById('btn-prev-page');
+        const btnNext = document.getElementById('btn-next-page');
+
+        if (btnPrev) {
+            btnPrev.onclick = () => {
+                if (this.currentPage > 1) {
+                    this.currentPage--;
+                    this.updateListUI(this.filteredMeds);
+                }
+            };
+        }
+
+        if (btnNext) {
+            btnNext.onclick = () => {
+                const maxPage = Math.ceil(this.filteredMeds.length / this.itemsPerPage);
+                if (this.currentPage < maxPage) {
+                    this.currentPage++;
+                    this.updateListUI(this.filteredMeds);
+                }
+            };
+        }
+
         document.getElementById('med-form').onsubmit = async (e) => { e.preventDefault(); await this.handleSubmit(); };
         
         const btnGlobal = document.getElementById('btn-toggle-global-search');
@@ -349,23 +418,32 @@ export class MedicationManager {
                     ? 'Buscar no catálogo CMED global...'
                     : 'Buscar por nome, marca ou substância...';
                 document.getElementById('search-meds').value = '';
-                this.updateListUI(this.globalSearchMode ? [] : this.medications);
+                
+                this.currentPage = 1;
+                this.filteredMeds = [...this.medications];
+                this.updateListUI(this.globalSearchMode ? [] : this.filteredMeds);
             };
         }
 
         document.getElementById('search-meds').oninput = async (e) => {
             const term = e.target.value;
             if (this.globalSearchMode) {
-                if (term.length < 3) { this.updateListUI([]); return; }
+                if (term.length < 3) { 
+                    this.currentPage = 1;
+                    this.filteredMeds = [];
+                    this.updateListUI(this.filteredMeds); 
+                    return; 
+                }
                 await this._globalSearch(term);
             } else {
                 const tl = term.toLowerCase();
-                const filtered = this.medications.filter(m =>
+                this.filteredMeds = this.medications.filter(m =>
                     m.name.toLowerCase().includes(tl) ||
                     (m.brandName && m.brandName.toLowerCase().includes(tl)) ||
                     (m.ingredients && m.ingredients.some(i => i.name.toLowerCase().includes(tl)))
                 );
-                this.updateListUI(filtered);
+                this.currentPage = 1;
+                this.updateListUI(this.filteredMeds);
             }
         };
     }
@@ -415,7 +493,15 @@ export class MedicationManager {
                 return a.name.localeCompare(b.name);
             });
             
-            this.updateListUI(this.medications);
+            // Re-aplicar o filtro de busca ao salvar
+            const term = document.getElementById('search-meds').value.trim().toLowerCase();
+            this.filteredMeds = term ? this.medications.filter(m =>
+                m.name.toLowerCase().includes(term) ||
+                (m.brandName && m.brandName.toLowerCase().includes(term)) ||
+                (m.ingredients && m.ingredients.some(i => i.name.toLowerCase().includes(term)))
+            ) : [...this.medications];
+
+            this.updateListUI(this.filteredMeds);
             this.resetForm();
         } catch (error) { console.error(error); Toast.error("Erro ao salvar."); } 
         finally { btn.disabled = false; btn.innerText = "Salvar Medicamento"; }
@@ -464,8 +550,11 @@ export class MedicationManager {
         const isConfirmed = await RegexUI.danger('Excluir Medicamento', 'Tem certeza que deseja excluir este medicamento do catálogo?', { confirmText: 'Sim, excluir' });
         if (!isConfirmed) return;
         await deleteMedicationFromCatalog(id);
+        
         this.medications = this.medications.filter(m => m.id !== id);
-        this.updateListUI(this.medications);
+        this.filteredMeds = this.filteredMeds.filter(m => m.id !== id);
+        
+        this.updateListUI(this.filteredMeds);
         if (this.currentEditId === id) this.resetForm();
     }
 
@@ -505,8 +594,13 @@ export class MedicationManager {
             }
             if (!docs.length) {
                 tbody.innerHTML = '<tr><td colspan="3" class="p-4 text-center text-xs text-gray-400">Nenhum resultado encontrado no catálogo global.</td></tr>';
+                if (document.getElementById('pagination-info')) document.getElementById('pagination-info').textContent = 'Catálogo Global (0 resultados)';
                 return;
             }
+            if (document.getElementById('pagination-info')) document.getElementById('pagination-info').textContent = `Catálogo Global (1 - ${docs.length})`;
+            if (document.getElementById('btn-prev-page')) document.getElementById('btn-prev-page').disabled = true;
+            if (document.getElementById('btn-next-page')) document.getElementById('btn-next-page').disabled = true;
+
             tbody.innerHTML = docs.map(d => {
                 const v = d.data();
                 const displayName = v.trade_name || v.name || d.id;

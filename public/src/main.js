@@ -33,6 +33,7 @@ import { generateTISS, generateBPA, downloadFile } from './services/exportServic
 import { billingDashboard, getBillingChartData } from './ui/templates/billingDashboard.js';
 import { Toast } from './ui/toast.js';
 import { SaveTemplateDialog } from './ui/SaveTemplateDialog.js';
+import { FinishedAttendancesModal } from './ui/FinishedAttendancesModal.js';
 import { STATUS, StatusEngine, canTransition, isTerminal } from './modules/patientStatusEngine.js';
 import {
     generatePatientQRData,
@@ -3480,6 +3481,21 @@ document.body.addEventListener('click', async (e) => {
         }
 
 
+        case 'print-ficha': {
+            const targetPatientId = btn.dataset.id || btn.closest('button')?.dataset?.id;
+            if (!targetPatientId) return;
+            const p = state.patients.find(pt => pt.id === targetPatientId) || window.adminPatientsCache?.find(pt => pt.id === targetPatientId) || state.attendedToday?.find(pt => pt.id === targetPatientId) || window.FinishedAttendancesModal?.patients?.find(pt => pt.id === targetPatientId);
+            if (p) {
+                const institutionId = state.institutionId || localStorage.getItem('institutionId') || 'DEFAULT';
+                const printData = { ...p, institutionId, config: state.config };
+                sessionStorage.setItem('printFichaData', JSON.stringify(printData));
+                window.open('/docs/FICHA-ATEND.html', '_blank');
+            } else {
+                Toast.error('Dados do paciente não encontrados em memória.');
+            }
+            break;
+        }
+
         // Finalização
         case 'finish-consultation':
             window.finishDoctorConsultation(id);
@@ -5941,7 +5957,7 @@ window.viewCertificate = async function (index) {
         const cidContainer = document.getElementById('cid-container');
 
         if (cert.days) document.getElementById('cert-days').value = cert.days;
-        if (cert.date) document.getElementById('cert-start-date').value = cert.date;
+        if (cert.startDate) document.getElementById('cert-start-date').value = cert.startDate;
         if (cert.companion) {
             document.getElementById('companion-container').classList.remove('hidden');
             document.getElementById('cert-companion').value = cert.companion;
@@ -5990,7 +6006,7 @@ window.editCertificate = async function (index) {
         window.savedCertificates[index].cid = updatedData.cid;
 
         window.savedCertificates[index].days = updatedData.days;
-        window.savedCertificates[index].date = updatedData.date;
+        window.savedCertificates[index].startDate = updatedData.date;
         window.savedCertificates[index].companion = updatedData.companion;
 
         window.savedCertificates[index].summary = `Atestado - ${updatedData.cid ? 'CID: ' + updatedData.cid : 'Sem CID'}`;
@@ -6018,7 +6034,7 @@ window.editCertificate = async function (index) {
         const cidContainer = document.getElementById('cid-container');
 
         if (cert.days) document.getElementById('cert-days').value = cert.days;
-        if (cert.date) document.getElementById('cert-start-date').value = cert.date;
+        if (cert.startDate) document.getElementById('cert-start-date').value = cert.startDate;
         if (cert.companion) {
             document.getElementById('companion-container').classList.remove('hidden');
             document.getElementById('cert-companion').value = cert.companion;
@@ -7293,6 +7309,51 @@ window.openLabExamModal = function (patientId) {
     };
 };
 
+window.editLabRequest = function (idx) {
+    const activeP = state.patients.find(p => (p.status === 'em-atendimento' || p.status === 'em-retorno') && p.attendedBy === state.user.uid);
+    if (!activeP || !activeP.labRequests) return;
+    const reqToEdit = activeP.labRequests[idx];
+    if (!reqToEdit) return;
+
+    if (!window._labExamModal) {
+        import('./ui/LabExamModal.js')
+            .then(({ LabExamModal }) => {
+                window._labExamModal = new LabExamModal(state.user.uid);
+                window._labExamModal.init().then(() => {
+                    window._labExamModal.open(activeP, reqToEdit);
+                    window._labExamModal.onSave = async (request) => {
+                        try {
+                            const updatedRequests = [...activeP.labRequests];
+                            updatedRequests[idx] = request;
+                            await updateDoc(doc(db, `institutions/${state.establishmentId}/patients`, activeP.id), {
+                                labRequests: updatedRequests
+                            });
+                            Toast.success('Solicitação laboratorial atualizada!');
+                            render();
+                        } catch (e) {
+                            Toast.error('Erro ao atualizar solicitação.');
+                        }
+                    };
+                });
+            });
+    } else {
+        window._labExamModal.open(activeP, reqToEdit);
+        window._labExamModal.onSave = async (request) => {
+            try {
+                const updatedRequests = [...activeP.labRequests];
+                updatedRequests[idx] = request;
+                await updateDoc(doc(db, `institutions/${state.establishmentId}/patients`, activeP.id), {
+                    labRequests: updatedRequests
+                });
+                Toast.success('Solicitação laboratorial atualizada!');
+                render();
+            } catch (e) {
+                Toast.error('Erro ao atualizar solicitação.');
+            }
+        };
+    }
+};
+
 window.deleteLabRequest = async function (idx) {
     const activeP = state.patients.find(p => (p.status === 'em-atendimento' || p.status === 'em-retorno') && p.attendedBy === state.user.uid);
     if (!activeP) return;
@@ -7401,6 +7462,42 @@ window.finishDoctorConsultation = async function (patientId) {
 
     showConfirmationModal(confirmText, async () => {
         window.isAttendanceFinalized = true;
+
+        // Prompt de Impressão da Ficha de Atendimento
+        try {
+            if (window.Swal) {
+                const printAns = await window.Swal.fire({
+                    title: 'Deseja Imprimir a Ficha?',
+                    text: 'Você pode imprimir a Ficha de Atendimento agora para arquivar.',
+                    icon: 'question',
+                    showCancelButton: true,
+                    confirmButtonText: '📄 Sim, imprimir',
+                    cancelButtonText: 'Agora não',
+                    reverseButtons: true
+                });
+
+                if (printAns.isConfirmed) {
+                    const p = state.patients.find(pt => pt.id === patientId);
+                    if (p) {
+                        const institutionId = state.institutionId || localStorage.getItem('institutionId') || 'DEFAULT';
+                        sessionStorage.setItem('printFichaData', JSON.stringify({ ...p, institutionId }));
+                        window.open('/docs/FICHA-ATEND.html', '_blank');
+                    }
+                }
+            } else {
+                const wantsPrint = confirm("Deseja imprimir a Ficha de Atendimento agora?");
+                if (wantsPrint) {
+                    const p = state.patients.find(pt => pt.id === patientId);
+                    if (p) {
+                        const institutionId = state.institutionId || localStorage.getItem('institutionId') || 'DEFAULT';
+                        sessionStorage.setItem('printFichaData', JSON.stringify({ ...p, institutionId }));
+                        window.open('/docs/FICHA-ATEND.html', '_blank');
+                    }
+                }
+            }
+        } catch (e) {
+            console.error('Erro no fluxo de impressão da ficha:', e);
+        }
 
         const subjEditor = window._soapEditors?.subjective;
         const objEditor  = window._soapEditors?.objective;

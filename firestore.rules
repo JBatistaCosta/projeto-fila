@@ -252,7 +252,7 @@ service cloud.firestore {
                     && resource.data.status == 'PENDING'
                     && request.resource.data.status == 'LINKED'
                     && request.resource.data.diff(resource.data).affectedKeys()
-                         .hasOnly(['status', 'institution_id', 'location_id', 'linkedBy', 'linkedAt'])
+                         .hasOnly(['status', 'institution_id', 'linked_location_ids', 'locationName', 'instName', 'linkedBy', 'linkedAt', 'updatedAt'])
                     && request.resource.data.linkedBy == request.auth.uid
                     && (
                          isSuperAdmin() ||
@@ -260,14 +260,25 @@ service cloud.firestore {
                          'SYS_ADMIN' in get(/databases/$(database)/documents/institutions/$(request.resource.data.institution_id)/users/$(request.auth.uid)).data.roles
                        );
 
-      // UPDATE — Caminho 3: Admin desvincula a TV (LINKED → UNLINKED).
+      // UPDATE — Caminho 3: Admin desvincula a TV (LINKED → PENDING).
       // institution_id lido do recurso existente (resource.data) pois está sendo removido.
       allow update: if isAuthenticated()
                     && resource.data.status == 'LINKED'
-                    && request.resource.data.status == 'UNLINKED'
+                    && request.resource.data.status == 'PENDING'
                     && request.resource.data.diff(resource.data).affectedKeys()
-                         .hasOnly(['status', 'unlinkedBy', 'unlinkedAt'])
-                    && request.resource.data.unlinkedBy == request.auth.uid
+                         .hasOnly(['status', 'institution_id', 'linked_location_ids', 'locationName', 'instName', 'updatedAt'])
+                    && (
+                         isSuperAdmin() ||
+                         'ADM' in get(/databases/$(database)/documents/institutions/$(resource.data.institution_id)/users/$(request.auth.uid)).data.roles ||
+                         'SYS_ADMIN' in get(/databases/$(database)/documents/institutions/$(resource.data.institution_id)/users/$(request.auth.uid)).data.roles
+                       );
+
+      // UPDATE — Caminho 4: Admin atualiza salas da TV já vinculada (LINKED → LINKED).
+      allow update: if isAuthenticated()
+                    && resource.data.status == 'LINKED'
+                    && request.resource.data.status == 'LINKED'
+                    && request.resource.data.diff(resource.data).affectedKeys()
+                         .hasOnly(['linked_location_ids', 'locationName', 'updatedAt'])
                     && (
                          isSuperAdmin() ||
                          'ADM' in get(/databases/$(database)/documents/institutions/$(resource.data.institution_id)/users/$(request.auth.uid)).data.roles ||
