@@ -128,8 +128,23 @@ export function generateAttendanceQRData(patient, attendId) {
 }
 
 /**
- * Payload QR do Atendimento SEGURO (FICHA-ATEND — criptografado).
- * Formato: { tp:"A", idPac, idAtd, nm, dn, ma }
+ * Converte priority (1-6) para nome de cor Manchester.
+ * @param {number} priority
+ * @returns {string} ex: 'vermelho', 'amarelo', '' se desconhecido
+ */
+function _priorityToColorName(priority) {
+    return ({ 1:'vermelho', 2:'laranja', 3:'amarelo', 4:'verde', 5:'azul', 6:'branco' })[priority] || '';
+}
+
+/**
+ * Payload QR do Atendimento SEGURO (FICHA-ATEND-PRO — criptografado).
+ * Formato: { tp:"A", idPac, idAtd, nm, dn, ma, cdd, uf, cep, rc }
+ *
+ * Campos adicionais (vs versão anterior):
+ *  - cdd: cidade do paciente
+ *  - uf:  unidade federativa
+ *  - cep: CEP formatado
+ *  - rc:  risk color (ex: "amarelo") — permite ao médico ver a classificação ao escanear
  *
  * @param {object} patient
  * @param {string} attendId   - prontuário ou ID do atendimento
@@ -138,12 +153,18 @@ export function generateAttendanceQRData(patient, attendId) {
  */
 export function generateSecureAttendanceQR(patient, attendId, secretKey) {
     const payload = {
-        tp: 'A',
-        idPac: patient.id || '',
-        idAtd: attendId || '',
-        nm: patient.nomeCompleto || patient.name || '',
-        dn: patient.dataNascimento || patient.birthdate || '',
-        ma: patient.nomeMae || ''
+        tp:    'A',
+        idPac: patient.id                              || '',
+        idAtd: attendId                                || '',
+        nm:    patient.nomeCompleto || patient.name    || '',
+        dn:    patient.dataNascimento || patient.birthdate || '',
+        ma:    patient.nomeMae                         || '',
+        // Endereço estruturado (cidade/UF/CEP para identificação clínica)
+        cdd:   patient.cidade                          || '',
+        uf:    patient.uf                              || '',
+        cep:   patient.cep                             || '',
+        // Classificação de risco Manchester
+        rc:    _priorityToColorName(patient.priority)
     };
     return encryptQRPayload(JSON.stringify(payload), secretKey);
 }

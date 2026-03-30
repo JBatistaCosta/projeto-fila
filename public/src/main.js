@@ -3648,8 +3648,9 @@ document.body.addEventListener('click', async (e) => {
         // Config e Indicadores
         case 'save-config': handleSaveConfig(); break;
         case 'search-indicadores': handleSearchIndicadores(); break;
-        case 'print-sheet': handlePrintPatientSheet(); break;
-        case 'print-label': handlePrintPatientLabel(); break;
+        case 'print-sheet':     handlePrintPatientSheet(); break;
+        case 'print-sheet-pro': handlePrintPatientSheetPro(); break;
+        case 'print-label':     handlePrintPatientLabel(); break;
         case 'print-wristband': handlePrintWristband(); break;
         case 'create-announcement-template': saveAnnouncementTemplate(); break;
         case 'play-announcement': triggerAnnouncement(document.getElementById('announcement-text').value); break;
@@ -5484,6 +5485,129 @@ async function handlePrintPatientSheet() {
     } catch (error) {
         console.error("Erro ao imprimir ficha:", error);
         showToast('Ocorreu um erro inesperado ao gerar a ficha.', 'error');
+    }
+}
+
+/** Converte priority (1-6) para nome de cor Manchester (espelha qrUtils._priorityToColorName). */
+function _priorityToColorName(p) {
+    return ({ 1:'vermelho', 2:'laranja', 3:'amarelo', 4:'verde', 5:'azul', 6:'branco' })[p] || '';
+}
+
+async function handlePrintPatientSheetPro() {
+    if (!state.cadastro.currentPatientId) {
+        showToast('Nenhum paciente selecionado.', 'error');
+        return;
+    }
+    const patient = state.cadastro.searchResults.find(p => p.id === state.cadastro.currentPatientId);
+    if (!patient) {
+        showToast('Dados do paciente não encontrados.', 'error');
+        return;
+    }
+
+    try {
+        const response = await fetch('docs/FICHA-ATEND-PRO.html');
+        if (!response.ok) {
+            showToast('Erro ao carregar o modelo da ficha PRO. Verifique se o arquivo /docs/FICHA-ATEND-PRO.html existe.', 'error');
+            return;
+        }
+        const template = await response.text();
+
+        const printWindow = window.open('', '_blank', 'height=800,width=800');
+        printWindow.document.write(template);
+
+        // Dados da instituição
+        printWindow.document.getElementById('ficha-logo1').src = state.config?.logo1_url || '';
+        printWindow.document.getElementById('ficha-logo2').src = state.config?.logo2_url || '';
+        printWindow.document.getElementById('ficha-nome-instituicao').textContent = state.config.nomeInstituicao || '';
+        printWindow.document.getElementById('ficha-nome-mantenedora').textContent = state.config.nomeMantenedora || '';
+        printWindow.document.getElementById('ficha-nome-mant-secundaria').textContent = state.config.nomeSecundaria || '';
+
+        const fullAddress = [state.config.endereco, state.config.cidade, state.config.uf].filter(Boolean).join(' - ');
+        const fullContact = [state.config.contato1, state.config.contato2].filter(Boolean).join(' / ');
+        printWindow.document.getElementById('ficha-endereco-instituicao').textContent = `${fullAddress} Fone: ${fullContact}`;
+
+        // Dados do atendimento
+        const now = new Date();
+        printWindow.document.getElementById('ficha-data').value    = now.toISOString().split('T')[0];
+        printWindow.document.getElementById('ficha-horario').value = now.toTimeString().split(' ')[0].substring(0, 5);
+        printWindow.document.getElementById('ficha-prontuario').value = patient.prontuario || '';
+
+        // Dados pessoais
+        printWindow.document.getElementById('ficha-nome-paciente').value = patient.nomeCompleto || '';
+        if (patient.sexo === 'F') printWindow.document.getElementById('ficha-sexo-f').checked = true;
+        if (patient.sexo === 'M') printWindow.document.getElementById('ficha-sexo-m').checked = true;
+        printWindow.document.getElementById('ficha-data-nascimento').value = patient.dataNascimento ? Helpers.formatBirthdateString(patient.dataNascimento) : '';
+        if (patient.dataNascimento) printWindow.document.getElementById('ficha-idade').value = calculateAge(patient.dataNascimento);
+        printWindow.document.getElementById('ficha-cpf').value      = patient.cpf    || '';
+        printWindow.document.getElementById('ficha-cns').value      = patient.cns    || '';
+        printWindow.document.getElementById('ficha-nome-mae').value = patient.nomeMae || '';
+        printWindow.document.getElementById('ficha-telefone').value = patient.tel1   || patient.tel2 || '';
+
+        // Endereço — Linha A: Logradouro, Nº, Complemento, Bairro
+        printWindow.document.getElementById('ficha-logradouro').value  = patient.logradouro  || '';
+        printWindow.document.getElementById('ficha-numero').value      = patient.semNumero ? 'S/N' : (patient.numero || '');
+        printWindow.document.getElementById('ficha-complemento').value = patient.complemento || '';
+        printWindow.document.getElementById('ficha-bairro').value      = patient.bairro      || '';
+
+        // Endereço — Linha B: Cidade/UF (negrito) + CEP formatado
+        const cidUF = [patient.cidade, patient.uf].filter(Boolean).join(' / ');
+        printWindow.document.getElementById('ficha-cidade-uf').value = cidUF;
+        const cepFmt = (patient.cep || '').replace(/\D/g, '').replace(/^(\d{5})(\d{3})$/, '$1-$2');
+        printWindow.document.getElementById('ficha-cep').value = cepFmt;
+
+        // Dados de triagem (alergias / comorbidades — se disponíveis no registro)
+        if (patient.triageData?.alergias) {
+            const alEl = printWindow.document.getElementById('ficha-alergia');
+            if (alEl) alEl.value = patient.triageData.alergias;
+        }
+        if (patient.triageData?.comorbidades) {
+            const coEl = printWindow.document.getElementById('ficha-comorbidades');
+            if (coEl) coEl.value = patient.triageData.comorbidades;
+        }
+
+        // Barra de risco Manchester
+        const _RISCO_MAP = {
+            'vermelho': { nome: 'EMERGÊNCIA',    tempo: 'ATENDIMENTO IMEDIATO', classe: 'risco-vermelho' },
+            'laranja':  { nome: 'MUITO URGENTE', tempo: 'ATÉ 10 MIN',           classe: 'risco-laranja'  },
+            'amarelo':  { nome: 'URGENTE',        tempo: 'ATÉ 60 MIN',           classe: 'risco-amarelo'  },
+            'verde':    { nome: 'POUCO URGENTE', tempo: 'ATÉ 120 MIN',          classe: 'risco-verde'    },
+            'azul':     { nome: 'NÃO URGENTE',   tempo: 'ATÉ 240 MIN',          classe: 'risco-azul'     },
+            'branco':   { nome: 'ELETIVO',        tempo: '',                     classe: 'risco-branco'   },
+        };
+        const corNome = _priorityToColorName(patient.priority);
+        if (corNome && _RISCO_MAP[corNome]) {
+            const { nome, tempo, classe } = _RISCO_MAP[corNome];
+            const barraEl = printWindow.document.getElementById('barra-risco');
+            if (barraEl) {
+                barraEl.classList.add(classe);
+                printWindow.document.getElementById('risco-nome').textContent = nome;
+                printWindow.document.getElementById('risco-tempo').textContent = tempo;
+            }
+        }
+
+        printWindow.document.close();
+
+        printWindow.onload = async function () {
+            try {
+                // Usa QR seguro (criptografado) com endereço + cor de risco
+                const secureQR = generateSecureAttendanceQR(patient, patient.prontuario || '', _unitEncryptionKey);
+                await renderQRToCanvas(printWindow.document, 'qr-attendance', secureQR, 220, 'M');
+            } catch (e) {
+                // Fallback: QR simples se chave não disponível
+                try {
+                    const simpleQR = generateAttendanceQRData(patient, patient.prontuario || '');
+                    await renderQRToCanvas(printWindow.document, 'qr-attendance', simpleQR, 220, 'M');
+                } catch (_) { /* QR não crítico */ }
+            }
+            setTimeout(function () {
+                printWindow.print();
+                printWindow.close();
+            }, 250);
+        };
+
+    } catch (error) {
+        console.error('Erro ao imprimir ficha PRO:', error);
+        showToast('Ocorreu um erro inesperado ao gerar a ficha PRO.', 'error');
     }
 }
 
