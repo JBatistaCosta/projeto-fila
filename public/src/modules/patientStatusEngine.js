@@ -255,6 +255,7 @@ const _coreTransitions = new Map([
     [STATUS.IN_NURSING, new Set([
         STATUS.AWAITING_RETURN,
         STATUS.DISCHARGED_NURSING,
+        STATUS.AWAITING_ADMISSION,   // enfermagem confirma internamento de paciente com nursingType='internamento'
     ])],
 
     // ── INTERNAMENTO ──

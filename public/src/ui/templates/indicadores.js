@@ -5,7 +5,7 @@ import {
     getFinalStatusText,
 } from '../../utils/helpers.js';
 
-export const monitoring = (patients, uid, attendedToday) => {
+export const monitoring = (patients, uid, attendedToday = []) => {
     const sorter = (a, b) => {
         const riskDifference = (a.priority || 99) - (b.priority || 99);
         if (riskDifference !== 0) return riskDifference;

@@ -11,12 +11,31 @@ import {
 import { riskColors, formatDate, formatTime, formatWait, ITEMS_PER_PAGE } from './queueTable.js';
 import { HospitalPrescriptionView } from '../HospitalPrescriptionView.js';
 
+function sortNursingQueue(list) {
+    return [...list].sort((a, b) => {
+        // 1. Classificação de Risco Manchester (1=Emergência, menor número = maior prioridade)
+        const pa = a.priority || 99, pb = b.priority || 99;
+        if (pa !== pb) return pa - pb;
+        // 2. Prioridade jurídica (idosos, gestantes, deficientes — isPriority: true vem primeiro)
+        const ja = a.isPriority ? 0 : 1, jb = b.isPriority ? 0 : 1;
+        if (ja !== jb) return ja - jb;
+        // 3. Ordem de chegada (mais antigo primeiro)
+        const ta = a.doctorFinishTimestamp?.seconds || a.receptionTimestamp?.seconds || 0;
+        const tb = b.doctorFinishTimestamp?.seconds || b.receptionTimestamp?.seconds || 0;
+        return ta - tb;
+    });
+}
+
 function renderNursingRow(p) {
     const style = riskColors[p.priority] || riskColors[6];
     const age = calculateAge(p.birthdate);
     const ageStr = age ? `${age}a` : '';
-    const typeLabel = p.nursingType === 'internamento' ? '🛏️ Internamento' : '💊 Medicação/Obs';
-    const typeBg = p.nursingType === 'internamento' ? 'bg-orange-100 text-orange-800 border-orange-200' : 'bg-emerald-100 text-emerald-800 border-emerald-200';
+    const typeLabel = p.nursingType === 'internamento' ? '🛏️ Internamento'
+                    : p.nursingType === 'medicacao'    ? '💊 Medicação'
+                    : '👁️ Observação';
+    const typeBg   = p.nursingType === 'internamento' ? 'bg-orange-100 text-orange-800 border-orange-200'
+                    : p.nursingType === 'medicacao'    ? 'bg-emerald-100 text-emerald-800 border-emerald-200'
+                    : 'bg-sky-100 text-sky-800 border-sky-200';
     const arrivalTime = p.doctorFinishTimestamp ? formatTime(p.doctorFinishTimestamp) : '--:--';
 
     return `
@@ -93,9 +112,11 @@ export const nursing = (patients, userUid, state) => {
     const nursingPatients = patients.filter(p => p.status === 'em-enfermaria');
     const attendedPatient = nursingPatients.find(p => p.status === 'em-enfermaria' && p.nursingAttendedBy === userUid);
 
-    // Separate by type
-    const observacao = nursingPatients.filter(p => p.nursingType !== 'internamento');
-    const internamento = nursingPatients.filter(p => p.nursingType === 'internamento');
+    // Separate by type (with sorting: risco Manchester → prioridade jurídica → ordem de chegada)
+    const medicacao    = sortNursingQueue(nursingPatients.filter(p => p.nursingType === 'medicacao'));
+    // compatibilidade: nursingType undefined ou 'observacao' → fila Observação
+    const observacao   = sortNursingQueue(nursingPatients.filter(p => !p.nursingType || p.nursingType === 'observacao'));
+    const internamento = sortNursingQueue(nursingPatients.filter(p => p.nursingType === 'internamento'));
 
     let html = `<div class="flex flex-col lg:flex-row gap-4 h-full">`;
 
@@ -115,7 +136,8 @@ export const nursing = (patients, userUid, state) => {
                     </div>
                 </div>
                 <div class="flex gap-2 text-xs font-bold">
-                    <span class="bg-white/20 px-2.5 py-1 rounded-full">💊 ${observacao.length}</span>
+                    <span class="bg-white/20 px-2.5 py-1 rounded-full">💊 ${medicacao.length}</span>
+                    <span class="bg-white/20 px-2.5 py-1 rounded-full">👁️ ${observacao.length}</span>
                     <span class="bg-white/20 px-2.5 py-1 rounded-full">🛏️ ${internamento.length}</span>
                 </div>
             </div>
@@ -169,7 +191,8 @@ export const nursing = (patients, userUid, state) => {
         `;
     };
 
-    html += renderQueueSection('Medicação / Observação', '💊', 'emerald', observacao);
+    html += renderQueueSection('Medicação', '💊', 'emerald', medicacao);
+    html += renderQueueSection('Observação', '👁️', 'sky', observacao);
     html += renderQueueSection('Internamento', '🛏️', 'orange', internamento);
 
     if (nursingPatients.length === 0) {
@@ -201,8 +224,12 @@ export const nursing = (patients, userUid, state) => {
             try { return JSON.parse(localStorage.getItem(`draft_nurs_vitals_${state.establishmentId || 'x'}_${patient.id}`) || 'null'); }
             catch (_) { return null; }
         })();
-        const typeLabel = patient.nursingType === 'internamento' ? '🛏️ INTERNAMENTO' : '💊 OBSERVAÇÃO';
-        const typeColor = patient.nursingType === 'internamento' ? 'from-orange-500 to-amber-500' : 'from-emerald-500 to-teal-500';
+        const typeLabel = patient.nursingType === 'internamento' ? '🛏️ INTERNAMENTO'
+                        : patient.nursingType === 'medicacao'    ? '💊 MEDICAÇÃO'
+                        : '👁️ OBSERVAÇÃO';
+        const typeColor = patient.nursingType === 'internamento' ? 'from-orange-500 to-amber-500'
+                        : patient.nursingType === 'medicacao'    ? 'from-emerald-500 to-teal-500'
+                        : 'from-sky-500 to-cyan-500';
 
         // Timeline entries (sorted newest first)
         const timeline = [...(patient.timeline || [])].sort((a, b) =>
@@ -387,7 +414,10 @@ export const nursing = (patients, userUid, state) => {
                     <button data-action="nursing-cancel" data-id="${patient.id}" class="px-4 py-2 border border-slate-300 text-slate-700 font-bold rounded-lg hover:bg-slate-100 text-xs transition">❌ Cancelar</button>
                     <div class="flex gap-2">
                         <button data-action="nursing-send-to-doctor" data-id="${patient.id}" class="px-4 py-2 bg-purple-500 text-white rounded-lg hover:bg-purple-600 text-xs font-bold transition shadow-sm">🩺 Retornar Médico</button>
-                        <button data-action="nursing-discharge" data-id="${patient.id}" class="px-4 py-2 bg-emerald-600 text-white rounded-lg hover:bg-emerald-700 text-xs font-bold transition shadow-sm">✅ Alta</button>
+                        ${patient.nursingType === 'internamento'
+                            ? `<button data-action="nursing-send-to-admission" data-id="${patient.id}" class="px-4 py-2 bg-orange-600 text-white rounded-lg hover:bg-orange-700 text-xs font-bold transition shadow-sm">🛏️ Confirmar Internamento</button>`
+                            : `<button data-action="nursing-discharge" data-id="${patient.id}" class="px-4 py-2 bg-emerald-600 text-white rounded-lg hover:bg-emerald-700 text-xs font-bold transition shadow-sm">✅ Alta</button>`
+                        }
                     </div>
                 </div>
             </div>

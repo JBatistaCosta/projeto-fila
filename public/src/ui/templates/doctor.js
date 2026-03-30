@@ -635,10 +635,17 @@ export const doctor = (patients, userUid, state) => {
                         <p class="text-xs font-bold text-blue-700 uppercase mb-1">Destino de Permanência:</p>
                         <div class="flex flex-wrap gap-2">
                             <label class="cursor-pointer">
-                                <input type="radio" name="permanencia-dest" value="medicacao-observacao" class="peer sr-only" checked
+                                <input type="radio" name="permanencia-dest" value="medicacao" class="peer sr-only" checked
                                     onchange="document.getElementById('aih-fields').classList.add('hidden')">
                                 <div class="border border-blue-200 rounded-lg px-3 py-2 text-xs font-bold transition peer-checked:bg-blue-600 peer-checked:text-white peer-checked:border-blue-600 text-blue-700 hover:bg-blue-100">
-                                    💊 Medicação / Observação
+                                    💊 Medicação
+                                </div>
+                            </label>
+                            <label class="cursor-pointer">
+                                <input type="radio" name="permanencia-dest" value="observacao" class="peer sr-only"
+                                    onchange="document.getElementById('aih-fields').classList.add('hidden')">
+                                <div class="border border-blue-200 rounded-lg px-3 py-2 text-xs font-bold transition peer-checked:bg-blue-600 peer-checked:text-white peer-checked:border-blue-600 text-blue-700 hover:bg-blue-100">
+                                    👁️ Observação
                                 </div>
                             </label>
                             <label class="cursor-pointer">

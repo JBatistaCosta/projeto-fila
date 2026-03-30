@@ -3056,8 +3056,9 @@ function setupCurrentAnnouncementListener() {
 
 function setupAttendedTodayListener() {
     if (state.listeners.attendedToday) state.listeners.attendedToday();
-    const todayStart = new Date(); todayStart.setHours(0, 0, 0, 0);
-    const todayEnd = new Date(); todayEnd.setHours(23, 59, 59, 999);
+    const nowBr = new Date(new Date().toLocaleString('en-US', { timeZone: 'America/Sao_Paulo' }));
+    const todayStart = new Date(nowBr); todayStart.setHours(0, 0, 0, 0);
+    const todayEnd = new Date(nowBr); todayEnd.setHours(23, 59, 59, 999);
 
     const q = query(
         collection(db, `institutions/${state.establishmentId}/atendimentos_historico`),
@@ -3794,6 +3795,19 @@ document.body.addEventListener('click', async (e) => {
                 state.nursingQueueCollapsed = false;
                 hideModal();
                 Toast.success('Paciente liberado da enfermaria.');
+                render();
+            });
+            break;
+        }
+
+        case 'nursing-send-to-admission': {
+            showConfirmationModal('Confirmar encaminhamento para internamento?', async () => {
+                await StatusEngine.executeTransition(id, STATUS.AWAITING_ADMISSION, state.user.uid, {
+                    nursingToAdmissionAt: serverTimestamp()
+                });
+                state.nursingQueueCollapsed = false;
+                hideModal();
+                Toast.success('Paciente encaminhado para internamento.');
                 render();
             });
             break;
@@ -7690,17 +7704,32 @@ window.finishDoctorConsultation = async function (patientId) {
                         emitidoEm:          new Date().toISOString(),
                         emitidoPor:         state.user?.uid,
                     };
-                    await StatusEngine.executeTransition(patientId, STATUS.AWAITING_ADMISSION, state.user.uid, {
+                    // Internamento: paciente passa primeiro pelo posto de enfermagem (aviso),
+                    // e a enfermagem confirma o encaminhamento para AWAITING_ADMISSION.
+                    await StatusEngine.executeTransition(patientId, STATUS.IN_NURSING, state.user.uid, {
                         doctorNotes,
                         aihData,
                         attendedBy: null,
                         doctorFinishTimestamp: serverTimestamp(),
                         previousLocation: 'consultorio',
                         outcome: 'permanencia',
-                        permanenciaDest: permDest
+                        permanenciaDest: permDest,
+                        nursingType: 'internamento'
                     });
-                    Toast.success('Paciente encaminhado para Internamento (Aguardando Vaga).');
+                    Toast.warning('⚠️ Paciente encaminhado ao posto de enfermagem para internamento.');
+                } else if (permDest === 'medicacao') {
+                    await StatusEngine.executeTransition(patientId, STATUS.IN_NURSING, state.user.uid, {
+                        doctorNotes,
+                        attendedBy: null,
+                        doctorFinishTimestamp: serverTimestamp(),
+                        previousLocation: 'consultorio',
+                        outcome: 'permanencia',
+                        permanenciaDest: permDest,
+                        nursingType: 'medicacao'
+                    });
+                    Toast.success('Paciente encaminhado para Medicação.');
                 } else {
+                    // observacao (ou fallback legado medicacao-observacao)
                     await StatusEngine.executeTransition(patientId, STATUS.IN_NURSING, state.user.uid, {
                         doctorNotes,
                         attendedBy: null,
@@ -7710,7 +7739,7 @@ window.finishDoctorConsultation = async function (patientId) {
                         permanenciaDest: permDest,
                         nursingType: 'observacao'
                     });
-                    Toast.success('Paciente encaminhado para Medicação/Observação.');
+                    Toast.success('Paciente encaminhado para Observação.');
                 }
             } else {
                 // Alta Melhorada ou Evasão — arquiva via engine (terminal)
