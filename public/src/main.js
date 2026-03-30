@@ -3649,7 +3649,7 @@ document.body.addEventListener('click', async (e) => {
         case 'save-config': handleSaveConfig(); break;
         case 'search-indicadores': handleSearchIndicadores(); break;
         case 'print-sheet':     handlePrintPatientSheet(); break;
-        case 'print-sheet-pro': handlePrintPatientSheetPro(); break;
+        case 'print-sheet-pro': handlePrintPatientSheetPro(id); break;
         case 'print-label':     handlePrintPatientLabel(); break;
         case 'print-wristband': handlePrintWristband(); break;
         case 'create-announcement-template': saveAnnouncementTemplate(); break;
@@ -5493,16 +5493,23 @@ function _priorityToColorName(p) {
     return ({ 1:'vermelho', 2:'laranja', 3:'amarelo', 4:'verde', 5:'azul', 6:'branco' })[p] || '';
 }
 
-async function handlePrintPatientSheetPro() {
-    if (!state.cadastro.currentPatientId) {
+async function handlePrintPatientSheetPro(patientId) {
+    // Aceita ID via data-id (tabelas de fila) ou usa o paciente selecionado na recepção
+    const pid = patientId || state.cadastro?.currentPatientId;
+    if (!pid) {
         showToast('Nenhum paciente selecionado.', 'error');
         return;
     }
-    const patient = state.cadastro.searchResults.find(p => p.id === state.cadastro.currentPatientId);
+    // Busca nos pacientes da fila (state.patients) e no cache da recepção — dados completos em ambos
+    const patient = (state.patients || []).find(p => p.id === pid)
+                 || (state.cadastro?.searchResults || []).find(p => p.id === pid);
     if (!patient) {
         showToast('Dados do paciente não encontrados.', 'error');
         return;
     }
+    // Normaliza campo name/nomeCompleto (fila usa p.name, cadastro usa p.nomeCompleto)
+    if (!patient.nomeCompleto && patient.name) patient.nomeCompleto = patient.name;
+    if (!patient.name && patient.nomeCompleto) patient.name = patient.nomeCompleto;
 
     try {
         const response = await fetch('docs/FICHA-ATEND-PRO.html');
