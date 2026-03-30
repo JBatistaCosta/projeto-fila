@@ -5,7 +5,7 @@
 import { initializeApp } from 'https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js';
 import {
     getFirestore, doc, setDoc, getDoc, onSnapshot,
-    collection, query, where, orderBy, limit,
+    collection, query, orderBy, limit,
     serverTimestamp, getDocs
 } from 'https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js';
 import { firebaseConfig } from './config/firebase.js';
@@ -222,17 +222,23 @@ function listenToQueue() {
     if (unsubQueue) unsubQueue();
     const instId = tvConfig.institution_id;
 
-    // Listen to the 'patients' sub-collection, ordered by lastCalledAt desc
+    // Query patients ordered by callTimestamp desc (most recently called first).
+    // Only docs WITH callTimestamp are returned by Firestore when orderBy is used,
+    // which naturally filters to patients that have been called at some point.
+    // Client-side we further narrow to status 'chamado-*' and exclude soft-deletes.
     const q = query(
         collection(db, `institutions/${instId}/patients`),
-        where('status', '==', 'aguardando_medico'),
-        orderBy('lastCalledAt', 'desc'),
-        limit(1)
+        orderBy('callTimestamp', 'desc'),
+        limit(10)
     );
 
     unsubQueue = onSnapshot(q, (snap) => {
-        if (snap.empty) return;
-        const p = snap.docs[0].data();
+        const calledPatients = snap.docs
+            .map(d => ({ id: d.id, ...d.data() }))
+            .filter(p => (p.status || '').startsWith('chamado-') && !p.isDeleted);
+
+        if (calledPatients.length === 0) return;
+        const p = calledPatients[0];
 
         // Client-side filter: only show calls from monitored rooms (if configured)
         const linkedIds = tvConfig.linked_location_ids || [];
@@ -244,13 +250,14 @@ function listenToQueue() {
         updateCurrentCall(p);
     });
 
-    // Also listen for waiting count
-    const qAll = query(
-        collection(db, `institutions/${instId}/patients`),
-        where('status', 'in', ['aguardando_triagem', 'aguardando_medico'])
-    );
+    // Also listen for waiting count — all patients, filter client-side
+    const qAll = collection(db, `institutions/${instId}/patients`);
     onSnapshot(qAll, (snap) => {
-        if (el('waiting-count')) el('waiting-count').textContent = snap.size;
+        const count = snap.docs.filter(d => {
+            const data = d.data();
+            return (data.status || '').startsWith('aguardando-') && !data.isDeleted;
+        }).length;
+        if (el('waiting-count')) el('waiting-count').textContent = count;
     });
 }
 
@@ -259,17 +266,27 @@ function _firstTwoNames(fullName) {
     return (fullName || '').trim().split(/\s+/).slice(0, 2).join(' ').toUpperCase();
 }
 
+/** Resolves destination text from patient object (mirrors buildCallDest in main.js). */
+function _resolveDestination(patient) {
+    if (patient.calledByRoom) return patient.calledByRoom;
+    const s = patient.status || '';
+    if (s.includes('triagem'))                            return 'Triagem';
+    if (s.includes('medico') || s.includes('retorno'))    return 'Consultório Médico';
+    if (s.includes('rx'))                                 return 'Radiologia';
+    return 'Atendimento';
+}
+
 function updateCurrentCall(patient) {
-    const ticket = patient.queueTicket || patient.ticket || patient.id?.slice(-4).toUpperCase() || '—';
-    const name   = patient.name        || '—';
-    const room   = patient.calledRoom  || patient.room  || '—';
+    const ticket = patient.queueTicket || patient.ticket || (patient.id || '').slice(-4).toUpperCase() || '—';
+    const name   = _firstTwoNames(patient.name || '—');
+    const dest   = _resolveDestination(patient);
 
     if (el('current-ticket')) el('current-ticket').textContent = ticket;
     if (el('current-name'))   el('current-name').textContent   = name;
-    if (el('current-room'))   el('current-room').textContent   = `→ ${room}`;
+    if (el('current-room'))   el('current-room').textContent   = `→ ${dest}`;
 
     // Update history with LGPD-friendly truncated name
-    updateHistory({ ticket, name, room, origin_location_id: patient.origin_location_id });
+    updateHistory({ ticket, name, room: dest });
 
     // Brief highlight
     const ticketEl = el('current-ticket');

@@ -1398,6 +1398,17 @@ function render() {
                     if (!_prontuario?.value) loadDraft();
                 }
             }, 200);
+        } else if (state.currentView === 'panel') {
+            activeViewElement.innerHTML = Templates.panel(
+                state.patients,
+                state.user.uid,
+                state.attendedToday,
+                state.config,
+                state.announcementTemplates,
+                state.currentAnnouncement,
+                state.isPanelAudioActive,
+                state._panelCallHistory || []
+            );
         } else {
             activeViewElement.innerHTML = Templates[state.currentView](
                 state.patients,
@@ -3031,9 +3042,10 @@ function setupCurrentAnnouncementListener() {
         if (docSnap.exists()) {
             const data = docSnap.data();
             if (state.currentView === 'panel' && state.isPanelAudioActive) {
-                if ((!state.currentAnnouncement || state.currentAnnouncement.createdAt?.seconds !== data.createdAt?.seconds)) {
+                if (!state.currentAnnouncement || state.currentAnnouncement.createdAt?.seconds !== data.createdAt?.seconds) {
                     state.currentAnnouncement = data;
-                    AudioService.speak(data.text, state.config.ttsVolume);
+                    // Usa a fila prioritária: aviso assume primeira posição após item atual
+                    queueAnnouncementPriority(data.text, state.config?.ttsVolume);
                     render();
                     setTimeout(() => { state.currentAnnouncement = null; render(); }, 15000);
                 }
@@ -4051,29 +4063,36 @@ async function handleSendToRadiology() {
     }
 }
 
+/**
+ * Determina o destino de voz/texto de um chamado a partir do paciente.
+ * Usada tanto por playCallSound (voz) quanto pelo painel (texto), garantindo
+ * correspondência entre o que é dito e o que é exibido na tela.
+ */
+function buildCallDest(patient) {
+    if (patient.calledByRoom) return patient.calledByRoom;
+    const s = patient.status || '';
+    if (s.includes('triagem'))                              return 'Triagem';
+    if (s.includes('medico') || s.includes('retorno'))     return 'Consultório Médico';
+    if (s.includes('rx'))                                  return 'Radiologia';
+    return 'Atendimento';
+}
+
 async function makeCall(patientId, callType) {
     const patient = state.patients.find(p => p.id === patientId);
     if (!patient) return;
 
-    // Check if patient is locked by another user
+    // Verifica bloqueio por outro profissional
     if (patient.callLockUntil && patient.attendedBy && patient.attendedBy !== state.user.uid) {
         const lockTime = patient.callLockUntil.seconds ? patient.callLockUntil.seconds * 1000 : 0;
         if (lockTime > Date.now()) {
-            Toast.error(`Paciente já foi chamado por outro profissional. Aguarde ou selecione outro.`);
+            Toast.error('Paciente já foi chamado por outro profissional. Aguarde ou selecione outro.');
             return;
         }
     }
 
-    // Revert previously called patient (if different)
-    const currentlyCalled = state.patients.find(p => p.status.startsWith('chamado-'));
-    if (currentlyCalled && currentlyCalled.id !== patientId) {
-        let backStatus = STATUS.AWAITING_APPOINTMENT;
-        if (currentlyCalled.status.includes('triagem')) backStatus = STATUS.AWAITING_TRIAGE;
-        else if (currentlyCalled.status.includes('rx-hospitalar')) backStatus = STATUS.AWAITING_RX_HOSPITALAR;
-        else if (currentlyCalled.status.includes('rx')) backStatus = STATUS.AWAITING_RX_AMBULATORIAL;
-        else if (currentlyCalled.status.includes('retorno')) backStatus = STATUS.AWAITING_RETURN;
-        await updateDoc(doc(db, `institutions/${state.establishmentId}/patients`, currentlyCalled.id), { status: backStatus, callLockUntil: null, calledByRoom: null });
-    }
+    // NOTA: NÃO reverter outros pacientes chamados.
+    // Cada sala chama seu paciente de forma independente.
+    // A fila de áudio (processCallQueue) serializa os anúncios sem cancelar chamadas anteriores.
 
     // Get room name from localStorage (saved in doctorSettings)
     const doctorSettings = JSON.parse(localStorage.getItem('doctorSettings') || '{}');
@@ -4122,36 +4141,73 @@ async function makeCall(patientId, callType) {
     queueCallForPanel({ ...patient, ...updates, calledByRoom: roomName });
 }
 
-// --- CALL QUEUE SYSTEM ---
+// ─── FILA UNIFICADA DE CHAMADOS E AVISOS ─────────────────────────────────────
+//
+// Cada item da fila é um dos dois formatos:
+//   • Chamado de paciente  → objeto patient (tem .name, .status, etc.)
+//   • Aviso com prioridade → { _isAnnouncement: true, text, volume }
+//
+// Avisos entram SEMPRE na posição 0 da fila (prioridade máxima), sendo
+// anunciados imediatamente após o item em execução terminar.
+// ─────────────────────────────────────────────────────────────────────────────
 if (!state.callQueue) state.callQueue = [];
+if (!state._panelCallHistory) state._panelCallHistory = [];
+const _MAX_PANEL_HISTORY = 8;
 let _isProcessingCallQueue = false;
 
+/** Enfileira um chamado de paciente no fim da fila (ordem normal). */
 function queueCallForPanel(patient) {
     state.callQueue.push(patient);
+    if (!_isProcessingCallQueue) processCallQueue();
+}
+
+/**
+ * Enfileira um aviso com prioridade: entra na posição 0 da fila, sendo
+ * o próximo a ser anunciado após o item em execução terminar.
+ * Avisos NÃO tocam o sino — apenas TTS imediato.
+ *
+ * @param {string} text
+ * @param {number} [volume]
+ */
+function queueAnnouncementPriority(text, volume) {
+    if (!text) return;
+    const vol = volume ?? state.config?.ttsVolume ?? 8;
+    state.callQueue.unshift({ _isAnnouncement: true, text, volume: vol });
     if (!_isProcessingCallQueue) processCallQueue();
 }
 
 async function processCallQueue() {
     _isProcessingCallQueue = true;
     while (state.callQueue.length > 0) {
-        const patient = state.callQueue.shift();
-        await playCallSound(patient);
-        // Minimum 5 second interval between calls
-        await new Promise(resolve => setTimeout(resolve, 5000));
+        const item = state.callQueue.shift();
+
+        if (item._isAnnouncement) {
+            // Aviso: apenas TTS, sem sino
+            await AudioService.speak(item.text, item.volume);
+        } else {
+            // Chamado de paciente: sino + TTS
+            await playCallSound(item);
+            // Registrar no histórico do painel
+            const _dest = buildCallDest(item);
+            const _now  = new Date();
+            const _time = `${String(_now.getHours()).padStart(2,'0')}:${String(_now.getMinutes()).padStart(2,'0')}`;
+            state._panelCallHistory.unshift({ name: item.name || '—', destination: _dest, time: _time });
+            if (state._panelCallHistory.length > _MAX_PANEL_HISTORY) state._panelCallHistory.pop();
+            render(); // atualiza painel com novo histórico
+        }
+
+        // Pausa curta entre itens consecutivos para clareza auditiva
+        if (state.callQueue.length > 0) {
+            await new Promise(resolve => setTimeout(resolve, 1200));
+        }
     }
     _isProcessingCallQueue = false;
 }
 
 function playCallSound(patient) {
     return new Promise(resolve => {
-        const roomName = patient.calledByRoom || '';
-        let dest = roomName || 'Atendimento';
-        if (!roomName) {
-            if (patient.status.includes('triagem')) dest = 'Triagem';
-            else if (patient.status.includes('medico') || patient.status.includes('retorno')) dest = 'Consultório Médico';
-            else if (patient.status.includes('rx')) dest = 'Radiologia';
-        }
-
+        // buildCallDest garante que voz e painel usem o mesmo destino
+        const dest = buildCallDest(patient);
         const textToSpeak = `${patient.name}, dirija-se para ${dest}.`;
 
         AudioService.playFile('audio/som-header.mp3', state.config.bellVolume)
@@ -4161,8 +4217,8 @@ function playCallSound(patient) {
                         AudioService.speak(textToSpeak, state.config.ttsVolume)
                             .then(resolve).catch(resolve);
                     };
-                    // Fallback timeout in case onended never fires
-                    setTimeout(resolve, 10000);
+                    // Fallback: se onended não disparar em 12s, continua a fila
+                    setTimeout(resolve, 12000);
                 } else {
                     AudioService.speak(textToSpeak, state.config.ttsVolume)
                         .then(resolve).catch(resolve);
@@ -5109,8 +5165,10 @@ function setupLocalSettings(module) {
 async function triggerAnnouncement(text) {
     if (!text) return;
     try {
+        // Persiste no Firestore para que o painel (outro dispositivo) também receba
         await setDoc(doc(db, `institutions/${state.establishmentId}/currentAnnouncement/latest`), { text, createdAt: serverTimestamp() });
-        AudioService.speak(text, state.config.ttsVolume);
+        // Dispositivo local: enfileira com prioridade (não chama AudioService diretamente)
+        queueAnnouncementPriority(text, state.config?.ttsVolume);
     } catch (e) {
         Toast.error('Erro ao enviar aviso.');
     }
