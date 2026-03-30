@@ -2,7 +2,7 @@ import {
     UFS
 } from '../../utils/helpers.js';
 
-export const panel = (patients, uid, attendedToday, config, announcementTemplates, currentAnnouncement, isPanelAudioActive) => {
+export const panel = (patients, uid, attendedToday, config, announcementTemplates, currentAnnouncement, isPanelAudioActive, callHistory = []) => {
     const safeConfig = config || {};
     const nomeInstituicao = safeConfig.nomeInstituicao || 'Instituição (Nome não definido)';
 
@@ -56,33 +56,70 @@ export const panel = (patients, uid, attendedToday, config, announcementTemplate
                 </div>
             </div>`;
     } else {
-        const called = patients.find(p => p.status.startsWith('chamado-'));
+        // Exibe o chamado mais recente (maior callTimestamp) para correspondência com o áudio
+        const calledPatients = patients
+            .filter(p => p.status.startsWith('chamado-'))
+            .sort((a, b) => (b.callTimestamp?.seconds || 0) - (a.callTimestamp?.seconds || 0));
+        const called = calledPatients[0];
+
         if (called) {
-            let destination = 'Atendimento';
+            // Destino: usa sala específica se disponível (igual ao que é falado no áudio)
+            let destination = called.calledByRoom || '';
             let destColor = 'text-gray-700';
 
-            if (called.status.includes('triagem')) { destination = 'Triagem'; destColor = 'text-orange-600'; }
-            else if (called.status.includes('medico') || called.status.includes('retorno')) { destination = 'Consultório Médico'; destColor = 'text-blue-600'; }
-            else if (called.status.includes('rx')) { destination = 'Radiologia'; destColor = 'text-purple-600'; }
+            if (!destination) {
+                if (called.status.includes('triagem'))                           { destination = 'Triagem';            destColor = 'text-orange-600'; }
+                else if (called.status.includes('medico') || called.status.includes('retorno')) { destination = 'Consultório Médico'; destColor = 'text-blue-600';  }
+                else if (called.status.includes('rx'))                           { destination = 'Radiologia';         destColor = 'text-purple-600'; }
+                else                                                              { destination = 'Atendimento';       }
+            } else {
+                // Cor baseada no tipo mesmo quando sala está presente
+                if (called.status.includes('triagem'))                           destColor = 'text-orange-600';
+                else if (called.status.includes('medico') || called.status.includes('retorno')) destColor = 'text-blue-600';
+                else if (called.status.includes('rx'))                           destColor = 'text-purple-600';
+            }
+
+            // Indicador de fila de espera: quantos outros chamados estão pendentes
+            const queueBadge = calledPatients.length > 1
+                ? `<p class="text-sm text-gray-400 mt-4">+${calledPatients.length - 1} chamado(s) aguardando</p>`
+                : '';
 
             content = `
                 <div class="p-6 rounded-lg bg-blue-50 border border-blue-200 patient-called h-full flex flex-col justify-center">
                     <p class="text-4xl sm:text-6xl font-extrabold text-blue-700 break-words mb-4">${called.name}</p>
                     <p class="text-2xl sm:text-3xl font-semibold text-gray-700 mb-2">Dirija-se à</p>
                     <p class="text-3xl sm:text-5xl font-bold ${destColor}">${destination}</p>
+                    ${queueBadge}
                 </div>`;
         }
     }
 
+    // ── Histórico de chamados ────────────────────────────────────────────────
+    const historyHtml = callHistory.length > 0
+        ? callHistory.map((c, i) => `
+            <div class="flex items-center gap-3 px-3 py-2 rounded-lg ${i === 0 ? 'bg-blue-50 border border-blue-200' : 'bg-gray-50 border border-gray-100'}">
+                <span class="text-xs text-gray-400 w-10 shrink-0">${c.time}</span>
+                <span class="font-semibold ${i === 0 ? 'text-blue-800' : 'text-gray-700'} flex-1 truncate">${c.name}</span>
+                <span class="text-xs font-medium ${i === 0 ? 'text-blue-600' : 'text-gray-500'} shrink-0">→ ${c.destination}</span>
+            </div>`).join('')
+        : '<p class="text-sm text-gray-400 text-center py-2">Nenhuma chamada registrada nesta sessão.</p>';
+
     return `
         <div class="anti-burn-in p-2 min-h-screen flex flex-col">
     ${panelHeaderHtml}
-            
+
             <h2 class="text-2xl font-bold mt-4 mb-2 text-center text-gray-700">Painel de Chamados</h2>
-            
+
             <div class="bg-white p-4 rounded-lg shadow-xl flex-grow flex flex-col">
-                <div id="panel-current-call" class="text-center py-4 flex-grow flex items-center justify-center">
+                <div id="panel-current-call" class="text-center py-4 flex items-center justify-center" style="min-height: 55%;">
                     ${content}
+                </div>
+
+                <div class="border-t border-gray-100 pt-3 mt-2">
+                    <p class="text-xs font-semibold text-gray-400 uppercase tracking-widest mb-2 px-1">Últimos chamados</p>
+                    <div class="space-y-1.5">
+                        ${historyHtml}
+                    </div>
                 </div>
             </div>
 
