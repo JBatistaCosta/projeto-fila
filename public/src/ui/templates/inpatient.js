@@ -120,7 +120,8 @@ export const inpatient = (patients, userUid, state) => {
                         <span class="font-semibold text-blue-600 flex items-center gap-1">⌚ ${timeStr}</span>
                         <span class="truncate max-w-[80px]" title="${adm.doctorName || ''}">Dr(a). ${adm.doctorName ? adm.doctorName.split(' ')[0] : '-'}</span>
                      </div>
-                     <div class="mt-2 pt-2 border-t border-slate-100 flex gap-1 justify-end">
+                     <div class="mt-2 pt-2 border-t border-slate-100 flex gap-1 justify-end flex-wrap">
+                         <button data-action="print-aih" data-id="${adm.patientId}" class="text-[10px] px-2 py-1 bg-violet-100 hover:bg-violet-200 text-violet-700 font-bold rounded" title="Imprimir Laudo AIH">AIH</button>
                          <button onclick="window.openDischargeModal('${adm.id}')" class="text-[10px] px-2 py-1 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold rounded" title="Dar Alta / Transferência">ALTA</button>
                          <button onclick="window.openPatientChart('${adm.patientId}')" class="text-[10px] px-2 py-1 bg-blue-100 hover:bg-blue-200 text-blue-700 font-bold rounded" title="Ver Prontuário">PRONTUÁRIO</button>
                      </div>
@@ -177,12 +178,18 @@ export const inpatient = (patients, userUid, state) => {
                 </h3>
                 <div class="flex gap-3 overflow-x-auto pb-2 custom-scrollbar">
                     ${waitlist.map(w => `
-                        <div class="min-w-[200px] bg-white border border-red-200 p-2 rounded-lg shadow-sm">
+                        <div class="min-w-[220px] bg-white border border-red-200 p-2 rounded-lg shadow-sm">
                             <p class="font-bold text-slate-800 text-sm truncate">${w.name}</p>
                             <p class="text-xs text-slate-500 mt-1">Chegada: ${formatTimestamp(w.receptionTimestamp)}</p>
-                            <button onclick="window.openAdmissionModal('${w.id}')" class="mt-2 w-full text-xs font-bold bg-red-100 hover:bg-red-200 text-red-700 py-1.5 rounded transition">
-                                Admissão Rápida
-                            </button>
+                            ${w.aihData?.cidPrincipal ? `<p class="text-[10px] text-violet-700 font-bold mt-0.5">CID: ${w.aihData.cidPrincipal} — ${w.aihData.clinica || ''}</p>` : ''}
+                            <div class="mt-2 flex gap-1">
+                                <button onclick="window.openAdmissionModal('${w.id}')" class="flex-1 text-xs font-bold bg-red-100 hover:bg-red-200 text-red-700 py-1.5 rounded transition">
+                                    🛏️ Admissão
+                                </button>
+                                <button data-action="print-aih" data-id="${w.id}" class="text-xs font-bold bg-violet-100 hover:bg-violet-200 text-violet-700 py-1.5 px-2 rounded transition" title="Imprimir Laudo AIH">
+                                    📋 AIH
+                                </button>
+                            </div>
                         </div>
                     `).join('')}
                 </div>

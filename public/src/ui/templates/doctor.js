@@ -635,23 +635,123 @@ export const doctor = (patients, userUid, state) => {
                         <p class="text-xs font-bold text-blue-700 uppercase mb-1">Destino de Permanência:</p>
                         <div class="flex flex-wrap gap-2">
                             <label class="cursor-pointer">
-                                <input type="radio" name="permanencia-dest" value="medicacao-observacao" class="peer sr-only" checked>
+                                <input type="radio" name="permanencia-dest" value="medicacao-observacao" class="peer sr-only" checked
+                                    onchange="document.getElementById('aih-fields').classList.add('hidden')">
                                 <div class="border border-blue-200 rounded-lg px-3 py-2 text-xs font-bold transition peer-checked:bg-blue-600 peer-checked:text-white peer-checked:border-blue-600 text-blue-700 hover:bg-blue-100">
                                     💊 Medicação / Observação
                                 </div>
                             </label>
                             <label class="cursor-pointer">
-                                <input type="radio" name="permanencia-dest" value="internamento" class="peer sr-only">
+                                <input type="radio" name="permanencia-dest" value="internamento" class="peer sr-only"
+                                    onchange="document.getElementById('aih-fields').classList.remove('hidden')">
                                 <div class="border border-blue-200 rounded-lg px-3 py-2 text-xs font-bold transition peer-checked:bg-blue-600 peer-checked:text-white peer-checked:border-blue-600 text-blue-700 hover:bg-blue-100">
                                     🛏️ Internamento
                                 </div>
                             </label>
                             <label class="cursor-pointer">
-                                <input type="radio" name="permanencia-dest" value="exame-interno" class="peer sr-only">
+                                <input type="radio" name="permanencia-dest" value="exame-interno" class="peer sr-only"
+                                    onchange="document.getElementById('aih-fields').classList.add('hidden')">
                                 <div class="border border-blue-200 rounded-lg px-3 py-2 text-xs font-bold transition peer-checked:bg-blue-600 peer-checked:text-white peer-checked:border-blue-600 text-blue-700 hover:bg-blue-100">
                                     🔬 Exame Interno (Radiologia)
                                 </div>
                             </label>
+                        </div>
+
+                        <!-- ── Painel AIH — visível apenas quando "Internamento" selecionado ── -->
+                        <div id="aih-fields" class="hidden mt-3 border-2 border-violet-300 bg-violet-50 rounded-xl p-4 space-y-3">
+                            <div class="flex items-center justify-between mb-1">
+                                <h4 class="text-sm font-bold text-violet-800 flex items-center gap-2">
+                                    <span class="bg-violet-600 text-white rounded px-2 py-0.5 text-xs font-black">SUS</span>
+                                    Laudo para Solicitação de AIH
+                                </h4>
+                                <span class="text-[10px] text-violet-500 italic">Campos para geração do Laudo de Internação</span>
+                            </div>
+
+                            <!-- Linha 1: Caráter + Clínica -->
+                            <div class="grid grid-cols-2 gap-3">
+                                <div>
+                                    <label class="block text-xs font-bold text-violet-700 mb-1">Caráter da Internação</label>
+                                    <select id="aih-carater" class="w-full border border-violet-300 rounded-lg p-2 text-xs focus:ring-2 focus:ring-violet-400 bg-white">
+                                        <option value="urgencia">02 – Urgência / Emergência</option>
+                                        <option value="eletivo">01 – Eletivo</option>
+                                        <option value="acid-trabalho-empregado">03 – Acidente de Trabalho (Empregado)</option>
+                                        <option value="acid-trabalho-autonomo">04 – Acidente de Trabalho (Autônomo)</option>
+                                        <option value="acid-transito">05 – Acidente de Trânsito</option>
+                                    </select>
+                                </div>
+                                <div>
+                                    <label class="block text-xs font-bold text-violet-700 mb-1">Clínica</label>
+                                    <select id="aih-clinica" class="w-full border border-violet-300 rounded-lg p-2 text-xs focus:ring-2 focus:ring-violet-400 bg-white">
+                                        <option value="clinica">03 – Clínica Médica</option>
+                                        <option value="cirurgica">01 – Cirúrgica</option>
+                                        <option value="obstetrica">02 – Obstétrica</option>
+                                        <option value="pediatrica">04 – Pediátrica</option>
+                                        <option value="psiquiatrica">05 – Psiquiátrica</option>
+                                        <option value="tisiologia">06 – Tisiologia</option>
+                                        <option value="cr-cronica">07 – Cr. Crônica</option>
+                                        <option value="reabilitacao">08 – Reabilitação</option>
+                                    </select>
+                                </div>
+                            </div>
+
+                            <!-- Linha 2: CID Principal + Diagnóstico -->
+                            <div class="grid grid-cols-3 gap-3">
+                                <div>
+                                    <label class="block text-xs font-bold text-violet-700 mb-1">CID-10 Principal</label>
+                                    <input type="text" id="aih-cid-principal" placeholder="Ex: J18.0"
+                                        class="w-full border border-violet-300 rounded-lg p-2 text-xs focus:ring-2 focus:ring-violet-400 uppercase bg-white"
+                                        value="${activePatient?.doctorNotes?.cid || activePatient?.triageData ? '' : ''}">
+                                </div>
+                                <div class="col-span-2">
+                                    <label class="block text-xs font-bold text-violet-700 mb-1">Diagnóstico / Hipótese Diagnóstica Principal</label>
+                                    <input type="text" id="aih-diagnostico-nome" placeholder="Ex: Pneumonia bacteriana"
+                                        class="w-full border border-violet-300 rounded-lg p-2 text-xs focus:ring-2 focus:ring-violet-400 bg-white">
+                                </div>
+                            </div>
+
+                            <!-- Linha 3: CID Secundário (opcional) -->
+                            <div class="grid grid-cols-3 gap-3">
+                                <div>
+                                    <label class="block text-xs font-bold text-violet-700 mb-1">CID-10 Secundário <span class="text-violet-400 font-normal">(opcional)</span></label>
+                                    <input type="text" id="aih-cid-secundario" placeholder="Ex: E11"
+                                        class="w-full border border-violet-300 rounded-lg p-2 text-xs focus:ring-2 focus:ring-violet-400 uppercase bg-white">
+                                </div>
+                                <div class="col-span-2">
+                                    <label class="block text-xs font-bold text-violet-700 mb-1">Diagnóstico Secundário</label>
+                                    <input type="text" id="aih-diag-secundario-nome" placeholder="Ex: Diabetes mellitus tipo 2"
+                                        class="w-full border border-violet-300 rounded-lg p-2 text-xs focus:ring-2 focus:ring-violet-400 bg-white">
+                                </div>
+                            </div>
+
+                            <!-- Linha 4: Procedimento SIGTAP -->
+                            <div class="grid grid-cols-3 gap-3">
+                                <div>
+                                    <label class="block text-xs font-bold text-violet-700 mb-1">Código SIGTAP</label>
+                                    <input type="text" id="aih-proc-codigo" placeholder="Ex: 0303010018"
+                                        class="w-full border border-violet-300 rounded-lg p-2 text-xs focus:ring-2 focus:ring-violet-400 font-mono bg-white">
+                                </div>
+                                <div class="col-span-2">
+                                    <label class="block text-xs font-bold text-violet-700 mb-1">Procedimento Principal Solicitado</label>
+                                    <input type="text" id="aih-proc-nome" placeholder="Ex: Tratamento de pneumonia"
+                                        class="w-full border border-violet-300 rounded-lg p-2 text-xs focus:ring-2 focus:ring-violet-400 bg-white">
+                                </div>
+                            </div>
+
+                            <!-- Linha 5: Justificativa do internamento -->
+                            <div>
+                                <label class="block text-xs font-bold text-violet-700 mb-1">Justificativa do Internamento <span class="text-red-500">*</span></label>
+                                <textarea id="aih-justificativa" rows="3" placeholder="Descreva os motivos clínicos que justificam o internamento hospitalar..."
+                                    class="w-full border border-violet-300 rounded-lg p-2 text-xs focus:ring-2 focus:ring-violet-400 bg-white resize-none"></textarea>
+                            </div>
+
+                            <!-- Linha 6: Exames complementares relevantes -->
+                            <div>
+                                <label class="block text-xs font-bold text-violet-700 mb-1">Exames Complementares Relevantes <span class="text-violet-400 font-normal">(opcional)</span></label>
+                                <textarea id="aih-exames-comp" rows="2" placeholder="Resultados de exames que fundamentam o pedido..."
+                                    class="w-full border border-violet-300 rounded-lg p-2 text-xs focus:ring-2 focus:ring-violet-400 bg-white resize-none"></textarea>
+                            </div>
+
+                            <p class="text-[10px] text-violet-500 italic">💡 A anamnese (subjetivo/objetivo) será preenchida automaticamente a partir da consulta.</p>
                         </div>
                     </div>
                 </div>

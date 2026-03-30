@@ -3634,6 +3634,7 @@ document.body.addEventListener('click', async (e) => {
         case 'search-indicadores': handleSearchIndicadores(); break;
         case 'print-sheet':     handlePrintPatientSheet(); break;
         case 'print-sheet-pro': handlePrintPatientSheetPro(id); break;
+        case 'print-aih':       handlePrintAIH(id); break;
         case 'print-label':     handlePrintPatientLabel(); break;
         case 'print-wristband': handlePrintWristband(); break;
         case 'create-announcement-template': saveAnnouncementTemplate(); break;
@@ -5599,6 +5600,111 @@ async function handlePrintPatientSheetPro(patientId) {
     } catch (error) {
         console.error('Erro ao imprimir ficha PRO:', error);
         showToast('Ocorreu um erro inesperado ao gerar a ficha PRO.', 'error');
+    }
+}
+
+/**
+ * Gera e imprime o Laudo para Solicitação de AIH (LAUDO-AIH.html).
+ * Funciona tanto a partir do internamento aguardando vaga quanto da recepção.
+ * @param {string} [patientId] - ID do paciente (se omitido, usa selecionado na recepção)
+ */
+async function handlePrintAIH(patientId) {
+    const pid = patientId
+             || (state.patients || []).find(p => p.status === 'aguardando-internamento')?.id
+             || state.cadastro?.currentPatientId;
+    if (!pid) {
+        showToast('Nenhum paciente para gerar AIH.', 'error');
+        return;
+    }
+
+    // Busca dados do paciente — pode estar na fila ativa ou no cache da recepção
+    let patient = (state.patients || []).find(p => p.id === pid)
+               || (state.cadastro?.searchResults || []).find(p => p.id === pid);
+    if (!patient) {
+        showToast('Dados do paciente não encontrados.', 'error');
+        return;
+    }
+    if (!patient.nomeCompleto && patient.name) patient.nomeCompleto = patient.name;
+
+    const { doctorName, doctorCRM, doctorUF } = PrintUtils.resolveDoctorInfo(state.user);
+    const aih = patient.aihData || {};
+    const notes = patient.doctorNotes || {};
+
+    // Monta anamnese a partir do SOAP salvo + dados da triagem
+    const anamneseParts = [];
+    if (notes.subjectiveText || notes.subjective) anamneseParts.push((notes.subjectiveText || notes.subjective || '').replace(/<[^>]+>/g, ''));
+    if (notes.objectiveText  || notes.objective)  anamneseParts.push((notes.objectiveText  || notes.objective  || '').replace(/<[^>]+>/g, ''));
+    if (patient.triageData?.queixaPrincipal) anamneseParts.unshift(`QP: ${patient.triageData.queixaPrincipal}`);
+    const anamneseText = anamneseParts.filter(Boolean).join('\n\n');
+
+    // Monta endereço do paciente
+    const endParts = [patient.logradouro, patient.semNumero ? 'S/N' : patient.numero, patient.complemento].filter(Boolean);
+    const pacEndereco = endParts.join(', ');
+    const pacMunicipio = [patient.cidade, patient.uf].filter(Boolean).join(' / ');
+    const cepFmt = (patient.cep || '').replace(/\D/g,'').replace(/^(\d{5})(\d{3})$/, '$1-$2');
+
+    const now = new Date();
+    const dataEmissao = now.toLocaleDateString('pt-BR');
+    const competencia = now.toLocaleDateString('pt-BR', { month: '2-digit', year: 'numeric' });
+
+    const data = {
+        // Instituição
+        instNome:        state.config?.nomeInstituicao || '',
+        instCnes:        state.config?.cnes            || '0000000',
+        instCidade:      state.config?.cidade          || '',
+        // Cabeçalho AIH
+        aihNumero:       aih.aihNumero    || '',
+        competencia,
+        dataEmissao,
+        // Paciente
+        pacNome:         patient.nomeCompleto || '',
+        pacDN:           patient.dataNascimento ? Helpers.formatBirthdateString(patient.dataNascimento) : '',
+        pacSexo:         patient.sexo         || '',
+        pacCNS:          patient.cns          || '',
+        pacCPF:          patient.cpf          || '',
+        pacProntuario:   patient.prontuario   || '',
+        pacMae:          patient.nomeMae      || '',
+        pacEndereco,
+        pacBairro:       patient.bairro       || '',
+        pacMunicipio,
+        pacCEP:          cepFmt,
+        pacTel:          patient.tel1 || patient.tel2 || '',
+        // Médico
+        medNome:  doctorName,
+        medCRM:   `CRM-${doctorUF} ${doctorCRM}`,
+        medUF:    doctorUF,
+        // Dados AIH
+        carater:           aih.carater          || 'urgencia',
+        clinica:           aih.clinica          || 'clinica',
+        cidPrincipal:      aih.cidPrincipal     || notes.cid || '',
+        diagnosticoNome:   aih.diagnosticoNome  || notes.diagnosis || notes.assessment || '',
+        cidSecundario:     aih.cidSecundario    || '',
+        diagSecundarioNome: aih.diagSecundarioNome || '',
+        procCodigo:        aih.procCodigo       || '',
+        procNome:          aih.procNome         || '',
+        procQT:            '1',
+        anamnese:          anamneseText,
+        exames:            aih.examesComp       || '',
+        justificativa:     aih.justificativa    || '',
+    };
+
+    try {
+        const resp = await fetch('docs/LAUDO-AIH.html');
+        if (!resp.ok) { showToast('Modelo LAUDO-AIH.html não encontrado.', 'error'); return; }
+        const html = await resp.text();
+        const w = window.open('', '_blank', 'width=950,height=800');
+        if (!w) { showToast('Bloqueio de popup. Permita popups para imprimir.', 'error'); return; }
+        w.document.write(html);
+        w.document.close();
+        w.onload = () => {
+            if (typeof w.populateAIH === 'function') {
+                w.populateAIH(data);
+            }
+            setTimeout(() => { w.focus(); w.print(); }, 400);
+        };
+    } catch (e) {
+        console.error('Erro ao gerar AIH:', e);
+        showToast('Erro ao gerar Laudo AIH.', 'error');
     }
 }
 
@@ -7569,8 +7675,24 @@ window.finishDoctorConsultation = async function (patientId) {
                     });
                     Toast.success('Paciente encaminhado para Radiologia.');
                 } else if (permDest === 'internamento') {
+                    // Coleta dados do painel AIH preenchido pelo médico
+                    const aihData = {
+                        carater:            document.getElementById('aih-carater')?.value        || 'urgencia',
+                        clinica:            document.getElementById('aih-clinica')?.value        || 'clinica',
+                        cidPrincipal:       (document.getElementById('aih-cid-principal')?.value || '').toUpperCase(),
+                        diagnosticoNome:    document.getElementById('aih-diagnostico-nome')?.value || '',
+                        cidSecundario:      (document.getElementById('aih-cid-secundario')?.value || '').toUpperCase(),
+                        diagSecundarioNome: document.getElementById('aih-diag-secundario-nome')?.value || '',
+                        procCodigo:         document.getElementById('aih-proc-codigo')?.value    || '',
+                        procNome:           document.getElementById('aih-proc-nome')?.value      || '',
+                        justificativa:      document.getElementById('aih-justificativa')?.value  || '',
+                        examesComp:         document.getElementById('aih-exames-comp')?.value    || '',
+                        emitidoEm:          new Date().toISOString(),
+                        emitidoPor:         state.user?.uid,
+                    };
                     await StatusEngine.executeTransition(patientId, STATUS.AWAITING_ADMISSION, state.user.uid, {
                         doctorNotes,
+                        aihData,
                         attendedBy: null,
                         doctorFinishTimestamp: serverTimestamp(),
                         previousLocation: 'consultorio',

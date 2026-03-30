@@ -1,0 +1,490 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <title>Laudo para Solicitação de AIH - SUS</title>
+    <style>
+        :root { --border: 1px solid #000; }
+        * { box-sizing: border-box; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+        @page { size: A4 portrait; margin: 0; }
+        body { margin: 0; padding: 0; background: #eee; font-family: Arial, Helvetica, sans-serif; font-size: 9pt; color: #000; }
+
+        .sheet {
+            background: #fff;
+            width: 210mm;
+            min-height: 297mm;
+            margin: 0 auto;
+            padding: 6mm 8mm;
+            display: flex;
+            flex-direction: column;
+            gap: 0;
+        }
+        @media print {
+            body { background: none; }
+            .sheet { margin: 0; box-shadow: none; }
+        }
+        @media screen { .sheet { box-shadow: 0 0 12px rgba(0,0,0,.2); margin: 10mm auto; } }
+
+        /* ── Title bar ── */
+        .title-bar {
+            display: flex;
+            align-items: stretch;
+            border: var(--border);
+            border-bottom: none;
+        }
+        .title-sus {
+            min-width: 22mm;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            border-right: var(--border);
+            padding: 3px 4px;
+            font-weight: 900;
+            font-size: 14pt;
+            color: #003b8e;
+            letter-spacing: -1px;
+        }
+        .title-sus small { font-size: 5pt; font-weight: bold; color: #000; letter-spacing: 0; }
+        .title-main {
+            flex: 1;
+            text-align: center;
+            font-weight: 900;
+            font-size: 10.5pt;
+            text-transform: uppercase;
+            letter-spacing: 0.3px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 4px 6px;
+        }
+        .title-inst {
+            min-width: 55mm;
+            border-left: var(--border);
+            padding: 3px 5px;
+            font-size: 7.5pt;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+        }
+        .title-inst .inst-name { font-weight: 900; font-size: 8pt; }
+
+        /* ── Generic bordered table layout ── */
+        .section { border: var(--border); border-top: none; }
+        .sec-header {
+            background: #d9d9d9;
+            font-weight: bold;
+            font-size: 7.5pt;
+            text-transform: uppercase;
+            padding: 2px 5px;
+            border-bottom: var(--border);
+            letter-spacing: 0.3px;
+        }
+        .row { display: flex; border-bottom: var(--border); }
+        .row:last-child { border-bottom: none; }
+        .cell {
+            padding: 2px 5px;
+            border-right: var(--border);
+            min-height: 16px;
+            display: flex;
+            flex-direction: column;
+            justify-content: flex-start;
+        }
+        .cell:last-child { border-right: none; }
+        .cell .lbl { font-size: 6.5pt; font-weight: bold; color: #555; text-transform: uppercase; line-height: 1.1; }
+        .cell .val { font-size: 9pt; font-weight: normal; line-height: 1.2; }
+        .cell .val.bold { font-weight: bold; }
+
+        /* Widths */
+        .w5  { width: 5%; flex: none; }
+        .w8  { width: 8%; flex: none; }
+        .w10 { width: 10%; flex: none; }
+        .w12 { width: 12%; flex: none; }
+        .w15 { width: 15%; flex: none; }
+        .w18 { width: 18%; flex: none; }
+        .w20 { width: 20%; flex: none; }
+        .w25 { width: 25%; flex: none; }
+        .w30 { width: 30%; flex: none; }
+        .w35 { width: 35%; flex: none; }
+        .w40 { width: 40%; flex: none; }
+        .w50 { width: 50%; flex: none; }
+        .w60 { width: 60%; flex: none; }
+        .w70 { width: 70%; flex: none; }
+        .flex1 { flex: 1; }
+
+        /* ── Caráter / Clínica radios ── */
+        .check-group { display: flex; flex-wrap: wrap; gap: 4px 12px; padding: 2px 0; }
+        .check-item { display: flex; align-items: center; gap: 3px; font-size: 8pt; }
+        .check-box { display: inline-block; width: 9px; height: 9px; border: var(--border); margin-right: 2px; flex-shrink: 0; }
+        .check-box.filled { background: #000; }
+
+        /* ── Text area cells ── */
+        .textarea-cell {
+            padding: 3px 5px;
+            min-height: 28mm;
+            font-size: 9pt;
+            line-height: 1.5;
+            white-space: pre-wrap;
+            word-break: break-word;
+        }
+        .textarea-cell.small { min-height: 18mm; }
+        .textarea-cell.large { min-height: 35mm; }
+
+        /* ── Assinaturas ── */
+        .sign-row { display: flex; border-top: var(--border); }
+        .sign-cell {
+            flex: 1;
+            border-right: var(--border);
+            padding: 2px 5px;
+            min-height: 20mm;
+        }
+        .sign-cell:last-child { border-right: none; }
+        .sign-cell .lbl { font-size: 6.5pt; font-weight: bold; color: #555; text-transform: uppercase; }
+        .sign-line { border-bottom: var(--border); margin: 10px 5px 2px 5px; }
+        .sign-name { font-size: 7.5pt; text-align: center; }
+
+        /* ── Rodapé sistema ── */
+        .sys-footer {
+            margin-top: 3px;
+            font-size: 6.5pt;
+            color: #666;
+            display: flex;
+            justify-content: space-between;
+        }
+
+        /* ── AIH number header strip ── */
+        .aih-strip {
+            display: flex;
+            border: var(--border);
+            border-top: none;
+        }
+        .aih-strip .cell { padding: 2px 5px; }
+    </style>
+</head>
+<body>
+<div class="sheet">
+
+    <!-- ── Título ── -->
+    <div class="title-bar">
+        <div class="title-sus">SUS<br><small>MINISTÉRIO<br>DA SAÚDE</small></div>
+        <div class="title-main">LAUDO MÉDICO PARA SOLICITAÇÃO / AUTORIZAÇÃO DE INTERNAÇÃO HOSPITALAR</div>
+        <div class="title-inst">
+            <span class="lbl" style="font-size:6.5pt;font-weight:bold;color:#555;text-transform:uppercase;">Estabelecimento Solicitante</span>
+            <span class="inst-name" id="aih-inst-nome">— Nome da Instituição —</span>
+            <span style="font-size:7pt;">CNES: <span id="aih-inst-cnes">0000000</span></span>
+        </div>
+    </div>
+
+    <!-- ── Strip AIH / Competência / CNES autorizador ── -->
+    <div class="aih-strip">
+        <div class="cell w25">
+            <span class="lbl">Número da AIH</span>
+            <span class="val bold" id="aih-numero">___ ___ ___ ___ ___ ___</span>
+        </div>
+        <div class="cell w20">
+            <span class="lbl">Competência (mês/ano)</span>
+            <span class="val" id="aih-competencia"></span>
+        </div>
+        <div class="cell flex1">
+            <span class="lbl">Data de Emissão</span>
+            <span class="val" id="aih-data-emissao"></span>
+        </div>
+        <div class="cell w30">
+            <span class="lbl">Código CNES do Estabelecimento</span>
+            <span class="val" id="aih-cnes-estab">0000000</span>
+        </div>
+    </div>
+
+    <!-- ── 1. Identificação do Paciente ── -->
+    <div class="section">
+        <div class="sec-header">1 — Identificação do Paciente</div>
+        <div class="row">
+            <div class="cell flex1">
+                <span class="lbl">Nome do Paciente</span>
+                <span class="val bold" id="aih-pac-nome"></span>
+            </div>
+            <div class="cell w20">
+                <span class="lbl">Data de Nascimento</span>
+                <span class="val" id="aih-pac-dn"></span>
+            </div>
+            <div class="cell w10">
+                <span class="lbl">Sexo</span>
+                <span class="val" id="aih-pac-sexo"></span>
+            </div>
+        </div>
+        <div class="row">
+            <div class="cell w40">
+                <span class="lbl">Cartão Nacional de Saúde (CNS)</span>
+                <span class="val" id="aih-pac-cns"></span>
+            </div>
+            <div class="cell w30">
+                <span class="lbl">CPF</span>
+                <span class="val" id="aih-pac-cpf"></span>
+            </div>
+            <div class="cell flex1">
+                <span class="lbl">Prontuário</span>
+                <span class="val" id="aih-pac-pront"></span>
+            </div>
+        </div>
+        <div class="row">
+            <div class="cell flex1">
+                <span class="lbl">Nome da Mãe</span>
+                <span class="val" id="aih-pac-mae"></span>
+            </div>
+        </div>
+        <div class="row">
+            <div class="cell w50">
+                <span class="lbl">Logradouro / Número / Complemento</span>
+                <span class="val" id="aih-pac-endereco"></span>
+            </div>
+            <div class="cell w20">
+                <span class="lbl">Bairro</span>
+                <span class="val" id="aih-pac-bairro"></span>
+            </div>
+            <div class="cell flex1">
+                <span class="lbl">Município / UF</span>
+                <span class="val" id="aih-pac-municipio"></span>
+            </div>
+            <div class="cell w15">
+                <span class="lbl">CEP</span>
+                <span class="val" id="aih-pac-cep"></span>
+            </div>
+        </div>
+        <div class="row">
+            <div class="cell w40">
+                <span class="lbl">Telefone de Contato</span>
+                <span class="val" id="aih-pac-tel"></span>
+            </div>
+            <div class="cell flex1">
+                <span class="lbl">Naturalidade / Município de Residência</span>
+                <span class="val" id="aih-pac-naturalidade"></span>
+            </div>
+        </div>
+    </div>
+
+    <!-- ── 2. Dados do Médico Solicitante ── -->
+    <div class="section">
+        <div class="sec-header">2 — Dados do Médico Solicitante</div>
+        <div class="row">
+            <div class="cell flex1">
+                <span class="lbl">Nome do Médico</span>
+                <span class="val bold" id="aih-med-nome"></span>
+            </div>
+            <div class="cell w25">
+                <span class="lbl">Conselho / Número</span>
+                <span class="val" id="aih-med-crm"></span>
+            </div>
+            <div class="cell w10">
+                <span class="lbl">UF</span>
+                <span class="val" id="aih-med-uf"></span>
+            </div>
+        </div>
+    </div>
+
+    <!-- ── 3. Dados da Internação ── -->
+    <div class="section">
+        <div class="sec-header">3 — Dados da Internação</div>
+
+        <!-- Caráter -->
+        <div class="row">
+            <div class="cell flex1" style="padding: 4px 6px;">
+                <span class="lbl" style="margin-bottom:3px;">Caráter da Internação</span>
+                <div class="check-group" id="aih-carater-group">
+                    <!-- Populated by JS -->
+                </div>
+            </div>
+        </div>
+
+        <!-- Clínica -->
+        <div class="row">
+            <div class="cell flex1" style="padding: 4px 6px;">
+                <span class="lbl" style="margin-bottom:3px;">Clínica</span>
+                <div class="check-group" id="aih-clinica-group">
+                    <!-- Populated by JS -->
+                </div>
+            </div>
+        </div>
+
+        <!-- CID -->
+        <div class="row">
+            <div class="cell w30">
+                <span class="lbl">CID-10 Principal</span>
+                <span class="val bold" id="aih-cid-principal"></span>
+            </div>
+            <div class="cell flex1">
+                <span class="lbl">Diagnóstico / Hipótese Diagnóstica Principal</span>
+                <span class="val" id="aih-diagnostico-nome"></span>
+            </div>
+        </div>
+        <div class="row">
+            <div class="cell w30">
+                <span class="lbl">CID-10 Secundário (se houver)</span>
+                <span class="val" id="aih-cid-secundario"></span>
+            </div>
+            <div class="cell flex1">
+                <span class="lbl">Diagnóstico Secundário</span>
+                <span class="val" id="aih-diag-secundario-nome"></span>
+            </div>
+        </div>
+
+        <!-- Procedimento -->
+        <div class="row">
+            <div class="cell w30">
+                <span class="lbl">Código SIGTAP / TABELA SUS</span>
+                <span class="val bold" id="aih-proc-codigo"></span>
+            </div>
+            <div class="cell flex1">
+                <span class="lbl">Procedimento Principal Solicitado</span>
+                <span class="val" id="aih-proc-nome"></span>
+            </div>
+            <div class="cell w15">
+                <span class="lbl">Qtd. Solicitada</span>
+                <span class="val" id="aih-proc-qt">1</span>
+            </div>
+        </div>
+    </div>
+
+    <!-- ── 4. Laudo Médico ── -->
+    <div class="section">
+        <div class="sec-header">4 — Laudo Médico</div>
+
+        <!-- Anamnese / Exame Físico -->
+        <div class="row" style="flex-direction:column;">
+            <div style="padding: 2px 5px; font-size: 6.5pt; font-weight:bold; color:#555; text-transform:uppercase; border-bottom: var(--border);">Anamnese e Exame Físico</div>
+            <div class="textarea-cell" id="aih-anamnese"></div>
+        </div>
+
+        <!-- Exames Complementares -->
+        <div class="row" style="flex-direction:column; border-top: var(--border);">
+            <div style="padding: 2px 5px; font-size: 6.5pt; font-weight:bold; color:#555; text-transform:uppercase; border-bottom: var(--border);">Exames Complementares</div>
+            <div class="textarea-cell small" id="aih-exames"></div>
+        </div>
+
+        <!-- Justificativa -->
+        <div class="row" style="flex-direction:column; border-top: var(--border);">
+            <div style="padding: 2px 5px; font-size: 6.5pt; font-weight:bold; color:#555; text-transform:uppercase; border-bottom: var(--border);">Justificativa do Internamento</div>
+            <div class="textarea-cell" id="aih-justificativa"></div>
+        </div>
+    </div>
+
+    <!-- ── 5. Assinaturas ── -->
+    <div class="sign-row" style="border:var(--border); border-top:none;">
+        <div class="sign-cell">
+            <div class="lbl">Assinatura e Carimbo do Médico Solicitante</div>
+            <div class="sign-line"></div>
+            <div class="sign-name" id="aih-sign-medico"></div>
+            <div style="font-size:7pt; text-align:center; margin-top:2px;">Local e Data: <span id="aih-sign-data"></span></div>
+        </div>
+        <div class="sign-cell">
+            <div class="lbl">Assinatura e Carimbo do Responsável pela Autorização</div>
+            <div class="sign-line"></div>
+            <div style="font-size:7pt; margin-top:2px;">Nome: ___________________________________________________</div>
+            <div style="font-size:7pt; margin-top:2px;">Data da Autorização: _____ / _____ / _______</div>
+        </div>
+        <div class="sign-cell w25">
+            <div class="lbl">Código do Autorizador</div>
+            <div style="height:14mm;"></div>
+            <div style="font-size:7pt;">Nº AIH Autorizado: ___________________</div>
+        </div>
+    </div>
+
+    <!-- ── Rodapé ── -->
+    <div class="sys-footer">
+        <span id="aih-footer-left">Documento gerado eletronicamente</span>
+        <span id="aih-footer-right"></span>
+    </div>
+
+</div>
+
+<script>
+// Helper para criar caixas de seleção visual
+function makeCheckGroup(containerId, options, selectedValue) {
+    const el = document.getElementById(containerId);
+    if (!el) return;
+    el.innerHTML = options.map(opt => `
+        <span class="check-item">
+            <span class="check-box${opt.value === selectedValue ? ' filled' : ''}"></span>
+            ${opt.code ? `<b>${opt.code}</b> –` : ''} ${opt.label}
+        </span>`).join('');
+}
+
+const CARATER_OPTIONS = [
+    { code: '01', value: 'eletivo',       label: 'Eletivo' },
+    { code: '02', value: 'urgencia',      label: 'Urgência / Emergência' },
+    { code: '03', value: 'acid-trabalho-empregado', label: 'Acidente de Trabalho (Empregado)' },
+    { code: '04', value: 'acid-trabalho-autonomo',  label: 'Acidente de Trabalho (Autônomo)' },
+    { code: '05', value: 'acid-transito', label: 'Acidente de Trânsito' },
+];
+
+const CLINICA_OPTIONS = [
+    { code: '01', value: 'cirurgica',    label: 'Cirúrgica' },
+    { code: '02', value: 'obstetrica',   label: 'Obstétrica' },
+    { code: '03', value: 'clinica',      label: 'Clínica Médica' },
+    { code: '04', value: 'pediatrica',   label: 'Pediátrica' },
+    { code: '05', value: 'psiquiatrica', label: 'Psiquiátrica' },
+    { code: '06', value: 'tisiologia',   label: 'Tisiologia' },
+    { code: '07', value: 'cr-cronica',   label: 'Cr. Crônica' },
+    { code: '08', value: 'reabilitacao', label: 'Reabilitação' },
+];
+
+// Recebe dados via query string / postMessage do parent
+// Dados injetados diretamente pelo main.js após window.open
+window.populateAIH = function(data) {
+    const s = (id, val) => { const el = document.getElementById(id); if (el) el.textContent = val || ''; };
+
+    // Cabeçalho
+    s('aih-inst-nome',     data.instNome);
+    s('aih-inst-cnes',     data.instCnes);
+    s('aih-cnes-estab',    data.instCnes);
+    s('aih-numero',        data.aihNumero     || '___ ___ ___ ___ ___ ___');
+    s('aih-competencia',   data.competencia   || new Date().toLocaleDateString('pt-BR', { month: '2-digit', year: 'numeric' }));
+    s('aih-data-emissao',  data.dataEmissao   || new Date().toLocaleDateString('pt-BR'));
+
+    // Paciente
+    s('aih-pac-nome',       data.pacNome);
+    s('aih-pac-dn',         data.pacDN);
+    s('aih-pac-sexo',       data.pacSexo === 'M' ? 'Masculino' : data.pacSexo === 'F' ? 'Feminino' : data.pacSexo || '');
+    s('aih-pac-cns',        data.pacCNS);
+    s('aih-pac-cpf',        data.pacCPF);
+    s('aih-pac-pront',      data.pacProntuario);
+    s('aih-pac-mae',        data.pacMae);
+    s('aih-pac-endereco',   data.pacEndereco);
+    s('aih-pac-bairro',     data.pacBairro);
+    s('aih-pac-municipio',  data.pacMunicipio);
+    s('aih-pac-cep',        data.pacCEP);
+    s('aih-pac-tel',        data.pacTel);
+    s('aih-pac-naturalidade', data.pacNaturalidade || data.pacMunicipio);
+
+    // Médico
+    s('aih-med-nome',  data.medNome);
+    s('aih-med-crm',   data.medCRM);
+    s('aih-med-uf',    data.medUF);
+
+    // Internação
+    makeCheckGroup('aih-carater-group', CARATER_OPTIONS, data.carater || 'urgencia');
+    makeCheckGroup('aih-clinica-group', CLINICA_OPTIONS, data.clinica || 'clinica');
+
+    s('aih-cid-principal',      data.cidPrincipal);
+    s('aih-diagnostico-nome',   data.diagnosticoNome);
+    s('aih-cid-secundario',     data.cidSecundario);
+    s('aih-diag-secundario-nome', data.diagSecundarioNome);
+    s('aih-proc-codigo',        data.procCodigo);
+    s('aih-proc-nome',          data.procNome);
+    s('aih-proc-qt',            data.procQT || '1');
+
+    // Laudo
+    s('aih-anamnese',           data.anamnese);
+    s('aih-exames',             data.exames);
+    s('aih-justificativa',      data.justificativa);
+
+    // Assinatura
+    s('aih-sign-medico',        `Dr(a). ${data.medNome}  ${data.medCRM ? '– ' + data.medCRM : ''}`);
+    s('aih-sign-data',          `${data.instCidade || ''} – ${data.dataEmissao || new Date().toLocaleDateString('pt-BR')}`);
+
+    // Rodapé
+    s('aih-footer-left', `Emitido em ${data.dataEmissao} por ${data.medNome}`);
+    s('aih-footer-right', 'Documento gerado eletronicamente — Sistema de Fila Hospitalar');
+};
+</script>
+</body>
+</html>
