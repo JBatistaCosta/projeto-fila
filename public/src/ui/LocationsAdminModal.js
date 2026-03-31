@@ -94,7 +94,9 @@ export class LocationsAdminModal {
         this.container.id = 'locations-admin-overlay';
         this.container.className = 'fixed inset-0 z-[9999] flex items-center justify-center bg-black/50 p-4';
 
-        const instName = state.config?.nomeInstituicao || state.establishmentId || 'Instituição';
+        const instName = state.config?.nomeInstituicao
+            || state.currentEnvironment?.institutionName
+            || 'Instituição';
 
         this.container.innerHTML = `
         <div class="bg-white rounded-2xl shadow-2xl w-full max-w-5xl h-[90vh] flex flex-col overflow-hidden">

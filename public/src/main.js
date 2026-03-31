@@ -1040,7 +1040,6 @@ async function _loadInstitutionConfig(institutionId) {
     let institutionData = {};
     if (userDoc.exists()) {
         institutionData = userDoc.data();
-        if (dom.establishmentNameDisplay) dom.establishmentNameDisplay.textContent = institutionData.name || 'Instituição';
     }
 
     const configRef = doc(db, `institutions/${institutionId}/configurations/main`);
@@ -1050,7 +1049,7 @@ async function _loadInstitutionConfig(institutionId) {
         state.config = {
             ...defaultConfig,
             ...configData,
-            nomeInstituicao: institutionData.name || configData.nomeInstituicao || defaultConfig.nomeInstituicao,
+            nomeInstituicao: configData.nomeInstituicao || institutionData.name || defaultConfig.nomeInstituicao,
             cnes: institutionData.cnes || configData.cnes || '',
             nomeMantenedora: institutionData.mantenedora || configData.nomeMantenedora || '',
             adminName: institutionData.adminName || configData.adminName || '',
@@ -5040,8 +5039,11 @@ function updateHeaderUI() {
     const hLogo = document.getElementById('header-logo');
     const hLogo2 = document.getElementById('header-logo2');
     const hName = document.getElementById('header-institution-name');
+    const hSubName = document.getElementById('establishment-name-display');
 
-    if (hName) hName.textContent = state.config?.nomeInstituicao ?? 'Sistema de Atendimento';
+    const instName = state.config?.nomeInstituicao ?? 'Sistema de Atendimento';
+    if (hName) hName.textContent = instName;
+    if (hSubName) hSubName.textContent = state.config?.nomeSecundaria || state.config?.nomeMantenedora || '';
 
     if (hLogo) {
         // Tentamos a URL do Firebase; se não existir, hLogo recebe undefined.
