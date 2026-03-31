@@ -27,9 +27,10 @@ function formatTime(ts) {
 function formatWait(fromTs) {
     if (!fromTs || !fromTs.seconds) return '-';
     const diffMs = Date.now() - (fromTs.seconds * 1000);
-    if (diffMs < 0) return '0 min';
+    if (diffMs < 0) return '<span data-wait-from="' + fromTs.seconds + '">0min</span>';
     const mins = Math.floor(diffMs / 60000);
-    return mins < 60 ? `${mins}min` : `${Math.floor(mins / 60)}h${mins % 60}m`;
+    const label = mins < 60 ? `${mins}min` : `${Math.floor(mins / 60)}h${mins % 60}m`;
+    return `<span data-wait-from="${fromTs.seconds}">${label}</span>`;
 }
 
 function renderPagination(totalItems, pageId) {

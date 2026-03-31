@@ -13,6 +13,7 @@ const crypto = require('crypto');
 const { Resend } = require("resend");
 const { defineSecret } = require("firebase-functions/params");
 const cors = require('cors');
+const { gerarPDF } = require("./generateAIH.js");
 
 initializeApp();
 
@@ -2148,3 +2149,49 @@ exports.provisionUnitSecret = onCall({ cors: true }, async (request) => {
             : `Chave criada com sucesso para ${unitId}.`
     };
 });
+
+
+// ─── GERAR LAUDO AIH (PDF) ───────────────────────────────────────────────────
+// POST /gerarLaudoAIH
+// Body: objeto com os campos do laudo (ver generateAIH.js para mapeamento completo)
+// Headers: Authorization: Bearer <Firebase ID Token>
+// Resposta: application/pdf
+exports.gerarLaudoAIH = onRequest(
+    { memory: '1GiB', timeoutSeconds: 120, cors: true },
+    async (req, res) => {
+        if (req.method !== 'POST') {
+            return res.status(405).send('Method Not Allowed');
+        }
+
+        const authHeader = req.headers.authorization || '';
+        if (!authHeader.startsWith('Bearer ')) {
+            return res.status(401).json({ error: 'Não autorizado: token ausente.' });
+        }
+
+        // Valida o Firebase ID Token
+        try {
+            const token = authHeader.replace('Bearer ', '');
+            await getAuth().verifyIdToken(token);
+        } catch (authErr) {
+            logger.warn('gerarLaudoAIH: token inválido', authErr);
+            return res.status(401).json({ error: 'Token inválido ou expirado.' });
+        }
+
+        try {
+            const dados = req.body;
+            if (!dados || typeof dados !== 'object') {
+                return res.status(400).json({ error: 'Body inválido. Envie um objeto JSON.' });
+            }
+
+            const pdfBuffer = await gerarPDF(dados);
+
+            const nomeArquivo = `laudo-aih-${dados.pacProntuario || 'paciente'}.pdf`;
+            res.set('Content-Type', 'application/pdf');
+            res.set('Content-Disposition', `inline; filename="${nomeArquivo}"`);
+            res.send(pdfBuffer);
+        } catch (err) {
+            logger.error('Erro ao gerar PDF AIH:', err);
+            res.status(500).json({ error: 'Erro interno ao gerar o PDF.' });
+        }
+    }
+);

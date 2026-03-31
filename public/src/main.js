@@ -1023,6 +1023,7 @@ async function _completeLogin(user) {
         setupAllListeners();
         await StatusEngine.loadAllPlugins();
         startClock();
+        startWaitTicker();
         restoreSidebarState();
         setupMobileSheet();
         AudioService.setupAutoUnlock();
@@ -2711,6 +2712,25 @@ function startClock() {
     };
     update();
     setInterval(update, 1000);
+}
+
+// ─── WAIT TIME TICKER ────────────────────────────────────────────
+function startWaitTicker() {
+    const tick = () => {
+        document.querySelectorAll('[data-wait-from]').forEach(el => {
+            const secs = parseInt(el.dataset.waitFrom, 10);
+            if (isNaN(secs)) return;
+            const mins = Math.floor((Date.now() - secs * 1000) / 60000);
+            if (el.dataset.waitFormat === 'long') {
+                const hours = Math.floor(mins / 60);
+                const days = Math.floor(hours / 24);
+                el.textContent = days > 0 ? `${days}d ${hours % 24}h` : `${hours}h ${mins % 60}m`;
+            } else {
+                el.textContent = mins < 60 ? `${mins}min` : `${Math.floor(mins / 60)}h${mins % 60}m`;
+            }
+        });
+    };
+    setInterval(tick, 60000);
 }
 
 // ─── SIDEBAR UI UPDATE ───────────────────────────────────────────

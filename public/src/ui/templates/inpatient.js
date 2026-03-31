@@ -103,11 +103,12 @@ export const inpatient = (patients, userUid, state) => {
             const adm = bed.admission;
             let timeStr = '--';
             if (adm.admissionDate?.seconds) {
-                const diffMins = Math.floor((Date.now() - (adm.admissionDate.seconds * 1000)) / 60000);
+                const secs = adm.admissionDate.seconds;
+                const diffMins = Math.floor((Date.now() - secs * 1000) / 60000);
                 const hours = Math.floor(diffMins / 60);
                 const days = Math.floor(hours / 24);
-                if (days > 0) timeStr = `${days}d ${hours % 24}h`;
-                else timeStr = `${hours}h ${diffMins % 60}m`;
+                const label = days > 0 ? `${days}d ${hours % 24}h` : `${hours}h ${diffMins % 60}m`;
+                timeStr = `<span data-wait-from="${secs}" data-wait-format="long">${label}</span>`;
             }
 
             contentHtml = `

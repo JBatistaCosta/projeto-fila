@@ -1,0 +1,268 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<style>
+  /* ─── Página A4 sem margens ─────────────────────────── */
+  @page { size: A4 portrait; margin: 0; }
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  html, body { width: 210mm; height: 297mm; overflow: hidden; }
+
+  /* ─── Container com imagem do formulário como fundo ─── */
+  /*
+     bgDataUrl é passado por generateAIH.js como data:image/webp;base64,...
+     O arquivo está em functions/assets/aih-background.webp, carregado
+     uma única vez no cold start do módulo. Sem requisição HTTP.
+  */
+  .pagina {
+    position: relative;
+    width: 210mm;
+    height: 297mm;
+    background-image: url('<%- bgDataUrl %>');
+    background-size: 210mm 297mm;
+    background-repeat: no-repeat;
+    background-position: top left;
+    font-family: Arial, Helvetica, sans-serif;
+    font-size: 8pt;
+    color: #000;
+  }
+
+  /* ─── Campo de uma linha ────────────────────────────── */
+  .campo {
+    position: absolute;
+    white-space: nowrap;
+    overflow: hidden;
+    line-height: 1.2;
+  }
+
+  /* ─── Campo multiline (justificativas, exames) ──────── */
+  .campo-ml {
+    position: absolute;
+    white-space: pre-wrap;
+    word-break: break-word;
+    overflow: hidden;
+    line-height: 1.35;
+  }
+</style>
+</head>
+<body>
+<div class="pagina">
+
+  <!-- ═══════════════════════════════════════════════════════════════
+       IDENTIFICAÇÃO DO ESTABELECIMENTO DE SAÚDE
+       Campos 1–4  |  top ≈ 30–40 mm
+       ═══════════════════════════════════════════════════════════════ -->
+
+  <!-- Campo 1 — Nome do Estabelecimento Solicitante -->
+  <span class="campo" style="top:30.5mm; left:6mm; width:156mm;">
+    <%= dados.instNomeSolicitante || '' %>
+  </span>
+
+  <!-- Campo 2 — CNES Solicitante (7 dígitos, espaçados) -->
+  <span class="campo" style="top:30.5mm; left:167mm; width:37mm; letter-spacing:2.1mm;">
+    <%= dados.instCnesSolicitante || '' %>
+  </span>
+
+  <!-- Campo 3 — Nome do Estabelecimento Executante -->
+  <span class="campo" style="top:39.8mm; left:6mm; width:156mm;">
+    <%= dados.instNomeExecutante || '' %>
+  </span>
+
+  <!-- Campo 4 — CNES Executante -->
+  <span class="campo" style="top:39.8mm; left:167mm; width:37mm; letter-spacing:2.1mm;">
+    <%= dados.instCnesExecutante || '' %>
+  </span>
+
+  <!-- ═══════════════════════════════════════════════════════════════
+       IDENTIFICAÇÃO DO PACIENTE
+       Campos 5–19  |  top ≈ 50–88 mm
+       ═══════════════════════════════════════════════════════════════ -->
+
+  <!-- Campo 5 — Nome do Paciente -->
+  <span class="campo" style="top:55.5mm; left:6mm; width:156mm; font-weight:bold; font-size:8.5pt;">
+    <%= dados.pacNome || '' %>
+  </span>
+
+  <!-- Campo 6 — Nº do Prontuário -->
+  <span class="campo" style="top:55.5mm; left:167mm; width:37mm;">
+    <%= dados.pacProntuario || '' %>
+  </span>
+
+  <!-- Campo 7 — CNS (15 dígitos) -->
+  <span class="campo" style="top:64.5mm; left:6mm; width:64mm; letter-spacing:1.4mm;">
+    <%= dados.pacCNS || '' %>
+  </span>
+
+  <!-- Campo 8 — Data de Nascimento (DD/MM/AAAA) -->
+  <span class="campo" style="top:64.5mm; left:79mm; width:30mm; letter-spacing:0.8mm;">
+    <%= dados.pacDN || '' %>
+  </span>
+
+  <!-- Campo 9 — Sexo: marca "X" na caixa Masc ou Fem -->
+  <%
+    const isMasc = (dados.pacSexo || '').toLowerCase().startsWith('m');
+    const isFem  = !isMasc;
+  %>
+  <% if (isMasc) { %>
+  <span class="campo" style="top:64.2mm; left:115.8mm; font-size:7pt;">X</span>
+  <% } else { %>
+  <span class="campo" style="top:64.2mm; left:124mm; font-size:7pt;">X</span>
+  <% } %>
+
+  <!-- Campo 10 — Raça/Cor -->
+  <span class="campo" style="top:64.5mm; left:133mm; width:16mm;">
+    <%= dados.pacRacaCor || '' %>
+  </span>
+
+  <!-- Campo 10.1 — Etnia -->
+  <span class="campo" style="top:64.5mm; left:152mm; width:20mm;">
+    <%= dados.pacEtnia || '' %>
+  </span>
+
+  <!-- Campo 11 — Nome da Mãe -->
+  <span class="campo" style="top:73mm; left:6mm; width:116mm;">
+    <%= dados.pacNomeMae || '' %>
+  </span>
+
+  <!-- Campo 12 — Telefone de Contato (DDD + Nº) -->
+  <span class="campo" style="top:73mm; left:127mm; width:12mm; letter-spacing:1mm;">
+    <%= dados.pacTelDDD || '' %>
+  </span>
+  <span class="campo" style="top:73mm; left:143mm; width:30mm; letter-spacing:1mm;">
+    <%= dados.pacTelNum || '' %>
+  </span>
+
+  <!-- Campo 13 — Nome do Responsável -->
+  <span class="campo" style="top:80.5mm; left:6mm; width:116mm;">
+    <%= dados.pacNomeResponsavel || '' %>
+  </span>
+
+  <!-- Campo 14 — Telefone do Responsável (DDD + Nº) -->
+  <span class="campo" style="top:80.5mm; left:127mm; width:12mm; letter-spacing:1mm;">
+    <%= dados.pacRespDDD || '' %>
+  </span>
+  <span class="campo" style="top:80.5mm; left:143mm; width:30mm; letter-spacing:1mm;">
+    <%= dados.pacRespTel || '' %>
+  </span>
+
+  <!-- Campo 15 — Endereço (Rua, Nº, Bairro) -->
+  <span class="campo" style="top:88mm; left:6mm; width:198mm;">
+    <%= dados.pacEndereco || '' %>
+  </span>
+
+  <!-- Campo 16 — Município de Residência -->
+  <span class="campo" style="top:95.5mm; left:6mm; width:100mm;">
+    <%= dados.pacMunicipio || '' %>
+  </span>
+
+  <!-- Campo 17 — Cód. IBGE Município -->
+  <span class="campo" style="top:95.5mm; left:112mm; width:30mm; letter-spacing:1mm;">
+    <%= dados.pacCodIBGE || '' %>
+  </span>
+
+  <!-- Campo 18 — UF -->
+  <span class="campo" style="top:95.5mm; left:148mm; width:12mm; letter-spacing:1mm;">
+    <%= dados.pacUF || '' %>
+  </span>
+
+  <!-- Campo 19 — CEP (XXXXX-XXX) -->
+  <span class="campo" style="top:95.5mm; left:164mm; width:36mm; letter-spacing:1.2mm;">
+    <%= dados.pacCEP || '' %>
+  </span>
+
+  <!-- ═══════════════════════════════════════════════════════════════
+       JUSTIFICATIVA DA INTERNAÇÃO
+       Campos 20–26  |  top ≈ 105–185 mm
+       ═══════════════════════════════════════════════════════════════ -->
+
+  <!-- Campo 20 — Principais sinais e sintomas clínicos -->
+  <span class="campo-ml" style="top:110mm; left:6mm; width:198mm; height:32mm; font-size:7.5pt;">
+    <%= dados.sinaisSintomas || '' %>
+  </span>
+
+  <!-- Campo 21 — Condições que justificam a internação -->
+  <span class="campo-ml" style="top:146mm; left:6mm; width:198mm; height:16mm; font-size:7.5pt;">
+    <%= dados.condicoesInternacao || '' %>
+  </span>
+
+  <!-- Campo 22 — Principais resultados de provas diagnósticas -->
+  <span class="campo-ml" style="top:166mm; left:6mm; width:198mm; height:14mm; font-size:7.5pt;">
+    <%= dados.resultadosExames || '' %>
+  </span>
+
+  <!-- Campo 23 — Diagnóstico inicial -->
+  <span class="campo" style="top:183.5mm; left:6mm; width:66mm; font-size:7.5pt;">
+    <%= dados.diagnosticoInicial || '' %>
+  </span>
+
+  <!-- Campo 24 — CID-10 Principal -->
+  <span class="campo" style="top:183.5mm; left:79mm; width:22mm; letter-spacing:1mm; font-weight:bold;">
+    <%= dados.cidPrincipal || '' %>
+  </span>
+
+  <!-- Campo 25 — CID-10 Secundário -->
+  <span class="campo" style="top:183.5mm; left:107mm; width:22mm; letter-spacing:1mm;">
+    <%= dados.cidSecundario || '' %>
+  </span>
+
+  <!-- Campo 26 — CID-10 Causas Associadas -->
+  <span class="campo" style="top:183.5mm; left:137mm; width:67mm; letter-spacing:1mm;">
+    <%= dados.cidCausas || '' %>
+  </span>
+
+  <!-- ═══════════════════════════════════════════════════════════════
+       PROCEDIMENTO SOLICITADO
+       Campos 27–34  |  top ≈ 192–225 mm
+       ═══════════════════════════════════════════════════════════════ -->
+
+  <!-- Campo 27 — Descrição do procedimento solicitado -->
+  <span class="campo" style="top:196mm; left:6mm; width:130mm; font-size:7.5pt;">
+    <%= dados.procDescricao || '' %>
+  </span>
+
+  <!-- Campo 28 — Código do procedimento -->
+  <span class="campo" style="top:196mm; left:143mm; width:61mm; letter-spacing:1.5mm; font-weight:bold;">
+    <%= dados.procCodigo || '' %>
+  </span>
+
+  <!-- Campo 29 — Clínica -->
+  <span class="campo" style="top:204.5mm; left:6mm; width:36mm; font-size:7.5pt;">
+    <%= dados.clinica || '' %>
+  </span>
+
+  <!-- Campo 30 — Caráter da internação -->
+  <span class="campo" style="top:204.5mm; left:48mm; width:40mm; font-size:7.5pt;">
+    <%= dados.carater || '' %>
+  </span>
+
+  <!-- Campo 31 — Tipo de documento (CNS ou CPF marcado com X) -->
+  <%
+    const docCNS = (dados.docTipo || '').toUpperCase() === 'CNS';
+    const docCPF = (dados.docTipo || '').toUpperCase() === 'CPF';
+  %>
+  <% if (docCNS) { %>
+  <span class="campo" style="top:204.2mm; left:95.5mm; font-size:7pt;">X</span>
+  <% } else if (docCPF) { %>
+  <span class="campo" style="top:204.2mm; left:108mm; font-size:7pt;">X</span>
+  <% } %>
+
+  <!-- Campo 32 — Nº documento do profissional solicitante -->
+  <span class="campo" style="top:204.5mm; left:120mm; width:84mm; letter-spacing:1mm; font-size:7.5pt;">
+    <%= dados.docNumero || '' %>
+  </span>
+
+  <!-- Campo 33 — Nome do profissional solicitante/assistente -->
+  <span class="campo" style="top:212.5mm; left:6mm; width:110mm; font-size:7.5pt;">
+    <%= dados.medNome || '' %>
+  </span>
+
+  <!-- Campo 34 — Data da solicitação -->
+  <span class="campo" style="top:212.5mm; left:122mm; width:36mm; letter-spacing:0.8mm; font-size:7.5pt;">
+    <%= dados.dataSolicitacao || '' %>
+  </span>
+
+  <!-- Campo 35 — Assinatura e carimbo: área livre (sem texto dinâmico) -->
+
+</div>
+</body>
+</html>
