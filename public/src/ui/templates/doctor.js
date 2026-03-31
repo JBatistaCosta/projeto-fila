@@ -22,10 +22,11 @@ export const doctor = (patients, userUid, state) => {
         return (a.receptionTimestamp?.seconds || 0) - (b.receptionTimestamp?.seconds || 0);
     };
 
-    const waiting = patients.filter(p => p.status === 'aguardando-atendimento').sort(sorter);
-    const returning = patients.filter(p => p.status === 'aguardando-retorno' || p.status === 'chamado-retorno').sort((a, b) => (a.receptionTimestamp?.seconds || 0) - (b.receptionTimestamp?.seconds || 0));
-    const attended = patients.filter(p => (p.status === 'em-atendimento' || p.status === 'chamado-medico' || p.status === 'em-retorno') && p.attendedBy === userUid);
-    const activePatient = attended.find(p => p.status === 'em-atendimento' || p.status === 'em-retorno');
+    const waiting        = patients.filter(p => p.status === 'aguardando-atendimento').sort(sorter);
+    const returning      = patients.filter(p => p.status === 'aguardando-retorno' || p.status === 'chamado-retorno').sort((a, b) => (a.receptionTimestamp?.seconds || 0) - (b.receptionTimestamp?.seconds || 0));
+    const attended       = patients.filter(p => (p.status === 'em-atendimento' || p.status === 'chamado-medico' || p.status === 'em-retorno') && p.attendedBy === userUid);
+    const calledByOthers = patients.filter(p => p.status === 'chamado-medico' && p.attendedBy !== userUid).sort(sorter);
+    const activePatient  = attended.find(p => p.status === 'em-atendimento' || p.status === 'em-retorno');
     const allQueuePatients = [...attended, ...waiting];
 
     const isCollapsed = state.doctorQueueCollapsed;
@@ -133,9 +134,10 @@ export const doctor = (patients, userUid, state) => {
                         <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 19l-7-7 7-7" /></svg>
                     </button>
                 </div>
-                <div class="overflow-y-auto flex-1">
-                    ${renderQueueTable(allQueuePatients, 'doctor', 'Fila Médica', 'bg-blue-50/50')}
+                <div id="doctor-queue-scroll" class="overflow-y-auto flex-1">
                     ${returning.length > 0 ? renderReturnTable(returning) : ''}
+                    ${calledByOthers.length > 0 ? renderCalledByOthersSection(calledByOthers, riskColors) : ''}
+                    ${renderQueueTable(allQueuePatients, 'doctor', 'Fila Médica', 'bg-blue-50/50')}
                 </div>
             </div>
         `;
@@ -935,3 +937,49 @@ export const doctor = (patients, userUid, state) => {
 
     return html;
 };
+
+/**
+ * Renderiza seção read-only de pacientes chamados por outro consultório.
+ * Nome em itálico/cinza, sem botões de ação, badge "CHAMADO EM OUTRO CONSULTÓRIO".
+ */
+function renderCalledByOthersSection(patients, colors) {
+    const rc = colors || {
+        1: { bg: 'bg-red-100', text: 'text-red-700', label: 'EMERGÊNCIA' },
+        2: { bg: 'bg-orange-100', text: 'text-orange-700', label: 'MUITO URGENTE' },
+        3: { bg: 'bg-yellow-100', text: 'text-yellow-700', label: 'URGENTE' },
+        4: { bg: 'bg-green-100', text: 'text-green-700', label: 'POUCO URGENTE' },
+        5: { bg: 'bg-blue-100', text: 'text-blue-700', label: 'NÃO URGENTE' },
+        6: { bg: 'bg-gray-100', text: 'text-gray-600', label: 'ELETIVO' }
+    };
+
+    const rows = patients.map(p => {
+        const style = rc[p.priority] || rc[6];
+        const sala = p.calledByRoom ? ` · ${p.calledByRoom}` : '';
+        return `
+        <tr class="bg-gray-50 border-b last:border-0">
+            <td class="px-3 py-2 text-xs italic text-gray-400 max-w-[180px] truncate">${p.name || '—'}</td>
+            <td class="px-2 py-2 text-center">
+                <span class="text-[10px] font-bold px-1.5 py-0.5 rounded opacity-60 ${style.bg} ${style.text}">${style.label}</span>
+            </td>
+            <td class="px-2 py-2 text-xs text-gray-400 italic">${p.age || '—'}</td>
+            <td class="px-2 py-2">
+                <span class="text-[9px] font-bold bg-yellow-50 text-yellow-700 border border-yellow-200 px-1.5 py-0.5 rounded whitespace-nowrap">
+                    CHAMADO EM OUTRO CONSULTÓRIO${sala}
+                </span>
+            </td>
+        </tr>`;
+    }).join('');
+
+    return `
+    <div class="border-t-2 border-yellow-200">
+        <div class="px-3 py-1.5 bg-yellow-50 flex items-center gap-2">
+            <svg xmlns="http://www.w3.org/2000/svg" class="h-3 w-3 text-yellow-600 flex-shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01M10.29 3.86L1.82 18a2 2 0 001.71 3h16.94a2 2 0 001.71-3L13.71 3.86a2 2 0 00-3.42 0z"/>
+            </svg>
+            <span class="text-[10px] font-bold text-yellow-700 uppercase">Em outro consultório (${patients.length})</span>
+        </div>
+        <table class="w-full text-left">
+            <tbody>${rows}</tbody>
+        </table>
+    </div>`;
+}

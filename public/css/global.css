@@ -32,6 +32,19 @@
 /* ─── Modal Scroll Lock ──────────────────────────────────────── */
 body.modal-open { overflow: hidden; }
 
+/* ─── Modal Freeze: paralisa o fundo quando modal está aberto ── */
+body.modal-open #main-app-container {
+    pointer-events: none;
+    user-select: none;
+}
+body.modal-open #modal {
+    pointer-events: auto;
+}
+body.modal-open #modal * {
+    pointer-events: auto;
+    user-select: auto;
+}
+
 /* ─── Base ────────────────────────────────────────────────────── */
 * { box-sizing: border-box; }
 

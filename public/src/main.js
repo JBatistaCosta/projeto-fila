@@ -1510,6 +1510,14 @@ function render() {
                 };
                 window._soapEditors.subjective.quill?.on('text-change', _quillSave);
                 window._soapEditors.objective.quill?.on('text-change', _quillSave);
+
+                // Auto-save scroll positions on scroll
+                const _scrollSave = () => {
+                    if (window._doctorScrollTimer) clearTimeout(window._doctorScrollTimer);
+                    window._doctorScrollTimer = setTimeout(() => saveDoctorDraft(window.selectedDoctorPatientId), 500);
+                };
+                document.getElementById('doctor-queue-scroll')?.addEventListener('scroll', _scrollSave, { passive: true });
+                document.getElementById('doctor-form-container')?.addEventListener('scroll', _scrollSave, { passive: true });
             })();
         }
     }
@@ -2989,6 +2997,21 @@ function setupAllListeners() {
         }
         // Filtrar pacientes com soft-delete (isDeleted: true são removidos da fila ativa)
         state.patients = newPatients.filter(p => !p.isDeleted);
+
+        // Auto-recall: reverter chamado-medico cujo callLockUntil já expirou
+        const _now = Date.now();
+        for (const p of state.patients) {
+            if (p.status === 'chamado-medico' &&
+                p.callLockUntil?.seconds &&
+                p.callLockUntil.seconds * 1000 < _now) {
+                updateDoc(doc(db, `institutions/${state.establishmentId}/patients`, p.id), {
+                    status: 'aguardando-atendimento',
+                    attendedBy: null,
+                    callLockUntil: null
+                }).catch(() => {});
+            }
+        }
+
         render();
     });
 
@@ -8351,6 +8374,8 @@ function saveDoctorDraft(patientId) {
             subjective: subjEditor?.getSelection() || null,
             objective:  objEditor?.getSelection()  || null,
         },
+        scrollQueue: document.getElementById('doctor-queue-scroll')?.scrollTop || 0,
+        scrollForm:  document.getElementById('doctor-form-container')?.scrollTop || 0,
         _version: 4
     };
     try { localStorage.setItem(_doctorDraftKey(resolvedId), JSON.stringify(d)); } catch (_) {}
@@ -8419,6 +8444,30 @@ function loadDoctorDraft(patientId) {
         // Restaurar aba ativa
         if (d.activeTab) {
             setTimeout(() => window.setDoctorActiveTab?.(d.activeTab), 0);
+        }
+        // Restaurar cursor Quill (subjective / objective)
+        if (d.selections?.subjective) {
+            setTimeout(() => {
+                try { window._soapEditors?.subjective?.setSelection(d.selections.subjective); } catch (_) {}
+            }, 150);
+        }
+        if (d.selections?.objective) {
+            setTimeout(() => {
+                try { window._soapEditors?.objective?.setSelection(d.selections.objective); } catch (_) {}
+            }, 150);
+        }
+        // Restaurar scroll dos painéis
+        if (d.scrollQueue) {
+            setTimeout(() => {
+                const el = document.getElementById('doctor-queue-scroll');
+                if (el) el.scrollTop = d.scrollQueue;
+            }, 200);
+        }
+        if (d.scrollForm) {
+            setTimeout(() => {
+                const el = document.getElementById('doctor-form-container');
+                if (el) el.scrollTop = d.scrollForm;
+            }, 200);
         }
         const hasContent = d.subjective || d.objective || d.assessment || d.aihData;
         if (hasContent) {
