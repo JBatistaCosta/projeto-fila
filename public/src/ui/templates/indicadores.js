@@ -15,7 +15,14 @@ export const monitoring = (patients, uid, attendedToday = []) => {
         if (legalPriorityDifference !== 0) return legalPriorityDifference;
         return (a.receptionTimestamp?.seconds || 0) - (b.receptionTimestamp?.seconds || 0);
     };
-    const waiting = patients.filter(p => p.status === 'aguardando-atendimento').sort(sorter);
+    const waiting   = patients.filter(p => p.status === 'aguardando-atendimento').sort(sorter);
+    const returning = patients.filter(p => p.status === 'aguardando-retorno' || p.status === 'chamado-retorno').sort(sorter);
+    const inService = patients.filter(p =>
+        p.status === 'em-atendimento' || p.status === 'em-retorno' ||
+        p.status === 'em-triagem' || p.status === 'chamado-medico' ||
+        p.status === 'chamado-triagem' || p.status === 'em-enfermaria' ||
+        p.status === 'aguardando-internamento'
+    ).sort(sorter);
 
     return `
         <div class="flex flex-col md:flex-row md:items-center justify-between gap-4 mb-8">
@@ -89,6 +96,55 @@ export const monitoring = (patients, uid, attendedToday = []) => {
             </table>
         </div>
     </div>
+
+    ${returning.length > 0 ? `
+    <div class="bg-white rounded-xl shadow-lg border-t-4 border-purple-500 overflow-hidden">
+        <div class="p-4 bg-purple-50 border-b border-purple-100 flex justify-between items-center">
+            <h3 class="text-lg font-bold text-purple-800 uppercase tracking-wider">🔄 Aguardando Retorno Médico</h3>
+            <span class="bg-purple-600 text-white px-3 py-1 rounded-full text-xs font-bold">${returning.length} Pacientes</span>
+        </div>
+        <div class="overflow-x-auto text-left">
+            <table class="w-full text-sm">
+                <thead class="bg-gray-50 text-gray-600 uppercase text-xs font-semibold">
+                    <tr>
+                        <th class="px-6 py-3">Nome do Paciente</th>
+                        <th class="px-6 py-3">Nascimento (Idade)</th>
+                        <th class="px-6 py-3 text-center">Classificação</th>
+                        <th class="px-6 py-3">Origem</th>
+                        <th class="px-6 py-3 text-center">Status</th>
+                    </tr>
+                </thead>
+                <tbody class="divide-y divide-gray-100">
+                    ${returning.map(p => {
+                        const prio = getPriorityClass(p.priority);
+                        const isCalled = p.status === 'chamado-retorno';
+                        return `
+                        <tr class="hover:bg-purple-50/30 transition-colors ${isCalled ? 'bg-yellow-50' : ''}">
+                            <td class="px-6 py-4 font-semibold text-gray-800 uppercase">${p.name}</td>
+                            <td class="px-6 py-4 text-gray-500 whitespace-nowrap">
+                                ${formatBirthdateString(p.birthdate)}
+                                <span class="text-gray-400 ml-1 font-medium">(${p.age})</span>
+                            </td>
+                            <td class="px-6 py-4 text-center">
+                                <span class="inline-block w-24 px-2 py-1 rounded text-[10px] font-black uppercase ${prio.bgc} ${prio.textc} shadow-sm border border-black/5">
+                                    ${prio.text}
+                                </span>
+                            </td>
+                            <td class="px-6 py-4 text-xs text-gray-600">
+                                <span class="bg-purple-50 text-purple-700 px-2 py-0.5 rounded font-bold">${p.returnOrigin || 'Enfermaria'}</span>
+                            </td>
+                            <td class="px-6 py-4 text-center">
+                                ${isCalled
+                                    ? '<span class="px-2 py-1 bg-yellow-100 text-yellow-800 rounded text-[10px] font-bold animate-pulse">CHAMADO</span>'
+                                    : '<span class="px-2 py-1 bg-purple-100 text-purple-700 rounded text-[10px] font-bold">AGUARDANDO</span>'
+                                }
+                            </td>
+                        </tr>`;
+                    }).join('')}
+                </tbody>
+            </table>
+        </div>
+    </div>` : ''}
 
     <div class="bg-white rounded-xl shadow-lg border-t-4 border-green-500 overflow-hidden">
         <div class="p-4 bg-green-50 border-b border-green-100 flex justify-between items-center">

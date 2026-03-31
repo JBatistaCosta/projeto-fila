@@ -4,321 +4,183 @@
     <meta charset="UTF-8">
     <title>Folha de Admissão Hospitalar</title>
     <style>
-        :root { --border: 1px solid #000; }
-        * { box-sizing: border-box; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
         @page { size: A4 portrait; margin: 0; }
-        body { margin: 0; padding: 0; background: #eee; font-family: Arial, Helvetica, sans-serif; font-size: 9pt; color: #000; }
+        * { box-sizing: border-box; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+        body { margin: 0; padding: 0; background: #eee; font-family: "Helvetica Neue", Helvetica, Arial, sans-serif; font-size: 9pt; color: #000; }
 
         .sheet {
             background: #fff;
             width: 210mm;
             min-height: 297mm;
             margin: 0 auto;
-            padding: 6mm 8mm;
+            padding: 12mm 15mm;
             display: flex;
             flex-direction: column;
-            gap: 0;
         }
-        @media print {
-            body { background: none; }
-            .sheet { margin: 0; box-shadow: none; }
-            .no-print { display: none !important; }
-        }
+        @media print { body { background: none; } .sheet { margin: 0; box-shadow: none; } .no-print { display: none !important; } }
         @media screen { .sheet { box-shadow: 0 0 12px rgba(0,0,0,.2); margin: 10mm auto; } }
 
-        .title-bar {
-            display: flex;
-            align-items: stretch;
-            border: var(--border);
-            border-bottom: none;
-        }
-        .title-fa {
-            min-width: 22mm;
-            display: flex;
-            flex-direction: column;
-            align-items: center;
-            justify-content: center;
-            border-right: var(--border);
-            padding: 3px 4px;
-            font-weight: 900;
-            font-size: 11pt;
-            color: #0e7c6e;
-            letter-spacing: -1px;
-        }
-        .title-fa small { font-size: 5pt; font-weight: bold; color: #000; letter-spacing: 0; }
-        .title-main {
-            flex: 1;
-            text-align: center;
-            font-weight: 900;
-            font-size: 10.5pt;
-            text-transform: uppercase;
-            letter-spacing: 0.3px;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            padding: 4px 6px;
-        }
-        .title-inst {
-            min-width: 55mm;
-            border-left: var(--border);
-            padding: 3px 5px;
-            font-size: 7.5pt;
-            display: flex;
-            flex-direction: column;
-            justify-content: center;
-        }
-        .title-inst .inst-name { font-weight: 900; font-size: 8pt; }
+        /* ── Cabeçalho estilo receita ── */
+        .header-container { display: flex; flex-direction: column; border-bottom: 2px solid #000; padding-bottom: 5px; margin-bottom: 8px; }
+        .header-top { display: flex; justify-content: space-between; align-items: center; width: 100%; }
+        .header-logo { height: 38px; width: auto; max-width: 90px; object-fit: contain; }
+        .header-text { text-align: center; line-height: 1.2; flex: 1; padding: 0 6px; }
+        .header-mantenedora { font-size: 7.5pt; text-transform: uppercase; color: #444; }
+        .header-hospital { font-size: 10pt; font-weight: 900; text-transform: uppercase; color: #000; text-align: center; margin-top: 3px; }
 
-        .section { border: var(--border); border-top: none; }
-        .sec-header {
-            background: #d4ede8;
-            font-weight: bold;
-            font-size: 7.5pt;
-            text-transform: uppercase;
-            padding: 2px 5px;
-            border-bottom: var(--border);
-            letter-spacing: 0.3px;
-        }
-        .row { display: flex; border-bottom: var(--border); }
-        .row:last-child { border-bottom: none; }
-        .cell {
-            padding: 2px 5px;
-            border-right: var(--border);
-            min-height: 16px;
-            display: flex;
-            flex-direction: column;
-            justify-content: flex-start;
-        }
-        .cell:last-child { border-right: none; }
-        .cell .lbl { font-size: 6.5pt; font-weight: bold; color: #555; text-transform: uppercase; line-height: 1.1; }
-        .cell .val { font-size: 9pt; font-weight: normal; line-height: 1.2; }
-        .cell .val.bold { font-weight: bold; }
-
-        .w15 { width: 15%; flex: none; }
-        .w20 { width: 20%; flex: none; }
-        .w25 { width: 25%; flex: none; }
-        .w30 { width: 30%; flex: none; }
-        .w35 { width: 35%; flex: none; }
-        .w40 { width: 40%; flex: none; }
-        .w50 { width: 50%; flex: none; }
-        .flex1 { flex: 1; }
-
-        .textarea-cell {
-            padding: 3px 5px;
-            min-height: 22mm;
-            font-size: 9pt;
-            line-height: 1.5;
-            white-space: pre-wrap;
-            word-break: break-word;
-        }
-        .textarea-cell.small  { min-height: 14mm; }
-        .textarea-cell.medium { min-height: 28mm; }
-        .textarea-cell.large  { min-height: 38mm; }
-
-        .sign-row { display: flex; border-top: var(--border); }
-        .sign-cell {
-            flex: 1;
-            border-right: var(--border);
-            padding: 2px 5px;
-            min-height: 20mm;
-        }
-        .sign-cell:last-child { border-right: none; }
-        .sign-cell .lbl { font-size: 6.5pt; font-weight: bold; color: #555; text-transform: uppercase; }
-        .sign-line { border-bottom: var(--border); margin: 10px 5px 2px 5px; }
-        .sign-name { font-size: 7.5pt; text-align: center; }
-
-        .sys-footer {
-            margin-top: 3px;
-            font-size: 6.5pt;
-            color: #666;
+        /* ── Título do documento ── */
+        .doc-title {
             display: flex;
             justify-content: space-between;
-        }
-
-        .print-btn {
-            position: fixed;
-            bottom: 18px;
-            right: 18px;
-            padding: 10px 20px;
-            background: #0e7c6e;
-            color: #fff;
-            font-size: 11pt;
+            align-items: baseline;
+            font-size: 10pt;
             font-weight: bold;
-            border: none;
-            border-radius: 8px;
-            cursor: pointer;
-            box-shadow: 0 4px 12px rgba(0,0,0,.25);
+            text-transform: uppercase;
+            border-left: 4px solid #0e7c6e;
+            padding-left: 6px;
+            margin-bottom: 7px;
+            color: #000;
         }
+        .fa-badge { background: #0e7c6e; color: #fff; font-size: 7.5pt; font-weight: 900; padding: 1px 6px; border-radius: 3px; margin-right: 5px; letter-spacing: 0.5px; }
+        .doc-meta { font-size: 7pt; font-weight: normal; color: #555; text-align: right; line-height: 1.5; }
+
+        /* ── Caixa de identificação ── */
+        .section-label { font-size: 6.5pt; font-weight: bold; color: #36454F; text-transform: uppercase; margin-bottom: 2px; letter-spacing: 0.4px; }
+        .data-box { border: 1px solid #000; border-radius: 3px; padding: 4px 7px; margin-bottom: 6px; font-size: 8pt; line-height: 1.5; }
+
+        /* ── Seções clínicas ── */
+        .clin-section { border: 1px solid #000; border-top: none; }
+        .clin-section.first { border-top: 1px solid #000; }
+        .clin-header { background: #d4ede8; font-weight: bold; font-size: 6.5pt; text-transform: uppercase; padding: 2px 5px; border-bottom: 1px solid #000; letter-spacing: 0.3px; }
+        .clin-body { padding: 3px 5px; font-size: 8.5pt; line-height: 1.4; white-space: pre-wrap; word-break: break-word; }
+        .clin-body.h-sm  { min-height: 12mm; }
+        .clin-body.h-med { min-height: 20mm; }
+        .clin-row { display: flex; }
+        .clin-col { flex: 1; }
+        .clin-col + .clin-col { border-left: 1px solid #000; }
+        .clin-col-lbl { font-size: 6pt; font-weight: bold; color: #555; text-transform: uppercase; display: block; margin-bottom: 2px; }
+
+        /* ── CID referência ── */
+        .cid-row { display: flex; border: 1px solid #000; border-top: none; }
+        .cid-cell { padding: 2px 5px; font-size: 7.5pt; border-right: 1px solid #000; }
+        .cid-cell:last-child { border-right: none; flex: 1; }
+        .cid-cell .lbl { font-size: 6pt; font-weight: bold; color: #555; text-transform: uppercase; display: block; }
+
+        /* ── Assinaturas ── */
+        .sign-row { display: flex; border: 1px solid #000; border-top: none; margin-top: auto; }
+        .sign-cell { flex: 1; border-right: 1px solid #000; padding: 3px 5px; min-height: 18mm; }
+        .sign-cell:last-child { border-right: none; }
+        .sign-cell .lbl { font-size: 6pt; font-weight: bold; color: #555; text-transform: uppercase; }
+        .sign-line { border-bottom: 1px solid #000; margin: 8px 5px 2px 5px; }
+        .sign-name { font-size: 7pt; text-align: center; }
+
+        .sys-footer { margin-top: 4px; font-size: 6pt; color: #666; display: flex; justify-content: space-between; }
+
+        .print-btn { position: fixed; bottom: 18px; right: 18px; padding: 10px 20px; background: #0e7c6e; color: #fff; font-size: 11pt; font-weight: bold; border: none; border-radius: 8px; cursor: pointer; box-shadow: 0 4px 12px rgba(0,0,0,.25); }
     </style>
 </head>
 <body>
 <div class="sheet">
 
-    <!-- ── Título ── -->
-    <div class="title-bar">
-        <div class="title-fa">FA<br><small>ADMISSÃO<br>HOSPITALAR</small></div>
-        <div class="title-main">Folha de Admissão Hospitalar</div>
-        <div class="title-inst">
-            <span class="lbl" style="font-size:6.5pt;font-weight:bold;color:#555;text-transform:uppercase;">Estabelecimento</span>
-            <span class="inst-name" id="fa-inst-nome">— Nome da Instituição —</span>
-            <span style="font-size:7pt;">CNES: <span id="fa-inst-cnes">0000000</span></span>
+    <!-- ── Cabeçalho estilo receita ── -->
+    <div class="header-container">
+        <div class="header-top">
+            <span id="fa-logo-left-placeholder" style="width:38px;display:inline-block;"></span>
+            <img id="fa-logo-left"  class="header-logo" alt="" style="display:none;">
+            <div class="header-text">
+                <div class="header-mantenedora" id="fa-mantenedora"></div>
+            </div>
+            <img id="fa-logo-right" class="header-logo" alt="" style="display:none;">
+            <span id="fa-logo-right-placeholder" style="width:38px;display:inline-block;"></span>
         </div>
+        <div class="header-hospital" id="fa-inst-nome"></div>
     </div>
 
-    <!-- ── Cabeçalho: data/hora ── -->
-    <div class="section">
-        <div class="row">
-            <div class="cell flex1">
-                <span class="lbl">Data de Admissão</span>
-                <span class="val" id="fa-data-emissao"></span>
-            </div>
-            <div class="cell w20">
-                <span class="lbl">Hora</span>
-                <span class="val" id="fa-hora-emissao"></span>
-            </div>
-            <div class="cell w30">
-                <span class="lbl">Médico Admitente</span>
-                <span class="val bold" id="fa-med-nome"></span>
-            </div>
-            <div class="cell w25">
-                <span class="lbl">CRM</span>
-                <span class="val" id="fa-med-crm"></span>
-            </div>
-        </div>
+    <!-- ── Título ── -->
+    <div class="doc-title">
+        <div><span class="fa-badge">FA</span> Folha de Admissão Hospitalar</div>
+        <div class="doc-meta" id="fa-doc-meta"></div>
     </div>
 
     <!-- ── Identificação do Paciente ── -->
-    <div class="section">
-        <div class="sec-header">Identificação do Paciente</div>
-        <div class="row">
-            <div class="cell flex1">
-                <span class="lbl">Nome Completo</span>
-                <span class="val bold" id="fa-pac-nome"></span>
-            </div>
-            <div class="cell w20">
-                <span class="lbl">Data de Nascimento</span>
-                <span class="val" id="fa-pac-dn"></span>
-            </div>
-            <div class="cell w15">
-                <span class="lbl">Sexo</span>
-                <span class="val" id="fa-pac-sexo"></span>
-            </div>
-        </div>
-        <div class="row">
-            <div class="cell w30">
-                <span class="lbl">CPF</span>
-                <span class="val" id="fa-pac-cpf"></span>
-            </div>
-            <div class="cell w30">
-                <span class="lbl">CNS</span>
-                <span class="val" id="fa-pac-cns"></span>
-            </div>
-            <div class="cell flex1">
-                <span class="lbl">Alergias</span>
-                <span class="val" id="fa-alergias-val" style="color:#c0392b;font-weight:bold;"></span>
-            </div>
-        </div>
-    </div>
+    <div class="section-label">Identificação do Paciente</div>
+    <div class="data-box" id="fa-patient-box"></div>
 
     <!-- ── Motivo da Internação ── -->
-    <div class="section">
-        <div class="sec-header">Motivo da Internação</div>
-        <div class="row">
-            <div class="cell flex1 textarea-cell small" id="fa-motivo-val"></div>
-        </div>
+    <div class="clin-section first">
+        <div class="clin-header">Motivo da Internação</div>
+        <div class="clin-body h-sm" id="fa-motivo-val"></div>
     </div>
 
-    <!-- ── História da Doença Atual (HDA) ── -->
-    <div class="section">
-        <div class="sec-header">História da Doença Atual (HDA)</div>
-        <div class="row">
-            <div class="cell flex1 textarea-cell large" id="fa-hda-val"></div>
-        </div>
+    <!-- ── HDA ── -->
+    <div class="clin-section">
+        <div class="clin-header">História da Doença Atual (HDA)</div>
+        <div class="clin-body h-med" id="fa-hda-val"></div>
     </div>
 
     <!-- ── Antecedentes + Medicamentos ── -->
-    <div class="section">
-        <div class="sec-header">Antecedentes Patológicos / Medicamentos em Uso</div>
-        <div class="row">
-            <div class="cell w50 textarea-cell medium" style="border-right:var(--border);">
-                <span class="lbl" style="display:block;margin-bottom:2px;">Antecedentes Patológicos</span>
-                <span id="fa-antecedentes-val"></span>
+    <div class="clin-section">
+        <div class="clin-header">Antecedentes Patológicos / Medicamentos em Uso</div>
+        <div class="clin-row">
+            <div class="clin-col">
+                <div class="clin-body h-sm">
+                    <span class="clin-col-lbl">Antecedentes Patológicos</span>
+                    <span id="fa-antecedentes-val"></span>
+                </div>
             </div>
-            <div class="cell flex1 textarea-cell medium">
-                <span class="lbl" style="display:block;margin-bottom:2px;">Medicamentos em Uso</span>
-                <span id="fa-medicamentos-val"></span>
-            </div>
-        </div>
-    </div>
-
-    <!-- ── Exame Físico de Entrada ── -->
-    <div class="section">
-        <div class="sec-header">Exame Físico de Entrada</div>
-        <div class="row">
-            <div class="cell flex1 textarea-cell large" id="fa-exame-fisico-val"></div>
-        </div>
-    </div>
-
-    <!-- ── Hipóteses Diagnósticas + Conduta ── -->
-    <div class="section">
-        <div class="sec-header">Hipóteses Diagnósticas / Conduta Inicial</div>
-        <div class="row">
-            <div class="cell w50 textarea-cell medium" style="border-right:var(--border);">
-                <span class="lbl" style="display:block;margin-bottom:2px;">Hipóteses Diagnósticas</span>
-                <span id="fa-hipoteses-val"></span>
-            </div>
-            <div class="cell flex1 textarea-cell medium">
-                <span class="lbl" style="display:block;margin-bottom:2px;">Conduta Inicial</span>
-                <span id="fa-conduta-val"></span>
+            <div class="clin-col">
+                <div class="clin-body h-sm">
+                    <span class="clin-col-lbl">Medicamentos em Uso</span>
+                    <span id="fa-medicamentos-val"></span>
+                </div>
             </div>
         </div>
     </div>
 
-    <!-- ── CID AIH referenciados (se houver) ── -->
-    <div class="section" id="fa-cid-section">
-        <div class="sec-header">CID-10 (Referência AIH)</div>
-        <div class="row">
-            <div class="cell w20">
-                <span class="lbl">CID Principal</span>
-                <span class="val bold" id="fa-cid-principal-val"></span>
-            </div>
-            <div class="cell w30">
-                <span class="lbl">Diagnóstico</span>
-                <span class="val" id="fa-cid-principal-nome"></span>
-            </div>
-            <div class="cell w20">
-                <span class="lbl">CID Secundário</span>
-                <span class="val" id="fa-cid-secundario-val"></span>
-            </div>
-            <div class="cell flex1">
-                <span class="lbl">Diagnóstico</span>
-                <span class="val" id="fa-cid-secundario-nome"></span>
-            </div>
+    <!-- ── Exame Físico ── -->
+    <div class="clin-section">
+        <div class="clin-header">Exame Físico de Entrada</div>
+        <div class="clin-body h-med" id="fa-exame-fisico-val"></div>
+    </div>
+
+    <!-- ── Hipóteses Diagnósticas ── -->
+    <div class="clin-section">
+        <div class="clin-header">Hipóteses Diagnósticas</div>
+        <div class="clin-body h-sm" id="fa-hipoteses-val"></div>
+    </div>
+
+    <!-- ── CID-10 (referência AIH) ── -->
+    <div id="fa-cid-section">
+        <div class="clin-section" style="border-top:1px solid #000;">
+            <div class="clin-header">CID-10 (Referência AIH)</div>
+        </div>
+        <div class="cid-row">
+            <div class="cid-cell" style="width:14%"><span class="lbl">CID Principal</span><strong id="fa-cid-principal-val"></strong></div>
+            <div class="cid-cell" style="width:36%"><span class="lbl">Diagnóstico</span><span id="fa-cid-principal-nome"></span></div>
+            <div class="cid-cell" style="width:14%"><span class="lbl">CID Secundário</span><span id="fa-cid-secundario-val"></span></div>
+            <div class="cid-cell"><span class="lbl">Diagnóstico</span><span id="fa-cid-secundario-nome"></span></div>
         </div>
     </div>
 
     <!-- ── Assinaturas ── -->
-    <div class="section" style="margin-top:auto;">
-        <div class="sign-row">
-            <div class="sign-cell">
-                <span class="lbl">Médico Admitente</span>
-                <div class="sign-line"></div>
-                <div class="sign-name" id="fa-sign-med"></div>
-            </div>
-            <div class="sign-cell">
-                <span class="lbl">Responsável pela Admissão (Enfermagem)</span>
-                <div class="sign-line"></div>
-                <div class="sign-name"></div>
-            </div>
-            <div class="sign-cell">
-                <span class="lbl">Paciente / Responsável</span>
-                <div class="sign-line"></div>
-                <div class="sign-name"></div>
-            </div>
+    <div class="sign-row" style="border-top:1px solid #000;">
+        <div class="sign-cell">
+            <span class="lbl">Médico Admitente</span>
+            <div class="sign-line"></div>
+            <div class="sign-name" id="fa-sign-med"></div>
+        </div>
+        <div class="sign-cell">
+            <span class="lbl">Responsável — Enfermagem</span>
+            <div class="sign-line"></div>
+            <div class="sign-name"></div>
+        </div>
+        <div class="sign-cell">
+            <span class="lbl">Paciente / Responsável</span>
+            <div class="sign-line"></div>
+            <div class="sign-name"></div>
         </div>
     </div>
 
-    <!-- ── Rodapé sistema ── -->
     <div class="sys-footer">
         <span id="fa-footer-inst"></span>
         <span id="fa-footer-dt"></span>
@@ -333,57 +195,114 @@ function populateFolhaAdmissao(data) {
     const set = (id, val) => { const el = document.getElementById(id); if (el) el.textContent = val || ''; };
     const fa  = data.faData  || {};
     const aih = data.aihData || {};
-    const pat = data.patient || {};
+    const p   = data.patient || {};
 
-    // Instituição
-    set('fa-inst-nome', data.instNome  || pat.instNome  || '');
-    set('fa-inst-cnes', data.instCnes  || pat.instCnes  || '');
+    // ── Cabeçalho ──
+    const logoLeft  = data.instLogoLeft  || '';
+    const logoRight = data.instLogoRight || '';
+    if (logoLeft) {
+        const el = document.getElementById('fa-logo-left');
+        if (el) { el.src = logoLeft; el.style.display = ''; }
+        const ph = document.getElementById('fa-logo-left-placeholder'); if (ph) ph.style.display = 'none';
+    }
+    if (logoRight) {
+        const el = document.getElementById('fa-logo-right');
+        if (el) { el.src = logoRight; el.style.display = ''; }
+        const ph = document.getElementById('fa-logo-right-placeholder'); if (ph) ph.style.display = 'none';
+    }
+    const mantenedora = [data.instMantenedora, data.instSecundaria].filter(Boolean).join(' · ');
+    set('fa-mantenedora', mantenedora);
+    set('fa-inst-nome',   data.instNome || '');
 
-    // Cabeçalho
-    set('fa-data-emissao', data.dataEmissao || '');
-    set('fa-hora-emissao', data.horaEmissao || '');
-    set('fa-med-nome',  data.medNome || '');
-    set('fa-med-crm',   data.medCRM  || '');
+    // ── Meta do documento ──
+    const docMeta = document.getElementById('fa-doc-meta');
+    if (docMeta) docMeta.innerHTML =
+        (data.instCnes ? `CNES: ${data.instCnes}` : '') +
+        (data.instCnes && data.dataEmissao ? '<br>' : '') +
+        (data.dataEmissao ? `${data.dataEmissao} ${data.horaEmissao || ''}` : '');
 
-    // Paciente
-    const nomeCompleto = pat.nomeCompleto || pat.name || '';
-    set('fa-pac-nome', nomeCompleto);
-    set('fa-pac-dn',   data.pacDN  || (pat.dataNascimento ? new Date(pat.dataNascimento).toLocaleDateString('pt-BR') : ''));
-    set('fa-pac-sexo', data.pacSexo || pat.sexo || '');
-    set('fa-pac-cpf',  data.pacCPF  || pat.cpf  || '');
-    set('fa-pac-cns',  data.pacCNS  || pat.cns  || '');
+    // ── Identificação completa ──
+    const nomeCompleto = p.nomeCompleto || p.name || '';
+    document.title = `Folha de Admissão — ${nomeCompleto}`;
 
-    // Alergias — realce vermelho já via CSS
-    set('fa-alergias-val', fa.alergias || '');
+    const formatDN = raw => {
+        if (!raw) return '';
+        if (/^\d{2}\/\d{2}\/\d{4}$/.test(raw)) return raw;
+        if (/^\d{4}-\d{2}-\d{2}/.test(raw)) { const [y,m,d] = raw.split('T')[0].split('-'); return `${d}/${m}/${y}`; }
+        return raw;
+    };
+    const dn = data.pacDN || formatDN(p.dataNascimento);
 
-    // Campos clínicos
-    set('fa-motivo-val',       fa.motivo         || '');
-    set('fa-hda-val',          fa.hda            || '');
-    set('fa-antecedentes-val', fa.antecedentes   || '');
-    set('fa-medicamentos-val', fa.medicamentos   || '');
-    set('fa-exame-fisico-val', fa.exameFisico    || '');
-    set('fa-hipoteses-val',    fa.hipoteses      || '');
-    set('fa-conduta-val',      fa.condutaInicial || '');
+    const lines = [];
+    // Linha 1: nome, DN, sexo, prontuário
+    const l1 = [
+        `<strong>${nomeCompleto || '—'}</strong>`,
+        dn   ? `DN: ${dn}`   : '',
+        (p.sexo || data.pacSexo) ? (p.sexo || data.pacSexo) : '',
+        (p.prontuario || p.numeroProntuario) ? `Prontuário: ${p.prontuario || p.numeroProntuario}` : '',
+    ].filter(Boolean).join(' · ');
+    lines.push(l1);
 
-    // CID AIH
-    set('fa-cid-principal-val',  aih.cidPrincipal      || '');
-    set('fa-cid-principal-nome', aih.diagnosticoNome   || '');
-    set('fa-cid-secundario-val', aih.cidSecundario     || '');
+    // Linha 2: documentos
+    const docs = [];
+    if (data.pacCPF || p.cpf) docs.push(`CPF: ${data.pacCPF || p.cpf}`);
+    if (data.pacCNS || p.cns) docs.push(`CNS: ${data.pacCNS || p.cns}`);
+    if (p.rg)  docs.push(`RG: ${p.rg}`);
+    if (p.etnia) docs.push(`Etnia: ${p.etnia}`);
+    if (docs.length) lines.push(docs.join(' · '));
+
+    // Linha 3: mãe
+    if (p.nomeMae) lines.push(`Mãe: ${p.nomeMae}`);
+
+    // Linha 4: endereço
+    const addrParts = [];
+    if (p.logradouro) {
+        let rua = p.logradouro;
+        if (p.numero && !p.semNumero) rua += `, ${p.numero}`;
+        else if (p.semNumero) rua += ', S/N';
+        if (p.complemento) rua += ` - ${p.complemento}`;
+        addrParts.push(rua);
+    }
+    if (p.bairro) addrParts.push(p.bairro);
+    const cidUf = (p.cidade || p.municipio || '') + (p.uf ? `/${p.uf}` : '');
+    if (cidUf.trim()) addrParts.push(cidUf.trim());
+    if (p.cep) addrParts.push(`CEP: ${p.cep}`);
+    if (addrParts.length) lines.push(`Endereço: ${addrParts.join(', ')}`);
+
+    // Linha 5: telefones
+    const fones = [];
+    if (p.tel1 || p.telefone) fones.push(p.tel1 || p.telefone);
+    if (p.tel2 && p.tel2 !== (p.tel1 || p.telefone)) fones.push(p.tel2);
+    if (fones.length) lines.push(`Tel: ${fones.join(' / ')}`);
+
+    // Alergias em destaque
+    if (fa.alergias) lines.push(`<span style="color:#c0392b;font-weight:bold;">&#9888; Alergias: ${fa.alergias}</span>`);
+
+    const patBox = document.getElementById('fa-patient-box');
+    if (patBox) patBox.innerHTML = lines.join('<br>');
+
+    // ── Campos clínicos ──
+    set('fa-motivo-val',       fa.motivo        || '');
+    set('fa-hda-val',          fa.hda           || '');
+    set('fa-antecedentes-val', fa.antecedentes  || '');
+    set('fa-medicamentos-val', fa.medicamentos  || '');
+    set('fa-exame-fisico-val', fa.exameFisico   || '');
+    set('fa-hipoteses-val',    fa.hipoteses     || '');
+
+    // ── CID AIH ──
+    set('fa-cid-principal-val',   aih.cidPrincipal       || '');
+    set('fa-cid-principal-nome',  aih.diagnosticoNome    || '');
+    set('fa-cid-secundario-val',  aih.cidSecundario      || '');
     set('fa-cid-secundario-nome', aih.diagSecundarioNome || '');
-
-    // Ocultar seção CID se vazia
     if (!aih.cidPrincipal && !aih.cidSecundario) {
-        const cidSec = document.getElementById('fa-cid-section');
-        if (cidSec) cidSec.style.display = 'none';
+        const s = document.getElementById('fa-cid-section');
+        if (s) s.style.display = 'none';
     }
 
-    // Assinatura e rodapé
-    set('fa-sign-med',    data.medNome   || '');
-    set('fa-footer-inst', data.instNome  || '');
-    set('fa-footer-dt',   `Emitido em: ${data.dataEmissao || ''} ${data.horaEmissao || ''}`);
-
-    // Título atualiza com nome da instituição
-    document.title = `Folha de Admissão — ${nomeCompleto}`;
+    // ── Assinatura e rodapé ──
+    set('fa-sign-med', data.medNome || '');
+    set('fa-footer-inst', data.instNome || '');
+    set('fa-footer-dt', `Emitido em: ${data.dataEmissao || ''} ${data.horaEmissao || ''} · Médico: ${data.medNome || ''}${data.medCRM ? ' (' + data.medCRM + ')' : ''}`);
 }
 </script>
 </body>

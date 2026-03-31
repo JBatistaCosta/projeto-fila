@@ -34,6 +34,7 @@ import { billingDashboard, getBillingChartData } from './ui/templates/billingDas
 import { Toast } from './ui/toast.js';
 import { SaveTemplateDialog } from './ui/SaveTemplateDialog.js';
 import { STATUS, StatusEngine, canTransition, isTerminal } from './modules/patientStatusEngine.js';
+import { FinishedAttendancesModal } from './ui/FinishedAttendancesModal.js';
 import {
     generatePatientQRData,
     generateAttendanceQRData,
@@ -3892,6 +3893,11 @@ document.body.addEventListener('input', (e) => {
         window._doctorDraftTimer = setTimeout(() => saveDoctorDraft(window.selectedDoctorPatientId), 400);
     }
 
+    // Desfecho do atendimento (radios) — auto-save
+    if (e.target.matches('input[name="attendance-outcome"], input[name="permanencia-dest"]')) {
+        saveDoctorDraft(window.selectedDoctorPatientId);
+    }
+
     // AIH + Folha de Admissão — auto-save nos campos
     if (e.target.closest('#aih-form-fields')) {
         if (window._doctorDraftTimer) clearTimeout(window._doctorDraftTimer);
@@ -7412,14 +7418,13 @@ window.saveAihAsTemplate = async function () {
 window.collectFaFromDom = function () {
     const g = id => document.getElementById(id);
     window._faDraft = {
-        motivo:         g('fa-motivo')?.value         || '',
-        hda:            g('fa-hda')?.value            || '',
-        antecedentes:   g('fa-antecedentes')?.value   || '',
-        medicamentos:   g('fa-medicamentos')?.value   || '',
-        alergias:       g('fa-alergias')?.value       || '',
-        exameFisico:    g('fa-exame-fisico')?.value   || '',
-        hipoteses:      g('fa-hipoteses')?.value      || '',
-        condutaInicial: g('fa-conduta-inicial')?.value || '',
+        motivo:       g('fa-motivo')?.value       || '',
+        hda:          g('fa-hda')?.value          || '',
+        antecedentes: g('fa-antecedentes')?.value || '',
+        medicamentos: g('fa-medicamentos')?.value || '',
+        alergias:     g('fa-alergias')?.value     || '',
+        exameFisico:  g('fa-exame-fisico')?.value || '',
+        hipoteses:    g('fa-hipoteses')?.value    || '',
     };
     saveDoctorDraft(window.selectedDoctorPatientId);
 };
@@ -7457,7 +7462,6 @@ window.editFolhaAdmissao = function () {
         set('fa-alergias', window._faDraft.alergias);
         set('fa-exame-fisico', window._faDraft.exameFisico);
         set('fa-hipoteses', window._faDraft.hipoteses);
-        set('fa-conduta-inicial', window._faDraft.condutaInicial);
     }
     saveDoctorDraft(window.selectedDoctorPatientId);
 };
@@ -7466,7 +7470,7 @@ window.discardFolhaAdmissao = function () {
     showConfirmationModal('Descartar a Folha de Admissão?', () => {
         window._faDraft = null; window._faFinalized = false;
         ['fa-motivo','fa-hda','fa-antecedentes','fa-medicamentos',
-         'fa-alergias','fa-exame-fisico','fa-hipoteses','fa-conduta-inicial'].forEach(id => {
+         'fa-alergias','fa-exame-fisico','fa-hipoteses'].forEach(id => {
             const el = document.getElementById(id); if (el) el.value = '';
         });
         document.getElementById('fa-form-fields')?.classList.remove('hidden');
@@ -7500,7 +7504,7 @@ window.openFaTemplates = async function () {
         set('fa-motivo', tmpl.motivo); set('fa-hda', tmpl.hda);
         set('fa-antecedentes', tmpl.antecedentes); set('fa-medicamentos', tmpl.medicamentos);
         set('fa-alergias', tmpl.alergias); set('fa-exame-fisico', tmpl.exameFisico);
-        set('fa-hipoteses', tmpl.hipoteses); set('fa-conduta-inicial', tmpl.condutaInicial);
+        set('fa-hipoteses', tmpl.hipoteses);
         window.collectFaFromDom();
         Toast.success(`Modelo "${tmpl.name}" carregado!`);
     } catch (e) { console.error(e); Toast.error('Erro ao carregar modelos de Folha.'); }
@@ -7526,10 +7530,15 @@ window.handlePrintFolhaAdmissao = async function (patientId) {
     if (!patient.nomeCompleto && patient.name) patient.nomeCompleto = patient.name;
     const { doctorName, doctorCRM, doctorUF } = PrintUtils.resolveDoctorInfo(state.user);
     const now = new Date();
+    const cfg = state.config || {};
     const data = {
-        instNome:    state.config?.nomeInstituicao || '',
-        instCnes:    state.config?.cnes            || '',
-        instCidade:  state.config?.cidade          || '',
+        instNome:       cfg.nomeInstituicao || '',
+        instCnes:       cfg.cnes            || '',
+        instCidade:     cfg.cidade          || '',
+        instMantenedora: cfg.nomeMantenedora || '',
+        instSecundaria: cfg.nomeSecundaria  || '',
+        instLogoLeft:   cfg.logo2_url       || '',
+        instLogoRight:  cfg.logo1_url       || '',
         dataEmissao: now.toLocaleDateString('pt-BR'),
         horaEmissao: now.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }),
         pacNome:     patient.nomeCompleto || '',
@@ -7541,6 +7550,7 @@ window.handlePrintFolhaAdmissao = async function (patientId) {
         medCRM:      `CRM-${doctorUF} ${doctorCRM}`,
         faData:      window._faDraft || patient.faData || {},
         aihData:     window._aihDraft || patient.aihData || {},
+        patient,
     };
     try {
         const resp = await fetch('docs/FOLHA-ADMISSAO.html');
@@ -7919,8 +7929,11 @@ window.openLabExamModal._importPath = './ui/LabExamModal.js';
 
 
 window.setDoctorActiveTab = function (tabId) {
-    // Persiste a aba ativa para sobreviver a re-renders do onSnapshot
-    if (tabId) state._doctorActiveTab = tabId;
+    // Persiste a aba ativa para sobreviver a re-renders do onSnapshot e reloads
+    if (tabId) {
+        state._doctorActiveTab = tabId;
+        if (window.selectedDoctorPatientId) saveDoctorDraft(window.selectedDoctorPatientId);
+    }
     // Hide all tab contents
     document.querySelectorAll('.doctor-tab-content').forEach(el => el.classList.add('hidden'));
     // Show selected tab content
@@ -8331,11 +8344,14 @@ function saveDoctorDraft(patientId) {
         aihFinalized: window._aihFinalized || false,
         faData:       window._faDraft      || null,
         faFinalized:  window._faFinalized  || false,
+        outcome:   document.querySelector('input[name="attendance-outcome"]:checked')?.value || 'permanencia',
+        permDest:  document.querySelector('input[name="permanencia-dest"]:checked')?.value  || 'medicacao',
+        activeTab: state._doctorActiveTab || 'prescriptions',
         selections: {
             subjective: subjEditor?.getSelection() || null,
             objective:  objEditor?.getSelection()  || null,
         },
-        _version: 3
+        _version: 4
     };
     try { localStorage.setItem(_doctorDraftKey(resolvedId), JSON.stringify(d)); } catch (_) {}
 }
@@ -8383,8 +8399,26 @@ function loadDoctorDraft(patientId) {
             setF('fa-alergias', d.faData.alergias);
             setF('fa-exame-fisico', d.faData.exameFisico);
             setF('fa-hipoteses', d.faData.hipoteses);
-            setF('fa-conduta-inicial', d.faData.condutaInicial);
             if (d.faFinalized) { setTimeout(() => window.finalizeFolhaAdmissao?.(), 100); }
+        }
+        // Restaurar desfecho
+        const outcome  = d.outcome  || 'permanencia';
+        const permDest = d.permDest || 'medicacao';
+        const outEl = document.querySelector(`input[name="attendance-outcome"][value="${outcome}"]`);
+        if (outEl) {
+            outEl.checked = true;
+            const permOpts = document.getElementById('permanencia-options');
+            if (permOpts) permOpts.classList.toggle('hidden', outcome !== 'permanencia');
+        }
+        const permEl = document.querySelector(`input[name="permanencia-dest"][value="${permDest}"]`);
+        if (permEl) {
+            permEl.checked = true;
+            const aihFields = document.getElementById('aih-fields');
+            if (aihFields) aihFields.classList.toggle('hidden', permDest !== 'internamento');
+        }
+        // Restaurar aba ativa
+        if (d.activeTab) {
+            setTimeout(() => window.setDoctorActiveTab?.(d.activeTab), 0);
         }
         const hasContent = d.subjective || d.objective || d.assessment || d.aihData;
         if (hasContent) {

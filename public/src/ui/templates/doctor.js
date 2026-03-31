@@ -605,7 +605,7 @@ export const doctor = (patients, userUid, state) => {
                     </h3>
                     <div class="grid grid-cols-3 gap-3 mb-3">
                         <label class="relative cursor-pointer group">
-                            <input type="radio" name="attendance-outcome" value="alta-melhorada" class="peer sr-only" checked onchange="document.getElementById('permanencia-options').classList.add('hidden')">
+                            <input type="radio" name="attendance-outcome" value="alta-melhorada" class="peer sr-only" onchange="document.getElementById('permanencia-options').classList.add('hidden')">
                             <div class="border-2 border-gray-200 rounded-xl p-3 text-center transition-all peer-checked:border-green-500 peer-checked:bg-green-50 peer-checked:shadow-md group-hover:border-green-300">
                                 <div class="text-2xl mb-1">🏠</div>
                                 <div class="font-bold text-sm text-gray-700">Alta Melhorada</div>
@@ -621,7 +621,7 @@ export const doctor = (patients, userUid, state) => {
                             </div>
                         </label>
                         <label class="relative cursor-pointer group">
-                            <input type="radio" name="attendance-outcome" value="permanencia" class="peer sr-only" onchange="document.getElementById('permanencia-options').classList.remove('hidden')">
+                            <input type="radio" name="attendance-outcome" value="permanencia" class="peer sr-only" checked onchange="document.getElementById('permanencia-options').classList.remove('hidden')">
                             <div class="border-2 border-gray-200 rounded-xl p-3 text-center transition-all peer-checked:border-blue-500 peer-checked:bg-blue-50 peer-checked:shadow-md group-hover:border-blue-300">
                                 <div class="text-2xl mb-1">🏥</div>
                                 <div class="font-bold text-sm text-gray-700">Permanência</div>
@@ -631,7 +631,7 @@ export const doctor = (patients, userUid, state) => {
                     </div>
 
                     <!-- Permanência sub-options -->
-                    <div id="permanencia-options" class="hidden bg-blue-50/50 border border-blue-200 rounded-lg p-3 space-y-2 animate-fade-in">
+                    <div id="permanencia-options" class="bg-blue-50/50 border border-blue-200 rounded-lg p-3 space-y-2 animate-fade-in">
                         <p class="text-xs font-bold text-blue-700 uppercase mb-1">Destino de Permanência:</p>
                         <div class="flex flex-wrap gap-2">
                             <label class="cursor-pointer">
@@ -883,13 +883,6 @@ export const doctor = (patients, userUid, state) => {
                                     <textarea id="fa-hipoteses" rows="2" placeholder="Hipóteses diagnósticas principais..."
                                         class="w-full border border-teal-300 rounded-lg p-2 text-xs focus:ring-2 focus:ring-teal-400 bg-white resize-none"></textarea>
                                 </div>
-                                <!-- Conduta Inicial -->
-                                <div class="mb-3">
-                                    <label class="block text-xs font-bold text-teal-700 mb-1">Conduta Inicial</label>
-                                    <textarea id="fa-conduta-inicial" rows="2" placeholder="Plano terapêutico inicial, exames solicitados..."
-                                        class="w-full border border-teal-300 rounded-lg p-2 text-xs focus:ring-2 focus:ring-teal-400 bg-white resize-none"></textarea>
-                                </div>
-
                                 <!-- Botão Finalizar Folha -->
                                 <div class="flex justify-end pt-2 border-t border-teal-200">
                                     <button type="button" onclick="window.finalizeFolhaAdmissao()"
