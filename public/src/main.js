@@ -4260,30 +4260,15 @@ async function processCallQueue() {
 }
 
 function playCallSound(patient) {
-    return new Promise(resolve => {
-        // buildCallDest garante que voz e painel usem o mesmo destino
-        const dest = buildCallDest(patient);
-        const textToSpeak = `${patient.name}, dirija-se para ${dest}.`;
+    // buildCallDest garante que voz e painel usem o mesmo destino
+    const dest = buildCallDest(patient);
+    const textToSpeak = `${patient.name}, dirija-se para ${dest}.`;
 
-        AudioService.playFile('audio/som-header.mp3', state.config.bellVolume)
-            .then((sound) => {
-                if (sound) {
-                    sound.onended = () => {
-                        AudioService.speak(textToSpeak, state.config.ttsVolume)
-                            .then(resolve).catch(resolve);
-                    };
-                    // Fallback: se onended não disparar em 12s, continua a fila
-                    setTimeout(resolve, 12000);
-                } else {
-                    AudioService.speak(textToSpeak, state.config.ttsVolume)
-                        .then(resolve).catch(resolve);
-                }
-            })
-            .catch(() => {
-                AudioService.speak(textToSpeak, state.config.ttsVolume)
-                    .then(resolve).catch(resolve);
-            });
-    });
+    // playFile resolve APÓS o sino terminar → encadear TTS diretamente é correto
+    return AudioService.playFile('audio/som-header.mp3', state.config.bellVolume)
+        .catch(() => {})
+        .then(() => AudioService.speak(textToSpeak, state.config.ttsVolume))
+        .catch(() => {});
 }
 
 // --- CHAMAR NOVAMENTE (DENTRO DO FORMULÁRIO DE ATENDIMENTO) ---
