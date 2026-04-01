@@ -415,7 +415,9 @@ export const nursing = (patients, userUid, state) => {
                     <div class="flex gap-2">
                         <button data-action="nursing-send-to-doctor" data-id="${patient.id}" class="px-4 py-2 bg-purple-500 text-white rounded-lg hover:bg-purple-600 text-xs font-bold transition shadow-sm">🩺 Retornar Médico</button>
                         ${patient.nursingType === 'internamento'
-                            ? `<button data-action="nursing-send-to-admission" data-id="${patient.id}" class="px-4 py-2 bg-orange-600 text-white rounded-lg hover:bg-orange-700 text-xs font-bold transition shadow-sm">🛏️ Confirmar Internamento</button>`
+                            ? (patient.awaitingRegulation
+                                ? `<span class="px-4 py-2 bg-amber-100 text-amber-700 border border-amber-300 rounded-lg text-xs font-bold flex items-center gap-1 cursor-not-allowed">⏳ Aguardando Regulação</span>`
+                                : `<button data-action="nursing-send-to-admission" data-id="${patient.id}" class="px-4 py-2 bg-orange-600 text-white rounded-lg hover:bg-orange-700 text-xs font-bold transition shadow-sm">🛏️ Confirmar Internamento</button>`)
                             : `<button data-action="nursing-discharge" data-id="${patient.id}" class="px-4 py-2 bg-emerald-600 text-white rounded-lg hover:bg-emerald-700 text-xs font-bold transition shadow-sm">✅ Alta</button>`
                         }
                     </div>

@@ -615,11 +615,133 @@ export const doctor = (patients, userUid, state) => {
             }
                             </div>
                         </div>
-                        <!-- Tab: Referral -->
+                        <!-- Tab: Referral / Encaminhamento -->
                         <div id="doctor-tab-referral" class="doctor-tab-content hidden">
-                            <div class="text-center text-gray-400 py-8">
-                                <span class="text-4xl">🔗</span>
-                                <p class="mt-2 font-medium">Módulo de Encaminhamento em desenvolvimento.</p>
+                            <div class="space-y-4">
+
+                                <!-- Manchester Protocol Priority -->
+                                <div class="bg-white border border-gray-200 rounded-xl p-3">
+                                    <p class="text-xs font-bold text-gray-600 uppercase mb-3 flex items-center gap-1">🟡 Prioridade — Protocolo de Manchester</p>
+                                    <div class="flex gap-2 flex-wrap">
+                                        <label class="cursor-pointer">
+                                            <input type="radio" name="ref-manchester" value="1" class="sr-only" onchange="window._setRefPriority(1,'Vermelho')">
+                                            <div id="ref-man-btn-1" class="px-3 py-2 rounded-xl text-xs font-bold bg-red-600 text-white transition-all duration-200 text-center scale-90 opacity-40 grayscale">
+                                                🔴 Vermelho<br><span class="text-[10px] font-normal">Imediato</span>
+                                            </div>
+                                        </label>
+                                        <label class="cursor-pointer">
+                                            <input type="radio" name="ref-manchester" value="2" class="sr-only" onchange="window._setRefPriority(2,'Laranja')">
+                                            <div id="ref-man-btn-2" class="px-3 py-2 rounded-xl text-xs font-bold bg-orange-500 text-white transition-all duration-200 text-center scale-90 opacity-40 grayscale">
+                                                🟠 Laranja<br><span class="text-[10px] font-normal">Muito Urgente</span>
+                                            </div>
+                                        </label>
+                                        <label class="cursor-pointer">
+                                            <input type="radio" name="ref-manchester" value="3" class="sr-only" onchange="window._setRefPriority(3,'Amarelo')">
+                                            <div id="ref-man-btn-3" class="px-3 py-2 rounded-xl text-xs font-bold bg-yellow-400 text-gray-900 transition-all duration-200 text-center scale-90 opacity-40 grayscale">
+                                                🟡 Amarelo<br><span class="text-[10px] font-normal">Urgente</span>
+                                            </div>
+                                        </label>
+                                        <label class="cursor-pointer">
+                                            <input type="radio" name="ref-manchester" value="4" class="sr-only" checked onchange="window._setRefPriority(4,'Verde')">
+                                            <div id="ref-man-btn-4" class="px-3 py-2 rounded-xl text-xs font-bold bg-green-500 text-white transition-all duration-200 text-center scale-110 ring-2 ring-offset-2 ring-white">
+                                                🟢 Verde<br><span class="text-[10px] font-normal">Pouco Urgente</span>
+                                            </div>
+                                        </label>
+                                        <label class="cursor-pointer">
+                                            <input type="radio" name="ref-manchester" value="5" class="sr-only" onchange="window._setRefPriority(5,'Azul')">
+                                            <div id="ref-man-btn-5" class="px-3 py-2 rounded-xl text-xs font-bold bg-blue-500 text-white transition-all duration-200 text-center scale-90 opacity-40 grayscale">
+                                                🔵 Azul<br><span class="text-[10px] font-normal">Não Urgente</span>
+                                            </div>
+                                        </label>
+                                    </div>
+                                </div>
+
+                                <!-- Specialty + Target Facility -->
+                                <div class="grid grid-cols-2 gap-3">
+                                    <div>
+                                        <label class="text-xs font-bold text-gray-600 block mb-1">Especialidade / Serviço</label>
+                                        <select id="ref-specialty" class="w-full border border-gray-300 rounded-lg p-2 text-sm focus:ring-2 focus:ring-purple-400 outline-none bg-white">
+                                            <option value="">Selecionar...</option>
+                                            <option>Cardiologia</option><option>Neurologia</option>
+                                            <option>Ortopedia / Trauma</option><option>Pneumologia</option>
+                                            <option>Gastroenterologia</option><option>Nefrologia</option>
+                                            <option>Endocrinologia</option><option>Oncologia</option>
+                                            <option>Psiquiatria</option><option>Pediatria</option>
+                                            <option>Geriatria</option><option>Cirurgia Geral</option>
+                                            <option>Cirurgia Vascular</option><option>Cirurgia Torácica</option>
+                                            <option>Dermatologia</option><option>Oftalmologia</option>
+                                            <option>Otorrinolaringologia</option><option>Urologia</option>
+                                            <option>Ginecologia / Obstetrícia</option><option>Hematologia</option>
+                                            <option>Infectologia</option><option>Reumatologia</option>
+                                            <option>UTI Adulto</option><option>UTI Pediátrica</option>
+                                            <option>Hemodinâmica</option><option>Serviço Social</option>
+                                            <option>Fisioterapia</option><option>Outra</option>
+                                        </select>
+                                    </div>
+                                    <div>
+                                        <label class="text-xs font-bold text-gray-600 block mb-1">Unidade / Serviço Destino</label>
+                                        <input type="text" id="ref-target-facility" placeholder="Ex: Hospital Regional..."
+                                            class="w-full border border-gray-300 rounded-lg p-2 text-sm focus:ring-2 focus:ring-purple-400 outline-none">
+                                    </div>
+                                </div>
+
+                                <!-- Justification -->
+                                <div>
+                                    <label class="text-xs font-bold text-gray-600 block mb-1">Justificativa Clínica</label>
+                                    <textarea id="ref-justification" rows="3" placeholder="Descreva o motivo do encaminhamento..."
+                                        class="w-full border border-gray-300 rounded-lg p-2 text-sm focus:ring-2 focus:ring-purple-400 outline-none resize-none"></textarea>
+                                </div>
+
+                                <!-- Cópia Padronizada buttons -->
+                                <div class="border border-gray-200 rounded-xl p-3 bg-gray-50/60">
+                                    <p class="text-xs font-bold text-gray-600 uppercase mb-2">📋 Cópia Padronizada para Área de Transferência</p>
+                                    <div class="flex gap-2 flex-wrap">
+                                        <button type="button" onclick="window._copySoapToClipboard()"
+                                            class="flex items-center gap-1.5 px-3 py-2 bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold rounded-lg transition shadow-sm">
+                                            📄 Copiar SOAP
+                                        </button>
+                                        <button type="button"
+                                            data-pressao="${tD.pressao || '-'}" data-temp="${tD.temp || '-'}"
+                                            data-fc="${tD.fc || '-'}" data-fr="${tD.fr || '-'}"
+                                            data-spo2="${tD.spo2 || '-'}" data-peso="${tD.peso || '-'}"
+                                            data-altura="${tD.altura || '-'}" data-hgt="${tD.hgt || '-'}"
+                                            onclick="window._copyVitalsToClipboard(this)"
+                                            class="flex items-center gap-1.5 px-3 py-2 bg-teal-600 hover:bg-teal-700 text-white text-xs font-bold rounded-lg transition shadow-sm">
+                                            🩺 Copiar Vitais
+                                        </button>
+                                        <button type="button"
+                                            data-pressao="${tD.pressao || '-'}" data-temp="${tD.temp || '-'}"
+                                            data-fc="${tD.fc || '-'}" data-fr="${tD.fr || '-'}"
+                                            data-spo2="${tD.spo2 || '-'}" data-peso="${tD.peso || '-'}"
+                                            data-altura="${tD.altura || '-'}" data-hgt="${tD.hgt || '-'}"
+                                            onclick="window._copyFullReferralToClipboard(this)"
+                                            class="flex items-center gap-1.5 px-3 py-2 bg-purple-600 hover:bg-purple-700 text-white text-xs font-bold rounded-lg transition shadow-sm">
+                                            📎 Copiar Completo
+                                        </button>
+                                    </div>
+                                </div>
+
+                                <!-- Observações internas para a Regulação -->
+                                <div>
+                                    <label class="text-xs font-bold text-amber-700 block mb-1 flex items-center gap-1">
+                                        📝 Observações Internas
+                                        <span class="font-normal text-amber-600">(visíveis apenas para a equipe de Regulação)</span>
+                                    </label>
+                                    <textarea id="ref-internal-obs" rows="2"
+                                        placeholder="Orientações para a equipe de regulação (urgência de contato, preferência de horário, detalhes logísticos...)..."
+                                        class="w-full border border-amber-300 rounded-lg p-2 text-sm focus:ring-2 focus:ring-amber-400 outline-none resize-none bg-amber-50/40"
+                                        oninput="window._saveRefObsDraft()"></textarea>
+                                </div>
+
+                                <!-- Save referral -->
+                                <button type="button" onclick="window._saveReferralData()"
+                                    class="w-full bg-indigo-600 hover:bg-indigo-700 text-white font-bold py-2.5 rounded-xl transition shadow-md text-sm flex items-center justify-center gap-2">
+                                    💾 Salvar Encaminhamento
+                                </button>
+                                <div id="ref-saved-indicator" class="hidden text-center text-xs text-green-600 font-bold">
+                                    ✅ Encaminhamento salvo — será enviado à Regulação ao finalizar o atendimento.
+                                </div>
+
                             </div>
                         </div>
                     </div>

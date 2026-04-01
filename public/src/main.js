@@ -59,6 +59,7 @@ import {
 import { calculateExpiration } from './modules/prescriptionModule.js';
 import { nursingModule, initNursingModule } from './modules/nursingModule.js';
 import { doctorTemplateEngine } from './services/DoctorTemplateEngine.js';
+import { initRegulationModule } from './modules/regulationModule.js';
 
 // Expor módulos para escopo global (handlers HTML baseados em strings)
 window.initPharmacyModule = initPharmacyModule;
@@ -1199,7 +1200,8 @@ function applyPermissionsToUI() {
             'indicadores': p.module_indicadores_view || p.module_indicadores || p.module_admin_view || p.module_admin,
             'billing': p.module_billing_view || p.module_billing || p.module_admin_view || p.module_admin,
             'reports': p.module_billing_view || p.module_billing || p.module_admin_view || p.module_admin,
-            'config': p.module_admin_view || p.module_admin
+            'config': p.module_admin_view || p.module_admin,
+            'regulation': p.module_regulation || p.module_admin_view || p.module_admin
         };
 
         dom.navButtons.forEach(btn => {
@@ -1541,6 +1543,11 @@ function render() {
     // Auto-initialize pharmacy module when tab is rendered
     if (state.currentView === 'pharmacy') {
         initPharmacyModule();
+    }
+
+    // Auto-initialize regulation module when tab is rendered
+    if (state.currentView === 'regulation') {
+        setTimeout(() => initRegulationModule(state), 100);
     }
 
     // Update sidebar badge with latest patient counts
@@ -5118,6 +5125,16 @@ function setupDoctorLocalSettings() {
     if (document.getElementById('local-doc-uf')) document.getElementById('local-doc-uf').value = saved.uf || '';
     if (document.getElementById('local-doc-cns')) document.getElementById('local-doc-cns').value = saved.cns || '';
     if (document.getElementById('local-doc-council-custom')) document.getElementById('local-doc-council-custom').value = saved.councilCustomAcronym || '';
+
+    // Restaurar obs de encaminhamento do draft
+    const pid = window.selectedDoctorPatientId;
+    if (pid) {
+        try {
+            const savedObs = localStorage.getItem(`draft_ref_obs_${pid}`);
+            const obsEl = document.getElementById('ref-internal-obs');
+            if (obsEl && savedObs !== null) obsEl.value = savedObs;
+        } catch (_) {}
+    }
 }
 
 /**
@@ -5719,7 +5736,7 @@ window.handlePrintAIH = async function handlePrintAIH(patientId) {
     if (!patient.nomeCompleto && patient.name) patient.nomeCompleto = patient.name;
 
     const { doctorName, doctorCRM, doctorUF } = PrintUtils.resolveDoctorInfo(state.user);
-    const aih = patient.aihData || {};
+    const aih = window._aihDraft || patient.aihData || {};
     const notes = patient.doctorNotes || {};
 
     // Monta anamnese a partir do SOAP salvo + dados da triagem
@@ -8067,6 +8084,141 @@ window.startConsultationTimer = function () {
     }
 };
 
+// ─── REFERRAL TAB (Encaminhamento) GLOBAL FUNCTIONS ───────────────────────────
+
+window._referralData = null;
+
+window._setRefPriority = function (level, label) {
+    if (!window._referralData) window._referralData = {};
+    window._referralData.manchesterPriority = level;
+    window._referralData.manchesterLabel    = label;
+    // Atualizar visual: selecionado = grande/colorido, demais = cinza/pequenos
+    [1, 2, 3, 4, 5].forEach(n => {
+        const btn = document.getElementById(`ref-man-btn-${n}`);
+        if (!btn) return;
+        if (n === level) {
+            btn.classList.remove('scale-90', 'opacity-40', 'grayscale');
+            btn.classList.add('scale-110', 'ring-2', 'ring-offset-2', 'ring-white');
+        } else {
+            btn.classList.remove('scale-110', 'ring-2', 'ring-offset-2', 'ring-white');
+            btn.classList.add('scale-90', 'opacity-40', 'grayscale');
+        }
+    });
+};
+
+window._saveRefObsDraft = function () {
+    const pid = window.selectedDoctorPatientId;
+    if (!pid) return;
+    const val = document.getElementById('ref-internal-obs')?.value || '';
+    try { localStorage.setItem(`draft_ref_obs_${pid}`, val); } catch (_) {}
+};
+
+window._saveReferralData = function () {
+    const get = id => document.getElementById(id)?.value?.trim() || '';
+    const data = {
+        manchesterPriority: window._referralData?.manchesterPriority || 4,
+        manchesterLabel:    window._referralData?.manchesterLabel    || 'Verde',
+        type:             'referencia',
+        specialty:        get('ref-specialty'),
+        targetFacility:   get('ref-target-facility'),
+        justification:    get('ref-justification'),
+        internalObs:      get('ref-internal-obs'),
+    };
+    window._referralData = data;
+    // Persistir obs
+    window._saveRefObsDraft();
+
+    const indicator = document.getElementById('ref-saved-indicator');
+    if (indicator) {
+        indicator.classList.remove('hidden');
+        setTimeout(() => indicator.classList.add('hidden'), 3000);
+    }
+    Toast.success('Dados de encaminhamento salvos! ✅');
+};
+
+window._copySoapToClipboard = function () {
+    const subjEditor = window._soapEditors?.subjective;
+    const objEditor  = window._soapEditors?.objective;
+    const assessment = document.getElementById('doctor_assessment')?.value || '';
+    const diagnoses  = (window._cid10State?.diagnoses || []).map(d => `${d.code} – ${d.name}`).join('\n');
+
+    const text = [
+        '=== SOAP ===',
+        'S (Subjetivo):\n' + (subjEditor?.getText()?.trim() || '(vazio)'),
+        'O (Objetivo):\n'  + (objEditor?.getText()?.trim()  || '(vazio)'),
+        'A (Avaliação):\n' + (assessment.trim() || '(vazio)'),
+        diagnoses ? 'CID-10:\n' + diagnoses : null,
+    ].filter(Boolean).join('\n\n');
+
+    navigator.clipboard.writeText(text)
+        .then(()  => Toast.success('SOAP copiado para a área de transferência! 📋'))
+        .catch(() => Toast.error('Não foi possível copiar.'));
+};
+
+window._copyVitalsToClipboard = function (btn) {
+    const d = btn.dataset;
+    const lines = [
+        '=== SINAIS VITAIS ===',
+        d.pressao ? `PA: ${d.pressao}` : null,
+        d.temp    ? `Temp: ${d.temp} °C` : null,
+        d.fc      ? `FC: ${d.fc} bpm`    : null,
+        d.fr      ? `FR: ${d.fr} irpm`   : null,
+        d.spo2    ? `SpO₂: ${d.spo2}%`   : null,
+        d.peso    ? `Peso: ${d.peso} kg`  : null,
+        d.altura  ? `Altura: ${d.altura} cm` : null,
+        d.hgt     ? `HGT: ${d.hgt} mg/dL`   : null,
+    ].filter(Boolean).join('\n');
+
+    navigator.clipboard.writeText(lines)
+        .then(()  => Toast.success('Sinais vitais copiados! 📋'))
+        .catch(() => Toast.error('Não foi possível copiar.'));
+};
+
+window._copyFullReferralToClipboard = function (btn) {
+    const subjEditor = window._soapEditors?.subjective;
+    const objEditor  = window._soapEditors?.objective;
+    const assessment = document.getElementById('doctor_assessment')?.value?.trim() || '';
+    const diagnoses  = (window._cid10State?.diagnoses || []).map(d => `${d.code} – ${d.name}`).join('\n');
+    const d = btn.dataset;
+    const priority = window._referralData?.manchesterLabel || '—';
+
+    const vitals = [
+        d.pressao ? `PA: ${d.pressao}`          : null,
+        d.temp    ? `Temp: ${d.temp} °C`         : null,
+        d.fc      ? `FC: ${d.fc} bpm`            : null,
+        d.fr      ? `FR: ${d.fr} irpm`           : null,
+        d.spo2    ? `SpO₂: ${d.spo2}%`           : null,
+        d.peso    ? `Peso: ${d.peso} kg`          : null,
+        d.altura  ? `Altura: ${d.altura} cm`      : null,
+        d.hgt     ? `HGT: ${d.hgt} mg/dL`        : null,
+    ].filter(Boolean).join(' | ');
+
+    const text = [
+        '=== ENCAMINHAMENTO MÉDICO ===',
+        `Prioridade (Manchester): ${priority}`,
+        `Especialidade: ${document.getElementById('ref-specialty')?.value || '—'}`,
+        `Unidade destino: ${document.getElementById('ref-target-facility')?.value?.trim() || '—'}`,
+        '',
+        '--- SOAP ---',
+        'S: ' + (subjEditor?.getText()?.trim() || '(vazio)'),
+        'O: ' + (objEditor?.getText()?.trim()  || '(vazio)'),
+        'A: ' + (assessment || '(vazio)'),
+        diagnoses ? 'CID-10: ' + diagnoses : null,
+        '',
+        '--- Sinais Vitais ---',
+        vitals || '(não informados)',
+        '',
+        '--- Justificativa ---',
+        document.getElementById('ref-justification')?.value?.trim() || '(não informada)',
+    ].filter(s => s !== null).join('\n');
+
+    navigator.clipboard.writeText(text)
+        .then(()  => Toast.success('Encaminhamento completo copiado! 📋'))
+        .catch(() => Toast.error('Não foi possível copiar.'));
+};
+
+// ─────────────────────────────────────────────────────────────────────────────
+
 window.finishDoctorConsultation = async function (patientId) {
     if (!patientId) return;
 
@@ -8148,8 +8300,7 @@ window.finishDoctorConsultation = async function (patientId) {
                         emitidoPor: state.user?.uid,
                         faData:     window._faDraft || null,
                     };
-                    // Internamento: paciente passa primeiro pelo posto de enfermagem (aviso),
-                    // e a enfermagem confirma o encaminhamento para AWAITING_ADMISSION.
+                    // Internamento: paciente vai para enfermagem aguardando confirmação da Regulação.
                     await StatusEngine.executeTransition(patientId, STATUS.IN_NURSING, state.user.uid, {
                         doctorNotes,
                         aihData,
@@ -8158,9 +8309,41 @@ window.finishDoctorConsultation = async function (patientId) {
                         previousLocation: 'consultorio',
                         outcome: 'permanencia',
                         permanenciaDest: permDest,
-                        nursingType: 'internamento'
+                        nursingType: 'internamento',
+                        awaitingRegulation: true
                     });
-                    Toast.warning('⚠️ Paciente encaminhado ao posto de enfermagem para internamento.');
+                    // Criar solicitação de internamento na Regulação
+                    try {
+                        await addDoc(collection(db, `institutions/${state.establishmentId}/regulation_requests`), {
+                            patientId,
+                            patientName:      patient?.name      || '',
+                            patientCpf:       patient?.cpf       || '',
+                            patientBirthdate: patient?.birthdate || '',
+                            priority:         4,
+                            priorityLabel:    'Verde',
+                            type:             'internamento',
+                            specialty:        aihData.clinica    || '',
+                            targetFacility:   '',
+                            justification:    aihData.justificativa || '',
+                            internalObs:      '',
+                            cid:              aihData.cidPrincipal  || doctorNotes.cid || '',
+                            diagnoses:        doctorNotes.diagnoses || [],
+                            aihData,
+                            requestedAt:      serverTimestamp(),
+                            requestedBy:      state.user?.uid,
+                            requestedByName:  state.user?.displayName || '',
+                            status:           'pendente',
+                            doctorNotesSummary: {
+                                assessment:     doctorNotes.assessment     || '',
+                                subjectiveText: doctorNotes.subjectiveText || '',
+                                objectiveText:  doctorNotes.objectiveText  || ''
+                            }
+                        });
+                        Toast.warning('⚠️ Internamento enviado à Regulação — aguardando confirmação.');
+                    } catch (regErr) {
+                        console.error('Erro ao criar solicitação de internamento na regulação:', regErr);
+                        Toast.warning('⚠️ Paciente encaminhado para internamento (Regulação offline).');
+                    }
                 } else if (permDest === 'medicacao') {
                     await StatusEngine.executeTransition(patientId, STATUS.IN_NURSING, state.user.uid, {
                         doctorNotes,
@@ -8199,6 +8382,41 @@ window.finishDoctorConsultation = async function (patientId) {
                 });
             }
 
+            // ── Criar solicitação de regulação se médico preencheu a aba Encaminhamento ──
+            const referralData = window._referralData;
+            if (referralData) {
+                try {
+                    await addDoc(collection(db, `institutions/${state.establishmentId}/regulation_requests`), {
+                        patientId,
+                        patientName:      patient?.name       || '',
+                        patientBirthdate: patient?.birthdate  || '',
+                        patientCpf:       patient?.cpf        || '',
+                        priority:         referralData.manchesterPriority || 4,
+                        priorityLabel:    referralData.manchesterLabel    || 'Verde',
+                        type:             'referencia',
+                        specialty:        referralData.specialty          || '',
+                        targetFacility:   referralData.targetFacility     || '',
+                        justification:    referralData.justification      || '',
+                        internalObs:      referralData.internalObs        || '',
+                        cid:              doctorNotes.cid                 || '',
+                        diagnoses:        doctorNotes.diagnoses           || [],
+                        requestedAt:      serverTimestamp(),
+                        requestedBy:      state.user?.uid,
+                        requestedByName:  state.user?.displayName         || '',
+                        status:           'pendente',
+                        doctorNotesSummary: {
+                            assessment:    doctorNotes.assessment    || '',
+                            subjectiveText: doctorNotes.subjectiveText || '',
+                            objectiveText:  doctorNotes.objectiveText  || ''
+                        }
+                    });
+                    Toast.info('Solicitação de regulação criada.');
+                } catch (regErr) {
+                    console.error('Erro ao criar solicitação de regulação:', regErr);
+                }
+                window._referralData = null;
+            }
+
             clearDoctorDraft(patientId);
             window.savedPrescriptions = [];
             window.savedCertificates = [];
@@ -8213,6 +8431,117 @@ window.finishDoctorConsultation = async function (patientId) {
             Toast.error('Erro ao finalizar atendimento.');
         }
     });
+};
+
+// ─── GUIA DE REFERÊNCIA ───────────────────────────────────────────────────────
+
+window.handlePrintGuia = async function (regReqId) {
+    // Busca na cache local do módulo de regulação ou via Firestore
+    const reqs = window._regGetRequests?.() || [];
+    let req = reqs.find(r => r.id === regReqId);
+
+    if (!req && state.establishmentId) {
+        try {
+            const { getDoc, doc: fsDoc } = await import(
+                "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js"
+            );
+            const snap = await getDoc(fsDoc(db, `institutions/${state.establishmentId}/regulation_requests`, regReqId));
+            if (snap.exists()) req = { id: snap.id, ...snap.data() };
+        } catch (e) {
+            console.error('Erro ao buscar solicitação para guia:', e);
+        }
+    }
+
+    if (!req) { Toast.error('Solicitação não encontrada.'); return; }
+
+    const { doctorName, doctorCRM, doctorUF } = PrintUtils.resolveDoctorInfo(state.user);
+    const ts = req.requestedAt?.toDate?.() ?? (req.requestedAt?.seconds ? new Date(req.requestedAt.seconds * 1000) : new Date());
+    const dateStr = ts.toLocaleDateString('pt-BR');
+    const timeStr = ts.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+    const instName = state.config?.nomeInstituicao || '';
+    const instCnes = state.config?.cnes || '';
+    const instCity = state.config?.cidade || '';
+    const m = { 1:'Vermelho – Imediato', 2:'Laranja – Muito Urgente', 3:'Amarelo – Urgente', 4:'Verde – Pouco Urgente', 5:'Azul – Não Urgente' };
+    const priorityStr = m[req.priority] || 'Verde – Pouco Urgente';
+
+    const html = `<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<title>Guia de Referência</title>
+<style>
+  body { font-family: Arial, sans-serif; font-size: 12px; margin: 20px; color: #111; }
+  h1 { font-size: 16px; margin: 0; }
+  .header { display: flex; justify-content: space-between; border-bottom: 2px solid #333; padding-bottom: 8px; margin-bottom: 12px; }
+  .section { margin-bottom: 12px; }
+  .section h2 { font-size: 11px; text-transform: uppercase; color: #555; border-bottom: 1px solid #ccc; margin-bottom: 6px; }
+  .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+  .field label { font-size: 10px; color: #777; text-transform: uppercase; display: block; }
+  .field span { font-weight: bold; }
+  .justif { white-space: pre-wrap; background: #f9f9f9; border: 1px solid #ccc; padding: 8px; border-radius: 4px; font-size: 11px; }
+  .priority { display: inline-block; padding: 4px 10px; border-radius: 12px; font-weight: bold; font-size: 11px;
+    background: ${['','#dc2626','#f97316','#facc15','#22c55e','#3b82f6'][req.priority] || '#22c55e'};
+    color: ${req.priority === 3 ? '#111' : '#fff'}; }
+  .footer { margin-top: 24px; border-top: 1px solid #ccc; padding-top: 8px; font-size: 10px; color: #777; }
+  @media print { body { margin: 10mm; } }
+</style>
+</head>
+<body>
+<div class="header">
+  <div>
+    <h1>GUIA DE REFERÊNCIA / ENCAMINHAMENTO</h1>
+    <div>${instName}${instCnes ? ' · CNES ' + instCnes : ''}${instCity ? ' · ' + instCity : ''}</div>
+  </div>
+  <div style="text-align:right">
+    <div><strong>Data:</strong> ${dateStr} às ${timeStr}</div>
+    <div><strong>Nº Ref:</strong> ${req.id.substring(0,8).toUpperCase()}</div>
+  </div>
+</div>
+
+<div class="section">
+  <h2>Paciente</h2>
+  <div class="grid2">
+    <div class="field"><label>Nome</label><span>${req.patientName || '-'}</span></div>
+    <div class="field"><label>CPF</label><span>${req.patientCpf || '-'}</span></div>
+    <div class="field"><label>Data de Nascimento</label><span>${req.patientBirthdate || '-'}</span></div>
+    <div class="field"><label>CID-10</label><span>${req.cid || '-'}</span></div>
+  </div>
+</div>
+
+<div class="section">
+  <h2>Encaminhamento</h2>
+  <div class="grid2">
+    <div class="field"><label>Especialidade / Serviço</label><span>${req.specialty || '-'}</span></div>
+    <div class="field"><label>Unidade Destino</label><span>${req.targetFacility || '-'}</span></div>
+    <div class="field"><label>Prioridade (Manchester)</label><span class="priority">${priorityStr}</span></div>
+    <div class="field"><label>Solicitante</label><span>${req.requestedByName || doctorName}</span></div>
+  </div>
+</div>
+
+${req.justification ? `
+<div class="section">
+  <h2>Justificativa Clínica</h2>
+  <div class="justif">${req.justification}</div>
+</div>` : ''}
+
+${req.doctorNotesSummary?.assessment ? `
+<div class="section">
+  <h2>Avaliação / Conduta</h2>
+  <div class="justif">${req.doctorNotesSummary.assessment}</div>
+</div>` : ''}
+
+<div class="footer">
+  Médico Solicitante: ${doctorName}${doctorCRM ? ' · CRM-' + doctorUF + ' ' + doctorCRM : ''} &nbsp;|&nbsp;
+  Documento gerado em ${dateStr} às ${timeStr}
+</div>
+</body>
+</html>`;
+
+    const w = window.open('', '_blank', 'width=800,height=700');
+    if (!w) { Toast.error('Bloqueio de popup. Permita popups para imprimir.'); return; }
+    w.document.write(html);
+    w.document.close();
+    w.onload = () => setTimeout(() => { w.focus(); w.print(); }, 300);
 };
 
 // ─── INPATIENT MODULE GLOBAL FUNCTIONS ───────────────────────────

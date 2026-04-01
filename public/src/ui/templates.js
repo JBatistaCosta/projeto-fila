@@ -14,6 +14,7 @@ import { hygiene } from './templates/hygiene.js';
 import { reports } from './templates/reports.js';
 import { same } from './templates/same.js';
 import { pharmacy } from './templates/pharmacy.js';
+import { regulation } from './templates/regulation.js';
 
 export const Templates = {
     reception,
@@ -32,5 +33,6 @@ export const Templates = {
     hygiene,
     reports,
     same,
-    pharmacy
+    pharmacy,
+    regulation
 };
