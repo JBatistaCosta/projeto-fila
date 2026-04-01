@@ -8333,6 +8333,8 @@ window.finishDoctorConsultation = async function (patientId) {
                             requestedBy:      state.user?.uid,
                             requestedByName:  state.user?.displayName || '',
                             status:           'pendente',
+                            is_active:        true,
+                            statusLog:        [],
                             doctorNotesSummary: {
                                 assessment:     doctorNotes.assessment     || '',
                                 subjectiveText: doctorNotes.subjectiveText || '',
@@ -8404,6 +8406,8 @@ window.finishDoctorConsultation = async function (patientId) {
                         requestedBy:      state.user?.uid,
                         requestedByName:  state.user?.displayName         || '',
                         status:           'pendente',
+                        is_active:        true,
+                        statusLog:        [],
                         doctorNotesSummary: {
                             assessment:    doctorNotes.assessment    || '',
                             subjectiveText: doctorNotes.subjectiveText || '',

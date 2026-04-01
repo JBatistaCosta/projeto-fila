@@ -1,5 +1,5 @@
 // src/ui/templates/regulation.js
-// Módulo de Regulação — Kanban + Tabela paginada
+// Módulo de Regulação — Kanban + Tabela + Histórico
 
 export const regulation = (patients, userUid, state) => {
     return `
@@ -23,6 +23,10 @@ export const regulation = (patients, userUid, state) => {
                             <button id="reg-view-table" onclick="window._regSwitchView('table')"
                                 class="px-3 py-1.5 text-xs font-bold rounded-lg text-white/80 transition hover:bg-white/20">
                                 📋 Tabela
+                            </button>
+                            <button id="reg-view-history" onclick="window._regSwitchView('history')"
+                                class="px-3 py-1.5 text-xs font-bold rounded-lg text-white/80 transition hover:bg-white/20">
+                                📁 Histórico
                             </button>
                         </div>
                         <button onclick="window._regRefresh()"
@@ -118,10 +122,54 @@ export const regulation = (patients, userUid, state) => {
                             </div>
                         </div>
 
+                        <!-- Divisor de arquivo -->
+                        <div class="flex items-center self-start mt-10 px-1">
+                            <div class="h-32 w-px bg-gray-300 flex-shrink-0"></div>
+                            <div class="ml-2 text-[10px] text-gray-400 font-bold uppercase tracking-wider" style="writing-mode:vertical-lr; transform:rotate(180deg)">
+                                Encerrar
+                            </div>
+                        </div>
+
+                        <!-- Concluído (zona de arquivo) -->
+                        <div class="w-56 flex flex-col opacity-80 hover:opacity-100 transition-opacity">
+                            <div class="flex items-center justify-between mb-3 px-1">
+                                <div class="flex items-center gap-2">
+                                    <div class="w-3 h-3 rounded-full bg-emerald-500 shadow-sm shadow-emerald-300"></div>
+                                    <h4 class="font-bold text-gray-600 text-sm">✅ Concluído</h4>
+                                </div>
+                            </div>
+                            <div id="reg-col-concluido"
+                                class="reg-drop-zone flex-1 min-h-48 bg-emerald-50/70 border-2 border-dashed border-emerald-300 rounded-xl p-2 flex flex-col items-center justify-center gap-2 text-center transition-colors cursor-copy"
+                                ondragover="event.preventDefault(); this.classList.add('border-emerald-400','bg-emerald-100/70')"
+                                ondragleave="this.classList.remove('border-emerald-400','bg-emerald-100/70')"
+                                ondrop="window._regOnDrop(event,'concluido')">
+                                <div class="text-3xl">✅</div>
+                                <p class="text-xs text-emerald-600 font-bold">Solte aqui para<br>concluir e arquivar</p>
+                            </div>
+                        </div>
+
+                        <!-- Cancelado (zona de arquivo) -->
+                        <div class="w-56 flex flex-col opacity-80 hover:opacity-100 transition-opacity">
+                            <div class="flex items-center justify-between mb-3 px-1">
+                                <div class="flex items-center gap-2">
+                                    <div class="w-3 h-3 rounded-full bg-red-400 shadow-sm shadow-red-300"></div>
+                                    <h4 class="font-bold text-gray-600 text-sm">❌ Cancelado</h4>
+                                </div>
+                            </div>
+                            <div id="reg-col-cancelado"
+                                class="reg-drop-zone flex-1 min-h-48 bg-red-50/70 border-2 border-dashed border-red-300 rounded-xl p-2 flex flex-col items-center justify-center gap-2 text-center transition-colors cursor-copy"
+                                ondragover="event.preventDefault(); this.classList.add('border-red-400','bg-red-100/70')"
+                                ondragleave="this.classList.remove('border-red-400','bg-red-100/70')"
+                                ondrop="window._regOnDrop(event,'cancelado')">
+                                <div class="text-3xl">❌</div>
+                                <p class="text-xs text-red-500 font-bold">Solte aqui para<br>cancelar e arquivar</p>
+                            </div>
+                        </div>
+
                     </div>
                 </div>
 
-                <!-- Table View -->
+                <!-- Table View (ativos) -->
                 <div id="reg-table" class="hidden p-4">
                     <div class="flex justify-between items-center mb-4 flex-wrap gap-3">
                         <div class="flex gap-2 flex-wrap">
@@ -154,14 +202,80 @@ export const regulation = (patients, userUid, state) => {
                                     <th class="text-left p-3 text-xs font-bold text-gray-500 uppercase tracking-wider">Status</th>
                                     <th class="text-left p-3 text-xs font-bold text-gray-500 uppercase tracking-wider">Tempo</th>
                                     <th class="text-left p-3 text-xs font-bold text-gray-500 uppercase tracking-wider">Ações</th>
+                                    <th class="text-left p-3 text-xs font-bold text-gray-500 uppercase tracking-wider">Arquivar</th>
                                 </tr>
                             </thead>
                             <tbody id="reg-table-body">
-                                <tr><td colspan="7" class="text-center text-gray-400 py-12">Carregando...</td></tr>
+                                <tr><td colspan="8" class="text-center text-gray-400 py-12">Carregando...</td></tr>
                             </tbody>
                         </table>
                     </div>
                     <div id="reg-table-pagination" class="flex justify-center items-center gap-2 mt-4 flex-wrap"></div>
+                </div>
+
+                <!-- History View -->
+                <div id="reg-history" class="hidden p-4">
+                    <!-- Filtros de pesquisa -->
+                    <div class="bg-gray-50 border border-gray-200 rounded-xl p-4 mb-4">
+                        <p class="text-xs font-bold text-gray-600 uppercase mb-3 flex items-center gap-1">
+                            🔍 Pesquisar no Histórico
+                        </p>
+                        <div class="grid grid-cols-2 md:grid-cols-4 gap-3">
+                            <div>
+                                <label class="text-[10px] text-gray-500 font-bold uppercase block mb-1">Nome do Paciente</label>
+                                <input type="text" id="reg-hist-name" placeholder="Buscar por nome..."
+                                    class="w-full border border-gray-300 rounded-lg p-2 text-xs focus:ring-2 focus:ring-purple-400 outline-none"
+                                    oninput="window._regHistSearch()">
+                            </div>
+                            <div>
+                                <label class="text-[10px] text-gray-500 font-bold uppercase block mb-1">Médico Solicitante</label>
+                                <input type="text" id="reg-hist-doctor" placeholder="Nome do médico..."
+                                    class="w-full border border-gray-300 rounded-lg p-2 text-xs focus:ring-2 focus:ring-purple-400 outline-none"
+                                    oninput="window._regHistSearch()">
+                            </div>
+                            <div>
+                                <label class="text-[10px] text-gray-500 font-bold uppercase block mb-1">Encerrado a partir de</label>
+                                <input type="date" id="reg-hist-date-from"
+                                    class="w-full border border-gray-300 rounded-lg p-2 text-xs focus:ring-2 focus:ring-purple-400 outline-none"
+                                    onchange="window._regHistSearch()">
+                            </div>
+                            <div>
+                                <label class="text-[10px] text-gray-500 font-bold uppercase block mb-1">Encerrado até</label>
+                                <input type="date" id="reg-hist-date-to"
+                                    class="w-full border border-gray-300 rounded-lg p-2 text-xs focus:ring-2 focus:ring-purple-400 outline-none"
+                                    onchange="window._regHistSearch()">
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="flex justify-between items-center mb-3">
+                        <h4 class="text-sm font-bold text-gray-700 flex items-center gap-2">
+                            📁 Histórico de Regulação
+                        </h4>
+                        <span id="reg-history-total" class="text-xs text-gray-400 font-medium"></span>
+                    </div>
+
+                    <div class="overflow-x-auto rounded-xl border border-gray-200">
+                        <table class="w-full text-sm">
+                            <thead>
+                                <tr class="bg-gray-50 border-b">
+                                    <th class="text-left p-3 text-xs font-bold text-gray-500 uppercase tracking-wider">Paciente</th>
+                                    <th class="text-left p-3 text-xs font-bold text-gray-500 uppercase tracking-wider">Tipo</th>
+                                    <th class="text-left p-3 text-xs font-bold text-gray-500 uppercase tracking-wider">Especialidade</th>
+                                    <th class="text-left p-3 text-xs font-bold text-gray-500 uppercase tracking-wider">Prioridade</th>
+                                    <th class="text-left p-3 text-xs font-bold text-gray-500 uppercase tracking-wider">Desfecho</th>
+                                    <th class="text-left p-3 text-xs font-bold text-gray-500 uppercase tracking-wider">Encerramento</th>
+                                    <th class="text-left p-3 text-xs font-bold text-gray-500 uppercase tracking-wider">Detalhes</th>
+                                </tr>
+                            </thead>
+                            <tbody id="reg-history-body">
+                                <tr><td colspan="7" class="text-center text-gray-400 py-12 italic text-sm">
+                                    Clique em "📁 Histórico" para carregar os registros arquivados.
+                                </td></tr>
+                            </tbody>
+                        </table>
+                    </div>
+                    <div id="reg-history-pagination" class="flex justify-center items-center gap-2 mt-4 flex-wrap"></div>
                 </div>
 
             </div>
