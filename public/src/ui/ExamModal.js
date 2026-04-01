@@ -57,6 +57,26 @@ export class ExamModal {
             this.refreshPendingList();
         }
 
+        // Restore draft when opening a new request (not editing an existing one)
+        if (!editRequest) {
+            const draftKey = `draft_exam_${this.patientData?.id || 'novo'}`;
+            const draft = JSON.parse(localStorage.getItem(draftKey) || 'null');
+            if (draft) {
+                if (Array.isArray(draft.pendingExams) && draft.pendingExams.length > 0) {
+                    this.pendingExams = draft.pendingExams;
+                    this.refreshPendingList();
+                }
+                const cidEl  = this.container.querySelector('#exam-modal-cid');
+                const justEl = this.container.querySelector('#exam-modal-justification');
+                const typeEl = draft.type
+                    ? this.container.querySelector(`input[name="exam-type"][value="${draft.type}"]`)
+                    : null;
+                if (cidEl  && draft.cid)         cidEl.value  = draft.cid;
+                if (justEl && draft.justification) justEl.value = draft.justification;
+                if (typeEl)                       typeEl.checked = true;
+            }
+        }
+
         if (isViewOnly) {
             // 1. Badge no título
             const titleEl = this.container.querySelector('h2, h3, [class*="modal-title"]');
@@ -166,11 +186,14 @@ export class ExamModal {
             this.onSave(request, this.editingIndex);
         }
 
+        // Persist draft so fields survive save without close
+        const draftKey = `draft_exam_${this.patientData?.id || 'novo'}`;
+        localStorage.setItem(draftKey, JSON.stringify({ pendingExams: this.pendingExams, cid, justification, type }));
+        Toast.success('Solicitação de imagem salva! ✅');
+
         if (andPrint) {
             this.printRequest(request);
         }
-
-        this.container.remove();
     }
 
     /**

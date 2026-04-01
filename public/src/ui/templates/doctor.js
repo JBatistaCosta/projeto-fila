@@ -253,8 +253,34 @@ export const doctor = (patients, userUid, state) => {
 
         html += `
             <div id="doctor-form-container" class="bg-white p-4 sm:p-6 rounded-lg shadow-md flex-1 flex flex-col overflow-y-auto">
+
+                <!-- TARJETA PERSISTENTE: aparece quando o cabeçalho sai da tela ao rolar -->
+                <div id="doctor-sticky-header"
+                     class="hidden sticky top-0 z-20 -mx-4 sm:-mx-6 px-4 sm:px-6 py-2 mb-3
+                            bg-white border-b border-gray-200 shadow-sm
+                            flex items-center justify-between gap-3">
+                    <div class="flex items-center gap-2 min-w-0">
+                        <span class="shrink-0 px-2 py-0.5 rounded text-xs font-bold ${riskStyle.bg} ${riskStyle.text} border ${riskStyle.border}">
+                            ${riskStyle.label}
+                        </span>
+                        <span class="font-bold text-gray-800 text-sm truncate">${activePatient.name}</span>
+                        <span class="text-xs text-gray-400 shrink-0">${activePatient.age} · #${activePatient.visitId || 'N/A'}</span>
+                    </div>
+                    <div class="flex items-center gap-2 shrink-0">
+                        <button onclick="window.recallCurrentPatient('doctor')"
+                                class="px-2 py-1 bg-blue-100 text-blue-700 rounded text-xs font-bold hover:bg-blue-200 transition"
+                                title="Chamar novamente">
+                            🔊 Chamar
+                        </button>
+                        <div id="doctor-sticky-timer"
+                             class="bg-blue-50 text-blue-800 px-2 py-1 rounded font-mono font-bold text-sm border border-blue-200">
+                            00:00
+                        </div>
+                    </div>
+                </div>
+
                 <!-- HEADER: Patient info + Timer -->
-                <div class="flex justify-between items-start border-b pb-4 mb-4">
+                <div id="doctor-patient-header" class="flex justify-between items-start border-b pb-4 mb-4">
                     <div class="flex-1">
                         <h1 class="text-2xl font-bold text-gray-800 flex items-center gap-2">
                             <svg xmlns="http://www.w3.org/2000/svg" class="h-6 w-6 text-blue-600" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z" /></svg>
@@ -605,7 +631,7 @@ export const doctor = (patients, userUid, state) => {
                         <span class="w-6 h-6 bg-gray-700 text-white rounded-lg flex items-center justify-center text-xs">📋</span>
                         Desfecho do Atendimento
                     </h3>
-                    <div class="grid grid-cols-3 gap-3 mb-3">
+                    <div class="grid grid-cols-3 gap-3 mb-2">
                         <label class="relative cursor-pointer group">
                             <input type="radio" name="attendance-outcome" value="alta-melhorada" class="peer sr-only" onchange="document.getElementById('permanencia-options').classList.add('hidden')">
                             <div class="border-2 border-gray-200 rounded-xl p-3 text-center transition-all peer-checked:border-green-500 peer-checked:bg-green-50 peer-checked:shadow-md group-hover:border-green-300">
@@ -628,6 +654,45 @@ export const doctor = (patients, userUid, state) => {
                                 <div class="text-2xl mb-1">🏥</div>
                                 <div class="font-bold text-sm text-gray-700">Permanência</div>
                                 <div class="text-[10px] text-gray-500 mt-0.5">Mantém no setor</div>
+                            </div>
+                        </label>
+                    </div>
+
+                    <!-- Additional outcomes row -->
+                    <div class="grid grid-cols-5 gap-2 mb-3">
+                        <label class="relative cursor-pointer group">
+                            <input type="radio" name="attendance-outcome" value="alta-administrativa" class="peer sr-only" onchange="document.getElementById('permanencia-options').classList.add('hidden')">
+                            <div class="border-2 border-gray-200 rounded-xl p-2 text-center transition-all peer-checked:border-indigo-500 peer-checked:bg-indigo-50 peer-checked:shadow-md group-hover:border-indigo-300">
+                                <div class="text-lg mb-0.5">📋</div>
+                                <div class="font-bold text-[10px] text-gray-700">Alta Admin.</div>
+                            </div>
+                        </label>
+                        <label class="relative cursor-pointer group">
+                            <input type="radio" name="attendance-outcome" value="obito" class="peer sr-only" onchange="document.getElementById('permanencia-options').classList.add('hidden')">
+                            <div class="border-2 border-gray-200 rounded-xl p-2 text-center transition-all peer-checked:border-gray-700 peer-checked:bg-gray-100 peer-checked:shadow-md group-hover:border-gray-500">
+                                <div class="text-lg mb-0.5">🕊️</div>
+                                <div class="font-bold text-[10px] text-gray-700">Óbito</div>
+                            </div>
+                        </label>
+                        <label class="relative cursor-pointer group">
+                            <input type="radio" name="attendance-outcome" value="transferencia" class="peer sr-only" onchange="document.getElementById('permanencia-options').classList.add('hidden')">
+                            <div class="border-2 border-gray-200 rounded-xl p-2 text-center transition-all peer-checked:border-orange-500 peer-checked:bg-orange-50 peer-checked:shadow-md group-hover:border-orange-300">
+                                <div class="text-lg mb-0.5">🚑</div>
+                                <div class="font-bold text-[10px] text-gray-700">Transferência</div>
+                            </div>
+                        </label>
+                        <label class="relative cursor-pointer group">
+                            <input type="radio" name="attendance-outcome" value="atendimento-concluido" class="peer sr-only" onchange="document.getElementById('permanencia-options').classList.add('hidden')">
+                            <div class="border-2 border-gray-200 rounded-xl p-2 text-center transition-all peer-checked:border-teal-500 peer-checked:bg-teal-50 peer-checked:shadow-md group-hover:border-teal-300">
+                                <div class="text-lg mb-0.5">✅</div>
+                                <div class="font-bold text-[10px] text-gray-700">Concluído</div>
+                            </div>
+                        </label>
+                        <label class="relative cursor-pointer group">
+                            <input type="radio" name="attendance-outcome" value="outro" class="peer sr-only" onchange="document.getElementById('permanencia-options').classList.add('hidden')">
+                            <div class="border-2 border-gray-200 rounded-xl p-2 text-center transition-all peer-checked:border-purple-500 peer-checked:bg-purple-50 peer-checked:shadow-md group-hover:border-purple-300">
+                                <div class="text-lg mb-0.5">📝</div>
+                                <div class="font-bold text-[10px] text-gray-700">Outro</div>
                             </div>
                         </label>
                     </div>

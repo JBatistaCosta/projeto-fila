@@ -219,8 +219,7 @@ export class CertificateModal {
                 if (typeof this.onSave === 'function') {
                     // Manda HTML rico + texto plano para o main.js
                     this.onSave({ text: plainText, html, cid, days, date, companion });
-                    this._clearDraft();
-                    close();
+                    Toast.success('Atestado salvo com sucesso! ✅');
                 } else {
                     Toast.info("Função de salvamento não configurada.");
                 }

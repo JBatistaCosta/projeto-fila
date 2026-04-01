@@ -6,7 +6,7 @@ import {
     calculateAge,
     UFS
 } from '../../utils/helpers.js';
-import { renderQueueTable, renderReclassifyTable } from './queueTable.js';
+import { renderQueueTable, renderReclassifyTable, riskColors } from './queueTable.js';
 
 export const triage = (patients, userUid, state) => {
     const canEdit = !!(state?.permissions?.module_triage_edit || state?.permissions?.is_sys_admin);
@@ -135,8 +135,28 @@ export const triage = (patients, userUid, state) => {
             : "grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-4 xl:grid-cols-5 items-end text-sm gap-2";
 
         html += `
-            <div id="triage-form-container" class="bg-white p-4 sm:p-6 rounded-xl shadow-md flex-1 flex flex-col ${activePatient.priority ? `risk-tint-${activePatient.priority}` : ''}" data-patient-id="${activePatient.id}" data-is-reclassify="${isReclassify}">
+            <div id="triage-form-container" class="bg-white p-4 sm:p-6 rounded-xl shadow-md flex-1 flex flex-col overflow-y-auto ${activePatient.priority ? `risk-tint-${activePatient.priority}` : ''}" data-patient-id="${activePatient.id}" data-is-reclassify="${isReclassify}">
 
+                <!-- TARJETA PERSISTENTE: aparece quando o cabeçalho sai da tela ao rolar -->
+                ${(() => { const rs = riskColors[activePatient.priority] || riskColors[6]; return `
+                <div id="triage-sticky-header"
+                     class="hidden sticky top-0 z-20 -mx-4 sm:-mx-6 px-4 sm:px-6 py-2 mb-3
+                            bg-white border-b border-gray-200 shadow-sm
+                            flex items-center justify-between gap-3">
+                    <div class="flex items-center gap-2 min-w-0">
+                        <span class="shrink-0 px-2 py-0.5 rounded text-xs font-bold ${rs.bg} ${rs.text} border ${rs.border}">
+                            ${rs.label}
+                        </span>
+                        <span class="font-bold text-gray-800 text-sm truncate">${activePatient.name}</span>
+                        <span class="text-xs text-gray-400 shrink-0">#${activePatient.visitId || 'N/A'}${isReclassify ? ' · ↻ RECLASSIF.' : ''}</span>
+                    </div>
+                    <button onclick="window.recallCurrentPatient('triage')"
+                            class="shrink-0 px-2 py-1 bg-blue-100 text-blue-700 rounded text-xs font-bold hover:bg-blue-200 transition">
+                        🔊 Chamar
+                    </button>
+                </div>`; })()}
+
+                <!-- Header -->
                 ${isReclassify ? `
                 <!-- BLOCO: Dados da Triagem Anterior (somente leitura) -->
                 <div class="bg-amber-50 border border-amber-300 rounded-xl p-4 mb-4">
@@ -188,7 +208,7 @@ export const triage = (patients, userUid, state) => {
                 </div>` : ''}
 
                 <!-- Header -->
-                <div class="mb-4 pb-2 border-b flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
+                <div id="triage-patient-header" class="mb-4 pb-2 border-b flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
                     <div>
                         <h2 class="text-2xl font-bold text-gray-800">${activePatient.name}</h2>
                         <p class="text-gray-500 text-sm">#${activePatient.visitId || 'N/A'}${isReclassify ? ' <span class="ml-2 text-xs bg-blue-100 text-blue-700 font-bold px-2 py-0.5 rounded-full">↻ RECLASSIFICAÇÃO</span>' : ''}</p>

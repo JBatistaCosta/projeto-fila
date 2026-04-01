@@ -425,6 +425,24 @@ export class LabExamModal {
         this.patientData = patientData;
         this.selectedExams = [];
         this.render();
+
+        // Restore saved draft (fields persist across saves without close)
+        const draftKey = `draft_lab_${this.patientData?.id || 'novo'}`;
+        const draft = JSON.parse(localStorage.getItem(draftKey) || 'null');
+        if (draft) {
+            if (Array.isArray(draft.selectedExams) && draft.selectedExams.length > 0) {
+                this.selectedExams = draft.selectedExams;
+                this._refreshSelectedList();
+            }
+            const justEl = this.container.querySelector('#lab-justification');
+            const obsEl  = this.container.querySelector('#lab-obs');
+            const destEl = draft.destination
+                ? this.container.querySelector(`input[name="lab-destination"][value="${draft.destination}"]`)
+                : null;
+            if (justEl && draft.justification) justEl.value = draft.justification;
+            if (obsEl  && draft.obs)           obsEl.value  = draft.obs;
+            if (destEl)                        destEl.checked = true;
+        }
     }
 
     render() {
@@ -849,6 +867,11 @@ export class LabExamModal {
 
         if (typeof this.onSave === 'function') this.onSave(request);
 
+        // Persist draft so fields survive save without close
+        const draftKey = `draft_lab_${this.patientData?.id || 'novo'}`;
+        localStorage.setItem(draftKey, JSON.stringify({ selectedExams: this.selectedExams, justification, obs, destination }));
+        Toast.success('Exames laboratoriais salvos! ✅');
+
         if (andPrint) {
             const config = window.state?.config || this.institutionData;
             Promise.all([
@@ -859,7 +882,5 @@ export class LabExamModal {
                 PrintUtils.openPrintWindow(html);
             }).catch(() => {});
         }
-
-        close();
     }
 }

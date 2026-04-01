@@ -288,8 +288,7 @@ export class PrescriptionModal {
                     patient: updatedPatientData
                 });
 
-                localStorage.removeItem(`draft_presc_${this.patientData?.id || 'novo'}`);
-                close();
+                Toast.success('Receita salva com sucesso! ✅');
             } else {
                 Toast.info("Função de salvamento não configurada.");
             }

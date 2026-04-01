@@ -1529,6 +1529,14 @@ function render() {
     if (state.currentView === 'doctor' || state.currentView === 'radiology') {
         setupExamFormListeners();
     }
+    // Tarjeta persistente: triagem
+    if (state.currentView === 'triage') {
+        setupStickyObserver('triage-patient-header', 'triage-sticky-header', 'triage-form-container');
+    }
+    // Tarjeta persistente: radiologia (sentinel dentro do scroll de exames)
+    if (state.currentView === 'radiology') {
+        setupStickyObserver('rx-scroll-sentinel', 'radiology-sticky-header', 'rx-exam-scroll');
+    }
 
     // Auto-initialize pharmacy module when tab is rendered
     if (state.currentView === 'pharmacy') {
@@ -2712,6 +2720,29 @@ function startClock() {
     };
     update();
     setInterval(update, 1000);
+}
+
+// ─── STICKY PATIENT HEADER OBSERVER ─────────────────────────────
+/**
+ * Configura IntersectionObserver para mostrar/ocultar a tarjeta persistente
+ * quando o cabeçalho do paciente sai da área visível do scroll.
+ *
+ * @param {string} observeId  - ID do elemento a ser observado (sai da tela → mostra tarjeta)
+ * @param {string} stickyId   - ID da tarjeta persistente a mostrar/ocultar
+ * @param {string|null} rootId - ID do container de scroll (null = viewport)
+ */
+function setupStickyObserver(observeId, stickyId, rootId) {
+    const target = document.getElementById(observeId);
+    const sticky = document.getElementById(stickyId);
+    const root   = rootId ? document.getElementById(rootId) : null;
+    if (!target || !sticky) return;
+    const key = `_stickyObs_${observeId}`;
+    if (window[key]) window[key].disconnect();
+    window[key] = new IntersectionObserver(
+        ([entry]) => sticky.classList.toggle('hidden', entry.isIntersecting),
+        { root, threshold: 0 }
+    );
+    window[key].observe(target);
 }
 
 // ─── WAIT TIME TICKER ────────────────────────────────────────────
@@ -8014,9 +8045,26 @@ window.startConsultationTimer = function () {
         if (diff > 0) {
             const mins = Math.floor(diff / 60000);
             const secs = Math.floor((diff % 60000) / 1000);
-            timerEl.textContent = `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
+            const timeStr = `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
+            timerEl.textContent = timeStr;
+            const stickyTimer = document.getElementById('doctor-sticky-timer');
+            if (stickyTimer) stickyTimer.textContent = timeStr;
         }
     }, 1000);
+
+    // IntersectionObserver: mostra/oculta a tarjeta persistente ao rolar
+    const patientHeader = document.getElementById('doctor-patient-header');
+    const stickyHeader  = document.getElementById('doctor-sticky-header');
+    const formContainer = document.getElementById('doctor-form-container');
+
+    if (patientHeader && stickyHeader && formContainer) {
+        if (window._doctorStickyObserver) window._doctorStickyObserver.disconnect();
+        window._doctorStickyObserver = new IntersectionObserver(
+            ([entry]) => { stickyHeader.classList.toggle('hidden', entry.isIntersecting); },
+            { root: formContainer, threshold: 0 }
+        );
+        window._doctorStickyObserver.observe(patientHeader);
+    }
 };
 
 window.finishDoctorConsultation = async function (patientId) {
@@ -8030,11 +8078,17 @@ window.finishDoctorConsultation = async function (patientId) {
     const permDestEl = document.querySelector('input[name="permanencia-dest"]:checked');
     const permDest = permDestEl ? permDestEl.value : 'medicacao-observacao';
 
-    const confirmText = outcome === 'alta-melhorada'
-        ? 'Finalizar atendimento com Alta Melhorada?'
-        : outcome === 'evasao'
-            ? 'Registrar evasão do paciente?'
-            : `Encaminhar paciente para ${permDest === 'exame-interno' ? 'Radiologia' : permDest === 'internamento' ? 'Internamento' : 'Medicação/Observação'}?`;
+    const _outcomeConfirm = {
+        'alta-melhorada':       'Finalizar atendimento com Alta Melhorada?',
+        'evasao':               'Registrar evasão do paciente?',
+        'alta-administrativa':  'Finalizar com Alta Administrativa?',
+        'obito':                '⚠️ Registrar óbito do paciente?',
+        'transferencia':        'Finalizar com Transferência?',
+        'atendimento-concluido':'Finalizar como Atendimento Concluído?',
+        'outro':                'Finalizar atendimento (Outro Motivo)?',
+    };
+    const confirmText = _outcomeConfirm[outcome] ||
+        `Encaminhar paciente para ${permDest === 'exame-interno' ? 'Radiologia' : permDest === 'internamento' ? 'Internamento' : 'Medicação/Observação'}?`;
 
     showConfirmationModal(confirmText, async () => {
         window.isAttendanceFinalized = true;
@@ -8562,30 +8616,138 @@ async function handleViewPatientSAME(patientId) {
         if (!patSnap.exists()) { detail.innerHTML = '<p class="text-red-500">Paciente não encontrado.</p>'; return; }
         const p = patSnap.data();
 
+        const _age = p.dataNascimento ? Helpers.calculateAge(p.dataNascimento) : '';
+
         detail.innerHTML = `
-            <div class="flex justify-between items-start mb-6 border-b pb-4">
+            <div class="flex justify-between items-start mb-4">
                 <div>
                     <h3 class="text-xl font-black text-gray-900">${p.nomeCompleto || 'Sem nome'}</h3>
-                    <p class="text-sm text-gray-500 mt-1">Prontuário: <span class="text-amber-600 font-mono font-bold">${p.prontuario || '-'}</span></p>
+                    <p class="text-sm text-gray-500 mt-1">
+                        Prontuário: <span class="text-amber-600 font-mono font-bold">${p.prontuario || '-'}</span>
+                        ${_age ? ` · <span class="font-medium text-gray-700">${_age} anos</span>` : ''}
+                    </p>
                 </div>
                 <button onclick="document.getElementById('same-patient-detail').classList.add('hidden')" class="text-gray-400 hover:text-gray-600 p-2 bg-gray-100 rounded-lg hover:bg-gray-200 transition">
                     <i data-lucide="x" class="w-5 h-5"></i>
                 </button>
             </div>
-            <div class="grid grid-cols-2 md:grid-cols-4 gap-6 text-sm">
-                <div><span class="text-gray-400 text-[10px] font-bold uppercase tracking-wider block mb-1">Data Nasc.</span><span class="text-gray-800 font-medium">${p.dataNascimento ? Helpers.formatBirthdateString(p.dataNascimento) : '-'}</span></div>
-                <div><span class="text-gray-400 text-[10px] font-bold uppercase tracking-wider block mb-1">Sexo</span><span class="text-gray-800 font-medium">${p.sexo === 'M' ? 'Masculino' : p.sexo === 'F' ? 'Feminino' : '-'}</span></div>
-                <div><span class="text-gray-400 text-[10px] font-bold uppercase tracking-wider block mb-1">CPF</span><span class="text-gray-800 font-mono">${p.cpf || '-'}</span></div>
-                <div><span class="text-gray-400 text-[10px] font-bold uppercase tracking-wider block mb-1">CNS</span><span class="text-gray-800 font-mono">${p.cns || '-'}</span></div>
-                <div><span class="text-gray-400 text-[10px] font-bold uppercase tracking-wider block mb-1">Mãe</span><span class="text-gray-800 font-medium">${p.nomeMae || '-'}</span></div>
-                <div><span class="text-gray-400 text-[10px] font-bold uppercase tracking-wider block mb-1">Pai</span><span class="text-gray-800 font-medium">${p.nomePai || '-'}</span></div>
-                <div><span class="text-gray-400 text-[10px] font-bold uppercase tracking-wider block mb-1">Telefone 1</span><span class="text-gray-800 font-medium">${p.tel1 || '-'}</span></div>
-                <div><span class="text-gray-400 text-[10px] font-bold uppercase tracking-wider block mb-1">Telefone 2</span><span class="text-gray-800 font-medium">${p.tel2 || '-'}</span></div>
-                <div class="col-span-2"><span class="text-gray-400 text-[10px] font-bold uppercase tracking-wider block mb-1">Endereço</span><span class="text-gray-800 font-medium">${[p.logradouro, p.numero, p.bairro, p.cidade, p.uf].filter(Boolean).join(', ') || '-'}</span></div>
-                <div><span class="text-gray-400 text-[10px] font-bold uppercase tracking-wider block mb-1">CEP</span><span class="text-gray-800 font-mono">${p.cep || '-'}</span></div>
-                <div><span class="text-gray-400 text-[10px] font-bold uppercase tracking-wider block mb-1">Email</span><span class="text-gray-800 font-medium">${p.email || '-'}</span></div>
+
+            <!-- Tabs -->
+            <div class="flex border-b mb-4 gap-1">
+                <button id="same-tab-dados"
+                    onclick="window._sameSwitchTab('dados')"
+                    class="px-4 py-2 text-sm font-bold rounded-t-lg border-b-2 border-amber-500 text-amber-700 bg-amber-50 transition">
+                    👤 Dados Cadastrais
+                </button>
+                <button id="same-tab-historico"
+                    onclick="window._sameSwitchTab('historico')"
+                    class="px-4 py-2 text-sm font-bold rounded-t-lg border-b-2 border-transparent text-gray-500 hover:text-gray-700 hover:bg-gray-50 transition">
+                    📋 Histórico de Atendimentos
+                </button>
+            </div>
+
+            <!-- Panel: Dados Cadastrais -->
+            <div id="same-panel-dados">
+                <div class="grid grid-cols-2 md:grid-cols-4 gap-4 text-sm">
+                    <div><span class="text-gray-400 text-[10px] font-bold uppercase tracking-wider block mb-1">Data Nasc.</span><span class="text-gray-800 font-medium">${p.dataNascimento ? Helpers.formatBirthdateString(p.dataNascimento) : '-'}</span></div>
+                    <div><span class="text-gray-400 text-[10px] font-bold uppercase tracking-wider block mb-1">Sexo</span><span class="text-gray-800 font-medium">${p.sexo === 'M' ? 'Masculino' : p.sexo === 'F' ? 'Feminino' : '-'}</span></div>
+                    <div><span class="text-gray-400 text-[10px] font-bold uppercase tracking-wider block mb-1">CPF</span><span class="text-gray-800 font-mono">${p.cpf || '-'}</span></div>
+                    <div><span class="text-gray-400 text-[10px] font-bold uppercase tracking-wider block mb-1">CNS</span><span class="text-gray-800 font-mono">${p.cns || '-'}</span></div>
+                    <div><span class="text-gray-400 text-[10px] font-bold uppercase tracking-wider block mb-1">Mãe</span><span class="text-gray-800 font-medium">${p.nomeMae || '-'}</span></div>
+                    <div><span class="text-gray-400 text-[10px] font-bold uppercase tracking-wider block mb-1">Pai</span><span class="text-gray-800 font-medium">${p.nomePai || '-'}</span></div>
+                    <div><span class="text-gray-400 text-[10px] font-bold uppercase tracking-wider block mb-1">Telefone 1</span><span class="text-gray-800 font-medium">${p.tel1 || '-'}</span></div>
+                    <div><span class="text-gray-400 text-[10px] font-bold uppercase tracking-wider block mb-1">Telefone 2</span><span class="text-gray-800 font-medium">${p.tel2 || '-'}</span></div>
+                    <div class="col-span-2"><span class="text-gray-400 text-[10px] font-bold uppercase tracking-wider block mb-1">Endereço</span><span class="text-gray-800 font-medium">${[p.logradouro, p.numero, p.bairro, p.cidade, p.uf].filter(Boolean).join(', ') || '-'}</span></div>
+                    <div><span class="text-gray-400 text-[10px] font-bold uppercase tracking-wider block mb-1">CEP</span><span class="text-gray-800 font-mono">${p.cep || '-'}</span></div>
+                    <div><span class="text-gray-400 text-[10px] font-bold uppercase tracking-wider block mb-1">Email</span><span class="text-gray-800 font-medium">${p.email || '-'}</span></div>
+                </div>
+            </div>
+
+            <!-- Panel: Histórico -->
+            <div id="same-panel-historico" class="hidden">
+                <div id="same-history-list" class="space-y-2">
+                    <div class="text-center text-gray-400 py-6 text-sm">
+                        <span class="animate-pulse">Carregando histórico...</span>
+                    </div>
+                </div>
             </div>
         `;
+
+        // Tab switcher
+        window._sameSwitchTab = (tab) => {
+            document.getElementById('same-panel-dados').classList.toggle('hidden', tab !== 'dados');
+            document.getElementById('same-panel-historico').classList.toggle('hidden', tab !== 'historico');
+            const activeClass  = 'px-4 py-2 text-sm font-bold rounded-t-lg border-b-2 border-amber-500 text-amber-700 bg-amber-50 transition';
+            const idleClass    = 'px-4 py-2 text-sm font-bold rounded-t-lg border-b-2 border-transparent text-gray-500 hover:text-gray-700 hover:bg-gray-50 transition';
+            document.getElementById('same-tab-dados').className     = tab === 'dados'     ? activeClass : idleClass;
+            document.getElementById('same-tab-historico').className = tab === 'historico' ? activeClass : idleClass;
+            if (tab === 'historico') _loadSameHistory();
+        };
+
+        // History loader (lazy, loads once)
+        let _historyLoaded = false;
+        async function _loadSameHistory() {
+            if (_historyLoaded) return;
+            _historyLoaded = true;
+            const histList = document.getElementById('same-history-list');
+            if (!histList) return;
+            try {
+                const hq = query(
+                    collection(db, `institutions/${state.establishmentId}/atendimentos_historico`),
+                    where('prontuario', '==', p.prontuario),
+                    orderBy('finishTimestamp', 'desc'),
+                    limit(30)
+                );
+                const snap = await getDocs(hq);
+                const records = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+
+                if (records.length === 0) {
+                    histList.innerHTML = `<div class="text-center text-gray-400 py-10"><span class="text-4xl block mb-2">📭</span><p class="text-sm">Nenhum atendimento encontrado no histórico.</p></div>`;
+                    return;
+                }
+
+                const _outcomeLabel = (o) => ({
+                    'alta-melhorada':       '🏠 Alta Melhorada',
+                    'alta-administrativa':  '📋 Alta Administrativa',
+                    'evasao':               '🚶 Evasão',
+                    'evadido':              '🚶 Evasão',
+                    'atendido':             '✅ Atendido',
+                    'obito':                '🕊️ Óbito',
+                    'transferencia':        '🚑 Transferência',
+                    'atendimento-concluido':'✅ Concluído',
+                    'outro':                '📝 Outro',
+                })[o] || o || '-';
+
+                histList.innerHTML = records.map(r => {
+                    const ts = r.finishTimestamp?.toDate?.()
+                        || (r.finishTimestamp?.seconds ? new Date(r.finishTimestamp.seconds * 1000) : null);
+                    const dateStr = ts ? ts.toLocaleDateString('pt-BR') : '-';
+                    const timeStr = ts ? ts.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }) : '';
+                    const cid     = r.doctorNotes?.cid || r.cid || '';
+                    const diag    = r.doctorNotes?.diagnosis || r.doctorNotes?.assessment || '';
+                    const doctor  = r.attendedBy_name || r.doctorName || '';
+                    const outcome = r.outcome || r.status || '-';
+                    return `
+                        <div class="bg-white border border-gray-200 rounded-xl p-4 hover:border-amber-300 transition shadow-sm">
+                            <div class="flex justify-between items-start gap-2 flex-wrap">
+                                <div class="flex items-center gap-2 flex-wrap">
+                                    <span class="text-xs font-bold text-gray-500">${dateStr}${timeStr ? ' às ' + timeStr : ''}</span>
+                                    <span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 text-amber-700 border border-amber-200">${_outcomeLabel(outcome)}</span>
+                                </div>
+                                ${doctor ? `<span class="text-xs text-gray-400 shrink-0">Dr(a): ${doctor}</span>` : ''}
+                            </div>
+                            ${cid || diag ? `
+                            <div class="mt-2 flex items-center gap-2 flex-wrap text-xs text-gray-600">
+                                ${cid ? `<span class="font-mono bg-blue-50 text-blue-700 border border-blue-100 px-1.5 py-0.5 rounded">${cid}</span>` : ''}
+                                ${diag ? `<span>${diag}</span>` : ''}
+                            </div>` : ''}
+                        </div>`;
+                }).join('');
+            } catch (err) {
+                console.error('[_loadSameHistory]', err);
+                histList.innerHTML = `<p class="text-red-500 text-sm p-2">Erro ao carregar histórico: ${err.message}</p>`;
+            }
+        }
     } catch (err) {
         console.error(err);
         detail.innerHTML = `<p class="text-red-500">Erro: ${err.message}</p>`;

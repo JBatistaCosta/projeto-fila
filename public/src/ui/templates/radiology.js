@@ -142,9 +142,9 @@ function renderActiveAttendance(patient) {
     const elapsed = formatWait(patient.startAttendanceTimestamp || patient.callTimestamp);
 
     return `
-        <div class="bg-white rounded-xl shadow-lg border border-purple-200 flex flex-col h-full overflow-hidden">
+        <div id="radiology-form-container" class="bg-white rounded-xl shadow-lg border border-purple-200 flex flex-col h-full overflow-hidden">
             <!-- Patient Header -->
-            <div class="bg-gradient-to-r from-purple-600 to-blue-600 px-4 py-3 text-white">
+            <div id="radiology-patient-header" class="bg-gradient-to-r from-purple-600 to-blue-600 px-4 py-3 text-white">
                 <div class="flex justify-between items-start">
                     <div>
                         <h3 class="text-lg font-bold tracking-tight">${patient.name}</h3>
@@ -173,7 +173,27 @@ function renderActiveAttendance(patient) {
             </div>
 
             <!-- Exams Section -->
-            <div class="flex-1 overflow-y-auto p-4 space-y-4">
+            <div id="rx-exam-scroll" class="flex-1 overflow-y-auto p-4 space-y-4">
+
+                <!-- Sentinel para IntersectionObserver da tarjeta persistente -->
+                <div id="rx-scroll-sentinel" class="h-0 -mt-4"></div>
+
+                <!-- TARJETA PERSISTENTE: aparece ao rolar a lista de exames -->
+                <div id="radiology-sticky-header"
+                     class="hidden sticky top-0 z-20 -mx-4 px-4 py-2 mb-2
+                            bg-gradient-to-r from-purple-600 to-blue-600
+                            flex items-center justify-between gap-2 rounded-b shadow-md">
+                    <div class="flex items-center gap-2 min-w-0 text-white">
+                        <span class="shrink-0 px-2 py-0.5 rounded text-xs font-bold ${style.bg} ${style.text}">${style.label}</span>
+                        <span class="font-bold text-sm truncate">${patient.name}</span>
+                        <span class="text-xs text-purple-200 shrink-0">${patient.age || '-'} · ${patient.gender === 'M' ? 'Masc' : patient.gender === 'F' ? 'Fem' : '-'}</span>
+                    </div>
+                    <button onclick="window.recallCurrentPatient('radiology')"
+                            class="shrink-0 px-2 py-1 bg-white/20 text-white rounded text-xs font-bold hover:bg-white/30 transition">
+                        🔊 Chamar
+                    </button>
+                </div>
+
                 ${ExamView.getRadiologyListHTML(patient.imagingRequests || [])}
 
                 <!-- Notes -->
