@@ -5700,7 +5700,7 @@ async function handlePrintPatientSheetPro(patientId) {
  * Funciona tanto a partir do internamento aguardando vaga quanto da recepção.
  * @param {string} [patientId] - ID do paciente (se omitido, usa selecionado na recepção)
  */
-async function handlePrintAIH(patientId) {
+window.handlePrintAIH = async function handlePrintAIH(patientId) {
     const pid = patientId
              || (state.patients || []).find(p => p.status === 'aguardando-internamento')?.id
              || state.cadastro?.currentPatientId;
@@ -6640,7 +6640,7 @@ window.handleTriageChange = function (target) {
             }
 
             // Apenas atualiza silenciosamente
-            await updateDoc(doc(db, `institutions / ${state.establishmentId}/patients`, window.selectedTriagePatientId), updates);
+            await updateDoc(doc(db, `institutions/${state.establishmentId}/patients`, window.selectedTriagePatientId), updates);
             // Backup em localStorage (fallback de rede)
             saveTriageDraft(window.selectedTriagePatientId, triageData);
         } catch (e) { console.error("Erro AutoSave Triagem:", e); }
