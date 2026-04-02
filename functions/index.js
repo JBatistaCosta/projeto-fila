@@ -15,6 +15,17 @@ const { defineSecret } = require("firebase-functions/params");
 const cors = require('cors');
 const { gerarPDF } = require("./generateAIH.js");
 
+// Domínios autorizados para CORS — inclui hosting principal, canais de preview e domínios customizados
+const ALLOWED_CORS_ORIGINS = [
+    'https://fila-atendimento-472912.firebaseapp.com',
+    'https://fila-atendimento-472912.web.app',
+    /https:\/\/fila-atendimento-472912--[^.]+\.web\.app/,
+    'https://sistema.regexmed.com.br',
+    'https://regexmed.com.br',
+    'http://localhost:5000',
+    'http://localhost:3000',
+];
+
 initializeApp();
 
 const resendKey = defineSecret("RESEND_API_KEY");
@@ -22,7 +33,7 @@ const resendKey = defineSecret("RESEND_API_KEY");
  * Updates system_configs/general_settings.
  * Validates isSuperAdmin, merges per-category settings, writes atomic audit log.
  */
-exports.updateSystemSettings = onCall({ cors: true }, async (request) => {
+exports.updateSystemSettings = onCall({ cors: ALLOWED_CORS_ORIGINS }, async (request) => {
     if (!request.auth) {
         throw new HttpsError('unauthenticated', 'Acesso negado.');
     }
@@ -168,7 +179,7 @@ const ttsClient = new textToSpeech.TextToSpeechClient();
 /**
  * Creates an Institution. Restricted to SuperAdmin.
  */
-exports.createInstitution = onCall({ cors: true }, async (request) => {
+exports.createInstitution = onCall({ cors: ALLOWED_CORS_ORIGINS }, async (request) => {
     if (!request.auth) {
         throw new HttpsError('unauthenticated', 'The function must be called while authenticated.');
     }
@@ -656,7 +667,7 @@ exports.resendInviteEmail = onRequest({ secrets: [resendKey], region: 'southamer
  * Não requer autenticação prévia (request.auth pode ser null).
  * Parâmetros: { token }
  */
-exports.acceptInvite = onCall({ cors: true }, async (request) => {
+exports.acceptInvite = onCall({ cors: ALLOWED_CORS_ORIGINS }, async (request) => {
     const { token } = request.data;
     if (!token || typeof token !== 'string' || token.length !== 64) {
         throw new HttpsError('invalid-argument', 'Token inválido.');
@@ -694,7 +705,7 @@ exports.acceptInvite = onCall({ cors: true }, async (request) => {
 /**
  * Revokes or Restores user access and logs it.
  */
-exports.manageStaffStatus = onCall({ cors: true }, async (request) => {
+exports.manageStaffStatus = onCall({ cors: ALLOWED_CORS_ORIGINS }, async (request) => {
     if (!request.auth) {
         throw new HttpsError('unauthenticated', 'The function must be called while authenticated.');
     }
@@ -774,7 +785,7 @@ exports.manageStaffStatus = onCall({ cors: true }, async (request) => {
  * Assigns or removes the ADM role for a user within an institution.
  * Used by SuperAdmin (and local ADMs) for delegation of local administration.
  */
-exports.assignInstitutionAdmin = onCall({ cors: true }, async (request) => {
+exports.assignInstitutionAdmin = onCall({ cors: ALLOWED_CORS_ORIGINS }, async (request) => {
     if (!request.auth) {
         throw new HttpsError('unauthenticated', 'The function must be called while authenticated.');
     }
@@ -894,7 +905,7 @@ exports.extractMedicationFields = onCall(
         timeoutSeconds: 540,
         memory: '512MiB',
         maxInstances: 2,
-        cors: true,
+        cors: ALLOWED_CORS_ORIGINS,
     },
     async (request) => {
         if (!request.auth) {
@@ -1244,7 +1255,7 @@ exports.extractSingleMedication = onCall(
         timeoutSeconds: 30,
         memory: '256MiB',
         maxInstances: 5,
-        cors: true,
+        cors: ALLOWED_CORS_ORIGINS,
     },
     async (request) => {
         if (!request.auth) {
@@ -1795,7 +1806,7 @@ exports.onCid10RawUpload = onObjectFinalized(
  * Requer SuperAdmin (custom claim isSuperAdmin = true).
  */
 exports.reprocessRegex = onCall(
-    { timeoutSeconds: 540, memory: '512MiB', cors: true },
+    { timeoutSeconds: 540, memory: '512MiB', cors: ALLOWED_CORS_ORIGINS },
     async (request) => {
         // ── Auth check ─────────────────────────────────────────────────
         if (!request.auth) {
@@ -1983,7 +1994,7 @@ exports.reprocessRegex = onCall(
 );
 
 // ─── ANTIGRAVITY RESEND DISPATCH ────────────────────────────────────────
-exports.antigravitySendEmail = onCall({ secrets: [resendKey], cors: true }, async (request) => {
+exports.antigravitySendEmail = onCall({ secrets: [resendKey], cors: ALLOWED_CORS_ORIGINS }, async (request) => {
     // Validação estrita de Super Admin
     if (!request.auth || !request.auth.token || !request.auth.token.isSuperAdmin) {
         throw new HttpsError('permission-denied', 'Acesso restrito ao Super Administrador.');
@@ -2040,7 +2051,7 @@ exports.antigravitySendEmail = onCall({ secrets: [resendKey], cors: true }, asyn
  *
  * Auditoria: cada chamada gera entrada em Cloud Logging com uid e IP.
  */
-exports.getUnitSecret = onCall({ cors: true }, async (request) => {
+exports.getUnitSecret = onCall({ cors: ALLOWED_CORS_ORIGINS }, async (request) => {
     if (!request.auth) {
         throw new HttpsError('unauthenticated', 'Autenticação obrigatória.');
     }
@@ -2096,7 +2107,7 @@ exports.getUnitSecret = onCall({ cors: true }, async (request) => {
  *
  * ATENÇÃO: rotacionar a chave invalida todos os QR Codes já gerados com a chave anterior.
  */
-exports.provisionUnitSecret = onCall({ cors: true }, async (request) => {
+exports.provisionUnitSecret = onCall({ cors: ALLOWED_CORS_ORIGINS }, async (request) => {
     if (!request.auth) {
         throw new HttpsError('unauthenticated', 'Autenticação obrigatória.');
     }
