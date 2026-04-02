@@ -1,0 +1,22 @@
+# Tarefas de Roteamento e Segurança
+
+- [x] **1. Criar Arquivo de Segurança**
+  - [x] Criar `/src/modules/securityModule.js`.
+  - [x] Implementar a lógica de Lock Screen, validação de PIN (hash), UI dinâmica, shake e `debounce` pós erro.
+  - [x] Implementar Tracker de Idle (timeout de sessão de 3h e F5 de 1h) e inatividade do input PIN (20s).
+- [x] **2. Alterações em `index.html`**
+  - [x] Adicionar container estático do Splash Screen (`#app-splash-screen`).
+  - [x] Adicionar estilos para pulsação.
+- [x] **3. Integração em `main.js`**
+  - [x] Importar e amarrar `securityModule.js`.
+  - [x] Alterar Bootstrap `onAuthStateChanged` para rodar primeiro, lidando com Splash Screen.
+  - [x] Adicionar `getUnitSecret` antes de liberar Splash.
+  - [x] Criar `syncAppWithURL` (ler `?module=` e `?id=`).
+  - [x] Criar `updateAppURL(module, id)` usando `history.pushState`.
+  - [x] Disparar auto-load da tela de Médico caso exista o `id` da Ficha na URL.
+  - [x] Expor `purgeUnitEncryptionKey` e `requestUnitSecretReauth` para o securityModule.
+  - [x] Hooked `updateAppURL` na `navigateTo()` (todas as views).
+  - [x] Hooked `updateAppURL` no `selectDoctorPatient` (abre/fecha ficha).
+  - [x] Em `logout`, forçar limpeza completa via `globalLogout`.
+  - [x] Salvar `userName` em sessionStorage e localStorage para o Lock Screen.
+- [x] **4. Upload GitHub** — commit `fa9e71f` enviado.
