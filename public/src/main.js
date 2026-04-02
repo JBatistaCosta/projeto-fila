@@ -32,6 +32,7 @@ import { billingMirrorInt } from './ui/templates/billingMirrorInt.js';
 import { generateTISS, generateBPA, downloadFile } from './services/exportService.js';
 import { billingDashboard, getBillingChartData } from './ui/templates/billingDashboard.js';
 import { Toast } from './ui/toast.js';
+import { PrintUtils } from './ui/PrintUtils.js';
 import { SaveTemplateDialog } from './ui/SaveTemplateDialog.js';
 import { STATUS, StatusEngine, canTransition, isTerminal } from './modules/patientStatusEngine.js';
 import { FinishedAttendancesModal } from './ui/FinishedAttendancesModal.js';
