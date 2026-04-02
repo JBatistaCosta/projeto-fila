@@ -61,6 +61,7 @@ import { calculateExpiration } from './modules/prescriptionModule.js';
 import { nursingModule, initNursingModule } from './modules/nursingModule.js';
 import { doctorTemplateEngine } from './services/DoctorTemplateEngine.js';
 import { initRegulationModule } from './modules/regulationModule.js';
+import { initSecurityModule, validateSessionOnRefresh, globalLogout } from './modules/securityModule.js';
 
 // Expor módulos para escopo global (handlers HTML baseados em strings)
 window.initPharmacyModule = initPharmacyModule;
@@ -266,6 +267,65 @@ const urlParams = new URLSearchParams(window.location.search);
 const qrSessionId = urlParams.get('qrSessionId');
 const establishmentId = urlParams.get('establishmentId');
 
+// Roteadores globais
+window.syncAppWithURL = function() {
+    const searchParams = new URLSearchParams(window.location.search);
+    const mod = searchParams.get('module');
+    const id = searchParams.get('id');
+
+    if (mod) {
+        if (mod === 'doctor' && id) {
+            window.selectedDoctorPatientId = id;
+            // The initial render is handled by navigateTo('hospital_home' / 'emergency' depending on what's configured)
+            // But we force opening the doctor modal
+            if (typeof window.selectDoctorPatient === 'function') {
+                window.selectDoctorPatient(id);
+            }
+        } else if (mod === 'regulation') {
+            navigateTo('regulation');
+        } else {
+            navigateTo(mod);
+        }
+    }
+};
+
+window.updateAppURL = function(mod, id = null) {
+    let url = new URL(window.location);
+    if (!mod) {
+        url.search = '';
+    } else {
+        url.searchParams.set('module', mod);
+        if (id) {
+            url.searchParams.set('id', id);
+        } else {
+            url.searchParams.delete('id');
+        }
+    }
+    window.history.pushState(null, '', url.toString());
+};
+
+
+// Splash Screen Utils
+window.hideSplashScreen = function() {
+    const sl = document.getElementById('app-splash-screen');
+    if (sl) {
+        sl.classList.add('opacity-0');
+        sl.classList.add('pointer-events-none');
+        setTimeout(() => { sl.classList.add('hidden'); }, 500);
+    }
+};
+
+window.updateSplashStatus = function(msg, isError=false) {
+    const el = document.getElementById('splash-status');
+    if (el) {
+        el.textContent = msg;
+        if (isError) {
+            el.classList.remove('animate-pulse', 'text-slate-400');
+            el.classList.add('text-rose-500');
+        }
+    }
+}
+
 // Capturar token de convite (se presente) e limpar URL imediatamente
 const _inviteToken = urlParams.get('invite') || null;
 if (_inviteToken) {
@@ -276,6 +336,7 @@ if (_inviteToken) {
 let _invitePasswordPending = false;
 
 if (qrSessionId && establishmentId) {
+    window.hideSplashScreen();
     handleQrCodeMode();
 } else {
     // Modo Normal (Estabelecimento)
@@ -283,9 +344,52 @@ if (qrSessionId && establishmentId) {
         if (user && !user.isAnonymous) {
             // Se está na tela de definição de senha do convite, aguardar antes de continuar
             if (_invitePasswordPending) return;
-            await handleUserLogin(user);
+
+            // CHECAGEM DE PERSISTÊNCIA HÍBRIDA (Fast-track Login)
+            const ctxState = localStorage.getItem('contextSettings');
+            const sessionValid = validateSessionOnRefresh();
+
+            if (ctxState && sessionValid) {
+                try {
+                    const parsedCtx = JSON.parse(ctxState);
+                    // Restaurar variaveis mestre base do Context Modal Finalize
+                    state.selectedPortal = parsedCtx.portal;
+                    state.activePortal = parsedCtx.activePortal;
+                    state.strictAnonymization = parsedCtx.strictAnonymization || false;
+                    
+                    window._ctxUser = user;
+                    
+                    // Bypass direct to Finalize step bypassing the UI modals
+                    window.updateSplashStatus("Restaurando contexto da unidade...");
+                    
+                    // Call getUnitSecret aggressively to fail if network acts up 
+                    const getUnitSecretFn = httpsCallable(functions, 'getUnitSecret');
+                    const result = await getUnitSecretFn({ unitId: parsedCtx.institutionId });
+                    window._unitEncryptionKey = result.data?.key || null;
+
+                    await _loadInstitutionConfig(parsedCtx.institutionId);
+                    await _loadUserPermissions(user, parsedCtx.institutionId);
+
+                    await _completeLogin(user);
+
+                } catch(e) {
+                    console.warn("Falha no cache contextual. Reset para modal login", e);
+                    window.updateSplashStatus("Credenciais inválidas. Redirecionando...", true);
+                    setTimeout(() => {
+                        window.hideSplashScreen();
+                        localStorage.removeItem('contextSettings');
+                        handleUserLogin(user);
+                    }, 1500);
+                }
+            } else {
+                // Remove caches lixo se session n eh valida mais
+                localStorage.removeItem('contextSettings'); 
+                window.hideSplashScreen();
+                await handleUserLogin(user);
+            }
         } else {
             // Sem sessão: verificar se há token de convite pendente
+            window.hideSplashScreen();
             if (_inviteToken) {
                 handleInviteAcceptance(_inviteToken);
                 return;
@@ -304,13 +408,7 @@ const PORTAL_BADGE_CLASSES = { admin: 'bg-blue-500/15 text-blue-300 border borde
 
 // Cancela o processo de login/contexto e faz logout (funciona em qualquer etapa)
 window.ctxCancelAndLogout = async function () {
-    try {
-        await signOut(auth);
-        // onAuthStateChanged detecta user=null e chama handleUserLogout → mostra portal cards
-    } catch (err) {
-        console.error('Erro ao fazer logout:', err);
-        window.showPortalCards();
-    }
+    globalLogout();
 };
 
 // ─── Invite Acceptance Flow ────────────────────────────────────────────────────
@@ -390,6 +488,29 @@ window.submitInvitePassword = async function () {
 // Nunca armazenada em localStorage/sessionStorage — vive apenas neste closure.
 let _unitEncryptionKey = null;
 
+// Expor em window para que securityModule.js possa purgar/restaurar de fora do closure
+Object.defineProperty(window, '_unitEncryptionKey', {
+    get: () => _unitEncryptionKey,
+    set: (v) => { _unitEncryptionKey = v; }
+});
+
+// Chamado pelo securityModule ao bloquear a tela → expurga a chave da RAM imediatamente
+window.purgeUnitEncryptionKey = function() {
+    _unitEncryptionKey = null;
+    console.info('[Security] Chave de criptografia expurgada da memória.');
+};
+
+// Chamado pelo securityModule após PIN correto → reconecta a chave via Cloud Function
+window.requestUnitSecretReauth = async function() {
+    const instId = state.establishmentId ||
+        (JSON.parse(localStorage.getItem('contextSettings') || '{}').institutionId);
+    if (!instId) throw new Error('institutionId indisponível para reauth');
+    const fn = httpsCallable(functions, 'getUnitSecret');
+    const result = await fn({ unitId: instId });
+    _unitEncryptionKey = result.data?.key || null;
+    console.info('[Security] Chave de criptografia restaurada após autenticação PIN.');
+};
+
 // ─── Context Modal State ───────────────────────────────────────────────────────
 let _ctxUser = null;
 let _ctxStep = 1;
@@ -406,6 +527,11 @@ let _ctxSelectedFunction = null;
 async function handleUserLogin(user) {
     state.user = user;
     _ctxUser = user;
+
+    // Persistir nome do utilizador para Lock Screen (non-sensitive, localStorage)
+    const displayName = user.displayName || user.email || 'Usuário';
+    sessionStorage.setItem('userName', displayName);
+    localStorage.setItem('userName', displayName);
 
     try {
         const profileRef = doc(db, 'user_profiles', user.uid);
@@ -984,9 +1110,9 @@ async function _ctxFinalize() {
         try {
             const getUnitSecretFn = httpsCallable(functions, 'getUnitSecret');
             const result = await getUnitSecretFn({ unitId: instId });
-            _unitEncryptionKey = result.data?.key || null;
+            window._unitEncryptionKey = result.data?.key || null;
         } catch (e) {
-            _unitEncryptionKey = null;
+            window._unitEncryptionKey = null;
             console.warn('[QR Security] Chave de unidade não disponível:', e.message);
         }
 
@@ -1030,6 +1156,12 @@ async function _completeLogin(user) {
         setupMobileSheet();
         AudioService.setupAutoUnlock();
         if (typeof window.preloadInstitutionLogo === 'function') window.preloadInstitutionLogo();
+
+        // ROUTING SYNC + SECURITY MODULE OQUESTRATION
+        initSecurityModule();
+        window.syncAppWithURL();
+        window.hideSplashScreen();
+
 
     } catch (error) {
         console.error("Erro ao finalizar contexto:", error);
@@ -2987,6 +3119,11 @@ function navigateTo(view) {
 
     state.currentView = view;
     localStorage.setItem('lastView', view);
+
+    // Sincronizar URL silenciosamente (History API)
+    if (typeof window.updateAppURL === 'function') {
+        window.updateAppURL(view);
+    }
 
     dom.views.forEach(v => v.classList.remove('active'));
     const viewEl = document.getElementById(`${view}-view`);
@@ -7136,9 +7273,13 @@ window.selectDoctorPatient = function (id) {
     if (window.selectedDoctorPatientId === id) {
         window.selectedDoctorPatientId = null;
         state.doctorQueueCollapsed = false;
+        // Limpar id da URL mas manter module=doctor
+        if (typeof window.updateAppURL === 'function') window.updateAppURL('doctor', null);
     } else {
         window.selectedDoctorPatientId = id;
         state.doctorQueueCollapsed = true;
+        // Atualizar URL com module=doctor&id=<id>
+        if (typeof window.updateAppURL === 'function') window.updateAppURL('doctor', id);
     }
     render();
     if (window.selectedDoctorPatientId) {

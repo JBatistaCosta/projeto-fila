@@ -30,11 +30,23 @@
 </head>
 
 <body class="bg-gray-100 text-gray-800">
+    <!-- SPLASH SCREEN DE CARREGAMENTO SEGURO (Persistência & Auth) -->
+    <div id="app-splash-screen" class="fixed inset-0 z-[99999] flex flex-col items-center justify-center bg-slate-900 transition-opacity duration-500">
+        <div class="relative flex items-center justify-center w-24 h-24 mb-6">
+            <div class="absolute inset-0 bg-indigo-500 rounded-full opacity-20 animate-ping" style="animation-duration: 2s;"></div>
+            <div class="absolute inset-2 bg-indigo-500 rounded-full opacity-40 animate-pulse"></div>
+            <div class="relative w-14 h-14 bg-white rounded-full flex items-center justify-center shadow-lg shadow-indigo-500/50">
+                <i class="fa-solid fa-heart-pulse text-2xl text-indigo-600"></i>
+            </div>
+        </div>
+        <h1 class="text-white text-xl font-bold tracking-widest mb-2 uppercase">Conectando...</h1>
+        <p id="splash-status" class="text-slate-400 text-sm animate-pulse">Verificando sessão e chaves de segurança</p>
+    </div>
 
     <div id="app" class="w-full mx-auto px-4 py-4"></div>
 
     <script src="src/drive-search.js"></script>
-    <script type="module" src="src/main.js?v=4"></script>
+    <script type="module" src="src/main.js?v=5"></script>
 
 </body>
 
