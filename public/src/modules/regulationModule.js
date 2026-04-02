@@ -34,6 +34,16 @@ const STATUS_TERMINAL = {
 
 const ALL_STATUS = { ...STATUS_CFG, ...STATUS_TERMINAL };
 
+const STATUS_ICONS = {
+    'criado':           { icon: '🆕', ring: 'ring-gray-300',   bg: 'bg-gray-100',    text: 'text-gray-700'    },
+    'pendente':         { icon: '📥', ring: 'ring-blue-300',   bg: 'bg-blue-100',    text: 'text-blue-700'    },
+    'em-processamento': { icon: '⚙️', ring: 'ring-amber-300',  bg: 'bg-amber-100',   text: 'text-amber-700'   },
+    'aguardando-vaga':  { icon: '🔍', ring: 'ring-purple-300', bg: 'bg-purple-100',  text: 'text-purple-700'  },
+    'confirmado':       { icon: '✅', ring: 'ring-green-300',  bg: 'bg-green-100',   text: 'text-green-700'   },
+    'concluido':        { icon: '🏁', ring: 'ring-emerald-300',bg: 'bg-emerald-100', text: 'text-emerald-700' },
+    'cancelado':        { icon: '🚫', ring: 'ring-red-300',    bg: 'bg-red-100',     text: 'text-red-700'     },
+};
+
 const PAGE_SIZE = 20;
 
 // ─── Estado interno ─────────────────────────────────────────────────────────────
@@ -105,7 +115,15 @@ function _registerGlobals() {
     window._regSwitchView     = _switchView;
     window._regRefresh        = () => { _render(); Toast.success('Regulação atualizada!'); };
     window._regOnDrop         = _onDrop;
-    window._regUpdateStatus   = _updateStatus;
+    window._regUpdateStatus   = (id, newStatus) => {
+        const req = _requests.find(r => r.id === id);
+        const targetLabel = ALL_STATUS[newStatus]?.label || newStatus;
+        _noteModal(
+            `Mover para: ${targetLabel}`,
+            `<span class="text-sm text-gray-600">Paciente: <strong>${req?.patientName || '?'}</strong></span>`,
+            (note) => _updateStatus(id, newStatus, note)
+        );
+    };
     window._regArchive        = _archiveRequest;
     window._regTableFilter    = (f) => { _filter = f; _page = 1; _applyFilterButtons(f); _renderTable(); };
     window._regTablePage      = (p) => { _page = p; _renderTable(); };
@@ -270,26 +288,29 @@ async function _onDrop(event, newStatus) {
 
     if (STATUS_TERMINAL[newStatus]) {
         // Drag para zona terminal — confirmar antes de arquivar
-        await _archiveRequest(id, newStatus);
+        _archiveRequest(id, newStatus);
     } else {
-        await _updateStatus(id, newStatus);
+        window._regUpdateStatus(id, newStatus);
     }
 }
 
 // ── Audit Trail / Status Update ───────────────────────────────────────────────
 
-async function _updateStatus(id, newStatus) {
+async function _updateStatus(id, newStatus, note = '') {
     const req      = _requests.find(r => r.id === id);
     const prevStat = req?.status || 'desconhecido';
     const userId   = _appState?.user?.uid   || state.user?.uid   || '';
     const userName = _appState?.user?.displayName || state.user?.displayName || '';
 
-    const logEntry = {
-        from:      prevStat,
-        to:        newStatus,
+    const histEntry = {
+        status:   newStatus,
+        label:    ALL_STATUS[newStatus]?.label || newStatus,
+        action:   'status_change',
+        from:     prevStat,
         userId,
         userName,
-        ts:        new Date().toISOString(),
+        ts:       new Date().toISOString(),
+        note:     note || '',
     };
 
     try {
@@ -299,10 +320,10 @@ async function _updateStatus(id, newStatus) {
                 status:    newStatus,
                 updatedAt: serverTimestamp(),
                 updatedBy: userId,
-                statusLog: arrayUnion(logEntry),
+                history:   arrayUnion(histEntry),
             }
         );
-        const stLabel = STATUS_CFG[newStatus]?.label || newStatus;
+        const stLabel = ALL_STATUS[newStatus]?.label || newStatus;
         Toast.success(`${req?.patientName || 'Paciente'} → ${stLabel}`);
         // Se confirmando internamento, liberar enfermaria
         if (newStatus === 'confirmado' && req?.type === 'internamento') {
@@ -322,19 +343,22 @@ async function _archiveRequest(id, finalStatus) {
     const label  = cfg.label || finalStatus;
     const icon   = cfg.icon  || '📁';
 
-    _confirmModal(
-        `${icon} ${label}`,
-        `Confirmar o encerramento da solicitação de <strong>${req.patientName || 'Paciente'}</strong>?<br>
-         <span class="text-xs text-gray-500">Este registro será movido para o Histórico de Regulação.</span>`,
-        async () => {
+    _noteModal(
+        `${icon} Encerrar — ${label}`,
+        `<span class="text-sm text-gray-600">Encerrar solicitação de <strong>${req.patientName || 'Paciente'}</strong>?</span>
+         <div class="text-xs text-gray-400 mt-1">Este registro será movido para o Histórico de Regulação.</div>`,
+        async (note) => {
             const userId   = _appState?.user?.uid   || state.user?.uid   || '';
             const userName = _appState?.user?.displayName || state.user?.displayName || '';
-            const logEntry = {
+            const histEntry = {
+                status:   finalStatus,
+                label:    label,
+                action:   'arquivado',
                 from:     req.status,
-                to:       finalStatus,
                 userId,
                 userName,
                 ts:       new Date().toISOString(),
+                note:     note || '',
             };
             try {
                 await updateDoc(
@@ -345,7 +369,7 @@ async function _archiveRequest(id, finalStatus) {
                         closedAt:      serverTimestamp(),
                         closedBy:      userId,
                         closedByName:  userName,
-                        statusLog:     arrayUnion(logEntry),
+                        history:       arrayUnion(histEntry),
                     }
                 );
                 Toast.success(`${icon} Solicitação arquivada — ${label}`);
@@ -605,45 +629,30 @@ function _openDetail(id, fromHistory = false) {
            </button>`;
 
     const confirmNursingBtn = (!isArchived && req.type === 'internamento' && req.status !== 'confirmado')
-        ? `<button onclick="window._regUpdateStatus('${req.id}','confirmado'); document.getElementById('reg-detail-modal')?.remove()"
+        ? `<button onclick="document.getElementById('reg-detail-modal')?.remove(); window._regUpdateStatus('${req.id}','confirmado')"
                class="text-xs px-3 py-1.5 bg-emerald-600 text-white hover:bg-emerald-700 font-bold rounded-lg transition shadow-sm">
                ✅ Confirmar para Enfermaria
            </button>`
         : '';
 
-    // Audit trail / status log
-    const statusLog = Array.isArray(req.statusLog) ? req.statusLog : [];
-    const logHtml = statusLog.length > 0
-        ? `<div>
-            <span class="text-gray-400 text-[10px] uppercase font-bold block mb-2">📋 Histórico de Movimentação</span>
-            <div class="space-y-1.5">
-                ${statusLog.map(entry => {
-                    const fromCfg = ALL_STATUS[entry.from] || { label: entry.from || '?' };
-                    const toCfg   = ALL_STATUS[entry.to]   || { label: entry.to   || '?' };
-                    const tStr    = entry.ts ? new Date(entry.ts).toLocaleString('pt-BR', {
-                        day:'2-digit', month:'2-digit', year:'numeric', hour:'2-digit', minute:'2-digit'
-                    }) : '-';
-                    return `<div class="flex items-start gap-2 text-xs bg-gray-50 rounded-lg p-2 border">
-                        <span class="text-gray-400 shrink-0 font-mono text-[10px] leading-5">${tStr}</span>
-                        <div class="flex-1 min-w-0">
-                            <span class="text-gray-500">${fromCfg.label}</span>
-                            <span class="text-gray-400 mx-1">→</span>
-                            <span class="font-bold text-gray-800">${toCfg.label}</span>
-                            ${entry.userName ? `<div class="text-[10px] text-gray-400 truncate">👤 ${entry.userName}</div>` : ''}
-                        </div>
-                    </div>`;
-                }).join('')}
-            </div>
-           </div>`
-        : '';
+    // Timeline de eventos (stepper)
+    const histArr = Array.isArray(req.history) ? req.history
+                  : Array.isArray(req.statusLog) ? req.statusLog  // retrocompat
+                  : [];
+    const timelineHtml = _buildTimeline(histArr);
 
-    // Encerramento info
+    // SLA + encerramento info
+    const sla = isArchived ? _calcSLA(req.requestedAt, req.closedAt) : null;
     const closedHtml = isArchived && req.closedAt
-        ? `<div class="bg-gray-100 border border-gray-200 rounded-xl p-3">
-               <span class="text-gray-500 text-[10px] uppercase font-bold block mb-1">📁 Encerrado</span>
+        ? `<div class="bg-gray-50 border border-gray-200 rounded-xl p-3 space-y-1">
+               <span class="text-gray-500 text-[10px] uppercase font-bold block">📁 Encerrado</span>
                <p class="text-sm text-gray-700">
                    ${_tsToDateStr(req.closedAt)} por <strong>${req.closedByName || '-'}</strong>
                </p>
+               ${sla ? `<div class="flex items-center gap-2 mt-1">
+                   <span class="text-[10px] uppercase font-bold text-gray-500">⏱ SLA:</span>
+                   <span class="text-sm font-bold text-purple-700">${sla}</span>
+               </div>` : ''}
            </div>` : '';
 
     const modal = document.createElement('div');
@@ -707,7 +716,7 @@ function _openDetail(id, fromHistory = false) {
                         ${req.doctorNotesSummary?.objectiveText  ? `<p style="white-space:pre-wrap"><strong>O:</strong> ${req.doctorNotesSummary.objectiveText}</p>` : ''}
                     </div>
                 </div>` : ''}
-                ${logHtml}
+                ${timelineHtml}
                 ${!isArchived ? `
                 <!-- Ações -->
                 <div class="border-t pt-3 space-y-3">
@@ -716,18 +725,18 @@ function _openDetail(id, fromHistory = false) {
                         <p class="text-xs font-bold text-gray-500 uppercase mb-2">Mover para:</p>
                         <div class="flex gap-2 flex-wrap">
                             ${others.map(([s, cfg]) => `
-                                <button onclick="window._regUpdateStatus('${req.id}','${s}'); document.getElementById('reg-detail-modal')?.remove()"
+                                <button onclick="document.getElementById('reg-detail-modal')?.remove(); window._regUpdateStatus('${req.id}','${s}')"
                                     class="text-xs px-3 py-1.5 rounded-lg ${cfg.badge} font-bold hover:opacity-75 transition">
                                     → ${cfg.label}
                                 </button>`).join('')}
                         </div>
                     </div>
                     <div class="flex gap-2 pt-1 border-t">
-                        <button onclick="window._regArchive('${req.id}','concluido'); document.getElementById('reg-detail-modal')?.remove()"
+                        <button onclick="document.getElementById('reg-detail-modal')?.remove(); window._regArchive('${req.id}','concluido')"
                             class="flex-1 text-xs px-3 py-2 bg-emerald-100 text-emerald-700 hover:bg-emerald-200 font-bold rounded-lg transition">
                             ✅ Concluir e Arquivar
                         </button>
-                        <button onclick="window._regArchive('${req.id}','cancelado'); document.getElementById('reg-detail-modal')?.remove()"
+                        <button onclick="document.getElementById('reg-detail-modal')?.remove(); window._regArchive('${req.id}','cancelado')"
                             class="flex-1 text-xs px-3 py-2 bg-red-100 text-red-600 hover:bg-red-200 font-bold rounded-lg transition">
                             ❌ Cancelar e Arquivar
                         </button>
@@ -738,6 +747,97 @@ function _openDetail(id, fromHistory = false) {
 
     document.body.appendChild(modal);
     modal.addEventListener('click', e => { if (e.target === modal) modal.remove(); });
+}
+
+// ── Timeline de Eventos (Stepper) ─────────────────────────────────────────────
+
+function _buildTimeline(histArr) {
+    if (!histArr || histArr.length === 0) return '';
+
+    const nodes = histArr.map((entry, idx) => {
+        const statusKey = entry.status || entry.to || 'pendente';
+        const iconCfg   = STATUS_ICONS[statusKey] || STATUS_ICONS['pendente'];
+        const label     = entry.label || ALL_STATUS[statusKey]?.label || statusKey;
+        const isLast    = idx === histArr.length - 1;
+
+        let tStr = '-';
+        if (entry.ts) {
+            const d = new Date(entry.ts);
+            tStr = d.toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
+        }
+
+        return `
+        <div class="relative flex items-start gap-3 pl-10 ${isLast ? '' : 'pb-5'}">
+            <!-- Linha vertical (não no último) -->
+            ${!isLast ? `<div class="absolute left-[15px] top-8 bottom-0 w-0.5 bg-gray-200"></div>` : ''}
+            <!-- Nó ícone -->
+            <div class="absolute left-0 w-8 h-8 rounded-full flex items-center justify-center text-base
+                        ring-2 ${iconCfg.ring} ${iconCfg.bg} ${iconCfg.text} shadow-sm shrink-0 select-none">
+                ${iconCfg.icon}
+            </div>
+            <!-- Conteúdo -->
+            <div class="flex-1 min-w-0 pt-0.5">
+                <div class="flex items-center gap-2 flex-wrap">
+                    <span class="font-bold text-sm text-gray-800">${label}</span>
+                    <span class="text-[10px] text-gray-400 font-mono">${tStr}</span>
+                </div>
+                ${entry.userName ? `<div class="text-xs text-gray-500 mt-0.5">👤 ${entry.userName}</div>` : ''}
+                ${entry.note ? `<div class="text-xs text-amber-700 bg-amber-50 border border-amber-200 rounded-lg px-2 py-1 mt-1 italic">📝 ${entry.note}</div>` : ''}
+            </div>
+        </div>`;
+    }).join('');
+
+    return `
+    <div>
+        <span class="text-gray-400 text-[10px] uppercase font-bold block mb-3">🕓 Timeline de Eventos</span>
+        <div class="relative">${nodes}</div>
+    </div>`;
+}
+
+function _calcSLA(requestedAt, closedAt) {
+    const start = _tsToDate(requestedAt);
+    const end   = _tsToDate(closedAt);
+    if (!start || !end) return null;
+    const mins = Math.round((end - start) / 60000);
+    if (mins < 60) return `${mins} min`;
+    const hours = Math.floor(mins / 60);
+    if (hours < 24) return `${hours}h ${mins % 60}min`;
+    return `${Math.floor(hours / 24)}d ${hours % 24}h ${mins % 60}min`;
+}
+
+// ── Modal nota rápida ─────────────────────────────────────────────────────────
+
+function _noteModal(title, infoHtml, onConfirm) {
+    document.getElementById('reg-note-modal')?.remove();
+    const m = document.createElement('div');
+    m.id        = 'reg-note-modal';
+    m.className = 'fixed inset-0 z-[60] flex items-center justify-center bg-black/60 p-4';
+    m.innerHTML = `
+        <div class="bg-white rounded-2xl shadow-2xl w-full max-w-sm p-6">
+            <h4 class="text-base font-bold text-gray-800 mb-1">${title}</h4>
+            <div class="mb-3">${infoHtml}</div>
+            <label class="text-xs font-bold text-gray-500 uppercase block mb-1">📝 Nota rápida <span class="font-normal text-gray-400">(opcional)</span></label>
+            <textarea id="reg-note-input" rows="2" placeholder="Protocolo, observação, motivo..."
+                class="w-full border border-gray-300 rounded-lg p-2 text-sm outline-none focus:ring-2 focus:ring-purple-400 resize-none mb-4"></textarea>
+            <div class="flex gap-3 justify-end">
+                <button onclick="document.getElementById('reg-note-modal').remove()"
+                    class="px-4 py-2 border border-gray-300 rounded-lg text-sm text-gray-600 hover:bg-gray-50 font-bold transition">
+                    Cancelar
+                </button>
+                <button id="reg-note-ok"
+                    class="px-4 py-2 bg-purple-600 hover:bg-purple-700 text-white rounded-lg text-sm font-bold transition shadow-sm">
+                    Confirmar
+                </button>
+            </div>
+        </div>`;
+    document.body.appendChild(m);
+    m.querySelector('#reg-note-ok').addEventListener('click', () => {
+        const note = m.querySelector('#reg-note-input')?.value?.trim() || '';
+        m.remove();
+        onConfirm(note);
+    });
+    m.addEventListener('click', e => { if (e.target === m) m.remove(); });
+    setTimeout(() => m.querySelector('#reg-note-input')?.focus(), 80);
 }
 
 // ── Modal de confirmação inline ───────────────────────────────────────────────

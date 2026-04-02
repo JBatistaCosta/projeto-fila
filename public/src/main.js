@@ -8334,7 +8334,7 @@ window.finishDoctorConsultation = async function (patientId) {
                             requestedByName:  state.user?.displayName || '',
                             status:           'pendente',
                             is_active:        true,
-                            statusLog:        [],
+                            history:          [{ status: 'pendente', label: 'Pendente', action: 'criado', from: null, userId: state.user?.uid || '', userName: state.user?.displayName || '', ts: new Date().toISOString(), note: '' }],
                             doctorNotesSummary: {
                                 assessment:     doctorNotes.assessment     || '',
                                 subjectiveText: doctorNotes.subjectiveText || '',
@@ -8407,7 +8407,7 @@ window.finishDoctorConsultation = async function (patientId) {
                         requestedByName:  state.user?.displayName         || '',
                         status:           'pendente',
                         is_active:        true,
-                        statusLog:        [],
+                        history:          [{ status: 'pendente', label: 'Pendente', action: 'criado', from: null, userId: state.user?.uid || '', userName: state.user?.displayName || '', ts: new Date().toISOString(), note: '' }],
                         doctorNotesSummary: {
                             assessment:    doctorNotes.assessment    || '',
                             subjectiveText: doctorNotes.subjectiveText || '',
