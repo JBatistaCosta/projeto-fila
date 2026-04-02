@@ -1,3 +1,42 @@
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
+
+/* ── Acordeão (details/summary) do modal de regulação ─────────────────────── */
+.reg-accordion {
+  border-radius: 0.75rem;
+  border: 1px solid #e2e8f0;
+  overflow: hidden;
+  transition: box-shadow 0.15s ease;
+}
+.reg-accordion[open] {
+  box-shadow: 0 2px 8px 0 rgba(99,102,241,0.08);
+}
+.reg-accordion > summary {
+  list-style: none;
+  cursor: pointer;
+  user-select: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0.625rem 0.875rem;
+  font-size: 0.7rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  background: #f8fafc;
+  color: #475569;
+  transition: background 0.15s ease;
+}
+.reg-accordion > summary::-webkit-details-marker { display: none; }
+.reg-accordion > summary:hover { background: #f1f5f9; }
+.reg-accordion[open] > summary { background: #ede9fe; color: #6d28d9; border-bottom: 1px solid #ddd6fe; }
+.reg-accordion > summary .reg-chev {
+  transition: transform 0.2s ease;
+  font-style: normal;
+  font-size: 0.75rem;
+}
+.reg-accordion[open] > summary .reg-chev { transform: rotate(180deg); }
+.reg-accordion > .reg-acc-body {
+  padding: 0.875rem;
+}
