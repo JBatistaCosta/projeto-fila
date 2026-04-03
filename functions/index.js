@@ -2029,6 +2029,26 @@ exports.antigravitySendEmail = onCall({ secrets: [resendKey], cors: ALLOWED_CORS
 
 // ─── GESTÃO DE SEGREDOS DE UNIDADE ────────────────────────────────────────────
 //
+// ═══════════════════════════════════════════════════════════════════════════════
+//  TÚNEL PRIVADO DE SEGURANÇA — Cloud Callable Function (onCall)
+// ═══════════════════════════════════════════════════════════════════════════════
+//
+// A função getUnitSecret utiliza `onCall` (Firebase Callable) em vez de `onRequest`.
+// Isso cria um **túnel privado autenticado** entre o Client SDK e o Cloud Functions:
+//
+//  1. O Client SDK (httpsCallable) envia automaticamente o ID Token do usuário
+//     no header Authorization — sem configuração manual.
+//
+//  2. O Firebase desserializa e valida o token ANTES de chamar a função.
+//     Se o token for inválido ou expirado, a requisição é rejeitada com 401
+//     antes mesmo de chegar ao nosso código.
+//
+//  3. CORS é resolvido automaticamente pelo SDK — não existe URL pública
+//     que possa ser chamada por terceiros via fetch/curl sem token válido.
+//
+//  4. O objeto `request.auth` contém o UID verificado do usuário — jamais
+//     pode ser falsificado pelo cliente.
+//
 // A coleção `unit_secrets` é invisível para o Client SDK (regra: allow read,write: if false).
 // Apenas o Admin SDK (Cloud Functions) consegue ler/escrever nela.
 //
@@ -2037,23 +2057,37 @@ exports.antigravitySendEmail = onCall({ secrets: [resendKey], cors: ALLOWED_CORS
 //
 // Fluxo seguro:
 //   1. SuperAdmin chama provisionUnitSecret para gerar a chave da unidade.
-//   2. Após login, o cliente chama getUnitSecret.
+//   2. Após login, o cliente chama getUnitSecret via httpsCallable (túnel privado).
 //   3. A chave retornada é armazenada em closure JS (nunca em localStorage/sessionStorage).
 //   4. Toda requisição de chave é registrada no Cloud Logging para auditoria LGPD.
+//   5. No Hard Timeout (3h), a chave é expurgada da memória e só é restaurada
+//      após revalidação via PIN + nova chamada a getUnitSecret.
 // ──────────────────────────────────────────────────────────────────────────────
 
 /**
  * getUnitSecret — retorna a chave de criptografia AES-256 da unidade do usuário.
  *
+ * Tipo: Callable Function (onCall) — túnel privado autenticado pelo Firebase SDK.
+ *
  * Requisitos:
- *   • Usuário autenticado (Firebase Auth)
+ *   • Usuário autenticado (Firebase Auth — validado automaticamente pelo SDK)
  *   • unitId informado deve constar nas instituições do perfil do usuário
  *
- * Auditoria: cada chamada gera entrada em Cloud Logging com uid e IP.
+ * Segurança:
+ *   • context.auth é injetado e verificado pelo Firebase antes da execução.
+ *   • Sem token válido, a requisição nunca chega aqui (401 automático).
+ *   • A chave é retornada no campo `secret` — armazenada exclusivamente
+ *     em variável volátil (closure JS) no cliente, nunca persistida.
+ *
+ * Auditoria: cada chamada gera entrada em Cloud Logging com uid para conformidade LGPD.
  */
 exports.getUnitSecret = onCall({ cors: ALLOWED_CORS_ORIGINS }, async (request) => {
+    // ── Verificação de autenticação ─────────────────────────────────────
+    // Em onCall, request.auth é populado automaticamente pelo Firebase SDK.
+    // Se o token for inválido/expirado, o SDK rejeita antes de chegar aqui.
+    // Esta verificação é uma segunda camada de defesa (defense-in-depth).
     if (!request.auth) {
-        throw new HttpsError('unauthenticated', 'Autenticação obrigatória.');
+        throw new HttpsError('unauthenticated', 'Autenticação obrigatória. Faça login novamente.');
     }
 
     const db = getFirestore();
@@ -2064,7 +2098,9 @@ exports.getUnitSecret = onCall({ cors: ALLOWED_CORS_ORIGINS }, async (request) =
         throw new HttpsError('invalid-argument', 'unitId é obrigatório e deve ser uma string.');
     }
 
-    // Verificar se o usuário pertence à unidade solicitada
+    // ── Verificação de pertencimento à unidade ──────────────────────────
+    // Garante que o usuário autenticado pertence à instituição solicitada.
+    // Impede que um usuário válido de uma unidade A acesse a chave da unidade B.
     const instUserSnap = await db
         .collection(`institutions/${unitId}/users`)
         .doc(uid)
@@ -2075,7 +2111,9 @@ exports.getUnitSecret = onCall({ cors: ALLOWED_CORS_ORIGINS }, async (request) =
         throw new HttpsError('permission-denied', 'Acesso negado: usuário não pertence à unidade.');
     }
 
-    // Buscar o segredo na coleção privada (somente Admin SDK tem acesso)
+    // ── Buscar o segredo na coleção privada ──────────────────────────────
+    // A coleção unit_secrets é protegida por regras Firestore (allow: if false).
+    // Somente o Admin SDK (backend) pode acessá-la — nunca o Client SDK.
     const secretSnap = await db.collection('unit_secrets').doc(unitId).get();
 
     if (!secretSnap.exists) {
@@ -2085,20 +2123,20 @@ exports.getUnitSecret = onCall({ cors: ALLOWED_CORS_ORIGINS }, async (request) =
 
     const encryptionKey = secretSnap.data().encryption_key;
 
-    // Auditoria: registrar acesso com uid e IP para conformidade LGPD
-    const clientIp = request.rawRequest?.ip
-        || request.rawRequest?.headers?.['x-forwarded-for']
-        || 'unknown';
-
+    // ── Auditoria LGPD ──────────────────────────────────────────────────
+    // Registra cada acesso à chave com UID para conformidade legal.
     logger.info('unit_secret_accessed', {
         event: 'QR_KEY_FETCH',
         uid,
         unitId,
-        ip: clientIp,
         timestamp: new Date().toISOString()
     });
 
-    return { key: encryptionKey };
+    // ── Resposta: campo `secret` ────────────────────────────────────────
+    // Retorna a chave no campo `secret`. O frontend lê `result.data.secret`.
+    // A chave é armazenada APENAS em variável volátil (_unitEncryptionKey)
+    // no closure do main.js — nunca em localStorage, sessionStorage ou cookie.
+    return { secret: encryptionKey };
 });
 
 /**

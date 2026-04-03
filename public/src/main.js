@@ -362,10 +362,18 @@ if (qrSessionId && establishmentId) {
                     // Bypass direct to Finalize step bypassing the UI modals
                     window.updateSplashStatus("Restaurando contexto da unidade...");
                     
-                    // Call getUnitSecret aggressively to fail if network acts up 
+                    // ── Túnel Privado: httpsCallable envia o ID Token automaticamente.
+                    // O Firebase valida o token ANTES de executar a Cloud Function.
+                    // Sem token válido = 401 automático. Sem CORS manual = SDK resolve.
                     const getUnitSecretFn = httpsCallable(functions, 'getUnitSecret');
                     const result = await getUnitSecretFn({ unitId: parsedCtx.institutionId });
-                    window._unitEncryptionKey = result.data?.key || null;
+                    window._unitEncryptionKey = result.data?.secret || null;
+
+                    if (!window._unitEncryptionKey) {
+                        window.updateSplashStatus('Chave de segurança não encontrada. Contate o suporte.', true);
+                        setTimeout(() => { window.hideSplashScreen(); handleUserLogin(user); }, 2000);
+                        return;
+                    }
 
                     await _loadInstitutionConfig(parsedCtx.institutionId);
                     await _loadUserPermissions(user, parsedCtx.institutionId);
@@ -507,7 +515,8 @@ window.requestUnitSecretReauth = async function() {
     if (!instId) throw new Error('institutionId indisponível para reauth');
     const fn = httpsCallable(functions, 'getUnitSecret');
     const result = await fn({ unitId: instId });
-    _unitEncryptionKey = result.data?.key || null;
+    // Campo `secret` retornado pela Callable Function — armazenado apenas em variável volátil
+    _unitEncryptionKey = result.data?.secret || null;
     console.info('[Security] Chave de criptografia restaurada após autenticação PIN.');
 };
 
@@ -1104,16 +1113,20 @@ async function _ctxFinalize() {
         await _loadInstitutionConfig(instId);
         await _loadUserPermissions(_ctxUser, instId);
 
+        // ── Túnel Privado: httpsCallable → onCall (getUnitSecret)
         // Buscar chave de criptografia da unidade via Cloud Function (Admin SDK → unit_secrets).
         // Armazenada em closure JS (_unitEncryptionKey) — nunca em localStorage/sessionStorage.
-        // Falha silenciosa: o sistema funciona sem QR criptografado, mas o scanner avisa.
+        // O campo retornado é `secret` — armazenado exclusivamente em variável volátil.
         try {
+            window.updateSplashStatus?.('Obtendo chave de segurança da unidade...');
             const getUnitSecretFn = httpsCallable(functions, 'getUnitSecret');
             const result = await getUnitSecretFn({ unitId: instId });
-            window._unitEncryptionKey = result.data?.key || null;
+            window._unitEncryptionKey = result.data?.secret || null;
         } catch (e) {
             window._unitEncryptionKey = null;
             console.warn('[QR Security] Chave de unidade não disponível:', e.message);
+            // Atualizar splash com erro mas não bloquear — sistema funciona sem QR criptografado
+            window.updateSplashStatus?.('Aviso: chave de criptografia indisponível.', true);
         }
 
         // Estado completamente preenchido (establishmentId, permissions, config) —

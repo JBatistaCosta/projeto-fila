@@ -408,9 +408,9 @@ async function validatePinMatch() {
                 const instId = sessionStorage.getItem('institutionId') || localStorage.getItem('institutionId');
                 const getUnitSecretFn = httpsCallable(functions, 'getUnitSecret');
                 const result = await getUnitSecretFn({ unitId: instId });
-                if (result.data?.key) {
+                if (result.data?.secret) {
                     if (window._unitEncryptionKey !== undefined) {
-                        window._unitEncryptionKey = result.data.key;
+                        window._unitEncryptionKey = result.data.secret;
                     }
                 }
             }
