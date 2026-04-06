@@ -214,6 +214,11 @@ export const doctor = (patients, userUid, state) => {
         const _defaultSubjective = _draftData?.subjective ?? dn.subjective ?? dn.evolution ?? '';
         const _defaultObjective  = _draftData?.objective  ?? dn.objective  ?? '';
         const _draftAssess       = _draftData?.assessment ?? null;
+        // Persistência de estado dos painéis inline (desfecho, encaminhamento)
+        const _outcome   = _draftData?.outcome       || 'permanencia';
+        const _permDest  = _draftData?.permDest      || 'medicacao';
+        const _ref       = _draftData?.referralData  || null;
+        const _refManPri = _ref?.manchesterPriority  ?? 4;
 
         // Render prescriptions
         const receitasList = activePatient.receitas || [];
@@ -632,32 +637,32 @@ export const doctor = (patients, userUid, state) => {
                                     <p class="text-xs font-bold text-gray-600 uppercase mb-3 flex items-center gap-1">🟡 Prioridade — Protocolo de Manchester</p>
                                     <div class="flex gap-2 flex-wrap">
                                         <label class="cursor-pointer">
-                                            <input type="radio" name="ref-manchester" value="1" class="sr-only" onchange="window._setRefPriority(1,'Vermelho')">
-                                            <div id="ref-man-btn-1" class="px-3 py-2 rounded-xl text-xs font-bold bg-red-600 text-white transition-all duration-200 text-center scale-90 opacity-40 grayscale">
+                                            <input type="radio" name="ref-manchester" value="1" class="sr-only" ${_refManPri===1?'checked':''} onchange="window._setRefPriority(1,'Vermelho')">
+                                            <div id="ref-man-btn-1" class="px-3 py-2 rounded-xl text-xs font-bold bg-red-600 text-white transition-all duration-200 text-center ${_refManPri===1?'scale-110 ring-2 ring-offset-2 ring-white':'scale-90 opacity-40 grayscale'}">
                                                 🔴 Vermelho<br><span class="text-[10px] font-normal">Imediato</span>
                                             </div>
                                         </label>
                                         <label class="cursor-pointer">
-                                            <input type="radio" name="ref-manchester" value="2" class="sr-only" onchange="window._setRefPriority(2,'Laranja')">
-                                            <div id="ref-man-btn-2" class="px-3 py-2 rounded-xl text-xs font-bold bg-orange-500 text-white transition-all duration-200 text-center scale-90 opacity-40 grayscale">
+                                            <input type="radio" name="ref-manchester" value="2" class="sr-only" ${_refManPri===2?'checked':''} onchange="window._setRefPriority(2,'Laranja')">
+                                            <div id="ref-man-btn-2" class="px-3 py-2 rounded-xl text-xs font-bold bg-orange-500 text-white transition-all duration-200 text-center ${_refManPri===2?'scale-110 ring-2 ring-offset-2 ring-white':'scale-90 opacity-40 grayscale'}">
                                                 🟠 Laranja<br><span class="text-[10px] font-normal">Muito Urgente</span>
                                             </div>
                                         </label>
                                         <label class="cursor-pointer">
-                                            <input type="radio" name="ref-manchester" value="3" class="sr-only" onchange="window._setRefPriority(3,'Amarelo')">
-                                            <div id="ref-man-btn-3" class="px-3 py-2 rounded-xl text-xs font-bold bg-yellow-400 text-gray-900 transition-all duration-200 text-center scale-90 opacity-40 grayscale">
+                                            <input type="radio" name="ref-manchester" value="3" class="sr-only" ${_refManPri===3?'checked':''} onchange="window._setRefPriority(3,'Amarelo')">
+                                            <div id="ref-man-btn-3" class="px-3 py-2 rounded-xl text-xs font-bold bg-yellow-400 text-gray-900 transition-all duration-200 text-center ${_refManPri===3?'scale-110 ring-2 ring-offset-2 ring-white':'scale-90 opacity-40 grayscale'}">
                                                 🟡 Amarelo<br><span class="text-[10px] font-normal">Urgente</span>
                                             </div>
                                         </label>
                                         <label class="cursor-pointer">
-                                            <input type="radio" name="ref-manchester" value="4" class="sr-only" checked onchange="window._setRefPriority(4,'Verde')">
-                                            <div id="ref-man-btn-4" class="px-3 py-2 rounded-xl text-xs font-bold bg-green-500 text-white transition-all duration-200 text-center scale-110 ring-2 ring-offset-2 ring-white">
+                                            <input type="radio" name="ref-manchester" value="4" class="sr-only" ${_refManPri===4?'checked':''} onchange="window._setRefPriority(4,'Verde')">
+                                            <div id="ref-man-btn-4" class="px-3 py-2 rounded-xl text-xs font-bold bg-green-500 text-white transition-all duration-200 text-center ${_refManPri===4?'scale-110 ring-2 ring-offset-2 ring-white':'scale-90 opacity-40 grayscale'}">
                                                 🟢 Verde<br><span class="text-[10px] font-normal">Pouco Urgente</span>
                                             </div>
                                         </label>
                                         <label class="cursor-pointer">
-                                            <input type="radio" name="ref-manchester" value="5" class="sr-only" onchange="window._setRefPriority(5,'Azul')">
-                                            <div id="ref-man-btn-5" class="px-3 py-2 rounded-xl text-xs font-bold bg-blue-500 text-white transition-all duration-200 text-center scale-90 opacity-40 grayscale">
+                                            <input type="radio" name="ref-manchester" value="5" class="sr-only" ${_refManPri===5?'checked':''} onchange="window._setRefPriority(5,'Azul')">
+                                            <div id="ref-man-btn-5" class="px-3 py-2 rounded-xl text-xs font-bold bg-blue-500 text-white transition-all duration-200 text-center ${_refManPri===5?'scale-110 ring-2 ring-offset-2 ring-white':'scale-90 opacity-40 grayscale'}">
                                                 🔵 Azul<br><span class="text-[10px] font-normal">Não Urgente</span>
                                             </div>
                                         </label>
@@ -668,27 +673,16 @@ export const doctor = (patients, userUid, state) => {
                                 <div class="grid grid-cols-2 gap-3">
                                     <div>
                                         <label class="text-xs font-bold text-gray-600 block mb-1">Especialidade / Serviço</label>
-                                        <select id="ref-specialty" class="w-full border border-gray-300 rounded-lg p-2 text-sm focus:ring-2 focus:ring-purple-400 outline-none bg-white">
+                                        <select id="ref-specialty" onchange="window._autosaveRefDraft()" class="w-full border border-gray-300 rounded-lg p-2 text-sm focus:ring-2 focus:ring-purple-400 outline-none bg-white">
                                             <option value="">Selecionar...</option>
-                                            <option>Cardiologia</option><option>Neurologia</option>
-                                            <option>Ortopedia / Trauma</option><option>Pneumologia</option>
-                                            <option>Gastroenterologia</option><option>Nefrologia</option>
-                                            <option>Endocrinologia</option><option>Oncologia</option>
-                                            <option>Psiquiatria</option><option>Pediatria</option>
-                                            <option>Geriatria</option><option>Cirurgia Geral</option>
-                                            <option>Cirurgia Vascular</option><option>Cirurgia Torácica</option>
-                                            <option>Dermatologia</option><option>Oftalmologia</option>
-                                            <option>Otorrinolaringologia</option><option>Urologia</option>
-                                            <option>Ginecologia / Obstetrícia</option><option>Hematologia</option>
-                                            <option>Infectologia</option><option>Reumatologia</option>
-                                            <option>UTI Adulto</option><option>UTI Pediátrica</option>
-                                            <option>Hemodinâmica</option><option>Serviço Social</option>
-                                            <option>Fisioterapia</option><option>Outra</option>
+                                            ${['Cardiologia','Neurologia','Ortopedia / Trauma','Pneumologia','Gastroenterologia','Nefrologia','Endocrinologia','Oncologia','Psiquiatria','Pediatria','Geriatria','Cirurgia Geral','Cirurgia Vascular','Cirurgia Torácica','Dermatologia','Oftalmologia','Otorrinolaringologia','Urologia','Ginecologia / Obstetrícia','Hematologia','Infectologia','Reumatologia','UTI Adulto','UTI Pediátrica','Hemodinâmica','Serviço Social','Fisioterapia','Outra'].map(s=>`<option ${s===(_ref?.specialty||'')?'selected':''}>${s}</option>`).join('')}
                                         </select>
                                     </div>
                                     <div>
                                         <label class="text-xs font-bold text-gray-600 block mb-1">Unidade / Serviço Destino</label>
                                         <input type="text" id="ref-target-facility" placeholder="Ex: Hospital Regional..."
+                                            value="${_ref?.targetFacility||''}"
+                                            onchange="window._autosaveRefDraft()"
                                             class="w-full border border-gray-300 rounded-lg p-2 text-sm focus:ring-2 focus:ring-purple-400 outline-none">
                                     </div>
                                 </div>
@@ -697,7 +691,8 @@ export const doctor = (patients, userUid, state) => {
                                 <div>
                                     <label class="text-xs font-bold text-gray-600 block mb-1">Justificativa Clínica</label>
                                     <textarea id="ref-justification" rows="3" placeholder="Descreva o motivo do encaminhamento..."
-                                        class="w-full border border-gray-300 rounded-lg p-2 text-sm focus:ring-2 focus:ring-purple-400 outline-none resize-none"></textarea>
+                                        oninput="window._autosaveRefDraft()"
+                                        class="w-full border border-gray-300 rounded-lg p-2 text-sm focus:ring-2 focus:ring-purple-400 outline-none resize-none">${_ref?.justification||''}</textarea>
                                 </div>
 
                                 <!-- Cópia Padronizada buttons -->
@@ -763,7 +758,7 @@ export const doctor = (patients, userUid, state) => {
                     </h3>
                     <div class="grid grid-cols-3 gap-3 mb-2">
                         <label class="relative cursor-pointer group">
-                            <input type="radio" name="attendance-outcome" value="alta-melhorada" class="peer sr-only" onchange="document.getElementById('permanencia-options').classList.add('hidden')">
+                            <input type="radio" name="attendance-outcome" value="alta-melhorada" class="peer sr-only" ${_outcome==='alta-melhorada'?'checked':''} onchange="document.getElementById('permanencia-options').classList.add('hidden')">
                             <div class="border-2 border-gray-200 rounded-xl p-3 text-center transition-all peer-checked:border-green-500 peer-checked:bg-green-50 peer-checked:shadow-md group-hover:border-green-300">
                                 <div class="text-2xl mb-1">🏠</div>
                                 <div class="font-bold text-sm text-gray-700">Alta Melhorada</div>
@@ -771,7 +766,7 @@ export const doctor = (patients, userUid, state) => {
                             </div>
                         </label>
                         <label class="relative cursor-pointer group">
-                            <input type="radio" name="attendance-outcome" value="evasao" class="peer sr-only" onchange="document.getElementById('permanencia-options').classList.add('hidden')">
+                            <input type="radio" name="attendance-outcome" value="evasao" class="peer sr-only" ${_outcome==='evasao'?'checked':''} onchange="document.getElementById('permanencia-options').classList.add('hidden')">
                             <div class="border-2 border-gray-200 rounded-xl p-3 text-center transition-all peer-checked:border-yellow-500 peer-checked:bg-yellow-50 peer-checked:shadow-md group-hover:border-yellow-300">
                                 <div class="text-2xl mb-1">🚶</div>
                                 <div class="font-bold text-sm text-gray-700">Evasão</div>
@@ -779,7 +774,7 @@ export const doctor = (patients, userUid, state) => {
                             </div>
                         </label>
                         <label class="relative cursor-pointer group">
-                            <input type="radio" name="attendance-outcome" value="permanencia" class="peer sr-only" checked onchange="document.getElementById('permanencia-options').classList.remove('hidden')">
+                            <input type="radio" name="attendance-outcome" value="permanencia" class="peer sr-only" ${_outcome==='permanencia'?'checked':''} onchange="document.getElementById('permanencia-options').classList.remove('hidden')">
                             <div class="border-2 border-gray-200 rounded-xl p-3 text-center transition-all peer-checked:border-blue-500 peer-checked:bg-blue-50 peer-checked:shadow-md group-hover:border-blue-300">
                                 <div class="text-2xl mb-1">🏥</div>
                                 <div class="font-bold text-sm text-gray-700">Permanência</div>
@@ -791,35 +786,35 @@ export const doctor = (patients, userUid, state) => {
                     <!-- Additional outcomes row -->
                     <div class="grid grid-cols-5 gap-2 mb-3">
                         <label class="relative cursor-pointer group">
-                            <input type="radio" name="attendance-outcome" value="alta-administrativa" class="peer sr-only" onchange="document.getElementById('permanencia-options').classList.add('hidden')">
+                            <input type="radio" name="attendance-outcome" value="alta-administrativa" class="peer sr-only" ${_outcome==='alta-administrativa'?'checked':''} onchange="document.getElementById('permanencia-options').classList.add('hidden')">
                             <div class="border-2 border-gray-200 rounded-xl p-2 text-center transition-all peer-checked:border-indigo-500 peer-checked:bg-indigo-50 peer-checked:shadow-md group-hover:border-indigo-300">
                                 <div class="text-lg mb-0.5">📋</div>
                                 <div class="font-bold text-[10px] text-gray-700">Alta Admin.</div>
                             </div>
                         </label>
                         <label class="relative cursor-pointer group">
-                            <input type="radio" name="attendance-outcome" value="obito" class="peer sr-only" onchange="document.getElementById('permanencia-options').classList.add('hidden')">
+                            <input type="radio" name="attendance-outcome" value="obito" class="peer sr-only" ${_outcome==='obito'?'checked':''} onchange="document.getElementById('permanencia-options').classList.add('hidden')">
                             <div class="border-2 border-gray-200 rounded-xl p-2 text-center transition-all peer-checked:border-gray-700 peer-checked:bg-gray-100 peer-checked:shadow-md group-hover:border-gray-500">
                                 <div class="text-lg mb-0.5">🕊️</div>
                                 <div class="font-bold text-[10px] text-gray-700">Óbito</div>
                             </div>
                         </label>
                         <label class="relative cursor-pointer group">
-                            <input type="radio" name="attendance-outcome" value="transferencia" class="peer sr-only" onchange="document.getElementById('permanencia-options').classList.add('hidden')">
+                            <input type="radio" name="attendance-outcome" value="transferencia" class="peer sr-only" ${_outcome==='transferencia'?'checked':''} onchange="document.getElementById('permanencia-options').classList.add('hidden')">
                             <div class="border-2 border-gray-200 rounded-xl p-2 text-center transition-all peer-checked:border-orange-500 peer-checked:bg-orange-50 peer-checked:shadow-md group-hover:border-orange-300">
                                 <div class="text-lg mb-0.5">🚑</div>
                                 <div class="font-bold text-[10px] text-gray-700">Transferência</div>
                             </div>
                         </label>
                         <label class="relative cursor-pointer group">
-                            <input type="radio" name="attendance-outcome" value="atendimento-concluido" class="peer sr-only" onchange="document.getElementById('permanencia-options').classList.add('hidden')">
+                            <input type="radio" name="attendance-outcome" value="atendimento-concluido" class="peer sr-only" ${_outcome==='atendimento-concluido'?'checked':''} onchange="document.getElementById('permanencia-options').classList.add('hidden')">
                             <div class="border-2 border-gray-200 rounded-xl p-2 text-center transition-all peer-checked:border-teal-500 peer-checked:bg-teal-50 peer-checked:shadow-md group-hover:border-teal-300">
                                 <div class="text-lg mb-0.5">✅</div>
                                 <div class="font-bold text-[10px] text-gray-700">Concluído</div>
                             </div>
                         </label>
                         <label class="relative cursor-pointer group">
-                            <input type="radio" name="attendance-outcome" value="outro" class="peer sr-only" onchange="document.getElementById('permanencia-options').classList.add('hidden')">
+                            <input type="radio" name="attendance-outcome" value="outro" class="peer sr-only" ${_outcome==='outro'?'checked':''} onchange="document.getElementById('permanencia-options').classList.add('hidden')">
                             <div class="border-2 border-gray-200 rounded-xl p-2 text-center transition-all peer-checked:border-purple-500 peer-checked:bg-purple-50 peer-checked:shadow-md group-hover:border-purple-300">
                                 <div class="text-lg mb-0.5">📝</div>
                                 <div class="font-bold text-[10px] text-gray-700">Outro</div>
@@ -828,32 +823,32 @@ export const doctor = (patients, userUid, state) => {
                     </div>
 
                     <!-- Permanência sub-options -->
-                    <div id="permanencia-options" class="bg-blue-50/50 border border-blue-200 rounded-lg p-3 space-y-2 animate-fade-in">
+                    <div id="permanencia-options" class="${_outcome!=='permanencia'?'hidden':''} bg-blue-50/50 border border-blue-200 rounded-lg p-3 space-y-2 animate-fade-in">
                         <p class="text-xs font-bold text-blue-700 uppercase mb-1">Destino de Permanência:</p>
                         <div class="flex flex-wrap gap-2">
                             <label class="cursor-pointer">
-                                <input type="radio" name="permanencia-dest" value="medicacao" class="peer sr-only" checked
+                                <input type="radio" name="permanencia-dest" value="medicacao" class="peer sr-only" ${_permDest==='medicacao'?'checked':''}
                                     onchange="document.getElementById('aih-fields').classList.add('hidden')">
                                 <div class="border border-blue-200 rounded-lg px-3 py-2 text-xs font-bold transition peer-checked:bg-blue-600 peer-checked:text-white peer-checked:border-blue-600 text-blue-700 hover:bg-blue-100">
                                     💊 Medicação
                                 </div>
                             </label>
                             <label class="cursor-pointer">
-                                <input type="radio" name="permanencia-dest" value="observacao" class="peer sr-only"
+                                <input type="radio" name="permanencia-dest" value="observacao" class="peer sr-only" ${_permDest==='observacao'?'checked':''}
                                     onchange="document.getElementById('aih-fields').classList.add('hidden')">
                                 <div class="border border-blue-200 rounded-lg px-3 py-2 text-xs font-bold transition peer-checked:bg-blue-600 peer-checked:text-white peer-checked:border-blue-600 text-blue-700 hover:bg-blue-100">
                                     👁️ Observação
                                 </div>
                             </label>
                             <label class="cursor-pointer">
-                                <input type="radio" name="permanencia-dest" value="internamento" class="peer sr-only"
+                                <input type="radio" name="permanencia-dest" value="internamento" class="peer sr-only" ${_permDest==='internamento'?'checked':''}
                                     onchange="document.getElementById('aih-fields').classList.remove('hidden')">
                                 <div class="border border-blue-200 rounded-lg px-3 py-2 text-xs font-bold transition peer-checked:bg-blue-600 peer-checked:text-white peer-checked:border-blue-600 text-blue-700 hover:bg-blue-100">
                                     🛏️ Internamento
                                 </div>
                             </label>
                             <label class="cursor-pointer">
-                                <input type="radio" name="permanencia-dest" value="exame-interno" class="peer sr-only"
+                                <input type="radio" name="permanencia-dest" value="exame-interno" class="peer sr-only" ${_permDest==='exame-interno'?'checked':''}
                                     onchange="document.getElementById('aih-fields').classList.add('hidden')">
                                 <div class="border border-blue-200 rounded-lg px-3 py-2 text-xs font-bold transition peer-checked:bg-blue-600 peer-checked:text-white peer-checked:border-blue-600 text-blue-700 hover:bg-blue-100">
                                     🔬 Exame Interno (Radiologia)
@@ -862,7 +857,7 @@ export const doctor = (patients, userUid, state) => {
                         </div>
 
                         <!-- ── Painel AIH — visível apenas quando "Internamento" selecionado ── -->
-                        <div id="aih-fields" class="hidden mt-3 border-2 border-violet-300 bg-violet-50 rounded-xl p-4 space-y-3">
+                        <div id="aih-fields" class="${_permDest!=='internamento'?'hidden':''} mt-3 border-2 border-violet-300 bg-violet-50 rounded-xl p-4 space-y-3">
                             <!-- Header com botões de ação -->
                             <div class="flex items-center justify-between flex-wrap gap-2 mb-1">
                                 <h4 class="text-sm font-bold text-violet-800 flex items-center gap-2">

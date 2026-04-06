@@ -6033,14 +6033,17 @@ window.handlePrintAIH = async function handlePrintAIH(patientId) {
         if (!resp.ok) { showToast('Modelo Modelo-AIH.html não encontrado.', 'error'); return; }
         const templateHtml = await resp.text();
         
-        const finalHtml = templateHtml.replace(/<%=([\s\S]+?)%>/g, function(match, code) {
-            try {
-                return new Function('aih', 'return (' + code + ');')(templateData) || '';
-            } catch(e) {
-                console.warn("Erro ao renderizar variável na AIH: " + code, e);
-                return '';
-            }
-        });
+        const aihBgUrl = `${window.location.origin}/assets/img/aih-300ppi.webp`;
+        const finalHtml = templateHtml
+            .replace('__AIH_BG_URL__', aihBgUrl)
+            .replace(/<%=([\s\S]+?)%>/g, function(match, code) {
+                try {
+                    return new Function('aih', 'return (' + code + ');')(templateData) || '';
+                } catch(e) {
+                    console.warn("Erro ao renderizar variável na AIH: " + code, e);
+                    return '';
+                }
+            });
 
         const w = window.open('', '_blank', 'width=950,height=800');
         if (!w) { showToast('Bloqueio de popup. Permita popups para imprimir.', 'error'); return; }
@@ -8401,6 +8404,11 @@ window._saveRefObsDraft = function () {
     try { localStorage.setItem(`draft_ref_obs_${pid}`, val); } catch (_) {}
 };
 
+window._autosaveRefDraft = function () {
+    if (window.selectedDoctorPatientId)
+        saveDoctorDraft(window.selectedDoctorPatientId);
+};
+
 window._saveReferralData = function () {
     const get = id => document.getElementById(id)?.value?.trim() || '';
     const data = {
@@ -9094,6 +9102,17 @@ function saveDoctorDraft(patientId) {
         aihFinalized: window._aihFinalized || false,
         faData:       window._faDraft      || null,
         faFinalized:  window._faFinalized  || false,
+        referralData: (() => {
+            const r = window._referralData;
+            if (!r) return null;
+            return {
+                manchesterPriority: r.manchesterPriority ?? 4,
+                manchesterLabel:    r.manchesterLabel    ?? 'Verde',
+                specialty:       document.getElementById('ref-specialty')?.value       || '',
+                targetFacility:  document.getElementById('ref-target-facility')?.value || '',
+                justification:   document.getElementById('ref-justification')?.value   || '',
+            };
+        })(),
         outcome:   document.querySelector('input[name="attendance-outcome"]:checked')?.value || 'permanencia',
         permDest:  document.querySelector('input[name="permanencia-dest"]:checked')?.value  || 'medicacao',
         activeTab: state._doctorActiveTab || 'prescriptions',
@@ -9189,6 +9208,14 @@ function loadDoctorDraft(patientId) {
                 const el = document.getElementById('doctor_assessment');
                 if (el) { try { el.setSelectionRange(d.cursorAssessment.ss, d.cursorAssessment.se); } catch (_) {} }
             }, 150);
+        }
+        // Restaurar dados de encaminhamento
+        if (d.referralData) {
+            window._referralData = { ...d.referralData };
+            setTimeout(() => window._setRefPriority?.(
+                d.referralData.manchesterPriority,
+                d.referralData.manchesterLabel
+            ), 0);
         }
         // Restaurar scroll dos painéis
         if (d.scrollQueue) {

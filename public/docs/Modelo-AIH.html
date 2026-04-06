@@ -1,0 +1,776 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+
+<head>
+    <meta charset="UTF-8">
+    <title>Laudo AIH - Gerador</title>
+    <style>
+        /* Configurações de Impressão */
+        @page {
+            size: A4;
+            margin: 0;
+        }
+
+        body {
+            margin: 0;
+            padding: 0;
+            background-color: #f0f0f0;
+        }
+
+        /* Container da Página A4 */
+        .page {
+            width: 210mm;
+            height: 297mm;
+            position: relative;
+            background-color: white;
+            background-image: url('__AIH_BG_URL__');
+            background-size: cover;
+            background-repeat: no-repeat;
+            margin: auto;
+            image-rendering: -webkit-optimize-contrast;
+        }
+
+        /* Estilo base para os dados preenchidos */
+        .data-field {
+            font-family: Arial, Helvetica, sans-serif;
+            font-size: 10pt;
+            font-weight: bold;
+            color: #000;
+            /* Use azul para testes se quiser distinguir do fundo */
+            display: flex;
+            align-items: center;
+            overflow: hidden;
+            /* border: 1px solid red; */
+            /* Ative para depurar o alinhamento */
+        }
+
+        /* Campos de texto longo (permitem quebra de linha) */
+        .multiline {
+            align-items: flex-start;
+            white-space: normal;
+            line-height: 1.2;
+        }
+
+        .logo_mantenedora_af_image {
+            position: absolute;
+            left: 72.0mm;
+            top: 12.0mm;
+            width: 32.0mm;
+            height: 10.0mm;
+        }
+
+        .nome_estab_solicitante {
+            position: absolute;
+            left: 11.30mm;
+            top: 29.5mm;
+            width: 151.0mm;
+            height: 5.5mm;
+        }
+
+        .cnes_solicitante {
+            position: absolute;
+            left: 166.0mm;
+            top: 29.5mm;
+            width: 37.0mm;
+            height: 5.5mm;
+        }
+
+        .nome_estab_executante {
+            position: absolute;
+            left: 11.30mm;
+            top: 38.0mm;
+            width: 151.0mm;
+            height: 5.5mm;
+        }
+
+        .cnes_executante {
+            position: absolute;
+            left: 166.0mm;
+            top: 38.0mm;
+            width: 37.0mm;
+            height: 5.5mm;
+        }
+
+        .nome_paciente {
+            position: absolute;
+            left: 11.30mm;
+            top: 53.0mm;
+            width: 149.0mm;
+            height: 5.5mm;
+        }
+
+        .prontuario {
+            position: absolute;
+            left: 164.0mm;
+            top: 53.0mm;
+            width: 39.0mm;
+            height: 5.5mm;
+        }
+
+        .cns {
+            position: absolute;
+            left: 11.30mm;
+            top: 61.0mm;
+            width: 96.0mm;
+            height: 5.5mm;
+        }
+
+        .data_nascimento {
+            position: absolute;
+            left: 110.66mm;
+            top: 61.0mm;
+            width: 26.98mm;
+            height: 5.5mm;
+        }
+
+        .sexo_masc {
+            position: absolute;
+            left: 147.0mm;
+            top: 62.0mm;
+            width: 3.8mm;
+            height: 3.8mm;
+            justify-content: center;
+        }
+
+        .sexo_fem {
+            position: absolute;
+            left: 165.2mm;
+            top: 62.0mm;
+            width: 3.8mm;
+            height: 3.8mm;
+            justify-content: center;
+        }
+
+        .raca_cor {
+            position: absolute;
+            left: 178.60mm;
+            top: 61.0mm;
+            width: 24.0mm;
+            height: 5.5mm;
+        }
+
+        .nome_mae {
+            position: absolute;
+            left: 11.30mm;
+            top: 69.0mm;
+            width: 132.0mm;
+            height: 5.5mm;
+        }
+
+        .telefone1 {
+            position: absolute;
+            left: 145.99mm;
+            top: 70.2mm;
+            width: 56.0mm;
+            height: 4.50mm;
+        }
+
+        .responsavel {
+            position: absolute;
+            left: 11.30mm;
+            top: 78.2mm;
+            width: 132.0mm;
+            height: 4.0mm;
+        }
+
+        .telefone2 {
+            position: absolute;
+            left: 145.99mm;
+            top: 78.4mm;
+            width: 56.0mm;
+            height: 4.50mm;
+        }
+
+        .endereco {
+            position: absolute;
+            left: 11.30mm;
+            top: 84.5mm;
+            width: 191.0mm;
+            height: 5.5mm;
+        }
+
+        .municipio {
+            position: absolute;
+            left: 11.30mm;
+            top: 93.0mm;
+            width: 116.0mm;
+            height: 5.5mm;
+        }
+
+        .ibge {
+            position: absolute;
+            left: 128.18mm;
+            top: 93.0mm;
+            width: 28.0mm;
+            height: 5.5mm;
+        }
+
+        .uf {
+            position: absolute;
+            left: 157.77mm;
+            top: 93.0mm;
+            width: 11.5mm;
+            height: 5.5mm;
+        }
+
+        .cep {
+            position: absolute;
+            left: 169.67mm;
+            top: 93.0mm;
+            width: 32.5mm;
+            height: 5.5mm;
+        }
+
+        .sinais_sintomas {
+            position: absolute;
+            left: 11.51mm;
+            top: 106.0mm;
+            width: 191.00mm;
+            height: 35.0mm;
+        }
+
+        .condicoes {
+            position: absolute;
+            left: 11.51mm;
+            top: 144.0mm;
+            width: 191.00mm;
+            height: 16.5mm;
+        }
+
+        .resultados {
+            position: absolute;
+            left: 11.51mm;
+            top: 164.0mm;
+            width: 191.00mm;
+            height: 14.5mm;
+        }
+
+        .diagnostico_inicial {
+            position: absolute;
+            left: 11.30mm;
+            top: 181.0mm;
+            width: 84.0mm;
+            height: 5.5mm;
+        }
+
+        .cid_principal {
+            position: absolute;
+            left: 96.0mm;
+            top: 181.0mm;
+            width: 33.5mm;
+            height: 5.5mm;
+        }
+
+        .cid_secundario {
+            position: absolute;
+            left: 130.0mm;
+            top: 181.0mm;
+            width: 33.5mm;
+            height: 5.5mm;
+        }
+
+        .cid_associado {
+            position: absolute;
+            left: 163.81mm;
+            top: 181.0mm;
+            width: 38.5mm;
+            height: 5.5mm;
+        }
+
+        .procedimento_desc {
+            position: absolute;
+            left: 11.30mm;
+            top: 195.0mm;
+            width: 123.0mm;
+            height: 5.5mm;
+        }
+
+        .procedimento_codigo {
+            position: absolute;
+            left: 141.13mm;
+            top: 195.0mm;
+            width: 61.5mm;
+            height: 5.5mm;
+        }
+
+        .clinica {
+            position: absolute;
+            left: 11.3mm;
+            top: 204.0mm;
+            width: 34.5mm;
+            height: 5.5mm;
+        }
+
+        .carater_internacao {
+            position: absolute;
+            left: 47.0mm;
+            top: 204.0mm;
+            width: 37.5mm;
+            height: 5.5mm;
+        }
+
+        .documento_cns_31 {
+            position: absolute;
+            left: 89.0mm;
+            top: 205.0mm;
+            width: 3.8mm;
+            height: 3.8mm;
+            justify-content: center;
+        }
+
+        .documento_cpf_31 {
+            position: absolute;
+            left: 104.0mm;
+            top: 205.0mm;
+            width: 3.8mm;
+            height: 3.8mm;
+            justify-content: center;
+        }
+
+        .doc_profissional {
+            position: absolute;
+            left: 117.38mm;
+            top: 204.0mm;
+            width: 85.58mm;
+            height: 5.5mm;
+        }
+
+        .nome_medico {
+            position: absolute;
+            left: 11.30mm;
+            top: 212.0mm;
+            width: 92.01mm;
+            height: 5.5mm;
+        }
+
+        .data_solicitacao {
+            position: absolute;
+            left: 104.0mm;
+            top: 212.0mm;
+            width: 30.0mm;
+            height: 5.5mm;
+        }
+
+        .assinatura_medico {
+            position: absolute;
+            left: 135.0mm;
+            top: 212.0mm;
+            width: 67.5mm;
+            height: 5.5mm;
+        }
+
+        .acidente_de_transito {
+            position: absolute;
+            left: 16.8mm;
+            top: 226.0mm;
+            width: 3.8mm;
+            height: 3.8mm;
+            justify-content: center;
+        }
+
+        .acidente_trabalho_tipico {
+            position: absolute;
+            left: 16.8mm;
+            top: 230.7mm;
+            width: 3.8mm;
+            height: 3.8mm;
+            justify-content: center;
+        }
+
+        .acidente_trabalho_trajeto {
+            position: absolute;
+            left: 16.8mm;
+            top: 235.5mm;
+            width: 3.8mm;
+            height: 3.8mm;
+            justify-content: center;
+        }
+
+        .cnpj_seguradora {
+            position: absolute;
+            left: 60.0mm;
+            top: 225.5mm;
+            width: 89.0mm;
+            height: 5.5mm;
+        }
+
+        .num_bilhete {
+            position: absolute;
+            left: 149.70mm;
+            top: 225.5mm;
+            width: 31.0mm;
+            height: 5.5mm;
+        }
+
+        .serie {
+            position: absolute;
+            left: 181.5mm;
+            top: 225.5mm;
+            width: 21.0mm;
+            height: 5.5mm;
+        }
+
+        .cnpj_empresa {
+            position: absolute;
+            left: 60.0mm;
+            top: 234.5mm;
+            width: 89.0mm;
+            height: 5.5mm;
+        }
+
+        .cnae_da_empresa {
+            position: absolute;
+            left: 149.7mm;
+            top: 234.5mm;
+            width: 31.0mm;
+            height: 5.5mm;
+        }
+
+        .cbor {
+            position: absolute;
+            left: 181.5mm;
+            top: 234.5mm;
+            width: 21.0mm;
+            height: 5.5mm;
+        }
+
+        .vinculo_previdencia_empregado {
+            position: absolute;
+            left: 15.0mm;
+            top: 244.0mm;
+            width: 3.8mm;
+            height: 3.8mm;
+            justify-content: center;
+        }
+
+        .vinculo_previdencia_empregador {
+            position: absolute;
+            left: 46.5mm;
+            top: 244.0mm;
+            width: 3.8mm;
+            height: 3.8mm;
+            justify-content: center;
+        }
+
+        .vinculo_previdencia_autonomo {
+            position: absolute;
+            left: 79.5mm;
+            top: 244.0mm;
+            width: 3.8mm;
+            height: 3.8mm;
+            justify-content: center;
+        }
+
+        .vinculo_previdencia_desempregado {
+            position: absolute;
+            left: 109.2mm;
+            top: 244.0mm;
+            width: 3.8mm;
+            height: 3.8mm;
+            justify-content: center;
+        }
+
+        .vinculo_previdencia_aposentado {
+            position: absolute;
+            left: 144.5mm;
+            top: 244.0mm;
+            width: 3.8mm;
+            height: 3.8mm;
+            justify-content: center;
+        }
+
+        .vinculo_previdencia_nao_segurado {
+            position: absolute;
+            left: 176.5mm;
+            top: 244.0mm;
+            width: 3.8mm;
+            height: 3.8mm;
+            justify-content: center;
+        }
+
+        .nome_autorizador {
+            position: absolute;
+            left: 11.3mm;
+            top: 256.9mm;
+            width: 91.5mm;
+            height: 5.56mm;
+        }
+
+        .cod_orgao_emissor {
+            position: absolute;
+            left: 103.7mm;
+            top: 256.9mm;
+            width: 33.5mm;
+            height: 5.5mm;
+        }
+
+        .documento_cns_48 {
+            position: absolute;
+            left: 17.5mm;
+            top: 266.3mm;
+            width: 3.8mm;
+            height: 3.8mm;
+            justify-content: center;
+        }
+
+        .documento_cpf_48 {
+            position: absolute;
+            left: 36.5mm;
+            top: 266.3mm;
+            width: 3.8mm;
+            height: 3.8mm;
+            justify-content: center;
+        }
+
+        .documento_autorizador {
+            position: absolute;
+            left: 52.5mm;
+            top: 265.0mm;
+            width: 85.0mm;
+            height: 5.5mm;
+        }
+
+        .data_autorizacao {
+            position: absolute;
+            left: 11.3mm;
+            top: 275.0mm;
+            width: 29.50mm;
+            height: 6.50mm;
+        }
+
+        .assinatura_autorizador {
+            position: absolute;
+            left: 43.0mm;
+            top: 275.0mm;
+            width: 93.5mm;
+            height: 8.5mm;
+        }
+
+        .num_autorizacao {
+            position: absolute;
+            left: 140.0mm;
+            top: 260.0mm;
+            width: 62.0mm;
+            height: 22.0mm;
+            font-size: 14pt;
+        }
+
+
+        /* Estilo para impressão */
+        @media print {
+            body {
+                background: none;
+            }
+
+            .page {
+                margin: 0;
+                box-shadow: none;
+            }
+        }
+    </style>
+</head>
+
+<body>
+
+    <div class="page">
+        <div class="logo_mantenedora_af_image">
+            <%= aih.logo2 %>
+        </div>
+
+        <div class="data-field nome_estab_solicitante">
+            <%= aih.nome_estab_solicitante %>
+        </div>
+        <div class="data-field cnes_solicitante">
+            <%= aih.cnes_solicitante %>
+        </div>
+        <div class="data-field nome_estab_executante">
+            <%= aih.nome_estab_executante %>
+        </div>
+        <div class="data-field cnes_executante">
+            <%= aih.cnes_executante %>
+        </div>
+
+        <div class="data-field nome_paciente">
+            <%= aih.nome_paciente %>
+        </div>
+        <div class="data-field prontuario">
+            <%= aih.prontuario %>
+        </div>
+        <div class="data-field cns">
+            <%= aih.cns %>
+        </div>
+        <div class="data-field data_nascimento">
+            <%= aih.data_nascimento %>
+        </div>
+
+        <div class="data-field sexo_masc">
+            <%= aih.sexo=='M' ? 'X' : '' %>
+        </div>
+        <div class="data-field sexo_fem">
+            <%= aih.sexo=='F' ? 'X' : '' %>
+        </div>
+
+        <div class="data-field raca_cor">
+            <%= aih.raca_cor %>
+        </div>
+        <div class="data-field nome_mae">
+            <%= aih.nome_mae %>
+        </div>
+        <div class="data-field telefone1">
+            <%= aih.telefone1 %>
+        </div>
+        <div class="data-field responsavel">
+            <%= aih.responsavel %>
+        </div>
+        <div class="data-field telefone2">
+            <%= aih.telefone2 %>
+        </div>
+        <div class="data-field endereco">
+            <%= aih.endereco %>
+        </div>
+        <div class="data-field municipio">
+            <%= aih.municipio %>
+        </div>
+        <div class="data-field ibge">
+            <%= aih.ibge %>
+        </div>
+        <div class="data-field uf">
+            <%= aih.uf %>
+        </div>
+        <div class="data-field cep">
+            <%= aih.cep %>
+        </div>
+
+        <div class="data-field sinais_sintomas multiline">
+            <%= aih.sinais_sintomas %>
+        </div>
+        <div class="data-field condicoes multiline">
+            <%= aih.condicoes %>
+        </div>
+        <div class="data-field resultados multiline">
+            <%= aih.resultados %>
+        </div>
+
+        <div class="data-field diagnostico_inicial">
+            <%= aih.diagnostico_inicial %>
+        </div>
+        <div class="data-field cid_principal">
+            <%= aih.cid_principal %>
+        </div>
+        <div class="data-field cid_secundario">
+            <%= aih.cid_secundario %>
+        </div>
+        <div class="data-field cid_associado">
+            <%= aih.cid_associado %>
+        </div>
+
+        <div class="data-field procedimento_desc">
+            <%= aih.procedimento_desc %>
+        </div>
+        <div class="data-field procedimento_codigo">
+            <%= aih.procedimento_codigo %>
+        </div>
+        <div class="data-field clinica">
+            <%= aih.clinica %>
+        </div>
+        <div class="data-field carater_internacao">
+            <%= aih.carater_internacao %>
+        </div>
+
+        <div class="data-field documento_cns_31">
+            <%= aih.doc_tipo_31=='CNS' ? 'X' : '' %>
+        </div>
+        <div class="data-field documento_cpf_31">
+            <%= aih.doc_tipo_31=='CPF' ? 'X' : '' %>
+        </div>
+        <div class="data-field doc_profissional">
+            <%= aih.doc_profissional %>
+        </div>
+        <div class="data-field nome_medico">
+            <%= aih.nome_medico %>
+        </div>
+        <div class="data-field data_solicitacao">
+            <%= aih.data_solicitacao %>
+        </div>
+        <div class="data-field assinatura_medico">
+            <%= aih.assinatura_medico %>
+        </div>
+
+        <div class="data-field acidente_de_transito">
+            <%= aih.acidente=='transito' ? 'X' : '' %>
+        </div>
+        <div class="data-field acidente_trabalho_tipico">
+            <%= aih.acidente=='tipico' ? 'X' : '' %>
+        </div>
+        <div class="data-field acidente_trabalho_trajeto">
+            <%= aih.acidente=='trajeto' ? 'X' : '' %>
+        </div>
+
+        <div class="data-field cnpj_seguradora">
+            <%= aih.cnpj_seguradora %>
+        </div>
+        <div class="data-field num_bilhete">
+            <%= aih.num_bilhete %>
+        </div>
+        <div class="data-field serie">
+            <%= aih.serie %>
+        </div>
+        <div class="data-field cnpj_empresa">
+            <%= aih.cnpj_empresa %>
+        </div>
+        <div class="data-field cnae_da_empresa">
+            <%= aih.cnae_da_empresa %>
+        </div>
+        <div class="data-field cbor">
+            <%= aih.cbor %>
+        </div>
+
+        <div class="data-field vinculo_previdencia_empregado">
+            <%= aih.vinculo=='empregado' ? 'X' : '' %>
+        </div>
+        <div class="data-field vinculo_previdencia_empregador">
+            <%= aih.vinculo=='empregador' ? 'X' : '' %>
+        </div>
+        <div class="data-field vinculo_previdencia_autonomo">
+            <%= aih.vinculo=='autonomo' ? 'X' : '' %>
+        </div>
+        <div class="data-field vinculo_previdencia_desempregado">
+            <%= aih.vinculo=='desempregado' ? 'X' : '' %>
+        </div>
+        <div class="data-field vinculo_previdencia_aposentado">
+            <%= aih.vinculo=='aposentado' ? 'X' : '' %>
+        </div>
+        <div class="data-field vinculo_previdencia_nao_segurado">
+            <%= aih.vinculo=='nao-segurado' ? 'X' : '' %>
+        </div>
+
+        <div class="data-field nome_autorizador">
+            <%= aih.nome_autorizador %>
+        </div>
+        <div class="data-field cod_orgao_emissor">
+            <%= aih.cod_orgao_emissor %>
+        </div>
+        <div class="data-field documento_cns_48">
+            <%= aih.doc_tipo_48=='CNS' ? 'X' : '' %>
+        </div>
+        <div class="data-field documento_cpf_48">
+            <%= aih.doc_tipo_48=='CPF' ? 'X' : '' %>
+        </div>
+        <div class="data-field documento_autorizador">
+            <%= aih.documento_autorizador %>
+        </div>
+        <div class="data-field data_autorizacao">
+            <%= aih.data_autorizacao %>
+        </div>
+        <div class="data-field assinatura_autorizador">
+            <%= aih.assinatura_autorizador %>
+        </div>
+
+        <div class="data-field num_autorizacao">
+            <%= aih.num_autorizacao %>
+        </div>
+    </div>
+
+</body>
+
+</html>
