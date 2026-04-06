@@ -74,39 +74,40 @@ export const doctor = (patients, userUid, state) => {
 
         <div id="doctor-config-panel" class="hidden bg-blue-50 border border-blue-200 p-4 rounded-lg mb-4 shadow-sm">
             <h3 class="font-bold text-blue-800 mb-3 text-sm uppercase">Dados do Profissional (Salvos neste computador)</h3>
+            ${(() => { const _ds = JSON.parse(localStorage.getItem('doctorSettings') || '{}'); return `
             <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-4">
                 <div>
                     <label class="block text-xs font-bold text-gray-600 mb-1">Sala de Atendimento</label>
-                    <select id="local-room-select" class="w-full border rounded p-2 text-sm doctor-local-setting">
+                    <select id="local-room-select" onchange="window.saveDoctorLocalSettings()" class="w-full border rounded p-2 text-sm doctor-local-setting">
                         <option value="">Selecione a Sala...</option>
-                        ${config.rooms ? config.rooms.map(room => `<option value="${room}">${room}</option>`).join('') : ''}
+                        ${config.rooms ? config.rooms.map(room => `<option value="${room}" ${room === (_ds.room||'') ? 'selected' : ''}>${room}</option>`).join('') : ''}
                     </select>
                 </div>
                 <div class="lg:col-span-2">
                     <label class="block text-xs font-bold text-gray-600 mb-1">Nome do Médico (Completo)</label>
-                    <input type="text" id="local-doc-name" class="w-full border rounded p-2 text-sm doctor-local-setting" placeholder="Ex: Dr. João Silva">
+                    <input type="text" id="local-doc-name" value="${_ds.name||''}" onchange="window.saveDoctorLocalSettings()" class="w-full border rounded p-2 text-sm doctor-local-setting" placeholder="Ex: Dr. João Silva">
                 </div>
                 <div>
                     <label class="block text-xs font-bold text-gray-600 mb-1">CRM</label>
-                    <input type="text" id="local-doc-crm" class="w-full border rounded p-2 text-sm doctor-local-setting" placeholder="Ex: 12345">
+                    <input type="text" id="local-doc-crm" value="${_ds.crm||''}" onchange="window.saveDoctorLocalSettings()" class="w-full border rounded p-2 text-sm doctor-local-setting" placeholder="Ex: 12345">
                 </div>
                 <div>
                     <label class="block text-xs font-bold text-gray-600 mb-1">UF CRM</label>
-                    <select id="local-doc-uf" class="w-full border rounded p-2 text-sm doctor-local-setting">
+                    <select id="local-doc-uf" onchange="window.saveDoctorLocalSettings()" class="w-full border rounded p-2 text-sm doctor-local-setting">
                         <option value="">UF</option>
-                        ${UFS.map(uf => `<option value="${uf}" ${uf === (config.uf || '') ? 'selected' : ''}>${uf}</option>`).join('')}
+                        ${UFS.map(uf => `<option value="${uf}" ${uf === (_ds.uf||config.uf||'') ? 'selected' : ''}>${uf}</option>`).join('')}
                     </select>
                 </div>
                 <div>
                     <label class="block text-xs font-bold text-gray-600 mb-1">CNS (Opcional)</label>
-                    <input type="text" id="local-doc-cns" class="w-full border rounded p-2 text-sm doctor-local-setting" placeholder="Cartão SUS">
+                    <input type="text" id="local-doc-cns" value="${_ds.cns||''}" onchange="window.saveDoctorLocalSettings()" class="w-full border rounded p-2 text-sm doctor-local-setting" placeholder="Cartão SUS">
                 </div>
                 <div class="lg:col-span-2">
                     <label class="block text-xs font-bold text-gray-600 mb-1">Sigla Customizada do Conselho</label>
-                    <input type="text" id="local-doc-council-custom" class="w-full border rounded p-2 text-sm doctor-local-setting" placeholder="Ex: CREMEC (se diferente de CRM-UF)">
+                    <input type="text" id="local-doc-council-custom" value="${_ds.councilCustomAcronym||''}" onchange="window.saveDoctorLocalSettings()" class="w-full border rounded p-2 text-sm doctor-local-setting" placeholder="Ex: CREMEC (se diferente de CRM-UF)">
                     <p class="mt-1 text-[10px] text-gray-400 italic">Preencha apenas se a sigla do seu conselho for diferente do padrão (Ex: CREMEC em vez de CRM-CE). Se vazio, será usado CRM-UF.</p>
                 </div>
-            </div>
+            </div>`; })()}
             <div class="mt-4 flex justify-end">
                 <button onclick="window.saveDoctorLocalSettings()" class="bg-blue-600 hover:bg-blue-700 text-white font-bold py-2 px-6 rounded-lg shadow-sm text-sm transition">Salvar Dados</button>
             </div>

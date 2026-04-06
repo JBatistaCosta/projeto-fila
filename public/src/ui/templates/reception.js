@@ -35,11 +35,17 @@ export const reception = (patients, _uid, _attended, _config, _annTemplates, _an
             <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
                 <div>
                     <label class="block text-xs font-bold text-gray-600 mb-1">Guichê / Estação</label>
-                    <input type="text" id="local-reception-station" class="w-full border rounded p-2 text-sm" placeholder="Ex: Guichê 1">
+                    <input type="text" id="local-reception-station"
+                        value="${(JSON.parse(localStorage.getItem('receptionSettings')||'{}'))['reception-station']||''}"
+                        onchange="window.saveLocalSettings('reception')"
+                        class="w-full border rounded p-2 text-sm" placeholder="Ex: Guichê 1">
                 </div>
                 <div class="md:col-span-2">
                     <label class="block text-xs font-bold text-gray-600 mb-1">Nome do Operador</label>
-                    <input type="text" id="local-reception-name" class="w-full border rounded p-2 text-sm" placeholder="Ex: Maria Silva">
+                    <input type="text" id="local-reception-name"
+                        value="${(JSON.parse(localStorage.getItem('receptionSettings')||'{}'))['reception-name']||''}"
+                        onchange="window.saveLocalSettings('reception')"
+                        class="w-full border rounded p-2 text-sm" placeholder="Ex: Maria Silva">
                 </div>
             </div>
             <div class="mt-4 flex justify-end">
