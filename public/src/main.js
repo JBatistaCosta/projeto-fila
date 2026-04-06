@@ -36,7 +36,6 @@ import { PrintUtils } from './ui/PrintUtils.js';
 import { SaveTemplateDialog } from './ui/SaveTemplateDialog.js';
 import { FinishedAttendancesModal } from './ui/FinishedAttendancesModal.js';
 import { STATUS, StatusEngine, canTransition, isTerminal } from './modules/patientStatusEngine.js';
-import { FinishedAttendancesModal } from './ui/FinishedAttendancesModal.js';
 import {
     generatePatientQRData,
     generateAttendanceQRData,
