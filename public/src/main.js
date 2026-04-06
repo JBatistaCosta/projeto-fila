@@ -4371,9 +4371,30 @@ async function handleSendToRadiology() {
 function buildCallDest(patient) {
     if (patient.calledByRoom) return patient.calledByRoom;
     const s = patient.status || '';
-    if (s.includes('triagem'))                              return 'Triagem';
-    if (s.includes('medico') || s.includes('retorno'))     return 'Consultório Médico';
-    if (s.includes('rx'))                                  return 'Radiologia';
+    if (s.includes('triagem'))                             return 'Sala de Triagem';
+    if (s.includes('medico') || s.includes('retorno'))    return 'Consultório Médico';
+    if (s.includes('rx'))                                 return 'Sala de Radiologia';
+    return 'Atendimento';
+}
+
+/**
+ * Resolve o nome do ambiente de chamada conforme o módulo.
+ * Prioridade: (1) nome configurado nas settings locais do módulo;
+ *             (2) nome padrão previsto para o tipo de chamada.
+ */
+function _resolveCallRoomName(callType) {
+    if (callType === 'doctor') {
+        const s = JSON.parse(localStorage.getItem('doctorSettings') || '{}');
+        return s.room || 'Consultório Médico';
+    }
+    if (callType === 'triage') {
+        const s = JSON.parse(localStorage.getItem('triageSettings') || '{}');
+        return s['triage-station'] || 'Sala de Triagem';
+    }
+    if (callType === 'radiology') {
+        const s = JSON.parse(localStorage.getItem('radiologySettings') || '{}');
+        return s['radiology-station'] || 'Sala de Radiologia';
+    }
     return 'Atendimento';
 }
 
@@ -4394,9 +4415,8 @@ async function makeCall(patientId, callType) {
     // Cada sala chama seu paciente de forma independente.
     // A fila de áudio (processCallQueue) serializa os anúncios sem cancelar chamadas anteriores.
 
-    // Get room name from localStorage (saved in doctorSettings)
-    const doctorSettings = JSON.parse(localStorage.getItem('doctorSettings') || '{}');
-    const roomName = doctorSettings.room || '';
+    // Resolve o nome do ambiente de acordo com o módulo que está chamando
+    const roomName = _resolveCallRoomName(callType);
 
     // Build update payload
     const updates = {

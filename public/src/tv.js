@@ -270,9 +270,9 @@ function _firstTwoNames(fullName) {
 function _resolveDestination(patient) {
     if (patient.calledByRoom) return patient.calledByRoom;
     const s = patient.status || '';
-    if (s.includes('triagem'))                            return 'Triagem';
+    if (s.includes('triagem'))                            return 'Sala de Triagem';
     if (s.includes('medico') || s.includes('retorno'))    return 'Consultório Médico';
-    if (s.includes('rx'))                                 return 'Radiologia';
+    if (s.includes('rx'))                                 return 'Sala de Radiologia';
     return 'Atendimento';
 }
 
