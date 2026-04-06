@@ -92,14 +92,15 @@ export class LocationsAdminModal {
     _render() {
         this.container = document.createElement('div');
         this.container.id = 'locations-admin-overlay';
-        this.container.className = 'fixed inset-0 z-[9999] flex items-center justify-center bg-black/50 p-4';
+        this.container.className = 'fixed inset-0 flex items-center justify-center bg-black/50 p-4';
+        this.container.style.zIndex = '1040';
 
         const instName = state.config?.nomeInstituicao
             || state.currentEnvironment?.institutionName
             || 'Instituição';
 
         this.container.innerHTML = `
-        <div class="bg-white rounded-2xl shadow-2xl w-full max-w-5xl h-[90vh] flex flex-col overflow-hidden">
+        <div class="bg-white text-gray-900 rounded-2xl shadow-2xl w-full max-w-5xl h-[90vh] flex flex-col overflow-hidden">
 
             <!-- HEADER -->
             <div class="flex items-center justify-between px-6 py-4 border-b bg-gradient-to-r from-emerald-600 to-emerald-700 rounded-t-2xl flex-shrink-0">
@@ -127,7 +128,7 @@ export class LocationsAdminModal {
                 <div class="w-72 flex-shrink-0 border-r flex flex-col bg-gray-50 min-h-0">
                     <div class="px-3 pt-3 pb-2 border-b bg-white space-y-2 flex-shrink-0">
                         <input id="loc-search" type="text" placeholder="Filtrar ambientes..."
-                            class="w-full text-sm px-3 py-1.5 border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-400">
+                            class="w-full text-sm text-gray-900 bg-white px-3 py-1.5 border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-400">
                         <button id="loc-new-btn"
                             class="w-full bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold px-3 py-2 rounded-lg transition flex items-center justify-center gap-1.5">
                             <svg class="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
@@ -168,12 +169,12 @@ export class LocationsAdminModal {
                             <div class="flex-1 min-w-[200px]">
                                 <label class="block text-xs font-bold text-gray-900 mb-1">Nome do Ambiente <span class="text-red-500">*</span></label>
                                 <input id="loc-name" type="text" placeholder="Ex: Consultório Médico 1"
-                                    class="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:ring-2 focus:ring-emerald-400 focus:outline-none">
+                                    class="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm text-gray-900 bg-white focus:ring-2 focus:ring-emerald-400 focus:outline-none">
                             </div>
                             <div class="w-56">
                                 <label class="block text-xs font-bold text-gray-900 mb-1">Tipo de Ambiente</label>
                                 <select id="loc-type"
-                                    class="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:ring-2 focus:ring-emerald-400 focus:outline-none bg-white">
+                                    class="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm text-gray-900 focus:ring-2 focus:ring-emerald-400 focus:outline-none bg-white">
                                     ${LOCATION_TYPES.map(t => `<option value="${t.code}">${t.name}</option>`).join('')}
                                 </select>
                             </div>
@@ -184,7 +185,7 @@ export class LocationsAdminModal {
                             <div class="w-36">
                                 <label class="block text-xs font-bold text-gray-900 mb-1">Status</label>
                                 <select id="loc-status"
-                                    class="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:ring-2 focus:ring-emerald-400 focus:outline-none bg-white">
+                                    class="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm text-gray-900 focus:ring-2 focus:ring-emerald-400 focus:outline-none bg-white">
                                     <option value="ACTIVE">🟢 Ativo</option>
                                     <option value="INACTIVE">🔴 Inativo</option>
                                 </select>
@@ -192,14 +193,14 @@ export class LocationsAdminModal {
                             <div class="flex-1 min-w-[180px]">
                                 <label class="block text-xs font-bold text-gray-900 mb-1">Ambiente pai (hierarquia)</label>
                                 <select id="loc-parent"
-                                    class="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:ring-2 focus:ring-emerald-400 focus:outline-none bg-white">
+                                    class="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm text-gray-900 focus:ring-2 focus:ring-emerald-400 focus:outline-none bg-white">
                                     <option value="">— Nenhum (raiz) —</option>
                                 </select>
                             </div>
                             <div class="w-24">
                                 <label class="block text-xs font-bold text-gray-900 mb-1">Posição</label>
                                 <input id="loc-position" type="number" value="100" min="0"
-                                    class="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:ring-2 focus:ring-emerald-400 focus:outline-none">
+                                    class="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm text-gray-900 bg-white focus:ring-2 focus:ring-emerald-400 focus:outline-none">
                             </div>
                         </div>
 

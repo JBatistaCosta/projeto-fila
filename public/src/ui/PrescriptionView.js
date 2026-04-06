@@ -76,47 +76,45 @@ export const PrescriptionView = {
                     </fieldset>
 
                     <div class="bg-blue-50 p-4 rounded-lg border border-blue-100 shadow-inner">
-                        <div class="flex flex-wrap items-center gap-2 text-sm mb-4 border-b border-blue-200 pb-2">
-                            <span class="text-blue-600 font-bold">🧮 Calc Rápida:</span>
-                            <input type="number" id="calc-dose-ref" placeholder="Dose" class="border p-1 rounded w-20 text-center text-sm">
-                            <select id="calc-unit" class="border p-1 rounded bg-white text-sm"><option value="mg">mg/kg</option><option value="ml">ml/kg</option><option value="gotas">gotas/kg</option></select>
-                            <span class="text-gray-400">=</span>
-                            <strong id="calc-result" class="text-blue-800 text-lg min-w-[60px]">---</strong>
-                            <button id="btn-apply-calc" class="text-xs bg-white border border-blue-300 text-blue-600 px-2 py-1 rounded hover:bg-blue-100">Copiar</button>
-                        </div>
-
-                        <div class="grid grid-cols-1 md:grid-cols-12 gap-3 items-start relative">
+                        <div class="grid grid-cols-1 md:grid-cols-12 gap-3 items-end relative">
                             <div class="md:col-span-9 relative">
                                 <div class="flex justify-between items-center mb-1">
-                                    <label class="text-xs font-bold text-gray-600">Medicamento / Título (Permite Múltiplas Linhas)</label>
+                                    <div class="flex items-center gap-2">
+                                        <label class="text-xs font-bold text-gray-600">Medicamento / Título (Permite Múltiplas Linhas)</label>
+                                        <div id="med-source-toggles" class="flex gap-1.5">
+                                            <button type="button" data-source="personal"
+                                                class="med-source-toggle active text-[10px] font-bold px-2 py-1 rounded-full border transition-all duration-150
+                                                       bg-violet-100 text-violet-700 border-violet-300">
+                                                ★ Favoritos
+                                            </button>
+                                            <button type="button" data-source="regular"
+                                                class="med-source-toggle active text-[10px] font-bold px-2 py-1 rounded-full border transition-all duration-150
+                                                       bg-pink-100 text-pink-700 border-pink-300">
+                                                💊 Regular
+                                            </button>
+                                            <button type="button" data-source="institutional"
+                                                class="med-source-toggle active text-[10px] font-bold px-2 py-1 rounded-full border transition-all duration-150
+                                                       bg-teal-100 text-teal-700 border-teal-300">
+                                                &#127973; Padronizados
+                                            </button>
+                                            <button type="button" data-source="global"
+                                                class="med-source-toggle active text-[10px] font-bold px-2 py-1 rounded-full border transition-all duration-150
+                                                       bg-blue-100 text-blue-700 border-blue-300">
+                                                &#127760; Global
+                                            </button>
+                                        </div>
+                                    </div>
                                     <button id="btn-manage-meds" class="text-[10px] bg-gray-100 hover:bg-gray-200 text-gray-600 px-2 py-0.5 rounded border border-gray-300 font-bold transition">⚙️ Catálogo</button>
                                 </div>
                                 <div class="relative">
                                     <textarea id="input-med-name" rows="1" autocomplete="off" class="w-full border p-2 rounded focus:ring-2 ring-blue-200 outline-none resize-y text-sm transition-shadow" placeholder="Busque no catálogo (Nome Comercial/Genérico)..."></textarea>
                                     <div id="search-results-ambulatory" class="absolute z-50 w-full mt-1 bg-white border border-slate-200 rounded-lg shadow-2xl max-h-64 overflow-y-auto hidden"></div>
                                 </div>
-                                <div id="med-source-toggles" class="flex gap-1.5 mt-1.5">
-                                    <button type="button" data-source="personal"
-                                        class="med-source-toggle active text-[10px] font-bold px-2 py-1 rounded-full border transition-all duration-150
-                                               bg-violet-100 text-violet-700 border-violet-300">
-                                        ★ Favoritos
-                                    </button>
-                                    <button type="button" data-source="institutional"
-                                        class="med-source-toggle active text-[10px] font-bold px-2 py-1 rounded-full border transition-all duration-150
-                                               bg-teal-100 text-teal-700 border-teal-300">
-                                        &#127973; Padronizados
-                                    </button>
-                                    <button type="button" data-source="global"
-                                        class="med-source-toggle active text-[10px] font-bold px-2 py-1 rounded-full border transition-all duration-150
-                                               bg-blue-100 text-blue-700 border-blue-300">
-                                        &#127760; Global
-                                    </button>
-                                </div>
                                 <input type="hidden" id="input-med-special" value="false">
                             </div>
                             
                             <div class="md:col-span-3">
-                                 <label class="text-xs font-bold text-gray-600">Total</label>
+                                 <label class="block text-xs font-bold text-gray-600 mb-1">Total</label>
                                  <input type="text" id="input-med-total" class="w-full border p-2 rounded text-center text-sm focus:ring-2 ring-blue-200 outline-none" placeholder="1cx">
                             </div>
                             

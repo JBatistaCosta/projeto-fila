@@ -168,13 +168,16 @@ function renderQueueRow(p, queueType, extraCols = '', canEdit = true) {
             <td class="px-1 py-2 text-center"><span class="text-[11px] font-bold px-1.5 py-0.5 rounded ${typeClass}">${typeLabel}</span></td>
             <td class="px-2 py-2 text-xs text-gray-600 whitespace-nowrap">${p.age || '-'}</td>${extraCols}
             <td class="px-1 py-2 text-center">
-                <div class="relative group inline-block">
-                    <button class="p-1 bg-blue-50 text-blue-600 rounded-full hover:bg-blue-100 text-xs font-bold w-6 h-6 flex items-center justify-center" title="Info Triagem">i</button>
-                    <div class="absolute z-50 hidden group-hover:block bottom-full left-1/2 -translate-x-1/2 mb-2 w-64 bg-gray-900 text-white text-xs rounded-lg shadow-xl p-3 pointer-events-none">
-                        <div class="mb-1"><span class="text-yellow-300 font-bold">QP:</span> ${qp || 'Não informado'}</div>
-                        <div><span class="text-blue-300 font-bold">Hist:</span> ${hist || 'Não informado'}</div>
-                        <div class="absolute top-full left-1/2 -translate-x-1/2 w-0 h-0 border-l-4 border-r-4 border-t-4 border-transparent border-t-gray-900"></div>
+                <div class="flex items-center justify-center gap-1">
+                    <div class="relative group inline-block">
+                        <button class="p-1 bg-blue-50 text-blue-600 rounded-full hover:bg-blue-100 text-xs font-bold w-6 h-6 flex items-center justify-center" title="Info Triagem">i</button>
+                        <div class="absolute z-50 hidden group-hover:block right-full bottom-0 mr-2 w-64 bg-gray-900 text-white text-xs rounded-lg shadow-xl p-3 pointer-events-none">
+                            <div class="mb-1"><span class="text-yellow-300 font-bold">QP:</span> ${qp || 'Não informado'}</div>
+                            <div><span class="text-blue-300 font-bold">Hist:</span> ${hist || 'Não informado'}</div>
+                            <div class="absolute left-full bottom-2 w-0 h-0 border-t-4 border-b-4 border-l-4 border-transparent border-l-gray-900"></div>
+                        </div>
                     </div>
+                    <button data-action="print-ficha" data-id="${p.id}" class="p-1 bg-gray-50 text-gray-600 rounded-full hover:bg-gray-200 border border-gray-200 text-xs font-bold w-6 h-6 flex items-center justify-center transition" title="Imprimir Ficha de Atendimento">📄</button>
                 </div>
             </td>
             <td class="px-2 py-2">

@@ -650,7 +650,7 @@ function _buildPatientIdBlock(req) {
         return `<div class="relative flex flex-col min-w-0"
                      onmouseenter="this.querySelector('.reg-copy-btn')?.classList.remove('opacity-0')"
                      onmouseleave="this.querySelector('.reg-copy-btn')?.classList.add('opacity-0')">
-            <span class="text-[9px] font-bold uppercase tracking-wide text-purple-300 mb-0.5">${label}</span>
+            <span class="text-[9px] font-bold uppercase tracking-wide text-white/60 mb-0.5">${label}</span>
             <span class="text-xs font-semibold text-white pr-6" title="${safe}">${value}</span>
             <button class="reg-copy-btn opacity-0 absolute top-0 right-0 p-0.5 rounded
                            bg-white/10 hover:bg-white/25 transition-opacity text-white/70 hover:text-white"
@@ -664,7 +664,7 @@ function _buildPatientIdBlock(req) {
         return `<div class="relative col-span-2 flex flex-col min-w-0"
                      onmouseenter="this.querySelector('.reg-copy-btn')?.classList.remove('opacity-0')"
                      onmouseleave="this.querySelector('.reg-copy-btn')?.classList.add('opacity-0')">
-            <span class="text-[9px] font-bold uppercase tracking-wide text-purple-300 mb-0.5">${label}</span>
+            <span class="text-[9px] font-bold uppercase tracking-wide text-white/60 mb-0.5">${label}</span>
             <span class="text-sm font-semibold text-white pr-6" title="${safe}">${value}</span>
             <button class="reg-copy-btn opacity-0 absolute top-0 right-0 p-0.5 rounded
                            bg-white/10 hover:bg-white/25 transition-opacity text-white/70 hover:text-white"
@@ -678,7 +678,7 @@ function _buildPatientIdBlock(req) {
         return `<div class="relative flex flex-col min-w-0"
                      onmouseenter="this.querySelector('.reg-copy-btn')?.classList.remove('opacity-0')"
                      onmouseleave="this.querySelector('.reg-copy-btn')?.classList.add('opacity-0')">
-            <span class="text-[9px] font-bold uppercase tracking-wide text-purple-300 mb-0.5">${label}</span>
+            <span class="text-[9px] font-bold uppercase tracking-wide text-white/60 mb-0.5">${label}</span>
             <span class="text-xs font-semibold text-white pr-6">${value}</span>
             <button class="reg-copy-btn opacity-0 absolute top-0 right-0 p-0.5 rounded
                            bg-white/10 hover:bg-white/25 transition-opacity text-white/70 hover:text-white"
@@ -692,7 +692,7 @@ function _buildPatientIdBlock(req) {
         return `<div class="relative col-span-3 flex flex-col min-w-0"
                      onmouseenter="this.querySelector('.reg-copy-btn')?.classList.remove('opacity-0')"
                      onmouseleave="this.querySelector('.reg-copy-btn')?.classList.add('opacity-0')">
-            <span class="text-[9px] font-bold uppercase tracking-wide text-purple-300 mb-0.5">${label}</span>
+            <span class="text-[9px] font-bold uppercase tracking-wide text-white/60 mb-0.5">${label}</span>
             <span class="text-xs font-semibold text-white pr-6" title="${safe}">${value}</span>
             <button class="reg-copy-btn opacity-0 absolute top-0 right-0 p-0.5 rounded
                            bg-white/10 hover:bg-white/25 transition-opacity text-white/70 hover:text-white"

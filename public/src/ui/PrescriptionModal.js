@@ -46,7 +46,7 @@ export class PrescriptionModal {
         this._outsideClickListener = null;
         // Cache para busca multi-fonte (carregados no init)
         this._favoritesCache = new Map();
-        this._institutionalIds = new Set();
+        this._institutionalIds = new Map();
     }
 
     async init() {
@@ -74,7 +74,7 @@ export class PrescriptionModal {
         // Pré-carrega caches de busca multi-fonte em background (não bloqueia abertura do modal)
         Promise.all([
             loadUserFavorites(this.userId).catch(() => new Map()),
-            loadInstitutionalStandardizedIds(institutionId).catch(() => new Set()),
+            loadInstitutionalStandardizedIds(institutionId).catch(() => new Map()),
         ]).then(([favMap, stdIds]) => {
             this._favoritesCache = favMap;
             this._institutionalIds = stdIds;
@@ -132,7 +132,6 @@ export class PrescriptionModal {
         document.body.appendChild(this.container);
 
         this.bindEvents();
-        this.setupCalculator();
         this.refreshList();
 
         this.renderTemplateSidebar();
@@ -337,8 +336,10 @@ export class PrescriptionModal {
                 try {
                     const results = await searchMedications(term, 'receita', {
                         userId: activeSources.includes('personal') ? this.userId : null,
-                        institutionId: activeSources.includes('institutional') ? institutionId : null,
+                        institutionId: activeSources.includes('institutional') || activeSources.includes('regular') ? institutionId : null,
                         includeGlobal: activeSources.includes('global'),
+                        includeInstitutional: activeSources.includes('institutional'),
+                        includeRegular: activeSources.includes('regular'),
                         favoritesCache: this._favoritesCache,
                         institutionalCache: this._institutionalIds,
                     });
@@ -362,6 +363,7 @@ export class PrescriptionModal {
                     // Agrupa resultados por fonte para headers separadores
                     const groups = [
                         { key: 'personal',     label: 'Favoritos Pessoais', color: 'text-violet-700 bg-violet-50 border-violet-100' },
+                        { key: 'regular',      label: 'Regular (Personalizadas)', color: 'text-pink-700 bg-pink-50 border-pink-100' },
                         { key: 'institutional', label: 'Padronizados',       color: 'text-teal-700 bg-teal-50 border-teal-100' },
                         { key: 'global',        label: 'Catálogo Global',    color: 'text-blue-700 bg-blue-50 border-blue-100' },
                     ];
@@ -482,8 +484,9 @@ export class PrescriptionModal {
         // ── Toggle de fontes de busca ──────────────────────────────────────
         const sourceColors = {
             personal:      { on: ['bg-violet-100','text-violet-700','border-violet-300'], off: ['bg-gray-100','text-gray-400','border-gray-200'] },
+            regular:       { on: ['bg-pink-100','text-pink-700','border-pink-300'],       off: ['bg-gray-100','text-gray-400','border-gray-200'] },
             institutional: { on: ['bg-teal-100','text-teal-700','border-teal-300'],       off: ['bg-gray-100','text-gray-400','border-gray-200'] },
-            global:        { on: ['bg-blue-100','text-blue-700','border-blue-300'],        off: ['bg-gray-100','text-gray-400','border-gray-200'] },
+            global:        { on: ['bg-blue-100','text-blue-700','border-blue-300'],       off: ['bg-gray-100','text-gray-400','border-gray-200'] },
         };
 
         this.container.querySelectorAll('.med-source-toggle').forEach(btn => {
@@ -508,7 +511,7 @@ export class PrescriptionModal {
         try {
             const saved = JSON.parse(localStorage.getItem('presc_search_sources'));
             if (saved && Array.isArray(saved)) {
-                ['personal','institutional','global'].forEach(src => {
+                ['personal','regular','institutional','global'].forEach(src => {
                     if (!saved.includes(src)) {
                         const btn = this.container.querySelector(`.med-source-toggle[data-source="${src}"]`);
                         if (btn) btn.click();
@@ -1383,33 +1386,5 @@ export class PrescriptionModal {
 
             document.getElementById('input-med-usage').focus();
         };
-    }
-
-    setupCalculator() {
-        const w = this.container.querySelector('#presc-weight');
-        const d = this.container.querySelector('#calc-dose-ref');
-        const u = this.container.querySelector('#calc-unit');
-        const r = this.container.querySelector('#calc-result');
-        const btn = this.container.querySelector('#btn-apply-calc');
-        const calc = () => {
-            const weight = parseFloat(w.value.replace(',', '.'));
-            const dose = parseFloat(d.value.replace(',', '.'));
-            if (weight && dose) r.innerText = `${(weight * dose).toFixed(1).replace('.', ',')} ${u.value}`;
-            else r.innerText = "---";
-        };
-        if (w) w.oninput = calc;
-        if (d) d.oninput = calc;
-        if (u) u.onchange = calc;
-
-        if (btn) {
-            btn.onclick = () => {
-                if (r.innerText !== "---") {
-                    const inp = this.container.querySelector('#input-med-usage');
-                    const txt = `Tomar ${r.innerText}`;
-                    inp.value = inp.value ? `${inp.value} - ${txt}` : txt;
-                    inp.focus();
-                }
-            };
-        }
     }
 }

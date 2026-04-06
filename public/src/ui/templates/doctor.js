@@ -59,11 +59,17 @@ export const doctor = (patients, userUid, state) => {
                 <svg xmlns="http://www.w3.org/2000/svg" class="h-6 w-6 text-blue-600" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4.318 6.318a4.5 4.5 0 000 6.364L12 20.364l7.682-7.682a4.5 4.5 0 00-6.364-6.364L12 7.636l-1.318-1.318a4.5 4.5 0 00-6.364 0z" /></svg>
                 Atendimento Médico
             </h2>
-            <button onclick="document.getElementById('doctor-config-panel').classList.toggle('hidden')" 
-                    class="bg-gray-200 hover:bg-gray-300 text-gray-700 px-4 py-2 rounded-lg text-sm font-medium flex items-center gap-2">
-                <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" viewBox="0 0 20 20" fill="currentColor"><path fill-rule="evenodd" d="M11.49 3.17c-.38-1.56-2.6-1.56-2.98 0l-.1.41a2 2 0 01-1.2 1.2l-.41.1c-1.56.38-1.56 2.6 0 2.98l.41.1a2 2 0 011.2 1.2l.1.41c.38 1.56 2.6 1.56 2.98 0l.1-.41a2 2 0 011.2-1.2l.41-.1c1.56-.38 1.56-2.6 0-2.98l-.41-.1a2 2 0 01-1.2-1.2l-.1-.41zM10 5a5 5 0 100 10 5 5 0 000-10z" clip-rule="evenodd" /></svg>
-                Configurar Consultório
-            </button>
+            <div class="flex flex-col sm:flex-row items-end sm:items-center gap-2">
+                <button onclick="window.FinishedAttendancesModal.openModal()" 
+                        class="bg-blue-50 flex-1 sm:flex-none border border-blue-200 hover:bg-blue-100 text-blue-700 px-4 py-2 rounded-lg text-sm font-medium flex items-center justify-center gap-2 transition" title="Consultar histórico de atendimentos finalizados">
+                    📋 <span class="hidden sm:inline">Finalizados</span>
+                </button>
+                <button onclick="document.getElementById('doctor-config-panel').classList.toggle('hidden')" 
+                        class="bg-gray-200 flex-1 sm:flex-none hover:bg-gray-300 text-gray-700 px-4 py-2 rounded-lg text-sm font-medium flex items-center justify-center gap-2 transition mt-2 sm:mt-0">
+                    <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" viewBox="0 0 20 20" fill="currentColor"><path fill-rule="evenodd" d="M11.49 3.17c-.38-1.56-2.6-1.56-2.98 0l-.1.41a2 2 0 01-1.2 1.2l-.41.1c-1.56.38-1.56 2.6 0 2.98l.41.1a2 2 0 011.2 1.2l.1.41c.38 1.56 2.6 1.56 2.98 0l.1-.41a2 2 0 011.2-1.2l.41-.1c1.56-.38 1.56-2.6 0-2.98l-.41-.1a2 2 0 01-1.2-1.2l-.1-.41zM10 5a5 5 0 100 10 5 5 0 000-10z" clip-rule="evenodd" /></svg>
+                    <span class="hidden md:inline">Configurar Consultório</span>
+                </button>
+            </div>
         </div>
 
         <div id="doctor-config-panel" class="hidden bg-blue-50 border border-blue-200 p-4 rounded-lg mb-4 shadow-sm">
@@ -609,6 +615,7 @@ export const doctor = (patients, userUid, state) => {
                                         </div>
                                         <div class="flex gap-1.5">
                                             <button onclick="window.printLabRequest(${idx})" class="text-purple-600 hover:text-purple-800 p-1.5 bg-purple-100 hover:bg-purple-200 rounded-lg transition text-xs" title="Imprimir">🖨️</button>
+                                            <button onclick="window.editLabRequest(${idx})" class="text-yellow-600 hover:text-yellow-700 p-1.5 bg-yellow-100 rounded-lg text-xs" title="Editar">✏️</button>
                                             <button onclick="window.deleteLabRequest(${idx})" class="text-red-500 hover:text-red-700 p-1.5 bg-red-100 rounded-lg text-xs" title="Excluir">🗑️</button>
                                         </div>
                                     </div>`).join('')

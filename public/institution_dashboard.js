@@ -2128,8 +2128,10 @@ window.loadConfig = async function () {
 
         const tts  = cfg.ttsVolume  ?? 5;
         const bell = cfg.bellVolume ?? 5;
+        const vMode = cfg.volumeMode ?? 'MANUAL';
         set('cfg-tts-volume',  tts);
         set('cfg-bell-volume', bell);
+        set('cfg-volume-mode', vMode);
         setLabel('cfg-tts-label',  tts);
         setLabel('cfg-bell-label', bell);
         setChecked('cfg-strict-inventory', cfg.strict_inventory_control);
@@ -2181,6 +2183,7 @@ window.saveConfigAdmin = async function () {
             contato2:                 get('cfg-contato2'),
             adminName:                get('cfg-admin-name'),
             adminEmail:               get('cfg-admin-email'),
+            volumeMode:               document.getElementById('cfg-volume-mode')?.value ?? 'MANUAL',
             ttsVolume:                document.getElementById('cfg-tts-volume')?.value ?? 5,
             bellVolume:               document.getElementById('cfg-bell-volume')?.value ?? 5,
             strict_inventory_control: document.getElementById('cfg-strict-inventory')?.checked ?? false,

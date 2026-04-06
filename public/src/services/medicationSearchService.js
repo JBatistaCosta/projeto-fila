@@ -40,6 +40,8 @@ export async function searchMedications(term, context, opts = {}) {
         userId,
         institutionId,
         includeGlobal = context === 'receita',
+        includeRegular = true,
+        includeInstitutional = true,
         favoritesCache = null,
         institutionalCache = null,
     } = opts;
@@ -64,18 +66,27 @@ export async function searchMedications(term, context, opts = {}) {
 
     // ── 2. PADRONIZADOS DA INSTITUIÇÃO ────────────────────────────────────────
     if (institutionId) {
-        const institutionalIds = institutionalCache ?? await loadInstitutionalStandardizedIds(institutionId);
+        const institutionalMeds = institutionalCache ?? await loadInstitutionalStandardizedIds(institutionId);
 
-        if (institutionalIds.size > 0) {
+        if (institutionalMeds.size > 0) {
             try {
-                // Busca no catálogo global filtrando pelos IDs padronizados
-                const globalResults = await _searchGlobalCatalog(term, 100); // busca ampla para depois filtrar
                 let institutionalCount = 0;
-                for (const { id, data } of globalResults) {
+                const termNorm = term.toLowerCase();
+                
+                for (const [id, data] of institutionalMeds.entries()) {
+                    const isCustom = ('brandName' in data) || ('usageCount' in data) || !('trade_name' in data);
+                    const sourceName = isCustom ? 'regular' : 'institutional';
+                    
+                    if (sourceName === 'institutional' && !includeInstitutional) continue;
+                    if (sourceName === 'regular' && !includeRegular) continue;
+                    
+                    // Contagem separada (opcional, mas aqui limitamos ao mix)
                     if (institutionalCount >= LIMIT_INSTITUTIONAL) break;
-                    if (institutionalIds.has(id) && !seen.has(id)) {
+                    
+                    const searchableText = `${data.name || ''} ${data.trade_name || ''} ${data.brandName || ''} ${data.presentation || ''} ${(data.search_terms || []).join(' ')}`.toLowerCase();
+                    if (searchableText.includes(termNorm) && !seen.has(id)) {
                         seen.add(id);
-                        results.push({ source: 'institutional', id, data });
+                        results.push({ source: sourceName, id, data });
                         institutionalCount++;
                     }
                 }
@@ -169,24 +180,25 @@ export async function removeFromFavorites(userId, medId) {
 // ═════════════════════════════════════════════════════════════════════════════
 
 /**
- * Carrega o Set de med_ids padronizados pela instituição.
+ * Carrega os itens padronizados pela instituição (retorna Map<med_id, data>).
  * Use para cache local na sessão do modal.
+ * Mantém o mesmo nome da função por retrocompatibilidade de export.
  *
  * @param {string} institutionId
- * @returns {Promise<Set<string>>}
+ * @returns {Promise<Map<string, Object>>}
  */
 export async function loadInstitutionalStandardizedIds(institutionId) {
-    const ids = new Set();
-    if (!institutionId) return ids;
+    const medMap = new Map();
+    if (!institutionId) return medMap;
     try {
         const snap = await getDocs(
             collection(db, 'institutions', institutionId, 'standardized_medications')
         );
-        snap.forEach(d => ids.add(d.id));
+        snap.forEach(d => medMap.set(d.id, d.data()));
     } catch (err) {
         console.warn('[MedSearch] Não foi possível carregar padronizados:', err.message);
     }
-    return ids;
+    return medMap;
 }
 
 /**

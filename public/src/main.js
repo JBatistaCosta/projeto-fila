@@ -34,6 +34,7 @@ import { billingDashboard, getBillingChartData } from './ui/templates/billingDas
 import { Toast } from './ui/toast.js';
 import { PrintUtils } from './ui/PrintUtils.js';
 import { SaveTemplateDialog } from './ui/SaveTemplateDialog.js';
+import { FinishedAttendancesModal } from './ui/FinishedAttendancesModal.js';
 import { STATUS, StatusEngine, canTransition, isTerminal } from './modules/patientStatusEngine.js';
 import { FinishedAttendancesModal } from './ui/FinishedAttendancesModal.js';
 import {
@@ -360,11 +361,12 @@ if (qrSessionId && establishmentId) {
                     window._ctxUser = user;
                     
                     // Bypass direct to Finalize step bypassing the UI modals
-                    window.updateSplashStatus("Restaurando contexto da unidade...");
-                    
+                    window.updateSplashStatus("Verificando sessão...");
+
                     // ── Túnel Privado: httpsCallable envia o ID Token automaticamente.
                     // O Firebase valida o token ANTES de executar a Cloud Function.
                     // Sem token válido = 401 automático. Sem CORS manual = SDK resolve.
+                    window.updateSplashStatus("Carregando chave de segurança...");
                     const getUnitSecretFn = httpsCallable(functions, 'getUnitSecret');
                     const result = await getUnitSecretFn({ unitId: parsedCtx.institutionId });
                     window._unitEncryptionKey = result.data?.secret || null;
@@ -375,9 +377,11 @@ if (qrSessionId && establishmentId) {
                         return;
                     }
 
+                    window.updateSplashStatus("Carregando configurações...");
                     await _loadInstitutionConfig(parsedCtx.institutionId);
+                    window.updateSplashStatus("Carregando permissões...");
                     await _loadUserPermissions(user, parsedCtx.institutionId);
-
+                    window.updateSplashStatus("Iniciando sistema...");
                     await _completeLogin(user);
 
                 } catch(e) {
@@ -1110,7 +1114,9 @@ async function _ctxFinalize() {
         }
 
         // Carregar config + RBAC
+        window.updateSplashStatus?.('Carregando configurações...');
         await _loadInstitutionConfig(instId);
+        window.updateSplashStatus?.('Carregando permissões...');
         await _loadUserPermissions(_ctxUser, instId);
 
         // ── Túnel Privado: httpsCallable → onCall (getUnitSecret)
@@ -1118,7 +1124,7 @@ async function _ctxFinalize() {
         // Armazenada em closure JS (_unitEncryptionKey) — nunca em localStorage/sessionStorage.
         // O campo retornado é `secret` — armazenado exclusivamente em variável volátil.
         try {
-            window.updateSplashStatus?.('Obtendo chave de segurança da unidade...');
+            window.updateSplashStatus?.('Carregando chave de segurança...');
             const getUnitSecretFn = httpsCallable(functions, 'getUnitSecret');
             const result = await getUnitSecretFn({ unitId: instId });
             window._unitEncryptionKey = result.data?.secret || null;
@@ -1457,6 +1463,13 @@ function handleQrCodeMode() {
 function render() {
     if (!state.user || !state.currentView) return;
 
+    // ── Cursor guard: preservar posição do cursor em textareas/inputs durante re-renders ──
+    const _rAE      = document.activeElement;
+    const _rTag     = _rAE?.tagName;
+    const _rId      = _rAE?.id;
+    const _rSS      = (_rTag === 'TEXTAREA' || _rTag === 'INPUT') ? (_rAE.selectionStart ?? null) : null;
+    const _rSE      = (_rTag === 'TEXTAREA' || _rTag === 'INPUT') ? (_rAE.selectionEnd   ?? null) : null;
+
     const activeViewElement = document.getElementById(`${state.currentView}-view`);
     if (activeViewElement && Templates[state.currentView]) {
         // Triagem precisa do objeto state completo como 3° argumento para ler triageQueueCollapsed
@@ -1702,6 +1715,15 @@ function render() {
     // Setup nursing timeline auto-expand
     if (state.currentView === 'nursing') {
         setupAutoExpand();
+    }
+
+    // ── Cursor guard: restaurar posição após re-render ──
+    if (_rId && _rSS !== null) {
+        const _rEl = document.getElementById(_rId);
+        if (_rEl && (_rEl.tagName === 'TEXTAREA' || _rEl.tagName === 'INPUT')) {
+            _rEl.focus({ preventScroll: true });
+            try { _rEl.setSelectionRange(_rSS, _rSE); } catch (_) {}
+        }
     }
 }
 
@@ -3712,6 +3734,21 @@ document.body.addEventListener('click', async (e) => {
             break;
         }
 
+
+        case 'print-ficha': {
+            const targetPatientId = btn.dataset.id || btn.closest('button')?.dataset?.id;
+            if (!targetPatientId) return;
+            const p = state.patients.find(pt => pt.id === targetPatientId) || window.adminPatientsCache?.find(pt => pt.id === targetPatientId) || state.attendedToday?.find(pt => pt.id === targetPatientId) || window.FinishedAttendancesModal?.patients?.find(pt => pt.id === targetPatientId);
+            if (p) {
+                const institutionId = state.institutionId || localStorage.getItem('institutionId') || 'DEFAULT';
+                const printData = { ...p, institutionId, config: state.config };
+                sessionStorage.setItem('printFichaData', JSON.stringify(printData));
+                window.open('/docs/FICHA-ATEND.html', '_blank');
+            } else {
+                Toast.error('Dados do paciente não encontrados em memória.');
+            }
+            break;
+        }
 
         // Finalização
         case 'finish-consultation':
@@ -5864,7 +5901,7 @@ async function handlePrintPatientSheetPro(patientId) {
 }
 
 /**
- * Gera e imprime o Laudo para Solicitação de AIH (LAUDO-AIH.html).
+ * Gera e imprime o Laudo para Solicitação de AIH (Modelo-AIH.html).
  * Funciona tanto a partir do internamento aguardando vaga quanto da recepção.
  * @param {string} [patientId] - ID do paciente (se omitido, usa selecionado na recepção)
  */
@@ -5880,6 +5917,19 @@ window.handlePrintAIH = async function handlePrintAIH(patientId) {
     // Busca dados do paciente — pode estar na fila ativa ou no cache da recepção
     let patient = (state.patients || []).find(p => p.id === pid)
                || (state.cadastro?.searchResults || []).find(p => p.id === pid);
+               
+    if (!patient) {
+        // Fallback: em módulos como Regulação, o paciente pode não estar na listagem ativa
+        try {
+            const snap = await getDoc(doc(db, `institutions/${state.establishmentId}/patients`, pid));
+            if (snap.exists()) {
+                patient = { id: snap.id, ...snap.data() };
+            }
+        } catch (e) {
+            console.error('Erro ao buscar paciente do DB para AIH:', e);
+        }
+    }
+
     if (!patient) {
         showToast('Dados do paciente não encontrados.', 'error');
         return;
@@ -5887,7 +5937,7 @@ window.handlePrintAIH = async function handlePrintAIH(patientId) {
     if (!patient.nomeCompleto && patient.name) patient.nomeCompleto = patient.name;
 
     const { doctorName, doctorCRM, doctorUF } = PrintUtils.resolveDoctorInfo(state.user);
-    const aih = window._aihDraft || patient.aihData || {};
+    const aihDados = window._aihDraft || patient.aihData || {};
     const notes = patient.doctorNotes || {};
 
     // Monta anamnese a partir do SOAP salvo + dados da triagem
@@ -5900,66 +5950,85 @@ window.handlePrintAIH = async function handlePrintAIH(patientId) {
     // Monta endereço do paciente
     const endParts = [patient.logradouro, patient.semNumero ? 'S/N' : patient.numero, patient.complemento].filter(Boolean);
     const pacEndereco = endParts.join(', ');
-    const pacMunicipio = [patient.cidade, patient.uf].filter(Boolean).join(' / ');
     const cepFmt = (patient.cep || '').replace(/\D/g,'').replace(/^(\d{5})(\d{3})$/, '$1-$2');
 
     const now = new Date();
     const dataEmissao = now.toLocaleDateString('pt-BR');
-    const competencia = now.toLocaleDateString('pt-BR', { month: '2-digit', year: 'numeric' });
 
-    const data = {
-        // Instituição
-        instNome:        state.config?.nomeInstituicao || '',
-        instCnes:        state.config?.cnes            || '0000000',
-        instCidade:      state.config?.cidade          || '',
-        // Cabeçalho AIH
-        aihNumero:       aih.aihNumero    || '',
-        competencia,
-        dataEmissao,
-        // Paciente
-        pacNome:         patient.nomeCompleto || '',
-        pacDN:           patient.dataNascimento ? Helpers.formatBirthdateString(patient.dataNascimento) : '',
-        pacSexo:         patient.sexo         || '',
-        pacCNS:          patient.cns          || '',
-        pacCPF:          patient.cpf          || '',
-        pacProntuario:   patient.prontuario   || '',
-        pacMae:          patient.nomeMae      || '',
-        pacEndereco,
-        pacBairro:       patient.bairro       || '',
-        pacMunicipio,
-        pacCEP:          cepFmt,
-        pacTel:          patient.tel1 || patient.tel2 || '',
-        // Médico
-        medNome:  doctorName,
-        medCRM:   `CRM-${doctorUF} ${doctorCRM}`,
-        medUF:    doctorUF,
-        // Dados AIH
-        carater:           aih.carater          || 'urgencia',
-        clinica:           aih.clinica          || 'clinica',
-        cidPrincipal:      aih.cidPrincipal     || notes.cid || '',
-        diagnosticoNome:   aih.diagnosticoNome  || notes.diagnosis || notes.assessment || '',
-        cidSecundario:     aih.cidSecundario    || '',
-        diagSecundarioNome: aih.diagSecundarioNome || '',
-        procCodigo:        aih.procCodigo       || '',
-        procNome:          aih.procNome         || '',
-        procQT:            '1',
-        anamnese:          anamneseText,
-        exames:            aih.examesComp       || '',
-        justificativa:     aih.justificativa    || '',
+    const templateData = {
+        logo2: state.config?.logo2_url ? `<img src="${state.config.logo2_url}" style="max-height:100%;max-width:100%">` : '',
+        nome_estab_solicitante: state.config?.nomeInstituicao || '',
+        cnes_solicitante: state.config?.cnes || '',
+        nome_estab_executante: state.config?.nomeInstituicao || '',
+        cnes_executante: state.config?.cnes || '',
+        nome_paciente: patient.nomeCompleto || '',
+        prontuario: patient.prontuario || '',
+        cns: patient.cns || '',
+        data_nascimento: patient.dataNascimento ? Helpers.formatBirthdateString(patient.dataNascimento) : '',
+        sexo: patient.sexo || '',
+        raca_cor: patient.racaCor || patient.raca_cor || '',
+        nome_mae: patient.nomeMae || '',
+        telefone1: patient.tel1 || patient.telefone || '',
+        responsavel: patient.responsavelNome || '',
+        telefone2: patient.tel2 || '',
+        endereco: pacEndereco,
+        municipio: patient.cidade || '',
+        ibge: patient.ibge || '',
+        uf: patient.uf || '',
+        cep: cepFmt,
+        sinais_sintomas: anamneseText,
+        condicoes: aihDados.justificativa || '',
+        resultados: aihDados.examesComp || '',
+        diagnostico_inicial: aihDados.diagnosticoNome || notes.diagnosis || notes.assessment || '',
+        cid_principal: aihDados.cidPrincipal || notes.cid || '',
+        cid_secundario: aihDados.cidSecundario || '',
+        cid_associado: '',
+        procedimento_desc: aihDados.procNome || '',
+        procedimento_codigo: aihDados.procCodigo || '',
+        clinica: aihDados.clinica || 'CLINICA',
+        carater_internacao: aihDados.carater || '',
+        doc_tipo_31: 'CNS',
+        doc_profissional: `CRM-${doctorUF} ${doctorCRM}`,
+        nome_medico: doctorName,
+        data_solicitacao: dataEmissao,
+        assinatura_medico: '',
+        acidente: '',
+        cnpj_seguradora: '',
+        num_bilhete: '',
+        serie: '',
+        cnpj_empresa: '',
+        cnae_da_empresa: '',
+        cbor: '',
+        vinculo: '',
+        nome_autorizador: '',
+        cod_orgao_emissor: '',
+        doc_tipo_48: '',
+        documento_autorizador: '',
+        data_autorizacao: '',
+        assinatura_autorizador: '',
+        num_autorizacao: aihDados.aihNumero || ''
     };
 
     try {
-        const resp = await fetch('docs/LAUDO-AIH.html');
-        if (!resp.ok) { showToast('Modelo LAUDO-AIH.html não encontrado.', 'error'); return; }
-        const html = await resp.text();
+        const resp = await fetch('docs/Modelo-AIH.html');
+        if (!resp.ok) { showToast('Modelo Modelo-AIH.html não encontrado.', 'error'); return; }
+        const templateHtml = await resp.text();
+        
+        const finalHtml = templateHtml.replace(/<%=([\s\S]+?)%>/g, function(match, code) {
+            try {
+                return new Function('aih', 'return (' + code + ');')(templateData) || '';
+            } catch(e) {
+                console.warn("Erro ao renderizar variável na AIH: " + code, e);
+                return '';
+            }
+        });
+
         const w = window.open('', '_blank', 'width=950,height=800');
         if (!w) { showToast('Bloqueio de popup. Permita popups para imprimir.', 'error'); return; }
-        w.document.write(html);
+        
+        w.document.write(finalHtml);
         w.document.close();
         w.onload = () => {
-            if (typeof w.populateAIH === 'function') {
-                w.populateAIH(data);
-            }
             setTimeout(() => { w.focus(); w.print(); }, 400);
         };
     } catch (e) {
@@ -6438,7 +6507,7 @@ window.viewCertificate = async function (index) {
         const cidContainer = document.getElementById('cid-container');
 
         if (cert.days) document.getElementById('cert-days').value = cert.days;
-        if (cert.date) document.getElementById('cert-start-date').value = cert.date;
+        if (cert.startDate) document.getElementById('cert-start-date').value = cert.startDate;
         if (cert.companion) {
             document.getElementById('companion-container').classList.remove('hidden');
             document.getElementById('cert-companion').value = cert.companion;
@@ -6487,7 +6556,7 @@ window.editCertificate = async function (index) {
         window.savedCertificates[index].cid = updatedData.cid;
 
         window.savedCertificates[index].days = updatedData.days;
-        window.savedCertificates[index].date = updatedData.date;
+        window.savedCertificates[index].startDate = updatedData.date;
         window.savedCertificates[index].companion = updatedData.companion;
 
         window.savedCertificates[index].summary = `Atestado - ${updatedData.cid ? 'CID: ' + updatedData.cid : 'Sem CID'}`;
@@ -6515,7 +6584,7 @@ window.editCertificate = async function (index) {
         const cidContainer = document.getElementById('cid-container');
 
         if (cert.days) document.getElementById('cert-days').value = cert.days;
-        if (cert.date) document.getElementById('cert-start-date').value = cert.date;
+        if (cert.startDate) document.getElementById('cert-start-date').value = cert.startDate;
         if (cert.companion) {
             document.getElementById('companion-container').classList.remove('hidden');
             document.getElementById('cert-companion').value = cert.companion;
@@ -8130,6 +8199,51 @@ window.openLabExamModal = function (patientId) {
     };
 };
 
+window.editLabRequest = function (idx) {
+    const activeP = state.patients.find(p => (p.status === 'em-atendimento' || p.status === 'em-retorno') && p.attendedBy === state.user.uid);
+    if (!activeP || !activeP.labRequests) return;
+    const reqToEdit = activeP.labRequests[idx];
+    if (!reqToEdit) return;
+
+    if (!window._labExamModal) {
+        import('./ui/LabExamModal.js')
+            .then(({ LabExamModal }) => {
+                window._labExamModal = new LabExamModal(state.user.uid);
+                window._labExamModal.init().then(() => {
+                    window._labExamModal.open(activeP, reqToEdit);
+                    window._labExamModal.onSave = async (request) => {
+                        try {
+                            const updatedRequests = [...activeP.labRequests];
+                            updatedRequests[idx] = request;
+                            await updateDoc(doc(db, `institutions/${state.establishmentId}/patients`, activeP.id), {
+                                labRequests: updatedRequests
+                            });
+                            Toast.success('Solicitação laboratorial atualizada!');
+                            render();
+                        } catch (e) {
+                            Toast.error('Erro ao atualizar solicitação.');
+                        }
+                    };
+                });
+            });
+    } else {
+        window._labExamModal.open(activeP, reqToEdit);
+        window._labExamModal.onSave = async (request) => {
+            try {
+                const updatedRequests = [...activeP.labRequests];
+                updatedRequests[idx] = request;
+                await updateDoc(doc(db, `institutions/${state.establishmentId}/patients`, activeP.id), {
+                    labRequests: updatedRequests
+                });
+                Toast.success('Solicitação laboratorial atualizada!');
+                render();
+            } catch (e) {
+                Toast.error('Erro ao atualizar solicitação.');
+            }
+        };
+    }
+};
+
 window.deleteLabRequest = async function (idx) {
     const activeP = state.patients.find(p => (p.status === 'em-atendimento' || p.status === 'em-retorno') && p.attendedBy === state.user.uid);
     if (!activeP) return;
@@ -8400,6 +8514,42 @@ window.finishDoctorConsultation = async function (patientId) {
     showConfirmationModal(confirmText, async () => {
         window.isAttendanceFinalized = true;
 
+        // Prompt de Impressão da Ficha de Atendimento
+        try {
+            if (window.Swal) {
+                const printAns = await window.Swal.fire({
+                    title: 'Deseja Imprimir a Ficha?',
+                    text: 'Você pode imprimir a Ficha de Atendimento agora para arquivar.',
+                    icon: 'question',
+                    showCancelButton: true,
+                    confirmButtonText: '📄 Sim, imprimir',
+                    cancelButtonText: 'Agora não',
+                    reverseButtons: true
+                });
+
+                if (printAns.isConfirmed) {
+                    const p = state.patients.find(pt => pt.id === patientId);
+                    if (p) {
+                        const institutionId = state.institutionId || localStorage.getItem('institutionId') || 'DEFAULT';
+                        sessionStorage.setItem('printFichaData', JSON.stringify({ ...p, institutionId }));
+                        window.open('/docs/FICHA-ATEND.html', '_blank');
+                    }
+                }
+            } else {
+                const wantsPrint = confirm("Deseja imprimir a Ficha de Atendimento agora?");
+                if (wantsPrint) {
+                    const p = state.patients.find(pt => pt.id === patientId);
+                    if (p) {
+                        const institutionId = state.institutionId || localStorage.getItem('institutionId') || 'DEFAULT';
+                        sessionStorage.setItem('printFichaData', JSON.stringify({ ...p, institutionId }));
+                        window.open('/docs/FICHA-ATEND.html', '_blank');
+                    }
+                }
+            }
+        } catch (e) {
+            console.error('Erro no fluxo de impressão da ficha:', e);
+        }
+
         const subjEditor = window._soapEditors?.subjective;
         const objEditor  = window._soapEditors?.objective;
         const doctorNotes = {
@@ -8471,12 +8621,16 @@ window.finishDoctorConsultation = async function (patientId) {
                     try {
                         await addDoc(collection(db, `institutions/${state.establishmentId}/regulation_requests`), {
                             patientId,
-                            patientName:      patient?.name      || '',
-                            patientCpf:       patient?.cpf       || '',
-                            patientBirthdate: patient?.birthdate || '',
-                            priority:         4,
-                            priorityLabel:    'Verde',
-                            type:             'internamento',
+                            patientName:        patient?.name                     || '',
+                            patientCpf:         patient?.cpf                      || '',
+                            patientBirthdate:   patient?.birthdate                || '',
+                            patientMotherName:  patient?.motherName || patient?.mae || '',
+                            patientCns:         patient?.cns                      || '',
+                            city:               patient?.cidade || patient?.city  || '',
+                            uf:                 patient?.uf                       || '',
+                            priority:           4,
+                            priorityLabel:      'Verde',
+                            type:               'internamento',
                             specialty:        aihData.clinica    || '',
                             targetFacility:   '',
                             justification:    aihData.justificativa || '',
@@ -8545,10 +8699,14 @@ window.finishDoctorConsultation = async function (patientId) {
                 try {
                     await addDoc(collection(db, `institutions/${state.establishmentId}/regulation_requests`), {
                         patientId,
-                        patientName:      patient?.name       || '',
-                        patientBirthdate: patient?.birthdate  || '',
-                        patientCpf:       patient?.cpf        || '',
-                        priority:         referralData.manchesterPriority || 4,
+                        patientName:        patient?.name                     || '',
+                        patientBirthdate:   patient?.birthdate                || '',
+                        patientCpf:         patient?.cpf                      || '',
+                        patientMotherName:  patient?.motherName || patient?.mae || '',
+                        patientCns:         patient?.cns                      || '',
+                        city:               patient?.cidade || patient?.city  || '',
+                        uf:                 patient?.uf                       || '',
+                        priority:           referralData.manchesterPriority || 4,
                         priorityLabel:    referralData.manchesterLabel    || 'Verde',
                         type:             'referencia',
                         specialty:        referralData.specialty          || '',
@@ -8910,6 +9068,7 @@ function saveDoctorDraft(patientId) {
         subjective: subjEditor?.getHTML() || '',
         objective:  objEditor?.getHTML()  || '',
         assessment: document.getElementById('doctor_assessment')?.value || '',
+        cursorAssessment: (() => { const el = document.getElementById('doctor_assessment'); return el ? { ss: el.selectionStart, se: el.selectionEnd } : null; })(),
         cid10Diagnoses: window._cid10State?.diagnoses || [],
         urgencyItems: window._urgencyItems || [],
         aihData:      window._aihDraft     || null,
@@ -9005,6 +9164,13 @@ function loadDoctorDraft(patientId) {
                 try { window._soapEditors?.objective?.setSelection(d.selections.objective); } catch (_) {}
             }, 150);
         }
+        // Restaurar cursor do textarea de avaliação/conduta
+        if (d.cursorAssessment) {
+            setTimeout(() => {
+                const el = document.getElementById('doctor_assessment');
+                if (el) { try { el.setSelectionRange(d.cursorAssessment.ss, d.cursorAssessment.se); } catch (_) {} }
+            }, 150);
+        }
         // Restaurar scroll dos painéis
         if (d.scrollQueue) {
             setTimeout(() => {
@@ -9042,16 +9208,26 @@ function clearTriageDraft(patientId) {
 
 function saveNursEvolDraft(patientId) {
     if (!patientId) return;
-    const v = document.getElementById('timeline-new-evolution')?.value || '';
-    try { localStorage.setItem(_nursEvolDraftKey(patientId), v); } catch (_) {}
+    const el = document.getElementById('timeline-new-evolution');
+    const d = { value: el?.value || '', ss: el?.selectionStart ?? 0, se: el?.selectionEnd ?? 0 };
+    try { localStorage.setItem(_nursEvolDraftKey(patientId), JSON.stringify(d)); } catch (_) {}
 }
 
 function loadNursEvolDraft(patientId) {
     if (!patientId) return;
     try {
-        const v = localStorage.getItem(_nursEvolDraftKey(patientId));
+        const raw = localStorage.getItem(_nursEvolDraftKey(patientId));
+        if (!raw) return;
         const el = document.getElementById('timeline-new-evolution');
-        if (el && v) { el.value = v; }
+        if (!el) return;
+        // Suporta tanto o formato novo {value,ss,se} quanto o legado (string plana)
+        let d;
+        try { d = JSON.parse(raw); } catch (_) { d = { value: raw, ss: 0, se: 0 }; }
+        const val = typeof d === 'string' ? d : (d.value || '');
+        el.value = val;
+        if (val && typeof d === 'object' && d.ss != null) {
+            setTimeout(() => { try { el.setSelectionRange(d.ss, d.se); } catch (_) {} }, 150);
+        }
     } catch (_) {}
 }
 

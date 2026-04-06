@@ -421,27 +421,46 @@ export class LabExamModal {
     // OPEN / RENDER
     // ─────────────────────────────────────────────────────────────────
 
-    open(patientData) {
+    open(patientData, existingRequest = null) {
         this.patientData = patientData;
-        this.selectedExams = [];
-        this.render();
-
-        // Restore saved draft (fields persist across saves without close)
-        const draftKey = `draft_lab_${this.patientData?.id || 'novo'}`;
-        const draft = JSON.parse(localStorage.getItem(draftKey) || 'null');
-        if (draft) {
-            if (Array.isArray(draft.selectedExams) && draft.selectedExams.length > 0) {
-                this.selectedExams = draft.selectedExams;
+        if (existingRequest) {
+            // Clona profundamente os exames para evitar mutar o original antes de salvar
+            this.selectedExams = existingRequest.exams.map(e => ({ ...e }));
+            this.render();
+            // Após o render, preenche os campos adicionais
+            setTimeout(() => {
+                if (!this.container) return;
+                const justif = this.container.querySelector('#lab-justification');
+                if (justif) justif.value = existingRequest.justification || '';
+                const obs = this.container.querySelector('#lab-obs');
+                if (obs) obs.value = existingRequest.obs || '';
+                if (existingRequest.destination) {
+                    const destRadio = this.container.querySelector(`input[name="lab-destination"][value="${existingRequest.destination}"]`);
+                    if (destRadio) destRadio.checked = true;
+                }
                 this._refreshSelectedList();
+            }, 0);
+        } else {
+            this.selectedExams = [];
+            this.render();
+
+            // Restore saved draft (fields persist across saves without close)
+            const draftKey = `draft_lab_${this.patientData?.id || 'novo'}`;
+            const draft = JSON.parse(localStorage.getItem(draftKey) || 'null');
+            if (draft) {
+                if (Array.isArray(draft.selectedExams) && draft.selectedExams.length > 0) {
+                    this.selectedExams = draft.selectedExams;
+                    this._refreshSelectedList();
+                }
+                const justEl = this.container.querySelector('#lab-justification');
+                const obsEl  = this.container.querySelector('#lab-obs');
+                const destEl = draft.destination
+                    ? this.container.querySelector(`input[name="lab-destination"][value="${draft.destination}"]`)
+                    : null;
+                if (justEl && draft.justification) justEl.value = draft.justification;
+                if (obsEl  && draft.obs)           obsEl.value  = draft.obs;
+                if (destEl)                        destEl.checked = true;
             }
-            const justEl = this.container.querySelector('#lab-justification');
-            const obsEl  = this.container.querySelector('#lab-obs');
-            const destEl = draft.destination
-                ? this.container.querySelector(`input[name="lab-destination"][value="${draft.destination}"]`)
-                : null;
-            if (justEl && draft.justification) justEl.value = draft.justification;
-            if (obsEl  && draft.obs)           obsEl.value  = draft.obs;
-            if (destEl)                        destEl.checked = true;
         }
     }
 

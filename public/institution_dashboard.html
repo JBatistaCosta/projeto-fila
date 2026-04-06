@@ -549,6 +549,13 @@
                         <i data-lucide="sliders-horizontal" class="w-5 h-5 text-emerald-400"></i> Sistema de Atendimento
                     </h3>
                     <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+                        <div class="md:col-span-2">
+                            <label class="block text-xs uppercase font-bold text-slate-500 mb-2">Modo de Volume</label>
+                            <select id="cfg-volume-mode" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2.5 text-sm text-white focus:border-emerald-500 outline-none transition-colors mb-2">
+                                <option value="MANUAL">Manual (Usar os controles abaixo)</option>
+                                <option value="AUTO_1">Automático 1 (Ajuste inteligente por horário)</option>
+                            </select>
+                        </div>
                         <div>
                             <label class="block text-xs uppercase font-bold text-slate-500 mb-2">
                                 Volume da Voz (TTS) — <span id="cfg-tts-label" class="text-emerald-400">5</span>
