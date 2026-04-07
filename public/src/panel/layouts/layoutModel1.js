@@ -28,17 +28,17 @@ export function render(state, opts = {}) {
     const headerHtml = `
         <div style="background-color: white; padding: 10px; border-radius: 8px; box-shadow: 0 4px 6px -1px rgba(0,0,0,0.1); display:flex; justify-content:space-between; align-items:center; margin-bottom:20px;">
             <div style="flex:1; text-align:left;">
-                ${logo1
-                    ? `<img src="${logo1}" alt="Logo 1" style="height:80px; width:auto; object-fit:contain;">`
-                    : '<div style="height:80px; width:80px; background:#f0f0f0; display:flex; align-items:center; justify-content:center; color:#999; font-size:10px;">Sem Logo 1</div>'}
+                ${logo2
+                    ? `<img src="${logo2}" alt="Logo 2" style="height:80px; width:auto; object-fit:contain;">`
+                    : '<div style="height:80px; width:80px; background:#f0f0f0; display:flex; align-items:center; justify-content:center; color:#999; font-size:10px;">Sem Logo 2</div>'}
             </div>
             <div style="flex:2; text-align:center; padding:0 10px;">
                 <h1 style="font-size:24px; font-weight:bold; color:#1f2937; line-height:1.2;">${instName}</h1>
             </div>
             <div style="flex:1; text-align:right;">
-                ${logo2
-                    ? `<img src="${logo2}" alt="Logo 2" style="height:80px; width:auto; object-fit:contain; margin-left:auto;">`
-                    : '<div style="height:80px; width:80px; background:#f0f0f0; display:flex; align-items:center; justify-content:center; color:#999; font-size:10px; margin-left:auto;">Sem Logo 2</div>'}
+                ${logo1
+                    ? `<img src="${logo1}" alt="Logo 1" style="height:80px; width:auto; object-fit:contain; margin-left:auto;">`
+                    : '<div style="height:80px; width:80px; background:#f0f0f0; display:flex; align-items:center; justify-content:center; color:#999; font-size:10px; margin-left:auto;">Sem Logo 1</div>'}
             </div>
         </div>`;
 
@@ -54,9 +54,8 @@ export function render(state, opts = {}) {
         const dest = buildCallDest(c);
         const color = _destColor(c.status);
         mainContent = `
-            <div class="p-6 rounded-lg bg-blue-50 border border-blue-200 h-full flex flex-col justify-center">
+            <div class="p-6 rounded-lg bg-blue-50 border border-blue-200 patient-called h-full flex flex-col justify-center">
                 <p class="text-4xl sm:text-6xl font-extrabold text-blue-700 break-words mb-4">${c.name || '—'}</p>
-                <p class="text-2xl sm:text-3xl font-semibold text-gray-700 mb-2">Dirija-se à</p>
                 <p class="text-3xl sm:text-5xl font-bold ${color}">${dest}</p>
             </div>`;
     } else {
@@ -85,10 +84,16 @@ export function render(state, opts = {}) {
                     <div class="space-y-1.5">${historyHtml}</div>
                 </div>
             </div>
-            <div style="text-align:center; padding:6px 0 2px; margin-top:6px;">
-                <img src="./assets/logo.png" alt="RegexMed"
-                     style="height:24px; width:auto; object-fit:contain; opacity:0.45; display:inline-block;">
-                <p style="font-size:9px; color:#9ca3af; margin-top:1px; letter-spacing:0.05em;">Sistema RegexMed</p>
+            <div class="fixed bottom-4 left-6 z-10 opacity-80 hover:opacity-100 transition-opacity">
+                <div class="backdrop-blur-md bg-white/30 border border-white/40 shadow-lg rounded-lg px-3 py-1.5 flex items-center gap-2">
+                    <div class="h-6 w-6 bg-gradient-to-tr from-blue-500 to-purple-600 rounded-md flex items-center justify-center text-white text-[10px] font-bold">
+                        drJB
+                    </div>
+                    <div class="flex flex-col text-left">
+                        <span class="text-[9px] text-gray-600 leading-none">Solução tecnológica</span>
+                        <span class="text-[10px] font-bold text-gray-800 leading-none">João Batista Costa</span>
+                    </div>
+                </div>
             </div>
         </div>`;
 }
