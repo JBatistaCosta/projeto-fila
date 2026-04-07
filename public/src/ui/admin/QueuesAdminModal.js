@@ -1,29 +1,21 @@
 // src/ui/admin/QueuesAdminModal.js
 // CRUD de filas de chamados (institutions/{instId}/queues).
-// Cada fila é uma definição lógica usada pelos painéis (PanelCore) para
-// filtrar quais chamadas devem ser anunciadas naquele painel.
 
 import {
     collection, getDocs, addDoc, updateDoc, deleteDoc, doc, query, where,
     orderBy, serverTimestamp,
 } from 'https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js';
 
-// ── Badge helpers ─────────────────────────────────────────────────────────────
+// ── Characteristic badges ─────────────────────────────────────────────────────
 function _badge(loc) {
     const parts = [];
     if (loc.is_attendance) parts.push('<span class="text-[9px] text-emerald-400 bg-emerald-900/30 px-1 rounded">🩺</span>');
     if (loc.is_bed)        parts.push('<span class="text-[9px] text-pink-400 bg-pink-900/30 px-1 rounded">🛏️</span>');
     if (loc.has_stock)     parts.push('<span class="text-[9px] text-orange-400 bg-orange-900/30 px-1 rounded">💊</span>');
-    return parts.join(' ');
+    return parts.join('');
 }
 
 export class QueuesAdminModal {
-    /**
-     * @param {object} args
-     * @param {import('firebase/firestore').Firestore} args.db
-     * @param {string} args.instId
-     * @param {(msg:string, type?:string)=>void} [args.toast]
-     */
     constructor({ db, instId, toast }) {
         this.db = db;
         this.instId = instId;
@@ -51,10 +43,7 @@ export class QueuesAdminModal {
         try {
             const snap = await getDocs(collection(this.db, `institutions/${this.instId}/queues`));
             this._queues = snap.docs.map(d => ({ id: d.id, ...d.data() }));
-        } catch (e) {
-            console.warn('[QueuesAdmin] _loadQueues:', e);
-            this._queues = [];
-        }
+        } catch (e) { console.warn('[QueuesAdmin] _loadQueues:', e); this._queues = []; }
     }
 
     async _loadLocations() {
@@ -65,10 +54,7 @@ export class QueuesAdminModal {
                 orderBy('position')
             ));
             this._locations = snap.docs.map(d => ({ id: d.id, ...d.data() }));
-        } catch (e) {
-            console.warn('[QueuesAdmin] _loadLocations:', e);
-            this._locations = [];
-        }
+        } catch (e) { console.warn('[QueuesAdmin] _loadLocations:', e); this._locations = []; }
     }
 
     async _save(payload) {
@@ -94,137 +80,151 @@ export class QueuesAdminModal {
         this._renderList();
     }
 
-    // ── Location tree ───────────────────────────────────────────────────────
+    // ── Location tree ─────────────────────────────────────────────────────────
 
     /**
-     * Builds a recursive tree of location nodes as HTML.
+     * Recursive tree renderer.
      * @param {string|null} parentId
      * @param {'checkbox'|'radio'} mode
      * @param {string} inputName
      * @param {string[]} selectedIds
+     * @returns {string} HTML
      */
     _renderLocationTree(parentId, mode, inputName, selectedIds = []) {
         const children = this._locations
             .filter(l => (l.parent_id ?? null) === (parentId ?? null))
             .sort((a, b) => (a.position - b.position) || (a.name || '').localeCompare(b.name || ''));
 
-        if (!children.length) return '';
-
         return children.map(loc => {
             const hasChildren = this._locations.some(l => l.parent_id === loc.id);
-            const isSelected = selectedIds.includes(loc.id);
-            const subtreeSelected = hasChildren && this._locations.some(
-                l => l.parent_id === loc.id && selectedIds.includes(l.id)
-            );
-            const childHtml = hasChildren
+            const isSelected  = selectedIds.includes(loc.id);
+            const childHtml   = hasChildren
                 ? this._renderLocationTree(loc.id, mode, inputName, selectedIds)
                 : '';
 
-            const inputHtml = `<input type="${mode}" name="${inputName}" value="${loc.id}"
+            const input = `<input type="${mode}" name="${inputName}" value="${loc.id}"
                 ${isSelected ? 'checked' : ''}
                 class="${mode === 'checkbox' ? 'accent-emerald-500' : 'accent-indigo-500'} flex-shrink-0">`;
 
-            const nodeRow = `
-            <div class="tree-node" data-node-id="${loc.id}"
-                data-attendance="${loc.is_attendance ? '1' : '0'}"
-                data-bed="${loc.is_bed ? '1' : '0'}"
-                data-stock="${loc.has_stock ? '1' : '0'}"
-                data-type="${loc.type_code || ''}">
-                <label class="flex items-center gap-2 px-2 py-1 hover:bg-slate-800 rounded cursor-pointer">
-                    ${inputHtml}
-                    <span class="text-sm text-slate-200 flex-1">${loc.name || loc.id}</span>
+            const toggleBtn = hasChildren
+                ? `<button type="button"
+                       class="tree-toggle flex-shrink-0 w-5 h-5 flex items-center justify-center text-slate-500 hover:text-slate-300 text-xs rounded hover:bg-slate-700 transition-colors"
+                       data-target="tc-${loc.id}">▶</button>`
+                : `<span class="flex-shrink-0 w-5"></span>`;
+
+            // Children open by default if any selected descendant
+            const hasSelectedDesc = hasChildren && this._locations.some(
+                l => l.parent_id === loc.id && selectedIds.includes(l.id)
+            );
+            const childrenOpen = isSelected || hasSelectedDesc;
+
+            return `
+            <div class="tree-node">
+                <label class="tree-label flex items-center gap-1.5 px-1 py-1 hover:bg-slate-800/80 rounded cursor-pointer"
+                       data-node-id="${loc.id}"
+                       data-attendance="${loc.is_attendance ? '1' : '0'}"
+                       data-bed="${loc.is_bed ? '1' : '0'}"
+                       data-stock="${loc.has_stock ? '1' : '0'}"
+                       data-type="${loc.type_code || ''}">
+                    ${toggleBtn}
+                    ${input}
+                    <span class="text-sm text-slate-200 flex-1 leading-tight">${loc.name || loc.id}</span>
                     ${_badge(loc)}
-                    ${loc.type_code ? `<span class="text-[9px] text-slate-600 uppercase">${loc.type_code}</span>` : ''}
                 </label>
                 ${hasChildren ? `
-                <details class="ml-5 border-l border-slate-700 pl-2" ${(isSelected || subtreeSelected) ? 'open' : ''}>
-                    <summary class="text-[10px] text-slate-600 cursor-pointer select-none list-none hover:text-slate-400 py-0.5">
-                        ▶ subitens
-                    </summary>
+                <div class="tree-children ml-5 pl-2 border-l border-slate-700/60 ${childrenOpen ? '' : 'hidden'}"
+                     id="tc-${loc.id}">
                     ${childHtml}
-                </details>` : ''}
+                </div>` : ''}
             </div>`;
-
-            return nodeRow;
         }).join('');
     }
 
-    /** Filter pill + type select bar */
-    _filterBarHtml(filterId, defaultFilter = 'is_attendance') {
+    /** Filter bar HTML. treeId is the ID of the tree container div. */
+    _filterBarHtml(barId, treeId, defaultFilter = 'is_attendance') {
         const types = [...new Set(this._locations.map(l => l.type_code).filter(Boolean))].sort();
+        const pill = (attr, label, color) => {
+            const active = defaultFilter === attr;
+            const activeClass = active ? `${color} text-white` : 'bg-slate-800 border-slate-700 text-slate-400 hover:text-white';
+            return `<button type="button" data-filter-attr="${attr}"
+                class="filter-pill px-2 py-0.5 rounded text-[11px] font-semibold border transition-colors ${activeClass}">
+                ${label}
+            </button>`;
+        };
         return `
-        <div class="flex flex-wrap gap-1.5 mb-2 items-center" data-filter-bar="${filterId}">
-            <button type="button" data-filter-attr="is_attendance"
-                class="filter-pill px-2 py-0.5 rounded text-[11px] font-bold border transition-colors
-                       ${defaultFilter === 'is_attendance' ? 'bg-emerald-700 border-emerald-600 text-white' : 'bg-slate-800 border-slate-700 text-slate-400 hover:text-white'}">
-                🩺 Atendimento
-            </button>
-            <button type="button" data-filter-attr="is_bed"
-                class="filter-pill px-2 py-0.5 rounded text-[11px] font-bold border transition-colors
-                       ${defaultFilter === 'is_bed' ? 'bg-pink-700 border-pink-600 text-white' : 'bg-slate-800 border-slate-700 text-slate-400 hover:text-white'}">
-                🛏️ Leito
-            </button>
-            <button type="button" data-filter-attr="has_stock"
-                class="filter-pill px-2 py-0.5 rounded text-[11px] font-bold border transition-colors
-                       ${defaultFilter === 'has_stock' ? 'bg-orange-700 border-orange-600 text-white' : 'bg-slate-800 border-slate-700 text-slate-400 hover:text-white'}">
-                💊 Farmácia
-            </button>
-            <button type="button" data-filter-attr="all"
-                class="filter-pill px-2 py-0.5 rounded text-[11px] font-bold border transition-colors
-                       ${defaultFilter === 'all' ? 'bg-slate-600 border-slate-500 text-white' : 'bg-slate-800 border-slate-700 text-slate-400 hover:text-white'}">
-                Todos
-            </button>
-            <select data-filter-type class="ml-auto bg-slate-800 border border-slate-700 rounded text-[11px] text-slate-300 px-2 py-0.5 focus:outline-none">
+        <div class="flex flex-wrap gap-1.5 mb-1.5 items-center"
+             data-filter-bar="${barId}" data-tree="${treeId}">
+            ${pill('is_attendance', '🩺 Atendimento', 'bg-emerald-700 border-emerald-600')}
+            ${pill('is_bed',        '🛏️ Leito',       'bg-pink-700 border-pink-600')}
+            ${pill('has_stock',     '💊 Farmácia',    'bg-orange-700 border-orange-600')}
+            ${pill('all',           'Todos',          'bg-slate-600 border-slate-500')}
+            <select data-filter-type
+                class="ml-auto bg-slate-800 border border-slate-700 rounded text-[11px] text-slate-300 px-2 py-0.5 focus:outline-none focus:border-indigo-500">
                 <option value="">Todos os tipos</option>
                 ${types.map(t => `<option value="${t}">${t}</option>`).join('')}
             </select>
         </div>`;
     }
 
-    /** Wire filter bar inside a container element */
-    _wireFilterBar(containerEl) {
-        const bar = containerEl.querySelector('[data-filter-bar]');
-        if (!bar) return;
+    /** Wire a filter bar. barEl must have data-tree pointing to the tree container's ID. */
+    _wireFilterBar(barEl) {
+        if (!barEl) return;
+        const treeId = barEl.dataset.tree;
+        const treeEl = document.getElementById(treeId);
+        if (!treeEl) return;
 
         const applyFilter = (attrKey, typeCode) => {
-            containerEl.querySelectorAll('.tree-node').forEach(node => {
-                const matchAttr = attrKey === 'all' || node.dataset[attrKey === 'is_attendance' ? 'attendance' : attrKey === 'is_bed' ? 'bed' : 'stock'] === '1';
-                const matchType = !typeCode || node.dataset.type === typeCode;
-                node.style.display = (matchAttr && matchType) ? '' : 'none';
+            // Pass 1: mark each tree-label visible/hidden
+            treeEl.querySelectorAll('.tree-label').forEach(lbl => {
+                const attrMap = { is_attendance: 'attendance', is_bed: 'bed', has_stock: 'stock' };
+                const passAttr = attrKey === 'all' || lbl.dataset[attrMap[attrKey]] === '1';
+                const passType = !typeCode || lbl.dataset.type === typeCode;
+                lbl.dataset.visible = (passAttr && passType) ? '1' : '0';
             });
-            // Auto-open details that have visible children; collapse those without
-            containerEl.querySelectorAll('details').forEach(det => {
-                const hasVisible = [...det.querySelectorAll('.tree-node')].some(n => n.style.display !== 'none');
-                if (hasVisible) det.setAttribute('open', '');
-                else det.removeAttribute('open');
+
+            // Pass 2: bottom-up — show node if self visible OR has visible descendants
+            const nodes = [...treeEl.querySelectorAll('.tree-node')].reverse();
+            nodes.forEach(node => {
+                const lbl      = node.querySelector(':scope > .tree-label');
+                const childEl  = node.querySelector(':scope > .tree-children');
+                const selfVis  = lbl?.dataset.visible === '1';
+                const descVis  = childEl && childEl.querySelector('.tree-label[data-visible="1"]');
+                const show     = selfVis || descVis;
+                if (lbl) lbl.style.display = show ? '' : 'none';
+                if (childEl) {
+                    if (descVis) {
+                        childEl.classList.remove('hidden');
+                        const tog = lbl?.querySelector('.tree-toggle');
+                        if (tog) tog.textContent = '▼';
+                    }
+                }
             });
         };
 
-        let currentAttr = bar.querySelector('.filter-pill.bg-emerald-700, .filter-pill.bg-pink-700, .filter-pill.bg-orange-700, .filter-pill.bg-slate-600')?.dataset.filterAttr || 'all';
+        // Determine initial active filter from pill classes
+        let currentAttr = defaultFilter(barEl);
         let currentType = '';
-
-        // Initial apply
         applyFilter(currentAttr, currentType);
 
-        bar.addEventListener('click', e => {
+        barEl.addEventListener('click', e => {
             const pill = e.target.closest('[data-filter-attr]');
             if (!pill) return;
-            // Update pill styles
-            bar.querySelectorAll('[data-filter-attr]').forEach(p => {
-                p.className = 'filter-pill px-2 py-0.5 rounded text-[11px] font-bold border transition-colors bg-slate-800 border-slate-700 text-slate-400 hover:text-white';
+            // Update active pill styling
+            barEl.querySelectorAll('[data-filter-attr]').forEach(p => {
+                p.className = 'filter-pill px-2 py-0.5 rounded text-[11px] font-semibold border transition-colors bg-slate-800 border-slate-700 text-slate-400 hover:text-white';
             });
-            const activeClass = {
+            const colorMap = {
                 is_attendance: 'bg-emerald-700 border-emerald-600 text-white',
                 is_bed:        'bg-pink-700 border-pink-600 text-white',
                 has_stock:     'bg-orange-700 border-orange-600 text-white',
                 all:           'bg-slate-600 border-slate-500 text-white',
-            }[pill.dataset.filterAttr] || 'bg-slate-600 border-slate-500 text-white';
-            pill.className = `filter-pill px-2 py-0.5 rounded text-[11px] font-bold border transition-colors ${activeClass}`;
+            };
+            pill.className = `filter-pill px-2 py-0.5 rounded text-[11px] font-semibold border transition-colors ${colorMap[pill.dataset.filterAttr] || colorMap.all}`;
             currentAttr = pill.dataset.filterAttr;
             applyFilter(currentAttr, currentType);
         });
 
-        bar.querySelector('[data-filter-type]')?.addEventListener('change', e => {
+        barEl.querySelector('[data-filter-type]')?.addEventListener('change', e => {
             currentType = e.target.value;
             applyFilter(currentAttr, currentType);
         });
@@ -298,10 +298,12 @@ export class QueuesAdminModal {
 
     _showForm(id) {
         this._editingId = id;
-        const q = id ? this._queues.find(x => x.id === id) : null;
-        const body = this.container.querySelector('#queues-body');
+        const q        = id ? this._queues.find(x => x.id === id) : null;
+        const body     = this.container.querySelector('#queues-body');
         const callerIds = q?.callerLocationIds || [];
-        const waitId = q?.waitingLocationId ? [q.waitingLocationId] : [];
+        const waitId    = q?.waitingLocationId ? [q.waitingLocationId] : [];
+
+        const noLocs = '<p class="text-xs text-slate-500 px-2 py-3">Nenhuma sala cadastrada — vá em Estrutura Física.</p>';
 
         body.innerHTML = `
             <form id="queue-form" class="space-y-5 bg-slate-950 p-5 rounded-xl border border-slate-800">
@@ -311,31 +313,32 @@ export class QueuesAdminModal {
                 <div>
                     <label class="block text-xs uppercase font-bold text-slate-500 mb-1">Identificação</label>
                     <input type="text" name="name" value="${q?.name || ''}" required
-                        class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-white">
+                        class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-white focus:border-indigo-500 outline-none">
                 </div>
 
-                <!-- Espaço de Espera (radio tree) -->
+                <!-- Espaço de Espera -->
                 <div>
-                    <label class="block text-xs uppercase font-bold text-slate-500 mb-1">Espaço de Espera</label>
-                    <p class="text-[10px] text-slate-600 mb-1">Onde os pacientes aguardam para ser chamados.</p>
-                    ${this._filterBarHtml('waiting-filter', 'all')}
+                    <label class="block text-xs uppercase font-bold text-slate-500 mb-0.5">Espaço de Espera</label>
+                    <p class="text-[10px] text-slate-600 mb-1.5">Onde os pacientes aguardam para ser chamados.</p>
+                    ${this._filterBarHtml('waiting-filter', 'waiting-tree', 'all')}
                     <div id="waiting-tree" class="max-h-48 overflow-y-auto bg-slate-900 border border-slate-700 rounded-lg p-2">
-                        <label class="flex items-center gap-2 px-2 py-1 hover:bg-slate-800 rounded cursor-pointer mb-1">
-                            <input type="radio" name="waitingLocationId" value="" ${!q?.waitingLocationId ? 'checked' : ''} class="accent-indigo-500">
-                            <span class="text-sm text-slate-400 italic">— nenhum —</span>
+                        <label class="tree-label flex items-center gap-1.5 px-1 py-1 hover:bg-slate-800/80 rounded cursor-pointer"
+                               data-attendance="0" data-bed="0" data-stock="0" data-type="">
+                            <span class="flex-shrink-0 w-5"></span>
+                            <input type="radio" name="waitingLocationId" value="" ${!q?.waitingLocationId ? 'checked' : ''} class="accent-indigo-500 flex-shrink-0">
+                            <span class="text-sm text-slate-400 italic flex-1">— nenhum —</span>
                         </label>
-                        ${this._renderLocationTree(null, 'radio', 'waitingLocationId', waitId)}
+                        ${this._renderLocationTree(null, 'radio', 'waitingLocationId', waitId) || noLocs}
                     </div>
                 </div>
 
-                <!-- Salas chamadoras (checkbox tree) -->
+                <!-- Salas chamadoras -->
                 <div>
-                    <label class="block text-xs uppercase font-bold text-slate-500 mb-1">Salas que chamam dessa fila</label>
-                    <p class="text-[10px] text-slate-600 mb-1">Apenas chamadas originadas nessas salas serão anunciadas. Deixe tudo desmarcado para fila aberta (qualquer sala).</p>
-                    ${this._filterBarHtml('caller-filter', 'is_attendance')}
+                    <label class="block text-xs uppercase font-bold text-slate-500 mb-0.5">Salas que chamam dessa fila</label>
+                    <p class="text-[10px] text-slate-600 mb-1.5">Deixe tudo desmarcado para fila aberta (qualquer sala chama).</p>
+                    ${this._filterBarHtml('caller-filter', 'caller-tree', 'is_attendance')}
                     <div id="caller-tree" class="max-h-64 overflow-y-auto bg-slate-900 border border-slate-700 rounded-lg p-2">
-                        ${this._renderLocationTree(null, 'checkbox', 'callerLocationIds', callerIds)
-                          || '<p class="text-xs text-slate-500 px-2 py-3">Nenhuma sala cadastrada — vá em Estrutura Física.</p>'}
+                        ${this._renderLocationTree(null, 'checkbox', 'callerLocationIds', callerIds) || noLocs}
                     </div>
                 </div>
 
@@ -353,36 +356,31 @@ export class QueuesAdminModal {
                 </div>
             </form>`;
 
-        // Wire filter bars
-        const waitingTreeEl = body.querySelector('#waiting-tree');
-        const callerTreeEl  = body.querySelector('#caller-tree');
-        const waitingBar    = body.querySelector('[data-filter-bar="waiting-filter"]');
-        const callerBar     = body.querySelector('[data-filter-bar="caller-filter"]');
+        // Wire filter bars (no DOM wrapper creation needed — tree IDs are referenced directly)
+        this._wireFilterBar(body.querySelector('[data-filter-bar="waiting-filter"]'));
+        this._wireFilterBar(body.querySelector('[data-filter-bar="caller-filter"]'));
 
-        // Wrap trees in a div that includes the filter bar so _wireFilterBar scopes correctly
-        if (waitingBar && waitingTreeEl) {
-            const wrapper = document.createElement('div');
-            waitingBar.parentNode.insertBefore(wrapper, waitingBar);
-            wrapper.appendChild(waitingBar);
-            wrapper.appendChild(waitingTreeEl);
-            this._wireFilterBar(wrapper);
-        }
-        if (callerBar && callerTreeEl) {
-            const wrapper = document.createElement('div');
-            callerBar.parentNode.insertBefore(wrapper, callerBar);
-            wrapper.appendChild(callerBar);
-            wrapper.appendChild(callerTreeEl);
-            this._wireFilterBar(wrapper);
-        }
+        // Tree toggle expand/collapse
+        body.addEventListener('click', e => {
+            const toggle = e.target.closest('.tree-toggle');
+            if (!toggle) return;
+            e.preventDefault();
+            e.stopPropagation();
+            const childrenEl = document.getElementById(toggle.dataset.target);
+            if (!childrenEl) return;
+            const isOpen = !childrenEl.classList.contains('hidden');
+            childrenEl.classList.toggle('hidden', isOpen);
+            toggle.textContent = isOpen ? '▶' : '▼';
+        }, { capture: false });
 
         body.querySelector('#queue-form').addEventListener('submit', async (e) => {
             e.preventDefault();
             const fd = new FormData(e.target);
             const payload = {
-                name: (fd.get('name') || '').trim(),
+                name:              (fd.get('name') || '').trim(),
                 waitingLocationId: fd.get('waitingLocationId') || null,
                 callerLocationIds: fd.getAll('callerLocationIds'),
-                active: fd.get('active') === 'on',
+                active:            fd.get('active') === 'on',
             };
             if (!payload.name) { this.toast('Informe o nome da fila.', 'error'); return; }
             try {
@@ -393,4 +391,10 @@ export class QueuesAdminModal {
             }
         });
     }
+}
+
+// Helper: read the active filter attr from a bar element's active pill
+function defaultFilter(barEl) {
+    const active = barEl.querySelector('.filter-pill.bg-emerald-700, .filter-pill.bg-pink-700, .filter-pill.bg-orange-700, .filter-pill.bg-slate-600');
+    return active?.dataset.filterAttr || 'all';
 }

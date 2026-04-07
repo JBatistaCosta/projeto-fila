@@ -253,7 +253,7 @@ service cloud.firestore {
       allow read: if true;
 
       // CREATE: TV (sem auth) registra-se; valida campos e status inicial PENDING.
-      allow create: if request.resource.data.keys().hasOnly(['code', 'deviceId', 'status', 'createdAt', 'expiresAt'])
+      allow create: if request.resource.data.keys().hasOnly(['code', 'deviceId', 'status', 'createdAt', 'updatedAt', 'expiresAt'])
                     && request.resource.data.status == 'PENDING'
                     && request.resource.data.code is string
                     && request.resource.data.code.size() == 6
@@ -264,7 +264,7 @@ service cloud.firestore {
       allow update: if !isAuthenticated()
                     && resource.data.status == 'PENDING'
                     && request.resource.data.diff(resource.data).affectedKeys()
-                         .hasOnly(['lastSeen', 'updatedAt']);
+                         .hasOnly(['lastSeen', 'updatedAt', 'code']);
 
       // UPDATE — Caminho 2: Admin vincula a TV a uma instituição (PENDING → LINKED).
       // Valida: autenticado · transição de status · apenas campos de vínculo · cargo ADM/SYS_ADMIN.

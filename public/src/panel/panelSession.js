@@ -129,14 +129,12 @@ export class PairedSession {
             await Promise.resolve(this.ui.showQR(`${location.origin}/pair.html?code=${this.pairingCode}`));
         }
 
-        // Grava doc PENDING
+        // Grava doc PENDING (apenas campos permitidos pela regra CREATE)
         try {
             await setDoc(doc(this.db, 'tv_pairings', this.deviceId), {
-                code: this.pairingCode,
-                deviceId: this.deviceId,
-                status: 'PENDING',
-                institution_id: null,
-                panelId: null,
+                code:      this.pairingCode,
+                deviceId:  this.deviceId,
+                status:    'PENDING',
                 createdAt: serverTimestamp(),
                 updatedAt: serverTimestamp(),
             });
@@ -150,12 +148,9 @@ export class PairedSession {
             const createdAt = Date.now();
             localStorage.setItem('tv_pairing_code', JSON.stringify({ code: this.pairingCode, createdAt }));
             try {
+                // Apenas atualiza code + updatedAt (permitido pela regra UPDATE Caminho 1)
                 await setDoc(doc(this.db, 'tv_pairings', this.deviceId), {
-                    code: this.pairingCode,
-                    deviceId: this.deviceId,
-                    status: 'PENDING',
-                    institution_id: null,
-                    panelId: null,
+                    code:      this.pairingCode,
                     updatedAt: serverTimestamp(),
                 }, { merge: true });
             } catch (e) { console.warn('[PairedSession] refresh code write failed:', e); }
