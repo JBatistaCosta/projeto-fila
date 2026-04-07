@@ -151,16 +151,20 @@ export class PairedSession {
         }
 
         // ── Countdown + auto-renew ────────────────────────────────────────────
+        // Variável mutável para que _refreshCode() atualize o ponto de referência do timer
+        let codeCreatedAt = JSON.parse(localStorage.getItem('tv_pairing_code') || 'null')?.createdAt || Date.now();
+        let _refreshing = false;
+
         const _refreshCode = async () => {
             this.pairingCode = generateCode();
-            const createdAt = Date.now();
-            localStorage.setItem('tv_pairing_code', JSON.stringify({ code: this.pairingCode, createdAt }));
+            codeCreatedAt = Date.now(); // reinicia o temporizador no closure
+            localStorage.setItem('tv_pairing_code', JSON.stringify({ code: this.pairingCode, createdAt: codeCreatedAt }));
             try {
                 // Apenas atualiza code + updatedAt (permitido pela regra UPDATE Caminho 1)
-                await setDoc(doc(this.db, 'tv_pairings', this.deviceId), {
+                await updateDoc(doc(this.db, 'tv_pairings', this.deviceId), {
                     code:      this.pairingCode,
                     updatedAt: serverTimestamp(),
-                }, { merge: true });
+                });
             } catch (e) { console.warn('[PairedSession] refresh code write failed:', e); }
             if (typeof this.ui.showCode === 'function') this.ui.showCode(this.pairingCode, this.deviceId);
             if (typeof this.ui.showQR === 'function') {
@@ -168,12 +172,15 @@ export class PairedSession {
             }
         };
 
-        const _storedCreatedAt = JSON.parse(localStorage.getItem('tv_pairing_code') || 'null')?.createdAt || Date.now();
         if (this._countdownInterval) clearInterval(this._countdownInterval);
         this._countdownInterval = setInterval(async () => {
-            const remaining = _storedCreatedAt + CODE_TTL_MS - Date.now();
+            const remaining = codeCreatedAt + CODE_TTL_MS - Date.now();
             if (typeof this.ui.onCountdown === 'function') this.ui.onCountdown(Math.max(0, remaining));
-            if (remaining <= 0) await _refreshCode();
+            if (remaining <= 0 && !_refreshing) {
+                _refreshing = true;
+                await _refreshCode();
+                _refreshing = false;
+            }
         }, 1000);
 
         // Aguarda LINKED

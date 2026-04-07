@@ -33,17 +33,17 @@ function showScreen(name) {
 
 async function renderQR(text) {
     const container = $('qrcode-container');
-    if (!container || typeof QRCode === 'undefined') return;
-    container.innerHTML = '';
+    if (!container || typeof QRCode === 'undefined') {
+        console.warn('[tv.js] renderQR: container ou QRCode indisponível');
+        return;
+    }
     try {
-        const canvas = document.createElement('canvas');
-        await QRCode.toCanvas(canvas, text, {
+        const dataUrl = await QRCode.toDataURL(text, {
             width: 200,
             margin: 1,
-            color: { dark: '#a5b4fc', light: '#0f172a' }
+            color: { dark: '#a5b4fc', light: '#0f172a' },
         });
-        container.innerHTML = '';  // Clear before append (in case there was stale content)
-        container.appendChild(canvas);
+        container.innerHTML = `<img src="${dataUrl}" width="200" height="200" alt="QR Code" style="display:block">`;
     } catch (e) {
         console.warn('[tv.js] renderQR error:', e);
     }
