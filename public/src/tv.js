@@ -39,10 +39,14 @@ async function renderQR(text) {
         const canvas = document.createElement('canvas');
         await QRCode.toCanvas(canvas, text, {
             width: 200,
+            margin: 1,
             color: { dark: '#a5b4fc', light: '#0f172a' }
         });
+        container.innerHTML = '';  // Clear before append (in case there was stale content)
         container.appendChild(canvas);
-    } catch (_) { /* silent */ }
+    } catch (e) {
+        console.warn('[tv.js] renderQR error:', e);
+    }
 }
 
 function updateCountdown(remainingMs) {
@@ -93,7 +97,7 @@ async function boot() {
                 const idEl = $('device-id-label');
                 if (idEl) idEl.textContent = `ID: ${deviceId.slice(0, 12)}…`;
             },
-            showQR: (payload) => renderQR(payload),
+            showQR: async (payload) => { await renderQR(payload); },
             onCountdown: (remainingMs) => updateCountdown(remainingMs),
             onLinked: () => showScreen('panel-screen'),
         },

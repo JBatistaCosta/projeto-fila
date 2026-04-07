@@ -126,7 +126,7 @@ export class PairedSession {
             this.ui.showCode(this.pairingCode, this.deviceId);
         }
         if (typeof this.ui.showQR === 'function') {
-            this.ui.showQR(`${location.origin}/pair.html?code=${this.pairingCode}`);
+            await Promise.resolve(this.ui.showQR(`${location.origin}/pair.html?code=${this.pairingCode}`));
         }
 
         // Grava doc PENDING
@@ -160,7 +160,9 @@ export class PairedSession {
                 }, { merge: true });
             } catch (e) { console.warn('[PairedSession] refresh code write failed:', e); }
             if (typeof this.ui.showCode === 'function') this.ui.showCode(this.pairingCode, this.deviceId);
-            if (typeof this.ui.showQR === 'function') this.ui.showQR(`${location.origin}/pair.html?code=${this.pairingCode}`);
+            if (typeof this.ui.showQR === 'function') {
+                await Promise.resolve(this.ui.showQR(`${location.origin}/pair.html?code=${this.pairingCode}`));
+            }
         };
 
         const _storedCreatedAt = JSON.parse(localStorage.getItem('tv_pairing_code') || 'null')?.createdAt || Date.now();
