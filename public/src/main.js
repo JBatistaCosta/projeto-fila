@@ -1542,6 +1542,9 @@ function render() {
                 state.cadastro,
                 canEditReception
             );
+            // Inicializar modais da recepção (lazy — criados apenas uma vez)
+            if (!window._receptionCadastroModal) window._receptionCadastroModal = new ReceptionCadastroModal();
+            if (!window._qrScannerModal) window._qrScannerModal = new QrScannerModal();
         } else if (state.currentView === 'cadastro') {
             const canEditCadastro = !!(state.permissions?.module_reception_edit || state.permissions?.is_sys_admin);
             activeViewElement.innerHTML = Templates.cadastro(canEditCadastro);
@@ -3373,13 +3376,12 @@ document.body.addEventListener('click', async (e) => {
         // Recepção
         case 'search-patient-reception': handlePatientSearch('reception-search-input', 'reception-search-results'); break;
         case 'select-patient-reception': importPatientToReception(btn.closest('li').dataset.id); break;
+        case 'open-reception-cadastro': window._receptionCadastroModal?.open(); break;
+        case 'scan-qr-reception': window._qrScannerModal?.open(); break;
         case 'edit-imported-patient':
             state.cadastro.patientToLoad = id; // id aqui é o prontuário no botão
             navigateTo('cadastro');
             break;
-        case 'show-qr': showQrModal(); break;
-        case 'listen-name': Helpers.startSpeechRecognition(document.getElementById('patient-name')); break;
-        case 'listen-birthdate': Helpers.startSpeechRecognition(document.getElementById('patient-birthdate'), 'date'); break;
         case 'calculate-age':
             const bdate = document.getElementById('patient-birthdate').value;
             document.getElementById('calculated-age').textContent = bdate ? Helpers.calculateAge(bdate) : '...';
@@ -4307,22 +4309,48 @@ async function handleAddPatient(form) {
         const visitId = await generateVisitId();
         const isReturn = form['is-return'].checked;
         const status = isReturn ? 'aguardando-retorno' : 'aguardando-triagem';
+        const rec = window._importedPatientRecord || {};
+        const sexo = document.getElementById('patient-sexo')?.value || rec.sexo || '';
 
         await addDoc(collection(db, `institutions/${state.establishmentId}/patients`), {
-            name, birthdate,
+            name,
+            birthdate,
             age: Helpers.calculateAge(birthdate),
+            sexo,
             isPriority: form['is-priority'].checked,
             status,
             receptionTimestamp: serverTimestamp(),
-            prontuario: form['imported-prontuario'].value || null,
+            prontuario:   form['imported-prontuario'].value || null,
             returnOrigin: isReturn ? 'Recepção' : null,
-            visitId
+            visitId,
+            // Dados completos do cadastro permanente
+            nomeCompleto:       rec.nomeCompleto       || name,
+            cpf:                rec.cpf                || '',
+            cns:                rec.cns                || '',
+            nomeMae:            rec.nomeMae            || '',
+            nomePai:            rec.nomePai            || '',
+            dataNascimento:     rec.dataNascimento     || birthdate,
+            logradouro:         rec.logradouro         || '',
+            numero:             rec.numero             || '',
+            semNumero:          rec.semNumero          || false,
+            bairro:             rec.bairro             || '',
+            complemento:        rec.complemento        || '',
+            cidade:             rec.cidade             || '',
+            uf:                 rec.uf                 || '',
+            cep:                rec.cep                || '',
+            ibge:               rec.ibge               || '',
+            tel1:               rec.tel1               || '',
+            tel2:               rec.tel2               || '',
+            racaCor:            rec.corEtnia           || '',
+            permanentRecordId:  rec.id                 || null,
         });
 
+        window._importedPatientRecord = null;
         Toast.success('Paciente adicionado!');
         form.reset();
         document.getElementById('calculated-age').textContent = '';
         document.getElementById('reception-search-results').innerHTML = '';
+        window._activateSexoQueueBtn?.('');
     } catch (e) {
         console.error(e);
         Toast.error('Erro ao salvar.');
@@ -4726,6 +4754,132 @@ function _validateCNS(cns) {
     return true;
 }
 
+// ─── Modal de Cadastro rápido na Recepção ────────────────────────────────────
+class ReceptionCadastroModal {
+    open() {
+        this.close(); // remove instância anterior se existir
+        window._receptionCadastroModalActive = true;
+        const canEdit = !!(state.permissions?.module_reception_edit || state.permissions?.is_sys_admin);
+        const overlay = document.createElement('div');
+        overlay.id = 'reception-cadastro-overlay';
+        overlay.className = 'fixed inset-0 bg-black/60 z-[9998] flex items-start justify-center overflow-y-auto p-3';
+        overlay.innerHTML = `
+            <div class="bg-white rounded-xl shadow-2xl w-full max-w-5xl my-4 relative flex flex-col">
+                <div class="flex items-center justify-between px-5 py-3 border-b bg-green-50 rounded-t-xl sticky top-0 z-10">
+                    <h2 class="text-base font-bold text-green-800 flex items-center gap-2">
+                        <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" viewBox="0 0 20 20" fill="currentColor"><path d="M8 9a3 3 0 100-6 3 3 0 000 6zM8 11a6 6 0 016 6H2a6 6 0 016-6z"/><path d="M16 7a1 1 0 10-2 0v1h-1a1 1 0 100 2h1v1a1 1 0 102 0v-1h1a1 1 0 100-2h-1V7z"/></svg>
+                        Cadastrar Novo Paciente
+                    </h2>
+                    <button id="close-rcm-btn" class="text-gray-400 hover:text-gray-700 text-2xl font-bold leading-none" title="Fechar">×</button>
+                </div>
+                <div id="rcm-body" class="overflow-y-auto" style="max-height:calc(100vh - 120px)">
+                    ${Templates.cadastro(canEdit)}
+                </div>
+            </div>`;
+        document.body.appendChild(overlay);
+        overlay.querySelector('#close-rcm-btn').addEventListener('click', () => this.close());
+        overlay.addEventListener('click', e => { if (e.target === overlay) this.close(); });
+    }
+    close() {
+        document.getElementById('reception-cadastro-overlay')?.remove();
+        window._receptionCadastroModalActive = false;
+    }
+}
+
+// ─── Modal de leitura de QR Code via câmera ──────────────────────────────────
+class QrScannerModal {
+    constructor() { this._active = false; this._stream = null; }
+    async open() {
+        this.close();
+        const overlay = document.createElement('div');
+        overlay.id = 'qr-scanner-overlay';
+        overlay.className = 'fixed inset-0 bg-black/70 z-[9999] flex items-center justify-center p-4';
+        overlay.innerHTML = `
+            <div class="bg-white rounded-xl shadow-2xl w-full max-w-sm overflow-hidden">
+                <div class="flex items-center justify-between px-4 py-3 border-b bg-gray-50">
+                    <h2 class="text-sm font-bold text-gray-800 flex items-center gap-2">📷 Ler QR Code do paciente</h2>
+                    <button id="close-qrs-btn" class="text-gray-400 hover:text-gray-700 text-2xl font-bold leading-none">×</button>
+                </div>
+                <div class="p-4">
+                    <video id="qr-video" class="w-full rounded-lg bg-black" autoplay muted playsinline style="max-height:300px"></video>
+                    <p id="qr-status" class="text-xs text-center text-gray-500 mt-2">Aproxime o QR Code da câmera…</p>
+                </div>
+            </div>`;
+        document.body.appendChild(overlay);
+        overlay.querySelector('#close-qrs-btn').addEventListener('click', () => this.close());
+        this._active = true;
+        try {
+            this._stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } });
+            const video = document.getElementById('qr-video');
+            video.srcObject = this._stream;
+            await video.play();
+            this._scan(video);
+        } catch (err) {
+            document.getElementById('qr-status').textContent = 'Câmera não disponível: ' + (err.message || err);
+        }
+    }
+    async _scan(video) {
+        // Carregar jsQR dinamicamente
+        if (!window.jsQR) {
+            const s = document.createElement('script');
+            s.src = 'https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.min.js';
+            document.head.appendChild(s);
+            await new Promise(r => { s.onload = r; s.onerror = r; });
+        }
+        const canvas = document.createElement('canvas');
+        const ctx = canvas.getContext('2d');
+        const tick = () => {
+            if (!this._active || !document.getElementById('qr-video')) return;
+            if (video.readyState === video.HAVE_ENOUGH_DATA) {
+                canvas.width = video.videoWidth;
+                canvas.height = video.videoHeight;
+                ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+                const imageData = ctx.getImageData(0, 0, canvas.width, canvas.height);
+                const code = window.jsQR?.(imageData.data, imageData.width, imageData.height);
+                if (code?.data) {
+                    this._handleQRData(code.data);
+                    return;
+                }
+            }
+            requestAnimationFrame(tick);
+        };
+        requestAnimationFrame(tick);
+    }
+    _handleQRData(raw) {
+        this.close();
+        let term = raw;
+        try {
+            const obj = JSON.parse(raw);
+            // QR gerado pelo sistema: { i: id, n: nome, d: dataNascimento, m: mae }
+            term = obj.n || obj.i || raw;
+        } catch (_) {}
+        const searchInput = document.getElementById('reception-search-input');
+        if (searchInput) {
+            searchInput.value = term;
+            document.getElementById('reception-search-clear')?.classList.remove('hidden');
+            handlePatientSearch('reception-search-input', 'reception-search-results');
+        }
+    }
+    close() {
+        this._active = false;
+        this._stream?.getTracks().forEach(t => t.stop());
+        this._stream = null;
+        document.getElementById('qr-scanner-overlay')?.remove();
+    }
+}
+
+// ─── Fuzzy ranking helper (Levenshtein distance) ────────────────────────────
+function _levenshtein(a, b) {
+    const m = a.length, n = b.length;
+    const dp = Array.from({ length: m + 1 }, (_, i) => [i, ...Array(n).fill(0)]);
+    for (let j = 0; j <= n; j++) dp[0][j] = j;
+    for (let i = 1; i <= m; i++)
+        for (let j = 1; j <= n; j++)
+            dp[i][j] = a[i-1] === b[j-1] ? dp[i-1][j-1]
+                : 1 + Math.min(dp[i-1][j], dp[i][j-1], dp[i-1][j-1]);
+    return dp[m][n];
+}
+
 // ─── Cadastro Permanente — Search (multi-criteria) ─────────────────────────
 async function handlePatientSearch(inputId, resultsId) {
     const raw = document.getElementById(inputId).value.trim();
@@ -4754,9 +4908,20 @@ async function handlePatientSearch(inputId, resultsId) {
             const pron = digits.padStart(8, '0');
             snap = await getDocs(query(colRef, where('prontuario', '==', pron), limit(1)));
         } else {
-            // Name search — normalized
+            // Name search — normalized prefix, limit 15 para ter margem para ranking
             const term = Helpers.normalizeText(raw);
-            snap = await getDocs(query(colRef, orderBy('nomeCompleto_normalized'), startAt(term), endAt(term + '\uf8ff'), limit(8)));
+            snap = await getDocs(query(colRef, orderBy('nomeCompleto_normalized'), startAt(term), endAt(term + '\uf8ff'), limit(15)));
+
+            // Se o termo tem espaço, também testa busca invertida (sobrenome primeiro)
+            if (raw.includes(' ')) {
+                const words = term.split(/\s+/).filter(Boolean);
+                const lastWord = words[words.length - 1];
+                try {
+                    const snap2 = await getDocs(query(colRef, orderBy('nomeCompleto_normalized'), startAt(lastWord), endAt(lastWord + '\uf8ff'), limit(8)));
+                    const existingIds = new Set(snap.docs.map(d => d.id));
+                    snap2.docs.forEach(d => { if (!existingIds.has(d.id)) snap.docs.push(d); });
+                } catch (_) {}
+            }
         }
     } catch (err) {
         console.error('[handlePatientSearch]', err);
@@ -4765,15 +4930,30 @@ async function handlePatientSearch(inputId, resultsId) {
         return;
     }
 
-    state.cadastro.searchResults = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+    let results = snap.docs.map(d => ({ id: d.id, ...d.data() }));
 
-    if (!state.cadastro.searchResults.length) {
-        resultsContainer.innerHTML = '<p class="text-sm text-gray-500 italic mt-2">Nenhum paciente encontrado.</p>';
-        return;
+    // Ranking por similaridade Levenshtein para buscas por nome
+    if (digits.length < 6) {
+        const term = Helpers.normalizeText(raw);
+        results = results
+            .map(p => ({ ...p, _score: _levenshtein(term, (p.nomeCompleto_normalized || '').slice(0, term.length)) }))
+            .sort((a, b) => a._score - b._score);
     }
+
+    state.cadastro.searchResults = results;
 
     const isReception = (resultsId === 'reception-search-results');
     const action = isReception ? 'select-patient-reception' : 'select-patient';
+
+    if (!state.cadastro.searchResults.length) {
+        resultsContainer.innerHTML = `
+            <p class="text-sm text-gray-500 italic mt-2">Nenhum paciente encontrado para "<strong>${raw}</strong>".</p>
+            ${isReception ? `<button data-action="open-reception-cadastro" class="mt-2 bg-green-600 hover:bg-green-700 text-white text-sm font-bold px-4 py-2 rounded-lg shadow-sm transition flex items-center gap-2">
+                <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" viewBox="0 0 20 20" fill="currentColor"><path fill-rule="evenodd" d="M10 3a1 1 0 011 1v5h5a1 1 0 110 2h-5v5a1 1 0 11-2 0v-5H4a1 1 0 110-2h5V4a1 1 0 011-1z" clip-rule="evenodd"/></svg>
+                Cadastrar novo paciente
+            </button>` : ''}`;
+        return;
+    }
 
     resultsContainer.innerHTML = `
         <ul class="mt-2 border rounded-lg divide-y overflow-hidden shadow-sm">
@@ -4803,29 +4983,54 @@ function importPatientToReception(id) {
     const p = state.cadastro.searchResults.find(x => x.id === id);
     if (!p) return;
 
+    // Guardar registro completo para uso em handleAddPatient
+    window._importedPatientRecord = { ...p };
+
     document.getElementById('patient-name').value = p.nomeCompleto || '';
     document.getElementById('patient-birthdate').value = p.dataNascimento || '';
     document.getElementById('imported-prontuario').value = p.prontuario || '';
 
+    // Pré-selecionar sexo nos botões da fila
+    if (p.sexo) setTimeout(() => window._activateSexoQueueBtn?.(p.sexo), 50);
+
+    // Mostrar idade calculada
+    if (p.dataNascimento) {
+        const ageEl = document.getElementById('calculated-age');
+        if (ageEl) ageEl.textContent = Helpers.calculateAge(p.dataNascimento);
+    }
+
     const initials = (p.nomeCompleto || 'P').split(' ').slice(0, 2).map(w => w[0]).join('').toUpperCase();
     const age = p.dataNascimento ? Helpers.calculateAge(p.dataNascimento) : '';
+
+    // Dados adicionais para exibição
+    const endParts = [p.logradouro, p.semNumero ? 'S/N' : p.numero, p.complemento].filter(Boolean);
+    const endLine = endParts.length ? endParts.join(', ') : '';
+    const cidadeUF = [p.cidade, p.uf].filter(Boolean).join('/');
+
     document.getElementById('reception-search-results').innerHTML = `
-        <div class="mt-3 bg-emerald-50 border border-emerald-200 rounded-xl p-4 flex items-center gap-4 shadow-sm">
-            <div class="w-14 h-14 rounded-full bg-emerald-200 text-emerald-800 font-black text-2xl flex items-center justify-center flex-shrink-0">${initials}</div>
-            <div class="flex-1">
-                <div class="flex items-center gap-2">
-                    <span class="text-xs bg-emerald-500 text-white px-2 py-0.5 rounded-full font-bold">✓ Confirmado</span>
-                    ${p.prontuario ? `<span class="text-xs font-mono text-gray-500">Pront. ${p.prontuario}</span>` : ''}
+        <div class="mt-3 bg-emerald-50 border border-emerald-200 rounded-xl p-4 shadow-sm">
+            <div class="flex items-start gap-4">
+                <div class="w-14 h-14 rounded-full bg-emerald-200 text-emerald-800 font-black text-2xl flex items-center justify-center flex-shrink-0">${initials}</div>
+                <div class="flex-1 min-w-0">
+                    <div class="flex items-center gap-2 flex-wrap">
+                        <span class="text-xs bg-emerald-500 text-white px-2 py-0.5 rounded-full font-bold">✓ Confirmado</span>
+                        ${p.prontuario ? `<span class="text-xs font-mono text-gray-500">Pront. ${p.prontuario}</span>` : ''}
+                        ${p.sexo ? `<span class="text-xs font-bold px-2 py-0.5 rounded-full ${p.sexo==='M'?'bg-blue-100 text-blue-700':p.sexo==='F'?'bg-pink-100 text-pink-700':'bg-purple-100 text-purple-700'}">${p.sexo==='M'?'♂ Masc':p.sexo==='F'?'♀ Fem':'⚧ Ind'}</span>` : ''}
+                    </div>
+                    <h4 class="text-base font-black text-gray-900 mt-1">${p.nomeCompleto}</h4>
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-0.5 mt-1.5 text-xs text-gray-600">
+                        ${p.dataNascimento ? `<span>📅 ${Helpers.formatBirthdateString(p.dataNascimento)}${age ? ' · ' + age : ''}</span>` : ''}
+                        ${p.cpf ? `<span>🪪 CPF: ${p.cpf}</span>` : ''}
+                        ${p.cns ? `<span>🏥 CNS: ${p.cns}</span>` : ''}
+                        ${p.nomeMae ? `<span>👩 Mãe: ${p.nomeMae}</span>` : ''}
+                        ${p.nomePai ? `<span>👨 Pai: ${p.nomePai}</span>` : ''}
+                        ${endLine ? `<span class="sm:col-span-2">📍 ${endLine}${cidadeUF ? ' — ' + cidadeUF : ''}</span>` : (cidadeUF ? `<span>📍 ${cidadeUF}</span>` : '')}
+                    </div>
                 </div>
-                <h4 class="text-base font-black text-gray-900 mt-0.5">${p.nomeCompleto}</h4>
-                <div class="text-xs text-gray-600">
-                    ${p.dataNascimento ? `${Helpers.formatBirthdateString(p.dataNascimento)}${age ? ' · ' + age : ''}` : ''}
-                    ${p.cpf ? ` · CPF: ${p.cpf}` : ''}
+                <div class="flex flex-col gap-1.5 flex-shrink-0">
+                    <button data-action="edit-imported-patient" data-id="${p.prontuario}" class="text-xs bg-white border border-gray-300 hover:border-blue-400 text-gray-700 hover:text-blue-700 px-3 py-1.5 rounded-lg font-medium transition">✏️ Editar</button>
+                    <button onclick="window._importedPatientRecord=null;document.getElementById('reception-search-results').innerHTML='';document.getElementById('patient-name').value='';document.getElementById('patient-birthdate').value='';document.getElementById('imported-prontuario').value='';document.getElementById('calculated-age').textContent='';window._activateSexoQueueBtn?.('');" class="text-xs text-red-400 hover:text-red-600 text-center transition">Alterar</button>
                 </div>
-            </div>
-            <div class="flex flex-col gap-1.5">
-                <button data-action="edit-imported-patient" data-id="${p.prontuario}" class="text-xs bg-white border border-gray-300 hover:border-blue-400 text-gray-700 hover:text-blue-700 px-3 py-1.5 rounded-lg font-medium transition">✏️ Editar Cadastro</button>
-                <button onclick="document.getElementById('reception-search-results').innerHTML=''" class="text-xs text-red-400 hover:text-red-600 text-center transition">Alterar seleção</button>
             </div>
         </div>
     `;
@@ -5083,6 +5288,16 @@ async function handleSavePatient(action) {
                 <button type="button" data-action="delete-permanent-patient" class="bg-red-500 hover:bg-red-600 text-white font-bold py-2 px-4 rounded-lg text-sm">🗑️ Excluir</button>
             `;
             Toast.success(`✅ Paciente cadastrado! Prontuário: ${prontuario}`);
+            // Se veio do modal de recepção: fechar modal e pré-preencher busca
+            if (window._receptionCadastroModalActive) {
+                window._receptionCadastroModal?.close();
+                const searchInput = document.getElementById('reception-search-input');
+                if (searchInput) {
+                    searchInput.value = data.nomeCompleto;
+                    document.getElementById('reception-search-clear')?.classList.remove('hidden');
+                    setTimeout(() => handlePatientSearch('reception-search-input', 'reception-search-results'), 300);
+                }
+            }
         } else {
             if (!state.cadastro.currentPatientId) { Toast.error('Nenhum paciente selecionado.'); return; }
             const docRef = doc(db, `institutions/${state.establishmentId}/permanent_records`, state.cadastro.currentPatientId);
@@ -6812,6 +7027,76 @@ window.toggleNegaAlergias = function (event) {
     }
 };
 
+// Helper para botões M/F/I na triagem
+window._activateSexoTriageBtn = function (value) {
+    const COLORS = {
+        M: ['bg-blue-500',   'text-white', 'border-blue-500',   'shadow-md', 'scale-110'],
+        F: ['bg-pink-500',   'text-white', 'border-pink-500',   'shadow-md', 'scale-110'],
+        I: ['bg-purple-500', 'text-white', 'border-purple-500', 'shadow-md', 'scale-110'],
+    };
+    const BASE_TEXT = { M: 'text-blue-600', F: 'text-pink-600', I: 'text-purple-600' };
+    const ALL_ACTIVE = ['bg-blue-500','bg-pink-500','bg-purple-500','text-white','border-blue-500','border-pink-500','border-purple-500','shadow-md','scale-110'];
+    document.querySelectorAll('.triage-sexo-btn').forEach(btn => {
+        btn.classList.remove(...ALL_ACTIVE);
+        const base = BASE_TEXT[btn.dataset.sexoTriage];
+        if (base) btn.classList.add(base);
+        if (value && btn.dataset.sexoTriage === value) {
+            btn.classList.remove(base);
+            btn.classList.add(...(COLORS[value] || []));
+        }
+    });
+    const inp = document.getElementById('triage_sexo');
+    if (inp) inp.value = value || '';
+    if (window.handleTriageChange) window.handleTriageChange(inp);
+};
+
+window.toggleNegaComorbidade = function (event) {
+    const input = document.getElementById('triage_comorbidities');
+    if (!input) return;
+    const btn = document.getElementById('comorbidades_btn_icon');
+
+    if (input.value === 'NEGA COMORBIDADE') {
+        input.value = window._previousComorbValue || '';
+        if (btn) btn.textContent = '✅';
+        if (window.handleTriageChange) window.handleTriageChange(input);
+    } else {
+        const doNega = () => {
+            window._previousComorbValue = input.value;
+            input.value = 'NEGA COMORBIDADE';
+            if (btn) btn.textContent = '☑️';
+            if (window.handleTriageChange) window.handleTriageChange(input);
+        };
+        if (input.value.trim() !== '') {
+            let tooltip = document.getElementById('nega-comorb-tooltip');
+            if (!tooltip) {
+                tooltip = document.createElement('div');
+                tooltip.id = 'nega-comorb-tooltip';
+                tooltip.className = 'absolute bg-white border border-yellow-400 shadow-xl rounded-lg p-3 z-[9999] flex flex-col items-center max-w-xs';
+                document.body.appendChild(tooltip);
+            }
+            tooltip.innerHTML = `
+                <p class="text-sm text-gray-800 font-bold mb-2">Substituir texto?</p>
+                <p class="text-xs text-gray-600 mb-3 text-center">Marcar que o paciente NEGA comorbidades? O texto atual será apagado.</p>
+                <div class="flex gap-2">
+                    <button id="nega-comorb-confirm" class="bg-green-600 text-white px-3 py-1 rounded text-xs font-bold hover:bg-green-700 shadow">Sim, NEGA</button>
+                    <button id="nega-comorb-cancel" class="bg-gray-200 text-gray-700 px-3 py-1 rounded text-xs font-bold hover:bg-gray-300">Cancelar</button>
+                </div>`;
+            if (event) {
+                const x = event.pageX, y = event.pageY;
+                tooltip.style.left = `${Math.max(10, Math.min(x - 50, window.innerWidth - 260))}px`;
+                tooltip.style.top = `${y + 15}px`;
+            } else {
+                tooltip.style.top = '50%'; tooltip.style.left = '50%';
+                tooltip.style.transform = 'translate(-50%, -50%)';
+            }
+            document.getElementById('nega-comorb-confirm').onclick = () => { doNega(); tooltip.remove(); };
+            document.getElementById('nega-comorb-cancel').onclick = () => tooltip.remove();
+        } else {
+            doNega();
+        }
+    }
+};
+
 window.autoSaveTriageTimer = null;
 
 window.collectTriageData = function () {
@@ -6887,8 +7172,8 @@ window.handleTriageChange = function (target) {
             const triageData = window.collectTriageData();
             const updates = { triageData: triageData };
 
-            const gender = document.querySelector('input[name="sex"]:checked')?.value;
-            if (gender) updates.gender = gender;
+            const gender = document.getElementById('triage_sexo')?.value || '';
+            if (gender) { updates.sexo = gender; updates.gender = gender; }
 
             const isPriority = document.getElementById('triage-is-priority')?.checked;
             if (isPriority !== undefined) updates.isPriority = isPriority;
@@ -6925,12 +7210,11 @@ window.submitTriageForm = async function (id) {
     const priority = parseInt(selectedRiskInput.value);
 
     // Validações Obrigatórias
-    const sexInput = document.querySelector('input[name="sex"]:checked');
-    if (!sexInput) {
+    const gender = document.getElementById('triage_sexo')?.value || '';
+    if (!gender) {
         Toast.error('A marcação de Sexo (Masc/Fem/Indet.) é obrigatória.');
         return;
     }
-    const gender = sexInput.value;
 
     if (!triageData.queixaPrincipal || triageData.queixaPrincipal.trim() === '') {
         Toast.error('A Queixa Principal é obrigatória.');
@@ -6946,7 +7230,8 @@ window.submitTriageForm = async function (id) {
         await StatusEngine.executeTransition(patientId, STATUS.AWAITING_APPOINTMENT, state.user.uid, {
             priority: priority,
             triageData: triageData,
-            gender: gender,
+            sexo: gender,
+            gender: gender, // backward compat
             isPriority: document.getElementById('triage-is-priority')?.checked || false,
             triageTimestamp: serverTimestamp(),
             triagedBy: state.user.uid

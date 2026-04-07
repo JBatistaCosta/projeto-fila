@@ -10,7 +10,7 @@ import {
 
 export const reception = (patients, _uid, _attended, _config, _annTemplates, _annCurrent, _isPanelAudio, _cadastro, canEdit = false) => {
     const waitingForTriage = patients.filter(p => p.status === 'aguardando-triagem' || p.status === 'chamado-triagem');
-
+    setTimeout(_bindReceptionListeners, 100);
     return `
         <div class="flex justify-between items-center mb-4">
             <h2 class="text-2xl font-semibold text-gray-700 flex items-center gap-2">
@@ -56,40 +56,66 @@ export const reception = (patients, _uid, _attended, _config, _annTemplates, _an
         
         <div class="bg-white p-4 rounded-lg shadow-md mb-6">
             <label for="reception-search-input" class="block text-sm font-medium text-gray-700">Buscar Paciente Cadastrado (Nome, Prontuário, CPF ou CNS)</label>
-            <div class="flex items-end gap-4 mt-1">
-                <input type="text" id="reception-search-input" class="block w-full rounded-md border-gray-300 shadow-sm p-2" placeholder="Buscar por nome, CPF, CNS ou prontuário...">
-                <button data-action="search-patient-reception" class="bg-blue-500 hover:bg-blue-600 text-white font-bold py-2 px-4 rounded-lg">Buscar</button>
+            <div class="flex items-end gap-2 mt-1">
+                <div class="relative flex-1">
+                    <input type="text" id="reception-search-input"
+                        class="block w-full rounded-md border-gray-300 shadow-sm p-2 pr-8"
+                        placeholder="Buscar por nome, CPF, CNS ou prontuário..."
+                        oninput="document.getElementById('reception-search-clear').classList.toggle('hidden', !this.value)"
+                        onkeydown="if(event.key==='Enter'){event.preventDefault();document.querySelector('[data-action=search-patient-reception]').click();}">
+                    <button type="button" id="reception-search-clear"
+                        class="hidden absolute right-2 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-700 text-xl leading-none font-bold"
+                        onclick="document.getElementById('reception-search-input').value='';this.classList.add('hidden');document.getElementById('reception-search-results').innerHTML='';document.getElementById('reception-search-input').focus();"
+                        title="Limpar busca">×</button>
+                </div>
+                <button data-action="search-patient-reception" class="bg-blue-500 hover:bg-blue-600 text-white font-bold py-2 px-4 rounded-lg whitespace-nowrap">Buscar</button>
+                <button type="button" data-action="scan-qr-reception"
+                    class="p-2 bg-gray-100 hover:bg-gray-200 border border-gray-300 rounded-lg transition"
+                    title="Ler QR Code do prontuário/carteirinha do paciente">
+                    <svg class="h-5 w-5 text-gray-600" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M6.827 6.175A2.31 2.31 0 015.186 7.23c-.38.054-.757.112-1.134.175C2.999 7.58 2.25 8.507 2.25 9.574V18a2.25 2.25 0 002.25 2.25h15A2.25 2.25 0 0021.75 18V9.574c0-1.067-.75-1.994-1.802-2.169a47.865 47.865 0 00-1.134-.175 2.31 2.31 0 01-1.64-1.055l-.822-1.316a2.192 2.192 0 00-1.736-1.039 48.774 48.774 0 00-5.232 0 2.192 2.192 0 00-1.736 1.039l-.821 1.316z" />
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M16.5 12.75a4.5 4.5 0 11-9 0 4.5 4.5 0 019 0zM18.75 10.5h.008v.008h-.008V10.5z" />
+                    </svg>
+                </button>
             </div>
             <div id="reception-search-results" class="mt-2"></div>
         </div>
 
         <div class="bg-white p-6 rounded-lg shadow-md mb-6">
-            <form id="add-patient-form" class="grid grid-cols-1 md:grid-cols-3 gap-6 items-start">
+            <h3 class="text-base font-semibold text-gray-700 mb-4 border-b pb-2">Incluir na Fila de Atendimento</h3>
+            <form id="add-patient-form" class="grid grid-cols-1 md:grid-cols-3 gap-4 items-start">
                 <input type="hidden" id="imported-prontuario">
                 <div class="md:col-span-2">
-                    <label for="patient-name" class="block text-sm font-medium text-gray-700">Nome Completo</label>
-                    <div class="flex items-center gap-2 mt-1">
-                        <input type="text" id="patient-name" required class="block w-full rounded-md border-gray-300 shadow-sm p-2">
-                        <button type="button" data-action="show-qr" class="p-2 bg-gray-200 hover:bg-gray-300 rounded-full" title="Gerar QR Code para paciente inserir nome">
-                            <svg class="h-5 w-5 text-gray-600" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor"><path fill-rule="evenodd" d="M3 4a1 1 0 011-1h2a1 1 0 011 1v2a1 1 0 01-1 1H4a1 1 0 01-1-1V4zm2 2V4h2v2H5zM3 10a1 1 0 011-1h2a1 1 0 011 1v2a1 1 0 01-1 1H4a1 1 0 01-1-1v-2zm2 2v-2h2v2H5zM10 4a1 1 0 011-1h2a1 1 0 011 1v2a1 1 0 01-1 1h-2a1 1 0 01-1-1V4zm2 2V4h2v2h-2zM8 9a1 1 0 00-1 1v6a1 1 0 001 1h6a1 1 0 001-1v-6a1 1 0 00-1-1H8z" clip-rule="evenodd" /></svg>
-                        </button>
-                        <button type="button" data-action="listen-name" class="p-2 bg-gray-200 hover:bg-gray-300 rounded-full" title="Falar nome do paciente">
-                            <svg class="h-5 w-5 text-gray-600" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor"><path d="M7 4a3 3 0 016 0v6a3 3 0 11-6 0V4z" /><path fill-rule="evenodd" d="M5.5 8.5A.5.5 0 016 9v1a4 4 0 004 4h.01a4 4 0 004-4V9a.5.5 0 011 0v1a5 5 0 01-4.5 4.975V17h1.5a.5.5 0 010 1h-5a.5.5 0 010-1H10v-2.025A5 5 0 015.5 10V9a.5.5 0 01.5-.5z" clip-rule="evenodd" /></svg>
-                        </button>
-                    </div>
+                    <label for="patient-name" class="block text-sm font-medium text-gray-700">Nome Completo <span class="text-red-500">*</span></label>
+                    <input type="text" id="patient-name" required class="block w-full rounded-md border-gray-300 shadow-sm p-2 mt-1">
                 </div>
                 <div>
-                    <label for="patient-birthdate" class="block text-sm font-medium text-gray-700">Data de Nascimento</label>
+                    <label for="patient-birthdate" class="block text-sm font-medium text-gray-700">Data de Nascimento <span class="text-red-500">*</span></label>
                     <div class="flex items-center gap-2 mt-1">
                         <input type="date" id="patient-birthdate" required class="block w-full rounded-md border-gray-300 shadow-sm p-2">
-                            <button type="button" data-action="listen-birthdate" class="p-2 bg-gray-200 hover:bg-gray-300 rounded-full" title="Falar data de nascimento">
-                            <svg class="h-5 w-5 text-gray-600" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor"><path d="M7 4a3 3 0 016 0v6a3 3 0 11-6 0V4z" /><path fill-rule="evenodd" d="M5.5 8.5A.5.5 0 016 9v1a4 4 0 004 4h.01a4 4 0 004-4V9a.5.5 0 011 0v1a5 5 0 01-4.5 4.975V17h1.5a.5.5 0 010 1h-5a.5.5 0 010-1H10v-2.025A5 5 0 015.5 10V9a.5.5 0 01.5-.5z" clip-rule="evenodd" /></svg>
-                        </button>
-                        <button type="button" data-action="calculate-age" class="bg-blue-500 hover:bg-blue-600 text-white font-bold py-2 px-3 rounded-lg text-xs">Calcular</button>
+                        <button type="button" data-action="calculate-age" class="bg-blue-500 hover:bg-blue-600 text-white font-bold py-2 px-3 rounded-lg text-xs whitespace-nowrap">Calcular</button>
                     </div>
                     <span id="calculated-age" class="text-sm font-medium text-gray-900 mt-1 inline-block"></span>
                 </div>
-                <div class="md:col-span-3 flex items-center gap-8 pt-4">
+                <div class="md:col-span-1">
+                    <label class="block text-sm font-medium text-gray-700 mb-1">Sexo</label>
+                    <input type="hidden" id="patient-sexo" name="patient-sexo" value="">
+                    <div class="flex gap-1.5">
+                        <button type="button" data-sexo-queue="M" title="Masculino"
+                            class="sexo-queue-btn flex-1 py-2 rounded-lg border border-blue-200 font-bold text-blue-600 hover:bg-blue-50 transition-all duration-150 flex items-center justify-center gap-0.5">
+                            <span class="text-lg leading-none">♂</span><span class="text-[10px]">M</span>
+                        </button>
+                        <button type="button" data-sexo-queue="F" title="Feminino"
+                            class="sexo-queue-btn flex-1 py-2 rounded-lg border border-pink-200 font-bold text-pink-600 hover:bg-pink-50 transition-all duration-150 flex items-center justify-center gap-0.5">
+                            <span class="text-lg leading-none">♀</span><span class="text-[10px]">F</span>
+                        </button>
+                        <button type="button" data-sexo-queue="I" title="Indeterminado"
+                            class="sexo-queue-btn flex-1 py-2 rounded-lg border border-purple-200 font-bold text-purple-600 hover:bg-purple-50 transition-all duration-150 flex items-center justify-center gap-0.5">
+                            <span class="text-lg leading-none">⚧</span><span class="text-[10px]">I</span>
+                        </button>
+                    </div>
+                </div>
+                <div class="md:col-span-2 flex items-center gap-8 pt-2">
                     <div class="flex items-center">
                         <input id="is-priority" type="checkbox" class="h-4 w-4 text-blue-600 border-gray-300 rounded">
                         <label for="is-priority" class="ml-3 text-sm font-medium text-gray-700">Prioridade?</label>
@@ -365,6 +391,38 @@ function _bindCadastroListeners() {
         document.getElementById(id)?.addEventListener('input', _updateQRPreview);
     });
     _updateQRPreview();
+}
+
+// ─── Helpers de sexo para o formulário de fila ───────────────────────────────
+const _SEXO_QUEUE_COLORS = {
+    M: ['bg-blue-500',   'text-white', 'shadow-md', 'scale-110', 'border-blue-500'],
+    F: ['bg-pink-500',   'text-white', 'shadow-md', 'scale-110', 'border-pink-500'],
+    I: ['bg-purple-500', 'text-white', 'shadow-md', 'scale-110', 'border-purple-500'],
+};
+const _SEXO_QUEUE_BASE_TEXT = { M: 'text-blue-600', F: 'text-pink-600', I: 'text-purple-600' };
+const _ALL_SEXO_QUEUE_ACTIVE = ['bg-blue-500','bg-pink-500','bg-purple-500','text-white','shadow-md','scale-110','border-blue-500','border-pink-500','border-purple-500'];
+
+function _bindReceptionListeners() {
+    // Botões M/F/I do formulário de fila
+    window._activateSexoQueueBtn = function(value) {
+        document.querySelectorAll('.sexo-queue-btn').forEach(btn => {
+            btn.classList.remove(..._ALL_SEXO_QUEUE_ACTIVE);
+            const base = _SEXO_QUEUE_BASE_TEXT[btn.dataset.sexoQueue];
+            if (base) btn.classList.add(base);
+            if (value && btn.dataset.sexoQueue === value) {
+                btn.classList.remove(base);
+                btn.classList.add(...(_SEXO_QUEUE_COLORS[value] || []));
+            }
+        });
+        const inp = document.getElementById('patient-sexo');
+        if (inp) inp.value = value || '';
+    };
+
+    document.querySelectorAll('.sexo-queue-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+            window._activateSexoQueueBtn(btn.dataset.sexoQueue);
+        });
+    });
 }
 
 // SVG do botão de limpeza reutilizado em todos os inputs

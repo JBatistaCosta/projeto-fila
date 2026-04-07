@@ -220,10 +220,19 @@ export const triage = (patients, userUid, state) => {
                         <p class="text-gray-500 text-sm">#${activePatient.visitId || 'N/A'}${isReclassify ? ' <span class="ml-2 text-xs bg-blue-100 text-blue-700 font-bold px-2 py-0.5 rounded-full">↻ RECLASSIFICAÇÃO</span>' : ''}</p>
                     </div>
                     <div class="flex gap-4 items-center bg-gray-50 p-2 rounded border w-full sm:w-auto">
-                        <div class="flex gap-2 text-sm font-medium">
-                            <label><input type="radio" name="sex" value="M" ${activePatient.gender === 'M' ? 'checked' : ''} class="mr-1"> Masc</label>
-                            <label><input type="radio" name="sex" value="F" ${activePatient.gender === 'F' ? 'checked' : ''} class="mr-1"> Fem</label>
-                            <label><input type="radio" name="sex" value="I" ${activePatient.gender === 'I' ? 'checked' : ''} class="mr-1"> Indet.</label>
+                        <div class="flex gap-1.5">
+                            <input type="hidden" id="triage_sexo" value="${activePatient.sexo || activePatient.gender || ''}">
+                            ${['M','F','I'].map(s => {
+                                const isActive = (activePatient.sexo || activePatient.gender) === s;
+                                const base = s==='M' ? 'border-blue-200 text-blue-600' : s==='F' ? 'border-pink-200 text-pink-600' : 'border-purple-200 text-purple-600';
+                                const active = s==='M' ? 'bg-blue-500 text-white border-blue-500 shadow-md scale-110' : s==='F' ? 'bg-pink-500 text-white border-pink-500 shadow-md scale-110' : 'bg-purple-500 text-white border-purple-500 shadow-md scale-110';
+                                const icon = s==='M' ? '♂' : s==='F' ? '♀' : '⚧';
+                                return `<button type="button" data-sexo-triage="${s}"
+                                    onclick="window._activateSexoTriageBtn('${s}')"
+                                    class="triage-sexo-btn px-2 py-1.5 rounded-lg border font-bold transition-all duration-150 flex items-center gap-0.5 text-sm ${isActive ? active : base}">
+                                    <span class="text-base leading-none">${icon}</span><span class="text-[10px]">${s}</span>
+                                </button>`;
+                            }).join('')}
                         </div>
                         <div class="border-l pl-4">
                             <label class="flex items-center gap-1 font-bold text-red-600 cursor-pointer text-sm">
@@ -349,8 +358,11 @@ export const triage = (patients, userUid, state) => {
                             </div>
                             <div class="flex flex-col sm:flex-row gap-3">
                                 <div class="flex-1 border-r pr-3">
-                                    <label class="block text-xs font-bold text-gray-600 mb-1">Comorbidades</label>
-                                    <input type="text" id="triage_comorbidities" value="${tD.comorbidades || ''}" class="w-full p-2 border border-gray-300 rounded text-sm" placeholder="Ex: HAS, DM..." />
+                                    <div class="flex justify-between items-end mb-1">
+                                        <label class="block text-xs font-bold text-gray-600">Comorbidades</label>
+                                        <button type="button" onclick="window.toggleNegaComorbidade(event)" class="text-[10px] bg-green-100 text-green-700 hover:bg-green-200 px-2 py-0.5 rounded font-bold transition flex items-center gap-1"><span id="comorbidades_btn_icon">${tD.comorbidades === 'NEGA COMORBIDADE' ? '☑️' : '✅'}</span> NEGA COMORBIDADE</button>
+                                    </div>
+                                    <textarea id="triage_comorbidities" rows="3" class="w-full p-2 border border-gray-300 rounded text-sm resize-none focus:ring-2 focus:ring-blue-500" placeholder="Ex: HAS, DM, ICC...">${tD.comorbidades || ''}</textarea>
                                 </div>
                                 <div class="flex-1">
                                     <div class="flex justify-between items-end mb-1">
