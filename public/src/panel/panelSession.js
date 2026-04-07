@@ -4,7 +4,7 @@
 //   • SpaSession     → modal Painel embutido no SPA: lê doc panels/{panelId}
 
 import {
-    doc, getDoc, setDoc, onSnapshot, serverTimestamp,
+    doc, getDoc, setDoc, updateDoc, onSnapshot, serverTimestamp,
 } from 'https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js';
 
 const CODE_TTL_MS = 5 * 60 * 1000;
@@ -129,15 +129,23 @@ export class PairedSession {
             await Promise.resolve(this.ui.showQR(`${location.origin}/pair.html?code=${this.pairingCode}`));
         }
 
-        // Grava doc PENDING (apenas campos permitidos pela regra CREATE)
+        // Grava doc PENDING — verifica existência antes para respeitar regras Firestore:
+        // CREATE só aceita todos os campos; UPDATE (Caminho 1) só aceita code+updatedAt.
         try {
-            await setDoc(doc(this.db, 'tv_pairings', this.deviceId), {
-                code:      this.pairingCode,
-                deviceId:  this.deviceId,
-                status:    'PENDING',
-                createdAt: serverTimestamp(),
-                updatedAt: serverTimestamp(),
-            });
+            const ref = doc(this.db, 'tv_pairings', this.deviceId);
+            const existing = await getDoc(ref);
+            if (!existing.exists()) {
+                await setDoc(ref, {
+                    code:      this.pairingCode,
+                    deviceId:  this.deviceId,
+                    status:    'PENDING',
+                    createdAt: serverTimestamp(),
+                    updatedAt: serverTimestamp(),
+                });
+            } else {
+                // Documento já existe (PENDING de sessão anterior) — apenas atualiza o código
+                await updateDoc(ref, { code: this.pairingCode, updatedAt: serverTimestamp() });
+            }
         } catch (e) {
             console.warn('[PairedSession] write pending failed:', e);
         }

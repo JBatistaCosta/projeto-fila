@@ -147,7 +147,7 @@ async function doPair(instId, code, panelId, roomIds) {
         linked_location_ids: roomIds,
         locationName,
         instName,
-        linkedBy:            auth.currentUser?.uid || 'unknown',
+        linkedBy:            auth.currentUser.uid,
         linkedAt:            serverTimestamp(),
         updatedAt:           serverTimestamp(),
     });
