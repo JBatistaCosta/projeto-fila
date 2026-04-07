@@ -53,6 +53,15 @@
         /* Pairing screen */
         #pairing-screen { min-height: 100vh; }
 
+        /* Divider between logo and code panels */
+        .pair-logo-panel {
+            background: #f8fafc;
+            border-radius: 0;
+        }
+        .pair-code-panel {
+            background: #0f172a;
+        }
+
         /* Ticker animation */
         @keyframes marquee {
             0%   { transform: translateX(100%); }
@@ -85,31 +94,54 @@
 <!-- ═══════════════════════════════════════════════
      PAIRING SCREEN — shown before device is linked
 ═══════════════════════════════════════════════════ -->
-<div id="pairing-screen" class="hidden flex-col items-center justify-center bg-slate-950 px-8">
-    <div class="text-center mb-12">
-        <div class="w-20 h-20 bg-indigo-600 rounded-2xl flex items-center justify-center mx-auto mb-6 shadow-lg shadow-indigo-900/50">
-            <svg class="w-10 h-10 text-white" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor">
-                <path stroke-linecap="round" stroke-linejoin="round" d="M9 17.25v1.007a3 3 0 0 1-.879 2.122L7.5 21h9l-.621-.621A3 3 0 0 1 15 18.257V17.25m6-12V15a2.25 2.25 0 0 1-2.25 2.25H5.25A2.25 2.25 0 0 1 3 15V5.25m18 0A2.25 2.25 0 0 0 18.75 3H5.25A2.25 2.25 0 0 0 3 5.25m18 0H3"/>
-            </svg>
+<div id="pairing-screen" class="hidden flex-col items-center justify-center bg-slate-950 px-4 py-8">
+
+    <!-- Card principal -->
+    <div class="w-full max-w-2xl rounded-3xl overflow-hidden shadow-2xl border border-slate-800 flex">
+
+        <!-- Painel esquerdo — logo (fundo claro) -->
+        <div class="pair-logo-panel w-2/5 flex flex-col items-center justify-center p-10 gap-6">
+            <img src="./assets/logo.png" alt="RegexMed"
+                 class="max-w-[160px] w-full object-contain"
+                 onerror="this.style.display='none'">
+            <div class="text-center">
+                <p class="text-slate-700 text-sm font-bold leading-tight">Painel de Chamadas</p>
+                <p class="text-slate-400 text-xs mt-1">RegexMed</p>
+            </div>
+            <!-- Decorative monitor icon -->
+            <div class="w-14 h-14 bg-indigo-100 rounded-2xl flex items-center justify-center mt-2">
+                <svg class="w-7 h-7 text-indigo-500" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M9 17.25v1.007a3 3 0 0 1-.879 2.122L7.5 21h9l-.621-.621A3 3 0 0 1 15 18.257V17.25m6-12V15a2.25 2.25 0 0 1-2.25 2.25H5.25A2.25 2.25 0 0 1 3 15V5.25m18 0A2.25 2.25 0 0 0 18.75 3H5.25A2.25 2.25 0 0 0 3 5.25m18 0H3"/>
+                </svg>
+            </div>
         </div>
-        <h1 class="text-3xl font-black text-white mb-2">Painel de Chamadas</h1>
-        <p class="text-slate-400 text-sm">Este dispositivo precisa ser vinculado à sua clínica.</p>
+
+        <!-- Painel direito — código + QR (fundo escuro) -->
+        <div class="pair-code-panel flex-1 flex flex-col items-center justify-center p-10 gap-5">
+            <p class="text-xs font-bold text-slate-500 uppercase tracking-widest">Código de Pareamento</p>
+
+            <div id="pairing-code"
+                class="text-5xl font-black tracking-[0.3em] text-indigo-400 font-mono select-all">
+                ——————
+            </div>
+
+            <!-- QR Code -->
+            <div id="qrcode-container" class="flex justify-center rounded-xl overflow-hidden p-1" style="background:#0f172a"></div>
+
+            <!-- Countdown -->
+            <div id="code-timer" class="text-slate-500 text-sm">
+                Renova em <span class="font-mono text-indigo-400">05:00</span>
+            </div>
+
+            <div class="w-full border-t border-slate-800 pt-4 flex flex-col items-center gap-1">
+                <p class="text-slate-600 text-[10px] text-center">Escaneie o QR Code ou informe o código ao administrador</p>
+                <p class="text-slate-700 text-[10px] font-mono" id="device-id-label"></p>
+            </div>
+        </div>
     </div>
 
-    <div class="bg-slate-900 border border-slate-800 rounded-2xl p-10 text-center shadow-2xl w-full max-w-sm">
-        <p class="text-xs font-bold text-slate-500 uppercase tracking-widest mb-4">Código de Pareamento</p>
-        <div id="pairing-code"
-            class="text-6xl font-black tracking-widest text-indigo-400 font-mono mb-6 select-all">
-            ------
-        </div>
-        <p class="text-slate-500 text-xs">Informe este código ao administrador da clínica.</p>
-        <div class="mt-6">
-            <div id="qrcode-container" class="flex justify-center"></div>
-        </div>
-        <p class="text-slate-600 text-[10px] mt-4 font-mono" id="device-id-label"></p>
-    </div>
-
-    <p class="mt-8 text-slate-600 text-xs flex items-center gap-2">
+    <!-- Status -->
+    <p class="mt-6 text-slate-600 text-xs flex items-center gap-2">
         <span class="w-2 h-2 bg-amber-500 rounded-full pulse-dot"></span>
         Aguardando pareamento…
     </p>

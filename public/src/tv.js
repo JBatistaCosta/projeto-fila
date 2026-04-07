@@ -38,11 +38,24 @@ async function renderQR(text) {
     try {
         const canvas = document.createElement('canvas');
         await QRCode.toCanvas(canvas, text, {
-            width: 120,
-            color: { dark: '#6366f1', light: '#0f172a' }
+            width: 200,
+            color: { dark: '#a5b4fc', light: '#0f172a' }
         });
         container.appendChild(canvas);
     } catch (_) { /* silent */ }
+}
+
+function updateCountdown(remainingMs) {
+    const el = $('code-timer');
+    if (!el) return;
+    if (remainingMs <= 0) {
+        el.textContent = 'A renovar…';
+        return;
+    }
+    const totalSec = Math.ceil(remainingMs / 1000);
+    const m = String(Math.floor(totalSec / 60)).padStart(2, '0');
+    const s = String(totalSec % 60).padStart(2, '0');
+    el.innerHTML = `Renova em <span class="font-mono text-indigo-400">${m}:${s}</span>`;
 }
 
 async function requestWakeLock() {
@@ -81,6 +94,7 @@ async function boot() {
                 if (idEl) idEl.textContent = `ID: ${deviceId.slice(0, 12)}…`;
             },
             showQR: (payload) => renderQR(payload),
+            onCountdown: (remainingMs) => updateCountdown(remainingMs),
             onLinked: () => showScreen('panel-screen'),
         },
     });

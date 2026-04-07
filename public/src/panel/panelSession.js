@@ -7,7 +7,7 @@ import {
     doc, getDoc, setDoc, onSnapshot, serverTimestamp,
 } from 'https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js';
 
-const CODE_TTL_MS = 10 * 60 * 1000;
+const CODE_TTL_MS = 5 * 60 * 1000;
 
 function generateDeviceId() {
     const chars = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789';
@@ -50,10 +50,18 @@ async function _loadPanelDoc(db, instId, panelId) {
 export class PairedSession {
     constructor({ db, ui } = {}) {
         this.db = db;
-        this.ui = ui || {};   // { showCode(code, deviceId), showQR(payload), onLinked() }
+        // { showCode(code, deviceId), showQR(payload), onLinked(), onCountdown(remainingMs) }
+        this.ui = ui || {};
         this.deviceId = null;
         this.pairingCode = null;
         this._unsubPair = null;
+        this._countdownInterval = null;
+    }
+
+    /** Stop countdown interval and snapshot listener. */
+    stop() {
+        if (this._countdownInterval) { clearInterval(this._countdownInterval); this._countdownInterval = null; }
+        if (this._unsubPair) { this._unsubPair(); this._unsubPair = null; }
     }
 
     /** Resolve com { instId, panelConfig, meta } quando o pareamento estiver LINKED. */
@@ -118,7 +126,7 @@ export class PairedSession {
             this.ui.showCode(this.pairingCode, this.deviceId);
         }
         if (typeof this.ui.showQR === 'function') {
-            this.ui.showQR(`${location.origin}/tv.html?code=${this.pairingCode}`);
+            this.ui.showQR(`${location.origin}/pair.html?code=${this.pairingCode}`);
         }
 
         // Grava doc PENDING
@@ -136,6 +144,33 @@ export class PairedSession {
             console.warn('[PairedSession] write pending failed:', e);
         }
 
+        // ── Countdown + auto-renew ────────────────────────────────────────────
+        const _refreshCode = async () => {
+            this.pairingCode = generateCode();
+            const createdAt = Date.now();
+            localStorage.setItem('tv_pairing_code', JSON.stringify({ code: this.pairingCode, createdAt }));
+            try {
+                await setDoc(doc(this.db, 'tv_pairings', this.deviceId), {
+                    code: this.pairingCode,
+                    deviceId: this.deviceId,
+                    status: 'PENDING',
+                    institution_id: null,
+                    panelId: null,
+                    updatedAt: serverTimestamp(),
+                }, { merge: true });
+            } catch (e) { console.warn('[PairedSession] refresh code write failed:', e); }
+            if (typeof this.ui.showCode === 'function') this.ui.showCode(this.pairingCode, this.deviceId);
+            if (typeof this.ui.showQR === 'function') this.ui.showQR(`${location.origin}/pair.html?code=${this.pairingCode}`);
+        };
+
+        const _storedCreatedAt = JSON.parse(localStorage.getItem('tv_pairing_code') || 'null')?.createdAt || Date.now();
+        if (this._countdownInterval) clearInterval(this._countdownInterval);
+        this._countdownInterval = setInterval(async () => {
+            const remaining = _storedCreatedAt + CODE_TTL_MS - Date.now();
+            if (typeof this.ui.onCountdown === 'function') this.ui.onCountdown(Math.max(0, remaining));
+            if (remaining <= 0) await _refreshCode();
+        }, 1000);
+
         // Aguarda LINKED
         return await new Promise((resolve) => {
             const ref = doc(this.db, 'tv_pairings', this.deviceId);
@@ -143,7 +178,7 @@ export class PairedSession {
                 if (!snap.exists()) return;
                 const data = snap.data();
                 if (data.status === 'LINKED' && data.institution_id) {
-                    if (this._unsubPair) { this._unsubPair(); this._unsubPair = null; }
+                    this.stop(); // clear interval + unsub
                     if (typeof this.ui.onLinked === 'function') this.ui.onLinked();
                     resolve(await this._buildFromPairData(data));
                 }
