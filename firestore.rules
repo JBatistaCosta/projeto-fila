@@ -272,7 +272,7 @@ service cloud.firestore {
                     && resource.data.status == 'PENDING'
                     && request.resource.data.status == 'LINKED'
                     && request.resource.data.diff(resource.data).affectedKeys()
-                         .hasOnly(['status', 'institution_id', 'panelId', 'linked_location_ids', 'locationName', 'instName', 'linkedBy', 'linkedAt', 'updatedAt'])
+                         .hasOnly(['status', 'institution_id', 'panelId', 'linked_location_ids', 'locationName', 'instName', 'linkedBy', 'linkedAt', 'updatedAt', 'logo1_url', 'logo2_url'])
                     && request.resource.data.linkedBy == request.auth.uid
                     && (
                          isSuperAdmin() ||

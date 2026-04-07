@@ -140,6 +140,17 @@ async function doPair(instId, code, panelId, roomIds) {
     const instName = instSnap.data()?.name || 'Clínica';
     const locationName = roomIds.length > 0 ? `${roomIds.length} salas` : 'Geral';
 
+    // Busca logos da instituição para exibir no painel TV
+    let logo1_url = '';
+    let logo2_url = '';
+    try {
+        const cfgSnap = await getDoc(doc(db, `institutions/${instId}/configurations/main`));
+        if (cfgSnap.exists()) {
+            logo1_url = cfgSnap.data().logo1_url || '';
+            logo2_url = cfgSnap.data().logo2_url || '';
+        }
+    } catch (_) { /* logos opcionais — não bloqueia o pareamento */ }
+
     await updateDoc(pairingDoc.ref, {
         status:              'LINKED',
         institution_id:      instId,
@@ -147,6 +158,8 @@ async function doPair(instId, code, panelId, roomIds) {
         linked_location_ids: roomIds,
         locationName,
         instName,
+        logo1_url,
+        logo2_url,
         linkedBy:            auth.currentUser.uid,
         linkedAt:            serverTimestamp(),
         updatedAt:           serverTimestamp(),

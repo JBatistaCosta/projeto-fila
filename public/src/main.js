@@ -965,6 +965,21 @@ async function _ctxLoadRooms(institutionId) {
 
     _ctxRooms = _ctxRooms.map(l => ({ id: l.id, name: l.name || l.id, typeLabel: l.type_code || '' }));
     if (_ctxRooms.length === 1) _ctxSelectedRoom = _ctxRooms[0];
+
+    // Listas tipo-específicas para os selects dos módulos (independem do filtro de login)
+    const _allActive = locs.filter(l => l.status !== 'INACTIVE');
+    state.receptionRooms = _allActive
+        .filter(l => l.type_code === 'RECEPTION' && l.is_attendance)
+        .map(l => ({ id: l.id, name: l.name || l.id }));
+    state.triageRooms = _allActive
+        .filter(l => l.type_code === 'TRIAGE' && l.is_attendance)
+        .map(l => ({ id: l.id, name: l.name || l.id }));
+    state.doctorRooms = _allActive
+        .filter(l => l.type_code === 'CONSULTATION')
+        .map(l => ({ id: l.id, name: l.name || l.id }));
+    state.radiologyRooms = _allActive
+        .filter(l => l.type_code === 'RADIOLOGY')
+        .map(l => ({ id: l.id, name: l.name || l.id }));
 }
 
 async function _ctxLoadFunctions(instId, roleId) {
@@ -4424,24 +4439,33 @@ function buildCallDest(patient) {
 }
 
 /**
- * Resolve o nome do ambiente de chamada conforme o módulo.
- * Prioridade: (1) nome configurado nas settings locais do módulo;
- *             (2) nome padrão previsto para o tipo de chamada.
+ * Resolve o nome e o ID do ambiente de chamada conforme o módulo.
+ * O ID (locationId) é usado para vincular chamados às filas configuradas no painel TV.
+ * Retorna { name, locationId }.
  */
-function _resolveCallRoomName(callType) {
+function _resolveCallRoom(callType) {
+    const _lookup = (rooms, id, defaultName) => {
+        const loc = (rooms || []).find(r => r.id === id);
+        // Se o ID salvo bate com um ambiente cadastrado, usa seu nome; caso contrário usa o ID como texto (compat. retroativa)
+        return { name: loc?.name || (id ? id : defaultName), locationId: id || null };
+    };
     if (callType === 'doctor') {
-        const s = JSON.parse(localStorage.getItem('doctorSettings') || '{}');
-        return s.room || 'Consultório Médico';
+        const id = JSON.parse(localStorage.getItem('doctorSettings') || '{}').room || '';
+        return _lookup(state.doctorRooms, id, 'Consultório Médico');
     }
     if (callType === 'triage') {
-        const s = JSON.parse(localStorage.getItem('triageSettings') || '{}');
-        return s['triage-station'] || 'Sala de Triagem';
+        const id = JSON.parse(localStorage.getItem('triageSettings') || '{}')['triage-station'] || '';
+        return _lookup(state.triageRooms, id, 'Sala de Triagem');
     }
     if (callType === 'radiology') {
-        const s = JSON.parse(localStorage.getItem('radiologySettings') || '{}');
-        return s['radiology-station'] || 'Sala de Radiologia';
+        const id = JSON.parse(localStorage.getItem('radiologySettings') || '{}')['radiology-station'] || '';
+        return _lookup(state.radiologyRooms, id, 'Serviço de Radiologia');
     }
-    return 'Atendimento';
+    if (callType === 'reception') {
+        const id = JSON.parse(localStorage.getItem('receptionSettings') || '{}')['reception-station'] || '';
+        return _lookup(state.receptionRooms, id, 'Recepção');
+    }
+    return { name: 'Atendimento', locationId: null };
 }
 
 async function makeCall(patientId, callType) {
@@ -4461,13 +4485,14 @@ async function makeCall(patientId, callType) {
     // Cada sala chama seu paciente de forma independente.
     // A fila de áudio (processCallQueue) serializa os anúncios sem cancelar chamadas anteriores.
 
-    // Resolve o nome do ambiente de acordo com o módulo que está chamando
-    const roomName = _resolveCallRoomName(callType);
+    // Resolve o nome e ID do ambiente de acordo com o módulo que está chamando
+    const { name: roomName, locationId } = _resolveCallRoom(callType);
 
     // Build update payload
     const updates = {
         callTimestamp: serverTimestamp(),
         calledByRoom: roomName,
+        calledByLocationId: locationId,  // vincula o chamado à fila do painel TV
         callLockUntil: Timestamp.fromDate(new Date(Date.now() + 5 * 60000)), // 5 min lock
         numeroChamados: increment(1),
         chamados: arrayUnion({

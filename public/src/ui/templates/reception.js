@@ -35,10 +35,14 @@ export const reception = (patients, _uid, _attended, _config, _annTemplates, _an
             <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
                 <div>
                     <label class="block text-xs font-bold text-gray-600 mb-1">Guichê / Estação</label>
-                    <input type="text" id="local-reception-station"
-                        value="${(JSON.parse(localStorage.getItem('receptionSettings')||'{}'))['reception-station']||''}"
-                        onchange="window.saveLocalSettings('reception')"
-                        class="w-full border rounded p-2 text-sm" placeholder="Ex: Guichê 1">
+                    ${(() => {
+                        const _savedId = (JSON.parse(localStorage.getItem('receptionSettings')||'{}'))['reception-station']||'';
+                        const _rooms = state.receptionRooms || [];
+                        return `<select id="local-reception-station" onchange="window.saveLocalSettings('reception')" class="w-full border rounded p-2 text-sm">
+                            <option value="">— Definir Recepção para Chamado —</option>
+                            ${_rooms.map(r => `<option value="${r.id}" ${r.id === _savedId ? 'selected' : ''}>${r.name}</option>`).join('')}
+                        </select>`;
+                    })()}
                 </div>
                 <div class="md:col-span-2">
                     <label class="block text-xs font-bold text-gray-600 mb-1">Nome do Operador</label>

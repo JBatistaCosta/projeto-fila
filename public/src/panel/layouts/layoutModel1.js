@@ -85,6 +85,11 @@ export function render(state, opts = {}) {
                     <div class="space-y-1.5">${historyHtml}</div>
                 </div>
             </div>
+            <div style="text-align:center; padding:6px 0 2px; margin-top:6px;">
+                <img src="./assets/logo.png" alt="RegexMed"
+                     style="height:24px; width:auto; object-fit:contain; opacity:0.45; display:inline-block;">
+                <p style="font-size:9px; color:#9ca3af; margin-top:1px; letter-spacing:0.05em;">Sistema RegexMed</p>
+            </div>
         </div>`;
 }
 

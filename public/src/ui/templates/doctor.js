@@ -79,8 +79,8 @@ export const doctor = (patients, userUid, state) => {
                 <div>
                     <label class="block text-xs font-bold text-gray-600 mb-1">Sala de Atendimento</label>
                     <select id="local-room-select" onchange="window.saveDoctorLocalSettings()" class="w-full border rounded p-2 text-sm doctor-local-setting">
-                        <option value="">Selecione a Sala...</option>
-                        ${config.rooms ? config.rooms.map(room => `<option value="${room}" ${room === (_ds.room||'') ? 'selected' : ''}>${room}</option>`).join('') : ''}
+                        <option value="">— Selecione o Consultório —</option>
+                        ${(state.doctorRooms||[]).map(r => `<option value="${r.id}" ${r.id === (_ds.room||'') ? 'selected' : ''}>${r.name}</option>`).join('')}
                     </select>
                 </div>
                 <div class="lg:col-span-2">
