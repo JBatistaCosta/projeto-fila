@@ -117,71 +117,10 @@
 
 <!-- ═══════════════════════════════════════════════
      MAIN PANEL — shown after device is linked
+     Layout/render é injetado dinamicamente por src/panel/panelView.js
 ═══════════════════════════════════════════════════ -->
 <div id="panel-screen" class="hidden h-screen flex flex-col">
-
-    <!-- TOP BAR -->
-    <header class="flex items-center justify-between px-8 py-4 bg-slate-900 border-b border-slate-800 flex-shrink-0">
-        <div class="flex items-center gap-3">
-            <div class="w-8 h-8 bg-indigo-600 rounded-lg flex items-center justify-center shadow-md">
-                <svg class="w-4 h-4 text-white" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor">
-                    <path stroke-linecap="round" stroke-linejoin="round" d="M9 17.25v1.007a3 3 0 0 1-.879 2.122L7.5 21h9l-.621-.621A3 3 0 0 1 15 18.257V17.25m6-12V15a2.25 2.25 0 0 1-2.25 2.25H5.25A2.25 2.25 0 0 1 3 15V5.25m18 0A2.25 2.25 0 0 0 18.75 3H5.25A2.25 2.25 0 0 0 3 5.25m18 0H3"/>
-                </svg>
-            </div>
-            <div>
-                <div class="text-sm font-black text-white" id="panel-inst-name">Carregando…</div>
-                <div class="text-xs text-slate-500" id="panel-location-name"></div>
-            </div>
-        </div>
-
-        <div class="flex items-center gap-6 text-right">
-            <div>
-                <div class="text-[10px] text-slate-500 uppercase tracking-wider">Em espera</div>
-                <div class="text-2xl font-black text-white" id="waiting-count">—</div>
-            </div>
-            <div>
-                <div class="text-[10px] text-slate-500 uppercase tracking-wider">Hora</div>
-                <div class="text-xl font-black text-white font-mono" id="clock-display">00:00</div>
-            </div>
-        </div>
-    </header>
-
-    <!-- BODY: CURRENT CALL (full width) -->
-    <div class="flex-1 flex flex-col items-center justify-center px-8 bg-slate-950">
-        <div class="text-[10px] font-black uppercase tracking-[0.3em] text-slate-500 mb-4">Chamando Agora</div>
-
-        <div class="ticket-badge text-indigo-400 mb-2" id="current-ticket">—</div>
-
-        <div class="text-2xl font-bold text-white text-center max-w-lg mt-2 truncate" id="current-name">
-            Aguardando chamada…
-        </div>
-        <div class="text-base text-slate-500 mt-2 font-semibold" id="current-room">—</div>
-
-        <!-- Wave animation bar -->
-        <div class="flex gap-1 mt-10 items-end h-8" id="wave-bars">
-            <div class="w-1.5 rounded-full bg-indigo-500/30 animate-pulse" style="height:60%;animation-delay:0s"></div>
-            <div class="w-1.5 rounded-full bg-indigo-500/50 animate-pulse" style="height:80%;animation-delay:.1s"></div>
-            <div class="w-1.5 rounded-full bg-indigo-500/80 animate-pulse" style="height:100%;animation-delay:.2s"></div>
-            <div class="w-1.5 rounded-full bg-indigo-500/80 animate-pulse" style="height:100%;animation-delay:.3s"></div>
-            <div class="w-1.5 rounded-full bg-indigo-500/50 animate-pulse" style="height:80%;animation-delay:.4s"></div>
-            <div class="w-1.5 rounded-full bg-indigo-500/30 animate-pulse" style="height:60%;animation-delay:.5s"></div>
-        </div>
-    </div>
-
-    <!-- HISTORY GRID — 5 horizontal cards above ticker -->
-    <div class="flex-shrink-0 px-6 py-3 border-t border-slate-800 bg-slate-900/50">
-        <p class="text-[9px] font-black uppercase tracking-[0.3em] text-slate-600 mb-2">Últimas Chamadas</p>
-        <div id="history-container" class="grid grid-cols-5 gap-3">
-            <div class="col-span-5 text-center text-slate-700 text-xs py-1">Nenhuma chamada ainda.</div>
-        </div>
-    </div>
-
-    <!-- BOTTOM TICKER -->
-    <div class="bg-indigo-600/20 border-t border-indigo-600/30 overflow-hidden flex-shrink-0 h-9 flex items-center">
-        <div class="ticker-text text-indigo-300 text-sm font-medium px-4" id="ticker-content">
-            Sistema RegexMed — Atendimento Humanizado &bull; Bem-vindo ao nosso serviço &bull; Aguarde ser chamado &bull;
-        </div>
-    </div>
+    <div id="panel-root" class="h-full w-full"></div>
 </div>
 
 <!-- ═══════════════════════════════════════════════

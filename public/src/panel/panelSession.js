@@ -1,0 +1,195 @@
+// src/panel/panelSession.js
+// Estratégias para obter um `panelConfig` (e meta inst/local) para o motor de painel.
+//   • PairedSession  → standalone TV: pareamento via tv_pairings/{deviceId}
+//   • SpaSession     → modal Painel embutido no SPA: lê doc panels/{panelId}
+
+import {
+    doc, getDoc, setDoc, onSnapshot, serverTimestamp,
+} from 'https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js';
+
+const CODE_TTL_MS = 10 * 60 * 1000;
+
+function generateDeviceId() {
+    const chars = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789';
+    return Array.from({ length: 32 }, () => chars[Math.floor(Math.random() * chars.length)]).join('');
+}
+function generateCode() {
+    return String(Math.floor(100000 + Math.random() * 900000));
+}
+
+// ─── Sintetiza um panelConfig "model2" a partir de linked_location_ids legados ──
+function _legacyConfig(pairData) {
+    return {
+        layout: 'model2',
+        name: pairData.locationName || 'Painel',
+        queueIds: [],
+        _legacyLocationIds: pairData.linked_location_ids || [],
+        historyLimit: 5,
+        showTicker: true,
+        showClock: true,
+        audioEnabled: false,
+        listenCommands: true,
+    };
+}
+
+async function _loadPanelDoc(db, instId, panelId) {
+    if (!panelId || !instId) return null;
+    try {
+        const snap = await getDoc(doc(db, `institutions/${instId}/panels`, panelId));
+        if (!snap.exists()) return null;
+        return { id: snap.id, ...snap.data() };
+    } catch (e) {
+        console.warn('[PanelSession] _loadPanelDoc:', e);
+        return null;
+    }
+}
+
+// ════════════════════════════════════════════════════════════════════════════
+// PairedSession — TV standalone
+// ════════════════════════════════════════════════════════════════════════════
+export class PairedSession {
+    constructor({ db, ui } = {}) {
+        this.db = db;
+        this.ui = ui || {};   // { showCode(code, deviceId), showQR(payload), onLinked() }
+        this.deviceId = null;
+        this.pairingCode = null;
+        this._unsubPair = null;
+    }
+
+    /** Resolve com { instId, panelConfig, meta } quando o pareamento estiver LINKED. */
+    async getConfig() {
+        // Tenta usar config persistida primeiro
+        const savedDeviceId = localStorage.getItem('tv_device_id');
+        if (savedDeviceId) {
+            this.deviceId = savedDeviceId;
+            try {
+                const pairSnap = await getDoc(doc(this.db, 'tv_pairings', this.deviceId));
+                if (pairSnap.exists() && pairSnap.data().status === 'LINKED') {
+                    return await this._buildFromPairData(pairSnap.data());
+                }
+            } catch (_) { /* fall through to pairing */ }
+        }
+
+        // Caminho de pareamento — bloqueia até LINKED
+        return await this._startPairing();
+    }
+
+    async _buildFromPairData(data) {
+        const instId = data.institution_id;
+        let panelConfig = null;
+        if (data.panelId) {
+            panelConfig = await _loadPanelDoc(this.db, instId, data.panelId);
+        }
+        if (!panelConfig) panelConfig = _legacyConfig(data);
+        else panelConfig = { ...panelConfig, listenCommands: true };
+
+        return {
+            instId,
+            panelConfig,
+            meta: {
+                instName:     data.instName     || 'Clínica',
+                locationName: data.locationName || panelConfig.name || '',
+                logo1:        data.logo1_url    || '',
+                logo2:        data.logo2_url    || '',
+            },
+        };
+    }
+
+    async _startPairing() {
+        // Persiste deviceId
+        this.deviceId = localStorage.getItem('tv_device_id');
+        if (!this.deviceId) {
+            this.deviceId = generateDeviceId();
+            localStorage.setItem('tv_device_id', this.deviceId);
+        }
+
+        // Reaproveita código válido ou gera novo
+        const stored = JSON.parse(localStorage.getItem('tv_pairing_code') || 'null');
+        const now = Date.now();
+        if (stored && stored.code && (now - stored.createdAt) < CODE_TTL_MS) {
+            this.pairingCode = stored.code;
+        } else {
+            this.pairingCode = generateCode();
+            localStorage.setItem('tv_pairing_code', JSON.stringify({ code: this.pairingCode, createdAt: now }));
+        }
+
+        // Notifica a UI para mostrar o código
+        if (typeof this.ui.showCode === 'function') {
+            this.ui.showCode(this.pairingCode, this.deviceId);
+        }
+        if (typeof this.ui.showQR === 'function') {
+            this.ui.showQR(`${location.origin}/tv.html?code=${this.pairingCode}`);
+        }
+
+        // Grava doc PENDING
+        try {
+            await setDoc(doc(this.db, 'tv_pairings', this.deviceId), {
+                code: this.pairingCode,
+                deviceId: this.deviceId,
+                status: 'PENDING',
+                institution_id: null,
+                panelId: null,
+                createdAt: serverTimestamp(),
+                updatedAt: serverTimestamp(),
+            });
+        } catch (e) {
+            console.warn('[PairedSession] write pending failed:', e);
+        }
+
+        // Aguarda LINKED
+        return await new Promise((resolve) => {
+            const ref = doc(this.db, 'tv_pairings', this.deviceId);
+            this._unsubPair = onSnapshot(ref, async (snap) => {
+                if (!snap.exists()) return;
+                const data = snap.data();
+                if (data.status === 'LINKED' && data.institution_id) {
+                    if (this._unsubPair) { this._unsubPair(); this._unsubPair = null; }
+                    if (typeof this.ui.onLinked === 'function') this.ui.onLinked();
+                    resolve(await this._buildFromPairData(data));
+                }
+            });
+        });
+    }
+}
+
+// ════════════════════════════════════════════════════════════════════════════
+// SpaSession — modal/preview dentro do SPA
+// ════════════════════════════════════════════════════════════════════════════
+export class SpaSession {
+    constructor({ db, instId, panelId, fallbackName }) {
+        this.db = db;
+        this.instId = instId;
+        this.panelId = panelId;
+        this.fallbackName = fallbackName || 'Painel';
+    }
+
+    async getConfig() {
+        let panelConfig = null;
+        if (this.panelId) {
+            panelConfig = await _loadPanelDoc(this.db, this.instId, this.panelId);
+        }
+        if (!panelConfig) {
+            // Fallback: painel "aberto" com layout model1, sem filas (mostra todas as chamadas).
+            panelConfig = {
+                layout: 'model1',
+                name: this.fallbackName,
+                queueIds: [],
+                historyLimit: 8,
+                showTicker: false,
+                showClock: true,
+                audioEnabled: true,
+                listenCommands: false,
+            };
+        }
+        return {
+            instId: this.instId,
+            panelConfig,
+            meta: {
+                instName: window.state?.config?.nomeInstituicao || '',
+                locationName: panelConfig.name || '',
+                logo1: window.state?.config?.logo1_url || '',
+                logo2: window.state?.config?.logo2_url || '',
+            },
+        };
+    }
+}

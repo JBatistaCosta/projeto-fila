@@ -1703,6 +1703,56 @@ document.addEventListener('DOMContentLoaded', () => {
 });
 
 // ═══════════════════════════════════════════════════════════════════
+//  DEVICES TAB — Sub-tabs (Físicos / Filas / Painéis)
+// ═══════════════════════════════════════════════════════════════════
+
+window.switchDevicesSubtab = function (name) {
+    ['physical', 'queues', 'panels'].forEach(n => {
+        const pane = document.getElementById(`devsub-${n}`);
+        if (pane) pane.classList.toggle('hidden', n !== name);
+    });
+    document.querySelectorAll('.devsub-btn').forEach(btn => {
+        const active = btn.dataset.devsub === name;
+        btn.classList.toggle('bg-indigo-600', active);
+        btn.classList.toggle('text-white', active);
+        btn.classList.toggle('bg-slate-800', !active);
+        btn.classList.toggle('text-slate-300', !active);
+    });
+};
+
+window.loadPanelsForPairing = async function () {
+    const sel = document.getElementById('tv-pair-panel');
+    if (!sel || !currentInstId) return;
+    try {
+        const snap = await getDocs(collection(db, `institutions/${currentInstId}/panels`));
+        const opts = ['<option value="">— sem painel (legado) —</option>'];
+        snap.forEach(d => {
+            const data = d.data();
+            opts.push(`<option value="${d.id}">${data.name || d.id}</option>`);
+        });
+        sel.innerHTML = opts.join('');
+    } catch (e) {
+        console.warn('[Devices] loadPanelsForPairing:', e);
+    }
+};
+
+window.openQueuesAdmin = async function () {
+    if (!currentInstId) return;
+    const { QueuesAdminModal } = await import('./src/ui/admin/QueuesAdminModal.js');
+    new QueuesAdminModal({ db, instId: currentInstId, toast: showToast }).open();
+};
+
+window.openPanelsAdmin = async function () {
+    if (!currentInstId) return;
+    const { PanelsAdminModal } = await import('./src/ui/admin/PanelsAdminModal.js');
+    const modal = new PanelsAdminModal({ db, instId: currentInstId, toast: showToast });
+    await modal.open();
+    // Refresh pairing select after closing (in case new panels created)
+    const _origClose = modal.close.bind(modal);
+    modal.close = () => { _origClose(); window.loadPanelsForPairing?.(); };
+};
+
+// ═══════════════════════════════════════════════════════════════════
 //  TV DEVICES — Pairing, Commands & Remote Control
 // ═══════════════════════════════════════════════════════════════════
 
@@ -1863,9 +1913,12 @@ window.pairTvDevice = async function () {
         const instSnap = await getDoc(doc(db, 'institutions', currentInstId));
         const instName = instSnap.data()?.name || 'Clínica';
 
+        const panelId = document.getElementById('tv-pair-panel')?.value || null;
+
         await updateDoc(pairingDoc.ref, {
             status:              'LINKED',
             institution_id:      currentInstId,
+            panelId:             panelId,
             linked_location_ids: linked_location_ids,
             locationName,
             instName,

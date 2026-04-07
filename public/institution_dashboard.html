@@ -375,6 +375,57 @@
             <!-- VIEW: DEVICES -->
             <div id="view-devices" class="hidden space-y-6 animate-in fade-in duration-500 pt-2">
 
+                <!-- Sub-tabs -->
+                <div class="flex flex-wrap gap-2 border-b border-slate-800 pb-3">
+                    <button data-devsub="physical" onclick="window.switchDevicesSubtab('physical')"
+                        class="devsub-btn px-4 py-2 rounded-lg text-sm font-bold bg-indigo-600 text-white">
+                        📺 Dispositivos físicos
+                    </button>
+                    <button data-devsub="queues" onclick="window.switchDevicesSubtab('queues')"
+                        class="devsub-btn px-4 py-2 rounded-lg text-sm font-bold bg-slate-800 text-slate-300 hover:bg-slate-700">
+                        🗂️ Filas
+                    </button>
+                    <button data-devsub="panels" onclick="window.switchDevicesSubtab('panels')"
+                        class="devsub-btn px-4 py-2 rounded-lg text-sm font-bold bg-slate-800 text-slate-300 hover:bg-slate-700">
+                        🖥️ Painéis
+                    </button>
+                </div>
+
+                <!-- SUB-TAB: Filas -->
+                <div id="devsub-queues" class="hidden bg-slate-900 border border-slate-800 p-6 rounded-2xl shadow-xl">
+                    <div class="flex items-center justify-between mb-3">
+                        <div>
+                            <h3 class="text-lg font-bold text-white flex items-center gap-2">
+                                <i data-lucide="layers" class="w-5 h-5 text-indigo-400"></i> Gestão de Filas
+                            </h3>
+                            <p class="text-slate-500 text-sm">Defina filas lógicas: onde os pacientes esperam e quais salas chamam.</p>
+                        </div>
+                        <button onclick="window.openQueuesAdmin()"
+                            class="bg-indigo-600 hover:bg-indigo-500 text-white font-bold px-5 py-2.5 rounded-xl text-sm">
+                            + Gerenciar Filas
+                        </button>
+                    </div>
+                </div>
+
+                <!-- SUB-TAB: Painéis -->
+                <div id="devsub-panels" class="hidden bg-slate-900 border border-slate-800 p-6 rounded-2xl shadow-xl">
+                    <div class="flex items-center justify-between mb-3">
+                        <div>
+                            <h3 class="text-lg font-bold text-white flex items-center gap-2">
+                                <i data-lucide="monitor" class="w-5 h-5 text-purple-400"></i> Gestão de Painéis
+                            </h3>
+                            <p class="text-slate-500 text-sm">Configurações reutilizáveis (filas, layout, áudio) para telas de chamados.</p>
+                        </div>
+                        <button onclick="window.openPanelsAdmin()"
+                            class="bg-purple-600 hover:bg-purple-500 text-white font-bold px-5 py-2.5 rounded-xl text-sm">
+                            + Gerenciar Painéis
+                        </button>
+                    </div>
+                </div>
+
+                <!-- SUB-TAB: Dispositivos físicos -->
+                <div id="devsub-physical" class="space-y-6">
+
                 <!-- Remote Control -->
                 <div class="bg-slate-900 border border-slate-800 p-6 rounded-2xl shadow-xl">
                     <h3 class="text-lg font-bold text-white mb-1 flex items-center gap-2">
@@ -408,9 +459,19 @@
                                 class="w-40 bg-slate-950 border border-slate-700 rounded-xl px-4 py-3 text-2xl font-bold font-mono text-white tracking-[0.4em] text-center focus:border-emerald-500 outline-none transition-colors placeholder-slate-700">
                         </div>
 
-                        <!-- Room checkboxes -->
+                        <!-- Painel select -->
+                        <div class="flex-shrink-0">
+                            <label class="block text-xs uppercase font-bold text-slate-500 mb-2">Vincular ao Painel</label>
+                            <select id="tv-pair-panel"
+                                class="w-56 bg-slate-950 border border-slate-700 rounded-xl px-3 py-3 text-white text-sm focus:border-emerald-500 outline-none">
+                                <option value="">— sem painel (legado) —</option>
+                            </select>
+                            <p class="text-[10px] text-slate-600 mt-1">Recomendado. Configure painéis na aba "Painéis".</p>
+                        </div>
+
+                        <!-- Room checkboxes (legado) -->
                         <div class="flex-1 min-w-48">
-                            <label class="block text-xs uppercase font-bold text-slate-500 mb-2">Salas Monitoradas</label>
+                            <label class="block text-xs uppercase font-bold text-slate-500 mb-2">Salas Monitoradas (legado)</label>
                             <div id="tv-rooms-list"
                                 class="max-h-36 overflow-y-auto space-y-0.5 bg-slate-950 border border-slate-700 rounded-xl p-2">
                                 <p class="text-xs text-slate-500 px-2 py-1">A carregar salas…</p>
@@ -443,6 +504,7 @@
                         <p class="text-slate-600 text-sm text-center py-8">Nenhum dispositivo vinculado ainda.</p>
                     </div>
                 </div>
+                </div><!-- /devsub-physical -->
             </div>
 
             <!-- VIEW: CONFIG -->
@@ -919,6 +981,7 @@
                 window.loadFunctions();
             } else if (tabId === 'devices' && typeof window.loadPairedDevices === 'function') {
                 window.loadPairedDevices();
+                if (typeof window.loadPanelsForPairing === 'function') window.loadPanelsForPairing();
             } else if (tabId === 'config' && typeof window.loadConfig === 'function') {
                 window.loadConfig();
             }

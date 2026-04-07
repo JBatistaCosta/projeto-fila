@@ -62,6 +62,26 @@ service cloud.firestore {
                         'ADM' in get(/databases/$(database)/documents/institutions/$(institutionId)/users/$(request.auth.uid)).data.roles);
       }
 
+      // Panels (configurações reutilizáveis para telas de chamado) —
+      // TVs sem auth precisam ler a config do painel atribuído. Escrita só para ADM.
+      match /panels/{panelId} {
+        allow read: if true;
+        allow write: if isSuperAdmin() ||
+                       (request.auth != null &&
+                        exists(/databases/$(database)/documents/institutions/$(institutionId)/users/$(request.auth.uid)) &&
+                        'ADM' in get(/databases/$(database)/documents/institutions/$(institutionId)/users/$(request.auth.uid)).data.roles);
+      }
+
+      // Queues (filas lógicas alimentando os painéis) —
+      // TVs sem auth precisam ler para filtrar chamadas. Escrita só para ADM.
+      match /queues/{queueId} {
+        allow read: if true;
+        allow write: if isSuperAdmin() ||
+                       (request.auth != null &&
+                        exists(/databases/$(database)/documents/institutions/$(institutionId)/users/$(request.auth.uid)) &&
+                        'ADM' in get(/databases/$(database)/documents/institutions/$(institutionId)/users/$(request.auth.uid)).data.roles);
+      }
+
       match /{document=**} {
         allow read, write: if isSuperAdmin() ||
           (request.auth != null && exists(/databases/$(database)/documents/institutions/$(institutionId)/users/$(request.auth.uid)));
@@ -252,7 +272,7 @@ service cloud.firestore {
                     && resource.data.status == 'PENDING'
                     && request.resource.data.status == 'LINKED'
                     && request.resource.data.diff(resource.data).affectedKeys()
-                         .hasOnly(['status', 'institution_id', 'linked_location_ids', 'locationName', 'instName', 'linkedBy', 'linkedAt', 'updatedAt'])
+                         .hasOnly(['status', 'institution_id', 'panelId', 'linked_location_ids', 'locationName', 'instName', 'linkedBy', 'linkedAt', 'updatedAt'])
                     && request.resource.data.linkedBy == request.auth.uid
                     && (
                          isSuperAdmin() ||
@@ -266,7 +286,7 @@ service cloud.firestore {
                     && resource.data.status == 'LINKED'
                     && request.resource.data.status == 'PENDING'
                     && request.resource.data.diff(resource.data).affectedKeys()
-                         .hasOnly(['status', 'institution_id', 'linked_location_ids', 'locationName', 'instName', 'updatedAt'])
+                         .hasOnly(['status', 'institution_id', 'panelId', 'linked_location_ids', 'locationName', 'instName', 'updatedAt'])
                     && (
                          isSuperAdmin() ||
                          'ADM' in get(/databases/$(database)/documents/institutions/$(resource.data.institution_id)/users/$(request.auth.uid)).data.roles ||
@@ -278,7 +298,7 @@ service cloud.firestore {
                     && resource.data.status == 'LINKED'
                     && request.resource.data.status == 'LINKED'
                     && request.resource.data.diff(resource.data).affectedKeys()
-                         .hasOnly(['linked_location_ids', 'locationName', 'updatedAt'])
+                         .hasOnly(['panelId', 'linked_location_ids', 'locationName', 'updatedAt'])
                     && (
                          isSuperAdmin() ||
                          'ADM' in get(/databases/$(database)/documents/institutions/$(resource.data.institution_id)/users/$(request.auth.uid)).data.roles ||

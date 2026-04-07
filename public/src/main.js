@@ -1563,17 +1563,35 @@ function render() {
                 }
             }, 200);
         } else if (state.currentView === 'panel') {
-            activeViewElement.innerHTML = Templates.panel(
-                state.patients,
-                state.user.uid,
-                state.attendedToday,
-                state.config,
-                state.announcementTemplates,
-                state.currentAnnouncement,
-                state.isPanelAudioActive,
-                state._panelCallHistory || []
-            );
+            // Painel modal: o shell HTML é renderizado UMA VEZ (ou quando o
+            // estado de áudio muda); o conteúdo é gerido pelo motor unificado
+            // PanelCore + PanelView, evitando re-render destrutivo a cada
+            // snapshot do Firestore.
+            const _alreadyMounted = !!document.getElementById('modal-panel-root');
+            const _audioChanged = state._panelShellAudio !== state.isPanelAudioActive;
+            if (!_alreadyMounted || _audioChanged) {
+                activeViewElement.innerHTML = Templates.panel(
+                    state.patients,
+                    state.user.uid,
+                    state.attendedToday,
+                    state.config,
+                    state.announcementTemplates,
+                    state.currentAnnouncement,
+                    state.isPanelAudioActive,
+                    state._panelCallHistory || []
+                );
+                state._panelShellAudio = state.isPanelAudioActive;
+                destroyModalPanel(); // shell foi recriado → mount precisa refazer
+            }
+            if (state.isPanelAudioActive) {
+                setTimeout(() => mountModalPanel(), 50);
+            } else {
+                destroyModalPanel();
+            }
         } else {
+            // Saiu da view 'panel': desmonta o painel modal se houver
+            destroyModalPanel();
+            state._panelShellAudio = undefined;
             activeViewElement.innerHTML = Templates[state.currentView](
                 state.patients,
                 state.user.uid,
@@ -4502,6 +4520,58 @@ if (!state.callQueue) state.callQueue = [];
 if (!state._panelCallHistory) state._panelCallHistory = [];
 const _MAX_PANEL_HISTORY = 8;
 let _isProcessingCallQueue = false;
+
+// ─── PAINEL MODAL UNIFICADO (mount/destroy) ─────────────────────────────────
+// Usa src/panel/* para renderizar o painel dentro do SPA exatamente com o
+// mesmo motor da TV standalone. Áudio continua sendo tratado pela fila legada
+// (queueCallForPanel/processCallQueue/playCallSound) — o motor novo é usado
+// só para display, evitando duplicação de áudio.
+let _modalPanelInstance = null;
+async function mountModalPanel() {
+    const host = document.getElementById('modal-panel-root');
+    if (!host) return;
+    if (_modalPanelInstance) return; // já montado
+
+    try {
+        const [{ SpaSession }, { PanelCore }, { mountPanelView }] = await Promise.all([
+            import('./panel/panelSession.js'),
+            import('./panel/panelCore.js'),
+            import('./panel/panelView.js'),
+        ]);
+
+        const panelId = state.config?.defaultPanelId || null;
+        const session = new SpaSession({
+            db,
+            instId: state.establishmentId,
+            panelId,
+            fallbackName: state.config?.nomeInstituicao || 'Painel',
+        });
+        const { instId, panelConfig, meta } = await session.getConfig();
+
+        const view = await mountPanelView(host, { panelConfig, meta });
+        const core = new PanelCore({
+            db, instId, panelConfig,
+            onUpdate: (s) => view.update(s),
+        });
+        await core.start();
+
+        _modalPanelInstance = {
+            destroy() {
+                try { core.stop(); } catch (_) {}
+                try { view.destroy(); } catch (_) {}
+            },
+        };
+    } catch (e) {
+        console.warn('[mountModalPanel]', e);
+    }
+}
+function destroyModalPanel() {
+    if (_modalPanelInstance) {
+        _modalPanelInstance.destroy();
+        _modalPanelInstance = null;
+    }
+}
+window._destroyModalPanel = destroyModalPanel;
 
 /** Enfileira um chamado de paciente no fim da fila (ordem normal). */
 function queueCallForPanel(patient) {

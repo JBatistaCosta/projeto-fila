@@ -1,0 +1,189 @@
+// src/panel/panelCore.js
+// Motor de assinaturas Firestore para um painel de chamadas.
+// Carrega filas (queues) → assina patients → emite onUpdate({...}, deltas).
+// Emite também o anúncio atual e comandos remotos (REFRESH/globalAlert).
+
+import {
+    collection, doc, onSnapshot, getDocs, query, where, orderBy, limit,
+} from 'https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js';
+import { getQueueIdForPatient, buildCallDest } from './roomResolver.js';
+
+const MAX_HISTORY_DEFAULT = 8;
+
+export class PanelCore {
+    /**
+     * @param {object} args
+     * @param {import('firebase/firestore').Firestore} args.db
+     * @param {string} args.instId
+     * @param {object} args.panelConfig - { queueIds[], historyLimit, listenCommands? }
+     * @param {(state, deltas) => void} args.onUpdate
+     */
+    constructor({ db, instId, panelConfig, onUpdate }) {
+        this.db = db;
+        this.instId = instId;
+        this.cfg = panelConfig || {};
+        this.onUpdate = onUpdate || (() => {});
+        this._unsubs = [];
+        this._queues = [];     // [{ id, callerLocationIds, _legacyLocationIds }]
+        this._lastCallId = null;
+        this._history = [];
+        this._currentCall = null;
+        this._announcement = null;
+        this._waitingCount = 0;
+        this._lastCommandTs = null;
+    }
+
+    async start() {
+        if (!this.db || !this.instId) {
+            console.warn('[PanelCore] missing db or instId');
+            return;
+        }
+        await this._loadQueues();
+        this._subscribePatients();
+        this._subscribeAnnouncement();
+        if (this.cfg.listenCommands) this._subscribeCommands();
+    }
+
+    stop() {
+        for (const u of this._unsubs) { try { u(); } catch (_) {} }
+        this._unsubs = [];
+    }
+
+    // ── Filas (snapshot único na boot — refresh periódico opcional) ─────────
+    async _loadQueues() {
+        const queueIds = Array.isArray(this.cfg.queueIds) ? this.cfg.queueIds : [];
+
+        // Modo retrocompat: a TV antiga não tem queueIds, mas tem _legacyLocationIds
+        // já injetado pelo PanelSession.
+        if (queueIds.length === 0 && Array.isArray(this.cfg._legacyLocationIds)) {
+            this._queues = [{
+                id: '__legacy__',
+                callerLocationIds: [],
+                _legacyLocationIds: this.cfg._legacyLocationIds,
+            }];
+            return;
+        }
+
+        if (queueIds.length === 0) {
+            // Sem filas configuradas → painel "aberto" (mostra todas as chamadas).
+            this._queues = [{ id: '__all__', callerLocationIds: [] }];
+            return;
+        }
+
+        try {
+            const snap = await getDocs(collection(this.db, `institutions/${this.instId}/queues`));
+            this._queues = snap.docs
+                .filter(d => queueIds.includes(d.id))
+                .map(d => ({ id: d.id, ...d.data() }));
+        } catch (e) {
+            console.warn('[PanelCore] failed to load queues:', e);
+            this._queues = [{ id: '__all__', callerLocationIds: [] }];
+        }
+    }
+
+    // ── Patients (current call + history + waiting count) ───────────────────
+    _subscribePatients() {
+        const q = query(
+            collection(this.db, `institutions/${this.instId}/patients`),
+            orderBy('callTimestamp', 'desc'),
+            limit(15)
+        );
+
+        const unsub = onSnapshot(q, (snap) => {
+            const called = snap.docs
+                .map(d => ({ id: d.id, ...d.data() }))
+                .filter(p => (p.status || '').startsWith('chamado-') && !p.isDeleted)
+                .filter(p => getQueueIdForPatient(p, this._queues) !== null);
+
+            if (called.length === 0) return;
+
+            const top = called[0];
+            const isNew = top.id !== this._lastCallId
+                || (top.callTimestamp?.seconds || 0) > (this._currentCall?.callTimestamp?.seconds || 0);
+
+            this._currentCall = top;
+
+            if (isNew) {
+                this._lastCallId = top.id;
+                this._pushHistory(top);
+                this._emit({ newCall: top });
+            } else {
+                this._emit({});
+            }
+        }, (err) => console.warn('[PanelCore] patients onSnapshot error:', err));
+        this._unsubs.push(unsub);
+
+        // Contagem de espera (todos da instituição com status aguardando-*)
+        const qAll = collection(this.db, `institutions/${this.instId}/patients`);
+        const unsubAll = onSnapshot(qAll, (snap) => {
+            this._waitingCount = snap.docs.filter(d => {
+                const data = d.data();
+                return (data.status || '').startsWith('aguardando-') && !data.isDeleted;
+            }).length;
+            this._emit({});
+        }, () => {});
+        this._unsubs.push(unsubAll);
+    }
+
+    _pushHistory(patient) {
+        const limit = this.cfg.historyLimit || MAX_HISTORY_DEFAULT;
+        const dest = buildCallDest(patient);
+        const now = new Date();
+        const time = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+        const ticket = patient.queueTicket || patient.ticket || (patient.id || '').slice(-4).toUpperCase();
+        // evita duplicar item se o mesmo ticket for re-disparado em sequência
+        if (this._history.length > 0 && this._history[0].id === patient.id) return;
+        this._history.unshift({
+            id: patient.id,
+            name: patient.name || '—',
+            destination: dest,
+            ticket,
+            time,
+        });
+        if (this._history.length > limit) this._history.pop();
+    }
+
+    // ── Anúncio institucional em tempo real ─────────────────────────────────
+    _subscribeAnnouncement() {
+        const ref = doc(this.db, `institutions/${this.instId}/currentAnnouncement/latest`);
+        const unsub = onSnapshot(ref, (snap) => {
+            if (!snap.exists()) { this._announcement = null; this._emit({}); return; }
+            this._announcement = snap.data();
+            this._emit({ newAnnouncement: this._announcement });
+        }, () => {});
+        this._unsubs.push(unsub);
+    }
+
+    // ── Comandos remotos (opcional) ─────────────────────────────────────────
+    _subscribeCommands() {
+        const ref = doc(this.db, `institutions/${this.instId}/configurations/tv_commands`);
+        const unsub = onSnapshot(ref, (snap) => {
+            if (!snap.exists()) return;
+            const data = snap.data();
+            const ts = data.timestamp?.seconds ?? 0;
+            if (data.lastCommand === 'REFRESH') {
+                if (this._lastCommandTs !== null && ts > this._lastCommandTs) {
+                    this._emit({ command: { type: 'REFRESH' } });
+                }
+                this._lastCommandTs = ts;
+            } else if (this._lastCommandTs === null) {
+                this._lastCommandTs = ts;
+            }
+            const alertText = (data.globalAlert || '').trim();
+            const alertTs = data.alertTimestamp?.seconds ?? 0;
+            if (alertText && alertTs) {
+                this._emit({ command: { type: 'GLOBAL_ALERT', text: alertText, ts: alertTs } });
+            }
+        }, () => {});
+        this._unsubs.push(unsub);
+    }
+
+    _emit(deltas) {
+        this.onUpdate({
+            currentCall: this._currentCall,
+            history: this._history.slice(),
+            announcement: this._announcement,
+            waitingCount: this._waitingCount,
+        }, deltas || {});
+    }
+}
