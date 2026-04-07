@@ -4762,17 +4762,17 @@ class ReceptionCadastroModal {
         const canEdit = !!(state.permissions?.module_reception_edit || state.permissions?.is_sys_admin);
         const overlay = document.createElement('div');
         overlay.id = 'reception-cadastro-overlay';
-        overlay.className = 'fixed inset-0 bg-black/60 z-[9998] flex items-start justify-center overflow-y-auto p-3';
+        overlay.className = 'fixed inset-0 bg-black/60 z-[9998] flex items-center justify-center p-3';
         overlay.innerHTML = `
-            <div class="bg-white rounded-xl shadow-2xl w-full max-w-5xl my-4 relative flex flex-col">
-                <div class="flex items-center justify-between px-5 py-3 border-b bg-green-50 rounded-t-xl sticky top-0 z-10">
+            <div class="bg-white rounded-xl shadow-2xl w-full max-w-5xl flex flex-col" style="height:92vh;max-height:92vh">
+                <div class="flex items-center justify-between px-5 py-3 border-b bg-green-50 rounded-t-xl flex-shrink-0">
                     <h2 class="text-base font-bold text-green-800 flex items-center gap-2">
                         <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" viewBox="0 0 20 20" fill="currentColor"><path d="M8 9a3 3 0 100-6 3 3 0 000 6zM8 11a6 6 0 016 6H2a6 6 0 016-6z"/><path d="M16 7a1 1 0 10-2 0v1h-1a1 1 0 100 2h1v1a1 1 0 102 0v-1h1a1 1 0 100-2h-1V7z"/></svg>
                         Cadastrar Novo Paciente
                     </h2>
-                    <button id="close-rcm-btn" class="text-gray-400 hover:text-gray-700 text-2xl font-bold leading-none" title="Fechar">×</button>
+                    <button id="close-rcm-btn" class="text-gray-400 hover:text-gray-700 text-2xl font-bold leading-none w-8 h-8 flex items-center justify-center rounded-full hover:bg-green-100 transition" title="Fechar">×</button>
                 </div>
-                <div id="rcm-body" class="overflow-y-auto" style="max-height:calc(100vh - 120px)">
+                <div id="rcm-body" class="overflow-y-auto flex-1 p-1">
                     ${Templates.cadastro(canEdit)}
                 </div>
             </div>`;
