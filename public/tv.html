@@ -117,7 +117,7 @@
         </div>
 
         <!-- Painel direito — código + QR (fundo escuro) -->
-        <div class="pair-code-panel flex-1 flex flex-col items-center justify-center p-10 gap-5">
+        <div class="pair-code-panel flex-1 flex flex-col items-center justify-center p-8 gap-4">
             <p class="text-xs font-bold text-slate-500 uppercase tracking-widest">Código de Pareamento</p>
 
             <div id="pairing-code"
@@ -125,15 +125,23 @@
                 ——————
             </div>
 
-            <!-- QR Code -->
-            <div id="qrcode-container" class="flex justify-center rounded-xl overflow-hidden p-1" style="background:#0f172a"></div>
+            <!-- QR Code — exibido com fundo ligeiramente contrastado para leitura -->
+            <div id="qrcode-container"
+                 class="flex items-center justify-center rounded-2xl overflow-hidden"
+                 style="background:#1e293b; min-width:212px; min-height:212px; padding:6px;">
+                <!-- preenchido por renderQR() -->
+                <span class="text-slate-600 text-xs">A gerar QR…</span>
+            </div>
+
+            <!-- Link direto para a página de pareamento -->
+            <p id="pair-link-label" class="text-slate-600 text-[10px] text-center break-all px-2"></p>
 
             <!-- Countdown -->
             <div id="code-timer" class="text-slate-500 text-sm">
                 Renova em <span class="font-mono text-indigo-400">05:00</span>
             </div>
 
-            <div class="w-full border-t border-slate-800 pt-4 flex flex-col items-center gap-1">
+            <div class="w-full border-t border-slate-800 pt-3 flex flex-col items-center gap-1">
                 <p class="text-slate-600 text-[10px] text-center">Escaneie o QR Code ou informe o código ao administrador</p>
                 <p class="text-slate-700 text-[10px] font-mono" id="device-id-label"></p>
             </div>
@@ -158,7 +166,7 @@
 <!-- ═══════════════════════════════════════════════
      QRCode library (lightweight, CDN)
 ═══════════════════════════════════════════════════ -->
-<script src="https://cdn.jsdelivr.net/npm/qrcode@1.5.3/build/qrcode.min.js"></script>
+<script src="./assets/qrcode.min.js"></script>
 <script type="module" src="./src/tv.js"></script>
 </body>
 </html>
