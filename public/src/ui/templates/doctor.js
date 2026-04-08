@@ -880,6 +880,147 @@ export const doctor = (patients, userUid, state) => {
                             <!-- FORM FIELDS — acordeões -->
                             <div id="aih-form-fields" class="space-y-2">
 
+                                <!-- Seção 0a: Estabelecimento -->
+                                <details class="border border-violet-200 rounded-lg bg-white overflow-hidden">
+                                    <summary class="flex items-center gap-2 px-3 py-2 text-xs font-bold text-violet-800 cursor-pointer select-none hover:bg-violet-50 list-none">
+                                        <span class="mr-1">🏢</span> Estabelecimento
+                                    </summary>
+                                    <div class="px-3 pb-3 pt-2 space-y-2">
+                                        <!-- Solicitante -->
+                                        <div class="grid grid-cols-3 gap-3">
+                                            <div class="col-span-2">
+                                                <label class="block text-[10px] font-bold text-violet-700 uppercase tracking-wide mb-1">Nome do Estabelecimento Solicitante</label>
+                                                <input type="text" id="aih-estab-solicitante" placeholder="Nome da instituição solicitante"
+                                                    class="w-full border border-violet-300 rounded-lg p-2 text-xs focus:ring-2 focus:ring-violet-400 bg-white">
+                                            </div>
+                                            <div>
+                                                <label class="block text-[10px] font-bold text-violet-700 uppercase tracking-wide mb-1">CNES Solicitante</label>
+                                                <input type="text" id="aih-cnes-solicitante" placeholder="Ex: 1234567"
+                                                    class="w-full border border-violet-300 rounded-lg p-2 text-xs focus:ring-2 focus:ring-violet-400 bg-white font-mono">
+                                            </div>
+                                        </div>
+                                        <!-- Executante -->
+                                        <div class="grid grid-cols-3 gap-3">
+                                            <div class="col-span-2">
+                                                <label class="block text-[10px] font-bold text-violet-700 uppercase tracking-wide mb-1">Nome do Estabelecimento Executante</label>
+                                                <input type="text" id="aih-estab-executante" placeholder="Nome da instituição executante"
+                                                    class="w-full border border-violet-300 rounded-lg p-2 text-xs focus:ring-2 focus:ring-violet-400 bg-white">
+                                            </div>
+                                            <div>
+                                                <label class="block text-[10px] font-bold text-violet-700 uppercase tracking-wide mb-1">CNES Executante</label>
+                                                <input type="text" id="aih-cnes-executante" placeholder="Ex: 1234567"
+                                                    class="w-full border border-violet-300 rounded-lg p-2 text-xs focus:ring-2 focus:ring-violet-400 bg-white font-mono">
+                                            </div>
+                                        </div>
+                                        <p class="text-[9px] text-violet-400 mt-1">Solicitante e executante são a mesma instituição quando não há regulação externa.</p>
+                                    </div>
+                                </details>
+
+                                <!-- Seção 0b: Dados do Paciente -->
+                                <details class="border border-violet-200 rounded-lg bg-white overflow-hidden">
+                                    <summary class="flex items-center gap-2 px-3 py-2 text-xs font-bold text-violet-800 cursor-pointer select-none hover:bg-violet-50 list-none">
+                                        <span class="mr-1">👤</span> Dados do Paciente
+                                    </summary>
+                                    <div class="px-3 pb-3 pt-2 space-y-2">
+                                        <!-- Linha 1: Nome + Prontuário -->
+                                        <div class="grid grid-cols-3 gap-3">
+                                            <div class="col-span-2">
+                                                <label class="block text-[10px] font-bold text-violet-700 uppercase tracking-wide mb-1">Nome Completo</label>
+                                                <input type="text" id="aih-pac-nome" placeholder="Nome completo do paciente"
+                                                    class="w-full border border-violet-300 rounded-lg p-2 text-xs focus:ring-2 focus:ring-violet-400 bg-white">
+                                            </div>
+                                            <div>
+                                                <label class="block text-[10px] font-bold text-violet-700 uppercase tracking-wide mb-1">Prontuário</label>
+                                                <input type="text" id="aih-pac-prontuario" placeholder="Nº prontuário"
+                                                    class="w-full border border-violet-300 rounded-lg p-2 text-xs focus:ring-2 focus:ring-violet-400 bg-white">
+                                            </div>
+                                        </div>
+                                        <!-- Linha 2: CNS + Nascimento + Sexo + Raça/Cor -->
+                                        <div class="grid grid-cols-4 gap-3">
+                                            <div>
+                                                <label class="block text-[10px] font-bold text-violet-700 uppercase tracking-wide mb-1">CNS</label>
+                                                <input type="text" id="aih-pac-cns" placeholder="Cartão SUS"
+                                                    class="w-full border border-violet-300 rounded-lg p-2 text-xs focus:ring-2 focus:ring-violet-400 bg-white">
+                                            </div>
+                                            <div>
+                                                <label class="block text-[10px] font-bold text-violet-700 uppercase tracking-wide mb-1">Nascimento</label>
+                                                <input type="text" id="aih-pac-nascimento" placeholder="DD/MM/AAAA"
+                                                    class="w-full border border-violet-300 rounded-lg p-2 text-xs focus:ring-2 focus:ring-violet-400 bg-white">
+                                            </div>
+                                            <div>
+                                                <label class="block text-[10px] font-bold text-violet-700 uppercase tracking-wide mb-1">Sexo</label>
+                                                <select id="aih-pac-sexo"
+                                                    class="w-full border border-violet-300 rounded-lg p-2 text-xs focus:ring-2 focus:ring-violet-400 bg-white">
+                                                    <option value="">—</option>
+                                                    <option value="M">Masculino</option>
+                                                    <option value="F">Feminino</option>
+                                                </select>
+                                            </div>
+                                            <div>
+                                                <label class="block text-[10px] font-bold text-violet-700 uppercase tracking-wide mb-1">Raça/Cor</label>
+                                                <input type="text" id="aih-pac-raca" placeholder="Ex: Parda"
+                                                    class="w-full border border-violet-300 rounded-lg p-2 text-xs focus:ring-2 focus:ring-violet-400 bg-white">
+                                            </div>
+                                        </div>
+                                        <!-- Linha 3: Nome da Mãe + Tel1 -->
+                                        <div class="grid grid-cols-3 gap-3">
+                                            <div class="col-span-2">
+                                                <label class="block text-[10px] font-bold text-violet-700 uppercase tracking-wide mb-1">Nome da Mãe</label>
+                                                <input type="text" id="aih-pac-mae" placeholder="Nome completo da mãe"
+                                                    class="w-full border border-violet-300 rounded-lg p-2 text-xs focus:ring-2 focus:ring-violet-400 bg-white">
+                                            </div>
+                                            <div>
+                                                <label class="block text-[10px] font-bold text-violet-700 uppercase tracking-wide mb-1">Telefone</label>
+                                                <input type="text" id="aih-pac-tel1" placeholder="(00) 00000-0000"
+                                                    class="w-full border border-violet-300 rounded-lg p-2 text-xs focus:ring-2 focus:ring-violet-400 bg-white">
+                                            </div>
+                                        </div>
+                                        <!-- Linha 4: Responsável + Tel2 -->
+                                        <div class="grid grid-cols-3 gap-3">
+                                            <div class="col-span-2">
+                                                <label class="block text-[10px] font-bold text-violet-700 uppercase tracking-wide mb-1">Responsável <span class="text-violet-400 font-normal normal-case">(opcional)</span></label>
+                                                <input type="text" id="aih-pac-responsavel" placeholder="Nome do responsável"
+                                                    class="w-full border border-violet-300 rounded-lg p-2 text-xs focus:ring-2 focus:ring-violet-400 bg-white">
+                                            </div>
+                                            <div>
+                                                <label class="block text-[10px] font-bold text-violet-700 uppercase tracking-wide mb-1">Telefone 2</label>
+                                                <input type="text" id="aih-pac-tel2" placeholder="(00) 00000-0000"
+                                                    class="w-full border border-violet-300 rounded-lg p-2 text-xs focus:ring-2 focus:ring-violet-400 bg-white">
+                                            </div>
+                                        </div>
+                                        <!-- Linha 5: Endereço -->
+                                        <div>
+                                            <label class="block text-[10px] font-bold text-violet-700 uppercase tracking-wide mb-1">Endereço</label>
+                                            <input type="text" id="aih-pac-endereco" placeholder="Logradouro, número, complemento"
+                                                class="w-full border border-violet-300 rounded-lg p-2 text-xs focus:ring-2 focus:ring-violet-400 bg-white">
+                                        </div>
+                                        <!-- Linha 6: Município + IBGE + UF -->
+                                        <div class="grid grid-cols-4 gap-3">
+                                            <div class="col-span-2">
+                                                <label class="block text-[10px] font-bold text-violet-700 uppercase tracking-wide mb-1">Município</label>
+                                                <input type="text" id="aih-pac-municipio" placeholder="Cidade"
+                                                    class="w-full border border-violet-300 rounded-lg p-2 text-xs focus:ring-2 focus:ring-violet-400 bg-white">
+                                            </div>
+                                            <div>
+                                                <label class="block text-[10px] font-bold text-violet-700 uppercase tracking-wide mb-1">IBGE</label>
+                                                <input type="text" id="aih-pac-ibge" placeholder="Cód. IBGE"
+                                                    class="w-full border border-violet-300 rounded-lg p-2 text-xs focus:ring-2 focus:ring-violet-400 bg-white font-mono">
+                                            </div>
+                                            <div>
+                                                <label class="block text-[10px] font-bold text-violet-700 uppercase tracking-wide mb-1">UF</label>
+                                                <input type="text" id="aih-pac-uf" placeholder="SP" maxlength="2"
+                                                    class="w-full border border-violet-300 rounded-lg p-2 text-xs focus:ring-2 focus:ring-violet-400 bg-white uppercase">
+                                            </div>
+                                        </div>
+                                        <!-- Linha 7: CEP -->
+                                        <div class="w-40">
+                                            <label class="block text-[10px] font-bold text-violet-700 uppercase tracking-wide mb-1">CEP</label>
+                                            <input type="text" id="aih-pac-cep" placeholder="00000-000"
+                                                class="w-full border border-violet-300 rounded-lg p-2 text-xs focus:ring-2 focus:ring-violet-400 bg-white">
+                                        </div>
+                                    </div>
+                                </details>
+
                                 <!-- Seção 1: Principais Sinais e Sintomas -->
                                 <details open class="border border-violet-200 rounded-lg bg-white overflow-hidden">
                                     <summary class="flex items-center gap-2 px-3 py-2 text-xs font-bold text-violet-800 cursor-pointer select-none hover:bg-violet-50 list-none">

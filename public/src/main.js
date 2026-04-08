@@ -6290,25 +6290,27 @@ window.handlePrintAIH = async function handlePrintAIH(patientId) {
 
     const templateData = {
         logo2: state.config?.logo2_url ? `<img src="${state.config.logo2_url}" style="max-height:100%;max-width:100%">` : '',
-        nome_estab_solicitante: state.config?.nomeInstituicao || '',
-        cnes_solicitante: state.config?.cnes || '',
-        nome_estab_executante: state.config?.nomeInstituicao || '',
-        cnes_executante: state.config?.cnes || '',
-        nome_paciente: patient.nomeCompleto || '',
-        prontuario: patient.prontuario || '',
-        cns: patient.cns || '',
-        data_nascimento: patient.dataNascimento ? Helpers.formatBirthdateString(patient.dataNascimento) : '',
-        sexo: patient.sexo || '',
-        raca_cor: patient.racaCor || patient.raca_cor || '',
-        nome_mae: patient.nomeMae || '',
-        telefone1: patient.tel1 || patient.telefone || '',
-        responsavel: patient.responsavelNome || '',
-        telefone2: patient.tel2 || '',
-        endereco: pacEndereco,
-        municipio: patient.cidade || '',
-        ibge: patient.ibge || '',
-        uf: patient.uf || '',
-        cep: cepFmt,
+        // Estabelecimento: formulário → automático
+        nome_estab_solicitante: aihDados.estabSolicitante || state.config?.nomeInstituicao || '',
+        cnes_solicitante:       aihDados.cnesSolicitante  || state.config?.cnes || '',
+        nome_estab_executante:  aihDados.estabExecutante  || state.config?.nomeInstituicao || '',
+        cnes_executante:        aihDados.cnesExecutante   || state.config?.cnes || '',
+        // Paciente: formulário → banco de dados
+        nome_paciente:   aihDados.pacNome        || patient.nomeCompleto || '',
+        prontuario:      aihDados.pacProntuario  || patient.prontuario   || '',
+        cns:             aihDados.pacCns         || patient.cns          || '',
+        data_nascimento: aihDados.pacNascimento  || (patient.dataNascimento ? Helpers.formatBirthdateString(patient.dataNascimento) : ''),
+        sexo:            aihDados.pacSexo        || patient.sexo         || '',
+        raca_cor:        aihDados.pacRaca        || patient.racaCor || patient.raca_cor || '',
+        nome_mae:        aihDados.pacMae         || patient.nomeMae      || '',
+        telefone1:       aihDados.pacTel1        || patient.tel1 || patient.telefone || '',
+        responsavel:     aihDados.pacResponsavel || patient.responsavelNome || '',
+        telefone2:       aihDados.pacTel2        || patient.tel2          || '',
+        endereco:        aihDados.pacEndereco    || pacEndereco,
+        municipio:       aihDados.pacMunicipio   || patient.cidade        || '',
+        ibge:            aihDados.pacIbge        || patient.ibge          || '',
+        uf:              aihDados.pacUf          || patient.uf            || '',
+        cep:             aihDados.pacCep         || cepFmt,
         sinais_sintomas: aihDados.sinaisSintomas?.trim() || anamneseText,
         condicoes: aihDados.justificativa || '',
         resultados: aihDados.examesComp || '',
@@ -7966,6 +7968,27 @@ window.collectAihFromDom = function () {
         doctorName:         g('aih-doc-nome')?.value         || '',
         doctorCrm:          g('aih-doc-crm')?.value          || '',
         doctorUf:           (g('aih-doc-uf')?.value          || '').toUpperCase(),
+        // Estabelecimento
+        estabSolicitante:   g('aih-estab-solicitante')?.value || '',
+        cnesSolicitante:    g('aih-cnes-solicitante')?.value  || '',
+        estabExecutante:    g('aih-estab-executante')?.value  || '',
+        cnesExecutante:     g('aih-cnes-executante')?.value   || '',
+        // Paciente (editável)
+        pacNome:            g('aih-pac-nome')?.value          || '',
+        pacProntuario:      g('aih-pac-prontuario')?.value    || '',
+        pacCns:             g('aih-pac-cns')?.value           || '',
+        pacNascimento:      g('aih-pac-nascimento')?.value    || '',
+        pacSexo:            g('aih-pac-sexo')?.value          || '',
+        pacRaca:            g('aih-pac-raca')?.value          || '',
+        pacMae:             g('aih-pac-mae')?.value           || '',
+        pacTel1:            g('aih-pac-tel1')?.value          || '',
+        pacResponsavel:     g('aih-pac-responsavel')?.value   || '',
+        pacTel2:            g('aih-pac-tel2')?.value          || '',
+        pacEndereco:        g('aih-pac-endereco')?.value      || '',
+        pacMunicipio:       g('aih-pac-municipio')?.value     || '',
+        pacIbge:            g('aih-pac-ibge')?.value          || '',
+        pacUf:              (g('aih-pac-uf')?.value           || '').toUpperCase(),
+        pacCep:             g('aih-pac-cep')?.value           || '',
     };
     saveDoctorDraft(window.selectedDoctorPatientId);
 };
@@ -8061,6 +8084,28 @@ window.editAih = function () {
         set('aih-doc-nome', window._aihDraft.doctorName);
         set('aih-doc-crm', window._aihDraft.doctorCrm);
         set('aih-doc-uf', window._aihDraft.doctorUf);
+        // Estabelecimento
+        set('aih-estab-solicitante', window._aihDraft.estabSolicitante);
+        set('aih-cnes-solicitante',  window._aihDraft.cnesSolicitante);
+        set('aih-estab-executante',  window._aihDraft.estabExecutante);
+        set('aih-cnes-executante',   window._aihDraft.cnesExecutante);
+        // Paciente
+        set('aih-pac-nome',         window._aihDraft.pacNome);
+        set('aih-pac-prontuario',   window._aihDraft.pacProntuario);
+        set('aih-pac-cns',          window._aihDraft.pacCns);
+        set('aih-pac-nascimento',   window._aihDraft.pacNascimento);
+        const _sexoEl = document.getElementById('aih-pac-sexo');
+        if (_sexoEl) _sexoEl.value = window._aihDraft.pacSexo || '';
+        set('aih-pac-raca',         window._aihDraft.pacRaca);
+        set('aih-pac-mae',          window._aihDraft.pacMae);
+        set('aih-pac-tel1',         window._aihDraft.pacTel1);
+        set('aih-pac-responsavel',  window._aihDraft.pacResponsavel);
+        set('aih-pac-tel2',         window._aihDraft.pacTel2);
+        set('aih-pac-endereco',     window._aihDraft.pacEndereco);
+        set('aih-pac-municipio',    window._aihDraft.pacMunicipio);
+        set('aih-pac-ibge',         window._aihDraft.pacIbge);
+        set('aih-pac-uf',           window._aihDraft.pacUf);
+        set('aih-pac-cep',          window._aihDraft.pacCep);
     }
     saveDoctorDraft(window.selectedDoctorPatientId);
 };
@@ -8073,10 +8118,17 @@ window.discardAih = function () {
          'aih-cid-secundario','aih-diag-secundario-nome','aih-proc-codigo',
          'aih-proc-nome','aih-justificativa','aih-exames-comp',
          'aih-sinais-sintomas','aih-doc-nome','aih-doc-crm','aih-doc-uf',
+         'aih-estab-solicitante','aih-cnes-solicitante','aih-estab-executante','aih-cnes-executante',
+         'aih-pac-nome','aih-pac-prontuario','aih-pac-cns','aih-pac-nascimento',
+         'aih-pac-raca','aih-pac-mae','aih-pac-tel1','aih-pac-responsavel','aih-pac-tel2',
+         'aih-pac-endereco','aih-pac-municipio','aih-pac-ibge','aih-pac-uf','aih-pac-cep',
          'fa-motivo','fa-hda','fa-antecedentes','fa-medicamentos','fa-comorbidades',
          'fa-alergias','fa-exame-fisico','fa-hipoteses','fa-conduta-inicial'].forEach(id => {
             const el = document.getElementById(id); if (el) el.value = '';
         });
+        // Limpar select de sexo do paciente
+        const _dscEl = document.getElementById('aih-pac-sexo');
+        if (_dscEl) _dscEl.value = '';
         document.getElementById('aih-form-fields')?.classList.remove('hidden');
         document.getElementById('aih-finalized-summary')?.classList.add('hidden');
         document.getElementById('aih-fields')?.classList.add('hidden');
@@ -8174,13 +8226,41 @@ window.finalizeFolhaAdmissao = function () {
     document.getElementById('fa-finalized-summary')?.classList.remove('hidden');
     // Revelar campos AIH após salvar a Ficha
     document.getElementById('aih-fields')?.classList.remove('hidden');
-    // Pré-preencher Dados do Médico a partir de doctorSettings (apenas se ainda vazios)
+    // Pré-preencher todos os campos AIH (se ainda vazios)
     try {
         const ds = JSON.parse(localStorage.getItem('doctorSettings') || '{}');
         const setIfEmpty = (id, val) => { const e = document.getElementById(id); if (e && !e.value) e.value = val || ''; };
+        // Médico
         setIfEmpty('aih-doc-nome', ds.name);
         setIfEmpty('aih-doc-crm',  ds.crm);
         setIfEmpty('aih-doc-uf',   ds.uf);
+        // Estabelecimento
+        setIfEmpty('aih-estab-solicitante', state.config?.nomeInstituicao || '');
+        setIfEmpty('aih-cnes-solicitante',  state.config?.cnes || '');
+        setIfEmpty('aih-estab-executante',  state.config?.nomeInstituicao || '');
+        setIfEmpty('aih-cnes-executante',   state.config?.cnes || '');
+        // Paciente
+        const _aihPat = state.patients?.find(p => p.id === window.selectedDoctorPatientId);
+        if (_aihPat) {
+            setIfEmpty('aih-pac-nome',        _aihPat.nomeCompleto || _aihPat.name || '');
+            setIfEmpty('aih-pac-prontuario',  _aihPat.prontuario || '');
+            setIfEmpty('aih-pac-cns',         _aihPat.cns || '');
+            setIfEmpty('aih-pac-nascimento',  _aihPat.dataNascimento
+                ? (Helpers?.formatBirthdateString?.(_aihPat.dataNascimento) || _aihPat.dataNascimento) : '');
+            const _sexoEl2 = document.getElementById('aih-pac-sexo');
+            if (_sexoEl2 && !_sexoEl2.value) _sexoEl2.value = _aihPat.sexo || '';
+            setIfEmpty('aih-pac-raca',        _aihPat.racaCor || _aihPat.raca_cor || '');
+            setIfEmpty('aih-pac-mae',         _aihPat.nomeMae || '');
+            setIfEmpty('aih-pac-tel1',        _aihPat.tel1 || _aihPat.telefone || '');
+            setIfEmpty('aih-pac-responsavel', _aihPat.responsavelNome || '');
+            setIfEmpty('aih-pac-tel2',        _aihPat.tel2 || '');
+            const _ep = [_aihPat.logradouro, _aihPat.semNumero ? 'S/N' : _aihPat.numero, _aihPat.complemento].filter(Boolean);
+            setIfEmpty('aih-pac-endereco',    _ep.join(', '));
+            setIfEmpty('aih-pac-municipio',   _aihPat.cidade || '');
+            setIfEmpty('aih-pac-ibge',        _aihPat.ibge || '');
+            setIfEmpty('aih-pac-uf',          _aihPat.uf || '');
+            setIfEmpty('aih-pac-cep', (_aihPat.cep || '').replace(/\D/g,'').replace(/^(\d{5})(\d{3})$/, '$1-$2'));
+        }
     } catch (_) {}
 };
 
@@ -9616,6 +9696,28 @@ function loadDoctorDraft(patientId) {
             setA('aih-doc-nome', d.aihData.doctorName);
             setA('aih-doc-crm', d.aihData.doctorCrm);
             setA('aih-doc-uf', d.aihData.doctorUf);
+            // Estabelecimento
+            setA('aih-estab-solicitante', d.aihData.estabSolicitante);
+            setA('aih-cnes-solicitante',  d.aihData.cnesSolicitante);
+            setA('aih-estab-executante',  d.aihData.estabExecutante);
+            setA('aih-cnes-executante',   d.aihData.cnesExecutante);
+            // Paciente
+            setA('aih-pac-nome',        d.aihData.pacNome);
+            setA('aih-pac-prontuario',  d.aihData.pacProntuario);
+            setA('aih-pac-cns',         d.aihData.pacCns);
+            setA('aih-pac-nascimento',  d.aihData.pacNascimento);
+            const _dSexoEl = document.getElementById('aih-pac-sexo');
+            if (_dSexoEl && d.aihData.pacSexo) _dSexoEl.value = d.aihData.pacSexo;
+            setA('aih-pac-raca',        d.aihData.pacRaca);
+            setA('aih-pac-mae',         d.aihData.pacMae);
+            setA('aih-pac-tel1',        d.aihData.pacTel1);
+            setA('aih-pac-responsavel', d.aihData.pacResponsavel);
+            setA('aih-pac-tel2',        d.aihData.pacTel2);
+            setA('aih-pac-endereco',    d.aihData.pacEndereco);
+            setA('aih-pac-municipio',   d.aihData.pacMunicipio);
+            setA('aih-pac-ibge',        d.aihData.pacIbge);
+            setA('aih-pac-uf',          d.aihData.pacUf);
+            setA('aih-pac-cep',         d.aihData.pacCep);
             if (d.aihFinalized) { setTimeout(() => window.finalizeAih?.(), 50); }
         }
         // Restaurar Folha de Admissão
