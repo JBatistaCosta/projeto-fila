@@ -220,6 +220,7 @@ export const doctor = (patients, userUid, state) => {
         const _faFinalized  = _draftData?.faFinalized || false;
         const _ref          = _draftData?.referralData || null;
         const _refManPri = _ref?.manchesterPriority  ?? 4;
+        const _aihDocTipo   = _draftData?.aihData?.doctorTipoDoc || 'CNS';
 
         // Render prescriptions
         const receitasList = activePatient.receitas || [];
@@ -1157,7 +1158,8 @@ export const doctor = (patients, userUid, state) => {
                                     <summary class="flex items-center gap-2 px-3 py-2 text-xs font-bold text-violet-800 cursor-pointer select-none hover:bg-violet-50 list-none">
                                         <span class="mr-1">👨‍⚕️</span> Dados do Médico Solicitante
                                     </summary>
-                                    <div class="px-3 pb-3 pt-2">
+                                    <div class="px-3 pb-3 pt-2 space-y-2">
+                                        <!-- Linha 1: Nome + CRM -->
                                         <div class="grid grid-cols-3 gap-3">
                                             <div class="col-span-2">
                                                 <label class="block text-[10px] font-bold text-violet-700 uppercase tracking-wide mb-1">Nome do Médico</label>
@@ -1170,10 +1172,34 @@ export const doctor = (patients, userUid, state) => {
                                                     class="w-full border border-violet-300 rounded-lg p-2 text-xs focus:ring-2 focus:ring-violet-400 bg-white">
                                             </div>
                                         </div>
-                                        <div class="mt-2">
-                                            <label class="block text-[10px] font-bold text-violet-700 uppercase tracking-wide mb-1">UF do CRM</label>
-                                            <input type="text" id="aih-doc-uf" placeholder="Ex: SP" maxlength="2"
-                                                class="w-28 border border-violet-300 rounded-lg p-2 text-xs focus:ring-2 focus:ring-violet-400 bg-white uppercase">
+                                        <!-- Linha 2: UF + Tipo Documento + Número Documento -->
+                                        <div class="grid grid-cols-3 gap-3 items-end">
+                                            <div>
+                                                <label class="block text-[10px] font-bold text-violet-700 uppercase tracking-wide mb-1">UF do CRM</label>
+                                                <input type="text" id="aih-doc-uf" placeholder="Ex: SP" maxlength="2"
+                                                    class="w-full border border-violet-300 rounded-lg p-2 text-xs focus:ring-2 focus:ring-violet-400 bg-white uppercase">
+                                            </div>
+                                            <div>
+                                                <label class="block text-[10px] font-bold text-violet-700 uppercase tracking-wide mb-1">Tipo de Documento</label>
+                                                <div class="flex rounded-lg overflow-hidden border border-violet-300">
+                                                    <button type="button" id="aih-doc-tipo-cpf-btn"
+                                                        onclick="window._setAihDocTipo('CPF')"
+                                                        class="flex-1 text-xs py-2 font-bold transition cursor-pointer ${_aihDocTipo === 'CPF' ? 'bg-violet-600 text-white' : 'bg-white text-violet-700 hover:bg-violet-50'}">
+                                                        CPF
+                                                    </button>
+                                                    <button type="button" id="aih-doc-tipo-cns-btn"
+                                                        onclick="window._setAihDocTipo('CNS')"
+                                                        class="flex-1 text-xs py-2 font-bold transition cursor-pointer border-l border-violet-300 ${_aihDocTipo === 'CNS' ? 'bg-violet-600 text-white' : 'bg-white text-violet-700 hover:bg-violet-50'}">
+                                                        CNS
+                                                    </button>
+                                                </div>
+                                                <input type="hidden" id="aih-doc-tipo-doc" value="${_aihDocTipo}">
+                                            </div>
+                                            <div>
+                                                <label class="block text-[10px] font-bold text-violet-700 uppercase tracking-wide mb-1">Número do Documento</label>
+                                                <input type="text" id="aih-doc-documento" placeholder="Nº CPF ou CNS"
+                                                    class="w-full border border-violet-300 rounded-lg p-2 text-xs focus:ring-2 focus:ring-violet-400 bg-white">
+                                            </div>
                                         </div>
                                     </div>
                                 </details>
