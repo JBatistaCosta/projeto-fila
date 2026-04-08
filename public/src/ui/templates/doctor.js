@@ -215,9 +215,10 @@ export const doctor = (patients, userUid, state) => {
         const _defaultObjective  = _draftData?.objective  ?? dn.objective  ?? '';
         const _draftAssess       = _draftData?.assessment ?? null;
         // Persistência de estado dos painéis inline (desfecho, encaminhamento)
-        const _outcome   = _draftData?.outcome       || 'permanencia';
-        const _permDest  = _draftData?.permDest      || 'medicacao';
-        const _ref       = _draftData?.referralData  || null;
+        const _outcome      = _draftData?.outcome      || 'permanencia';
+        const _permDest     = _draftData?.permDest    || 'medicacao';
+        const _faFinalized  = _draftData?.faFinalized || false;
+        const _ref          = _draftData?.referralData || null;
         const _refManPri = _ref?.manchesterPriority  ?? 4;
 
         // Render prescriptions
@@ -828,47 +829,43 @@ export const doctor = (patients, userUid, state) => {
                         <div class="flex flex-wrap gap-2">
                             <label class="cursor-pointer">
                                 <input type="radio" name="permanencia-dest" value="medicacao" class="peer sr-only" ${_permDest==='medicacao'?'checked':''}
-                                    onchange="document.getElementById('aih-fields').classList.add('hidden')">
+                                    onchange="document.getElementById('aih-fields').classList.add('hidden');document.getElementById('folha-admissao-section').classList.add('hidden');">
                                 <div class="border border-blue-200 rounded-lg px-3 py-2 text-xs font-bold transition peer-checked:bg-blue-600 peer-checked:text-white peer-checked:border-blue-600 text-blue-700 hover:bg-blue-100">
                                     💊 Medicação
                                 </div>
                             </label>
                             <label class="cursor-pointer">
                                 <input type="radio" name="permanencia-dest" value="observacao" class="peer sr-only" ${_permDest==='observacao'?'checked':''}
-                                    onchange="document.getElementById('aih-fields').classList.add('hidden')">
+                                    onchange="document.getElementById('aih-fields').classList.add('hidden');document.getElementById('folha-admissao-section').classList.add('hidden');">
                                 <div class="border border-blue-200 rounded-lg px-3 py-2 text-xs font-bold transition peer-checked:bg-blue-600 peer-checked:text-white peer-checked:border-blue-600 text-blue-700 hover:bg-blue-100">
                                     👁️ Observação
                                 </div>
                             </label>
                             <label class="cursor-pointer">
                                 <input type="radio" name="permanencia-dest" value="internamento" class="peer sr-only" ${_permDest==='internamento'?'checked':''}
-                                    onchange="document.getElementById('aih-fields').classList.remove('hidden')">
+                                    onchange="document.getElementById('folha-admissao-section').classList.remove('hidden');document.getElementById('aih-fields').classList.add('hidden');">
                                 <div class="border border-blue-200 rounded-lg px-3 py-2 text-xs font-bold transition peer-checked:bg-blue-600 peer-checked:text-white peer-checked:border-blue-600 text-blue-700 hover:bg-blue-100">
                                     🛏️ Internamento
                                 </div>
                             </label>
                             <label class="cursor-pointer">
                                 <input type="radio" name="permanencia-dest" value="exame-interno" class="peer sr-only" ${_permDest==='exame-interno'?'checked':''}
-                                    onchange="document.getElementById('aih-fields').classList.add('hidden')">
+                                    onchange="document.getElementById('aih-fields').classList.add('hidden');document.getElementById('folha-admissao-section').classList.add('hidden');">
                                 <div class="border border-blue-200 rounded-lg px-3 py-2 text-xs font-bold transition peer-checked:bg-blue-600 peer-checked:text-white peer-checked:border-blue-600 text-blue-700 hover:bg-blue-100">
                                     🔬 Exame Interno (Radiologia)
                                 </div>
                             </label>
                         </div>
 
-                        <!-- ── Painel AIH — visível apenas quando "Internamento" selecionado ── -->
-                        <div id="aih-fields" class="${_permDest!=='internamento'?'hidden':''} mt-3 border-2 border-violet-300 bg-violet-50 rounded-xl p-4 space-y-3">
+                        <!-- ── Painel AIH — visível após salvar a Ficha de Admissão ── -->
+                        <div id="aih-fields" class="${_permDest!=='internamento' || !_faFinalized ? 'hidden' : ''} mt-3 border-2 border-violet-300 bg-violet-50 rounded-xl p-4 space-y-3">
                             <!-- Header com botões de ação -->
-                            <div class="flex items-center justify-between flex-wrap gap-2 mb-1">
+                            <div class="flex items-center justify-between flex-wrap gap-2 mb-2">
                                 <h4 class="text-sm font-bold text-violet-800 flex items-center gap-2">
                                     <span class="bg-violet-600 text-white rounded px-2 py-0.5 text-xs font-black">SUS</span>
                                     Laudo para Solicitação de AIH
                                 </h4>
                                 <div class="flex gap-1 flex-wrap">
-                                    <button type="button" onclick="window.importSoapToAih()"
-                                        class="text-xs px-2 py-1 bg-violet-100 border border-violet-300 text-violet-700 font-bold rounded hover:bg-violet-200 transition flex items-center gap-1" title="Importar S/Vitais/O para justificativa">
-                                        ⬇ S/V/O
-                                    </button>
                                     <button type="button" onclick="window.openAihTemplates()"
                                         class="text-xs px-2 py-1 bg-violet-100 border border-violet-300 text-violet-700 font-bold rounded hover:bg-violet-200 transition flex items-center gap-1">
                                         📑 Modelos
@@ -880,105 +877,168 @@ export const doctor = (patients, userUid, state) => {
                                 </div>
                             </div>
 
-                            <!-- FORM FIELDS (colapsável via finalizeAih) -->
-                            <div id="aih-form-fields">
-                                <!-- Linha 1: Caráter + Clínica -->
-                                <div class="grid grid-cols-2 gap-3 mb-3">
-                                    <div>
-                                        <label class="block text-xs font-bold text-violet-700 mb-1">Caráter da Internação</label>
-                                        <select id="aih-carater" class="w-full border border-violet-300 rounded-lg p-2 text-xs focus:ring-2 focus:ring-violet-400 bg-white">
-                                            <option value="urgencia">02 – Urgência / Emergência</option>
-                                            <option value="eletivo">01 – Eletivo</option>
-                                            <option value="acid-trabalho-empregado">03 – Acidente de Trabalho (Empregado)</option>
-                                            <option value="acid-trabalho-autonomo">04 – Acidente de Trabalho (Autônomo)</option>
-                                            <option value="acid-transito">05 – Acidente de Trânsito</option>
-                                        </select>
-                                    </div>
-                                    <div>
-                                        <label class="block text-xs font-bold text-violet-700 mb-1">Clínica</label>
-                                        <select id="aih-clinica" class="w-full border border-violet-300 rounded-lg p-2 text-xs focus:ring-2 focus:ring-violet-400 bg-white">
-                                            <option value="clinica">03 – Clínica Médica</option>
-                                            <option value="cirurgica">01 – Cirúrgica</option>
-                                            <option value="obstetrica">02 – Obstétrica</option>
-                                            <option value="pediatrica">04 – Pediátrica</option>
-                                            <option value="psiquiatrica">05 – Psiquiátrica</option>
-                                            <option value="tisiologia">06 – Tisiologia</option>
-                                            <option value="cr-cronica">07 – Cr. Crônica</option>
-                                            <option value="reabilitacao">08 – Reabilitação</option>
-                                        </select>
-                                    </div>
-                                </div>
+                            <!-- FORM FIELDS — acordeões -->
+                            <div id="aih-form-fields" class="space-y-2">
 
-                                <!-- Linha 2: CID Principal + Diagnóstico -->
-                                <div class="grid grid-cols-3 gap-3 mb-3">
-                                    <div>
-                                        <div class="flex items-center justify-between mb-1">
-                                            <label class="text-xs font-bold text-violet-700">CID-10 Principal</label>
-                                            <button type="button" onclick="window.importCidToAih('principal')"
-                                                class="text-[10px] px-1.5 py-0.5 bg-violet-100 border border-violet-300 text-violet-700 font-bold rounded hover:bg-violet-200 transition" title="Importar CID principal da consulta">
-                                                ⬇ CID
-                                            </button>
+                                <!-- Seção 1: Principais Sinais e Sintomas -->
+                                <details open class="border border-violet-200 rounded-lg bg-white overflow-hidden">
+                                    <summary class="flex items-center gap-2 px-3 py-2 text-xs font-bold text-violet-800 cursor-pointer select-none hover:bg-violet-50 list-none">
+                                        <span class="mr-1">🔍</span> Principais Sinais e Sintomas
+                                    </summary>
+                                    <div class="px-3 pb-3 pt-2">
+                                        <label class="block text-[10px] font-bold text-violet-700 uppercase tracking-wide mb-1">Sinais e Sintomas Principais</label>
+                                        <textarea id="aih-sinais-sintomas" rows="3" placeholder="Descreva os principais sinais e sintomas que motivaram a solicitação de internamento..."
+                                            class="w-full border border-violet-300 rounded-lg p-2 text-xs focus:ring-2 focus:ring-violet-400 bg-white resize-none"></textarea>
+                                    </div>
+                                </details>
+
+                                <!-- Seção 2: Diagnóstico e CID -->
+                                <details open class="border border-violet-200 rounded-lg bg-white overflow-hidden">
+                                    <summary class="flex items-center gap-2 px-3 py-2 text-xs font-bold text-violet-800 cursor-pointer select-none hover:bg-violet-50 list-none">
+                                        <span class="mr-1">🏥</span> Diagnóstico e CID
+                                    </summary>
+                                    <div class="px-3 pb-3 pt-2 space-y-3">
+                                        <!-- CID Principal -->
+                                        <div class="grid grid-cols-3 gap-3">
+                                            <div>
+                                                <div class="flex items-center justify-between mb-1">
+                                                    <label class="text-[10px] font-bold text-violet-700 uppercase tracking-wide">CID-10 Principal</label>
+                                                    <button type="button" onclick="window.importCidToAih('principal')"
+                                                        class="text-[9px] px-1.5 py-0.5 bg-violet-100 border border-violet-300 text-violet-700 font-bold rounded hover:bg-violet-200 transition">⬇ CID</button>
+                                                </div>
+                                                <input type="text" id="aih-cid-principal" placeholder="Ex: J18.0"
+                                                    class="w-full border border-violet-300 rounded-lg p-2 text-xs focus:ring-2 focus:ring-violet-400 uppercase bg-white">
+                                            </div>
+                                            <div class="col-span-2">
+                                                <label class="block text-[10px] font-bold text-violet-700 uppercase tracking-wide mb-1">Diagnóstico / Hipótese Diagnóstica Principal</label>
+                                                <input type="text" id="aih-diagnostico-nome" placeholder="Ex: Pneumonia bacteriana"
+                                                    class="w-full border border-violet-300 rounded-lg p-2 text-xs focus:ring-2 focus:ring-violet-400 bg-white">
+                                            </div>
                                         </div>
-                                        <input type="text" id="aih-cid-principal" placeholder="Ex: J18.0"
-                                            class="w-full border border-violet-300 rounded-lg p-2 text-xs focus:ring-2 focus:ring-violet-400 uppercase bg-white">
-                                    </div>
-                                    <div class="col-span-2">
-                                        <label class="block text-xs font-bold text-violet-700 mb-1">Diagnóstico / Hipótese Diagnóstica Principal</label>
-                                        <input type="text" id="aih-diagnostico-nome" placeholder="Ex: Pneumonia bacteriana"
-                                            class="w-full border border-violet-300 rounded-lg p-2 text-xs focus:ring-2 focus:ring-violet-400 bg-white">
-                                    </div>
-                                </div>
-
-                                <!-- Linha 3: CID Secundário (opcional) -->
-                                <div class="grid grid-cols-3 gap-3 mb-3">
-                                    <div>
-                                        <div class="flex items-center justify-between mb-1">
-                                            <label class="text-xs font-bold text-violet-700">CID-10 Secundário <span class="text-violet-400 font-normal">(opcional)</span></label>
-                                            <button type="button" onclick="window.importCidToAih('secundario')"
-                                                class="text-[10px] px-1.5 py-0.5 bg-violet-100 border border-violet-300 text-violet-700 font-bold rounded hover:bg-violet-200 transition" title="Importar CID secundário da consulta">
-                                                ⬇ CID
-                                            </button>
+                                        <!-- CID Secundário -->
+                                        <div class="grid grid-cols-3 gap-3">
+                                            <div>
+                                                <div class="flex items-center justify-between mb-1">
+                                                    <label class="text-[10px] font-bold text-violet-700 uppercase tracking-wide">CID-10 Secundário <span class="text-violet-400 font-normal normal-case">(opcional)</span></label>
+                                                    <button type="button" onclick="window.importCidToAih('secundario')"
+                                                        class="text-[9px] px-1.5 py-0.5 bg-violet-100 border border-violet-300 text-violet-700 font-bold rounded hover:bg-violet-200 transition">⬇ CID</button>
+                                                </div>
+                                                <input type="text" id="aih-cid-secundario" placeholder="Ex: E11"
+                                                    class="w-full border border-violet-300 rounded-lg p-2 text-xs focus:ring-2 focus:ring-violet-400 uppercase bg-white">
+                                            </div>
+                                            <div class="col-span-2">
+                                                <label class="block text-[10px] font-bold text-violet-700 uppercase tracking-wide mb-1">Diagnóstico Secundário</label>
+                                                <input type="text" id="aih-diag-secundario-nome" placeholder="Ex: Diabetes mellitus tipo 2"
+                                                    class="w-full border border-violet-300 rounded-lg p-2 text-xs focus:ring-2 focus:ring-violet-400 bg-white">
+                                            </div>
                                         </div>
-                                        <input type="text" id="aih-cid-secundario" placeholder="Ex: E11"
-                                            class="w-full border border-violet-300 rounded-lg p-2 text-xs focus:ring-2 focus:ring-violet-400 uppercase bg-white">
                                     </div>
-                                    <div class="col-span-2">
-                                        <label class="block text-xs font-bold text-violet-700 mb-1">Diagnóstico Secundário</label>
-                                        <input type="text" id="aih-diag-secundario-nome" placeholder="Ex: Diabetes mellitus tipo 2"
-                                            class="w-full border border-violet-300 rounded-lg p-2 text-xs focus:ring-2 focus:ring-violet-400 bg-white">
-                                    </div>
-                                </div>
+                                </details>
 
-                                <!-- Linha 4: Procedimento SIGTAP -->
-                                <div class="grid grid-cols-3 gap-3 mb-3">
-                                    <div>
-                                        <label class="block text-xs font-bold text-violet-700 mb-1">Código SIGTAP</label>
-                                        <input type="text" id="aih-proc-codigo" placeholder="Ex: 0303010018"
-                                            class="w-full border border-violet-300 rounded-lg p-2 text-xs focus:ring-2 focus:ring-violet-400 font-mono bg-white">
+                                <!-- Seção 3: Procedimento, Clínica e Caráter -->
+                                <details open class="border border-violet-200 rounded-lg bg-white overflow-hidden">
+                                    <summary class="flex items-center gap-2 px-3 py-2 text-xs font-bold text-violet-800 cursor-pointer select-none hover:bg-violet-50 list-none">
+                                        <span class="mr-1">📋</span> Procedimento, Clínica e Caráter
+                                    </summary>
+                                    <div class="px-3 pb-3 pt-2 space-y-3">
+                                        <!-- Caráter + Clínica -->
+                                        <div class="grid grid-cols-2 gap-3">
+                                            <div>
+                                                <label class="block text-[10px] font-bold text-violet-700 uppercase tracking-wide mb-1">Caráter da Internação</label>
+                                                <select id="aih-carater" class="w-full border border-violet-300 rounded-lg p-2 text-xs focus:ring-2 focus:ring-violet-400 bg-white">
+                                                    <option value="urgencia">02 – Urgência / Emergência</option>
+                                                    <option value="eletivo">01 – Eletivo</option>
+                                                    <option value="acid-trabalho-empregado">03 – Acidente de Trabalho (Empregado)</option>
+                                                    <option value="acid-trabalho-autonomo">04 – Acidente de Trabalho (Autônomo)</option>
+                                                    <option value="acid-transito">05 – Acidente de Trânsito</option>
+                                                </select>
+                                            </div>
+                                            <div>
+                                                <label class="block text-[10px] font-bold text-violet-700 uppercase tracking-wide mb-1">Clínica</label>
+                                                <select id="aih-clinica" class="w-full border border-violet-300 rounded-lg p-2 text-xs focus:ring-2 focus:ring-violet-400 bg-white">
+                                                    <option value="clinica">03 – Clínica Médica</option>
+                                                    <option value="cirurgica">01 – Cirúrgica</option>
+                                                    <option value="obstetrica">02 – Obstétrica</option>
+                                                    <option value="pediatrica">04 – Pediátrica</option>
+                                                    <option value="psiquiatrica">05 – Psiquiátrica</option>
+                                                    <option value="tisiologia">06 – Tisiologia</option>
+                                                    <option value="cr-cronica">07 – Cr. Crônica</option>
+                                                    <option value="reabilitacao">08 – Reabilitação</option>
+                                                </select>
+                                            </div>
+                                        </div>
+                                        <!-- Procedimento SIGTAP -->
+                                        <div class="grid grid-cols-3 gap-3">
+                                            <div>
+                                                <label class="block text-[10px] font-bold text-violet-700 uppercase tracking-wide mb-1">Código SIGTAP</label>
+                                                <input type="text" id="aih-proc-codigo" placeholder="Ex: 0303010018"
+                                                    class="w-full border border-violet-300 rounded-lg p-2 text-xs focus:ring-2 focus:ring-violet-400 font-mono bg-white">
+                                            </div>
+                                            <div class="col-span-2">
+                                                <label class="block text-[10px] font-bold text-violet-700 uppercase tracking-wide mb-1">Procedimento Principal Solicitado</label>
+                                                <input type="text" id="aih-proc-nome" placeholder="Ex: Tratamento de pneumonia"
+                                                    class="w-full border border-violet-300 rounded-lg p-2 text-xs focus:ring-2 focus:ring-violet-400 bg-white">
+                                            </div>
+                                        </div>
                                     </div>
-                                    <div class="col-span-2">
-                                        <label class="block text-xs font-bold text-violet-700 mb-1">Procedimento Principal Solicitado</label>
-                                        <input type="text" id="aih-proc-nome" placeholder="Ex: Tratamento de pneumonia"
-                                            class="w-full border border-violet-300 rounded-lg p-2 text-xs focus:ring-2 focus:ring-violet-400 bg-white">
+                                </details>
+
+                                <!-- Seção 4: Justificativa do Internamento (fechada) -->
+                                <details class="border border-violet-200 rounded-lg bg-white overflow-hidden">
+                                    <summary class="flex items-center gap-2 px-3 py-2 text-xs font-bold text-violet-800 cursor-pointer select-none hover:bg-violet-50 list-none">
+                                        <span class="mr-1">📝</span> Justificativa do Internamento
+                                    </summary>
+                                    <div class="px-3 pb-3 pt-2">
+                                        <div class="flex items-center justify-between mb-1">
+                                            <label class="block text-[10px] font-bold text-violet-700 uppercase tracking-wide">Justificativa do Internamento <span class="text-red-500">*</span></label>
+                                            <button type="button" onclick="window.importSoapToAih()"
+                                                class="text-[9px] px-1.5 py-0.5 bg-violet-100 border border-violet-300 text-violet-700 font-bold rounded hover:bg-violet-200 transition" title="Importar S/Vitais/O">⬇ S/V/O</button>
+                                        </div>
+                                        <textarea id="aih-justificativa" rows="3" placeholder="Descreva os motivos clínicos que justificam o internamento hospitalar..."
+                                            class="w-full border border-violet-300 rounded-lg p-2 text-xs focus:ring-2 focus:ring-violet-400 bg-white resize-none"></textarea>
                                     </div>
-                                </div>
+                                </details>
 
-                                <!-- Linha 5: Justificativa do internamento -->
-                                <div class="mb-3">
-                                    <label class="block text-xs font-bold text-violet-700 mb-1">Justificativa do Internamento <span class="text-red-500">*</span></label>
-                                    <textarea id="aih-justificativa" rows="3" placeholder="Descreva os motivos clínicos que justificam o internamento hospitalar..."
-                                        class="w-full border border-violet-300 rounded-lg p-2 text-xs focus:ring-2 focus:ring-violet-400 bg-white resize-none"></textarea>
-                                </div>
+                                <!-- Seção 5: Exames Complementares (fechada) -->
+                                <details class="border border-violet-200 rounded-lg bg-white overflow-hidden">
+                                    <summary class="flex items-center gap-2 px-3 py-2 text-xs font-bold text-violet-800 cursor-pointer select-none hover:bg-violet-50 list-none">
+                                        <span class="mr-1">🧪</span> Exames Complementares <span class="text-violet-400 font-normal">(opcional)</span>
+                                    </summary>
+                                    <div class="px-3 pb-3 pt-2">
+                                        <label class="block text-[10px] font-bold text-violet-700 uppercase tracking-wide mb-1">Exames Complementares Relevantes</label>
+                                        <textarea id="aih-exames-comp" rows="2" placeholder="Resultados de exames que fundamentam o pedido..."
+                                            class="w-full border border-violet-300 rounded-lg p-2 text-xs focus:ring-2 focus:ring-violet-400 bg-white resize-none"></textarea>
+                                    </div>
+                                </details>
 
-                                <!-- Linha 6: Exames complementares relevantes -->
-                                <div class="mb-3">
-                                    <label class="block text-xs font-bold text-violet-700 mb-1">Exames Complementares Relevantes <span class="text-violet-400 font-normal">(opcional)</span></label>
-                                    <textarea id="aih-exames-comp" rows="2" placeholder="Resultados de exames que fundamentam o pedido..."
-                                        class="w-full border border-violet-300 rounded-lg p-2 text-xs focus:ring-2 focus:ring-violet-400 bg-white resize-none"></textarea>
-                                </div>
+                                <!-- Seção 6: Dados do Médico (fechada) -->
+                                <details class="border border-violet-200 rounded-lg bg-white overflow-hidden">
+                                    <summary class="flex items-center gap-2 px-3 py-2 text-xs font-bold text-violet-800 cursor-pointer select-none hover:bg-violet-50 list-none">
+                                        <span class="mr-1">👨‍⚕️</span> Dados do Médico Solicitante
+                                    </summary>
+                                    <div class="px-3 pb-3 pt-2">
+                                        <div class="grid grid-cols-3 gap-3">
+                                            <div class="col-span-2">
+                                                <label class="block text-[10px] font-bold text-violet-700 uppercase tracking-wide mb-1">Nome do Médico</label>
+                                                <input type="text" id="aih-doc-nome" placeholder="Nome completo do médico solicitante"
+                                                    class="w-full border border-violet-300 rounded-lg p-2 text-xs focus:ring-2 focus:ring-violet-400 bg-white">
+                                            </div>
+                                            <div>
+                                                <label class="block text-[10px] font-bold text-violet-700 uppercase tracking-wide mb-1">CRM</label>
+                                                <input type="text" id="aih-doc-crm" placeholder="Ex: 123456"
+                                                    class="w-full border border-violet-300 rounded-lg p-2 text-xs focus:ring-2 focus:ring-violet-400 bg-white">
+                                            </div>
+                                        </div>
+                                        <div class="mt-2">
+                                            <label class="block text-[10px] font-bold text-violet-700 uppercase tracking-wide mb-1">UF do CRM</label>
+                                            <input type="text" id="aih-doc-uf" placeholder="Ex: SP" maxlength="2"
+                                                class="w-28 border border-violet-300 rounded-lg p-2 text-xs focus:ring-2 focus:ring-violet-400 bg-white uppercase">
+                                        </div>
+                                    </div>
+                                </details>
 
                                 <!-- Botão Finalizar AIH -->
-                                <div class="flex justify-end pt-2 border-t border-violet-200">
+                                <div class="flex justify-end pt-2 border-t border-violet-200 mt-2">
                                     <button type="button" onclick="window.finalizeAih()"
                                         class="px-4 py-2 bg-violet-600 hover:bg-violet-700 text-white text-xs font-bold rounded-lg shadow-sm transition flex items-center gap-2">
                                         ✅ Finalizar AIH
@@ -1005,13 +1065,13 @@ export const doctor = (patients, userUid, state) => {
                             </div>
                         </div>
 
-                        <!-- ── Folha de Admissão — aparece após finalizar AIH ── -->
-                        <div id="folha-admissao-section" class="hidden mt-3 border-2 border-teal-300 bg-teal-50 rounded-xl p-4 space-y-3">
+                        <!-- ── Ficha de Admissão — aparece ao selecionar Internamento ── -->
+                        <div id="folha-admissao-section" class="${_permDest!=='internamento'?'hidden':''} mt-3 border-2 border-teal-300 bg-teal-50 rounded-xl p-4 space-y-3">
                             <!-- Header -->
                             <div class="flex items-center justify-between flex-wrap gap-2 mb-1">
                                 <h4 class="text-sm font-bold text-teal-800 flex items-center gap-2">
                                     <span class="bg-teal-600 text-white rounded px-2 py-0.5 text-xs font-black">FA</span>
-                                    Folha de Admissão
+                                    Ficha de Admissão
                                 </h4>
                                 <div class="flex gap-1">
                                     <button type="button" onclick="window.openFaTemplates()"
@@ -1028,72 +1088,103 @@ export const doctor = (patients, userUid, state) => {
                             <!-- FORM FIELDS -->
                             <div id="fa-form-fields">
                                 <!-- Motivo da Internação -->
-                                <div class="mb-3">
-                                    <label class="block text-xs font-bold text-teal-700 mb-1">Motivo da Internação</label>
+                                <div class="border-b border-teal-100 pb-3 mb-3">
+                                    <div class="flex items-center justify-between mb-1">
+                                        <label class="block text-[10px] font-bold text-teal-700 uppercase tracking-wide">Motivo da Internação</label>
+                                        <button type="button" onclick="window.importFaMotivo()"
+                                            class="text-[9px] px-1.5 py-0.5 bg-teal-100 border border-teal-300 text-teal-700 font-bold rounded hover:bg-teal-200 transition">⬇ Importar QP</button>
+                                    </div>
                                     <textarea id="fa-motivo" rows="2" placeholder="Motivo principal que levou à necessidade de internação..."
                                         class="w-full border border-teal-300 rounded-lg p-2 text-xs focus:ring-2 focus:ring-teal-400 bg-white resize-none"></textarea>
                                 </div>
                                 <!-- HDA -->
-                                <div class="mb-3">
-                                    <label class="block text-xs font-bold text-teal-700 mb-1">História da Doença Atual (HDA)</label>
+                                <div class="border-b border-teal-100 pb-3 mb-3">
+                                    <div class="flex items-center justify-between mb-1">
+                                        <label class="block text-[10px] font-bold text-teal-700 uppercase tracking-wide">História da Doença Atual (HDA)</label>
+                                        <button type="button" onclick="window.importFaHda()"
+                                            class="text-[9px] px-1.5 py-0.5 bg-teal-100 border border-teal-300 text-teal-700 font-bold rounded hover:bg-teal-200 transition">⬇ Importar S/O</button>
+                                    </div>
                                     <textarea id="fa-hda" rows="3" placeholder="Descrição detalhada do quadro clínico atual..."
                                         class="w-full border border-teal-300 rounded-lg p-2 text-xs focus:ring-2 focus:ring-teal-400 bg-white resize-none"></textarea>
                                 </div>
-                                <!-- Antecedentes Patológicos -->
-                                <div class="mb-3">
-                                    <label class="block text-xs font-bold text-teal-700 mb-1">Antecedentes Patológicos</label>
-                                    <div class="flex gap-1 flex-wrap mb-1.5">
-                                        ${['HAS','DM','Cardiopatia','DPOC','Epilepsia','Neoplasia','HIV','Tabagismo','Etilismo','Outros'].map(c =>
-                                            `<button type="button" onclick="window.appendFaAntecedente('${c}')"
-                                                class="text-[10px] px-2 py-0.5 bg-teal-100 border border-teal-200 rounded-full hover:bg-teal-200 font-bold text-teal-700 transition">+ ${c}</button>`
-                                        ).join('')}
+                                <!-- Comorbidades + Medicações em 2 colunas -->
+                                <div class="grid grid-cols-2 gap-3 border-b border-teal-100 pb-3 mb-3">
+                                    <!-- Comorbidades -->
+                                    <div>
+                                        <div class="flex items-center justify-between mb-1">
+                                            <label class="block text-[10px] font-bold text-teal-700 uppercase tracking-wide">Comorbidades</label>
+                                            <button type="button" onclick="window.importFaComorbidades()"
+                                                class="text-[9px] px-1.5 py-0.5 bg-teal-100 border border-teal-300 text-teal-700 font-bold rounded hover:bg-teal-200 transition">⬇ Triagem</button>
+                                        </div>
+                                        <div class="flex gap-1 flex-wrap mb-1">
+                                            ${['HAS','DM','Cardiopatia','DPOC','Epilepsia','Neoplasia','HIV','Tabagismo','Etilismo'].map(c =>
+                                                `<button type="button" onclick="window.appendFaComorbidade('${c}')"
+                                                    class="text-[9px] px-1.5 py-0.5 bg-teal-100 border border-teal-200 rounded-full hover:bg-teal-200 font-bold text-teal-700 transition">+${c}</button>`
+                                            ).join('')}
+                                        </div>
+                                        <textarea id="fa-comorbidades" rows="2" placeholder="Ex: HAS, DM tipo 2..."
+                                            class="w-full border border-teal-300 rounded-lg p-2 text-xs focus:ring-2 focus:ring-teal-400 bg-white resize-none"></textarea>
                                     </div>
-                                    <textarea id="fa-antecedentes" rows="2" placeholder="Doenças pregressas, cirurgias, internações anteriores..."
-                                        class="w-full border border-teal-300 rounded-lg p-2 text-xs focus:ring-2 focus:ring-teal-400 bg-white resize-none"></textarea>
+                                    <!-- Medicações em Uso Contínuo -->
+                                    <div>
+                                        <label class="block text-[10px] font-bold text-teal-700 uppercase tracking-wide mb-1">Medicações em Uso Contínuo</label>
+                                        <p class="text-[9px] text-teal-500 mb-1">Liste medicamentos, doses e frequências</p>
+                                        <textarea id="fa-medicamentos" rows="3" placeholder="Ex: Metformina 850mg 2x/dia, Losartana 50mg 1x/dia..."
+                                            class="w-full border border-teal-300 rounded-lg p-2 text-xs focus:ring-2 focus:ring-teal-400 bg-white resize-none"></textarea>
+                                    </div>
                                 </div>
-                                <!-- Medicamentos em uso -->
-                                <div class="mb-3">
-                                    <label class="block text-xs font-bold text-teal-700 mb-1">Medicamentos em Uso</label>
-                                    <textarea id="fa-medicamentos" rows="2" placeholder="Liste os medicamentos com doses e frequências..."
-                                        class="w-full border border-teal-300 rounded-lg p-2 text-xs focus:ring-2 focus:ring-teal-400 bg-white resize-none"></textarea>
-                                </div>
-                                <!-- Alergias -->
-                                <div class="mb-3">
-                                    <label class="block text-xs font-bold text-teal-700 mb-1">Alergias</label>
-                                    <input type="text" id="fa-alergias" placeholder="Ex: Dipirona, Penicilina, NEGA..."
-                                        class="w-full border border-teal-300 rounded-lg p-2 text-xs focus:ring-2 focus:ring-teal-400 bg-white">
+                                <!-- Antecedentes Patológicos + Alergias em 2 colunas -->
+                                <div class="grid grid-cols-2 gap-3 border-b border-teal-100 pb-3 mb-3">
+                                    <div>
+                                        <label class="block text-[10px] font-bold text-teal-700 uppercase tracking-wide mb-1">Antecedentes Patológicos</label>
+                                        <textarea id="fa-antecedentes" rows="2" placeholder="Cirurgias, internações anteriores, histórico familiar..."
+                                            class="w-full border border-teal-300 rounded-lg p-2 text-xs focus:ring-2 focus:ring-teal-400 bg-white resize-none"></textarea>
+                                    </div>
+                                    <div>
+                                        <label class="block text-[10px] font-bold text-teal-700 uppercase tracking-wide mb-1">Alergias</label>
+                                        <input type="text" id="fa-alergias" placeholder="Ex: Dipirona, Penicilina — ou NEGA"
+                                            class="w-full border border-teal-300 rounded-lg p-2 text-xs focus:ring-2 focus:ring-teal-400 bg-white">
+                                    </div>
                                 </div>
                                 <!-- Exame Físico de Entrada -->
-                                <div class="mb-3">
-                                    <label class="block text-xs font-bold text-teal-700 mb-1">Exame Físico de Entrada</label>
+                                <div class="border-b border-teal-100 pb-3 mb-3">
+                                    <div class="flex items-center justify-between mb-1">
+                                        <label class="block text-[10px] font-bold text-teal-700 uppercase tracking-wide">Exame Físico de Entrada</label>
+                                        <button type="button" onclick="window.importFaExameFisico()"
+                                            class="text-[9px] px-1.5 py-0.5 bg-teal-100 border border-teal-300 text-teal-700 font-bold rounded hover:bg-teal-200 transition">⬇ Importar O</button>
+                                    </div>
                                     <textarea id="fa-exame-fisico" rows="3" placeholder="Estado geral, sinais vitais, achados do exame físico..."
                                         class="w-full border border-teal-300 rounded-lg p-2 text-xs focus:ring-2 focus:ring-teal-400 bg-white resize-none"></textarea>
                                 </div>
                                 <!-- Hipóteses Diagnósticas -->
                                 <div class="mb-3">
-                                    <label class="block text-xs font-bold text-teal-700 mb-1">Hipóteses Diagnósticas</label>
+                                    <div class="flex items-center justify-between mb-1">
+                                        <label class="block text-[10px] font-bold text-teal-700 uppercase tracking-wide">Hipóteses Diagnósticas</label>
+                                        <button type="button" onclick="window.importFaHipoteses()"
+                                            class="text-[9px] px-1.5 py-0.5 bg-teal-100 border border-teal-300 text-teal-700 font-bold rounded hover:bg-teal-200 transition">⬇ Importar CID</button>
+                                    </div>
                                     <textarea id="fa-hipoteses" rows="2" placeholder="Hipóteses diagnósticas principais..."
                                         class="w-full border border-teal-300 rounded-lg p-2 text-xs focus:ring-2 focus:ring-teal-400 bg-white resize-none"></textarea>
                                 </div>
-                                <!-- Botão Finalizar Folha -->
+                                <!-- Botão Salvar Ficha -->
                                 <div class="flex justify-end pt-2 border-t border-teal-200">
                                     <button type="button" onclick="window.finalizeFolhaAdmissao()"
                                         class="px-4 py-2 bg-teal-600 hover:bg-teal-700 text-white text-xs font-bold rounded-lg shadow-sm transition flex items-center gap-2">
-                                        ✅ Finalizar Folha de Admissão
+                                        💾 Salvar Ficha de Admissão
                                     </button>
                                 </div>
                             </div>
 
-                            <!-- SUMMARY — visível após finalizar Folha -->
+                            <!-- SUMMARY — visível após salvar Ficha -->
                             <div id="fa-finalized-summary" class="hidden">
                                 <div class="bg-teal-100 border border-teal-300 rounded-lg p-3 flex flex-wrap justify-between items-center gap-2">
                                     <div class="min-w-0">
-                                        <span class="text-[10px] font-bold text-teal-600 uppercase tracking-wide">Folha de Admissão Finalizada</span>
+                                        <span class="text-[10px] font-bold text-teal-600 uppercase tracking-wide">Ficha de Admissão Salva</span>
                                         <p id="fa-sum-text" class="text-xs text-slate-700 mt-0.5 truncate max-w-[280px]"></p>
                                     </div>
                                     <div class="flex gap-1.5 flex-wrap">
                                         <button type="button" onclick="window.handlePrintFolhaAdmissao(window.selectedDoctorPatientId)"
-                                            class="px-3 py-1.5 bg-teal-600 hover:bg-teal-700 text-white text-xs font-bold rounded-lg transition">🖨️ Imprimir Folha</button>
+                                            class="px-3 py-1.5 bg-teal-600 hover:bg-teal-700 text-white text-xs font-bold rounded-lg transition">🖨️ Imprimir Ficha</button>
                                         <button type="button" onclick="window.editFolhaAdmissao()"
                                             class="px-3 py-1.5 border border-teal-300 bg-white text-teal-700 text-xs font-bold rounded-lg hover:bg-teal-50 transition">✏️ Editar</button>
                                         <button type="button" onclick="window.discardFolhaAdmissao()"
