@@ -4228,6 +4228,16 @@ document.body.addEventListener('input', (e) => {
 // Adicione 'async' aqui para permitir o upload
 document.body.addEventListener('change', async (e) => {
 
+    // AIH + Folha de Admissão — auto-save em selects (selects disparam 'change', não 'input')
+    if (e.target.closest('#aih-form-fields')) {
+        if (window._doctorDraftTimer) clearTimeout(window._doctorDraftTimer);
+        window._doctorDraftTimer = setTimeout(() => { window.collectAihFromDom?.(); }, 400);
+    }
+    if (e.target.closest('#fa-form-fields')) {
+        if (window._doctorDraftTimer) clearTimeout(window._doctorDraftTimer);
+        window._doctorDraftTimer = setTimeout(() => { window.collectFaFromDom?.(); }, 400);
+    }
+
     // 1. Configuração: Atualização dinâmica das salas
     if (e.target.matches('#room-count')) {
         const count = parseInt(e.target.value, 10);
@@ -9776,10 +9786,13 @@ function loadDoctorDraft(patientId) {
         // Restaurar dados de encaminhamento
         if (d.referralData) {
             window._referralData = { ...d.referralData };
-            setTimeout(() => window._setRefPriority?.(
-                d.referralData.manchesterPriority,
-                d.referralData.manchesterLabel
-            ), 0);
+            setTimeout(() => {
+                window._setRefPriority?.(d.referralData.manchesterPriority, d.referralData.manchesterLabel);
+                const setR = (id, val) => { const e = document.getElementById(id); if (e && val) e.value = val; };
+                setR('ref-specialty',       d.referralData.specialty);
+                setR('ref-target-facility', d.referralData.targetFacility);
+                setR('ref-justification',   d.referralData.justification);
+            }, 0);
         }
         // Restaurar scroll dos painéis
         if (d.scrollQueue) {
