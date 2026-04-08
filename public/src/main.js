@@ -1502,6 +1502,13 @@ function render() {
             if (_activeDocPat && !window.selectedDoctorPatientId) {
                 window.selectedDoctorPatientId = _activeDocPat.id;
             }
+            // Snapshot do estado das sanfonas antes de re-renderizar (preservar open/closed)
+            if (window.selectedDoctorPatientId) {
+                window._detailsSnapshot = {
+                    aih: [...document.querySelectorAll('#aih-form-fields details')].map(d => d.open),
+                    fa:  [...document.querySelectorAll('#fa-form-fields details')].map(d => d.open),
+                };
+            }
             activeViewElement.innerHTML = Templates.doctor(
                 state.patients,
                 state.user.uid,
@@ -1702,6 +1709,19 @@ function render() {
                 // Restaurar todos os campos do formulário (AIH, FA, desfecho, encaminhamento)
                 // Chamado em CADA render (seleção de paciente + re-renders do Firestore)
                 loadDoctorDraft(window.selectedDoctorPatientId);
+
+                // Restaurar estado open/closed das sanfonas AIH e FA
+                if (window._detailsSnapshot) {
+                    const _ds = window._detailsSnapshot;
+                    window._detailsSnapshot = null;
+                    // Usar setTimeout 0 para garantir que o DOM já processou as classes hidden/visible
+                    setTimeout(() => {
+                        const aihDets = [...document.querySelectorAll('#aih-form-fields details')];
+                        const faDets  = [...document.querySelectorAll('#fa-form-fields details')];
+                        _ds.aih.forEach((open, i) => { if (aihDets[i] !== undefined) aihDets[i].open = open; });
+                        _ds.fa.forEach((open, i)  => { if (faDets[i]  !== undefined) faDets[i].open  = open; });
+                    }, 0);
+                }
 
                 // Wire Quill text-change for auto-save
                 const _quillSave = () => {
@@ -7771,6 +7791,7 @@ window.selectDoctorPatient = function (id) {
     window._cid10State = { diagnoses: [], lastDoc: null, searchTerm: '', isCidCodeSearch: false };
     window._aihDraft = null; window._aihFinalized = false;
     window._faDraft  = null; window._faFinalized  = false;
+    window._draftToastShownFor = null;
 
 
     // 2. Lógica de UI (Abrir/Fechar painel lateral)
@@ -9839,7 +9860,8 @@ function loadDoctorDraft(patientId) {
             }, 200);
         }
         const hasContent = d.subjective || d.objective || d.assessment || d.aihData;
-        if (hasContent) {
+        if (hasContent && window._draftToastShownFor !== patientId) {
+            window._draftToastShownFor = patientId;
             Toast.info('📋 Rascunho médico recuperado.');
         }
     } catch (_) {}
