@@ -6265,8 +6265,12 @@ window.handlePrintAIH = async function handlePrintAIH(patientId) {
     }
     if (!patient.nomeCompleto && patient.name) patient.nomeCompleto = patient.name;
 
-    const { doctorName, doctorCRM, doctorUF } = PrintUtils.resolveDoctorInfo(state.user);
+    const { doctorName: _defName, doctorCRM: _defCRM, doctorUF: _defUF } = PrintUtils.resolveDoctorInfo(state.user);
     const aihDados = window._aihDraft || patient.aihData || {};
+    // Priorizar dados do médico do formulário AIH, com fallback em doctorSettings
+    const doctorName = aihDados.doctorName?.trim() || _defName;
+    const doctorCRM  = aihDados.doctorCrm?.trim()  || _defCRM;
+    const doctorUF   = aihDados.doctorUf?.trim()   || _defUF;
     const notes = patient.doctorNotes || {};
 
     // Monta anamnese a partir do SOAP salvo + dados da triagem
@@ -6305,7 +6309,7 @@ window.handlePrintAIH = async function handlePrintAIH(patientId) {
         ibge: patient.ibge || '',
         uf: patient.uf || '',
         cep: cepFmt,
-        sinais_sintomas: anamneseText,
+        sinais_sintomas: aihDados.sinaisSintomas?.trim() || anamneseText,
         condicoes: aihDados.justificativa || '',
         resultados: aihDados.examesComp || '',
         diagnostico_inicial: aihDados.diagnosticoNome || notes.diagnosis || notes.assessment || '',
@@ -7958,6 +7962,10 @@ window.collectAihFromDom = function () {
         procNome:           g('aih-proc-nome')?.value        || '',
         justificativa:      g('aih-justificativa')?.value    || '',
         examesComp:         g('aih-exames-comp')?.value      || '',
+        sinaisSintomas:     g('aih-sinais-sintomas')?.value  || '',
+        doctorName:         g('aih-doc-nome')?.value         || '',
+        doctorCrm:          g('aih-doc-crm')?.value          || '',
+        doctorUf:           (g('aih-doc-uf')?.value          || '').toUpperCase(),
     };
     saveDoctorDraft(window.selectedDoctorPatientId);
 };
@@ -8031,7 +8039,6 @@ window.finalizeAih = function () {
         ].filter(Boolean);
         if (hipParts.length) faHipEl.value = hipParts.join('\n');
     }
-    document.getElementById('folha-admissao-section')?.classList.remove('hidden');
 };
 
 window.editAih = function () {
@@ -8050,6 +8057,10 @@ window.editAih = function () {
         set('aih-proc-nome', window._aihDraft.procNome);
         set('aih-justificativa', window._aihDraft.justificativa);
         set('aih-exames-comp', window._aihDraft.examesComp);
+        set('aih-sinais-sintomas', window._aihDraft.sinaisSintomas);
+        set('aih-doc-nome', window._aihDraft.doctorName);
+        set('aih-doc-crm', window._aihDraft.doctorCrm);
+        set('aih-doc-uf', window._aihDraft.doctorUf);
     }
     saveDoctorDraft(window.selectedDoctorPatientId);
 };
@@ -8061,15 +8072,17 @@ window.discardAih = function () {
         ['aih-carater','aih-clinica','aih-cid-principal','aih-diagnostico-nome',
          'aih-cid-secundario','aih-diag-secundario-nome','aih-proc-codigo',
          'aih-proc-nome','aih-justificativa','aih-exames-comp',
-         'fa-motivo','fa-hda','fa-antecedentes','fa-medicamentos',
+         'aih-sinais-sintomas','aih-doc-nome','aih-doc-crm','aih-doc-uf',
+         'fa-motivo','fa-hda','fa-antecedentes','fa-medicamentos','fa-comorbidades',
          'fa-alergias','fa-exame-fisico','fa-hipoteses','fa-conduta-inicial'].forEach(id => {
             const el = document.getElementById(id); if (el) el.value = '';
         });
         document.getElementById('aih-form-fields')?.classList.remove('hidden');
         document.getElementById('aih-finalized-summary')?.classList.add('hidden');
+        document.getElementById('aih-fields')?.classList.add('hidden');
         document.getElementById('fa-form-fields')?.classList.remove('hidden');
         document.getElementById('fa-finalized-summary')?.classList.add('hidden');
-        document.getElementById('folha-admissao-section')?.classList.add('hidden');
+        document.getElementById('folha-admissao-section')?.classList.remove('hidden');
         saveDoctorDraft(window.selectedDoctorPatientId);
         hideModal();
     });
@@ -8122,19 +8135,27 @@ window.saveAihAsTemplate = async function () {
 window.collectFaFromDom = function () {
     const g = id => document.getElementById(id);
     window._faDraft = {
-        motivo:       g('fa-motivo')?.value       || '',
-        hda:          g('fa-hda')?.value          || '',
-        antecedentes: g('fa-antecedentes')?.value || '',
-        medicamentos: g('fa-medicamentos')?.value || '',
-        alergias:     g('fa-alergias')?.value     || '',
-        exameFisico:  g('fa-exame-fisico')?.value || '',
-        hipoteses:    g('fa-hipoteses')?.value    || '',
+        motivo:        g('fa-motivo')?.value        || '',
+        hda:           g('fa-hda')?.value           || '',
+        comorbidades:  g('fa-comorbidades')?.value  || '',
+        antecedentes:  g('fa-antecedentes')?.value  || '',
+        medicamentos:  g('fa-medicamentos')?.value  || '',
+        alergias:      g('fa-alergias')?.value      || '',
+        exameFisico:   g('fa-exame-fisico')?.value  || '',
+        hipoteses:     g('fa-hipoteses')?.value     || '',
     };
     saveDoctorDraft(window.selectedDoctorPatientId);
 };
 
 window.appendFaAntecedente = function (text) {
     const el = document.getElementById('fa-antecedentes');
+    if (!el) return;
+    el.value = el.value ? el.value + ', ' + text : text;
+    window.collectFaFromDom();
+};
+
+window.appendFaComorbidade = function (text) {
+    const el = document.getElementById('fa-comorbidades');
     if (!el) return;
     el.value = el.value ? el.value + ', ' + text : text;
     window.collectFaFromDom();
@@ -8151,21 +8172,34 @@ window.finalizeFolhaAdmissao = function () {
     if (sumEl) sumEl.textContent = (window._faDraft.motivo || window._faDraft.hda || '').substring(0, 80);
     document.getElementById('fa-form-fields')?.classList.add('hidden');
     document.getElementById('fa-finalized-summary')?.classList.remove('hidden');
+    // Revelar campos AIH após salvar a Ficha
+    document.getElementById('aih-fields')?.classList.remove('hidden');
+    // Pré-preencher Dados do Médico a partir de doctorSettings (apenas se ainda vazios)
+    try {
+        const ds = JSON.parse(localStorage.getItem('doctorSettings') || '{}');
+        const setIfEmpty = (id, val) => { const e = document.getElementById(id); if (e && !e.value) e.value = val || ''; };
+        setIfEmpty('aih-doc-nome', ds.name);
+        setIfEmpty('aih-doc-crm',  ds.crm);
+        setIfEmpty('aih-doc-uf',   ds.uf);
+    } catch (_) {}
 };
 
 window.editFolhaAdmissao = function () {
     window._faFinalized = false;
     document.getElementById('fa-form-fields')?.classList.remove('hidden');
     document.getElementById('fa-finalized-summary')?.classList.add('hidden');
+    // Ocultar AIH ao editar FA
+    document.getElementById('aih-fields')?.classList.add('hidden');
     if (window._faDraft) {
         const set = (id, val) => { const e = document.getElementById(id); if (e) e.value = val || ''; };
-        set('fa-motivo', window._faDraft.motivo);
-        set('fa-hda', window._faDraft.hda);
+        set('fa-motivo',       window._faDraft.motivo);
+        set('fa-hda',          window._faDraft.hda);
+        set('fa-comorbidades', window._faDraft.comorbidades);
         set('fa-antecedentes', window._faDraft.antecedentes);
         set('fa-medicamentos', window._faDraft.medicamentos);
-        set('fa-alergias', window._faDraft.alergias);
+        set('fa-alergias',     window._faDraft.alergias);
         set('fa-exame-fisico', window._faDraft.exameFisico);
-        set('fa-hipoteses', window._faDraft.hipoteses);
+        set('fa-hipoteses',    window._faDraft.hipoteses);
     }
     saveDoctorDraft(window.selectedDoctorPatientId);
 };
@@ -8173,7 +8207,7 @@ window.editFolhaAdmissao = function () {
 window.discardFolhaAdmissao = function () {
     showConfirmationModal('Descartar a Folha de Admissão?', () => {
         window._faDraft = null; window._faFinalized = false;
-        ['fa-motivo','fa-hda','fa-antecedentes','fa-medicamentos',
+        ['fa-motivo','fa-hda','fa-comorbidades','fa-antecedentes','fa-medicamentos',
          'fa-alergias','fa-exame-fisico','fa-hipoteses'].forEach(id => {
             const el = document.getElementById(id); if (el) el.value = '';
         });
@@ -8182,6 +8216,48 @@ window.discardFolhaAdmissao = function () {
         saveDoctorDraft(window.selectedDoctorPatientId);
         hideModal();
     });
+};
+
+// ─── Funções de importação para Ficha de Admissão ────────────────────────────
+
+window.importFaMotivo = function () {
+    const qp = window._activePatient?.triageData?.queixaPrincipal
+             || (state.patients || []).find(p => p.id === window.selectedDoctorPatientId)?.triageData?.queixaPrincipal
+             || '';
+    const el = document.getElementById('fa-motivo');
+    if (el && qp) { el.value = qp; window.collectFaFromDom(); Toast.success('Queixa principal importada.'); }
+    else Toast.warn('Queixa principal não disponível.');
+};
+
+window.importFaHda = function () {
+    const subj = window._soapEditors?.subjective?.getText?.() || '';
+    const el = document.getElementById('fa-hda');
+    if (el && subj.trim()) { el.value = subj.trim(); window.collectFaFromDom(); Toast.success('Anamnese (S) importada.'); }
+    else Toast.warn('Anamnese não disponível.');
+};
+
+window.importFaExameFisico = function () {
+    const obj = window._soapEditors?.objective?.getText?.() || '';
+    const el = document.getElementById('fa-exame-fisico');
+    if (el && obj.trim()) { el.value = obj.trim(); window.collectFaFromDom(); Toast.success('Exame físico (O) importado.'); }
+    else Toast.warn('Exame físico não disponível.');
+};
+
+window.importFaHipoteses = function () {
+    const diags = (window._cid10State?.diagnoses || [])
+        .map(d => `${d.code || d.cid} – ${d.name}`).join('\n');
+    const el = document.getElementById('fa-hipoteses');
+    if (el && diags) { el.value = diags; window.collectFaFromDom(); Toast.success('Diagnósticos importados.'); }
+    else Toast.warn('Nenhum diagnóstico disponível.');
+};
+
+window.importFaComorbidades = function () {
+    const val = (window._activePatient?.triageData?.comorbidades
+              || (state.patients || []).find(p => p.id === window.selectedDoctorPatientId)?.triageData?.comorbidades
+              || '');
+    const el = document.getElementById('fa-comorbidades');
+    if (el && val) { el.value = val; window.collectFaFromDom(); Toast.success('Comorbidades importadas da triagem.'); }
+    else Toast.warn('Comorbidades não disponíveis na triagem.');
 };
 
 window.openFaTemplates = async function () {
@@ -9536,6 +9612,10 @@ function loadDoctorDraft(patientId) {
             setA('aih-proc-nome', d.aihData.procNome);
             setA('aih-justificativa', d.aihData.justificativa);
             setA('aih-exames-comp', d.aihData.examesComp);
+            setA('aih-sinais-sintomas', d.aihData.sinaisSintomas);
+            setA('aih-doc-nome', d.aihData.doctorName);
+            setA('aih-doc-crm', d.aihData.doctorCrm);
+            setA('aih-doc-uf', d.aihData.doctorUf);
             if (d.aihFinalized) { setTimeout(() => window.finalizeAih?.(), 50); }
         }
         // Restaurar Folha de Admissão
@@ -9543,13 +9623,14 @@ function loadDoctorDraft(patientId) {
             window._faDraft    = d.faData;
             window._faFinalized = d.faFinalized || false;
             const setF = (id, val) => { const e = document.getElementById(id); if (e) e.value = val || ''; };
-            setF('fa-motivo', d.faData.motivo);
-            setF('fa-hda', d.faData.hda);
+            setF('fa-motivo',       d.faData.motivo);
+            setF('fa-hda',          d.faData.hda);
+            setF('fa-comorbidades', d.faData.comorbidades);
             setF('fa-antecedentes', d.faData.antecedentes);
             setF('fa-medicamentos', d.faData.medicamentos);
-            setF('fa-alergias', d.faData.alergias);
+            setF('fa-alergias',     d.faData.alergias);
             setF('fa-exame-fisico', d.faData.exameFisico);
-            setF('fa-hipoteses', d.faData.hipoteses);
+            setF('fa-hipoteses',    d.faData.hipoteses);
             if (d.faFinalized) { setTimeout(() => window.finalizeFolhaAdmissao?.(), 100); }
         }
         // Restaurar desfecho
@@ -9565,7 +9646,8 @@ function loadDoctorDraft(patientId) {
         if (permEl) {
             permEl.checked = true;
             const aihFields = document.getElementById('aih-fields');
-            if (aihFields) aihFields.classList.toggle('hidden', permDest !== 'internamento');
+            // AIH só visível se internamento E ficha de admissão já foi salva
+            if (aihFields) aihFields.classList.toggle('hidden', permDest !== 'internamento' || !(d.faFinalized));
         }
         // Restaurar aba ativa
         if (d.activeTab) {
