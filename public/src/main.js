@@ -1699,6 +1699,10 @@ function render() {
                     }
                 } catch(_) {}
 
+                // Restaurar todos os campos do formulário (AIH, FA, desfecho, encaminhamento)
+                // Chamado em CADA render (seleção de paciente + re-renders do Firestore)
+                loadDoctorDraft(window.selectedDoctorPatientId);
+
                 // Wire Quill text-change for auto-save
                 const _quillSave = () => {
                     if (window._doctorDraftTimer) clearTimeout(window._doctorDraftTimer);
@@ -6332,7 +6336,7 @@ window.handlePrintAIH = async function handlePrintAIH(patientId) {
         procedimento_codigo: aihDados.procCodigo || '',
         clinica: aihDados.clinica || 'CLINICA',
         carater_internacao: aihDados.carater || '',
-        doc_tipo_31: 'CNS',
+        doc_tipo_31: aihDados.doctorTipoDoc || 'CNS',
         doc_profissional: `CRM-${doctorUF} ${doctorCRM}`,
         nome_medico: doctorName,
         data_solicitacao: dataEmissao,
@@ -7961,6 +7965,26 @@ window.openUrgencyTemplates = async function () {
 
 // ─── AIH — persistência local + importação + finalização ─────────────────
 
+window._setAihDocTipo = function (tipo) {
+    const hidden = document.getElementById('aih-doc-tipo-doc');
+    if (hidden) hidden.value = tipo;
+    const cpfBtn = document.getElementById('aih-doc-tipo-cpf-btn');
+    const cnsBtn = document.getElementById('aih-doc-tipo-cns-btn');
+    if (cpfBtn) {
+        cpfBtn.classList.toggle('bg-violet-600', tipo === 'CPF');
+        cpfBtn.classList.toggle('text-white',    tipo === 'CPF');
+        cpfBtn.classList.toggle('bg-white',      tipo !== 'CPF');
+        cpfBtn.classList.toggle('text-violet-700', tipo !== 'CPF');
+    }
+    if (cnsBtn) {
+        cnsBtn.classList.toggle('bg-violet-600', tipo === 'CNS');
+        cnsBtn.classList.toggle('text-white',    tipo === 'CNS');
+        cnsBtn.classList.toggle('bg-white',      tipo !== 'CNS');
+        cnsBtn.classList.toggle('text-violet-700', tipo !== 'CNS');
+    }
+    window.collectAihFromDom?.();
+};
+
 window.collectAihFromDom = function () {
     const g = id => document.getElementById(id);
     window._aihDraft = {
@@ -7975,9 +7999,11 @@ window.collectAihFromDom = function () {
         justificativa:      g('aih-justificativa')?.value    || '',
         examesComp:         g('aih-exames-comp')?.value      || '',
         sinaisSintomas:     g('aih-sinais-sintomas')?.value  || '',
-        doctorName:         g('aih-doc-nome')?.value         || '',
-        doctorCrm:          g('aih-doc-crm')?.value          || '',
-        doctorUf:           (g('aih-doc-uf')?.value          || '').toUpperCase(),
+        doctorName:         g('aih-doc-nome')?.value          || '',
+        doctorCrm:          g('aih-doc-crm')?.value           || '',
+        doctorUf:           (g('aih-doc-uf')?.value           || '').toUpperCase(),
+        doctorTipoDoc:      g('aih-doc-tipo-doc')?.value     || 'CNS',
+        doctorDocumento:    g('aih-doc-documento')?.value    || '',
         // Estabelecimento
         estabSolicitante:   g('aih-estab-solicitante')?.value || '',
         cnesSolicitante:    g('aih-cnes-solicitante')?.value  || '',
@@ -8091,9 +8117,11 @@ window.editAih = function () {
         set('aih-justificativa', window._aihDraft.justificativa);
         set('aih-exames-comp', window._aihDraft.examesComp);
         set('aih-sinais-sintomas', window._aihDraft.sinaisSintomas);
-        set('aih-doc-nome', window._aihDraft.doctorName);
-        set('aih-doc-crm', window._aihDraft.doctorCrm);
-        set('aih-doc-uf', window._aihDraft.doctorUf);
+        set('aih-doc-nome',      window._aihDraft.doctorName);
+        set('aih-doc-crm',       window._aihDraft.doctorCrm);
+        set('aih-doc-uf',        window._aihDraft.doctorUf);
+        set('aih-doc-documento', window._aihDraft.doctorDocumento);
+        window._setAihDocTipo?.(window._aihDraft.doctorTipoDoc || 'CNS');
         // Estabelecimento
         set('aih-estab-solicitante', window._aihDraft.estabSolicitante);
         set('aih-cnes-solicitante',  window._aihDraft.cnesSolicitante);
@@ -8127,7 +8155,7 @@ window.discardAih = function () {
         ['aih-carater','aih-clinica','aih-cid-principal','aih-diagnostico-nome',
          'aih-cid-secundario','aih-diag-secundario-nome','aih-proc-codigo',
          'aih-proc-nome','aih-justificativa','aih-exames-comp',
-         'aih-sinais-sintomas','aih-doc-nome','aih-doc-crm','aih-doc-uf',
+         'aih-sinais-sintomas','aih-doc-nome','aih-doc-crm','aih-doc-uf','aih-doc-documento',
          'aih-estab-solicitante','aih-cnes-solicitante','aih-estab-executante','aih-cnes-executante',
          'aih-pac-nome','aih-pac-prontuario','aih-pac-cns','aih-pac-nascimento',
          'aih-pac-raca','aih-pac-mae','aih-pac-tel1','aih-pac-responsavel','aih-pac-tel2',
@@ -8136,9 +8164,10 @@ window.discardAih = function () {
          'fa-alergias','fa-exame-fisico','fa-hipoteses','fa-conduta-inicial'].forEach(id => {
             const el = document.getElementById(id); if (el) el.value = '';
         });
-        // Limpar select de sexo do paciente
+        // Limpar select de sexo do paciente e reset tipo doc médico
         const _dscEl = document.getElementById('aih-pac-sexo');
         if (_dscEl) _dscEl.value = '';
+        window._setAihDocTipo?.('CNS');
         document.getElementById('aih-form-fields')?.classList.remove('hidden');
         document.getElementById('aih-finalized-summary')?.classList.add('hidden');
         document.getElementById('aih-fields')?.classList.add('hidden');
@@ -9703,9 +9732,11 @@ function loadDoctorDraft(patientId) {
             setA('aih-justificativa', d.aihData.justificativa);
             setA('aih-exames-comp', d.aihData.examesComp);
             setA('aih-sinais-sintomas', d.aihData.sinaisSintomas);
-            setA('aih-doc-nome', d.aihData.doctorName);
-            setA('aih-doc-crm', d.aihData.doctorCrm);
-            setA('aih-doc-uf', d.aihData.doctorUf);
+            setA('aih-doc-nome',      d.aihData.doctorName);
+            setA('aih-doc-crm',       d.aihData.doctorCrm);
+            setA('aih-doc-uf',        d.aihData.doctorUf);
+            setA('aih-doc-documento', d.aihData.doctorDocumento);
+            window._setAihDocTipo?.(d.aihData.doctorTipoDoc || 'CNS');
             // Estabelecimento
             setA('aih-estab-solicitante', d.aihData.estabSolicitante);
             setA('aih-cnes-solicitante',  d.aihData.cnesSolicitante);
