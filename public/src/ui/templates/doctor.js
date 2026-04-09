@@ -856,7 +856,7 @@ export const doctor = (patients, userUid, state) => {
                     </div>
 
                     <!-- Permanência sub-options -->
-                    <div id="permanencia-options" class="${_outcome!=='permanencia'?'hidden':''} bg-blue-50/50 border border-blue-200 rounded-lg p-3 space-y-2 animate-fade-in">
+                    <div id="permanencia-options" class="${_outcome!=='permanencia'?'hidden':''} bg-blue-50/50 border border-blue-200 rounded-lg p-3 space-y-2 animate-fade-in flex flex-col">
                         <p class="text-xs font-bold text-blue-700 uppercase mb-1">Destino de Permanência:</p>
                         <div class="flex flex-wrap gap-2">
                             <label class="cursor-pointer">
@@ -890,7 +890,7 @@ export const doctor = (patients, userUid, state) => {
                         </div>
 
                         <!-- ── Painel AIH — visível após salvar a Ficha de Admissão ── -->
-                        <div id="aih-fields" class="${_permDest!=='internamento' || !_faFinalized ? 'hidden' : ''} mt-3 border-2 border-violet-300 bg-violet-50 rounded-xl p-4 space-y-3">
+                        <div id="aih-fields" class="${_permDest!=='internamento' || !_faFinalized ? 'hidden' : ''} mt-3 border-2 border-violet-300 bg-violet-50 rounded-xl p-4 space-y-3 order-2">
                             <!-- Header com botões de ação -->
                             <div class="flex items-center justify-between flex-wrap gap-2 mb-2">
                                 <h4 class="text-sm font-bold text-violet-800 flex items-center gap-2">
@@ -1327,7 +1327,7 @@ export const doctor = (patients, userUid, state) => {
                         </div>
 
                         <!-- ── Ficha de Admissão — aparece ao selecionar Internamento ── -->
-                        <div id="folha-admissao-section" class="${_permDest!=='internamento'?'hidden':''} mt-3 border-2 border-teal-300 bg-teal-50 rounded-xl p-4 space-y-3">
+                        <div id="folha-admissao-section" class="${_permDest!=='internamento'?'hidden':''} mt-3 border-2 border-teal-300 bg-teal-50 rounded-xl p-4 space-y-3 order-1">
                             <!-- Header -->
                             <div class="flex items-center justify-between flex-wrap gap-2 mb-1">
                                 <h4 class="text-sm font-bold text-teal-800 flex items-center gap-2">

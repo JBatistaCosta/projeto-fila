@@ -98,7 +98,7 @@
 
     <!-- ── Título ── -->
     <div class="doc-title">
-        <div><span class="fa-badge">FA</span> Folha de Admissão Hospitalar</div>
+        <div>Folha de Admissão Hospitalar</div>
         <div class="doc-meta" id="fa-doc-meta"></div>
     </div>
 
@@ -120,19 +120,14 @@
 
     <!-- ── Antecedentes + Medicamentos ── -->
     <div class="clin-section">
-        <div class="clin-header">Antecedentes Patológicos / Medicamentos em Uso</div>
-        <div class="clin-row">
-            <div class="clin-col">
-                <div class="clin-body h-sm">
-                    <span class="clin-col-lbl">Antecedentes Patológicos</span>
-                    <span id="fa-antecedentes-val"></span>
-                </div>
+        <div class="clin-row" style="align-items: stretch;">
+            <div class="clin-col" style="flex: 1 1 50%;">
+                <div class="clin-header" style="border-bottom:1px solid #000;">Antecedentes Patológicos</div>
+                <div class="clin-body" style="min-height: 2lh; padding: 4px 6px; white-space: pre-wrap; word-break: break-word;" id="fa-antecedentes-val"></div>
             </div>
-            <div class="clin-col">
-                <div class="clin-body h-sm">
-                    <span class="clin-col-lbl">Medicamentos em Uso</span>
-                    <span id="fa-medicamentos-val"></span>
-                </div>
+            <div class="clin-col" style="flex: 1 1 50%; border-left: 1px solid #000;">
+                <div class="clin-header" style="border-bottom:1px solid #000;">Medicamentos em Uso</div>
+                <div class="clin-body" style="min-height: 2lh; padding: 4px 6px; white-space: pre-wrap; word-break: break-word;" id="fa-medicamentos-val"></div>
             </div>
         </div>
     </div>
@@ -221,8 +216,8 @@ function populateFolhaAdmissao(data) {
         (data.instCnes && data.dataEmissao ? '<br>' : '') +
         (data.dataEmissao ? `${data.dataEmissao} ${data.horaEmissao || ''}` : '');
 
-    // ── Identificação completa ──
-    const nomeCompleto = p.nomeCompleto || p.name || '';
+    // ── Identificação completa (FA tem prioridade sobre cadastro) ──
+    const nomeCompleto = (data.pacNome || fa.pacNome || p.nomeCompleto || p.name || '').toUpperCase();
     document.title = `Folha de Admissão — ${nomeCompleto}`;
 
     const formatDN = raw => {
@@ -231,49 +226,72 @@ function populateFolhaAdmissao(data) {
         if (/^\d{4}-\d{2}-\d{2}/.test(raw)) { const [y,m,d] = raw.split('T')[0].split('-'); return `${d}/${m}/${y}`; }
         return raw;
     };
-    const dn = data.pacDN || formatDN(p.dataNascimento);
+    const dn = data.pacDN || fa.pacNascimento || formatDN(p.dataNascimento);
+    const sexoVal = fa.pacSexo || data.pacSexo || p.sexo || '';
+    const racaVal = (fa.pacRaca || data.pacRaca || p.racaCor || '').toUpperCase();
+    const prontuarioVal = fa.pacProntuario || p.prontuario || p.numeroProntuario || '';
+    const cpfVal = fa.pacCpf || data.pacCPF || p.cpf || '';
+    const cnsVal = fa.pacCns || data.pacCNS || p.cns || '';
+    const maeVal = (fa.pacMae || data.pacMae || p.nomeMae || '').toUpperCase();
+    const paiVal = (fa.pacPai || data.pacPai || '').toUpperCase();
+    const tel1Val = fa.pacTel1 || data.pacTel1 || p.tel1 || p.telefone || '';
+    const tel2Val = fa.pacTel2 || data.pacTel2 || p.tel2 || '';
+    const respVal = (fa.pacResponsavel || data.pacResponsavel || p.responsavelNome || '').toUpperCase();
+    const respTelVal = fa.pacResponsavelTel || data.pacResponsavelTel || '';
+
+    // Endereço
+    const logradouro = fa.pacLogradouro || data.pacLogradouro || p.logradouro || '';
+    const numero = fa.pacNumero || data.pacNumero || (p.semNumero ? 'S/N' : p.numero) || '';
+    const complemento = fa.pacComplemento || data.pacComplemento || p.complemento || '';
+    const bairro = (fa.pacBairro || data.pacBairro || p.bairro || '').toUpperCase();
+    const municipio = (fa.pacMunicipio || data.pacMunicipio || p.cidade || p.municipio || '').toUpperCase();
+    const uf = (fa.pacUf || data.pacUf || p.uf || '').toUpperCase();
+    const cep = fa.pacCep || data.pacCep || p.cep || '';
+    const ibge = fa.pacIbge || data.pacIbge || p.ibge || '';
+    const endParts = [logradouro, numero, complemento].filter(Boolean).join(', ');
 
     const lines = [];
-    // Linha 1: nome, DN, sexo, prontuário
+    // Linha 1: nome, DN, sexo, raça, prontuário
     const l1 = [
         `<strong>${nomeCompleto || '—'}</strong>`,
-        dn   ? `DN: ${dn}`   : '',
-        (p.sexo || data.pacSexo) ? (p.sexo || data.pacSexo) : '',
-        (p.prontuario || p.numeroProntuario) ? `Prontuário: ${p.prontuario || p.numeroProntuario}` : '',
+        dn          ? `DN: ${dn}`          : '',
+        sexoVal     ? `Sexo: ${sexoVal}`   : '',
+        racaVal     ? `Raça: ${racaVal}`   : '',
+        prontuarioVal ? `Prontuário: ${prontuarioVal}` : '',
     ].filter(Boolean).join(' · ');
     lines.push(l1);
 
     // Linha 2: documentos
     const docs = [];
-    if (data.pacCPF || p.cpf) docs.push(`CPF: ${data.pacCPF || p.cpf}`);
-    if (data.pacCNS || p.cns) docs.push(`CNS: ${data.pacCNS || p.cns}`);
-    if (p.rg)  docs.push(`RG: ${p.rg}`);
-    if (p.etnia) docs.push(`Etnia: ${p.etnia}`);
+    if (cpfVal) docs.push(`CPF: ${cpfVal}`);
+    if (cnsVal) docs.push(`CNS: ${cnsVal}`);
+    if (p.rg)   docs.push(`RG: ${p.rg}`);
     if (docs.length) lines.push(docs.join(' · '));
 
-    // Linha 3: mãe
-    if (p.nomeMae) lines.push(`Mãe: ${p.nomeMae}`);
+    // Linha 3: filiação
+    const filiacao = [];
+    if (maeVal) filiacao.push(`Mãe: ${maeVal}`);
+    if (paiVal) filiacao.push(`Pai: ${paiVal}`);
+    if (filiacao.length) lines.push(filiacao.join(' · '));
 
-    // Linha 4: endereço
+    // Linha 4: endereço completo
     const addrParts = [];
-    if (p.logradouro) {
-        let rua = p.logradouro;
-        if (p.numero && !p.semNumero) rua += `, ${p.numero}`;
-        else if (p.semNumero) rua += ', S/N';
-        if (p.complemento) rua += ` - ${p.complemento}`;
-        addrParts.push(rua);
-    }
-    if (p.bairro) addrParts.push(p.bairro);
-    const cidUf = (p.cidade || p.municipio || '') + (p.uf ? `/${p.uf}` : '');
+    if (endParts) addrParts.push(endParts.toUpperCase());
+    if (bairro)   addrParts.push(bairro);
+    const cidUf = municipio + (uf ? `/${uf}` : '');
     if (cidUf.trim()) addrParts.push(cidUf.trim());
-    if (p.cep) addrParts.push(`CEP: ${p.cep}`);
+    if (cep)  addrParts.push(`CEP: ${cep}`);
+    if (ibge) addrParts.push(`IBGE: ${ibge}`);
     if (addrParts.length) lines.push(`Endereço: ${addrParts.join(', ')}`);
 
     // Linha 5: telefones
     const fones = [];
-    if (p.tel1 || p.telefone) fones.push(p.tel1 || p.telefone);
-    if (p.tel2 && p.tel2 !== (p.tel1 || p.telefone)) fones.push(p.tel2);
+    if (tel1Val) fones.push(tel1Val);
+    if (tel2Val && tel2Val !== tel1Val) fones.push(tel2Val);
     if (fones.length) lines.push(`Tel: ${fones.join(' / ')}`);
+
+    // Linha 6: responsável
+    if (respVal) lines.push(`Responsável: ${respVal}${respTelVal ? ' · Tel: ' + respTelVal : ''}`);
 
     // Alergias em destaque
     if (fa.alergias) lines.push(`<span style="color:#c0392b;font-weight:bold;">&#9888; Alergias: ${fa.alergias}</span>`);
