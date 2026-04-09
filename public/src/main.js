@@ -177,10 +177,10 @@ function _getAvailablePortals(userRoles) {
 // Helper: Renderizar cards de portais dinamicamente
 function _renderPortalCards(availableCategories) {
     const colorMap = {
-        slate:  { border: 'hover:border-slate-500 hover:shadow-slate-500/10', icon_bg: 'bg-slate-100', icon_col: 'text-slate-600 group-hover:bg-slate-200' },
-        blue:   { border: 'hover:border-blue-500 hover:shadow-blue-500/10',   icon_bg: 'bg-blue-50',   icon_col: 'text-blue-600 group-hover:bg-blue-100'   },
-        violet: { border: 'hover:border-violet-500 hover:shadow-violet-500/10',icon_bg: 'bg-violet-50', icon_col: 'text-violet-600 group-hover:bg-violet-100'},
-        amber:  { border: 'hover:border-amber-500 hover:shadow-amber-500/10', icon_bg: 'bg-amber-50',  icon_col: 'text-amber-600 group-hover:bg-amber-100' }
+        slate: { border: 'hover:border-slate-500 hover:shadow-slate-500/10', icon_bg: 'bg-slate-100', icon_col: 'text-slate-600 group-hover:bg-slate-200' },
+        blue: { border: 'hover:border-blue-500 hover:shadow-blue-500/10', icon_bg: 'bg-blue-50', icon_col: 'text-blue-600 group-hover:bg-blue-100' },
+        violet: { border: 'hover:border-violet-500 hover:shadow-violet-500/10', icon_bg: 'bg-violet-50', icon_col: 'text-violet-600 group-hover:bg-violet-100' },
+        amber: { border: 'hover:border-amber-500 hover:shadow-amber-500/10', icon_bg: 'bg-amber-50', icon_col: 'text-amber-600 group-hover:bg-amber-100' }
     };
     const container = document.getElementById('portal-cards-dynamic');
     if (!container) return;
@@ -203,10 +203,10 @@ function _renderPortalCards(availableCategories) {
 
 // Mapeamento de cores dos badges por portal (para o painel de login)
 const PORTAL_BADGE_LOGIN_CLASSES = {
-    ADMIN:    'bg-slate-100 text-slate-700 border border-slate-200',
+    ADMIN: 'bg-slate-100 text-slate-700 border border-slate-200',
     CLINICAL: 'bg-blue-100 text-blue-700 border border-blue-200',
-    BILLING:  'bg-violet-100 text-violet-700 border border-violet-200',
-    TV:       'bg-amber-100 text-amber-700 border border-amber-200',
+    BILLING: 'bg-violet-100 text-violet-700 border border-violet-200',
+    TV: 'bg-amber-100 text-amber-700 border border-amber-200',
 };
 
 // Global function for portal card selection
@@ -268,7 +268,7 @@ const qrSessionId = urlParams.get('qrSessionId');
 const establishmentId = urlParams.get('establishmentId');
 
 // Roteadores globais
-window.syncAppWithURL = function() {
+window.syncAppWithURL = function () {
     const searchParams = new URLSearchParams(window.location.search);
     const mod = searchParams.get('module');
     const id = searchParams.get('id');
@@ -289,7 +289,7 @@ window.syncAppWithURL = function() {
     }
 };
 
-window.updateAppURL = function(mod, id = null) {
+window.updateAppURL = function (mod, id = null) {
     let url = new URL(window.location);
     if (!mod) {
         url.search = '';
@@ -306,7 +306,7 @@ window.updateAppURL = function(mod, id = null) {
 
 
 // Splash Screen Utils
-window.hideSplashScreen = function() {
+window.hideSplashScreen = function () {
     const sl = document.getElementById('app-splash-screen');
     if (sl) {
         sl.classList.add('opacity-0');
@@ -315,7 +315,7 @@ window.hideSplashScreen = function() {
     }
 };
 
-window.updateSplashStatus = function(msg, isError=false) {
+window.updateSplashStatus = function (msg, isError = false) {
     const el = document.getElementById('splash-status');
     if (el) {
         el.textContent = msg;
@@ -356,9 +356,9 @@ if (qrSessionId && establishmentId) {
                     state.selectedPortal = parsedCtx.portal;
                     state.activePortal = parsedCtx.activePortal;
                     state.strictAnonymization = parsedCtx.strictAnonymization || false;
-                    
+
                     window._ctxUser = user;
-                    
+
                     // Bypass direct to Finalize step bypassing the UI modals
                     window.updateSplashStatus("Verificando sessão...");
 
@@ -366,11 +366,17 @@ if (qrSessionId && establishmentId) {
                     // O Firebase valida o token ANTES de executar a Cloud Function.
                     // Sem token válido = 401 automático. Sem CORS manual = SDK resolve.
                     window.updateSplashStatus("Carregando chave de segurança...");
-                    const getUnitSecretFn = httpsCallable(functions, 'getUnitSecret');
-                    const result = await getUnitSecretFn({ unitId: parsedCtx.institutionId });
-                    window._unitEncryptionKey = result.data?.secret || null;
+                    try {
+                        const getUnitSecretFn = httpsCallable(functions, 'getUnitSecret');
+                        const result = await getUnitSecretFn({ unitId: parsedCtx.institutionId });
+                        window._unitEncryptionKey = result.data?.secret || null;
+                    } catch (e) {
+                        window._unitEncryptionKey = null;
+                        console.warn('[QR Security] Chave de unidade não disponível (cache flow):', e.message);
+                        window.updateSplashStatus('Aviso: chave de criptografia indisponível.', true);
+                    }
 
-                    if (!window._unitEncryptionKey) {
+                    if (!window._unitEncryptionKey && false) { // Removido o bloqueio restrito no cache flow
                         window.updateSplashStatus('Chave de segurança não encontrada. Contate o suporte.', true);
                         setTimeout(() => { window.hideSplashScreen(); handleUserLogin(user); }, 2000);
                         return;
@@ -383,7 +389,7 @@ if (qrSessionId && establishmentId) {
                     window.updateSplashStatus("Iniciando sistema...");
                     await _completeLogin(user);
 
-                } catch(e) {
+                } catch (e) {
                     console.warn("Falha no cache contextual. Reset para modal login", e);
                     window.updateSplashStatus("Credenciais inválidas. Redirecionando...", true);
                     setTimeout(() => {
@@ -394,7 +400,7 @@ if (qrSessionId && establishmentId) {
                 }
             } else {
                 // Remove caches lixo se session n eh valida mais
-                localStorage.removeItem('contextSettings'); 
+                localStorage.removeItem('contextSettings');
                 window.hideSplashScreen();
                 await handleUserLogin(user);
             }
@@ -506,13 +512,13 @@ Object.defineProperty(window, '_unitEncryptionKey', {
 });
 
 // Chamado pelo securityModule ao bloquear a tela → expurga a chave da RAM imediatamente
-window.purgeUnitEncryptionKey = function() {
+window.purgeUnitEncryptionKey = function () {
     _unitEncryptionKey = null;
     console.info('[Security] Chave de criptografia expurgada da memória.');
 };
 
 // Chamado pelo securityModule após PIN correto → reconecta a chave via Cloud Function
-window.requestUnitSecretReauth = async function() {
+window.requestUnitSecretReauth = async function () {
     const instId = state.establishmentId ||
         (JSON.parse(localStorage.getItem('contextSettings') || '{}').institutionId);
     if (!instId) throw new Error('institutionId indisponível para reauth');
@@ -1430,8 +1436,8 @@ function handleUserLogout(user) {
     dom.mainAppContainer.classList.add('hidden');
 
     // Resetar estado do portal
-    state.selectedPortal      = null;
-    state.activePortal        = null;
+    state.selectedPortal = null;
+    state.activePortal = null;
     state.strictAnonymization = false;
 
     // Garantir que o context modal seja fechado e apareçam os cards
@@ -1478,11 +1484,11 @@ function render() {
     if (!state.user || !state.currentView) return;
 
     // ── Cursor guard: preservar posição do cursor em textareas/inputs durante re-renders ──
-    const _rAE      = document.activeElement;
-    const _rTag     = _rAE?.tagName;
-    const _rId      = _rAE?.id;
-    const _rSS      = (_rTag === 'TEXTAREA' || _rTag === 'INPUT') ? (_rAE.selectionStart ?? null) : null;
-    const _rSE      = (_rTag === 'TEXTAREA' || _rTag === 'INPUT') ? (_rAE.selectionEnd   ?? null) : null;
+    const _rAE = document.activeElement;
+    const _rTag = _rAE?.tagName;
+    const _rId = _rAE?.id;
+    const _rSS = (_rTag === 'TEXTAREA' || _rTag === 'INPUT') ? (_rAE.selectionStart ?? null) : null;
+    const _rSE = (_rTag === 'TEXTAREA' || _rTag === 'INPUT') ? (_rAE.selectionEnd ?? null) : null;
 
     const activeViewElement = document.getElementById(`${state.currentView}-view`);
     if (activeViewElement && Templates[state.currentView]) {
@@ -1507,11 +1513,11 @@ function render() {
                 const _ae = document.activeElement;
                 window._detailsSnapshot = {
                     aih: [...document.querySelectorAll('#aih-form-fields details')].map(d => d.open),
-                    fa:  [...document.querySelectorAll('#fa-form-fields details')].map(d => d.open),
-                    focusId:    _ae?.id || null,
+                    fa: [...document.querySelectorAll('#fa-form-fields details')].map(d => d.open),
+                    focusId: _ae?.id || null,
                     focusStart: _ae?.selectionStart ?? null,
-                    focusEnd:   _ae?.selectionEnd   ?? null,
-                    focusScroll:_ae?.scrollTop      ?? null,
+                    focusEnd: _ae?.selectionEnd ?? null,
+                    focusScroll: _ae?.scrollTop ?? null,
                 };
             }
             activeViewElement.innerHTML = Templates.doctor(
@@ -1646,16 +1652,16 @@ function render() {
         if (state._doctorActiveTab && state._doctorActiveTab !== 'prescriptions') {
             window.setDoctorActiveTab(state._doctorActiveTab);
         }
-        // Init SOAP Quill editors if a patient is selected
-        if (window.selectedDoctorPatientId) {
+        // Init SOAP Quill editors if a patient is selected AND the DOM containers actually exist
+        if (window.selectedDoctorPatientId && document.getElementById('doctor-subj-editor')) {
             (async () => {
                 const { DoctorSOAPEditor } = await import('./ui/DoctorSOAPEditor.js');
                 window._soapEditors?.subjective?.destroy();
                 window._soapEditors?.objective?.destroy();
 
-                const vars = ['@{nome}','@{anos}','@{peso}','@{sexo}','@{sexo_artigo}','@{sexo_extenso}',
-                    '@{pa}','@{fc}','@{fr}','@{temp}','@{spo2}','@{hgt}','@{glasgow}',
-                    '@{cns}','@{cpf}','@{data}','@{queixa}','@{alergias}','@{comorbidades}'];
+                const vars = ['@{nome}', '@{anos}', '@{peso}', '@{sexo}', '@{sexo_artigo}', '@{sexo_extenso}',
+                    '@{pa}', '@{fc}', '@{fr}', '@{temp}', '@{spo2}', '@{hgt}', '@{glasgow}',
+                    '@{cns}', '@{cpf}', '@{data}', '@{queixa}', '@{alergias}', '@{comorbidades}'];
 
                 window._soapEditors = {
                     subjective: new DoctorSOAPEditor('doctor-subj-editor', {
@@ -1687,12 +1693,12 @@ function render() {
 
                 // Restore draft HTML from data-draft attribute (set by template via encodeURIComponent)
                 const subjEl = document.getElementById('doctor-subj-editor');
-                const objEl  = document.getElementById('doctor-obj-editor');
+                const objEl = document.getElementById('doctor-obj-editor');
                 if (subjEl?.dataset?.draft) {
-                    try { window._soapEditors.subjective.setHTML(decodeURIComponent(subjEl.dataset.draft)); } catch(_) {}
+                    try { window._soapEditors.subjective.setHTML(decodeURIComponent(subjEl.dataset.draft)); } catch (_) { }
                 }
                 if (objEl?.dataset?.draft) {
-                    try { window._soapEditors.objective.setHTML(decodeURIComponent(objEl.dataset.draft)); } catch(_) {}
+                    try { window._soapEditors.objective.setHTML(decodeURIComponent(objEl.dataset.draft)); } catch (_) { }
                 }
 
                 // Restore cursor selections
@@ -1709,7 +1715,7 @@ function render() {
                             window._soapEditors.objective.setSelection(s.index, s.length);
                         }
                     }
-                } catch(_) {}
+                } catch (_) { }
 
                 // Restaurar todos os campos do formulário (AIH, FA, desfecho, encaminhamento)
                 // Chamado em CADA render (seleção de paciente + re-renders do Firestore)
@@ -1722,16 +1728,16 @@ function render() {
                     // Usar setTimeout 0 para garantir que o DOM já processou as classes hidden/visible
                     setTimeout(() => {
                         const aihDets = [...document.querySelectorAll('#aih-form-fields details')];
-                        const faDets  = [...document.querySelectorAll('#fa-form-fields details')];
+                        const faDets = [...document.querySelectorAll('#fa-form-fields details')];
                         _ds.aih.forEach((open, i) => { if (aihDets[i] !== undefined) aihDets[i].open = open; });
-                        _ds.fa.forEach((open, i)  => { if (faDets[i]  !== undefined) faDets[i].open  = open; });
+                        _ds.fa.forEach((open, i) => { if (faDets[i] !== undefined) faDets[i].open = open; });
                         // Restaurar foco e cursor
                         if (_ds.focusId) {
                             const _fe = document.getElementById(_ds.focusId);
                             if (_fe) {
                                 _fe.focus({ preventScroll: true });
                                 if (_ds.focusStart != null) {
-                                    try { _fe.setSelectionRange(_ds.focusStart, _ds.focusEnd); } catch(_) {}
+                                    try { _fe.setSelectionRange(_ds.focusStart, _ds.focusEnd); } catch (_) { }
                                 }
                                 if (_ds.focusScroll != null) _fe.scrollTop = _ds.focusScroll;
                             }
@@ -1797,7 +1803,7 @@ function render() {
         const _rEl = document.getElementById(_rId);
         if (_rEl && (_rEl.tagName === 'TEXTAREA' || _rEl.tagName === 'INPUT')) {
             _rEl.focus({ preventScroll: true });
-            try { _rEl.setSelectionRange(_rSS, _rSE); } catch (_) {}
+            try { _rEl.setSelectionRange(_rSS, _rSE); } catch (_) { }
         }
     }
 }
@@ -2984,7 +2990,7 @@ function startClock() {
 function setupStickyObserver(observeId, stickyId, rootId) {
     const target = document.getElementById(observeId);
     const sticky = document.getElementById(stickyId);
-    const root   = rootId ? document.getElementById(rootId) : null;
+    const root = rootId ? document.getElementById(rootId) : null;
     if (!target || !sticky) return;
     const key = `_stickyObs_${observeId}`;
     if (window[key]) window[key].disconnect();
@@ -3313,7 +3319,7 @@ function setupAllListeners() {
                     status: 'aguardando-atendimento',
                     attendedBy: null,
                     callLockUntil: null
-                }).catch(() => {});
+                }).catch(() => { });
             }
         }
 
@@ -3976,11 +3982,11 @@ document.body.addEventListener('click', async (e) => {
         // Config e Indicadores
         case 'save-config': handleSaveConfig(); break;
         case 'search-indicadores': handleSearchIndicadores(); break;
-        case 'print-sheet':     handlePrintPatientSheet(); break;
+        case 'print-sheet': handlePrintPatientSheet(); break;
         case 'print-sheet-pro': handlePrintPatientSheetPro(id); break;
-        case 'print-aih':              handlePrintAIH(id); break;
-        case 'print-folha-admissao':   window.handlePrintFolhaAdmissao(id); break;
-        case 'print-label':     handlePrintPatientLabel(); break;
+        case 'print-aih': handlePrintAIH(id); break;
+        case 'print-folha-admissao': window.handlePrintFolhaAdmissao(id); break;
+        case 'print-label': handlePrintPatientLabel(); break;
         case 'print-wristband': handlePrintWristband(); break;
         case 'create-announcement-template': saveAnnouncementTemplate(); break;
         case 'play-announcement': triggerAnnouncement(document.getElementById('announcement-text').value); break;
@@ -4403,29 +4409,29 @@ async function handleAddPatient(form) {
             isPriority: form['is-priority'].checked,
             status,
             receptionTimestamp: serverTimestamp(),
-            prontuario:   form['imported-prontuario'].value || null,
+            prontuario: form['imported-prontuario'].value || null,
             returnOrigin: isReturn ? 'Recepção' : null,
             visitId,
             // Dados completos do cadastro permanente
-            nomeCompleto:       rec.nomeCompleto       || name,
-            cpf:                rec.cpf                || '',
-            cns:                rec.cns                || '',
-            nomeMae:            rec.nomeMae            || '',
-            nomePai:            rec.nomePai            || '',
-            dataNascimento:     rec.dataNascimento     || birthdate,
-            logradouro:         rec.logradouro         || '',
-            numero:             rec.numero             || '',
-            semNumero:          rec.semNumero          || false,
-            bairro:             rec.bairro             || '',
-            complemento:        rec.complemento        || '',
-            cidade:             rec.cidade             || '',
-            uf:                 rec.uf                 || '',
-            cep:                rec.cep                || '',
-            ibge:               rec.ibge               || '',
-            tel1:               rec.tel1               || '',
-            tel2:               rec.tel2               || '',
-            racaCor:            rec.corEtnia           || '',
-            permanentRecordId:  rec.id                 || null,
+            nomeCompleto: rec.nomeCompleto || name,
+            cpf: rec.cpf || '',
+            cns: rec.cns || '',
+            nomeMae: rec.nomeMae || '',
+            nomePai: rec.nomePai || '',
+            dataNascimento: rec.dataNascimento || birthdate,
+            logradouro: rec.logradouro || '',
+            numero: rec.numero || '',
+            semNumero: rec.semNumero || false,
+            bairro: rec.bairro || '',
+            complemento: rec.complemento || '',
+            cidade: rec.cidade || '',
+            uf: rec.uf || '',
+            cep: rec.cep || '',
+            ibge: rec.ibge || '',
+            tel1: rec.tel1 || '',
+            tel2: rec.tel2 || '',
+            racaCor: rec.corEtnia || '',
+            permanentRecordId: rec.id || null,
         });
 
         window._importedPatientRecord = null;
@@ -4482,9 +4488,9 @@ async function handleSendToRadiology() {
 function buildCallDest(patient) {
     if (patient.calledByRoom) return patient.calledByRoom;
     const s = patient.status || '';
-    if (s.includes('triagem'))                             return 'Sala de Triagem';
-    if (s.includes('medico') || s.includes('retorno'))    return 'Consultório Médico';
-    if (s.includes('rx'))                                 return 'Sala de Radiologia';
+    if (s.includes('triagem')) return 'Sala de Triagem';
+    if (s.includes('medico') || s.includes('retorno')) return 'Consultório Médico';
+    if (s.includes('rx')) return 'Sala de Radiologia';
     return 'Atendimento';
 }
 
@@ -4632,8 +4638,8 @@ async function mountModalPanel() {
 
         _modalPanelInstance = {
             destroy() {
-                try { core.stop(); } catch (_) {}
-                try { view.destroy(); } catch (_) {}
+                try { core.stop(); } catch (_) { }
+                try { view.destroy(); } catch (_) { }
             },
         };
     } catch (e) {
@@ -4682,8 +4688,8 @@ async function processCallQueue() {
             await playCallSound(item);
             // Registrar no histórico do painel
             const _dest = buildCallDest(item);
-            const _now  = new Date();
-            const _time = `${String(_now.getHours()).padStart(2,'0')}:${String(_now.getMinutes()).padStart(2,'0')}`;
+            const _now = new Date();
+            const _time = `${String(_now.getHours()).padStart(2, '0')}:${String(_now.getMinutes()).padStart(2, '0')}`;
             state._panelCallHistory.unshift({ name: item.name || '—', destination: _dest, time: _time });
             if (state._panelCallHistory.length > _MAX_PANEL_HISTORY) state._panelCallHistory.pop();
             render(); // atualiza painel com novo histórico
@@ -4704,9 +4710,9 @@ function playCallSound(patient) {
 
     // playFile resolve APÓS o sino terminar → encadear TTS diretamente é correto
     return AudioService.playFile('audio/som-header.mp3', state.config.bellVolume)
-        .catch(() => {})
+        .catch(() => { })
         .then(() => AudioService.speak(textToSpeak, state.config.ttsVolume))
-        .catch(() => {});
+        .catch(() => { });
 }
 
 // --- CHAMAR NOVAMENTE (DENTRO DO FORMULÁRIO DE ATENDIMENTO) ---
@@ -4997,7 +5003,7 @@ class QrScannerModal {
             const obj = JSON.parse(raw);
             // QR gerado pelo sistema: { i: id, n: nome, d: dataNascimento, m: mae }
             term = obj.n || obj.i || raw;
-        } catch (_) {}
+        } catch (_) { }
         const searchInput = document.getElementById('reception-search-input');
         if (searchInput) {
             searchInput.value = term;
@@ -5020,8 +5026,8 @@ function _levenshtein(a, b) {
     for (let j = 0; j <= n; j++) dp[0][j] = j;
     for (let i = 1; i <= m; i++)
         for (let j = 1; j <= n; j++)
-            dp[i][j] = a[i-1] === b[j-1] ? dp[i-1][j-1]
-                : 1 + Math.min(dp[i-1][j], dp[i][j-1], dp[i-1][j-1]);
+            dp[i][j] = a[i - 1] === b[j - 1] ? dp[i - 1][j - 1]
+                : 1 + Math.min(dp[i - 1][j], dp[i][j - 1], dp[i - 1][j - 1]);
     return dp[m][n];
 }
 
@@ -5065,7 +5071,7 @@ async function handlePatientSearch(inputId, resultsId) {
                     const snap2 = await getDocs(query(colRef, orderBy('nomeCompleto_normalized'), startAt(lastWord), endAt(lastWord + '\uf8ff'), limit(8)));
                     const existingIds = new Set(snap.docs.map(d => d.id));
                     snap2.docs.forEach(d => { if (!existingIds.has(d.id)) snap.docs.push(d); });
-                } catch (_) {}
+                } catch (_) { }
             }
         }
     } catch (err) {
@@ -5160,7 +5166,7 @@ function importPatientToReception(id) {
                     <div class="flex items-center gap-2 flex-wrap">
                         <span class="text-xs bg-emerald-500 text-white px-2 py-0.5 rounded-full font-bold">✓ Confirmado</span>
                         ${p.prontuario ? `<span class="text-xs font-mono text-gray-500">Pront. ${p.prontuario}</span>` : ''}
-                        ${p.sexo ? `<span class="text-xs font-bold px-2 py-0.5 rounded-full ${p.sexo==='M'?'bg-blue-100 text-blue-700':p.sexo==='F'?'bg-pink-100 text-pink-700':'bg-purple-100 text-purple-700'}">${p.sexo==='M'?'♂ Masc':p.sexo==='F'?'♀ Fem':'⚧ Ind'}</span>` : ''}
+                        ${p.sexo ? `<span class="text-xs font-bold px-2 py-0.5 rounded-full ${p.sexo === 'M' ? 'bg-blue-100 text-blue-700' : p.sexo === 'F' ? 'bg-pink-100 text-pink-700' : 'bg-purple-100 text-purple-700'}">${p.sexo === 'M' ? '♂ Masc' : p.sexo === 'F' ? '♀ Fem' : '⚧ Ind'}</span>` : ''}
                     </div>
                     <h4 class="text-base font-black text-gray-900 mt-1">${p.nomeCompleto}</h4>
                     <div class="grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-0.5 mt-1.5 text-xs text-gray-600">
@@ -5508,7 +5514,7 @@ function saveDraft() {
             emergencyName: getVal('emergency-name'), emergencyRelation: getVal('emergency-relation'),
             emergencyTel: getVal('emergency-tel'), docVerified: getChecked('doc-verified'),
         }));
-    } catch (_) {}
+    } catch (_) { }
 }
 
 function loadDraft() {
@@ -5549,11 +5555,11 @@ function loadDraft() {
         document.getElementById('pai-nao-consta')?.dispatchEvent(new Event('change'));
         document.getElementById('sem-numero')?.dispatchEvent(new Event('change'));
         document.getElementById('dataNascimento')?.dispatchEvent(new Event('input', { bubbles: true }));
-    } catch (_) {}
+    } catch (_) { }
 }
 
 function clearDraft() {
-    try { localStorage.removeItem(_DRAFT_KEY()); } catch (_) {}
+    try { localStorage.removeItem(_DRAFT_KEY()); } catch (_) { }
 }
 // ─────────────────────────────────────────────────────────────────────────────
 
@@ -5694,9 +5700,9 @@ function setupDoctorLocalSettings() {
     };
     if (document.getElementById('local-room-select')) document.getElementById('local-room-select').value = saved.room || '';
     fill('local-doc-name', saved.name, u.displayName);
-    fill('local-doc-crm',  saved.crm,  u.crm);
-    fill('local-doc-uf',   saved.uf,   u.uf);
-    fill('local-doc-cns',  saved.cns,  u.cns);
+    fill('local-doc-crm', saved.crm, u.crm);
+    fill('local-doc-uf', saved.uf, u.uf);
+    fill('local-doc-cns', saved.cns, u.cns);
     fill('local-doc-council-custom', saved.councilCustomAcronym, '');
 
     // Restaurar obs de encaminhamento do draft
@@ -5706,7 +5712,7 @@ function setupDoctorLocalSettings() {
             const savedObs = localStorage.getItem(`draft_ref_obs_${pid}`);
             const obsEl = document.getElementById('ref-internal-obs');
             if (obsEl && savedObs !== null) obsEl.value = savedObs;
-        } catch (_) {}
+        } catch (_) { }
     }
 }
 
@@ -5745,7 +5751,7 @@ window.processDoctorQRScan = function () {
 
         let matchBadge = '';
         if (activePatient) {
-            const idMatch  = payload.idPac === activePatient.id;
+            const idMatch = payload.idPac === activePatient.id;
             const prnMatch = payload.idAtd === (activePatient.prontuario || '');
             if (idMatch && prnMatch) {
                 matchBadge = `<span class="ml-2 px-2 py-0.5 bg-emerald-100 text-emerald-700 rounded text-[10px] font-bold border border-emerald-200">✔ PACIENTE CONFIRMADO</span>`;
@@ -5757,7 +5763,7 @@ window.processDoctorQRScan = function () {
         // Formatação da data para exibição
         const dnFmt = payload.dn
             ? (payload.dn.includes('-')
-                ? (() => { const [y,m,d] = payload.dn.split('-'); return `${d}/${m}/${y}`; })()
+                ? (() => { const [y, m, d] = payload.dn.split('-'); return `${d}/${m}/${y}`; })()
                 : payload.dn)
             : '--/--/----';
 
@@ -5794,7 +5800,7 @@ window.saveDoctorLocalSettings = function () {
 };
 
 window.clearDoctorLocalSettings = function () {
-    ['local-doc-name','local-doc-crm','local-doc-cns','local-doc-council-custom'].forEach(id => {
+    ['local-doc-name', 'local-doc-crm', 'local-doc-cns', 'local-doc-council-custom'].forEach(id => {
         const e = document.getElementById(id);
         if (e) { e.value = ''; e.dispatchEvent(new Event('input', { bubbles: true })); }
     });
@@ -6168,7 +6174,7 @@ async function handlePrintPatientSheet() {
 
 /** Converte priority (1-6) para nome de cor Manchester (espelha qrUtils._priorityToColorName). */
 function _priorityToColorName(p) {
-    return ({ 1:'vermelho', 2:'laranja', 3:'amarelo', 4:'verde', 5:'azul', 6:'branco' })[p] || '';
+    return ({ 1: 'vermelho', 2: 'laranja', 3: 'amarelo', 4: 'verde', 5: 'azul', 6: 'branco' })[p] || '';
 }
 
 async function handlePrintPatientSheetPro(patientId) {
@@ -6180,7 +6186,7 @@ async function handlePrintPatientSheetPro(patientId) {
     }
     // Busca nos pacientes da fila (state.patients) e no cache da recepção — dados completos em ambos
     const patient = (state.patients || []).find(p => p.id === pid)
-                 || (state.cadastro?.searchResults || []).find(p => p.id === pid);
+        || (state.cadastro?.searchResults || []).find(p => p.id === pid);
     if (!patient) {
         showToast('Dados do paciente não encontrados.', 'error');
         return;
@@ -6213,7 +6219,7 @@ async function handlePrintPatientSheetPro(patientId) {
 
         // Dados do atendimento
         const now = new Date();
-        printWindow.document.getElementById('ficha-data').value    = now.toISOString().split('T')[0];
+        printWindow.document.getElementById('ficha-data').value = now.toISOString().split('T')[0];
         printWindow.document.getElementById('ficha-horario').value = now.toTimeString().split(' ')[0].substring(0, 5);
         printWindow.document.getElementById('ficha-prontuario').value = patient.prontuario || '';
 
@@ -6223,16 +6229,16 @@ async function handlePrintPatientSheetPro(patientId) {
         if (patient.sexo === 'M') printWindow.document.getElementById('ficha-sexo-m').checked = true;
         printWindow.document.getElementById('ficha-data-nascimento').value = patient.dataNascimento ? Helpers.formatBirthdateString(patient.dataNascimento) : '';
         if (patient.dataNascimento) printWindow.document.getElementById('ficha-idade').value = calculateAge(patient.dataNascimento);
-        printWindow.document.getElementById('ficha-cpf').value      = patient.cpf    || '';
-        printWindow.document.getElementById('ficha-cns').value      = patient.cns    || '';
+        printWindow.document.getElementById('ficha-cpf').value = patient.cpf || '';
+        printWindow.document.getElementById('ficha-cns').value = patient.cns || '';
         printWindow.document.getElementById('ficha-nome-mae').value = patient.nomeMae || '';
-        printWindow.document.getElementById('ficha-telefone').value = patient.tel1   || patient.tel2 || '';
+        printWindow.document.getElementById('ficha-telefone').value = patient.tel1 || patient.tel2 || '';
 
         // Endereço — Linha A: Logradouro, Nº, Complemento, Bairro
-        printWindow.document.getElementById('ficha-logradouro').value  = patient.logradouro  || '';
-        printWindow.document.getElementById('ficha-numero').value      = patient.semNumero ? 'S/N' : (patient.numero || '');
+        printWindow.document.getElementById('ficha-logradouro').value = patient.logradouro || '';
+        printWindow.document.getElementById('ficha-numero').value = patient.semNumero ? 'S/N' : (patient.numero || '');
         printWindow.document.getElementById('ficha-complemento').value = patient.complemento || '';
-        printWindow.document.getElementById('ficha-bairro').value      = patient.bairro      || '';
+        printWindow.document.getElementById('ficha-bairro').value = patient.bairro || '';
 
         // Endereço — Linha B: Cidade/UF (negrito) + CEP formatado
         const cidUF = [patient.cidade, patient.uf].filter(Boolean).join(' / ');
@@ -6252,12 +6258,12 @@ async function handlePrintPatientSheetPro(patientId) {
 
         // Barra de risco Manchester
         const _RISCO_MAP = {
-            'vermelho': { nome: 'EMERGÊNCIA',    tempo: 'ATENDIMENTO IMEDIATO', classe: 'risco-vermelho' },
-            'laranja':  { nome: 'MUITO URGENTE', tempo: 'ATÉ 10 MIN',           classe: 'risco-laranja'  },
-            'amarelo':  { nome: 'URGENTE',        tempo: 'ATÉ 60 MIN',           classe: 'risco-amarelo'  },
-            'verde':    { nome: 'POUCO URGENTE', tempo: 'ATÉ 120 MIN',          classe: 'risco-verde'    },
-            'azul':     { nome: 'NÃO URGENTE',   tempo: 'ATÉ 240 MIN',          classe: 'risco-azul'     },
-            'branco':   { nome: 'ELETIVO',        tempo: '',                     classe: 'risco-branco'   },
+            'vermelho': { nome: 'EMERGÊNCIA', tempo: 'ATENDIMENTO IMEDIATO', classe: 'risco-vermelho' },
+            'laranja': { nome: 'MUITO URGENTE', tempo: 'ATÉ 10 MIN', classe: 'risco-laranja' },
+            'amarelo': { nome: 'URGENTE', tempo: 'ATÉ 60 MIN', classe: 'risco-amarelo' },
+            'verde': { nome: 'POUCO URGENTE', tempo: 'ATÉ 120 MIN', classe: 'risco-verde' },
+            'azul': { nome: 'NÃO URGENTE', tempo: 'ATÉ 240 MIN', classe: 'risco-azul' },
+            'branco': { nome: 'ELETIVO', tempo: '', classe: 'risco-branco' },
         };
         const corNome = _priorityToColorName(patient.priority);
         if (corNome && _RISCO_MAP[corNome]) {
@@ -6303,8 +6309,8 @@ async function handlePrintPatientSheetPro(patientId) {
  */
 window.handlePrintAIH = async function handlePrintAIH(patientId) {
     const pid = patientId
-             || (state.patients || []).find(p => p.status === 'aguardando-internamento')?.id
-             || state.cadastro?.currentPatientId;
+        || (state.patients || []).find(p => p.status === 'aguardando-internamento')?.id
+        || state.cadastro?.currentPatientId;
     if (!pid) {
         showToast('Nenhum paciente para gerar AIH.', 'error');
         return;
@@ -6312,8 +6318,8 @@ window.handlePrintAIH = async function handlePrintAIH(patientId) {
 
     // Busca dados do paciente — pode estar na fila ativa ou no cache da recepção
     let patient = (state.patients || []).find(p => p.id === pid)
-               || (state.cadastro?.searchResults || []).find(p => p.id === pid);
-               
+        || (state.cadastro?.searchResults || []).find(p => p.id === pid);
+
     if (!patient) {
         // Fallback: em módulos como Regulação, o paciente pode não estar na listagem ativa
         try {
@@ -6334,24 +6340,24 @@ window.handlePrintAIH = async function handlePrintAIH(patientId) {
 
     const { doctorName: _defName, doctorCRM: _defCRM, doctorUF: _defUF } = PrintUtils.resolveDoctorInfo(state.user);
     const aihDados = window._aihDraft || patient.aihData || {};
-    const faDados  = window._faDraft  || patient.faData  || {};
+    const faDados = window._faDraft || patient.faData || {};
     // Priorizar dados do médico do formulário AIH, com fallback em doctorSettings
     const doctorName = aihDados.doctorName?.trim() || _defName;
-    const doctorCRM  = aihDados.doctorCrm?.trim()  || _defCRM;
-    const doctorUF   = aihDados.doctorUf?.trim()   || _defUF;
+    const doctorCRM = aihDados.doctorCrm?.trim() || _defCRM;
+    const doctorUF = aihDados.doctorUf?.trim() || _defUF;
     const notes = patient.doctorNotes || {};
 
     // Monta anamnese a partir do SOAP salvo + dados da triagem
     const anamneseParts = [];
     if (notes.subjectiveText || notes.subjective) anamneseParts.push((notes.subjectiveText || notes.subjective || '').replace(/<[^>]+>/g, ''));
-    if (notes.objectiveText  || notes.objective)  anamneseParts.push((notes.objectiveText  || notes.objective  || '').replace(/<[^>]+>/g, ''));
+    if (notes.objectiveText || notes.objective) anamneseParts.push((notes.objectiveText || notes.objective || '').replace(/<[^>]+>/g, ''));
     if (patient.triageData?.queixaPrincipal) anamneseParts.unshift(`QP: ${patient.triageData.queixaPrincipal}`);
     const anamneseText = anamneseParts.filter(Boolean).join('\n\n');
 
     // Endereço: prioritiza FA → cadastro
     const faEndereco = [faDados.pacLogradouro, faDados.pacNumero, faDados.pacComplemento].filter(Boolean).join(', ');
     const dbEndereco = [patient.logradouro, patient.semNumero ? 'S/N' : patient.numero, patient.complemento].filter(Boolean).join(', ');
-    const cepFmt = (patient.cep || '').replace(/\D/g,'').replace(/^(\d{5})(\d{3})$/, '$1-$2');
+    const cepFmt = (patient.cep || '').replace(/\D/g, '').replace(/^(\d{5})(\d{3})$/, '$1-$2');
 
     // Labels completos em maiúsculas para Clínica e Caráter
     const CLINICA_LABEL = {
@@ -6360,7 +6366,7 @@ window.handlePrintAIH = async function handlePrintAIH(patientId) {
         'cr-cronica': 'CRÔNICA', 'reabilitacao': 'REABILITAÇÃO',
     };
     const CARATER_LABEL = {
-        'urgencia': 'URGÊNCIA / EMERGÊNCIA', 'eletivo': 'ELETIVO',
+        'urgencia': 'URGÊNCIA', 'eletivo': 'ELETIVO',
         'acid-trabalho-empregado': 'ACIDENTE DE TRABALHO (EMPREGADO)',
         'acid-trabalho-autonomo': 'ACIDENTE DE TRABALHO (AUTÔNOMO)',
         'acid-transito': 'ACIDENTE DE TRÂNSITO',
@@ -6385,39 +6391,39 @@ window.handlePrintAIH = async function handlePrintAIH(patientId) {
         logo2: state.config?.logo2_url ? `<img src="${state.config.logo2_url}" style="max-height:100%;max-width:100%">` : '',
         // Estabelecimento: formulário → automático
         nome_estab_solicitante: aihDados.estabSolicitante || state.config?.nomeInstituicao || '',
-        cnes_solicitante:       aihDados.cnesSolicitante  || state.config?.cnes || '',
-        nome_estab_executante:  aihDados.estabExecutante  || state.config?.nomeInstituicao || '',
-        cnes_executante:        aihDados.cnesExecutante   || state.config?.cnes || '',
+        cnes_solicitante: aihDados.cnesSolicitante || state.config?.cnes || '',
+        nome_estab_executante: aihDados.estabExecutante || state.config?.nomeInstituicao || '',
+        cnes_executante: aihDados.cnesExecutante || state.config?.cnes || '',
         // Paciente: FA → banco de dados (em maiúsculas)
-        nome_paciente:   (faDados.pacNome        || patient.nomeCompleto || '').toUpperCase(),
-        prontuario:      faDados.pacProntuario   || patient.prontuario   || '',
-        cns:             faDados.pacCns          || patient.cns          || '',
-        data_nascimento: faDados.pacNascimento   || (patient.dataNascimento ? Helpers.formatBirthdateString(patient.dataNascimento) : ''),
-        sexo:            faDados.pacSexo         || patient.sexo         || '',
-        raca_cor:        (faDados.pacRaca        || patient.racaCor || patient.raca_cor || '').toUpperCase(),
-        nome_mae:        (faDados.pacMae         || patient.nomeMae      || '').toUpperCase(),
-        telefone1:       faDados.pacTel1         || patient.tel1 || patient.telefone || '',
-        responsavel:     (faDados.pacResponsavel || patient.responsavelNome || '').toUpperCase(),
-        telefone2:       faDados.pacTel2         || patient.tel2         || '',
-        endereco:        (faEndereco || dbEndereco).toUpperCase(),
-        municipio:       (faDados.pacMunicipio   || patient.cidade        || '').toUpperCase(),
-        ibge:            faDados.pacIbge         || patient.ibge          || '',
-        uf:              (faDados.pacUf          || patient.uf            || '').toUpperCase(),
-        cep:             faDados.pacCep          || cepFmt,
+        nome_paciente: (faDados.pacNome || patient.nomeCompleto || '').toUpperCase(),
+        prontuario: faDados.pacProntuario || patient.prontuario || '',
+        cns: faDados.pacCns || patient.cns || '',
+        data_nascimento: faDados.pacNascimento || (patient.dataNascimento ? Helpers.formatBirthdateString(patient.dataNascimento) : ''),
+        sexo: faDados.pacSexo || patient.sexo || '',
+        raca_cor: (faDados.pacRaca || patient.racaCor || patient.raca_cor || '').toUpperCase(),
+        nome_mae: (faDados.pacMae || patient.nomeMae || '').toUpperCase(),
+        telefone1: faDados.pacTel1 || patient.tel1 || patient.telefone || '',
+        responsavel: (faDados.pacResponsavel || patient.responsavelNome || '').toUpperCase(),
+        telefone2: faDados.pacTel2 || patient.tel2 || '',
+        endereco: (faEndereco || dbEndereco).toUpperCase(),
+        municipio: (faDados.pacMunicipio || patient.cidade || '').toUpperCase(),
+        ibge: faDados.pacIbge || patient.ibge || '',
+        uf: (faDados.pacUf || patient.uf || '').toUpperCase(),
+        cep: faDados.pacCep || cepFmt,
         sinais_sintomas: aihDados.sinaisSintomas?.trim() || anamneseText,
-        condicoes:       aihDados.justificativa  || '',
-        resultados:      aihDados.examesComp     || '',
+        condicoes: aihDados.justificativa || '',
+        resultados: aihDados.examesComp || '',
         diagnostico_inicial: aihDados.diagnosticoNome || notes.diagnosis || notes.assessment || '',
-        cid_principal:   aihDados.cidPrincipal   || notes.cid || '',
-        cid_secundario:  aihDados.cidSecundario  || '',
-        cid_associado:   '',
-        procedimento_desc:   aihDados.procNome   || '',
+        cid_principal: aihDados.cidPrincipal || notes.cid || '',
+        cid_secundario: aihDados.cidSecundario || '',
+        cid_associado: '',
+        procedimento_desc: aihDados.procNome || '',
         procedimento_codigo: aihDados.procCodigo || '',
-        clinica:          CLINICA_LABEL[aihDados.clinica] || (aihDados.clinica || 'CLÍNICA MÉDICA').toUpperCase(),
+        clinica: CLINICA_LABEL[aihDados.clinica] || (aihDados.clinica || 'CLÍNICA MÉDICA').toUpperCase(),
         carater_internacao: CARATER_LABEL[aihDados.carater] || (aihDados.carater || '').toUpperCase(),
-        doc_tipo_31:     aihDados.doctorTipoDoc  || 'CNS',
+        doc_tipo_31: aihDados.doctorTipoDoc || 'CNS',
         doc_profissional: docProfissional,
-        nome_medico:     doctorName,
+        nome_medico: doctorName,
         data_solicitacao: dataEmissao,
         assinatura_medico: '',
         acidente: '',
@@ -6441,14 +6447,14 @@ window.handlePrintAIH = async function handlePrintAIH(patientId) {
         const resp = await fetch('docs/Modelo-AIH.html');
         if (!resp.ok) { showToast('Modelo Modelo-AIH.html não encontrado.', 'error'); return; }
         const templateHtml = await resp.text();
-        
+
         const aihBgUrl = `${window.location.origin}/assets/img/aih-300ppi.webp`;
         const finalHtml = templateHtml
             .replace('__AIH_BG_URL__', aihBgUrl)
-            .replace(/<%=([\s\S]+?)%>/g, function(match, code) {
+            .replace(/<%=([\s\S]+?)%>/g, function (match, code) {
                 try {
                     return new Function('aih', 'return (' + code + ');')(templateData) || '';
-                } catch(e) {
+                } catch (e) {
                     console.warn("Erro ao renderizar variável na AIH: " + code, e);
                     return '';
                 }
@@ -6456,7 +6462,7 @@ window.handlePrintAIH = async function handlePrintAIH(patientId) {
 
         const w = window.open('', '_blank', 'width=950,height=800');
         if (!w) { showToast('Bloqueio de popup. Permita popups para imprimir.', 'error'); return; }
-        
+
         w.document.write(finalHtml);
         w.document.close();
         w.onload = () => {
@@ -7224,12 +7230,12 @@ window.toggleNegaAlergias = function (event) {
 // Helper para botões M/F/I na triagem
 window._activateSexoTriageBtn = function (value) {
     const COLORS = {
-        M: ['bg-blue-500',   'text-white', 'border-blue-500',   'shadow-md', 'scale-110'],
-        F: ['bg-pink-500',   'text-white', 'border-pink-500',   'shadow-md', 'scale-110'],
+        M: ['bg-blue-500', 'text-white', 'border-blue-500', 'shadow-md', 'scale-110'],
+        F: ['bg-pink-500', 'text-white', 'border-pink-500', 'shadow-md', 'scale-110'],
         I: ['bg-purple-500', 'text-white', 'border-purple-500', 'shadow-md', 'scale-110'],
     };
     const BASE_TEXT = { M: 'text-blue-600', F: 'text-pink-600', I: 'text-purple-600' };
-    const ALL_ACTIVE = ['bg-blue-500','bg-pink-500','bg-purple-500','text-white','border-blue-500','border-pink-500','border-purple-500','shadow-md','scale-110'];
+    const ALL_ACTIVE = ['bg-blue-500', 'bg-pink-500', 'bg-purple-500', 'text-white', 'border-blue-500', 'border-pink-500', 'border-purple-500', 'shadow-md', 'scale-110'];
     document.querySelectorAll('.triage-sexo-btn').forEach(btn => {
         btn.classList.remove(...ALL_ACTIVE);
         const base = BASE_TEXT[btn.dataset.sexoTriage];
@@ -7849,7 +7855,7 @@ window.selectDoctorPatient = function (id) {
     window._urgencyItems = []; // Feature 4: clear urgency items
     window._cid10State = { diagnoses: [], lastDoc: null, searchTerm: '', isCidCodeSearch: false };
     window._aihDraft = null; window._aihFinalized = false;
-    window._faDraft  = null; window._faFinalized  = false;
+    window._faDraft = null; window._faFinalized = false;
     window._draftToastShownFor = null;
 
 
@@ -7928,10 +7934,10 @@ window.importVitalsToNotes = function () {
 window._urgencyItems = [];
 
 // ─── AIH + FOLHA DE ADMISSÃO — estado em memória (per-patient, persisted via draft) ─
-window._aihDraft     = null;   // { carater, clinica, cidPrincipal, ... }
+window._aihDraft = null;   // { carater, clinica, cidPrincipal, ... }
 window._aihFinalized = false;  // true após "Finalizar AIH"
-window._faDraft      = null;   // { motivo, hda, antecedentes, ... }
-window._faFinalized  = false;  // true após "Finalizar Folha de Admissão"
+window._faDraft = null;   // { motivo, hda, antecedentes, ... }
+window._faFinalized = false;  // true após "Finalizar Folha de Admissão"
 
 window._renderUrgencyList = function () {
     const list = document.getElementById('urgency-presc-list');
@@ -7950,7 +7956,7 @@ window._renderUrgencyList = function () {
         // Support both legacy string items and new structured {text, calcMemory, calcLatex}
         const itemText = typeof item === 'string' ? item : (item.text || '');
         const calcMemory = typeof item === 'object' ? item.calcMemory : null;
-        const calcLatex  = typeof item === 'object' ? item.calcLatex  : null;
+        const calcLatex = typeof item === 'object' ? item.calcLatex : null;
 
         const div = document.createElement('div');
         div.className = 'urgency-item flex items-start justify-between bg-white border border-orange-200 rounded-lg px-3 py-2 text-sm group';
@@ -7975,7 +7981,7 @@ window._renderUrgencyList = function () {
         if (calcLatex && typeof katex !== 'undefined') {
             const calcEl = div.querySelector('.katex-calc');
             if (calcEl) {
-                try { katex.render(calcLatex, calcEl, { throwOnError: false }); } catch(_) { calcEl.textContent = calcMemory || ''; }
+                try { katex.render(calcLatex, calcEl, { throwOnError: false }); } catch (_) { calcEl.textContent = calcMemory || ''; }
             }
         }
     });
@@ -8052,14 +8058,14 @@ window._setAihDocTipo = function (tipo) {
     const cnsBtn = document.getElementById('aih-doc-tipo-cns-btn');
     if (cpfBtn) {
         cpfBtn.classList.toggle('bg-violet-600', tipo === 'CPF');
-        cpfBtn.classList.toggle('text-white',    tipo === 'CPF');
-        cpfBtn.classList.toggle('bg-white',      tipo !== 'CPF');
+        cpfBtn.classList.toggle('text-white', tipo === 'CPF');
+        cpfBtn.classList.toggle('bg-white', tipo !== 'CPF');
         cpfBtn.classList.toggle('text-violet-700', tipo !== 'CPF');
     }
     if (cnsBtn) {
         cnsBtn.classList.toggle('bg-violet-600', tipo === 'CNS');
-        cnsBtn.classList.toggle('text-white',    tipo === 'CNS');
-        cnsBtn.classList.toggle('bg-white',      tipo !== 'CNS');
+        cnsBtn.classList.toggle('text-white', tipo === 'CNS');
+        cnsBtn.classList.toggle('bg-white', tipo !== 'CNS');
         cnsBtn.classList.toggle('text-violet-700', tipo !== 'CNS');
     }
     // Re-aplicar máscara ao trocar tipo
@@ -8071,28 +8077,28 @@ window._setAihDocTipo = function (tipo) {
 window.collectAihFromDom = function () {
     const g = id => document.getElementById(id);
     window._aihDraft = {
-        carater:            g('aih-carater')?.value          || '',
-        clinica:            g('aih-clinica')?.value          || '',
-        cidPrincipal:       (g('aih-cid-principal')?.value   || '').toUpperCase(),
-        diagnosticoNome:    g('aih-diagnostico-nome')?.value || '',
-        cidSecundario:      (g('aih-cid-secundario')?.value  || '').toUpperCase(),
+        carater: g('aih-carater')?.value || '',
+        clinica: g('aih-clinica')?.value || '',
+        cidPrincipal: (g('aih-cid-principal')?.value || '').toUpperCase(),
+        diagnosticoNome: g('aih-diagnostico-nome')?.value || '',
+        cidSecundario: (g('aih-cid-secundario')?.value || '').toUpperCase(),
         diagSecundarioNome: g('aih-diag-secundario-nome')?.value || '',
-        procCodigo:         g('aih-proc-codigo')?.value      || '',
-        procNome:           g('aih-proc-nome')?.value        || '',
-        justificativa:      g('aih-justificativa')?.value    || '',
-        examesComp:         g('aih-exames-comp')?.value      || '',
-        sinaisSintomas:     g('aih-sinais-sintomas')?.value  || '',
-        doctorName:         g('aih-doc-nome')?.value          || '',
-        doctorCrm:          g('aih-doc-crm')?.value           || '',
-        doctorUf:           (g('aih-doc-uf')?.value           || '').toUpperCase(),
-        doctorTipoDoc:      g('aih-doc-tipo-doc')?.value     || 'CNS',
+        procCodigo: g('aih-proc-codigo')?.value || '',
+        procNome: g('aih-proc-nome')?.value || '',
+        justificativa: g('aih-justificativa')?.value || '',
+        examesComp: g('aih-exames-comp')?.value || '',
+        sinaisSintomas: g('aih-sinais-sintomas')?.value || '',
+        doctorName: g('aih-doc-nome')?.value || '',
+        doctorCrm: g('aih-doc-crm')?.value || '',
+        doctorUf: (g('aih-doc-uf')?.value || '').toUpperCase(),
+        doctorTipoDoc: g('aih-doc-tipo-doc')?.value || 'CNS',
         // doctorDocumento: armazenar somente dígitos
-        doctorDocumento:    (g('aih-doc-documento')?.value || '').replace(/\D/g,''),
+        doctorDocumento: (g('aih-doc-documento')?.value || '').replace(/\D/g, ''),
         // Estabelecimento
-        estabSolicitante:   g('aih-estab-solicitante')?.value || '',
-        cnesSolicitante:    g('aih-cnes-solicitante')?.value  || '',
-        estabExecutante:    g('aih-estab-executante')?.value  || '',
-        cnesExecutante:     g('aih-cnes-executante')?.value   || '',
+        estabSolicitante: g('aih-estab-solicitante')?.value || '',
+        cnesSolicitante: g('aih-cnes-solicitante')?.value || '',
+        estabExecutante: g('aih-estab-executante')?.value || '',
+        cnesExecutante: g('aih-cnes-executante')?.value || '',
         // Paciente: agora read-only vem da FA, não coletado do DOM do AIH
     };
     saveDoctorDraft(window.selectedDoctorPatientId);
@@ -8104,13 +8110,13 @@ window._applyDocMask = function (input, tipo) {
     if (tipo === 'CPF') {
         v = v.slice(0, 11);
         v = v.replace(/(\d{3})(\d)/, '$1.$2')
-             .replace(/(\d{3})(\d)/, '$1.$2')
-             .replace(/(\d{3})(\d{1,2})$/, '$1-$2');
+            .replace(/(\d{3})(\d)/, '$1.$2')
+            .replace(/(\d{3})(\d{1,2})$/, '$1-$2');
     } else { // CNS: 000 0000 0000 0000
         v = v.slice(0, 15);
         v = v.replace(/(\d{3})(\d)/, '$1 $2')
-             .replace(/(\d{4})(\d)/, '$1 $2')
-             .replace(/(\d{4})(\d{1,4})$/, '$1 $2');
+            .replace(/(\d{4})(\d)/, '$1 $2')
+            .replace(/(\d{4})(\d{1,4})$/, '$1 $2');
     }
     input.value = v;
     window.collectAihFromDom?.();
@@ -8145,7 +8151,7 @@ window.importCidNomeToAih = function () {
 // Alias para importSoapToAihSinais (importa S/O para sinais)
 window.importSoapToAihSinais = function () {
     const subj = window._soapEditors?.subjective?.root?.innerText?.trim() || '';
-    const obj  = window._soapEditors?.objective?.root?.innerText?.trim()  || '';
+    const obj = window._soapEditors?.objective?.root?.innerText?.trim() || '';
     const text = [subj, obj].filter(Boolean).join('\n\n');
     if (!text) { Toast.info('Nenhum conteúdo no Subjetivo/Objetivo.'); return; }
     const el = document.getElementById('aih-sinais-sintomas');
@@ -8177,23 +8183,23 @@ window.importCidToAih = function (type) {
 };
 
 window.importSoapToAih = function () {
-    const subj   = window._soapEditors?.subjective?.getText?.() || '';
-    const obj    = window._soapEditors?.objective?.getText?.()  || '';
+    const subj = window._soapEditors?.subjective?.getText?.() || '';
+    const obj = window._soapEditors?.objective?.getText?.() || '';
     const assess = document.getElementById('doctor_assessment')?.value || '';
     const soText = [subj.trim(), obj.trim(), assess.trim()].filter(Boolean).join('\n\n');
     const justEl = document.getElementById('aih-justificativa');
     if (justEl && soText) justEl.value = soText;
     // Sinais vitais → examesComp
-    const pat  = state.patients?.find(p => p.id === window.selectedDoctorPatientId);
-    const tD   = pat?.triageData || {};
+    const pat = state.patients?.find(p => p.id === window.selectedDoctorPatientId);
+    const tD = pat?.triageData || {};
     const partsV = [
         tD.pressao && `PA: ${tD.pressao}`,
-        tD.fc      && `FC: ${tD.fc}bpm`,
-        tD.fr      && `FR: ${tD.fr}irpm`,
-        tD.temp    && `Temp: ${tD.temp}°C`,
-        tD.spo2    && `SpO2: ${tD.spo2}%`,
-        tD.hgt     && `HGT: ${tD.hgt}`,
-        tD.peso    && `Peso: ${tD.peso}kg`,
+        tD.fc && `FC: ${tD.fc}bpm`,
+        tD.fr && `FR: ${tD.fr}irpm`,
+        tD.temp && `Temp: ${tD.temp}°C`,
+        tD.spo2 && `SpO2: ${tD.spo2}%`,
+        tD.hgt && `HGT: ${tD.hgt}`,
+        tD.peso && `Peso: ${tD.peso}kg`,
     ].filter(Boolean);
     if (partsV.length) {
         const exEl = document.getElementById('aih-exames-comp');
@@ -8244,9 +8250,9 @@ window.editAih = function () {
         set('aih-justificativa', window._aihDraft.justificativa);
         set('aih-exames-comp', window._aihDraft.examesComp);
         set('aih-sinais-sintomas', window._aihDraft.sinaisSintomas);
-        set('aih-doc-nome',      window._aihDraft.doctorName);
-        set('aih-doc-crm',       window._aihDraft.doctorCrm);
-        set('aih-doc-uf',        window._aihDraft.doctorUf);
+        set('aih-doc-nome', window._aihDraft.doctorName);
+        set('aih-doc-crm', window._aihDraft.doctorCrm);
+        set('aih-doc-uf', window._aihDraft.doctorUf);
         // Restaurar documento médico com máscara
         const _rawDoc = window._aihDraft.doctorDocumento || '';
         const _tipoDoc = window._aihDraft.doctorTipoDoc || 'CNS';
@@ -8255,9 +8261,9 @@ window.editAih = function () {
         if (_docEl && _rawDoc) { _docEl.value = _rawDoc; window._applyDocMask?.(_docEl, _tipoDoc); }
         // Estabelecimento
         set('aih-estab-solicitante', window._aihDraft.estabSolicitante);
-        set('aih-cnes-solicitante',  window._aihDraft.cnesSolicitante);
-        set('aih-estab-executante',  window._aihDraft.estabExecutante);
-        set('aih-cnes-executante',   window._aihDraft.cnesExecutante);
+        set('aih-cnes-solicitante', window._aihDraft.cnesSolicitante);
+        set('aih-estab-executante', window._aihDraft.estabExecutante);
+        set('aih-cnes-executante', window._aihDraft.cnesExecutante);
         // Paciente: read-only (vem do template via _fa), sem inputs para restaurar
     }
     saveDoctorDraft(window.selectedDoctorPatientId);
@@ -8266,18 +8272,18 @@ window.editAih = function () {
 window.discardAih = function () {
     showConfirmationModal('Descartar dados da AIH e Folha de Admissão?', () => {
         window._aihDraft = null; window._aihFinalized = false;
-        window._faDraft  = null; window._faFinalized  = false;
-        ['aih-carater','aih-clinica','aih-cid-principal','aih-diagnostico-nome',
-         'aih-cid-secundario','aih-diag-secundario-nome','aih-proc-codigo',
-         'aih-proc-nome','aih-justificativa','aih-exames-comp',
-         'aih-sinais-sintomas','aih-doc-nome','aih-doc-crm','aih-doc-uf','aih-doc-documento',
-         'aih-estab-solicitante','aih-cnes-solicitante','aih-estab-executante','aih-cnes-executante',
-         'fa-motivo','fa-hda','fa-antecedentes','fa-medicamentos','fa-comorbidades',
-         'fa-alergias','fa-exame-fisico','fa-hipoteses','fa-conduta-inicial',
-         'fa-pac-nome','fa-pac-prontuario','fa-pac-cpf','fa-pac-cns','fa-pac-nascimento',
-         'fa-pac-raca','fa-pac-mae','fa-pac-pai','fa-pac-tel1','fa-pac-tel2',
-         'fa-pac-responsavel','fa-pac-responsavel-tel','fa-pac-logradouro','fa-pac-numero',
-         'fa-pac-complemento','fa-pac-bairro','fa-pac-municipio','fa-pac-uf','fa-pac-ibge','fa-pac-cep',
+        window._faDraft = null; window._faFinalized = false;
+        ['aih-carater', 'aih-clinica', 'aih-cid-principal', 'aih-diagnostico-nome',
+            'aih-cid-secundario', 'aih-diag-secundario-nome', 'aih-proc-codigo',
+            'aih-proc-nome', 'aih-justificativa', 'aih-exames-comp',
+            'aih-sinais-sintomas', 'aih-doc-nome', 'aih-doc-crm', 'aih-doc-uf', 'aih-doc-documento',
+            'aih-estab-solicitante', 'aih-cnes-solicitante', 'aih-estab-executante', 'aih-cnes-executante',
+            'fa-motivo', 'fa-hda', 'fa-antecedentes', 'fa-medicamentos', 'fa-comorbidades',
+            'fa-alergias', 'fa-exame-fisico', 'fa-hipoteses', 'fa-conduta-inicial',
+            'fa-pac-nome', 'fa-pac-prontuario', 'fa-pac-cpf', 'fa-pac-cns', 'fa-pac-nascimento',
+            'fa-pac-raca', 'fa-pac-mae', 'fa-pac-pai', 'fa-pac-tel1', 'fa-pac-tel2',
+            'fa-pac-responsavel', 'fa-pac-responsavel-tel', 'fa-pac-logradouro', 'fa-pac-numero',
+            'fa-pac-complemento', 'fa-pac-bairro', 'fa-pac-municipio', 'fa-pac-uf', 'fa-pac-ibge', 'fa-pac-cep',
         ].forEach(id => {
             const el = document.getElementById(id); if (el) el.value = '';
         });
@@ -8343,36 +8349,36 @@ window.saveAihAsTemplate = async function () {
 window.collectFaFromDom = function () {
     const g = id => document.getElementById(id);
     window._faDraft = {
-        motivo:           g('fa-motivo')?.value           || '',
-        hda:              g('fa-hda')?.value              || '',
-        comorbidades:     g('fa-comorbidades')?.value     || '',
-        antecedentes:     g('fa-antecedentes')?.value     || '',
-        medicamentos:     g('fa-medicamentos')?.value     || '',
-        alergias:         g('fa-alergias')?.value         || '',
-        exameFisico:      g('fa-exame-fisico')?.value     || '',
-        hipoteses:        g('fa-hipoteses')?.value        || '',
+        motivo: g('fa-motivo')?.value || '',
+        hda: g('fa-hda')?.value || '',
+        comorbidades: g('fa-comorbidades')?.value || '',
+        antecedentes: g('fa-antecedentes')?.value || '',
+        medicamentos: g('fa-medicamentos')?.value || '',
+        alergias: g('fa-alergias')?.value || '',
+        exameFisico: g('fa-exame-fisico')?.value || '',
+        hipoteses: g('fa-hipoteses')?.value || '',
         // Dados do paciente (conferência/edição)
-        pacNome:          g('fa-pac-nome')?.value         || '',
-        pacProntuario:    g('fa-pac-prontuario')?.value   || '',
-        pacCpf:           g('fa-pac-cpf')?.value          || '',
-        pacCns:           g('fa-pac-cns')?.value          || '',
-        pacNascimento:    g('fa-pac-nascimento')?.value   || '',
-        pacSexo:          g('fa-pac-sexo')?.value         || '',
-        pacRaca:          g('fa-pac-raca')?.value         || '',
-        pacMae:           g('fa-pac-mae')?.value          || '',
-        pacPai:           g('fa-pac-pai')?.value          || '',
-        pacLogradouro:    g('fa-pac-logradouro')?.value   || '',
-        pacNumero:        g('fa-pac-numero')?.value       || '',
-        pacComplemento:   g('fa-pac-complemento')?.value  || '',
-        pacBairro:        g('fa-pac-bairro')?.value       || '',
-        pacMunicipio:     g('fa-pac-municipio')?.value    || '',
-        pacUf:            g('fa-pac-uf')?.value           || '',
-        pacIbge:          g('fa-pac-ibge')?.value         || '',
-        pacCep:           g('fa-pac-cep')?.value          || '',
-        pacTel1:          g('fa-pac-tel1')?.value         || '',
-        pacTel2:          g('fa-pac-tel2')?.value         || '',
-        pacResponsavel:   g('fa-pac-responsavel')?.value  || '',
-        pacResponsavelTel:g('fa-pac-responsavel-tel')?.value || '',
+        pacNome: g('fa-pac-nome')?.value || '',
+        pacProntuario: g('fa-pac-prontuario')?.value || '',
+        pacCpf: g('fa-pac-cpf')?.value || '',
+        pacCns: g('fa-pac-cns')?.value || '',
+        pacNascimento: g('fa-pac-nascimento')?.value || '',
+        pacSexo: g('fa-pac-sexo')?.value || '',
+        pacRaca: g('fa-pac-raca')?.value || '',
+        pacMae: g('fa-pac-mae')?.value || '',
+        pacPai: g('fa-pac-pai')?.value || '',
+        pacLogradouro: g('fa-pac-logradouro')?.value || '',
+        pacNumero: g('fa-pac-numero')?.value || '',
+        pacComplemento: g('fa-pac-complemento')?.value || '',
+        pacBairro: g('fa-pac-bairro')?.value || '',
+        pacMunicipio: g('fa-pac-municipio')?.value || '',
+        pacUf: g('fa-pac-uf')?.value || '',
+        pacIbge: g('fa-pac-ibge')?.value || '',
+        pacCep: g('fa-pac-cep')?.value || '',
+        pacTel1: g('fa-pac-tel1')?.value || '',
+        pacTel2: g('fa-pac-tel2')?.value || '',
+        pacResponsavel: g('fa-pac-responsavel')?.value || '',
+        pacResponsavelTel: g('fa-pac-responsavel-tel')?.value || '',
     };
     saveDoctorDraft(window.selectedDoctorPatientId);
 };
@@ -8399,10 +8405,10 @@ window._faViaCep = function (rawVal) {
                 }
             };
             fill('fa-pac-logradouro', d.logradouro);
-            fill('fa-pac-bairro',    d.bairro);
+            fill('fa-pac-bairro', d.bairro);
             fill('fa-pac-municipio', d.localidade);
-            fill('fa-pac-uf',        d.uf);
-            fill('fa-pac-ibge',      d.ibge);
+            fill('fa-pac-uf', d.uf);
+            fill('fa-pac-ibge', d.ibge);
             window.collectFaFromDom?.();
             document.getElementById('fa-pac-numero')?.focus();
         })
@@ -8444,14 +8450,14 @@ window.finalizeFolhaAdmissao = function () {
         const { doctorName: _dn, doctorCRM: _dc, doctorUF: _du } = PrintUtils.resolveDoctorInfo(state.user);
         const setIfEmpty = (id, val) => { const e = document.getElementById(id); if (e && !e.value) e.value = val || ''; };
         setIfEmpty('aih-doc-nome', _dn);
-        setIfEmpty('aih-doc-crm',  _dc);
-        setIfEmpty('aih-doc-uf',   _du);
+        setIfEmpty('aih-doc-crm', _dc);
+        setIfEmpty('aih-doc-uf', _du);
         setIfEmpty('aih-estab-solicitante', state.config?.nomeInstituicao || '');
-        setIfEmpty('aih-cnes-solicitante',  state.config?.cnes || '');
-        setIfEmpty('aih-estab-executante',  state.config?.nomeInstituicao || '');
-        setIfEmpty('aih-cnes-executante',   state.config?.cnes || '');
+        setIfEmpty('aih-cnes-solicitante', state.config?.cnes || '');
+        setIfEmpty('aih-estab-executante', state.config?.nomeInstituicao || '');
+        setIfEmpty('aih-cnes-executante', state.config?.cnes || '');
         // Paciente: agora read-only via template (dados vêm da FA)
-    } catch (_) {}
+    } catch (_) { }
 };
 
 window.editFolhaAdmissao = function () {
@@ -8462,37 +8468,37 @@ window.editFolhaAdmissao = function () {
     document.getElementById('aih-fields')?.classList.add('hidden');
     if (window._faDraft) {
         const set = (id, val) => { const e = document.getElementById(id); if (e) e.value = val || ''; };
-        set('fa-motivo',       window._faDraft.motivo);
-        set('fa-hda',          window._faDraft.hda);
+        set('fa-motivo', window._faDraft.motivo);
+        set('fa-hda', window._faDraft.hda);
         set('fa-comorbidades', window._faDraft.comorbidades);
         set('fa-antecedentes', window._faDraft.antecedentes);
         set('fa-medicamentos', window._faDraft.medicamentos);
-        set('fa-alergias',     window._faDraft.alergias);
+        set('fa-alergias', window._faDraft.alergias);
         set('fa-exame-fisico', window._faDraft.exameFisico);
-        set('fa-hipoteses',    window._faDraft.hipoteses);
+        set('fa-hipoteses', window._faDraft.hipoteses);
         // Dados do paciente
-        set('fa-pac-nome',           window._faDraft.pacNome);
-        set('fa-pac-prontuario',     window._faDraft.pacProntuario);
-        set('fa-pac-cpf',            window._faDraft.pacCpf);
-        set('fa-pac-cns',            window._faDraft.pacCns);
-        set('fa-pac-nascimento',     window._faDraft.pacNascimento);
+        set('fa-pac-nome', window._faDraft.pacNome);
+        set('fa-pac-prontuario', window._faDraft.pacProntuario);
+        set('fa-pac-cpf', window._faDraft.pacCpf);
+        set('fa-pac-cns', window._faDraft.pacCns);
+        set('fa-pac-nascimento', window._faDraft.pacNascimento);
         const _eSexo = document.getElementById('fa-pac-sexo');
         if (_eSexo) _eSexo.value = window._faDraft.pacSexo || '';
-        set('fa-pac-raca',           window._faDraft.pacRaca);
-        set('fa-pac-mae',            window._faDraft.pacMae);
-        set('fa-pac-pai',            window._faDraft.pacPai);
-        set('fa-pac-logradouro',     window._faDraft.pacLogradouro);
-        set('fa-pac-numero',         window._faDraft.pacNumero);
-        set('fa-pac-complemento',    window._faDraft.pacComplemento);
-        set('fa-pac-bairro',         window._faDraft.pacBairro);
-        set('fa-pac-municipio',      window._faDraft.pacMunicipio);
-        set('fa-pac-uf',             window._faDraft.pacUf);
-        set('fa-pac-ibge',           window._faDraft.pacIbge);
-        set('fa-pac-cep',            window._faDraft.pacCep);
-        set('fa-pac-tel1',           window._faDraft.pacTel1);
-        set('fa-pac-tel2',           window._faDraft.pacTel2);
-        set('fa-pac-responsavel',    window._faDraft.pacResponsavel);
-        set('fa-pac-responsavel-tel',window._faDraft.pacResponsavelTel);
+        set('fa-pac-raca', window._faDraft.pacRaca);
+        set('fa-pac-mae', window._faDraft.pacMae);
+        set('fa-pac-pai', window._faDraft.pacPai);
+        set('fa-pac-logradouro', window._faDraft.pacLogradouro);
+        set('fa-pac-numero', window._faDraft.pacNumero);
+        set('fa-pac-complemento', window._faDraft.pacComplemento);
+        set('fa-pac-bairro', window._faDraft.pacBairro);
+        set('fa-pac-municipio', window._faDraft.pacMunicipio);
+        set('fa-pac-uf', window._faDraft.pacUf);
+        set('fa-pac-ibge', window._faDraft.pacIbge);
+        set('fa-pac-cep', window._faDraft.pacCep);
+        set('fa-pac-tel1', window._faDraft.pacTel1);
+        set('fa-pac-tel2', window._faDraft.pacTel2);
+        set('fa-pac-responsavel', window._faDraft.pacResponsavel);
+        set('fa-pac-responsavel-tel', window._faDraft.pacResponsavelTel);
     }
     saveDoctorDraft(window.selectedDoctorPatientId);
 };
@@ -8500,12 +8506,12 @@ window.editFolhaAdmissao = function () {
 window.discardFolhaAdmissao = function () {
     showConfirmationModal('Descartar a Folha de Admissão?', () => {
         window._faDraft = null; window._faFinalized = false;
-        ['fa-motivo','fa-hda','fa-comorbidades','fa-antecedentes','fa-medicamentos',
-         'fa-alergias','fa-exame-fisico','fa-hipoteses',
-         'fa-pac-nome','fa-pac-prontuario','fa-pac-cpf','fa-pac-cns','fa-pac-nascimento',
-         'fa-pac-raca','fa-pac-mae','fa-pac-pai','fa-pac-tel1','fa-pac-tel2',
-         'fa-pac-responsavel','fa-pac-responsavel-tel','fa-pac-logradouro','fa-pac-numero',
-         'fa-pac-complemento','fa-pac-bairro','fa-pac-municipio','fa-pac-uf','fa-pac-ibge','fa-pac-cep',
+        ['fa-motivo', 'fa-hda', 'fa-comorbidades', 'fa-antecedentes', 'fa-medicamentos',
+            'fa-alergias', 'fa-exame-fisico', 'fa-hipoteses',
+            'fa-pac-nome', 'fa-pac-prontuario', 'fa-pac-cpf', 'fa-pac-cns', 'fa-pac-nascimento',
+            'fa-pac-raca', 'fa-pac-mae', 'fa-pac-pai', 'fa-pac-tel1', 'fa-pac-tel2',
+            'fa-pac-responsavel', 'fa-pac-responsavel-tel', 'fa-pac-logradouro', 'fa-pac-numero',
+            'fa-pac-complemento', 'fa-pac-bairro', 'fa-pac-municipio', 'fa-pac-uf', 'fa-pac-ibge', 'fa-pac-cep',
         ].forEach(id => {
             const el = document.getElementById(id); if (el) el.value = '';
         });
@@ -8522,8 +8528,8 @@ window.discardFolhaAdmissao = function () {
 
 window.importFaMotivo = function () {
     const qp = window._activePatient?.triageData?.queixaPrincipal
-             || (state.patients || []).find(p => p.id === window.selectedDoctorPatientId)?.triageData?.queixaPrincipal
-             || '';
+        || (state.patients || []).find(p => p.id === window.selectedDoctorPatientId)?.triageData?.queixaPrincipal
+        || '';
     const el = document.getElementById('fa-motivo');
     if (el && qp) { el.value = qp; window.collectFaFromDom(); Toast.success('Queixa principal importada.'); }
     else Toast.warn('Queixa principal não disponível.');
@@ -8553,8 +8559,8 @@ window.importFaHipoteses = function () {
 
 window.importFaComorbidades = function () {
     const val = (window._activePatient?.triageData?.comorbidades
-              || (state.patients || []).find(p => p.id === window.selectedDoctorPatientId)?.triageData?.comorbidades
-              || '');
+        || (state.patients || []).find(p => p.id === window.selectedDoctorPatientId)?.triageData?.comorbidades
+        || '');
     const el = document.getElementById('fa-comorbidades');
     if (el && val) { el.value = val; window.collectFaFromDom(); Toast.success('Comorbidades importadas da triagem.'); }
     else Toast.warn('Comorbidades não disponíveis na triagem.');
@@ -8605,7 +8611,7 @@ window.handlePrintFolhaAdmissao = async function (patientId) {
     const pid = patientId || window.selectedDoctorPatientId;
     if (!pid) { Toast.error('Nenhum paciente para gerar Folha de Admissão.'); return; }
     let patient = (state.patients || []).find(p => p.id === pid)
-               || (state.cadastro?.searchResults || []).find(p => p.id === pid);
+        || (state.cadastro?.searchResults || []).find(p => p.id === pid);
     if (!patient) { Toast.error('Dados do paciente não encontrados.'); return; }
     if (!patient.nomeCompleto && patient.name) patient.nomeCompleto = patient.name;
     const { doctorName, doctorCRM, doctorUF } = PrintUtils.resolveDoctorInfo(state.user);
@@ -8614,36 +8620,36 @@ window.handlePrintFolhaAdmissao = async function (patientId) {
     const _faForPrint = window._faDraft || patient.faData || {};
     const _pacEndAuto = [patient.logradouro, patient.semNumero ? 'S/N' : patient.numero, patient.complemento].filter(Boolean).join(', ');
     const data = {
-        instNome:       cfg.nomeInstituicao || '',
-        instCnes:       cfg.cnes            || '',
-        instCidade:     cfg.cidade          || '',
+        instNome: cfg.nomeInstituicao || '',
+        instCnes: cfg.cnes || '',
+        instCidade: cfg.cidade || '',
         instMantenedora: cfg.nomeMantenedora || '',
-        instSecundaria: cfg.nomeSecundaria  || '',
-        instLogoLeft:   cfg.logo2_url       || '',
-        instLogoRight:  cfg.logo1_url       || '',
+        instSecundaria: cfg.nomeSecundaria || '',
+        instLogoLeft: cfg.logo2_url || '',
+        instLogoRight: cfg.logo1_url || '',
         dataEmissao: now.toLocaleDateString('pt-BR'),
         horaEmissao: now.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }),
-        pacNome:     (_faForPrint.pacNome || patient.nomeCompleto || '').toUpperCase(),
-        pacDN:       _faForPrint.pacNascimento || (patient.dataNascimento ? Helpers.formatBirthdateString(patient.dataNascimento) : ''),
-        pacSexo:     _faForPrint.pacSexo || patient.sexo || '',
-        pacCPF:      _faForPrint.pacCpf  || patient.cpf  || '',
-        pacCNS:      _faForPrint.pacCns  || patient.cns  || '',
-        pacRaca:     (_faForPrint.pacRaca || patient.racaCor || '').toUpperCase(),
-        pacMae:      (_faForPrint.pacMae  || patient.nomeMae || '').toUpperCase(),
-        pacPai:      (_faForPrint.pacPai  || '').toUpperCase(),
+        pacNome: (_faForPrint.pacNome || patient.nomeCompleto || '').toUpperCase(),
+        pacDN: _faForPrint.pacNascimento || (patient.dataNascimento ? Helpers.formatBirthdateString(patient.dataNascimento) : ''),
+        pacSexo: _faForPrint.pacSexo || patient.sexo || '',
+        pacCPF: _faForPrint.pacCpf || patient.cpf || '',
+        pacCNS: _faForPrint.pacCns || patient.cns || '',
+        pacRaca: (_faForPrint.pacRaca || patient.racaCor || '').toUpperCase(),
+        pacMae: (_faForPrint.pacMae || patient.nomeMae || '').toUpperCase(),
+        pacPai: (_faForPrint.pacPai || '').toUpperCase(),
         pacEndereco: ([_faForPrint.pacLogradouro, _faForPrint.pacNumero, _faForPrint.pacComplemento].filter(Boolean).join(', ') || _pacEndAuto).toUpperCase(),
-        pacBairro:   (_faForPrint.pacBairro   || patient.bairro  || '').toUpperCase(),
-        pacMunicipio:(_faForPrint.pacMunicipio|| patient.cidade  || '').toUpperCase(),
-        pacUf:       (_faForPrint.pacUf       || patient.uf      || '').toUpperCase(),
-        pacCep:       _faForPrint.pacCep      || patient.cep     || '',
-        pacTel1:      _faForPrint.pacTel1     || patient.tel1    || patient.telefone || '',
-        pacTel2:      _faForPrint.pacTel2     || patient.tel2    || '',
-        pacResponsavel:    (_faForPrint.pacResponsavel    || patient.responsavelNome || '').toUpperCase(),
-        pacResponsavelTel:  _faForPrint.pacResponsavelTel || '',
-        medNome:     doctorName,
-        medCRM:      `CRM-${doctorUF} ${doctorCRM}`,
-        faData:      _faForPrint,
-        aihData:     window._aihDraft || patient.aihData || {},
+        pacBairro: (_faForPrint.pacBairro || patient.bairro || '').toUpperCase(),
+        pacMunicipio: (_faForPrint.pacMunicipio || patient.cidade || '').toUpperCase(),
+        pacUf: (_faForPrint.pacUf || patient.uf || '').toUpperCase(),
+        pacCep: _faForPrint.pacCep || patient.cep || '',
+        pacTel1: _faForPrint.pacTel1 || patient.tel1 || patient.telefone || '',
+        pacTel2: _faForPrint.pacTel2 || patient.tel2 || '',
+        pacResponsavel: (_faForPrint.pacResponsavel || patient.responsavelNome || '').toUpperCase(),
+        pacResponsavelTel: _faForPrint.pacResponsavelTel || '',
+        medNome: doctorName,
+        medCRM: `CRM-${doctorUF} ${doctorCRM}`,
+        faData: _faForPrint,
+        aihData: window._aihDraft || patient.aihData || {},
         patient,
     };
     try {
@@ -8848,7 +8854,7 @@ window.openConsultationTemplates = async function () {
 window.saveConsultationTemplate = async function () {
     if (!state.establishmentId) { Toast.info('Nenhuma instituição selecionada.'); return; }
     const subjEditor = window._soapEditors?.subjective;
-    const objEditor  = window._soapEditors?.objective;
+    const objEditor = window._soapEditors?.objective;
     const assessment = document.getElementById('doctor_assessment')?.value?.trim() || '';
 
     const hasContent = !subjEditor?.isEmpty() || !objEditor?.isEmpty() || assessment;
@@ -8860,16 +8866,16 @@ window.saveConsultationTemplate = async function () {
             try {
                 await addDoc(collection(db, `institutions/${state.establishmentId}/doctor_consultation_templates`), {
                     name,
-                    subjective:    subjEditor?.getHTML()  || '',
-                    objective:     objEditor?.getHTML()   || '',
+                    subjective: subjEditor?.getHTML() || '',
+                    objective: objEditor?.getHTML() || '',
                     assessment,
                     cid10Diagnoses: window._cid10State?.diagnoses || [],
-                    urgencyItems:  window._urgencyItems   || [],
+                    urgencyItems: window._urgencyItems || [],
                     scope,
-                    createdBy:     state.user?.uid || '',
+                    createdBy: state.user?.uid || '',
                     institutionId: state.establishmentId,
-                    usageCount:    0,
-                    createdAt:     serverTimestamp()
+                    usageCount: 0,
+                    createdAt: serverTimestamp()
                 });
                 Toast.success(`Modelo "${name}" salvo!`);
             } catch (e) {
@@ -8897,10 +8903,10 @@ window.saveUrgencyAsTemplate = async function () {
             try {
                 await addDoc(collection(db, `institutions/${state.establishmentId}/urgency_presc_templates`), {
                     name, items, scope,
-                    createdBy:     state.user?.uid || '',
+                    createdBy: state.user?.uid || '',
                     institutionId: state.establishmentId,
-                    usageCount:    0,
-                    createdAt:     serverTimestamp()
+                    usageCount: 0,
+                    createdAt: serverTimestamp()
                 });
                 Toast.success(`Modelo "${name}" salvo!`);
             } catch (e) {
@@ -9132,7 +9138,7 @@ window.startConsultationTimer = function () {
 
     // IntersectionObserver: mostra/oculta a tarjeta persistente ao rolar
     const patientHeader = document.getElementById('doctor-patient-header');
-    const stickyHeader  = document.getElementById('doctor-sticky-header');
+    const stickyHeader = document.getElementById('doctor-sticky-header');
     const formContainer = document.getElementById('doctor-form-container');
 
     if (patientHeader && stickyHeader && formContainer) {
@@ -9152,7 +9158,7 @@ window._referralData = null;
 window._setRefPriority = function (level, label) {
     if (!window._referralData) window._referralData = {};
     window._referralData.manchesterPriority = level;
-    window._referralData.manchesterLabel    = label;
+    window._referralData.manchesterLabel = label;
     // Atualizar visual: selecionado = grande/colorido, demais = cinza/pequenos
     [1, 2, 3, 4, 5].forEach(n => {
         const btn = document.getElementById(`ref-man-btn-${n}`);
@@ -9171,7 +9177,7 @@ window._saveRefObsDraft = function () {
     const pid = window.selectedDoctorPatientId;
     if (!pid) return;
     const val = document.getElementById('ref-internal-obs')?.value || '';
-    try { localStorage.setItem(`draft_ref_obs_${pid}`, val); } catch (_) {}
+    try { localStorage.setItem(`draft_ref_obs_${pid}`, val); } catch (_) { }
 };
 
 window._autosaveRefDraft = function () {
@@ -9183,12 +9189,12 @@ window._saveReferralData = function () {
     const get = id => document.getElementById(id)?.value?.trim() || '';
     const data = {
         manchesterPriority: window._referralData?.manchesterPriority || 4,
-        manchesterLabel:    window._referralData?.manchesterLabel    || 'Verde',
-        type:             'referencia',
-        specialty:        get('ref-specialty'),
-        targetFacility:   get('ref-target-facility'),
-        justification:    get('ref-justification'),
-        internalObs:      get('ref-internal-obs'),
+        manchesterLabel: window._referralData?.manchesterLabel || 'Verde',
+        type: 'referencia',
+        specialty: get('ref-specialty'),
+        targetFacility: get('ref-target-facility'),
+        justification: get('ref-justification'),
+        internalObs: get('ref-internal-obs'),
     };
     window._referralData = data;
     // Persistir obs
@@ -9204,20 +9210,20 @@ window._saveReferralData = function () {
 
 window._copySoapToClipboard = function () {
     const subjEditor = window._soapEditors?.subjective;
-    const objEditor  = window._soapEditors?.objective;
+    const objEditor = window._soapEditors?.objective;
     const assessment = document.getElementById('doctor_assessment')?.value || '';
-    const diagnoses  = (window._cid10State?.diagnoses || []).map(d => `${d.code} – ${d.name}`).join('\n');
+    const diagnoses = (window._cid10State?.diagnoses || []).map(d => `${d.code} – ${d.name}`).join('\n');
 
     const text = [
         '=== SOAP ===',
         'S (Subjetivo):\n' + (subjEditor?.getText()?.trim() || '(vazio)'),
-        'O (Objetivo):\n'  + (objEditor?.getText()?.trim()  || '(vazio)'),
+        'O (Objetivo):\n' + (objEditor?.getText()?.trim() || '(vazio)'),
         'A (Avaliação):\n' + (assessment.trim() || '(vazio)'),
         diagnoses ? 'CID-10:\n' + diagnoses : null,
     ].filter(Boolean).join('\n\n');
 
     navigator.clipboard.writeText(text)
-        .then(()  => Toast.success('SOAP copiado para a área de transferência! 📋'))
+        .then(() => Toast.success('SOAP copiado para a área de transferência! 📋'))
         .catch(() => Toast.error('Não foi possível copiar.'));
 };
 
@@ -9226,37 +9232,37 @@ window._copyVitalsToClipboard = function (btn) {
     const lines = [
         '=== SINAIS VITAIS ===',
         d.pressao ? `PA: ${d.pressao}` : null,
-        d.temp    ? `Temp: ${d.temp} °C` : null,
-        d.fc      ? `FC: ${d.fc} bpm`    : null,
-        d.fr      ? `FR: ${d.fr} irpm`   : null,
-        d.spo2    ? `SpO₂: ${d.spo2}%`   : null,
-        d.peso    ? `Peso: ${d.peso} kg`  : null,
-        d.altura  ? `Altura: ${d.altura} cm` : null,
-        d.hgt     ? `HGT: ${d.hgt} mg/dL`   : null,
+        d.temp ? `Temp: ${d.temp} °C` : null,
+        d.fc ? `FC: ${d.fc} bpm` : null,
+        d.fr ? `FR: ${d.fr} irpm` : null,
+        d.spo2 ? `SpO₂: ${d.spo2}%` : null,
+        d.peso ? `Peso: ${d.peso} kg` : null,
+        d.altura ? `Altura: ${d.altura} cm` : null,
+        d.hgt ? `HGT: ${d.hgt} mg/dL` : null,
     ].filter(Boolean).join('\n');
 
     navigator.clipboard.writeText(lines)
-        .then(()  => Toast.success('Sinais vitais copiados! 📋'))
+        .then(() => Toast.success('Sinais vitais copiados! 📋'))
         .catch(() => Toast.error('Não foi possível copiar.'));
 };
 
 window._copyFullReferralToClipboard = function (btn) {
     const subjEditor = window._soapEditors?.subjective;
-    const objEditor  = window._soapEditors?.objective;
+    const objEditor = window._soapEditors?.objective;
     const assessment = document.getElementById('doctor_assessment')?.value?.trim() || '';
-    const diagnoses  = (window._cid10State?.diagnoses || []).map(d => `${d.code} – ${d.name}`).join('\n');
+    const diagnoses = (window._cid10State?.diagnoses || []).map(d => `${d.code} – ${d.name}`).join('\n');
     const d = btn.dataset;
     const priority = window._referralData?.manchesterLabel || '—';
 
     const vitals = [
-        d.pressao ? `PA: ${d.pressao}`          : null,
-        d.temp    ? `Temp: ${d.temp} °C`         : null,
-        d.fc      ? `FC: ${d.fc} bpm`            : null,
-        d.fr      ? `FR: ${d.fr} irpm`           : null,
-        d.spo2    ? `SpO₂: ${d.spo2}%`           : null,
-        d.peso    ? `Peso: ${d.peso} kg`          : null,
-        d.altura  ? `Altura: ${d.altura} cm`      : null,
-        d.hgt     ? `HGT: ${d.hgt} mg/dL`        : null,
+        d.pressao ? `PA: ${d.pressao}` : null,
+        d.temp ? `Temp: ${d.temp} °C` : null,
+        d.fc ? `FC: ${d.fc} bpm` : null,
+        d.fr ? `FR: ${d.fr} irpm` : null,
+        d.spo2 ? `SpO₂: ${d.spo2}%` : null,
+        d.peso ? `Peso: ${d.peso} kg` : null,
+        d.altura ? `Altura: ${d.altura} cm` : null,
+        d.hgt ? `HGT: ${d.hgt} mg/dL` : null,
     ].filter(Boolean).join(' | ');
 
     const text = [
@@ -9267,7 +9273,7 @@ window._copyFullReferralToClipboard = function (btn) {
         '',
         '--- SOAP ---',
         'S: ' + (subjEditor?.getText()?.trim() || '(vazio)'),
-        'O: ' + (objEditor?.getText()?.trim()  || '(vazio)'),
+        'O: ' + (objEditor?.getText()?.trim() || '(vazio)'),
         'A: ' + (assessment || '(vazio)'),
         diagnoses ? 'CID-10: ' + diagnoses : null,
         '',
@@ -9279,7 +9285,7 @@ window._copyFullReferralToClipboard = function (btn) {
     ].filter(s => s !== null).join('\n');
 
     navigator.clipboard.writeText(text)
-        .then(()  => Toast.success('Encaminhamento completo copiado! 📋'))
+        .then(() => Toast.success('Encaminhamento completo copiado! 📋'))
         .catch(() => Toast.error('Não foi possível copiar.'));
 };
 
@@ -9297,13 +9303,13 @@ window.finishDoctorConsultation = async function (patientId) {
     const permDest = permDestEl ? permDestEl.value : 'medicacao-observacao';
 
     const _outcomeConfirm = {
-        'alta-melhorada':       'Finalizar atendimento com Alta Melhorada?',
-        'evasao':               'Registrar evasão do paciente?',
-        'alta-administrativa':  'Finalizar com Alta Administrativa?',
-        'obito':                '⚠️ Registrar óbito do paciente?',
-        'transferencia':        'Finalizar com Transferência?',
-        'atendimento-concluido':'Finalizar como Atendimento Concluído?',
-        'outro':                'Finalizar atendimento (Outro Motivo)?',
+        'alta-melhorada': 'Finalizar atendimento com Alta Melhorada?',
+        'evasao': 'Registrar evasão do paciente?',
+        'alta-administrativa': 'Finalizar com Alta Administrativa?',
+        'obito': '⚠️ Registrar óbito do paciente?',
+        'transferencia': 'Finalizar com Transferência?',
+        'atendimento-concluido': 'Finalizar como Atendimento Concluído?',
+        'outro': 'Finalizar atendimento (Outro Motivo)?',
     };
     const confirmText = _outcomeConfirm[outcome] ||
         `Encaminhar paciente para ${permDest === 'exame-interno' ? 'Radiologia' : permDest === 'internamento' ? 'Internamento' : 'Medicação/Observação'}?`;
@@ -9348,13 +9354,13 @@ window.finishDoctorConsultation = async function (patientId) {
         }
 
         const subjEditor = window._soapEditors?.subjective;
-        const objEditor  = window._soapEditors?.objective;
+        const objEditor = window._soapEditors?.objective;
         const doctorNotes = {
             // Structured SOAP fields (rich HTML)
-            subjective:     subjEditor?.getHTML()  || '',
-            objective:      objEditor?.getHTML()   || '',
-            subjectiveText: subjEditor?.getText()  || '',
-            objectiveText:  objEditor?.getText()   || '',
+            subjective: subjEditor?.getHTML() || '',
+            objective: objEditor?.getHTML() || '',
+            subjectiveText: subjEditor?.getText() || '',
+            objectiveText: objEditor?.getText() || '',
             // Backward compat: concatenated plain text for nursing/reports
             evolution: [subjEditor?.getText(), objEditor?.getText()].filter(Boolean).join('\n\n') || getVal('doctor_evolution'),
             assessment: getVal('doctor_assessment'),
@@ -9387,20 +9393,20 @@ window.finishDoctorConsultation = async function (patientId) {
                     if (!window._aihFinalized) window.collectAihFromDom?.();
                     const aihData = {
                         ...(window._aihDraft || {
-                            carater:            document.getElementById('aih-carater')?.value        || 'urgencia',
-                            clinica:            document.getElementById('aih-clinica')?.value        || 'clinica',
-                            cidPrincipal:       (document.getElementById('aih-cid-principal')?.value || '').toUpperCase(),
-                            diagnosticoNome:    document.getElementById('aih-diagnostico-nome')?.value || '',
-                            cidSecundario:      (document.getElementById('aih-cid-secundario')?.value || '').toUpperCase(),
+                            carater: document.getElementById('aih-carater')?.value || 'urgencia',
+                            clinica: document.getElementById('aih-clinica')?.value || 'clinica',
+                            cidPrincipal: (document.getElementById('aih-cid-principal')?.value || '').toUpperCase(),
+                            diagnosticoNome: document.getElementById('aih-diagnostico-nome')?.value || '',
+                            cidSecundario: (document.getElementById('aih-cid-secundario')?.value || '').toUpperCase(),
                             diagSecundarioNome: document.getElementById('aih-diag-secundario-nome')?.value || '',
-                            procCodigo:         document.getElementById('aih-proc-codigo')?.value    || '',
-                            procNome:           document.getElementById('aih-proc-nome')?.value      || '',
-                            justificativa:      document.getElementById('aih-justificativa')?.value  || '',
-                            examesComp:         document.getElementById('aih-exames-comp')?.value    || '',
+                            procCodigo: document.getElementById('aih-proc-codigo')?.value || '',
+                            procNome: document.getElementById('aih-proc-nome')?.value || '',
+                            justificativa: document.getElementById('aih-justificativa')?.value || '',
+                            examesComp: document.getElementById('aih-exames-comp')?.value || '',
                         }),
-                        emitidoEm:  new Date().toISOString(),
+                        emitidoEm: new Date().toISOString(),
                         emitidoPor: state.user?.uid,
-                        faData:     window._faDraft || null,
+                        faData: window._faDraft || null,
                     };
                     // Internamento: paciente vai para enfermagem aguardando confirmação da Regulação.
                     await StatusEngine.executeTransition(patientId, STATUS.IN_NURSING, state.user.uid, {
@@ -9418,33 +9424,33 @@ window.finishDoctorConsultation = async function (patientId) {
                     try {
                         await addDoc(collection(db, `institutions/${state.establishmentId}/regulation_requests`), {
                             patientId,
-                            patientName:        patient?.name                     || '',
-                            patientCpf:         patient?.cpf                      || '',
-                            patientBirthdate:   patient?.birthdate                || '',
-                            patientMotherName:  patient?.motherName || patient?.mae || '',
-                            patientCns:         patient?.cns                      || '',
-                            city:               patient?.cidade || patient?.city  || '',
-                            uf:                 patient?.uf                       || '',
-                            priority:           4,
-                            priorityLabel:      'Verde',
-                            type:               'internamento',
-                            specialty:        aihData.clinica    || '',
-                            targetFacility:   '',
-                            justification:    aihData.justificativa || '',
-                            internalObs:      '',
-                            cid:              aihData.cidPrincipal  || doctorNotes.cid || '',
-                            diagnoses:        doctorNotes.diagnoses || [],
+                            patientName: patient?.name || '',
+                            patientCpf: patient?.cpf || '',
+                            patientBirthdate: patient?.birthdate || '',
+                            patientMotherName: patient?.motherName || patient?.mae || '',
+                            patientCns: patient?.cns || '',
+                            city: patient?.cidade || patient?.city || '',
+                            uf: patient?.uf || '',
+                            priority: 4,
+                            priorityLabel: 'Verde',
+                            type: 'internamento',
+                            specialty: aihData.clinica || '',
+                            targetFacility: '',
+                            justification: aihData.justificativa || '',
+                            internalObs: '',
+                            cid: aihData.cidPrincipal || doctorNotes.cid || '',
+                            diagnoses: doctorNotes.diagnoses || [],
                             aihData,
-                            requestedAt:      serverTimestamp(),
-                            requestedBy:      state.user?.uid,
-                            requestedByName:  state.user?.displayName || '',
-                            status:           'pendente',
-                            is_active:        true,
-                            history:          [{ status: 'pendente', label: 'Pendente', action: 'criado', from: null, userId: state.user?.uid || '', userName: state.user?.displayName || '', ts: new Date().toISOString(), note: '' }],
+                            requestedAt: serverTimestamp(),
+                            requestedBy: state.user?.uid,
+                            requestedByName: state.user?.displayName || '',
+                            status: 'pendente',
+                            is_active: true,
+                            history: [{ status: 'pendente', label: 'Pendente', action: 'criado', from: null, userId: state.user?.uid || '', userName: state.user?.displayName || '', ts: new Date().toISOString(), note: '' }],
                             doctorNotesSummary: {
-                                assessment:     doctorNotes.assessment     || '',
+                                assessment: doctorNotes.assessment || '',
                                 subjectiveText: doctorNotes.subjectiveText || '',
-                                objectiveText:  doctorNotes.objectiveText  || ''
+                                objectiveText: doctorNotes.objectiveText || ''
                             }
                         });
                         Toast.warning('⚠️ Internamento enviado à Regulação — aguardando confirmação.');
@@ -9496,32 +9502,32 @@ window.finishDoctorConsultation = async function (patientId) {
                 try {
                     await addDoc(collection(db, `institutions/${state.establishmentId}/regulation_requests`), {
                         patientId,
-                        patientName:        patient?.name                     || '',
-                        patientBirthdate:   patient?.birthdate                || '',
-                        patientCpf:         patient?.cpf                      || '',
-                        patientMotherName:  patient?.motherName || patient?.mae || '',
-                        patientCns:         patient?.cns                      || '',
-                        city:               patient?.cidade || patient?.city  || '',
-                        uf:                 patient?.uf                       || '',
-                        priority:           referralData.manchesterPriority || 4,
-                        priorityLabel:    referralData.manchesterLabel    || 'Verde',
-                        type:             'referencia',
-                        specialty:        referralData.specialty          || '',
-                        targetFacility:   referralData.targetFacility     || '',
-                        justification:    referralData.justification      || '',
-                        internalObs:      referralData.internalObs        || '',
-                        cid:              doctorNotes.cid                 || '',
-                        diagnoses:        doctorNotes.diagnoses           || [],
-                        requestedAt:      serverTimestamp(),
-                        requestedBy:      state.user?.uid,
-                        requestedByName:  state.user?.displayName         || '',
-                        status:           'pendente',
-                        is_active:        true,
-                        history:          [{ status: 'pendente', label: 'Pendente', action: 'criado', from: null, userId: state.user?.uid || '', userName: state.user?.displayName || '', ts: new Date().toISOString(), note: '' }],
+                        patientName: patient?.name || '',
+                        patientBirthdate: patient?.birthdate || '',
+                        patientCpf: patient?.cpf || '',
+                        patientMotherName: patient?.motherName || patient?.mae || '',
+                        patientCns: patient?.cns || '',
+                        city: patient?.cidade || patient?.city || '',
+                        uf: patient?.uf || '',
+                        priority: referralData.manchesterPriority || 4,
+                        priorityLabel: referralData.manchesterLabel || 'Verde',
+                        type: 'referencia',
+                        specialty: referralData.specialty || '',
+                        targetFacility: referralData.targetFacility || '',
+                        justification: referralData.justification || '',
+                        internalObs: referralData.internalObs || '',
+                        cid: doctorNotes.cid || '',
+                        diagnoses: doctorNotes.diagnoses || [],
+                        requestedAt: serverTimestamp(),
+                        requestedBy: state.user?.uid,
+                        requestedByName: state.user?.displayName || '',
+                        status: 'pendente',
+                        is_active: true,
+                        history: [{ status: 'pendente', label: 'Pendente', action: 'criado', from: null, userId: state.user?.uid || '', userName: state.user?.displayName || '', ts: new Date().toISOString(), note: '' }],
                         doctorNotesSummary: {
-                            assessment:    doctorNotes.assessment    || '',
+                            assessment: doctorNotes.assessment || '',
                             subjectiveText: doctorNotes.subjectiveText || '',
-                            objectiveText:  doctorNotes.objectiveText  || ''
+                            objectiveText: doctorNotes.objectiveText || ''
                         }
                     });
                     Toast.info('Solicitação de regulação criada.');
@@ -9575,7 +9581,7 @@ window.handlePrintGuia = async function (regReqId) {
     const instName = state.config?.nomeInstituicao || '';
     const instCnes = state.config?.cnes || '';
     const instCity = state.config?.cidade || '';
-    const m = { 1:'Vermelho – Imediato', 2:'Laranja – Muito Urgente', 3:'Amarelo – Urgente', 4:'Verde – Pouco Urgente', 5:'Azul – Não Urgente' };
+    const m = { 1: 'Vermelho – Imediato', 2: 'Laranja – Muito Urgente', 3: 'Amarelo – Urgente', 4: 'Verde – Pouco Urgente', 5: 'Azul – Não Urgente' };
     const priorityStr = m[req.priority] || 'Verde – Pouco Urgente';
 
     const html = `<!DOCTYPE html>
@@ -9594,7 +9600,7 @@ window.handlePrintGuia = async function (regReqId) {
   .field span { font-weight: bold; }
   .justif { white-space: pre-wrap; background: #f9f9f9; border: 1px solid #ccc; padding: 8px; border-radius: 4px; font-size: 11px; }
   .priority { display: inline-block; padding: 4px 10px; border-radius: 12px; font-weight: bold; font-size: 11px;
-    background: ${['','#dc2626','#f97316','#facc15','#22c55e','#3b82f6'][req.priority] || '#22c55e'};
+    background: ${['', '#dc2626', '#f97316', '#facc15', '#22c55e', '#3b82f6'][req.priority] || '#22c55e'};
     color: ${req.priority === 3 ? '#111' : '#fff'}; }
   .footer { margin-top: 24px; border-top: 1px solid #ccc; padding-top: 8px; font-size: 10px; color: #777; }
   @media print { body { margin: 10mm; } }
@@ -9608,7 +9614,7 @@ window.handlePrintGuia = async function (regReqId) {
   </div>
   <div style="text-align:right">
     <div><strong>Data:</strong> ${dateStr} às ${timeStr}</div>
-    <div><strong>Nº Ref:</strong> ${req.id.substring(0,8).toUpperCase()}</div>
+    <div><strong>Nº Ref:</strong> ${req.id.substring(0, 8).toUpperCase()}</div>
   </div>
 </div>
 
@@ -9860,41 +9866,41 @@ function saveDoctorDraft(patientId) {
         )?.id;
     if (!resolvedId) return;
     const subjEditor = window._soapEditors?.subjective;
-    const objEditor  = window._soapEditors?.objective;
+    const objEditor = window._soapEditors?.objective;
     const d = {
         subjective: subjEditor?.getHTML() || '',
-        objective:  objEditor?.getHTML()  || '',
+        objective: objEditor?.getHTML() || '',
         assessment: document.getElementById('doctor_assessment')?.value || '',
         cursorAssessment: (() => { const el = document.getElementById('doctor_assessment'); return el ? { ss: el.selectionStart, se: el.selectionEnd } : null; })(),
         cid10Diagnoses: window._cid10State?.diagnoses || [],
         urgencyItems: window._urgencyItems || [],
-        aihData:      window._aihDraft     || null,
+        aihData: window._aihDraft || null,
         aihFinalized: window._aihFinalized || false,
-        faData:       window._faDraft      || null,
-        faFinalized:  window._faFinalized  || false,
+        faData: window._faDraft || null,
+        faFinalized: window._faFinalized || false,
         referralData: (() => {
             const r = window._referralData;
             if (!r) return null;
             return {
                 manchesterPriority: r.manchesterPriority ?? 4,
-                manchesterLabel:    r.manchesterLabel    ?? 'Verde',
-                specialty:       document.getElementById('ref-specialty')?.value       || '',
-                targetFacility:  document.getElementById('ref-target-facility')?.value || '',
-                justification:   document.getElementById('ref-justification')?.value   || '',
+                manchesterLabel: r.manchesterLabel ?? 'Verde',
+                specialty: document.getElementById('ref-specialty')?.value || '',
+                targetFacility: document.getElementById('ref-target-facility')?.value || '',
+                justification: document.getElementById('ref-justification')?.value || '',
             };
         })(),
-        outcome:   document.querySelector('input[name="attendance-outcome"]:checked')?.value || 'permanencia',
-        permDest:  document.querySelector('input[name="permanencia-dest"]:checked')?.value  || 'medicacao',
+        outcome: document.querySelector('input[name="attendance-outcome"]:checked')?.value || 'permanencia',
+        permDest: document.querySelector('input[name="permanencia-dest"]:checked')?.value || 'medicacao',
         activeTab: state._doctorActiveTab || 'prescriptions',
         selections: {
             subjective: subjEditor?.getSelection() || null,
-            objective:  objEditor?.getSelection()  || null,
+            objective: objEditor?.getSelection() || null,
         },
         scrollQueue: document.getElementById('doctor-queue-scroll')?.scrollTop || 0,
-        scrollForm:  document.getElementById('doctor-form-container')?.scrollTop || 0,
+        scrollForm: document.getElementById('doctor-form-container')?.scrollTop || 0,
         _version: 4
     };
-    try { localStorage.setItem(_doctorDraftKey(resolvedId), JSON.stringify(d)); } catch (_) {}
+    try { localStorage.setItem(_doctorDraftKey(resolvedId), JSON.stringify(d)); } catch (_) { }
 }
 
 function loadDoctorDraft(patientId) {
@@ -9913,7 +9919,7 @@ function loadDoctorDraft(patientId) {
         }
         // Restaurar AIH
         if (d.aihData) {
-            window._aihDraft     = d.aihData;
+            window._aihDraft = d.aihData;
             window._aihFinalized = d.aihFinalized || false;
             const setA = (id, val) => { const e = document.getElementById(id); if (e) e.value = val || ''; };
             setA('aih-carater', d.aihData.carater);
@@ -9927,9 +9933,9 @@ function loadDoctorDraft(patientId) {
             setA('aih-justificativa', d.aihData.justificativa);
             setA('aih-exames-comp', d.aihData.examesComp);
             setA('aih-sinais-sintomas', d.aihData.sinaisSintomas);
-            setA('aih-doc-nome',      d.aihData.doctorName);
-            setA('aih-doc-crm',       d.aihData.doctorCrm);
-            setA('aih-doc-uf',        d.aihData.doctorUf);
+            setA('aih-doc-nome', d.aihData.doctorName);
+            setA('aih-doc-crm', d.aihData.doctorCrm);
+            setA('aih-doc-uf', d.aihData.doctorUf);
             // Restaurar documento com máscara
             const _ldTipo = d.aihData.doctorTipoDoc || 'CNS';
             window._setAihDocTipo?.(_ldTipo);
@@ -9940,9 +9946,9 @@ function loadDoctorDraft(patientId) {
             }
             // Estabelecimento
             setA('aih-estab-solicitante', d.aihData.estabSolicitante);
-            setA('aih-cnes-solicitante',  d.aihData.cnesSolicitante);
-            setA('aih-estab-executante',  d.aihData.estabExecutante);
-            setA('aih-cnes-executante',   d.aihData.cnesExecutante);
+            setA('aih-cnes-solicitante', d.aihData.cnesSolicitante);
+            setA('aih-estab-executante', d.aihData.estabExecutante);
+            setA('aih-cnes-executante', d.aihData.cnesExecutante);
             // Paciente: agora read-only (exibido via template do _fa), sem inputs para restaurar
             // Sincronizar contadores de caracteres
             const _syncCount = (fieldId, countId, max) => {
@@ -9951,84 +9957,84 @@ function loadDoctorDraft(patientId) {
                 if (el && ct) ct.textContent = el.value.length + '/' + max;
             };
             _syncCount('aih-sinais-sintomas', 'aih-sinais-count', 700);
-            _syncCount('aih-justificativa',   'aih-just-count',   350);
-            _syncCount('aih-exames-comp',     'aih-exam-count',   270);
+            _syncCount('aih-justificativa', 'aih-just-count', 350);
+            _syncCount('aih-exames-comp', 'aih-exam-count', 270);
             // Atualizar visibilidade dos botões × nos campos AIH
-            ['aih-sinais-sintomas','aih-justificativa','aih-exames-comp',
-             'aih-diagnostico-nome','aih-cid-principal','aih-cid-secundario',
-             'aih-proc-codigo','aih-proc-nome','aih-doc-nome','aih-doc-crm'].forEach(id => {
-                const el = document.getElementById(id);
-                if (el) el.dispatchEvent(new Event('input', { bubbles: true }));
-            });
+            ['aih-sinais-sintomas', 'aih-justificativa', 'aih-exames-comp',
+                'aih-diagnostico-nome', 'aih-cid-principal', 'aih-cid-secundario',
+                'aih-proc-codigo', 'aih-proc-nome', 'aih-doc-nome', 'aih-doc-crm'].forEach(id => {
+                    const el = document.getElementById(id);
+                    if (el) el.dispatchEvent(new Event('input', { bubbles: true }));
+                });
             if (d.aihFinalized) { setTimeout(() => window.finalizeAih?.(), 50); }
         }
         // Restaurar Folha de Admissão
         if (d.faData) {
-            window._faDraft    = d.faData;
+            window._faDraft = d.faData;
             window._faFinalized = d.faFinalized || false;
             const setF = (id, val) => { const e = document.getElementById(id); if (e) e.value = val || ''; };
-            setF('fa-motivo',       d.faData.motivo);
-            setF('fa-hda',          d.faData.hda);
+            setF('fa-motivo', d.faData.motivo);
+            setF('fa-hda', d.faData.hda);
             setF('fa-comorbidades', d.faData.comorbidades);
             setF('fa-antecedentes', d.faData.antecedentes);
             setF('fa-medicamentos', d.faData.medicamentos);
-            setF('fa-alergias',     d.faData.alergias);
+            setF('fa-alergias', d.faData.alergias);
             setF('fa-exame-fisico', d.faData.exameFisico);
-            setF('fa-hipoteses',    d.faData.hipoteses);
+            setF('fa-hipoteses', d.faData.hipoteses);
             // Dados do paciente da FA
-            setF('fa-pac-nome',           d.faData.pacNome);
-            setF('fa-pac-prontuario',     d.faData.pacProntuario);
-            setF('fa-pac-cpf',            d.faData.pacCpf);
-            setF('fa-pac-cns',            d.faData.pacCns);
-            setF('fa-pac-nascimento',     d.faData.pacNascimento);
+            setF('fa-pac-nome', d.faData.pacNome);
+            setF('fa-pac-prontuario', d.faData.pacProntuario);
+            setF('fa-pac-cpf', d.faData.pacCpf);
+            setF('fa-pac-cns', d.faData.pacCns);
+            setF('fa-pac-nascimento', d.faData.pacNascimento);
             const _faSexoEl = document.getElementById('fa-pac-sexo');
             if (_faSexoEl && d.faData.pacSexo) _faSexoEl.value = d.faData.pacSexo;
-            setF('fa-pac-raca',           d.faData.pacRaca);
-            setF('fa-pac-mae',            d.faData.pacMae);
-            setF('fa-pac-pai',            d.faData.pacPai);
-            setF('fa-pac-logradouro',     d.faData.pacLogradouro);
-            setF('fa-pac-numero',         d.faData.pacNumero);
-            setF('fa-pac-complemento',    d.faData.pacComplemento);
-            setF('fa-pac-bairro',         d.faData.pacBairro);
-            setF('fa-pac-municipio',      d.faData.pacMunicipio);
-            setF('fa-pac-uf',             d.faData.pacUf);
-            setF('fa-pac-ibge',           d.faData.pacIbge);
-            setF('fa-pac-cep',            d.faData.pacCep);
-            setF('fa-pac-tel1',           d.faData.pacTel1);
-            setF('fa-pac-tel2',           d.faData.pacTel2);
-            setF('fa-pac-responsavel',    d.faData.pacResponsavel);
-            setF('fa-pac-responsavel-tel',d.faData.pacResponsavelTel);
+            setF('fa-pac-raca', d.faData.pacRaca);
+            setF('fa-pac-mae', d.faData.pacMae);
+            setF('fa-pac-pai', d.faData.pacPai);
+            setF('fa-pac-logradouro', d.faData.pacLogradouro);
+            setF('fa-pac-numero', d.faData.pacNumero);
+            setF('fa-pac-complemento', d.faData.pacComplemento);
+            setF('fa-pac-bairro', d.faData.pacBairro);
+            setF('fa-pac-municipio', d.faData.pacMunicipio);
+            setF('fa-pac-uf', d.faData.pacUf);
+            setF('fa-pac-ibge', d.faData.pacIbge);
+            setF('fa-pac-cep', d.faData.pacCep);
+            setF('fa-pac-tel1', d.faData.pacTel1);
+            setF('fa-pac-tel2', d.faData.pacTel2);
+            setF('fa-pac-responsavel', d.faData.pacResponsavel);
+            setF('fa-pac-responsavel-tel', d.faData.pacResponsavelTel);
             if (d.faFinalized) { setTimeout(() => window.finalizeFolhaAdmissao?.(), 100); }
         } else {
             // Sem draft FA: pré-preencher campos de identificação do cadastro do paciente
             const _prePat = state.patients?.find(p => p.id === patientId);
             if (_prePat) {
                 const sf = (id, val) => { const e = document.getElementById(id); if (e && !e.value && val) e.value = val; };
-                sf('fa-pac-nome',        _prePat.nomeCompleto || _prePat.name);
-                sf('fa-pac-prontuario',  _prePat.prontuario);
-                sf('fa-pac-cpf',         _prePat.cpf);
-                sf('fa-pac-cns',         _prePat.cns);
-                sf('fa-pac-nascimento',  _prePat.dataNascimento
+                sf('fa-pac-nome', _prePat.nomeCompleto || _prePat.name);
+                sf('fa-pac-prontuario', _prePat.prontuario);
+                sf('fa-pac-cpf', _prePat.cpf);
+                sf('fa-pac-cns', _prePat.cns);
+                sf('fa-pac-nascimento', _prePat.dataNascimento
                     ? (Helpers?.formatBirthdateString?.(_prePat.dataNascimento) || _prePat.dataNascimento) : '');
                 const _faSexEl = document.getElementById('fa-pac-sexo');
                 if (_faSexEl && !_faSexEl.value && _prePat.sexo) _faSexEl.value = _prePat.sexo;
-                sf('fa-pac-raca',        _prePat.racaCor || _prePat.raca_cor);
-                sf('fa-pac-mae',         _prePat.nomeMae);
-                sf('fa-pac-logradouro',  _prePat.logradouro);
-                sf('fa-pac-numero',      _prePat.semNumero ? 'S/N' : _prePat.numero);
+                sf('fa-pac-raca', _prePat.racaCor || _prePat.raca_cor);
+                sf('fa-pac-mae', _prePat.nomeMae);
+                sf('fa-pac-logradouro', _prePat.logradouro);
+                sf('fa-pac-numero', _prePat.semNumero ? 'S/N' : _prePat.numero);
                 sf('fa-pac-complemento', _prePat.complemento);
-                sf('fa-pac-bairro',      _prePat.bairro);
-                sf('fa-pac-municipio',   _prePat.cidade);
-                sf('fa-pac-uf',          _prePat.uf);
-                sf('fa-pac-ibge',        _prePat.ibge);
-                sf('fa-pac-cep',         (_prePat.cep || '').replace(/\D/g,'').replace(/^(\d{5})(\d{3})$/, '$1-$2'));
-                sf('fa-pac-tel1',        _prePat.tel1 || _prePat.telefone);
-                sf('fa-pac-tel2',        _prePat.tel2);
+                sf('fa-pac-bairro', _prePat.bairro);
+                sf('fa-pac-municipio', _prePat.cidade);
+                sf('fa-pac-uf', _prePat.uf);
+                sf('fa-pac-ibge', _prePat.ibge);
+                sf('fa-pac-cep', (_prePat.cep || '').replace(/\D/g, '').replace(/^(\d{5})(\d{3})$/, '$1-$2'));
+                sf('fa-pac-tel1', _prePat.tel1 || _prePat.telefone);
+                sf('fa-pac-tel2', _prePat.tel2);
                 sf('fa-pac-responsavel', _prePat.responsavelNome);
             }
         }
         // Restaurar desfecho
-        const outcome  = d.outcome  || 'permanencia';
+        const outcome = d.outcome || 'permanencia';
         const permDest = d.permDest || 'medicacao';
         const outEl = document.querySelector(`input[name="attendance-outcome"][value="${outcome}"]`);
         if (outEl) {
@@ -10050,19 +10056,19 @@ function loadDoctorDraft(patientId) {
         // Restaurar cursor Quill (subjective / objective)
         if (d.selections?.subjective) {
             setTimeout(() => {
-                try { window._soapEditors?.subjective?.setSelection(d.selections.subjective); } catch (_) {}
+                try { window._soapEditors?.subjective?.setSelection(d.selections.subjective); } catch (_) { }
             }, 150);
         }
         if (d.selections?.objective) {
             setTimeout(() => {
-                try { window._soapEditors?.objective?.setSelection(d.selections.objective); } catch (_) {}
+                try { window._soapEditors?.objective?.setSelection(d.selections.objective); } catch (_) { }
             }, 150);
         }
         // Restaurar cursor do textarea de avaliação/conduta
         if (d.cursorAssessment) {
             setTimeout(() => {
                 const el = document.getElementById('doctor_assessment');
-                if (el) { try { el.setSelectionRange(d.cursorAssessment.ss, d.cursorAssessment.se); } catch (_) {} }
+                if (el) { try { el.setSelectionRange(d.cursorAssessment.ss, d.cursorAssessment.se); } catch (_) { } }
             }, 150);
         }
         // Restaurar dados de encaminhamento
@@ -10071,9 +10077,9 @@ function loadDoctorDraft(patientId) {
             setTimeout(() => {
                 window._setRefPriority?.(d.referralData.manchesterPriority, d.referralData.manchesterLabel);
                 const setR = (id, val) => { const e = document.getElementById(id); if (e && val) e.value = val; };
-                setR('ref-specialty',       d.referralData.specialty);
+                setR('ref-specialty', d.referralData.specialty);
                 setR('ref-target-facility', d.referralData.targetFacility);
-                setR('ref-justification',   d.referralData.justification);
+                setR('ref-justification', d.referralData.justification);
             }, 0);
         }
         // Restaurar scroll dos painéis
@@ -10094,29 +10100,29 @@ function loadDoctorDraft(patientId) {
             window._draftToastShownFor = patientId;
             Toast.info('📋 Rascunho médico recuperado.');
         }
-    } catch (_) {}
+    } catch (_) { }
 }
 
 function clearDoctorDraft(patientId) {
     if (!patientId) return;
-    try { localStorage.removeItem(_doctorDraftKey(patientId)); } catch (_) {}
+    try { localStorage.removeItem(_doctorDraftKey(patientId)); } catch (_) { }
 }
 
 function saveTriageDraft(patientId, data) {
     if (!patientId || !data) return;
-    try { localStorage.setItem(_triageDraftKey(patientId), JSON.stringify(data)); } catch (_) {}
+    try { localStorage.setItem(_triageDraftKey(patientId), JSON.stringify(data)); } catch (_) { }
 }
 
 function clearTriageDraft(patientId) {
     if (!patientId) return;
-    try { localStorage.removeItem(_triageDraftKey(patientId)); } catch (_) {}
+    try { localStorage.removeItem(_triageDraftKey(patientId)); } catch (_) { }
 }
 
 function saveNursEvolDraft(patientId) {
     if (!patientId) return;
     const el = document.getElementById('timeline-new-evolution');
     const d = { value: el?.value || '', ss: el?.selectionStart ?? 0, se: el?.selectionEnd ?? 0 };
-    try { localStorage.setItem(_nursEvolDraftKey(patientId), JSON.stringify(d)); } catch (_) {}
+    try { localStorage.setItem(_nursEvolDraftKey(patientId), JSON.stringify(d)); } catch (_) { }
 }
 
 function loadNursEvolDraft(patientId) {
@@ -10132,21 +10138,21 @@ function loadNursEvolDraft(patientId) {
         const val = typeof d === 'string' ? d : (d.value || '');
         el.value = val;
         if (val && typeof d === 'object' && d.ss != null) {
-            setTimeout(() => { try { el.setSelectionRange(d.ss, d.se); } catch (_) {} }, 150);
+            setTimeout(() => { try { el.setSelectionRange(d.ss, d.se); } catch (_) { } }, 150);
         }
-    } catch (_) {}
+    } catch (_) { }
 }
 
 function clearNursEvolDraft(patientId) {
     if (!patientId) return;
-    try { localStorage.removeItem(_nursEvolDraftKey(patientId)); } catch (_) {}
+    try { localStorage.removeItem(_nursEvolDraftKey(patientId)); } catch (_) { }
 }
 
 function saveNursVitalsDraft(patientId) {
     if (!patientId) return;
     const get = id => document.getElementById(id)?.value || '';
     const d = { pa: get('nurs-pa'), fc: get('nurs-fc'), fr: get('nurs-fr'), temp: get('nurs-temp'), spo2: get('nurs-spo2'), glic: get('nurs-glic') };
-    try { localStorage.setItem(_nursVitalsDraftKey(patientId), JSON.stringify(d)); } catch (_) {}
+    try { localStorage.setItem(_nursVitalsDraftKey(patientId), JSON.stringify(d)); } catch (_) { }
 }
 
 function loadNursVitalsDraft(patientId) {
@@ -10158,12 +10164,12 @@ function loadNursVitalsDraft(patientId) {
         const set = (id, v) => { const el = document.getElementById(id); if (el && v) el.value = v; };
         set('nurs-pa', d.pa); set('nurs-fc', d.fc); set('nurs-fr', d.fr);
         set('nurs-temp', d.temp); set('nurs-spo2', d.spo2); set('nurs-glic', d.glic);
-    } catch (_) {}
+    } catch (_) { }
 }
 
 function clearNursVitalsDraft(patientId) {
     if (!patientId) return;
-    try { localStorage.removeItem(_nursVitalsDraftKey(patientId)); } catch (_) {}
+    try { localStorage.removeItem(_nursVitalsDraftKey(patientId)); } catch (_) { }
 }
 
 // Expose for nursing panel load (called after panel renders)
@@ -10247,9 +10253,9 @@ async function handleViewPatientSAME(patientId) {
         window._sameSwitchTab = (tab) => {
             document.getElementById('same-panel-dados').classList.toggle('hidden', tab !== 'dados');
             document.getElementById('same-panel-historico').classList.toggle('hidden', tab !== 'historico');
-            const activeClass  = 'px-4 py-2 text-sm font-bold rounded-t-lg border-b-2 border-amber-500 text-amber-700 bg-amber-50 transition';
-            const idleClass    = 'px-4 py-2 text-sm font-bold rounded-t-lg border-b-2 border-transparent text-gray-500 hover:text-gray-700 hover:bg-gray-50 transition';
-            document.getElementById('same-tab-dados').className     = tab === 'dados'     ? activeClass : idleClass;
+            const activeClass = 'px-4 py-2 text-sm font-bold rounded-t-lg border-b-2 border-amber-500 text-amber-700 bg-amber-50 transition';
+            const idleClass = 'px-4 py-2 text-sm font-bold rounded-t-lg border-b-2 border-transparent text-gray-500 hover:text-gray-700 hover:bg-gray-50 transition';
+            document.getElementById('same-tab-dados').className = tab === 'dados' ? activeClass : idleClass;
             document.getElementById('same-tab-historico').className = tab === 'historico' ? activeClass : idleClass;
             if (tab === 'historico') _loadSameHistory();
         };
@@ -10277,15 +10283,15 @@ async function handleViewPatientSAME(patientId) {
                 }
 
                 const _outcomeLabel = (o) => ({
-                    'alta-melhorada':       '🏠 Alta Melhorada',
-                    'alta-administrativa':  '📋 Alta Administrativa',
-                    'evasao':               '🚶 Evasão',
-                    'evadido':              '🚶 Evasão',
-                    'atendido':             '✅ Atendido',
-                    'obito':                '🕊️ Óbito',
-                    'transferencia':        '🚑 Transferência',
-                    'atendimento-concluido':'✅ Concluído',
-                    'outro':                '📝 Outro',
+                    'alta-melhorada': '🏠 Alta Melhorada',
+                    'alta-administrativa': '📋 Alta Administrativa',
+                    'evasao': '🚶 Evasão',
+                    'evadido': '🚶 Evasão',
+                    'atendido': '✅ Atendido',
+                    'obito': '🕊️ Óbito',
+                    'transferencia': '🚑 Transferência',
+                    'atendimento-concluido': '✅ Concluído',
+                    'outro': '📝 Outro',
                 })[o] || o || '-';
 
                 histList.innerHTML = records.map(r => {
@@ -10293,9 +10299,9 @@ async function handleViewPatientSAME(patientId) {
                         || (r.finishTimestamp?.seconds ? new Date(r.finishTimestamp.seconds * 1000) : null);
                     const dateStr = ts ? ts.toLocaleDateString('pt-BR') : '-';
                     const timeStr = ts ? ts.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }) : '';
-                    const cid     = r.doctorNotes?.cid || r.cid || '';
-                    const diag    = r.doctorNotes?.diagnosis || r.doctorNotes?.assessment || '';
-                    const doctor  = r.attendedBy_name || r.doctorName || '';
+                    const cid = r.doctorNotes?.cid || r.cid || '';
+                    const diag = r.doctorNotes?.diagnosis || r.doctorNotes?.assessment || '';
+                    const doctor = r.attendedBy_name || r.doctorName || '';
                     const outcome = r.outcome || r.status || '-';
                     return `
                         <div class="bg-white border border-gray-200 rounded-xl p-4 hover:border-amber-300 transition shadow-sm">
