@@ -1502,11 +1502,16 @@ function render() {
             if (_activeDocPat && !window.selectedDoctorPatientId) {
                 window.selectedDoctorPatientId = _activeDocPat.id;
             }
-            // Snapshot do estado das sanfonas antes de re-renderizar (preservar open/closed)
+            // Snapshot do estado das sanfonas + cursor antes de re-renderizar
             if (window.selectedDoctorPatientId) {
+                const _ae = document.activeElement;
                 window._detailsSnapshot = {
                     aih: [...document.querySelectorAll('#aih-form-fields details')].map(d => d.open),
                     fa:  [...document.querySelectorAll('#fa-form-fields details')].map(d => d.open),
+                    focusId:    _ae?.id || null,
+                    focusStart: _ae?.selectionStart ?? null,
+                    focusEnd:   _ae?.selectionEnd   ?? null,
+                    focusScroll:_ae?.scrollTop      ?? null,
                 };
             }
             activeViewElement.innerHTML = Templates.doctor(
@@ -1720,6 +1725,17 @@ function render() {
                         const faDets  = [...document.querySelectorAll('#fa-form-fields details')];
                         _ds.aih.forEach((open, i) => { if (aihDets[i] !== undefined) aihDets[i].open = open; });
                         _ds.fa.forEach((open, i)  => { if (faDets[i]  !== undefined) faDets[i].open  = open; });
+                        // Restaurar foco e cursor
+                        if (_ds.focusId) {
+                            const _fe = document.getElementById(_ds.focusId);
+                            if (_fe) {
+                                _fe.focus({ preventScroll: true });
+                                if (_ds.focusStart != null) {
+                                    try { _fe.setSelectionRange(_ds.focusStart, _ds.focusEnd); } catch(_) {}
+                                }
+                                if (_ds.focusScroll != null) _fe.scrollTop = _ds.focusScroll;
+                            }
+                        }
                     }, 0);
                 }
 
@@ -5670,12 +5686,18 @@ function updateHeaderUI() {
 
 function setupDoctorLocalSettings() {
     const saved = JSON.parse(localStorage.getItem('doctorSettings') || '{}');
+    const u = window.state?.user || {};
+    // Prioridade: localStorage → DB user
+    const fill = (id, localVal, dbVal) => {
+        const e = document.getElementById(id);
+        if (e) e.value = localVal || dbVal || '';
+    };
     if (document.getElementById('local-room-select')) document.getElementById('local-room-select').value = saved.room || '';
-    if (document.getElementById('local-doc-name')) document.getElementById('local-doc-name').value = saved.name || '';
-    if (document.getElementById('local-doc-crm')) document.getElementById('local-doc-crm').value = saved.crm || '';
-    if (document.getElementById('local-doc-uf')) document.getElementById('local-doc-uf').value = saved.uf || '';
-    if (document.getElementById('local-doc-cns')) document.getElementById('local-doc-cns').value = saved.cns || '';
-    if (document.getElementById('local-doc-council-custom')) document.getElementById('local-doc-council-custom').value = saved.councilCustomAcronym || '';
+    fill('local-doc-name', saved.name, u.displayName);
+    fill('local-doc-crm',  saved.crm,  u.crm);
+    fill('local-doc-uf',   saved.uf,   u.uf);
+    fill('local-doc-cns',  saved.cns,  u.cns);
+    fill('local-doc-council-custom', saved.councilCustomAcronym, '');
 
     // Restaurar obs de encaminhamento do draft
     const pid = window.selectedDoctorPatientId;
@@ -5769,6 +5791,17 @@ window.saveDoctorLocalSettings = function () {
     };
     localStorage.setItem('doctorSettings', JSON.stringify(settings));
     Toast.success('Dados do profissional salvos neste computador!');
+};
+
+window.clearDoctorLocalSettings = function () {
+    ['local-doc-name','local-doc-crm','local-doc-cns','local-doc-council-custom'].forEach(id => {
+        const e = document.getElementById(id);
+        if (e) { e.value = ''; e.dispatchEvent(new Event('input', { bubbles: true })); }
+    });
+    const uf = document.getElementById('local-doc-uf');
+    if (uf) uf.value = '';
+    window.saveDoctorLocalSettings();
+    Toast.info('Campos do profissional limpos.');
 };
 
 // --- QUEUE TABLE PAGINATION ---
@@ -6301,6 +6334,7 @@ window.handlePrintAIH = async function handlePrintAIH(patientId) {
 
     const { doctorName: _defName, doctorCRM: _defCRM, doctorUF: _defUF } = PrintUtils.resolveDoctorInfo(state.user);
     const aihDados = window._aihDraft || patient.aihData || {};
+    const faDados  = window._faDraft  || patient.faData  || {};
     // Priorizar dados do médico do formulário AIH, com fallback em doctorSettings
     const doctorName = aihDados.doctorName?.trim() || _defName;
     const doctorCRM  = aihDados.doctorCrm?.trim()  || _defCRM;
@@ -6314,10 +6348,35 @@ window.handlePrintAIH = async function handlePrintAIH(patientId) {
     if (patient.triageData?.queixaPrincipal) anamneseParts.unshift(`QP: ${patient.triageData.queixaPrincipal}`);
     const anamneseText = anamneseParts.filter(Boolean).join('\n\n');
 
-    // Monta endereço do paciente
-    const endParts = [patient.logradouro, patient.semNumero ? 'S/N' : patient.numero, patient.complemento].filter(Boolean);
-    const pacEndereco = endParts.join(', ');
+    // Endereço: prioritiza FA → cadastro
+    const faEndereco = [faDados.pacLogradouro, faDados.pacNumero, faDados.pacComplemento].filter(Boolean).join(', ');
+    const dbEndereco = [patient.logradouro, patient.semNumero ? 'S/N' : patient.numero, patient.complemento].filter(Boolean).join(', ');
     const cepFmt = (patient.cep || '').replace(/\D/g,'').replace(/^(\d{5})(\d{3})$/, '$1-$2');
+
+    // Labels completos em maiúsculas para Clínica e Caráter
+    const CLINICA_LABEL = {
+        'clinica': 'CLÍNICA MÉDICA', 'cirurgica': 'CIRÚRGICA', 'obstetrica': 'OBSTÉTRICA',
+        'pediatrica': 'PEDIÁTRICA', 'psiquiatrica': 'PSIQUIÁTRICA', 'tisiologia': 'TISIOLOGIA',
+        'cr-cronica': 'CRÔNICA', 'reabilitacao': 'REABILITAÇÃO',
+    };
+    const CARATER_LABEL = {
+        'urgencia': 'URGÊNCIA / EMERGÊNCIA', 'eletivo': 'ELETIVO',
+        'acid-trabalho-empregado': 'ACIDENTE DE TRABALHO (EMPREGADO)',
+        'acid-trabalho-autonomo': 'ACIDENTE DE TRABALHO (AUTÔNOMO)',
+        'acid-transito': 'ACIDENTE DE TRÂNSITO',
+    };
+
+    // Formatar doc_profissional a partir do número de documento (CPF ou CNS)
+    const rawDoc = aihDados.doctorDocumento || '';
+    let docProfissional;
+    if (rawDoc) {
+        const tipoDoc = aihDados.doctorTipoDoc || 'CNS';
+        docProfissional = tipoDoc === 'CPF'
+            ? rawDoc.replace(/(\d{3})(\d{3})(\d{3})(\d{2})/, '$1.$2.$3-$4')
+            : rawDoc.replace(/(\d{3})(\d{4})(\d{4})(\d{4})/, '$1 $2 $3 $4');
+    } else {
+        docProfissional = `CRM-${doctorUF} ${doctorCRM}`;
+    }
 
     const now = new Date();
     const dataEmissao = now.toLocaleDateString('pt-BR');
@@ -6329,36 +6388,36 @@ window.handlePrintAIH = async function handlePrintAIH(patientId) {
         cnes_solicitante:       aihDados.cnesSolicitante  || state.config?.cnes || '',
         nome_estab_executante:  aihDados.estabExecutante  || state.config?.nomeInstituicao || '',
         cnes_executante:        aihDados.cnesExecutante   || state.config?.cnes || '',
-        // Paciente: formulário → banco de dados
-        nome_paciente:   aihDados.pacNome        || patient.nomeCompleto || '',
-        prontuario:      aihDados.pacProntuario  || patient.prontuario   || '',
-        cns:             aihDados.pacCns         || patient.cns          || '',
-        data_nascimento: aihDados.pacNascimento  || (patient.dataNascimento ? Helpers.formatBirthdateString(patient.dataNascimento) : ''),
-        sexo:            aihDados.pacSexo        || patient.sexo         || '',
-        raca_cor:        aihDados.pacRaca        || patient.racaCor || patient.raca_cor || '',
-        nome_mae:        aihDados.pacMae         || patient.nomeMae      || '',
-        telefone1:       aihDados.pacTel1        || patient.tel1 || patient.telefone || '',
-        responsavel:     aihDados.pacResponsavel || patient.responsavelNome || '',
-        telefone2:       aihDados.pacTel2        || patient.tel2          || '',
-        endereco:        aihDados.pacEndereco    || pacEndereco,
-        municipio:       aihDados.pacMunicipio   || patient.cidade        || '',
-        ibge:            aihDados.pacIbge        || patient.ibge          || '',
-        uf:              aihDados.pacUf          || patient.uf            || '',
-        cep:             aihDados.pacCep         || cepFmt,
+        // Paciente: FA → banco de dados (em maiúsculas)
+        nome_paciente:   (faDados.pacNome        || patient.nomeCompleto || '').toUpperCase(),
+        prontuario:      faDados.pacProntuario   || patient.prontuario   || '',
+        cns:             faDados.pacCns          || patient.cns          || '',
+        data_nascimento: faDados.pacNascimento   || (patient.dataNascimento ? Helpers.formatBirthdateString(patient.dataNascimento) : ''),
+        sexo:            faDados.pacSexo         || patient.sexo         || '',
+        raca_cor:        (faDados.pacRaca        || patient.racaCor || patient.raca_cor || '').toUpperCase(),
+        nome_mae:        (faDados.pacMae         || patient.nomeMae      || '').toUpperCase(),
+        telefone1:       faDados.pacTel1         || patient.tel1 || patient.telefone || '',
+        responsavel:     (faDados.pacResponsavel || patient.responsavelNome || '').toUpperCase(),
+        telefone2:       faDados.pacTel2         || patient.tel2         || '',
+        endereco:        (faEndereco || dbEndereco).toUpperCase(),
+        municipio:       (faDados.pacMunicipio   || patient.cidade        || '').toUpperCase(),
+        ibge:            faDados.pacIbge         || patient.ibge          || '',
+        uf:              (faDados.pacUf          || patient.uf            || '').toUpperCase(),
+        cep:             faDados.pacCep          || cepFmt,
         sinais_sintomas: aihDados.sinaisSintomas?.trim() || anamneseText,
-        condicoes: aihDados.justificativa || '',
-        resultados: aihDados.examesComp || '',
+        condicoes:       aihDados.justificativa  || '',
+        resultados:      aihDados.examesComp     || '',
         diagnostico_inicial: aihDados.diagnosticoNome || notes.diagnosis || notes.assessment || '',
-        cid_principal: aihDados.cidPrincipal || notes.cid || '',
-        cid_secundario: aihDados.cidSecundario || '',
-        cid_associado: '',
-        procedimento_desc: aihDados.procNome || '',
+        cid_principal:   aihDados.cidPrincipal   || notes.cid || '',
+        cid_secundario:  aihDados.cidSecundario  || '',
+        cid_associado:   '',
+        procedimento_desc:   aihDados.procNome   || '',
         procedimento_codigo: aihDados.procCodigo || '',
-        clinica: aihDados.clinica || 'CLINICA',
-        carater_internacao: aihDados.carater || '',
-        doc_tipo_31: aihDados.doctorTipoDoc || 'CNS',
-        doc_profissional: `CRM-${doctorUF} ${doctorCRM}`,
-        nome_medico: doctorName,
+        clinica:          CLINICA_LABEL[aihDados.clinica] || (aihDados.clinica || 'CLÍNICA MÉDICA').toUpperCase(),
+        carater_internacao: CARATER_LABEL[aihDados.carater] || (aihDados.carater || '').toUpperCase(),
+        doc_tipo_31:     aihDados.doctorTipoDoc  || 'CNS',
+        doc_profissional: docProfissional,
+        nome_medico:     doctorName,
         data_solicitacao: dataEmissao,
         assinatura_medico: '',
         acidente: '',
@@ -8003,7 +8062,10 @@ window._setAihDocTipo = function (tipo) {
         cnsBtn.classList.toggle('bg-white',      tipo !== 'CNS');
         cnsBtn.classList.toggle('text-violet-700', tipo !== 'CNS');
     }
-    window.collectAihFromDom?.();
+    // Re-aplicar máscara ao trocar tipo
+    const docInput = document.getElementById('aih-doc-documento');
+    if (docInput) window._applyDocMask?.(docInput, tipo);
+    else window.collectAihFromDom?.();
 };
 
 window.collectAihFromDom = function () {
@@ -8024,30 +8086,74 @@ window.collectAihFromDom = function () {
         doctorCrm:          g('aih-doc-crm')?.value           || '',
         doctorUf:           (g('aih-doc-uf')?.value           || '').toUpperCase(),
         doctorTipoDoc:      g('aih-doc-tipo-doc')?.value     || 'CNS',
-        doctorDocumento:    g('aih-doc-documento')?.value    || '',
+        // doctorDocumento: armazenar somente dígitos
+        doctorDocumento:    (g('aih-doc-documento')?.value || '').replace(/\D/g,''),
         // Estabelecimento
         estabSolicitante:   g('aih-estab-solicitante')?.value || '',
         cnesSolicitante:    g('aih-cnes-solicitante')?.value  || '',
         estabExecutante:    g('aih-estab-executante')?.value  || '',
         cnesExecutante:     g('aih-cnes-executante')?.value   || '',
-        // Paciente (editável)
-        pacNome:            g('aih-pac-nome')?.value          || '',
-        pacProntuario:      g('aih-pac-prontuario')?.value    || '',
-        pacCns:             g('aih-pac-cns')?.value           || '',
-        pacNascimento:      g('aih-pac-nascimento')?.value    || '',
-        pacSexo:            g('aih-pac-sexo')?.value          || '',
-        pacRaca:            g('aih-pac-raca')?.value          || '',
-        pacMae:             g('aih-pac-mae')?.value           || '',
-        pacTel1:            g('aih-pac-tel1')?.value          || '',
-        pacResponsavel:     g('aih-pac-responsavel')?.value   || '',
-        pacTel2:            g('aih-pac-tel2')?.value          || '',
-        pacEndereco:        g('aih-pac-endereco')?.value      || '',
-        pacMunicipio:       g('aih-pac-municipio')?.value     || '',
-        pacIbge:            g('aih-pac-ibge')?.value          || '',
-        pacUf:              (g('aih-pac-uf')?.value           || '').toUpperCase(),
-        pacCep:             g('aih-pac-cep')?.value           || '',
+        // Paciente: agora read-only vem da FA, não coletado do DOM do AIH
     };
     saveDoctorDraft(window.selectedDoctorPatientId);
+};
+
+// Máscara CPF/CNS para o campo aih-doc-documento
+window._applyDocMask = function (input, tipo) {
+    let v = input.value.replace(/\D/g, '');
+    if (tipo === 'CPF') {
+        v = v.slice(0, 11);
+        v = v.replace(/(\d{3})(\d)/, '$1.$2')
+             .replace(/(\d{3})(\d)/, '$1.$2')
+             .replace(/(\d{3})(\d{1,2})$/, '$1-$2');
+    } else { // CNS: 000 0000 0000 0000
+        v = v.slice(0, 15);
+        v = v.replace(/(\d{3})(\d)/, '$1 $2')
+             .replace(/(\d{4})(\d)/, '$1 $2')
+             .replace(/(\d{4})(\d{1,4})$/, '$1 $2');
+    }
+    input.value = v;
+    window.collectAihFromDom?.();
+};
+
+// Importar HDA/Motivo da FA para Sinais e Sintomas da AIH
+window.importFaToAihSinais = function () {
+    const fa = window._faDraft || {};
+    const text = [fa.hda, fa.motivo].filter(Boolean).join('\n\n');
+    if (!text) { Toast.info('Nenhum dado na Ficha de Admissão para importar.'); return; }
+    const el = document.getElementById('aih-sinais-sintomas');
+    if (el) {
+        el.value = text.slice(0, 700);
+        el.dispatchEvent(new Event('input', { bubbles: true }));
+        Toast.success('Sinais e Sintomas importados da FA.');
+    }
+};
+
+// Importar nome do CID principal para Diagnóstico Inicial
+window.importCidNomeToAih = function () {
+    const diags = window._cid10State?.diagnoses || [];
+    const d = diags[0];
+    if (!d) { Toast.info('Nenhum CID principal selecionado na consulta.'); return; }
+    const el = document.getElementById('aih-diagnostico-nome');
+    if (el) {
+        el.value = d.name || d.description || '';
+        el.dispatchEvent(new Event('input', { bubbles: true }));
+        window.collectAihFromDom?.();
+    }
+};
+
+// Alias para importSoapToAihSinais (importa S/O para sinais)
+window.importSoapToAihSinais = function () {
+    const subj = window._soapEditors?.subjective?.root?.innerText?.trim() || '';
+    const obj  = window._soapEditors?.objective?.root?.innerText?.trim()  || '';
+    const text = [subj, obj].filter(Boolean).join('\n\n');
+    if (!text) { Toast.info('Nenhum conteúdo no Subjetivo/Objetivo.'); return; }
+    const el = document.getElementById('aih-sinais-sintomas');
+    if (el) {
+        el.value = text.slice(0, 700);
+        el.dispatchEvent(new Event('input', { bubbles: true }));
+        Toast.success('Sinais e Sintomas importados do prontuário.');
+    }
 };
 
 window.importCidToAih = function (type) {
@@ -8141,30 +8247,18 @@ window.editAih = function () {
         set('aih-doc-nome',      window._aihDraft.doctorName);
         set('aih-doc-crm',       window._aihDraft.doctorCrm);
         set('aih-doc-uf',        window._aihDraft.doctorUf);
-        set('aih-doc-documento', window._aihDraft.doctorDocumento);
-        window._setAihDocTipo?.(window._aihDraft.doctorTipoDoc || 'CNS');
+        // Restaurar documento médico com máscara
+        const _rawDoc = window._aihDraft.doctorDocumento || '';
+        const _tipoDoc = window._aihDraft.doctorTipoDoc || 'CNS';
+        window._setAihDocTipo?.(_tipoDoc);
+        const _docEl = document.getElementById('aih-doc-documento');
+        if (_docEl && _rawDoc) { _docEl.value = _rawDoc; window._applyDocMask?.(_docEl, _tipoDoc); }
         // Estabelecimento
         set('aih-estab-solicitante', window._aihDraft.estabSolicitante);
         set('aih-cnes-solicitante',  window._aihDraft.cnesSolicitante);
         set('aih-estab-executante',  window._aihDraft.estabExecutante);
         set('aih-cnes-executante',   window._aihDraft.cnesExecutante);
-        // Paciente
-        set('aih-pac-nome',         window._aihDraft.pacNome);
-        set('aih-pac-prontuario',   window._aihDraft.pacProntuario);
-        set('aih-pac-cns',          window._aihDraft.pacCns);
-        set('aih-pac-nascimento',   window._aihDraft.pacNascimento);
-        const _sexoEl = document.getElementById('aih-pac-sexo');
-        if (_sexoEl) _sexoEl.value = window._aihDraft.pacSexo || '';
-        set('aih-pac-raca',         window._aihDraft.pacRaca);
-        set('aih-pac-mae',          window._aihDraft.pacMae);
-        set('aih-pac-tel1',         window._aihDraft.pacTel1);
-        set('aih-pac-responsavel',  window._aihDraft.pacResponsavel);
-        set('aih-pac-tel2',         window._aihDraft.pacTel2);
-        set('aih-pac-endereco',     window._aihDraft.pacEndereco);
-        set('aih-pac-municipio',    window._aihDraft.pacMunicipio);
-        set('aih-pac-ibge',         window._aihDraft.pacIbge);
-        set('aih-pac-uf',           window._aihDraft.pacUf);
-        set('aih-pac-cep',          window._aihDraft.pacCep);
+        // Paciente: read-only (vem do template via _fa), sem inputs para restaurar
     }
     saveDoctorDraft(window.selectedDoctorPatientId);
 };
@@ -8178,16 +8272,18 @@ window.discardAih = function () {
          'aih-proc-nome','aih-justificativa','aih-exames-comp',
          'aih-sinais-sintomas','aih-doc-nome','aih-doc-crm','aih-doc-uf','aih-doc-documento',
          'aih-estab-solicitante','aih-cnes-solicitante','aih-estab-executante','aih-cnes-executante',
-         'aih-pac-nome','aih-pac-prontuario','aih-pac-cns','aih-pac-nascimento',
-         'aih-pac-raca','aih-pac-mae','aih-pac-tel1','aih-pac-responsavel','aih-pac-tel2',
-         'aih-pac-endereco','aih-pac-municipio','aih-pac-ibge','aih-pac-uf','aih-pac-cep',
          'fa-motivo','fa-hda','fa-antecedentes','fa-medicamentos','fa-comorbidades',
-         'fa-alergias','fa-exame-fisico','fa-hipoteses','fa-conduta-inicial'].forEach(id => {
+         'fa-alergias','fa-exame-fisico','fa-hipoteses','fa-conduta-inicial',
+         'fa-pac-nome','fa-pac-prontuario','fa-pac-cpf','fa-pac-cns','fa-pac-nascimento',
+         'fa-pac-raca','fa-pac-mae','fa-pac-pai','fa-pac-tel1','fa-pac-tel2',
+         'fa-pac-responsavel','fa-pac-responsavel-tel','fa-pac-logradouro','fa-pac-numero',
+         'fa-pac-complemento','fa-pac-bairro','fa-pac-municipio','fa-pac-uf','fa-pac-ibge','fa-pac-cep',
+        ].forEach(id => {
             const el = document.getElementById(id); if (el) el.value = '';
         });
-        // Limpar select de sexo do paciente e reset tipo doc médico
-        const _dscEl = document.getElementById('aih-pac-sexo');
-        if (_dscEl) _dscEl.value = '';
+        // Limpar selects e reset tipo doc médico
+        const _faDscSexo = document.getElementById('fa-pac-sexo');
+        if (_faDscSexo) _faDscSexo.value = '';
         window._setAihDocTipo?.('CNS');
         document.getElementById('aih-form-fields')?.classList.remove('hidden');
         document.getElementById('aih-finalized-summary')?.classList.add('hidden');
@@ -8247,16 +8343,73 @@ window.saveAihAsTemplate = async function () {
 window.collectFaFromDom = function () {
     const g = id => document.getElementById(id);
     window._faDraft = {
-        motivo:        g('fa-motivo')?.value        || '',
-        hda:           g('fa-hda')?.value           || '',
-        comorbidades:  g('fa-comorbidades')?.value  || '',
-        antecedentes:  g('fa-antecedentes')?.value  || '',
-        medicamentos:  g('fa-medicamentos')?.value  || '',
-        alergias:      g('fa-alergias')?.value      || '',
-        exameFisico:   g('fa-exame-fisico')?.value  || '',
-        hipoteses:     g('fa-hipoteses')?.value     || '',
+        motivo:           g('fa-motivo')?.value           || '',
+        hda:              g('fa-hda')?.value              || '',
+        comorbidades:     g('fa-comorbidades')?.value     || '',
+        antecedentes:     g('fa-antecedentes')?.value     || '',
+        medicamentos:     g('fa-medicamentos')?.value     || '',
+        alergias:         g('fa-alergias')?.value         || '',
+        exameFisico:      g('fa-exame-fisico')?.value     || '',
+        hipoteses:        g('fa-hipoteses')?.value        || '',
+        // Dados do paciente (conferência/edição)
+        pacNome:          g('fa-pac-nome')?.value         || '',
+        pacProntuario:    g('fa-pac-prontuario')?.value   || '',
+        pacCpf:           g('fa-pac-cpf')?.value          || '',
+        pacCns:           g('fa-pac-cns')?.value          || '',
+        pacNascimento:    g('fa-pac-nascimento')?.value   || '',
+        pacSexo:          g('fa-pac-sexo')?.value         || '',
+        pacRaca:          g('fa-pac-raca')?.value         || '',
+        pacMae:           g('fa-pac-mae')?.value          || '',
+        pacPai:           g('fa-pac-pai')?.value          || '',
+        pacLogradouro:    g('fa-pac-logradouro')?.value   || '',
+        pacNumero:        g('fa-pac-numero')?.value       || '',
+        pacComplemento:   g('fa-pac-complemento')?.value  || '',
+        pacBairro:        g('fa-pac-bairro')?.value       || '',
+        pacMunicipio:     g('fa-pac-municipio')?.value    || '',
+        pacUf:            g('fa-pac-uf')?.value           || '',
+        pacIbge:          g('fa-pac-ibge')?.value         || '',
+        pacCep:           g('fa-pac-cep')?.value          || '',
+        pacTel1:          g('fa-pac-tel1')?.value         || '',
+        pacTel2:          g('fa-pac-tel2')?.value         || '',
+        pacResponsavel:   g('fa-pac-responsavel')?.value  || '',
+        pacResponsavelTel:g('fa-pac-responsavel-tel')?.value || '',
     };
     saveDoctorDraft(window.selectedDoctorPatientId);
+};
+
+// ViaCEP para o campo fa-pac-cep (chamado pelo oninput do template)
+window._faViaCep = function (rawVal) {
+    const cep = rawVal.replace(/\D/g, '');
+    if (cep.length !== 8) return;
+    const loading = document.getElementById('fa-cep-loading');
+    if (loading) loading.classList.remove('hidden');
+    fetch(`https://viacep.com.br/ws/${cep}/json/`)
+        .then(r => r.json())
+        .then(d => {
+            if (loading) loading.classList.add('hidden');
+            if (d.erro) { Toast.warning('CEP não encontrado.'); return; }
+            const fill = (id, val) => {
+                const el = document.getElementById(id);
+                if (el && val) {
+                    el.value = val.toUpperCase();
+                    el.dispatchEvent(new Event('input', { bubbles: true }));
+                    // mostra botão ×
+                    const btn = el.nextElementSibling;
+                    if (btn && btn.tagName === 'BUTTON') btn.classList.remove('hidden');
+                }
+            };
+            fill('fa-pac-logradouro', d.logradouro);
+            fill('fa-pac-bairro',    d.bairro);
+            fill('fa-pac-municipio', d.localidade);
+            fill('fa-pac-uf',        d.uf);
+            fill('fa-pac-ibge',      d.ibge);
+            window.collectFaFromDom?.();
+            document.getElementById('fa-pac-numero')?.focus();
+        })
+        .catch(() => {
+            if (loading) loading.classList.add('hidden');
+            Toast.error('Erro ao buscar CEP.');
+        });
 };
 
 window.appendFaAntecedente = function (text) {
@@ -8286,41 +8439,18 @@ window.finalizeFolhaAdmissao = function () {
     document.getElementById('fa-finalized-summary')?.classList.remove('hidden');
     // Revelar campos AIH após salvar a Ficha
     document.getElementById('aih-fields')?.classList.remove('hidden');
-    // Pré-preencher todos os campos AIH (se ainda vazios)
+    // Pré-preencher campos AIH editáveis (médico + estabelecimento) se ainda vazios
     try {
-        const ds = JSON.parse(localStorage.getItem('doctorSettings') || '{}');
+        const { doctorName: _dn, doctorCRM: _dc, doctorUF: _du } = PrintUtils.resolveDoctorInfo(state.user);
         const setIfEmpty = (id, val) => { const e = document.getElementById(id); if (e && !e.value) e.value = val || ''; };
-        // Médico
-        setIfEmpty('aih-doc-nome', ds.name);
-        setIfEmpty('aih-doc-crm',  ds.crm);
-        setIfEmpty('aih-doc-uf',   ds.uf);
-        // Estabelecimento
+        setIfEmpty('aih-doc-nome', _dn);
+        setIfEmpty('aih-doc-crm',  _dc);
+        setIfEmpty('aih-doc-uf',   _du);
         setIfEmpty('aih-estab-solicitante', state.config?.nomeInstituicao || '');
         setIfEmpty('aih-cnes-solicitante',  state.config?.cnes || '');
         setIfEmpty('aih-estab-executante',  state.config?.nomeInstituicao || '');
         setIfEmpty('aih-cnes-executante',   state.config?.cnes || '');
-        // Paciente
-        const _aihPat = state.patients?.find(p => p.id === window.selectedDoctorPatientId);
-        if (_aihPat) {
-            setIfEmpty('aih-pac-nome',        _aihPat.nomeCompleto || _aihPat.name || '');
-            setIfEmpty('aih-pac-prontuario',  _aihPat.prontuario || '');
-            setIfEmpty('aih-pac-cns',         _aihPat.cns || '');
-            setIfEmpty('aih-pac-nascimento',  _aihPat.dataNascimento
-                ? (Helpers?.formatBirthdateString?.(_aihPat.dataNascimento) || _aihPat.dataNascimento) : '');
-            const _sexoEl2 = document.getElementById('aih-pac-sexo');
-            if (_sexoEl2 && !_sexoEl2.value) _sexoEl2.value = _aihPat.sexo || '';
-            setIfEmpty('aih-pac-raca',        _aihPat.racaCor || _aihPat.raca_cor || '');
-            setIfEmpty('aih-pac-mae',         _aihPat.nomeMae || '');
-            setIfEmpty('aih-pac-tel1',        _aihPat.tel1 || _aihPat.telefone || '');
-            setIfEmpty('aih-pac-responsavel', _aihPat.responsavelNome || '');
-            setIfEmpty('aih-pac-tel2',        _aihPat.tel2 || '');
-            const _ep = [_aihPat.logradouro, _aihPat.semNumero ? 'S/N' : _aihPat.numero, _aihPat.complemento].filter(Boolean);
-            setIfEmpty('aih-pac-endereco',    _ep.join(', '));
-            setIfEmpty('aih-pac-municipio',   _aihPat.cidade || '');
-            setIfEmpty('aih-pac-ibge',        _aihPat.ibge || '');
-            setIfEmpty('aih-pac-uf',          _aihPat.uf || '');
-            setIfEmpty('aih-pac-cep', (_aihPat.cep || '').replace(/\D/g,'').replace(/^(\d{5})(\d{3})$/, '$1-$2'));
-        }
+        // Paciente: agora read-only via template (dados vêm da FA)
     } catch (_) {}
 };
 
@@ -8340,6 +8470,29 @@ window.editFolhaAdmissao = function () {
         set('fa-alergias',     window._faDraft.alergias);
         set('fa-exame-fisico', window._faDraft.exameFisico);
         set('fa-hipoteses',    window._faDraft.hipoteses);
+        // Dados do paciente
+        set('fa-pac-nome',           window._faDraft.pacNome);
+        set('fa-pac-prontuario',     window._faDraft.pacProntuario);
+        set('fa-pac-cpf',            window._faDraft.pacCpf);
+        set('fa-pac-cns',            window._faDraft.pacCns);
+        set('fa-pac-nascimento',     window._faDraft.pacNascimento);
+        const _eSexo = document.getElementById('fa-pac-sexo');
+        if (_eSexo) _eSexo.value = window._faDraft.pacSexo || '';
+        set('fa-pac-raca',           window._faDraft.pacRaca);
+        set('fa-pac-mae',            window._faDraft.pacMae);
+        set('fa-pac-pai',            window._faDraft.pacPai);
+        set('fa-pac-logradouro',     window._faDraft.pacLogradouro);
+        set('fa-pac-numero',         window._faDraft.pacNumero);
+        set('fa-pac-complemento',    window._faDraft.pacComplemento);
+        set('fa-pac-bairro',         window._faDraft.pacBairro);
+        set('fa-pac-municipio',      window._faDraft.pacMunicipio);
+        set('fa-pac-uf',             window._faDraft.pacUf);
+        set('fa-pac-ibge',           window._faDraft.pacIbge);
+        set('fa-pac-cep',            window._faDraft.pacCep);
+        set('fa-pac-tel1',           window._faDraft.pacTel1);
+        set('fa-pac-tel2',           window._faDraft.pacTel2);
+        set('fa-pac-responsavel',    window._faDraft.pacResponsavel);
+        set('fa-pac-responsavel-tel',window._faDraft.pacResponsavelTel);
     }
     saveDoctorDraft(window.selectedDoctorPatientId);
 };
@@ -8348,9 +8501,16 @@ window.discardFolhaAdmissao = function () {
     showConfirmationModal('Descartar a Folha de Admissão?', () => {
         window._faDraft = null; window._faFinalized = false;
         ['fa-motivo','fa-hda','fa-comorbidades','fa-antecedentes','fa-medicamentos',
-         'fa-alergias','fa-exame-fisico','fa-hipoteses'].forEach(id => {
+         'fa-alergias','fa-exame-fisico','fa-hipoteses',
+         'fa-pac-nome','fa-pac-prontuario','fa-pac-cpf','fa-pac-cns','fa-pac-nascimento',
+         'fa-pac-raca','fa-pac-mae','fa-pac-pai','fa-pac-tel1','fa-pac-tel2',
+         'fa-pac-responsavel','fa-pac-responsavel-tel','fa-pac-logradouro','fa-pac-numero',
+         'fa-pac-complemento','fa-pac-bairro','fa-pac-municipio','fa-pac-uf','fa-pac-ibge','fa-pac-cep',
+        ].forEach(id => {
             const el = document.getElementById(id); if (el) el.value = '';
         });
+        const _sexoEl = document.getElementById('fa-pac-sexo');
+        if (_sexoEl) _sexoEl.value = '';
         document.getElementById('fa-form-fields')?.classList.remove('hidden');
         document.getElementById('fa-finalized-summary')?.classList.add('hidden');
         saveDoctorDraft(window.selectedDoctorPatientId);
@@ -8451,6 +8611,8 @@ window.handlePrintFolhaAdmissao = async function (patientId) {
     const { doctorName, doctorCRM, doctorUF } = PrintUtils.resolveDoctorInfo(state.user);
     const now = new Date();
     const cfg = state.config || {};
+    const _faForPrint = window._faDraft || patient.faData || {};
+    const _pacEndAuto = [patient.logradouro, patient.semNumero ? 'S/N' : patient.numero, patient.complemento].filter(Boolean).join(', ');
     const data = {
         instNome:       cfg.nomeInstituicao || '',
         instCnes:       cfg.cnes            || '',
@@ -8461,14 +8623,26 @@ window.handlePrintFolhaAdmissao = async function (patientId) {
         instLogoRight:  cfg.logo1_url       || '',
         dataEmissao: now.toLocaleDateString('pt-BR'),
         horaEmissao: now.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }),
-        pacNome:     patient.nomeCompleto || '',
-        pacDN:       patient.dataNascimento ? Helpers.formatBirthdateString(patient.dataNascimento) : '',
-        pacSexo:     patient.sexo || '',
-        pacCPF:      patient.cpf  || '',
-        pacCNS:      patient.cns  || '',
+        pacNome:     (_faForPrint.pacNome || patient.nomeCompleto || '').toUpperCase(),
+        pacDN:       _faForPrint.pacNascimento || (patient.dataNascimento ? Helpers.formatBirthdateString(patient.dataNascimento) : ''),
+        pacSexo:     _faForPrint.pacSexo || patient.sexo || '',
+        pacCPF:      _faForPrint.pacCpf  || patient.cpf  || '',
+        pacCNS:      _faForPrint.pacCns  || patient.cns  || '',
+        pacRaca:     (_faForPrint.pacRaca || patient.racaCor || '').toUpperCase(),
+        pacMae:      (_faForPrint.pacMae  || patient.nomeMae || '').toUpperCase(),
+        pacPai:      (_faForPrint.pacPai  || '').toUpperCase(),
+        pacEndereco: ([_faForPrint.pacLogradouro, _faForPrint.pacNumero, _faForPrint.pacComplemento].filter(Boolean).join(', ') || _pacEndAuto).toUpperCase(),
+        pacBairro:   (_faForPrint.pacBairro   || patient.bairro  || '').toUpperCase(),
+        pacMunicipio:(_faForPrint.pacMunicipio|| patient.cidade  || '').toUpperCase(),
+        pacUf:       (_faForPrint.pacUf       || patient.uf      || '').toUpperCase(),
+        pacCep:       _faForPrint.pacCep      || patient.cep     || '',
+        pacTel1:      _faForPrint.pacTel1     || patient.tel1    || patient.telefone || '',
+        pacTel2:      _faForPrint.pacTel2     || patient.tel2    || '',
+        pacResponsavel:    (_faForPrint.pacResponsavel    || patient.responsavelNome || '').toUpperCase(),
+        pacResponsavelTel:  _faForPrint.pacResponsavelTel || '',
         medNome:     doctorName,
         medCRM:      `CRM-${doctorUF} ${doctorCRM}`,
-        faData:      window._faDraft || patient.faData || {},
+        faData:      _faForPrint,
         aihData:     window._aihDraft || patient.aihData || {},
         patient,
     };
@@ -9756,30 +9930,36 @@ function loadDoctorDraft(patientId) {
             setA('aih-doc-nome',      d.aihData.doctorName);
             setA('aih-doc-crm',       d.aihData.doctorCrm);
             setA('aih-doc-uf',        d.aihData.doctorUf);
-            setA('aih-doc-documento', d.aihData.doctorDocumento);
-            window._setAihDocTipo?.(d.aihData.doctorTipoDoc || 'CNS');
+            // Restaurar documento com máscara
+            const _ldTipo = d.aihData.doctorTipoDoc || 'CNS';
+            window._setAihDocTipo?.(_ldTipo);
+            const _ldDocEl = document.getElementById('aih-doc-documento');
+            if (_ldDocEl && d.aihData.doctorDocumento) {
+                _ldDocEl.value = d.aihData.doctorDocumento;
+                window._applyDocMask?.(_ldDocEl, _ldTipo);
+            }
             // Estabelecimento
             setA('aih-estab-solicitante', d.aihData.estabSolicitante);
             setA('aih-cnes-solicitante',  d.aihData.cnesSolicitante);
             setA('aih-estab-executante',  d.aihData.estabExecutante);
             setA('aih-cnes-executante',   d.aihData.cnesExecutante);
-            // Paciente
-            setA('aih-pac-nome',        d.aihData.pacNome);
-            setA('aih-pac-prontuario',  d.aihData.pacProntuario);
-            setA('aih-pac-cns',         d.aihData.pacCns);
-            setA('aih-pac-nascimento',  d.aihData.pacNascimento);
-            const _dSexoEl = document.getElementById('aih-pac-sexo');
-            if (_dSexoEl && d.aihData.pacSexo) _dSexoEl.value = d.aihData.pacSexo;
-            setA('aih-pac-raca',        d.aihData.pacRaca);
-            setA('aih-pac-mae',         d.aihData.pacMae);
-            setA('aih-pac-tel1',        d.aihData.pacTel1);
-            setA('aih-pac-responsavel', d.aihData.pacResponsavel);
-            setA('aih-pac-tel2',        d.aihData.pacTel2);
-            setA('aih-pac-endereco',    d.aihData.pacEndereco);
-            setA('aih-pac-municipio',   d.aihData.pacMunicipio);
-            setA('aih-pac-ibge',        d.aihData.pacIbge);
-            setA('aih-pac-uf',          d.aihData.pacUf);
-            setA('aih-pac-cep',         d.aihData.pacCep);
+            // Paciente: agora read-only (exibido via template do _fa), sem inputs para restaurar
+            // Sincronizar contadores de caracteres
+            const _syncCount = (fieldId, countId, max) => {
+                const el = document.getElementById(fieldId);
+                const ct = document.getElementById(countId);
+                if (el && ct) ct.textContent = el.value.length + '/' + max;
+            };
+            _syncCount('aih-sinais-sintomas', 'aih-sinais-count', 700);
+            _syncCount('aih-justificativa',   'aih-just-count',   350);
+            _syncCount('aih-exames-comp',     'aih-exam-count',   270);
+            // Atualizar visibilidade dos botões × nos campos AIH
+            ['aih-sinais-sintomas','aih-justificativa','aih-exames-comp',
+             'aih-diagnostico-nome','aih-cid-principal','aih-cid-secundario',
+             'aih-proc-codigo','aih-proc-nome','aih-doc-nome','aih-doc-crm'].forEach(id => {
+                const el = document.getElementById(id);
+                if (el) el.dispatchEvent(new Event('input', { bubbles: true }));
+            });
             if (d.aihFinalized) { setTimeout(() => window.finalizeAih?.(), 50); }
         }
         // Restaurar Folha de Admissão
@@ -9795,7 +9975,57 @@ function loadDoctorDraft(patientId) {
             setF('fa-alergias',     d.faData.alergias);
             setF('fa-exame-fisico', d.faData.exameFisico);
             setF('fa-hipoteses',    d.faData.hipoteses);
+            // Dados do paciente da FA
+            setF('fa-pac-nome',           d.faData.pacNome);
+            setF('fa-pac-prontuario',     d.faData.pacProntuario);
+            setF('fa-pac-cpf',            d.faData.pacCpf);
+            setF('fa-pac-cns',            d.faData.pacCns);
+            setF('fa-pac-nascimento',     d.faData.pacNascimento);
+            const _faSexoEl = document.getElementById('fa-pac-sexo');
+            if (_faSexoEl && d.faData.pacSexo) _faSexoEl.value = d.faData.pacSexo;
+            setF('fa-pac-raca',           d.faData.pacRaca);
+            setF('fa-pac-mae',            d.faData.pacMae);
+            setF('fa-pac-pai',            d.faData.pacPai);
+            setF('fa-pac-logradouro',     d.faData.pacLogradouro);
+            setF('fa-pac-numero',         d.faData.pacNumero);
+            setF('fa-pac-complemento',    d.faData.pacComplemento);
+            setF('fa-pac-bairro',         d.faData.pacBairro);
+            setF('fa-pac-municipio',      d.faData.pacMunicipio);
+            setF('fa-pac-uf',             d.faData.pacUf);
+            setF('fa-pac-ibge',           d.faData.pacIbge);
+            setF('fa-pac-cep',            d.faData.pacCep);
+            setF('fa-pac-tel1',           d.faData.pacTel1);
+            setF('fa-pac-tel2',           d.faData.pacTel2);
+            setF('fa-pac-responsavel',    d.faData.pacResponsavel);
+            setF('fa-pac-responsavel-tel',d.faData.pacResponsavelTel);
             if (d.faFinalized) { setTimeout(() => window.finalizeFolhaAdmissao?.(), 100); }
+        } else {
+            // Sem draft FA: pré-preencher campos de identificação do cadastro do paciente
+            const _prePat = state.patients?.find(p => p.id === patientId);
+            if (_prePat) {
+                const sf = (id, val) => { const e = document.getElementById(id); if (e && !e.value && val) e.value = val; };
+                sf('fa-pac-nome',        _prePat.nomeCompleto || _prePat.name);
+                sf('fa-pac-prontuario',  _prePat.prontuario);
+                sf('fa-pac-cpf',         _prePat.cpf);
+                sf('fa-pac-cns',         _prePat.cns);
+                sf('fa-pac-nascimento',  _prePat.dataNascimento
+                    ? (Helpers?.formatBirthdateString?.(_prePat.dataNascimento) || _prePat.dataNascimento) : '');
+                const _faSexEl = document.getElementById('fa-pac-sexo');
+                if (_faSexEl && !_faSexEl.value && _prePat.sexo) _faSexEl.value = _prePat.sexo;
+                sf('fa-pac-raca',        _prePat.racaCor || _prePat.raca_cor);
+                sf('fa-pac-mae',         _prePat.nomeMae);
+                sf('fa-pac-logradouro',  _prePat.logradouro);
+                sf('fa-pac-numero',      _prePat.semNumero ? 'S/N' : _prePat.numero);
+                sf('fa-pac-complemento', _prePat.complemento);
+                sf('fa-pac-bairro',      _prePat.bairro);
+                sf('fa-pac-municipio',   _prePat.cidade);
+                sf('fa-pac-uf',          _prePat.uf);
+                sf('fa-pac-ibge',        _prePat.ibge);
+                sf('fa-pac-cep',         (_prePat.cep || '').replace(/\D/g,'').replace(/^(\d{5})(\d{3})$/, '$1-$2'));
+                sf('fa-pac-tel1',        _prePat.tel1 || _prePat.telefone);
+                sf('fa-pac-tel2',        _prePat.tel2);
+                sf('fa-pac-responsavel', _prePat.responsavelNome);
+            }
         }
         // Restaurar desfecho
         const outcome  = d.outcome  || 'permanencia';

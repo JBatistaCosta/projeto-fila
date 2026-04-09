@@ -134,9 +134,9 @@ export const PrintUtils = {
      */
     resolveDoctorInfo(user = {}) {
         const localSettings = JSON.parse(localStorage.getItem('doctorSettings') || '{}');
-        const doctorName     = localSettings.name || window.state?.userDisplayName || user.displayName || 'Médico Responsável';
-        const doctorCRM      = localSettings.crm  || user.crm || '___';
-        const doctorUF       = localSettings.uf   || user.uf  || 'UF';
+        const doctorName     = user.displayName || window.state?.userDisplayName || localSettings.name || 'Médico Responsável';
+        const doctorCRM      = user.crm || localSettings.crm || '___';
+        const doctorUF       = user.uf  || localSettings.uf  || 'UF';
         const councilDisplay = localSettings.councilCustomAcronym || `CRM-${doctorUF}`;
         return { doctorName, doctorCRM, doctorUF, councilDisplay, localSettings };
     },
