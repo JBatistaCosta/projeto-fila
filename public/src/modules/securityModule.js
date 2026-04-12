@@ -56,11 +56,20 @@ function setupActivityListeners() {
 
 /**
  * Inicia cronómetro mestre. Executa de minuto a minuto.
+ * Inclui verificação síncrona imediata para cobrir o caso de F5 após Hard Timeout.
  */
 function startSessionTimers() {
     const sessionStart = parseInt(sessionStorage.getItem('session_start_time'));
     if (!sessionStart) {
         sessionStorage.setItem('session_start_time', Date.now().toString());
+    }
+
+    // [FIX-1] Verificação imediata: se o Hard Timeout já foi ultrapassado ao
+    // carregar/recarregar a página (F5), bloqueia antes de montar qualquer UI.
+    const _startTs = parseInt(sessionStorage.getItem('session_start_time'));
+    if (_startTs && (Date.now() - _startTs) >= TIMEOUT_LIMIT) {
+        handleHardTimeout();
+        return; // Não instala o interval — a sessão está encerrada.
     }
 
     if (activityInterval) clearInterval(activityInterval);
@@ -190,11 +199,17 @@ function promptForNewPin() {
     });
 }
 
-function encodePin(pinText) {
-    if (window.CryptoJS) {
-         return CryptoJS.SHA256(pinText).toString(CryptoJS.enc.Hex);
-    }
-    return btoa(pinText); // Fallback caso CryptoJS demore a registrar global, menos seguro
+/**
+ * [FIX-2] Hash do PIN usando Web Crypto API (SHA-256 nativo do browser).
+ * Substituí o fallback btoa() — Base64 é reversível e não é um hash real.
+ * A função é assíncrona; os dois call sites já suportam await/Promise.
+ */
+async function encodePin(pinText) {
+    const encoder = new TextEncoder();
+    const data = encoder.encode(pinText);
+    const hashBuffer = await window.crypto.subtle.digest('SHA-256', data);
+    const hashArray = Array.from(new Uint8Array(hashBuffer));
+    return hashArray.map(b => b.toString(16).padStart(2, '0')).join('');
 }
 
 /**
@@ -393,7 +408,7 @@ function updatePinDots() {
  * Engine de Validação
  */
 async function validatePinMatch() {
-    const typedHash = encodePin(currentPinInput);
+    const typedHash = await encodePin(currentPinInput);
     const storedHash = sessionStorage.getItem('security_pin_hash');
 
     if (typedHash === storedHash) {

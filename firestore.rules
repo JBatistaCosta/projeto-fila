@@ -233,7 +233,18 @@ service cloud.firestore {
     }
 
     // --- 13. FILA DE EMAILS (Firebase Trigger Email Extension) ---
-    // A extension lê desta coleção automaticamente. Escrita apenas via Cloud Functions (Admin SDK).
+    // [FIX-6] allow: if false é INTENCIONAL e CORRETO.
+    //
+    // Como funciona: a extensão "Trigger Email" do Firebase monitora esta coleção
+    // via Admin SDK (backend) e despacha e-mails automaticamente ao detectar novos documentos.
+    //
+    // POR QUE if false: o Client SDK (frontend) NUNCA deve escrever aqui diretamente.
+    // Toda criação de e-mail deve ser feita exclusivamente através de Cloud Functions
+    // (ex: antigravitySendEmail), que usam o Admin SDK e contornam estas regras.
+    // Isso evita spam, vazamento de credenciais SMTP e abuso por qualquer utilizador autenticado.
+    //
+    // Se precisar enviar um e-mail: invoque a Cloud Function correspondente, não use
+    // addDoc/setDoc na coleção 'mail' pelo Client SDK.
     match /mail/{mailId} {
       allow read, write: if false;
     }
