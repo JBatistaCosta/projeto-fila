@@ -93,6 +93,9 @@ function renderNursingRow(p, pageIdx) {
                     <button data-action="nursing-call" data-id="${p.id}"
                         class="py-1 px-2 bg-blue-500 text-white rounded text-[10px] font-bold hover:bg-blue-600 transition shadow-sm"
                         title="Chamar">📢</button>
+                    <button onclick="window.handlePrintPatientSheetPro('${p.id}')"
+                        class="py-1 px-2 bg-slate-100 text-slate-600 border border-slate-300 rounded text-[10px] font-bold hover:bg-slate-200 transition shadow-sm"
+                        title="Imprimir Ficha de Atendimento">📄</button>
                 </div>
             </td>
         </tr>`;
@@ -497,10 +500,17 @@ function renderAttendancePanel(patient, state, queueCollapsed) {
 
             <!-- Footer actions -->
             <div class="shrink-0 bg-slate-50 border-t border-slate-200 px-3 py-2 flex justify-between items-center gap-2">
-                <button data-action="nursing-cancel" data-id="${patient.id}"
-                        class="px-3 py-1.5 border border-slate-300 text-slate-600 font-bold rounded text-xs hover:bg-slate-100 transition">
-                    ✕ Cancelar
-                </button>
+                <div class="flex gap-1.5">
+                    <button data-action="nursing-cancel" data-id="${patient.id}"
+                            class="px-3 py-1.5 border border-slate-300 text-slate-600 font-bold rounded text-xs hover:bg-slate-100 transition">
+                        ✕ Cancelar
+                    </button>
+                    <button onclick="window.handlePrintPatientSheetPro('${patient.id}')"
+                            class="px-3 py-1.5 border border-slate-300 bg-white text-slate-700 font-bold rounded text-xs hover:bg-slate-100 transition shadow-sm flex items-center gap-1"
+                            title="Imprimir Ficha de Atendimento">
+                        📄 Ficha
+                    </button>
+                </div>
                 <div class="flex gap-2">
                     <button data-action="nursing-send-to-doctor" data-id="${patient.id}"
                             class="px-3 py-1.5 bg-purple-500 text-white rounded text-xs font-bold hover:bg-purple-600 transition shadow-sm">
