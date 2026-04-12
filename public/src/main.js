@@ -58,7 +58,7 @@ import {
 } from './modules/pharmacyModule.js';
 
 import { calculateExpiration } from './modules/prescriptionModule.js';
-import { nursingModule, initNursingModule } from './modules/nursingModule.js';
+import { nursingModule, initNursingModule, batchCloseAttendances } from './modules/nursingModule.js';
 import { doctorTemplateEngine } from './services/DoctorTemplateEngine.js';
 import { initRegulationModule } from './modules/regulationModule.js';
 import { initSecurityModule, validateSessionOnRefresh, globalLogout } from './modules/securityModule.js';
@@ -356,6 +356,7 @@ if (qrSessionId && establishmentId) {
                     state.selectedPortal = parsedCtx.portal;
                     state.activePortal = parsedCtx.activePortal;
                     state.strictAnonymization = parsedCtx.strictAnonymization || false;
+                    state.establishmentId = parsedCtx.institutionId;
 
                     window._ctxUser = user;
 
@@ -4171,6 +4172,50 @@ document.body.addEventListener('click', async (e) => {
     }
 });
 
+// ── Enfermagem: Seleção em Lote ────────────────────────────────────────────
+
+/** Atualiza visibilidade e contador do botão "Encerrar (N)". */
+window.toggleBatchButton = function () {
+    const checked = document.querySelectorAll('.patient-checkbox:checked');
+    const btn = document.getElementById('btnBatchClose');
+    const countSpan = document.getElementById('batchCount');
+    if (!btn) return;
+    if (checked.length > 0) {
+        btn.classList.remove('hidden');
+        btn.classList.add('flex');
+        if (countSpan) countSpan.textContent = checked.length;
+    } else {
+        btn.classList.add('hidden');
+        btn.classList.remove('flex');
+    }
+};
+
+/**
+ * Seleciona/deseleciona todos os checkboxes de uma seção individual
+ * (acionado pelo checkbox no <thead> de cada tabela).
+ */
+window.toggleSectionSelectAll = function (source) {
+    const tbody = source.closest('table')?.querySelector('tbody');
+    if (!tbody) return;
+    tbody.querySelectorAll('.patient-checkbox').forEach(cb => { cb.checked = source.checked; });
+    window.toggleBatchButton();
+};
+
+/** Seleciona/deseleciona TODOS os checkboxes de todas as seções (select-all global, se usado). */
+window.toggleSelectAll = function (source) {
+    document.querySelectorAll('.patient-checkbox').forEach(cb => { cb.checked = source.checked; });
+    document.querySelectorAll('.section-select-all').forEach(cb => { cb.checked = source.checked; });
+    window.toggleBatchButton();
+};
+
+/** Coleta IDs marcados e chama batchCloseAttendances do nursingModule. */
+window.handleBatchClose = function () {
+    const selectedIds = Array.from(
+        document.querySelectorAll('.patient-checkbox:checked')
+    ).map(cb => cb.value);
+    batchCloseAttendances(selectedIds);
+};
+
 // --- FORGOT PASSWORD ---
 document.getElementById('forgot-password-btn')?.addEventListener('click', () => {
     document.getElementById('login-form').classList.add('hidden');
@@ -6237,11 +6282,11 @@ async function handlePrintPatientSheetPro(patientId) {
         // Endereço
         const _setIfExists = (id, val) => { const e = printWindow.document.getElementById(id); if (e) e.value = val || ''; };
         _setIfExists('ficha-logradouro', patient.logradouro);
-        _setIfExists('ficha-numero',     patient.semNumero ? 'S/N' : patient.numero);
+        _setIfExists('ficha-numero', patient.semNumero ? 'S/N' : patient.numero);
         _setIfExists('ficha-complemento', patient.complemento);
-        _setIfExists('ficha-bairro',     patient.bairro);
-        _setIfExists('ficha-municipio',  [patient.cidade, patient.uf].filter(Boolean).join(' / '));
-        _setIfExists('ficha-cidade-uf',  [patient.cidade, patient.uf].filter(Boolean).join(' / '));
+        _setIfExists('ficha-bairro', patient.bairro);
+        _setIfExists('ficha-municipio', [patient.cidade, patient.uf].filter(Boolean).join(' / '));
+        _setIfExists('ficha-cidade-uf', [patient.cidade, patient.uf].filter(Boolean).join(' / '));
         const cepFmt = (patient.cep || '').replace(/\D/g, '').replace(/^(\d{5})(\d{3})$/, '$1-$2');
         _setIfExists('ficha-cep', cepFmt);
 
@@ -6258,11 +6303,11 @@ async function handlePrintPatientSheetPro(patientId) {
         // ── Anamnese: Subjetivo (esquerda) + Objetivo/Exame Físico (direita) ──
         const notes = patient.doctorNotes || {};
         const subjText = (notes.subjectiveText || notes.subjective || '').replace(/<[^>]+>/g, '').trim();
-        const objText  = (notes.objectiveText  || notes.objective  || '').replace(/<[^>]+>/g, '').trim();
+        const objText = (notes.objectiveText || notes.objective || '').replace(/<[^>]+>/g, '').trim();
         const subjEl = printWindow.document.getElementById('ficha-anamnese-subj');
-        const objEl  = printWindow.document.getElementById('ficha-anamnese-obj');
+        const objEl = printWindow.document.getElementById('ficha-anamnese-obj');
         if (subjEl) subjEl.value = subjText;
-        if (objEl)  objEl.value  = objText;
+        if (objEl) objEl.value = objText;
 
         // ── Hipótese diagnóstica: CID principal + CID secundário ──
         const diagnoses = notes.diagnoses || [];

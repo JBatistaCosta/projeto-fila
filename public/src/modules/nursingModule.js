@@ -1,5 +1,5 @@
 import { db, state } from '../core/firebaseConfig.js';
-import { collection, query, where, getDocs, updateDoc, doc, runTransaction, Timestamp, arrayUnion } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+import { collection, query, where, getDocs, updateDoc, doc, runTransaction, writeBatch, Timestamp, arrayUnion } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
 import { AudioService } from '../services/audioService.js';
 import { Toast } from '../ui/toast.js';
 
@@ -256,7 +256,114 @@ export async function executeAdministration(patientId, prescIndex, medIndex) {
     }
 }
 
+/**
+ * Encerramento em Lote de Pacientes da Enfermaria
+ *
+ * Fluxo de segurança:
+ *  1. Bloqueia se algum paciente selecionado tiver prescrições ativas com itens pendentes
+ *     (medicações não administradas nem recusadas) — exige confirmação explícita.
+ *  2. Confirmação geral antes de gravar.
+ *  3. writeBatch atômico — define status 'alta-enfermaria' e adiciona entrada na timeline.
+ *
+ * @param {string[]} patientIds IDs dos pacientes selecionados
+ */
+export async function batchCloseAttendances(patientIds) {
+    if (!patientIds || patientIds.length === 0) return;
+
+    // ── 1. Bloquio: medicações pendentes ─────────────────────────────────
+    const hasPendingMeds = (p) => {
+        if (!p || !p.hospitalPrescriptions) return false;
+        return p.hospitalPrescriptions.some(presc => {
+            if (presc.expires_at) {
+                const exp = presc.expires_at.seconds
+                    ? new Date(presc.expires_at.seconds * 1000)
+                    : new Date(presc.expires_at);
+                if (new Date() > exp) return false; // Expirada — ignora
+            }
+            return (presc.items || []).some(item => !item.administered);
+        });
+    };
+
+    const pendingNames = patientIds
+        .map(id => state.patients.find(p => p.id === id))
+        .filter(hasPendingMeds)
+        .map(p => p?.name || p?.id);
+
+    if (pendingNames.length > 0) {
+        const { isConfirmed: force } = await Swal.fire({
+            title: '⚠️ Medicações Pendentes',
+            html: `Os pacientes abaixo têm prescrições com itens ainda não administrados:<br><br>
+                   <strong>${pendingNames.join(', ')}</strong><br><br>
+                   Encerrar sem administrar pode representar risco clínico. Deseja continuar mesmo assim?`,
+            icon: 'warning',
+            showCancelButton: true,
+            confirmButtonColor: '#ef4444',
+            cancelButtonColor: '#64748b',
+            confirmButtonText: 'Encerrar mesmo assim',
+            cancelButtonText: '← Verificar medicações'
+        });
+        if (!force) return;
+    }
+
+    // ── 2. Confirmação geral ──────────────────────────────────────────────
+    const { isConfirmed } = await Swal.fire({
+        title: 'Encerrar Atendimentos?',
+        text: `Confirmar alta de ${patientIds.length} paciente(s) da enfermaria?`,
+        icon: 'question',
+        showCancelButton: true,
+        confirmButtonColor: '#10b981',
+        cancelButtonColor: '#64748b',
+        confirmButtonText: 'Sim, Encerrar',
+        cancelButtonText: 'Cancelar'
+    });
+    if (!isConfirmed) return;
+
+    // ── 3. Batch atômico ──────────────────────────────────────────────────
+    try {
+        const batch = writeBatch(db);
+        const now = new Date().toISOString();
+        const actorName = state.userDisplayName || 'Enfermagem';
+
+        patientIds.forEach(id => {
+            const patRef = doc(db, `institutions/${state.establishmentId}/patients/${id}`);
+            batch.update(patRef, {
+                status: 'alta-enfermaria',          // STATUS.DISCHARGED_NURSING
+                nursingAttendedBy: null,
+                updatedAt: now,
+                dischargedAt: now,
+                dischargedBy: actorName,
+                timeline: arrayUnion({
+                    id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6),
+                    type: 'system',
+                    timestamp: now,
+                    authorName: actorName,
+                    authorRole: 'enfermeiro',
+                    content: 'Atendimento encerrado em lote pelo posto de enfermagem.'
+                })
+            });
+        });
+
+        await batch.commit();
+
+        AudioService.playBeep();
+        Toast.success(`${patientIds.length} atendimento(s) encerrado(s) com sucesso.`);
+
+        // Limpa seleção na UI
+        document.querySelectorAll('.patient-checkbox').forEach(cb => { cb.checked = false; });
+        document.querySelectorAll('.section-select-all').forEach(cb => { cb.checked = false; });
+        if (window.toggleBatchButton) window.toggleBatchButton();
+
+        if (window.render) window.render();
+
+    } catch (error) {
+        console.error('Erro no encerramento em lote:', error);
+        AudioService.playBuzz();
+        Toast.error('Erro ao encerrar atendimentos. Tente novamente.');
+    }
+}
+
 export const nursingModule = {
     init: initNursingModule,
-    executeAdministration
+    executeAdministration,
+    batchCloseAttendances
 };

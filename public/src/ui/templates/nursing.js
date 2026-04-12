@@ -38,8 +38,38 @@ function renderNursingRow(p) {
                     : 'bg-sky-100 text-sky-800 border-sky-200';
     const arrivalTime = p.doctorFinishTimestamp ? formatTime(p.doctorFinishTimestamp) : '--:--';
 
+    // ── Color-coding + contagem de pendentes ─────────────────────────────
+    const prescs = p.hospitalPrescriptions || [];
+    const isExpiredPresc = (presc) => {
+        if (!presc.expires_at) return false;
+        const exp = presc.expires_at.seconds
+            ? new Date(presc.expires_at.seconds * 1000)
+            : new Date(presc.expires_at);
+        return new Date() > exp;
+    };
+    const activePrescs = prescs.filter(pr => !isExpiredPresc(pr));
+    const pendingCount = activePrescs.reduce((acc, pr) =>
+        acc + (pr.items || []).filter(it => !it.administered).length, 0);
+    const totalActive = activePrescs.reduce((acc, pr) =>
+        acc + (pr.items || []).length, 0);
+
+    // Verde: tudo administrado | Vermelho: há pendentes | Branco: sem prescrição ativa
+    const rowBg = totalActive > 0
+        ? (pendingCount === 0 ? 'bg-emerald-50' : 'bg-rose-50')
+        : '';
+
+    const pendingCell = activePrescs.length === 0
+        ? `<span class="text-slate-400 text-xs italic">Sem prescrição</span>`
+        : pendingCount > 0
+            ? `<span class="text-rose-600 font-bold text-xs">💊 ${pendingCount} pendente${pendingCount > 1 ? 's' : ''}</span>`
+            : `<span class="text-emerald-600 font-bold text-xs">✅ Tudo administrado</span>`;
+
     return `
-        <tr class="hover:bg-slate-50 transition border-b border-slate-100">
+        <tr class="hover:brightness-95 transition border-b border-slate-100 ${rowBg}">
+            <td class="py-2.5 px-3 w-10">
+                <input type="checkbox" value="${p.id}" onchange="window.toggleBatchButton()"
+                       class="patient-checkbox w-4 h-4 text-emerald-600 bg-gray-100 border-gray-300 rounded focus:ring-emerald-500 cursor-pointer">
+            </td>
             <td class="py-2.5 px-3">
                 <span class="inline-block w-2.5 h-2.5 rounded-full mr-1.5" style="background:${style.bg}"></span>
                 <span class="font-bold text-slate-800 text-sm">${p.name || 'Sem nome'}</span>
@@ -50,6 +80,7 @@ function renderNursingRow(p) {
             </td>
             <td class="py-2.5 px-3 text-xs text-slate-500">${arrivalTime}</td>
             <td class="py-2.5 px-3 text-xs text-slate-500">${p.bed || '-'}</td>
+            <td class="py-2.5 px-3">${pendingCell}</td>
             <td class="py-2.5 px-3 text-right">
                 <div class="flex gap-1 justify-end">
                     <button data-action="nursing-attend" data-id="${p.id}"
@@ -127,7 +158,7 @@ export const nursing = (patients, userUid, state) => {
     // Header
     html += `
         <div class="bg-gradient-to-r from-emerald-600 to-teal-600 rounded-xl p-4 shadow-lg text-white">
-            <div class="flex items-center justify-between">
+            <div class="flex items-center justify-between flex-wrap gap-3">
                 <div class="flex items-center gap-3">
                     <span class="w-10 h-10 bg-white/20 rounded-xl flex items-center justify-center text-xl">🏥</span>
                     <div>
@@ -135,10 +166,14 @@ export const nursing = (patients, userUid, state) => {
                         <p class="text-sm text-emerald-100">${nursingPatients.length} paciente(s)</p>
                     </div>
                 </div>
-                <div class="flex gap-2 text-xs font-bold">
-                    <span class="bg-white/20 px-2.5 py-1 rounded-full">💊 ${medicacao.length}</span>
-                    <span class="bg-white/20 px-2.5 py-1 rounded-full">👁️ ${observacao.length}</span>
-                    <span class="bg-white/20 px-2.5 py-1 rounded-full">🛏️ ${internamento.length}</span>
+                <div class="flex items-center gap-2 flex-wrap">
+                    <span class="bg-white/20 px-2.5 py-1 rounded-full text-xs font-bold">💊 ${medicacao.length}</span>
+                    <span class="bg-white/20 px-2.5 py-1 rounded-full text-xs font-bold">👁️ ${observacao.length}</span>
+                    <span class="bg-white/20 px-2.5 py-1 rounded-full text-xs font-bold">🛏️ ${internamento.length}</span>
+                    <button id="btnBatchClose" onclick="window.handleBatchClose()"
+                            class="hidden items-center gap-2 bg-white text-emerald-700 hover:bg-emerald-50 font-bold py-1.5 px-3 rounded-lg shadow-sm transition-all text-xs border border-emerald-200">
+                        ✅ Encerrar (<span id="batchCount">0</span>)
+                    </button>
                 </div>
             </div>
         </div>
@@ -170,17 +205,26 @@ export const nursing = (patients, userUid, state) => {
         if (list.length === 0) return '';
         return `
             <div class="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
-                <div class="bg-${color}-50 border-b border-${color}-100 px-4 py-2">
+                <div class="bg-${color}-50 border-b border-${color}-100 px-4 py-2 flex items-center justify-between">
                     <h3 class="text-sm font-bold text-${color}-800 flex items-center gap-2">${icon} ${title} (${list.length})</h3>
+                    <div class="flex items-center gap-1 text-[10px] text-slate-500">
+                        <span class="w-3 h-3 rounded-sm bg-emerald-100 border border-emerald-300 inline-block"></span> Completo
+                        <span class="w-3 h-3 rounded-sm bg-rose-100 border border-rose-300 inline-block ml-2"></span> Pendente
+                    </div>
                 </div>
                 <div class="overflow-x-auto">
                     <table class="w-full text-left">
                         <thead>
                             <tr class="text-[10px] text-slate-500 uppercase border-b bg-slate-50">
+                                <th class="py-2 px-3 w-10">
+                                    <input type="checkbox" class="section-select-all w-4 h-4 text-emerald-600 rounded cursor-pointer border-gray-300 focus:ring-emerald-500"
+                                           onchange="window.toggleSectionSelectAll(this)" title="Selecionar todos nesta seção">
+                                </th>
                                 <th class="py-2 px-3">Paciente</th>
                                 <th class="py-2 px-3">Tipo</th>
                                 <th class="py-2 px-3">Chegada</th>
                                 <th class="py-2 px-3">Leito</th>
+                                <th class="py-2 px-3">Prescrições</th>
                                 <th class="py-2 px-3 text-right">Ações</th>
                             </tr>
                         </thead>
