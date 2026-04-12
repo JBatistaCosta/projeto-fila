@@ -540,29 +540,54 @@
             </div>
         </div>
 
-        <!-- ── Prescrições ── -->
-        <div class="section-box" style="border: none;">
-            <table class="prescription-table">
-                <thead>
-                    <tr>
-                        <th style="width: 60%;">Prescrições na Urgência</th>
-                        <th style="width: 10%;">Horário</th>
-                        <th style="width: 30%;">Assinatura executor</th>
-                    </tr>
-                </thead>
-                <tbody id="ficha-prescricoes">
-                    <tr><td><input type="text"></td><td><input type="text"></td><td><input type="text"></td></tr>
-                    <tr><td><input type="text"></td><td><input type="text"></td><td><input type="text"></td></tr>
-                    <tr><td><input type="text"></td><td><input type="text"></td><td><input type="text"></td></tr>
-                    <tr><td><input type="text"></td><td><input type="text"></td><td><input type="text"></td></tr>
-                    <tr><td><input type="text"></td><td><input type="text"></td><td><input type="text"></td></tr>
-                    <tr><td><input type="text"></td><td><input type="text"></td><td><input type="text"></td></tr>
-                    <tr><td><input type="text"></td><td><input type="text"></td><td><input type="text"></td></tr>
-                    <tr><td><input type="text"></td><td><input type="text"></td><td><input type="text"></td></tr>
-                    <tr><td><input type="text"></td><td><input type="text"></td><td><input type="text"></td></tr>
-                    <tr><td><input type="text"></td><td><input type="text"></td><td><input type="text"></td></tr>
-                </tbody>
-            </table>
+        <!-- ── Prescrições + Condutas ── -->
+        <div class="section-box" style="border: none; display: flex; gap: 0;">
+            <!-- Medicações na Urgência (60%) -->
+            <div style="flex: 6; border-right: 1px solid var(--border-color);">
+                <table class="prescription-table" style="border: none;">
+                    <thead>
+                        <tr>
+                            <th style="width: 65%;">Medicações na Urgência</th>
+                            <th style="width: 12%;">Horário</th>
+                            <th style="width: 23%;">Executor</th>
+                        </tr>
+                    </thead>
+                    <tbody id="ficha-prescricoes">
+                        <tr><td><input type="text"></td><td><input type="text"></td><td><input type="text"></td></tr>
+                        <tr><td><input type="text"></td><td><input type="text"></td><td><input type="text"></td></tr>
+                        <tr><td><input type="text"></td><td><input type="text"></td><td><input type="text"></td></tr>
+                        <tr><td><input type="text"></td><td><input type="text"></td><td><input type="text"></td></tr>
+                        <tr><td><input type="text"></td><td><input type="text"></td><td><input type="text"></td></tr>
+                        <tr><td><input type="text"></td><td><input type="text"></td><td><input type="text"></td></tr>
+                        <tr><td><input type="text"></td><td><input type="text"></td><td><input type="text"></td></tr>
+                        <tr><td><input type="text"></td><td><input type="text"></td><td><input type="text"></td></tr>
+                        <tr><td><input type="text"></td><td><input type="text"></td><td><input type="text"></td></tr>
+                        <tr><td><input type="text"></td><td><input type="text"></td><td><input type="text"></td></tr>
+                    </tbody>
+                </table>
+            </div>
+            <!-- Condutas (40%) -->
+            <div style="flex: 4;">
+                <table class="prescription-table" style="border: none;">
+                    <thead>
+                        <tr>
+                            <th style="width: 100%;">Condutas / Orientações</th>
+                        </tr>
+                    </thead>
+                    <tbody id="ficha-condutas">
+                        <tr><td><input type="text"></td></tr>
+                        <tr><td><input type="text"></td></tr>
+                        <tr><td><input type="text"></td></tr>
+                        <tr><td><input type="text"></td></tr>
+                        <tr><td><input type="text"></td></tr>
+                        <tr><td><input type="text"></td></tr>
+                        <tr><td><input type="text"></td></tr>
+                        <tr><td><input type="text"></td></tr>
+                        <tr><td><input type="text"></td></tr>
+                        <tr><td><input type="text"></td></tr>
+                    </tbody>
+                </table>
+            </div>
         </div>
 
         <!-- ── Encaminhamento ── -->

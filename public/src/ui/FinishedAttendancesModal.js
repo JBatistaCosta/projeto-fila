@@ -2,127 +2,149 @@
 import { db, state } from '../core/firebaseConfig.js';
 import { collection, query, where, orderBy, limit, getDocs, startAfter } from 'https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js';
 
+const FETCH_SIZE = 50;   // busca do Firebase por lote
+const PAGE_SIZE  = 12;   // linhas exibidas por página (janelamento)
+
 export const FinishedAttendancesModal = {
-    pageSize: 10,
     lastVisible: null,
-    patients: [],
+    allPatients: [],      // todos os registros carregados (até agora)
+    filtered: [],         // subconjunto após filtro de nome/data
     currentPage: 1,
+    hasMore: true,        // ainda há registros no Firebase para buscar
+
+    _modalId: 'finished-attendances-modal',
 
     init() {
-        if (!document.getElementById('finished-attendances-modal')) {
-            const html = `
-                <div id="finished-attendances-modal" class="hidden fixed inset-0 bg-gray-900 bg-opacity-50 z-[100] flex items-center justify-center p-4">
-                    <div class="bg-white rounded-xl shadow-2xl w-full max-w-5xl flex flex-col max-h-[90vh]">
-                        <!-- Header -->
-                        <div class="flex items-center justify-between p-4 border-b">
-                            <h2 class="text-lg font-bold text-gray-800 flex items-center gap-2">
-                                📋 Atendimentos Finalizados
-                            </h2>
-                            <button onclick="window.FinishedAttendancesModal.closeModal()" class="text-gray-400 hover:text-red-500 transition">
-                                <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path></svg>
+        if (document.getElementById(this._modalId)) return;
+        const html = `
+            <div id="${this._modalId}" class="hidden fixed inset-0 bg-gray-900/60 z-[100] flex items-center justify-center p-4">
+                <div class="bg-white rounded-xl shadow-2xl w-full max-w-5xl flex flex-col max-h-[92vh]">
+
+                    <!-- Header -->
+                    <div class="flex items-center justify-between px-5 py-3 border-b bg-gradient-to-r from-indigo-600 to-violet-600 rounded-t-xl">
+                        <h2 class="text-base font-bold text-white flex items-center gap-2">
+                            📋 Atendimentos Finalizados
+                        </h2>
+                        <button onclick="window.FinishedAttendancesModal.closeModal()"
+                            class="text-white/70 hover:text-white transition text-xl leading-none font-bold">✕</button>
+                    </div>
+
+                    <!-- Filtros -->
+                    <div class="px-4 py-3 bg-gray-50 border-b flex flex-col sm:flex-row gap-3 items-end">
+                        <div class="flex flex-col gap-0.5">
+                            <label class="text-[10px] font-bold text-gray-500 uppercase tracking-wide">Data de Chegada</label>
+                            <input type="date" id="fam-filter-date"
+                                class="border border-gray-300 rounded-lg px-2.5 py-1.5 text-sm outline-none focus:ring-2 focus:ring-indigo-400">
+                        </div>
+                        <div class="flex flex-col gap-0.5 flex-1 min-w-[180px]">
+                            <label class="text-[10px] font-bold text-gray-500 uppercase tracking-wide">Buscar por Nome</label>
+                            <input type="text" id="fam-search-name" placeholder="Nome do paciente..."
+                                oninput="window.FinishedAttendancesModal._applyFilter()"
+                                class="border border-gray-300 rounded-lg px-2.5 py-1.5 text-sm outline-none focus:ring-2 focus:ring-indigo-400 w-full">
+                        </div>
+                        <button onclick="window.FinishedAttendancesModal.loadData(true)"
+                            class="bg-indigo-600 hover:bg-indigo-700 text-white font-bold py-1.5 px-5 rounded-lg text-sm transition shadow-sm whitespace-nowrap">
+                            🔍 Buscar
+                        </button>
+                        <button onclick="window.FinishedAttendancesModal._loadMore()"
+                            id="fam-btn-load-more"
+                            class="hidden border border-gray-300 bg-white hover:bg-gray-50 text-gray-700 font-bold py-1.5 px-4 rounded-lg text-sm transition shadow-sm whitespace-nowrap">
+                            ⬇ Carregar mais
+                        </button>
+                    </div>
+
+                    <!-- Tabela -->
+                    <div class="flex-1 overflow-auto relative min-h-[200px]">
+                        <table class="w-full text-left text-sm whitespace-nowrap">
+                            <thead class="text-[10px] uppercase bg-gray-100 text-gray-500 sticky top-0 shadow-sm z-10">
+                                <tr>
+                                    <th class="py-2 px-3">Chegada</th>
+                                    <th class="py-2 px-3">Paciente</th>
+                                    <th class="py-2 px-3">Médico</th>
+                                    <th class="py-2 px-3 text-center">Fim</th>
+                                    <th class="py-2 px-3 text-center">Risco</th>
+                                    <th class="py-2 px-3 text-right">Ações</th>
+                                </tr>
+                            </thead>
+                            <tbody id="fam-table-body" class="divide-y divide-gray-100">
+                                <tr><td colspan="6" class="text-center py-12 text-gray-400 text-sm">
+                                    Selecione uma data e clique em Buscar.
+                                </td></tr>
+                            </tbody>
+                        </table>
+
+                        <!-- Loader overlay -->
+                        <div id="fam-loader" class="hidden absolute inset-0 bg-white/70 flex items-center justify-center z-20">
+                            <svg class="animate-spin h-8 w-8 text-indigo-500" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
+                                <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+                                <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8H4z"></path>
+                            </svg>
+                        </div>
+                    </div>
+
+                    <!-- Footer paginacao -->
+                    <div class="px-4 py-2.5 border-t bg-gray-50 flex items-center justify-between gap-3 rounded-b-xl">
+                        <div class="text-xs text-gray-500" id="fam-page-indicator">—</div>
+                        <div class="flex gap-2">
+                            <button onclick="window.FinishedAttendancesModal.prevPage()" id="fam-btn-prev"
+                                class="px-3 py-1.5 border bg-white rounded-lg hover:bg-gray-100 text-sm font-medium transition disabled:opacity-40" disabled>
+                                ◀ Anterior
                             </button>
-                        </div>
-                        
-                        <!-- Actions & Filters -->
-                        <div class="p-4 bg-gray-50 border-b flex flex-col sm:flex-row gap-4 items-end justify-between">
-                            <div>
-                                <label class="block text-xs font-bold text-gray-500 mb-1">Filtrar por Data de Chegada</label>
-                                <div class="flex items-center gap-2">
-                                    <input type="date" id="fam-filter-date" class="border border-gray-300 rounded-lg p-2 text-sm outline-none focus:ring-2 focus:ring-blue-500">
-                                    <button onclick="window.FinishedAttendancesModal.loadData(true)" class="bg-blue-600 hover:bg-blue-700 text-white font-bold py-2 px-4 rounded-lg text-sm transition shadow-sm">
-                                        Aplicar
-                                    </button>
-                                </div>
-                            </div>
-                            <div class="text-xs text-gray-500">
-                                Exibindo resultados paginados.
-                            </div>
-                        </div>
-
-                        <!-- Table Area -->
-                        <div class="flex-1 overflow-auto p-4 relative min-h-[300px]">
-                            <table class="w-full text-left text-sm whitespace-nowrap">
-                                <thead class="text-xs uppercase bg-gray-100 text-gray-500 sticky top-0 shadow-sm">
-                                    <tr>
-                                        <th class="py-2.5 px-3">Chegada</th>
-                                        <th class="py-2.5 px-3">Nome / Idade</th>
-                                        <th class="py-2.5 px-3">Médico</th>
-                                        <th class="py-2.5 px-3 text-center">Fim</th>
-                                        <th class="py-2.5 px-3 text-right">Ações</th>
-                                    </tr>
-                                </thead>
-                                <tbody id="fam-table-body" class="divide-y divide-gray-100">
-                                    <!-- Dynamic rows -->
-                                    <tr><td colspan="5" class="text-center py-10 text-gray-400">Clique em Aplicar para buscar os atendimentos.</td></tr>
-                                </tbody>
-                            </table>
-                            
-                            <!-- Internal Loader -->
-                            <div id="fam-loader" class="hidden absolute inset-0 bg-white bg-opacity-70 flex items-center justify-center z-10">
-                                <svg class="animate-spin h-8 w-8 text-blue-500" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle><path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8H4z"></path></svg>
-                            </div>
-                        </div>
-
-                        <!-- Footer Pagination -->
-                        <div class="p-4 border-t bg-gray-50 flex items-center justify-between">
-                            <div class="text-sm border py-1.5 px-3 bg-white rounded text-gray-600 font-mono" id="fam-page-indicator">Página 1</div>
-                            <div class="flex gap-2">
-                                <button onclick="window.FinishedAttendancesModal.prevPage()" id="fam-btn-prev" class="px-4 py-2 border bg-white rounded-lg hover:bg-gray-100 disabled:opacity-50 text-sm font-medium transition" disabled>◀ Anterior (Local)</button>
-                                <button onclick="window.FinishedAttendancesModal.loadData(false)" id="fam-btn-next" class="px-4 py-2 bg-blue-50 text-blue-700 border border-blue-200 rounded-lg hover:bg-blue-100 disabled:opacity-50 text-sm font-medium transition" disabled>Próximos ▶</button>
-                            </div>
+                            <button onclick="window.FinishedAttendancesModal.nextPage()" id="fam-btn-next"
+                                class="px-3 py-1.5 border bg-white rounded-lg hover:bg-gray-100 text-sm font-medium transition disabled:opacity-40" disabled>
+                                Proxima ▶
+                            </button>
                         </div>
                     </div>
                 </div>
-            `;
-            document.body.insertAdjacentHTML('beforeend', html);
-            
-            // Set today's date by default
-            document.getElementById('fam-filter-date').value = new Date().toLocaleDateString('en-CA'); // YYYY-MM-DD local format
-        }
+            </div>
+        `;
+        document.body.insertAdjacentHTML('beforeend', html);
+        const todayEl = document.getElementById('fam-filter-date');
+        if (todayEl) todayEl.value = new Date().toLocaleDateString('en-CA');
     },
 
     openModal() {
         this.init();
-        document.getElementById('finished-attendances-modal').classList.remove('hidden');
-        if (this.patients.length === 0) {
+        document.getElementById(this._modalId).classList.remove('hidden');
+        if (this.allPatients.length === 0) {
             this.loadData(true);
         }
     },
 
     closeModal() {
-        document.getElementById('finished-attendances-modal').classList.add('hidden');
+        const el = document.getElementById(this._modalId);
+        if (el) el.classList.add('hidden');
     },
 
     async loadData(isReset = false) {
         if (!state.institutionId) {
-            if(window.Toast) window.Toast.error("Instituição inválida.");
+            if (window.Toast) window.Toast.error('Instituicao invalida.');
             return;
         }
-
         const loader = document.getElementById('fam-loader');
-        loader.classList.remove('hidden');
+        if (loader) loader.classList.remove('hidden');
 
         try {
             if (isReset) {
                 this.lastVisible = null;
-                this.patients = [];
+                this.allPatients = [];
+                this.hasMore = true;
                 this.currentPage = 1;
-                document.getElementById('fam-btn-prev').disabled = true;
             }
 
             const instId = state.institutionId || localStorage.getItem('institutionId');
             const patientsRef = collection(db, `institutions/${instId}/patients`);
-            
-            // Extract selected date
-            const dateVal = document.getElementById('fam-filter-date').value;
+
+            const dateVal = document.getElementById('fam-filter-date')?.value;
             let start, end;
             if (dateVal) {
-                const parts = dateVal.split('-');
-                start = new Date(parts[0], parts[1] - 1, parts[2], 0, 0, 0);
-                end = new Date(parts[0], parts[1] - 1, parts[2], 23, 59, 59);
+                const [y, m, d] = dateVal.split('-').map(Number);
+                start = new Date(y, m - 1, d, 0, 0, 0, 0);
+                end   = new Date(y, m - 1, d, 23, 59, 59, 999);
             } else {
-                start = new Date(); start.setHours(0,0,0,0);
-                end = new Date(); end.setHours(23,59,59,999);
+                start = new Date(); start.setHours(0, 0, 0, 0);
+                end   = new Date(); end.setHours(23, 59, 59, 999);
             }
 
             let q = query(
@@ -131,113 +153,137 @@ export const FinishedAttendancesModal = {
                 where('receptionTimestamp', '>=', start),
                 where('receptionTimestamp', '<=', end),
                 orderBy('receptionTimestamp', 'desc'),
-                limit(this.pageSize)
+                limit(FETCH_SIZE)
             );
-
             if (this.lastVisible && !isReset) {
                 q = query(q, startAfter(this.lastVisible));
             }
 
             const snapshot = await getDocs(q);
-            
-            if (snapshot.empty) {
-                document.getElementById('fam-btn-next').disabled = true;
-                if (isReset) {
-                    this.renderPage([]);
-                }
-            } else {
-                this.lastVisible = snapshot.docs[snapshot.docs.length - 1];
-                const newDocs = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
-                
-                // Locally append
-                if (isReset) {
-                    this.patients = newDocs;
-                } else {
-                    this.patients = [...this.patients, ...newDocs];
-                    this.currentPage++;
-                }
+            const newDocs = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
+            this.allPatients = isReset ? newDocs : [...this.allPatients, ...newDocs];
+            this.lastVisible = snapshot.docs.length > 0 ? snapshot.docs[snapshot.docs.length - 1] : this.lastVisible;
+            this.hasMore = snapshot.docs.length === FETCH_SIZE;
 
-                // Next Btn Check
-                document.getElementById('fam-btn-next').disabled = snapshot.docs.length < this.pageSize;
-                
-                this.updatePaginationUI();
-                this.renderPage(this.getCurrentPageData());
-            }
-
-            // Also cache them temporarily in main state so print FICHA works if needed
+            // Cache no state.patients para que handlePrintPatientSheetPro encontre o paciente
             if (!state.patients) state.patients = [];
-            this.patients.forEach(p => {
-                if (!state.patients.find(exist => exist.id === p.id)) {
-                    state.patients.push(p);
-                }
+            newDocs.forEach(p => {
+                if (!state.patients.find(e => e.id === p.id)) state.patients.push(p);
             });
 
+            this._applyFilter();
+
+            const btnMore = document.getElementById('fam-btn-load-more');
+            if (btnMore) btnMore.classList.toggle('hidden', !this.hasMore);
+
         } catch (e) {
-            console.error("Erro ao carregar Atendimentos Finalizados:", e);
-            if(window.Toast) window.Toast.error("Erro ao carregar atendimentos.");
+            console.error('Erro ao carregar Atendimentos Finalizados:', e);
+            if (window.Toast) window.Toast.error('Erro ao carregar atendimentos.');
         } finally {
-            loader.classList.add('hidden');
+            if (loader) loader.classList.add('hidden');
         }
     },
 
-    getCurrentPageData() {
-        const startIndex = (this.currentPage - 1) * this.pageSize;
-        return this.patients.slice(startIndex, startIndex + this.pageSize);
+    async _loadMore() {
+        if (!this.hasMore) return;
+        await this.loadData(false);
+    },
+
+    _applyFilter() {
+        const term = (document.getElementById('fam-search-name')?.value || '').trim().toLowerCase();
+        this.filtered = term
+            ? this.allPatients.filter(p => (p.name || p.nomeCompleto || '').toLowerCase().includes(term))
+            : [...this.allPatients];
+        this.currentPage = 1;
+        this._render();
+    },
+
+    totalPages() {
+        return Math.max(1, Math.ceil(this.filtered.length / PAGE_SIZE));
     },
 
     prevPage() {
-        if (this.currentPage > 1) {
-            this.currentPage--;
-            this.updatePaginationUI();
-            this.renderPage(this.getCurrentPageData());
-        }
+        if (this.currentPage > 1) { this.currentPage--; this._render(); }
     },
 
-    updatePaginationUI() {
-        document.getElementById('fam-page-indicator').textContent = `Página ${this.currentPage} (Totais: ${this.patients.length})`;
-        document.getElementById('fam-btn-prev').disabled = this.currentPage === 1;
-        // fam-btn-next is handled during firebase fetch
+    nextPage() {
+        if (this.currentPage < this.totalPages()) { this.currentPage++; this._render(); }
     },
 
-    formatTimeOnly(timestamp) {
-        if (!timestamp || !timestamp.seconds) return '--:--';
-        return new Date(timestamp.seconds * 1000).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+    _ts(ts) {
+        if (!ts) return '--:--';
+        const d = ts.seconds ? new Date(ts.seconds * 1000) : new Date(ts);
+        return d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
     },
 
-    renderPage(list) {
+    _riskBadge(priority) {
+        const map = {
+            1: ['EMERGENCIA',  'bg-red-600 text-white'],
+            2: ['M.URGENTE',   'bg-orange-500 text-white'],
+            3: ['URGENTE',     'bg-yellow-400 text-gray-900'],
+            4: ['P.URGENTE',   'bg-green-500 text-white'],
+            5: ['N.URGENTE',   'bg-blue-500 text-white'],
+            6: ['ELETIVO',     'bg-gray-300 text-gray-800'],
+        };
+        const [label, cls] = map[priority] || ['—', 'bg-gray-100 text-gray-500'];
+        return `<span class="text-[9px] font-bold px-1.5 py-0.5 rounded ${cls}">${label}</span>`;
+    },
+
+    _render() {
         const tbody = document.getElementById('fam-table-body');
-        if (!list || list.length === 0) {
-            tbody.innerHTML = '<tr><td colspan="5" class="text-center py-10 text-gray-400">Nenhum atendimento finalizado encontrado nesta data.</td></tr>';
-            return;
+        if (!tbody) return;
+
+        const start = (this.currentPage - 1) * PAGE_SIZE;
+        const page  = this.filtered.slice(start, start + PAGE_SIZE);
+
+        if (page.length === 0) {
+            tbody.innerHTML = `<tr><td colspan="6" class="text-center py-12 text-gray-400 text-sm">
+                ${this.allPatients.length === 0
+                    ? 'Nenhum atendimento finalizado encontrado nesta data.'
+                    : 'Nenhum resultado para a busca.'}
+            </td></tr>`;
+        } else {
+            tbody.innerHTML = page.map(p => {
+                const arrTime  = this._ts(p.receptionTimestamp);
+                const finTime  = this._ts(p.doctorNotes?.finishedAt || p.finishedAt);
+                const doctor   = p.doctorNotes?.attendedBy || p.attendedBy || '—';
+                const diagLine = (p.doctorNotes?.diagnoses || []).slice(0, 1).map(d => d.code || '').join('') || '';
+
+                return `
+                    <tr class="hover:bg-indigo-50/30 transition-colors text-xs">
+                        <td class="py-2.5 px-3">
+                            <span class="font-mono font-bold bg-gray-100 text-gray-700 px-1.5 py-0.5 rounded">${arrTime}</span>
+                        </td>
+                        <td class="py-2.5 px-3">
+                            <div class="font-bold text-gray-800 text-sm">${p.name || p.nomeCompleto || '—'}</div>
+                            <div class="text-gray-400 text-[10px]">${p.age || '--'} a.${diagLine ? ' · ' + diagLine : ''} · Pront: ${p.prontuario || p.id.substring(0, 6)}</div>
+                        </td>
+                        <td class="py-2.5 px-3 text-gray-600 max-w-[160px] truncate" title="${doctor}">${doctor}</td>
+                        <td class="py-2.5 px-3 text-center">
+                            <span class="font-mono font-bold bg-blue-50 border border-blue-200 text-blue-700 px-1.5 py-0.5 rounded">${finTime}</span>
+                        </td>
+                        <td class="py-2.5 px-3 text-center">${this._riskBadge(p.priority)}</td>
+                        <td class="py-2.5 px-3 text-right">
+                            <button onclick="window.handlePrintPatientSheetPro('${p.id}')"
+                                class="inline-flex items-center gap-1 px-2.5 py-1 bg-gray-100 text-gray-700 rounded-lg hover:bg-gray-200 border border-gray-300 text-[11px] font-bold transition"
+                                title="Reimprimir Ficha PRO">
+                                📄 Ficha
+                            </button>
+                        </td>
+                    </tr>
+                `;
+            }).join('');
         }
 
-        tbody.innerHTML = list.map(p => {
-            const arrTime = this.formatTimeOnly(p.receptionTimestamp);
-            const finTime = this.formatTimeOnly(p.doctorNotes?.finishedAt || p.finishedAt);
-            const doctorName = p.doctorNotes?.attendedBy || p.attendedBy || 'Não Registrado';
-
-            return `
-                <tr class="hover:bg-blue-50/30 transition-colors">
-                    <td class="py-3 px-3">
-                        <span class="inline-block bg-gray-100 text-gray-600 px-2 py-0.5 rounded text-xs font-mono font-bold">${arrTime}</span>
-                    </td>
-                    <td class="py-3 px-3">
-                        <div class="font-bold text-gray-800">${p.name}</div>
-                        <div class="text-[10px] text-gray-500">${p.age || '--'} • Prontuário: ${p.prontuario || p.id.substring(0,6)}</div>
-                    </td>
-                    <td class="py-3 px-3 text-sm text-gray-600 truncate max-w-xs" title="${doctorName}">${doctorName}</td>
-                    <td class="py-3 px-3 text-center">
-                        <span class="inline-block bg-blue-50 border border-blue-200 text-blue-700 px-2 py-0.5 rounded text-xs font-mono font-bold">${finTime}</span>
-                    </td>
-                    <td class="py-3 px-3 text-right">
-                        <button data-action="print-ficha" data-id="${p.id}" class="inline-flex items-center gap-1 p-1.5 px-3 bg-gray-100 text-gray-700 rounded-lg hover:bg-gray-200 border border-gray-300 text-xs font-bold transition shadow-sm" title="Reimprimir Ficha de Atendimento">
-                            📄 Ficha
-                        </button>
-                    </td>
-                </tr>
-            `;
-        }).join('');
-    }
+        const indicator = document.getElementById('fam-page-indicator');
+        if (indicator) {
+            indicator.textContent = `Pag. ${this.currentPage} de ${this.totalPages()} · ${this.filtered.length} registro(s)${this.hasMore ? ' (parcial)' : ''}`;
+        }
+        const btnPrev = document.getElementById('fam-btn-prev');
+        const btnNext = document.getElementById('fam-btn-next');
+        if (btnPrev) btnPrev.disabled = this.currentPage <= 1;
+        if (btnNext) btnNext.disabled = this.currentPage >= this.totalPages();
+    },
 };
 
 window.FinishedAttendancesModal = FinishedAttendancesModal;

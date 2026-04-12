@@ -571,6 +571,25 @@ export const doctor = (patients, userUid, state) => {
                     <div id="urgency-presc-list" class="space-y-1 max-h-40 overflow-y-auto">
                         <p id="urgency-presc-empty" class="text-xs text-gray-400 italic text-center py-2">Nenhum item adicionado. Digite e pressione "+" ou Enter.</p>
                     </div>
+
+                    <!-- CONDUTAS / ORIENTAÇÕES -->
+                    <div class="mt-3 border-t border-orange-100 pt-3">
+                        <label class="text-xs font-bold text-teal-700 flex items-center gap-1 mb-1">
+                            <svg xmlns="http://www.w3.org/2000/svg" class="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2" /></svg>
+                            Condutas / Orientações
+                        </label>
+                        <div class="flex gap-2 mb-1.5">
+                            <input type="text" id="conduta-input"
+                                class="flex-1 border border-teal-300 rounded-lg p-1.5 text-xs focus:ring-2 focus:ring-teal-400 outline-none bg-white"
+                                placeholder="Ex: Repouso, retornar se piora, dieta líquida..."
+                                onkeydown="if(event.key==='Enter'){event.preventDefault(); window.addConduta();}"
+                            >
+                            <button onclick="window.addConduta()" class="bg-teal-600 hover:bg-teal-700 text-white font-bold px-3 py-1.5 rounded-lg text-xs transition shadow-sm">+</button>
+                        </div>
+                        <div id="conduta-list" class="space-y-1 max-h-32 overflow-y-auto">
+                            <p id="conduta-empty" class="text-xs text-gray-400 italic text-center py-1">Nenhuma conduta adicionada.</p>
+                        </div>
+                    </div>
                 </div>
 
                 <!-- TABS: Receitas / Atestados / Exames / Encaminhamento -->
