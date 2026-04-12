@@ -4446,6 +4446,7 @@ async function handleAddPatient(form) {
             isPriority: form['is-priority'].checked,
             status,
             receptionTimestamp: serverTimestamp(),
+            addedByName: state.userDisplayName || '',   // quem inseriu na fila (para ficha de atendimento)
             prontuario: form['imported-prontuario'].value || null,
             returnOrigin: isReturn ? 'Recepção' : null,
             visitId,
@@ -6254,43 +6255,81 @@ window.handlePrintPatientSheetPro = async function handlePrintPatientSheetPro(pa
         const fullContact = [state.config.contato1, state.config.contato2].filter(Boolean).join(' / ');
         printWindow.document.getElementById('ficha-endereco-instituicao').textContent = `${fullAddress} Fone: ${fullContact}`;
 
-        // Dados do atendimento
-        const now = new Date();
-        printWindow.document.getElementById('ficha-data').value = now.toISOString().split('T')[0];
-        printWindow.document.getElementById('ficha-horario').value = now.toTimeString().split(' ')[0].substring(0, 5);
-        printWindow.document.getElementById('ficha-prontuario').value = patient.prontuario || '';
+        // ── Helper interno ──
+        const _set = (id, val) => { const e = printWindow.document.getElementById(id); if (e) e.value = val ?? ''; };
 
-        // Dados pessoais
-        printWindow.document.getElementById('ficha-nome-paciente').value = patient.nomeCompleto || '';
+        // ── Dados do atendimento: data/hora da admissão na recepção ──
+        const _recepTs = patient.receptionTimestamp?.seconds
+            ? new Date(patient.receptionTimestamp.seconds * 1000)
+            : (patient.receptionTimestamp instanceof Date ? patient.receptionTimestamp : null);
+        const _admDate = _recepTs ? _recepTs.toLocaleDateString('en-CA') : new Date().toLocaleDateString('en-CA');
+        const _admTime = _recepTs ? _recepTs.toTimeString().substring(0, 5) : new Date().toTimeString().substring(0, 5);
+        _set('ficha-data', _admDate);
+        _set('ficha-horario', _admTime);
+        _set('ficha-prontuario', patient.prontuario || '');
+
+        // ── Atendente: quem inseriu (guardado em addedByName) ou usuário atual ──
+        const _atendente = patient.addedByName || state.userDisplayName || '';
+        _set('ficha-atendente', _atendente);
+
+        // ── Dados pessoais ──
+        _set('ficha-nome-paciente', patient.nomeCompleto || '');
         if (patient.sexo === 'F') printWindow.document.getElementById('ficha-sexo-f').checked = true;
         if (patient.sexo === 'M') printWindow.document.getElementById('ficha-sexo-m').checked = true;
-        printWindow.document.getElementById('ficha-data-nascimento').value = patient.dataNascimento ? Helpers.formatBirthdateString(patient.dataNascimento) : '';
-        if (patient.dataNascimento) printWindow.document.getElementById('ficha-idade').value = calculateAge(patient.dataNascimento);
-        printWindow.document.getElementById('ficha-cpf').value = patient.cpf || '';
-        printWindow.document.getElementById('ficha-cns').value = patient.cns || '';
-        printWindow.document.getElementById('ficha-nome-mae').value = patient.nomeMae || '';
-        printWindow.document.getElementById('ficha-telefone').value = patient.tel1 || patient.tel2 || '';
+        _set('ficha-data-nascimento', patient.dataNascimento ? Helpers.formatBirthdateString(patient.dataNascimento) : '');
+        if (patient.dataNascimento) _set('ficha-idade', calculateAge(patient.dataNascimento));
+        _set('ficha-cpf', patient.cpf || '');
+        _set('ficha-cns', patient.cns || '');
+        _set('ficha-nome-mae', patient.nomeMae || '');
+        _set('ficha-telefone', patient.tel1 || patient.tel2 || '');
 
-        // Endereço
-        const _setIfExists = (id, val) => { const e = printWindow.document.getElementById(id); if (e) e.value = val || ''; };
-        _setIfExists('ficha-logradouro', patient.logradouro);
-        _setIfExists('ficha-numero', patient.semNumero ? 'S/N' : patient.numero);
-        _setIfExists('ficha-complemento', patient.complemento);
-        _setIfExists('ficha-bairro', patient.bairro);
-        _setIfExists('ficha-municipio', [patient.cidade, patient.uf].filter(Boolean).join(' / '));
-        _setIfExists('ficha-cidade-uf', [patient.cidade, patient.uf].filter(Boolean).join(' / '));
-        const cepFmt = (patient.cep || '').replace(/\D/g, '').replace(/^(\d{5})(\d{3})$/, '$1-$2');
-        _setIfExists('ficha-cep', cepFmt);
+        // ── Endereço: logradouro + nº no mesmo campo ──
+        const _numStr = patient.semNumero ? 'S/N' : (patient.numero || '');
+        const _endFull = [patient.logradouro, _numStr].filter(Boolean).join(', ');
+        _set('ficha-logradouro', _endFull);
+        // #ficha-numero mantido como campo separado no HTML para preenchimento manual se necessário
+        _set('ficha-bairro', patient.bairro || '');
+        _set('ficha-municipio', [patient.cidade, patient.uf].filter(Boolean).join(' / '));
 
-        // Dados de triagem (alergias / comorbidades — se disponíveis no registro)
-        if (patient.triageData?.alergias) {
-            const alEl = printWindow.document.getElementById('ficha-alergia');
-            if (alEl) alEl.value = patient.triageData.alergias;
+        // ── Triagem de Enfermagem ──
+        const tD = patient.triageData || {};
+
+        // Pressão Arterial (stored as "120x80 ")
+        const _paParts = (tD.pressao || '').split('x');
+        if (_paParts[0]) _set('ficha-pas', _paParts[0].trim());
+        if (_paParts[1]) _set('ficha-pad', _paParts[1].trim());
+
+        _set('ficha-temp',  tD.temp  || '');
+        _set('ficha-peso',  tD.peso  || '');
+        _set('ficha-fc',    tD.fc    || '');
+        _set('ficha-fr',    tD.fr    || '');
+        _set('ficha-hgt',   tD.hgt   || '');
+        _set('ficha-bcf',   tD.gest_bcf || '');
+        _set('ficha-gcs',   tD.glasgowTotal !== undefined ? tD.glasgowTotal : (tD.glasgow?.total || ''));
+        _set('ficha-spo2',  tD.spo2  || '');
+        if (tD.spo2_comp) _set('ficha-spo2-comp', tD.spo2_comp);
+        _set('ficha-alergia',       tD.alergias     || '');
+        _set('ficha-comorbidades',  tD.comorbidades || '');
+
+        // ── Classificação de risco: marcar radio por priority ──
+        const _prioToColor = { 1: 'vermelho', 2: 'laranja', 3: 'amarelo', 4: 'verde', 5: 'azul' };
+        const _classColor = _prioToColor[patient.priority];
+        if (_classColor) {
+            const _radioEl = printWindow.document.getElementById(`ficha-class-${_classColor}`);
+            if (_radioEl) _radioEl.checked = true;
         }
-        if (patient.triageData?.comorbidades) {
-            const coEl = printWindow.document.getElementById('ficha-comorbidades');
-            if (coEl) coEl.value = patient.triageData.comorbidades;
-        }
+
+        // ── Textarea livre de triagem: QP em primeira linha + histórico ──
+        const _qp = tD.queixaPrincipal ? `QP: ${tD.queixaPrincipal}` : '';
+        const _hist = tD.historico || '';
+        const _triageText = [_qp, _hist].filter(Boolean).join('\n');
+        _set('ficha-triage-textarea', _triageText);
+
+        // ── Horário da Triagem: timestamp de finalização da triagem ──
+        const _triageTs = patient.triageTimestamp?.seconds
+            ? new Date(patient.triageTimestamp.seconds * 1000)
+            : null;
+        if (_triageTs) _set('ficha-triage-hora', _triageTs.toTimeString().substring(0, 5));
 
         // ── Anamnese: Subjetivo (esquerda) + Objetivo/Exame Físico (direita) ──
         const notes = patient.doctorNotes || {};
@@ -6301,17 +6340,16 @@ window.handlePrintPatientSheetPro = async function handlePrintPatientSheetPro(pa
         if (subjEl) subjEl.value = subjText;
         if (objEl) objEl.value = objText;
 
-        // ── Hipótese diagnóstica: CID principal + CID secundário ──
+        // ── Hipótese diagnóstica: até 2 CIDs formatados ──
         const diagnoses = notes.diagnoses || [];
         const hipLines = diagnoses.slice(0, 2).map(d => [d.code, d.name].filter(Boolean).join(' — '));
         const hipEl = printWindow.document.getElementById('ficha-hipotese');
         if (hipEl && hipLines.length) hipEl.value = hipLines.join('\n');
 
-        // ── Medicações na Urgência (itens da seção de Prescrição na Urgência) ──
+        // ── Medicações na Urgência ──
         const urgItems = notes.urgencyPrescriptions || window._urgencyItems || [];
         const prescRows = urgItems.map(item => ({
             desc: typeof item === 'string' ? item : (item.text || item.raw || ''),
-            hora: '',
         })).filter(r => r.desc);
         const tbody = printWindow.document.getElementById('ficha-prescricoes');
         if (tbody && prescRows.length) {
@@ -6320,7 +6358,6 @@ window.handlePrintPatientSheetPro = async function handlePrintPatientSheetPro(pa
                 if (i >= rows.length) return;
                 const inputs = rows[i].querySelectorAll('input');
                 if (inputs[0]) inputs[0].value = pr.desc;
-                if (inputs[1]) inputs[1].value = pr.hora;
             });
         }
 
@@ -6334,26 +6371,6 @@ window.handlePrintPatientSheetPro = async function handlePrintPatientSheetPro(pa
                 const inp = condRows[i].querySelector('input');
                 if (inp) inp.value = typeof c === 'string' ? c : (c.text || '');
             });
-        }
-
-        // Barra de risco Manchester
-        const _RISCO_MAP = {
-            'vermelho': { nome: 'EMERGÊNCIA', tempo: 'ATENDIMENTO IMEDIATO', classe: 'risco-vermelho' },
-            'laranja': { nome: 'MUITO URGENTE', tempo: 'ATÉ 10 MIN', classe: 'risco-laranja' },
-            'amarelo': { nome: 'URGENTE', tempo: 'ATÉ 60 MIN', classe: 'risco-amarelo' },
-            'verde': { nome: 'POUCO URGENTE', tempo: 'ATÉ 120 MIN', classe: 'risco-verde' },
-            'azul': { nome: 'NÃO URGENTE', tempo: 'ATÉ 240 MIN', classe: 'risco-azul' },
-            'branco': { nome: 'ELETIVO', tempo: '', classe: 'risco-branco' },
-        };
-        const corNome = _priorityToColorName(patient.priority);
-        if (corNome && _RISCO_MAP[corNome]) {
-            const { nome, tempo, classe } = _RISCO_MAP[corNome];
-            const barraEl = printWindow.document.getElementById('barra-risco');
-            if (barraEl) {
-                barraEl.classList.add(classe);
-                printWindow.document.getElementById('risco-nome').textContent = nome;
-                printWindow.document.getElementById('risco-tempo').textContent = tempo;
-            }
         }
 
         printWindow.document.close();
