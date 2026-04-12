@@ -9822,6 +9822,57 @@ window.openDischargeModal = function (admId) {
     });
 };
 
+window.inpatientBatchDischarge = async function () {
+    const selected = [...(window._inpatientSelected || [])];
+    if (selected.length === 0) return;
+
+    showConfirmationModal(
+        `Confirmar encerramento (alta) de ${selected.length} paciente${selected.length > 1 ? 's' : ''} selecionado${selected.length > 1 ? 's' : ''}? Os leitos serão enviados para higienização e as contas fechadas.`,
+        async () => {
+            let successCount = 0;
+            let errorCount = 0;
+
+            for (const admId of selected) {
+                const adm = state.activeInpatients.find(a => a.id === admId);
+                if (!adm) continue;
+                try {
+                    await deleteDoc(doc(db, `institutions/${state.establishmentId}/internamentos_ativos`, admId));
+
+                    await setDoc(doc(db, `institutions/${state.establishmentId}/configurations/main`), {
+                        dirtyBeds: arrayUnion(adm.bed)
+                    }, { merge: true });
+
+                    if (adm.patientId) {
+                        await StatusEngine.executeTransition(adm.patientId, STATUS.DISCHARGED_INPATIENT, state.user.uid, {});
+                    }
+
+                    if (adm.mirrorId) {
+                        await updateDoc(doc(db, `institutions/${state.establishmentId}/internamentos_historico`, adm.mirrorId), {
+                            billing_status: 'pronto-para-faturamento',
+                            dischargeDate: serverTimestamp()
+                        });
+                    }
+
+                    successCount++;
+                } catch (e) {
+                    console.error(`Erro na alta em lote para ${admId}:`, e);
+                    errorCount++;
+                }
+            }
+
+            window._inpatientSelected = new Set();
+            window._inpatientSelMode = false;
+
+            if (errorCount > 0) {
+                Toast.warning(`${successCount} alta(s) registrada(s) com sucesso. ${errorCount} com erro.`);
+            } else {
+                Toast.success(`${successCount} alta${successCount > 1 ? 's' : ''} registrada${successCount > 1 ? 's' : ''} com sucesso.`);
+            }
+            hideModal();
+        }
+    );
+};
+
 // ============================================
 // SAME / ARQUIVO MÉDICO E FARMÁCIA FUNÇÕES
 // ============================================
