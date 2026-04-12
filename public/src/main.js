@@ -6234,17 +6234,16 @@ async function handlePrintPatientSheetPro(patientId) {
         printWindow.document.getElementById('ficha-nome-mae').value = patient.nomeMae || '';
         printWindow.document.getElementById('ficha-telefone').value = patient.tel1 || patient.tel2 || '';
 
-        // Endereço — Linha A: Logradouro, Nº, Complemento, Bairro
-        printWindow.document.getElementById('ficha-logradouro').value = patient.logradouro || '';
-        printWindow.document.getElementById('ficha-numero').value = patient.semNumero ? 'S/N' : (patient.numero || '');
-        printWindow.document.getElementById('ficha-complemento').value = patient.complemento || '';
-        printWindow.document.getElementById('ficha-bairro').value = patient.bairro || '';
-
-        // Endereço — Linha B: Cidade/UF (negrito) + CEP formatado
-        const cidUF = [patient.cidade, patient.uf].filter(Boolean).join(' / ');
-        printWindow.document.getElementById('ficha-cidade-uf').value = cidUF;
+        // Endereço
+        const _setIfExists = (id, val) => { const e = printWindow.document.getElementById(id); if (e) e.value = val || ''; };
+        _setIfExists('ficha-logradouro', patient.logradouro);
+        _setIfExists('ficha-numero',     patient.semNumero ? 'S/N' : patient.numero);
+        _setIfExists('ficha-complemento', patient.complemento);
+        _setIfExists('ficha-bairro',     patient.bairro);
+        _setIfExists('ficha-municipio',  [patient.cidade, patient.uf].filter(Boolean).join(' / '));
+        _setIfExists('ficha-cidade-uf',  [patient.cidade, patient.uf].filter(Boolean).join(' / '));
         const cepFmt = (patient.cep || '').replace(/\D/g, '').replace(/^(\d{5})(\d{3})$/, '$1-$2');
-        printWindow.document.getElementById('ficha-cep').value = cepFmt;
+        _setIfExists('ficha-cep', cepFmt);
 
         // Dados de triagem (alergias / comorbidades — se disponíveis no registro)
         if (patient.triageData?.alergias) {
@@ -6254,6 +6253,38 @@ async function handlePrintPatientSheetPro(patientId) {
         if (patient.triageData?.comorbidades) {
             const coEl = printWindow.document.getElementById('ficha-comorbidades');
             if (coEl) coEl.value = patient.triageData.comorbidades;
+        }
+
+        // ── Anamnese: Subjetivo (esquerda) + Objetivo/Exame Físico (direita) ──
+        const notes = patient.doctorNotes || {};
+        const subjText = (notes.subjectiveText || notes.subjective || '').replace(/<[^>]+>/g, '').trim();
+        const objText  = (notes.objectiveText  || notes.objective  || '').replace(/<[^>]+>/g, '').trim();
+        const subjEl = printWindow.document.getElementById('ficha-anamnese-subj');
+        const objEl  = printWindow.document.getElementById('ficha-anamnese-obj');
+        if (subjEl) subjEl.value = subjText;
+        if (objEl)  objEl.value  = objText;
+
+        // ── Hipótese diagnóstica: CID principal + CID secundário ──
+        const diagnoses = notes.diagnoses || [];
+        const hipLines = diagnoses.slice(0, 2).map(d => [d.code, d.name].filter(Boolean).join(' — '));
+        const hipEl = printWindow.document.getElementById('ficha-hipotese');
+        if (hipEl && hipLines.length) hipEl.value = hipLines.join('\n');
+
+        // ── Prescrições na Urgência (itens da seção de Prescrição na Urgência) ──
+        const urgItems = notes.urgencyPrescriptions || window._urgencyItems || [];
+        const prescRows = urgItems.map(item => ({
+            desc: typeof item === 'string' ? item : (item.text || item.raw || ''),
+            hora: '',
+        })).filter(r => r.desc);
+        const tbody = printWindow.document.getElementById('ficha-prescricoes');
+        if (tbody && prescRows.length) {
+            const rows = tbody.querySelectorAll('tr');
+            prescRows.forEach((pr, i) => {
+                if (i >= rows.length) return;
+                const inputs = rows[i].querySelectorAll('input');
+                if (inputs[0]) inputs[0].value = pr.desc;
+                if (inputs[1]) inputs[1].value = pr.hora;
+            });
         }
 
         // Barra de risco Manchester
