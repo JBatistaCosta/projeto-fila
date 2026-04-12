@@ -2081,7 +2081,7 @@ exports.antigravitySendEmail = onCall({ secrets: [resendKey], cors: ALLOWED_CORS
  *
  * Auditoria: cada chamada gera entrada em Cloud Logging com uid para conformidade LGPD.
  */
-exports.getUnitSecret = onCall({ cors: ALLOWED_CORS_ORIGINS }, async (request) => {
+exports.getUnitSecret = onCall({ region: 'southamerica-east1', cors: ALLOWED_CORS_ORIGINS }, async (request) => {
     // ── Verificação de autenticação ─────────────────────────────────────
     // Em onCall, request.auth é populado automaticamente pelo Firebase SDK.
     // Se o token for inválido/expirado, o SDK rejeita antes de chegar aqui.
@@ -2145,7 +2145,7 @@ exports.getUnitSecret = onCall({ cors: ALLOWED_CORS_ORIGINS }, async (request) =
  *
  * ATENÇÃO: rotacionar a chave invalida todos os QR Codes já gerados com a chave anterior.
  */
-exports.provisionUnitSecret = onCall({ cors: ALLOWED_CORS_ORIGINS }, async (request) => {
+exports.provisionUnitSecret = onCall({ region: 'southamerica-east1', cors: ALLOWED_CORS_ORIGINS }, async (request) => {
     if (!request.auth) {
         throw new HttpsError('unauthenticated', 'Autenticação obrigatória.');
     }
