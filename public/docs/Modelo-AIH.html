@@ -38,19 +38,28 @@
             font-size: 10pt;
             font-weight: bold;
             color: #000;
-            /* Use azul para testes se quiser distinguir do fundo */
             display: flex;
             align-items: center;
             overflow: hidden;
+            padding: 0 2mm;
             /* border: 1px solid red; */
             /* Ative para depurar o alinhamento */
+        }
+
+        /* Campos que NÃO devem ter margem interna — centralizados */
+        .data-field.center-field {
+            padding: 0;
+            justify-content: center;
+            text-align: center;
         }
 
         /* Campos de texto longo (permitem quebra de linha) */
         .multiline {
             align-items: flex-start;
-            white-space: normal;
+            white-space: pre-wrap;
+            word-break: break-word;
             line-height: 1.2;
+            padding: 2mm;
         }
 
         .logo_mantenedora_af_image {
@@ -584,13 +593,13 @@
         <div class="data-field nome_estab_solicitante">
             <%= aih.nome_estab_solicitante %>
         </div>
-        <div class="data-field cnes_solicitante">
+        <div class="data-field center-field cnes_solicitante">
             <%= aih.cnes_solicitante %>
         </div>
         <div class="data-field nome_estab_executante">
             <%= aih.nome_estab_executante %>
         </div>
-        <div class="data-field cnes_executante">
+        <div class="data-field center-field cnes_executante">
             <%= aih.cnes_executante %>
         </div>
 
@@ -600,17 +609,17 @@
         <div class="data-field prontuario">
             <%= aih.prontuario %>
         </div>
-        <div class="data-field cns">
+        <div class="data-field center-field cns">
             <%= aih.cns %>
         </div>
-        <div class="data-field data_nascimento">
+        <div class="data-field center-field data_nascimento">
             <%= aih.data_nascimento %>
         </div>
 
-        <div class="data-field sexo_masc">
+        <div class="data-field center-field sexo_masc">
             <%= aih.sexo=='M' ? 'X' : '' %>
         </div>
-        <div class="data-field sexo_fem">
+        <div class="data-field center-field sexo_fem">
             <%= aih.sexo=='F' ? 'X' : '' %>
         </div>
 
@@ -635,13 +644,13 @@
         <div class="data-field municipio">
             <%= aih.municipio %>
         </div>
-        <div class="data-field ibge">
+        <div class="data-field center-field ibge">
             <%= aih.ibge %>
         </div>
-        <div class="data-field uf">
+        <div class="data-field center-field uf">
             <%= aih.uf %>
         </div>
-        <div class="data-field cep">
+        <div class="data-field center-field cep">
             <%= aih.cep %>
         </div>
 
@@ -658,13 +667,13 @@
         <div class="data-field diagnostico_inicial">
             <%= aih.diagnostico_inicial %>
         </div>
-        <div class="data-field cid_principal">
+        <div class="data-field center-field cid_principal">
             <%= aih.cid_principal %>
         </div>
-        <div class="data-field cid_secundario">
+        <div class="data-field center-field cid_secundario">
             <%= aih.cid_secundario %>
         </div>
-        <div class="data-field cid_associado">
+        <div class="data-field center-field cid_associado">
             <%= aih.cid_associado %>
         </div>
 
@@ -674,17 +683,17 @@
         <div class="data-field procedimento_codigo">
             <%= aih.procedimento_codigo %>
         </div>
-        <div class="data-field clinica">
+        <div class="data-field center-field clinica">
             <%= aih.clinica %>
         </div>
-        <div class="data-field carater_internacao">
+        <div class="data-field center-field carater_internacao">
             <%= aih.carater_internacao %>
         </div>
 
-        <div class="data-field documento_cns_31">
+        <div class="data-field center-field documento_cns_31">
             <%= aih.doc_tipo_31=='CNS' ? 'X' : '' %>
         </div>
-        <div class="data-field documento_cpf_31">
+        <div class="data-field center-field documento_cpf_31">
             <%= aih.doc_tipo_31=='CPF' ? 'X' : '' %>
         </div>
         <div class="data-field doc_profissional">
@@ -754,10 +763,10 @@
         <div class="data-field cod_orgao_emissor">
             <%= aih.cod_orgao_emissor %>
         </div>
-        <div class="data-field documento_cns_48">
+        <div class="data-field center-field documento_cns_48">
             <%= aih.doc_tipo_48=='CNS' ? 'X' : '' %>
         </div>
-        <div class="data-field documento_cpf_48">
+        <div class="data-field center-field documento_cpf_48">
             <%= aih.doc_tipo_48=='CPF' ? 'X' : '' %>
         </div>
         <div class="data-field documento_autorizador">

@@ -74,7 +74,7 @@ export const doctor = (patients, userUid, state) => {
 
         <div id="doctor-config-panel" class="hidden bg-blue-50 border border-blue-200 p-4 rounded-lg mb-4 shadow-sm">
             <h3 class="font-bold text-blue-800 mb-3 text-sm uppercase">Dados do Profissional (Salvos neste computador)</h3>
-            ${(() => { const _ds = JSON.parse(localStorage.getItem('doctorSettings') || '{}'); return `
+            ${(() => { const _ds = JSON.parse(localStorage.getItem('doctorSettings') || '{}'); const _u = window.state?.user || {}; const _v = (k, fb) => _ds[k] || _u[fb||k] || ''; return `
             <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-4">
                 <div>
                     <label class="block text-xs font-bold text-gray-600 mb-1">Sala de Atendimento</label>
@@ -85,31 +85,60 @@ export const doctor = (patients, userUid, state) => {
                 </div>
                 <div class="lg:col-span-2">
                     <label class="block text-xs font-bold text-gray-600 mb-1">Nome do Médico (Completo)</label>
-                    <input type="text" id="local-doc-name" value="${_ds.name||''}" onchange="window.saveDoctorLocalSettings()" class="w-full border rounded p-2 text-sm doctor-local-setting" placeholder="Ex: Dr. João Silva">
+                    <div class="relative">
+                        <input type="text" id="local-doc-name" value="${_v('name','displayName')}"
+                            onchange="window.saveDoctorLocalSettings()"
+                            oninput="this.nextElementSibling.classList.toggle('hidden',!this.value)"
+                            class="w-full border rounded p-2 pr-7 text-sm doctor-local-setting" placeholder="Ex: Dr. João Silva">
+                        <button type="button" tabindex="-1" class="absolute right-2 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600 text-sm leading-none ${_v('name','displayName') ? '' : 'hidden'}"
+                            onclick="const e=this.previousElementSibling;e.value='';e.dispatchEvent(new Event('input',{bubbles:true}));window.saveDoctorLocalSettings()">×</button>
+                    </div>
                 </div>
                 <div>
                     <label class="block text-xs font-bold text-gray-600 mb-1">CRM</label>
-                    <input type="text" id="local-doc-crm" value="${_ds.crm||''}" onchange="window.saveDoctorLocalSettings()" class="w-full border rounded p-2 text-sm doctor-local-setting" placeholder="Ex: 12345">
+                    <div class="relative">
+                        <input type="text" id="local-doc-crm" value="${_v('crm')}"
+                            onchange="window.saveDoctorLocalSettings()"
+                            oninput="this.nextElementSibling.classList.toggle('hidden',!this.value)"
+                            class="w-full border rounded p-2 pr-7 text-sm doctor-local-setting" placeholder="Ex: 12345">
+                        <button type="button" tabindex="-1" class="absolute right-2 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600 text-sm leading-none ${_v('crm') ? '' : 'hidden'}"
+                            onclick="const e=this.previousElementSibling;e.value='';e.dispatchEvent(new Event('input',{bubbles:true}));window.saveDoctorLocalSettings()">×</button>
+                    </div>
                 </div>
                 <div>
                     <label class="block text-xs font-bold text-gray-600 mb-1">UF CRM</label>
                     <select id="local-doc-uf" onchange="window.saveDoctorLocalSettings()" class="w-full border rounded p-2 text-sm doctor-local-setting">
                         <option value="">UF</option>
-                        ${UFS.map(uf => `<option value="${uf}" ${uf === (_ds.uf||config.uf||'') ? 'selected' : ''}>${uf}</option>`).join('')}
+                        ${UFS.map(uf => `<option value="${uf}" ${uf === (_v('uf')||config.uf||'') ? 'selected' : ''}>${uf}</option>`).join('')}
                     </select>
                 </div>
                 <div>
                     <label class="block text-xs font-bold text-gray-600 mb-1">CNS (Opcional)</label>
-                    <input type="text" id="local-doc-cns" value="${_ds.cns||''}" onchange="window.saveDoctorLocalSettings()" class="w-full border rounded p-2 text-sm doctor-local-setting" placeholder="Cartão SUS">
+                    <div class="relative">
+                        <input type="text" id="local-doc-cns" value="${_v('cns')}"
+                            onchange="window.saveDoctorLocalSettings()"
+                            oninput="this.nextElementSibling.classList.toggle('hidden',!this.value)"
+                            class="w-full border rounded p-2 pr-7 text-sm doctor-local-setting" placeholder="Cartão SUS">
+                        <button type="button" tabindex="-1" class="absolute right-2 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600 text-sm leading-none ${_v('cns') ? '' : 'hidden'}"
+                            onclick="const e=this.previousElementSibling;e.value='';e.dispatchEvent(new Event('input',{bubbles:true}));window.saveDoctorLocalSettings()">×</button>
+                    </div>
                 </div>
                 <div class="lg:col-span-2">
                     <label class="block text-xs font-bold text-gray-600 mb-1">Sigla Customizada do Conselho</label>
-                    <input type="text" id="local-doc-council-custom" value="${_ds.councilCustomAcronym||''}" onchange="window.saveDoctorLocalSettings()" class="w-full border rounded p-2 text-sm doctor-local-setting" placeholder="Ex: CREMEC (se diferente de CRM-UF)">
+                    <div class="relative">
+                        <input type="text" id="local-doc-council-custom" value="${_v('councilCustomAcronym')}"
+                            onchange="window.saveDoctorLocalSettings()"
+                            oninput="this.nextElementSibling.classList.toggle('hidden',!this.value)"
+                            class="w-full border rounded p-2 pr-7 text-sm doctor-local-setting" placeholder="Ex: CREMEC (se diferente de CRM-UF)">
+                        <button type="button" tabindex="-1" class="absolute right-2 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600 text-sm leading-none ${_v('councilCustomAcronym') ? '' : 'hidden'}"
+                            onclick="const e=this.previousElementSibling;e.value='';e.dispatchEvent(new Event('input',{bubbles:true}));window.saveDoctorLocalSettings()">×</button>
+                    </div>
                     <p class="mt-1 text-[10px] text-gray-400 italic">Preencha apenas se a sigla do seu conselho for diferente do padrão (Ex: CREMEC em vez de CRM-CE). Se vazio, será usado CRM-UF.</p>
                 </div>
             </div>`; })()}
-            <div class="mt-4 flex justify-end">
-                <button onclick="window.saveDoctorLocalSettings()" class="bg-blue-600 hover:bg-blue-700 text-white font-bold py-2 px-6 rounded-lg shadow-sm text-sm transition">Salvar Dados</button>
+            <div class="mt-4 flex justify-end gap-2">
+                <button onclick="window.clearDoctorLocalSettings()" class="border border-gray-300 text-gray-600 hover:bg-gray-50 font-bold py-2 px-4 rounded-lg text-sm transition">🗑️ Limpar campos</button>
+                <button onclick="window.saveDoctorLocalSettings()" class="bg-blue-600 hover:bg-blue-700 text-white font-bold py-2 px-6 rounded-lg shadow-sm text-sm transition">💾 Salvar Dados</button>
             </div>
             <p class="text-xs text-blue-600 mt-2">* Estes dados serão usados automaticamente nas impressões de receitas e atestados.</p>
         </div>
@@ -221,6 +250,8 @@ export const doctor = (patients, userUid, state) => {
         const _ref          = _draftData?.referralData || null;
         const _refManPri = _ref?.manchesterPriority  ?? 4;
         const _aihDocTipo   = _draftData?.aihData?.doctorTipoDoc || 'CNS';
+        const _fa           = _draftData?.faData || {};  // FA patient data for AIH read-only display
+        const _faP          = (v) => (v || '—').toUpperCase(); // uppercase helper for read-only fields
 
         // Render prescriptions
         const receitasList = activePatient.receitas || [];
@@ -825,7 +856,7 @@ export const doctor = (patients, userUid, state) => {
                     </div>
 
                     <!-- Permanência sub-options -->
-                    <div id="permanencia-options" class="${_outcome!=='permanencia'?'hidden':''} bg-blue-50/50 border border-blue-200 rounded-lg p-3 space-y-2 animate-fade-in">
+                    <div id="permanencia-options" class="${_outcome!=='permanencia'?'hidden':''} bg-blue-50/50 border border-blue-200 rounded-lg p-3 space-y-2 animate-fade-in flex flex-col">
                         <p class="text-xs font-bold text-blue-700 uppercase mb-1">Destino de Permanência:</p>
                         <div class="flex flex-wrap gap-2">
                             <label class="cursor-pointer">
@@ -859,7 +890,7 @@ export const doctor = (patients, userUid, state) => {
                         </div>
 
                         <!-- ── Painel AIH — visível após salvar a Ficha de Admissão ── -->
-                        <div id="aih-fields" class="${_permDest!=='internamento' || !_faFinalized ? 'hidden' : ''} mt-3 border-2 border-violet-300 bg-violet-50 rounded-xl p-4 space-y-3">
+                        <div id="aih-fields" class="${_permDest!=='internamento' || !_faFinalized ? 'hidden' : ''} mt-3 border-2 border-violet-300 bg-violet-50 rounded-xl p-4 space-y-3 order-2">
                             <!-- Header com botões de ação -->
                             <div class="flex items-center justify-between flex-wrap gap-2 mb-2">
                                 <h4 class="text-sm font-bold text-violet-800 flex items-center gap-2">
@@ -917,130 +948,169 @@ export const doctor = (patients, userUid, state) => {
                                     </div>
                                 </details>
 
-                                <!-- Seção 0b: Dados do Paciente -->
+                                <!-- Seção 0b: Dados do Paciente — Read-only, importado da FA -->
                                 <details class="border border-violet-200 rounded-lg bg-white overflow-hidden">
                                     <summary class="flex items-center gap-2 px-3 py-2 text-xs font-bold text-violet-800 cursor-pointer select-none hover:bg-violet-50 list-none">
                                         <span class="mr-1">👤</span> Dados do Paciente
+                                        <span class="ml-auto text-[9px] font-normal text-violet-400 normal-case">Importado da Ficha de Admissão</span>
                                     </summary>
                                     <div class="px-3 pb-3 pt-2 space-y-2">
+                                        <p class="text-[9px] text-violet-500 italic mb-1">Edite os dados na Ficha de Admissão para alterar estes campos.</p>
                                         <!-- Linha 1: Nome + Prontuário -->
-                                        <div class="grid grid-cols-3 gap-3">
+                                        <div class="grid grid-cols-3 gap-2">
                                             <div class="col-span-2">
-                                                <label class="block text-[10px] font-bold text-violet-700 uppercase tracking-wide mb-1">Nome Completo</label>
-                                                <input type="text" id="aih-pac-nome" placeholder="Nome completo do paciente"
-                                                    class="w-full border border-violet-300 rounded-lg p-2 text-xs focus:ring-2 focus:ring-violet-400 bg-white">
+                                                <label class="block text-[10px] font-bold text-violet-700 uppercase tracking-wide mb-0.5">Nome Completo</label>
+                                                <div class="bg-violet-50 border border-violet-200 rounded-lg px-2 py-1.5 text-xs font-semibold text-slate-700 min-h-[28px] uppercase">${_faP(_fa.pacNome)}</div>
                                             </div>
                                             <div>
-                                                <label class="block text-[10px] font-bold text-violet-700 uppercase tracking-wide mb-1">Prontuário</label>
-                                                <input type="text" id="aih-pac-prontuario" placeholder="Nº prontuário"
-                                                    class="w-full border border-violet-300 rounded-lg p-2 text-xs focus:ring-2 focus:ring-violet-400 bg-white">
+                                                <label class="block text-[10px] font-bold text-violet-700 uppercase tracking-wide mb-0.5">Prontuário</label>
+                                                <div class="bg-violet-50 border border-violet-200 rounded-lg px-2 py-1.5 text-xs font-mono text-slate-700 min-h-[28px]">${_fa.pacProntuario || '—'}</div>
                                             </div>
                                         </div>
-                                        <!-- Linha 2: CNS + Nascimento + Sexo + Raça/Cor -->
-                                        <div class="grid grid-cols-4 gap-3">
+                                        <!-- Linha 2: CNS + CPF + Nascimento + Sexo + Raça -->
+                                        <div class="grid grid-cols-5 gap-2">
                                             <div>
-                                                <label class="block text-[10px] font-bold text-violet-700 uppercase tracking-wide mb-1">CNS</label>
-                                                <input type="text" id="aih-pac-cns" placeholder="Cartão SUS"
-                                                    class="w-full border border-violet-300 rounded-lg p-2 text-xs focus:ring-2 focus:ring-violet-400 bg-white">
+                                                <label class="block text-[10px] font-bold text-violet-700 uppercase tracking-wide mb-0.5">CNS</label>
+                                                <div class="bg-violet-50 border border-violet-200 rounded-lg px-2 py-1.5 text-xs font-mono text-slate-700 min-h-[28px]">${_fa.pacCns || '—'}</div>
                                             </div>
                                             <div>
-                                                <label class="block text-[10px] font-bold text-violet-700 uppercase tracking-wide mb-1">Nascimento</label>
-                                                <input type="text" id="aih-pac-nascimento" placeholder="DD/MM/AAAA"
-                                                    class="w-full border border-violet-300 rounded-lg p-2 text-xs focus:ring-2 focus:ring-violet-400 bg-white">
+                                                <label class="block text-[10px] font-bold text-violet-700 uppercase tracking-wide mb-0.5">CPF</label>
+                                                <div class="bg-violet-50 border border-violet-200 rounded-lg px-2 py-1.5 text-xs font-mono text-slate-700 min-h-[28px]">${_fa.pacCpf || '—'}</div>
                                             </div>
                                             <div>
-                                                <label class="block text-[10px] font-bold text-violet-700 uppercase tracking-wide mb-1">Sexo</label>
-                                                <select id="aih-pac-sexo"
-                                                    class="w-full border border-violet-300 rounded-lg p-2 text-xs focus:ring-2 focus:ring-violet-400 bg-white">
-                                                    <option value="">—</option>
-                                                    <option value="M">Masculino</option>
-                                                    <option value="F">Feminino</option>
-                                                </select>
+                                                <label class="block text-[10px] font-bold text-violet-700 uppercase tracking-wide mb-0.5">Nascimento</label>
+                                                <div class="bg-violet-50 border border-violet-200 rounded-lg px-2 py-1.5 text-xs text-slate-700 min-h-[28px]">${_fa.pacNascimento || '—'}</div>
                                             </div>
                                             <div>
-                                                <label class="block text-[10px] font-bold text-violet-700 uppercase tracking-wide mb-1">Raça/Cor</label>
-                                                <input type="text" id="aih-pac-raca" placeholder="Ex: Parda"
-                                                    class="w-full border border-violet-300 rounded-lg p-2 text-xs focus:ring-2 focus:ring-violet-400 bg-white">
+                                                <label class="block text-[10px] font-bold text-violet-700 uppercase tracking-wide mb-0.5">Sexo</label>
+                                                <div class="bg-violet-50 border border-violet-200 rounded-lg px-2 py-1.5 text-xs text-slate-700 min-h-[28px]">${_fa.pacSexo === 'M' ? 'MASCULINO' : _fa.pacSexo === 'F' ? 'FEMININO' : '—'}</div>
+                                            </div>
+                                            <div>
+                                                <label class="block text-[10px] font-bold text-violet-700 uppercase tracking-wide mb-0.5">Raça/Cor</label>
+                                                <div class="bg-violet-50 border border-violet-200 rounded-lg px-2 py-1.5 text-xs text-slate-700 min-h-[28px] uppercase">${_fa.pacRaca || '—'}</div>
                                             </div>
                                         </div>
-                                        <!-- Linha 3: Nome da Mãe + Tel1 -->
-                                        <div class="grid grid-cols-3 gap-3">
-                                            <div class="col-span-2">
-                                                <label class="block text-[10px] font-bold text-violet-700 uppercase tracking-wide mb-1">Nome da Mãe</label>
-                                                <input type="text" id="aih-pac-mae" placeholder="Nome completo da mãe"
-                                                    class="w-full border border-violet-300 rounded-lg p-2 text-xs focus:ring-2 focus:ring-violet-400 bg-white">
+                                        <!-- Linha 3: Mãe + Pai + Tel -->
+                                        <div class="grid grid-cols-3 gap-2">
+                                            <div>
+                                                <label class="block text-[10px] font-bold text-violet-700 uppercase tracking-wide mb-0.5">Nome da Mãe</label>
+                                                <div class="bg-violet-50 border border-violet-200 rounded-lg px-2 py-1.5 text-xs text-slate-700 min-h-[28px] uppercase">${_faP(_fa.pacMae)}</div>
                                             </div>
                                             <div>
-                                                <label class="block text-[10px] font-bold text-violet-700 uppercase tracking-wide mb-1">Telefone</label>
-                                                <input type="text" id="aih-pac-tel1" placeholder="(00) 00000-0000"
-                                                    class="w-full border border-violet-300 rounded-lg p-2 text-xs focus:ring-2 focus:ring-violet-400 bg-white">
+                                                <label class="block text-[10px] font-bold text-violet-700 uppercase tracking-wide mb-0.5">Nome do Pai</label>
+                                                <div class="bg-violet-50 border border-violet-200 rounded-lg px-2 py-1.5 text-xs text-slate-700 min-h-[28px] uppercase">${_faP(_fa.pacPai)}</div>
+                                            </div>
+                                            <div>
+                                                <label class="block text-[10px] font-bold text-violet-700 uppercase tracking-wide mb-0.5">Telefone</label>
+                                                <div class="bg-violet-50 border border-violet-200 rounded-lg px-2 py-1.5 text-xs font-mono text-slate-700 min-h-[28px]">${_fa.pacTel1 || '—'}</div>
                                             </div>
                                         </div>
-                                        <!-- Linha 4: Responsável + Tel2 -->
-                                        <div class="grid grid-cols-3 gap-3">
-                                            <div class="col-span-2">
-                                                <label class="block text-[10px] font-bold text-violet-700 uppercase tracking-wide mb-1">Responsável <span class="text-violet-400 font-normal normal-case">(opcional)</span></label>
-                                                <input type="text" id="aih-pac-responsavel" placeholder="Nome do responsável"
-                                                    class="w-full border border-violet-300 rounded-lg p-2 text-xs focus:ring-2 focus:ring-violet-400 bg-white">
+                                        <!-- Linha 4: Responsável + Tel Resp + Tel 2 -->
+                                        <div class="grid grid-cols-3 gap-2">
+                                            <div>
+                                                <label class="block text-[10px] font-bold text-violet-700 uppercase tracking-wide mb-0.5">Responsável</label>
+                                                <div class="bg-violet-50 border border-violet-200 rounded-lg px-2 py-1.5 text-xs text-slate-700 min-h-[28px] uppercase">${_faP(_fa.pacResponsavel)}</div>
                                             </div>
                                             <div>
-                                                <label class="block text-[10px] font-bold text-violet-700 uppercase tracking-wide mb-1">Telefone 2</label>
-                                                <input type="text" id="aih-pac-tel2" placeholder="(00) 00000-0000"
-                                                    class="w-full border border-violet-300 rounded-lg p-2 text-xs focus:ring-2 focus:ring-violet-400 bg-white">
+                                                <label class="block text-[10px] font-bold text-violet-700 uppercase tracking-wide mb-0.5">Tel. Responsável</label>
+                                                <div class="bg-violet-50 border border-violet-200 rounded-lg px-2 py-1.5 text-xs font-mono text-slate-700 min-h-[28px]">${_fa.pacResponsavelTel || '—'}</div>
+                                            </div>
+                                            <div>
+                                                <label class="block text-[10px] font-bold text-violet-700 uppercase tracking-wide mb-0.5">Telefone 2</label>
+                                                <div class="bg-violet-50 border border-violet-200 rounded-lg px-2 py-1.5 text-xs font-mono text-slate-700 min-h-[28px]">${_fa.pacTel2 || '—'}</div>
                                             </div>
                                         </div>
                                         <!-- Linha 5: Endereço -->
                                         <div>
-                                            <label class="block text-[10px] font-bold text-violet-700 uppercase tracking-wide mb-1">Endereço</label>
-                                            <input type="text" id="aih-pac-endereco" placeholder="Logradouro, número, complemento"
-                                                class="w-full border border-violet-300 rounded-lg p-2 text-xs focus:ring-2 focus:ring-violet-400 bg-white">
+                                            <label class="block text-[10px] font-bold text-violet-700 uppercase tracking-wide mb-0.5">Endereço</label>
+                                            <div class="bg-violet-50 border border-violet-200 rounded-lg px-2 py-1.5 text-xs text-slate-700 min-h-[28px] uppercase">${[_fa.pacLogradouro, _fa.pacNumero, _fa.pacComplemento].filter(Boolean).join(', ').toUpperCase() || '—'}</div>
                                         </div>
-                                        <!-- Linha 6: Município + IBGE + UF -->
-                                        <div class="grid grid-cols-4 gap-3">
+                                        <!-- Linha 6: Bairro + Município + IBGE + UF + CEP -->
+                                        <div class="grid grid-cols-5 gap-2">
+                                            <div>
+                                                <label class="block text-[10px] font-bold text-violet-700 uppercase tracking-wide mb-0.5">Bairro</label>
+                                                <div class="bg-violet-50 border border-violet-200 rounded-lg px-2 py-1.5 text-xs text-slate-700 min-h-[28px] uppercase">${_faP(_fa.pacBairro)}</div>
+                                            </div>
                                             <div class="col-span-2">
-                                                <label class="block text-[10px] font-bold text-violet-700 uppercase tracking-wide mb-1">Município</label>
-                                                <input type="text" id="aih-pac-municipio" placeholder="Cidade"
-                                                    class="w-full border border-violet-300 rounded-lg p-2 text-xs focus:ring-2 focus:ring-violet-400 bg-white">
+                                                <label class="block text-[10px] font-bold text-violet-700 uppercase tracking-wide mb-0.5">Município</label>
+                                                <div class="bg-violet-50 border border-violet-200 rounded-lg px-2 py-1.5 text-xs text-slate-700 min-h-[28px] uppercase">${_faP(_fa.pacMunicipio)}</div>
                                             </div>
                                             <div>
-                                                <label class="block text-[10px] font-bold text-violet-700 uppercase tracking-wide mb-1">IBGE</label>
-                                                <input type="text" id="aih-pac-ibge" placeholder="Cód. IBGE"
-                                                    class="w-full border border-violet-300 rounded-lg p-2 text-xs focus:ring-2 focus:ring-violet-400 bg-white font-mono">
+                                                <label class="block text-[10px] font-bold text-violet-700 uppercase tracking-wide mb-0.5">UF / CEP</label>
+                                                <div class="bg-violet-50 border border-violet-200 rounded-lg px-2 py-1.5 text-xs font-mono text-slate-700 min-h-[28px] uppercase">${_fa.pacUf || '—'} / ${_fa.pacCep || '—'}</div>
                                             </div>
                                             <div>
-                                                <label class="block text-[10px] font-bold text-violet-700 uppercase tracking-wide mb-1">UF</label>
-                                                <input type="text" id="aih-pac-uf" placeholder="SP" maxlength="2"
-                                                    class="w-full border border-violet-300 rounded-lg p-2 text-xs focus:ring-2 focus:ring-violet-400 bg-white uppercase">
+                                                <label class="block text-[10px] font-bold text-violet-700 uppercase tracking-wide mb-0.5">IBGE</label>
+                                                <div class="bg-violet-50 border border-violet-200 rounded-lg px-2 py-1.5 text-xs font-mono text-slate-700 min-h-[28px]">${_fa.pacIbge || '—'}</div>
                                             </div>
-                                        </div>
-                                        <!-- Linha 7: CEP -->
-                                        <div class="w-40">
-                                            <label class="block text-[10px] font-bold text-violet-700 uppercase tracking-wide mb-1">CEP</label>
-                                            <input type="text" id="aih-pac-cep" placeholder="00000-000"
-                                                class="w-full border border-violet-300 rounded-lg p-2 text-xs focus:ring-2 focus:ring-violet-400 bg-white">
                                         </div>
                                     </div>
                                 </details>
 
-                                <!-- Seção 1: Principais Sinais e Sintomas -->
+                                <!-- Seção 1: Informações Clínicas (unificada, aberta) -->
                                 <details open class="border border-violet-200 rounded-lg bg-white overflow-hidden">
                                     <summary class="flex items-center gap-2 px-3 py-2 text-xs font-bold text-violet-800 cursor-pointer select-none hover:bg-violet-50 list-none">
-                                        <span class="mr-1">🔍</span> Principais Sinais e Sintomas
-                                    </summary>
-                                    <div class="px-3 pb-3 pt-2">
-                                        <label class="block text-[10px] font-bold text-violet-700 uppercase tracking-wide mb-1">Sinais e Sintomas Principais</label>
-                                        <textarea id="aih-sinais-sintomas" rows="3" placeholder="Descreva os principais sinais e sintomas que motivaram a solicitação de internamento..."
-                                            class="w-full border border-violet-300 rounded-lg p-2 text-xs focus:ring-2 focus:ring-violet-400 bg-white resize-none"></textarea>
-                                    </div>
-                                </details>
-
-                                <!-- Seção 2: Diagnóstico e CID -->
-                                <details open class="border border-violet-200 rounded-lg bg-white overflow-hidden">
-                                    <summary class="flex items-center gap-2 px-3 py-2 text-xs font-bold text-violet-800 cursor-pointer select-none hover:bg-violet-50 list-none">
-                                        <span class="mr-1">🏥</span> Diagnóstico e CID
+                                        <span class="mr-1">🩺</span> Informações Clínicas
                                     </summary>
                                     <div class="px-3 pb-3 pt-2 space-y-3">
-                                        <!-- CID Principal -->
+
+                                        <!-- Sinais e Sintomas -->
+                                        <div>
+                                            <div class="flex items-center justify-between mb-1">
+                                                <label class="block text-[10px] font-bold text-violet-700 uppercase tracking-wide">Sinais e Sintomas Principais</label>
+                                                <div class="flex gap-1">
+                                                    <button type="button" onclick="window.importFaToAihSinais()"
+                                                        class="text-[9px] px-1.5 py-0.5 bg-teal-100 border border-teal-300 text-teal-700 font-bold rounded hover:bg-teal-200 transition" title="Importar da Ficha de Admissão">⬇ FA</button>
+                                                    <button type="button" onclick="window.importSoapToAihSinais()"
+                                                        class="text-[9px] px-1.5 py-0.5 bg-violet-100 border border-violet-300 text-violet-700 font-bold rounded hover:bg-violet-200 transition" title="Importar S/O do prontuário">⬇ S/O</button>
+                                                </div>
+                                            </div>
+                                            <div class="relative">
+                                                <textarea id="aih-sinais-sintomas" rows="6" maxlength="700"
+                                                    placeholder="Descreva os principais sinais e sintomas que motivaram a solicitação de internamento..."
+                                                    oninput="document.getElementById('aih-sinais-count').textContent=this.value.length+'/700';this.nextElementSibling.classList.toggle('hidden',!this.value)"
+                                                    class="w-full border border-violet-300 rounded-lg p-2 pr-6 text-xs focus:ring-2 focus:ring-violet-400 bg-white resize-none"></textarea>
+                                                <button type="button" tabindex="-1" class="absolute right-2 top-2 text-gray-400 hover:text-gray-600 text-sm leading-none hidden"
+                                                    onclick="const e=this.previousElementSibling;e.value='';e.dispatchEvent(new Event('input',{bubbles:true}))">×</button>
+                                            </div>
+                                            <div class="text-right text-[9px] text-violet-400 mt-0.5"><span id="aih-sinais-count">0/700</span></div>
+                                        </div>
+
+                                        <!-- Condições (Justificativa) -->
+                                        <div>
+                                            <div class="flex items-center justify-between mb-1">
+                                                <label class="block text-[10px] font-bold text-violet-700 uppercase tracking-wide">Condições que Justificam o Internamento <span class="text-red-500">*</span></label>
+                                                <button type="button" onclick="window.importSoapToAih()"
+                                                    class="text-[9px] px-1.5 py-0.5 bg-violet-100 border border-violet-300 text-violet-700 font-bold rounded hover:bg-violet-200 transition" title="Importar S/Vitais/O">⬇ S/V/O</button>
+                                            </div>
+                                            <div class="relative">
+                                                <textarea id="aih-justificativa" rows="3" maxlength="350"
+                                                    placeholder="Descreva os motivos clínicos que justificam o internamento hospitalar..."
+                                                    oninput="document.getElementById('aih-just-count').textContent=this.value.length+'/350';this.nextElementSibling.classList.toggle('hidden',!this.value)"
+                                                    class="w-full border border-violet-300 rounded-lg p-2 pr-6 text-xs focus:ring-2 focus:ring-violet-400 bg-white resize-none"></textarea>
+                                                <button type="button" tabindex="-1" class="absolute right-2 top-2 text-gray-400 hover:text-gray-600 text-sm leading-none hidden"
+                                                    onclick="const e=this.previousElementSibling;e.value='';e.dispatchEvent(new Event('input',{bubbles:true}))">×</button>
+                                            </div>
+                                            <div class="text-right text-[9px] text-violet-400 mt-0.5"><span id="aih-just-count">0/350</span></div>
+                                        </div>
+
+                                        <!-- Resultados de Exames -->
+                                        <div>
+                                            <label class="block text-[10px] font-bold text-violet-700 uppercase tracking-wide mb-1">Resultados de Exames Complementares <span class="text-violet-400 font-normal normal-case">(opcional)</span></label>
+                                            <div class="relative">
+                                                <textarea id="aih-exames-comp" rows="2" maxlength="270"
+                                                    placeholder="Resultados de exames que fundamentam o pedido..."
+                                                    oninput="document.getElementById('aih-exam-count').textContent=this.value.length+'/270';this.nextElementSibling.classList.toggle('hidden',!this.value)"
+                                                    class="w-full border border-violet-300 rounded-lg p-2 pr-6 text-xs focus:ring-2 focus:ring-violet-400 bg-white resize-none"></textarea>
+                                                <button type="button" tabindex="-1" class="absolute right-2 top-2 text-gray-400 hover:text-gray-600 text-sm leading-none hidden"
+                                                    onclick="const e=this.previousElementSibling;e.value='';e.dispatchEvent(new Event('input',{bubbles:true}))">×</button>
+                                            </div>
+                                            <div class="text-right text-[9px] text-violet-400 mt-0.5"><span id="aih-exam-count">0/270</span></div>
+                                        </div>
+
+                                        <hr class="border-violet-100">
+
+                                        <!-- Diagnóstico Inicial + CID Principal -->
                                         <div class="grid grid-cols-3 gap-3">
                                             <div>
                                                 <div class="flex items-center justify-between mb-1">
@@ -1048,112 +1118,115 @@ export const doctor = (patients, userUid, state) => {
                                                     <button type="button" onclick="window.importCidToAih('principal')"
                                                         class="text-[9px] px-1.5 py-0.5 bg-violet-100 border border-violet-300 text-violet-700 font-bold rounded hover:bg-violet-200 transition">⬇ CID</button>
                                                 </div>
-                                                <input type="text" id="aih-cid-principal" placeholder="Ex: J18.0"
-                                                    class="w-full border border-violet-300 rounded-lg p-2 text-xs focus:ring-2 focus:ring-violet-400 uppercase bg-white">
+                                                <div class="relative">
+                                                    <input type="text" id="aih-cid-principal" placeholder="Ex: J18.0"
+                                                        oninput="this.nextElementSibling.classList.toggle('hidden',!this.value)"
+                                                        class="w-full border border-violet-300 rounded-lg p-2 pr-6 text-xs focus:ring-2 focus:ring-violet-400 uppercase bg-white">
+                                                    <button type="button" tabindex="-1" class="absolute right-2 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600 text-sm leading-none hidden"
+                                                        onclick="const e=this.previousElementSibling;e.value='';e.dispatchEvent(new Event('input',{bubbles:true}))">×</button>
+                                                </div>
                                             </div>
                                             <div class="col-span-2">
-                                                <label class="block text-[10px] font-bold text-violet-700 uppercase tracking-wide mb-1">Diagnóstico / Hipótese Diagnóstica Principal</label>
-                                                <input type="text" id="aih-diagnostico-nome" placeholder="Ex: Pneumonia bacteriana"
-                                                    class="w-full border border-violet-300 rounded-lg p-2 text-xs focus:ring-2 focus:ring-violet-400 bg-white">
+                                                <div class="flex items-center justify-between mb-1">
+                                                    <label class="text-[10px] font-bold text-violet-700 uppercase tracking-wide">Diagnóstico Inicial</label>
+                                                    <button type="button" onclick="window.importCidNomeToAih()"
+                                                        class="text-[9px] px-1.5 py-0.5 bg-violet-100 border border-violet-300 text-violet-700 font-bold rounded hover:bg-violet-200 transition" title="Importar nome do CID selecionado">⬇ Nome CID</button>
+                                                </div>
+                                                <div class="relative">
+                                                    <input type="text" id="aih-diagnostico-nome" placeholder="Ex: Pneumonia bacteriana"
+                                                        oninput="this.nextElementSibling.classList.toggle('hidden',!this.value)"
+                                                        class="w-full border border-violet-300 rounded-lg p-2 pr-6 text-xs focus:ring-2 focus:ring-violet-400 bg-white">
+                                                    <button type="button" tabindex="-1" class="absolute right-2 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600 text-sm leading-none hidden"
+                                                        onclick="const e=this.previousElementSibling;e.value='';e.dispatchEvent(new Event('input',{bubbles:true}))">×</button>
+                                                </div>
                                             </div>
                                         </div>
+
                                         <!-- CID Secundário -->
                                         <div class="grid grid-cols-3 gap-3">
                                             <div>
                                                 <div class="flex items-center justify-between mb-1">
-                                                    <label class="text-[10px] font-bold text-violet-700 uppercase tracking-wide">CID-10 Secundário <span class="text-violet-400 font-normal normal-case">(opcional)</span></label>
+                                                    <label class="text-[10px] font-bold text-violet-700 uppercase tracking-wide">CID-10 Secundário <span class="text-violet-400 font-normal normal-case">(opc.)</span></label>
                                                     <button type="button" onclick="window.importCidToAih('secundario')"
                                                         class="text-[9px] px-1.5 py-0.5 bg-violet-100 border border-violet-300 text-violet-700 font-bold rounded hover:bg-violet-200 transition">⬇ CID</button>
                                                 </div>
-                                                <input type="text" id="aih-cid-secundario" placeholder="Ex: E11"
-                                                    class="w-full border border-violet-300 rounded-lg p-2 text-xs focus:ring-2 focus:ring-violet-400 uppercase bg-white">
+                                                <div class="relative">
+                                                    <input type="text" id="aih-cid-secundario" placeholder="Ex: E11"
+                                                        oninput="this.nextElementSibling.classList.toggle('hidden',!this.value)"
+                                                        class="w-full border border-violet-300 rounded-lg p-2 pr-6 text-xs focus:ring-2 focus:ring-violet-400 uppercase bg-white">
+                                                    <button type="button" tabindex="-1" class="absolute right-2 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600 text-sm leading-none hidden"
+                                                        onclick="const e=this.previousElementSibling;e.value='';e.dispatchEvent(new Event('input',{bubbles:true}))">×</button>
+                                                </div>
                                             </div>
                                             <div class="col-span-2">
                                                 <label class="block text-[10px] font-bold text-violet-700 uppercase tracking-wide mb-1">Diagnóstico Secundário</label>
-                                                <input type="text" id="aih-diag-secundario-nome" placeholder="Ex: Diabetes mellitus tipo 2"
-                                                    class="w-full border border-violet-300 rounded-lg p-2 text-xs focus:ring-2 focus:ring-violet-400 bg-white">
+                                                <div class="relative">
+                                                    <input type="text" id="aih-diag-secundario-nome" placeholder="Ex: Diabetes mellitus tipo 2"
+                                                        oninput="this.nextElementSibling.classList.toggle('hidden',!this.value)"
+                                                        class="w-full border border-violet-300 rounded-lg p-2 pr-6 text-xs focus:ring-2 focus:ring-violet-400 bg-white">
+                                                    <button type="button" tabindex="-1" class="absolute right-2 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600 text-sm leading-none hidden"
+                                                        onclick="const e=this.previousElementSibling;e.value='';e.dispatchEvent(new Event('input',{bubbles:true}))">×</button>
+                                                </div>
                                             </div>
                                         </div>
-                                    </div>
-                                </details>
 
-                                <!-- Seção 3: Procedimento, Clínica e Caráter -->
-                                <details open class="border border-violet-200 rounded-lg bg-white overflow-hidden">
-                                    <summary class="flex items-center gap-2 px-3 py-2 text-xs font-bold text-violet-800 cursor-pointer select-none hover:bg-violet-50 list-none">
-                                        <span class="mr-1">📋</span> Procedimento, Clínica e Caráter
-                                    </summary>
-                                    <div class="px-3 pb-3 pt-2 space-y-3">
-                                        <!-- Caráter + Clínica -->
-                                        <div class="grid grid-cols-2 gap-3">
-                                            <div>
-                                                <label class="block text-[10px] font-bold text-violet-700 uppercase tracking-wide mb-1">Caráter da Internação</label>
-                                                <select id="aih-carater" class="w-full border border-violet-300 rounded-lg p-2 text-xs focus:ring-2 focus:ring-violet-400 bg-white">
-                                                    <option value="urgencia">02 – Urgência / Emergência</option>
-                                                    <option value="eletivo">01 – Eletivo</option>
-                                                    <option value="acid-trabalho-empregado">03 – Acidente de Trabalho (Empregado)</option>
-                                                    <option value="acid-trabalho-autonomo">04 – Acidente de Trabalho (Autônomo)</option>
-                                                    <option value="acid-transito">05 – Acidente de Trânsito</option>
-                                                </select>
-                                            </div>
-                                            <div>
-                                                <label class="block text-[10px] font-bold text-violet-700 uppercase tracking-wide mb-1">Clínica</label>
-                                                <select id="aih-clinica" class="w-full border border-violet-300 rounded-lg p-2 text-xs focus:ring-2 focus:ring-violet-400 bg-white">
-                                                    <option value="clinica">03 – Clínica Médica</option>
-                                                    <option value="cirurgica">01 – Cirúrgica</option>
-                                                    <option value="obstetrica">02 – Obstétrica</option>
-                                                    <option value="pediatrica">04 – Pediátrica</option>
-                                                    <option value="psiquiatrica">05 – Psiquiátrica</option>
-                                                    <option value="tisiologia">06 – Tisiologia</option>
-                                                    <option value="cr-cronica">07 – Cr. Crônica</option>
-                                                    <option value="reabilitacao">08 – Reabilitação</option>
-                                                </select>
-                                            </div>
-                                        </div>
+                                        <hr class="border-violet-100">
+
                                         <!-- Procedimento SIGTAP -->
                                         <div class="grid grid-cols-3 gap-3">
                                             <div>
-                                                <label class="block text-[10px] font-bold text-violet-700 uppercase tracking-wide mb-1">Código SIGTAP</label>
-                                                <input type="text" id="aih-proc-codigo" placeholder="Ex: 0303010018"
-                                                    class="w-full border border-violet-300 rounded-lg p-2 text-xs focus:ring-2 focus:ring-violet-400 font-mono bg-white">
+                                                <label class="block text-[10px] font-bold text-violet-700 uppercase tracking-wide mb-1">Código SIGTAP <span class="text-violet-400 font-normal normal-case">(em breve)</span></label>
+                                                <div class="relative">
+                                                    <input type="text" id="aih-proc-codigo" placeholder="Ex: 0303010018"
+                                                        oninput="this.nextElementSibling.classList.toggle('hidden',!this.value)"
+                                                        class="w-full border border-violet-300 rounded-lg p-2 pr-6 text-xs focus:ring-2 focus:ring-violet-400 font-mono bg-white">
+                                                    <button type="button" tabindex="-1" class="absolute right-2 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600 text-sm leading-none hidden"
+                                                        onclick="const e=this.previousElementSibling;e.value='';e.dispatchEvent(new Event('input',{bubbles:true}))">×</button>
+                                                </div>
                                             </div>
                                             <div class="col-span-2">
                                                 <label class="block text-[10px] font-bold text-violet-700 uppercase tracking-wide mb-1">Procedimento Principal Solicitado</label>
-                                                <input type="text" id="aih-proc-nome" placeholder="Ex: Tratamento de pneumonia"
-                                                    class="w-full border border-violet-300 rounded-lg p-2 text-xs focus:ring-2 focus:ring-violet-400 bg-white">
+                                                <div class="relative">
+                                                    <input type="text" id="aih-proc-nome" placeholder="Ex: Tratamento de pneumonia"
+                                                        oninput="this.nextElementSibling.classList.toggle('hidden',!this.value)"
+                                                        class="w-full border border-violet-300 rounded-lg p-2 pr-6 text-xs focus:ring-2 focus:ring-violet-400 bg-white">
+                                                    <button type="button" tabindex="-1" class="absolute right-2 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600 text-sm leading-none hidden"
+                                                        onclick="const e=this.previousElementSibling;e.value='';e.dispatchEvent(new Event('input',{bubbles:true}))">×</button>
+                                                </div>
                                             </div>
                                         </div>
-                                    </div>
-                                </details>
 
-                                <!-- Seção 4: Justificativa do Internamento (fechada) -->
-                                <details class="border border-violet-200 rounded-lg bg-white overflow-hidden">
-                                    <summary class="flex items-center gap-2 px-3 py-2 text-xs font-bold text-violet-800 cursor-pointer select-none hover:bg-violet-50 list-none">
-                                        <span class="mr-1">📝</span> Justificativa do Internamento
-                                    </summary>
-                                    <div class="px-3 pb-3 pt-2">
-                                        <div class="flex items-center justify-between mb-1">
-                                            <label class="block text-[10px] font-bold text-violet-700 uppercase tracking-wide">Justificativa do Internamento <span class="text-red-500">*</span></label>
-                                            <button type="button" onclick="window.importSoapToAih()"
-                                                class="text-[9px] px-1.5 py-0.5 bg-violet-100 border border-violet-300 text-violet-700 font-bold rounded hover:bg-violet-200 transition" title="Importar S/Vitais/O">⬇ S/V/O</button>
+                                        <!-- Clínica + Caráter -->
+                                        <div class="grid grid-cols-2 gap-3">
+                                            <div>
+                                                <label class="block text-[10px] font-bold text-violet-700 uppercase tracking-wide mb-1">Clínica</label>
+                                                <select id="aih-clinica" class="w-full border border-violet-300 rounded-lg p-2 text-xs focus:ring-2 focus:ring-violet-400 bg-white">
+                                                    <option value="clinica">03 – CLÍNICA MÉDICA</option>
+                                                    <option value="cirurgica">01 – CIRÚRGICA</option>
+                                                    <option value="obstetrica">02 – OBSTÉTRICA</option>
+                                                    <option value="pediatrica">04 – PEDIÁTRICA</option>
+                                                    <option value="psiquiatrica">05 – PSIQUIÁTRICA</option>
+                                                    <option value="tisiologia">06 – TISIOLOGIA</option>
+                                                    <option value="cr-cronica">07 – CR. CRÔNICA</option>
+                                                    <option value="reabilitacao">08 – REABILITAÇÃO</option>
+                                                </select>
+                                            </div>
+                                            <div>
+                                                <label class="block text-[10px] font-bold text-violet-700 uppercase tracking-wide mb-1">Caráter da Internação</label>
+                                                <select id="aih-carater" class="w-full border border-violet-300 rounded-lg p-2 text-xs focus:ring-2 focus:ring-violet-400 bg-white">
+                                                    <option value="urgencia">02 – URGÊNCIA / EMERGÊNCIA</option>
+                                                    <option value="eletivo">01 – ELETIVO</option>
+                                                    <option value="acid-trabalho-empregado">03 – ACID. TRABALHO (EMPREGADO)</option>
+                                                    <option value="acid-trabalho-autonomo">04 – ACID. TRABALHO (AUTÔNOMO)</option>
+                                                    <option value="acid-transito">05 – ACIDENTE DE TRÂNSITO</option>
+                                                </select>
+                                            </div>
                                         </div>
-                                        <textarea id="aih-justificativa" rows="3" placeholder="Descreva os motivos clínicos que justificam o internamento hospitalar..."
-                                            class="w-full border border-violet-300 rounded-lg p-2 text-xs focus:ring-2 focus:ring-violet-400 bg-white resize-none"></textarea>
+
                                     </div>
                                 </details>
 
-                                <!-- Seção 5: Exames Complementares (fechada) -->
-                                <details class="border border-violet-200 rounded-lg bg-white overflow-hidden">
-                                    <summary class="flex items-center gap-2 px-3 py-2 text-xs font-bold text-violet-800 cursor-pointer select-none hover:bg-violet-50 list-none">
-                                        <span class="mr-1">🧪</span> Exames Complementares <span class="text-violet-400 font-normal">(opcional)</span>
-                                    </summary>
-                                    <div class="px-3 pb-3 pt-2">
-                                        <label class="block text-[10px] font-bold text-violet-700 uppercase tracking-wide mb-1">Exames Complementares Relevantes</label>
-                                        <textarea id="aih-exames-comp" rows="2" placeholder="Resultados de exames que fundamentam o pedido..."
-                                            class="w-full border border-violet-300 rounded-lg p-2 text-xs focus:ring-2 focus:ring-violet-400 bg-white resize-none"></textarea>
-                                    </div>
-                                </details>
-
-                                <!-- Seção 6: Dados do Médico (fechada) -->
+                                <!-- Seção 2: Dados do Médico Solicitante -->
                                 <details class="border border-violet-200 rounded-lg bg-white overflow-hidden">
                                     <summary class="flex items-center gap-2 px-3 py-2 text-xs font-bold text-violet-800 cursor-pointer select-none hover:bg-violet-50 list-none">
                                         <span class="mr-1">👨‍⚕️</span> Dados do Médico Solicitante
@@ -1163,21 +1236,36 @@ export const doctor = (patients, userUid, state) => {
                                         <div class="grid grid-cols-3 gap-3">
                                             <div class="col-span-2">
                                                 <label class="block text-[10px] font-bold text-violet-700 uppercase tracking-wide mb-1">Nome do Médico</label>
-                                                <input type="text" id="aih-doc-nome" placeholder="Nome completo do médico solicitante"
-                                                    class="w-full border border-violet-300 rounded-lg p-2 text-xs focus:ring-2 focus:ring-violet-400 bg-white">
+                                                <div class="relative">
+                                                    <input type="text" id="aih-doc-nome" placeholder="Nome completo do médico solicitante"
+                                                        oninput="this.nextElementSibling.classList.toggle('hidden',!this.value)"
+                                                        class="w-full border border-violet-300 rounded-lg p-2 pr-6 text-xs focus:ring-2 focus:ring-violet-400 bg-white">
+                                                    <button type="button" tabindex="-1" class="absolute right-2 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600 text-sm leading-none hidden"
+                                                        onclick="const e=this.previousElementSibling;e.value='';e.dispatchEvent(new Event('input',{bubbles:true}))">×</button>
+                                                </div>
                                             </div>
                                             <div>
                                                 <label class="block text-[10px] font-bold text-violet-700 uppercase tracking-wide mb-1">CRM</label>
-                                                <input type="text" id="aih-doc-crm" placeholder="Ex: 123456"
-                                                    class="w-full border border-violet-300 rounded-lg p-2 text-xs focus:ring-2 focus:ring-violet-400 bg-white">
+                                                <div class="relative">
+                                                    <input type="text" id="aih-doc-crm" placeholder="Ex: 123456"
+                                                        oninput="this.nextElementSibling.classList.toggle('hidden',!this.value)"
+                                                        class="w-full border border-violet-300 rounded-lg p-2 pr-6 text-xs focus:ring-2 focus:ring-violet-400 bg-white">
+                                                    <button type="button" tabindex="-1" class="absolute right-2 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600 text-sm leading-none hidden"
+                                                        onclick="const e=this.previousElementSibling;e.value='';e.dispatchEvent(new Event('input',{bubbles:true}))">×</button>
+                                                </div>
                                             </div>
                                         </div>
                                         <!-- Linha 2: UF + Tipo Documento + Número Documento -->
                                         <div class="grid grid-cols-3 gap-3 items-end">
                                             <div>
                                                 <label class="block text-[10px] font-bold text-violet-700 uppercase tracking-wide mb-1">UF do CRM</label>
-                                                <input type="text" id="aih-doc-uf" placeholder="Ex: SP" maxlength="2"
-                                                    class="w-full border border-violet-300 rounded-lg p-2 text-xs focus:ring-2 focus:ring-violet-400 bg-white uppercase">
+                                                <div class="relative">
+                                                    <input type="text" id="aih-doc-uf" placeholder="Ex: SP" maxlength="2"
+                                                        oninput="this.nextElementSibling.classList.toggle('hidden',!this.value)"
+                                                        class="w-full border border-violet-300 rounded-lg p-2 pr-6 text-xs focus:ring-2 focus:ring-violet-400 bg-white uppercase">
+                                                    <button type="button" tabindex="-1" class="absolute right-2 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600 text-sm leading-none hidden"
+                                                        onclick="const e=this.previousElementSibling;e.value='';e.dispatchEvent(new Event('input',{bubbles:true}))">×</button>
+                                                </div>
                                             </div>
                                             <div>
                                                 <label class="block text-[10px] font-bold text-violet-700 uppercase tracking-wide mb-1">Tipo de Documento</label>
@@ -1196,9 +1284,15 @@ export const doctor = (patients, userUid, state) => {
                                                 <input type="hidden" id="aih-doc-tipo-doc" value="${_aihDocTipo}">
                                             </div>
                                             <div>
-                                                <label class="block text-[10px] font-bold text-violet-700 uppercase tracking-wide mb-1">Número do Documento</label>
-                                                <input type="text" id="aih-doc-documento" placeholder="Nº CPF ou CNS"
-                                                    class="w-full border border-violet-300 rounded-lg p-2 text-xs focus:ring-2 focus:ring-violet-400 bg-white">
+                                                <label class="block text-[10px] font-bold text-violet-700 uppercase tracking-wide mb-1">Nº do Documento Profissional</label>
+                                                <div class="relative">
+                                                    <input type="text" id="aih-doc-documento"
+                                                        placeholder="${_aihDocTipo === 'CPF' ? '000.000.000-00' : '000 0000 0000 0000'}"
+                                                        oninput="window._applyDocMask(this,document.getElementById('aih-doc-tipo-doc')?.value);this.nextElementSibling.classList.toggle('hidden',!this.value)"
+                                                        class="w-full border border-violet-300 rounded-lg p-2 pr-6 text-xs focus:ring-2 focus:ring-violet-400 bg-white font-mono">
+                                                    <button type="button" tabindex="-1" class="absolute right-2 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600 text-sm leading-none hidden"
+                                                        onclick="const e=this.previousElementSibling;e.value='';e.dispatchEvent(new Event('input',{bubbles:true}))">×</button>
+                                                </div>
                                             </div>
                                         </div>
                                     </div>
@@ -1233,7 +1327,7 @@ export const doctor = (patients, userUid, state) => {
                         </div>
 
                         <!-- ── Ficha de Admissão — aparece ao selecionar Internamento ── -->
-                        <div id="folha-admissao-section" class="${_permDest!=='internamento'?'hidden':''} mt-3 border-2 border-teal-300 bg-teal-50 rounded-xl p-4 space-y-3">
+                        <div id="folha-admissao-section" class="${_permDest!=='internamento'?'hidden':''} mt-3 border-2 border-teal-300 bg-teal-50 rounded-xl p-4 space-y-3 order-1">
                             <!-- Header -->
                             <div class="flex items-center justify-between flex-wrap gap-2 mb-1">
                                 <h4 class="text-sm font-bold text-teal-800 flex items-center gap-2">
@@ -1253,7 +1347,153 @@ export const doctor = (patients, userUid, state) => {
                             </div>
 
                             <!-- FORM FIELDS -->
-                            <div id="fa-form-fields">
+                            <div id="fa-form-fields" class="space-y-2">
+
+                                <!-- FA: Identificação do Paciente (fechada) -->
+                                ${(() => { const _fp = _draftData?.faData || {}; const _fv = (k) => _fp[k] || ''; return `
+                                <details class="border border-teal-200 rounded-lg bg-white overflow-hidden">
+                                    <summary class="flex items-center gap-2 px-3 py-2 text-xs font-bold text-teal-800 cursor-pointer select-none hover:bg-teal-50 list-none">
+                                        <span class="mr-1">🪪</span> Identificação do Paciente
+                                    </summary>
+                                    <div class="px-3 pb-3 pt-2 space-y-2">
+                                        <!-- Nome + Prontuário -->
+                                        <div class="grid grid-cols-3 gap-2">
+                                            <div class="col-span-2">
+                                                <label class="block text-[10px] font-bold text-teal-700 uppercase tracking-wide mb-1">Nome Completo</label>
+                                                <div class="relative"><input type="text" id="fa-pac-nome" value="${_fv('pacNome')}" placeholder="Nome completo" oninput="this.nextElementSibling.classList.toggle('hidden',!this.value)" class="w-full border border-teal-300 rounded-lg p-2 pr-6 text-xs focus:ring-2 focus:ring-teal-400 bg-white"><button type="button" tabindex="-1" class="absolute right-2 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600 text-sm leading-none ${_fv('pacNome')?'':'hidden'}" onclick="const e=this.previousElementSibling;e.value='';e.dispatchEvent(new Event('input',{bubbles:true}))">×</button></div>
+                                            </div>
+                                            <div>
+                                                <label class="block text-[10px] font-bold text-teal-700 uppercase tracking-wide mb-1">Prontuário</label>
+                                                <div class="relative"><input type="text" id="fa-pac-prontuario" value="${_fv('pacProntuario')}" placeholder="Nº prontuário" oninput="this.nextElementSibling.classList.toggle('hidden',!this.value)" class="w-full border border-teal-300 rounded-lg p-2 pr-6 text-xs focus:ring-2 focus:ring-teal-400 bg-white"><button type="button" tabindex="-1" class="absolute right-2 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600 text-sm leading-none ${_fv('pacProntuario')?'':'hidden'}" onclick="const e=this.previousElementSibling;e.value='';e.dispatchEvent(new Event('input',{bubbles:true}))">×</button></div>
+                                            </div>
+                                        </div>
+                                        <!-- CPF + CNS + Nascimento + Sexo + Raça -->
+                                        <div class="grid grid-cols-5 gap-2">
+                                            <div>
+                                                <label class="block text-[10px] font-bold text-teal-700 uppercase tracking-wide mb-1">CPF</label>
+                                                <div class="relative"><input type="text" id="fa-pac-cpf" value="${_fv('pacCpf')}" placeholder="000.000.000-00" oninput="this.nextElementSibling.classList.toggle('hidden',!this.value)" class="w-full border border-teal-300 rounded-lg p-2 pr-6 text-xs focus:ring-2 focus:ring-teal-400 bg-white font-mono"><button type="button" tabindex="-1" class="absolute right-2 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600 text-sm leading-none ${_fv('pacCpf')?'':'hidden'}" onclick="const e=this.previousElementSibling;e.value='';e.dispatchEvent(new Event('input',{bubbles:true}))">×</button></div>
+                                            </div>
+                                            <div>
+                                                <label class="block text-[10px] font-bold text-teal-700 uppercase tracking-wide mb-1">CNS</label>
+                                                <div class="relative"><input type="text" id="fa-pac-cns" value="${_fv('pacCns')}" placeholder="Cartão SUS" oninput="this.nextElementSibling.classList.toggle('hidden',!this.value)" class="w-full border border-teal-300 rounded-lg p-2 pr-6 text-xs focus:ring-2 focus:ring-teal-400 bg-white font-mono"><button type="button" tabindex="-1" class="absolute right-2 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600 text-sm leading-none ${_fv('pacCns')?'':'hidden'}" onclick="const e=this.previousElementSibling;e.value='';e.dispatchEvent(new Event('input',{bubbles:true}))">×</button></div>
+                                            </div>
+                                            <div>
+                                                <label class="block text-[10px] font-bold text-teal-700 uppercase tracking-wide mb-1">Nascimento</label>
+                                                <div class="relative"><input type="text" id="fa-pac-nascimento" value="${_fv('pacNascimento')}" placeholder="DD/MM/AAAA" oninput="this.nextElementSibling.classList.toggle('hidden',!this.value)" class="w-full border border-teal-300 rounded-lg p-2 pr-6 text-xs focus:ring-2 focus:ring-teal-400 bg-white"><button type="button" tabindex="-1" class="absolute right-2 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600 text-sm leading-none ${_fv('pacNascimento')?'':'hidden'}" onclick="const e=this.previousElementSibling;e.value='';e.dispatchEvent(new Event('input',{bubbles:true}))">×</button></div>
+                                            </div>
+                                            <div>
+                                                <label class="block text-[10px] font-bold text-teal-700 uppercase tracking-wide mb-1">Sexo</label>
+                                                <select id="fa-pac-sexo" class="w-full border border-teal-300 rounded-lg p-2 text-xs focus:ring-2 focus:ring-teal-400 bg-white">
+                                                    <option value="" ${!_fv('pacSexo')?'selected':''}>—</option>
+                                                    <option value="M" ${_fv('pacSexo')==='M'?'selected':''}>M</option>
+                                                    <option value="F" ${_fv('pacSexo')==='F'?'selected':''}>F</option>
+                                                    <option value="I" ${_fv('pacSexo')==='I'?'selected':''}>Ignorado</option>
+                                                </select>
+                                            </div>
+                                            <div>
+                                                <label class="block text-[10px] font-bold text-teal-700 uppercase tracking-wide mb-1">Raça/Cor</label>
+                                                <div class="relative"><input type="text" id="fa-pac-raca" value="${_fv('pacRaca')}" placeholder="Ex: Parda" oninput="this.nextElementSibling.classList.toggle('hidden',!this.value)" class="w-full border border-teal-300 rounded-lg p-2 pr-6 text-xs focus:ring-2 focus:ring-teal-400 bg-white"><button type="button" tabindex="-1" class="absolute right-2 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600 text-sm leading-none ${_fv('pacRaca')?'':'hidden'}" onclick="const e=this.previousElementSibling;e.value='';e.dispatchEvent(new Event('input',{bubbles:true}))">×</button></div>
+                                            </div>
+                                        </div>
+                                        <!-- Nome da Mãe + Nome do Pai -->
+                                        <div class="grid grid-cols-2 gap-2">
+                                            <div>
+                                                <label class="block text-[10px] font-bold text-teal-700 uppercase tracking-wide mb-1">Nome da Mãe</label>
+                                                <div class="relative"><input type="text" id="fa-pac-mae" value="${_fv('pacMae')}" placeholder="Nome completo da mãe" oninput="this.nextElementSibling.classList.toggle('hidden',!this.value)" class="w-full border border-teal-300 rounded-lg p-2 pr-6 text-xs focus:ring-2 focus:ring-teal-400 bg-white"><button type="button" tabindex="-1" class="absolute right-2 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600 text-sm leading-none ${_fv('pacMae')?'':'hidden'}" onclick="const e=this.previousElementSibling;e.value='';e.dispatchEvent(new Event('input',{bubbles:true}))">×</button></div>
+                                            </div>
+                                            <div>
+                                                <label class="block text-[10px] font-bold text-teal-700 uppercase tracking-wide mb-1">Nome do Pai</label>
+                                                <div class="relative"><input type="text" id="fa-pac-pai" value="${_fv('pacPai')}" placeholder="Nome completo do pai" oninput="this.nextElementSibling.classList.toggle('hidden',!this.value)" class="w-full border border-teal-300 rounded-lg p-2 pr-6 text-xs focus:ring-2 focus:ring-teal-400 bg-white"><button type="button" tabindex="-1" class="absolute right-2 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600 text-sm leading-none ${_fv('pacPai')?'':'hidden'}" onclick="const e=this.previousElementSibling;e.value='';e.dispatchEvent(new Event('input',{bubbles:true}))">×</button></div>
+                                            </div>
+                                        </div>
+                                    </div>
+                                </details>
+
+                                <!-- FA: Endereço (fechada) -->
+                                <details class="border border-teal-200 rounded-lg bg-white overflow-hidden">
+                                    <summary class="flex items-center gap-2 px-3 py-2 text-xs font-bold text-teal-800 cursor-pointer select-none hover:bg-teal-50 list-none">
+                                        <span class="mr-1">📍</span> Endereço
+                                    </summary>
+                                    <div class="px-3 pb-3 pt-2 space-y-2">
+                                        <!-- CEP com botão ViaCEP -->
+                                        <div class="flex gap-2 items-end">
+                                            <div class="w-36">
+                                                <label class="block text-[10px] font-bold text-teal-700 uppercase tracking-wide mb-1">CEP</label>
+                                                <div class="relative"><input type="text" id="fa-pac-cep" value="${_fv('pacCep')}" placeholder="00000-000" maxlength="9" oninput="this.nextElementSibling.classList.toggle('hidden',!this.value);window._faViaCep(this.value)" class="w-full border border-teal-300 rounded-lg p-2 pr-6 text-xs focus:ring-2 focus:ring-teal-400 bg-white font-mono"><button type="button" tabindex="-1" class="absolute right-2 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600 text-sm leading-none ${_fv('pacCep')?'':'hidden'}" onclick="const e=this.previousElementSibling;e.value='';e.dispatchEvent(new Event('input',{bubbles:true}))">×</button></div>
+                                            </div>
+                                            <span id="fa-cep-loading" class="hidden text-[10px] text-teal-600 pb-2">🔍 Buscando...</span>
+                                        </div>
+                                        <!-- Logradouro + Número + Complemento -->
+                                        <div class="grid grid-cols-4 gap-2">
+                                            <div class="col-span-2">
+                                                <label class="block text-[10px] font-bold text-teal-700 uppercase tracking-wide mb-1">Logradouro</label>
+                                                <div class="relative"><input type="text" id="fa-pac-logradouro" value="${_fv('pacLogradouro')}" placeholder="Rua, Av., Travessa..." oninput="this.nextElementSibling.classList.toggle('hidden',!this.value)" class="w-full border border-teal-300 rounded-lg p-2 pr-6 text-xs focus:ring-2 focus:ring-teal-400 bg-white"><button type="button" tabindex="-1" class="absolute right-2 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600 text-sm leading-none ${_fv('pacLogradouro')?'':'hidden'}" onclick="const e=this.previousElementSibling;e.value='';e.dispatchEvent(new Event('input',{bubbles:true}))">×</button></div>
+                                            </div>
+                                            <div>
+                                                <label class="block text-[10px] font-bold text-teal-700 uppercase tracking-wide mb-1">Número</label>
+                                                <div class="relative"><input type="text" id="fa-pac-numero" value="${_fv('pacNumero')}" placeholder="Nº / S/N" oninput="this.nextElementSibling.classList.toggle('hidden',!this.value)" class="w-full border border-teal-300 rounded-lg p-2 pr-6 text-xs focus:ring-2 focus:ring-teal-400 bg-white"><button type="button" tabindex="-1" class="absolute right-2 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600 text-sm leading-none ${_fv('pacNumero')?'':'hidden'}" onclick="const e=this.previousElementSibling;e.value='';e.dispatchEvent(new Event('input',{bubbles:true}))">×</button></div>
+                                            </div>
+                                            <div>
+                                                <label class="block text-[10px] font-bold text-teal-700 uppercase tracking-wide mb-1">Complemento</label>
+                                                <div class="relative"><input type="text" id="fa-pac-complemento" value="${_fv('pacComplemento')}" placeholder="Apto, Bloco..." oninput="this.nextElementSibling.classList.toggle('hidden',!this.value)" class="w-full border border-teal-300 rounded-lg p-2 pr-6 text-xs focus:ring-2 focus:ring-teal-400 bg-white"><button type="button" tabindex="-1" class="absolute right-2 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600 text-sm leading-none ${_fv('pacComplemento')?'':'hidden'}" onclick="const e=this.previousElementSibling;e.value='';e.dispatchEvent(new Event('input',{bubbles:true}))">×</button></div>
+                                            </div>
+                                        </div>
+                                        <!-- Bairro + Município + UF + IBGE -->
+                                        <div class="grid grid-cols-4 gap-2">
+                                            <div>
+                                                <label class="block text-[10px] font-bold text-teal-700 uppercase tracking-wide mb-1">Bairro</label>
+                                                <div class="relative"><input type="text" id="fa-pac-bairro" value="${_fv('pacBairro')}" placeholder="Bairro" oninput="this.nextElementSibling.classList.toggle('hidden',!this.value)" class="w-full border border-teal-300 rounded-lg p-2 pr-6 text-xs focus:ring-2 focus:ring-teal-400 bg-white"><button type="button" tabindex="-1" class="absolute right-2 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600 text-sm leading-none ${_fv('pacBairro')?'':'hidden'}" onclick="const e=this.previousElementSibling;e.value='';e.dispatchEvent(new Event('input',{bubbles:true}))">×</button></div>
+                                            </div>
+                                            <div class="col-span-2">
+                                                <label class="block text-[10px] font-bold text-teal-700 uppercase tracking-wide mb-1">Município</label>
+                                                <div class="relative"><input type="text" id="fa-pac-municipio" value="${_fv('pacMunicipio')}" placeholder="Cidade" oninput="this.nextElementSibling.classList.toggle('hidden',!this.value)" class="w-full border border-teal-300 rounded-lg p-2 pr-6 text-xs focus:ring-2 focus:ring-teal-400 bg-white"><button type="button" tabindex="-1" class="absolute right-2 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600 text-sm leading-none ${_fv('pacMunicipio')?'':'hidden'}" onclick="const e=this.previousElementSibling;e.value='';e.dispatchEvent(new Event('input',{bubbles:true}))">×</button></div>
+                                            </div>
+                                            <div class="grid grid-cols-2 gap-1">
+                                                <div>
+                                                    <label class="block text-[10px] font-bold text-teal-700 uppercase tracking-wide mb-1">UF</label>
+                                                    <div class="relative"><input type="text" id="fa-pac-uf" value="${_fv('pacUf')}" placeholder="UF" maxlength="2" oninput="this.nextElementSibling.classList.toggle('hidden',!this.value)" class="w-full border border-teal-300 rounded-lg p-2 pr-5 text-xs focus:ring-2 focus:ring-teal-400 bg-white uppercase"><button type="button" tabindex="-1" class="absolute right-1.5 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600 text-sm leading-none ${_fv('pacUf')?'':'hidden'}" onclick="const e=this.previousElementSibling;e.value='';e.dispatchEvent(new Event('input',{bubbles:true}))">×</button></div>
+                                                </div>
+                                                <div>
+                                                    <label class="block text-[10px] font-bold text-teal-700 uppercase tracking-wide mb-1">IBGE</label>
+                                                    <div class="relative"><input type="text" id="fa-pac-ibge" value="${_fv('pacIbge')}" placeholder="IBGE" oninput="this.nextElementSibling.classList.toggle('hidden',!this.value)" class="w-full border border-teal-300 rounded-lg p-2 pr-5 text-xs focus:ring-2 focus:ring-teal-400 bg-white font-mono"><button type="button" tabindex="-1" class="absolute right-1.5 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600 text-sm leading-none ${_fv('pacIbge')?'':'hidden'}" onclick="const e=this.previousElementSibling;e.value='';e.dispatchEvent(new Event('input',{bubbles:true}))">×</button></div>
+                                                </div>
+                                            </div>
+                                        </div>
+                                    </div>
+                                </details>
+
+                                <!-- FA: Contato (fechada) -->
+                                <details class="border border-teal-200 rounded-lg bg-white overflow-hidden">
+                                    <summary class="flex items-center gap-2 px-3 py-2 text-xs font-bold text-teal-800 cursor-pointer select-none hover:bg-teal-50 list-none">
+                                        <span class="mr-1">📞</span> Contato
+                                    </summary>
+                                    <div class="px-3 pb-3 pt-2 space-y-2">
+                                        <!-- Tel1 + Tel2 -->
+                                        <div class="grid grid-cols-2 gap-2">
+                                            <div>
+                                                <label class="block text-[10px] font-bold text-teal-700 uppercase tracking-wide mb-1">Telefone 1</label>
+                                                <div class="relative"><input type="text" id="fa-pac-tel1" value="${_fv('pacTel1')}" placeholder="(00) 00000-0000" oninput="this.nextElementSibling.classList.toggle('hidden',!this.value)" class="w-full border border-teal-300 rounded-lg p-2 pr-6 text-xs focus:ring-2 focus:ring-teal-400 bg-white font-mono"><button type="button" tabindex="-1" class="absolute right-2 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600 text-sm leading-none ${_fv('pacTel1')?'':'hidden'}" onclick="const e=this.previousElementSibling;e.value='';e.dispatchEvent(new Event('input',{bubbles:true}))">×</button></div>
+                                            </div>
+                                            <div>
+                                                <label class="block text-[10px] font-bold text-teal-700 uppercase tracking-wide mb-1">Telefone 2</label>
+                                                <div class="relative"><input type="text" id="fa-pac-tel2" value="${_fv('pacTel2')}" placeholder="(00) 00000-0000" oninput="this.nextElementSibling.classList.toggle('hidden',!this.value)" class="w-full border border-teal-300 rounded-lg p-2 pr-6 text-xs focus:ring-2 focus:ring-teal-400 bg-white font-mono"><button type="button" tabindex="-1" class="absolute right-2 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600 text-sm leading-none ${_fv('pacTel2')?'':'hidden'}" onclick="const e=this.previousElementSibling;e.value='';e.dispatchEvent(new Event('input',{bubbles:true}))">×</button></div>
+                                            </div>
+                                        </div>
+                                        <!-- Responsável + Tel Responsável -->
+                                        <div class="grid grid-cols-2 gap-2">
+                                            <div>
+                                                <label class="block text-[10px] font-bold text-teal-700 uppercase tracking-wide mb-1">Responsável <span class="text-teal-400 font-normal normal-case">(opcional)</span></label>
+                                                <div class="relative"><input type="text" id="fa-pac-responsavel" value="${_fv('pacResponsavel')}" placeholder="Nome do responsável" oninput="this.nextElementSibling.classList.toggle('hidden',!this.value)" class="w-full border border-teal-300 rounded-lg p-2 pr-6 text-xs focus:ring-2 focus:ring-teal-400 bg-white"><button type="button" tabindex="-1" class="absolute right-2 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600 text-sm leading-none ${_fv('pacResponsavel')?'':'hidden'}" onclick="const e=this.previousElementSibling;e.value='';e.dispatchEvent(new Event('input',{bubbles:true}))">×</button></div>
+                                            </div>
+                                            <div>
+                                                <label class="block text-[10px] font-bold text-teal-700 uppercase tracking-wide mb-1">Tel. Responsável</label>
+                                                <div class="relative"><input type="text" id="fa-pac-responsavel-tel" value="${_fv('pacResponsavelTel')}" placeholder="(00) 00000-0000" oninput="this.nextElementSibling.classList.toggle('hidden',!this.value)" class="w-full border border-teal-300 rounded-lg p-2 pr-6 text-xs focus:ring-2 focus:ring-teal-400 bg-white font-mono"><button type="button" tabindex="-1" class="absolute right-2 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600 text-sm leading-none ${_fv('pacResponsavelTel')?'':'hidden'}" onclick="const e=this.previousElementSibling;e.value='';e.dispatchEvent(new Event('input',{bubbles:true}))">×</button></div>
+                                            </div>
+                                        </div>
+                                    </div>
+                                </details>
+                                `; })()}
+
                                 <!-- Motivo da Internação -->
                                 <div class="border-b border-teal-100 pb-3 mb-3">
                                     <div class="flex items-center justify-between mb-1">
