@@ -257,10 +257,14 @@ exports.createInstitution = onCall({ cors: ALLOWED_CORS_ORIGINS }, async (reques
  * Callable function for the frontend 'users.js' and 'SaasStaffManager'.
  */
 // Whitelist de origens permitidas para secureInviteUser e resendInviteEmail
+// [FIX-4] Inclui localhost para não quebrar o desenvolvimento local.
+// ALLOWED_CORS_ORIGINS geral já os tinha; INVITE_ALLOWED_ORIGINS estava incompleto.
 const INVITE_ALLOWED_ORIGINS = [
     'https://sistema.regexmed.com.br',
     'https://fila-atendimento-472912.web.app',
     'https://fila-atendimento-472912.firebaseapp.com',
+    'http://localhost:5000',
+    'http://localhost:3000',
 ];
 
 // Handler CORS explícito — resolve preflight OPTIONS de forma confiável
@@ -324,7 +328,8 @@ exports.secureInviteUser = onRequest({ secrets: [resendKey], region: 'southameri
         if (establishmentId && !isSuperAdmin) {
             const callerDoc = await db.doc(`institutions/${establishmentId}/users/${decodedToken.uid}`).get();
             const callerData = callerDoc.data();
-            const isAdmin = callerData && callerData.roles && (callerData.roles.includes('admin') || callerData.roles.includes('ADM'));
+            // [FIX-3] Usar estritamente 'ADM' (padrão das Firestore Rules). 'admin' era legado.
+            const isAdmin = callerData && callerData.roles && callerData.roles.includes('ADM');
             if (!isAdmin) {
                 return res.status(403).send({ error: 'Apenas administradores locais podem gerenciar usuários nesta instituição.' });
             }
@@ -596,8 +601,8 @@ exports.resendInviteEmail = onRequest({ secrets: [resendKey], region: 'southamer
         if (!isSuperAdmin && institutionId) {
             const callerDoc = await db.doc(`institutions/${institutionId}/users/${decodedToken.uid}`).get();
             const callerData = callerDoc.data();
-            const isAdmin = callerData && callerData.roles &&
-                (callerData.roles.includes('admin') || callerData.roles.includes('ADM'));
+            // [FIX-3] Usar estritamente 'ADM' (padrão das Firestore Rules). 'admin' era legado.
+            const isAdmin = callerData && callerData.roles && callerData.roles.includes('ADM');
             if (!isAdmin) return res.status(403).send({ error: 'Apenas administradores podem reenviar convites.' });
         } else if (!isSuperAdmin) {
             return res.status(403).send({ error: 'Permissão negada.' });
@@ -732,7 +737,8 @@ exports.manageStaffStatus = onCall({ cors: ALLOWED_CORS_ORIGINS }, async (reques
     if (establishmentId && !isSuperAdmin) {
         const callerDoc = await db.doc(`institutions/${establishmentId}/users/${request.auth.uid}`).get();
         const callerData = callerDoc.data();
-        const isAdmin = callerData && callerData.roles && (callerData.roles.includes('admin') || callerData.roles.includes('ADM'));
+        // [FIX-3] Usar estritamente 'ADM' (padrão das Firestore Rules). 'admin' era legado.
+        const isAdmin = callerData && callerData.roles && callerData.roles.includes('ADM');
         if (!isAdmin) {
             throw new HttpsError('permission-denied', 'Only admins can manage users within the institution.');
         }
@@ -841,9 +847,10 @@ exports.assignInstitutionAdmin = onCall({ cors: ALLOWED_CORS_ORIGINS }, async (r
                 });
             }
 
-            // Ensure activeInstitutionId points to this institution
+            // [FIX-5] Apenas garante que a instituição está no array do perfil global.
+            // Removido activeInstitutionId para não forçar troca de unidade ativa e
+            // quebrar a sessão corrente do utilizador em outra instituição.
             await db.doc(`user_profiles/${userId}`).set({
-                activeInstitutionId: institutionId,
                 institutions: FieldValue.arrayUnion(institutionId)
             }, { merge: true });
 
@@ -2081,7 +2088,7 @@ exports.antigravitySendEmail = onCall({ secrets: [resendKey], cors: ALLOWED_CORS
  *
  * Auditoria: cada chamada gera entrada em Cloud Logging com uid para conformidade LGPD.
  */
-exports.getUnitSecret = onCall({ cors: ALLOWED_CORS_ORIGINS }, async (request) => {
+exports.getUnitSecret = onCall({ region: 'southamerica-east1', cors: ALLOWED_CORS_ORIGINS }, async (request) => {
     // ── Verificação de autenticação ─────────────────────────────────────
     // Em onCall, request.auth é populado automaticamente pelo Firebase SDK.
     // Se o token for inválido/expirado, o SDK rejeita antes de chegar aqui.
@@ -2145,7 +2152,7 @@ exports.getUnitSecret = onCall({ cors: ALLOWED_CORS_ORIGINS }, async (request) =
  *
  * ATENÇÃO: rotacionar a chave invalida todos os QR Codes já gerados com a chave anterior.
  */
-exports.provisionUnitSecret = onCall({ cors: ALLOWED_CORS_ORIGINS }, async (request) => {
+exports.provisionUnitSecret = onCall({ region: 'southamerica-east1', cors: ALLOWED_CORS_ORIGINS }, async (request) => {
     if (!request.auth) {
         throw new HttpsError('unauthenticated', 'Autenticação obrigatória.');
     }

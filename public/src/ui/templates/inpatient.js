@@ -39,6 +39,15 @@ export const inpatient = (patients, userUid, state) => {
         if (raw) savedSectors = JSON.parse(raw);
     } catch (e) { /* ignore parse errors */ }
 
+    // --- View mode: 'table' | 'grid' ---
+    const viewModeKey = `inpatient_view_mode_${instId}`;
+    const viewMode = localStorage.getItem(viewModeKey) || 'table';
+
+    // --- Selection state ---
+    if (!window._inpatientSelected) window._inpatientSelected = new Set();
+    const selMode = !!window._inpatientSelMode;
+    const selected = window._inpatientSelected;
+
     // --- Group beds by resolved sector ---
     const sectorMap = new Map(); // sectorId -> { name, beds[] }
     const unassignedBeds = [];
@@ -95,7 +104,7 @@ export const inpatient = (patients, userUid, state) => {
         return '';
     };
 
-    // --- Render individual bed card ---
+    // --- Render individual bed card (grid view) ---
     const renderBed = (bed) => {
         let contentHtml = '';
 
@@ -111,11 +120,20 @@ export const inpatient = (patients, userUid, state) => {
                 timeStr = `<span data-wait-from="${secs}" data-wait-format="long">${label}</span>`;
             }
 
+            const isSelected = selected.has(adm.id);
+
             contentHtml = `
-                 <div class="mt-2 p-2 bg-white rounded-lg border shadow-sm cursor-grab active:cursor-grabbing border-blue-200 hover:shadow-md transition"
-                      draggable="true" 
+                 <div class="mt-2 p-2 bg-white rounded-lg border shadow-sm cursor-grab active:cursor-grabbing border-blue-200 hover:shadow-md transition ${isSelected ? 'ring-2 ring-blue-500' : ''}"
+                      draggable="true"
                       ondragstart="event.dataTransfer.setData('text/plain', '${adm.id}'); event.dataTransfer.effectAllowed='move'; this.style.opacity='0.5';"
                       ondragend="this.style.opacity='1';">
+                     ${selMode ? `
+                     <div class="flex items-center gap-2 mb-2 pb-2 border-b border-slate-100">
+                         <input type="checkbox" ${isSelected ? 'checked' : ''}
+                             onchange="window._inpatientToggleSelect('${adm.id}', this.checked)"
+                             class="rounded border-slate-300 text-blue-600 focus:ring-blue-500 w-4 h-4 cursor-pointer">
+                         <span class="text-[10px] text-slate-500">Selecionar</span>
+                     </div>` : ''}
                      <p class="font-bold text-slate-800 text-sm truncate" title="${adm.patientName}">${adm.patientName}</p>
                      <div class="text-[10px] text-slate-500 mt-1 flex justify-between items-center bg-slate-50 px-1 py-0.5 rounded border border-slate-100">
                         <span class="font-semibold text-blue-600 flex items-center gap-1">⌚ ${timeStr}</span>
@@ -164,6 +182,142 @@ export const inpatient = (patients, userUid, state) => {
                 </div>
                 <div class="flex-1">
                     ${contentHtml}
+                </div>
+            </div>
+        `;
+    };
+
+    // --- Render expanded admissions TABLE ---
+    const renderAdmissionsTable = () => {
+        if (admissions.length === 0) {
+            return `
+                <div class="bg-white rounded-2xl border border-slate-200 shadow-sm flex flex-col items-center justify-center p-16 text-center">
+                    <span class="text-5xl mb-4 opacity-30">🛏️</span>
+                    <h3 class="text-lg font-bold text-slate-600 mb-1">Nenhum paciente internado</h3>
+                    <p class="text-sm text-slate-400">Quando pacientes forem admitidos, aparecerão aqui.</p>
+                </div>
+            `;
+        }
+
+        const allSelected = admissions.length > 0 && admissions.every(a => selected.has(a.id));
+
+        const typeColors = {
+            'Clinico':    'bg-blue-50 text-blue-700 border-blue-200',
+            'Cirurgico':  'bg-red-50 text-red-700 border-red-200',
+            'Pediatrico': 'bg-green-50 text-green-700 border-green-200',
+            'Obstetrico': 'bg-pink-50 text-pink-700 border-pink-200',
+        };
+
+        // Sort: by sector name then by admission date (oldest first)
+        const enriched = admissions.map(adm => {
+            const bed = rawBeds.find(b => b.id === adm.bed);
+            const sector = bed ? findSectorAncestor(bed) : null;
+            return { adm, bed, sector, sectorName: sector?.name || 'Sem Setor' };
+        }).sort((a, b) => {
+            const sc = a.sectorName.localeCompare(b.sectorName);
+            if (sc !== 0) return sc;
+            return (a.adm.admissionDate?.seconds || 0) - (b.adm.admissionDate?.seconds || 0);
+        });
+
+        const rows = enriched.map(({ adm, bed, sector, sectorName }) => {
+            let timeStr = '--';
+            let admDateStr = '';
+            if (adm.admissionDate?.seconds) {
+                const secs = adm.admissionDate.seconds;
+                const diffMins = Math.floor((Date.now() - secs * 1000) / 60000);
+                const hours = Math.floor(diffMins / 60);
+                const days = Math.floor(hours / 24);
+                timeStr = days > 0 ? `${days}d ${hours % 24}h` : `${hours}h ${diffMins % 60}m`;
+                admDateStr = new Date(secs * 1000).toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit', year: '2-digit' });
+            }
+
+            const isSelected = selected.has(adm.id);
+            const typeColor = typeColors[adm.type] || 'bg-slate-50 text-slate-600 border-slate-200';
+
+            return `
+                <tr class="border-b border-slate-100 hover:bg-slate-50/80 transition-colors ${isSelected ? 'bg-blue-50 hover:bg-blue-50' : ''}">
+                    ${selMode ? `
+                    <td class="py-3.5 pl-4 pr-2 w-10">
+                        <input type="checkbox" ${isSelected ? 'checked' : ''}
+                            onchange="window._inpatientToggleSelect('${adm.id}', this.checked)"
+                            class="rounded border-slate-300 text-blue-600 focus:ring-blue-500 w-4 h-4 cursor-pointer">
+                    </td>` : ''}
+                    <td class="py-3.5 px-4">
+                        <div class="font-bold text-slate-800 text-sm">${bed?.name || adm.bed || '—'}</div>
+                        <div class="text-[10px] text-slate-400 mt-0.5 font-medium">${sectorName}</div>
+                    </td>
+                    <td class="py-3.5 px-4 min-w-[180px]">
+                        <div class="font-semibold text-slate-800 leading-tight">${adm.patientName}</div>
+                        ${adm.patientCpf ? `<div class="text-[10px] text-slate-400 font-mono mt-0.5">${adm.patientCpf}</div>` : ''}
+                    </td>
+                    <td class="py-3.5 px-4">
+                        <span class="text-xs font-bold px-2 py-1 rounded-full border ${typeColor}">${adm.type || '—'}</span>
+                    </td>
+                    <td class="py-3.5 px-4">
+                        <span class="font-mono text-sm font-bold text-violet-700">${adm.admissionCid || '—'}</span>
+                    </td>
+                    <td class="py-3.5 px-4 text-sm text-slate-600 whitespace-nowrap">
+                        ${adm.doctorName ? `Dr(a). ${adm.doctorName.split(' ')[0]}` : '—'}
+                    </td>
+                    <td class="py-3.5 px-4 whitespace-nowrap">
+                        <div class="text-sm font-bold text-blue-600 flex items-center gap-1">
+                            <span>⌚</span>
+                            <span data-wait-from="${adm.admissionDate?.seconds || ''}" data-wait-format="long">${timeStr}</span>
+                        </div>
+                        ${admDateStr ? `<div class="text-[10px] text-slate-400 mt-0.5">desde ${admDateStr}</div>` : ''}
+                    </td>
+                    <td class="py-3.5 px-4">
+                        <div class="flex gap-1 justify-end">
+                            <button data-action="print-aih" data-id="${adm.patientId}"
+                                class="text-xs px-2.5 py-1.5 bg-violet-100 hover:bg-violet-200 text-violet-700 font-bold rounded-lg transition whitespace-nowrap" title="Imprimir AIH">
+                                📋 AIH
+                            </button>
+                            <button onclick="window.openDischargeModal('${adm.id}')"
+                                class="text-xs px-2.5 py-1.5 bg-slate-100 hover:bg-red-50 hover:text-red-700 text-slate-700 font-bold rounded-lg transition whitespace-nowrap border border-transparent hover:border-red-200" title="Alta individual">
+                                Alta
+                            </button>
+                            <button onclick="window.openPatientChart('${adm.patientId}')"
+                                class="text-xs px-2.5 py-1.5 bg-blue-100 hover:bg-blue-200 text-blue-700 font-bold rounded-lg transition" title="Prontuário">
+                                📂
+                            </button>
+                        </div>
+                    </td>
+                </tr>
+            `;
+        }).join('');
+
+        return `
+            <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+                <div class="overflow-x-auto">
+                    <table class="w-full text-left border-collapse">
+                        <thead>
+                            <tr class="bg-slate-50 border-b-2 border-slate-200">
+                                ${selMode ? `
+                                <th class="py-3.5 pl-4 pr-2 w-10">
+                                    <input type="checkbox" ${allSelected ? 'checked' : ''}
+                                        onchange="window._inpatientSelectAll(this.checked)"
+                                        class="rounded border-slate-300 text-blue-600 focus:ring-blue-500 w-4 h-4 cursor-pointer"
+                                        title="Selecionar todos">
+                                </th>` : ''}
+                                <th class="py-3.5 px-4 text-xs font-bold text-slate-500 uppercase tracking-wider whitespace-nowrap">Leito / Setor</th>
+                                <th class="py-3.5 px-4 text-xs font-bold text-slate-500 uppercase tracking-wider">Paciente</th>
+                                <th class="py-3.5 px-4 text-xs font-bold text-slate-500 uppercase tracking-wider">Tipo</th>
+                                <th class="py-3.5 px-4 text-xs font-bold text-slate-500 uppercase tracking-wider">CID</th>
+                                <th class="py-3.5 px-4 text-xs font-bold text-slate-500 uppercase tracking-wider whitespace-nowrap">Médico Resp.</th>
+                                <th class="py-3.5 px-4 text-xs font-bold text-slate-500 uppercase tracking-wider whitespace-nowrap">Internado há</th>
+                                <th class="py-3.5 px-4 text-xs font-bold text-slate-500 uppercase tracking-wider text-right whitespace-nowrap">Ações</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            ${rows}
+                        </tbody>
+                    </table>
+                </div>
+                <div class="px-4 py-3 bg-slate-50 border-t border-slate-100 flex items-center justify-between">
+                    <span class="text-xs text-slate-400">${admissions.length} paciente${admissions.length !== 1 ? 's' : ''} internado${admissions.length !== 1 ? 's' : ''}</span>
+                    ${selMode && selected.size > 0 ? `
+                    <span class="text-xs font-bold text-blue-600">${selected.size} selecionado${selected.size > 1 ? 's' : ''}</span>
+                    ` : ''}
                 </div>
             </div>
         `;
@@ -261,7 +415,7 @@ export const inpatient = (patients, userUid, state) => {
     // --- Sector Filter Dropdown ---
     const sectorFilterHtml = allSectors.length > 0 ? `
         <div class="relative" id="sector-filter-wrapper">
-            <button onclick="document.getElementById('sector-filter-dropdown').classList.toggle('hidden')" 
+            <button onclick="document.getElementById('sector-filter-dropdown').classList.toggle('hidden')"
                 class="bg-white border border-slate-200 hover:border-blue-400 text-slate-700 font-bold py-2 px-4 rounded-xl shadow-sm transition flex items-center gap-2 text-sm shrink-0">
                 <svg class="w-4 h-4 text-blue-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 4a1 1 0 011-1h16a1 1 0 011 1v2.586a1 1 0 01-.293.707l-6.414 6.414a1 1 0 00-.293.707V17l-4 4v-6.586a1 1 0 00-.293-.707L3.293 7.293A1 1 0 013 6.586V4z"></path></svg>
                 Setores
@@ -278,7 +432,7 @@ export const inpatient = (patients, userUid, state) => {
                 <div class="p-2 space-y-1">
                     ${allSectors.map(s => `
                         <label class="flex items-center gap-2.5 p-2 rounded-lg hover:bg-slate-50 cursor-pointer transition group">
-                            <input type="checkbox" value="${s.id}" ${visibleSectorIds.has(s.id) ? 'checked' : ''} 
+                            <input type="checkbox" value="${s.id}" ${visibleSectorIds.has(s.id) ? 'checked' : ''}
                                 onchange="window.toggleSectorFilter('${s.id}', this.checked)"
                                 class="rounded border-slate-300 text-blue-600 focus:ring-blue-500 w-4 h-4">
                             <div class="flex-1 min-w-0">
@@ -292,7 +446,7 @@ export const inpatient = (patients, userUid, state) => {
         </div>
     ` : '';
 
-    // --- Render wards (filtered) ---
+    // --- Render grid wards (filtered, for grid view) ---
     let wardsHtml = '';
     const sortedSectorIds = Array.from(sectorMap.keys()).sort((a, b) => {
         const na = sectorMap.get(a).name;
@@ -301,7 +455,7 @@ export const inpatient = (patients, userUid, state) => {
     });
 
     sortedSectorIds.forEach(sectorId => {
-        if (!visibleSectorIds.has(sectorId)) return; // Skip filtered-out sectors
+        if (!visibleSectorIds.has(sectorId)) return;
 
         const sectorData = sectorMap.get(sectorId);
         const wardBeds = sectorData.beds;
@@ -353,32 +507,53 @@ export const inpatient = (patients, userUid, state) => {
         `;
     }
 
-    // --- Define sector filter functions on window (script tags in innerHTML don't execute) ---
+    // --- Define window functions ---
     const allSectorIds = allSectors.map(s => s.id);
 
     window.toggleSectorFilter = function (sectorId, isChecked) {
         let current = [];
         try { current = JSON.parse(localStorage.getItem(storageKey)) || []; } catch (e) { }
-
-        if (!Array.isArray(current) || current.length === 0) {
-            current = [...allSectorIds];
-        }
-
-        if (isChecked && !current.includes(sectorId)) {
-            current.push(sectorId);
-        } else if (!isChecked) {
-            current = current.filter(id => id !== sectorId);
-        }
-
+        if (!Array.isArray(current) || current.length === 0) current = [...allSectorIds];
+        if (isChecked && !current.includes(sectorId)) current.push(sectorId);
+        else if (!isChecked) current = current.filter(id => id !== sectorId);
         localStorage.setItem(storageKey, JSON.stringify(current));
         if (window.renderCurrentView) window.renderCurrentView();
     };
 
     window.toggleAllSectors = function (selectAll) {
-        if (selectAll) {
-            localStorage.setItem(storageKey, JSON.stringify([...allSectorIds]));
-        } else {
-            localStorage.setItem(storageKey, JSON.stringify([]));
+        localStorage.setItem(storageKey, JSON.stringify(selectAll ? [...allSectorIds] : []));
+        if (window.renderCurrentView) window.renderCurrentView();
+    };
+
+    window._inpatientToggleSelect = function (admId, isChecked) {
+        if (!window._inpatientSelected) window._inpatientSelected = new Set();
+        if (isChecked) window._inpatientSelected.add(admId);
+        else window._inpatientSelected.delete(admId);
+        if (window.renderCurrentView) window.renderCurrentView();
+    };
+
+    window._inpatientSelectAll = function (checked) {
+        if (!window._inpatientSelected) window._inpatientSelected = new Set();
+        const adms = window.state?.activeInpatients || [];
+        if (checked) adms.forEach(a => window._inpatientSelected.add(a.id));
+        else window._inpatientSelected.clear();
+        if (window.renderCurrentView) window.renderCurrentView();
+    };
+
+    window._inpatientSetView = function (mode) {
+        localStorage.setItem(viewModeKey, mode);
+        if (mode === 'grid') {
+            // When switching to grid, exit selection mode
+            window._inpatientSelMode = false;
+            if (window._inpatientSelected) window._inpatientSelected.clear();
+        }
+        if (window.renderCurrentView) window.renderCurrentView();
+    };
+
+    window._inpatientToggleSelMode = function () {
+        window._inpatientSelMode = !window._inpatientSelMode;
+        if (!window._inpatientSelMode && window._inpatientSelected) {
+            window._inpatientSelected.clear();
         }
         if (window.renderCurrentView) window.renderCurrentView();
     };
@@ -395,35 +570,66 @@ export const inpatient = (patients, userUid, state) => {
         document.addEventListener('click', window._sectorFilterClickHandler);
     }
 
+    // --- Header action buttons ---
+    const viewToggleBtn = `
+        <button onclick="window._inpatientSetView('${viewMode === 'table' ? 'grid' : 'table'}')"
+            class="bg-white border border-slate-200 hover:border-blue-400 text-slate-700 font-bold py-2 px-4 rounded-xl shadow-sm transition flex items-center gap-2 text-sm shrink-0">
+            ${viewMode === 'table'
+                ? `<svg class="w-4 h-4 text-slate-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2V6zM14 6a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2V6zM4 16a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2v-2zM14 16a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2v-2z"></path></svg> Mapa`
+                : `<svg class="w-4 h-4 text-slate-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 10h18M3 14h18M3 6h18M3 18h18"></path></svg> Lista`}
+        </button>
+    `;
+
+    const selToggleBtn = viewMode === 'table' && admissions.length > 0 ? `
+        <button onclick="window._inpatientToggleSelMode()"
+            class="${selMode
+                ? 'bg-blue-600 border-blue-700 text-white shadow-inner'
+                : 'bg-white border-slate-200 hover:border-blue-400 text-slate-700'} border font-bold py-2 px-4 rounded-xl shadow-sm transition flex items-center gap-2 text-sm shrink-0">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg>
+            ${selMode ? 'Cancelar seleção' : 'Selecionar'}
+        </button>
+    ` : '';
+
+    const batchDischargeBtn = selMode && selected.size > 0 ? `
+        <button onclick="window.inpatientBatchDischarge()"
+            class="bg-red-600 hover:bg-red-700 border border-red-700 text-white font-bold py-2 px-5 rounded-xl shadow-md transition flex items-center gap-2 text-sm shrink-0 animate-pulse-once">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1"></path></svg>
+            Encerrar (${selected.size})
+        </button>
+    ` : '';
+
     return `
         <div class="h-full flex flex-col bg-slate-50">
-            <div class="p-4 lg:p-6 border-b bg-white flex justify-between items-center shadow-sm shrink-0">
+            <div class="p-4 lg:p-6 border-b bg-white flex flex-wrap justify-between items-center gap-3 shadow-sm shrink-0">
                 <div class="flex items-center gap-3">
                     <div class="p-2.5 bg-blue-100 text-blue-600 rounded-xl">
                        <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16m14 0h2m-2 0h-5m-9 0H3m2 0h5M9 7h1m-1 4h1m4-4h1m-1 4h1m-5 10v-5a1 1 0 011-1h2a1 1 0 011 1v5m-4 0h4"></path></svg>
                     </div>
                     <div>
-                        <h1 class="text-xl lg:text-2xl font-black text-slate-800 tracking-tight">Mapa de Leitos Clínicos</h1>
-                        <p class="text-xs text-slate-500 font-medium">Gestão de ocupação, admissões e altas em tempo real.</p>
+                        <h1 class="text-xl lg:text-2xl font-black text-slate-800 tracking-tight">Enfermaria</h1>
+                        <p class="text-xs text-slate-500 font-medium">Gestão de pacientes internados em tempo real.</p>
                     </div>
                 </div>
-                <div class="flex flex-col md:flex-row md:items-center gap-3">
-                    ${sectorFilterHtml}
+                <div class="flex flex-wrap items-center gap-2">
+                    ${batchDischargeBtn}
+                    ${selToggleBtn}
+                    ${viewToggleBtn}
+                    ${viewMode === 'grid' ? sectorFilterHtml : ''}
                     <div class="bg-blue-50 text-blue-700 px-4 py-2 rounded-xl text-sm font-bold border border-blue-200 shadow-inner flex items-center gap-2 shrink-0">
-                        <span>Ocupação Total:</span>
+                        <span>Ocupação:</span>
                         <span class="text-lg font-black">${TOTAL_BEDS > 0 ? Math.round((admissions.length / TOTAL_BEDS) * 100) : 0}%</span>
                         <span class="text-xs font-medium text-blue-500 ml-1">(${admissions.length} / ${TOTAL_BEDS})</span>
                     </div>
-                    <button onclick="window.openAdmissionModal()" class="bg-blue-600 hover:bg-blue-700 text-white font-bold py-2 px-6 rounded-xl shadow-md transition flex items-center gap-2 border border-blue-500 shrink-0">
-                        <span class="text-lg leading-none">+</span> Nova Admissão
+                    <button onclick="window.openAdmissionModal()" class="bg-blue-600 hover:bg-blue-700 text-white font-bold py-2 px-5 rounded-xl shadow-md transition flex items-center gap-2 border border-blue-500 shrink-0 text-sm">
+                        <span class="text-base leading-none">+</span> Nova Admissão
                     </button>
                 </div>
             </div>
             <div class="p-4 lg:p-6 flex-1 overflow-y-auto bg-slate-100">
                 ${waitlistHtml}
-                
-                <div class="max-w-[1600px] mx-auto">
-                    ${wardsHtml}
+
+                <div class="max-w-[1800px] mx-auto">
+                    ${viewMode === 'table' ? renderAdmissionsTable() : wardsHtml}
                 </div>
             </div>
 
