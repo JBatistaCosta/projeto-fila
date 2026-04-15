@@ -22,7 +22,7 @@ export class PanelCore {
         this.db = db;
         this.instId = instId;
         this.cfg = panelConfig || {};
-        this.onUpdate = onUpdate || (() => {});
+        this.onUpdate = onUpdate || (() => { });
         this._unsubs = [];
         this._queues = [];     // [{ id, callerLocationIds, _legacyLocationIds }]
         this._lastCallId = null;
@@ -45,7 +45,7 @@ export class PanelCore {
     }
 
     stop() {
-        for (const u of this._unsubs) { try { u(); } catch (_) {} }
+        for (const u of this._unsubs) { try { u(); } catch (_) { } }
         this._unsubs = [];
     }
 
@@ -55,7 +55,7 @@ export class PanelCore {
 
         // Modo retrocompat: a TV antiga não tem queueIds, mas tem _legacyLocationIds
         // já injetado pelo PanelSession.
-        if (queueIds.length === 0 && Array.isArray(this.cfg._legacyLocationIds)) {
+        if (queueIds.length === 0 && Array.isArray(this.cfg._legacyLocationIds) && this.cfg._legacyLocationIds.length > 0) {
             this._queues = [{
                 id: '__legacy__',
                 callerLocationIds: [],
@@ -121,7 +121,7 @@ export class PanelCore {
                 return (data.status || '').startsWith('aguardando-') && !data.isDeleted;
             }).length;
             this._emit({});
-        }, () => {});
+        }, () => { });
         this._unsubs.push(unsubAll);
     }
 
@@ -150,7 +150,7 @@ export class PanelCore {
             if (!snap.exists()) { this._announcement = null; this._emit({}); return; }
             this._announcement = snap.data();
             this._emit({ newAnnouncement: this._announcement });
-        }, () => {});
+        }, () => { });
         this._unsubs.push(unsub);
     }
 
@@ -174,7 +174,7 @@ export class PanelCore {
             if (alertText && alertTs) {
                 this._emit({ command: { type: 'GLOBAL_ALERT', text: alertText, ts: alertTs } });
             }
-        }, () => {});
+        }, () => { });
         this._unsubs.push(unsub);
     }
 

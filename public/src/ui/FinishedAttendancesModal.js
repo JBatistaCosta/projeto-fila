@@ -134,7 +134,7 @@ export const FinishedAttendancesModal = {
             }
 
             const instId = state.institutionId || localStorage.getItem('institutionId');
-            const patientsRef = collection(db, `institutions/${instId}/patients`);
+            const archiveRef = collection(db, `institutions/${instId}/atendimentos_historico`);
 
             const dateVal = document.getElementById('fam-filter-date')?.value;
             let start, end;
@@ -148,8 +148,7 @@ export const FinishedAttendancesModal = {
             }
 
             let q = query(
-                patientsRef,
-                where('status', '==', 'finalizado'),
+                archiveRef,
                 where('receptionTimestamp', '>=', start),
                 where('receptionTimestamp', '<=', end),
                 orderBy('receptionTimestamp', 'desc'),

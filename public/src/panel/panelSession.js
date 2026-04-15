@@ -88,17 +88,26 @@ export class PairedSession {
         if (data.panelId) {
             panelConfig = await _loadPanelDoc(this.db, instId, data.panelId);
         }
-        if (!panelConfig) panelConfig = _legacyConfig(data);
-        else panelConfig = { ...panelConfig, listenCommands: true };
+
+        if (!panelConfig) {
+            panelConfig = _legacyConfig(data);
+        } else {
+            panelConfig = {
+                ...panelConfig,
+                listenCommands: true,
+                _legacyLocationIds: data.linked_location_ids || []
+            };  // INJEÇÃO CRÍTICA: Garante que as salas vinculadas à TV no pareamento 
+            // sejam repassadas para o Core, mesmo usando um layout moderno.
+        }
 
         return {
             instId,
             panelConfig,
             meta: {
-                instName:     data.instName     || 'Clínica',
+                instName: data.instName || 'Clínica',
                 locationName: data.locationName || panelConfig.name || '',
-                logo1:        data.logo1_url    || '',
-                logo2:        data.logo2_url    || '',
+                logo1: data.logo1_url || '',
+                logo2: data.logo2_url || '',
             },
         };
     }
@@ -136,9 +145,9 @@ export class PairedSession {
             const existing = await getDoc(ref);
             if (!existing.exists()) {
                 await setDoc(ref, {
-                    code:      this.pairingCode,
-                    deviceId:  this.deviceId,
-                    status:    'PENDING',
+                    code: this.pairingCode,
+                    deviceId: this.deviceId,
+                    status: 'PENDING',
                     createdAt: serverTimestamp(),
                     updatedAt: serverTimestamp(),
                 });
@@ -162,7 +171,7 @@ export class PairedSession {
             try {
                 // Apenas atualiza code + updatedAt (permitido pela regra UPDATE Caminho 1)
                 await updateDoc(doc(this.db, 'tv_pairings', this.deviceId), {
-                    code:      this.pairingCode,
+                    code: this.pairingCode,
                     updatedAt: serverTimestamp(),
                 });
             } catch (e) { console.warn('[PairedSession] refresh code write failed:', e); }
