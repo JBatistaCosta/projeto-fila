@@ -94,10 +94,6 @@ export function render(state, opts = {}) {
                            text-align:center; max-width:95%; word-break:break-word; letter-spacing:-.01em;">
                     ${c.name || '—'}
                 </p>
-                <!-- "Dirija-se à" -->
-                <p style="font-size:clamp(.9rem,1.8vw,1.25rem); font-weight:500; color:#64748b; margin:0;">
-                    Dirija-se à
-                </p>
                 <!-- Destino colorido -->
                 <div style="background:${ds.bg}; border-radius:12px; padding:12px 36px; max-width:90%; text-align:center;">
                     <p style="font-size:clamp(1.4rem,4vw,3rem); font-weight:800; color:${ds.text}; margin:0; line-height:1.2;">
