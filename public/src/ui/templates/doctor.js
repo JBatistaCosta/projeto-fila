@@ -89,7 +89,13 @@ export const doctor = (patients, userUid, state) => {
         </div>
 
         <div id="doctor-config-panel" class="hidden bg-blue-50 border border-blue-200 p-4 rounded-lg mb-4 shadow-sm">
-            <h3 class="font-bold text-blue-800 mb-3 text-sm uppercase">Dados do Profissional (Salvos neste computador)</h3>
+            <div class="flex items-center justify-between mb-3">
+                <h3 class="font-bold text-blue-800 text-sm uppercase">Dados do Profissional (Salvos neste computador)</h3>
+                <button onclick="document.getElementById('doctor-config-panel').classList.add('hidden')"
+                    class="text-blue-400 hover:text-blue-700 hover:bg-blue-200 rounded-lg p-1 transition" title="Recolher painel">
+                    <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke-width="2.5" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/></svg>
+                </button>
+            </div>
             ${(() => { const _ds = JSON.parse(localStorage.getItem('doctorSettings') || '{}'); const _u = window.state?.user || {}; const _v = (k, fb) => _ds[k] || _u[fb||k] || ''; return `
             <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-4">
                 <div>

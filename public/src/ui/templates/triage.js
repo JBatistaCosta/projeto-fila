@@ -72,7 +72,13 @@ export const triage = (patients, userUid, state) => {
         </div>
 
         <div id="triage-config-panel" class="hidden bg-orange-50 border border-orange-200 p-4 rounded-lg mb-2 mx-2 shadow-sm">
-            <h3 class="font-bold text-orange-800 mb-3 text-sm uppercase">Dados do Profissional (Salvos neste computador)</h3>
+            <div class="flex items-center justify-between mb-3">
+                <h3 class="font-bold text-orange-800 text-sm uppercase">Dados do Profissional (Salvos neste computador)</h3>
+                <button onclick="document.getElementById('triage-config-panel').classList.add('hidden')"
+                    class="text-orange-400 hover:text-orange-700 hover:bg-orange-200 rounded-lg p-1 transition" title="Recolher painel">
+                    <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke-width="2.5" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/></svg>
+                </button>
+            </div>
             <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
                 <div>
                     <label class="block text-xs font-bold text-gray-600 mb-1">Sala de Triagem</label>
