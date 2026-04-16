@@ -522,6 +522,26 @@ export const InstitutionsManager = {
                                 </span>
                             </span>
                         </label>
+
+                        <!-- Chave de Criptografia QR (unit_secrets) -->
+                        <div class="border-t border-slate-800 pt-4 flex flex-col sm:flex-row sm:items-center gap-3">
+                            <div class="flex-1">
+                                <p class="text-sm font-bold text-slate-200 flex items-center gap-2">
+                                    <i data-lucide="key-round" class="w-4 h-4 text-amber-400"></i>
+                                    Chave de Criptografia QR (AES-256)
+                                </p>
+                                <p class="text-[11px] text-slate-500 mt-0.5">
+                                    Necessária para geração e leitura de QR Codes de prontuário. Se a unidade exibir erro "Chave não configurada" no login, clique em Provisionar.
+                                    <br><span class="text-amber-600 font-semibold">Atenção:</span> Rotacionar a chave invalida todos os QR Codes já emitidos.
+                                </p>
+                            </div>
+                            <button type="button"
+                                onclick="window.InstitutionsManager.handleProvisionUnitSecret('${org.id}')"
+                                class="flex-shrink-0 flex items-center gap-2 px-4 py-2 bg-amber-600 hover:bg-amber-500 text-white rounded-lg text-sm font-bold transition-all shadow-lg shadow-amber-500/20">
+                                <i data-lucide="key-round" class="w-4 h-4"></i>
+                                Provisionar / Rotacionar Chave
+                            </button>
+                        </div>
                     </div>
 
                     <!-- CREATE ADMIN (Somente na Criação) -->
@@ -1538,6 +1558,48 @@ export const InstitutionsManager = {
         if (!isConfirmed) return;
         await deleteDoc(doc(this.db, 'hospital_locations', id));
         this.fetchLocations(this.selectedOrg.id);
+    },
+
+    /**
+     * Provisiona (ou rotaciona) a chave AES-256 da unidade via Cloud Function provisionUnitSecret.
+     * Exige SuperAdmin. Exibe confirmação prévia para rotação (invalida QR Codes existentes).
+     */
+    async handleProvisionUnitSecret(unitId) {
+        if (!unitId || !this.functions) return;
+
+        const { isConfirmed } = await Swal.fire({
+            title: 'Provisionar Chave QR?',
+            html: `<p class="text-sm text-gray-600">Isso irá gerar (ou <strong>rotacionar</strong>) a chave AES-256 da unidade <code class="bg-gray-100 px-1 rounded">${unitId}</code>.</p>
+                   <p class="text-sm text-red-600 mt-2 font-semibold">⚠ Se já houver uma chave, todos os QR Codes anteriores serão invalidados.</p>`,
+            icon: 'warning',
+            showCancelButton: true,
+            confirmButtonText: 'Sim, provisionar',
+            cancelButtonText: 'Cancelar',
+            confirmButtonColor: '#d97706',
+        });
+        if (!isConfirmed) return;
+
+        try {
+            const fn = httpsCallable(this.functions, 'provisionUnitSecret');
+            const result = await fn({ unitId });
+            if (result.data?.success) {
+                await Swal.fire({
+                    title: 'Chave provisionada!',
+                    text: result.data.rotated
+                        ? 'Chave rotacionada com sucesso. QR Codes antigos foram invalidados.'
+                        : 'Chave AES-256 criada com sucesso. Os usuários já podem usar QR Codes.',
+                    icon: 'success',
+                    confirmButtonColor: '#2563eb',
+                });
+            }
+        } catch (err) {
+            console.error('[InstitutionsManager] provisionUnitSecret error:', err);
+            await Swal.fire({
+                title: 'Erro ao provisionar',
+                text: err.message || 'Erro desconhecido. Verifique o console.',
+                icon: 'error',
+            });
+        }
     },
 
     async handleSaveOrg(e) {
