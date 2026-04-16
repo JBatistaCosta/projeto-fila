@@ -4,7 +4,7 @@
 // Emite também o anúncio atual e comandos remotos (REFRESH/globalAlert).
 
 import {
-    collection, doc, onSnapshot, getDocs, query, where, orderBy, limit,
+    collection, doc, onSnapshot, getDocs, query, where,
 } from 'https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js';
 import { getQueueIdForPatient, buildCallDest } from './roomResolver.js';
 
@@ -83,17 +83,22 @@ export class PanelCore {
 
     // ── Patients (current call + history + waiting count) ───────────────────
     _subscribePatients() {
-        const q = query(
+        // Subscription 1: chamadas ativas — filtra por prefixo de status, sem limit
+        // nem orderBy extra (evita índice composto). Ordenação feita client-side.
+        // Isso garante que um chamado ativo NUNCA seja perdido por causa de limit.
+        const qActive = query(
             collection(this.db, `institutions/${this.instId}/patients`),
-            orderBy('callTimestamp', 'desc'),
-            limit(15)
+            where('status', '>=', 'chamado-'),
+            where('status', '<=', 'chamado-\uf8ff')
         );
 
-        const unsub = onSnapshot(q, (snap) => {
+        const unsub = onSnapshot(qActive, (snap) => {
             const called = snap.docs
                 .map(d => ({ id: d.id, ...d.data() }))
-                .filter(p => (p.status || '').startsWith('chamado-') && !p.isDeleted)
-                .filter(p => getQueueIdForPatient(p, this._queues) !== null);
+                .filter(p => !p.isDeleted)
+                .filter(p => getQueueIdForPatient(p, this._queues) !== null)
+                // Ordenação client-side por callTimestamp desc (mais recente primeiro)
+                .sort((a, b) => (b.callTimestamp?.seconds || 0) - (a.callTimestamp?.seconds || 0));
 
             // Sem chamados ativos → limpa currentCall e volta ao estado idle
             if (called.length === 0) {
