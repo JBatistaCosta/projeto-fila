@@ -1240,6 +1240,11 @@ async function _loadInstitutionConfig(institutionId) {
             adminEmail: institutionData.adminEmail || ''
         };
     }
+
+    // Toggle de PIN por instituição (super-admin). Default: false (unidades sem o campo).
+    state.config.require_pin = institutionData.require_pin === true;
+    window._requirePin = state.config.require_pin;
+
     updateHeaderUI();
 }
 

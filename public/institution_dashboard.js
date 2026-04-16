@@ -1,6 +1,6 @@
 import { app } from "./src/config/firebase.js";
 import { state } from "./src/core/firebaseConfig.js";
-import { getAuth, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+import { getAuth, onAuthStateChanged, signOut } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
 import { getFirestore, doc, getDoc, collection, query, orderBy, limit, getDocs, where, addDoc, updateDoc, deleteDoc, setDoc, writeBatch, serverTimestamp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
 import { getStorage, ref as storageRef, uploadBytes, getDownloadURL } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-storage.js";
 import { getFunctions, httpsCallable } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-functions.js";
@@ -81,6 +81,12 @@ function showToast(text, type = 'success') {
         className: "rounded-lg shadow-xl font-bold text-sm tracking-wide"
     }).showToast();
 }
+
+// Logout do painel de administrador — desloga e retorna à página inicial (4 cards).
+window.adminLogout = async function () {
+    try { await signOut(auth); } catch (_) { /* ignora erros de rede */ }
+    window.location.href = 'index.html';
+};
 
 // 1. VERIFICAÇÃO DE AUTENTICAÇÃO E ROTA
 onAuthStateChanged(auth, async (user) => {

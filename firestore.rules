@@ -82,6 +82,29 @@ service cloud.firestore {
                         'ADM' in get(/databases/$(database)/documents/institutions/$(institutionId)/users/$(request.auth.uid)).data.roles);
       }
 
+      // ─── TV Pareada (autenticação anônima) ──────────────────────────────
+      // As TVs pareadas (tv.html) fazem signInAnonymously no boot e precisam
+      // ler a fila de chamadas e o anúncio vigente. Os snapshots de patients
+      // alimentam o painel de chamados; sem auth os reads eram negados pelo
+      // wildcard abaixo, que exige membership na instituição.
+      // Nota: /configurations/tv_commands já tem `allow read: if true` acima
+      // (linha 57); /panels e /queues também (linhas 67-83).
+      match /patients/{patientId} {
+        // Leitura: qualquer usuário autenticado (TV anônima ou membro).
+        // Mesmos dados que aparecem no painel físico do saguão.
+        allow read: if request.auth != null;
+        allow write: if isSuperAdmin() ||
+                        (request.auth != null &&
+                         exists(/databases/$(database)/documents/institutions/$(institutionId)/users/$(request.auth.uid)));
+      }
+
+      match /currentAnnouncement/{docId} {
+        allow read: if request.auth != null;
+        allow write: if isSuperAdmin() ||
+                        (request.auth != null &&
+                         exists(/databases/$(database)/documents/institutions/$(institutionId)/users/$(request.auth.uid)));
+      }
+
       match /{document=**} {
         allow read, write: if isSuperAdmin() ||
           (request.auth != null && exists(/databases/$(database)/documents/institutions/$(institutionId)/users/$(request.auth.uid)));

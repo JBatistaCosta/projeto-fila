@@ -117,8 +117,9 @@ export function validateSessionOnRefresh() {
     const lastActivity = parseInt(sessionStorage.getItem('last_activity_timestamp'));
     const now = Date.now();
 
-    // Se mais de 1h sem uso real antes do F5, perca a sessão de segurança e force reconectar
-    if (lastActivity && (now - lastActivity > (60 * 60 * 1000))) {
+    // Alinhado ao Hard Timeout (3h). Antes era 1h e causava logout silencioso no F5,
+    // apagando contextSettings e derrubando o acesso do usuário sem aviso.
+    if (lastActivity && (now - lastActivity > TIMEOUT_LIMIT)) {
         return false;
     }
     return true;
@@ -138,6 +139,21 @@ function handleHardTimeout() {
         window.purgeUnitEncryptionKey();
     }
 
+    // Toggle por instituição: se a unidade não exige PIN, apenas expira a sessão.
+    if (!window._requirePin) {
+        if (window.Toastify) {
+            Toastify({
+                text: "Sessão expirada por tempo (3h). Faça login novamente.",
+                duration: 4000,
+                gravity: "top",
+                position: "center",
+                style: { background: "#ea580c" }
+            }).showToast();
+        }
+        setTimeout(() => globalLogout(), 1200);
+        return;
+    }
+
     showLockScreen();
 }
 
@@ -145,6 +161,9 @@ function handleHardTimeout() {
  * Analisa se há Hash de PIN já cadastrado. Se não tiver, exibe prompt visual nativo / SWAL.
  */
 function checkPinRegistration() {
+    // Toggle por instituição. Se a unidade não exige PIN, nunca prompta.
+    if (!window._requirePin) return;
+
     const existingHash = sessionStorage.getItem('security_pin_hash');
     if (!existingHash) {
         promptForNewPin();

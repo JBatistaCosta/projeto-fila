@@ -509,6 +509,21 @@ export const InstitutionsManager = {
                         </div>
                     </div>
 
+                    <!-- SEGURANÇA -->
+                    <div class="grid grid-cols-1 gap-4 bg-slate-950/50 p-6 rounded-xl border border-slate-800 mt-4">
+                        <div class="flex items-center gap-2 text-sm font-bold text-amber-400 uppercase tracking-wider border-b border-slate-800 pb-2"><i data-lucide="shield" class="w-4 h-4"></i> Segurança</div>
+                        <label class="flex items-start gap-3 text-sm text-slate-200 cursor-pointer select-none">
+                            <input type="checkbox" name="require_pin" ${org.require_pin ? 'checked' : ''}
+                                   class="mt-0.5 w-4 h-4 accent-amber-500">
+                            <span class="flex-1">
+                                <span class="font-bold">Exigir PIN de segurança de 4 dígitos</span>
+                                <span class="block text-[11px] text-slate-500 mt-0.5">
+                                    Quando ativado, o usuário cria um PIN no primeiro login e o sistema trava após 3h de sessão exigindo o PIN para retomar. Quando desativado, a sessão expira normalmente (logout) sem modal de PIN. Recomendado desativado para unidades com alta rotatividade ou relatos de entrave no F5/login.
+                                </span>
+                            </span>
+                        </label>
+                    </div>
+
                     <!-- CREATE ADMIN (Somente na Criação) -->
                     ${!this.selectedOrg ? `
                         <div class="grid grid-cols-2 gap-6 pt-2">
@@ -1560,6 +1575,7 @@ export const InstitutionsManager = {
             contact_phones: f.contact_phones ? f.contact_phones.value : '',
             status: f.status.value,
             plan_tier: f.plan_tier.value,
+            require_pin: !!(f.require_pin && f.require_pin.checked),
             // Address logic omitted for brevity in vanilla form representation, assuming mostly metadata
         };
 

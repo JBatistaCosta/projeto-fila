@@ -746,7 +746,10 @@ dom.loginForm.addEventListener('submit', async (e) => {
     }
 });
 
-dom.logoutBtn.addEventListener('click', () => signOut(auth));
+dom.logoutBtn.addEventListener('click', async () => {
+    await signOut(auth);
+    window.location.href = 'index.html';
+});
 
 // --- SEED DE CARGOS PADRÕES ---
 async function injectHospitalBasics() {

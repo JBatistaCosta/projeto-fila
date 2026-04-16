@@ -88,11 +88,15 @@
             </button>
         </nav>
 
-        <div class="p-4 border-t border-slate-800 bg-slate-900/30">
+        <div class="p-4 border-t border-slate-800 bg-slate-900/30 flex flex-col gap-2">
             <a href="index.html"
                 class="flex items-center justify-center gap-2 text-slate-400 hover:text-white hover:bg-slate-800 text-xs w-full py-2.5 rounded-lg transition-colors border border-transparent font-bold">
                 <i data-lucide="arrow-left" class="w-4 h-4"></i> Voltar ao App
             </a>
+            <button onclick="window.adminLogout()"
+                class="flex items-center justify-center gap-2 text-red-400 hover:text-red-300 hover:bg-red-500/10 text-xs w-full py-2.5 rounded-lg transition-colors border border-transparent hover:border-red-500/20 font-bold uppercase tracking-wide">
+                <i data-lucide="log-out" class="w-4 h-4"></i> Sair / Logout
+            </button>
         </div>
     </aside>
 
