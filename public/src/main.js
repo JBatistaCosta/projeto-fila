@@ -5952,10 +5952,16 @@ function setupLocalSettings(module) {
 async function triggerAnnouncement(text) {
     if (!text) return;
     try {
-        // Persiste no Firestore para que o painel (outro dispositivo) também receba
-        await setDoc(doc(db, `institutions/${state.establishmentId}/currentAnnouncement/latest`), { text, createdAt: serverTimestamp() });
+        const annRef = doc(db, `institutions/${state.establishmentId}/currentAnnouncement/latest`);
+        // Persiste no Firestore para que TVs pareadas também recebam o aviso
+        await setDoc(annRef, { text, createdAt: serverTimestamp() });
         // Dispositivo local: enfileira com prioridade (não chama AudioService diretamente)
         queueAnnouncementPriority(text, state.config?.ttsVolume);
+        // Exclui o documento após 30s: garante que TVs não fiquem presas no aviso
+        // indefinidamente. panelCore.js limpa _announcement quando snap.exists() = false.
+        setTimeout(async () => {
+            try { await deleteDoc(annRef); } catch (_) {}
+        }, 30_000);
     } catch (e) {
         Toast.error('Erro ao enviar aviso.');
     }

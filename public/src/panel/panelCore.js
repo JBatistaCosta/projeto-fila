@@ -95,7 +95,14 @@ export class PanelCore {
                 .filter(p => (p.status || '').startsWith('chamado-') && !p.isDeleted)
                 .filter(p => getQueueIdForPatient(p, this._queues) !== null);
 
-            if (called.length === 0) return;
+            // Sem chamados ativos → limpa currentCall e volta ao estado idle
+            if (called.length === 0) {
+                if (this._currentCall !== null) {
+                    this._currentCall = null;
+                    this._emit({});
+                }
+                return;
+            }
 
             const top = called[0];
             const isNew = top.id !== this._lastCallId
@@ -145,10 +152,21 @@ export class PanelCore {
 
     // ── Anúncio institucional em tempo real ─────────────────────────────────
     _subscribeAnnouncement() {
+        const ANNOUNCEMENT_TTL_MS = 60_000; // 60s — documento mais antigo que isso é ignorado
         const ref = doc(this.db, `institutions/${this.instId}/currentAnnouncement/latest`);
         const unsub = onSnapshot(ref, (snap) => {
             if (!snap.exists()) { this._announcement = null; this._emit({}); return; }
-            this._announcement = snap.data();
+            const data = snap.data();
+            // Verificação de TTL: se createdAt existir e o aviso já tiver mais de 60s,
+            // trata como expirado (defensivo — main.js já deleta após 30s, mas cobre
+            // o caso de reboot da TV ou aviso gerado por versão anterior do SPA).
+            const createdSec = data.createdAt?.seconds ?? 0;
+            const ageSec = createdSec > 0 ? (Date.now() / 1000 - createdSec) : 0;
+            if (ageSec > ANNOUNCEMENT_TTL_MS / 1000) {
+                if (this._announcement !== null) { this._announcement = null; this._emit({}); }
+                return;
+            }
+            this._announcement = data;
             this._emit({ newAnnouncement: this._announcement });
         }, () => { });
         this._unsubs.push(unsub);

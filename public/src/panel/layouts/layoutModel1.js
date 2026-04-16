@@ -63,20 +63,11 @@ export function render(state, opts = {}) {
         </div>`;
 
     /* ── Área de chamado atual ────────────────────────────────────────────────── */
+    // Prioridade: chamado ativo > aviso > idle
+    // O aviso só é exibido quando não há nenhum chamado em andamento.
     let mainContent;
 
-    if (state.announcement && state.announcement.text) {
-        /* Aviso geral */
-        mainContent = `
-            <div style="width:100%; text-align:center; padding:24px;">
-                <div style="display:inline-flex; align-items:center; gap:8px; background:#fef2f2; border:1px solid #fca5a5; border-radius:999px; padding:6px 20px; margin-bottom:16px;">
-                    <span style="font-size:16px;">⚠</span>
-                    <span style="font-size:13px; font-weight:700; color:#dc2626; letter-spacing:.06em; text-transform:uppercase;">Aviso</span>
-                </div>
-                <p style="font-size:clamp(1.4rem,4vw,2.8rem); font-weight:700; color:#7f1d1d; line-height:1.3;">${state.announcement.text}</p>
-            </div>`;
-
-    } else if (state.currentCall) {
+    if (state.currentCall) {
         /* Chamado ativo */
         const c    = state.currentCall;
         const dest = buildCallDest(c);
@@ -100,6 +91,17 @@ export function render(state, opts = {}) {
                         ${dest}
                     </p>
                 </div>
+            </div>`;
+
+    } else if (state.announcement && state.announcement.text) {
+        /* Aviso geral — apenas quando não há chamado ativo */
+        mainContent = `
+            <div style="width:100%; text-align:center; padding:24px;">
+                <div style="display:inline-flex; align-items:center; gap:8px; background:#fef2f2; border:1px solid #fca5a5; border-radius:999px; padding:6px 20px; margin-bottom:16px;">
+                    <span style="font-size:16px;">⚠</span>
+                    <span style="font-size:13px; font-weight:700; color:#dc2626; letter-spacing:.06em; text-transform:uppercase;">Aviso</span>
+                </div>
+                <p style="font-size:clamp(1.4rem,4vw,2.8rem); font-weight:700; color:#7f1d1d; line-height:1.3;">${state.announcement.text}</p>
             </div>`;
 
     } else {
