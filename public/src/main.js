@@ -4545,7 +4545,6 @@ function buildCallDest(patient) {
 function _resolveCallRoom(callType) {
     const _lookup = (rooms, id, defaultName) => {
         const loc = (rooms || []).find(r => r.id === id);
-        // Se o ID salvo bate com um ambiente cadastrado, usa seu nome; caso contrário usa o ID como texto (compat. retroativa)
         return { name: loc?.name || (id ? id : defaultName), locationId: id || null };
     };
     if (callType === 'doctor') {
@@ -4567,9 +4566,49 @@ function _resolveCallRoom(callType) {
     return { name: 'Atendimento', locationId: null };
 }
 
+/**
+ * Valida se a sala está configurada para o módulo que vai emitir o chamado.
+ * Retorna true se OK; false + Toast se a sala não estiver configurada.
+ * Deve ser chamado ANTES de makeCall para evitar chamados sem calledByLocationId,
+ * que quebram o vínculo com a fila da TV.
+ *
+ * @param {'doctor'|'triage'|'radiology'|'reception'} callType
+ * @returns {boolean}
+ */
+function _validateRoomBeforeCall(callType) {
+    const cfg = {
+        doctor:    { key: 'doctorSettings',    field: 'room',              label: 'Consultório',     panel: 'doctor-config-panel',    settingsBtn: null },
+        triage:    { key: 'triageSettings',     field: 'triage-station',   label: 'Sala de Triagem', panel: 'triage-config-panel',    settingsBtn: null },
+        radiology: { key: 'radiologySettings',  field: 'radiology-station',label: 'Sala de Radiologia', panel: 'radiology-config-panel', settingsBtn: null },
+        reception: { key: 'receptionSettings',  field: 'reception-station',label: 'Recepção',        panel: 'reception-config-panel', settingsBtn: null },
+    }[callType];
+
+    if (!cfg) return true; // tipo desconhecido — deixa passar
+
+    const saved = JSON.parse(localStorage.getItem(cfg.key) || '{}');
+    if (saved[cfg.field]) return true; // sala configurada ✓
+
+    // Sala não configurada: alerta e abre o painel de configuração
+    Toast.error(`Configure a ${cfg.label} antes de chamar pacientes. Abra o painel de configurações.`);
+
+    // Tenta abrir o painel de configurações automaticamente
+    const panel = document.getElementById(cfg.panel);
+    if (panel) {
+        panel.classList.remove('hidden');
+        panel.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    }
+    return false;
+}
+
 async function makeCall(patientId, callType) {
     const patient = state.patients.find(p => p.id === patientId);
     if (!patient) return;
+
+    // ── Validação de sala ANTES de qualquer coisa ──────────────────────────
+    // Se a sala não estiver configurada, o calledByLocationId virá null e o
+    // chamado não aparecerá na TV (getQueueIdForPatient retorna null).
+    // Bloqueia aqui com feedback visual em vez de enviar um chamado invisível.
+    if (!_validateRoomBeforeCall(callType)) return;
 
     // Verifica bloqueio por outro profissional
     if (patient.callLockUntil && patient.attendedBy && patient.attendedBy !== state.user.uid) {
@@ -4580,24 +4619,28 @@ async function makeCall(patientId, callType) {
         }
     }
 
-    // NOTA: NÃO reverter outros pacientes chamados.
-    // Cada sala chama seu paciente de forma independente.
-    // A fila de áudio (processCallQueue) serializa os anúncios sem cancelar chamadas anteriores.
-
     // Resolve o nome e ID do ambiente de acordo com o módulo que está chamando
     const { name: roomName, locationId } = _resolveCallRoom(callType);
+
+    // Garantia de payload: calledByRoom e calledByLocationId são obrigatórios
+    // para que a TV possa vincular o chamado à fila correta via getQueueIdForPatient.
+    // Se locationId for null aqui (não deveria por causa do guard acima), usa o
+    // nome como fallback legível para auditoria.
+    const safeRoomName   = roomName   || 'Atendimento';
+    const safeLocationId = locationId || null; // null é válido só em filas abertas (__all__)
 
     // Build update payload
     const updates = {
         callTimestamp: serverTimestamp(),
-        calledByRoom: roomName,
-        calledByLocationId: locationId,  // vincula o chamado à fila do painel TV
+        calledByRoom: safeRoomName,
+        calledByLocationId: safeLocationId,  // vincula o chamado à fila do painel TV
         callLockUntil: Timestamp.fromDate(new Date(Date.now() + 5 * 60000)), // 5 min lock
         numeroChamados: increment(1),
         chamados: arrayUnion({
             ts: new Date().toISOString(),
             uid: state.user.uid,
-            sala: roomName
+            sala: safeRoomName,
+            locationId: safeLocationId,
         })
     };
 
@@ -4628,7 +4671,7 @@ async function makeCall(patientId, callType) {
     }
 
     await updateDoc(doc(db, `institutions/${state.establishmentId}/patients`, patientId), updates);
-    queueCallForPanel({ ...patient, ...updates, calledByRoom: roomName });
+    queueCallForPanel({ ...patient, ...updates, calledByRoom: safeRoomName });
 }
 
 // ─── FILA UNIFICADA DE CHAMADOS E AVISOS ─────────────────────────────────────

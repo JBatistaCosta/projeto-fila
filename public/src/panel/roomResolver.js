@@ -72,27 +72,45 @@ export function resolveRoomName(callType, source = 'localStorage') {
  * @param {Array<{id:string, callerLocationIds?:string[], _legacyLocationIds?:string[]}>} queues
  * @returns {string|null}
  */
+/**
+ * Normaliza string para comparação tolerante: minúsculas, sem acentos, sem
+ * espaços duplos, trim. Evita falsos negativos por "Triagem " vs "triagem".
+ */
+function _normalize(str) {
+    return (str || '')
+        .normalize('NFD').replace(/[\u0300-\u036f]/g, '') // remove acentos
+        .toLowerCase()
+        .replace(/\s+/g, ' ')
+        .trim();
+}
+
 export function getQueueIdForPatient(patient, queues) {
     if (!patient || !Array.isArray(queues) || queues.length === 0) return null;
+
     const candidateIds = [
         patient.calledByLocationId,
         patient.origin_location_id,
         patient.location_id,
     ].filter(Boolean);
-    // Sem locationId no paciente: o painel mostra desde que o nome da sala
-    // (calledByRoom) bata por texto contra alguma sala da fila — fallback frouxo.
-    const nameLower = (patient.calledByRoom || '').toLowerCase().trim();
+
+    // Fallback por nome: normalizado para tolerar case, acentos e espaços.
+    const nameNorm = _normalize(patient.calledByRoom);
 
     for (const q of queues) {
         const ids = [...(q.callerLocationIds || []), ...(q._legacyLocationIds || [])];
+
         if (ids.length === 0) {
-            // Fila sem restrição de salas: aceita tudo.
+            // Fila sem restrição de salas: aceita qualquer chamado.
             return q.id;
         }
+
+        // Correspondência por ID (precisa exata — IDs são strings canônicas).
         if (candidateIds.some(id => ids.includes(id))) return q.id;
-        // Fallback por nome (para chamadas legadas sem location_id):
-        if (nameLower && q._allowedRoomNames) {
-            if (q._allowedRoomNames.some(n => n.toLowerCase() === nameLower)) return q.id;
+
+        // Fallback por nome normalizado (chamadas sem location_id configurado).
+        // Cruza patient.calledByRoom contra _allowedRoomNames da fila.
+        if (nameNorm && Array.isArray(q._allowedRoomNames) && q._allowedRoomNames.length > 0) {
+            if (q._allowedRoomNames.some(n => _normalize(n) === nameNorm)) return q.id;
         }
     }
     return null;
