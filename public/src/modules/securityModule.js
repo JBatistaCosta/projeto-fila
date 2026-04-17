@@ -567,14 +567,17 @@ export async function globalLogout() {
             window.purgeUnitEncryptionKey();
         }
 
-        // Firebase Signout Master.
-        // main.js onAuthStateChanged vai captar the user=null event e exibir os cards do app.
+        // Firebase Signout Master + reload forçado.
+        // Recarregar garante estado JS completamente limpo — sem state.user stale,
+        // sem listeners duplicados, sem módulos meio-inicializados. O onAuthStateChanged
+        // do próximo boot mostra automaticamente os cards de portal (user=null).
         await signOut(auth);
-        
-        hideLockScreen(); // Ensure UI unmounts to render plain login
+        window.location.reload();
 
     } catch (err) {
         console.error("Logout Failure: ", err);
+        // Em caso de falha no signOut, ainda recarrega para não deixar sessão suja
+        window.location.reload();
     }
 }
 

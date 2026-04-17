@@ -3441,7 +3441,7 @@ document.body.addEventListener('click', async (e) => {
     if (!action) return;
 
     switch (action) {
-        case 'logout': signOut(auth); break;
+        case 'logout': globalLogout(); break;
         case 'toggle-header': toggleHeader(); break;
         case 'activate-panel-audio':
             AudioService.init();
