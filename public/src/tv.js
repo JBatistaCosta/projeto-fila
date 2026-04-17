@@ -4,6 +4,7 @@
 
 import { initializeApp } from 'https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js';
 import { getFirestore } from 'https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js';
+import { getAuth, signInAnonymously, onAuthStateChanged, setPersistence, browserLocalPersistence } from 'https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js';
 import { firebaseConfig } from './config/firebase.js';
 
 import { PairedSession }   from './panel/panelSession.js';
@@ -11,8 +12,9 @@ import { PanelCore }       from './panel/panelCore.js';
 import { mountPanelView }  from './panel/panelView.js';
 import { PanelAudio }      from './panel/panelAudio.js';
 
-const app = initializeApp(firebaseConfig, 'tv-panel');
-const db  = getFirestore(app);
+const app  = initializeApp(firebaseConfig, 'tv-panel');
+const db   = getFirestore(app);
+const auth = getAuth(app);
 
 const ALERT_TTL_MS = 30 * 1000;
 let alertTimer = null;
@@ -87,9 +89,60 @@ window.dismissAlert = function () {
     if (alertTimer) { clearTimeout(alertTimer); alertTimer = null; }
 };
 
+// ── Desparear TV (do lado do dispositivo) ───────────────────────────────────
+// Limpa o vínculo local e recarrega para voltar ao QR Code.
+// O doc `tv_pairings/{oldDeviceId}` fica LINKED em Firestore (o ADM pode
+// remover pelo painel de administração de TVs). Um novo deviceId é gerado
+// no próximo boot, iniciando novo pareamento.
+window.unpairTvDevice = async function () {
+    const ok = window.confirm(
+        'Desparear esta TV?\n\n' +
+        'O painel voltará à tela de QR Code e será necessário parear novamente no painel administrativo.'
+    );
+    if (!ok) return;
+    try {
+        localStorage.removeItem('tv_device_id');
+        localStorage.removeItem('tv_pairing_code');
+    } catch (_) { /* ignore */ }
+    window.location.reload();
+};
+
 // ── Boot ────────────────────────────────────────────────────────────────────
 async function boot() {
     showScreen('pairing-screen');
+
+    // ── Autenticação anônima persistente ────────────────────────────────────
+    // A TV recebe um auth.uid para passar pelas regras Firestore
+    // (patients, currentAnnouncement exigem request.auth != null).
+    // - browserLocalPersistence: mantém a sessão anônima entre reloads/reboots
+    //   do browser, sem que o token expire ou seja descartado por inatividade.
+    // - Guard no onAuthStateChanged: se por qualquer motivo o auth.currentUser
+    //   virar null (token revogado, limpeza de storage, etc.), re-autentica
+    //   automaticamente sem intervenção humana. A TV nunca perde o acesso ao
+    //   Firestore por inatividade.
+    try {
+        await setPersistence(auth, browserLocalPersistence);
+        await signInAnonymously(auth);
+        // Aguarda o auth state propagar antes de tocar em Firestore
+        await new Promise((resolve) => {
+            const unsub = onAuthStateChanged(auth, (user) => {
+                if (user) { unsub(); resolve(); }
+            });
+        });
+    } catch (err) {
+        console.error('[tv.js] signInAnonymously failed:', err);
+        const idEl = $('device-id-label');
+        if (idEl) idEl.textContent = 'Erro de autenticação — contate o suporte.';
+    }
+
+    // Guard permanente: re-autentica silenciosamente se o auth state cair.
+    // Garante que a TV funcione 24/7 sem logout por inatividade.
+    onAuthStateChanged(auth, async (user) => {
+        if (!user) {
+            console.warn('[tv.js] auth state perdido — re-autenticando anonimamente…');
+            try { await signInAnonymously(auth); } catch (_) { /* sem-op */ }
+        }
+    });
 
     const session = new PairedSession({
         db,

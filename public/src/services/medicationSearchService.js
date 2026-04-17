@@ -10,6 +10,7 @@ import {
     collection, doc, getDoc, getDocs, setDoc, deleteDoc,
     query, where, limit, serverTimestamp,
 } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+import { getAuth } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
 import { getActiveCatalogRef } from './catalogResolver.js';
 
 // ── Constante de limites por fonte ────────────────────────────────────────────
@@ -133,6 +134,12 @@ export async function loadUserFavorites(userId) {
     const favMap = new Map();
     if (!userId) return favMap;
     try {
+        // Garante que o token de autenticação está propagado para o Firestore antes
+        // da query. Sem isso, há um gap de ~200ms após o login em que request.auth
+        // é null nas Security Rules, causando "Missing or insufficient permissions".
+        const auth = getAuth();
+        if (auth.currentUser) await auth.currentUser.getIdToken(/* forceRefresh */ false);
+
         const snap = await getDocs(collection(db, 'user_profiles', userId, 'medication_favorites'));
         snap.forEach(d => favMap.set(d.id, { ...d.data(), _favId: d.id }));
     } catch (err) {

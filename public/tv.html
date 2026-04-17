@@ -159,8 +159,22 @@
      MAIN PANEL — shown after device is linked
      Layout/render é injetado dinamicamente por src/panel/panelView.js
 ═══════════════════════════════════════════════════ -->
-<div id="panel-screen" class="hidden h-screen flex flex-col">
+<div id="panel-screen" class="hidden h-screen flex flex-col relative">
     <div id="panel-root" class="h-full w-full"></div>
+
+    <!-- Botão discreto de desparear TV — canto inferior direito.
+         Fica com opacidade baixa para não poluir o painel; destaca no hover. -->
+    <button id="btn-unpair-tv"
+        type="button"
+        onclick="window.unpairTvDevice()"
+        title="Desparear esta TV e voltar ao QR Code"
+        aria-label="Desparear TV"
+        class="fixed bottom-3 right-3 z-50 flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-slate-900/60 hover:bg-red-600/90 text-slate-500 hover:text-white text-[11px] font-bold uppercase tracking-wider border border-slate-800 hover:border-red-500 backdrop-blur-sm opacity-30 hover:opacity-100 transition-all">
+        <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M15.75 9V5.25A2.25 2.25 0 0 0 13.5 3h-6a2.25 2.25 0 0 0-2.25 2.25v13.5A2.25 2.25 0 0 0 7.5 21h6a2.25 2.25 0 0 0 2.25-2.25V15M12 9l-3 3m0 0 3 3m-3-3h12.75"/>
+        </svg>
+        <span>Desparear</span>
+    </button>
 </div>
 
 <!-- ═══════════════════════════════════════════════

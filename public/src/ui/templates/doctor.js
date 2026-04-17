@@ -53,18 +53,34 @@ export const doctor = (patients, userUid, state) => {
     // ========================
     //  CONFIG PANEL (PRESERVED)
     // ========================
+    // Badge de sala — verde se configurada, vermelho pulsante se não configurada
+    const _drSaved   = JSON.parse(localStorage.getItem('doctorSettings') || '{}');
+    const _drRoomId  = _drSaved.room || '';
+    const _drRoom    = (state.doctorRooms || []).find(r => r.id === _drRoomId);
+    const _drRoomTxt = _drRoom?.name || '';
+    const _drRoomBadge = _drRoomTxt
+        ? `<span class="inline-flex items-center gap-1 text-[11px] font-bold px-2 py-0.5 rounded-full bg-blue-100 text-blue-700 border border-blue-300">
+               <svg class="w-3 h-3" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" d="M15 10.5a3 3 0 1 1-6 0 3 3 0 0 1 6 0Z"/><path stroke-linecap="round" stroke-linejoin="round" d="M19.5 10.5c0 7.142-7.5 11.25-7.5 11.25S4.5 17.642 4.5 10.5a7.5 7.5 0 1 1 15 0Z"/></svg>
+               ${_drRoomTxt}
+           </span>`
+        : `<button onclick="document.getElementById('doctor-config-panel').classList.remove('hidden');document.getElementById('doctor-config-panel').scrollIntoView({behavior:'smooth',block:'nearest'})"
+               class="inline-flex items-center gap-1 text-[11px] font-bold px-2 py-0.5 rounded-full bg-red-100 text-red-600 border border-red-300 animate-pulse hover:animate-none hover:bg-red-200 cursor-pointer">
+               ⚠️ Consultório não configurado — clique aqui
+           </button>`;
+
     let html = `
         <div class="flex justify-between items-center mb-4">
-            <h2 class="text-2xl font-semibold text-gray-700 flex items-center gap-2">
+            <h2 class="text-2xl font-semibold text-gray-700 flex items-center gap-2 flex-wrap">
                 <svg xmlns="http://www.w3.org/2000/svg" class="h-6 w-6 text-blue-600" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4.318 6.318a4.5 4.5 0 000 6.364L12 20.364l7.682-7.682a4.5 4.5 0 00-6.364-6.364L12 7.636l-1.318-1.318a4.5 4.5 0 00-6.364 0z" /></svg>
                 Atendimento Médico
+                ${_drRoomBadge}
             </h2>
             <div class="flex flex-col sm:flex-row items-end sm:items-center gap-2">
-                <button onclick="window.FinishedAttendancesModal.openModal()" 
+                <button onclick="window.FinishedAttendancesModal.openModal()"
                         class="bg-blue-50 flex-1 sm:flex-none border border-blue-200 hover:bg-blue-100 text-blue-700 px-4 py-2 rounded-lg text-sm font-medium flex items-center justify-center gap-2 transition" title="Consultar histórico de atendimentos finalizados">
                     📋 <span class="hidden sm:inline">Finalizados</span>
                 </button>
-                <button onclick="document.getElementById('doctor-config-panel').classList.toggle('hidden')" 
+                <button onclick="document.getElementById('doctor-config-panel').classList.toggle('hidden')"
                         class="bg-gray-200 flex-1 sm:flex-none hover:bg-gray-300 text-gray-700 px-4 py-2 rounded-lg text-sm font-medium flex items-center justify-center gap-2 transition mt-2 sm:mt-0">
                     <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" viewBox="0 0 20 20" fill="currentColor"><path fill-rule="evenodd" d="M11.49 3.17c-.38-1.56-2.6-1.56-2.98 0l-.1.41a2 2 0 01-1.2 1.2l-.41.1c-1.56.38-1.56 2.6 0 2.98l.41.1a2 2 0 011.2 1.2l.1.41c.38 1.56 2.6 1.56 2.98 0l.1-.41a2 2 0 011.2-1.2l.41-.1c1.56-.38 1.56-2.6 0-2.98l-.41-.1a2 2 0 01-1.2-1.2l-.1-.41zM10 5a5 5 0 100 10 5 5 0 000-10z" clip-rule="evenodd" /></svg>
                     <span class="hidden md:inline">Configurar Consultório</span>
@@ -73,7 +89,13 @@ export const doctor = (patients, userUid, state) => {
         </div>
 
         <div id="doctor-config-panel" class="hidden bg-blue-50 border border-blue-200 p-4 rounded-lg mb-4 shadow-sm">
-            <h3 class="font-bold text-blue-800 mb-3 text-sm uppercase">Dados do Profissional (Salvos neste computador)</h3>
+            <div class="flex items-center justify-between mb-3">
+                <h3 class="font-bold text-blue-800 text-sm uppercase">Dados do Profissional (Salvos neste computador)</h3>
+                <button onclick="document.getElementById('doctor-config-panel').classList.add('hidden')"
+                    class="text-blue-400 hover:text-blue-700 hover:bg-blue-200 rounded-lg p-1 transition" title="Recolher painel">
+                    <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke-width="2.5" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/></svg>
+                </button>
+            </div>
             ${(() => { const _ds = JSON.parse(localStorage.getItem('doctorSettings') || '{}'); const _u = window.state?.user || {}; const _v = (k, fb) => _ds[k] || _u[fb||k] || ''; return `
             <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-4">
                 <div>

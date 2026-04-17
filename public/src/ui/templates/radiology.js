@@ -255,13 +255,23 @@ export const radiology = (patients, userUid, state) => {
     const activePatient = allQueuePatients.find(p => (p.status === 'em-rx-ambulatorial' || p.status === 'em-rx-hospitalar') && p.attendedBy === userUid);
 
     // --- HEADER + CONFIG ---
+    const _rxSavedId = (JSON.parse(localStorage.getItem('radiologySettings') || '{}'))['radiology-station'] || '';
+    const _rxRoom = (state.radiologyRooms || []).find(r => r.id === _rxSavedId);
+    const _rxRoomBadge = _rxRoom
+        ? `<span class="ml-2 text-xs font-bold px-2 py-0.5 rounded-full bg-purple-100 text-purple-700 border border-purple-200">${_rxRoom.name}</span>`
+        : `<button onclick="document.getElementById('radiology-config-panel').classList.remove('hidden');document.getElementById('radiology-config-panel').scrollIntoView({behavior:'smooth',block:'nearest'})"
+               class="ml-2 text-xs font-bold px-2 py-0.5 rounded-full bg-red-100 text-red-700 border border-red-300 animate-pulse cursor-pointer hover:bg-red-200" title="Configure a sala de radiologia">
+               ⚠ Configurar Sala
+           </button>`;
+
     let html = `
         <div class="flex justify-between items-center mb-4">
             <h2 class="text-2xl font-semibold text-gray-700 flex items-center gap-2">
                 <svg xmlns="http://www.w3.org/2000/svg" class="h-6 w-6 text-purple-600" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 3v2m6-2v2M9 19v2m6-2v2M5 9H3m2 6H3m18-6h-2m2 6h-2M7 19h10a2 2 0 002-2V7a2 2 0 00-2-2H7a2 2 0 00-2 2v10a2 2 0 002 2zM9 9h6v6H9V9z" /></svg>
                 Radiologia
+                ${_rxRoomBadge}
             </h2>
-            <button onclick="document.getElementById('radiology-config-panel').classList.toggle('hidden')" 
+            <button onclick="document.getElementById('radiology-config-panel').classList.toggle('hidden')"
                     class="bg-gray-200 hover:bg-gray-300 text-gray-700 px-4 py-2 rounded-lg text-sm font-medium flex items-center gap-2">
                 <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" viewBox="0 0 20 20" fill="currentColor"><path fill-rule="evenodd" d="M11.49 3.17c-.38-1.56-2.6-1.56-2.98 0l-.1.41a2 2 0 01-1.2 1.2l-.41.1c-1.56.38-1.56 2.6 0 2.98l.41.1a2 2 0 011.2 1.2l.1.41c.38 1.56 2.6 1.56 2.98 0l.1-.41a2 2 0 011.2-1.2l.41-.1c1.56-.38 1.56-2.6 0-2.98l-.41-.1a2 2 0 01-1.2-1.2l-.1-.41zM10 5a5 5 0 100 10 5 5 0 000-10z" clip-rule="evenodd" /></svg>
                 Configurar Sala
@@ -269,7 +279,15 @@ export const radiology = (patients, userUid, state) => {
         </div>
 
         <div id="radiology-config-panel" class="hidden bg-purple-50 border border-purple-200 p-4 rounded-lg mb-4 shadow-sm">
-            <h3 class="font-bold text-purple-800 mb-3 text-sm uppercase">Dados do Profissional (Salvos neste computador)</h3>
+            <div class="flex items-center justify-between mb-3">
+                <h3 class="font-bold text-purple-800 text-sm uppercase">Dados do Profissional (Salvos neste computador)</h3>
+                <button onclick="document.getElementById('radiology-config-panel').classList.add('hidden')"
+                    class="text-purple-400 hover:text-purple-700 hover:bg-purple-200 rounded-lg p-1 transition" title="Recolher painel">
+                    <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke-width="2.5" stroke="currentColor">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/>
+                    </svg>
+                </button>
+            </div>
             <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
                 <div>
                     <label class="block text-xs font-bold text-gray-600 mb-1">Sala / Estação</label>

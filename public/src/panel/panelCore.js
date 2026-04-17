@@ -4,7 +4,7 @@
 // Emite também o anúncio atual e comandos remotos (REFRESH/globalAlert).
 
 import {
-    collection, doc, onSnapshot, getDocs, query, where, orderBy, limit,
+    collection, doc, onSnapshot, getDocs, query, where,
 } from 'https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js';
 import { getQueueIdForPatient, buildCallDest } from './roomResolver.js';
 
@@ -22,7 +22,7 @@ export class PanelCore {
         this.db = db;
         this.instId = instId;
         this.cfg = panelConfig || {};
-        this.onUpdate = onUpdate || (() => {});
+        this.onUpdate = onUpdate || (() => { });
         this._unsubs = [];
         this._queues = [];     // [{ id, callerLocationIds, _legacyLocationIds }]
         this._lastCallId = null;
@@ -45,7 +45,7 @@ export class PanelCore {
     }
 
     stop() {
-        for (const u of this._unsubs) { try { u(); } catch (_) {} }
+        for (const u of this._unsubs) { try { u(); } catch (_) { } }
         this._unsubs = [];
     }
 
@@ -55,7 +55,7 @@ export class PanelCore {
 
         // Modo retrocompat: a TV antiga não tem queueIds, mas tem _legacyLocationIds
         // já injetado pelo PanelSession.
-        if (queueIds.length === 0 && Array.isArray(this.cfg._legacyLocationIds)) {
+        if (queueIds.length === 0 && Array.isArray(this.cfg._legacyLocationIds) && this.cfg._legacyLocationIds.length > 0) {
             this._queues = [{
                 id: '__legacy__',
                 callerLocationIds: [],
@@ -83,19 +83,31 @@ export class PanelCore {
 
     // ── Patients (current call + history + waiting count) ───────────────────
     _subscribePatients() {
-        const q = query(
+        // Subscription 1: chamadas ativas — filtra por prefixo de status, sem limit
+        // nem orderBy extra (evita índice composto). Ordenação feita client-side.
+        // Isso garante que um chamado ativo NUNCA seja perdido por causa de limit.
+        const qActive = query(
             collection(this.db, `institutions/${this.instId}/patients`),
-            orderBy('callTimestamp', 'desc'),
-            limit(15)
+            where('status', '>=', 'chamado-'),
+            where('status', '<=', 'chamado-\uf8ff')
         );
 
-        const unsub = onSnapshot(q, (snap) => {
+        const unsub = onSnapshot(qActive, (snap) => {
             const called = snap.docs
                 .map(d => ({ id: d.id, ...d.data() }))
-                .filter(p => (p.status || '').startsWith('chamado-') && !p.isDeleted)
-                .filter(p => getQueueIdForPatient(p, this._queues) !== null);
+                .filter(p => !p.isDeleted)
+                .filter(p => getQueueIdForPatient(p, this._queues) !== null)
+                // Ordenação client-side por callTimestamp desc (mais recente primeiro)
+                .sort((a, b) => (b.callTimestamp?.seconds || 0) - (a.callTimestamp?.seconds || 0));
 
-            if (called.length === 0) return;
+            // Sem chamados ativos → limpa currentCall e volta ao estado idle
+            if (called.length === 0) {
+                if (this._currentCall !== null) {
+                    this._currentCall = null;
+                    this._emit({});
+                }
+                return;
+            }
 
             const top = called[0];
             const isNew = top.id !== this._lastCallId
@@ -121,7 +133,7 @@ export class PanelCore {
                 return (data.status || '').startsWith('aguardando-') && !data.isDeleted;
             }).length;
             this._emit({});
-        }, () => {});
+        }, () => { });
         this._unsubs.push(unsubAll);
     }
 
@@ -145,12 +157,23 @@ export class PanelCore {
 
     // ── Anúncio institucional em tempo real ─────────────────────────────────
     _subscribeAnnouncement() {
+        const ANNOUNCEMENT_TTL_MS = 60_000; // 60s — documento mais antigo que isso é ignorado
         const ref = doc(this.db, `institutions/${this.instId}/currentAnnouncement/latest`);
         const unsub = onSnapshot(ref, (snap) => {
             if (!snap.exists()) { this._announcement = null; this._emit({}); return; }
-            this._announcement = snap.data();
+            const data = snap.data();
+            // Verificação de TTL: se createdAt existir e o aviso já tiver mais de 60s,
+            // trata como expirado (defensivo — main.js já deleta após 30s, mas cobre
+            // o caso de reboot da TV ou aviso gerado por versão anterior do SPA).
+            const createdSec = data.createdAt?.seconds ?? 0;
+            const ageSec = createdSec > 0 ? (Date.now() / 1000 - createdSec) : 0;
+            if (ageSec > ANNOUNCEMENT_TTL_MS / 1000) {
+                if (this._announcement !== null) { this._announcement = null; this._emit({}); }
+                return;
+            }
+            this._announcement = data;
             this._emit({ newAnnouncement: this._announcement });
-        }, () => {});
+        }, () => { });
         this._unsubs.push(unsub);
     }
 
@@ -174,7 +197,7 @@ export class PanelCore {
             if (alertText && alertTs) {
                 this._emit({ command: { type: 'GLOBAL_ALERT', text: alertText, ts: alertTs } });
             }
-        }, () => {});
+        }, () => { });
         this._unsubs.push(unsub);
     }
 

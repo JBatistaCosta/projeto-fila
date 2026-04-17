@@ -42,13 +42,29 @@ export const triage = (patients, userUid, state) => {
         { id: 6, label: "ELETIVO/PROC.", color: "bg-white", border: "border-gray-300", isWhite: true }
     ];
 
+    // Badge de sala — exibe nome ou aviso de "não configurada"
+    const _trSaved   = JSON.parse(localStorage.getItem('triageSettings') || '{}');
+    const _trRoomId  = _trSaved['triage-station'] || '';
+    const _trRoom    = (state.triageRooms || []).find(r => r.id === _trRoomId);
+    const _trRoomTxt = _trRoom?.name || '';
+    const _trRoomBadge = _trRoomTxt
+        ? `<span class="inline-flex items-center gap-1 text-[11px] font-bold px-2 py-0.5 rounded-full bg-orange-100 text-orange-700 border border-orange-300">
+               <svg class="w-3 h-3" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" d="M15 10.5a3 3 0 1 1-6 0 3 3 0 0 1 6 0Z"/><path stroke-linecap="round" stroke-linejoin="round" d="M19.5 10.5c0 7.142-7.5 11.25-7.5 11.25S4.5 17.642 4.5 10.5a7.5 7.5 0 1 1 15 0Z"/></svg>
+               ${_trRoomTxt}
+           </span>`
+        : `<button onclick="document.getElementById('triage-config-panel').classList.remove('hidden');document.getElementById('triage-config-panel').scrollIntoView({behavior:'smooth',block:'nearest'})"
+               class="inline-flex items-center gap-1 text-[11px] font-bold px-2 py-0.5 rounded-full bg-red-100 text-red-600 border border-red-300 animate-pulse hover:animate-none hover:bg-red-200 cursor-pointer">
+               ⚠️ Sala não configurada — clique aqui
+           </button>`;
+
     let html = `
         <div class="flex justify-between items-center mb-2 px-2">
             <h2 class="text-xl font-semibold text-gray-700 flex items-center gap-2">
                 <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5 text-orange-600" viewBox="0 0 20 20" fill="currentColor"><path d="M9 2a1 1 0 000 2h2a1 1 0 100-2H9z" /><path fill-rule="evenodd" d="M4 5a2 2 0 012-2 3 3 0 003 3h2a3 3 0 003-3 2 2 0 012 2v11a2 2 0 01-2 2H6a2 2 0 01-2-2V5zm3 4a1 1 0 000 2h.01a1 1 0 100-2H7zm3 0a1 1 0 000 2h3a1 1 0 100-2h-3zm-3 4a1 1 0 100 2h.01a1 1 0 100-2H7zm3 0a1 1 0 100 2h3a1 1 0 100-2h-3z" clip-rule="evenodd" /></svg>
                 Triagem
+                ${_trRoomBadge}
             </h2>
-            <button onclick="document.getElementById('triage-config-panel').classList.toggle('hidden')" 
+            <button onclick="document.getElementById('triage-config-panel').classList.toggle('hidden')"
                     class="bg-gray-200 hover:bg-gray-300 text-gray-700 px-3 py-1.5 rounded-lg text-xs font-medium flex items-center gap-1">
                 <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" viewBox="0 0 20 20" fill="currentColor"><path fill-rule="evenodd" d="M11.49 3.17c-.38-1.56-2.6-1.56-2.98 0l-.1.41a2 2 0 01-1.2 1.2l-.41.1c-1.56.38-1.56 2.6 0 2.98l.41.1a2 2 0 011.2 1.2l.1.41c.38 1.56 2.6 1.56 2.98 0l.1-.41a2 2 0 011.2-1.2l.41-.1c1.56-.38 1.56-2.6 0-2.98l-.41-.1a2 2 0 01-1.2-1.2l-.1-.41zM10 5a5 5 0 100 10 5 5 0 000-10z" clip-rule="evenodd" /></svg>
                 Configurar Sala
@@ -56,7 +72,13 @@ export const triage = (patients, userUid, state) => {
         </div>
 
         <div id="triage-config-panel" class="hidden bg-orange-50 border border-orange-200 p-4 rounded-lg mb-2 mx-2 shadow-sm">
-            <h3 class="font-bold text-orange-800 mb-3 text-sm uppercase">Dados do Profissional (Salvos neste computador)</h3>
+            <div class="flex items-center justify-between mb-3">
+                <h3 class="font-bold text-orange-800 text-sm uppercase">Dados do Profissional (Salvos neste computador)</h3>
+                <button onclick="document.getElementById('triage-config-panel').classList.add('hidden')"
+                    class="text-orange-400 hover:text-orange-700 hover:bg-orange-200 rounded-lg p-1 transition" title="Recolher painel">
+                    <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke-width="2.5" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/></svg>
+                </button>
+            </div>
             <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
                 <div>
                     <label class="block text-xs font-bold text-gray-600 mb-1">Sala de Triagem</label>

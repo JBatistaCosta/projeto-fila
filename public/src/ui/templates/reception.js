@@ -11,11 +11,25 @@ import {
 export const reception = (patients, _uid, _attended, _config, _annTemplates, _annCurrent, _isPanelAudio, _cadastro, canEdit = false) => {
     const waitingForTriage = patients.filter(p => p.status === 'aguardando-triagem' || p.status === 'chamado-triagem');
     setTimeout(_bindReceptionListeners, 100);
+
+    const _recSavedId = (JSON.parse(localStorage.getItem('receptionSettings') || '{}'))['reception-station'] || '';
+    const _recRooms = (typeof state !== 'undefined' && state.receptionRooms) || [];
+    const _recRoom = _recRooms.find(r => r.id === _recSavedId);
+    const _recRoomBadge = _recRoom
+        ? `<span class="ml-2 text-xs font-bold px-2 py-0.5 rounded-full bg-blue-100 text-blue-700 border border-blue-200">${_recRoom.name}</span>`
+        : (_recSavedId
+            ? `<span class="ml-2 text-xs font-bold px-2 py-0.5 rounded-full bg-blue-100 text-blue-700 border border-blue-200">Guichê configurado</span>`
+            : `<button onclick="document.getElementById('reception-config-panel').classList.remove('hidden');document.getElementById('reception-config-panel').scrollIntoView({behavior:'smooth',block:'nearest'})"
+                   class="ml-2 text-xs font-bold px-2 py-0.5 rounded-full bg-red-100 text-red-700 border border-red-300 animate-pulse cursor-pointer hover:bg-red-200" title="Configure o guichê de recepção">
+                   ⚠ Configurar Guichê
+               </button>`);
+
     return `
         <div class="flex justify-between items-center mb-4">
             <h2 class="text-2xl font-semibold text-gray-700 flex items-center gap-2">
                 <svg xmlns="http://www.w3.org/2000/svg" class="h-6 w-6 text-blue-600" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0z" /></svg>
                 Recepção - Admissão de Pacientes
+                ${_recRoomBadge}
             </h2>
             <div class="flex flex-col sm:flex-row items-end sm:items-center gap-2">
                 <button onclick="window.FinishedAttendancesModal.openModal()"
@@ -31,7 +45,15 @@ export const reception = (patients, _uid, _attended, _config, _annTemplates, _an
         </div>
 
         <div id="reception-config-panel" class="hidden bg-blue-50 border border-blue-200 p-4 rounded-lg mb-4 shadow-sm">
-            <h3 class="font-bold text-blue-800 mb-3 text-sm uppercase">Dados do Operador (Salvos neste computador)</h3>
+            <div class="flex items-center justify-between mb-3">
+                <h3 class="font-bold text-blue-800 text-sm uppercase">Dados do Operador (Salvos neste computador)</h3>
+                <button onclick="document.getElementById('reception-config-panel').classList.add('hidden')"
+                    class="text-blue-400 hover:text-blue-700 hover:bg-blue-200 rounded-lg p-1 transition" title="Recolher painel">
+                    <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke-width="2.5" stroke="currentColor">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/>
+                    </svg>
+                </button>
+            </div>
             <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
                 <div>
                     <label class="block text-xs font-bold text-gray-600 mb-1">Guichê / Estação</label>
