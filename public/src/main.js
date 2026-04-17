@@ -4240,10 +4240,35 @@ document.body.addEventListener('submit', async (e) => {
     }
     else if (e.target.id === 'login-form') {
         e.preventDefault();
-        const email = e.target['login-email'].value;
-        const pass = e.target['login-password'].value;
-        try { await signInWithEmailAndPassword(auth, email, pass); }
-        catch (err) { if (dom.loginError) dom.loginError.textContent = 'Erro de credenciais.'; }
+        const email = (e.target['login-email']?.value || '').trim();
+        const pass  =  e.target['login-password']?.value || '';
+        const btn   = document.getElementById('login-submit-btn');
+        const errEl = document.getElementById('login-error');
+
+        // Feedback visual imediato — impede cliques duplicados
+        if (btn) { btn.disabled = true; btn.textContent = 'Entrando…'; }
+        if (errEl) { errEl.textContent = ''; errEl.classList.add('hidden'); }
+
+        try {
+            await signInWithEmailAndPassword(auth, email, pass);
+            // Sucesso: onAuthStateChanged assume o controle; botão não precisa de reset.
+        } catch (err) {
+            // Traduzir código Firebase → mensagem amigável em PT
+            const msgs = {
+                'auth/invalid-credential':        'E-mail ou senha incorretos.',
+                'auth/invalid-email':             'Formato de e-mail inválido.',
+                'auth/user-not-found':            'Nenhuma conta encontrada com este e-mail.',
+                'auth/wrong-password':            'Senha incorreta. Verifique e tente novamente.',
+                'auth/user-disabled':             'Esta conta foi desativada. Contacte o administrador.',
+                'auth/too-many-requests':         'Muitas tentativas. Aguarde alguns minutos e tente de novo.',
+                'auth/network-request-failed':    'Erro de conexão. Verifique sua internet.',
+                'auth/missing-password':          'Digite a senha antes de continuar.',
+            };
+            const msg = msgs[err.code] || `Erro ao entrar (${err.code || 'desconhecido'}).`;
+            if (errEl) { errEl.textContent = msg; errEl.classList.remove('hidden'); }
+            // Reabilita o botão apenas em caso de falha
+            if (btn) { btn.disabled = false; btn.textContent = 'Entrar'; }
+        }
     }
     else if (e.target.id === 'register-form') {
         e.preventDefault();
