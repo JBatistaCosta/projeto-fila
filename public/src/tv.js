@@ -209,6 +209,34 @@ async function boot() {
     // Audio (opcional, conforme config do painel)
     const audio = panelConfig.audioEnabled ? new PanelAudio({ enabled: true }) : null;
 
+    // ── Overlay de ativação de áudio ─────────────────────────────────────────
+    // Navegadores bloqueiam autoplay até o primeiro gesto do usuário.
+    // Exibimos um botão translúcido para desbloquear AudioContext + SpeechSynthesis.
+    if (audio) {
+        const overlay = $('audio-unlock-overlay');
+        if (overlay) {
+            overlay.classList.remove('hidden');
+
+            window.unlockPanelAudio = function () {
+                // 1. Desbloqueia Web Audio API (para o sino mp3)
+                const AudioCtx = window.AudioContext || window.webkitAudioContext;
+                if (AudioCtx) {
+                    try { const ctx = new AudioCtx(); ctx.resume(); } catch (_) {}
+                }
+                // 2. Desbloqueia SpeechSynthesis (TTS — especialmente Safari/iOS)
+                if (window.speechSynthesis) {
+                    const u = new SpeechSynthesisUtterance('');
+                    u.volume = 0;
+                    window.speechSynthesis.speak(u);
+                }
+                // 3. Esconde o overlay
+                overlay.classList.add('hidden');
+                overlay.remove();
+                console.log('[tv.js] Áudio desbloqueado pelo usuário.');
+            };
+        }
+    }
+
     // View
     const host = $('panel-root');
     const view = await mountPanelView(host, { panelConfig, meta });
