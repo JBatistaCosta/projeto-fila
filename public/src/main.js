@@ -4625,6 +4625,11 @@ function _validateRoomBeforeCall(callType) {
     return false;
 }
 
+// Cooldown por sala — chave: locationId (ou callType como fallback).
+// Evita que a mesma sala dispare chamados em sequência muito rápida,
+// prevenindo atropelamento de áudio e confusão no display da TV.
+const _roomCallCooldowns = new Map();
+
 async function makeCall(patientId, callType) {
     const patient = state.patients.find(p => p.id === patientId);
     if (!patient) return;
@@ -4653,6 +4658,18 @@ async function makeCall(patientId, callType) {
     // nome como fallback legível para auditoria.
     const safeRoomName   = roomName   || 'Atendimento';
     const safeLocationId = locationId || null; // null é válido só em filas abertas (__all__)
+
+    // ── Cooldown por sala ──────────────────────────────────────────────────
+    // Intervalo mínimo configurável via state.config.callMinIntervalSec (default 15s).
+    // Aplica-se por locationId — salas diferentes podem chamar ao mesmo tempo.
+    const _minMs = Math.max(5_000, (state.config?.callMinIntervalSec ?? 15) * 1000);
+    const _cdKey = safeLocationId || callType;
+    const _elapsed = Date.now() - (_roomCallCooldowns.get(_cdKey) || 0);
+    if (_elapsed < _minMs) {
+        const _wait = Math.ceil((_minMs - _elapsed) / 1000);
+        Toast.warning(`Aguarde ${_wait}s antes de chamar novamente desta sala.`);
+        return;
+    }
 
     // Build update payload
     const updates = {
@@ -4696,6 +4713,8 @@ async function makeCall(patientId, callType) {
     }
 
     await updateDoc(doc(db, `institutions/${state.establishmentId}/patients`, patientId), updates);
+    // Registra o timestamp do chamado bem-sucedido para o cooldown da sala
+    _roomCallCooldowns.set(_cdKey, Date.now());
     queueCallForPanel({ ...patient, ...updates, calledByRoom: safeRoomName });
 }
 

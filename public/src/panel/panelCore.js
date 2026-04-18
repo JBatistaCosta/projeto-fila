@@ -31,6 +31,7 @@ export class PanelCore {
         this._announcement = null;
         this._waitingCount = 0;
         this._lastCommandTs = null;
+        this._callDisplayTimer = null; // timer de auto-reset do display
     }
 
     async start() {
@@ -47,6 +48,7 @@ export class PanelCore {
     stop() {
         for (const u of this._unsubs) { try { u(); } catch (_) { } }
         this._unsubs = [];
+        if (this._callDisplayTimer) { clearTimeout(this._callDisplayTimer); this._callDisplayTimer = null; }
     }
 
     // ── Filas (snapshot único na boot — refresh periódico opcional) ─────────
@@ -83,7 +85,12 @@ export class PanelCore {
 
     // ── Patients (current call + history + waiting count) ───────────────────
     _subscribePatients() {
-        // Subscription 1: chamadas ativas — filtra por prefixo de status, sem limit
+        // TTL do display: chamado fica visível na TV por no máximo CALL_DISPLAY_TTL_MS.
+        // Após esse tempo o painel volta ao estado idle — sem alterar o Firestore.
+        // Configurável via panelConfig.callDisplayTtlSec (default 30s).
+        const CALL_DISPLAY_TTL_MS = (this.cfg.callDisplayTtlSec ?? 30) * 1000;
+
+        // Subscription: chamadas ativas — filtra por prefixo de status, sem limit
         // nem orderBy extra (evita índice composto). Ordenação feita client-side.
         // Isso garante que um chamado ativo NUNCA seja perdido por causa de limit.
         const qActive = query(
@@ -100,20 +107,46 @@ export class PanelCore {
                 // Ordenação client-side por callTimestamp desc (mais recente primeiro)
                 .sort((a, b) => (b.callTimestamp?.seconds || 0) - (a.callTimestamp?.seconds || 0));
 
-            // Sem chamados ativos → limpa currentCall e volta ao estado idle
+            // Sem chamados ativos → limpa display e cancela timer
             if (called.length === 0) {
-                if (this._currentCall !== null) {
-                    this._currentCall = null;
-                    this._emit({});
-                }
+                if (this._callDisplayTimer) { clearTimeout(this._callDisplayTimer); this._callDisplayTimer = null; }
+                if (this._currentCall !== null) { this._currentCall = null; this._emit({}); }
                 return;
             }
 
             const top = called[0];
+
+            // ── TTL check ──────────────────────────────────────────────────────
+            // Calcula quanto tempo falta para o display expirar.
+            // Se callTimestamp não estiver disponível (serverTimestamp pendente),
+            // assume chamada recentíssima e usa o TTL completo.
+            const topAgeMs = top.callTimestamp?.seconds
+                ? (Date.now() - top.callTimestamp.seconds * 1000)
+                : 0;
+            const displayRemainingMs = CALL_DISPLAY_TTL_MS - topAgeMs;
+
+            if (displayRemainingMs <= 0) {
+                // Chamada já expirou (TV reiniciou após o TTL, ou chegou tarde)
+                if (this._callDisplayTimer) { clearTimeout(this._callDisplayTimer); this._callDisplayTimer = null; }
+                if (this._currentCall !== null) { this._currentCall = null; this._emit({}); }
+                return;
+            }
+
             const isNew = top.id !== this._lastCallId
                 || (top.callTimestamp?.seconds || 0) > (this._currentCall?.callTimestamp?.seconds || 0);
 
             this._currentCall = top;
+
+            // Renova o timer sempre que chega uma atualização do snapshot
+            if (this._callDisplayTimer) clearTimeout(this._callDisplayTimer);
+            this._callDisplayTimer = setTimeout(() => {
+                // Só limpa se ainda for o mesmo chamado (não foi substituído)
+                if (this._currentCall?.id === top.id) {
+                    this._currentCall = null;
+                    this._emit({});
+                }
+                this._callDisplayTimer = null;
+            }, displayRemainingMs);
 
             if (isNew) {
                 this._lastCallId = top.id;
