@@ -1500,11 +1500,14 @@ function render() {
     if (activeViewElement && Templates[state.currentView]) {
         // Triagem precisa do objeto state completo como 3° argumento para ler triageQueueCollapsed
         if (state.currentView === 'triage') {
+            // Preservar estado do painel de configuração antes de re-renderizar
+            const _trConfigOpen = !document.getElementById('triage-config-panel')?.classList.contains('hidden');
             activeViewElement.innerHTML = Templates.triage(
                 state.patients,
                 state.user.uid,
                 state
             );
+            if (_trConfigOpen) document.getElementById('triage-config-panel')?.classList.remove('hidden');
         } else if (state.currentView === 'doctor') {
             // Auto-sync: após reload selectedDoctorPatientId pode ser null enquanto há paciente em atendimento
             const _activeDocPat = state.patients?.find(p =>
@@ -1514,7 +1517,8 @@ function render() {
             if (_activeDocPat && !window.selectedDoctorPatientId) {
                 window.selectedDoctorPatientId = _activeDocPat.id;
             }
-            // Snapshot do estado das sanfonas + cursor antes de re-renderizar
+            // Snapshot do estado das sanfonas + cursor + config panel antes de re-renderizar
+            const _docConfigOpen = !document.getElementById('doctor-config-panel')?.classList.contains('hidden');
             if (window.selectedDoctorPatientId) {
                 const _ae = document.activeElement;
                 window._detailsSnapshot = {
@@ -1524,19 +1528,29 @@ function render() {
                     focusStart: _ae?.selectionStart ?? null,
                     focusEnd: _ae?.selectionEnd ?? null,
                     focusScroll: _ae?.scrollTop ?? null,
+                    configPanelOpen: _docConfigOpen,
                 };
+            } else {
+                // Sem paciente ativo, preservar só o config panel
+                window._detailsSnapshot = { ...(window._detailsSnapshot || {}), configPanelOpen: _docConfigOpen };
             }
             activeViewElement.innerHTML = Templates.doctor(
                 state.patients,
                 state.user.uid,
                 state
             );
+            if (window._detailsSnapshot?.configPanelOpen) {
+                document.getElementById('doctor-config-panel')?.classList.remove('hidden');
+            }
         } else if (state.currentView === 'radiology') {
+            // Preservar estado do painel de configuração antes de re-renderizar
+            const _rxConfigOpen = !document.getElementById('radiology-config-panel')?.classList.contains('hidden');
             activeViewElement.innerHTML = Templates.radiology(
                 state.patients,
                 state.user.uid,
                 state
             );
+            if (_rxConfigOpen) document.getElementById('radiology-config-panel')?.classList.remove('hidden');
         } else if (state.currentView === 'nursing') {
             activeViewElement.innerHTML = Templates.nursing(
                 state.patients,
@@ -5953,6 +5967,7 @@ window.saveDoctorLocalSettings = function () {
     };
     localStorage.setItem('doctorSettings', JSON.stringify(settings));
     Toast.success('Dados do profissional salvos neste computador!');
+    render();
 };
 
 window.clearDoctorLocalSettings = function () {
@@ -6007,6 +6022,7 @@ window.saveLocalSettings = function (module) {
     });
     localStorage.setItem(cfg.key, JSON.stringify(settings));
     Toast.success('Dados salvos neste computador!');
+    render();
 };
 
 function setupLocalSettings(module) {

@@ -150,7 +150,8 @@ async function fetchEstablishmentName() {
 function initializeManager() {
     if (!state.establishmentId) return;
 
-    const rolesRef = collection(db, `institutions/${state.establishmentId}/roles`);
+    // Usa a coleção global app_roles para garantir correlação com o superadmin (InstitutionsManager)
+    const rolesRef = collection(db, 'app_roles');
     const usersRef = collection(db, `institutions/${state.establishmentId}/users`);
 
     // Listener para Funções
@@ -204,7 +205,8 @@ function renderUsersTable() {
 
     const tableBody = state.users.map(user => {
         const userRoles = user.roles.map(roleId => {
-            const role = state.roles.find(r => r.id === roleId);
+            // Corresponde por slug (acronym || id) alinhado ao formato do InstitutionsManager
+            const role = state.roles.find(r => (r.acronym || r.id) === roleId || r.id === roleId);
             if (!role) return '';
 
             // Lógica para ajustar o nome da função com base no sexo do usuário
@@ -263,12 +265,15 @@ function renderUsersTable() {
 
 function renderRoleCheckboxes(selectedRoles = []) {
     const container = document.getElementById('user-roles-checkboxes');
-    container.innerHTML = state.roles.map(role => `
+    // Usa role.acronym || role.id como slug, alinhado ao InstitutionsManager (superadmin)
+    container.innerHTML = state.roles.map(role => {
+        const slug = role.acronym || role.id;
+        return `
         <label class="flex items-center">
-            <input type="checkbox" name="role" value="${role.id}" class="h-4 w-4 text-blue-600 border-gray-300 rounded" ${selectedRoles.includes(role.id) ? 'checked' : ''}>
+            <input type="checkbox" name="role" value="${slug}" class="h-4 w-4 text-blue-600 border-gray-300 rounded" ${selectedRoles.includes(slug) ? 'checked' : ''}>
             <span class="ml-2 text-sm text-gray-700">${escapeHtml(role.name)}</span>
-        </label>
-    `).join('');
+        </label>`;
+    }).join('');
 }
 
 // --- MANIPULAÇÃO DE DADOS (CRUD) ---
@@ -279,7 +284,7 @@ async function handleAddRole(e) {
     if (!roleName || !state.establishmentId) return;
 
     try {
-        const rolesRef = collection(db, `institutions/${state.establishmentId}/roles`);
+        const rolesRef = collection(db, 'app_roles');
         await addDoc(rolesRef, { name: roleName });
         showToast(`Função "${roleName}" adicionada.`, 'success');
         dom.newRoleNameInput.value = '';
@@ -294,7 +299,7 @@ async function handleDeleteRole(roleId) {
     if (!confirmedRole) return;
 
     try {
-        const roleRef = doc(db, `institutions/${state.establishmentId}/roles`, roleId);
+        const roleRef = doc(db, 'app_roles', roleId);
         await deleteDoc(roleRef);
         showToast("Função excluída.", 'info');
     } catch (error) {
@@ -490,7 +495,8 @@ function showToast(message, type = 'info', duration = 4000) {
 async function initializeDefaultRoles() {
     if (!state.establishmentId) return;
 
-    const rolesRef = collection(db, `institutions/${state.establishmentId}/roles`);
+    // Verifica e popula funções padrão na coleção global (app_roles)
+    const rolesRef = collection(db, 'app_roles');
     const snapshot = await getDocs(rolesRef);
     if (snapshot.empty) {
         const defaultRoles = [
