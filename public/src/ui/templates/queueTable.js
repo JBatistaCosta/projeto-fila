@@ -86,14 +86,14 @@ function renderQueueRow(p, queueType, extraCols = '', canEdit = true) {
         } else if (isCalled) {
             actionsHtml = `
                 <button data-action="recall-triage" data-id="${p.id}" title="Chamar Novamente" class="py-1.5 px-2.5 bg-blue-100 text-blue-700 rounded-lg hover:bg-blue-200 text-sm min-h-[32px]">🔊 Chamar Nov.</button>
-                ${canEdit ? `<button data-action="start-triage" data-id="${p.id}" title="Atender" class="py-1.5 px-2.5 bg-green-600 text-white rounded-lg hover:bg-green-700 text-sm font-bold min-h-[32px]">▶ Atender</button>` : ''}
+                <button data-action="start-triage" data-id="${p.id}" title="Atender" class="py-1.5 px-2.5 bg-green-600 text-white rounded-lg hover:bg-green-700 text-sm font-bold min-h-[32px]">▶ Atender</button>
                 <button data-action="cancel-call-triage" data-id="${p.id}" title="Cancelar Chamada" class="py-1.5 px-2.5 bg-yellow-100 text-yellow-700 rounded-lg hover:bg-yellow-200 text-sm min-h-[32px]">↩</button>
                 <button data-action="no-show-triage" data-id="${p.id}" title="Não Compareceu" class="py-1.5 px-2.5 bg-gray-100 text-gray-600 rounded-lg hover:bg-gray-200 text-sm min-h-[32px]">🚫</button>
                 ${btnDelete}`;
         } else {
             actionsHtml = `
                 <button data-action="call-for-triage" data-id="${p.id}" title="Chamar" class="py-1.5 px-3 bg-blue-600 text-white rounded-lg hover:bg-blue-700 text-sm font-bold min-h-[32px]">🔊 Chamar</button>
-                ${canEdit ? `<button data-action="start-triage" data-id="${p.id}" title="Atender" class="py-1.5 px-2.5 bg-green-600 text-white rounded-lg hover:bg-green-700 text-sm font-bold min-h-[32px]">▶ Atender</button>` : ''}
+                <button data-action="start-triage" data-id="${p.id}" title="Atender" class="py-1.5 px-2.5 bg-green-600 text-white rounded-lg hover:bg-green-700 text-sm font-bold min-h-[32px]">▶ Atender</button>
                 <button data-action="no-show-triage" data-id="${p.id}" title="Não Compareceu" class="py-1.5 px-2.5 bg-gray-100 text-gray-600 rounded-lg hover:bg-gray-200 text-sm min-h-[32px]">🚫</button>
                 ${btnDelete}`;
         }
