@@ -231,7 +231,6 @@ async function boot() {
                 }
                 // 3. Esconde o overlay
                 overlay.classList.add('hidden');
-                overlay.remove();
                 console.log('[tv.js] Áudio desbloqueado pelo usuário.');
             };
         }
@@ -248,8 +247,17 @@ async function boot() {
             view.update(state);
             if (audio && deltas.newCall) audio.enqueueCall(deltas.newCall);
             if (deltas.command) {
-                if (deltas.command.type === 'REFRESH') window.location.reload();
+                if (deltas.command.type === 'REFRESH') {
+                    // Hard-reload: cache-bust param forces browser to re-download all assets
+                    const base = window.location.pathname + window.location.search.replace(/[?&]r=\d+/, '');
+                    const sep  = base.includes('?') ? '&' : '?';
+                    window.location.href = base + sep + 'r=' + Date.now();
+                }
                 if (deltas.command.type === 'GLOBAL_ALERT') showGlobalAlert(deltas.command.text);
+                if (deltas.command.type === 'AUDIO_PROMPT') {
+                    const overlay = $('audio-unlock-overlay');
+                    if (overlay) overlay.classList.remove('hidden');
+                }
             }
         },
     });

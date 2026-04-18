@@ -222,6 +222,11 @@ export class PanelCore {
                     this._emit({ command: { type: 'REFRESH' } });
                 }
                 this._lastCommandTs = ts;
+            } else if (data.lastCommand === 'AUDIO_PROMPT') {
+                if (this._lastCommandTs !== null && ts > this._lastCommandTs) {
+                    this._emit({ command: { type: 'AUDIO_PROMPT' } });
+                }
+                this._lastCommandTs = ts;
             } else if (this._lastCommandTs === null) {
                 this._lastCommandTs = ts;
             }
