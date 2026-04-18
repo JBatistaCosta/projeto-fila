@@ -4458,6 +4458,11 @@ async function handleAddPatient(form) {
 
     if (!name || !birthdate) return Toast.error('Preencha nome e data.');
 
+    // CPF e CNS: lê diretamente do formulário (campo preenchido manualmente
+    // ou auto-preenchido via importação do cadastro permanente).
+    const formCpf = (form['patient-cpf']?.value || '').trim();
+    const formCns = (form['patient-cns']?.value || '').trim();
+
     const btn = form.querySelector('button[type="submit"]');
     btn.disabled = true; btn.textContent = "Salvando...";
 
@@ -4480,10 +4485,10 @@ async function handleAddPatient(form) {
             prontuario: form['imported-prontuario'].value || null,
             returnOrigin: isReturn ? 'Recepção' : null,
             visitId,
-            // Dados completos do cadastro permanente
+            // Dados completos do cadastro permanente + campos do formulário
             nomeCompleto: rec.nomeCompleto || name,
-            cpf: rec.cpf || '',
-            cns: rec.cns || '',
+            cpf: formCpf || rec.cpf || '',
+            cns: formCns || rec.cns || '',
             nomeMae: rec.nomeMae || '',
             nomePai: rec.nomePai || '',
             dataNascimento: rec.dataNascimento || birthdate,
@@ -4507,6 +4512,11 @@ async function handleAddPatient(form) {
         form.reset();
         document.getElementById('calculated-age').textContent = '';
         document.getElementById('reception-search-results').innerHTML = '';
+        // Limpa campos CPF/CNS explicitamente (form.reset() pode não cobrir data-mask)
+        const _cpfEl = document.getElementById('patient-cpf');
+        const _cnsEl = document.getElementById('patient-cns');
+        if (_cpfEl) _cpfEl.value = '';
+        if (_cnsEl) _cnsEl.value = '';
         window._activateSexoQueueBtn?.('');
     } catch (e) {
         console.error(e);
@@ -4524,6 +4534,9 @@ async function handleSendToRadiology() {
     const birthdate = form['patient-birthdate'].value;
     const isPriority = form['is-priority'].checked;
     const prontuario = form['imported-prontuario'].value || null;
+    const rxCpf = (form['patient-cpf']?.value || '').trim();
+    const rxCns = (form['patient-cns']?.value || '').trim();
+    const rec = window._importedPatientRecord || {};
 
     if (!name || !birthdate) return Toast.error('Preencha nome e data de nascimento.');
 
@@ -4536,12 +4549,20 @@ async function handleSendToRadiology() {
             status: 'aguardando-rx-ambulatorial',
             receptionTimestamp: serverTimestamp(),
             prontuario,
-            visitId
+            visitId,
+            cpf: rxCpf || rec.cpf || '',
+            cns: rxCns || rec.cns || '',
+            nomeCompleto: rec.nomeCompleto || name,
         });
         Toast.success('Paciente enviado para Radiologia!');
+        window._importedPatientRecord = null;
         form.reset();
         document.getElementById('calculated-age').textContent = '';
         document.getElementById('reception-search-results').innerHTML = '';
+        const _cpfEl2 = document.getElementById('patient-cpf');
+        const _cnsEl2 = document.getElementById('patient-cns');
+        if (_cpfEl2) _cpfEl2.value = '';
+        if (_cnsEl2) _cnsEl2.value = '';
     } catch (error) {
         console.error(error);
         Toast.error('Erro ao enviar para radiologia.');
@@ -5270,6 +5291,11 @@ function importPatientToReception(id) {
     document.getElementById('patient-name').value = p.nomeCompleto || '';
     document.getElementById('patient-birthdate').value = p.dataNascimento || '';
     document.getElementById('imported-prontuario').value = p.prontuario || '';
+    // Preenche CPF e CNS automaticamente se existirem no cadastro permanente
+    const _cpfField = document.getElementById('patient-cpf');
+    const _cnsField = document.getElementById('patient-cns');
+    if (_cpfField) _cpfField.value = p.cpf || '';
+    if (_cnsField) _cnsField.value = p.cns || '';
 
     // Pré-selecionar sexo nos botões da fila
     if (p.sexo) setTimeout(() => window._activateSexoQueueBtn?.(p.sexo), 50);
@@ -5310,7 +5336,7 @@ function importPatientToReception(id) {
                 </div>
                 <div class="flex flex-col gap-1.5 flex-shrink-0">
                     <button data-action="edit-imported-patient" data-id="${p.prontuario}" class="text-xs bg-white border border-gray-300 hover:border-blue-400 text-gray-700 hover:text-blue-700 px-3 py-1.5 rounded-lg font-medium transition">✏️ Editar</button>
-                    <button onclick="window._importedPatientRecord=null;document.getElementById('reception-search-results').innerHTML='';document.getElementById('patient-name').value='';document.getElementById('patient-birthdate').value='';document.getElementById('imported-prontuario').value='';document.getElementById('calculated-age').textContent='';window._activateSexoQueueBtn?.('');" class="text-xs text-red-400 hover:text-red-600 text-center transition">Alterar</button>
+                    <button onclick="window._importedPatientRecord=null;document.getElementById('reception-search-results').innerHTML='';document.getElementById('patient-name').value='';document.getElementById('patient-birthdate').value='';document.getElementById('imported-prontuario').value='';document.getElementById('calculated-age').textContent='';const _c=document.getElementById('patient-cpf');const _n=document.getElementById('patient-cns');if(_c)_c.value='';if(_n)_n.value='';window._activateSexoQueueBtn?.('');" class="text-xs text-red-400 hover:text-red-600 text-center transition">Alterar</button>
                 </div>
             </div>
         </div>

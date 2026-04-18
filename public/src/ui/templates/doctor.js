@@ -360,6 +360,7 @@ export const doctor = (patients, userUid, state) => {
                             <span>DN: ${formatBirthdateString(activePatient.birthdate)}</span><span>•</span>
                             <span class="font-bold ${riskStyle.text}">${riskStyle.label}</span>
                         </div>
+                        ${(activePatient.cpf || activePatient.cns) ? `<div class="text-xs text-gray-400 mt-0.5 flex gap-3 flex-wrap">${activePatient.cpf ? `<span>🪪 CPF: <span class="font-mono">${activePatient.cpf}</span></span>` : ''}${activePatient.cns ? `<span>🏥 CNS: <span class="font-mono">${activePatient.cns}</span></span>` : ''}</div>` : ''}
                     </div>
                     <div class="flex items-center gap-3 shrink-0">
                         <button onclick="window.recallCurrentPatient('doctor')"

@@ -21,6 +21,7 @@ export function render(state, opts = {}) {
     const locName  = opts.locationName || '';
     const waiting  = state.waitingCount ?? '—';
     const clock    = state.clock || '00:00';
+    const dateStr  = state.dateStr || '';
     const showTicker = opts.showTicker !== false;
     const showClock  = opts.showClock !== false;
 
@@ -62,9 +63,10 @@ export function render(state, opts = {}) {
                         <div class="text-[10px] text-slate-500 uppercase tracking-wider">Em espera</div>
                         <div class="text-2xl font-black text-white">${waiting}</div>
                     </div>
-                    ${showClock ? `<div>
-                        <div class="text-[10px] text-slate-500 uppercase tracking-wider">Hora</div>
+                    ${showClock ? `<div class="text-right">
+                        <div class="text-[10px] text-slate-500 uppercase tracking-wider">Data / Hora</div>
                         <div class="text-xl font-black text-white font-mono">${clock}</div>
+                        ${dateStr ? `<div class="text-[11px] text-slate-400 mt-0.5 font-medium">${dateStr}</div>` : ''}
                     </div>` : ''}
                 </div>
             </header>

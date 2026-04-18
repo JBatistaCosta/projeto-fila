@@ -47,7 +47,10 @@ export function render(state, opts = {}) {
                 <div style="flex:2; text-align:center; padding:0 12px;">
                     <h1 style="font-size:clamp(16px,2.2vw,26px); font-weight:800; color:#1e3a8a; line-height:1.2; margin:0;">${instName}</h1>
                     <p style="font-size:12px; color:#3b82f6; font-weight:600; margin:4px 0 0; letter-spacing:.06em; text-transform:uppercase;">Painel de Chamados</p>
-                    ${showClock && state.clock ? `<p style="font-size:14px; color:#64748b; font-weight:500; margin:4px 0 0; font-variant-numeric:tabular-nums;">⏱ ${state.clock}</p>` : ''}
+                    ${showClock && state.clock ? `
+                    <p style="font-size:14px; color:#64748b; font-weight:600; margin:4px 0 0; font-variant-numeric:tabular-nums;">⏱ ${state.clock}</p>
+                    ${state.dateStr ? `<p style="font-size:11px; color:#94a3b8; font-weight:500; margin:2px 0 0; letter-spacing:.04em;">${state.dateStr}</p>` : ''}
+                    ` : ''}
                 </div>
                 <!-- Logo 2 -->
                 <div style="flex:1; display:flex; align-items:center; justify-content:flex-end;">

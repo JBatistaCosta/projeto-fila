@@ -57,8 +57,12 @@ export function render(state, opts = {}) {
 
             <!-- LATERAL DIREITA: histórico -->
             <aside class="row-start-1 col-start-2 row-span-2 bg-slate-900 border-l border-slate-800 flex flex-col">
-                <div class="px-4 py-3 border-b border-slate-800 bg-slate-950">
+                <div class="px-4 py-3 border-b border-slate-800 bg-slate-950 flex items-center justify-between gap-2">
                     <p class="text-[10px] font-black uppercase tracking-[0.3em] text-indigo-400">Histórico</p>
+                    ${state.clock ? `<div class="text-right shrink-0">
+                        <p class="text-sm font-mono font-black text-white leading-none">${state.clock}</p>
+                        ${state.dateStr ? `<p class="text-[10px] text-slate-500 mt-0.5">${state.dateStr}</p>` : ''}
+                    </div>` : ''}
                 </div>
                 <ul class="flex-1 overflow-hidden">
                     ${histItems || '<li class="px-4 py-6 text-center text-slate-600 text-xs">Nenhuma chamada ainda.</li>'}
