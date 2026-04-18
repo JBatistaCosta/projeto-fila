@@ -3,8 +3,13 @@
 // Este arquivo só orquestra: pareamento → instancia PanelCore + PanelView + PanelAudio.
 
 import { initializeApp } from 'https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js';
-import { getFirestore } from 'https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js';
-import { getAuth, signInAnonymously, onAuthStateChanged, setPersistence, browserLocalPersistence } from 'https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js';
+import {
+    getFirestore, doc, updateDoc, deleteDoc, serverTimestamp,
+} from 'https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js';
+import {
+    getAuth, signInAnonymously, onAuthStateChanged,
+    setPersistence, browserLocalPersistence, deleteUser,
+} from 'https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js';
 import { firebaseConfig } from './config/firebase.js';
 
 import { PairedSession }   from './panel/panelSession.js';
@@ -90,20 +95,42 @@ window.dismissAlert = function () {
 };
 
 // ── Desparear TV (do lado do dispositivo) ───────────────────────────────────
-// Limpa o vínculo local e recarrega para voltar ao QR Code.
-// O doc `tv_pairings/{oldDeviceId}` fica LINKED em Firestore (o ADM pode
-// remover pelo painel de administração de TVs). Um novo deviceId é gerado
-// no próximo boot, iniciando novo pareamento.
+// 1. Apaga o doc tv_pairings/{deviceId} do Firestore (remove do painel admin)
+// 2. Deleta o usuário anônimo do Firebase Auth (evita acúmulo)
+// 3. Limpa localStorage e recarrega → novo boot gera novo deviceId + novo anônimo
 window.unpairTvDevice = async function () {
     const ok = window.confirm(
         'Desparear esta TV?\n\n' +
         'O painel voltará à tela de QR Code e será necessário parear novamente no painel administrativo.'
     );
     if (!ok) return;
+
+    const deviceId = localStorage.getItem('tv_device_id');
+
+    // 1. Remove o documento de pareamento do Firestore
+    if (deviceId) {
+        try {
+            await deleteDoc(doc(db, 'tv_pairings', deviceId));
+        } catch (e) {
+            console.warn('[tv.js] unpair: deleteDoc failed:', e.message);
+        }
+    }
+
+    // 2. Deleta o usuário anônimo (libera quota no Firebase Auth)
+    if (auth.currentUser) {
+        try {
+            await deleteUser(auth.currentUser);
+        } catch (e) {
+            console.warn('[tv.js] unpair: deleteUser failed:', e.message);
+        }
+    }
+
+    // 3. Limpa estado local e reinicia
     try {
         localStorage.removeItem('tv_device_id');
         localStorage.removeItem('tv_pairing_code');
     } catch (_) { /* ignore */ }
+
     window.location.reload();
 };
 
@@ -165,6 +192,18 @@ async function boot() {
 
     const { instId, panelConfig, meta } = await session.getConfig();
     showScreen('panel-screen');
+
+    // ── Registrar anonUid no doc de pareamento ──────────────────────────────
+    // Permite que a TV apague o próprio doc no despareamento (regra Firestore
+    // valida request.auth.uid == resource.data.anonUid).
+    // Também serve como heartbeat de "última vez que a TV esteve ativa".
+    const _deviceId = localStorage.getItem('tv_device_id');
+    if (_deviceId && auth.currentUser) {
+        updateDoc(doc(db, 'tv_pairings', _deviceId), {
+            anonUid:  auth.currentUser.uid,
+            lastSeen: serverTimestamp(),
+        }).catch(() => { /* non-critical */ });
+    }
     requestWakeLock();
 
     // Audio (opcional, conforme config do painel)

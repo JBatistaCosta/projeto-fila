@@ -53,6 +53,17 @@ service cloud.firestore {
                      exists(/databases/$(database)/documents/institutions/$(institutionId)/users/$(request.auth.uid)) &&
                      'ADM' in get(/databases/$(database)/documents/institutions/$(institutionId)/users/$(request.auth.uid)).data.roles);
 
+      // Configuração principal da instituição — logos, TTS volume, nome.
+      // Dados não sensíveis; necessário para a TV exibir logos atualizados
+      // sem depender de campo snapshot no doc de pareamento.
+      match /configurations/main {
+        allow read: if request.auth != null;
+        allow write: if isSuperAdmin() ||
+                       (request.auth != null &&
+                        exists(/databases/$(database)/documents/institutions/$(institutionId)/users/$(request.auth.uid)) &&
+                        'ADM' in get(/databases/$(database)/documents/institutions/$(institutionId)/users/$(request.auth.uid)).data.roles);
+      }
+
       // TV Commands — TVs are unauthenticated displays; only ADMs may write.
       match /configurations/tv_commands {
         allow read: if true;
@@ -339,8 +350,22 @@ service cloud.firestore {
                          'SYS_ADMIN' in get(/databases/$(database)/documents/institutions/$(resource.data.institution_id)/users/$(request.auth.uid)).data.roles
                        );
 
-      // DELETE: apenas SuperAdmin.
-      allow delete: if isSuperAdmin();
+      // UPDATE — Caminho 5: TV (anônima) registra o próprio anonUid após boot.
+      // Permite que a regra de DELETE abaixo valide a identidade da TV.
+      // Só atualiza anonUid/lastSeen; status permanece LINKED.
+      allow update: if isAuthenticated()
+                    && request.auth.token.firebase.sign_in_provider == 'anonymous'
+                    && resource.data.status == 'LINKED'
+                    && request.resource.data.diff(resource.data).affectedKeys()
+                         .hasOnly(['anonUid', 'lastSeen']);
+
+      // DELETE: SuperAdmin OU a própria TV anônima que foi pareada.
+      // A TV só pode apagar o documento se o anonUid gravado no Firestore
+      // bater com o uid do usuário anônimo que está a fazer o pedido.
+      allow delete: if isSuperAdmin()
+                    || (isAuthenticated()
+                        && request.auth.token.firebase.sign_in_provider == 'anonymous'
+                        && resource.data.anonUid == request.auth.uid);
     }
   }
 }
