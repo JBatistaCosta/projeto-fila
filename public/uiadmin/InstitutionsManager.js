@@ -756,9 +756,10 @@ export const InstitutionsManager = {
                         <h3 class="text-xl font-bold text-white flex items-center gap-2"><i data-lucide="user-cog" class="w-6 h-6 text-blue-500"></i> Equipe da Instituição</h3>
                         <span class="text-xs text-slate-500">${this.instUsers.length} usuário(s)</span>
                     </div>
-                    <div class="bg-slate-950 border border-slate-800 rounded-xl overflow-hidden">
+                    <div class="bg-slate-950 border border-slate-800 rounded-xl overflow-hidden flex flex-col" style="max-height:calc(100vh - 240px)">
+                        <div class="overflow-y-auto flex-1">
                         <table class="w-full text-left text-sm text-slate-400">
-                            <thead class="bg-slate-900 text-slate-200 uppercase text-xs font-bold">
+                            <thead class="bg-slate-900 text-slate-200 uppercase text-xs font-bold sticky top-0 z-10">
                                 <tr>
                                     <th class="p-4">Nome</th>
                                     <th class="p-4">E-mail</th>
@@ -771,6 +772,7 @@ export const InstitutionsManager = {
                                 ${trs}
                             </tbody>
                         </table>
+                        </div>
                     </div>
                 </div>
             `;
@@ -1365,8 +1367,16 @@ export const InstitutionsManager = {
         const user = this.instUsers.find(u => u.id === userId);
         if (!user) return;
         this.editingUser = user;
-        const roles = Array.isArray(user.roles) ? user.roles : (user.role ? [user.role] : []);
-        this.editingUserRoles = [...roles];
+        const rawRoles = Array.isArray(user.roles) ? user.roles : (user.role ? [user.role] : []);
+        // Normaliza para o slug (acronym || id) usado nos checkboxes,
+        // independente de como foi salvo (nome completo, ID antigo, acronym, etc.)
+        this.editingUserRoles = rawRoles.map(r => {
+            const found = this.appRoles.find(ar =>
+                ar.acronym === r || ar.id === r || ar.name === r ||
+                (ar.acronym && ar.acronym.toLowerCase() === r.toLowerCase())
+            );
+            return found ? (found.acronym || found.id) : r;
+        });
         this.isUserModalOpen = true;
         this.savingRoles = false;
         this.renderModals();
