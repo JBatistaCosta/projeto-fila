@@ -4635,30 +4635,6 @@ function _resolveCallRoom(callType) {
  * @param {'doctor'|'triage'|'radiology'|'reception'} callType
  * @returns {boolean}
  */
-function _validateRoomBeforeCall(callType) {
-    const cfg = {
-        doctor:    { key: 'doctorSettings',    field: 'room',              label: 'Consultório',     panel: 'doctor-config-panel',    settingsBtn: null },
-        triage:    { key: 'triageSettings',     field: 'triage-station',   label: 'Sala de Triagem', panel: 'triage-config-panel',    settingsBtn: null },
-        radiology: { key: 'radiologySettings',  field: 'radiology-station',label: 'Sala de Radiologia', panel: 'radiology-config-panel', settingsBtn: null },
-        reception: { key: 'receptionSettings',  field: 'reception-station',label: 'Recepção',        panel: 'reception-config-panel', settingsBtn: null },
-    }[callType];
-
-    if (!cfg) return true; // tipo desconhecido — deixa passar
-
-    const saved = JSON.parse(localStorage.getItem(cfg.key) || '{}');
-    if (saved[cfg.field]) return true; // sala configurada ✓
-
-    // Sala não configurada: alerta e abre o painel de configuração
-    Toast.error(`Configure a ${cfg.label} antes de chamar pacientes. Abra o painel de configurações.`);
-
-    // Tenta abrir o painel de configurações automaticamente
-    const panel = document.getElementById(cfg.panel);
-    if (panel) {
-        panel.classList.remove('hidden');
-        panel.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
-    }
-    return false;
-}
 
 // Cooldown por sala — chave: locationId (ou callType como fallback).
 // Evita que a mesma sala dispare chamados em sequência muito rápida,
@@ -4668,12 +4644,6 @@ const _roomCallCooldowns = new Map();
 async function makeCall(patientId, callType) {
     const patient = state.patients.find(p => p.id === patientId);
     if (!patient) return;
-
-    // ── Validação de sala ANTES de qualquer coisa ──────────────────────────
-    // Se a sala não estiver configurada, o calledByLocationId virá null e o
-    // chamado não aparecerá na TV (getQueueIdForPatient retorna null).
-    // Bloqueia aqui com feedback visual em vez de enviar um chamado invisível.
-    if (!_validateRoomBeforeCall(callType)) return;
 
     // Verifica bloqueio por outro profissional
     if (patient.callLockUntil && patient.attendedBy && patient.attendedBy !== state.user.uid) {
