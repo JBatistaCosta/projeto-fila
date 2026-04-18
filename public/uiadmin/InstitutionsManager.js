@@ -33,6 +33,8 @@ export const InstitutionsManager = {
     locationTypes: [],
     locations: [],
     instUsers: [],
+    instUsersPage: 0,
+    instUsersPageSize: 8,
     appRoles: [],
     selectedOrg: null,
     activeTab: 'DETAILS',
@@ -355,6 +357,7 @@ export const InstitutionsManager = {
             this.addressForm = { cep: '', street: '', number: '', neighborhood: '', city: '', state: '', complement: '', ibge: '' };
             this.locations = [];
             this.instUsers = [];
+            this.instUsersPage = 0;
             this.switchInstTab('DETAILS');
         } else {
             this.selectedOrg = this.institutions.find(i => i.id === id);
@@ -708,11 +711,17 @@ export const InstitutionsManager = {
             `;
         }
         else if (this.activeTab === 'USERS') {
+            const total = this.instUsers.length;
+            const pageSize = this.instUsersPageSize;
+            const totalPages = Math.max(1, Math.ceil(total / pageSize));
+            const page = Math.min(this.instUsersPage, totalPages - 1);
+            const pageUsers = this.instUsers.slice(page * pageSize, (page + 1) * pageSize);
+
             let trs = '';
-            if (this.instUsers.length === 0) {
+            if (total === 0) {
                 trs = '<tr><td colspan="5" class="p-8 text-center text-slate-500">Nenhum usuário vinculado a esta instituição.</td></tr>';
             } else {
-                this.instUsers.forEach(u => {
+                pageUsers.forEach(u => {
                     const roles = Array.isArray(u.roles) ? u.roles : (u.role ? [u.role] : []);
                     const rolesBadges = roles.map(r => {
                         const found = this.appRoles.find(ar => ar.acronym === r || ar.id === r || ar.name === r);
@@ -750,16 +759,33 @@ export const InstitutionsManager = {
                 });
             }
 
+            const paginationHtml = totalPages > 1 ? `
+                <div class="flex items-center justify-between px-4 py-3 border-t border-slate-800 bg-slate-900/50 text-xs text-slate-400">
+                    <span>${page * pageSize + 1}–${Math.min((page + 1) * pageSize, total)} de ${total} usuário(s)</span>
+                    <div class="flex items-center gap-2">
+                        <button onclick="window.InstitutionsManager.setInstUsersPage(${page - 1})"
+                            ${page === 0 ? 'disabled' : ''}
+                            class="px-3 py-1.5 rounded border border-slate-700 bg-slate-800 hover:bg-slate-700 disabled:opacity-30 disabled:cursor-not-allowed transition-colors font-bold">
+                            ◀
+                        </button>
+                        <span class="font-mono text-slate-300">${page + 1} / ${totalPages}</span>
+                        <button onclick="window.InstitutionsManager.setInstUsersPage(${page + 1})"
+                            ${page >= totalPages - 1 ? 'disabled' : ''}
+                            class="px-3 py-1.5 rounded border border-slate-700 bg-slate-800 hover:bg-slate-700 disabled:opacity-30 disabled:cursor-not-allowed transition-colors font-bold">
+                            ▶
+                        </button>
+                    </div>
+                </div>` : '';
+
             container.innerHTML = `
                 <div class="h-full animate-in fade-in slide-in-from-right-4 duration-500 flex flex-col">
                     <div class="flex justify-between items-center mb-6">
                         <h3 class="text-xl font-bold text-white flex items-center gap-2"><i data-lucide="user-cog" class="w-6 h-6 text-blue-500"></i> Equipe da Instituição</h3>
-                        <span class="text-xs text-slate-500">${this.instUsers.length} usuário(s)</span>
+                        <span class="text-xs text-slate-500">${total} usuário(s)</span>
                     </div>
-                    <div class="bg-slate-950 border border-slate-800 rounded-xl overflow-hidden flex flex-col" style="max-height:calc(100vh - 240px)">
-                        <div class="overflow-y-auto flex-1">
+                    <div class="bg-slate-950 border border-slate-800 rounded-xl overflow-hidden">
                         <table class="w-full text-left text-sm text-slate-400">
-                            <thead class="bg-slate-900 text-slate-200 uppercase text-xs font-bold sticky top-0 z-10">
+                            <thead class="bg-slate-900 text-slate-200 uppercase text-xs font-bold">
                                 <tr>
                                     <th class="p-4">Nome</th>
                                     <th class="p-4">E-mail</th>
@@ -768,11 +794,9 @@ export const InstitutionsManager = {
                                     <th class="p-4 text-right">Ações</th>
                                 </tr>
                             </thead>
-                            <tbody>
-                                ${trs}
-                            </tbody>
+                            <tbody>${trs}</tbody>
                         </table>
-                        </div>
+                        ${paginationHtml}
                     </div>
                 </div>
             `;
@@ -1362,6 +1386,13 @@ export const InstitutionsManager = {
     },
 
     // ─── User Role Management ───────────────────────────────────────
+
+    setInstUsersPage(page) {
+        const total = this.instUsers.length;
+        const pages = Math.ceil(total / this.instUsersPageSize);
+        this.instUsersPage = Math.max(0, Math.min(page, pages - 1));
+        this.renderTabContent();
+    },
 
     openUserRoleModal(userId) {
         const user = this.instUsers.find(u => u.id === userId);
