@@ -759,29 +759,29 @@ export const InstitutionsManager = {
                 });
             }
 
-            const paginationHtml = totalPages > 1 ? `
-                <div class="flex items-center justify-between px-4 py-3 border-t border-slate-800 bg-slate-900/50 text-xs text-slate-400">
-                    <span>${page * pageSize + 1}–${Math.min((page + 1) * pageSize, total)} de ${total} usuário(s)</span>
-                    <div class="flex items-center gap-2">
-                        <button onclick="window.InstitutionsManager.setInstUsersPage(${page - 1})"
-                            ${page === 0 ? 'disabled' : ''}
-                            class="px-3 py-1.5 rounded border border-slate-700 bg-slate-800 hover:bg-slate-700 disabled:opacity-30 disabled:cursor-not-allowed transition-colors font-bold">
-                            ◀
-                        </button>
-                        <span class="font-mono text-slate-300">${page + 1} / ${totalPages}</span>
-                        <button onclick="window.InstitutionsManager.setInstUsersPage(${page + 1})"
-                            ${page >= totalPages - 1 ? 'disabled' : ''}
-                            class="px-3 py-1.5 rounded border border-slate-700 bg-slate-800 hover:bg-slate-700 disabled:opacity-30 disabled:cursor-not-allowed transition-colors font-bold">
-                            ▶
-                        </button>
-                    </div>
-                </div>` : '';
+            const paginationControls = totalPages > 1 ? `
+                <div class="flex items-center gap-2">
+                    <span class="text-xs text-slate-500">${page * pageSize + 1}–${Math.min((page + 1) * pageSize, total)} de ${total}</span>
+                    <button onclick="window.InstitutionsManager.setInstUsersPage(${page - 1})"
+                        ${page === 0 ? 'disabled' : ''}
+                        class="w-7 h-7 flex items-center justify-center rounded border border-slate-700 bg-slate-800 hover:bg-slate-700 disabled:opacity-30 disabled:cursor-not-allowed transition-colors text-xs font-bold text-slate-300">
+                        ◀
+                    </button>
+                    <span class="text-xs font-mono text-slate-300 min-w-[48px] text-center">${page + 1} / ${totalPages}</span>
+                    <button onclick="window.InstitutionsManager.setInstUsersPage(${page + 1})"
+                        ${page >= totalPages - 1 ? 'disabled' : ''}
+                        class="w-7 h-7 flex items-center justify-center rounded border border-slate-700 bg-slate-800 hover:bg-slate-700 disabled:opacity-30 disabled:cursor-not-allowed transition-colors text-xs font-bold text-slate-300">
+                        ▶
+                    </button>
+                </div>` : `<span class="text-xs text-slate-500">${total} usuário(s)</span>`;
 
             container.innerHTML = `
-                <div class="h-full animate-in fade-in slide-in-from-right-4 duration-500 flex flex-col">
-                    <div class="flex justify-between items-center mb-6">
-                        <h3 class="text-xl font-bold text-white flex items-center gap-2"><i data-lucide="user-cog" class="w-6 h-6 text-blue-500"></i> Equipe da Instituição</h3>
-                        <span class="text-xs text-slate-500">${total} usuário(s)</span>
+                <div class="animate-in fade-in slide-in-from-right-4 duration-500">
+                    <div class="flex justify-between items-center mb-4">
+                        <h3 class="text-xl font-bold text-white flex items-center gap-2">
+                            <i data-lucide="user-cog" class="w-6 h-6 text-blue-500"></i> Equipe da Instituição
+                        </h3>
+                        ${paginationControls}
                     </div>
                     <div class="bg-slate-950 border border-slate-800 rounded-xl overflow-hidden">
                         <table class="w-full text-left text-sm text-slate-400">
@@ -796,7 +796,6 @@ export const InstitutionsManager = {
                             </thead>
                             <tbody>${trs}</tbody>
                         </table>
-                        ${paginationHtml}
                     </div>
                 </div>
             `;
