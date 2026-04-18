@@ -61,35 +61,73 @@ export function render(state, opts = {}) {
                 <div class="flex items-center gap-6 text-right">
                     <div>
                         <div class="text-[10px] text-slate-500 uppercase tracking-wider">Em espera</div>
-                        <div class="text-2xl font-black text-white">${waiting}</div>
+                        <div id="pv-waiting" class="text-2xl font-black text-white">${waiting}</div>
                     </div>
                     ${showClock ? `<div class="text-right">
                         <div class="text-[10px] text-slate-500 uppercase tracking-wider">Data / Hora</div>
-                        <div class="text-xl font-black text-white font-mono">${clock}</div>
-                        ${dateStr ? `<div class="text-[11px] text-slate-400 mt-0.5 font-medium">${dateStr}</div>` : ''}
+                        <div id="pv-clock" class="text-xl font-black text-white font-mono">${clock}</div>
+                        <div id="pv-datestr" class="text-[11px] text-slate-400 mt-0.5 font-medium">${dateStr}</div>
                     </div>` : ''}
                 </div>
             </header>
 
             <div class="flex-1 flex flex-col items-center justify-center px-8 bg-slate-950">
                 <div class="text-[10px] font-black uppercase tracking-[0.3em] text-slate-500 mb-4">Chamando Agora</div>
-                <div class="text-indigo-400 mb-2" style="font-size:clamp(4rem,10vw,9rem); font-weight:900; line-height:1;">${ticket}</div>
-                <div class="text-2xl font-bold text-white text-center max-w-lg mt-2 truncate">${cName}</div>
-                <div class="text-base text-slate-500 mt-2 font-semibold">${cRoom}</div>
+                <div id="pv-ticket" class="text-indigo-400 mb-2" style="font-size:clamp(4rem,10vw,9rem); font-weight:900; line-height:1;">${ticket}</div>
+                <div id="pv-name" class="text-2xl font-bold text-white text-center max-w-lg mt-2 truncate">${cName}</div>
+                <div id="pv-dest" class="text-base text-slate-500 mt-2 font-semibold">${cRoom}</div>
             </div>
 
             <div class="flex-shrink-0 px-6 py-3 border-t border-slate-800 bg-slate-900/50">
                 <p class="text-[9px] font-black uppercase tracking-[0.3em] text-slate-600 mb-2">Últimas Chamadas</p>
-                <div class="grid grid-cols-5 gap-3">${histHtml}</div>
+                <div id="pv-history" class="grid grid-cols-5 gap-3">${histHtml}</div>
             </div>
 
             ${showTicker ? `<div class="bg-indigo-600/20 border-t border-indigo-600/30 overflow-hidden flex-shrink-0 h-9 flex items-center">
-                <div class="text-indigo-300 text-sm font-medium px-4" style="white-space:nowrap; animation:marquee 25s linear infinite;">${tickerText}</div>
+                <div id="pv-ticker" class="text-indigo-300 text-sm font-medium px-4" style="white-space:nowrap; animation:marquee 25s linear infinite;">${tickerText}</div>
             </div>` : ''}
         </div>`;
 }
 
 export function patch(host, state, opts) {
     if (!host) return;
-    host.innerHTML = render(state, opts);
+    // Se a estrutura ainda não existe (primeiro render), faz render completo
+    if (!host.querySelector('#pv-ticket')) {
+        host.innerHTML = render(state, opts);
+        return;
+    }
+    // Atualização cirúrgica — não toca no ticker para não reiniciar a animação
+    const $ = (id) => host.querySelector('#' + id);
+    const set = (id, val) => { const el = $(id); if (el && el.textContent !== val) el.textContent = val; };
+
+    const c = state.currentCall;
+    const ticket = c ? (c.queueTicket || c.ticket || (c.id || '').slice(-4).toUpperCase() || '—') : '—';
+    const cName  = c ? _firstTwoNames(c.name || '—') : 'Aguardando chamada…';
+    const cRoom  = c ? `→ ${buildCallDest(c)}` : '—';
+    const waiting = state.waitingCount ?? '—';
+    const clock   = state.clock || '00:00';
+    const dateStr = state.dateStr || '';
+
+    set('pv-waiting', String(waiting));
+    set('pv-clock',   clock);
+    set('pv-datestr', dateStr);
+    set('pv-ticket',  ticket);
+    set('pv-name',    cName);
+    set('pv-dest',    cRoom);
+
+    // Histórico — atualiza só se o conteúdo mudou
+    const histEl = $('pv-history');
+    if (histEl) {
+        const showTicker = opts.showTicker !== false;
+        const histHtml = (state.history && state.history.length > 0)
+            ? state.history.slice(0, 5).map((h, i) => `
+                <div class="bg-slate-950/80 border-l-4 ${i === 0 ? 'border-indigo-500' : 'border-slate-700/50'} pl-3 pr-2 py-2 rounded-r-xl shadow-md min-w-0 overflow-hidden">
+                    <p class="text-xs font-mono font-black ${i === 0 ? 'text-indigo-400' : 'text-slate-500'} truncate leading-tight">${h.ticket || '—'}</p>
+                    <p class="text-sm font-bold text-white truncate leading-tight">${_firstTwoNames(h.name)}</p>
+                    <p class="text-[11px] ${i === 0 ? 'text-indigo-400' : 'text-slate-500'} font-semibold uppercase tracking-tight truncate">${h.destination || ''}</p>
+                    <p class="text-[10px] text-slate-600 mt-0.5">${h.time || ''}</p>
+                </div>`).join('')
+            : '<div class="col-span-5 text-center text-slate-700 text-xs py-1">Nenhuma chamada ainda.</div>';
+        histEl.innerHTML = histHtml;
+    }
 }
