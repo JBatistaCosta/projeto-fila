@@ -39,6 +39,7 @@ import { STATUS, StatusEngine, canTransition, isTerminal } from './modules/patie
 import {
     generatePatientQRData,
     generateAttendanceQRData,
+    generateSecureAttendanceQR,
     decryptQRPayload,
     parseAttendanceQRPayload,
     renderQRToCanvas
@@ -6258,7 +6259,7 @@ async function handlePrintPatientSheet() {
     }
 
     try {
-        const response = await fetch('src/docs/FICHA-ATEND.html');
+        const response = await fetch('docs/FICHA-ATEND.html');
         if (!response.ok) {
             showToast('Erro ao carregar o modelo da ficha. Verifique se o arquivo /docs/FICHA-ATEND.html existe.', 'error');
             return;
@@ -6290,44 +6291,39 @@ async function handlePrintPatientSheet() {
             const eInst = doc.getElementById('ficha-endereco-instituicao');
             if (eInst) eInst.textContent = `${fullAddress} Fone: ${fullContact}`;
 
+            // Helper para setar value ou textContent conforme o elemento
+            const _setStd = (id, val) => {
+                const e = doc.getElementById(id);
+                if (!e) return;
+                if (e.tagName === 'TEXTAREA') e.textContent = val ?? '';
+                else e.value = val ?? '';
+            };
+
             // Preencher dados do atendimento
             const now = new Date();
-            const elmData = doc.getElementById('ficha-data');
-            if (elmData) elmData.value = now.toISOString().split('T')[0];
-            const elmHorario = doc.getElementById('ficha-horario');
-            if (elmHorario) elmHorario.value = now.toTimeString().split(' ')[0].substring(0, 5);
-            const elmPront = doc.getElementById('ficha-prontuario');
-            if (elmPront) elmPront.value = patient.prontuario || '';
+            _setStd('ficha-data', now.toISOString().split('T')[0]);
+            _setStd('ficha-horario', now.toTimeString().split(' ')[0].substring(0, 5));
+            _setStd('ficha-prontuario', patient.prontuario || '');
+            _setStd('ficha-atendente', patient.addedByName || state.userDisplayName || '');
 
             // Preencher dados do paciente
-            const elmNome = doc.getElementById('ficha-nome-paciente');
-            if (elmNome) elmNome.value = patient.nomeCompleto || '';
-            
+            _setStd('ficha-nome-paciente', patient.nomeCompleto || '');
+
             if (patient.sexo === 'F') { const rb = doc.getElementById('ficha-sexo-f'); if(rb) rb.checked = true; }
             if (patient.sexo === 'M') { const rb = doc.getElementById('ficha-sexo-m'); if(rb) rb.checked = true; }
-            
-            const elmNasc = doc.getElementById('ficha-data-nascimento');
-            if (elmNasc) elmNasc.value = patient.dataNascimento ? Helpers.formatBirthdateString(patient.dataNascimento) : '';
-            
-            if (patient.dataNascimento) {
-                const elmIdade = doc.getElementById('ficha-idade');
-                if (elmIdade) elmIdade.value = calculateAge(patient.dataNascimento);
-            }
-            
-            const elmCpf = doc.getElementById('ficha-cpf');
-            if (elmCpf) elmCpf.value = patient.cpf || '';
-            const elmCns = doc.getElementById('ficha-cns');
-            if (elmCns) elmCns.value = patient.cns || '';
-            const elmMae = doc.getElementById('ficha-nome-mae');
-            if (elmMae) elmMae.value = patient.nomeMae || '';
-            const elmTel = doc.getElementById('ficha-telefone');
-            if (elmTel) elmTel.value = patient.tel1 || patient.tel2 || '';
-            const elmEnd = doc.getElementById('ficha-endereco');
-            if (elmEnd) elmEnd.value = `${patient.logradouro || ''}, ${patient.numero || ''}`;
-            const elmBai = doc.getElementById('ficha-bairro');
-            if (elmBai) elmBai.value = patient.bairro || '';
-            const elmMun = doc.getElementById('ficha-municipio');
-            if (elmMun) elmMun.value = patient.cidade || '';
+
+            // type="date" exige formato YYYY-MM-DD — não usar formatBirthdateString aqui
+            _setStd('ficha-data-nascimento', patient.dataNascimento || '');
+            if (patient.dataNascimento) _setStd('ficha-idade', calculateAge(patient.dataNascimento));
+
+            _setStd('ficha-cpf', patient.cpf || '');
+            _setStd('ficha-cns', patient.cns || '');
+            _setStd('ficha-nome-mae', patient.nomeMae || '');
+            _setStd('ficha-telefone', patient.tel1 || patient.tel2 || '');
+            const _numStd = patient.semNumero ? 'S/N' : (patient.numero || '');
+            _setStd('ficha-endereco', [patient.logradouro, _numStd].filter(Boolean).join(', '));
+            _setStd('ficha-bairro', patient.bairro || '');
+            _setStd('ficha-municipio', [patient.cidade, patient.uf].filter(Boolean).join(' / '));
 
             try {
                 const attendanceQR = generateAttendanceQRData(patient, patient.prontuario || '');
@@ -6437,7 +6433,8 @@ window.handlePrintPatientSheetPro = async function handlePrintPatientSheetPro(pa
             _set('ficha-nome-paciente', patient.nomeCompleto || '');
             if (patient.sexo === 'F') { const rb = doc.getElementById('ficha-sexo-f'); if(rb) rb.checked = true; }
             if (patient.sexo === 'M') { const rb = doc.getElementById('ficha-sexo-m'); if(rb) rb.checked = true; }
-            _set('ficha-data-nascimento', patient.dataNascimento ? Helpers.formatBirthdateString(patient.dataNascimento) : '');
+            // type="date" exige YYYY-MM-DD — patient.dataNascimento já está nesse formato
+            _set('ficha-data-nascimento', patient.dataNascimento || '');
             if (patient.dataNascimento) _set('ficha-idade', calculateAge(patient.dataNascimento));
             _set('ficha-cpf', patient.cpf || '');
             _set('ficha-cns', patient.cns || '');
@@ -6783,21 +6780,25 @@ async function handlePrintPatientLabel() {
         const printWindow = window.open('', '_blank', 'height=300,width=500');
         printWindow.document.write(template);
         printWindow.document.close();
-        printWindow.onload = async function () {
-            printWindow.document.getElementById('lbl-nome').textContent = patient.nomeCompleto || '';
-            printWindow.document.getElementById('lbl-dn').textContent = patient.dataNascimento ? Helpers.formatBirthdateString(patient.dataNascimento) : '--/--/----';
-            printWindow.document.getElementById('lbl-pront').textContent = patient.prontuario || '---';
+        const _fillLabel = async () => {
+            const d = printWindow.document;
+            const lNome = d.getElementById('lbl-nome'); if (lNome) lNome.textContent = patient.nomeCompleto || '';
+            const lDn   = d.getElementById('lbl-dn');   if (lDn)   lDn.textContent   = patient.dataNascimento ? Helpers.formatBirthdateString(patient.dataNascimento) : '--/--/----';
+            const lPrnt = d.getElementById('lbl-pront'); if (lPrnt) lPrnt.textContent = patient.prontuario || '---';
             try {
                 const qrData = generatePatientQRData(patient);
-                await renderQRToCanvas(printWindow.document, 'qr-patient', qrData);
+                await renderQRToCanvas(d, 'qr-patient', qrData);
             } catch (e) {
                 console.warn('QR geração falhou na etiqueta:', e);
             }
-            setTimeout(function () {
-                printWindow.print();
-                printWindow.close();
-            }, 250);
+            setTimeout(function () { printWindow.print(); printWindow.close(); }, 250);
         };
+        if (printWindow.document.readyState === 'complete') {
+            _fillLabel();
+        } else {
+            printWindow.onload = _fillLabel;
+            setTimeout(_fillLabel, 1200);
+        }
     } catch (error) {
         console.error('Erro ao imprimir etiqueta:', error);
         showToast('Ocorreu um erro ao gerar a etiqueta.', 'error');
@@ -6824,26 +6825,32 @@ async function handlePrintWristband() {
         const printWindow = window.open('', '_blank', 'height=300,width=900');
         printWindow.document.write(template);
         printWindow.document.close();
-        printWindow.onload = async function () {
-            printWindow.document.getElementById('puls-nome').textContent = patient.nomeCompleto || '';
-            printWindow.document.getElementById('puls-dn').textContent = patient.dataNascimento ? Helpers.formatBirthdateString(patient.dataNascimento) : '--/--/----';
-            printWindow.document.getElementById('puls-atend').textContent = patient.prontuario || '---';
-            printWindow.document.getElementById('puls-mae').textContent = patient.nomeMae || '---';
-            const alergEl = printWindow.document.getElementById('puls-alergias');
-            if (patient.alergias && patient.alergias.trim()) {
-                alergEl.innerHTML = `<span style="color:#cc0000;font-weight:bold;">${patient.alergias.toUpperCase()}</span>`;
+        const _fillWristband = async () => {
+            const d = printWindow.document;
+            const pNome = d.getElementById('puls-nome');   if (pNome)  pNome.textContent  = patient.nomeCompleto || '';
+            const pDn   = d.getElementById('puls-dn');     if (pDn)    pDn.textContent    = patient.dataNascimento ? Helpers.formatBirthdateString(patient.dataNascimento) : '--/--/----';
+            const pAtd  = d.getElementById('puls-atend');  if (pAtd)   pAtd.textContent   = patient.prontuario || '---';
+            const pMae  = d.getElementById('puls-mae');    if (pMae)   pMae.textContent   = patient.nomeMae || '---';
+            // Alergias: campo direto no paciente ou dentro de triageData
+            const _alergias = (patient.alergias || patient.triageData?.alergias || '').trim();
+            const alergEl = d.getElementById('puls-alergias');
+            if (alergEl && _alergias) {
+                alergEl.innerHTML = `<span style="color:#cc0000;font-weight:bold;">${_alergias.toUpperCase()}</span>`;
             }
             try {
                 const attendanceQR = generateAttendanceQRData(patient, patient.prontuario || '');
-                await renderQRToCanvas(printWindow.document, 'qr-attendance', attendanceQR);
+                await renderQRToCanvas(d, 'qr-attendance', attendanceQR);
             } catch (e) {
                 console.warn('QR geração falhou na pulseira:', e);
             }
-            setTimeout(function () {
-                printWindow.print();
-                printWindow.close();
-            }, 250);
+            setTimeout(function () { printWindow.print(); printWindow.close(); }, 250);
         };
+        if (printWindow.document.readyState === 'complete') {
+            _fillWristband();
+        } else {
+            printWindow.onload = _fillWristband;
+            setTimeout(_fillWristband, 1200);
+        }
     } catch (error) {
         console.error('Erro ao imprimir pulseira:', error);
         showToast('Ocorreu um erro ao gerar a pulseira.', 'error');
