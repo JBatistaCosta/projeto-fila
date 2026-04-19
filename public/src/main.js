@@ -39,6 +39,7 @@ import { STATUS, StatusEngine, canTransition, isTerminal } from './modules/patie
 import {
     generatePatientQRData,
     generateAttendanceQRData,
+    generateCarteirinhaQRData,
     decryptQRPayload,
     parseAttendanceQRPayload,
     renderQRToCanvas
@@ -3986,6 +3987,8 @@ document.body.addEventListener('click', async (e) => {
         case 'print-folha-admissao': window.handlePrintFolhaAdmissao(id); break;
         case 'print-label': handlePrintPatientLabel(); break;
         case 'print-wristband': handlePrintWristband(); break;
+        case 'print-carteirinha': handlePrintCarteirinha(); break;
+        case 'print-carteirinha-lote': openCarteirinhaLoteModal(); break;
         case 'create-announcement-template': saveAnnouncementTemplate(); break;
         case 'play-announcement': triggerAnnouncement(document.getElementById('announcement-text').value); break;
         case 'play-template-announcement':
@@ -6793,6 +6796,335 @@ async function handlePrintWristband() {
         showToast('Ocorreu um erro ao gerar a pulseira.', 'error');
     }
 }
+
+// ─── Carteirinha do Paciente ───────────────────────────────────────────────────
+
+function _formatCNS(cns) {
+    const d = (cns || '').replace(/\D/g, '');
+    if (d.length !== 15) return cns || '';
+    return `${d.slice(0,3)} ${d.slice(3,7)} ${d.slice(7,11)} ${d.slice(11,15)}`;
+}
+
+function _fillCardSlot(doc, n, patient, config) {
+    const nome = patient.nomeCompleto || patient.name || '';
+    doc.getElementById(`card${n}-frente-nome`).textContent  = nome;
+    doc.getElementById(`card${n}-nome`).textContent         = nome;
+    doc.getElementById(`card${n}-dn`).textContent           = patient.dataNascimento ? Helpers.formatBirthdateString(patient.dataNascimento) : '—';
+    doc.getElementById(`card${n}-cns`).textContent          = _formatCNS(patient.cns);
+    doc.getElementById(`card${n}-prontuario`).textContent   = patient.prontuario || '—';
+    doc.getElementById(`card${n}-mantenedora`).textContent  = config.nomeMantenedora || '';
+    doc.getElementById(`card${n}-instituicao`).textContent  = config.nomeInstituicao || '';
+    const ll = doc.getElementById(`card${n}-logo-left`);
+    const lr = doc.getElementById(`card${n}-logo-right`);
+    if (config.logo2_url) { ll.src = config.logo2_url; ll.classList.remove('hidden'); }
+    if (config.logo1_url) { lr.src = config.logo1_url; lr.classList.remove('hidden'); }
+}
+
+async function handlePrintCarteirinha() {
+    if (!state.cadastro.currentPatientId) {
+        showToast('Nenhum paciente selecionado.', 'error');
+        return;
+    }
+    const patient = state.cadastro.searchResults.find(p => p.id === state.cadastro.currentPatientId);
+    if (!patient) {
+        showToast('Dados do paciente não encontrados.', 'error');
+        return;
+    }
+    try {
+        const response = await fetch('docs/CARTEIRINHA-PACIENTE.html');
+        if (!response.ok) { showToast('Erro ao carregar modelo da carteirinha.', 'error'); return; }
+        const template = await response.text();
+        const pw = window.open('', '_blank', 'height=700,width=900');
+        pw.document.write(template);
+        pw.document.close();
+        pw.onload = async function () {
+            const cfg = state.config || {};
+            _fillCardSlot(pw.document, 1, patient, cfg);
+            // slots 2-4 ficam vazios
+            for (let i = 2; i <= 4; i++) {
+                pw.document.getElementById(`card${i}-mantenedora`).textContent = cfg.nomeMantenedora || '';
+                pw.document.getElementById(`card${i}-instituicao`).textContent = cfg.nomeInstituicao || '';
+            }
+            try {
+                await renderQRToCanvas(pw.document, 'card1-qr', generateCarteirinhaQRData(patient));
+            } catch (e) {
+                console.warn('QR carteirinha falhou:', e);
+            }
+            setTimeout(() => { pw.print(); pw.close(); }, 300);
+        };
+    } catch (error) {
+        console.error('Erro ao imprimir carteirinha:', error);
+        showToast('Ocorreu um erro ao gerar a carteirinha.', 'error');
+    }
+}
+
+async function openCarteirinhaLoteModal() {
+    const { value: _ } = await Swal.fire({
+        title: '🪪 Carteirinhas em Lote',
+        width: 640,
+        html: `
+        <style>
+            #cl-tabs { display:flex; gap:6px; margin-bottom:10px; }
+            .cl-tab { flex:1; padding:6px 10px; border:1px solid #d1d5db; border-radius:6px; background:#f9fafb;
+                       font-size:12px; font-weight:600; cursor:pointer; color:#374151; transition:all .15s; }
+            .cl-tab.active { background:#1a56a0; color:#fff; border-color:#1a56a0; }
+            #cl-fila-lista { max-height:180px; overflow-y:auto; border:1px solid #e5e7eb; border-radius:6px;
+                              font-size:12px; text-align:left; }
+            .cl-fila-item { display:flex; align-items:center; gap:8px; padding:6px 10px;
+                             border-bottom:1px solid #f3f4f6; cursor:pointer; transition:background .1s; }
+            .cl-fila-item:hover { background:#f0f4ff; }
+            .cl-fila-item:last-child { border-bottom:none; }
+            #cl-busca-wrap { position:relative; }
+            #cl-busca { width:100%; padding:7px 10px; border:1px solid #d1d5db; border-radius:6px; font-size:13px; }
+            #cl-busca-resultados { text-align:left; max-height:150px; overflow-y:auto; border:1px solid #e5e7eb;
+                                    border-radius:6px; margin-top:4px; font-size:12px; }
+            .cl-res-item { display:flex; align-items:center; gap:8px; padding:6px 10px;
+                            border-bottom:1px solid #f3f4f6; cursor:pointer; transition:background .1s; }
+            .cl-res-item:hover { background:#f0f4ff; }
+            .cl-res-item:last-child { border-bottom:none; }
+            #cl-selecionados-wrap { margin-top:10px; text-align:left; }
+            #cl-chips { display:flex; flex-wrap:wrap; gap:5px; min-height:28px; padding:4px;
+                         border:1px dashed #d1d5db; border-radius:6px; background:#fafafa; }
+            .cl-chip { display:flex; align-items:center; gap:4px; background:#dbeafe; color:#1e40af;
+                        padding:3px 8px; border-radius:20px; font-size:11px; font-weight:600; }
+            .cl-chip button { background:none; border:none; cursor:pointer; color:#3b82f6; font-size:12px;
+                               padding:0; line-height:1; font-weight:700; }
+            #cl-contador { font-size:11px; color:#6b7280; margin-top:6px; }
+        </style>
+        <div id="cl-tabs">
+            <button class="cl-tab active" onclick="clMostrarAba('fila')">👥 Fila Ativa</button>
+            <button class="cl-tab" onclick="clMostrarAba('busca')">🔍 Buscar Cadastro</button>
+        </div>
+        <div id="cl-aba-fila">
+            <div id="cl-fila-lista">
+                <div style="padding:10px;color:#9ca3af;font-size:12px;">Carregando fila...</div>
+            </div>
+        </div>
+        <div id="cl-aba-busca" style="display:none">
+            <div id="cl-busca-wrap">
+                <input id="cl-busca" placeholder="Nome, CPF, CNS ou prontuário..." autocomplete="off">
+            </div>
+            <div id="cl-busca-resultados"></div>
+        </div>
+        <div id="cl-selecionados-wrap">
+            <div style="font-size:11px;font-weight:700;color:#4b5563;margin-bottom:4px;display:flex;justify-content:space-between;align-items:center;">
+                <span>SELECIONADOS</span>
+                <button onclick="clLimparTodos()" style="font-size:10px;color:#ef4444;background:none;border:none;cursor:pointer;font-weight:600;">Limpar tudo</button>
+            </div>
+            <div id="cl-chips"></div>
+            <div id="cl-contador">0 paciente(s) — 0 folha(s) A4</div>
+        </div>`,
+        showCancelButton: true,
+        confirmButtonText: '🖨 Gerar Carteirinhas',
+        cancelButtonText: 'Cancelar',
+        confirmButtonColor: '#1a56a0',
+        didOpen: () => {
+            window._clSelecionados = [];
+
+            window.clMostrarAba = (aba) => {
+                document.getElementById('cl-aba-fila').style.display  = aba === 'fila'  ? '' : 'none';
+                document.getElementById('cl-aba-busca').style.display = aba === 'busca' ? '' : 'none';
+                document.querySelectorAll('.cl-tab').forEach((t, i) => t.classList.toggle('active', (i === 0) === (aba === 'fila')));
+            };
+
+            window.clAtualizarContador = () => {
+                const n = window._clSelecionados.length;
+                document.getElementById('cl-contador').textContent =
+                    `${n} paciente(s) — ${Math.ceil(n / 4) || 0} folha(s) A4`;
+            };
+
+            window.clAdicionarPaciente = (p) => {
+                if (window._clSelecionados.find(x => x.id === p.id)) return;
+                window._clSelecionados.push(p);
+                const chips = document.getElementById('cl-chips');
+                const chip = document.createElement('div');
+                chip.className = 'cl-chip';
+                chip.dataset.id = p.id;
+                chip.innerHTML = `👤 ${p.nomeCompleto || p.name || 'Paciente'} <button onclick="clRemoverPaciente('${p.id}')">×</button>`;
+                chips.appendChild(chip);
+                window.clAtualizarContador();
+            };
+
+            window.clRemoverPaciente = (id) => {
+                window._clSelecionados = window._clSelecionados.filter(p => p.id !== id);
+                const chip = document.querySelector(`.cl-chip[data-id="${id}"]`);
+                if (chip) chip.remove();
+                window.clAtualizarContador();
+            };
+
+            window.clLimparTodos = () => {
+                window._clSelecionados = [];
+                document.getElementById('cl-chips').innerHTML = '';
+                window.clAtualizarContador();
+            };
+
+            // Popula fila ativa
+            const filaEl = document.getElementById('cl-fila-lista');
+            const fila = (state.patients || []).filter(p => p.nomeCompleto || p.name);
+            if (fila.length === 0) {
+                filaEl.innerHTML = '<div style="padding:10px;color:#9ca3af;font-size:12px;">Nenhum paciente na fila.</div>';
+            } else {
+                filaEl.innerHTML = fila.map(p =>
+                    `<div class="cl-fila-item" onclick="clAdicionarPaciente(${JSON.stringify(p).replace(/"/g, '&quot;')})">
+                        <span>👤</span>
+                        <div>
+                            <div style="font-weight:600">${p.nomeCompleto || p.name}</div>
+                            <div style="font-size:10px;color:#6b7280">DN: ${p.dataNascimento ? Helpers.formatBirthdateString(p.dataNascimento) : '—'} | Pront.: ${p.prontuario || '—'}</div>
+                        </div>
+                    </div>`
+                ).join('');
+            }
+
+            // Busca no cadastro
+            let buscaTimer;
+            document.getElementById('cl-busca').addEventListener('input', (e) => {
+                clearTimeout(buscaTimer);
+                const val = e.target.value.trim();
+                if (val.length < 3) { document.getElementById('cl-busca-resultados').innerHTML = ''; return; }
+                document.getElementById('cl-busca-resultados').innerHTML = '<div style="padding:8px;color:#9ca3af">🔍 Buscando...</div>';
+                buscaTimer = setTimeout(async () => {
+                    try {
+                        const colRef = collection(db, `institutions/${state.establishmentId}/permanent_records`);
+                        const digits = val.replace(/\D/g, '');
+                        let snap;
+                        if (digits.length === 11) {
+                            snap = await getDocs(query(colRef, where('cpf_raw', '==', digits), limit(5)));
+                        } else if (digits.length === 15) {
+                            snap = await getDocs(query(colRef, where('cns_raw', '==', digits), limit(5)));
+                        } else if (/^\d{6,8}$/.test(digits) && val === digits) {
+                            snap = await getDocs(query(colRef, where('prontuario', '==', digits.padStart(8,'0')), limit(1)));
+                        } else {
+                            const term = Helpers.normalizeText(val);
+                            snap = await getDocs(query(colRef, orderBy('nomeCompleto_normalized'), startAt(term), endAt(term + '\uf8ff'), limit(10)));
+                        }
+                        const res = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+                        const el = document.getElementById('cl-busca-resultados');
+                        if (res.length === 0) {
+                            el.innerHTML = '<div style="padding:8px;color:#9ca3af;font-size:12px;">Nenhum resultado.</div>';
+                        } else {
+                            el.innerHTML = res.map(p =>
+                                `<div class="cl-res-item" onclick="clAdicionarPaciente(${JSON.stringify(p).replace(/"/g, '&quot;')})">
+                                    <span>👤</span>
+                                    <div>
+                                        <div style="font-weight:600">${p.nomeCompleto || '—'}</div>
+                                        <div style="font-size:10px;color:#6b7280">DN: ${p.dataNascimento ? Helpers.formatBirthdateString(p.dataNascimento) : '—'} | CNS: ${p.cns || '—'}</div>
+                                    </div>
+                                </div>`
+                            ).join('');
+                        }
+                    } catch (e) {
+                        console.error('Busca lote:', e);
+                        document.getElementById('cl-busca-resultados').innerHTML = '<div style="padding:8px;color:#ef4444">Erro na busca.</div>';
+                    }
+                }, 350);
+            });
+        },
+        preConfirm: () => {
+            if (!window._clSelecionados || window._clSelecionados.length === 0) {
+                Swal.showValidationMessage('Selecione ao menos um paciente.');
+                return false;
+            }
+            return window._clSelecionados;
+        }
+    });
+
+    if (_) await printCarteirinhasLote(_);
+}
+
+async function printCarteirinhasLote(patients) {
+    if (!patients || patients.length === 0) return;
+    const cfg = state.config || {};
+
+    // Extrai CSS do template base
+    const response = await fetch('docs/CARTEIRINHA-PACIENTE.html');
+    if (!response.ok) { showToast('Erro ao carregar modelo da carteirinha.', 'error'); return; }
+    const baseDom = new DOMParser().parseFromString(await response.text(), 'text/html');
+    const baseCSS = baseDom.querySelector('style').textContent;
+
+    // Gera HTML de um card com ID global único (gi = índice global 0-based)
+    const cardHTML = (gi, p) => {
+        const nome       = (p && (p.nomeCompleto || p.name)) || '';
+        const dn         = (p && p.dataNascimento) ? Helpers.formatBirthdateString(p.dataNascimento) : '—';
+        const cns        = _formatCNS(p && p.cns);
+        const pront      = (p && p.prontuario) || '—';
+        const manten     = cfg.nomeMantenedora || '';
+        const inst       = cfg.nomeInstituicao || '';
+        const logoL      = cfg.logo2_url ? `<img id="ll${gi}" class="frente-logo" src="${cfg.logo2_url}" alt="">` : '<div style="width:9mm"></div>';
+        const logoR      = cfg.logo1_url ? `<img id="lr${gi}" class="frente-logo" src="${cfg.logo1_url}" alt="">` : '<div style="width:9mm"></div>';
+        return `
+        <div class="card${p ? '' : ' vazio'}">
+            <div class="frente">
+                <div class="frente-tarja">
+                    ${logoL}
+                    <div class="frente-titulo">${manten}<br>Carteirinha do Paciente</div>
+                    ${logoR}
+                </div>
+                <div class="frente-corpo">
+                    <div class="frente-label-cartao">Paciente</div>
+                    <div class="frente-nome">${nome}</div>
+                </div>
+                <div class="frente-rodape">${inst}</div>
+                <span class="dobra-hint">✂ dobrar</span>
+            </div>
+            <div class="verso">
+                <div class="verso-header"><span class="verso-titulo">Dados de Identificação</span></div>
+                <div class="verso-corpo">
+                    <div class="verso-dados">
+                        <div class="campo"><span class="campo-label">Nome</span><span class="campo-valor destaque">${nome}</span></div>
+                        <div class="campo"><span class="campo-label">Data de Nascimento</span><span class="campo-valor">${dn}</span></div>
+                        <div class="campo"><span class="campo-label">CNS</span><span class="campo-valor mono">${cns}</span></div>
+                        <div class="campo"><span class="campo-label">Nº Prontuário</span><span class="campo-valor mono">${pront}</span></div>
+                    </div>
+                    <div class="verso-qr">
+                        <canvas id="qr${gi}" style="width:16mm;height:16mm;display:block"></canvas>
+                        <span class="verso-qr-label">Identificação</span>
+                    </div>
+                </div>
+                <div class="verso-rodape">Válida mediante apresentação de documento de identidade.</div>
+            </div>
+        </div>`;
+    };
+
+    const corte = `<div class="corte"><div class="corte-linha"></div>✂<div class="corte-linha"></div></div>`;
+
+    let pagesHTML = '';
+    for (let i = 0; i < patients.length; i += 4) {
+        const grupo = patients.slice(i, i + 4);
+        let folha = '<div class="folha">';
+        for (let s = 0; s < 4; s++) {
+            folha += cardHTML(i + s, grupo[s] || null);
+            if (s < 3) folha += corte;
+        }
+        folha += '</div>';
+        if (i > 0) pagesHTML += '<div style="page-break-before:always"></div>';
+        pagesHTML += folha;
+    }
+
+    const fullHtml = `<!DOCTYPE html><html lang="pt-BR"><head><meta charset="UTF-8">
+        <style>${baseCSS}
+        @page{size:A4 portrait;margin:8mm 20mm;}
+        @media print{body{background:white;}.folha{padding:0;}}
+        .frente-logo{height:9mm;width:auto;max-width:18mm;object-fit:contain;filter:brightness(0) invert(1);flex-shrink:0;}
+        </style></head><body>${pagesHTML}
+        <script src="https://cdn.jsdelivr.net/npm/qrcode@1.5.3/build/qrcode.min.js"><\/script>
+        </body></html>`;
+
+    const pw = window.open('', '_blank', 'height=700,width=900');
+    pw.document.write(fullHtml);
+    pw.document.close();
+
+    pw.onload = async function () {
+        for (let i = 0; i < patients.length; i++) {
+            const p = patients[i];
+            if (!p) continue;
+            try { await renderQRToCanvas(pw.document, `qr${i}`, generateCarteirinhaQRData(p)); }
+            catch (e) { console.warn('QR lote:', e); }
+        }
+        setTimeout(() => { pw.print(); pw.close(); }, 400);
+    };
+}
+
+// ─── fim Carteirinha ───────────────────────────────────────────────────────────
 
 async function fetchAddressFromCEP(cep) {
     cep = cep.replace(/\D/g, '');

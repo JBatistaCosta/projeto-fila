@@ -530,6 +530,14 @@ export const cadastro = (canEdit = false) => {
                         class="bg-red-600 hover:bg-red-700 text-white font-bold py-2 px-3 rounded-lg text-sm transition shadow-sm" title="Imprimir Pulseira de Atendimento">
                         💊 Pulseira
                     </button>
+                    <button type="button" data-action="print-carteirinha"
+                        class="bg-teal-600 hover:bg-teal-700 text-white font-bold py-2 px-3 rounded-lg text-sm transition shadow-sm" title="Imprimir Carteirinha do Paciente (dobrada ao meio)">
+                        🪪 Carteirinha
+                    </button>
+                    <button type="button" data-action="print-carteirinha-lote"
+                        class="bg-cyan-700 hover:bg-cyan-800 text-white font-bold py-2 px-3 rounded-lg text-sm transition shadow-sm" title="Gerar carteirinhas em lote para múltiplos pacientes">
+                        🪪 Lote
+                    </button>
                 </div>
             </div>
 
