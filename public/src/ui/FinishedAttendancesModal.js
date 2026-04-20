@@ -2,6 +2,25 @@
 import { db, state } from '../core/firebaseConfig.js';
 import { collection, query, where, orderBy, limit, getDocs, startAfter } from 'https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js';
 
+// Rótulos amigáveis + cor do badge para a coluna "Situação".
+// Fonte de verdade: patientStatusEngine.STATUS (slugs em pt-BR).
+const STATUS_BADGES = {
+    'atendido':                  { label: 'Alta',           cls: 'bg-green-100 text-green-800 border-green-300' },
+    'atendido-rx':               { label: 'Alta (RX)',      cls: 'bg-teal-100 text-teal-800 border-teal-300' },
+    'internado':                 { label: 'Internado',      cls: 'bg-indigo-100 text-indigo-800 border-indigo-300' },
+    'alta-enfermaria':           { label: 'Alta Enferm.',   cls: 'bg-emerald-100 text-emerald-800 border-emerald-300' },
+    'alta-internamento':         { label: 'Alta Intern.',   cls: 'bg-emerald-100 text-emerald-800 border-emerald-300' },
+    'evadido':                   { label: 'Evasão',         cls: 'bg-red-100 text-red-800 border-red-300' },
+    'cancelado-usuario':         { label: 'Cancelado',      cls: 'bg-gray-100 text-gray-700 border-gray-300' },
+    'nao-compareceu-triagem':    { label: 'NC Triagem',     cls: 'bg-amber-100 text-amber-800 border-amber-300' },
+    'nao-compareceu-medico':     { label: 'NC Médico',      cls: 'bg-amber-100 text-amber-800 border-amber-300' },
+    'nao-compareceu-rx':         { label: 'NC RX',          cls: 'bg-amber-100 text-amber-800 border-amber-300' },
+};
+function statusBadgeHtml(status) {
+    const m = STATUS_BADGES[status] || { label: status || '—', cls: 'bg-gray-100 text-gray-600 border-gray-300' };
+    return `<span class="text-[10px] font-bold px-2 py-0.5 rounded-full border ${m.cls} whitespace-nowrap">${m.label}</span>`;
+}
+
 const FETCH_SIZE = 50;   // busca do Firebase por lote
 const PAGE_SIZE  = 12;   // linhas exibidas por página (janelamento)
 
@@ -32,7 +51,7 @@ export const FinishedAttendancesModal = {
                     <!-- Filtros -->
                     <div class="px-4 py-3 bg-gray-50 border-b flex flex-col sm:flex-row gap-3 items-end">
                         <div class="flex flex-col gap-0.5">
-                            <label class="text-[10px] font-bold text-gray-500 uppercase tracking-wide">Data de Chegada</label>
+                            <label class="text-[10px] font-bold text-gray-500 uppercase tracking-wide">Data de Finalização</label>
                             <input type="date" id="fam-filter-date"
                                 class="border border-gray-300 rounded-lg px-2.5 py-1.5 text-sm outline-none focus:ring-2 focus:ring-indigo-400">
                         </div>
@@ -62,12 +81,13 @@ export const FinishedAttendancesModal = {
                                     <th class="py-2 px-3">Paciente</th>
                                     <th class="py-2 px-3">Médico</th>
                                     <th class="py-2 px-3 text-center">Fim</th>
+                                    <th class="py-2 px-3 text-center">Situação</th>
                                     <th class="py-2 px-3 text-center">Risco</th>
                                     <th class="py-2 px-3 text-right">Ações</th>
                                 </tr>
                             </thead>
                             <tbody id="fam-table-body" class="divide-y divide-gray-100">
-                                <tr><td colspan="6" class="text-center py-12 text-gray-400 text-sm">
+                                <tr><td colspan="7" class="text-center py-12 text-gray-400 text-sm">
                                     Selecione uma data e clique em Buscar.
                                 </td></tr>
                             </tbody>
@@ -147,11 +167,15 @@ export const FinishedAttendancesModal = {
                 end   = new Date(); end.setHours(23, 59, 59, 999);
             }
 
+            // atendimentos_historico é indexado por finishTimestamp (setado no
+            // executeTransition quando o paciente atinge status terminal).
+            // receptionTimestamp NÃO é copiado para o arquivo, então filtrar
+            // por ele resulta em 0 docs.
             let q = query(
                 archiveRef,
-                where('receptionTimestamp', '>=', start),
-                where('receptionTimestamp', '<=', end),
-                orderBy('receptionTimestamp', 'desc'),
+                where('finishTimestamp', '>=', start),
+                where('finishTimestamp', '<=', end),
+                orderBy('finishTimestamp', 'desc'),
                 limit(FETCH_SIZE)
             );
             if (this.lastVisible && !isReset) {
@@ -236,7 +260,7 @@ export const FinishedAttendancesModal = {
         const page  = this.filtered.slice(start, start + PAGE_SIZE);
 
         if (page.length === 0) {
-            tbody.innerHTML = `<tr><td colspan="6" class="text-center py-12 text-gray-400 text-sm">
+            tbody.innerHTML = `<tr><td colspan="7" class="text-center py-12 text-gray-400 text-sm">
                 ${this.allPatients.length === 0
                     ? 'Nenhum atendimento finalizado encontrado nesta data.'
                     : 'Nenhum resultado para a busca.'}
@@ -244,9 +268,10 @@ export const FinishedAttendancesModal = {
         } else {
             tbody.innerHTML = page.map(p => {
                 const arrTime  = this._ts(p.receptionTimestamp);
-                const finTime  = this._ts(p.doctorNotes?.finishedAt || p.finishedAt);
-                const doctor   = p.doctorNotes?.attendedBy || p.attendedBy || '—';
+                const finTime  = this._ts(p.finishTimestamp || p.doctorNotes?.finishedAt || p.finishedAt);
+                const doctor   = p.doctorNotes?.attendedByName || p.doctorNotes?.attendedBy || p.attendedByName || p.attendedBy || '—';
                 const diagLine = (p.doctorNotes?.diagnoses || []).slice(0, 1).map(d => d.code || '').join('') || '';
+                const statusHtml = statusBadgeHtml(p.status);
 
                 return `
                     <tr class="hover:bg-indigo-50/30 transition-colors text-xs">
@@ -261,11 +286,12 @@ export const FinishedAttendancesModal = {
                         <td class="py-2.5 px-3 text-center">
                             <span class="font-mono font-bold bg-blue-50 border border-blue-200 text-blue-700 px-1.5 py-0.5 rounded">${finTime}</span>
                         </td>
+                        <td class="py-2.5 px-3 text-center">${statusHtml}</td>
                         <td class="py-2.5 px-3 text-center">${this._riskBadge(p.priority)}</td>
                         <td class="py-2.5 px-3 text-right">
                             <button onclick="window.handlePrintPatientSheetPro('${p.id}')"
                                 class="inline-flex items-center gap-1 px-2.5 py-1 bg-gray-100 text-gray-700 rounded-lg hover:bg-gray-200 border border-gray-300 text-[11px] font-bold transition"
-                                title="Reimprimir Ficha PRO">
+                                title="Reimprimir Ficha">
                                 📄 Ficha
                             </button>
                         </td>

@@ -528,12 +528,8 @@ export const cadastro = (canEdit = false) => {
                         💾 Salvar
                     </button>` : `<span class="text-xs text-amber-600 bg-amber-50 border border-amber-200 px-3 py-1.5 rounded-lg">🔒 Acesso somente leitura</span>`}
                     <button type="button" data-action="print-sheet"
-                        class="bg-blue-600 hover:bg-blue-700 text-white font-bold py-2 px-3 rounded-lg text-sm transition shadow-sm" title="Imprimir Ficha de Atendimento">
-                        🖨 Ficha
-                    </button>
-                    <button type="button" data-action="print-sheet-pro"
-                        class="bg-violet-600 hover:bg-violet-700 text-white font-bold py-2 px-3 rounded-lg text-sm transition shadow-sm" title="Imprimir Ficha PRO (endereço completo + barra de risco Manchester)">
-                        🏥 Ficha PRO
+                        class="bg-violet-600 hover:bg-violet-700 text-white font-bold py-2 px-3 rounded-lg text-sm transition shadow-sm" title="Imprimir Ficha de Atendimento (endereço completo + barra de risco Manchester)">
+                        🏥 Ficha
                     </button>
                     <button type="button" data-action="print-label"
                         class="bg-purple-600 hover:bg-purple-700 text-white font-bold py-2 px-3 rounded-lg text-sm transition shadow-sm" title="Imprimir Etiqueta Prontuário (50×25mm)">
