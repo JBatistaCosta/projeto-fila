@@ -1561,12 +1561,27 @@ function render() {
     if (activeViewElement && Templates[state.currentView]) {
         // Triagem precisa do objeto state completo como 3° argumento para ler triageQueueCollapsed
         if (state.currentView === 'triage') {
-            // Render guard: se o usuário está com foco em algum campo do form de
-            // triagem, NÃO destruir o DOM. Um re-render via innerHTML zeraria
-            // o input em edição antes do auto-save debounced (1.5s) persistir.
+            // Render guard: enquanto o form estiver aberto para o MESMO paciente,
+            // NÃO destruir o DOM. Qualquer re-render via innerHTML zeraria o
+            // input em edição antes do auto-save (1.5s) persistir, gerando o
+            // efeito de "apaga e reaparece". Só re-renderiza quando o paciente
+            // do form muda (ou a view é montada pela primeira vez).
             const _existingForm = activeViewElement.querySelector('#triage-form-container');
-            const _activeInForm = _existingForm && _existingForm.contains(document.activeElement);
-            if (!_activeInForm) {
+            const _activeInTriage = (state.patients || []).find(p =>
+                p.status === 'em-triagem' && p.triagedBy === state.user?.uid
+            );
+            const _reclassPat = (state.triageMode === 'reclassify' && state.triageReclassifyPatientId)
+                ? (state.patients || []).find(p => p.id === state.triageReclassifyPatientId)
+                : null;
+            const _currentActiveId = _activeInTriage?.id || _reclassPat?.id || null;
+            const _formPatId = _existingForm?.dataset?.patientId || null;
+            const _formIsReclass = _existingForm?.dataset?.isReclassify === 'true';
+            const _isReclassNow = !!_reclassPat;
+            const _samePatientSameMode = !!_existingForm
+                && _formPatId === _currentActiveId
+                && _formIsReclass === _isReclassNow;
+
+            if (!_samePatientSameMode) {
                 // Preservar estado do painel de configuração antes de re-renderizar
                 const _trConfigOpen = !document.getElementById('triage-config-panel')?.classList.contains('hidden');
                 activeViewElement.innerHTML = Templates.triage(
@@ -6424,7 +6439,7 @@ function _priorityToColorName(p) {
     return ({ 1: 'vermelho', 2: 'laranja', 3: 'amarelo', 4: 'verde', 5: 'azul', 6: 'branco' })[p] || '';
 }
 
-window.handlePrintPatientSheetPro = async function handlePrintPatientSheetPro(patientId) {
+window.handlePrintPatientSheetPro = async function handlePrintPatientSheetPro(patientId, opts) {
     // Aceita ID via data-id (tabelas de fila) ou usa o paciente selecionado na recepção
     const pid = patientId || state.cadastro?.currentPatientId;
     if (!pid) {
@@ -6441,6 +6456,24 @@ window.handlePrintPatientSheetPro = async function handlePrintPatientSheetPro(pa
     // Normaliza campo name/nomeCompleto (fila usa p.name, cadastro usa p.nomeCompleto)
     if (!patient.nomeCompleto && patient.name) patient.nomeCompleto = patient.name;
     if (!patient.name && patient.nomeCompleto) patient.name = patient.nomeCompleto;
+
+    // Snapshot síncrono do estado do médico — blinda contra race com finalize
+    // que limpa _soapEditors/_urgencyItems/selectedDoctorPatientId antes do
+    // populateAndPrint assíncrono rodar. Caller pode passar opts.doctorSnapshot.
+    // Se não veio por parâmetro, tenta capturar agora dos editores vivos.
+    const _snap = opts?.doctorSnapshot || (() => {
+        if (window.selectedDoctorPatientId !== pid) return null;
+        try {
+            const ed = window._soapEditors;
+            return {
+                subjectiveText: ed?.subjective?.getText() || '',
+                objectiveText: ed?.objective?.getText() || '',
+                diagnoses: (window._cid10State?.diagnoses || []).slice(),
+                urgencyPrescriptions: (window._urgencyItems || []).slice(),
+                condutas: (window._condutas || []).slice(),
+            };
+        } catch (_) { return null; }
+    })();
 
     try {
         const response = await fetch('docs/FICHA-ATEND-PRO.html');
@@ -6572,9 +6605,13 @@ window.handlePrintPatientSheetPro = async function handlePrintPatientSheetPro(pa
             const notes = patient.doctorNotes || {};
             let subjText = (notes.subjectiveText || notes.subjective || '').replace(/<[^>]+>/g, '').trim();
             let objText = (notes.objectiveText || notes.objective || '').replace(/<[^>]+>/g, '').trim();
-            
-            // Se a ficha for gerada pelo médico com rascunho ativo no painel
-            if (window.selectedDoctorPatientId === patient.id && window._soapEditors) {
+
+            // Snapshot capturado sincronamente (prioridade sobre globals/notes) —
+            // necessário quando print dispara junto com finalize que limpa editores.
+            if (_snap) {
+                if (_snap.subjectiveText) subjText = _snap.subjectiveText;
+                if (_snap.objectiveText) objText = _snap.objectiveText;
+            } else if (window.selectedDoctorPatientId === patient.id && window._soapEditors) {
                 subjText = window._soapEditors.subjective?.getText() || subjText;
                 objText = window._soapEditors.objective?.getText() || objText;
             }
@@ -6602,7 +6639,7 @@ window.handlePrintPatientSheetPro = async function handlePrintPatientSheetPro(pa
             }
             
             // ── Hipótese diagnóstica: até 2 CIDs formatados ──
-            const diagnoses = notes.diagnoses || [];
+            const diagnoses = (_snap?.diagnoses?.length ? _snap.diagnoses : notes.diagnoses) || [];
             const hipLines = diagnoses.slice(0, 2).map(d => [d.code, d.name].filter(Boolean).join(' — '));
             const hipEl = doc.getElementById('ficha-hipotese');
             
@@ -6615,13 +6652,15 @@ window.handlePrintPatientSheetPro = async function handlePrintPatientSheetPro(pa
             }
 
             // ── Prescrições na Urgência e Condutas (Mescladas / Até 10 itens) ──
-            let urgItems = notes.urgencyPrescriptions || window._urgencyItems || [];
-            let condutaItems = notes.condutas || window._condutas || [];
-            
-            if (window.selectedDoctorPatientId === patient.id) {
-                urgItems = window._urgencyItems || urgItems;
-                condutaItems = window._condutas || condutaItems;
-            }
+            // Prioridade: snapshot síncrono > notes do Firestore > globals (podem ter sido limpos).
+            let urgItems = (_snap?.urgencyPrescriptions?.length ? _snap.urgencyPrescriptions : null)
+                || notes.urgencyPrescriptions
+                || window._urgencyItems
+                || [];
+            let condutaItems = (_snap?.condutas?.length ? _snap.condutas : null)
+                || notes.condutas
+                || window._condutas
+                || [];
 
             const combinedItems = [
                 ...urgItems.map(item => ({ desc: typeof item === 'string' ? item : (item.text || item.raw || '') })),
@@ -10078,6 +10117,22 @@ window.finishDoctorConsultation = async function (patientId) {
     showConfirmationModal(confirmText, async () => {
         window.isAttendanceFinalized = true;
 
+        // Snapshot síncrono ANTES de qualquer await — editores Quill, CID10,
+        // urgencyItems e condutas ainda vivos aqui. O finalize limpa tudo adiante,
+        // e o print é async; sem snapshot, populateAndPrint leria globais zerados.
+        const _preFinalizeSnap = (() => {
+            try {
+                const ed = window._soapEditors;
+                return {
+                    subjectiveText: ed?.subjective?.getText() || '',
+                    objectiveText: ed?.objective?.getText() || '',
+                    diagnoses: (window._cid10State?.diagnoses || []).slice(),
+                    urgencyPrescriptions: (window._urgencyItems || []).slice(),
+                    condutas: (window._condutas || []).slice(),
+                };
+            } catch (_) { return null; }
+        })();
+
         // Prompt de Impressão da Ficha de Atendimento
         try {
             if (window.Swal) {
@@ -10092,12 +10147,12 @@ window.finishDoctorConsultation = async function (patientId) {
                 });
 
                 if (printAns.isConfirmed) {
-                    handlePrintPatientSheetPro(patientId);
+                    handlePrintPatientSheetPro(patientId, { doctorSnapshot: _preFinalizeSnap });
                 }
             } else {
                 const wantsPrint = confirm("Deseja imprimir a Ficha de Atendimento agora?");
                 if (wantsPrint) {
-                    handlePrintPatientSheetPro(patientId);
+                    handlePrintPatientSheetPro(patientId, { doctorSnapshot: _preFinalizeSnap });
                 }
             }
         } catch (e) {
