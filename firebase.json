@@ -1,5 +1,6 @@
 {
   "hosting": {
+    "predeploy": ["node scripts/updateVersion.mjs"],
     "public": "public",
     "ignore": [
       "firebase.json",

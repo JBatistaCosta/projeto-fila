@@ -36,6 +36,7 @@ import { PrintUtils } from './ui/PrintUtils.js';
 import { SaveTemplateDialog } from './ui/SaveTemplateDialog.js';
 import { FinishedAttendancesModal } from './ui/FinishedAttendancesModal.js';
 import { STATUS, StatusEngine, canTransition, isTerminal } from './modules/patientStatusEngine.js';
+import { initVersionChecker } from './utils/versionChecker.js';
 import {
     generatePatientQRData,
     generateAttendanceQRData,
@@ -1169,6 +1170,61 @@ async function _ctxFinalize() {
     }
 }
 
+// ─── Preservação de contexto para reload de versão ────────────────────────────
+
+function saveContext() {
+    try {
+        const ctx = {
+            view:      state.currentView || null,
+            patientId: state.cadastro?.currentPatientId || null,
+            scrollY:   window.scrollY || 0,
+        };
+        sessionStorage.setItem('_rc', JSON.stringify(ctx));
+    } catch (_) { /* sessionStorage indisponível — ignora */ }
+}
+
+async function restoreContext() {
+    let ctx;
+    try {
+        const raw = sessionStorage.getItem('_rc');
+        if (!raw) return;
+        sessionStorage.removeItem('_rc');
+        ctx = JSON.parse(raw);
+    } catch (_) { return; }
+
+    // Aguarda um tick para o DOM da view estar montado
+    await new Promise(r => setTimeout(r, 50));
+
+    if (ctx.view) navigateTo(ctx.view);
+
+    if (ctx.patientId) {
+        try {
+            // Tenta buscar em cache primeiro
+            let patient = state.cadastro.searchResults.find(p => p.id === ctx.patientId);
+            if (!patient) {
+                // Busca no Firestore (permanent_records keyed by prontuario === patientId)
+                const snap = await getDoc(doc(db, `institutions/${state.establishmentId}/permanent_records`, ctx.patientId));
+                if (snap.exists()) patient = { id: snap.id, ...snap.data() };
+            }
+            if (patient) {
+                state.cadastro.searchResults = [patient];
+                await new Promise(r => setTimeout(r, 100)); // aguarda view renderizar
+                displayPatientData(patient.id);
+            }
+        } catch (e) {
+            console.warn('[restoreContext] falha ao reabrir paciente:', e);
+        }
+    }
+
+    if (ctx.scrollY > 0) {
+        requestAnimationFrame(() => window.scrollTo({ top: ctx.scrollY, behavior: 'instant' }));
+    }
+
+    Toast.success('Sistema atualizado ✓');
+}
+
+// ─── fim preservação de contexto ──────────────────────────────────────────────
+
 // Função interna para completar o login após seleção de portal
 async function _completeLogin(user) {
     try {
@@ -1203,6 +1259,9 @@ async function _completeLogin(user) {
         window.syncAppWithURL();
         window.hideSplashScreen();
 
+        // Versionamento: restaura contexto pós-reload e inicia verificador
+        await restoreContext();
+        initVersionChecker({ onBeforeReload: saveContext });
 
     } catch (error) {
         console.error("Erro ao finalizar contexto:", error);
