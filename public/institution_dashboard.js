@@ -2081,6 +2081,26 @@ window.sendTvCommand = async function (type) {
         return;
     }
 
+    if (type === 'AUDIO_PROMPT') {
+        const ok = await RegexUI.confirm(
+            'Solicitar Ativação de Áudio',
+            'Será enviado um pedido ao ecrã para exibir o botão de ativação de áudio. Um utilizador terá de tocar no ecrã para confirmar. Continuar?',
+            { confirmText: 'Enviar' }
+        );
+        if (!ok) return;
+        try {
+            await setDoc(cmdRef, {
+                lastCommand: 'AUDIO_PROMPT',
+                timestamp:   serverTimestamp()
+            }, { merge: true });
+            showToast('Pedido de ativação de áudio enviado.');
+        } catch (err) {
+            console.error('[TV] sendTvCommand AUDIO_PROMPT:', err);
+            showToast('Erro ao enviar comando.', 'error');
+        }
+        return;
+    }
+
     if (type === 'ALERT') {
         const { value: message } = await Swal.fire({
             title: 'Alerta Geral',

@@ -400,6 +400,8 @@ function renderAttendancePanel(patient, state, queueCollapsed) {
                         ${ageStr ? `<span class="text-white/70 text-xs shrink-0">${ageStr}</span>` : ''}
                         <span class="bg-white/20 text-white text-[10px] font-bold px-2 py-0.5 rounded-full shrink-0">${typeLabel}</span>
                         ${patient.bed ? `<span class="bg-white/20 text-white text-[10px] px-2 py-0.5 rounded shrink-0">🛏 ${patient.bed}</span>` : ''}
+                        ${patient.cpf ? `<span class="text-white/60 text-[10px] shrink-0 font-mono hidden sm:inline">CPF ${patient.cpf}</span>` : ''}
+                        ${patient.cns ? `<span class="text-white/60 text-[10px] shrink-0 font-mono hidden sm:inline">CNS ${patient.cns}</span>` : ''}
                     </div>
                     <div class="flex items-center gap-2 shrink-0">
                         <span class="text-white/70 text-[10px]">⏱ ${arrival}</span>

@@ -3,8 +3,13 @@
 // Este arquivo só orquestra: pareamento → instancia PanelCore + PanelView + PanelAudio.
 
 import { initializeApp } from 'https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js';
-import { getFirestore } from 'https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js';
-import { getAuth, signInAnonymously, onAuthStateChanged, setPersistence, browserLocalPersistence } from 'https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js';
+import {
+    getFirestore, doc, updateDoc, deleteDoc, serverTimestamp,
+} from 'https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js';
+import {
+    getAuth, signInAnonymously, onAuthStateChanged,
+    setPersistence, browserLocalPersistence, deleteUser,
+} from 'https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js';
 import { firebaseConfig } from './config/firebase.js';
 
 import { PairedSession }   from './panel/panelSession.js';
@@ -90,20 +95,42 @@ window.dismissAlert = function () {
 };
 
 // ── Desparear TV (do lado do dispositivo) ───────────────────────────────────
-// Limpa o vínculo local e recarrega para voltar ao QR Code.
-// O doc `tv_pairings/{oldDeviceId}` fica LINKED em Firestore (o ADM pode
-// remover pelo painel de administração de TVs). Um novo deviceId é gerado
-// no próximo boot, iniciando novo pareamento.
+// 1. Apaga o doc tv_pairings/{deviceId} do Firestore (remove do painel admin)
+// 2. Deleta o usuário anônimo do Firebase Auth (evita acúmulo)
+// 3. Limpa localStorage e recarrega → novo boot gera novo deviceId + novo anônimo
 window.unpairTvDevice = async function () {
     const ok = window.confirm(
         'Desparear esta TV?\n\n' +
         'O painel voltará à tela de QR Code e será necessário parear novamente no painel administrativo.'
     );
     if (!ok) return;
+
+    const deviceId = localStorage.getItem('tv_device_id');
+
+    // 1. Remove o documento de pareamento do Firestore
+    if (deviceId) {
+        try {
+            await deleteDoc(doc(db, 'tv_pairings', deviceId));
+        } catch (e) {
+            console.warn('[tv.js] unpair: deleteDoc failed:', e.message);
+        }
+    }
+
+    // 2. Deleta o usuário anônimo (libera quota no Firebase Auth)
+    if (auth.currentUser) {
+        try {
+            await deleteUser(auth.currentUser);
+        } catch (e) {
+            console.warn('[tv.js] unpair: deleteUser failed:', e.message);
+        }
+    }
+
+    // 3. Limpa estado local e reinicia
     try {
         localStorage.removeItem('tv_device_id');
         localStorage.removeItem('tv_pairing_code');
     } catch (_) { /* ignore */ }
+
     window.location.reload();
 };
 
@@ -165,10 +192,49 @@ async function boot() {
 
     const { instId, panelConfig, meta } = await session.getConfig();
     showScreen('panel-screen');
+
+    // ── Registrar anonUid no doc de pareamento ──────────────────────────────
+    // Permite que a TV apague o próprio doc no despareamento (regra Firestore
+    // valida request.auth.uid == resource.data.anonUid).
+    // Também serve como heartbeat de "última vez que a TV esteve ativa".
+    const _deviceId = localStorage.getItem('tv_device_id');
+    if (_deviceId && auth.currentUser) {
+        updateDoc(doc(db, 'tv_pairings', _deviceId), {
+            anonUid:  auth.currentUser.uid,
+            lastSeen: serverTimestamp(),
+        }).catch(() => { /* non-critical */ });
+    }
     requestWakeLock();
 
     // Audio (opcional, conforme config do painel)
     const audio = panelConfig.audioEnabled ? new PanelAudio({ enabled: true }) : null;
+
+    // ── Overlay de ativação de áudio ─────────────────────────────────────────
+    // Navegadores bloqueiam autoplay até o primeiro gesto do usuário.
+    // Exibimos um botão translúcido para desbloquear AudioContext + SpeechSynthesis.
+    if (audio) {
+        const overlay = $('audio-unlock-overlay');
+        if (overlay) {
+            overlay.classList.remove('hidden');
+
+            window.unlockPanelAudio = function () {
+                // 1. Desbloqueia Web Audio API (para o sino mp3)
+                const AudioCtx = window.AudioContext || window.webkitAudioContext;
+                if (AudioCtx) {
+                    try { const ctx = new AudioCtx(); ctx.resume(); } catch (_) {}
+                }
+                // 2. Desbloqueia SpeechSynthesis (TTS — especialmente Safari/iOS)
+                if (window.speechSynthesis) {
+                    const u = new SpeechSynthesisUtterance('');
+                    u.volume = 0;
+                    window.speechSynthesis.speak(u);
+                }
+                // 3. Esconde o overlay
+                overlay.classList.add('hidden');
+                console.log('[tv.js] Áudio desbloqueado pelo usuário.');
+            };
+        }
+    }
 
     // View
     const host = $('panel-root');
@@ -181,8 +247,17 @@ async function boot() {
             view.update(state);
             if (audio && deltas.newCall) audio.enqueueCall(deltas.newCall);
             if (deltas.command) {
-                if (deltas.command.type === 'REFRESH') window.location.reload();
+                if (deltas.command.type === 'REFRESH') {
+                    // Hard-reload: cache-bust param forces browser to re-download all assets
+                    const base = window.location.pathname + window.location.search.replace(/[?&]r=\d+/, '');
+                    const sep  = base.includes('?') ? '&' : '?';
+                    window.location.href = base + sep + 'r=' + Date.now();
+                }
                 if (deltas.command.type === 'GLOBAL_ALERT') showGlobalAlert(deltas.command.text);
+                if (deltas.command.type === 'AUDIO_PROMPT') {
+                    const overlay = $('audio-unlock-overlay');
+                    if (overlay) overlay.classList.remove('hidden');
+                }
             }
         },
     });

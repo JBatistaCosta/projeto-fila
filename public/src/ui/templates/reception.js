@@ -141,7 +141,20 @@ export const reception = (patients, _uid, _attended, _config, _annTemplates, _an
                         </button>
                     </div>
                 </div>
-                <div class="md:col-span-2 flex items-center gap-8 pt-2">
+                <!-- CPF e CNS — opcionais, facilitam preenchimento de documentos -->
+                <div>
+                    <label for="patient-cpf" class="block text-sm font-medium text-gray-700">CPF <span class="text-gray-400 font-normal text-xs">(opcional)</span></label>
+                    <input type="text" id="patient-cpf" name="patient-cpf" inputmode="numeric" maxlength="14"
+                           placeholder="000.000.000-00" data-mask="000.000.000-00"
+                           class="block w-full rounded-md border-gray-300 shadow-sm p-2 mt-1 font-mono text-sm">
+                </div>
+                <div>
+                    <label for="patient-cns" class="block text-sm font-medium text-gray-700">CNS <span class="text-gray-400 font-normal text-xs">(opcional)</span></label>
+                    <input type="text" id="patient-cns" name="patient-cns" inputmode="numeric" maxlength="19"
+                           placeholder="000 0000 0000 0000" data-mask="000 0000 0000 0000"
+                           class="block w-full rounded-md border-gray-300 shadow-sm p-2 mt-1 font-mono text-sm">
+                </div>
+                <div class="md:col-span-3 flex items-center gap-8 pt-2">
                     <div class="flex items-center">
                         <input id="is-priority" type="checkbox" class="h-4 w-4 text-blue-600 border-gray-300 rounded">
                         <label for="is-priority" class="ml-3 text-sm font-medium text-gray-700">Prioridade?</label>
