@@ -1560,11 +1560,18 @@ function render() {
     if (activeViewElement && Templates[state.currentView]) {
         // Triagem precisa do objeto state completo como 3° argumento para ler triageQueueCollapsed
         if (state.currentView === 'triage') {
-            activeViewElement.innerHTML = Templates.triage(
-                state.patients,
-                state.user.uid,
-                state
-            );
+            // Render guard: se o usuário está com foco em algum campo do form de
+            // triagem, NÃO destruir o DOM. Um re-render via innerHTML zeraria
+            // o input em edição antes do auto-save debounced (1.5s) persistir.
+            const _existingForm = activeViewElement.querySelector('#triage-form-container');
+            const _activeInForm = _existingForm && _existingForm.contains(document.activeElement);
+            if (!_activeInForm) {
+                activeViewElement.innerHTML = Templates.triage(
+                    state.patients,
+                    state.user.uid,
+                    state
+                );
+            }
         } else if (state.currentView === 'doctor') {
             // Auto-sync: após reload selectedDoctorPatientId pode ser null enquanto há paciente em atendimento
             const _activeDocPat = state.patients?.find(p =>
@@ -6417,11 +6424,21 @@ window.handlePrintPatientSheetPro = async function handlePrintPatientSheetPro(pa
             if (endInst) endInst.textContent = `${fullAddress} Fone: ${fullContact}`;
 
             // ── Helper interno ──
-            const _set = (id, val) => { 
-                const e = doc.getElementById(id); 
-                if (e) {
-                    if (e.tagName === 'TEXTAREA') e.textContent = val ?? '';
-                    else e.value = val ?? '';
+            // Importante: alguns mecanismos de impressão serializam o HTML antes de capturar
+            // o DOM atualizado. Para garantir que inputs apareçam preenchidos no print,
+            // gravamos tanto a propriedade `.value` (para a tela) quanto o atributo HTML
+            // `value` (para a serialização usada na impressão). Para textareas, gravamos
+            // `textContent` (atributo serializável) e `.value` (DOM atual).
+            const _set = (id, val) => {
+                const e = doc.getElementById(id);
+                if (!e) return;
+                const v = val ?? '';
+                if (e.tagName === 'TEXTAREA') {
+                    e.textContent = v;
+                    e.value = v;
+                } else {
+                    e.value = v;
+                    e.setAttribute('value', v);
                 }
             };
 
@@ -6536,10 +6553,12 @@ window.handlePrintPatientSheetPro = async function handlePrintPatientSheetPro(pa
             const hipLines = diagnoses.slice(0, 2).map(d => [d.code, d.name].filter(Boolean).join(' — '));
             const hipEl = doc.getElementById('ficha-hipotese');
             
-            // CORREÇÃO: Usar .value para inputs de texto
+            // #ficha-hipotese é TEXTAREA no FICHA-ATEND-PRO.html — grava textContent
+            // (serializável no print) além de .value (DOM atual).
             if (hipEl && hipLines.length) {
-                hipEl.value = hipLines.join(' | '); // Usar pipe se for input de linha única
-                hipEl.setAttribute('value', hipLines.join(' | ')); // Redundância para impressão
+                const hipText = hipLines.join(' | ');
+                hipEl.value = hipText;
+                hipEl.textContent = hipText;
             }
 
             // ── Prescrições na Urgência e Condutas (Mescladas / Até 10 itens) ──
@@ -6562,7 +6581,10 @@ window.handlePrintPatientSheetPro = async function handlePrintPatientSheetPro(pa
                 combinedItems.forEach((pr, i) => {
                     if (i >= rows.length) return;
                     const inputs = rows[i].querySelectorAll('input');
-                    if (inputs[0]) inputs[0].value = pr.desc;
+                    if (inputs[0]) {
+                        inputs[0].value = pr.desc;
+                        inputs[0].setAttribute('value', pr.desc);
+                    }
                 });
             }
 
@@ -7990,6 +8012,13 @@ window.handleTriageChange = function (target) {
     }
 
     if (!window.selectedTriagePatientId) return;
+
+    // Persistência síncrona no localStorage (sem debounce) — blindagem extra
+    // caso um re-render escape do guard em render(): o draft é restaurado em
+    // triage.js:148-153 no próximo render.
+    try {
+        saveTriageDraft(window.selectedTriagePatientId, window.collectTriageData());
+    } catch (_) { }
 
     window.autoSaveTriageTimer = setTimeout(async () => {
         try {
