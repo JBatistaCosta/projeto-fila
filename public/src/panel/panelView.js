@@ -39,7 +39,7 @@ export async function mountPanelView(host, options = {}) {
     const cfg = options.panelConfig || { layout: 'model1' };
     const meta = options.meta || {};
 
-    let currentState = { currentCall: null, history: [], announcement: null, waitingCount: 0, clock: '' };
+    let currentState = { currentCall: null, history: [], announcement: null, waitingCount: 0, clock: '', dateStr: '' };
     let layoutMod = await _loadLayout(cfg.layout || 'model1');
 
     function _layoutOpts() {
@@ -57,6 +57,11 @@ export async function mountPanelView(host, options = {}) {
     function _renderClock() {
         const now = new Date();
         currentState.clock = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+        const days = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'];
+        const dd = String(now.getDate()).padStart(2, '0');
+        const mm = String(now.getMonth() + 1).padStart(2, '0');
+        const yyyy = now.getFullYear();
+        currentState.dateStr = `${days[now.getDay()]}, ${dd}/${mm}/${yyyy}`;
     }
     _renderClock();
     const clockTimer = setInterval(() => {

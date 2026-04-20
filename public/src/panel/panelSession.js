@@ -96,9 +96,21 @@ export class PairedSession {
                 ...panelConfig,
                 listenCommands: true,
                 _legacyLocationIds: data.linked_location_ids || []
-            };  // INJEÇÃO CRÍTICA: Garante que as salas vinculadas à TV no pareamento 
+            };  // INJEÇÃO CRÍTICA: Garante que as salas vinculadas à TV no pareamento
             // sejam repassadas para o Core, mesmo usando um layout moderno.
         }
+
+        // Logos: lê direto de configurations/main (dados sempre atuais).
+        // Fallback para os campos snapshot no doc de pareamento (retrocompat).
+        let logo1 = data.logo1_url || '';
+        let logo2 = data.logo2_url || '';
+        try {
+            const cfgSnap = await getDoc(doc(this.db, `institutions/${instId}/configurations/main`));
+            if (cfgSnap.exists()) {
+                logo1 = cfgSnap.data().logo1_url || logo1;
+                logo2 = cfgSnap.data().logo2_url || logo2;
+            }
+        } catch (_) { /* regra pode negar antes do auth propagar — fallback garante resiliência */ }
 
         return {
             instId,
@@ -106,8 +118,8 @@ export class PairedSession {
             meta: {
                 instName: data.instName || 'Clínica',
                 locationName: data.locationName || panelConfig.name || '',
-                logo1: data.logo1_url || '',
-                logo2: data.logo2_url || '',
+                logo1,
+                logo2,
             },
         };
     }

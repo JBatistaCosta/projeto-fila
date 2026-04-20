@@ -47,7 +47,10 @@ export function render(state, opts = {}) {
                 <div style="flex:2; text-align:center; padding:0 12px;">
                     <h1 style="font-size:clamp(16px,2.2vw,26px); font-weight:800; color:#1e3a8a; line-height:1.2; margin:0;">${instName}</h1>
                     <p style="font-size:12px; color:#3b82f6; font-weight:600; margin:4px 0 0; letter-spacing:.06em; text-transform:uppercase;">Painel de Chamados</p>
-                    ${showClock && state.clock ? `<p style="font-size:14px; color:#64748b; font-weight:500; margin:4px 0 0; font-variant-numeric:tabular-nums;">⏱ ${state.clock}</p>` : ''}
+                    ${showClock ? `
+                    <p id="pv-clock" style="font-size:14px; color:#64748b; font-weight:600; margin:4px 0 0; font-variant-numeric:tabular-nums;">⏱ ${state.clock || ''}</p>
+                    <p id="pv-datestr" style="font-size:11px; color:#94a3b8; font-weight:500; margin:2px 0 0; letter-spacing:.04em;">${state.dateStr || ''}</p>
+                    ` : ''}
                 </div>
                 <!-- Logo 2 -->
                 <div style="flex:1; display:flex; align-items:center; justify-content:flex-end;">
@@ -146,14 +149,14 @@ export function render(state, opts = {}) {
             <div style="background:#fff; border-radius:12px; box-shadow:0 1px 6px rgba(30,58,138,.08);
                         padding:24px; flex:1; display:flex; align-items:center; justify-content:center;
                         min-height:${opts.preview ? '200px' : '45vh'};">
-                ${mainContent}
+                <div id="pv-main-content" style="width:100%;display:flex;align-items:center;justify-content:center;">${mainContent}</div>
             </div>
 
             <!-- Histórico -->
             <div style="background:#fff; border-radius:12px; box-shadow:0 1px 6px rgba(30,58,138,.08); padding:14px;">
                 <p style="font-size:10px; font-weight:700; color:#94a3b8; text-transform:uppercase;
                            letter-spacing:.1em; margin:0 0 10px 2px;">Últimos chamados</p>
-                <div style="display:flex; flex-direction:column; gap:6px;">${historyRows}</div>
+                <div id="pv-history" style="display:flex; flex-direction:column; gap:6px;">${historyRows}</div>
             </div>
 
             <!-- Watermark discreto -->
@@ -176,8 +179,77 @@ export function render(state, opts = {}) {
         </div>`;
 }
 
-/** Re-renderiza completo dentro do host. */
 export function patch(host, state, opts) {
     if (!host) return;
-    host.innerHTML = render(state, opts);
+    if (!host.querySelector('#pv-main-content')) {
+        host.innerHTML = render(state, opts);
+        return;
+    }
+    const $ = (id) => host.querySelector('#' + id);
+    const set = (id, val) => { const el = $(id); if (el && el.textContent !== String(val)) el.textContent = String(val); };
+
+    // Relógio
+    const clockEl = $('pv-clock');
+    if (clockEl) clockEl.textContent = `⏱ ${state.clock || ''}`;
+    set('pv-datestr', state.dateStr || '');
+
+    // Área principal — atualiza innerHTML pois o conteúdo muda de estrutura
+    const mainEl = $('pv-main-content');
+    if (mainEl) {
+        // Gera apenas o bloco mainContent sem o wrapper externo
+        let mainContent;
+        if (state.currentCall) {
+            const c = state.currentCall;
+            const dest = buildCallDest(c);
+            const ds = (function _destStyle(status) {
+                if (!status) return { bg: '#eff6ff', text: '#1d4ed8' };
+                if (status.includes('triagem')) return { bg: '#fff7ed', text: '#c2410c' };
+                if (status.includes('medico') || status.includes('retorno')) return { bg: '#eff6ff', text: '#1d4ed8' };
+                if (status.includes('rx')) return { bg: '#faf5ff', text: '#7c3aed' };
+                return { bg: '#f0fdf4', text: '#15803d' };
+            })(c.status);
+            mainContent = `
+                <div style="width:100%; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:18px; padding:16px 8px;">
+                    <div style="display:inline-flex; align-items:center; gap:8px; background:#eff6ff; border:1.5px solid #bfdbfe; border-radius:999px; padding:6px 20px;">
+                        <span style="width:9px; height:9px; border-radius:50%; background:#2563eb; display:inline-block; flex-shrink:0; animation:pulse-dot 1.2s ease-in-out infinite;"></span>
+                        <span style="font-size:13px; font-weight:700; color:#1d4ed8; letter-spacing:.08em; text-transform:uppercase;">Chamando</span>
+                    </div>
+                    <p style="font-size:clamp(2rem,7vw,5.5rem); font-weight:900; color:#1e3a8a; line-height:1.05; text-align:center; max-width:95%; word-break:break-word; letter-spacing:-.01em;">${c.name || '—'}</p>
+                    <div style="background:${ds.bg}; border-radius:12px; padding:12px 36px; max-width:90%; text-align:center;">
+                        <p style="font-size:clamp(1.4rem,4vw,3rem); font-weight:800; color:${ds.text}; margin:0; line-height:1.2;">${dest}</p>
+                    </div>
+                </div>`;
+        } else if (state.announcement && state.announcement.text) {
+            mainContent = `
+                <div style="width:100%; text-align:center; padding:24px;">
+                    <div style="display:inline-flex; align-items:center; gap:8px; background:#fef2f2; border:1px solid #fca5a5; border-radius:999px; padding:6px 20px; margin-bottom:16px;">
+                        <span style="font-size:16px;">⚠</span>
+                        <span style="font-size:13px; font-weight:700; color:#dc2626; letter-spacing:.06em; text-transform:uppercase;">Aviso</span>
+                    </div>
+                    <p style="font-size:clamp(1.4rem,4vw,2.8rem); font-weight:700; color:#7f1d1d; line-height:1.3;">${state.announcement.text}</p>
+                </div>`;
+        } else {
+            mainContent = `
+                <div style="display:flex; flex-direction:column; align-items:center; justify-content:center; gap:14px; opacity:.45;">
+                    <svg width="64" height="64" fill="none" viewBox="0 0 24 24" stroke="#3b82f6" stroke-width="1.2"><path stroke-linecap="round" stroke-linejoin="round" d="M14.857 17.082a23.848 23.848 0 005.454-1.31A8.967 8.967 0 0118 9.75v-.7V9A6 6 0 006 9v.75a8.967 8.967 0 01-2.312 6.022c1.733.64 3.56 1.085 5.455 1.31m5.714 0a24.255 24.255 0 01-5.714 0m5.714 0a3 3 0 11-5.714 0"/></svg>
+                    <p style="font-size:clamp(1rem,2.5vw,1.75rem); font-weight:300; color:#3b82f6; letter-spacing:.03em;">Aguardando chamada…</p>
+                </div>`;
+        }
+        mainEl.innerHTML = mainContent;
+    }
+
+    // Histórico
+    const histEl = $('pv-history');
+    if (histEl) {
+        const historyRows = (state.history && state.history.length > 0)
+            ? state.history.map((h, i) => `
+                <div style="display:flex; align-items:center; gap:12px; padding:8px 12px; border-radius:8px;
+                            background:${i === 0 ? '#eff6ff' : '#f8fafc'}; border:1px solid ${i === 0 ? '#bfdbfe' : '#e2e8f0'};">
+                    <span style="font-size:11px; color:#94a3b8; width:40px; flex-shrink:0; font-variant-numeric:tabular-nums;">${h.time || ''}</span>
+                    <span style="font-weight:${i === 0 ? 700 : 600}; color:${i === 0 ? '#1e40af' : '#475569'}; flex:1; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:clamp(12px,1.4vw,15px);">${h.name || '—'}</span>
+                    <span style="font-size:12px; color:${i === 0 ? '#2563eb' : '#94a3b8'}; flex-shrink:0;">→ ${h.destination || ''}</span>
+                </div>`).join('')
+            : '<p style="text-align:center; font-size:13px; color:#cbd5e1; padding:6px 0;">Nenhuma chamada registrada nesta sessão.</p>';
+        histEl.innerHTML = historyRows;
+    }
 }

@@ -244,6 +244,7 @@ export const triage = (patients, userUid, state) => {
                     <div>
                         <h2 class="text-2xl font-bold text-gray-800">${activePatient.name}</h2>
                         <p class="text-gray-500 text-sm">#${activePatient.visitId || 'N/A'}${isReclassify ? ' <span class="ml-2 text-xs bg-blue-100 text-blue-700 font-bold px-2 py-0.5 rounded-full">↻ RECLASSIFICAÇÃO</span>' : ''}</p>
+                        ${(activePatient.cpf || activePatient.cns) ? `<p class="text-xs text-gray-400 mt-0.5 flex gap-3 flex-wrap">${activePatient.cpf ? `<span>🪪 CPF: <span class="font-mono">${activePatient.cpf}</span></span>` : ''}${activePatient.cns ? `<span>🏥 CNS: <span class="font-mono">${activePatient.cns}</span></span>` : ''}</p>` : ''}
                     </div>
                     <div class="flex gap-4 items-center bg-gray-50 p-2 rounded border w-full sm:w-auto">
                         <div class="flex gap-1.5">

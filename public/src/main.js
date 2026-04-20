@@ -36,9 +36,15 @@ import { PrintUtils } from './ui/PrintUtils.js';
 import { SaveTemplateDialog } from './ui/SaveTemplateDialog.js';
 import { FinishedAttendancesModal } from './ui/FinishedAttendancesModal.js';
 import { STATUS, StatusEngine, canTransition, isTerminal } from './modules/patientStatusEngine.js';
+import { initVersionChecker } from './utils/versionChecker.js';
 import {
     generatePatientQRData,
     generateAttendanceQRData,
+<<<<<<< claude/hungry-keller-1987f4
+    generateCarteirinhaQRData,
+=======
+    generateSecureAttendanceQR,
+>>>>>>> main
     decryptQRPayload,
     parseAttendanceQRPayload,
     renderQRToCanvas
@@ -1168,6 +1174,61 @@ async function _ctxFinalize() {
     }
 }
 
+// ─── Preservação de contexto para reload de versão ────────────────────────────
+
+function saveContext() {
+    try {
+        const ctx = {
+            view:      state.currentView || null,
+            patientId: state.cadastro?.currentPatientId || null,
+            scrollY:   window.scrollY || 0,
+        };
+        sessionStorage.setItem('_rc', JSON.stringify(ctx));
+    } catch (_) { /* sessionStorage indisponível — ignora */ }
+}
+
+async function restoreContext() {
+    let ctx;
+    try {
+        const raw = sessionStorage.getItem('_rc');
+        if (!raw) return;
+        sessionStorage.removeItem('_rc');
+        ctx = JSON.parse(raw);
+    } catch (_) { return; }
+
+    // Aguarda um tick para o DOM da view estar montado
+    await new Promise(r => setTimeout(r, 50));
+
+    if (ctx.view) navigateTo(ctx.view);
+
+    if (ctx.patientId) {
+        try {
+            // Tenta buscar em cache primeiro
+            let patient = state.cadastro.searchResults.find(p => p.id === ctx.patientId);
+            if (!patient) {
+                // Busca no Firestore (permanent_records keyed by prontuario === patientId)
+                const snap = await getDoc(doc(db, `institutions/${state.establishmentId}/permanent_records`, ctx.patientId));
+                if (snap.exists()) patient = { id: snap.id, ...snap.data() };
+            }
+            if (patient) {
+                state.cadastro.searchResults = [patient];
+                await new Promise(r => setTimeout(r, 100)); // aguarda view renderizar
+                displayPatientData(patient.id);
+            }
+        } catch (e) {
+            console.warn('[restoreContext] falha ao reabrir paciente:', e);
+        }
+    }
+
+    if (ctx.scrollY > 0) {
+        requestAnimationFrame(() => window.scrollTo({ top: ctx.scrollY, behavior: 'instant' }));
+    }
+
+    Toast.success('Sistema atualizado ✓');
+}
+
+// ─── fim preservação de contexto ──────────────────────────────────────────────
+
 // Função interna para completar o login após seleção de portal
 async function _completeLogin(user) {
     try {
@@ -1202,6 +1263,9 @@ async function _completeLogin(user) {
         window.syncAppWithURL();
         window.hideSplashScreen();
 
+        // Versionamento: restaura contexto pós-reload e inicia verificador
+        await restoreContext();
+        initVersionChecker({ onBeforeReload: saveContext });
 
     } catch (error) {
         console.error("Erro ao finalizar contexto:", error);
@@ -1500,11 +1564,29 @@ function render() {
     if (activeViewElement && Templates[state.currentView]) {
         // Triagem precisa do objeto state completo como 3° argumento para ler triageQueueCollapsed
         if (state.currentView === 'triage') {
+<<<<<<< claude/hungry-keller-1987f4
+            // Render guard: se o usuário está com foco em algum campo do form de
+            // triagem, NÃO destruir o DOM. Um re-render via innerHTML zeraria
+            // o input em edição antes do auto-save debounced (1.5s) persistir.
+            const _existingForm = activeViewElement.querySelector('#triage-form-container');
+            const _activeInForm = _existingForm && _existingForm.contains(document.activeElement);
+            if (!_activeInForm) {
+                activeViewElement.innerHTML = Templates.triage(
+                    state.patients,
+                    state.user.uid,
+                    state
+                );
+            }
+=======
+            // Preservar estado do painel de configuração antes de re-renderizar
+            const _trConfigOpen = !document.getElementById('triage-config-panel')?.classList.contains('hidden');
             activeViewElement.innerHTML = Templates.triage(
                 state.patients,
                 state.user.uid,
                 state
             );
+            if (_trConfigOpen) document.getElementById('triage-config-panel')?.classList.remove('hidden');
+>>>>>>> main
         } else if (state.currentView === 'doctor') {
             // Auto-sync: após reload selectedDoctorPatientId pode ser null enquanto há paciente em atendimento
             const _activeDocPat = state.patients?.find(p =>
@@ -1514,7 +1596,8 @@ function render() {
             if (_activeDocPat && !window.selectedDoctorPatientId) {
                 window.selectedDoctorPatientId = _activeDocPat.id;
             }
-            // Snapshot do estado das sanfonas + cursor antes de re-renderizar
+            // Snapshot do estado das sanfonas + cursor + config panel antes de re-renderizar
+            const _docConfigOpen = !document.getElementById('doctor-config-panel')?.classList.contains('hidden');
             if (window.selectedDoctorPatientId) {
                 const _ae = document.activeElement;
                 window._detailsSnapshot = {
@@ -1524,19 +1607,29 @@ function render() {
                     focusStart: _ae?.selectionStart ?? null,
                     focusEnd: _ae?.selectionEnd ?? null,
                     focusScroll: _ae?.scrollTop ?? null,
+                    configPanelOpen: _docConfigOpen,
                 };
+            } else {
+                // Sem paciente ativo, preservar só o config panel
+                window._detailsSnapshot = { ...(window._detailsSnapshot || {}), configPanelOpen: _docConfigOpen };
             }
             activeViewElement.innerHTML = Templates.doctor(
                 state.patients,
                 state.user.uid,
                 state
             );
+            if (window._detailsSnapshot?.configPanelOpen) {
+                document.getElementById('doctor-config-panel')?.classList.remove('hidden');
+            }
         } else if (state.currentView === 'radiology') {
+            // Preservar estado do painel de configuração antes de re-renderizar
+            const _rxConfigOpen = !document.getElementById('radiology-config-panel')?.classList.contains('hidden');
             activeViewElement.innerHTML = Templates.radiology(
                 state.patients,
                 state.user.uid,
                 state
             );
+            if (_rxConfigOpen) document.getElementById('radiology-config-panel')?.classList.remove('hidden');
         } else if (state.currentView === 'nursing') {
             activeViewElement.innerHTML = Templates.nursing(
                 state.patients,
@@ -3441,7 +3534,7 @@ document.body.addEventListener('click', async (e) => {
     if (!action) return;
 
     switch (action) {
-        case 'logout': signOut(auth); break;
+        case 'logout': globalLogout(); break;
         case 'toggle-header': toggleHeader(); break;
         case 'activate-panel-audio':
             AudioService.init();
@@ -3986,6 +4079,8 @@ document.body.addEventListener('click', async (e) => {
         case 'print-folha-admissao': window.handlePrintFolhaAdmissao(id); break;
         case 'print-label': handlePrintPatientLabel(); break;
         case 'print-wristband': handlePrintWristband(); break;
+        case 'print-carteirinha': handlePrintCarteirinha(); break;
+        case 'print-carteirinha-lote': openCarteirinhaLoteModal(); break;
         case 'create-announcement-template': saveAnnouncementTemplate(); break;
         case 'play-announcement': triggerAnnouncement(document.getElementById('announcement-text').value); break;
         case 'play-template-announcement':
@@ -4240,10 +4335,35 @@ document.body.addEventListener('submit', async (e) => {
     }
     else if (e.target.id === 'login-form') {
         e.preventDefault();
-        const email = e.target['login-email'].value;
-        const pass = e.target['login-password'].value;
-        try { await signInWithEmailAndPassword(auth, email, pass); }
-        catch (err) { if (dom.loginError) dom.loginError.textContent = 'Erro de credenciais.'; }
+        const email = (e.target['login-email']?.value || '').trim();
+        const pass  =  e.target['login-password']?.value || '';
+        const btn   = document.getElementById('login-submit-btn');
+        const errEl = document.getElementById('login-error');
+
+        // Feedback visual imediato — impede cliques duplicados
+        if (btn) { btn.disabled = true; btn.textContent = 'Entrando…'; }
+        if (errEl) { errEl.textContent = ''; errEl.classList.add('hidden'); }
+
+        try {
+            await signInWithEmailAndPassword(auth, email, pass);
+            // Sucesso: onAuthStateChanged assume o controle; botão não precisa de reset.
+        } catch (err) {
+            // Traduzir código Firebase → mensagem amigável em PT
+            const msgs = {
+                'auth/invalid-credential':        'E-mail ou senha incorretos.',
+                'auth/invalid-email':             'Formato de e-mail inválido.',
+                'auth/user-not-found':            'Nenhuma conta encontrada com este e-mail.',
+                'auth/wrong-password':            'Senha incorreta. Verifique e tente novamente.',
+                'auth/user-disabled':             'Esta conta foi desativada. Contacte o administrador.',
+                'auth/too-many-requests':         'Muitas tentativas. Aguarde alguns minutos e tente de novo.',
+                'auth/network-request-failed':    'Erro de conexão. Verifique sua internet.',
+                'auth/missing-password':          'Digite a senha antes de continuar.',
+            };
+            const msg = msgs[err.code] || `Erro ao entrar (${err.code || 'desconhecido'}).`;
+            if (errEl) { errEl.textContent = msg; errEl.classList.remove('hidden'); }
+            // Reabilita o botão apenas em caso de falha
+            if (btn) { btn.disabled = false; btn.textContent = 'Entrar'; }
+        }
     }
     else if (e.target.id === 'register-form') {
         e.preventDefault();
@@ -4433,6 +4553,11 @@ async function handleAddPatient(form) {
 
     if (!name || !birthdate) return Toast.error('Preencha nome e data.');
 
+    // CPF e CNS: lê diretamente do formulário (campo preenchido manualmente
+    // ou auto-preenchido via importação do cadastro permanente).
+    const formCpf = (form['patient-cpf']?.value || '').trim();
+    const formCns = (form['patient-cns']?.value || '').trim();
+
     const btn = form.querySelector('button[type="submit"]');
     btn.disabled = true; btn.textContent = "Salvando...";
 
@@ -4455,10 +4580,10 @@ async function handleAddPatient(form) {
             prontuario: form['imported-prontuario'].value || null,
             returnOrigin: isReturn ? 'Recepção' : null,
             visitId,
-            // Dados completos do cadastro permanente
+            // Dados completos do cadastro permanente + campos do formulário
             nomeCompleto: rec.nomeCompleto || name,
-            cpf: rec.cpf || '',
-            cns: rec.cns || '',
+            cpf: formCpf || rec.cpf || '',
+            cns: formCns || rec.cns || '',
             nomeMae: rec.nomeMae || '',
             nomePai: rec.nomePai || '',
             dataNascimento: rec.dataNascimento || birthdate,
@@ -4482,6 +4607,11 @@ async function handleAddPatient(form) {
         form.reset();
         document.getElementById('calculated-age').textContent = '';
         document.getElementById('reception-search-results').innerHTML = '';
+        // Limpa campos CPF/CNS explicitamente (form.reset() pode não cobrir data-mask)
+        const _cpfEl = document.getElementById('patient-cpf');
+        const _cnsEl = document.getElementById('patient-cns');
+        if (_cpfEl) _cpfEl.value = '';
+        if (_cnsEl) _cnsEl.value = '';
         window._activateSexoQueueBtn?.('');
     } catch (e) {
         console.error(e);
@@ -4499,6 +4629,9 @@ async function handleSendToRadiology() {
     const birthdate = form['patient-birthdate'].value;
     const isPriority = form['is-priority'].checked;
     const prontuario = form['imported-prontuario'].value || null;
+    const rxCpf = (form['patient-cpf']?.value || '').trim();
+    const rxCns = (form['patient-cns']?.value || '').trim();
+    const rec = window._importedPatientRecord || {};
 
     if (!name || !birthdate) return Toast.error('Preencha nome e data de nascimento.');
 
@@ -4511,12 +4644,20 @@ async function handleSendToRadiology() {
             status: 'aguardando-rx-ambulatorial',
             receptionTimestamp: serverTimestamp(),
             prontuario,
-            visitId
+            visitId,
+            cpf: rxCpf || rec.cpf || '',
+            cns: rxCns || rec.cns || '',
+            nomeCompleto: rec.nomeCompleto || name,
         });
         Toast.success('Paciente enviado para Radiologia!');
+        window._importedPatientRecord = null;
         form.reset();
         document.getElementById('calculated-age').textContent = '';
         document.getElementById('reception-search-results').innerHTML = '';
+        const _cpfEl2 = document.getElementById('patient-cpf');
+        const _cnsEl2 = document.getElementById('patient-cns');
+        if (_cpfEl2) _cpfEl2.value = '';
+        if (_cnsEl2) _cnsEl2.value = '';
     } catch (error) {
         console.error(error);
         Toast.error('Erro ao enviar para radiologia.');
@@ -4575,40 +4716,15 @@ function _resolveCallRoom(callType) {
  * @param {'doctor'|'triage'|'radiology'|'reception'} callType
  * @returns {boolean}
  */
-function _validateRoomBeforeCall(callType) {
-    const cfg = {
-        doctor:    { key: 'doctorSettings',    field: 'room',              label: 'Consultório',     panel: 'doctor-config-panel',    settingsBtn: null },
-        triage:    { key: 'triageSettings',     field: 'triage-station',   label: 'Sala de Triagem', panel: 'triage-config-panel',    settingsBtn: null },
-        radiology: { key: 'radiologySettings',  field: 'radiology-station',label: 'Sala de Radiologia', panel: 'radiology-config-panel', settingsBtn: null },
-        reception: { key: 'receptionSettings',  field: 'reception-station',label: 'Recepção',        panel: 'reception-config-panel', settingsBtn: null },
-    }[callType];
 
-    if (!cfg) return true; // tipo desconhecido — deixa passar
-
-    const saved = JSON.parse(localStorage.getItem(cfg.key) || '{}');
-    if (saved[cfg.field]) return true; // sala configurada ✓
-
-    // Sala não configurada: alerta e abre o painel de configuração
-    Toast.error(`Configure a ${cfg.label} antes de chamar pacientes. Abra o painel de configurações.`);
-
-    // Tenta abrir o painel de configurações automaticamente
-    const panel = document.getElementById(cfg.panel);
-    if (panel) {
-        panel.classList.remove('hidden');
-        panel.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
-    }
-    return false;
-}
+// Cooldown por sala — chave: locationId (ou callType como fallback).
+// Evita que a mesma sala dispare chamados em sequência muito rápida,
+// prevenindo atropelamento de áudio e confusão no display da TV.
+const _roomCallCooldowns = new Map();
 
 async function makeCall(patientId, callType) {
     const patient = state.patients.find(p => p.id === patientId);
     if (!patient) return;
-
-    // ── Validação de sala ANTES de qualquer coisa ──────────────────────────
-    // Se a sala não estiver configurada, o calledByLocationId virá null e o
-    // chamado não aparecerá na TV (getQueueIdForPatient retorna null).
-    // Bloqueia aqui com feedback visual em vez de enviar um chamado invisível.
-    if (!_validateRoomBeforeCall(callType)) return;
 
     // Verifica bloqueio por outro profissional
     if (patient.callLockUntil && patient.attendedBy && patient.attendedBy !== state.user.uid) {
@@ -4628,6 +4744,18 @@ async function makeCall(patientId, callType) {
     // nome como fallback legível para auditoria.
     const safeRoomName   = roomName   || 'Atendimento';
     const safeLocationId = locationId || null; // null é válido só em filas abertas (__all__)
+
+    // ── Cooldown por sala ──────────────────────────────────────────────────
+    // Intervalo mínimo configurável via state.config.callMinIntervalSec (default 15s).
+    // Aplica-se por locationId — salas diferentes podem chamar ao mesmo tempo.
+    const _minMs = Math.max(5_000, (state.config?.callMinIntervalSec ?? 15) * 1000);
+    const _cdKey = safeLocationId || callType;
+    const _elapsed = Date.now() - (_roomCallCooldowns.get(_cdKey) || 0);
+    if (_elapsed < _minMs) {
+        const _wait = Math.ceil((_minMs - _elapsed) / 1000);
+        Toast.warning(`Aguarde ${_wait}s antes de chamar novamente desta sala.`);
+        return;
+    }
 
     // Build update payload
     const updates = {
@@ -4671,6 +4799,8 @@ async function makeCall(patientId, callType) {
     }
 
     await updateDoc(doc(db, `institutions/${state.establishmentId}/patients`, patientId), updates);
+    // Registra o timestamp do chamado bem-sucedido para o cooldown da sala
+    _roomCallCooldowns.set(_cdKey, Date.now());
     queueCallForPanel({ ...patient, ...updates, calledByRoom: safeRoomName });
 }
 
@@ -5226,6 +5356,11 @@ function importPatientToReception(id) {
     document.getElementById('patient-name').value = p.nomeCompleto || '';
     document.getElementById('patient-birthdate').value = p.dataNascimento || '';
     document.getElementById('imported-prontuario').value = p.prontuario || '';
+    // Preenche CPF e CNS automaticamente se existirem no cadastro permanente
+    const _cpfField = document.getElementById('patient-cpf');
+    const _cnsField = document.getElementById('patient-cns');
+    if (_cpfField) _cpfField.value = p.cpf || '';
+    if (_cnsField) _cnsField.value = p.cns || '';
 
     // Pré-selecionar sexo nos botões da fila
     if (p.sexo) setTimeout(() => window._activateSexoQueueBtn?.(p.sexo), 50);
@@ -5266,7 +5401,7 @@ function importPatientToReception(id) {
                 </div>
                 <div class="flex flex-col gap-1.5 flex-shrink-0">
                     <button data-action="edit-imported-patient" data-id="${p.prontuario}" class="text-xs bg-white border border-gray-300 hover:border-blue-400 text-gray-700 hover:text-blue-700 px-3 py-1.5 rounded-lg font-medium transition">✏️ Editar</button>
-                    <button onclick="window._importedPatientRecord=null;document.getElementById('reception-search-results').innerHTML='';document.getElementById('patient-name').value='';document.getElementById('patient-birthdate').value='';document.getElementById('imported-prontuario').value='';document.getElementById('calculated-age').textContent='';window._activateSexoQueueBtn?.('');" class="text-xs text-red-400 hover:text-red-600 text-center transition">Alterar</button>
+                    <button onclick="window._importedPatientRecord=null;document.getElementById('reception-search-results').innerHTML='';document.getElementById('patient-name').value='';document.getElementById('patient-birthdate').value='';document.getElementById('imported-prontuario').value='';document.getElementById('calculated-age').textContent='';const _c=document.getElementById('patient-cpf');const _n=document.getElementById('patient-cns');if(_c)_c.value='';if(_n)_n.value='';window._activateSexoQueueBtn?.('');" class="text-xs text-red-400 hover:text-red-600 text-center transition">Alterar</button>
                 </div>
             </div>
         </div>
@@ -5883,6 +6018,7 @@ window.saveDoctorLocalSettings = function () {
     };
     localStorage.setItem('doctorSettings', JSON.stringify(settings));
     Toast.success('Dados do profissional salvos neste computador!');
+    render();
 };
 
 window.clearDoctorLocalSettings = function () {
@@ -5937,6 +6073,7 @@ window.saveLocalSettings = function (module) {
     });
     localStorage.setItem(cfg.key, JSON.stringify(settings));
     Toast.success('Dados salvos neste computador!');
+    render();
 };
 
 function setupLocalSettings(module) {
@@ -6202,7 +6339,7 @@ async function handlePrintPatientSheet() {
     }
 
     try {
-        const response = await fetch('src/docs/FICHA-ATEND.html');
+        const response = await fetch('docs/FICHA-ATEND.html');
         if (!response.ok) {
             showToast('Erro ao carregar o modelo da ficha. Verifique se o arquivo /docs/FICHA-ATEND.html existe.', 'error');
             return;
@@ -6234,44 +6371,39 @@ async function handlePrintPatientSheet() {
             const eInst = doc.getElementById('ficha-endereco-instituicao');
             if (eInst) eInst.textContent = `${fullAddress} Fone: ${fullContact}`;
 
+            // Helper para setar value ou textContent conforme o elemento
+            const _setStd = (id, val) => {
+                const e = doc.getElementById(id);
+                if (!e) return;
+                if (e.tagName === 'TEXTAREA') e.textContent = val ?? '';
+                else e.value = val ?? '';
+            };
+
             // Preencher dados do atendimento
             const now = new Date();
-            const elmData = doc.getElementById('ficha-data');
-            if (elmData) elmData.value = now.toISOString().split('T')[0];
-            const elmHorario = doc.getElementById('ficha-horario');
-            if (elmHorario) elmHorario.value = now.toTimeString().split(' ')[0].substring(0, 5);
-            const elmPront = doc.getElementById('ficha-prontuario');
-            if (elmPront) elmPront.value = patient.prontuario || '';
+            _setStd('ficha-data', now.toISOString().split('T')[0]);
+            _setStd('ficha-horario', now.toTimeString().split(' ')[0].substring(0, 5));
+            _setStd('ficha-prontuario', patient.prontuario || '');
+            _setStd('ficha-atendente', patient.addedByName || state.userDisplayName || '');
 
             // Preencher dados do paciente
-            const elmNome = doc.getElementById('ficha-nome-paciente');
-            if (elmNome) elmNome.value = patient.nomeCompleto || '';
-            
+            _setStd('ficha-nome-paciente', patient.nomeCompleto || '');
+
             if (patient.sexo === 'F') { const rb = doc.getElementById('ficha-sexo-f'); if(rb) rb.checked = true; }
             if (patient.sexo === 'M') { const rb = doc.getElementById('ficha-sexo-m'); if(rb) rb.checked = true; }
-            
-            const elmNasc = doc.getElementById('ficha-data-nascimento');
-            if (elmNasc) elmNasc.value = patient.dataNascimento ? Helpers.formatBirthdateString(patient.dataNascimento) : '';
-            
-            if (patient.dataNascimento) {
-                const elmIdade = doc.getElementById('ficha-idade');
-                if (elmIdade) elmIdade.value = calculateAge(patient.dataNascimento);
-            }
-            
-            const elmCpf = doc.getElementById('ficha-cpf');
-            if (elmCpf) elmCpf.value = patient.cpf || '';
-            const elmCns = doc.getElementById('ficha-cns');
-            if (elmCns) elmCns.value = patient.cns || '';
-            const elmMae = doc.getElementById('ficha-nome-mae');
-            if (elmMae) elmMae.value = patient.nomeMae || '';
-            const elmTel = doc.getElementById('ficha-telefone');
-            if (elmTel) elmTel.value = patient.tel1 || patient.tel2 || '';
-            const elmEnd = doc.getElementById('ficha-endereco');
-            if (elmEnd) elmEnd.value = `${patient.logradouro || ''}, ${patient.numero || ''}`;
-            const elmBai = doc.getElementById('ficha-bairro');
-            if (elmBai) elmBai.value = patient.bairro || '';
-            const elmMun = doc.getElementById('ficha-municipio');
-            if (elmMun) elmMun.value = patient.cidade || '';
+
+            // type="date" exige formato YYYY-MM-DD — não usar formatBirthdateString aqui
+            _setStd('ficha-data-nascimento', patient.dataNascimento || '');
+            if (patient.dataNascimento) _setStd('ficha-idade', calculateAge(patient.dataNascimento));
+
+            _setStd('ficha-cpf', patient.cpf || '');
+            _setStd('ficha-cns', patient.cns || '');
+            _setStd('ficha-nome-mae', patient.nomeMae || '');
+            _setStd('ficha-telefone', patient.tel1 || patient.tel2 || '');
+            const _numStd = patient.semNumero ? 'S/N' : (patient.numero || '');
+            _setStd('ficha-endereco', [patient.logradouro, _numStd].filter(Boolean).join(', '));
+            _setStd('ficha-bairro', patient.bairro || '');
+            _setStd('ficha-municipio', [patient.cidade, patient.uf].filter(Boolean).join(' / '));
 
             try {
                 const attendanceQR = generateAttendanceQRData(patient, patient.prontuario || '');
@@ -6355,11 +6487,21 @@ window.handlePrintPatientSheetPro = async function handlePrintPatientSheetPro(pa
             if (endInst) endInst.textContent = `${fullAddress} Fone: ${fullContact}`;
 
             // ── Helper interno ──
-            const _set = (id, val) => { 
-                const e = doc.getElementById(id); 
-                if (e) {
-                    if (e.tagName === 'TEXTAREA') e.textContent = val ?? '';
-                    else e.value = val ?? '';
+            // Importante: alguns mecanismos de impressão serializam o HTML antes de capturar
+            // o DOM atualizado. Para garantir que inputs apareçam preenchidos no print,
+            // gravamos tanto a propriedade `.value` (para a tela) quanto o atributo HTML
+            // `value` (para a serialização usada na impressão). Para textareas, gravamos
+            // `textContent` (atributo serializável) e `.value` (DOM atual).
+            const _set = (id, val) => {
+                const e = doc.getElementById(id);
+                if (!e) return;
+                const v = val ?? '';
+                if (e.tagName === 'TEXTAREA') {
+                    e.textContent = v;
+                    e.value = v;
+                } else {
+                    e.value = v;
+                    e.setAttribute('value', v);
                 }
             };
 
@@ -6381,7 +6523,8 @@ window.handlePrintPatientSheetPro = async function handlePrintPatientSheetPro(pa
             _set('ficha-nome-paciente', patient.nomeCompleto || '');
             if (patient.sexo === 'F') { const rb = doc.getElementById('ficha-sexo-f'); if(rb) rb.checked = true; }
             if (patient.sexo === 'M') { const rb = doc.getElementById('ficha-sexo-m'); if(rb) rb.checked = true; }
-            _set('ficha-data-nascimento', patient.dataNascimento ? Helpers.formatBirthdateString(patient.dataNascimento) : '');
+            // type="date" exige YYYY-MM-DD — patient.dataNascimento já está nesse formato
+            _set('ficha-data-nascimento', patient.dataNascimento || '');
             if (patient.dataNascimento) _set('ficha-idade', calculateAge(patient.dataNascimento));
             _set('ficha-cpf', patient.cpf || '');
             _set('ficha-cns', patient.cns || '');
@@ -6474,10 +6617,12 @@ window.handlePrintPatientSheetPro = async function handlePrintPatientSheetPro(pa
             const hipLines = diagnoses.slice(0, 2).map(d => [d.code, d.name].filter(Boolean).join(' — '));
             const hipEl = doc.getElementById('ficha-hipotese');
             
-            // CORREÇÃO: Usar .value para inputs de texto
+            // #ficha-hipotese é TEXTAREA no FICHA-ATEND-PRO.html — grava textContent
+            // (serializável no print) além de .value (DOM atual).
             if (hipEl && hipLines.length) {
-                hipEl.value = hipLines.join(' | '); // Usar pipe se for input de linha única
-                hipEl.setAttribute('value', hipLines.join(' | ')); // Redundância para impressão
+                const hipText = hipLines.join(' | ');
+                hipEl.value = hipText;
+                hipEl.textContent = hipText;
             }
 
             // ── Prescrições na Urgência e Condutas (Mescladas / Até 10 itens) ──
@@ -6500,7 +6645,10 @@ window.handlePrintPatientSheetPro = async function handlePrintPatientSheetPro(pa
                 combinedItems.forEach((pr, i) => {
                     if (i >= rows.length) return;
                     const inputs = rows[i].querySelectorAll('input');
-                    if (inputs[0]) inputs[0].value = pr.desc;
+                    if (inputs[0]) {
+                        inputs[0].value = pr.desc;
+                        inputs[0].setAttribute('value', pr.desc);
+                    }
                 });
             }
 
@@ -6727,21 +6875,25 @@ async function handlePrintPatientLabel() {
         const printWindow = window.open('', '_blank', 'height=300,width=500');
         printWindow.document.write(template);
         printWindow.document.close();
-        printWindow.onload = async function () {
-            printWindow.document.getElementById('lbl-nome').textContent = patient.nomeCompleto || '';
-            printWindow.document.getElementById('lbl-dn').textContent = patient.dataNascimento ? Helpers.formatBirthdateString(patient.dataNascimento) : '--/--/----';
-            printWindow.document.getElementById('lbl-pront').textContent = patient.prontuario || '---';
+        const _fillLabel = async () => {
+            const d = printWindow.document;
+            const lNome = d.getElementById('lbl-nome'); if (lNome) lNome.textContent = patient.nomeCompleto || '';
+            const lDn   = d.getElementById('lbl-dn');   if (lDn)   lDn.textContent   = patient.dataNascimento ? Helpers.formatBirthdateString(patient.dataNascimento) : '--/--/----';
+            const lPrnt = d.getElementById('lbl-pront'); if (lPrnt) lPrnt.textContent = patient.prontuario || '---';
             try {
                 const qrData = generatePatientQRData(patient);
-                await renderQRToCanvas(printWindow.document, 'qr-patient', qrData);
+                await renderQRToCanvas(d, 'qr-patient', qrData);
             } catch (e) {
                 console.warn('QR geração falhou na etiqueta:', e);
             }
-            setTimeout(function () {
-                printWindow.print();
-                printWindow.close();
-            }, 250);
+            setTimeout(function () { printWindow.print(); printWindow.close(); }, 250);
         };
+        if (printWindow.document.readyState === 'complete') {
+            _fillLabel();
+        } else {
+            printWindow.onload = _fillLabel;
+            setTimeout(_fillLabel, 1200);
+        }
     } catch (error) {
         console.error('Erro ao imprimir etiqueta:', error);
         showToast('Ocorreu um erro ao gerar a etiqueta.', 'error');
@@ -6768,31 +6920,366 @@ async function handlePrintWristband() {
         const printWindow = window.open('', '_blank', 'height=300,width=900');
         printWindow.document.write(template);
         printWindow.document.close();
-        printWindow.onload = async function () {
-            printWindow.document.getElementById('puls-nome').textContent = patient.nomeCompleto || '';
-            printWindow.document.getElementById('puls-dn').textContent = patient.dataNascimento ? Helpers.formatBirthdateString(patient.dataNascimento) : '--/--/----';
-            printWindow.document.getElementById('puls-atend').textContent = patient.prontuario || '---';
-            printWindow.document.getElementById('puls-mae').textContent = patient.nomeMae || '---';
-            const alergEl = printWindow.document.getElementById('puls-alergias');
-            if (patient.alergias && patient.alergias.trim()) {
-                alergEl.innerHTML = `<span style="color:#cc0000;font-weight:bold;">${patient.alergias.toUpperCase()}</span>`;
+        const _fillWristband = async () => {
+            const d = printWindow.document;
+            const pNome = d.getElementById('puls-nome');   if (pNome)  pNome.textContent  = patient.nomeCompleto || '';
+            const pDn   = d.getElementById('puls-dn');     if (pDn)    pDn.textContent    = patient.dataNascimento ? Helpers.formatBirthdateString(patient.dataNascimento) : '--/--/----';
+            const pAtd  = d.getElementById('puls-atend');  if (pAtd)   pAtd.textContent   = patient.prontuario || '---';
+            const pMae  = d.getElementById('puls-mae');    if (pMae)   pMae.textContent   = patient.nomeMae || '---';
+            // Alergias: campo direto no paciente ou dentro de triageData
+            const _alergias = (patient.alergias || patient.triageData?.alergias || '').trim();
+            const alergEl = d.getElementById('puls-alergias');
+            if (alergEl && _alergias) {
+                alergEl.innerHTML = `<span style="color:#cc0000;font-weight:bold;">${_alergias.toUpperCase()}</span>`;
             }
             try {
                 const attendanceQR = generateAttendanceQRData(patient, patient.prontuario || '');
-                await renderQRToCanvas(printWindow.document, 'qr-attendance', attendanceQR);
+                await renderQRToCanvas(d, 'qr-attendance', attendanceQR);
             } catch (e) {
                 console.warn('QR geração falhou na pulseira:', e);
             }
-            setTimeout(function () {
-                printWindow.print();
-                printWindow.close();
-            }, 250);
+            setTimeout(function () { printWindow.print(); printWindow.close(); }, 250);
         };
+        if (printWindow.document.readyState === 'complete') {
+            _fillWristband();
+        } else {
+            printWindow.onload = _fillWristband;
+            setTimeout(_fillWristband, 1200);
+        }
     } catch (error) {
         console.error('Erro ao imprimir pulseira:', error);
         showToast('Ocorreu um erro ao gerar a pulseira.', 'error');
     }
 }
+
+// ─── Carteirinha do Paciente ───────────────────────────────────────────────────
+
+function _formatCNS(cns) {
+    const d = (cns || '').replace(/\D/g, '');
+    if (d.length !== 15) return cns || '';
+    return `${d.slice(0,3)} ${d.slice(3,7)} ${d.slice(7,11)} ${d.slice(11,15)}`;
+}
+
+function _fillCardSlot(doc, n, patient, config) {
+    const nome = patient.nomeCompleto || patient.name || '';
+    doc.getElementById(`card${n}-frente-nome`).textContent  = nome;
+    doc.getElementById(`card${n}-nome`).textContent         = nome;
+    doc.getElementById(`card${n}-dn`).textContent           = patient.dataNascimento ? Helpers.formatBirthdateString(patient.dataNascimento) : '—';
+    doc.getElementById(`card${n}-cns`).textContent          = _formatCNS(patient.cns);
+    doc.getElementById(`card${n}-prontuario`).textContent   = patient.prontuario || '—';
+    doc.getElementById(`card${n}-mantenedora`).textContent  = config.nomeMantenedora || '';
+    doc.getElementById(`card${n}-instituicao`).textContent  = config.nomeInstituicao || '';
+    const ll = doc.getElementById(`card${n}-logo-left`);
+    const lr = doc.getElementById(`card${n}-logo-right`);
+    if (config.logo2_url) { ll.src = config.logo2_url; ll.classList.remove('hidden'); }
+    if (config.logo1_url) { lr.src = config.logo1_url; lr.classList.remove('hidden'); }
+}
+
+async function handlePrintCarteirinha() {
+    if (!state.cadastro.currentPatientId) {
+        showToast('Nenhum paciente selecionado.', 'error');
+        return;
+    }
+    const patient = state.cadastro.searchResults.find(p => p.id === state.cadastro.currentPatientId);
+    if (!patient) {
+        showToast('Dados do paciente não encontrados.', 'error');
+        return;
+    }
+    try {
+        const response = await fetch('docs/CARTEIRINHA-PACIENTE.html');
+        if (!response.ok) { showToast('Erro ao carregar modelo da carteirinha.', 'error'); return; }
+        const template = await response.text();
+        const pw = window.open('', '_blank', 'height=700,width=900');
+        pw.document.write(template);
+        pw.document.close();
+        pw.onload = async function () {
+            const cfg = state.config || {};
+            _fillCardSlot(pw.document, 1, patient, cfg);
+            // slots 2-4 ficam vazios
+            for (let i = 2; i <= 4; i++) {
+                pw.document.getElementById(`card${i}-mantenedora`).textContent = cfg.nomeMantenedora || '';
+                pw.document.getElementById(`card${i}-instituicao`).textContent = cfg.nomeInstituicao || '';
+            }
+            try {
+                await renderQRToCanvas(pw.document, 'card1-qr', generateCarteirinhaQRData(patient));
+            } catch (e) {
+                console.warn('QR carteirinha falhou:', e);
+            }
+            setTimeout(() => { pw.print(); pw.close(); }, 300);
+        };
+    } catch (error) {
+        console.error('Erro ao imprimir carteirinha:', error);
+        showToast('Ocorreu um erro ao gerar a carteirinha.', 'error');
+    }
+}
+
+async function openCarteirinhaLoteModal() {
+    const { value: _ } = await Swal.fire({
+        title: '🪪 Carteirinhas em Lote',
+        width: 640,
+        html: `
+        <style>
+            #cl-tabs { display:flex; gap:6px; margin-bottom:10px; }
+            .cl-tab { flex:1; padding:6px 10px; border:1px solid #d1d5db; border-radius:6px; background:#f9fafb;
+                       font-size:12px; font-weight:600; cursor:pointer; color:#374151; transition:all .15s; }
+            .cl-tab.active { background:#1a56a0; color:#fff; border-color:#1a56a0; }
+            #cl-fila-lista { max-height:180px; overflow-y:auto; border:1px solid #e5e7eb; border-radius:6px;
+                              font-size:12px; text-align:left; }
+            .cl-fila-item { display:flex; align-items:center; gap:8px; padding:6px 10px;
+                             border-bottom:1px solid #f3f4f6; cursor:pointer; transition:background .1s; }
+            .cl-fila-item:hover { background:#f0f4ff; }
+            .cl-fila-item:last-child { border-bottom:none; }
+            #cl-busca-wrap { position:relative; }
+            #cl-busca { width:100%; padding:7px 10px; border:1px solid #d1d5db; border-radius:6px; font-size:13px; }
+            #cl-busca-resultados { text-align:left; max-height:150px; overflow-y:auto; border:1px solid #e5e7eb;
+                                    border-radius:6px; margin-top:4px; font-size:12px; }
+            .cl-res-item { display:flex; align-items:center; gap:8px; padding:6px 10px;
+                            border-bottom:1px solid #f3f4f6; cursor:pointer; transition:background .1s; }
+            .cl-res-item:hover { background:#f0f4ff; }
+            .cl-res-item:last-child { border-bottom:none; }
+            #cl-selecionados-wrap { margin-top:10px; text-align:left; }
+            #cl-chips { display:flex; flex-wrap:wrap; gap:5px; min-height:28px; padding:4px;
+                         border:1px dashed #d1d5db; border-radius:6px; background:#fafafa; }
+            .cl-chip { display:flex; align-items:center; gap:4px; background:#dbeafe; color:#1e40af;
+                        padding:3px 8px; border-radius:20px; font-size:11px; font-weight:600; }
+            .cl-chip button { background:none; border:none; cursor:pointer; color:#3b82f6; font-size:12px;
+                               padding:0; line-height:1; font-weight:700; }
+            #cl-contador { font-size:11px; color:#6b7280; margin-top:6px; }
+        </style>
+        <div id="cl-tabs">
+            <button class="cl-tab active" onclick="clMostrarAba('fila')">👥 Fila Ativa</button>
+            <button class="cl-tab" onclick="clMostrarAba('busca')">🔍 Buscar Cadastro</button>
+        </div>
+        <div id="cl-aba-fila">
+            <div id="cl-fila-lista">
+                <div style="padding:10px;color:#9ca3af;font-size:12px;">Carregando fila...</div>
+            </div>
+        </div>
+        <div id="cl-aba-busca" style="display:none">
+            <div id="cl-busca-wrap">
+                <input id="cl-busca" placeholder="Nome, CPF, CNS ou prontuário..." autocomplete="off">
+            </div>
+            <div id="cl-busca-resultados"></div>
+        </div>
+        <div id="cl-selecionados-wrap">
+            <div style="font-size:11px;font-weight:700;color:#4b5563;margin-bottom:4px;display:flex;justify-content:space-between;align-items:center;">
+                <span>SELECIONADOS</span>
+                <button onclick="clLimparTodos()" style="font-size:10px;color:#ef4444;background:none;border:none;cursor:pointer;font-weight:600;">Limpar tudo</button>
+            </div>
+            <div id="cl-chips"></div>
+            <div id="cl-contador">0 paciente(s) — 0 folha(s) A4</div>
+        </div>`,
+        showCancelButton: true,
+        confirmButtonText: '🖨 Gerar Carteirinhas',
+        cancelButtonText: 'Cancelar',
+        confirmButtonColor: '#1a56a0',
+        didOpen: () => {
+            window._clSelecionados = [];
+
+            window.clMostrarAba = (aba) => {
+                document.getElementById('cl-aba-fila').style.display  = aba === 'fila'  ? '' : 'none';
+                document.getElementById('cl-aba-busca').style.display = aba === 'busca' ? '' : 'none';
+                document.querySelectorAll('.cl-tab').forEach((t, i) => t.classList.toggle('active', (i === 0) === (aba === 'fila')));
+            };
+
+            window.clAtualizarContador = () => {
+                const n = window._clSelecionados.length;
+                document.getElementById('cl-contador').textContent =
+                    `${n} paciente(s) — ${Math.ceil(n / 4) || 0} folha(s) A4`;
+            };
+
+            window.clAdicionarPaciente = (p) => {
+                if (window._clSelecionados.find(x => x.id === p.id)) return;
+                window._clSelecionados.push(p);
+                const chips = document.getElementById('cl-chips');
+                const chip = document.createElement('div');
+                chip.className = 'cl-chip';
+                chip.dataset.id = p.id;
+                chip.innerHTML = `👤 ${p.nomeCompleto || p.name || 'Paciente'} <button onclick="clRemoverPaciente('${p.id}')">×</button>`;
+                chips.appendChild(chip);
+                window.clAtualizarContador();
+            };
+
+            window.clRemoverPaciente = (id) => {
+                window._clSelecionados = window._clSelecionados.filter(p => p.id !== id);
+                const chip = document.querySelector(`.cl-chip[data-id="${id}"]`);
+                if (chip) chip.remove();
+                window.clAtualizarContador();
+            };
+
+            window.clLimparTodos = () => {
+                window._clSelecionados = [];
+                document.getElementById('cl-chips').innerHTML = '';
+                window.clAtualizarContador();
+            };
+
+            // Popula fila ativa
+            const filaEl = document.getElementById('cl-fila-lista');
+            const fila = (state.patients || []).filter(p => p.nomeCompleto || p.name);
+            if (fila.length === 0) {
+                filaEl.innerHTML = '<div style="padding:10px;color:#9ca3af;font-size:12px;">Nenhum paciente na fila.</div>';
+            } else {
+                filaEl.innerHTML = fila.map(p =>
+                    `<div class="cl-fila-item" onclick="clAdicionarPaciente(${JSON.stringify(p).replace(/"/g, '&quot;')})">
+                        <span>👤</span>
+                        <div>
+                            <div style="font-weight:600">${p.nomeCompleto || p.name}</div>
+                            <div style="font-size:10px;color:#6b7280">DN: ${p.dataNascimento ? Helpers.formatBirthdateString(p.dataNascimento) : '—'} | Pront.: ${p.prontuario || '—'}</div>
+                        </div>
+                    </div>`
+                ).join('');
+            }
+
+            // Busca no cadastro
+            let buscaTimer;
+            document.getElementById('cl-busca').addEventListener('input', (e) => {
+                clearTimeout(buscaTimer);
+                const val = e.target.value.trim();
+                if (val.length < 3) { document.getElementById('cl-busca-resultados').innerHTML = ''; return; }
+                document.getElementById('cl-busca-resultados').innerHTML = '<div style="padding:8px;color:#9ca3af">🔍 Buscando...</div>';
+                buscaTimer = setTimeout(async () => {
+                    try {
+                        const colRef = collection(db, `institutions/${state.establishmentId}/permanent_records`);
+                        const digits = val.replace(/\D/g, '');
+                        let snap;
+                        if (digits.length === 11) {
+                            snap = await getDocs(query(colRef, where('cpf_raw', '==', digits), limit(5)));
+                        } else if (digits.length === 15) {
+                            snap = await getDocs(query(colRef, where('cns_raw', '==', digits), limit(5)));
+                        } else if (/^\d{6,8}$/.test(digits) && val === digits) {
+                            snap = await getDocs(query(colRef, where('prontuario', '==', digits.padStart(8,'0')), limit(1)));
+                        } else {
+                            const term = Helpers.normalizeText(val);
+                            snap = await getDocs(query(colRef, orderBy('nomeCompleto_normalized'), startAt(term), endAt(term + '\uf8ff'), limit(10)));
+                        }
+                        const res = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+                        const el = document.getElementById('cl-busca-resultados');
+                        if (res.length === 0) {
+                            el.innerHTML = '<div style="padding:8px;color:#9ca3af;font-size:12px;">Nenhum resultado.</div>';
+                        } else {
+                            el.innerHTML = res.map(p =>
+                                `<div class="cl-res-item" onclick="clAdicionarPaciente(${JSON.stringify(p).replace(/"/g, '&quot;')})">
+                                    <span>👤</span>
+                                    <div>
+                                        <div style="font-weight:600">${p.nomeCompleto || '—'}</div>
+                                        <div style="font-size:10px;color:#6b7280">DN: ${p.dataNascimento ? Helpers.formatBirthdateString(p.dataNascimento) : '—'} | CNS: ${p.cns || '—'}</div>
+                                    </div>
+                                </div>`
+                            ).join('');
+                        }
+                    } catch (e) {
+                        console.error('Busca lote:', e);
+                        document.getElementById('cl-busca-resultados').innerHTML = '<div style="padding:8px;color:#ef4444">Erro na busca.</div>';
+                    }
+                }, 350);
+            });
+        },
+        preConfirm: () => {
+            if (!window._clSelecionados || window._clSelecionados.length === 0) {
+                Swal.showValidationMessage('Selecione ao menos um paciente.');
+                return false;
+            }
+            return window._clSelecionados;
+        }
+    });
+
+    if (_) await printCarteirinhasLote(_);
+}
+
+async function printCarteirinhasLote(patients) {
+    if (!patients || patients.length === 0) return;
+    const cfg = state.config || {};
+
+    // Extrai CSS do template base
+    const response = await fetch('docs/CARTEIRINHA-PACIENTE.html');
+    if (!response.ok) { showToast('Erro ao carregar modelo da carteirinha.', 'error'); return; }
+    const baseDom = new DOMParser().parseFromString(await response.text(), 'text/html');
+    const baseCSS = baseDom.querySelector('style').textContent;
+
+    // Gera HTML de um card com ID global único (gi = índice global 0-based)
+    const cardHTML = (gi, p) => {
+        const nome       = (p && (p.nomeCompleto || p.name)) || '';
+        const dn         = (p && p.dataNascimento) ? Helpers.formatBirthdateString(p.dataNascimento) : '—';
+        const cns        = _formatCNS(p && p.cns);
+        const pront      = (p && p.prontuario) || '—';
+        const manten     = cfg.nomeMantenedora || '';
+        const inst       = cfg.nomeInstituicao || '';
+        const logoL      = cfg.logo2_url ? `<img id="ll${gi}" class="frente-logo" src="${cfg.logo2_url}" alt="">` : '<div style="width:9mm"></div>';
+        const logoR      = cfg.logo1_url ? `<img id="lr${gi}" class="frente-logo" src="${cfg.logo1_url}" alt="">` : '<div style="width:9mm"></div>';
+        return `
+        <div class="card${p ? '' : ' vazio'}">
+            <div class="frente">
+                <div class="frente-tarja">
+                    ${logoL}
+                    <div class="frente-titulo">${manten}<br>Carteirinha do Paciente</div>
+                    ${logoR}
+                </div>
+                <div class="frente-corpo">
+                    <div class="frente-label-cartao">Paciente</div>
+                    <div class="frente-nome">${nome}</div>
+                </div>
+                <div class="frente-rodape">${inst}</div>
+                <span class="dobra-hint">✂ dobrar</span>
+            </div>
+            <div class="verso">
+                <div class="verso-header"><span class="verso-titulo">Dados de Identificação</span></div>
+                <div class="verso-corpo">
+                    <div class="verso-dados">
+                        <div class="campo"><span class="campo-label">Nome</span><span class="campo-valor destaque">${nome}</span></div>
+                        <div class="campo"><span class="campo-label">Data de Nascimento</span><span class="campo-valor">${dn}</span></div>
+                        <div class="campo"><span class="campo-label">CNS</span><span class="campo-valor mono">${cns}</span></div>
+                        <div class="campo"><span class="campo-label">Nº Prontuário</span><span class="campo-valor mono">${pront}</span></div>
+                    </div>
+                    <div class="verso-qr">
+                        <canvas id="qr${gi}" style="width:16mm;height:16mm;display:block"></canvas>
+                        <span class="verso-qr-label">Identificação</span>
+                    </div>
+                </div>
+                <div class="verso-rodape">Válida mediante apresentação de documento de identidade.</div>
+            </div>
+        </div>`;
+    };
+
+    const corte = `<div class="corte"><div class="corte-linha"></div>✂<div class="corte-linha"></div></div>`;
+
+    let pagesHTML = '';
+    for (let i = 0; i < patients.length; i += 4) {
+        const grupo = patients.slice(i, i + 4);
+        let folha = '<div class="folha">';
+        for (let s = 0; s < 4; s++) {
+            folha += cardHTML(i + s, grupo[s] || null);
+            if (s < 3) folha += corte;
+        }
+        folha += '</div>';
+        if (i > 0) pagesHTML += '<div style="page-break-before:always"></div>';
+        pagesHTML += folha;
+    }
+
+    const fullHtml = `<!DOCTYPE html><html lang="pt-BR"><head><meta charset="UTF-8">
+        <style>${baseCSS}
+        @page{size:A4 portrait;margin:8mm 20mm;}
+        @media print{body{background:white;}.folha{padding:0;}}
+        .frente-logo{height:9mm;width:auto;max-width:18mm;object-fit:contain;filter:brightness(0) invert(1);flex-shrink:0;}
+        </style></head><body>${pagesHTML}
+        <script src="https://cdn.jsdelivr.net/npm/qrcode@1.5.3/build/qrcode.min.js"><\/script>
+        </body></html>`;
+
+    const pw = window.open('', '_blank', 'height=700,width=900');
+    pw.document.write(fullHtml);
+    pw.document.close();
+
+    pw.onload = async function () {
+        for (let i = 0; i < patients.length; i++) {
+            const p = patients[i];
+            if (!p) continue;
+            try { await renderQRToCanvas(pw.document, `qr${i}`, generateCarteirinhaQRData(p)); }
+            catch (e) { console.warn('QR lote:', e); }
+        }
+        setTimeout(() => { pw.print(); pw.close(); }, 400);
+    };
+}
+
+// ─── fim Carteirinha ───────────────────────────────────────────────────────────
 
 async function fetchAddressFromCEP(cep) {
     cep = cep.replace(/\D/g, '');
@@ -7599,6 +8086,13 @@ window.handleTriageChange = function (target) {
     }
 
     if (!window.selectedTriagePatientId) return;
+
+    // Persistência síncrona no localStorage (sem debounce) — blindagem extra
+    // caso um re-render escape do guard em render(): o draft é restaurado em
+    // triage.js:148-153 no próximo render.
+    try {
+        saveTriageDraft(window.selectedTriagePatientId, window.collectTriageData());
+    } catch (_) { }
 
     window.autoSaveTriageTimer = setTimeout(async () => {
         try {
