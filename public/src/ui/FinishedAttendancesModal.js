@@ -118,7 +118,7 @@ export const FinishedAttendancesModal = {
     },
 
     async loadData(isReset = false) {
-        if (!state.institutionId) {
+        if (!state.establishmentId) {
             if (window.Toast) window.Toast.error('Instituicao invalida.');
             return;
         }
@@ -133,7 +133,7 @@ export const FinishedAttendancesModal = {
                 this.currentPage = 1;
             }
 
-            const instId = state.institutionId || localStorage.getItem('institutionId');
+            const instId = state.establishmentId || localStorage.getItem('institutionId');
             const archiveRef = collection(db, `institutions/${instId}/atendimentos_historico`);
 
             const dateVal = document.getElementById('fam-filter-date')?.value;

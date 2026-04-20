@@ -94,6 +94,22 @@ export function checksum4(str) {
 
 // ─── Geração de payload (mantida para etiqueta e pulseira) ────────────────────
 
+/** Payload QR da Carteirinha — inclui CPF, CNS, prontuário e dados de identificação completos. Não criptografado. */
+export function generateCarteirinhaQRData(patient) {
+    const base = {
+        t:   'C',
+        id:  patient.id            || '',
+        n:   patient.nomeCompleto  || patient.name || '',
+        d:   patient.dataNascimento || patient.birthdate || '',
+        m:   patient.nomeMae       || '',
+        cpf: patient.cpf           || '',
+        cns: patient.cns           || '',
+        pr:  patient.prontuario    || ''
+    };
+    const raw = JSON.stringify(base);
+    return JSON.stringify({ ...base, v: checksum4(raw) });
+}
+
 /** Payload QR do Paciente (etiqueta prontuário — não criptografado). */
 export function generatePatientQRData(patient) {
     const payload = {

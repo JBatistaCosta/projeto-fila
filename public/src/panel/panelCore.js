@@ -166,8 +166,44 @@ export class PanelCore {
                 return (data.status || '').startsWith('aguardando-') && !data.isDeleted;
             }).length;
             this._emit({});
+            // Reavalia janela de reload seguro sempre que a fila mudar
+            this._scheduleTVReload();
         }, () => { });
         this._unsubs.push(unsubAll);
+
+        // Verificador de versão para painel TV (Opção A — reload na janela de silêncio)
+        this._tvVersion    = null;
+        this._tvHasUpdate  = false;
+        this._tvIdleTimer  = null;
+        this._checkTVVersion();
+        setInterval(() => this._checkTVVersion(), 5 * 60 * 1000);
+    }
+
+    async _checkTVVersion() {
+        try {
+            const r = await fetch(`/version.json?_=${Date.now()}`);
+            if (!r.ok) return;
+            const { version } = await r.json();
+            if (!this._tvVersion) { this._tvVersion = version; return; }
+            if (version === this._tvVersion) return;
+            this._tvHasUpdate = true;
+            this._scheduleTVReload();
+        } catch (_) { /* rede indisponível — tenta no próximo ciclo */ }
+    }
+
+    _scheduleTVReload() {
+        if (!this._tvHasUpdate) return;
+        clearTimeout(this._tvIdleTimer);
+
+        if (this._waitingCount > 0) {
+            // Fila ocupada — aguarda próxima mudança da fila para reavaliação
+            return;
+        }
+
+        // Fila vazia: agenda reload após 3 min de silêncio
+        this._tvIdleTimer = setTimeout(() => {
+            if (this._waitingCount === 0) location.reload();
+        }, 3 * 60 * 1000);
     }
 
     _pushHistory(patient) {

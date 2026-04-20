@@ -1,0 +1,505 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Carteirinha do Paciente</title>
+    <style>
+        @page {
+            size: A4 portrait;
+            margin: 8mm 20mm;
+        }
+
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+            -webkit-print-color-adjust: exact;
+            print-color-adjust: exact;
+        }
+
+        body {
+            font-family: Arial, Helvetica, sans-serif;
+            background: white;
+        }
+
+        /* ── Folha de cartões ─────────────────────────────────────── */
+        .folha {
+            width: 170mm;
+            display: flex;
+            flex-direction: column;
+            gap: 0;
+        }
+
+        /* ── Linha de corte entre cartões ────────────────────────── */
+        .corte {
+            width: 100%;
+            display: flex;
+            align-items: center;
+            gap: 2mm;
+            padding: 2mm 0;
+            color: #bbb;
+            font-size: 8px;
+        }
+        .corte-linha {
+            flex: 1;
+            border-top: 1px dashed #ccc;
+        }
+
+        /* ── Cartão (170 × 54 mm) ────────────────────────────────── */
+        .card {
+            width: 170mm;
+            height: 54mm;
+            display: flex;
+            flex-direction: row;
+            border: 0.4mm solid #d1d5db;
+            border-radius: 2mm;
+            overflow: hidden;
+            position: relative;
+        }
+
+        /* ── FRENTE (esquerda — face externa) ────────────────────── */
+        .frente {
+            width: 85mm;
+            height: 54mm;
+            display: flex;
+            flex-direction: column;
+            background: #fff;
+            border-right: 0.5mm dashed #aaa;
+            position: relative;
+            overflow: hidden;
+        }
+
+        .frente-tarja {
+            background: #1a56a0;
+            padding: 2.5mm 3mm;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 2mm;
+            flex-shrink: 0;
+        }
+
+        .frente-logo {
+            height: 9mm;
+            width: auto;
+            max-width: 18mm;
+            object-fit: contain;
+            filter: brightness(0) invert(1);
+            flex-shrink: 0;
+        }
+        .frente-logo.hidden { visibility: hidden; }
+
+        .frente-titulo {
+            font-size: 5.5px;
+            font-weight: 700;
+            color: #fff;
+            text-align: center;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+            line-height: 1.3;
+            flex: 1;
+        }
+
+        .frente-corpo {
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            padding: 2mm 4mm;
+        }
+
+        .frente-label-cartao {
+            font-size: 5.5px;
+            font-weight: 700;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+            color: #6b7280;
+            margin-bottom: 1.5mm;
+        }
+
+        .frente-nome {
+            font-size: 10px;
+            font-weight: 900;
+            color: #111827;
+            line-height: 1.2;
+            word-break: break-word;
+            hyphens: auto;
+        }
+
+        .frente-rodape {
+            background: #f0f4fb;
+            border-top: 0.3mm solid #dbeafe;
+            padding: 1.5mm 4mm;
+            font-size: 5px;
+            color: #374151;
+            text-transform: uppercase;
+            letter-spacing: 0.4px;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            flex-shrink: 0;
+        }
+
+        /* Ícone de dobra */
+        .dobra-hint {
+            position: absolute;
+            right: 1mm;
+            top: 50%;
+            transform: translateY(-50%);
+            font-size: 6px;
+            color: #9ca3af;
+            writing-mode: vertical-rl;
+            text-orientation: mixed;
+            letter-spacing: 1px;
+        }
+
+        /* ── VERSO (direita — face interna) ──────────────────────── */
+        .verso {
+            width: 85mm;
+            height: 54mm;
+            display: flex;
+            flex-direction: column;
+            background: #fafbff;
+            position: relative;
+        }
+
+        .verso-header {
+            background: #f3f4f6;
+            border-bottom: 0.3mm solid #e5e7eb;
+            padding: 1.5mm 3mm;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+        }
+
+        .verso-titulo {
+            font-size: 5.5px;
+            font-weight: 700;
+            text-transform: uppercase;
+            letter-spacing: 0.8px;
+            color: #4b5563;
+        }
+
+        .verso-corpo {
+            flex: 1;
+            display: flex;
+            flex-direction: row;
+            padding: 2mm 3mm;
+            gap: 2mm;
+        }
+
+        .verso-dados {
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+            gap: 1.5mm;
+        }
+
+        .campo {
+            display: flex;
+            flex-direction: column;
+        }
+
+        .campo-label {
+            font-size: 5px;
+            font-weight: 700;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+            color: #6b7280;
+            margin-bottom: 0.3mm;
+        }
+
+        .campo-valor {
+            font-size: 7.5px;
+            font-weight: 600;
+            color: #111827;
+            line-height: 1.2;
+            word-break: break-word;
+        }
+
+        .campo-valor.destaque {
+            font-size: 8px;
+            color: #1a56a0;
+            letter-spacing: 0.3px;
+        }
+
+        .campo-valor.mono {
+            font-family: 'Courier New', monospace;
+            font-size: 7px;
+            letter-spacing: 0.5px;
+        }
+
+        .verso-qr {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: flex-end;
+            gap: 0.5mm;
+            flex-shrink: 0;
+        }
+
+        .verso-qr canvas {
+            width: 16mm;
+            height: 16mm;
+            display: block;
+        }
+
+        .verso-qr-label {
+            font-size: 4.5px;
+            color: #9ca3af;
+            text-align: center;
+            text-transform: uppercase;
+            letter-spacing: 0.3px;
+        }
+
+        .verso-rodape {
+            border-top: 0.3mm solid #e5e7eb;
+            padding: 1mm 3mm;
+            font-size: 4.5px;
+            color: #9ca3af;
+            font-style: italic;
+        }
+
+        /* ── Slot vazio ──────────────────────────────────────────── */
+        .card.vazio .frente-corpo,
+        .card.vazio .verso-corpo {
+            opacity: 0;
+        }
+
+        /* ── Screen preview ──────────────────────────────────────── */
+        @media screen {
+            body {
+                background: #e5e7eb;
+                display: flex;
+                justify-content: center;
+                padding: 20px;
+            }
+            .folha {
+                background: white;
+                padding: 8mm 20mm;
+                box-shadow: 0 4px 20px rgba(0,0,0,0.15);
+            }
+        }
+
+        @media print {
+            body { background: white; }
+            .folha { padding: 0; }
+        }
+    </style>
+</head>
+<body>
+
+<div class="folha" id="folha">
+
+    <!-- ── CARTÃO 1 ─────────────────────────────────────────────── -->
+    <div class="card" id="card1">
+        <div class="frente">
+            <div class="frente-tarja">
+                <img id="card1-logo-left"  class="frente-logo hidden" alt="">
+                <div class="frente-titulo">
+                    <span id="card1-mantenedora"></span><br>
+                    Carteirinha do Paciente
+                </div>
+                <img id="card1-logo-right" class="frente-logo hidden" alt="">
+            </div>
+            <div class="frente-corpo">
+                <div class="frente-label-cartao">Paciente</div>
+                <div class="frente-nome" id="card1-frente-nome">—</div>
+            </div>
+            <div class="frente-rodape" id="card1-instituicao"></div>
+            <span class="dobra-hint">✂ dobrar</span>
+        </div>
+        <div class="verso">
+            <div class="verso-header">
+                <span class="verso-titulo">Dados de Identificação</span>
+            </div>
+            <div class="verso-corpo">
+                <div class="verso-dados">
+                    <div class="campo">
+                        <span class="campo-label">Nome</span>
+                        <span class="campo-valor destaque" id="card1-nome">—</span>
+                    </div>
+                    <div class="campo">
+                        <span class="campo-label">Data de Nascimento</span>
+                        <span class="campo-valor" id="card1-dn">—</span>
+                    </div>
+                    <div class="campo">
+                        <span class="campo-label">CNS</span>
+                        <span class="campo-valor mono" id="card1-cns">—</span>
+                    </div>
+                    <div class="campo">
+                        <span class="campo-label">Nº Prontuário</span>
+                        <span class="campo-valor mono" id="card1-prontuario">—</span>
+                    </div>
+                </div>
+                <div class="verso-qr">
+                    <canvas id="card1-qr"></canvas>
+                    <span class="verso-qr-label">Identificação</span>
+                </div>
+            </div>
+            <div class="verso-rodape">Válida mediante apresentação de documento de identidade.</div>
+        </div>
+    </div>
+
+    <div class="corte"><div class="corte-linha"></div>✂<div class="corte-linha"></div></div>
+
+    <!-- ── CARTÃO 2 ─────────────────────────────────────────────── -->
+    <div class="card" id="card2">
+        <div class="frente">
+            <div class="frente-tarja">
+                <img id="card2-logo-left"  class="frente-logo hidden" alt="">
+                <div class="frente-titulo">
+                    <span id="card2-mantenedora"></span><br>
+                    Carteirinha do Paciente
+                </div>
+                <img id="card2-logo-right" class="frente-logo hidden" alt="">
+            </div>
+            <div class="frente-corpo">
+                <div class="frente-label-cartao">Paciente</div>
+                <div class="frente-nome" id="card2-frente-nome">—</div>
+            </div>
+            <div class="frente-rodape" id="card2-instituicao"></div>
+            <span class="dobra-hint">✂ dobrar</span>
+        </div>
+        <div class="verso">
+            <div class="verso-header">
+                <span class="verso-titulo">Dados de Identificação</span>
+            </div>
+            <div class="verso-corpo">
+                <div class="verso-dados">
+                    <div class="campo">
+                        <span class="campo-label">Nome</span>
+                        <span class="campo-valor destaque" id="card2-nome">—</span>
+                    </div>
+                    <div class="campo">
+                        <span class="campo-label">Data de Nascimento</span>
+                        <span class="campo-valor" id="card2-dn">—</span>
+                    </div>
+                    <div class="campo">
+                        <span class="campo-label">CNS</span>
+                        <span class="campo-valor mono" id="card2-cns">—</span>
+                    </div>
+                    <div class="campo">
+                        <span class="campo-label">Nº Prontuário</span>
+                        <span class="campo-valor mono" id="card2-prontuario">—</span>
+                    </div>
+                </div>
+                <div class="verso-qr">
+                    <canvas id="card2-qr"></canvas>
+                    <span class="verso-qr-label">Identificação</span>
+                </div>
+            </div>
+            <div class="verso-rodape">Válida mediante apresentação de documento de identidade.</div>
+        </div>
+    </div>
+
+    <div class="corte"><div class="corte-linha"></div>✂<div class="corte-linha"></div></div>
+
+    <!-- ── CARTÃO 3 ─────────────────────────────────────────────── -->
+    <div class="card" id="card3">
+        <div class="frente">
+            <div class="frente-tarja">
+                <img id="card3-logo-left"  class="frente-logo hidden" alt="">
+                <div class="frente-titulo">
+                    <span id="card3-mantenedora"></span><br>
+                    Carteirinha do Paciente
+                </div>
+                <img id="card3-logo-right" class="frente-logo hidden" alt="">
+            </div>
+            <div class="frente-corpo">
+                <div class="frente-label-cartao">Paciente</div>
+                <div class="frente-nome" id="card3-frente-nome">—</div>
+            </div>
+            <div class="frente-rodape" id="card3-instituicao"></div>
+            <span class="dobra-hint">✂ dobrar</span>
+        </div>
+        <div class="verso">
+            <div class="verso-header">
+                <span class="verso-titulo">Dados de Identificação</span>
+            </div>
+            <div class="verso-corpo">
+                <div class="verso-dados">
+                    <div class="campo">
+                        <span class="campo-label">Nome</span>
+                        <span class="campo-valor destaque" id="card3-nome">—</span>
+                    </div>
+                    <div class="campo">
+                        <span class="campo-label">Data de Nascimento</span>
+                        <span class="campo-valor" id="card3-dn">—</span>
+                    </div>
+                    <div class="campo">
+                        <span class="campo-label">CNS</span>
+                        <span class="campo-valor mono" id="card3-cns">—</span>
+                    </div>
+                    <div class="campo">
+                        <span class="campo-label">Nº Prontuário</span>
+                        <span class="campo-valor mono" id="card3-prontuario">—</span>
+                    </div>
+                </div>
+                <div class="verso-qr">
+                    <canvas id="card3-qr"></canvas>
+                    <span class="verso-qr-label">Identificação</span>
+                </div>
+            </div>
+            <div class="verso-rodape">Válida mediante apresentação de documento de identidade.</div>
+        </div>
+    </div>
+
+    <div class="corte"><div class="corte-linha"></div>✂<div class="corte-linha"></div></div>
+
+    <!-- ── CARTÃO 4 ─────────────────────────────────────────────── -->
+    <div class="card" id="card4">
+        <div class="frente">
+            <div class="frente-tarja">
+                <img id="card4-logo-left"  class="frente-logo hidden" alt="">
+                <div class="frente-titulo">
+                    <span id="card4-mantenedora"></span><br>
+                    Carteirinha do Paciente
+                </div>
+                <img id="card4-logo-right" class="frente-logo hidden" alt="">
+            </div>
+            <div class="frente-corpo">
+                <div class="frente-label-cartao">Paciente</div>
+                <div class="frente-nome" id="card4-frente-nome">—</div>
+            </div>
+            <div class="frente-rodape" id="card4-instituicao"></div>
+            <span class="dobra-hint">✂ dobrar</span>
+        </div>
+        <div class="verso">
+            <div class="verso-header">
+                <span class="verso-titulo">Dados de Identificação</span>
+            </div>
+            <div class="verso-corpo">
+                <div class="verso-dados">
+                    <div class="campo">
+                        <span class="campo-label">Nome</span>
+                        <span class="campo-valor destaque" id="card4-nome">—</span>
+                    </div>
+                    <div class="campo">
+                        <span class="campo-label">Data de Nascimento</span>
+                        <span class="campo-valor" id="card4-dn">—</span>
+                    </div>
+                    <div class="campo">
+                        <span class="campo-label">CNS</span>
+                        <span class="campo-valor mono" id="card4-cns">—</span>
+                    </div>
+                    <div class="campo">
+                        <span class="campo-label">Nº Prontuário</span>
+                        <span class="campo-valor mono" id="card4-prontuario">—</span>
+                    </div>
+                </div>
+                <div class="verso-qr">
+                    <canvas id="card4-qr"></canvas>
+                    <span class="verso-qr-label">Identificação</span>
+                </div>
+            </div>
+            <div class="verso-rodape">Válida mediante apresentação de documento de identidade.</div>
+        </div>
+    </div>
+
+</div><!-- /folha -->
+
+<script src="https://cdn.jsdelivr.net/npm/qrcode@1.5.3/build/qrcode.min.js"></script>
+</body>
+</html>
