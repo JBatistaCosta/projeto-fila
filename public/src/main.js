@@ -40,11 +40,8 @@ import { initVersionChecker } from './utils/versionChecker.js';
 import {
     generatePatientQRData,
     generateAttendanceQRData,
-<<<<<<< claude/hungry-keller-1987f4
     generateCarteirinhaQRData,
-=======
     generateSecureAttendanceQR,
->>>>>>> main
     decryptQRPayload,
     parseAttendanceQRPayload,
     renderQRToCanvas
@@ -1564,29 +1561,21 @@ function render() {
     if (activeViewElement && Templates[state.currentView]) {
         // Triagem precisa do objeto state completo como 3° argumento para ler triageQueueCollapsed
         if (state.currentView === 'triage') {
-<<<<<<< claude/hungry-keller-1987f4
             // Render guard: se o usuário está com foco em algum campo do form de
             // triagem, NÃO destruir o DOM. Um re-render via innerHTML zeraria
             // o input em edição antes do auto-save debounced (1.5s) persistir.
             const _existingForm = activeViewElement.querySelector('#triage-form-container');
             const _activeInForm = _existingForm && _existingForm.contains(document.activeElement);
             if (!_activeInForm) {
+                // Preservar estado do painel de configuração antes de re-renderizar
+                const _trConfigOpen = !document.getElementById('triage-config-panel')?.classList.contains('hidden');
                 activeViewElement.innerHTML = Templates.triage(
                     state.patients,
                     state.user.uid,
                     state
                 );
+                if (_trConfigOpen) document.getElementById('triage-config-panel')?.classList.remove('hidden');
             }
-=======
-            // Preservar estado do painel de configuração antes de re-renderizar
-            const _trConfigOpen = !document.getElementById('triage-config-panel')?.classList.contains('hidden');
-            activeViewElement.innerHTML = Templates.triage(
-                state.patients,
-                state.user.uid,
-                state
-            );
-            if (_trConfigOpen) document.getElementById('triage-config-panel')?.classList.remove('hidden');
->>>>>>> main
         } else if (state.currentView === 'doctor') {
             // Auto-sync: após reload selectedDoctorPatientId pode ser null enquanto há paciente em atendimento
             const _activeDocPat = state.patients?.find(p =>
