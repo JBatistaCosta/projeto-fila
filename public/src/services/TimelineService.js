@@ -97,19 +97,26 @@ export function subscribeTimeline(institutionId, patientId, callback) {
 
 /**
  * One-shot fetch (for archived patients where real-time isn't needed).
+ * Tries the active patients path first; falls back to atendimentos_historico
+ * path for patients that were archived before the dual-write was in place.
  * @param {string} institutionId
  * @param {string} patientId
+ * @param {boolean} [archived]  When true also tries atendimentos_historico path
  * @returns {Promise<Array>}
  */
-export async function getTimeline(institutionId, patientId) {
-    try {
-        const snap = await getDocs(query(
-            collection(db, _timelinePath(institutionId, patientId)),
-            orderBy('timestamp', 'desc')
-        ));
-        return snap.docs.map(d => ({ id: d.id, ...d.data() }));
-    } catch (e) {
-        console.warn('[TimelineService] getTimeline failed:', e.message);
-        return [];
-    }
+export async function getTimeline(institutionId, patientId, archived = false) {
+    const fetchPath = async (path) => {
+        try {
+            const snap = await getDocs(query(collection(db, path), orderBy('timestamp', 'desc')));
+            return snap.docs.map(d => ({ id: d.id, ...d.data() }));
+        } catch (_) { return []; }
+    };
+
+    const primary = await fetchPath(_timelinePath(institutionId, patientId));
+
+    if (!archived || primary.length > 0) return primary;
+
+    // Fallback: archived subcollection path
+    const archivePath = `institutions/${institutionId}/atendimentos_historico/${patientId}/care_timeline`;
+    return fetchPath(archivePath);
 }

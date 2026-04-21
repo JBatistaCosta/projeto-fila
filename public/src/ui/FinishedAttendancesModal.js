@@ -1,6 +1,7 @@
 // src/ui/FinishedAttendancesModal.js
 import { db, state } from '../core/firebaseConfig.js';
 import { collection, query, where, orderBy, limit, getDocs, startAfter } from 'https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js';
+import { PatientTimeline } from './PatientTimeline.js';
 
 // Rótulos amigáveis + cor do badge para a coluna "Situação".
 // Fonte de verdade: patientStatusEngine.STATUS (slugs em pt-BR).
@@ -32,6 +33,8 @@ export const FinishedAttendancesModal = {
     hasMore: true,        // ainda há registros no Firebase para buscar
 
     _modalId: 'finished-attendances-modal',
+    _timelineInstance: null,
+    _timelinePatientId: null,
 
     init() {
         if (document.getElementById(this._modalId)) return;
@@ -100,6 +103,16 @@ export const FinishedAttendancesModal = {
                                 <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8H4z"></path>
                             </svg>
                         </div>
+                    </div>
+
+                    <!-- Prontuário / Timeline drawer (hidden until a patient is selected) -->
+                    <div id="fam-timeline-drawer" class="hidden border-t bg-white flex flex-col" style="height:360px;">
+                        <div class="flex items-center justify-between px-4 py-2 bg-violet-50 border-b border-violet-100 shrink-0">
+                            <span id="fam-timeline-title" class="text-xs font-bold text-violet-800">🕐 Linha do Tempo</span>
+                            <button onclick="window.FinishedAttendancesModal.closeTimeline()"
+                                class="text-violet-400 hover:text-violet-700 text-sm font-bold px-2 py-0.5 hover:bg-violet-100 rounded transition">✕</button>
+                        </div>
+                        <div id="fam-timeline-container" class="flex-1 overflow-y-auto"></div>
                     </div>
 
                     <!-- Footer paginacao -->
@@ -289,11 +302,18 @@ export const FinishedAttendancesModal = {
                         <td class="py-2.5 px-3 text-center">${statusHtml}</td>
                         <td class="py-2.5 px-3 text-center">${this._riskBadge(p.priority)}</td>
                         <td class="py-2.5 px-3 text-right">
-                            <button onclick="window.handlePrintPatientSheetPro('${p.id}')"
-                                class="inline-flex items-center gap-1 px-2.5 py-1 bg-gray-100 text-gray-700 rounded-lg hover:bg-gray-200 border border-gray-300 text-[11px] font-bold transition"
-                                title="Reimprimir Ficha">
-                                📄 Ficha
-                            </button>
+                            <div class="flex gap-1.5 justify-end">
+                                <button onclick="window.FinishedAttendancesModal.openTimeline('${p.id}', '${(p.name || p.nomeCompleto || '').replace(/'/g, "\\'")}')"
+                                    class="inline-flex items-center gap-1 px-2.5 py-1 bg-violet-50 text-violet-700 rounded-lg hover:bg-violet-100 border border-violet-200 text-[11px] font-bold transition"
+                                    title="Ver Linha do Tempo do Atendimento">
+                                    🕐 Prontuário
+                                </button>
+                                <button onclick="window.handlePrintPatientSheetPro('${p.id}')"
+                                    class="inline-flex items-center gap-1 px-2.5 py-1 bg-gray-100 text-gray-700 rounded-lg hover:bg-gray-200 border border-gray-300 text-[11px] font-bold transition"
+                                    title="Reimprimir Ficha">
+                                    📄 Ficha
+                                </button>
+                            </div>
                         </td>
                     </tr>
                 `;
@@ -308,6 +328,44 @@ export const FinishedAttendancesModal = {
         const btnNext = document.getElementById('fam-btn-next');
         if (btnPrev) btnPrev.disabled = this.currentPage <= 1;
         if (btnNext) btnNext.disabled = this.currentPage >= this.totalPages();
+    },
+    async openTimeline(patientId, patientName) {
+        const drawer = document.getElementById('fam-timeline-drawer');
+        const container = document.getElementById('fam-timeline-container');
+        const title = document.getElementById('fam-timeline-title');
+        if (!drawer || !container) return;
+
+        // Unmount previous instance if switching patients
+        if (this._timelineInstance && this._timelinePatientId !== patientId) {
+            this._timelineInstance.unmount();
+            this._timelineInstance = null;
+        }
+
+        if (title) title.textContent = `🕐 Linha do Tempo — ${patientName || patientId}`;
+
+        drawer.classList.remove('hidden');
+        drawer.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+
+        if (this._timelinePatientId === patientId && this._timelineInstance) return; // already mounted
+
+        const instId = state.establishmentId || localStorage.getItem('institutionId');
+        const patientData = this.allPatients.find(p => p.id === patientId) || null;
+
+        container.innerHTML = '';
+        this._timelinePatientId = patientId;
+        this._timelineInstance = new PatientTimeline();
+        // archived=true: reads from atendimentos_historico care_timeline path
+        await this._timelineInstance.mount(container, instId, patientId, patientData, true);
+    },
+
+    closeTimeline() {
+        const drawer = document.getElementById('fam-timeline-drawer');
+        if (drawer) drawer.classList.add('hidden');
+        if (this._timelineInstance) {
+            this._timelineInstance.unmount();
+            this._timelineInstance = null;
+        }
+        this._timelinePatientId = null;
     },
 };
 

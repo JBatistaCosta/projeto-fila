@@ -4304,6 +4304,22 @@ document.body.addEventListener('click', async (e) => {
             await updateDoc(doc(db, `institutions/${state.establishmentId}/patients/${id}`), {
                 timeline: arrayUnion(vitalsEntry)
             });
+
+            // care_timeline — vital_signs Observation event
+            const LOINC = { bpRaw: '55284-4', hr: '8867-4', fr: '9279-1', temp: '8310-5', spo2: '2708-6', glic: '2345-7' };
+            const bpParts = pa ? pa.split(/[x\/]/) : [];
+            addTimelineEvent(state.establishmentId, id, 'vital_signs', {
+                bpRaw:   pa     || null,
+                bpSys:   bpParts[0] ? parseFloat(bpParts[0]) : null,
+                bpDia:   bpParts[1] ? parseFloat(bpParts[1]) : null,
+                hr:      fc     ? parseFloat(fc)   : null,
+                fr:      fr     ? parseFloat(fr)   : null,
+                temp:    temp   ? parseFloat(temp) : null,
+                spo2:    spo2   ? parseFloat(spo2) : null,
+                glic:    glic   ? parseFloat(glic) : null,
+                loincCodes: LOINC,
+            }, { sector: 'enfermagem' });
+
             clearNursVitalsDraft(id);
             Toast.success('Sinais vitais registrados na timeline.');
             render();
@@ -8316,6 +8332,26 @@ window.submitReclassifyForm = async function (id) {
         });
 
         Toast.success(`✅ Reclassificação salva! Nova prioridade: ${['', '🔴 EMERGÊNCIA', '🟠 MUITO URGENTE', '🟡 URGENTE', '🟢 POUCO URGENTE', '🔵 NÃO URGENTE', '⬜ ELETIVO'][newPriority] || newPriority}`);
+
+        // care_timeline — reclassification triage Encounter event
+        addTimelineEvent(state.establishmentId, patientId, 'triage', {
+            isReclassification:  true,
+            previousPriority:    patient.priority || null,
+            priority:            newPriority,
+            priorityLabel:       newTriageData.priorityLabel || `Prioridade ${newPriority}`,
+            isPriority:          document.getElementById('triage-is-priority')?.checked || false,
+            queixaPrincipal:     newTriageData.queixaPrincipal || null,
+            alergias:            newTriageData.alergias || null,
+            vitalSigns: {
+                bp:     newTriageData.pressao || null,
+                hr:     newTriageData.fc      || null,
+                temp:   newTriageData.temp    || null,
+                spo2:   newTriageData.spo2    || null,
+                weight: newTriageData.peso    || null,
+                height: newTriageData.altura  || null,
+                fr:     newTriageData.fr      || null,
+            },
+        }, { sector: 'triagem', authorName: nurseName });
 
         // Clear reclassify mode
         state.triageMode = null;

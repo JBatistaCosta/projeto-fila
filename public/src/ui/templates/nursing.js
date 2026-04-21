@@ -508,6 +508,11 @@ function renderAttendancePanel(patient, state, queueCollapsed) {
                             title="Imprimir Ficha de Atendimento">
                         📄 Ficha
                     </button>
+                    <button onclick="window._vitalSignsModule?.openVitalSignsForm('${patient.id}','enfermagem')"
+                            class="px-3 py-1.5 border border-teal-300 bg-teal-50 text-teal-700 font-bold rounded text-xs hover:bg-teal-100 transition shadow-sm flex items-center gap-1"
+                            title="Registrar Sinais Vitais (care_timeline)">
+                        📊 Sinais Vitais
+                    </button>
                 </div>
                 <div class="flex gap-2">
                     <button data-action="nursing-send-to-doctor" data-id="${patient.id}"

@@ -184,7 +184,7 @@ export class PatientTimeline {
         this._renderShell();
 
         if (archived) {
-            const events = await getTimeline(institutionId, patientId);
+            const events = await getTimeline(institutionId, patientId, true);
             this._events = events;
             this._renderList();
         } else {
