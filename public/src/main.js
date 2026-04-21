@@ -6517,6 +6517,29 @@ window.handlePrintPatientSheetPro = async function handlePrintPatientSheetPro(pa
                 subjText = window._soapEditors.subjective?.getText() || subjText;
                 objText = window._soapEditors.objective?.getText() || objText;
             }
+
+            // Fallback final: rascunho salvo no localStorage (fonte mais confiável
+            // quando o Delta Quill estiver desatualizado e não houver snapshot).
+            if (!subjText || !objText) {
+                try {
+                    const _localRaw = localStorage.getItem(
+                        `draft_doctor_${state.establishmentId || 'x'}_${pid}`
+                    );
+                    if (_localRaw) {
+                        const _localDraft = JSON.parse(_localRaw);
+                        const _strip = h => {
+                            if (!h) return '';
+                            const _d = document.createElement('div');
+                            _d.innerHTML = h;
+                            return (_d.innerText || _d.textContent || '').trim();
+                        };
+                        if (!subjText && _localDraft.subjective)
+                            subjText = _strip(_localDraft.subjective);
+                        if (!objText && _localDraft.objective)
+                            objText = _strip(_localDraft.objective);
+                    }
+                } catch (_) { /* rascunho indisponível */ }
+            }
             
             // Limita o tamanho
             const MAX_CHARS = 800;
@@ -10025,9 +10048,37 @@ window.finishDoctorConsultation = async function (patientId) {
         const _preFinalizeSnap = (() => {
             try {
                 const ed = window._soapEditors;
+                let subjectiveText = ed?.subjective?.getText() || '';
+                let objectiveText  = ed?.objective?.getText()  || '';
+
+                // Fallback: se os editores Quill retornarem vazio (Delta pode
+                // estar desatualizado pela inicialização assíncrona), lê o
+                // rascunho salvo no localStorage — atualizado a cada keystroke
+                // com debounce de 400ms.
+                if (!subjectiveText || !objectiveText) {
+                    try {
+                        const _draftRaw = localStorage.getItem(
+                            `draft_doctor_${state.establishmentId || 'x'}_${patientId}`
+                        );
+                        if (_draftRaw) {
+                            const _draft = JSON.parse(_draftRaw);
+                            const _stripHtml = h => {
+                                if (!h) return '';
+                                const _tmp = document.createElement('div');
+                                _tmp.innerHTML = h;
+                                return (_tmp.innerText || _tmp.textContent || '').trim();
+                            };
+                            if (!subjectiveText && _draft.subjective)
+                                subjectiveText = _stripHtml(_draft.subjective);
+                            if (!objectiveText && _draft.objective)
+                                objectiveText  = _stripHtml(_draft.objective);
+                        }
+                    } catch (_) { /* silencioso — rascunho indisponível */ }
+                }
+
                 return {
-                    subjectiveText: ed?.subjective?.getText() || '',
-                    objectiveText: ed?.objective?.getText() || '',
+                    subjectiveText,
+                    objectiveText,
                     diagnoses: (window._cid10State?.diagnoses || []).slice(),
                     urgencyPrescriptions: (window._urgencyItems || []).slice(),
                     condutas: (window._condutas || []).slice(),

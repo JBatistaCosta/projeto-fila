@@ -77,7 +77,17 @@ export class DoctorSOAPEditor {
 
     setHTML(html) {
         if (!this.quill || !html) return;
-        this.quill.root.innerHTML = html;
+        // Usa a API oficial do Quill (dangerouslyPasteHTML) para garantir que
+        // o Delta interno seja atualizado. Definir root.innerHTML diretamente
+        // deixa o Delta desatualizado: getText()/getLength() retornariam valores
+        // do estado anterior até o MutationObserver processar — o que pode
+        // não acontecer antes do snapshot de finalização.
+        try {
+            this.quill.clipboard.dangerouslyPasteHTML(0, html);
+        } catch (_) {
+            // Fallback seguro: se a API falhar, usa DOM direto
+            this.quill.root.innerHTML = html;
+        }
         // Move cursor para o fim
         const len = this.quill.getLength();
         this.quill.setSelection(len, 0, 'silent');
