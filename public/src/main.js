@@ -395,6 +395,23 @@ if (qrSessionId && establishmentId) {
                     await _loadInstitutionConfig(parsedCtx.institutionId);
                     window.updateSplashStatus("Carregando permissões...");
                     await _loadUserPermissions(user, parsedCtx.institutionId);
+
+                    // Restaurar contexto completo (salas, cargo, função) que o caminho
+                    // normal obtém via wizard de login. Sem isso, state.triageRooms,
+                    // state.doctorRooms, state.radiologyRooms ficam undefined e o
+                    // sistema não carrega os locais após o reload do version checker.
+                    state.currentEnvironment = parsedCtx;
+                    // Sincronizar seleção de sala para _resolveCallRoom (chamados TV)
+                    if (parsedCtx.roomId) {
+                        window._ctxSelectedRoom = { id: parsedCtx.roomId, name: parsedCtx.roomName || parsedCtx.roomId };
+                    }
+                    if (parsedCtx.roleId) {
+                        window._ctxSelectedRole = { id: parsedCtx.roleId, name: parsedCtx.roleName || parsedCtx.roleId };
+                    }
+                    // Recarregar listas de salas do Firestore (triageRooms, doctorRooms, etc.)
+                    window.updateSplashStatus("Carregando locais...");
+                    try { await _ctxLoadRooms(parsedCtx.institutionId); } catch (_) { /* não bloqueia */ }
+
                     window.updateSplashStatus("Iniciando sistema...");
                     await _completeLogin(user);
 
