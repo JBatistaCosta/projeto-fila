@@ -362,6 +362,11 @@ if (qrSessionId && establishmentId) {
                     state.establishmentId = parsedCtx.institutionId;
 
                     window._ctxUser = user;
+                    // CRÍTICO: state.user deve ser populado antes de qualquer
+                    // chamada a render() (que verifica !state.user como guarda).
+                    // No caminho normal, handleUserLogin() faz isso; no fast-track
+                    // precisamos fazer aqui manualmente.
+                    state.user = user;
 
                     // Bypass direct to Finalize step bypassing the UI modals
                     window.updateSplashStatus("Verificando sessão...");
