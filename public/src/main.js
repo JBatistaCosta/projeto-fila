@@ -6366,8 +6366,25 @@ window.handlePrintPatientSheetPro = async function handlePrintPatientSheetPro(pa
         return;
     }
     // Busca nos pacientes da fila (state.patients) e no cache da recepção — dados completos em ambos
-    const patient = (state.patients || []).find(p => p.id === pid)
+    let patient = (state.patients || []).find(p => p.id === pid)
         || (state.cadastro?.searchResults || []).find(p => p.id === pid);
+
+    // Fallback Firestore: fila ativa → histórico de atendimentos
+    // Necessário quando a impressão é chamada sem o paciente estar no cache local
+    // (ex: impressão direta do histórico sem abrir o modal de atendimentos finalizados).
+    if (!patient && state.establishmentId) {
+        try {
+            const _activeSnap = await getDoc(doc(db, `institutions/${state.establishmentId}/patients`, pid));
+            if (_activeSnap.exists()) patient = { id: _activeSnap.id, ..._activeSnap.data() };
+        } catch (_) { /* ignora erro de permissão / offline */ }
+        if (!patient) {
+            try {
+                const _histSnap = await getDoc(doc(db, `institutions/${state.establishmentId}/atendimentos_historico`, pid));
+                if (_histSnap.exists()) patient = { id: _histSnap.id, ..._histSnap.data() };
+            } catch (_) { /* ignora */ }
+        }
+    }
+
     if (!patient) {
         showToast('Dados do paciente não encontrados.', 'error');
         return;
@@ -6471,17 +6488,32 @@ window.handlePrintPatientSheetPro = async function handlePrintPatientSheetPro(pa
             _set('ficha-cns', patient.cns || '');
             _set('ficha-nome-mae', patient.nomeMae || '');
             _set('ficha-telefone', patient.tel1 || patient.tel2 || '');
+            _set('ficha-ubs', patient.ubs || '');
+            _set('ficha-acs', patient.acs || '');
 
-            // ── Endereço: logradouro + nº no mesmo campo ──
+            // ── Endereço ──
             const _numStr = patient.semNumero ? 'S/N' : (patient.numero || '');
-            const _endFull = [patient.logradouro, _numStr].filter(Boolean).join(', ');
-            _set('ficha-logradouro', _endFull);
-            // #ficha-numero mantido como campo separado no HTML para preenchimento manual se necessário
+            _set('ficha-logradouro', patient.logradouro || '');
+            _set('ficha-numero', _numStr);
             _set('ficha-bairro', patient.bairro || '');
             _set('ficha-municipio', [patient.cidade, patient.uf].filter(Boolean).join(' / '));
 
             // ── Triagem de Enfermagem ──
-            const tD = patient.triageData || {};
+            // patient.triageData vem do Firestore (preenchido por submitTriageForm).
+            // Fallback: draft de triagem no localStorage (salvo sincronamente a cada
+            // keystroke por handleTriageChange, nunca apagado pela classificação rápida).
+            // Cobre o caso em que a enfermagem usou "submit-triage-priority" (só cor) —
+            // que não persiste triageData — mas havia preenchido vitais na tela.
+            const tD = patient.triageData
+                || (() => {
+                    try {
+                        const _tdRaw = localStorage.getItem(
+                            `draft_triage_${state.establishmentId || 'x'}_${pid}`
+                        );
+                        return _tdRaw ? JSON.parse(_tdRaw) : {};
+                    } catch (_) { return {}; }
+                })()
+                || {};
 
             // Pressão Arterial (stored as "120x80 ")
             const _paParts = (tD.pressao || '').split('x');
@@ -6519,6 +6551,21 @@ window.handlePrintPatientSheetPro = async function handlePrintPatientSheetPro(pa
                 ? new Date(patient.triageTimestamp.seconds * 1000)
                 : null;
             if (_triageTs) _set('ficha-triage-hora', _triageTs.toTimeString().substring(0, 5));
+
+            // ── Nome do enfermeiro (a) de triagem ──
+            _set('ficha-enfermeiro-nome', patient.triageNurseName || '');
+
+            // ── Horário de Alta / encerramento do atendimento ──
+            const _finishRaw = patient.finishTimestamp ?? patient.doctorNotes?.finishedAt ?? null;
+            const _finishTs = _finishRaw?.seconds
+                ? new Date(_finishRaw.seconds * 1000)
+                : (_finishRaw instanceof Date ? _finishRaw : null);
+            if (_finishTs) _set('ficha-hora-alta', _finishTs.toTimeString().substring(0, 5));
+
+            // ── Médico responsável e CRM ──
+            const _dn = patient.doctorNotes || {};
+            _set('ficha-medico-nome', _dn.attendedByName || '');
+            _set('ficha-medico-crm',  _dn.attendedByCRM  || '');
 
             // ── Anamnese: Subjetivo (esquerda) + Objetivo/Exame Físico (direita) ──
             const notes = patient.doctorNotes || {};
@@ -10059,19 +10106,33 @@ window.finishDoctorConsultation = async function (patientId) {
     showConfirmationModal(confirmText, async () => {
         window.isAttendanceFinalized = true;
 
+        // Força gravação do rascunho médico no localStorage AGORA (síncrona),
+        // antes de qualquer await. saveDoctorDraft usa getHTML() que lê o DOM do
+        // Quill diretamente — nunca desatualizado. Garante que o fallback abaixo
+        // encontre conteúdo mesmo que o debounce de 400 ms ainda não tenha disparado.
+        saveDoctorDraft(patientId);
+
         // Snapshot síncrono ANTES de qualquer await — editores Quill, CID10,
         // urgencyItems e condutas ainda vivos aqui. O finalize limpa tudo adiante,
         // e o print é async; sem snapshot, populateAndPrint leria globais zerados.
         const _preFinalizeSnap = (() => {
             try {
                 const ed = window._soapEditors;
-                let subjectiveText = ed?.subjective?.getText() || '';
-                let objectiveText  = ed?.objective?.getText()  || '';
+                // Usa _strip helper para extrair texto puro do HTML do DOM.
+                const _strip = h => {
+                    if (!h) return '';
+                    const _t = document.createElement('div');
+                    _t.innerHTML = h;
+                    return (_t.innerText || _t.textContent || '').trim();
+                };
+                // getHTML() lê quill.root.innerHTML (DOM) — sempre atualizado.
+                // getText() leria o Delta interno que pode estar desatualizado
+                // se o editor foi recriado por um re-render e o debounce não
+                // disparou ainda.
+                let subjectiveText = _strip(ed?.subjective?.getHTML() || '');
+                let objectiveText  = _strip(ed?.objective?.getHTML()  || '');
 
-                // Fallback: se os editores Quill retornarem vazio (Delta pode
-                // estar desatualizado pela inicialização assíncrona), lê o
-                // rascunho salvo no localStorage — atualizado a cada keystroke
-                // com debounce de 400ms.
+                // Fallback: localStorage (recém-atualizado pelo saveDoctorDraft acima).
                 if (!subjectiveText || !objectiveText) {
                     try {
                         const _draftRaw = localStorage.getItem(
@@ -10079,16 +10140,10 @@ window.finishDoctorConsultation = async function (patientId) {
                         );
                         if (_draftRaw) {
                             const _draft = JSON.parse(_draftRaw);
-                            const _stripHtml = h => {
-                                if (!h) return '';
-                                const _tmp = document.createElement('div');
-                                _tmp.innerHTML = h;
-                                return (_tmp.innerText || _tmp.textContent || '').trim();
-                            };
                             if (!subjectiveText && _draft.subjective)
-                                subjectiveText = _stripHtml(_draft.subjective);
+                                subjectiveText = _strip(_draft.subjective);
                             if (!objectiveText && _draft.objective)
-                                objectiveText  = _stripHtml(_draft.objective);
+                                objectiveText  = _strip(_draft.objective);
                         }
                     } catch (_) { /* silencioso — rascunho indisponível */ }
                 }
@@ -10131,14 +10186,26 @@ window.finishDoctorConsultation = async function (patientId) {
 
         const subjEditor = window._soapEditors?.subjective;
         const objEditor = window._soapEditors?.objective;
+        // Helper: extrai texto puro do HTML do editor (DOM-based — nunca desatualizado)
+        const _dnStrip = h => {
+            if (!h) return '';
+            const _t = document.createElement('div');
+            _t.innerHTML = h;
+            return (_t.innerText || _t.textContent || '').trim();
+        };
+        const _subjHTML = subjEditor?.getHTML() || '';
+        const _objHTML  = objEditor?.getHTML()  || '';
+        // Resolve nome e CRM do médico para gravar no histórico
+        const { doctorName: _dnName, doctorCRM: _dnCRM } = PrintUtils.resolveDoctorInfo(state.user);
         const doctorNotes = {
             // Structured SOAP fields (rich HTML)
-            subjective: subjEditor?.getHTML() || '',
-            objective: objEditor?.getHTML() || '',
-            subjectiveText: subjEditor?.getText() || '',
-            objectiveText: objEditor?.getText() || '',
-            // Backward compat: concatenated plain text for nursing/reports
-            evolution: [subjEditor?.getText(), objEditor?.getText()].filter(Boolean).join('\n\n') || getVal('doctor_evolution'),
+            subjective: _subjHTML,
+            objective:  _objHTML,
+            // Texto puro para relatórios/busca — usa getHTML()+strip (Delta pode estar desatualizado)
+            subjectiveText: _dnStrip(_subjHTML),
+            objectiveText:  _dnStrip(_objHTML),
+            // Backward compat: concatenado para módulo de enfermagem/relatórios
+            evolution: [_dnStrip(_subjHTML), _dnStrip(_objHTML)].filter(Boolean).join('\n\n') || getVal('doctor_evolution'),
             assessment: getVal('doctor_assessment'),
             cid: getVal('doctor_cid'),
             diagnosis: getVal('doctor_diagnosis'),
@@ -10146,6 +10213,9 @@ window.finishDoctorConsultation = async function (patientId) {
             urgencyPrescriptions: (window._urgencyItems || []).map(i => typeof i === 'string' ? { text: i } : i),
             condutas: window._condutas || [],
             templateVarsSnapshot: window._templateVarsSnapshots || [],
+            // Identificação do médico — gravada no histórico para reimpressão
+            attendedByName: state.userDisplayName || state.user?.displayName || _dnName || '',
+            attendedByCRM:  _dnCRM || '',
             finishedAt: serverTimestamp(),
             timezone: 'America/Sao_Paulo'
         };

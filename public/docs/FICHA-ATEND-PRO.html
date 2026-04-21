@@ -692,7 +692,7 @@
                     </div>
                     <div style="text-align: center;">
                         <span class="label">Enfermeiro (a):</span>
-                        <div style="width: 200px; border-bottom: 1px solid black; display: inline-block;"></div>
+                        <input type="text" id="ficha-enfermeiro-nome" style="width:200px; border:none; border-bottom:1px solid black; text-align:center; font-size:11px;">
                         <div style="font-size: 9px;">Assinatura e carimbo</div>
                     </div>
                 </div>
@@ -792,7 +792,7 @@
         <div class="section-box bg-footer" style="margin-top: 0;">
             <div class="row no-bottom-border" style="padding: 5px; flex-wrap: wrap;">
                 <div style="width: 100%; margin-bottom: 5px; font-weight: bold; font-size: 11px;">Encaminhamento:</div>
-                <label style="margin-right: 15px; font-size: 11px;"><input type="checkbox"> Alta Hora: ____:____</label>
+                <label style="margin-right: 15px; font-size: 11px;"><input type="checkbox"> Alta Hora: <input type="time" id="ficha-hora-alta" style="width:70px; border:none; border-bottom:1px solid #999; font-size:11px;"></label>
                 <label style="margin-right: 15px; font-size: 11px;"><input type="checkbox"> Intern. clínica</label>
                 <label style="margin-right: 15px; font-size: 11px;"><input type="checkbox"> Intern. Ala
                     respiratória</label>
@@ -812,9 +812,14 @@
                     Assinatura do Paciente / Responsável</div>
             </div>
             <div
-                style="border: 1px solid var(--border-color); width: 48%; height: 60px; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; padding-bottom: 8px;">
-                <div
-                    style="width: 80%; border-top: 1px solid black; padding-top: 5px; font-size: 11px; text-align: center;">
+                style="border: 1px solid var(--border-color); width: 48%; height: 60px; display: flex; flex-direction: column; justify-content: center; align-items: center; padding: 4px 8px; gap: 3px;">
+                <div style="display:flex; align-items:center; gap:4px; font-size:10px; width:100%;">
+                    <span style="white-space:nowrap; font-weight:bold;">Médico:</span>
+                    <input type="text" id="ficha-medico-nome" style="flex:1; border:none; border-bottom:1px solid #aaa; font-size:10px; min-width:0;">
+                    <span style="white-space:nowrap; font-weight:bold;">CRM:</span>
+                    <input type="text" id="ficha-medico-crm" style="width:70px; border:none; border-bottom:1px solid #aaa; font-size:10px;">
+                </div>
+                <div style="width: 80%; border-top: 1px solid black; padding-top: 4px; font-size: 10px; text-align: center;">
                     Carimbo e Assinatura do Médico</div>
             </div>
         </div>
