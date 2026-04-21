@@ -485,17 +485,13 @@ function renderAttendancePanel(patient, state, queueCollapsed) {
                     </div>
                 </div>
 
-                <!-- Timeline -->
-                <div>
-                    <div class="text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-1 px-1">Timeline</div>
-                    ${timeline.length > 0
-                        ? `<div class="border border-slate-200 rounded-lg bg-white divide-y divide-slate-100 px-2">
-                               ${timeline.map(renderTimelineEntry).join('')}
-                           </div>`
-                        : `<div class="text-center py-6 text-slate-400 border-2 border-dashed border-slate-200 rounded-lg">
-                               <div class="text-2xl mb-1 opacity-30">📜</div>
-                               <p class="text-xs">Nenhum registro ainda.</p>
-                           </div>`}
+                <!-- Linha do Tempo (FHIR care_timeline) -->
+                <div class="border border-slate-200 rounded-lg overflow-hidden" style="min-height:300px;">
+                    <div id="care-timeline-nursing"
+                         class="h-full"
+                         data-care-timeline
+                         data-patient-id="${patient.id}"
+                         data-inst-id="${state.establishmentId || ''}"></div>
                 </div>
 
             </div><!-- end scroll -->

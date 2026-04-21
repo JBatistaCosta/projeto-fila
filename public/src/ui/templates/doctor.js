@@ -624,6 +624,7 @@ export const doctor = (patients, userUid, state) => {
                         <button onclick="window.setDoctorActiveTab('exams')" class="doctor-tab flex items-center gap-2 px-4 py-2 text-sm font-bold text-gray-500" data-tab="exams">🩻 Radiologia e Imagem</button>
                         <button onclick="window.setDoctorActiveTab('lab-exams')" class="doctor-tab flex items-center gap-2 px-4 py-2 text-sm font-bold text-gray-500" data-tab="lab-exams">🔬 Exames Laboratoriais</button>
                         <button onclick="window.setDoctorActiveTab('referral')" class="doctor-tab flex items-center gap-2 px-4 py-2 text-sm font-bold text-gray-500" data-tab="referral">🔗 Encaminhamento</button>
+                        <button onclick="window.setDoctorActiveTab('care-timeline')" class="doctor-tab flex items-center gap-2 px-4 py-2 text-sm font-bold text-gray-500" data-tab="care-timeline">🕐 Linha do Tempo</button>
                     </div>
                     <div class="p-4 flex-1 bg-gray-50/30 overflow-y-auto">
                         <!-- Tab: Prescriptions -->
@@ -822,6 +823,16 @@ export const doctor = (patients, userUid, state) => {
 
                             </div>
                         </div>
+
+                        <!-- Tab: Linha do Tempo (FHIR care_timeline) -->
+                        <div id="doctor-tab-care-timeline" class="doctor-tab-content hidden h-full min-h-[400px]">
+                            <div id="care-timeline-doctor"
+                                 class="h-full"
+                                 data-care-timeline
+                                 data-patient-id="${activePatient?.id || ''}"
+                                 data-inst-id="${state.establishmentId || ''}"></div>
+                        </div>
+
                     </div>
                 </div>
 

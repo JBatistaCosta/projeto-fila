@@ -532,6 +532,31 @@ export async function executeTransition(patientId, nextStatus, userId, extraFiel
                 const histRef = doc(collection(db, basePath, patientId, 'status_history'));
                 transaction.set(histRef, auditEntry);
                 result.auditId = histRef.id;
+
+                // care_timeline — FHIR AuditEvent for status transition
+                const tlRef = doc(collection(db, basePath, patientId, 'care_timeline'));
+                transaction.set(tlRef, {
+                    fhirId:           tlRef.id,
+                    fhirResourceType: 'AuditEvent',
+                    eventType:        'status_change',
+                    timestamp:        serverTimestamp(),
+                    sector:           auditEntry.sectorCode || null,
+                    author: {
+                        id:      userId,
+                        name:    state.userDisplayName  || null,
+                        role:    state.userTitle        || null,
+                        cns:     null,
+                        cbo:     state.profissional_cbo || null,
+                        cboDesc: null,
+                    },
+                    payload: {
+                        oldStatus:      currentStatus,
+                        newStatus:      nextStatus,
+                        oldStatusLabel: auditEntry.oldStatusLabel,
+                        newStatusLabel: auditEntry.newStatusLabel,
+                        reason:         options.reason || null,
+                    },
+                });
             }
 
             // ── TERMINAL → Arquivamento ──
@@ -551,6 +576,34 @@ export async function executeTransition(patientId, nextStatus, userId, extraFiel
                 const archiveHistRef = doc(collection(db, archivePath, patientId, 'status_history'));
                 transaction.set(archiveHistRef, auditEntry);
                 result.auditId = archiveHistRef.id;
+
+                // care_timeline — write to patients (orphaned subcollection persists after deletion)
+                // and to atendimentos_historico for clean historical access
+                const termTlData = {
+                    fhirResourceType: 'AuditEvent',
+                    eventType:        'status_change',
+                    timestamp:        serverTimestamp(),
+                    sector:           auditEntry.sectorCode || null,
+                    author: {
+                        id:      userId,
+                        name:    state.userDisplayName  || null,
+                        role:    state.userTitle        || null,
+                        cns:     null,
+                        cbo:     state.profissional_cbo || null,
+                        cboDesc: null,
+                    },
+                    payload: {
+                        oldStatus:      currentStatus,
+                        newStatus:      nextStatus,
+                        oldStatusLabel: auditEntry.oldStatusLabel,
+                        newStatusLabel: auditEntry.newStatusLabel,
+                        reason:         options.reason || null,
+                    },
+                };
+                const termTlRef = doc(collection(db, basePath,    patientId, 'care_timeline'));
+                const histTlRef = doc(collection(db, archivePath, patientId, 'care_timeline'));
+                transaction.set(termTlRef, { ...termTlData, fhirId: termTlRef.id });
+                transaction.set(histTlRef, { ...termTlData, fhirId: histTlRef.id });
 
                 transaction.delete(patRef);
             }

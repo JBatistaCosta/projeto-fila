@@ -36,6 +36,9 @@ import { PrintUtils } from './ui/PrintUtils.js';
 import { SaveTemplateDialog } from './ui/SaveTemplateDialog.js';
 import { FinishedAttendancesModal } from './ui/FinishedAttendancesModal.js';
 import { STATUS, StatusEngine, canTransition, isTerminal } from './modules/patientStatusEngine.js';
+import { addTimelineEvent } from './services/TimelineService.js';
+import { PatientTimeline } from './ui/PatientTimeline.js';
+import { openVitalSignsForm } from './modules/vitalSignsModule.js';
 import { initVersionChecker } from './utils/versionChecker.js';
 import {
     generatePatientQRData,
@@ -1923,12 +1926,52 @@ function render() {
         setupAutoExpand();
     }
 
+    // Mount care_timeline viewers into any [data-care-timeline] containers
+    setTimeout(_mountCareTimelines, 0);
+
     // ── Cursor guard: restaurar posição após re-render ──
     if (_rId && _rSS !== null) {
         const _rEl = document.getElementById(_rId);
         if (_rEl && (_rEl.tagName === 'TEXTAREA' || _rEl.tagName === 'INPUT')) {
             _rEl.focus({ preventScroll: true });
             try { _rEl.setSelectionRange(_rSS, _rSE); } catch (_) { }
+        }
+    }
+}
+
+// ─── CARE TIMELINE MOUNTING ──────────────────────────────────────
+// Tracks PatientTimeline instances keyed by containerId → { instance, patientId }
+const _careTimelineInstances = new Map();
+
+function _mountCareTimelines() {
+    const containers = document.querySelectorAll('[data-care-timeline]');
+    const activeIds   = new Set();
+
+    containers.forEach(el => {
+        const id        = el.id;
+        const patientId = el.dataset.patientId;
+        const instId    = el.dataset.instId;
+        if (!id || !patientId || !instId) return;
+
+        activeIds.add(id);
+
+        const existing = _careTimelineInstances.get(id);
+        // Already mounted for the same patient — skip re-mount
+        if (existing && existing.patientId === patientId) return;
+
+        // Unmount previous if different patient
+        if (existing) { existing.instance.unmount(); }
+
+        const tl = new PatientTimeline();
+        tl.mount(el, instId, patientId);
+        _careTimelineInstances.set(id, { instance: tl, patientId });
+    });
+
+    // Unmount stale instances (containers removed from DOM)
+    for (const [id, { instance }] of _careTimelineInstances) {
+        if (!activeIds.has(id)) {
+            instance.unmount();
+            _careTimelineInstances.delete(id);
         }
     }
 }
@@ -3726,6 +3769,16 @@ document.body.addEventListener('click', async (e) => {
                 await state.examModal.init();
             }
             state.examModal.onSave = async (request, editIndex) => {
+                // care_timeline — FHIR ServiceRequest event
+                if (editIndex < 0) {
+                    addTimelineEvent(state.establishmentId, activeP.id, 'exam_request', {
+                        examType:    request.examType    || request.modality || null,
+                        description: request.description || request.bodyPart || null,
+                        cid10:       request.cidCode     || null,
+                        justification: request.justification || null,
+                        isInternal:  request.examType === 'interno',
+                    }, { sector: 'medico' });
+                }
                 const requests = [...(activeP.imagingRequests || [])];
                 if (editIndex >= 0) {
                     requests[editIndex] = request;
@@ -3812,6 +3865,23 @@ document.body.addEventListener('click', async (e) => {
                 else prescs.push(finalPresc);
 
                 await updateDoc(doc(db, `institutions/${state.establishmentId}/patients/${hpPat.id}`), { hospitalPrescriptions: prescs });
+
+                // care_timeline — FHIR MedicationRequest event (new prescriptions only)
+                if (editIndex < 0) {
+                    const items = prescription.items || [];
+                    addTimelineEvent(state.establishmentId, hpPat.id, 'prescription', {
+                        prescriptionType: 'INPATIENT',
+                        itemCount: items.length,
+                        medications: items.map(i => ({
+                            name:      i.name      || null,
+                            dose:      i.dose      || null,
+                            via:       i.via       || null,
+                            frequency: i.frequency || null,
+                        })),
+                        expiresAt: expiresAtDate ? expiresAtDate.toISOString() : null,
+                    }, { sector: 'medico' });
+                }
+
                 Toast.success(`Prescrição hospitalar ${editIndex >= 0 ? 'atualizada' : 'salva'}.`);
             };
             state.hospPrescModal.open(hpPat);
@@ -8134,6 +8204,25 @@ window.submitTriageForm = async function (id) {
             triagedBy: state.user.uid
         });
 
+        // care_timeline — triage Encounter event
+        addTimelineEvent(state.establishmentId, patientId, 'triage', {
+            priority,
+            priorityLabel:    triageData.priorityLabel || `Prioridade ${priority}`,
+            isPriority:       document.getElementById('triage-is-priority')?.checked || false,
+            queixaPrincipal:  triageData.queixaPrincipal || null,
+            alergias:         triageData.alergias       || null,
+            vitalSigns: {
+                bp:     triageData.pressao || null,
+                hr:     triageData.fc      || null,
+                temp:   triageData.temp    || null,
+                spo2:   triageData.spo2    || null,
+                weight: triageData.peso    || null,
+                height: triageData.altura  || null,
+                fr:     triageData.fr      || null,
+                hgt:    triageData.hgt     || null,
+            },
+        }, { sector: 'triagem' });
+
         Toast.success('Triagem concluída com sucesso!');
         clearTriageDraft(patientId);
         window.selectedTriagePatientId = null; // Limpa seleção
@@ -10314,6 +10403,17 @@ window.finishDoctorConsultation = async function (patientId) {
                 window._referralData = null;
             }
 
+            // care_timeline — FHIR Composition (SOAP note) event
+            addTimelineEvent(state.establishmentId, patientId, 'soap_note', {
+                subjective:  doctorNotes.subjectiveText || '',
+                objective:   doctorNotes.objectiveText  || '',
+                assessment:  doctorNotes.assessment     || '',
+                plan:        (doctorNotes.urgencyPrescriptions || []).map(i => i.text || i).join('\n'),
+                cid10:       doctorNotes.diagnoses?.map(d => ({ code: d.code || d.cid, display: d.display || d.name })) || [],
+                condutas:    doctorNotes.condutas       || [],
+                outcome,
+            }, { sector: 'medico' });
+
             clearDoctorDraft(patientId);
             window.savedPrescriptions = [];
             window.savedCertificates = [];
@@ -10525,13 +10625,51 @@ window.finishBedCleaning = async function (bedId) {
 };
 
 window.openPatientChart = function (patientId) {
-    const p = state.patients.find(pat => pat.id === patientId) || state.activeInpatients.find(adm => adm.patientId === patientId);
-    if (!p) {
-        Toast.error("Paciente não encontrado para exibição.");
-        return;
+    if (!patientId || !state.establishmentId) return;
+
+    const adm  = state.activeInpatients?.find(a => a.patientId === patientId);
+    const name = adm?.patientName || patientId;
+
+    // Build modal shell
+    let modal = document.getElementById('patient-chart-modal');
+    if (!modal) {
+        modal = document.createElement('div');
+        modal.id = 'patient-chart-modal';
+        document.body.appendChild(modal);
     }
 
-    RegexUI.success(`Prontuário (Em breve)`, `O prontuário integrado de ${p.nomeCompleto || p.patientName} está sendo migrado para a nova interface.`);
+    modal.innerHTML = `
+        <div class="fixed inset-0 z-[9990] flex items-center justify-center bg-black/50 p-4">
+            <div class="bg-white rounded-2xl shadow-2xl w-full max-w-2xl flex flex-col overflow-hidden" style="max-height:90vh;">
+                <div class="flex items-center justify-between px-6 py-4 border-b border-gray-200 flex-shrink-0">
+                    <div>
+                        <h2 class="text-base font-bold text-gray-800">📋 Prontuário — ${name}</h2>
+                        <p class="text-xs text-gray-400 mt-0.5">Linha do tempo clínica — Enfermaria</p>
+                    </div>
+                    <div class="flex items-center gap-2">
+                        <button onclick="window._vitalSignsModule?.openVitalSignsForm('${patientId}','enfermaria')"
+                            class="px-3 py-1.5 text-xs font-semibold bg-teal-50 text-teal-700 border border-teal-200 rounded-lg hover:bg-teal-100">
+                            📊 Sinais Vitais
+                        </button>
+                        <button id="chart-modal-close" class="text-gray-400 hover:text-gray-600 text-2xl font-bold">×</button>
+                    </div>
+                </div>
+                <div id="care-timeline-inpatient"
+                     class="flex-1 overflow-hidden"
+                     data-care-timeline
+                     data-patient-id="${patientId}"
+                     data-inst-id="${state.establishmentId}"></div>
+            </div>
+        </div>`;
+
+    modal.querySelector('#chart-modal-close')?.addEventListener('click', () => {
+        const existing = _careTimelineInstances.get('care-timeline-inpatient');
+        if (existing) { existing.instance.unmount(); _careTimelineInstances.delete('care-timeline-inpatient'); }
+        modal.innerHTML = '';
+    });
+
+    // Mount timeline immediately
+    setTimeout(_mountCareTimelines, 0);
 };
 
 window.openDischargeModal = function (admId) {
