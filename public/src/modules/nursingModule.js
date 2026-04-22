@@ -1,5 +1,5 @@
 import { db, state } from '../core/firebaseConfig.js';
-import { collection, query, where, getDocs, updateDoc, doc, runTransaction, writeBatch, Timestamp, arrayUnion } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+import { collection, query, where, getDocs, updateDoc, doc, runTransaction, writeBatch, Timestamp, arrayUnion, serverTimestamp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
 import { AudioService } from '../services/audioService.js';
 import { Toast } from '../ui/toast.js';
 
@@ -234,6 +234,36 @@ export async function executeAdministration(patientId, prescIndex, medIndex) {
                 transaction.update(patRef, {
                     hospitalPrescriptions: updatedPrescs,
                     timeline: timelineUpdates
+                });
+
+                // care_timeline — FHIR MedicationAdministration event
+                const tlRef = doc(collection(db, `institutions/${state.establishmentId}/patients/${patientId}/care_timeline`));
+                transaction.set(tlRef, {
+                    fhirId:           tlRef.id,
+                    fhirResourceType: 'MedicationAdministration',
+                    eventType:        'medication_admin',
+                    timestamp:        serverTimestamp(),
+                    sector:           'enfermagem',
+                    author: {
+                        id:      state.user?.uid        || null,
+                        name:    state.userDisplayName  || null,
+                        role:    state.userTitle        || null,
+                        cns:     null,
+                        cbo:     state.profissional_cbo || null,
+                        cboDesc: null,
+                    },
+                    payload: {
+                        medicationName: medName,
+                        dose:           medDose,
+                        via:            medVia,
+                        outcome,
+                        isSuccess,
+                        isSos,
+                        symptom:        symptom || null,
+                        scanValidated:  !!(scanPat && scanMed),
+                        prescIndex,
+                        medIndex,
+                    },
                 });
 
             });

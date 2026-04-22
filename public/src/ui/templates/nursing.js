@@ -485,17 +485,13 @@ function renderAttendancePanel(patient, state, queueCollapsed) {
                     </div>
                 </div>
 
-                <!-- Timeline -->
-                <div>
-                    <div class="text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-1 px-1">Timeline</div>
-                    ${timeline.length > 0
-                        ? `<div class="border border-slate-200 rounded-lg bg-white divide-y divide-slate-100 px-2">
-                               ${timeline.map(renderTimelineEntry).join('')}
-                           </div>`
-                        : `<div class="text-center py-6 text-slate-400 border-2 border-dashed border-slate-200 rounded-lg">
-                               <div class="text-2xl mb-1 opacity-30">📜</div>
-                               <p class="text-xs">Nenhum registro ainda.</p>
-                           </div>`}
+                <!-- Linha do Tempo (FHIR care_timeline) -->
+                <div class="border border-slate-200 rounded-lg overflow-hidden" style="min-height:300px;">
+                    <div id="care-timeline-nursing"
+                         class="h-full"
+                         data-care-timeline
+                         data-patient-id="${patient.id}"
+                         data-inst-id="${state.establishmentId || ''}"></div>
                 </div>
 
             </div><!-- end scroll -->
@@ -511,6 +507,11 @@ function renderAttendancePanel(patient, state, queueCollapsed) {
                             class="px-3 py-1.5 border border-slate-300 bg-white text-slate-700 font-bold rounded text-xs hover:bg-slate-100 transition shadow-sm flex items-center gap-1"
                             title="Imprimir Ficha de Atendimento">
                         📄 Ficha
+                    </button>
+                    <button onclick="window._vitalSignsModule?.openVitalSignsForm('${patient.id}','enfermagem')"
+                            class="px-3 py-1.5 border border-teal-300 bg-teal-50 text-teal-700 font-bold rounded text-xs hover:bg-teal-100 transition shadow-sm flex items-center gap-1"
+                            title="Registrar Sinais Vitais (care_timeline)">
+                        📊 Sinais Vitais
                     </button>
                 </div>
                 <div class="flex gap-2">

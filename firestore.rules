@@ -107,6 +107,21 @@ service cloud.firestore {
         allow write: if isSuperAdmin() ||
                         (request.auth != null &&
                          exists(/databases/$(database)/documents/institutions/$(institutionId)/users/$(request.auth.uid)));
+
+        // care_timeline — immutable event sourcing (FHIR R4 aligned).
+        // Institution members may read and create events, but never update or delete.
+        match /care_timeline/{eventId} {
+          allow read, create: if request.auth != null &&
+            (isSuperAdmin() || exists(/databases/$(database)/documents/institutions/$(institutionId)/users/$(request.auth.uid)));
+          allow update, delete: if false;
+        }
+      }
+
+      // care_timeline under atendimentos_historico — same immutability rules.
+      match /atendimentos_historico/{patientId}/care_timeline/{eventId} {
+        allow read, create: if request.auth != null &&
+          (isSuperAdmin() || exists(/databases/$(database)/documents/institutions/$(institutionId)/users/$(request.auth.uid)));
+        allow update, delete: if false;
       }
 
       match /currentAnnouncement/{docId} {

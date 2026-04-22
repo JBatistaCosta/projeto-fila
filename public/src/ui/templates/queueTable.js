@@ -103,6 +103,11 @@ function renderQueueRow(p, queueType, extraCols = '', canEdit = true) {
             <button data-action="reclassify-triage" data-id="${p.id}"
                 class="py-1.5 px-3 bg-blue-600 text-white rounded-lg hover:bg-blue-700 text-sm font-bold min-h-[32px] flex items-center gap-1 whitespace-nowrap">
                 ↻ Reclassificar
+            </button>
+            <button onclick="window.openPatientChart('${p.id}')"
+                class="py-1.5 px-2.5 bg-violet-50 text-violet-700 border border-violet-200 rounded-lg hover:bg-violet-100 text-sm font-bold min-h-[32px] whitespace-nowrap"
+                title="Ver Prontuário / Linha do Tempo">
+                🕐 Prontuário
             </button>`;
     } else if (queueType === 'return') {
         if (isAttending) {
