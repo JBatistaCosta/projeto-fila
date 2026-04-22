@@ -829,6 +829,7 @@ export const doctor = (patients, userUid, state) => {
                             <div id="care-timeline-doctor"
                                  class="h-full"
                                  data-care-timeline
+                                 data-sector="medico"
                                  data-patient-id="${activePatient?.id || ''}"
                                  data-inst-id="${state.establishmentId || ''}"></div>
                         </div>
