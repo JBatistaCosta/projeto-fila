@@ -1373,6 +1373,7 @@ async function _loadUserPermissions(user, institutionId) {
     state.userTitle = '';
     state.userDisplayName = user.displayName || 'Usuário';
     state.allowedModules = [];
+    state.userRoleName = '';
 
     if (userRoles.length > 0 || state.permissions.is_sys_admin) {
         const rolesSnap = await getDocs(collection(db, 'app_roles'));
@@ -1394,6 +1395,9 @@ async function _loadUserPermissions(user, institutionId) {
                     state.userTitle = (uData.gender === 'F' && roleData.acronym_female)
                         ? roleData.acronym_female + ' '
                         : (roleData.acronym ? roleData.acronym + ' ' : '');
+                }
+                if (!state.userRoleName) {
+                    state.userRoleName = roleData.slug || roleData.name || roleDoc.id || '';
                 }
             }
         });
@@ -1962,8 +1966,10 @@ function _mountCareTimelines() {
         // Unmount previous if different patient
         if (existing) { existing.instance.unmount(); }
 
+        const sector   = el.dataset.sector || null;
+        const archived = el.dataset.archived === 'true';
         const tl = new PatientTimeline();
-        tl.mount(el, instId, patientId);
+        tl.mount(el, instId, patientId, null, archived, sector);
         _careTimelineInstances.set(id, { instance: tl, patientId });
     });
 
@@ -4257,6 +4263,15 @@ document.body.addEventListener('click', async (e) => {
             await updateDoc(doc(db, `institutions/${state.establishmentId}/patients/${id}`), {
                 timeline: arrayUnion(entry)
             });
+
+            // care_timeline — nursing_evolution Composition event (non-blocking)
+            const evolEventType = authorRole === 'medico' ? 'medical_evolution'
+                : authorRole === 'enfermeiro' ? 'nursing_evolution'
+                : 'technician_note';
+            addTimelineEvent(state.establishmentId, id, evolEventType, {
+                text: evoContent,
+            }, { sector: 'enfermagem' });
+
             clearNursEvolDraft(id);
             Toast.success('Evolução registrada na timeline.');
             render();
@@ -10682,17 +10697,12 @@ window.openPatientChart = function (patientId) {
                         <h2 class="text-base font-bold text-gray-800">📋 Prontuário — ${name}</h2>
                         <p class="text-xs text-gray-400 mt-0.5">Linha do tempo clínica — Enfermaria</p>
                     </div>
-                    <div class="flex items-center gap-2">
-                        <button onclick="window._vitalSignsModule?.openVitalSignsForm('${patientId}','enfermaria')"
-                            class="px-3 py-1.5 text-xs font-semibold bg-teal-50 text-teal-700 border border-teal-200 rounded-lg hover:bg-teal-100">
-                            📊 Sinais Vitais
-                        </button>
-                        <button id="chart-modal-close" class="text-gray-400 hover:text-gray-600 text-2xl font-bold">×</button>
-                    </div>
+                    <button id="chart-modal-close" class="text-gray-400 hover:text-gray-600 text-2xl font-bold">×</button>
                 </div>
                 <div id="care-timeline-inpatient"
                      class="flex-1 overflow-hidden"
                      data-care-timeline
+                     data-sector="enfermaria"
                      data-patient-id="${patientId}"
                      data-inst-id="${state.establishmentId}"></div>
             </div>

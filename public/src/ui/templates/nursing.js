@@ -490,6 +490,7 @@ function renderAttendancePanel(patient, state, queueCollapsed) {
                     <div id="care-timeline-nursing"
                          class="h-full"
                          data-care-timeline
+                         data-sector="enfermagem"
                          data-patient-id="${patient.id}"
                          data-inst-id="${state.establishmentId || ''}"></div>
                 </div>

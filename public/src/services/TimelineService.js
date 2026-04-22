@@ -11,15 +11,25 @@ import {
 
 // ─── FHIR R4 resource type mapping ───────────────────────────────────────────
 export const FHIR_TYPE = {
-    status_change:    'AuditEvent',
-    triage:           'Encounter',
-    soap_note:        'Composition',
-    prescription:     'MedicationRequest',
-    medication_admin: 'MedicationAdministration',
-    exam_request:     'ServiceRequest',
-    vital_signs:      'Observation',
-    diagnosis:        'Condition',
-    observation:      'AuditEvent',
+    // Core workflow events
+    status_change:      'AuditEvent',
+    triage:             'Encounter',
+    soap_note:          'Composition',
+    prescription:       'MedicationRequest',
+    medication_admin:   'MedicationAdministration',
+    exam_request:       'ServiceRequest',
+    vital_signs:        'Observation',
+    diagnosis:          'Condition',
+    observation:        'AuditEvent',
+    // Clinical evolution & allied health notes
+    medical_evolution:  'Composition',
+    nursing_evolution:  'Composition',
+    technician_note:    'Composition',
+    physiotherapy:      'Composition',
+    social_work:        'Composition',
+    nutrition:          'Composition',
+    psychology:         'Composition',
+    interconsult:       'Composition',
 };
 
 function _fhirId() {
