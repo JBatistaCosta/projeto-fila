@@ -1,0 +1,21 @@
+[debug] [2026-04-23T03:39:21.611Z] ----------------------------------------------------------------------
+[debug] [2026-04-23T03:39:21.616Z] Command:       C:\Program Files\nodejs\node.exe C:\Users\jbati\AppData\Roaming\npm\node_modules\firebase-tools\lib\bin\firebase.js deploy
+[debug] [2026-04-23T03:39:21.617Z] CLI Version:   14.22.0
+[debug] [2026-04-23T03:39:21.617Z] Platform:      win32
+[debug] [2026-04-23T03:39:21.617Z] Node Version:  v22.19.0
+[debug] [2026-04-23T03:39:21.618Z] Time:          Thu Apr 23 2026 00:39:21 GMT-0300 (Horário Padrão de Brasília)
+[debug] [2026-04-23T03:39:21.618Z] ----------------------------------------------------------------------
+[debug] 
+[debug] [2026-04-23T03:39:21.971Z] > command requires scopes: ["email","openid","https://www.googleapis.com/auth/cloudplatformprojects.readonly","https://www.googleapis.com/auth/firebase","https://www.googleapis.com/auth/cloud-platform"]
+[debug] [2026-04-23T03:39:21.972Z] > authorizing via signed-in user (headneurotico@gmail.com)
+[debug] [2026-04-23T03:39:21.972Z] [iam] checking project fila-atendimento-472912 for permissions ["cloudfunctions.functions.create","cloudfunctions.functions.delete","cloudfunctions.functions.get","cloudfunctions.functions.list","cloudfunctions.functions.update","cloudfunctions.operations.get","datastore.indexes.create","datastore.indexes.delete","datastore.indexes.list","datastore.indexes.update","firebase.projects.get","firebasehosting.sites.update","firebaserules.releases.create","firebaserules.releases.update","firebaserules.rulesets.create"]
+[debug] [2026-04-23T03:39:21.974Z] Checked if tokens are valid: false, expires at: 1776915799251
+[debug] [2026-04-23T03:39:21.974Z] Checked if tokens are valid: false, expires at: 1776915799251
+[debug] [2026-04-23T03:39:21.975Z] > refreshing access token with scopes: []
+[debug] [2026-04-23T03:39:21.978Z] >>> [apiv2][query] POST https://www.googleapis.com/oauth2/v3/token [none]
+[debug] [2026-04-23T03:39:21.978Z] >>> [apiv2][body] POST https://www.googleapis.com/oauth2/v3/token [omitted]
+[debug] [2026-04-23T03:39:22.356Z] <<< [apiv2][status] POST https://www.googleapis.com/oauth2/v3/token 200
+[debug] [2026-04-23T03:39:22.356Z] <<< [apiv2][body] POST https://www.googleapis.com/oauth2/v3/token [omitted]
+[debug] [2026-04-23T03:39:22.367Z] >>> [apiv2][query] POST https://cloudresourcemanager.googleapis.com/v1/projects/fila-atendimento-472912:testIamPermissions [none]
+[debug] [2026-04-23T03:39:22.367Z] >>> [apiv2][(partial)header] POST https://cloudresourcemanager.googleapis.com/v1/projects/fila-atendimento-472912:testIamPermissions x-goog-quota-user=projects/fila-atendimento-472912
+[debug] [2026-04-23T03:39:22.367Z] >>> [apiv2][body] POST https://cloudresourcemanager.googleapis.com/v1/projects/fila-atendimento-472912:testIamPermissions {"permissions":["cloudfunctions.functions.create","cloudfunctions.functions.delete","cloudfunctions.functions.get","cloudfunctions.functions.list","cloudfunctions.functions.update","cloudfunctions.operations.get","datastore.indexes.create","datastore.indexes.delete","datastore.indexes.list","datastore.indexes.update","firebase.projects.get","firebasehosting.sites.update","firebaserules.releases.create","firebaserules.releases.update","firebaserules.rulesets.create"]}

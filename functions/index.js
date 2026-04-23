@@ -484,7 +484,14 @@ exports.secureInviteUser = onRequest({ secrets: [resendKey], region: 'southameri
                 }
             }
 
-            return res.status(200).send({ data: { success: true, uid, isNewUser, emailProvider, resetLink } });
+            const responsePayload = { success: true, uid, isNewUser, emailProvider, resetLink };
+
+            // Se usou o Firebase Trigger Email, adicionar um aviso de que a entrega depende da extensão estar ativa
+            if (emailProvider === 'FIREBASE') {
+                responsePayload.warning = "O convite foi enviado via sistema de fallback interno. Certifique-se de que a extensão 'Trigger Email' está configurada, ou copie o link de ativação manualmente.";
+            }
+
+            return res.status(200).send({ data: responsePayload });
 
         } catch (error) {
             logger.error("Error managing user:", error);
@@ -2106,16 +2113,20 @@ exports.getUnitSecret = onCall({ region: 'southamerica-east1', cors: ALLOWED_COR
     }
 
     // ── Verificação de pertencimento à unidade ──────────────────────────
-    // Garante que o usuário autenticado pertence à instituição solicitada.
-    // Impede que um usuário válido de uma unidade A acesse a chave da unidade B.
-    const instUserSnap = await db
-        .collection(`institutions/${unitId}/users`)
-        .doc(uid)
-        .get();
+    // 1. Verifica se é Super Administrador via Token (Custom Claim)
+    const isSuperAdmin = request.auth.token.isSuperAdmin === true;
 
-    if (!instUserSnap.exists) {
-        logger.warn('unit_secret_denied', { uid, unitId, reason: 'user_not_in_institution' });
-        throw new HttpsError('permission-denied', 'Acesso negado: usuário não pertence à unidade.');
+    // 2. Se não for Super Administrador, valida se pertence à instituição
+    if (!isSuperAdmin) {
+        const instUserSnap = await db
+            .collection(`institutions/${unitId}/users`)
+            .doc(uid)
+            .get();
+
+        if (!instUserSnap.exists) {
+            logger.warn('unit_secret_denied', { uid, unitId, reason: 'user_not_in_institution' });
+            throw new HttpsError('permission-denied', 'Acesso negado: o utilizador não pertence à unidade.');
+        }
     }
 
     // ── Buscar o segredo na coleção privada ──────────────────────────────

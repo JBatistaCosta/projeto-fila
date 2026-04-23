@@ -194,17 +194,92 @@ export function generateSecureAttendanceQR(patient, attendId, secretKey) {
  * @param {string}   [errorLevel='M']   - 'L'|'M'|'Q'|'H'  (H para dados longos)
  * @returns {Promise<void>}
  */
-export function renderQRToCanvas(targetDoc, canvasId, data, widthPx = 200, errorLevel = 'M') {
+export function renderQRToCanvas(targetDoc, canvasId, data, widthPx = 200, errorLevel = 'Q') {
     return new Promise((resolve) => {
-        const canvas  = targetDoc.getElementById(canvasId);
-        const QRCode  = (typeof window !== 'undefined' ? window.QRCode : null) || targetDoc.defaultView?.QRCode;
-        if (!canvas || !QRCode) { resolve(); return; }
+        const el      = targetDoc.getElementById(canvasId);
+        const QRCode  = (typeof window !== 'undefined' ? window.QRCode : null) 
+                     || (typeof globalThis !== 'undefined' ? globalThis.QRCode : null)
+                     || targetDoc.defaultView?.QRCode;
+                     
+        if (!el || !QRCode) { resolve(); return; }
 
-        QRCode.toCanvas(canvas, data, {
+        const options = {
             width: widthPx,
             margin: 1,
             errorCorrectionLevel: errorLevel,
             color: { dark: '#000000', light: '#ffffff' }
-        }).then(resolve).catch(() => resolve());
+        };
+
+        if (el.nodeName.toLowerCase() === 'img') {
+            QRCode.toDataURL(data, options)
+                .then(url => { el.src = url; resolve(); })
+                .catch(() => resolve());
+        } else {
+            QRCode.toCanvas(el, data, options)
+                .then(resolve)
+                .catch(() => resolve());
+        }
     });
 }
+ 
+ 
+/**
+ * Analisador Universal de QR Codes (Lida com JSON puro ou Base64 Encriptado)
+ * @param {string} scannedText 
+ * @param {string} secretKey 
+ * @returns {object} { isValid, type, idPac, idAtd, data, isEncrypted, error }
+ */
+export function parseUniversalQRCode(scannedText, secretKey) {
+    const result = {
+        isValid: false,
+        type: null,
+        idPac: null,
+        idAtd: null,
+        data: null,
+        isEncrypted: false,
+        error: null
+    };
+
+    if (!scannedText || typeof scannedText !== 'string' || scannedText.trim() === '') {
+        result.error = 'Texto vazio ou inválido.';
+        return result;
+    }
+
+    scannedText = scannedText.trim();
+
+    // 1. Tenta como JSON direto (Carteirinha ou Etiqueta)
+    try {
+        const parsed = JSON.parse(scannedText);
+        if (parsed && typeof parsed === 'object' && ['C', 'P', 'A'].includes(parsed.t)) {
+            result.isValid = true;
+            result.type = parsed.t;
+            result.data = parsed;
+            result.idPac = parsed.id || null;
+            result.idAtd = parsed.at || null;
+            return result;
+        }
+    } catch (e) {
+        // Ignora, prossegue para tentar decriptar
+    }
+
+    // 2. Tenta decriptar assumindo formato Seguro (AES-256)
+    try {
+        const decryptedStr = decryptQRPayload(scannedText, secretKey);
+        const parsed = JSON.parse(decryptedStr);
+        if (parsed && typeof parsed === 'object' && parsed.tp === 'A') {
+            result.isValid = true;
+            result.type = parsed.tp;
+            result.data = parsed;
+            result.isEncrypted = true;
+            result.idPac = parsed.idPac || null;
+            result.idAtd = parsed.idAtd || null;
+            return result;
+        }
+    } catch (e) {
+        // Falha silenciosa para capturar erro genérico abaixo
+    }
+
+    result.error = 'Formato de QR Code não reconhecido pelo sistema.';
+    return result;
+}
+

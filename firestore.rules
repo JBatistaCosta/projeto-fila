@@ -1,3 +1,5 @@
+// VERSÃO INCOMPLETA (17/04/2026)
+
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
@@ -9,21 +11,23 @@ service cloud.firestore {
       return request.auth != null;
     }
 
-    function isSuperAdmin() {
-      // Caminho rápido: Custom Claim no JWT (short-circuit, sem leitura extra)
-      // Fallback: leitura do documento user_profiles. Usa exists() antes de get() para evitar crash nas regras.
-      return request.auth != null && (
-        request.auth.token.isSuperAdmin == true ||
-        (
-          exists(/databases/$(database)/documents/user_profiles/$(request.auth.uid)) &&
-          get(/databases/$(database)/documents/user_profiles/$(request.auth.uid)).data.isSuperAdmin == true
-        )
-      );
+    // Verifica se o usuário logado é dono do documento (pelo ID do caminho)
+    function isOwner(userId) {
+      return isAuthenticated() && request.auth.uid == userId;
     }
 
-    // Verifica se o utilizador está logado E NÃO é uma conta anónima (TV)
-    function isRealUser() {
-      return request.auth != null && request.auth.token.firebase.sign_in_provider != 'anonymous';
+    // Verifica se o usuário é dono do recurso (pelo campo userId dentro do documento)
+    function isResourceOwner() {
+      return isAuthenticated() && resource.data.userId == request.auth.uid;
+    }
+
+    function isSuperAdmin() {
+      // Caminho rápido: Custom Claim no JWT (short-circuit, sem leitura extra)
+      // Fallback: leitura do documento user_profiles (para quando o claim ainda não propagou)
+      return request.auth != null && (
+        request.auth.token.isSuperAdmin == true ||
+        get(/databases/$(database)/documents/user_profiles/$(request.auth.uid)).data.isSuperAdmin == true
+      );
     }
 
     // --- 1. PERFIL DO USUÁRIO ---
@@ -35,11 +39,6 @@ service cloud.firestore {
 
       // Favoritos de medicamentos do médico
       match /medication_favorites/{favId} {
-        allow read, write: if request.auth != null && request.auth.uid == userId;
-      }
-
-      // Snippets SOAP (evolução médica) — associados ao user_profile global
-      match /soap_snippets/{snippetId} {
         allow read, write: if request.auth != null && request.auth.uid == userId;
       }
     }
@@ -110,52 +109,6 @@ service cloud.firestore {
         allow write: if isSuperAdmin() ||
                         (request.auth != null &&
                          exists(/databases/$(database)/documents/institutions/$(institutionId)/users/$(request.auth.uid)));
-
-        // care_timeline — immutable event sourcing (FHIR R4 aligned).
-        // Institution members may read and create events, but never update or delete.
-        match /care_timeline/{eventId} {
-          allow read, create: if request.auth != null &&
-            (isSuperAdmin() || exists(/databases/$(database)/documents/institutions/$(institutionId)/users/$(request.auth.uid)));
-          allow update, delete: if false;
-        }
-
-        // status_history — audit log imutável gerado pelo executeTransition (patientStatusEngine.js).
-        // Escrito numa transacção atómica junto com a mudança de status do paciente.
-        // Leitura restrita a membros da instituição e SuperAdmins.
-        match /status_history/{entryId} {
-          allow read: if request.auth != null &&
-            (isSuperAdmin() || exists(/databases/$(database)/documents/institutions/$(institutionId)/users/$(request.auth.uid)));
-          allow create: if request.auth != null &&
-            (isSuperAdmin() || exists(/databases/$(database)/documents/institutions/$(institutionId)/users/$(request.auth.uid)));
-          allow update, delete: if false;
-        }
-      }
-
-      // atendimentos_historico — arquivo de atendimentos finalizados.
-      // O executeTransition (status terminal) escreve o doc raiz numa transacção atómica
-      // com as subcoleções status_history e care_timeline.
-      match /atendimentos_historico/{patientId} {
-        allow read: if request.auth != null &&
-          (isSuperAdmin() || exists(/databases/$(database)/documents/institutions/$(institutionId)/users/$(request.auth.uid)));
-        // Escrita: membro da instituição (médico, enfermeiro, etc.) ao finalizar atendimento
-        allow write: if request.auth != null &&
-          (isSuperAdmin() || exists(/databases/$(database)/documents/institutions/$(institutionId)/users/$(request.auth.uid)));
-
-        // care_timeline under atendimentos_historico — same immutability rules.
-        match /care_timeline/{eventId} {
-          allow read, create: if request.auth != null &&
-            (isSuperAdmin() || exists(/databases/$(database)/documents/institutions/$(institutionId)/users/$(request.auth.uid)));
-          allow update, delete: if false;
-        }
-
-        // status_history — audit log imutável (estados terminais).
-        match /status_history/{entryId} {
-          allow read: if request.auth != null &&
-            (isSuperAdmin() || exists(/databases/$(database)/documents/institutions/$(institutionId)/users/$(request.auth.uid)));
-          allow create: if request.auth != null &&
-            (isSuperAdmin() || exists(/databases/$(database)/documents/institutions/$(institutionId)/users/$(request.auth.uid)));
-          allow update, delete: if false;
-        }
       }
 
       match /currentAnnouncement/{docId} {
@@ -165,142 +118,16 @@ service cloud.firestore {
                          exists(/databases/$(database)/documents/institutions/$(institutionId)/users/$(request.auth.uid)));
       }
 
-      // =====================================================================
-      // REGRAS EXPLÍCITAS (Substitutas do Wildcard Removido)
-      // =====================================================================
-
-      // 1. UTILIZADORES DA INSTITUIÇÃO (Crítico para o _completeLogin)
-      match /users/{userId} {
-        // Um utilizador consegue ler o seu próprio documento para construir a sua sessão (_completeLogin)
-        allow read: if request.auth != null && (request.auth.uid == userId || isSuperAdmin());
-
-        // Apenas admins locais e super admins conseguem editar perfis
-        allow write: if isSuperAdmin() || (
-          request.auth != null &&
-          'ADM' in get(/databases/$(database)/documents/institutions/$(institutionId)/users/$(request.auth.uid)).data.roles
-        );
-
-        // =====================================================================
-        // FAVORITOS DO MÉDICO (medicationSearchService.js - loadUserFavorites)
-        // =====================================================================
-        match /medication_favorites/{favId} {
-          allow read, write: if request.auth != null && request.auth.uid == userId;
-        }
-
-        // =====================================================================
-        // SNIPPETS SOAP (autocomplete de evolução médica)
-        // Leitura/Escrita: apenas o próprio profissional.
-        // =====================================================================
-        match /soap_snippets/{snippetId} {
-          allow read, write: if request.auth != null && request.auth.uid == userId;
-        }
-      }
-
-      // 2. FLUXOS CLÍNICOS E ATENDIMENTO (Necessário para os Listeners do Dashboard)
-      match /attendances/{docId} {
-        allow read, write: if request.auth != null && exists(/databases/$(database)/documents/institutions/$(institutionId)/users/$(request.auth.uid));
-      }
-
-      match /triages/{docId} {
-        allow read, write: if request.auth != null && exists(/databases/$(database)/documents/institutions/$(institutionId)/users/$(request.auth.uid));
-      }
-
-      match /inpatients/{docId} {
-        allow read, write: if request.auth != null && exists(/databases/$(database)/documents/institutions/$(institutionId)/users/$(request.auth.uid));
-      }
-
-      match /rooms/{docId} {
-        allow read: if request.auth != null && exists(/databases/$(database)/documents/institutions/$(institutionId)/users/$(request.auth.uid));
-        // Apenas admins podem criar/editar salas
-        allow write: if isSuperAdmin() || (
-          request.auth != null &&
-          'ADM' in get(/databases/$(database)/documents/institutions/$(institutionId)/users/$(request.auth.uid)).data.roles
-        );
-      }
-
-      // =====================================================================
-      // MEDICAMENTOS PADRONIZADOS DA INSTITUIÇÃO (medicationSearchService.js)
-      // =====================================================================
-      match /institutional_medications/{medId} {
-        // Todos os profissionais da instituição precisam ler para prescrição
-        allow read: if request.auth != null && exists(/databases/$(database)/documents/institutions/$(institutionId)/users/$(request.auth.uid));
-
-        // Apenas farmacêuticos, ADMs ou SuperAdmin podem editar o padronizado
-        allow write: if isSuperAdmin() || (
-          request.auth != null && (
-            'ADM' in get(/databases/$(database)/documents/institutions/$(institutionId)/users/$(request.auth.uid)).data.roles ||
-            'farmaceutico' in get(/databases/$(database)/documents/institutions/$(institutionId)/users/$(request.auth.uid)).data.roles
-          )
-        );
-      }
-
-      // =====================================================================
-      // REGULAÇÃO / ENCAMINHAMENTOS (finishDoctorConsultation → addDoc)
-      // Criados pelo médico ao finalizar o atendimento (internamento, referência).
-      // =====================================================================
-      match /regulation_requests/{reqId} {
-        allow read: if request.auth != null &&
-          (isSuperAdmin() || exists(/databases/$(database)/documents/institutions/$(institutionId)/users/$(request.auth.uid)));
-        allow create: if request.auth != null &&
-          exists(/databases/$(database)/documents/institutions/$(institutionId)/users/$(request.auth.uid));
-        allow update: if request.auth != null &&
-          (isSuperAdmin() || exists(/databases/$(database)/documents/institutions/$(institutionId)/users/$(request.auth.uid)));
-        allow delete: if isSuperAdmin();
-      }
-
-      // atendimentos — colecção de atendimentos activos (módulo médico e enfermagem)
-      match /atendimentos/{docId} {
-        allow read, write: if request.auth != null &&
-          (isSuperAdmin() || exists(/databases/$(database)/documents/institutions/$(institutionId)/users/$(request.auth.uid)));
-      }
-
-      // =====================================================================
-      // TEMPLATES DE PRESCRIÇÃO (NOVA ESTRUTURA MODULAR)
-      // =====================================================================
-      
-      // Modelos da Instituição (Partilhados)
-      match /establishment_templates/{templateId} {
-        // Todos os profissionais da instituição conseguem ler E ESCREVER (gerenciar) os modelos da instituição
-        allow read, write: if request.auth != null && exists(/databases/$(database)/documents/institutions/$(institutionId)/users/$(request.auth.uid));
-      }
-
-      // Snippets SOAP da Instituição (Partilhados)
-      // O frontend guarda em institutions/{institutionId}/doctor_snippets
-      match /doctor_snippets/{snippetId} {
-        // Todos os profissionais da instituição conseguem ler E ESCREVER (gerenciar) os snippets da instituição
-        allow read, write: if request.auth != null && exists(/databases/$(database)/documents/institutions/$(institutionId)/users/$(request.auth.uid));
-      }
-
-      // Seções e Modelos SOAP da Instituição (Partilhados ou Pessoais com scope='personal')
-      match /doctor_section_templates/{templateId} {
-        allow read, write: if request.auth != null && exists(/databases/$(database)/documents/institutions/$(institutionId)/users/$(request.auth.uid));
-      }
-
-      // Bundles / Consultas SOAP Completas
-      match /doctor_consultation_templates/{templateId} {
-        allow read, write: if request.auth != null && exists(/databases/$(database)/documents/institutions/$(institutionId)/users/$(request.auth.uid));
-      }
-
-      // Audit Log para Gestão de Modelos
-      match /template_audit_log/{logId} {
-        allow read, write: if request.auth != null && exists(/databases/$(database)/documents/institutions/$(institutionId)/users/$(request.auth.uid));
-      }
-
-      // Modelos Pessoais do Utilizador
-      // O frontend guarda em institutions/{userId}/user_templates
-      match /user_templates/{templateId} {
-        // O utilizador só pode ler e escrever os modelos onde o institutionId é o seu próprio UID
-        allow read, write: if request.auth != null && request.auth.uid == institutionId;
+      match /{document=**} {
+        allow read, write: if isSuperAdmin() ||
+          (request.auth != null && exists(/databases/$(database)/documents/institutions/$(institutionId)/users/$(request.auth.uid)));
       }
     }
 
-
-
     // --- 2. MEDICAMENTOS (CATÁLOGO GLOBAL) ---
     match /medications/{medicationId} {
-      allow read: if isAuthenticated();
-      // Apenas utilizadores REAIS (médicos/farmacêuticos) podem escrever
-      allow write: if isRealUser();
+      // Qualquer médico logado pode ler e escrever no catálogo
+      allow read, write: if isAuthenticated();
     }
 
     // --- 3. AUDITORIA (AUDIT LOGS) ---
@@ -341,19 +168,15 @@ service cloud.firestore {
 
     // --- 6. TEMPLATES DE PRESCRIÇÃO (NA RAIZ) ---
     match /prescription_templates/{templateId} {
-      // GET (documento único): lê apenas o próprio
-      allow get: if isAuthenticated() && resource.data.userId == request.auth.uid;
+      // PERMITIR LER: Se o template for do usuário OU se for público (opcional)
+      // IMPORTANTE: No seu código JS, você DEVE usar .where('userId', '==', user.uid)
+      allow read: if isAuthenticated() && (resource.data.userId == request.auth.uid);
 
-      // LIST (query getDocs): o cliente SEMPRE filtra .where('userId','==',uid).
-      // Regras não conseguem inspecionar valores de filtro de query nesta versão
-      // do SDK; a segurança real fica no get (doc individual) + client-side filter.
-      allow list: if isAuthenticated();
-
-      // CRIAR: grava o próprio UID no documento
+      // PERMITIR CRIAR: Se o usuário estiver gravando o seu próprio UID no documento
       allow create: if isAuthenticated() && request.resource.data.userId == request.auth.uid;
 
-      // EDITAR / APAGAR: apenas o dono
-      allow update, delete: if isAuthenticated() && resource.data.userId == request.auth.uid;
+      // PERMITIR EDITAR/APAGAR: Apenas se o template já pertencer ao usuário
+      allow update, delete: if isResourceOwner();
     }
 
     // ─── 7. CONFIGURAÇÕES DO SISTEMA (ARQUIVOS OFICIAIS, ETC) ---
@@ -415,18 +238,10 @@ service cloud.firestore {
       allow write: if isSuperAdmin();
     }
 
-    // --- 11. TEMPLATES DE PRESCRIÇÃO E MODELOS CLÍNICOS DO SISTEMA (GLOBAIS) ---
+    // --- 11. TEMPLATES DE PRESCRIÇÃO DO SISTEMA (GLOBAIS) ---
     // Leitura: qualquer usuário logado (protocolos compartilhados)
     // Escrita: apenas SuperAdmins
     match /system_templates/{templateId} {
-      allow read: if isAuthenticated();
-      allow write: if isSuperAdmin();
-    }
-    match /system_doctor_section_templates/{templateId} {
-      allow read: if isAuthenticated();
-      allow write: if isSuperAdmin();
-    }
-    match /system_doctor_consultation_templates/{templateId} {
       allow read: if isAuthenticated();
       allow write: if isSuperAdmin();
     }

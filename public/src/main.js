@@ -4507,6 +4507,67 @@ document.body.addEventListener('submit', async (e) => {
 
 // --- EVENTOS DE INPUT E CHANGE (Essenciais para Config e Cadastro) ---
 
+// Função global de redirecionamento para o paciente após leitura de QR Code
+window._processUniversalQRResult = function(result) {
+    Toast.success('Paciente identificado via QR Code');
+    
+    const searchInput = document.getElementById('reception-search-input');
+    // Se o portal ativo for Recepção (ou se houver input de recepção na tela)
+    if ((state.activePortal === 'reception' || state.activePortal === 'admin') && searchInput) {
+        searchInput.value = result.idPac;
+        document.getElementById('reception-search-clear')?.classList.remove('hidden');
+        handlePatientSearch('reception-search-input', 'reception-search-results');
+    } else {
+        // Redirecionamento universal (abre modal de dados do paciente)
+        if (typeof displayPatientData === 'function') {
+            displayPatientData(result.idPac);
+        } else {
+            window.location.hash = "#patient/" + result.idPac;
+        }
+    }
+};
+
+// Scanner de QR Code Universal (Interceção Global)
+document.body.addEventListener('keypress', async (e) => {
+    if (e.key === 'Enter') {
+        const input = e.target;
+        if (input && input.tagName === 'INPUT' && (input.type === 'text' || input.type === 'search')) {
+            const val = input.value.trim();
+            // Texto longo com Enter sugere scanner de QR Code
+            if (val.length > 20) {
+                e.preventDefault();
+                
+                try {
+                    const { parseUniversalQRCode } = await import('./utils/qrUtils.js');
+                    const secretKey = window._unitEncryptionKey || null;
+                    
+                    const result = parseUniversalQRCode(val, secretKey);
+                    
+                    if (result.isValid) {
+                        input.value = ''; // Limpa o input
+                        console.log(`[QR SCANNER] Leitura de Paciente com sucesso! ID: ${result.idPac}`);
+                        if(result.isEncrypted) {
+                            console.log(`[QR SCANNER] Formato Seguro (AES-256) Atendimento: ${result.idAtd}`);
+                        }
+                        
+                        window._processUniversalQRResult(result);
+                        
+                    } else {
+                        // Limpa o input em caso de erro para não travar a busca
+                        input.value = '';
+                        Swal.fire({
+                            icon: 'error',
+                            title: 'Erro de Leitura',
+                            text: result.error || 'QR Code inválido ou não reconhecido.'
+                        });
+                    }
+                } catch (err) {
+                    console.error('Erro na interceção do QR Code:', err);
+                }
+            }
+        }
+    }
+});
 document.body.addEventListener('input', (e) => {
     // Aplica máscaras (CPF, Data, etc) importadas do Helpers
     if (e.target.matches('input[data-mask]')) {
@@ -5339,19 +5400,33 @@ class QrScannerModal {
         };
         requestAnimationFrame(tick);
     }
-    _handleQRData(raw) {
+    async _handleQRData(raw) {
         this.close();
-        let term = raw;
+        
         try {
-            const obj = JSON.parse(raw);
-            // QR gerado pelo sistema: { i: id, n: nome, d: dataNascimento, m: mae }
-            term = obj.n || obj.i || raw;
-        } catch (_) { }
-        const searchInput = document.getElementById('reception-search-input');
-        if (searchInput) {
-            searchInput.value = term;
-            document.getElementById('reception-search-clear')?.classList.remove('hidden');
-            handlePatientSearch('reception-search-input', 'reception-search-results');
+            const { parseUniversalQRCode } = await import('./utils/qrUtils.js');
+            const secretKey = window._unitEncryptionKey || null;
+            
+            const result = parseUniversalQRCode(raw, secretKey);
+            
+            if (result.isValid) {
+                console.log(`[CÂMERA SCANNER] Paciente lido com sucesso! ID: ${result.idPac}`);
+                if(result.isEncrypted) {
+                    console.log(`[CÂMERA SCANNER] Formato Seguro (AES-256) Atendimento: ${result.idAtd}`);
+                }
+                
+                window._processUniversalQRResult(result);
+                
+            } else {
+                Swal.fire({
+                    icon: 'error',
+                    title: 'QR Code Inválido',
+                    text: result.error || 'Formato de QR Code não reconhecido pelo sistema.'
+                });
+            }
+        } catch (err) {
+            console.error('Erro ao processar QR Code via câmara:', err);
+            Toast.error('Erro interno ao ler o QR Code.');
         }
     }
     close() {
@@ -7135,24 +7210,29 @@ async function handlePrintCarteirinha() {
         const response = await fetch('docs/CARTEIRINHA-PACIENTE.html');
         if (!response.ok) { showToast('Erro ao carregar modelo da carteirinha.', 'error'); return; }
         const template = await response.text();
-        const pw = window.open('', '_blank', 'height=700,width=900');
-        pw.document.write(template);
-        pw.document.close();
-        pw.onload = async function () {
-            const cfg = state.config || {};
-            _fillCardSlot(pw.document, 1, patient, cfg);
-            // slots 2-4 ficam vazios
-            for (let i = 2; i <= 4; i++) {
-                pw.document.getElementById(`card${i}-mantenedora`).textContent = cfg.nomeMantenedora || '';
-                pw.document.getElementById(`card${i}-instituicao`).textContent = cfg.nomeInstituicao || '';
-            }
-            try {
-                await renderQRToCanvas(pw.document, 'card1-qr', generateCarteirinhaQRData(patient), 200, 'Q');
-            } catch (e) {
-                console.warn('QR carteirinha falhou:', e);
-            }
-            setTimeout(() => { pw.print(); pw.close(); }, 300);
-        };
+        const parser = new DOMParser();
+        const doc = parser.parseFromString(template, 'text/html');
+
+        const cfg = state.config || {};
+        _fillCardSlot(doc, 1, patient, cfg);
+        // slots 2-4 ficam vazios
+        for (let i = 2; i <= 4; i++) {
+            const mant = doc.getElementById(`card${i}-mantenedora`);
+            const inst = doc.getElementById(`card${i}-instituicao`);
+            if (mant) mant.textContent = cfg.nomeMantenedora || '';
+            if (inst) inst.textContent = cfg.nomeInstituicao || '';
+        }
+        
+        try {
+            await renderQRToCanvas(doc, 'card1-qr', generateCarteirinhaQRData(patient), 200, 'Q');
+        } catch (e) {
+            console.warn('QR carteirinha falhou:', e);
+        }
+        
+        const finalHtml = '<!DOCTYPE html>\n' + doc.documentElement.outerHTML;
+        import('./ui/PrintUtils.js').then(({ PrintUtils }) => {
+            PrintUtils.openPrintWindow(finalHtml);
+        });
     } catch (error) {
         console.error('Erro ao imprimir carteirinha:', error);
         showToast('Ocorreu um erro ao gerar a carteirinha.', 'error');
@@ -7381,7 +7461,7 @@ async function printCarteirinhasLote(patients) {
                         <div class="campo"><span class="campo-label">Nº Prontuário</span><span class="campo-valor mono">${pront}</span></div>
                     </div>
                     <div class="verso-qr">
-                        <canvas id="qr${gi}" style="width:22mm;height:22mm;display:block"></canvas>
+                        <img id="qr${gi}" alt="QR Code" style="width:22mm;height:22mm;display:block;object-fit:contain;">
                         <span class="verso-qr-label">Identificação</span>
                     </div>
                 </div>
@@ -7414,19 +7494,25 @@ async function printCarteirinhasLote(patients) {
         <script src="https://cdn.jsdelivr.net/npm/qrcode@1.5.3/build/qrcode.min.js"><\/script>
         </body></html>`;
 
-    const pw = window.open('', '_blank', 'height=700,width=900');
-    pw.document.write(fullHtml);
-    pw.document.close();
+    const parser = new DOMParser();
+    const doc = parser.parseFromString(fullHtml, 'text/html');
 
-    pw.onload = async function () {
-        for (let i = 0; i < patients.length; i++) {
-            const p = patients[i];
-            if (!p) continue;
-            try { await renderQRToCanvas(pw.document, `qr${i}`, generateCarteirinhaQRData(p), 200, 'Q'); }
-            catch (e) { console.warn('QR lote:', e); }
-        }
-        setTimeout(() => { pw.print(); pw.close(); }, 400);
-    };
+    const qrPromises = [];
+    for (let i = 0; i < patients.length; i++) {
+        const p = patients[i];
+        if (!p) continue;
+        qrPromises.push(
+            renderQRToCanvas(doc, `qr${i}`, generateCarteirinhaQRData(p), 200, 'Q')
+                .catch(e => console.warn('QR lote:', e))
+        );
+    }
+    
+    await Promise.all(qrPromises);
+
+    const finalHtml = '<!DOCTYPE html>\n' + doc.documentElement.outerHTML;
+    import('./ui/PrintUtils.js').then(({ PrintUtils }) => {
+        PrintUtils.openPrintWindow(finalHtml);
+    });
 }
 
 // ─── fim Carteirinha ───────────────────────────────────────────────────────────
