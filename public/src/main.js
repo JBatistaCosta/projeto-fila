@@ -47,7 +47,8 @@ import {
     generateSecureAttendanceQR,
     decryptQRPayload,
     parseAttendanceQRPayload,
-    renderQRToCanvas
+    renderQRToCanvas,
+    parseUniversalQRCode
 } from './utils/qrUtils.js';
 
 // Módulos Especializados
@@ -4538,9 +4539,7 @@ document.body.addEventListener('keypress', async (e) => {
                 e.preventDefault();
                 
                 try {
-                    const { parseUniversalQRCode } = await import('./utils/qrUtils.js');
                     const secretKey = window._unitEncryptionKey || null;
-                    
                     const result = parseUniversalQRCode(val, secretKey);
                     
                     if (result.isValid) {
@@ -5404,9 +5403,7 @@ class QrScannerModal {
         this.close();
         
         try {
-            const { parseUniversalQRCode } = await import('./utils/qrUtils.js');
             const secretKey = window._unitEncryptionKey || null;
-            
             const result = parseUniversalQRCode(raw, secretKey);
             
             if (result.isValid) {
