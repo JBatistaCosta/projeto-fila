@@ -1,59 +1,59 @@
-// src/utils/qrUtils.js
+﻿// src/utils/qrUtils.js
 // QR Code data generation + AES-256 encryption for offline-first patient identification.
 //
-// ─── MODELO DE SEGURANÇA ────────────────────────────────────────────────────────
+// â”€â”€â”€ MODELO DE SEGURANÃ‡A â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 // A criptografia AES aqui implementada protege os dados pessoais do paciente
-// contra LEITURA CASUAL por qualquer scanner genérico. Isso garante:
-//   • Conformidade mínima com LGPD: dados sensíveis não são texto puro no QR.
-//   • Obstrução: scanners externos veem apenas ciphertext base64, não PHI.
+// contra LEITURA CASUAL por qualquer scanner genÃ©rico. Isso garante:
+//   â€¢ Conformidade mÃ­nima com LGPD: dados sensÃ­veis nÃ£o sÃ£o texto puro no QR.
+//   â€¢ ObstruÃ§Ã£o: scanners externos veem apenas ciphertext base64, nÃ£o PHI.
 //
-// LIMITAÇÃO: Como a chave vive no lado cliente (mesmo que buscada via Cloud Function),
+// LIMITAÃ‡ÃƒO: Como a chave vive no lado cliente (mesmo que buscada via Cloud Function),
 // um atacante com acesso ao app consegue descriptografar. Use isto como camada de
-// minimização de exposição, não como controle criptográfico forense.
+// minimizaÃ§Ã£o de exposiÃ§Ã£o, nÃ£o como controle criptogrÃ¡fico forense.
 //
-// ─── GERENCIAMENTO DE CHAVE ─────────────────────────────────────────────────────
-// A chave é fornecida exclusivamente pela Cloud Function `getUnitSecret`, que a lê
-// da coleção privada `unit_secrets/{unitId}` via Admin SDK.
-// O Client SDK não tem acesso à coleção (regra: allow read, write: if false).
+// â”€â”€â”€ GERENCIAMENTO DE CHAVE â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+// A chave Ã© fornecida exclusivamente pela Cloud Function `getUnitSecret`, que a lÃª
+// da coleÃ§Ã£o privada `unit_secrets/{unitId}` via Admin SDK.
+// O Client SDK nÃ£o tem acesso Ã  coleÃ§Ã£o (regra: allow read, write: if false).
 //
-// Fluxo: Login → _ctxFinalize → getUnitSecret() → _unitEncryptionKey (closure JS)
-// A chave é limpa do closure no logout (handleUserLogout).
+// Fluxo: Login â†’ _ctxFinalize â†’ getUnitSecret() â†’ _unitEncryptionKey (closure JS)
+// A chave Ã© limpa do closure no logout (handleUserLogout).
 //
-// NUNCA forneça um fallback/default para secretKey neste módulo.
-// Se a chave não estiver disponível, as funções de criptografia lançam erro explícito.
-// ────────────────────────────────────────────────────────────────────────────────
+// NUNCA forneÃ§a um fallback/default para secretKey neste mÃ³dulo.
+// Se a chave nÃ£o estiver disponÃ­vel, as funÃ§Ãµes de criptografia lanÃ§am erro explÃ­cito.
+// â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
 /**
  * Criptografa uma string JSON com AES-256 (CryptoJS).
  * Retorna Base64 ciphertext para ser encodado no QR.
  *
  * @param {string} jsonStr   - payload JSON minificado
- * @param {string} secretKey - chave AES fornecida pelo Cloud Function getUnitSecret (obrigatória)
+ * @param {string} secretKey - chave AES fornecida pelo Cloud Function getUnitSecret (obrigatÃ³ria)
  * @returns {string} ciphertext base64
- * @throws {Error} se secretKey não for fornecida ou CryptoJS não estiver carregado
+ * @throws {Error} se secretKey nÃ£o for fornecida ou CryptoJS nÃ£o estiver carregado
  */
 export function encryptQRPayload(jsonStr, secretKey) {
-    if (!secretKey) throw new Error('Sessão de Segurança Expirada: chave de criptografia não disponível. Faça logout e login novamente.');
+    if (!secretKey) throw new Error('SessÃ£o de SeguranÃ§a Expirada: chave de criptografia nÃ£o disponÃ­vel. FaÃ§a logout e login novamente.');
     const CJ = (typeof window !== 'undefined' ? window.CryptoJS : null)
              || (typeof globalThis !== 'undefined' ? globalThis.CryptoJS : null);
-    if (!CJ) throw new Error('CryptoJS não carregado. Adicione o CDN antes de usar encryptQRPayload.');
+    if (!CJ) throw new Error('CryptoJS nÃ£o carregado. Adicione o CDN antes de usar encryptQRPayload.');
     return CJ.AES.encrypt(jsonStr, secretKey).toString();
 }
 
 /**
  * Descriptografa a string lida do QR Code.
- * Retorna o JSON original ou lança erro se chave incorreta / dado corrompido.
+ * Retorna o JSON original ou lanÃ§a erro se chave incorreta / dado corrompido.
  *
  * @param {string} encryptedStr - ciphertext base64 lido do QR
- * @param {string} secretKey    - chave AES fornecida pelo Cloud Function getUnitSecret (obrigatória)
+ * @param {string} secretKey    - chave AES fornecida pelo Cloud Function getUnitSecret (obrigatÃ³ria)
  * @returns {string} JSON string original
- * @throws {Error} se secretKey não for fornecida, chave incorreta ou dado corrompido
+ * @throws {Error} se secretKey nÃ£o for fornecida, chave incorreta ou dado corrompido
  */
 export function decryptQRPayload(encryptedStr, secretKey) {
-    if (!secretKey) throw new Error('Sessão de Segurança Expirada: chave de criptografia não disponível. Faça logout e login novamente.');
+    if (!secretKey) throw new Error('SessÃ£o de SeguranÃ§a Expirada: chave de criptografia nÃ£o disponÃ­vel. FaÃ§a logout e login novamente.');
     const CJ = (typeof window !== 'undefined' ? window.CryptoJS : null)
              || (typeof globalThis !== 'undefined' ? globalThis.CryptoJS : null);
-    if (!CJ) throw new Error('CryptoJS não carregado.');
+    if (!CJ) throw new Error('CryptoJS nÃ£o carregado.');
     const bytes = CJ.AES.decrypt(encryptedStr, secretKey);
     const plain = bytes.toString(CJ.enc.Utf8);
     if (!plain) throw new Error('Falha na descriptografia: chave incorreta ou dados corrompidos.');
@@ -62,27 +62,27 @@ export function decryptQRPayload(encryptedStr, secretKey) {
 
 /**
  * Valida e parseia o payload descriptografado de um QR de atendimento.
- * Verifica: JSON válido, campo tp='A', campos obrigatórios presentes.
+ * Verifica: JSON vÃ¡lido, campo tp='A', campos obrigatÃ³rios presentes.
  *
  * @param {string} decryptedJson
  * @returns {{ tp, idPac, idAtd, nm, dn, ma }} objeto validado
- * @throws {Error} se inválido
+ * @throws {Error} se invÃ¡lido
  */
 export function parseAttendanceQRPayload(decryptedJson) {
     let obj;
     try { obj = JSON.parse(decryptedJson); }
-    catch { throw new Error('QR inválido: JSON malformado após descriptografia.'); }
+    catch { throw new Error('QR invÃ¡lido: JSON malformado apÃ³s descriptografia.'); }
 
-    if (obj.tp !== 'A') throw new Error(`QR inválido: tipo esperado "A", recebido "${obj.tp}".`);
-    if (!obj.idPac)     throw new Error('QR inválido: campo idPac ausente.');
-    if (!obj.idAtd)     throw new Error('QR inválido: campo idAtd ausente.');
+    if (obj.tp !== 'A') throw new Error(`QR invÃ¡lido: tipo esperado "A", recebido "${obj.tp}".`);
+    if (!obj.idPac)     throw new Error('QR invÃ¡lido: campo idPac ausente.');
+    if (!obj.idAtd)     throw new Error('QR invÃ¡lido: campo idAtd ausente.');
     return obj;
 }
 
-// ─── Checksum (mantido para compatibilidade com QR simples) ────────────────────
+// â”€â”€â”€ Checksum (mantido para compatibilidade com QR simples) â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
 /**
- * Checksum djb2 de 4 chars hex para QR codes não-criptografados.
+ * Checksum djb2 de 4 chars hex para QR codes nÃ£o-criptografados.
  */
 export function checksum4(str) {
     let h = 5381;
@@ -92,9 +92,9 @@ export function checksum4(str) {
     return (h >>> 0).toString(16).slice(-4).padStart(4, '0');
 }
 
-// ─── Geração de payload (mantida para etiqueta e pulseira) ────────────────────
+// â”€â”€â”€ GeraÃ§Ã£o de payload (mantida para etiqueta e pulseira) â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
-/** Payload QR da Carteirinha — LGPD Data Minimization: apenas ID do paciente. */
+/** Payload QR da Carteirinha â€” LGPD Data Minimization: apenas ID do paciente. */
 export function generateCarteirinhaQRData(patient) {
     const payload = {
         t: 'C',
@@ -105,7 +105,7 @@ export function generateCarteirinhaQRData(patient) {
     return JSON.stringify(payload);
 }
 
-/** Payload QR do Paciente (etiqueta prontuário — não criptografado). */
+/** Payload QR do Paciente (etiqueta prontuÃ¡rio â€” nÃ£o criptografado). */
 export function generatePatientQRData(patient) {
     const payload = {
         t: 'P',
@@ -120,11 +120,11 @@ export function generatePatientQRData(patient) {
 }
 
 /**
- * Payload QR do Atendimento (ficha + pulseira — não criptografado).
+ * Payload QR do Atendimento (ficha + pulseira â€” nÃ£o criptografado).
  * Formato: { t:"A", id, at, v }
  *
  * @param {object} patient
- * @param {string} attendId - prontuário ou ID do atendimento
+ * @param {string} attendId - prontuÃ¡rio ou ID do atendimento
  * @returns {string} JSON minificado com checksum
  */
 export function generateAttendanceQRData(patient, attendId) {
@@ -148,17 +148,17 @@ function _priorityToColorName(priority) {
 }
 
 /**
- * Payload QR do Atendimento SEGURO (FICHA-ATEND-PRO — criptografado).
+ * Payload QR do Atendimento SEGURO (FICHA-ATEND-PRO â€” criptografado).
  * Formato: { tp:"A", idPac, idAtd, nm, dn, ma, cdd, uf, cep, rc }
  *
- * Campos adicionais (vs versão anterior):
+ * Campos adicionais (vs versÃ£o anterior):
  *  - cdd: cidade do paciente
  *  - uf:  unidade federativa
  *  - cep: CEP formatado
- *  - rc:  risk color (ex: "amarelo") — permite ao médico ver a classificação ao escanear
+ *  - rc:  risk color (ex: "amarelo") â€” permite ao mÃ©dico ver a classificaÃ§Ã£o ao escanear
  *
  * @param {object} patient
- * @param {string} attendId   - prontuário ou ID do atendimento
+ * @param {string} attendId   - prontuÃ¡rio ou ID do atendimento
  * @param {string} [secretKey]
  * @returns {string} ciphertext base64 pronto para QR
  */
@@ -170,27 +170,27 @@ export function generateSecureAttendanceQR(patient, attendId, secretKey) {
         nm:    patient.nomeCompleto || patient.name    || '',
         dn:    patient.dataNascimento || patient.birthdate || '',
         ma:    patient.nomeMae                         || '',
-        // Endereço estruturado (cidade/UF/CEP para identificação clínica)
+        // EndereÃ§o estruturado (cidade/UF/CEP para identificaÃ§Ã£o clÃ­nica)
         cdd:   patient.cidade                          || '',
         uf:    patient.uf                              || '',
         cep:   patient.cep                             || '',
-        // Classificação de risco Manchester
+        // ClassificaÃ§Ã£o de risco Manchester
         rc:    _priorityToColorName(patient.priority)
     };
     return encryptQRPayload(JSON.stringify(payload), secretKey);
 }
 
-// ─── Renderização ──────────────────────────────────────────────────────────────
+// â”€â”€â”€ RenderizaÃ§Ã£o â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
 /**
- * Renderiza QR Code num canvas de uma janela de impressão.
- * Renderiza em alta resolução para garantir nitidez na impressão;
- * o tamanho visual final é controlado via CSS (width/height no canvas).
+ * Renderiza QR Code num canvas de uma janela de impressÃ£o.
+ * Renderiza em alta resoluÃ§Ã£o para garantir nitidez na impressÃ£o;
+ * o tamanho visual final Ã© controlado via CSS (width/height no canvas).
  *
  * @param {Document} targetDoc
  * @param {string}   canvasId
  * @param {string}   data               - payload a codificar
- * @param {number}   [widthPx=200]      - resolução de render em pixels
+ * @param {number}   [widthPx=200]      - resoluÃ§Ã£o de render em pixels
  * @param {string}   [errorLevel='M']   - 'L'|'M'|'Q'|'H'  (H para dados longos)
  * @returns {Promise<void>}
  */
@@ -221,7 +221,8 @@ export function renderQRToCanvas(targetDoc, canvasId, data, widthPx = 200, error
         }
     });
 }
- 
+
+ 
  
 /**
  * Analisador Universal de QR Codes (Lida com JSON puro ou Base64 Encriptado)
@@ -241,7 +242,7 @@ export function parseUniversalQRCode(scannedText, secretKey) {
     };
 
     if (!scannedText || typeof scannedText !== 'string' || scannedText.trim() === '') {
-        result.error = 'Texto vazio ou inv�lido.';
+        result.error = 'Texto vazio ou inválido.';
         return result;
     }
 
@@ -276,10 +277,10 @@ export function parseUniversalQRCode(scannedText, secretKey) {
             return result;
         }
     } catch (e) {
-        // Falha silenciosa para capturar erro gen�rico abaixo
+        // Falha silenciosa para capturar erro genérico abaixo
     }
 
-    result.error = 'Formato de QR Code n�o reconhecido pelo sistema.';
+    result.error = 'Formato de QR Code não reconhecido pelo sistema.';
     return result;
 }
 
