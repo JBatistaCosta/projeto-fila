@@ -35,7 +35,7 @@
 export function encryptQRPayload(jsonStr, secretKey) {
     if (!secretKey) throw new Error('SessÃ£o de SeguranÃ§a Expirada: chave de criptografia nÃ£o disponÃ­vel. FaÃ§a logout e login novamente.');
     const CJ = (typeof window !== 'undefined' ? window.CryptoJS : null)
-             || (typeof globalThis !== 'undefined' ? globalThis.CryptoJS : null);
+        || (typeof globalThis !== 'undefined' ? globalThis.CryptoJS : null);
     if (!CJ) throw new Error('CryptoJS nÃ£o carregado. Adicione o CDN antes de usar encryptQRPayload.');
     return CJ.AES.encrypt(jsonStr, secretKey).toString();
 }
@@ -52,7 +52,7 @@ export function encryptQRPayload(jsonStr, secretKey) {
 export function decryptQRPayload(encryptedStr, secretKey) {
     if (!secretKey) throw new Error('SessÃ£o de SeguranÃ§a Expirada: chave de criptografia nÃ£o disponÃ­vel. FaÃ§a logout e login novamente.');
     const CJ = (typeof window !== 'undefined' ? window.CryptoJS : null)
-             || (typeof globalThis !== 'undefined' ? globalThis.CryptoJS : null);
+        || (typeof globalThis !== 'undefined' ? globalThis.CryptoJS : null);
     if (!CJ) throw new Error('CryptoJS nÃ£o carregado.');
     const bytes = CJ.AES.decrypt(encryptedStr, secretKey);
     const plain = bytes.toString(CJ.enc.Utf8);
@@ -74,8 +74,8 @@ export function parseAttendanceQRPayload(decryptedJson) {
     catch { throw new Error('QR invÃ¡lido: JSON malformado apÃ³s descriptografia.'); }
 
     if (obj.tp !== 'A') throw new Error(`QR invÃ¡lido: tipo esperado "A", recebido "${obj.tp}".`);
-    if (!obj.idPac)     throw new Error('QR invÃ¡lido: campo idPac ausente.');
-    if (!obj.idAtd)     throw new Error('QR invÃ¡lido: campo idAtd ausente.');
+    if (!obj.idPac) throw new Error('QR invÃ¡lido: campo idPac ausente.');
+    if (!obj.idAtd) throw new Error('QR invÃ¡lido: campo idAtd ausente.');
     return obj;
 }
 
@@ -144,7 +144,7 @@ export function generateAttendanceQRData(patient, attendId) {
  * @returns {string} ex: 'vermelho', 'amarelo', '' se desconhecido
  */
 function _priorityToColorName(priority) {
-    return ({ 1:'vermelho', 2:'laranja', 3:'amarelo', 4:'verde', 5:'azul', 6:'branco' })[priority] || '';
+    return ({ 1: 'vermelho', 2: 'laranja', 3: 'amarelo', 4: 'verde', 5: 'azul', 6: 'branco' })[priority] || '';
 }
 
 /**
@@ -164,18 +164,18 @@ function _priorityToColorName(priority) {
  */
 export function generateSecureAttendanceQR(patient, attendId, secretKey) {
     const payload = {
-        tp:    'A',
-        idPac: patient.id                              || '',
-        idAtd: attendId                                || '',
-        nm:    patient.nomeCompleto || patient.name    || '',
-        dn:    patient.dataNascimento || patient.birthdate || '',
-        ma:    patient.nomeMae                         || '',
+        tp: 'A',
+        idPac: patient.id || '',
+        idAtd: attendId || '',
+        nm: patient.nomeCompleto || patient.name || '',
+        dn: patient.dataNascimento || patient.birthdate || '',
+        ma: patient.nomeMae || '',
         // EndereÃ§o estruturado (cidade/UF/CEP para identificaÃ§Ã£o clÃ­nica)
-        cdd:   patient.cidade                          || '',
-        uf:    patient.uf                              || '',
-        cep:   patient.cep                             || '',
+        cdd: patient.cidade || '',
+        uf: patient.uf || '',
+        cep: patient.cep || '',
         // ClassificaÃ§Ã£o de risco Manchester
-        rc:    _priorityToColorName(patient.priority)
+        rc: _priorityToColorName(patient.priority)
     };
     return encryptQRPayload(JSON.stringify(payload), secretKey);
 }
@@ -196,11 +196,11 @@ export function generateSecureAttendanceQR(patient, attendId, secretKey) {
  */
 export function renderQRToCanvas(targetDoc, canvasId, data, widthPx = 200, errorLevel = 'Q') {
     return new Promise((resolve) => {
-        const el      = targetDoc.getElementById(canvasId);
-        const QRCode  = (typeof window !== 'undefined' ? window.QRCode : null) 
-                     || (typeof globalThis !== 'undefined' ? globalThis.QRCode : null)
-                     || targetDoc.defaultView?.QRCode;
-                     
+        const el = targetDoc.getElementById(canvasId);
+        const QRCode = (typeof window !== 'undefined' ? window.QRCode : null)
+            || (typeof globalThis !== 'undefined' ? globalThis.QRCode : null)
+            || targetDoc.defaultView?.QRCode;
+
         if (!el || !QRCode) { resolve(); return; }
 
         const options = {
@@ -222,8 +222,6 @@ export function renderQRToCanvas(targetDoc, canvasId, data, widthPx = 200, error
     });
 }
 
- 
- 
 /**
  * Analisador Universal de QR Codes (Lida com JSON puro ou Base64 Encriptado)
  * @param {string} scannedText 
