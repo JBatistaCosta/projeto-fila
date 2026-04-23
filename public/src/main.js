@@ -7080,8 +7080,36 @@ function _formatCNS(cns) {
 
 function _fillCardSlot(doc, n, patient, config) {
     const nome = patient.nomeCompleto || patient.name || '';
-    doc.getElementById(`card${n}-frente-nome`).textContent  = nome;
-    doc.getElementById(`card${n}-nome`).textContent         = nome;
+    
+    const frenteNomeEl = doc.getElementById(`card${n}-frente-nome`);
+    if (frenteNomeEl) {
+        frenteNomeEl.textContent = nome;
+        if (nome.length > 45) {
+            frenteNomeEl.style.fontSize = '9px';
+            frenteNomeEl.style.lineHeight = '1.2';
+        } else if (nome.length > 30) {
+            frenteNomeEl.style.fontSize = '11px';
+            frenteNomeEl.style.lineHeight = '1.1';
+        } else {
+            frenteNomeEl.style.fontSize = '';
+            frenteNomeEl.style.lineHeight = '';
+        }
+    }
+
+    const versoNomeEl = doc.getElementById(`card${n}-nome`);
+    if (versoNomeEl) {
+        versoNomeEl.textContent = nome;
+        if (nome.length > 45) {
+            versoNomeEl.style.fontSize = '9px';
+            versoNomeEl.style.lineHeight = '1.2';
+        } else if (nome.length > 30) {
+            versoNomeEl.style.fontSize = '11px';
+            versoNomeEl.style.lineHeight = '1.1';
+        } else {
+            versoNomeEl.style.fontSize = '';
+            versoNomeEl.style.lineHeight = '';
+        }
+    }
     doc.getElementById(`card${n}-dn`).textContent           = patient.dataNascimento ? Helpers.formatBirthdateString(patient.dataNascimento) : '—';
     doc.getElementById(`card${n}-cns`).textContent          = _formatCNS(patient.cns);
     doc.getElementById(`card${n}-prontuario`).textContent   = patient.prontuario || '—';
@@ -7119,7 +7147,7 @@ async function handlePrintCarteirinha() {
                 pw.document.getElementById(`card${i}-instituicao`).textContent = cfg.nomeInstituicao || '';
             }
             try {
-                await renderQRToCanvas(pw.document, 'card1-qr', generateCarteirinhaQRData(patient));
+                await renderQRToCanvas(pw.document, 'card1-qr', generateCarteirinhaQRData(patient), 200, 'Q');
             } catch (e) {
                 console.warn('QR carteirinha falhou:', e);
             }
@@ -7317,6 +7345,10 @@ async function printCarteirinhasLote(patients) {
     // Gera HTML de um card com ID global único (gi = índice global 0-based)
     const cardHTML = (gi, p) => {
         const nome       = (p && (p.nomeCompleto || p.name)) || '';
+        let nameStyle    = '';
+        if (nome.length > 45) nameStyle = ' style="font-size: 9px; line-height: 1.2;"';
+        else if (nome.length > 30) nameStyle = ' style="font-size: 11px; line-height: 1.1;"';
+        
         const dn         = (p && p.dataNascimento) ? Helpers.formatBirthdateString(p.dataNascimento) : '—';
         const cns        = _formatCNS(p && p.cns);
         const pront      = (p && p.prontuario) || '—';
@@ -7334,7 +7366,7 @@ async function printCarteirinhasLote(patients) {
                 </div>
                 <div class="frente-corpo">
                     <div class="frente-label-cartao">Paciente</div>
-                    <div class="frente-nome">${nome}</div>
+                    <div class="frente-nome"${nameStyle}>${nome}</div>
                 </div>
                 <div class="frente-rodape">${inst}</div>
                 <span class="dobra-hint">✂ dobrar</span>
@@ -7343,13 +7375,13 @@ async function printCarteirinhasLote(patients) {
                 <div class="verso-header"><span class="verso-titulo">Dados de Identificação</span></div>
                 <div class="verso-corpo">
                     <div class="verso-dados">
-                        <div class="campo"><span class="campo-label">Nome</span><span class="campo-valor destaque">${nome}</span></div>
+                        <div class="campo"><span class="campo-label">Nome</span><span class="campo-valor destaque"${nameStyle}>${nome}</span></div>
                         <div class="campo"><span class="campo-label">Data de Nascimento</span><span class="campo-valor">${dn}</span></div>
                         <div class="campo"><span class="campo-label">CNS</span><span class="campo-valor mono">${cns}</span></div>
                         <div class="campo"><span class="campo-label">Nº Prontuário</span><span class="campo-valor mono">${pront}</span></div>
                     </div>
                     <div class="verso-qr">
-                        <canvas id="qr${gi}" style="width:16mm;height:16mm;display:block"></canvas>
+                        <canvas id="qr${gi}" style="width:22mm;height:22mm;display:block"></canvas>
                         <span class="verso-qr-label">Identificação</span>
                     </div>
                 </div>
@@ -7390,7 +7422,7 @@ async function printCarteirinhasLote(patients) {
         for (let i = 0; i < patients.length; i++) {
             const p = patients[i];
             if (!p) continue;
-            try { await renderQRToCanvas(pw.document, `qr${i}`, generateCarteirinhaQRData(p)); }
+            try { await renderQRToCanvas(pw.document, `qr${i}`, generateCarteirinhaQRData(p), 200, 'Q'); }
             catch (e) { console.warn('QR lote:', e); }
         }
         setTimeout(() => { pw.print(); pw.close(); }, 400);

@@ -91,7 +91,7 @@
         .frente-logo.hidden { visibility: hidden; }
 
         .frente-titulo {
-            font-size: 5.5px;
+            font-size: 8px;
             font-weight: 700;
             color: #fff;
             text-align: center;
@@ -110,7 +110,7 @@
         }
 
         .frente-label-cartao {
-            font-size: 5.5px;
+            font-size: 7px;
             font-weight: 700;
             text-transform: uppercase;
             letter-spacing: 1px;
@@ -119,7 +119,7 @@
         }
 
         .frente-nome {
-            font-size: 10px;
+            font-size: 13.5px;
             font-weight: 900;
             color: #111827;
             line-height: 1.2;
@@ -131,7 +131,7 @@
             background: #f0f4fb;
             border-top: 0.3mm solid #dbeafe;
             padding: 1.5mm 4mm;
-            font-size: 5px;
+            font-size: 6.5px;
             color: #374151;
             text-transform: uppercase;
             letter-spacing: 0.4px;
@@ -174,7 +174,7 @@
         }
 
         .verso-titulo {
-            font-size: 5.5px;
+            font-size: 7.5px;
             font-weight: 700;
             text-transform: uppercase;
             letter-spacing: 0.8px;
@@ -202,7 +202,7 @@
         }
 
         .campo-label {
-            font-size: 5px;
+            font-size: 6.5px;
             font-weight: 700;
             text-transform: uppercase;
             letter-spacing: 0.5px;
@@ -211,7 +211,7 @@
         }
 
         .campo-valor {
-            font-size: 7.5px;
+            font-size: 9.5px;
             font-weight: 600;
             color: #111827;
             line-height: 1.2;
@@ -219,14 +219,14 @@
         }
 
         .campo-valor.destaque {
-            font-size: 8px;
+            font-size: 11px;
             color: #1a56a0;
             letter-spacing: 0.3px;
         }
 
         .campo-valor.mono {
             font-family: 'Courier New', monospace;
-            font-size: 7px;
+            font-size: 9px;
             letter-spacing: 0.5px;
         }
 
@@ -240,13 +240,13 @@
         }
 
         .verso-qr canvas {
-            width: 16mm;
-            height: 16mm;
+            width: 22mm;
+            height: 22mm;
             display: block;
         }
 
         .verso-qr-label {
-            font-size: 4.5px;
+            font-size: 6px;
             color: #9ca3af;
             text-align: center;
             text-transform: uppercase;
@@ -256,7 +256,7 @@
         .verso-rodape {
             border-top: 0.3mm solid #e5e7eb;
             padding: 1mm 3mm;
-            font-size: 4.5px;
+            font-size: 6px;
             color: #9ca3af;
             font-style: italic;
         }
@@ -501,5 +501,22 @@
 </div><!-- /folha -->
 
 <script src="https://cdn.jsdelivr.net/npm/qrcode@1.5.3/build/qrcode.min.js"></script>
+<script>
+function autoAdjustNameFontSize(elementId, patientName) {
+    const el = document.getElementById(elementId);
+    if (!el) return;
+    
+    if (patientName.length > 45) {
+        el.style.fontSize = '9px';
+        el.style.lineHeight = '1.2';
+    } else if (patientName.length > 30) {
+        el.style.fontSize = '11px';
+        el.style.lineHeight = '1.1';
+    } else {
+        el.style.fontSize = '';
+        el.style.lineHeight = '';
+    }
+}
+</script>
 </body>
 </html>
