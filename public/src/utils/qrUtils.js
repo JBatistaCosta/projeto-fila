@@ -197,7 +197,7 @@ export function generateSecureAttendanceQR(patient, attendId, secretKey) {
 export function renderQRToCanvas(targetDoc, canvasId, data, widthPx = 200, errorLevel = 'M') {
     return new Promise((resolve) => {
         const canvas  = targetDoc.getElementById(canvasId);
-        const QRCode  = targetDoc.defaultView?.QRCode;
+        const QRCode  = (typeof window !== 'undefined' ? window.QRCode : null) || targetDoc.defaultView?.QRCode;
         if (!canvas || !QRCode) { resolve(); return; }
 
         QRCode.toCanvas(canvas, data, {
