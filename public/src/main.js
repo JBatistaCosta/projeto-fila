@@ -5459,7 +5459,12 @@ async function handlePatientSearch(inputId, resultsId) {
     let snap;
 
     try {
-        if (digits.length === 11) {
+        if (raw.length === 20 && /^[a-zA-Z0-9]+$/.test(raw)) {
+            // Scanner QR Code injeta ID do Firestore diretamente (20 caracteres alfanuméricos)
+            const docRef = doc(colRef, raw);
+            const docSnap = await getDoc(docRef);
+            snap = docSnap.exists() ? { docs: [docSnap] } : { empty: true, docs: [] };
+        } else if (digits.length === 11) {
             // Looks like a CPF — search by cpf field
             snap = await getDocs(query(colRef, where('cpf_raw', '==', digits), limit(5)));
             if (snap.empty) {
