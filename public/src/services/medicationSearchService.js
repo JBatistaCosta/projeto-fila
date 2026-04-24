@@ -14,7 +14,8 @@ import { getAuth } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth
 import { getActiveCatalogRef } from './catalogResolver.js';
 
 // ── Constante de limites por fonte ────────────────────────────────────────────
-const LIMIT_PERSONAL     = 10;
+const LIMIT_PERSONAL      = 10;
+const LIMIT_REGULAR       = 10;
 const LIMIT_INSTITUTIONAL = 10;
 const LIMIT_GLOBAL        = 15;
 
@@ -31,10 +32,11 @@ const LIMIT_GLOBAL        = 15;
  * @param {string|null}  opts.userId          UID do médico (para favoritos pessoais)
  * @param {string|null}  opts.institutionId   ID da instituição (para padronizados)
  * @param {boolean}      opts.includeGlobal   Se true, inclui catálogo global (modo excepcional no hospitalar)
- * @param {Map}          [opts.favoritesCache]     Cache Map<med_id, favoriteDoc> pré-carregado
- * @param {Set}          [opts.institutionalCache] Cache Set<med_id> pré-carregado
+ * @param {Map}          [opts.favoritesCache]          Cache Map<med_id, favoriteDoc> pré-carregado
+ * @param {Set}          [opts.institutionalCache]      Cache Set<med_id> pré-carregado
+ * @param {Map}          [opts.regularMedicationsCache] Cache Map<id, data> da coleção medications
  *
- * @returns {Promise<Array<{source: 'personal'|'institutional'|'global'|'global_exceptional', data: Object, id: string}>>}
+ * @returns {Promise<Array<{source: 'personal'|'institutional'|'regular'|'global'|'global_exceptional', data: Object, id: string}>>}
  */
 export async function searchMedications(term, context, opts = {}) {
     const {
@@ -45,6 +47,7 @@ export async function searchMedications(term, context, opts = {}) {
         includeInstitutional = true,
         favoritesCache = null,
         institutionalCache = null,
+        regularMedicationsCache = null,
     } = opts;
 
     const seen = new Set(); // dedup por med_id
@@ -97,7 +100,28 @@ export async function searchMedications(term, context, opts = {}) {
         }
     }
 
-    // ── 3. CATÁLOGO GLOBAL ────────────────────────────────────────────────────
+    // ── 3. CATÁLOGO LOCAL DE MEDICAMENTOS (coleção raiz `medications`) ───────
+    if (includeRegular) {
+        try {
+            const localMeds = regularMedicationsCache ?? await loadLocalMedications();
+            const termNorm = term.toLowerCase();
+            let regularCount = 0;
+
+            for (const [id, data] of localMeds.entries()) {
+                if (regularCount >= LIMIT_REGULAR) break;
+                const searchableText = `${data.name || ''} ${data.brandName || ''} ${data.trade_name || ''} ${data.presentation || ''} ${data.concentration || ''} ${data.form || ''}`.toLowerCase();
+                if (searchableText.includes(termNorm) && !seen.has(id)) {
+                    seen.add(id);
+                    results.push({ source: 'regular', id, data });
+                    regularCount++;
+                }
+            }
+        } catch (err) {
+            console.warn('[MedSearch] Erro ao buscar catálogo local medications:', err.message);
+        }
+    }
+
+    // ── 4. CATÁLOGO GLOBAL ────────────────────────────────────────────────────
     if (includeGlobal) {
         const globalSource = context === 'prescricao' ? 'global_exceptional' : 'global';
         try {
@@ -225,6 +249,28 @@ export async function isInstitutionalStandardized(institutionId, medId) {
     } catch {
         return false;
     }
+}
+
+// ═════════════════════════════════════════════════════════════════════════════
+// ── CATÁLOGO LOCAL DE MEDICAMENTOS (coleção raiz `medications`) ───────────────
+// ═════════════════════════════════════════════════════════════════════════════
+
+/**
+ * Carrega todos os documentos da coleção raiz `medications` (Catálogo de Medicamentos
+ * da gestão local) em um Map<doc_id, data>.
+ * Use para cache local na sessão do modal.
+ *
+ * @returns {Promise<Map<string, Object>>}
+ */
+export async function loadLocalMedications() {
+    const medMap = new Map();
+    try {
+        const snap = await getDocs(collection(db, 'medications'));
+        snap.forEach(d => medMap.set(d.id, d.data()));
+    } catch (err) {
+        console.warn('[MedSearch] Não foi possível carregar catálogo local medications:', err.message);
+    }
+    return medMap;
 }
 
 // ═════════════════════════════════════════════════════════════════════════════

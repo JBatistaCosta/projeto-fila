@@ -17,6 +17,7 @@ import {
     addToFavorites,
     loadUserFavorites,
     loadInstitutionalStandardizedIds,
+    loadLocalMedications,
 } from '../services/medicationSearchService.js';
 
 import {
@@ -47,6 +48,7 @@ export class PrescriptionModal {
         // Cache para busca multi-fonte (carregados no init)
         this._favoritesCache = new Map();
         this._institutionalIds = new Map();
+        this._regularMedicationsCache = new Map();
     }
 
     async init() {
@@ -75,9 +77,11 @@ export class PrescriptionModal {
         Promise.all([
             loadUserFavorites(this.userId).catch(() => new Map()),
             loadInstitutionalStandardizedIds(institutionId).catch(() => new Map()),
-        ]).then(([favMap, stdIds]) => {
+            loadLocalMedications().catch(() => new Map()),
+        ]).then(([favMap, stdIds, localMeds]) => {
             this._favoritesCache = favMap;
             this._institutionalIds = stdIds;
+            this._regularMedicationsCache = localMeds;
         });
     }
 
@@ -342,6 +346,7 @@ export class PrescriptionModal {
                         includeRegular: activeSources.includes('regular'),
                         favoritesCache: this._favoritesCache,
                         institutionalCache: this._institutionalIds,
+                        regularMedicationsCache: this._regularMedicationsCache,
                     });
 
                     if (results.length === 0) {
