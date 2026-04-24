@@ -10718,6 +10718,66 @@ window.openPatientChart = function (patientId) {
     setTimeout(_mountCareTimelines, 0);
 };
 
+// Global helper: opens the HospitalPrescriptionModal for any patient by ID.
+// Used by PatientTimeline ComposeBar "💊 Nova Prescrição" button.
+window.openHospPrescForPatient = async function (patientId) {
+    if (!patientId) return;
+
+    // Try active patients first, then inpatient admissions
+    let patient = (state.patients || []).find(p => p.id === patientId);
+    if (!patient) {
+        const adm = (state.activeInpatients || []).find(a => a.patientId === patientId);
+        if (adm) {
+            // Build minimal patient-compatible object from admission record
+            patient = {
+                id:       patientId,
+                name:     adm.patientName || '—',
+                birthdate: adm.patientBirthdate || null,
+                bed:       adm.bed || null,
+            };
+        }
+    }
+    if (!patient) { if (window.Toast) Toast.error('Paciente não encontrado.'); return; }
+
+    if (!state.hospPrescModal) {
+        state.hospPrescModal = new HospitalPrescriptionModal(state.establishmentId);
+        await state.hospPrescModal.init();
+    }
+
+    state.hospPrescModal.onSave = async (prescription, editIndex) => {
+        const prescs = [...(patient.hospitalPrescriptions || [])];
+        const expiresAtDate = calculateExpiration('INPATIENT', prescription.createdAt, {});
+        const finalPresc = {
+            ...prescription,
+            dispensationStatus: prescription.dispensationStatus || 'PENDING_DISPENSATION',
+            expires_at: expiresAtDate ? expiresAtDate.toISOString() : null,
+            prescription_type: 'INPATIENT',
+        };
+
+        if (editIndex >= 0) prescs[editIndex] = finalPresc;
+        else prescs.push(finalPresc);
+
+        await updateDoc(doc(db, `institutions/${state.establishmentId}/patients/${patientId}`), { hospitalPrescriptions: prescs });
+
+        if (editIndex < 0) {
+            const items = prescription.items || [];
+            addTimelineEvent(state.establishmentId, patientId, 'prescription', {
+                prescriptionType: 'INPATIENT',
+                itemCount: items.length,
+                medications: items.map(i => ({
+                    name: i.name || null, dose: i.dose || null,
+                    via:  i.via  || null, frequency: i.frequency || null,
+                })),
+                expiresAt: expiresAtDate ? expiresAtDate.toISOString() : null,
+            }, { sector: 'medico' });
+        }
+
+        if (window.Toast) Toast.success(`Prescrição ${editIndex >= 0 ? 'atualizada' : 'salva'}.`);
+    };
+
+    state.hospPrescModal.open(patient);
+};
+
 window.openDischargeModal = function (admId) {
     const adm = state.activeInpatients.find(a => a.id === admId);
     if (!adm) return;

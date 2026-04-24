@@ -349,8 +349,8 @@ export class PatientTimeline {
 
         // Nova Prescrição shortcut (médico only)
         this._container.querySelector('#tl-presc-btn')?.addEventListener('click', () => {
-            if (window.hospPrescModal?.open) {
-                window.hospPrescModal.open(this._patientId);
+            if (typeof window.openHospPrescForPatient === 'function') {
+                window.openHospPrescForPatient(this._patientId);
             } else {
                 alert('Módulo de prescrição não disponível neste contexto.');
             }
