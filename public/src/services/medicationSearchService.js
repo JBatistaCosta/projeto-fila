@@ -294,8 +294,28 @@ async function _searchGlobalCatalog(term, limitN = 30) {
 
     const q = query(catalogRef, where('search_terms', 'array-contains', searchWord), limit(limitN));
     const snap = await getDocs(q);
-
     let docs = snap.docs;
+
+    // Fallback: quando array-contains retorna zero (palavra parcial digitada),
+    // tenta range query no campo name — cobre tanto lowercase quanto UPPERCASE (CMED).
+    if (docs.length === 0 && searchWord.length >= 3) {
+        const mkRange = (prefix) => query(
+            catalogRef,
+            where('name', '>=', prefix),
+            where('name', '<=', prefix + ''),
+            limit(limitN)
+        );
+        const [rLow, rUp] = await Promise.all([
+            getDocs(mkRange(searchWord)).catch(() => ({ docs: [] })),
+            getDocs(mkRange(searchWord.toUpperCase())).catch(() => ({ docs: [] })),
+        ]);
+        const seenIds = new Set();
+        docs = [...rLow.docs, ...rUp.docs].filter(d => {
+            if (seenIds.has(d.id)) return false;
+            seenIds.add(d.id);
+            return true;
+        });
+    }
 
     // Filtragem client-side para múltiplas palavras
     if (words.length > 1) {
