@@ -46,9 +46,10 @@ export class PrescriptionModal {
         this.selectedMedication = null;
         this._outsideClickListener = null;
         // Cache para busca multi-fonte (carregados no init)
-        this._favoritesCache = new Map();
-        this._institutionalIds = new Map();
-        this._regularMedicationsCache = new Map();
+        // null = não carregado ainda (searchMedications faz fetch sob demanda via ??)
+        this._favoritesCache = null;
+        this._institutionalIds = null;
+        this._regularMedicationsCache = null;
     }
 
     async init() {
