@@ -10,6 +10,12 @@ import {
     attachRunningBalance, calcBalanceMap,
     generateSngpcXml, saveSngpcRecord, fetchSngpcRecords,
 } from '../services/pharmacyControlledService.js';
+import {
+    addStockEntry, fetchStock, fetchFefoLots,
+    fetchLowStock, fetchExpiringStock,
+    dispense, fetchDispensations,
+    createPurchaseOrder, fetchPurchaseOrders, attendPurchaseOrder,
+} from '../services/pharmacyStockService.js';
 
 // ── Definição dos módulos disponíveis por sub-permissão ───────────────────────
 const PHARMACY_MODULES = [
@@ -44,7 +50,7 @@ const PHARMACY_MODULES = [
         badge: 'bg-violet-100 text-violet-700',
         description: 'Inventário por lote e validade, recebimento de NF e pedidos ao almoxarifado.',
         tab: 'local-stock',
-        phase: 3,
+        phase: 0,
     },
     {
         id: 'controlled',
@@ -129,6 +135,8 @@ export class PharmacyDashboard {
                 this._openValidationQueue();
             } else if (moduleId === 'controlled') {
                 this._openControlledModule();
+            } else if (moduleId === 'stock') {
+                this._openStockModule();
             } else {
                 this._showLegacyView(m.tab);
             }
@@ -695,6 +703,575 @@ export class PharmacyDashboard {
                 if (window.Toast) window.Toast.error('Erro: ' + err.message);
             }
         };
+    }
+
+    // ═══════════════════════════════════════════════════════════════════════════
+    // ── MÓDULO ESTOQUE ────────────────────────────────────────────────────────
+    // ═══════════════════════════════════════════════════════════════════════════
+
+    async _openStockModule(tab = 'inventory', filters = {}) {
+        const area = document.getElementById('pharmacy-content-area');
+        if (!area) return;
+        this._stockActiveTab = tab;
+        this._stockFilters   = filters;
+
+        area.innerHTML = this._stockShellHtml(tab, filters);
+        if (window.lucide) window.lucide.createIcons();
+        this._bindStockListeners(tab, filters);
+        await this._refreshStockTab(tab, filters);
+    }
+
+    _stockShellHtml(activeTab, filters = {}) {
+        const tabs = [
+            { id: 'inventory', label: 'Inventário',    icon: 'archive' },
+            { id: 'receive',   label: 'Receber NF',    icon: 'package-plus' },
+            { id: 'orders',    label: 'Pedidos',       icon: 'clipboard-list' },
+            { id: 'alerts',    label: 'Alertas',       icon: 'bell' },
+            { id: 'dispense',  label: 'Dispensar FEFO',icon: 'flask-conical' },
+        ];
+
+        const tabBtns = tabs.map(t => `
+            <button data-stock-tab="${t.id}"
+                class="stock-tab-btn flex items-center gap-1.5 px-4 py-2.5 text-xs font-bold border-b-2 transition whitespace-nowrap
+                       ${activeTab === t.id ? 'border-violet-600 text-violet-700' : 'border-transparent text-slate-500 hover:text-slate-700'}">
+                <i data-lucide="${t.icon}" class="w-3.5 h-3.5"></i>${t.label}
+            </button>`).join('');
+
+        return `
+        <div class="flex flex-col h-full">
+            <!-- Header -->
+            <div class="flex items-center gap-3 px-4 py-3 bg-white border-b border-slate-200 sticky top-0 z-10">
+                <button onclick="window._pharmacyDashboard?.backToDashboard()"
+                    class="text-xs font-bold px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-600 transition shrink-0">← Módulos</button>
+                <span class="font-black text-slate-800 text-sm">Estoque Hospitalar</span>
+            </div>
+            <!-- Tabs -->
+            <div class="flex overflow-x-auto bg-white border-b border-slate-200 px-2">
+                ${tabBtns}
+            </div>
+            <!-- Content -->
+            <div id="stock-tab-content" class="flex-1 overflow-auto p-4">
+                <div class="flex items-center justify-center h-32 text-slate-400">
+                    <i data-lucide="loader-2" class="w-6 h-6 animate-spin mr-2"></i> Carregando…
+                </div>
+            </div>
+        </div>`;
+    }
+
+    _bindStockListeners(tab, filters) {
+        const area = document.getElementById('pharmacy-content-area');
+        if (!area) return;
+        area.querySelectorAll('[data-stock-tab]').forEach(btn => {
+            btn.addEventListener('click', () => this._openStockModule(btn.dataset.stockTab, {}));
+        });
+    }
+
+    async _refreshStockTab(tab, filters = {}) {
+        const content = document.getElementById('stock-tab-content');
+        if (!content) return;
+        try {
+            if      (tab === 'inventory') await this._renderInventory(content, filters);
+            else if (tab === 'receive')   this._renderReceiveForm(content);
+            else if (tab === 'orders')    await this._renderOrders(content);
+            else if (tab === 'alerts')    await this._renderAlerts(content);
+            else if (tab === 'dispense')  this._renderDispenseForm(content);
+        } catch (err) {
+            content.innerHTML = `<p class="text-sm text-red-500 text-center py-8">Erro: ${err.message}</p>`;
+        }
+    }
+
+    // ── Inventário ────────────────────────────────────────────────────────────
+
+    async _renderInventory(container, filters = {}) {
+        const termEl   = document.getElementById('stock-search-term');
+        const searchTerm = termEl?.value?.trim() || filters.medicationName || '';
+
+        container.innerHTML = `
+            <div class="flex flex-wrap gap-2 mb-4">
+                <input id="stock-search-term" type="text" value="${searchTerm}" placeholder="Buscar medicamento…"
+                    class="text-xs border border-slate-300 rounded-lg px-3 py-2 focus:ring-2 focus:ring-violet-400 outline-none min-w-[200px]">
+                <button id="stock-search-btn" class="text-xs font-bold px-3 py-2 rounded-lg bg-violet-600 hover:bg-violet-700 text-white transition">Buscar</button>
+                <button id="stock-add-btn" class="text-xs font-bold px-3 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white transition flex items-center gap-1">
+                    <i data-lucide="plus" class="w-3.5 h-3.5"></i> Entrada de Estoque
+                </button>
+            </div>
+            <div id="inventory-table-wrap">
+                <div class="text-center text-slate-400 py-8">Carregando inventário…</div>
+            </div>`;
+        if (window.lucide) window.lucide.createIcons();
+
+        container.querySelector('#stock-search-btn')?.addEventListener('click', async () => {
+            const term = container.querySelector('#stock-search-term')?.value?.trim() || '';
+            await this._loadInventoryTable(term);
+        });
+        container.querySelector('#stock-add-btn')?.addEventListener('click', () => {
+            this._openStockEntryModal();
+        });
+
+        await this._loadInventoryTable(searchTerm);
+    }
+
+    async _loadInventoryTable(searchTerm = '') {
+        const wrap = document.getElementById('inventory-table-wrap');
+        if (!wrap) return;
+
+        const stock = await fetchStock(state.establishmentId, { medicationName: searchTerm || undefined });
+
+        if (stock.length === 0) {
+            wrap.innerHTML = `<div class="text-center text-slate-400 py-12">
+                <i data-lucide="package" class="w-10 h-10 mx-auto mb-3 opacity-40"></i>
+                <p class="text-sm">Nenhum item em estoque. Use "Entrada de Estoque" para adicionar.</p>
+            </div>`;
+            if (window.lucide) window.lucide.createIcons();
+            return;
+        }
+
+        const today = new Date();
+        const soon  = new Date(); soon.setDate(today.getDate() + 30);
+
+        wrap.innerHTML = `
+            <table class="w-full text-xs border-collapse">
+                <thead class="bg-slate-100 sticky top-0">
+                    <tr>
+                        <th class="px-3 py-2 text-left font-bold text-slate-600">Medicamento</th>
+                        <th class="px-3 py-2 text-left font-bold text-slate-600">Lote</th>
+                        <th class="px-3 py-2 text-center font-bold text-slate-600">Validade</th>
+                        <th class="px-3 py-2 text-left font-bold text-slate-600">Setor</th>
+                        <th class="px-3 py-2 text-right font-bold text-slate-600">Qtd</th>
+                        <th class="px-3 py-2 text-right font-bold text-slate-600">Mín.</th>
+                        <th class="px-3 py-2 text-left font-bold text-slate-600">NF</th>
+                        <th class="px-3 py-2 text-center font-bold text-slate-600">Status</th>
+                    </tr>
+                </thead>
+                <tbody>${stock.map(s => {
+                    const exp = s.expirationDate ? new Date(s.expirationDate + 'T00:00:00') : null;
+                    const expired  = exp && exp < today;
+                    const expiring = exp && !expired && exp <= soon;
+                    const lowStock = s.minStock > 0 && s.quantity <= s.minStock;
+                    const expBadge = expired  ? `<span class="text-[9px] font-bold bg-red-100 text-red-700 px-1.5 py-0.5 rounded">VENCIDO</span>`
+                                  : expiring ? `<span class="text-[9px] font-bold bg-amber-100 text-amber-700 px-1.5 py-0.5 rounded">VENCE EM BREVE</span>`
+                                  : '';
+                    const lowBadge = lowStock ? `<span class="text-[9px] font-bold bg-orange-100 text-orange-700 px-1.5 py-0.5 rounded">BAIXO</span>` : '';
+                    const rowColor = expired ? 'bg-red-50' : expiring ? 'bg-amber-50' : '';
+                    return `<tr class="border-b border-slate-100 hover:bg-slate-50 ${rowColor}">
+                        <td class="px-3 py-2 font-semibold text-slate-800">${s.medicationName}</td>
+                        <td class="px-3 py-2 font-mono text-slate-600">${s.lot}</td>
+                        <td class="px-3 py-2 text-center whitespace-nowrap">${s.expirationDate || '—'} ${expBadge}</td>
+                        <td class="px-3 py-2 text-slate-600">${s.sectorName || s.sectorId}</td>
+                        <td class="px-3 py-2 text-right font-bold ${s.quantity === 0 ? 'text-red-600' : 'text-slate-800'}">${s.quantity}</td>
+                        <td class="px-3 py-2 text-right text-slate-500">${s.minStock || '—'}</td>
+                        <td class="px-3 py-2 font-mono text-slate-500 text-[10px]">${s.nfNumber || '—'}</td>
+                        <td class="px-3 py-2 text-center">${expBadge || lowBadge || '<span class="text-emerald-600 font-bold">✓</span>'}</td>
+                    </tr>`;
+                }).join('')}</tbody>
+            </table>`;
+        if (window.lucide) window.lucide.createIcons();
+    }
+
+    _openStockEntryModal() {
+        const modal = document.createElement('div');
+        modal.className = 'fixed inset-0 z-50 bg-slate-900/60 flex items-center justify-center p-4 overflow-auto';
+        modal.innerHTML = `
+            <div class="bg-white rounded-2xl shadow-2xl w-full max-w-lg p-6 space-y-4 my-4">
+                <h3 class="font-black text-slate-800 flex items-center gap-2">
+                    <span class="w-8 h-8 bg-emerald-100 text-emerald-700 rounded-lg flex items-center justify-center">📦</span>
+                    Entrada de Estoque
+                </h3>
+                <div class="grid grid-cols-2 gap-3">
+                    <div class="col-span-2">
+                        <label class="text-xs font-bold text-slate-600 block mb-1">Medicamento *</label>
+                        <input id="se-med" type="text" placeholder="Nome do medicamento"
+                            class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm focus:ring-2 focus:ring-emerald-400 outline-none">
+                    </div>
+                    <div>
+                        <label class="text-xs font-bold text-slate-600 block mb-1">Lote *</label>
+                        <input id="se-lot" type="text" placeholder="Ex: L-0042" class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm focus:ring-2 focus:ring-emerald-400 outline-none font-mono">
+                    </div>
+                    <div>
+                        <label class="text-xs font-bold text-slate-600 block mb-1">Validade *</label>
+                        <input id="se-exp" type="date" class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm focus:ring-2 focus:ring-emerald-400 outline-none">
+                    </div>
+                    <div>
+                        <label class="text-xs font-bold text-slate-600 block mb-1">Quantidade *</label>
+                        <input id="se-qty" type="number" min="1" placeholder="0" class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm focus:ring-2 focus:ring-emerald-400 outline-none font-bold">
+                    </div>
+                    <div>
+                        <label class="text-xs font-bold text-slate-600 block mb-1">Estoque Mínimo</label>
+                        <input id="se-min" type="number" min="0" placeholder="0 = sem alerta" class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm focus:ring-2 focus:ring-emerald-400 outline-none">
+                    </div>
+                    <div>
+                        <label class="text-xs font-bold text-slate-600 block mb-1">Setor Destino</label>
+                        <input id="se-sector" type="text" placeholder="Ex: UTI, Enf. 2, Central" class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm focus:ring-2 focus:ring-emerald-400 outline-none">
+                    </div>
+                    <div>
+                        <label class="text-xs font-bold text-slate-600 block mb-1">Nº Nota Fiscal</label>
+                        <input id="se-nf" type="text" placeholder="Ex: NF 000123" class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm focus:ring-2 focus:ring-emerald-400 outline-none font-mono">
+                    </div>
+                    <div>
+                        <label class="text-xs font-bold text-slate-600 block mb-1">Custo Unitário R$</label>
+                        <input id="se-cost" type="number" min="0" step="0.01" placeholder="0.00" class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm focus:ring-2 focus:ring-emerald-400 outline-none">
+                    </div>
+                </div>
+                <div class="flex gap-2 pt-1">
+                    <button id="se-cancel" class="flex-1 text-xs font-bold px-3 py-2 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-600 transition">Cancelar</button>
+                    <button id="se-confirm" class="flex-1 text-xs font-bold px-3 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white transition">Registrar Entrada</button>
+                </div>
+            </div>`;
+        document.body.appendChild(modal);
+
+        modal.querySelector('#se-cancel').onclick = () => modal.remove();
+        modal.querySelector('#se-confirm').onclick = async () => {
+            const v = (id) => modal.querySelector(id)?.value?.trim();
+            const sectorName = v('#se-sector') || 'Central';
+            const btn = modal.querySelector('#se-confirm');
+            btn.disabled = true; btn.textContent = 'Salvando…';
+            try {
+                await addStockEntry(state.establishmentId, {
+                    medicationName: v('#se-med'),
+                    lot:            v('#se-lot'),
+                    expirationDate: v('#se-exp'),
+                    quantity:       Number(modal.querySelector('#se-qty')?.value || 0),
+                    minStock:       Number(modal.querySelector('#se-min')?.value || 0),
+                    sectorId:       sectorName.toLowerCase().replace(/\s+/g, '_'),
+                    sectorName,
+                    nfNumber:       v('#se-nf'),
+                    unitCost:       Number(modal.querySelector('#se-cost')?.value || 0),
+                    receivedBy:     state.user?.uid,
+                });
+                modal.remove();
+                if (window.Toast) window.Toast.success('Estoque registrado com sucesso.');
+                await this._openStockModule('inventory');
+            } catch (err) {
+                btn.disabled = false; btn.textContent = 'Registrar Entrada';
+                if (window.Toast) window.Toast.error(err.message);
+            }
+        };
+    }
+
+    // ── Receber NF ────────────────────────────────────────────────────────────
+
+    _renderReceiveForm(container) {
+        container.innerHTML = `
+            <div class="max-w-lg">
+                <p class="text-sm text-slate-500 mb-4">
+                    Use o formulário de <strong>Entrada de Estoque</strong> na aba Inventário para registrar o recebimento de uma NF.
+                    O lote, validade e custo unitário ficam vinculados à NF.
+                </p>
+                <button onclick="window._pharmacyDashboard?._openStockModule('inventory')"
+                    class="text-xs font-bold px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white transition flex items-center gap-2">
+                    <i data-lucide="package-plus" class="w-4 h-4"></i> Ir para Inventário → Entrada
+                </button>
+            </div>`;
+        if (window.lucide) window.lucide.createIcons();
+    }
+
+    // ── Pedidos ao Almoxarifado ───────────────────────────────────────────────
+
+    async _renderOrders(container) {
+        const [orders, lowStock] = await Promise.all([
+            fetchPurchaseOrders(state.establishmentId),
+            fetchLowStock(state.establishmentId),
+        ]);
+
+        const suggestHtml = lowStock.length === 0 ? '' : `
+            <div class="mb-4 p-3 bg-orange-50 border border-orange-200 rounded-xl">
+                <p class="text-xs font-bold text-orange-800 mb-2">⚠️ Sugestões automáticas (abaixo do mínimo)</p>
+                <div class="flex flex-wrap gap-2">
+                    ${lowStock.map(s => `
+                        <button onclick="window._pharmacyDashboard?._createSuggestedOrder('${s.medicationName}','${s.sectorId}','${s.sectorName}', ${s.minStock})"
+                            class="text-[10px] font-bold px-2 py-1 rounded-lg bg-orange-200 hover:bg-orange-300 text-orange-900 transition">
+                            + Pedir ${s.medicationName} (${s.quantity}/${s.minStock})
+                        </button>`).join('')}
+                </div>
+            </div>`;
+
+        const ordersHtml = orders.length === 0
+            ? `<p class="text-sm text-slate-400 text-center py-8">Nenhum pedido registrado.</p>`
+            : `<table class="w-full text-xs border-collapse">
+                <thead class="bg-slate-100">
+                    <tr>
+                        <th class="px-3 py-2 text-left font-bold text-slate-600">Medicamento</th>
+                        <th class="px-3 py-2 text-left font-bold text-slate-600">Setor</th>
+                        <th class="px-3 py-2 text-right font-bold text-slate-600">Qtd</th>
+                        <th class="px-3 py-2 text-center font-bold text-slate-600">Status</th>
+                        <th class="px-3 py-2 text-center font-bold text-slate-600">Ação</th>
+                    </tr>
+                </thead>
+                <tbody>${orders.map(o => {
+                    const date = o.requestedAt?.toDate ? o.requestedAt.toDate().toLocaleDateString('pt-BR') : '—';
+                    const isPending = o.status === 'pendente';
+                    return `<tr class="border-b border-slate-100 hover:bg-slate-50">
+                        <td class="px-3 py-2 font-semibold text-slate-800">${o.medicationName}</td>
+                        <td class="px-3 py-2 text-slate-600">${o.sectorName}</td>
+                        <td class="px-3 py-2 text-right font-bold">${o.requestedQty}</td>
+                        <td class="px-3 py-2 text-center">
+                            <span class="text-[10px] font-bold px-2 py-0.5 rounded-full ${isPending ? 'bg-amber-100 text-amber-700' : 'bg-emerald-100 text-emerald-700'}">
+                                ${isPending ? 'Pendente' : 'Atendido'}
+                            </span>
+                        </td>
+                        <td class="px-3 py-2 text-center">
+                            ${isPending ? `<button onclick="window._pharmacyDashboard?._attendOrder('${o.id}')"
+                                class="text-[10px] font-bold px-2 py-0.5 rounded-lg bg-slate-200 hover:bg-slate-300 text-slate-700 transition">
+                                Marcar Atendido
+                            </button>` : `<span class="text-[10px] text-slate-400">${o.attendedAt?.toDate ? o.attendedAt.toDate().toLocaleDateString('pt-BR') : ''}</span>`}
+                        </td>
+                    </tr>`;
+                }).join('')}</tbody>
+            </table>`;
+
+        container.innerHTML = `
+            <div class="space-y-4">
+                <div class="flex justify-between items-center">
+                    <h4 class="text-sm font-black text-slate-800">Pedidos ao Almoxarifado</h4>
+                    <button onclick="window._pharmacyDashboard?._openNewOrderModal()"
+                        class="text-xs font-bold px-3 py-1.5 rounded-lg bg-violet-600 hover:bg-violet-700 text-white transition flex items-center gap-1">
+                        <i data-lucide="plus" class="w-3.5 h-3.5"></i> Novo Pedido
+                    </button>
+                </div>
+                ${suggestHtml}
+                ${ordersHtml}
+            </div>`;
+        if (window.lucide) window.lucide.createIcons();
+    }
+
+    async _createSuggestedOrder(medicationName, sectorId, sectorName, minStock) {
+        try {
+            await createPurchaseOrder(state.establishmentId, {
+                medicationName, sectorId, sectorName,
+                requestedQty: minStock * 2,
+                requestedBy: state.user?.uid,
+                notes: 'Gerado automaticamente — abaixo do estoque mínimo',
+            });
+            if (window.Toast) window.Toast.success('Pedido criado.');
+            await this._openStockModule('orders');
+        } catch (err) {
+            if (window.Toast) window.Toast.error(err.message);
+        }
+    }
+
+    async _attendOrder(orderId) {
+        try {
+            await attendPurchaseOrder(state.establishmentId, orderId);
+            if (window.Toast) window.Toast.success('Pedido marcado como atendido.');
+            await this._openStockModule('orders');
+        } catch (err) {
+            if (window.Toast) window.Toast.error(err.message);
+        }
+    }
+
+    _openNewOrderModal() {
+        const modal = document.createElement('div');
+        modal.className = 'fixed inset-0 z-50 bg-slate-900/60 flex items-center justify-center p-4';
+        modal.innerHTML = `
+            <div class="bg-white rounded-2xl shadow-2xl w-full max-w-md p-6 space-y-4">
+                <h3 class="font-black text-slate-800">Novo Pedido ao Almoxarifado</h3>
+                <div class="space-y-3">
+                    <div>
+                        <label class="text-xs font-bold text-slate-600 block mb-1">Medicamento *</label>
+                        <input id="ord-med" type="text" placeholder="Nome do medicamento"
+                            class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm focus:ring-2 focus:ring-violet-400 outline-none">
+                    </div>
+                    <div class="grid grid-cols-2 gap-3">
+                        <div>
+                            <label class="text-xs font-bold text-slate-600 block mb-1">Quantidade *</label>
+                            <input id="ord-qty" type="number" min="1" placeholder="0"
+                                class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm focus:ring-2 focus:ring-violet-400 outline-none font-bold">
+                        </div>
+                        <div>
+                            <label class="text-xs font-bold text-slate-600 block mb-1">Setor</label>
+                            <input id="ord-sector" type="text" placeholder="Ex: UTI"
+                                class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm focus:ring-2 focus:ring-violet-400 outline-none">
+                        </div>
+                    </div>
+                    <div>
+                        <label class="text-xs font-bold text-slate-600 block mb-1">Observações</label>
+                        <textarea id="ord-notes" rows="2" class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm focus:ring-2 focus:ring-violet-400 outline-none resize-none"></textarea>
+                    </div>
+                </div>
+                <div class="flex gap-2">
+                    <button id="ord-cancel" class="flex-1 text-xs font-bold px-3 py-2 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-600 transition">Cancelar</button>
+                    <button id="ord-confirm" class="flex-1 text-xs font-bold px-3 py-2 rounded-lg bg-violet-600 hover:bg-violet-700 text-white transition">Criar Pedido</button>
+                </div>
+            </div>`;
+        document.body.appendChild(modal);
+
+        modal.querySelector('#ord-cancel').onclick = () => modal.remove();
+        modal.querySelector('#ord-confirm').onclick = async () => {
+            const med     = modal.querySelector('#ord-med').value.trim();
+            const qty     = Number(modal.querySelector('#ord-qty').value);
+            const sector  = modal.querySelector('#ord-sector').value.trim() || 'Central';
+            const notes   = modal.querySelector('#ord-notes').value.trim();
+            if (!med || !qty) { if (window.Toast) window.Toast.error('Preencha medicamento e quantidade.'); return; }
+            const btn = modal.querySelector('#ord-confirm');
+            btn.disabled = true; btn.textContent = 'Salvando…';
+            try {
+                await createPurchaseOrder(state.establishmentId, {
+                    medicationName: med,
+                    requestedQty:   qty,
+                    sectorName:     sector,
+                    sectorId:       sector.toLowerCase().replace(/\s+/g, '_'),
+                    requestedBy:    state.user?.uid,
+                    notes,
+                });
+                modal.remove();
+                if (window.Toast) window.Toast.success('Pedido criado.');
+                await this._openStockModule('orders');
+            } catch (err) {
+                btn.disabled = false; btn.textContent = 'Criar Pedido';
+                if (window.Toast) window.Toast.error(err.message);
+            }
+        };
+    }
+
+    // ── Alertas ───────────────────────────────────────────────────────────────
+
+    async _renderAlerts(container) {
+        const [expiring30, expiring60, lowStock] = await Promise.all([
+            fetchExpiringStock(state.establishmentId, 30),
+            fetchExpiringStock(state.establishmentId, 60),
+            fetchLowStock(state.establishmentId),
+        ]);
+
+        const alertSection = (title, color, items, renderFn) =>
+            items.length === 0 ? '' : `
+                <div class="mb-4">
+                    <h4 class="text-xs font-black text-slate-700 mb-2 uppercase tracking-wider">${title} (${items.length})</h4>
+                    <div class="space-y-1.5">${items.map(renderFn).join('')}</div>
+                </div>`;
+
+        const expRow = s => {
+            const daysLeft = Math.ceil((new Date(s.expirationDate + 'T00:00:00') - new Date()) / 86400000);
+            const color = daysLeft <= 0 ? 'border-red-200 bg-red-50' : daysLeft <= 30 ? 'border-amber-200 bg-amber-50' : 'border-orange-200 bg-orange-50';
+            return `<div class="flex items-center justify-between px-3 py-2 rounded-lg border ${color} text-xs">
+                <span class="font-semibold text-slate-800">${s.medicationName}</span>
+                <span class="text-slate-500 text-[10px]">Lote ${s.lot} · ${s.sectorName}</span>
+                <span class="font-bold ${daysLeft <= 0 ? 'text-red-700' : 'text-amber-700'}">${daysLeft <= 0 ? 'VENCIDO' : daysLeft + ' dias'}</span>
+            </div>`;
+        };
+
+        const lowRow = s => `
+            <div class="flex items-center justify-between px-3 py-2 rounded-lg border border-orange-200 bg-orange-50 text-xs">
+                <span class="font-semibold text-slate-800">${s.medicationName}</span>
+                <span class="text-slate-500 text-[10px]">${s.sectorName}</span>
+                <span class="font-bold text-orange-700">${s.quantity} / mín ${s.minStock}</span>
+            </div>`;
+
+        const expired = expiring30.filter(s => new Date(s.expirationDate + 'T00:00:00') < new Date());
+        const exp30   = expiring30.filter(s => new Date(s.expirationDate + 'T00:00:00') >= new Date());
+        const exp60   = expiring60.filter(s => !expiring30.find(e => e.id === s.id));
+
+        const html = [
+            alertSection('🔴 VENCIDOS',         'red',    expired, expRow),
+            alertSection('🟡 Vencem em 30 dias', 'amber',  exp30,   expRow),
+            alertSection('🟠 Vencem em 31–60 dias','orange',exp60,  expRow),
+            alertSection('📉 Estoque Baixo',     'orange', lowStock, lowRow),
+        ].join('') || `<p class="text-sm text-slate-400 text-center py-10">✅ Nenhum alerta de estoque no momento.</p>`;
+
+        container.innerHTML = `<div class="space-y-2">${html}</div>`;
+    }
+
+    // ── Dispensar FEFO ────────────────────────────────────────────────────────
+
+    _renderDispenseForm(container) {
+        container.innerHTML = `
+            <div class="max-w-md space-y-4">
+                <p class="text-xs text-slate-500">Registra saída de estoque com seleção automática de lote por FEFO (first-expired-first-out).</p>
+                <div class="space-y-3">
+                    <div>
+                        <label class="text-xs font-bold text-slate-600 block mb-1">Medicamento *</label>
+                        <input id="disp-med" type="text" placeholder="Nome exato do medicamento"
+                            class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm focus:ring-2 focus:ring-violet-400 outline-none">
+                    </div>
+                    <div class="grid grid-cols-2 gap-3">
+                        <div>
+                            <label class="text-xs font-bold text-slate-600 block mb-1">Quantidade *</label>
+                            <input id="disp-qty" type="number" min="1" placeholder="0"
+                                class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm focus:ring-2 focus:ring-violet-400 outline-none font-bold">
+                        </div>
+                        <div>
+                            <label class="text-xs font-bold text-slate-600 block mb-1">Setor</label>
+                            <input id="disp-sector" type="text" placeholder="Ex: UTI"
+                                class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm focus:ring-2 focus:ring-violet-400 outline-none">
+                        </div>
+                    </div>
+                    <div>
+                        <label class="text-xs font-bold text-slate-600 block mb-1">Paciente</label>
+                        <input id="disp-patient" type="text" placeholder="Nome do paciente"
+                            class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm focus:ring-2 focus:ring-violet-400 outline-none">
+                    </div>
+                </div>
+                <div id="fefo-preview" class="hidden p-3 bg-violet-50 border border-violet-200 rounded-xl text-xs"></div>
+                <div class="flex gap-2">
+                    <button id="disp-preview-btn"
+                        class="flex-1 text-xs font-bold px-3 py-2 rounded-lg bg-slate-200 hover:bg-slate-300 text-slate-700 transition">
+                        Pré-visualizar FEFO
+                    </button>
+                    <button id="disp-confirm-btn"
+                        class="flex-1 text-xs font-bold px-3 py-2 rounded-lg bg-violet-600 hover:bg-violet-700 text-white transition">
+                        Dispensar
+                    </button>
+                </div>
+                <div id="disp-result" class="hidden"></div>
+            </div>`;
+        if (window.lucide) window.lucide.createIcons();
+
+        const previewBtn = container.querySelector('#disp-preview-btn');
+        const confirmBtn = container.querySelector('#disp-confirm-btn');
+
+        previewBtn?.addEventListener('click', async () => {
+            const med    = container.querySelector('#disp-med')?.value?.trim();
+            const sector = container.querySelector('#disp-sector')?.value?.trim();
+            const sectorId = sector ? sector.toLowerCase().replace(/\s+/g, '_') : 'central';
+            if (!med) { if (window.Toast) window.Toast.error('Informe o medicamento.'); return; }
+
+            const lots = await fetchFefoLots(state.establishmentId, med, sectorId);
+            const preview = document.getElementById('fefo-preview');
+            if (!preview) return;
+
+            if (lots.length === 0) {
+                preview.innerHTML = `<p class="text-red-600 font-bold">Nenhum lote disponível para "${med}" no setor "${sector || 'central'}".</p>`;
+            } else {
+                preview.innerHTML = `<p class="font-bold text-violet-800 mb-2">Lotes disponíveis (ordem FEFO):</p>
+                    ${lots.map((l, i) => `<div class="flex justify-between py-0.5 ${i === 0 ? 'font-bold text-violet-700' : 'text-slate-600'}">
+                        <span>${i === 0 ? '▶ ' : ''}Lote ${l.lot}</span>
+                        <span>Val: ${l.expirationDate}</span>
+                        <span>${l.quantity} un.</span>
+                    </div>`).join('')}`;
+            }
+            preview.classList.remove('hidden');
+        });
+
+        confirmBtn?.addEventListener('click', async () => {
+            const med        = container.querySelector('#disp-med')?.value?.trim();
+            const qty        = Number(container.querySelector('#disp-qty')?.value || 0);
+            const sectorRaw  = container.querySelector('#disp-sector')?.value?.trim() || 'Central';
+            const patientName= container.querySelector('#disp-patient')?.value?.trim();
+            const sectorId   = sectorRaw.toLowerCase().replace(/\s+/g, '_');
+
+            if (!med || !qty) { if (window.Toast) window.Toast.error('Preencha medicamento e quantidade.'); return; }
+            confirmBtn.disabled = true; confirmBtn.textContent = 'Processando…';
+            try {
+                const consumed = await dispense(state.establishmentId, {
+                    medicationName: med, quantity: qty,
+                    sectorId, sectorName: sectorRaw,
+                    patientName: patientName || null,
+                    technicianId: state.user?.uid,
+                });
+                const result = document.getElementById('disp-result');
+                if (result) {
+                    result.innerHTML = `<div class="p-3 bg-emerald-50 border border-emerald-200 rounded-xl text-xs">
+                        <p class="font-bold text-emerald-800 mb-1">✓ Dispensação registrada</p>
+                        ${consumed.map(c => `<div class="text-emerald-700">Lote ${c.lot} — ${c.dispensed} un. (val: ${c.expirationDate})</div>`).join('')}
+                    </div>`;
+                    result.classList.remove('hidden');
+                }
+                if (window.Toast) window.Toast.success('Dispensação registrada com FEFO.');
+            } catch (err) {
+                if (window.Toast) window.Toast.error(err.message);
+            } finally {
+                confirmBtn.disabled = false; confirmBtn.textContent = 'Dispensar';
+            }
+        });
     }
 
     async _generateAndDownloadSngpc(yearMonth) {
