@@ -257,6 +257,9 @@ export class HospitalPrescriptionModal {
         const isSpecialStr = this.container.querySelector(`#field-special-${categoryId}`)?.value;
         const isSpecial = isSpecialStr === 'true';
 
+        const isHighAlert = this.container.querySelector(`#field-high-alert-${categoryId}`)?.value === 'true';
+        const lista344   = this.container.querySelector(`#field-lista-344-${categoryId}`)?.value || null;
+
         return {
             category: categoryId,
             name, dose, via,
@@ -264,6 +267,8 @@ export class HospitalPrescriptionModal {
             diluent, speed,
             observation: obs,
             is_special_request: isSpecial,
+            is_high_alert: isHighAlert,
+            lista_344: lista344 || null,
             schedule: [],
             administered: false
         };
@@ -374,7 +379,9 @@ export class HospitalPrescriptionModal {
                             html += `
                             <div class="p-3 border-b border-slate-50 hover:bg-emerald-50 cursor-pointer transition flex flex-col gap-1 med-option ${isExceptional ? 'hover:bg-amber-50' : ''}"
                                  data-name="${tradeDisplay}" data-dose="${v.concentration || ''} ${v.form || ''}"
-                                 data-special="${isExceptional}" data-source="${source}" data-id="${id}">
+                                 data-special="${isExceptional}" data-source="${source}" data-id="${id}"
+                                 data-high-alert="${v.is_high_alert ? 'true' : 'false'}"
+                                 data-lista-344="${v.lista_344 || ''}">
                                 <div class="flex items-center justify-between">
                                     <strong class="text-xs text-slate-700">${tradeDisplay}</strong>
                                     <div class="flex items-center gap-1">${highAlert}${sourceBadge}</div>
@@ -442,7 +449,24 @@ export class HospitalPrescriptionModal {
         const specHidden = this.container.querySelector(`#field-special-${categoryId}`);
         if (specHidden) specHidden.value = el.dataset.special === "true" ? "true" : "false";
 
+        // Persistir flags clínicas para cálculo de pharmacy_status
+        this._setHidden(categoryId, 'high-alert', el.dataset.highAlert || 'false');
+        this._setHidden(categoryId, 'lista-344',  el.dataset.lista344 || '');
+
         resultsContainer.classList.add('hidden');
+    }
+
+    _setHidden(categoryId, key, value) {
+        const id = `field-${key}-${categoryId}`;
+        let el = this.container.querySelector(`#${id}`);
+        if (!el) {
+            el = document.createElement('input');
+            el.type = 'hidden';
+            el.id = id;
+            const form = this.container.querySelector(`#insert-form-${categoryId}`);
+            if (form) form.appendChild(el);
+        }
+        el.value = value;
     }
 
     // ── Modal de justificativa clínica para prescrição excepcional ───────

@@ -64,6 +64,7 @@ import {
 } from './modules/pharmacyModule.js';
 
 import { PharmacyDashboard } from './ui/PharmacyDashboard.js';
+import { calcPharmacyStatus } from './services/pharmacyValidationService.js';
 import { calculateExpiration } from './modules/prescriptionModule.js';
 import { nursingModule, initNursingModule, batchCloseAttendances } from './modules/nursingModule.js';
 import { doctorTemplateEngine } from './services/DoctorTemplateEngine.js';
@@ -3877,6 +3878,9 @@ document.body.addEventListener('click', async (e) => {
                 const finalPresc = {
                     ...prescription,
                     dispensationStatus: prescription.dispensationStatus || 'PENDING_DISPENSATION',
+                    pharmacy_status: editIndex >= 0
+                        ? (prescription.pharmacy_status || calcPharmacyStatus(prescription.items || []))
+                        : calcPharmacyStatus(prescription.items || []),
                     expires_at: expiresAtDate ? expiresAtDate.toISOString() : null,
                     prescription_type: 'INPATIENT'
                 };
