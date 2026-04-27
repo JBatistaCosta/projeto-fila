@@ -357,7 +357,7 @@ export class PrescriptionModal {
                                 (m.ingredients && m.ingredients.some(i => (i.name || '').toLowerCase().includes(term)))
                             );
                         })
-                        .map(m => ({ source: 'regular', id: m.id, data: { ...m, trade_name: m.brandName || m.name } }));
+                        .map(m => ({ source: 'catalog', id: m.id, data: { ...m, trade_name: m.brandName || m.name } }));
                     catalogMatches.forEach(r => results.unshift(r));
 
                     if (results.length === 0) {
@@ -378,10 +378,11 @@ export class PrescriptionModal {
 
                     // Agrupa resultados por fonte para headers separadores
                     const groups = [
-                        { key: 'personal',     label: 'Favoritos Pessoais', color: 'text-violet-700 bg-violet-50 border-violet-100' },
-                        { key: 'regular',      label: 'Regular (Personalizadas)', color: 'text-pink-700 bg-pink-50 border-pink-100' },
-                        { key: 'institutional', label: 'Padronizados',       color: 'text-teal-700 bg-teal-50 border-teal-100' },
-                        { key: 'global',        label: 'Catálogo Global',    color: 'text-blue-700 bg-blue-50 border-blue-100' },
+                        { key: 'personal',      label: 'Favoritos Pessoais',        color: 'text-violet-700 bg-violet-50 border-violet-100' },
+                        { key: 'catalog',       label: 'Catálogo de Medicamentos',  color: 'text-emerald-700 bg-emerald-50 border-emerald-100' },
+                        { key: 'regular',       label: 'Personalizadas',            color: 'text-pink-700 bg-pink-50 border-pink-100' },
+                        { key: 'institutional', label: 'Padronizados',              color: 'text-teal-700 bg-teal-50 border-teal-100' },
+                        { key: 'global',        label: 'Catálogo Global',           color: 'text-blue-700 bg-blue-50 border-blue-100' },
                     ];
 
                     let html = '';
