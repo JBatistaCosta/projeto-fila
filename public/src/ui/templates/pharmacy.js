@@ -1,25 +1,42 @@
-export const pharmacy = () => {
+export const pharmacy = (patients, userId, state) => {
+    const p = state?.permissions || {};
+    const isAdmin = p.is_sys_admin || p.module_admin;
+
+    const showDispense  = isAdmin || p.module_pharmacy_dispense  || p.module_pharmacy;
+    const showStock     = isAdmin || p.module_pharmacy_stock     || p.module_pharmacy;
+    const showReturns   = showDispense || showStock;
+
+    const firstActiveTab = showDispense ? 'dispensation-queue' : showStock ? 'local-stock' : null;
+
+    const tabBtn = (tab, label, badge = '') => {
+        const isFirst = tab === firstActiveTab;
+        return `<button data-action="pharmacy-switch-tab" data-tab="${tab}"
+            class="pharmacy-tab-btn ${isFirst ? 'active border-emerald-600 text-emerald-600' : 'border-transparent text-slate-500'} relative min-w-0 flex-1 md:flex-none overflow-hidden bg-white py-3 px-5 text-sm font-bold text-center hover:bg-slate-50 focus:z-10 border-b-2 transition-colors">
+            ${label}${badge}
+        </button>`;
+    };
+
     return `
         <div class="animate-in fade-in duration-500 flex flex-col h-full bg-slate-50/50">
-            
+
             <!-- Cabeçalho Principal -->
             <div class="bg-white border-b px-6 py-4 flex flex-col md:flex-row md:items-center justify-between gap-4 sticky top-0 z-20">
                 <div class="flex items-center gap-3">
-                    <div class="w-10 h-10 bg-violet-100 text-violet-600 rounded-xl flex items-center justify-center shadow-inner">
-                        <i data-lucide="pill" class="w-5 h-5"></i>
+                    <div class="w-10 h-10 bg-emerald-100 text-emerald-600 rounded-xl flex items-center justify-center shadow-inner">
+                        <i data-lucide="flask-conical" class="w-5 h-5"></i>
                     </div>
                     <div>
-                        <h2 class="text-xl font-black text-slate-800 tracking-tight leading-tight">Módulo de Farmácia</h2>
-                        <p class="text-xs text-slate-500 font-medium">Gestão de Estoque Local e Dispensação</p>
+                        <h2 class="text-xl font-black text-slate-800 tracking-tight leading-tight">Farmácia Hospitalar</h2>
+                        <p class="text-xs text-slate-500 font-medium">Dispensação, Estoque e Validação Clínica</p>
                     </div>
                 </div>
-                
+
                 <div class="flex items-center gap-3">
                     <div class="relative">
                         <div class="absolute inset-y-0 left-0 flex items-center pl-3 pointer-events-none text-slate-400">
                             <i data-lucide="map-pin" class="w-4 h-4"></i>
                         </div>
-                        <select id="pharmacy-location-select" class="pl-9 pr-8 py-2 bg-white border border-slate-200 rounded-lg text-sm font-semibold text-slate-700 focus:outline-none focus:ring-2 focus:ring-violet-500 focus:border-transparent min-w-[250px] appearance-none cursor-pointer hover:bg-slate-50 transition">
+                        <select id="pharmacy-location-select" class="pl-9 pr-8 py-2 bg-white border border-slate-200 rounded-lg text-sm font-semibold text-slate-700 focus:outline-none focus:ring-2 focus:ring-emerald-500 focus:border-transparent min-w-[250px] appearance-none cursor-pointer hover:bg-slate-50 transition">
                             <option value="">Carregando locais...</option>
                         </select>
                         <div class="absolute inset-y-0 right-0 flex items-center pr-3 mx-2 pointer-events-none text-slate-400">
@@ -27,7 +44,7 @@ export const pharmacy = () => {
                         </div>
                     </div>
                     <button data-action="load-pharmacy-data" title="Recarregar Dados"
-                        class="p-2 text-slate-400 hover:text-violet-600 hover:bg-violet-50 rounded-lg transition-colors border border-transparent hover:border-violet-200">
+                        class="p-2 text-slate-400 hover:text-emerald-600 hover:bg-emerald-50 rounded-lg transition-colors border border-transparent hover:border-emerald-200">
                         <i data-lucide="refresh-cw" class="w-5 h-5"></i>
                     </button>
                 </div>
@@ -35,17 +52,10 @@ export const pharmacy = () => {
 
             <!-- Navegação por Abas -->
             <div class="px-6 pt-4 bg-white border-b">
-                <nav class="flex space-x-1" aria-label="Tabs" id="pharmacy-tabs">
-                    <button data-action="pharmacy-switch-tab" data-tab="dispensation-queue" class="pharmacy-tab-btn active relative min-w-0 flex-1 md:flex-none overflow-hidden bg-white py-3 px-6 text-sm font-bold text-center hover:bg-slate-50 focus:z-10 border-b-2 border-violet-600 text-violet-600 transition-colors">
-                        Fila de Dispensação
-                        <span id="pharmacy-queue-badge" class="ml-2 inline-flex items-center px-2 py-0.5 rounded-full text-xs font-semibold bg-violet-100 text-violet-700 hidden">0</span>
-                    </button>
-                    <button data-action="pharmacy-switch-tab" data-tab="local-stock" class="pharmacy-tab-btn relative min-w-0 flex-1 md:flex-none overflow-hidden bg-white py-3 px-6 text-sm font-bold text-center hover:bg-slate-50 focus:z-10 border-b-2 border-transparent text-slate-500 transition-colors">
-                        Estoque Local
-                    </button>
-                    <button data-action="pharmacy-switch-tab" data-tab="returns" class="pharmacy-tab-btn relative min-w-0 flex-1 md:flex-none overflow-hidden bg-white py-3 px-6 text-sm font-bold text-center hover:bg-slate-50 focus:z-10 border-b-2 border-transparent text-slate-500 transition-colors">
-                        Devoluções / Estornos
-                    </button>
+                <nav class="flex space-x-1 overflow-x-auto" aria-label="Tabs" id="pharmacy-tabs">
+                    ${showDispense  ? tabBtn('dispensation-queue', 'Fila de Dispensação', `<span id="pharmacy-queue-badge" class="ml-2 inline-flex items-center px-2 py-0.5 rounded-full text-xs font-semibold bg-emerald-100 text-emerald-700 hidden">0</span>`) : ''}
+                    ${showStock     ? tabBtn('local-stock',        'Estoque Local')  : ''}
+                    ${showReturns   ? tabBtn('returns',            'Devoluções / Estornos') : ''}
                 </nav>
             </div>
 
