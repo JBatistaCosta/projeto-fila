@@ -344,6 +344,22 @@ export class PrescriptionModal {
                         institutionalCache: this._institutionalIds,
                     });
 
+                    // Injeta medicamentos do catálogo local (MedicationManager) que casem com o termo
+                    const seenNames = new Set(results.map(r => (r.data.name || '').toLowerCase()));
+                    const catalogMatches = (this.medCatalog || [])
+                        .filter(m => {
+                            const nameLow = (m.name || '').toLowerCase();
+                            if (seenNames.has(nameLow)) return false;
+                            return (
+                                nameLow.includes(term) ||
+                                (m.brandName && m.brandName.toLowerCase().includes(term)) ||
+                                (m.concentration && m.concentration.toLowerCase().includes(term)) ||
+                                (m.ingredients && m.ingredients.some(i => (i.name || '').toLowerCase().includes(term)))
+                            );
+                        })
+                        .map(m => ({ source: 'regular', id: m.id, data: { ...m, trade_name: m.brandName || m.name } }));
+                    catalogMatches.forEach(r => results.unshift(r));
+
                     if (results.length === 0) {
                         resultsContainer.innerHTML = `
                             <div class="p-3">
