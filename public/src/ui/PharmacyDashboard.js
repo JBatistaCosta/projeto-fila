@@ -16,6 +16,7 @@ import {
     dispense, fetchDispensations,
     createPurchaseOrder, fetchPurchaseOrders, attendPurchaseOrder,
 } from '../services/pharmacyStockService.js';
+import { getMedicationCatalog } from '../services/prescriptionService.js';
 
 // ── Definição dos módulos disponíveis por sub-permissão ───────────────────────
 const PHARMACY_MODULES = [
@@ -61,6 +62,17 @@ const PHARMACY_MODULES = [
         badge: 'bg-amber-100 text-amber-700',
         description: 'Livro digital de entorpecentes e psicotrópicos. Geração de balanço SNGPC.',
         tab: 'controlled',
+        phase: 0,
+    },
+    {
+        id: 'catalog',
+        permission: 'module_pharmacy_stock',
+        label: 'Catálogo de Medicamentos',
+        icon: 'book-marked',
+        color: 'bg-violet-50 text-violet-600 border-violet-200',
+        badge: 'bg-violet-100 text-violet-700',
+        description: 'Cadastro e edição de medicamentos da unidade. Dados clínicos, protocolos e classificações.',
+        tab: 'catalog',
         phase: 0,
     },
 ];
@@ -137,6 +149,8 @@ export class PharmacyDashboard {
                 this._openControlledModule();
             } else if (moduleId === 'stock') {
                 this._openStockModule();
+            } else if (moduleId === 'catalog') {
+                this._openCatalogModule();
             } else {
                 this._showLegacyView(m.tab);
             }
@@ -706,6 +720,17 @@ export class PharmacyDashboard {
     }
 
     // ═══════════════════════════════════════════════════════════════════════════
+    // ── MÓDULO CATÁLOGO ───────────────────────────────────────────────────────
+    // ═══════════════════════════════════════════════════════════════════════════
+
+    async _openCatalogModule() {
+        const { MedicationManager } = await import('./MedicationManager.js');
+        const mgr = new MedicationManager();
+        mgr.onClose = () => { this._medCatalog = null; }; // invalida cache ao fechar
+        await mgr.open();
+    }
+
+    // ═══════════════════════════════════════════════════════════════════════════
     // ── MÓDULO ESTOQUE ────────────────────────────────────────────────────────
     // ═══════════════════════════════════════════════════════════════════════════
 
@@ -714,6 +739,11 @@ export class PharmacyDashboard {
         if (!area) return;
         this._stockActiveTab = tab;
         this._stockFilters   = filters;
+
+        // Pré-carrega catálogo para autocomplete no modal de NF
+        if (!this._medCatalog) {
+            this._medCatalog = await getMedicationCatalog().catch(() => []);
+        }
 
         area.innerHTML = this._stockShellHtml(tab, filters);
         if (window.lucide) window.lucide.createIcons();
@@ -880,8 +910,14 @@ export class PharmacyDashboard {
                 <div class="grid grid-cols-2 gap-3">
                     <div class="col-span-2">
                         <label class="text-xs font-bold text-slate-600 block mb-1">Medicamento *</label>
-                        <input id="se-med" type="text" placeholder="Nome do medicamento"
+                        <input id="se-med" type="text" list="se-med-list" placeholder="Nome do medicamento"
                             class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm focus:ring-2 focus:ring-emerald-400 outline-none">
+                        <datalist id="se-med-list">
+                            ${(this._medCatalog || []).map(m => {
+                                const label = [m.brandName, m.concentration].filter(Boolean).join(' — ');
+                                return `<option value="${m.name}"${label ? ` label="${label}"` : ''}></option>`;
+                            }).join('')}
+                        </datalist>
                     </div>
                     <div>
                         <label class="text-xs font-bold text-slate-600 block mb-1">Lote *</label>
