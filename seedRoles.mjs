@@ -110,6 +110,61 @@ const defaultRoles = [
             { key: 'councilCustomAcronym', name: 'Sigla Customizada',  type: 'text', required: false, label: 'Sigla Customizada' }
         ],
         created_at: new Date()
+    },
+    {
+        name: 'Farmacêutico Clínico', name_female: 'Farmacêutica Clínica', acronym: 'Farm.', acronym_female: 'Farma.',
+        cbo: '2234-05', description: 'Farmacêutico responsável pela validação clínica de prescrições, intervenções farmacêuticas e monitoramento de segurança.',
+        is_system: true, institution_id: null,
+        permissions: {
+            module_pharmacy: true,
+            module_pharmacy_validate: true,
+            module_pharmacy_controlled: true,
+            module_medical_record: true
+        },
+        allowedModules: ['pharmacy', 'pharmacy_validate', 'pharmacy_controlled', 'monitoring', 'panel'],
+        required_fields: [
+            { key: 'councilNumber',        name: 'Número do CRF',     type: 'text', required: true,  label: 'Número do CRF' },
+            { key: 'councilUF',            name: 'UF do CRF',         type: 'uf',   required: true,  label: 'UF do CRF' },
+            { key: 'councilAcronym',       name: 'Sigla do Conselho', type: 'text', required: false, label: 'Sigla do Conselho' },
+            { key: 'councilCustomAcronym', name: 'Sigla Customizada', type: 'text', required: false, label: 'Sigla Customizada' }
+        ],
+        created_at: new Date()
+    },
+    {
+        name: 'Farmacêutico de Logística', name_female: 'Farmacêutica de Logística', acronym: 'Farm.', acronym_female: 'Farma.',
+        cbo: '2234-05', description: 'Farmacêutico responsável pela gestão de estoque, controlados (Lista 344/SNGPC), recebimento e dispensação.',
+        is_system: true, institution_id: null,
+        permissions: {
+            module_pharmacy: true,
+            module_pharmacy_stock: true,
+            module_pharmacy_dispense: true,
+            module_pharmacy_controlled: true
+        },
+        allowedModules: ['pharmacy', 'pharmacy_stock', 'pharmacy_dispense', 'pharmacy_controlled', 'monitoring', 'panel'],
+        required_fields: [
+            { key: 'councilNumber',        name: 'Número do CRF',     type: 'text', required: true,  label: 'Número do CRF' },
+            { key: 'councilUF',            name: 'UF do CRF',         type: 'uf',   required: true,  label: 'UF do CRF' },
+            { key: 'councilAcronym',       name: 'Sigla do Conselho', type: 'text', required: false, label: 'Sigla do Conselho' },
+            { key: 'councilCustomAcronym', name: 'Sigla Customizada', type: 'text', required: false, label: 'Sigla Customizada' }
+        ],
+        created_at: new Date()
+    },
+    {
+        name: 'Auxiliar de Farmácia', name_female: 'Auxiliar de Farmácia', acronym: 'Aux.', acronym_female: 'Aux.',
+        cbo: '3251-05', description: 'Técnico ou auxiliar de farmácia responsável por separação, fracionamento e entrega de doses ao setor.',
+        is_system: true, institution_id: null,
+        permissions: {
+            module_pharmacy: true,
+            module_pharmacy_dispense: true
+        },
+        allowedModules: ['pharmacy', 'pharmacy_dispense', 'panel'],
+        required_fields: [
+            { key: 'councilNumber',        name: 'Número do Conselho', type: 'text', required: false, label: 'Número do Conselho' },
+            { key: 'councilUF',            name: 'UF do Conselho',     type: 'uf',   required: false, label: 'UF do Conselho' },
+            { key: 'councilAcronym',       name: 'Sigla do Conselho',  type: 'text', required: false, label: 'Sigla do Conselho' },
+            { key: 'councilCustomAcronym', name: 'Sigla Customizada',  type: 'text', required: false, label: 'Sigla Customizada' }
+        ],
+        created_at: new Date()
     }
 ];
 
@@ -117,10 +172,15 @@ async function run() {
     console.log("Checando roles globais...");
     const q = query(collection(db, 'app_roles'), where('institution_id', '==', null));
     const snap = await getDocs(q);
-    console.log(`Encontrados ${snap.size} roles globais.`);
-    if (snap.empty) {
-        console.log("Injetando default roles...");
-        for (const r of defaultRoles) {
+    const existingNames = new Set(snap.docs.map(d => d.data().name));
+    console.log(`Encontrados ${snap.size} roles globais existentes.`);
+
+    const missing = defaultRoles.filter(r => !existingNames.has(r.name));
+    if (missing.length === 0) {
+        console.log("Nenhuma role nova para injetar.");
+    } else {
+        console.log(`Injetando ${missing.length} role(s) nova(s): ${missing.map(r => r.name).join(', ')}`);
+        for (const r of missing) {
             await addDoc(collection(db, 'app_roles'), r);
         }
         console.log("Injeção completada.");
