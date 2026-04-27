@@ -926,15 +926,21 @@ export class PrescriptionModal {
         dropdown.style.top = '100%';
         dropdown.style.left = '0';
 
-        dropdown.innerHTML = matches.map((m, idx) => `
+        dropdown.innerHTML = matches.map((m, idx) => {
+            const badges = [];
+            if (m.is_high_alert) badges.push('<span class="bg-red-600 text-white text-[9px] font-bold px-1.5 py-0.5 rounded uppercase tracking-wide" title="Medicamento Potencialmente Perigoso (ISMP)">⚠️ Alto Risco</span>');
+            if (m.lista_344) badges.push(`<span class="bg-yellow-100 text-yellow-800 border border-yellow-300 text-[9px] font-bold px-1.5 py-0.5 rounded uppercase" title="Portaria 344/98">${m.lista_344}</span>`);
+            if (m.tarja === 'preta') badges.push('<span class="bg-black text-white text-[9px] font-bold px-1.5 py-0.5 rounded uppercase">Tarja Preta</span>');
+            else if (m.tarja === 'vermelha') badges.push('<span class="bg-red-100 text-red-700 border border-red-300 text-[9px] font-bold px-1.5 py-0.5 rounded uppercase">Tarja Vermelha</span>');
+            return `
             <div class="p-3 border-b hover:bg-blue-50 cursor-pointer transition text-sm flex justify-between items-center" data-idx="${idx}">
                 <div>
-                    <div class="font-bold text-gray-800">${m.name}</div>
+                    <div class="font-bold text-gray-800 flex items-center gap-1.5 flex-wrap">${m.name} ${badges.join(' ')}</div>
                     ${m.brandName && m.brandName !== m.name ? `<div class="text-xs text-blue-600">Marca: ${m.brandName}</div>` : ''}
                 </div>
                 <div class="text-[10px] text-gray-400 bg-gray-100 px-2 py-1 rounded">Selecionar</div>
             </div>
-        `).join('');
+        `;}).join('');
 
         dropdown.querySelectorAll('div[data-idx]').forEach(item => {
             item.onclick = (e) => {

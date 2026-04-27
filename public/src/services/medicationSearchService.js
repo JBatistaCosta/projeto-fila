@@ -84,7 +84,7 @@ export async function searchMedications(term, context, opts = {}) {
                     // Contagem separada (opcional, mas aqui limitamos ao mix)
                     if (institutionalCount >= LIMIT_INSTITUTIONAL) break;
                     
-                    const searchableText = `${data.name || ''} ${data.trade_name || ''} ${data.brandName || ''} ${data.presentation || ''} ${(data.search_terms || []).join(' ')}`.toLowerCase();
+                    const searchableText = `${data.name || ''} ${data.trade_name || ''} ${data.brandName || ''} ${data.presentation || ''} ${data.concentration || ''} ${data.form || ''} ${data.atcCode || ''} ${data.tussCode || ''} ${data.therapeutic_class || ''} ${(data.contraindications || []).join(' ')} ${(data.interactions || []).join(' ')} ${(data.search_terms || []).join(' ')}`.toLowerCase();
                     if (searchableText.includes(termNorm) && !seen.has(id)) {
                         seen.add(id);
                         results.push({ source: sourceName, id, data });
