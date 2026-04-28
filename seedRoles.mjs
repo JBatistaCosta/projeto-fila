@@ -112,7 +112,7 @@ const defaultRoles = [
         created_at: new Date()
     },
     {
-        name: 'Farmacêutico Clínico', name_female: 'Farmacêutica Clínica', acronym: 'Farm.', acronym_female: 'Farma.',
+        name: 'Farmacêutico Clínico', name_female: 'Farmacêutica Clínica', acronym: 'Farm.C', acronym_female: 'Farma.C',
         cbo: '2234-05', description: 'Farmacêutico responsável pela validação clínica de prescrições, intervenções farmacêuticas e monitoramento de segurança.',
         is_system: true, institution_id: null,
         permissions: {
@@ -131,7 +131,7 @@ const defaultRoles = [
         created_at: new Date()
     },
     {
-        name: 'Farmacêutico de Logística', name_female: 'Farmacêutica de Logística', acronym: 'Farm.', acronym_female: 'Farma.',
+        name: 'Farmacêutico de Logística', name_female: 'Farmacêutica de Logística', acronym: 'Farm.L', acronym_female: 'Farma.L',
         cbo: '2234-05', description: 'Farmacêutico responsável pela gestão de estoque, controlados (Lista 344/SNGPC), recebimento e dispensação.',
         is_system: true, institution_id: null,
         permissions: {

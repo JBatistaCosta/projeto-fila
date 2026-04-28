@@ -965,8 +965,9 @@ async function _ctxLoadRoles(institutionId) {
         const roleId = d.id;
         const roleData = d.data();
 
-        // Verifica se o ID deste cargo está no array de cargos do usuário
-        if (userRolesIDs.includes(roleId)) {
+        // Verifica se o ID ou acronym deste cargo está no array de cargos do usuário
+        const roleSlug = roleData.acronym || roleId;
+        if (userRolesIDs.includes(roleId) || userRolesIDs.includes(roleSlug)) {
             _ctxRolesData.push({
                 id: roleId,
                 // Prioriza o 'name' salvo na coleção app_roles. Se falhar, usa o ID.
@@ -1390,7 +1391,8 @@ async function _loadUserPermissions(user, institutionId) {
         const rolesSnap = await getDocs(collection(db, 'app_roles'));
         rolesSnap.forEach(roleDoc => {
             const roleData = roleDoc.data();
-            if (userRoles.includes(roleDoc.id)) {
+            const roleSlug = roleData.acronym || roleDoc.id;
+            if (userRoles.includes(roleDoc.id) || userRoles.includes(roleSlug)) {
                 if (!state.permissions.is_sys_admin && roleData.permissions) {
                     Object.keys(roleData.permissions).forEach(permKey => {
                         if (roleData.permissions[permKey] === true) state.permissions[permKey] = true;
