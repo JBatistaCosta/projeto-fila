@@ -40,6 +40,9 @@ export async function fetchCatalogPage(filters = {}, cursor = null, direction = 
         constraints.push(where(searchField, '>=', term));
         constraints.push(where(searchField, '<=', term + '\uf8ff'));
         constraints.push(orderBy(searchField));
+    } else if (filters.sortField) {
+        // Ordena\u00e7\u00e3o clicada pelo usu\u00e1rio no header da tabela.
+        constraints.push(orderBy(filters.sortField, filters.sortDir === 'desc' ? 'desc' : 'asc'));
     } else {
         constraints.push(orderBy('name'));
     }

@@ -13,6 +13,7 @@ const COLUMN_SCHEMA = [
 
     { id: 'name', group: 'Texto', label: 'Substância', minWidth: '220px', sticky: 'left',
         cellClass: 'py-3 px-4',
+        sortField: 'name',
         render: med => `
             <div class="font-bold text-white text-sm group-hover:text-blue-400 transition-colors leading-tight">${esc(med.name) || ''}</div>
             <div class="text-[10px] text-slate-500 font-mono mt-0.5">${esc(med.id)}</div>` },
@@ -103,14 +104,42 @@ const COLUMN_SCHEMA = [
 
     { id: 'base_cost', group: 'Preço', label: 'PF (R$)', minWidth: '100px',
         cellClass: 'py-3 px-4 text-xs text-emerald-400 font-mono text-right',
+        sortField: 'base_cost',
         render: med => fmtBRL(med.base_cost) },
 
     { id: 'govt_max_price', group: 'Preço', label: 'PMVG (R$)', minWidth: '100px',
         cellClass: 'py-3 px-4 text-xs text-amber-400 font-mono text-right',
+        sortField: 'govt_max_price',
         render: med => fmtBRL(med.govt_max_price) },
+
+    { id: 'quality', group: 'Qualidade', label: 'Qualidade', minWidth: '100px',
+        cellClass: 'py-3 px-4 text-center',
+        sortField: 'regex_confidence',
+        render: med => {
+            const v = med.regex_confidence;
+            const aiOk = med.ai_extraction?.approved === true;
+            // 🟢 alta confiança e/ou IA aprovada
+            // 🟡 confiança média
+            // 🔴 baixa confiança ou ai_required sem aprovação
+            let color = 'slate-600', label = '—', tooltip = 'Sem dados';
+            if (typeof v === 'number') {
+                if (aiOk || v >= 80) {
+                    color = 'emerald'; label = '🟢 Boa'; tooltip = `Regex ${v}%${aiOk ? ' + IA aprovada' : ''}`;
+                } else if (v >= 60) {
+                    color = 'amber'; label = '🟡 Média'; tooltip = `Regex ${v}%`;
+                } else {
+                    color = 'rose'; label = '🔴 Revisar'; tooltip = `Regex ${v}% — requer revisão`;
+                }
+                if (med.ai_required && !aiOk && color !== 'rose') {
+                    color = 'amber'; label = '🟡 IA pendente'; tooltip += ' — IA não aprovada';
+                }
+            }
+            return `<span title="${esc(tooltip)}" class="text-[10px] font-bold bg-${color}-500/10 text-${color}-400 border border-${color}-500/20 px-2 py-0.5 rounded">${label}</span>`;
+        } },
 
     { id: 'regex_confidence', group: 'Qualidade', label: 'Confiança Regex', minWidth: '110px',
         cellClass: 'py-3 px-4 text-center',
+        sortField: 'regex_confidence',
         render: med => {
             const v = med.regex_confidence;
             if (typeof v !== 'number') return `<span class="text-slate-600 text-[10px]">—</span>`;
@@ -132,6 +161,7 @@ const COLUMN_SCHEMA = [
 
     { id: 'updated_at', group: 'Qualidade', label: 'Atualizado', minWidth: '120px',
         cellClass: 'py-3 px-4 text-[10px] text-slate-500 font-mono',
+        sortField: 'updated_at',
         render: med => fmtDate(med.updated_at) },
 
     { id: 'status', group: 'Identificação', label: 'Status', minWidth: '90px',
@@ -394,6 +424,8 @@ let _state = {
     isLoading: false,
     initialized: false,
     visibleColumns: [],
+    sortField: null,   // Firestore field para orderBy (ex: 'regex_confidence')
+    sortDir: 'asc',    // 'asc' | 'desc'
 };
 
 // ── Renderiza header dinâmico ────────────────────────────────────────────────
@@ -401,11 +433,38 @@ function _renderHead() {
     const thead = document.getElementById('catalog-table-head');
     if (!thead) return;
     const cols = _state.visibleColumns.map(getColumn).filter(Boolean);
-    thead.innerHTML = `<tr>${cols.map(c => `
-        <th class="py-3 px-4 text-[10px] uppercase tracking-widest font-bold text-slate-500 ${c.sticky === 'left' ? 'sticky left-0 bg-slate-900 z-30' : ''}"
-            style="min-width: ${c.minWidth || '120px'};">
-            ${esc(c.label)}
-        </th>`).join('')}</tr>`;
+    thead.innerHTML = `<tr>${cols.map(c => {
+        const sortable = !!c.sortField;
+        const isActive = sortable && _state.sortField === c.sortField;
+        const arrow = isActive
+            ? (_state.sortDir === 'asc' ? ' ↑' : ' ↓')
+            : (sortable ? ' <span class="text-slate-700">⇅</span>' : '');
+        const baseCls = `py-3 px-4 text-[10px] uppercase tracking-widest font-bold ${isActive ? 'text-blue-300' : 'text-slate-500'}`;
+        const stickyCls = c.sticky === 'left' ? 'sticky left-0 bg-slate-900 z-30' : '';
+        const interactCls = sortable ? 'cursor-pointer hover:text-slate-200 transition-colors select-none' : '';
+        const dataAttr = sortable ? `data-sort-field="${c.sortField}"` : '';
+        return `<th class="${baseCls} ${stickyCls} ${interactCls}" ${dataAttr} style="min-width: ${c.minWidth || '120px'};">
+            ${esc(c.label)}${arrow}
+        </th>`;
+    }).join('')}</tr>`;
+
+    // Wire-up cliques de ordenação
+    thead.querySelectorAll('th[data-sort-field]').forEach(th => {
+        th.addEventListener('click', () => {
+            const field = th.dataset.sortField;
+            // Toggle: asc → desc → off
+            if (_state.sortField === field) {
+                if (_state.sortDir === 'asc') _state.sortDir = 'desc';
+                else { _state.sortField = null; _state.sortDir = 'asc'; }
+            } else {
+                _state.sortField = field;
+                _state.sortDir = 'asc';
+            }
+            _state.currentPage = 0;
+            _renderHead();
+            _loadPage(null, null);
+        });
+    });
 }
 
 window.initCatalogExplorer = async function () {
@@ -628,7 +687,10 @@ async function _loadPage(cursor, direction) {
     nextBtn.classList.add('hidden');
 
     try {
-        const result = await fetchCatalogPage(_state.filters, cursor, direction);
+        const result = await fetchCatalogPage(
+            { ..._state.filters, sortField: _state.sortField, sortDir: _state.sortDir },
+            cursor, direction
+        );
         _state.currentDocs = result.docs;
         _state.firstDoc = result.firstDoc;
         _state.lastDoc = result.lastDoc;
