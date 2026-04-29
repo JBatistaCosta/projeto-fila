@@ -47,7 +47,8 @@ import {
     generateSecureAttendanceQR,
     decryptQRPayload,
     parseAttendanceQRPayload,
-    renderQRToCanvas
+    renderQRToCanvas,
+    parseUniversalQRCode
 } from './utils/qrUtils.js';
 
 // Módulos Especializados
@@ -4527,6 +4528,65 @@ document.body.addEventListener('submit', async (e) => {
 
 // --- EVENTOS DE INPUT E CHANGE (Essenciais para Config e Cadastro) ---
 
+// Função global de redirecionamento para o paciente após leitura de QR Code
+window._processUniversalQRResult = function(result) {
+    Toast.success('Paciente identificado via QR Code');
+    
+    const searchInput = document.getElementById('reception-search-input');
+    // Se o portal ativo for Recepção (ou se houver input de recepção na tela)
+    if ((state.activePortal === 'reception' || state.activePortal === 'admin') && searchInput) {
+        searchInput.value = result.idPac;
+        document.getElementById('reception-search-clear')?.classList.remove('hidden');
+        handlePatientSearch('reception-search-input', 'reception-search-results');
+    } else {
+        // Redirecionamento universal (abre modal de dados do paciente)
+        if (typeof displayPatientData === 'function') {
+            displayPatientData(result.idPac);
+        } else {
+            window.location.hash = "#patient/" + result.idPac;
+        }
+    }
+};
+
+// Scanner de QR Code Universal (Interceção Global)
+document.body.addEventListener('keypress', async (e) => {
+    if (e.key === 'Enter') {
+        const input = e.target;
+        if (input && input.tagName === 'INPUT' && (input.type === 'text' || input.type === 'search')) {
+            const val = input.value.trim();
+            // Texto longo com Enter sugere scanner de QR Code
+            if (val.length > 20) {
+                e.preventDefault();
+                
+                try {
+                    const secretKey = window._unitEncryptionKey || null;
+                    const result = parseUniversalQRCode(val, secretKey);
+                    
+                    if (result.isValid) {
+                        input.value = ''; // Limpa o input
+                        console.log(`[QR SCANNER] Leitura de Paciente com sucesso! ID: ${result.idPac}`);
+                        if(result.isEncrypted) {
+                            console.log(`[QR SCANNER] Formato Seguro (AES-256) Atendimento: ${result.idAtd}`);
+                        }
+                        
+                        window._processUniversalQRResult(result);
+                        
+                    } else {
+                        // Limpa o input em caso de erro para não travar a busca
+                        input.value = '';
+                        Swal.fire({
+                            icon: 'error',
+                            title: 'Erro de Leitura',
+                            text: result.error || 'QR Code inválido ou não reconhecido.'
+                        });
+                    }
+                } catch (err) {
+                    console.error('Erro na interceção do QR Code:', err);
+                }
+            }
+        }
+    }
+});
 document.body.addEventListener('input', (e) => {
     // Aplica máscaras (CPF, Data, etc) importadas do Helpers
     if (e.target.matches('input[data-mask]')) {
@@ -5359,19 +5419,31 @@ class QrScannerModal {
         };
         requestAnimationFrame(tick);
     }
-    _handleQRData(raw) {
+    async _handleQRData(raw) {
         this.close();
-        let term = raw;
+        
         try {
-            const obj = JSON.parse(raw);
-            // QR gerado pelo sistema: { i: id, n: nome, d: dataNascimento, m: mae }
-            term = obj.n || obj.i || raw;
-        } catch (_) { }
-        const searchInput = document.getElementById('reception-search-input');
-        if (searchInput) {
-            searchInput.value = term;
-            document.getElementById('reception-search-clear')?.classList.remove('hidden');
-            handlePatientSearch('reception-search-input', 'reception-search-results');
+            const secretKey = window._unitEncryptionKey || null;
+            const result = parseUniversalQRCode(raw, secretKey);
+            
+            if (result.isValid) {
+                console.log(`[CÂMERA SCANNER] Paciente lido com sucesso! ID: ${result.idPac}`);
+                if(result.isEncrypted) {
+                    console.log(`[CÂMERA SCANNER] Formato Seguro (AES-256) Atendimento: ${result.idAtd}`);
+                }
+                
+                window._processUniversalQRResult(result);
+                
+            } else {
+                Swal.fire({
+                    icon: 'error',
+                    title: 'QR Code Inválido',
+                    text: result.error || 'Formato de QR Code não reconhecido pelo sistema.'
+                });
+            }
+        } catch (err) {
+            console.error('Erro ao processar QR Code via câmara:', err);
+            Toast.error('Erro interno ao ler o QR Code.');
         }
     }
     close() {
@@ -5407,7 +5479,12 @@ async function handlePatientSearch(inputId, resultsId) {
     let snap;
 
     try {
-        if (digits.length === 11) {
+        if (raw.length === 20 && /^[a-zA-Z0-9]+$/.test(raw)) {
+            // Scanner QR Code injeta ID do Firestore diretamente (20 caracteres alfanuméricos)
+            const docRef = doc(colRef, raw);
+            const docSnap = await getDoc(docRef);
+            snap = docSnap.exists() ? { docs: [docSnap] } : { empty: true, docs: [] };
+        } else if (digits.length === 11) {
             // Looks like a CPF — search by cpf field
             snap = await getDocs(query(colRef, where('cpf_raw', '==', digits), limit(5)));
             if (snap.empty) {
@@ -6487,8 +6564,25 @@ window.handlePrintPatientSheetPro = async function handlePrintPatientSheetPro(pa
         return;
     }
     // Busca nos pacientes da fila (state.patients) e no cache da recepção — dados completos em ambos
-    const patient = (state.patients || []).find(p => p.id === pid)
+    let patient = (state.patients || []).find(p => p.id === pid)
         || (state.cadastro?.searchResults || []).find(p => p.id === pid);
+
+    // Fallback Firestore: fila ativa → histórico de atendimentos
+    // Necessário quando a impressão é chamada sem o paciente estar no cache local
+    // (ex: impressão direta do histórico sem abrir o modal de atendimentos finalizados).
+    if (!patient && state.establishmentId) {
+        try {
+            const _activeSnap = await getDoc(doc(db, `institutions/${state.establishmentId}/patients`, pid));
+            if (_activeSnap.exists()) patient = { id: _activeSnap.id, ..._activeSnap.data() };
+        } catch (_) { /* ignora erro de permissão / offline */ }
+        if (!patient) {
+            try {
+                const _histSnap = await getDoc(doc(db, `institutions/${state.establishmentId}/atendimentos_historico`, pid));
+                if (_histSnap.exists()) patient = { id: _histSnap.id, ..._histSnap.data() };
+            } catch (_) { /* ignora */ }
+        }
+    }
+
     if (!patient) {
         showToast('Dados do paciente não encontrados.', 'error');
         return;
@@ -6592,17 +6686,32 @@ window.handlePrintPatientSheetPro = async function handlePrintPatientSheetPro(pa
             _set('ficha-cns', patient.cns || '');
             _set('ficha-nome-mae', patient.nomeMae || '');
             _set('ficha-telefone', patient.tel1 || patient.tel2 || '');
+            _set('ficha-ubs', patient.ubs || '');
+            _set('ficha-acs', patient.acs || '');
 
-            // ── Endereço: logradouro + nº no mesmo campo ──
+            // ── Endereço ──
             const _numStr = patient.semNumero ? 'S/N' : (patient.numero || '');
-            const _endFull = [patient.logradouro, _numStr].filter(Boolean).join(', ');
-            _set('ficha-logradouro', _endFull);
-            // #ficha-numero mantido como campo separado no HTML para preenchimento manual se necessário
+            _set('ficha-logradouro', patient.logradouro || '');
+            _set('ficha-numero', _numStr);
             _set('ficha-bairro', patient.bairro || '');
             _set('ficha-municipio', [patient.cidade, patient.uf].filter(Boolean).join(' / '));
 
             // ── Triagem de Enfermagem ──
-            const tD = patient.triageData || {};
+            // patient.triageData vem do Firestore (preenchido por submitTriageForm).
+            // Fallback: draft de triagem no localStorage (salvo sincronamente a cada
+            // keystroke por handleTriageChange, nunca apagado pela classificação rápida).
+            // Cobre o caso em que a enfermagem usou "submit-triage-priority" (só cor) —
+            // que não persiste triageData — mas havia preenchido vitais na tela.
+            const tD = patient.triageData
+                || (() => {
+                    try {
+                        const _tdRaw = localStorage.getItem(
+                            `draft_triage_${state.establishmentId || 'x'}_${pid}`
+                        );
+                        return _tdRaw ? JSON.parse(_tdRaw) : {};
+                    } catch (_) { return {}; }
+                })()
+                || {};
 
             // Pressão Arterial (stored as "120x80 ")
             const _paParts = (tD.pressao || '').split('x');
@@ -6640,6 +6749,21 @@ window.handlePrintPatientSheetPro = async function handlePrintPatientSheetPro(pa
                 ? new Date(patient.triageTimestamp.seconds * 1000)
                 : null;
             if (_triageTs) _set('ficha-triage-hora', _triageTs.toTimeString().substring(0, 5));
+
+            // ── Nome do enfermeiro (a) de triagem ──
+            _set('ficha-enfermeiro-nome', patient.triageNurseName || '');
+
+            // ── Horário de Alta / encerramento do atendimento ──
+            const _finishRaw = patient.finishTimestamp ?? patient.doctorNotes?.finishedAt ?? null;
+            const _finishTs = _finishRaw?.seconds
+                ? new Date(_finishRaw.seconds * 1000)
+                : (_finishRaw instanceof Date ? _finishRaw : null);
+            if (_finishTs) _set('ficha-hora-alta', _finishTs.toTimeString().substring(0, 5));
+
+            // ── Médico responsável e CRM ──
+            const _dn = patient.doctorNotes || {};
+            _set('ficha-medico-nome', _dn.attendedByName || '');
+            _set('ficha-medico-crm',  _dn.attendedByCRM  || '');
 
             // ── Anamnese: Subjetivo (esquerda) + Objetivo/Exame Físico (direita) ──
             const notes = patient.doctorNotes || {};
@@ -7053,8 +7177,36 @@ function _formatCNS(cns) {
 
 function _fillCardSlot(doc, n, patient, config) {
     const nome = patient.nomeCompleto || patient.name || '';
-    doc.getElementById(`card${n}-frente-nome`).textContent  = nome;
-    doc.getElementById(`card${n}-nome`).textContent         = nome;
+    
+    const frenteNomeEl = doc.getElementById(`card${n}-frente-nome`);
+    if (frenteNomeEl) {
+        frenteNomeEl.textContent = nome;
+        if (nome.length > 45) {
+            frenteNomeEl.style.fontSize = '9px';
+            frenteNomeEl.style.lineHeight = '1.2';
+        } else if (nome.length > 30) {
+            frenteNomeEl.style.fontSize = '11px';
+            frenteNomeEl.style.lineHeight = '1.1';
+        } else {
+            frenteNomeEl.style.fontSize = '';
+            frenteNomeEl.style.lineHeight = '';
+        }
+    }
+
+    const versoNomeEl = doc.getElementById(`card${n}-nome`);
+    if (versoNomeEl) {
+        versoNomeEl.textContent = nome;
+        if (nome.length > 45) {
+            versoNomeEl.style.fontSize = '9px';
+            versoNomeEl.style.lineHeight = '1.2';
+        } else if (nome.length > 30) {
+            versoNomeEl.style.fontSize = '11px';
+            versoNomeEl.style.lineHeight = '1.1';
+        } else {
+            versoNomeEl.style.fontSize = '';
+            versoNomeEl.style.lineHeight = '';
+        }
+    }
     doc.getElementById(`card${n}-dn`).textContent           = patient.dataNascimento ? Helpers.formatBirthdateString(patient.dataNascimento) : '—';
     doc.getElementById(`card${n}-cns`).textContent          = _formatCNS(patient.cns);
     doc.getElementById(`card${n}-prontuario`).textContent   = patient.prontuario || '—';
@@ -7080,24 +7232,29 @@ async function handlePrintCarteirinha() {
         const response = await fetch('docs/CARTEIRINHA-PACIENTE.html');
         if (!response.ok) { showToast('Erro ao carregar modelo da carteirinha.', 'error'); return; }
         const template = await response.text();
-        const pw = window.open('', '_blank', 'height=700,width=900');
-        pw.document.write(template);
-        pw.document.close();
-        pw.onload = async function () {
-            const cfg = state.config || {};
-            _fillCardSlot(pw.document, 1, patient, cfg);
-            // slots 2-4 ficam vazios
-            for (let i = 2; i <= 4; i++) {
-                pw.document.getElementById(`card${i}-mantenedora`).textContent = cfg.nomeMantenedora || '';
-                pw.document.getElementById(`card${i}-instituicao`).textContent = cfg.nomeInstituicao || '';
-            }
-            try {
-                await renderQRToCanvas(pw.document, 'card1-qr', generateCarteirinhaQRData(patient));
-            } catch (e) {
-                console.warn('QR carteirinha falhou:', e);
-            }
-            setTimeout(() => { pw.print(); pw.close(); }, 300);
-        };
+        const parser = new DOMParser();
+        const doc = parser.parseFromString(template, 'text/html');
+
+        const cfg = state.config || {};
+        _fillCardSlot(doc, 1, patient, cfg);
+        // slots 2-4 ficam vazios
+        for (let i = 2; i <= 4; i++) {
+            const mant = doc.getElementById(`card${i}-mantenedora`);
+            const inst = doc.getElementById(`card${i}-instituicao`);
+            if (mant) mant.textContent = cfg.nomeMantenedora || '';
+            if (inst) inst.textContent = cfg.nomeInstituicao || '';
+        }
+        
+        try {
+            await renderQRToCanvas(doc, 'card1-qr', generateCarteirinhaQRData(patient), 200, 'Q');
+        } catch (e) {
+            console.warn('QR carteirinha falhou:', e);
+        }
+        
+        const finalHtml = '<!DOCTYPE html>\n' + doc.documentElement.outerHTML;
+        import('./ui/PrintUtils.js').then(({ PrintUtils }) => {
+            PrintUtils.openPrintWindow(finalHtml);
+        });
     } catch (error) {
         console.error('Erro ao imprimir carteirinha:', error);
         showToast('Ocorreu um erro ao gerar a carteirinha.', 'error');
@@ -7290,6 +7447,10 @@ async function printCarteirinhasLote(patients) {
     // Gera HTML de um card com ID global único (gi = índice global 0-based)
     const cardHTML = (gi, p) => {
         const nome       = (p && (p.nomeCompleto || p.name)) || '';
+        let nameStyle    = '';
+        if (nome.length > 45) nameStyle = ' style="font-size: 9px; line-height: 1.2;"';
+        else if (nome.length > 30) nameStyle = ' style="font-size: 11px; line-height: 1.1;"';
+        
         const dn         = (p && p.dataNascimento) ? Helpers.formatBirthdateString(p.dataNascimento) : '—';
         const cns        = _formatCNS(p && p.cns);
         const pront      = (p && p.prontuario) || '—';
@@ -7307,7 +7468,7 @@ async function printCarteirinhasLote(patients) {
                 </div>
                 <div class="frente-corpo">
                     <div class="frente-label-cartao">Paciente</div>
-                    <div class="frente-nome">${nome}</div>
+                    <div class="frente-nome"${nameStyle}>${nome}</div>
                 </div>
                 <div class="frente-rodape">${inst}</div>
                 <span class="dobra-hint">✂ dobrar</span>
@@ -7316,13 +7477,13 @@ async function printCarteirinhasLote(patients) {
                 <div class="verso-header"><span class="verso-titulo">Dados de Identificação</span></div>
                 <div class="verso-corpo">
                     <div class="verso-dados">
-                        <div class="campo"><span class="campo-label">Nome</span><span class="campo-valor destaque">${nome}</span></div>
+                        <div class="campo"><span class="campo-label">Nome</span><span class="campo-valor destaque"${nameStyle}>${nome}</span></div>
                         <div class="campo"><span class="campo-label">Data de Nascimento</span><span class="campo-valor">${dn}</span></div>
                         <div class="campo"><span class="campo-label">CNS</span><span class="campo-valor mono">${cns}</span></div>
                         <div class="campo"><span class="campo-label">Nº Prontuário</span><span class="campo-valor mono">${pront}</span></div>
                     </div>
                     <div class="verso-qr">
-                        <canvas id="qr${gi}" style="width:16mm;height:16mm;display:block"></canvas>
+                        <img id="qr${gi}" alt="QR Code" style="width:22mm;height:22mm;display:block;object-fit:contain;">
                         <span class="verso-qr-label">Identificação</span>
                     </div>
                 </div>
@@ -7355,19 +7516,25 @@ async function printCarteirinhasLote(patients) {
         <script src="https://cdn.jsdelivr.net/npm/qrcode@1.5.3/build/qrcode.min.js"><\/script>
         </body></html>`;
 
-    const pw = window.open('', '_blank', 'height=700,width=900');
-    pw.document.write(fullHtml);
-    pw.document.close();
+    const parser = new DOMParser();
+    const doc = parser.parseFromString(fullHtml, 'text/html');
 
-    pw.onload = async function () {
-        for (let i = 0; i < patients.length; i++) {
-            const p = patients[i];
-            if (!p) continue;
-            try { await renderQRToCanvas(pw.document, `qr${i}`, generateCarteirinhaQRData(p)); }
-            catch (e) { console.warn('QR lote:', e); }
-        }
-        setTimeout(() => { pw.print(); pw.close(); }, 400);
-    };
+    const qrPromises = [];
+    for (let i = 0; i < patients.length; i++) {
+        const p = patients[i];
+        if (!p) continue;
+        qrPromises.push(
+            renderQRToCanvas(doc, `qr${i}`, generateCarteirinhaQRData(p), 200, 'Q')
+                .catch(e => console.warn('QR lote:', e))
+        );
+    }
+    
+    await Promise.all(qrPromises);
+
+    const finalHtml = '<!DOCTYPE html>\n' + doc.documentElement.outerHTML;
+    import('./ui/PrintUtils.js').then(({ PrintUtils }) => {
+        PrintUtils.openPrintWindow(finalHtml);
+    });
 }
 
 // ─── fim Carteirinha ───────────────────────────────────────────────────────────
@@ -10219,19 +10386,33 @@ window.finishDoctorConsultation = async function (patientId) {
     showConfirmationModal(confirmText, async () => {
         window.isAttendanceFinalized = true;
 
+        // Força gravação do rascunho médico no localStorage AGORA (síncrona),
+        // antes de qualquer await. saveDoctorDraft usa getHTML() que lê o DOM do
+        // Quill diretamente — nunca desatualizado. Garante que o fallback abaixo
+        // encontre conteúdo mesmo que o debounce de 400 ms ainda não tenha disparado.
+        saveDoctorDraft(patientId);
+
         // Snapshot síncrono ANTES de qualquer await — editores Quill, CID10,
         // urgencyItems e condutas ainda vivos aqui. O finalize limpa tudo adiante,
         // e o print é async; sem snapshot, populateAndPrint leria globais zerados.
         const _preFinalizeSnap = (() => {
             try {
                 const ed = window._soapEditors;
-                let subjectiveText = ed?.subjective?.getText() || '';
-                let objectiveText  = ed?.objective?.getText()  || '';
+                // Usa _strip helper para extrair texto puro do HTML do DOM.
+                const _strip = h => {
+                    if (!h) return '';
+                    const _t = document.createElement('div');
+                    _t.innerHTML = h;
+                    return (_t.innerText || _t.textContent || '').trim();
+                };
+                // getHTML() lê quill.root.innerHTML (DOM) — sempre atualizado.
+                // getText() leria o Delta interno que pode estar desatualizado
+                // se o editor foi recriado por um re-render e o debounce não
+                // disparou ainda.
+                let subjectiveText = _strip(ed?.subjective?.getHTML() || '');
+                let objectiveText  = _strip(ed?.objective?.getHTML()  || '');
 
-                // Fallback: se os editores Quill retornarem vazio (Delta pode
-                // estar desatualizado pela inicialização assíncrona), lê o
-                // rascunho salvo no localStorage — atualizado a cada keystroke
-                // com debounce de 400ms.
+                // Fallback: localStorage (recém-atualizado pelo saveDoctorDraft acima).
                 if (!subjectiveText || !objectiveText) {
                     try {
                         const _draftRaw = localStorage.getItem(
@@ -10239,16 +10420,10 @@ window.finishDoctorConsultation = async function (patientId) {
                         );
                         if (_draftRaw) {
                             const _draft = JSON.parse(_draftRaw);
-                            const _stripHtml = h => {
-                                if (!h) return '';
-                                const _tmp = document.createElement('div');
-                                _tmp.innerHTML = h;
-                                return (_tmp.innerText || _tmp.textContent || '').trim();
-                            };
                             if (!subjectiveText && _draft.subjective)
-                                subjectiveText = _stripHtml(_draft.subjective);
+                                subjectiveText = _strip(_draft.subjective);
                             if (!objectiveText && _draft.objective)
-                                objectiveText  = _stripHtml(_draft.objective);
+                                objectiveText  = _strip(_draft.objective);
                         }
                     } catch (_) { /* silencioso — rascunho indisponível */ }
                 }
@@ -10291,14 +10466,26 @@ window.finishDoctorConsultation = async function (patientId) {
 
         const subjEditor = window._soapEditors?.subjective;
         const objEditor = window._soapEditors?.objective;
+        // Helper: extrai texto puro do HTML do editor (DOM-based — nunca desatualizado)
+        const _dnStrip = h => {
+            if (!h) return '';
+            const _t = document.createElement('div');
+            _t.innerHTML = h;
+            return (_t.innerText || _t.textContent || '').trim();
+        };
+        const _subjHTML = subjEditor?.getHTML() || '';
+        const _objHTML  = objEditor?.getHTML()  || '';
+        // Resolve nome e CRM do médico para gravar no histórico
+        const { doctorName: _dnName, doctorCRM: _dnCRM } = PrintUtils.resolveDoctorInfo(state.user);
         const doctorNotes = {
             // Structured SOAP fields (rich HTML)
-            subjective: subjEditor?.getHTML() || '',
-            objective: objEditor?.getHTML() || '',
-            subjectiveText: subjEditor?.getText() || '',
-            objectiveText: objEditor?.getText() || '',
-            // Backward compat: concatenated plain text for nursing/reports
-            evolution: [subjEditor?.getText(), objEditor?.getText()].filter(Boolean).join('\n\n') || getVal('doctor_evolution'),
+            subjective: _subjHTML,
+            objective:  _objHTML,
+            // Texto puro para relatórios/busca — usa getHTML()+strip (Delta pode estar desatualizado)
+            subjectiveText: _dnStrip(_subjHTML),
+            objectiveText:  _dnStrip(_objHTML),
+            // Backward compat: concatenado para módulo de enfermagem/relatórios
+            evolution: [_dnStrip(_subjHTML), _dnStrip(_objHTML)].filter(Boolean).join('\n\n') || getVal('doctor_evolution'),
             assessment: getVal('doctor_assessment'),
             cid: getVal('doctor_cid'),
             diagnosis: getVal('doctor_diagnosis'),
@@ -10306,6 +10493,9 @@ window.finishDoctorConsultation = async function (patientId) {
             urgencyPrescriptions: (window._urgencyItems || []).map(i => typeof i === 'string' ? { text: i } : i),
             condutas: window._condutas || [],
             templateVarsSnapshot: window._templateVarsSnapshots || [],
+            // Identificação do médico — gravada no histórico para reimpressão
+            attendedByName: state.userDisplayName || state.user?.displayName || _dnName || '',
+            attendedByCRM:  _dnCRM || '',
             finishedAt: serverTimestamp(),
             timezone: 'America/Sao_Paulo'
         };
