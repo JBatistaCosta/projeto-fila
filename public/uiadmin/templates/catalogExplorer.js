@@ -323,6 +323,22 @@ export const CatalogExplorerView = {
                     </div>
                 </div>
 
+                <!-- DRAWER: DETALHE DO MEDICAMENTO -->
+                <div id="catalog-drawer-backdrop" class="hidden fixed inset-0 z-40 bg-slate-950/60 backdrop-blur-sm transition-opacity"></div>
+                <aside id="catalog-drawer" class="hidden fixed top-0 right-0 z-50 h-full w-full max-w-[520px] bg-slate-900 border-l border-slate-700 shadow-2xl flex flex-col">
+                    <div class="px-6 py-4 border-b border-slate-800 bg-slate-950/40 flex items-start justify-between gap-3">
+                        <div class="min-w-0 flex-1">
+                            <div id="drawer-title" class="text-base font-bold text-white truncate"></div>
+                            <div id="drawer-subtitle" class="text-xs text-slate-400 truncate mt-0.5"></div>
+                            <div id="drawer-id" class="text-[10px] text-slate-500 font-mono mt-1"></div>
+                        </div>
+                        <button id="btn-drawer-close" class="text-slate-400 hover:text-white p-2 rounded hover:bg-slate-800 transition shrink-0">
+                            <i data-lucide="x" class="w-4 h-4"></i>
+                        </button>
+                    </div>
+                    <div id="drawer-body" class="flex-1 overflow-y-auto custom-scrollbar"></div>
+                </aside>
+
                 <!-- MODAL: SELETOR DE COLUNAS -->
                 <div id="catalog-columns-modal" class="hidden fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4">
                     <div class="bg-slate-900 border border-slate-700 rounded-2xl shadow-2xl w-full max-w-2xl max-h-[85vh] flex flex-col">
@@ -413,6 +429,9 @@ window.initCatalogExplorer = async function () {
     const colsClose = document.getElementById('btn-cols-close');
     const colsApply = document.getElementById('btn-cols-apply');
     const colsReset = document.getElementById('btn-cols-reset');
+    const drawerEl = document.getElementById('catalog-drawer');
+    const drawerBackdrop = document.getElementById('catalog-drawer-backdrop');
+    const drawerClose = document.getElementById('btn-drawer-close');
 
     if (!_state.initialized) {
         // Carrega preferências salvas e renderiza header
@@ -534,6 +553,17 @@ window.initCatalogExplorer = async function () {
             if (e.target === colsModal) colsModal.classList.add('hidden');
         });
 
+        // ── Drawer: fechamento ──────────────────────────────────────────────
+        const closeDrawer = () => {
+            drawerEl.classList.add('hidden');
+            drawerBackdrop.classList.add('hidden');
+        };
+        drawerClose.onclick = closeDrawer;
+        drawerBackdrop.onclick = closeDrawer;
+        document.addEventListener('keydown', (e) => {
+            if (e.key === 'Escape' && !drawerEl.classList.contains('hidden')) closeDrawer();
+        });
+
         _state.initialized = true;
     }
 
@@ -646,7 +676,7 @@ function _renderRows(docs) {
 
     docs.forEach((med, idx) => {
         const row = document.createElement('tr');
-        row.className = "hover:bg-slate-900/50 transition-colors border-b border-slate-800/30 group";
+        row.className = "hover:bg-slate-900/50 transition-colors border-b border-slate-800/30 group cursor-pointer";
 
         row.innerHTML = cols.map(c => {
             const stickyCls = c.sticky === 'left'
@@ -659,6 +689,167 @@ function _renderRows(docs) {
             return `<td class="${cellClass}" style="min-width: ${c.minWidth || '120px'};">${content}</td>`;
         }).join('');
 
+        row.addEventListener('click', () => _openDrawer(med));
+
         tableBody.appendChild(row);
     });
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// DRAWER — detalhe completo do medicamento
+// ─────────────────────────────────────────────────────────────────────────────
+function _openDrawer(med) {
+    const drawer = document.getElementById('catalog-drawer');
+    const backdrop = document.getElementById('catalog-drawer-backdrop');
+    const title = document.getElementById('drawer-title');
+    const subtitle = document.getElementById('drawer-subtitle');
+    const idEl = document.getElementById('drawer-id');
+    const body = document.getElementById('drawer-body');
+
+    title.textContent = med.name || '—';
+    subtitle.textContent = [med.trade_name, med.default_manufacturer].filter(Boolean).join(' · ');
+    idEl.textContent = `id: ${med.id || '—'}`;
+
+    body.innerHTML = _renderDrawerBody(med);
+
+    backdrop.classList.remove('hidden');
+    drawer.classList.remove('hidden');
+    if (window.lucide) window.lucide.createIcons();
+}
+
+function _renderDrawerBody(med) {
+    return `
+        <div class="px-6 py-5 space-y-6">
+            ${_drawerSection('Identificação', [
+                ['Registro Anvisa', esc(med.registro_anvisa), 'mono'],
+                ['EAN', Array.isArray(med.ean_list) && med.ean_list.length
+                    ? med.ean_list.map(e => `<div class="font-mono">${esc(e)}</div>`).join('')
+                    : '—'],
+                ['SIGTAP', esc(med.sigtap_code), 'mono'],
+            ])}
+
+            ${_drawerSection('Decomposição (regex)', [
+                ['Forma Farmacêutica', esc(med.form)],
+                ['Concentração', esc(med.concentration)],
+                ['Lista de concentrações', Array.isArray(med.concentration_list) && med.concentration_list.length
+                    ? med.concentration_list.map(c => `<span class="inline-block bg-slate-800 text-slate-300 text-[10px] font-mono px-1.5 py-0.5 rounded mr-1 mb-1">${esc(c)}</span>`).join('')
+                    : '—'],
+                ['Volume Unitário', esc(med.unit_volume), 'mono'],
+                ['Fator Embalagem', med.package_factor ?? '—'],
+                ['Embalagem (siglas)', Array.isArray(med.packaging_acronyms) && med.packaging_acronyms.length
+                    ? med.packaging_acronyms.join(', ')
+                    : '—'],
+                ['Embalagem (expandida)', Array.isArray(med.packaging_expanded) && med.packaging_expanded.length
+                    ? med.packaging_expanded.join(', ')
+                    : '—'],
+                ['Apresentação (raw)', esc(med.presentation), 'wrap'],
+            ])}
+
+            ${_drawerSection('Substâncias', [
+                ['Composto?', med.is_compound
+                    ? '<span class="text-violet-400 font-bold">Sim</span>'
+                    : '<span class="text-slate-500">Não</span>'],
+                ['Substâncias detalhadas', Array.isArray(med.substances_detailed) && med.substances_detailed.length
+                    ? med.substances_detailed.map(s => `
+                        <div class="bg-slate-800/60 border border-slate-700/50 rounded-lg px-3 py-1.5 mb-1.5">
+                            <div class="text-slate-200">${esc(s.name)}</div>
+                            ${s.dosage ? `<div class="text-[10px] text-slate-400 font-mono mt-0.5">${esc(s.dosage)}</div>` : ''}
+                        </div>`).join('')
+                    : '—'],
+            ])}
+
+            ${_drawerSection('Classificação', [
+                ['Classe Terapêutica', esc(med.therapeutic_class)],
+                ['Tarja / Controle', med.control_type
+                    ? `<span class="bg-red-500/10 text-red-400 border border-red-500/20 text-[10px] font-bold px-2 py-0.5 rounded">${esc(med.control_type)}</span>`
+                    : '—'],
+                ['Lista PIS/COFINS', esc(med.tax_list_type)],
+                ['Alto Risco', med.is_high_alert
+                    ? '<span class="bg-rose-500/10 text-rose-400 border border-rose-500/20 text-[10px] font-bold px-2 py-0.5 rounded">⚠ ALTO RISCO</span>'
+                    : '<span class="text-slate-500">Não</span>'],
+                ['Uso Hospitalar', med.hospital_only
+                    ? '<span class="bg-blue-500/10 text-blue-400 border border-blue-500/20 text-[10px] font-bold px-2 py-0.5 rounded">HOSP</span>'
+                    : '<span class="text-slate-500">Não</span>'],
+            ])}
+
+            ${_drawerSection('Preço', [
+                ['PF (sem impostos)', typeof med.base_cost === 'number' ? `R$ ${fmtBRL(med.base_cost)}` : '—', 'mono'],
+                ['PF (raw)', esc(med.base_cost_raw), 'mono'],
+                ['PMVG', typeof med.govt_max_price === 'number' ? `R$ ${fmtBRL(med.govt_max_price)}` : '—', 'mono'],
+            ])}
+
+            ${_drawerSection('Qualidade & Auditoria', [
+                ['Confiança Regex', typeof med.regex_confidence === 'number'
+                    ? `<span class="font-mono font-bold ${med.regex_confidence >= 80 ? 'text-emerald-400' : med.regex_confidence >= 60 ? 'text-amber-400' : 'text-rose-400'}">${med.regex_confidence}%</span>`
+                    : '—'],
+                ['Requer IA', med.ai_required
+                    ? '<span class="bg-violet-500/10 text-violet-400 border border-violet-500/20 text-[10px] font-bold px-2 py-0.5 rounded">SIM</span>'
+                    : '<span class="text-slate-500">Não</span>'],
+                ['IA Aprovada', med.ai_extraction?.approved
+                    ? '<span class="bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 text-[10px] font-bold px-2 py-0.5 rounded">SIM</span>'
+                    : '<span class="text-slate-500">Não</span>'],
+                ['Padronizada', med.is_standardized
+                    ? '<span class="text-emerald-400 font-bold">Sim</span>'
+                    : '<span class="text-slate-500">Não</span>'],
+                ['Atualizado em', fmtDate(med.updated_at), 'mono'],
+            ])}
+
+            ${med.ai_extraction ? `
+                <details class="bg-violet-500/5 border border-violet-500/20 rounded-xl">
+                    <summary class="px-4 py-3 cursor-pointer text-xs font-bold text-violet-300 flex items-center gap-2">
+                        <i data-lucide="sparkles" class="w-3.5 h-3.5"></i>
+                        Extração IA (Gemini)
+                        ${typeof med.ai_extraction.overall_confidence === 'number'
+                            ? `<span class="ml-auto font-mono font-bold ${med.ai_extraction.overall_confidence >= 80 ? 'text-emerald-400' : 'text-amber-400'}">${med.ai_extraction.overall_confidence}%</span>`
+                            : ''}
+                    </summary>
+                    <div class="px-4 pb-4 pt-1">
+                        <pre class="text-[10px] text-slate-300 bg-slate-950/60 p-3 rounded-lg overflow-x-auto custom-scrollbar font-mono leading-relaxed">${esc(JSON.stringify(med.ai_extraction, null, 2))}</pre>
+                    </div>
+                </details>
+            ` : ''}
+
+            <details class="bg-slate-800/40 border border-slate-700/40 rounded-xl">
+                <summary class="px-4 py-3 cursor-pointer text-xs font-bold text-slate-400 flex items-center gap-2">
+                    <i data-lucide="braces" class="w-3.5 h-3.5"></i>
+                    JSON Completo
+                </summary>
+                <div class="px-4 pb-4 pt-1">
+                    <pre class="text-[10px] text-slate-400 bg-slate-950/60 p-3 rounded-lg overflow-x-auto custom-scrollbar font-mono leading-relaxed">${esc(JSON.stringify(med, _drawerJsonReplacer, 2))}</pre>
+                </div>
+            </details>
+        </div>
+    `;
+}
+
+// Substitui Firestore Timestamps por ISO strings no JSON.stringify
+function _drawerJsonReplacer(_, v) {
+    if (v && typeof v === 'object' && typeof v.toDate === 'function') {
+        try { return v.toDate().toISOString(); } catch { return String(v); }
+    }
+    return v;
+}
+
+function _drawerSection(title, rows) {
+    const items = rows.map(([label, value, mod]) => {
+        const monoClass = mod === 'mono' ? 'font-mono' : '';
+        const wrapClass = mod === 'wrap' ? 'whitespace-pre-wrap' : '';
+        const valHtml = (value === '' || value === null || value === undefined)
+            ? '<span class="text-slate-600">—</span>'
+            : value;
+        return `
+            <div class="grid grid-cols-[140px_1fr] gap-3 py-2 border-b border-slate-800/40 last:border-0">
+                <div class="text-[10px] uppercase tracking-wider text-slate-500 font-bold pt-0.5">${esc(label)}</div>
+                <div class="text-xs text-slate-200 ${monoClass} ${wrapClass}">${valHtml}</div>
+            </div>
+        `;
+    }).join('');
+    return `
+        <section>
+            <h4 class="text-[10px] uppercase tracking-widest font-bold text-blue-400 mb-2">${esc(title)}</h4>
+            <div class="bg-slate-950/40 border border-slate-800 rounded-xl px-4 py-2">
+                ${items}
+            </div>
+        </section>
+    `;
 }
