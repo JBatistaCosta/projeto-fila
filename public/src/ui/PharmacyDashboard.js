@@ -183,6 +183,8 @@ export class PharmacyDashboard {
                 this._openStockModule();
             } else if (moduleId === 'catalog') {
                 this._openCatalogModule();
+            } else if (moduleId === 'dispense') {
+                this._openDispenseModule();
             } else {
                 this._showLegacyView(m.tab);
             }
@@ -759,6 +761,10 @@ export class PharmacyDashboard {
         const { MedicationManager } = await import('./MedicationManager.js');
         const mgr = new MedicationManager();
         await mgr.open();
+    }
+
+    async _openDispenseModule() {
+        await this._openStockModule('dispense');
     }
 
     // ═══════════════════════════════════════════════════════════════════════════
