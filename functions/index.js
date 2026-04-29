@@ -1822,7 +1822,7 @@ exports.onCid10RawUpload = onObjectFinalized(
  * Requer SuperAdmin (custom claim isSuperAdmin = true).
  */
 exports.reprocessRegex = onCall(
-    { timeoutSeconds: 540, memory: '512MiB', region: 'southamerica-east1', cors: ALLOWED_CORS_ORIGINS },
+    { timeoutSeconds: 540, memory: '1GiB', region: 'southamerica-east1', cors: ALLOWED_CORS_ORIGINS },
     async (request) => {
         // ── Auth check ─────────────────────────────────────────────────
         if (!request.auth) {
