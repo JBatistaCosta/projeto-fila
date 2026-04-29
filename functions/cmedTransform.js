@@ -4,6 +4,17 @@
 // No browser dependencies — safe to run in Cloud Function environment.
 'use strict';
 
+// ── Tabelas estáticas de enriquecimento ──────────────────────────────────────
+// Carregadas uma vez e usadas em enrichDocument(). Tolerante a falha (fallback {}).
+let ISMP_DATA = { substances: [], atc_prefixes_high_alert: [] };
+let FORM_TAXONOMY = { synonyms: {} };
+try { ISMP_DATA = require('./data/ismp_high_alert.json'); } catch (e) { /* dados opcionais */ }
+try { FORM_TAXONOMY = require('./data/form_taxonomy.json'); } catch (e) { /* dados opcionais */ }
+
+const ISMP_SET = new Set((ISMP_DATA.substances || []).map(s => String(s).toLowerCase()));
+const ISMP_ATC_PREFIXES = ISMP_DATA.atc_prefixes_high_alert || [];
+const FORM_SYNONYMS = FORM_TAXONOMY.synonyms || {};
+
 // ── Casing sets ──────────────────────────────────────────────────────────────
 const UNIT_LOWERCASE = new Set(['MG', 'MCG', 'MMOL', 'MOL', 'G', 'KG']);
 const UNIT_VOLUME_CASE = { ML: 'mL', L: 'L', MEQ: 'mEq' };
@@ -355,9 +366,7 @@ function transformRows(rawJson) {
         const search_terms = generateSearchTerms(substance, tradeName, registroRaw, ...ean_list, ...substanceNames);
         const search_name_index = normalizeSearch(`${substance} ${tradeName}`);
 
-        validRows.push({
-            id: docId,
-            data: {
+        const baseData = {
                 registro_anvisa: registroRaw || null,
                 ean_list,
                 sigtap_code: sigtapRaw || null,
@@ -394,8 +403,10 @@ function transformRows(rawJson) {
                 search_name_index,
                 is_standardized: false,
                 updated_at: new Date(),
-            },
-        });
+        };
+        // Aplica enrichment determinístico (ATC, ISMP, form normalization, base_cost_per_unit, _lower).
+        const enriched = enrichDocument(baseData);
+        validRows.push({ id: docId, data: { ...baseData, ...enriched } });
     });
 
     console.log(`[ETL:Transform] ${validRows.length} válidos / ${skipped} ignorados`);
@@ -475,9 +486,10 @@ function reprocessRegexFields(medData) {
         : null;
     const presFormatted = presentationRaw ? formatMedicalName(presentationRaw) : null;
 
-    return {
+    const reprocessed = {
         name: nameFormatted,
         trade_name: tradeNameFormatted,
+        default_manufacturer: manufacturerFormatted,
         // Lowercase fields para busca case-insensitive (prefix query Firestore).
         name_lower: (nameFormatted || '').toLowerCase(),
         trade_name_lower: (tradeNameFormatted || '').toLowerCase(),
@@ -496,8 +508,146 @@ function reprocessRegexFields(medData) {
         ai_required,
         search_terms,
         search_name_index,
+        // Preserva therapeutic_class e is_high_alert do doc original para enrichDocument
+        therapeutic_class: medData.therapeutic_class || null,
+        is_high_alert: medData.is_high_alert || false,
+        base_cost: medData.base_cost ?? null,
         updated_at: new Date(),
     };
+    // Aplica enrichment determinístico (ATC parser, ISMP lookup, form normalization, etc.)
+    const enriched = enrichDocument(reprocessed);
+    return { ...reprocessed, ...enriched };
 }
 
-module.exports = { transformRows, loadToFirestore, reprocessRegexFields, normalizeSearch };
+// ─────────────────────────────────────────────────────────────────────────────
+// ENRICHMENT — algoritmos determinísticos (sem IA) aplicados sobre o doc base.
+//
+// Adiciona / sobrescreve campos derivados:
+//   - name_lower, trade_name_lower, manufacturer_lower (busca case-insensitive)
+//   - atc_code, therapeutic_class_name (parser regex em therapeutic_class)
+//   - is_high_alert (lookup ISMP-Brasil + heurística existente como fallback)
+//   - is_high_alert_heuristic (preserva flag heurística atual)
+//   - form_normalized (lookup form_taxonomy.json)
+//   - unit_volume_value, unit_volume_unit (parser numérico de unit_volume)
+//   - base_cost_per_unit (calculado de base_cost / package_factor)
+//
+// Função pura, idempotente. Recebe doc data, retorna apenas os deltas a fundir.
+// Pode ser chamada em transformRows (write inicial), reprocessRegexFields, ou
+// em qualquer update batch.
+// ─────────────────────────────────────────────────────────────────────────────
+
+const ATC_REGEX = /^([A-Z]\d{2}[A-Z]{0,2}\d?)\s*[-–:]\s*(.+)$/;
+
+function parseAtcCode(therapeuticClass) {
+    if (!therapeuticClass || typeof therapeuticClass !== 'string') return { atc_code: null, name: null };
+    const m = therapeuticClass.match(ATC_REGEX);
+    if (!m) return { atc_code: null, name: therapeuticClass.trim() };
+    return { atc_code: m[1].trim(), name: m[2].trim() };
+}
+
+function normalizeFormName(formStr) {
+    if (!formStr || typeof formStr !== 'string') return null;
+    const key = formStr.trim().toUpperCase();
+    if (FORM_SYNONYMS[key]) return FORM_SYNONYMS[key];
+    // Tenta primeira palavra como fallback (ex: "COMPRIMIDO REVESTIDO" → "comprimido")
+    const firstWord = key.split(/\s+/)[0];
+    if (FORM_SYNONYMS[firstWord]) return FORM_SYNONYMS[firstWord];
+    return formStr.toLowerCase().trim();
+}
+
+function checkIsmpHighAlert(med) {
+    // 1. Match direto pelo nome do princípio
+    const candidates = [];
+    if (med.name) candidates.push(String(med.name).toLowerCase());
+    if (Array.isArray(med.substances_detailed)) {
+        for (const s of med.substances_detailed) {
+            if (s?.name) candidates.push(String(s.name).toLowerCase());
+        }
+    }
+    for (const c of candidates) {
+        // Normaliza diacríticos para comparação
+        const norm = c.normalize('NFD').replace(/[̀-ͯ]/g, '');
+        for (const ismp of ISMP_SET) {
+            if (norm.includes(ismp)) return true;
+        }
+    }
+    // 2. Match por prefixo ATC
+    if (med.atc_code) {
+        for (const prefix of ISMP_ATC_PREFIXES) {
+            if (med.atc_code.startsWith(prefix)) return true;
+        }
+    }
+    return false;
+}
+
+function parseUnitVolume(unitVolume) {
+    if (!unitVolume || typeof unitVolume !== 'string') return { value: null, unit: null };
+    const m = unitVolume.trim().match(/^(\d+(?:[.,]\d+)?)\s*([a-zA-Zµ]+)$/);
+    if (!m) return { value: null, unit: null };
+    const value = parseFloat(m[1].replace(',', '.'));
+    const unit = m[2];
+    if (isNaN(value)) return { value: null, unit: null };
+    return { value, unit };
+}
+
+/**
+ * Aplica enriquecimento determinístico sobre os dados de um medicamento.
+ * Idempotente: rodar várias vezes produz o mesmo resultado.
+ *
+ * @param {Object} data  Dados do documento (após transformRows ou já no Firestore).
+ * @returns {Object}     Apenas os campos novos/alterados pelo enrichment.
+ */
+function enrichDocument(data) {
+    const out = {};
+
+    // 1. _lower fields
+    if (data.name) out.name_lower = String(data.name).toLowerCase();
+    if (data.trade_name) out.trade_name_lower = String(data.trade_name).toLowerCase();
+    if (data.default_manufacturer) out.manufacturer_lower = String(data.default_manufacturer).toLowerCase();
+
+    // 2. ATC parser
+    const { atc_code, name: tcName } = parseAtcCode(data.therapeutic_class);
+    if (atc_code) {
+        out.atc_code = atc_code;
+        out.therapeutic_class_name = tcName;
+    }
+
+    // 3. Form normalization
+    if (data.form) {
+        const norm = normalizeFormName(data.form);
+        if (norm) out.form_normalized = norm;
+    }
+
+    // 4. unit_volume parsing
+    const uv = parseUnitVolume(data.unit_volume);
+    if (uv.value !== null) {
+        out.unit_volume_value = uv.value;
+        out.unit_volume_unit = uv.unit;
+    }
+
+    // 5. base_cost_per_unit
+    if (typeof data.base_cost === 'number' && data.base_cost > 0
+        && typeof data.package_factor === 'number' && data.package_factor > 0) {
+        out.base_cost_per_unit = Number((data.base_cost / data.package_factor).toFixed(4));
+    }
+
+    // 6. is_high_alert via ISMP (substitui heurística simples como autoritativo,
+    //    mas preserva original em is_high_alert_heuristic).
+    out.is_high_alert_heuristic = !!data.is_high_alert;
+    const ismpHit = checkIsmpHighAlert({ ...data, atc_code: out.atc_code || data.atc_code });
+    out.is_high_alert = ismpHit || !!data.is_high_alert;
+
+    return out;
+}
+
+module.exports = {
+    transformRows,
+    loadToFirestore,
+    reprocessRegexFields,
+    normalizeSearch,
+    enrichDocument,
+    parseAtcCode,
+    normalizeFormName,
+    parseUnitVolume,
+    checkIsmpHighAlert,
+};
