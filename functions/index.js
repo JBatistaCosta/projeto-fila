@@ -33,7 +33,7 @@ const resendKey = defineSecret("RESEND_API_KEY");
  * Updates system_configs/general_settings.
  * Validates isSuperAdmin, merges per-category settings, writes atomic audit log.
  */
-exports.updateSystemSettings = onCall({ cors: ALLOWED_CORS_ORIGINS }, async (request) => {
+exports.updateSystemSettings = onCall({ region: 'southamerica-east1', cors: ALLOWED_CORS_ORIGINS }, async (request) => {
     if (!request.auth) {
         throw new HttpsError('unauthenticated', 'Acesso negado.');
     }
@@ -179,7 +179,7 @@ const ttsClient = new textToSpeech.TextToSpeechClient();
 /**
  * Creates an Institution. Restricted to SuperAdmin.
  */
-exports.createInstitution = onCall({ cors: ALLOWED_CORS_ORIGINS }, async (request) => {
+exports.createInstitution = onCall({ region: 'southamerica-east1', cors: ALLOWED_CORS_ORIGINS }, async (request) => {
     if (!request.auth) {
         throw new HttpsError('unauthenticated', 'The function must be called while authenticated.');
     }
@@ -679,7 +679,7 @@ exports.resendInviteEmail = onRequest({ secrets: [resendKey], region: 'southamer
  * Não requer autenticação prévia (request.auth pode ser null).
  * Parâmetros: { token }
  */
-exports.acceptInvite = onCall({ cors: ALLOWED_CORS_ORIGINS }, async (request) => {
+exports.acceptInvite = onCall({ region: 'southamerica-east1', cors: ALLOWED_CORS_ORIGINS }, async (request) => {
     const { token } = request.data;
     if (!token || typeof token !== 'string' || token.length !== 64) {
         throw new HttpsError('invalid-argument', 'Token inválido.');
@@ -717,7 +717,7 @@ exports.acceptInvite = onCall({ cors: ALLOWED_CORS_ORIGINS }, async (request) =>
 /**
  * Revokes or Restores user access and logs it.
  */
-exports.manageStaffStatus = onCall({ cors: ALLOWED_CORS_ORIGINS }, async (request) => {
+exports.manageStaffStatus = onCall({ region: 'southamerica-east1', cors: ALLOWED_CORS_ORIGINS }, async (request) => {
     if (!request.auth) {
         throw new HttpsError('unauthenticated', 'The function must be called while authenticated.');
     }
@@ -798,7 +798,7 @@ exports.manageStaffStatus = onCall({ cors: ALLOWED_CORS_ORIGINS }, async (reques
  * Assigns or removes the ADM role for a user within an institution.
  * Used by SuperAdmin (and local ADMs) for delegation of local administration.
  */
-exports.assignInstitutionAdmin = onCall({ cors: ALLOWED_CORS_ORIGINS }, async (request) => {
+exports.assignInstitutionAdmin = onCall({ region: 'southamerica-east1', cors: ALLOWED_CORS_ORIGINS }, async (request) => {
     if (!request.auth) {
         throw new HttpsError('unauthenticated', 'The function must be called while authenticated.');
     }
@@ -919,6 +919,7 @@ exports.extractMedicationFields = onCall(
         timeoutSeconds: 540,
         memory: '512MiB',
         maxInstances: 2,
+        region: 'southamerica-east1',
         cors: ALLOWED_CORS_ORIGINS,
     },
     async (request) => {
@@ -1269,6 +1270,7 @@ exports.extractSingleMedication = onCall(
         timeoutSeconds: 30,
         memory: '256MiB',
         maxInstances: 5,
+        region: 'southamerica-east1',
         cors: ALLOWED_CORS_ORIGINS,
     },
     async (request) => {
@@ -1820,7 +1822,7 @@ exports.onCid10RawUpload = onObjectFinalized(
  * Requer SuperAdmin (custom claim isSuperAdmin = true).
  */
 exports.reprocessRegex = onCall(
-    { timeoutSeconds: 540, memory: '512MiB', cors: ALLOWED_CORS_ORIGINS },
+    { timeoutSeconds: 540, memory: '512MiB', region: 'southamerica-east1', cors: ALLOWED_CORS_ORIGINS },
     async (request) => {
         // ── Auth check ─────────────────────────────────────────────────
         if (!request.auth) {
@@ -2008,7 +2010,7 @@ exports.reprocessRegex = onCall(
 );
 
 // ─── ANTIGRAVITY RESEND DISPATCH ────────────────────────────────────────
-exports.antigravitySendEmail = onCall({ secrets: [resendKey], cors: ALLOWED_CORS_ORIGINS }, async (request) => {
+exports.antigravitySendEmail = onCall({ secrets: [resendKey], region: 'southamerica-east1', cors: ALLOWED_CORS_ORIGINS }, async (request) => {
     // Validação estrita de Super Admin
     if (!request.auth || !request.auth.token || !request.auth.token.isSuperAdmin) {
         throw new HttpsError('permission-denied', 'Acesso restrito ao Super Administrador.');
