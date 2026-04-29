@@ -277,3 +277,22 @@ export async function attendPurchaseOrder(institutionId, orderId) {
         { status: 'atendido', attendedAt: serverTimestamp() }
     );
 }
+
+/**
+ * Retorna os locais configurados com estoque (hospital_locations com has_stock = true).
+ * @param {string} institutionId
+ * @returns {Promise<Array<{id, name, type_code}>>}
+ */
+export async function fetchPharmacySectors(institutionId) {
+    if (!institutionId) return [];
+    const q = query(
+        collection(db, 'hospital_locations'),
+        where('institution_id', '==', institutionId),
+        where('has_stock', '==', true)
+    );
+    const snap = await getDocs(q);
+    const locs = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+    // Ordena por posição se disponível
+    locs.sort((a, b) => (a.position ?? 99) - (b.position ?? 99));
+    return locs;
+}

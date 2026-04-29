@@ -15,6 +15,7 @@ import {
     fetchLowStock, fetchExpiringStock,
     dispense, fetchDispensations,
     createPurchaseOrder, fetchPurchaseOrders, attendPurchaseOrder,
+    fetchPharmacySectors,
 } from '../services/pharmacyStockService.js';
 import { searchMedications } from '../services/medicationSearchService.js';
 
@@ -127,7 +128,38 @@ export function renderPharmacyDashboard(permissions = {}) {
 export class PharmacyDashboard {
     constructor() {
         this._activeModule = null;
+        this._sectors      = null; // cache de hospital_locations com has_stock
         window._pharmacyDashboard = this;
+    }
+
+    /** Carrega (e cacheia) os setores com estoque configurados na unidade */
+    async _loadSectors() {
+        if (!this._sectors) {
+            this._sectors = await fetchPharmacySectors(state.establishmentId).catch(() => []);
+        }
+        return this._sectors;
+    }
+
+    /** Gera HTML de <select> de setores para usar nos formulários */
+    _sectorSelectHtml(id, cssClass = '') {
+        const sectors = this._sectors || [];
+        const defaultOpt = `<option value="central" data-name="Central">Central</option>`;
+        const opts = sectors.length
+            ? sectors.map(s => `<option value="${s.id}" data-name="${s.name}">${s.name}</option>`).join('')
+            : defaultOpt;
+        return `<select id="${id}" class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm focus:ring-2 focus:ring-emerald-400 outline-none bg-white ${cssClass}">
+            ${sectors.length ? opts : defaultOpt}
+        </select>`;
+    }
+
+    /** Lê sectorId e sectorName de um <select> gerado por _sectorSelectHtml */
+    _readSector(sel) {
+        if (!sel) return { sectorId: 'central', sectorName: 'Central' };
+        const opt = sel.options[sel.selectedIndex];
+        return {
+            sectorId:   sel.value || 'central',
+            sectorName: opt?.dataset?.name || opt?.textContent?.trim() || 'Central',
+        };
     }
 
     /** Chamado pelo main.js quando a view `pharmacy` é montada */
@@ -798,7 +830,7 @@ export class PharmacyDashboard {
             else if (tab === 'receive')   this._renderReceiveForm(content);
             else if (tab === 'orders')    await this._renderOrders(content);
             else if (tab === 'alerts')    await this._renderAlerts(content);
-            else if (tab === 'dispense')  this._renderDispenseForm(content);
+            else if (tab === 'dispense')  await this._renderDispenseForm(content);
         } catch (err) {
             content.innerHTML = `<p class="text-sm text-red-500 text-center py-8">Erro: ${err.message}</p>`;
         }
@@ -892,7 +924,8 @@ export class PharmacyDashboard {
         if (window.lucide) window.lucide.createIcons();
     }
 
-    _openStockEntryModal() {
+    async _openStockEntryModal() {
+        await this._loadSectors();
         const modal = document.createElement('div');
         modal.className = 'fixed inset-0 z-50 bg-slate-900/60 flex items-center justify-center p-4 overflow-auto';
         modal.innerHTML = `
@@ -926,7 +959,7 @@ export class PharmacyDashboard {
                     </div>
                     <div>
                         <label class="text-xs font-bold text-slate-600 block mb-1">Setor Destino</label>
-                        <input id="se-sector" type="text" placeholder="Ex: UTI, Enf. 2, Central" class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm focus:ring-2 focus:ring-emerald-400 outline-none">
+                        ${this._sectorSelectHtml('se-sector')}
                     </div>
                     <div>
                         <label class="text-xs font-bold text-slate-600 block mb-1">Nº Nota Fiscal</label>
@@ -1001,7 +1034,7 @@ export class PharmacyDashboard {
         modal.querySelector('#se-cancel').onclick = () => modal.remove();
         modal.querySelector('#se-confirm').onclick = async () => {
             const v = (id) => modal.querySelector(id)?.value?.trim();
-            const sectorName = v('#se-sector') || 'Central';
+            const { sectorId, sectorName } = this._readSector(modal.querySelector('#se-sector'));
             const btn = modal.querySelector('#se-confirm');
             btn.disabled = true; btn.textContent = 'Salvando…';
             try {
@@ -1011,7 +1044,7 @@ export class PharmacyDashboard {
                     expirationDate: v('#se-exp'),
                     quantity:       Number(modal.querySelector('#se-qty')?.value || 0),
                     minStock:       Number(modal.querySelector('#se-min')?.value || 0),
-                    sectorId:       sectorName.toLowerCase().replace(/\s+/g, '_'),
+                    sectorId,
                     sectorName,
                     nfNumber:       v('#se-nf'),
                     unitCost:       Number(modal.querySelector('#se-cost')?.value || 0),
@@ -1138,7 +1171,8 @@ export class PharmacyDashboard {
         }
     }
 
-    _openNewOrderModal() {
+    async _openNewOrderModal() {
+        await this._loadSectors();
         const modal = document.createElement('div');
         modal.className = 'fixed inset-0 z-50 bg-slate-900/60 flex items-center justify-center p-4';
         modal.innerHTML = `
@@ -1158,8 +1192,7 @@ export class PharmacyDashboard {
                         </div>
                         <div>
                             <label class="text-xs font-bold text-slate-600 block mb-1">Setor</label>
-                            <input id="ord-sector" type="text" placeholder="Ex: UTI"
-                                class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm focus:ring-2 focus:ring-violet-400 outline-none">
+                            ${this._sectorSelectHtml('ord-sector', 'focus:ring-violet-400')}
                         </div>
                     </div>
                     <div>
@@ -1176,10 +1209,10 @@ export class PharmacyDashboard {
 
         modal.querySelector('#ord-cancel').onclick = () => modal.remove();
         modal.querySelector('#ord-confirm').onclick = async () => {
-            const med     = modal.querySelector('#ord-med').value.trim();
-            const qty     = Number(modal.querySelector('#ord-qty').value);
-            const sector  = modal.querySelector('#ord-sector').value.trim() || 'Central';
-            const notes   = modal.querySelector('#ord-notes').value.trim();
+            const med   = modal.querySelector('#ord-med').value.trim();
+            const qty   = Number(modal.querySelector('#ord-qty').value);
+            const { sectorId, sectorName } = this._readSector(modal.querySelector('#ord-sector'));
+            const notes = modal.querySelector('#ord-notes').value.trim();
             if (!med || !qty) { if (window.Toast) window.Toast.error('Preencha medicamento e quantidade.'); return; }
             const btn = modal.querySelector('#ord-confirm');
             btn.disabled = true; btn.textContent = 'Salvando…';
@@ -1187,7 +1220,8 @@ export class PharmacyDashboard {
                 await createPurchaseOrder(state.establishmentId, {
                     medicationName: med,
                     requestedQty:   qty,
-                    sectorName:     sector,
+                    sectorId,
+                    sectorName,
                     sectorId:       sector.toLowerCase().replace(/\s+/g, '_'),
                     requestedBy:    state.user?.uid,
                     notes,
@@ -1251,7 +1285,8 @@ export class PharmacyDashboard {
 
     // ── Dispensar FEFO ────────────────────────────────────────────────────────
 
-    _renderDispenseForm(container) {
+    async _renderDispenseForm(container) {
+        await this._loadSectors();
         container.innerHTML = `
             <div class="max-w-md space-y-4">
                 <p class="text-xs text-slate-500">Registra saída de estoque com seleção automática de lote por FEFO (first-expired-first-out).</p>
@@ -1269,8 +1304,7 @@ export class PharmacyDashboard {
                         </div>
                         <div>
                             <label class="text-xs font-bold text-slate-600 block mb-1">Setor</label>
-                            <input id="disp-sector" type="text" placeholder="Ex: UTI"
-                                class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm focus:ring-2 focus:ring-violet-400 outline-none">
+                            ${this._sectorSelectHtml('disp-sector', 'focus:ring-violet-400')}
                         </div>
                     </div>
                     <div>
@@ -1298,9 +1332,8 @@ export class PharmacyDashboard {
         const confirmBtn = container.querySelector('#disp-confirm-btn');
 
         previewBtn?.addEventListener('click', async () => {
-            const med    = container.querySelector('#disp-med')?.value?.trim();
-            const sector = container.querySelector('#disp-sector')?.value?.trim();
-            const sectorId = sector ? sector.toLowerCase().replace(/\s+/g, '_') : 'central';
+            const med = container.querySelector('#disp-med')?.value?.trim();
+            const { sectorId } = this._readSector(container.querySelector('#disp-sector'));
             if (!med) { if (window.Toast) window.Toast.error('Informe o medicamento.'); return; }
 
             const lots = await fetchFefoLots(state.establishmentId, med, sectorId);
@@ -1323,9 +1356,8 @@ export class PharmacyDashboard {
         confirmBtn?.addEventListener('click', async () => {
             const med        = container.querySelector('#disp-med')?.value?.trim();
             const qty        = Number(container.querySelector('#disp-qty')?.value || 0);
-            const sectorRaw  = container.querySelector('#disp-sector')?.value?.trim() || 'Central';
+            const { sectorId, sectorName: sectorRaw } = this._readSector(container.querySelector('#disp-sector'));
             const patientName= container.querySelector('#disp-patient')?.value?.trim();
-            const sectorId   = sectorRaw.toLowerCase().replace(/\s+/g, '_');
 
             if (!med || !qty) { if (window.Toast) window.Toast.error('Preencha medicamento e quantidade.'); return; }
             confirmBtn.disabled = true; confirmBtn.textContent = 'Processando…';
