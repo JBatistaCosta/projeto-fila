@@ -242,9 +242,10 @@ export async function isInstitutionalStandardized(institutionId, medId) {
 async function _searchGlobalCatalog(term, limitN = 30) {
     const catalogRef = await getActiveCatalogRef();
 
-    // array-contains só suporta um elemento — usa a primeira palavra ≥ 3 chars
-    const words = term.split(/\s+/).filter(w => w.length >= 3);
-    const searchWord = words[0] || term;
+    // array-contains é case-sensitive — normaliza para minúsculas
+    const termLower = term.toLowerCase();
+    const words = termLower.split(/\s+/).filter(w => w.length >= 3);
+    const searchWord = words[0] || termLower;
 
     const q = query(catalogRef, where('search_terms', 'array-contains', searchWord), limit(limitN));
     const snap = await getDocs(q);
