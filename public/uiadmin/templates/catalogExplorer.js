@@ -1,6 +1,200 @@
 // public/uiadmin/templates/catalogExplorer.js
 import { fetchCatalogPage, getCatalogCount, getTherapeuticClasses, findAndReplace, PAGE_SIZE } from '../../src/modules/catalogExplorerModule.js';
 
+// ─────────────────────────────────────────────────────────────────────────────
+// SCHEMA DE COLUNAS DISPONÍVEIS
+// Cada entrada define id, grupo, label, largura mínima, sticky lateral opcional,
+// e função render(med, idx) que retorna HTML do conteúdo do <td>.
+// ─────────────────────────────────────────────────────────────────────────────
+const COLUMN_SCHEMA = [
+    { id: 'index', group: 'Identificação', label: '#', minWidth: '60px', sticky: 'left',
+        cellClass: 'py-3 px-4 text-[10px] text-slate-600 font-mono',
+        render: (_, idx) => `${_state.currentPage * PAGE_SIZE + idx + 1}` },
+
+    { id: 'name', group: 'Texto', label: 'Substância', minWidth: '220px', sticky: 'left',
+        cellClass: 'py-3 px-4',
+        render: med => `
+            <div class="font-bold text-white text-sm group-hover:text-blue-400 transition-colors leading-tight">${esc(med.name) || ''}</div>
+            <div class="text-[10px] text-slate-500 font-mono mt-0.5">${esc(med.id)}</div>` },
+
+    { id: 'trade_name', group: 'Texto', label: 'Produto / Lab', minWidth: '200px',
+        cellClass: 'py-3 px-4',
+        render: med => `
+            <div class="text-slate-300 text-sm font-medium leading-tight">${esc(med.trade_name) || ''}</div>
+            <div class="text-[10px] text-slate-500 italic">${esc(med.default_manufacturer) || ''}</div>` },
+
+    { id: 'registro_anvisa', group: 'Identificação', label: 'Registro Anvisa', minWidth: '140px',
+        cellClass: 'py-3 px-4 text-[11px] text-slate-400 font-mono',
+        render: med => esc(med.registro_anvisa) || '' },
+
+    { id: 'ean_list', group: 'Identificação', label: 'EAN', minWidth: '160px',
+        cellClass: 'py-3 px-4 text-[10px] text-slate-400 font-mono',
+        render: med => Array.isArray(med.ean_list) && med.ean_list.length
+            ? med.ean_list.map(e => `<div>${esc(e)}</div>`).join('')
+            : '' },
+
+    { id: 'sigtap_code', group: 'Identificação', label: 'SIGTAP', minWidth: '120px',
+        cellClass: 'py-3 px-4 text-[11px] text-slate-400 font-mono',
+        render: med => esc(med.sigtap_code) || '' },
+
+    { id: 'form', group: 'Decomposição', label: 'Forma Farm.', minWidth: '120px',
+        cellClass: 'py-3 px-4',
+        render: med => `<span class="text-xs text-blue-400 font-bold">${esc(med.form) || ''}</span>` },
+
+    { id: 'concentration', group: 'Decomposição', label: 'Concentração', minWidth: '120px',
+        cellClass: 'py-3 px-4',
+        render: med => `<span class="text-xs text-white font-bold">${esc(med.concentration) || ''}</span>` },
+
+    { id: 'packaging', group: 'Decomposição', label: 'Embalagem', minWidth: '120px',
+        cellClass: 'py-3 px-4 text-xs text-slate-400',
+        render: med => {
+            const parts = [];
+            if (med.package_factor > 1) parts.push(`${med.package_factor} unid.`);
+            if (med.unit_volume) parts.push(esc(med.unit_volume));
+            return parts.length ? parts.join(' / ') : '';
+        } },
+
+    { id: 'unit_volume', group: 'Decomposição', label: 'Volume', minWidth: '90px',
+        cellClass: 'py-3 px-4 text-xs text-slate-400 font-mono',
+        render: med => esc(med.unit_volume) || '' },
+
+    { id: 'package_factor', group: 'Decomposição', label: 'Fator Emb.', minWidth: '90px',
+        cellClass: 'py-3 px-4 text-xs text-slate-400 font-mono text-right',
+        render: med => med.package_factor ?? '' },
+
+    { id: 'substances_detailed', group: 'Substâncias', label: 'Substâncias', minWidth: '220px',
+        cellClass: 'py-3 px-4 text-[11px] text-slate-300',
+        render: med => Array.isArray(med.substances_detailed) && med.substances_detailed.length
+            ? med.substances_detailed.map(s =>
+                `<div>${esc(s.name)}${s.dosage ? ` — <span class="text-slate-500">${esc(s.dosage)}</span>` : ''}</div>`).join('')
+            : '' },
+
+    { id: 'is_compound', group: 'Substâncias', label: 'Composto?', minWidth: '90px',
+        cellClass: 'py-3 px-4 text-center',
+        render: med => med.is_compound
+            ? `<span class="text-[9px] bg-violet-500/10 text-violet-400 border border-violet-500/20 px-1.5 py-0.5 rounded">SIM</span>`
+            : `<span class="text-slate-600 text-[10px]">—</span>` },
+
+    { id: 'therapeutic_class', group: 'Classificação', label: 'Classe Terap.', minWidth: '200px',
+        cellClass: 'py-3 px-4 text-[11px] text-slate-400 max-w-[260px] truncate',
+        render: med => `<span title="${esc(med.therapeutic_class) || ''}">${esc(med.therapeutic_class) || ''}</span>` },
+
+    { id: 'control', group: 'Classificação', label: 'Controle', minWidth: '110px',
+        cellClass: 'py-3 px-4',
+        render: med => med.control_type
+            ? `<span class="bg-red-500/10 text-red-400 border border-red-500/20 text-[9px] font-bold px-1.5 py-0.5 rounded">${esc(med.control_type)}</span>`
+            : `<span class="text-slate-600 text-[10px]">—</span>` },
+
+    { id: 'tax_list_type', group: 'Classificação', label: 'Lista PIS/COFINS', minWidth: '120px',
+        cellClass: 'py-3 px-4 text-[10px] text-slate-400',
+        render: med => esc(med.tax_list_type) || '' },
+
+    { id: 'is_high_alert', group: 'Classificação', label: 'Alto Risco', minWidth: '90px',
+        cellClass: 'py-3 px-4 text-center',
+        render: med => med.is_high_alert
+            ? `<span class="text-[9px] bg-rose-500/10 text-rose-400 border border-rose-500/20 px-1.5 py-0.5 rounded font-bold">⚠ ALTO</span>`
+            : `<span class="text-slate-600 text-[10px]">—</span>` },
+
+    { id: 'hospital_only', group: 'Classificação', label: 'Hospitalar', minWidth: '90px',
+        cellClass: 'py-3 px-4 text-center',
+        render: med => med.hospital_only
+            ? `<span class="text-[9px] bg-blue-500/10 text-blue-400 border border-blue-500/20 px-1.5 py-0.5 rounded">HOSP</span>`
+            : `<span class="text-slate-600 text-[10px]">—</span>` },
+
+    { id: 'base_cost', group: 'Preço', label: 'PF (R$)', minWidth: '100px',
+        cellClass: 'py-3 px-4 text-xs text-emerald-400 font-mono text-right',
+        render: med => fmtBRL(med.base_cost) },
+
+    { id: 'govt_max_price', group: 'Preço', label: 'PMVG (R$)', minWidth: '100px',
+        cellClass: 'py-3 px-4 text-xs text-amber-400 font-mono text-right',
+        render: med => fmtBRL(med.govt_max_price) },
+
+    { id: 'regex_confidence', group: 'Qualidade', label: 'Confiança Regex', minWidth: '110px',
+        cellClass: 'py-3 px-4 text-center',
+        render: med => {
+            const v = med.regex_confidence;
+            if (typeof v !== 'number') return `<span class="text-slate-600 text-[10px]">—</span>`;
+            const color = v >= 80 ? 'text-emerald-400' : v >= 60 ? 'text-amber-400' : 'text-rose-400';
+            return `<span class="text-xs font-mono font-bold ${color}">${v}%</span>`;
+        } },
+
+    { id: 'ai_required', group: 'Qualidade', label: 'Requer IA', minWidth: '90px',
+        cellClass: 'py-3 px-4 text-center',
+        render: med => med.ai_required
+            ? `<span class="text-[9px] bg-violet-500/10 text-violet-400 border border-violet-500/20 px-1.5 py-0.5 rounded">IA</span>`
+            : `<span class="text-slate-600 text-[10px]">—</span>` },
+
+    { id: 'ai_approved', group: 'Qualidade', label: 'IA Aprovado', minWidth: '100px',
+        cellClass: 'py-3 px-4 text-center',
+        render: med => med.ai_extraction?.approved
+            ? `<span class="text-[9px] bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 px-1.5 py-0.5 rounded">OK</span>`
+            : `<span class="text-slate-600 text-[10px]">—</span>` },
+
+    { id: 'updated_at', group: 'Qualidade', label: 'Atualizado', minWidth: '120px',
+        cellClass: 'py-3 px-4 text-[10px] text-slate-500 font-mono',
+        render: med => fmtDate(med.updated_at) },
+
+    { id: 'status', group: 'Identificação', label: 'Status', minWidth: '90px',
+        cellClass: 'py-3 px-4',
+        render: med => `
+            <div class="flex items-center gap-1.5">
+                <div class="w-2 h-2 rounded-full ${med.is_standardized ? 'bg-green-500 shadow-[0_0_6px_rgba(34,197,94,0.4)]' : 'bg-slate-700'}"></div>
+                <span class="text-[10px] font-bold uppercase ${med.is_standardized ? 'text-green-500' : 'text-slate-600'}">
+                    ${med.is_standardized ? 'Padr.' : 'Global'}
+                </span>
+            </div>` },
+];
+
+const DEFAULT_COLUMNS = ['index', 'name', 'trade_name', 'form', 'concentration', 'packaging', 'therapeutic_class', 'control', 'status'];
+const STORAGE_KEY = 'catalog_explorer_columns_v1';
+
+// ── Helpers de formatação ────────────────────────────────────────────────────
+function esc(v) {
+    if (v === null || v === undefined) return '';
+    return String(v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+}
+
+function fmtBRL(v) {
+    if (typeof v !== 'number' || isNaN(v)) return '';
+    return v.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+}
+
+function fmtDate(v) {
+    if (!v) return '';
+    try {
+        const d = v.toDate ? v.toDate() : (v instanceof Date ? v : new Date(v));
+        return d.toLocaleDateString('pt-BR') + ' ' + d.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+    } catch { return ''; }
+}
+
+// ── Persistência das colunas visíveis ────────────────────────────────────────
+function loadVisibleColumns() {
+    try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (!raw) return [...DEFAULT_COLUMNS];
+        const arr = JSON.parse(raw);
+        if (!Array.isArray(arr) || !arr.length) return [...DEFAULT_COLUMNS];
+        // Filtra ids inválidos
+        const validIds = new Set(COLUMN_SCHEMA.map(c => c.id));
+        return arr.filter(id => validIds.has(id));
+    } catch {
+        return [...DEFAULT_COLUMNS];
+    }
+}
+
+function saveVisibleColumns(cols) {
+    try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(cols));
+    } catch (err) {
+        console.warn('Não foi possível salvar preferência de colunas:', err);
+    }
+}
+
+function getColumn(id) { return COLUMN_SCHEMA.find(c => c.id === id); }
+
+// ─────────────────────────────────────────────────────────────────────────────
+// VIEW
+// ─────────────────────────────────────────────────────────────────────────────
 export const CatalogExplorerView = {
     render() {
         return `
@@ -19,6 +213,9 @@ export const CatalogExplorerView = {
                                 <p class="text-xs text-slate-400 mt-1">Consulte a base CMED/Anvisa completa e os insumos extraídos por IA.</p>
                             </div>
                             <div class="flex items-center gap-3">
+                                <button id="btn-catalog-columns" class="px-3 py-1.5 bg-slate-700/40 text-slate-200 border border-slate-600 rounded-lg text-xs font-bold hover:bg-slate-700 transition-all flex items-center gap-1.5">
+                                    <i data-lucide="columns-3" class="w-3.5 h-3.5"></i> Colunas
+                                </button>
                                 <button id="btn-catalog-find-replace" class="px-3 py-1.5 bg-amber-500/10 text-amber-400 border border-amber-500/20 rounded-lg text-xs font-bold hover:bg-amber-500/20 transition-all flex items-center gap-1.5">
                                     <i data-lucide="replace" class="w-3.5 h-3.5"></i> Localizar e Substituir
                                 </button>
@@ -106,24 +303,11 @@ export const CatalogExplorerView = {
                     </div>
 
                     <!-- TABLE AREA -->
-                    <div class="flex-1 overflow-auto custom-scrollbar bg-slate-950/20">
-                        <table class="w-full text-left border-collapse min-w-[1200px]">
-                            <thead class="sticky top-0 bg-slate-900 border-b border-slate-800 z-10">
-                                <tr>
-                                    <th class="py-3 px-4 text-[10px] uppercase tracking-widest font-bold text-slate-500">#</th>
-                                    <th class="py-3 px-4 text-[10px] uppercase tracking-widest font-bold text-slate-500">Substância</th>
-                                    <th class="py-3 px-4 text-[10px] uppercase tracking-widest font-bold text-slate-500">Produto / Lab</th>
-                                    <th class="py-3 px-4 text-[10px] uppercase tracking-widest font-bold text-slate-500">Forma Farm.</th>
-                                    <th class="py-3 px-4 text-[10px] uppercase tracking-widest font-bold text-slate-500">Concentração</th>
-                                    <th class="py-3 px-4 text-[10px] uppercase tracking-widest font-bold text-slate-500">Embalagem</th>
-                                    <th class="py-3 px-4 text-[10px] uppercase tracking-widest font-bold text-slate-500">Classe Terap.</th>
-                                    <th class="py-3 px-4 text-[10px] uppercase tracking-widest font-bold text-slate-500">Controle</th>
-                                    <th class="py-3 px-4 text-[10px] uppercase tracking-widest font-bold text-slate-500">Status</th>
-                                </tr>
-                            </thead>
-                            <tbody id="catalog-table-body" class="divide-y divide-slate-800/50">
-                                ${this.renderSkeletons()}
-                            </tbody>
+                    <!-- Container com scroll horizontal + vertical isolado para preservar UX em qualquer combinação de colunas. -->
+                    <div class="flex-1 overflow-x-auto overflow-y-auto custom-scrollbar bg-slate-950/20" style="max-height: 70vh;">
+                        <table id="catalog-table" class="text-left border-collapse" style="min-width: max-content;">
+                            <thead id="catalog-table-head" class="sticky top-0 bg-slate-900 border-b border-slate-800 z-20"></thead>
+                            <tbody id="catalog-table-body" class="divide-y divide-slate-800/50"></tbody>
                         </table>
                     </div>
 
@@ -138,26 +322,47 @@ export const CatalogExplorerView = {
                         </button>
                     </div>
                 </div>
+
+                <!-- MODAL: SELETOR DE COLUNAS -->
+                <div id="catalog-columns-modal" class="hidden fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4">
+                    <div class="bg-slate-900 border border-slate-700 rounded-2xl shadow-2xl w-full max-w-2xl max-h-[85vh] flex flex-col">
+                        <div class="px-6 py-4 border-b border-slate-800 flex items-center justify-between">
+                            <h3 class="text-base font-bold text-white flex items-center gap-2">
+                                <i data-lucide="columns-3" class="w-4 h-4 text-blue-400"></i>
+                                Personalizar Colunas Visíveis
+                            </h3>
+                            <button id="btn-cols-close" class="text-slate-400 hover:text-white p-1.5 rounded hover:bg-slate-800 transition">
+                                <i data-lucide="x" class="w-4 h-4"></i>
+                            </button>
+                        </div>
+                        <div id="catalog-columns-body" class="flex-1 overflow-y-auto px-6 py-4 space-y-5"></div>
+                        <div class="px-6 py-3 border-t border-slate-800 flex items-center justify-between bg-slate-950/40">
+                            <button id="btn-cols-reset" class="text-xs text-slate-400 hover:text-white px-3 py-1.5 rounded border border-slate-700 hover:bg-slate-800 transition">
+                                Resetar visão padrão
+                            </button>
+                            <div class="flex items-center gap-2">
+                                <span id="catalog-cols-count" class="text-[10px] text-slate-500"></span>
+                                <button id="btn-cols-apply" class="px-4 py-1.5 bg-blue-600 hover:bg-blue-500 text-white rounded-lg text-xs font-bold transition">
+                                    Aplicar
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
             </div>
         `;
     },
 
-    renderSkeletons() {
+    // Skeleton dinâmico baseado no número de colunas visíveis
+    renderSkeletons(colCount) {
+        const cols = colCount ?? loadVisibleColumns().length;
         let html = '';
         for (let i = 0; i < 6; i++) {
-            html += `
-                <tr class="animate-pulse">
-                    <td class="py-3 px-4"><div class="h-3 bg-slate-800 rounded w-6"></div></td>
-                    <td class="py-3 px-4"><div class="h-4 bg-slate-800 rounded w-40 mb-1"></div><div class="h-3 bg-slate-900 rounded w-28"></div></td>
-                    <td class="py-3 px-4"><div class="h-4 bg-slate-800 rounded w-36 mb-1"></div><div class="h-3 bg-slate-900 rounded w-24"></div></td>
-                    <td class="py-3 px-4"><div class="h-4 bg-slate-800 rounded w-24"></div></td>
-                    <td class="py-3 px-4"><div class="h-4 bg-slate-800 rounded w-20"></div></td>
-                    <td class="py-3 px-4"><div class="h-4 bg-slate-800 rounded w-16"></div></td>
-                    <td class="py-3 px-4"><div class="h-4 bg-slate-800 rounded w-28"></div></td>
-                    <td class="py-3 px-4"><div class="h-4 bg-slate-800 rounded w-12"></div></td>
-                    <td class="py-3 px-4"><div class="h-4 bg-slate-800 rounded w-16"></div></td>
-                </tr>
-            `;
+            html += '<tr class="animate-pulse">';
+            for (let c = 0; c < cols; c++) {
+                html += '<td class="py-3 px-4"><div class="h-4 bg-slate-800 rounded" style="width: 80%"></div></td>';
+            }
+            html += '</tr>';
         }
         return html;
     }
@@ -171,11 +376,23 @@ let _state = {
     currentDocs: [],
     filters: {},
     isLoading: false,
-    initialized: false
+    initialized: false,
+    visibleColumns: [],
 };
 
+// ── Renderiza header dinâmico ────────────────────────────────────────────────
+function _renderHead() {
+    const thead = document.getElementById('catalog-table-head');
+    if (!thead) return;
+    const cols = _state.visibleColumns.map(getColumn).filter(Boolean);
+    thead.innerHTML = `<tr>${cols.map(c => `
+        <th class="py-3 px-4 text-[10px] uppercase tracking-widest font-bold text-slate-500 ${c.sticky === 'left' ? 'sticky left-0 bg-slate-900 z-30' : ''}"
+            style="min-width: ${c.minWidth || '120px'};">
+            ${esc(c.label)}
+        </th>`).join('')}</tr>`;
+}
+
 window.initCatalogExplorer = async function () {
-    // Evita re-inicializar listeners se já foi chamado
     const tableBody = document.getElementById('catalog-table-body');
     const prevBtn = document.getElementById('btn-catalog-prev');
     const nextBtn = document.getElementById('btn-catalog-next');
@@ -191,8 +408,18 @@ window.initCatalogExplorer = async function () {
     const frToggle = document.getElementById('btn-catalog-find-replace');
     const frBar = document.getElementById('catalog-find-replace-bar');
     const frExecute = document.getElementById('btn-fr-execute');
+    const colsBtn = document.getElementById('btn-catalog-columns');
+    const colsModal = document.getElementById('catalog-columns-modal');
+    const colsClose = document.getElementById('btn-cols-close');
+    const colsApply = document.getElementById('btn-cols-apply');
+    const colsReset = document.getElementById('btn-cols-reset');
 
     if (!_state.initialized) {
+        // Carrega preferências salvas e renderiza header
+        _state.visibleColumns = loadVisibleColumns();
+        _renderHead();
+        tableBody.innerHTML = CatalogExplorerView.renderSkeletons(_state.visibleColumns.length);
+
         // Carrega filtros e total em paralelo
         const [total, classes] = await Promise.all([
             getCatalogCount(),
@@ -201,11 +428,10 @@ window.initCatalogExplorer = async function () {
 
         if (total) countBadge.innerText = `TOTAL: ${total.toLocaleString()} MEDICAMENTOS`;
 
-        // Popula select de classes
         filterClass.innerHTML = '<option value="all">Todas as Classes</option>' +
             classes.map(c => `<option value="${c}">${c}</option>`).join('');
 
-        // Eventos de busca
+        // ── Eventos de busca ────────────────────────────────────────────────
         let searchTimeout;
         const triggerSearch = () => {
             if (searchTimeout) clearTimeout(searchTimeout);
@@ -248,10 +474,9 @@ window.initCatalogExplorer = async function () {
             }
         };
 
-        // Toggle find-replace bar
+        // ── Find-Replace ────────────────────────────────────────────────────
         frToggle.onclick = () => frBar.classList.toggle('hidden');
 
-        // Execute find-replace
         frExecute.onclick = async () => {
             const field = document.getElementById('fr-field').value;
             const findStr = document.getElementById('fr-find').value;
@@ -265,7 +490,6 @@ window.initCatalogExplorer = async function () {
 
             try {
                 const changed = await findAndReplace(field, findStr, replaceStr, _state.currentDocs);
-                // Actualiza docs locais em memória
                 _state.currentDocs.forEach(d => {
                     if (typeof d[field] === 'string' && d[field].includes(findStr)) {
                         d[field] = d[field].replaceAll(findStr, replaceStr);
@@ -284,6 +508,32 @@ window.initCatalogExplorer = async function () {
             }
         };
 
+        // ── Modal de seletor de colunas ─────────────────────────────────────
+        colsBtn.onclick = () => _openColumnsModal();
+        colsClose.onclick = () => colsModal.classList.add('hidden');
+        colsApply.onclick = () => {
+            const checked = [...colsModal.querySelectorAll('input[data-col-id]:checked')]
+                .map(cb => cb.dataset.colId);
+            // Mantém ordem do COLUMN_SCHEMA para previsibilidade
+            _state.visibleColumns = COLUMN_SCHEMA.map(c => c.id).filter(id => checked.includes(id));
+            if (_state.visibleColumns.length === 0) _state.visibleColumns = [...DEFAULT_COLUMNS];
+            saveVisibleColumns(_state.visibleColumns);
+            _renderHead();
+            if (_state.currentDocs.length) _renderRows(_state.currentDocs);
+            colsModal.classList.add('hidden');
+        };
+        colsReset.onclick = () => {
+            _state.visibleColumns = [...DEFAULT_COLUMNS];
+            saveVisibleColumns(_state.visibleColumns);
+            _renderHead();
+            if (_state.currentDocs.length) _renderRows(_state.currentDocs);
+            colsModal.classList.add('hidden');
+        };
+        // Fechar clicando no backdrop
+        colsModal.addEventListener('click', (e) => {
+            if (e.target === colsModal) colsModal.classList.add('hidden');
+        });
+
         _state.initialized = true;
     }
 
@@ -291,6 +541,49 @@ window.initCatalogExplorer = async function () {
     _loadPage(null, null);
 };
 
+// ── Modal: popula checklist agrupado por categoria ───────────────────────────
+function _openColumnsModal() {
+    const modal = document.getElementById('catalog-columns-modal');
+    const body = document.getElementById('catalog-columns-body');
+    const counter = document.getElementById('catalog-cols-count');
+    const visible = new Set(_state.visibleColumns);
+
+    // Agrupa por COLUMN_SCHEMA[].group
+    const groups = {};
+    for (const col of COLUMN_SCHEMA) {
+        if (!groups[col.group]) groups[col.group] = [];
+        groups[col.group].push(col);
+    }
+
+    body.innerHTML = Object.entries(groups).map(([groupName, cols]) => `
+        <div>
+            <div class="text-[10px] uppercase tracking-widest font-bold text-slate-500 mb-2">${esc(groupName)}</div>
+            <div class="grid grid-cols-2 gap-2">
+                ${cols.map(c => `
+                    <label class="flex items-center gap-2 cursor-pointer bg-slate-950/40 border border-slate-800 rounded-lg px-3 py-2 hover:border-slate-700 transition">
+                        <input type="checkbox" data-col-id="${c.id}" ${visible.has(c.id) ? 'checked' : ''}
+                            class="w-4 h-4 rounded border-slate-700 bg-slate-950 text-blue-600 focus:ring-offset-slate-900 focus:ring-blue-500">
+                        <span class="text-xs text-slate-300">${esc(c.label)}</span>
+                    </label>
+                `).join('')}
+            </div>
+        </div>
+    `).join('');
+
+    const updateCounter = () => {
+        const n = body.querySelectorAll('input[data-col-id]:checked').length;
+        counter.textContent = `${n} coluna(s) selecionada(s)`;
+    };
+    updateCounter();
+    body.querySelectorAll('input[data-col-id]').forEach(cb => cb.addEventListener('change', updateCounter));
+
+    modal.classList.remove('hidden');
+    if (window.lucide) window.lucide.createIcons();
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// LOAD PAGE
+// ─────────────────────────────────────────────────────────────────────────────
 async function _loadPage(cursor, direction) {
     if (_state.isLoading) return;
     _state.isLoading = true;
@@ -300,7 +593,7 @@ async function _loadPage(cursor, direction) {
     const nextBtn = document.getElementById('btn-catalog-next');
     const pageInfo = document.getElementById('catalog-page-info');
 
-    tableBody.innerHTML = CatalogExplorerView.renderSkeletons();
+    tableBody.innerHTML = CatalogExplorerView.renderSkeletons(_state.visibleColumns.length);
     prevBtn.classList.add('hidden');
     nextBtn.classList.add('hidden');
 
@@ -313,7 +606,8 @@ async function _loadPage(cursor, direction) {
         if (!cursor && !direction) _state.currentPage = 0;
 
         if (result.docs.length === 0) {
-            tableBody.innerHTML = `<tr><td colspan="9" class="py-20 text-center text-slate-500 italic">Nenhum medicamento encontrado para esta busca.</td></tr>`;
+            const cs = _state.visibleColumns.length || 1;
+            tableBody.innerHTML = `<tr><td colspan="${cs}" class="py-20 text-center text-slate-500 italic">Nenhum medicamento encontrado para esta busca.</td></tr>`;
             pageInfo.textContent = '';
         } else {
             _renderRows(result.docs);
@@ -333,64 +627,38 @@ async function _loadPage(cursor, direction) {
         }
     } catch (e) {
         console.error('Erro Catalog Explorer:', e);
-        tableBody.innerHTML = `<tr><td colspan="9" class="py-20 text-center text-red-400 italic">Erro ao carregar dados. Verifique a conexão.</td></tr>`;
+        const cs = _state.visibleColumns.length || 1;
+        tableBody.innerHTML = `<tr><td colspan="${cs}" class="py-20 text-center text-red-400 italic">Erro ao carregar dados. Verifique a conexão.</td></tr>`;
     } finally {
         _state.isLoading = false;
         if (window.lucide) window.lucide.createIcons();
     }
 }
 
+// ─────────────────────────────────────────────────────────────────────────────
+// RENDER ROWS — dinâmico, baseado em _state.visibleColumns
+// ─────────────────────────────────────────────────────────────────────────────
 function _renderRows(docs) {
     const tableBody = document.getElementById('catalog-table-body');
     tableBody.innerHTML = '';
+
+    const cols = _state.visibleColumns.map(getColumn).filter(Boolean);
 
     docs.forEach((med, idx) => {
         const row = document.createElement('tr');
         row.className = "hover:bg-slate-900/50 transition-colors border-b border-slate-800/30 group";
 
-        const isControlled = med.control_type && med.control_type !== '';
-        const controlBadge = isControlled
-            ? `<span class="bg-red-500/10 text-red-400 border border-red-500/20 text-[9px] font-bold px-1.5 py-0.5 rounded">${med.control_type}</span>`
-            : `<span class="text-slate-600 text-[10px]">—</span>`;
+        row.innerHTML = cols.map(c => {
+            const stickyCls = c.sticky === 'left'
+                ? 'sticky left-0 bg-slate-950/95 z-10 group-hover:bg-slate-900/95'
+                : '';
+            const cellClass = `${c.cellClass || 'py-3 px-4 text-xs text-slate-300'} ${stickyCls}`;
+            let content = '';
+            try { content = c.render(med, idx) ?? ''; }
+            catch (err) { console.warn(`Render col ${c.id}:`, err); content = ''; }
+            return `<td class="${cellClass}" style="min-width: ${c.minWidth || '120px'};">${content}</td>`;
+        }).join('');
 
-        const pkgInfo = [];
-        if (med.package_factor > 1) pkgInfo.push(`${med.package_factor} unid.`);
-        if (med.unit_volume) pkgInfo.push(med.unit_volume);
-
-        const globalIdx = _state.currentPage * PAGE_SIZE + idx + 1;
-
-        row.innerHTML = `
-            <td class="py-3 px-4 text-[10px] text-slate-600 font-mono">${globalIdx}</td>
-            <td class="py-3 px-4">
-                <div class="font-bold text-white text-sm group-hover:text-blue-400 transition-colors leading-tight">${med.name || '—'}</div>
-                <div class="text-[10px] text-slate-500 font-mono mt-0.5">${med.id}</div>
-            </td>
-            <td class="py-3 px-4">
-                <div class="text-slate-300 text-sm font-medium leading-tight">${med.trade_name || '—'}</div>
-                <div class="text-[10px] text-slate-500 italic">${med.default_manufacturer || '—'}</div>
-            </td>
-            <td class="py-3 px-4">
-                <span class="text-xs text-blue-400 font-bold">${med.form || '—'}</span>
-            </td>
-            <td class="py-3 px-4">
-                <span class="text-xs text-white font-bold">${med.concentration || '—'}</span>
-            </td>
-            <td class="py-3 px-4 text-xs text-slate-400">
-                ${pkgInfo.length ? pkgInfo.join(' / ') : '—'}
-            </td>
-            <td class="py-3 px-4 text-[11px] text-slate-400 max-w-[180px] truncate" title="${med.therapeutic_class || ''}">
-                ${med.therapeutic_class || '—'}
-            </td>
-            <td class="py-3 px-4">${controlBadge}</td>
-            <td class="py-3 px-4">
-                <div class="flex items-center gap-1.5">
-                    <div class="w-2 h-2 rounded-full ${med.is_standardized ? 'bg-green-500 shadow-[0_0_6px_rgba(34,197,94,0.4)]' : 'bg-slate-700'}"></div>
-                    <span class="text-[10px] font-bold uppercase ${med.is_standardized ? 'text-green-500' : 'text-slate-600'}">
-                        ${med.is_standardized ? 'Padr.' : 'Global'}
-                    </span>
-                </div>
-            </td>
-        `;
         tableBody.appendChild(row);
     });
 }
