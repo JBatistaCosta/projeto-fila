@@ -4,8 +4,9 @@
 
 import {
     getDocs, query, where, orderBy, limit, startAfter, startAt, endBefore, limitToLast,
-    getCountFromServer, doc, writeBatch, updateDoc
+    getCountFromServer, doc, writeBatch, updateDoc, addDoc, collection, serverTimestamp
 } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+import { getAuth } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
 
 import { db } from '../config/firebase.js';
 import { getActiveCatalogRef } from '../services/catalogResolver.js';
@@ -179,4 +180,149 @@ export async function findAndReplace(field, findStr, replaceStr, docs) {
     }
 
     return changed;
+}
+
+// ═════════════════════════════════════════════════════════════════════════════
+// FIND & REPLACE GLOBAL — varre toda a coleção, com preview e auditoria.
+// Fluxo: previewFindReplaceGlobal() → executeFindReplaceGlobal()
+//
+// O preview faz um full-scan paginado e retorna { totalMatches, samples[],
+// allMatches[] }. O executor recebe allMatches do preview, aplica em batches
+// de 450 e cria entrada em etl_runs.
+// ═════════════════════════════════════════════════════════════════════════════
+
+const SCAN_BATCH = 500;
+
+/**
+ * Varre toda a coleção em busca de documentos cujo `field` contém `findStr`.
+ *
+ * @param {string} field          Campo Firestore a buscar (ex: 'name', 'form')
+ * @param {string} findStr        Texto a localizar (substring)
+ * @param {Function} [onProgress] Callback com (scanned, total) durante o scan
+ * @returns {Promise<{totalMatches: number, totalScanned: number, samples: Array, allMatches: Array<{id, oldValue}>}>}
+ */
+export async function previewFindReplaceGlobal(field, findStr, onProgress = null) {
+    if (!field || !findStr) throw new Error('field e findStr são obrigatórios.');
+
+    const catalogRef = await getActiveCatalogRef();
+    const totalRef = await getCountFromServer(catalogRef);
+    const totalDocs = totalRef.data().count || 0;
+
+    const allMatches = [];
+    const samples = [];
+    let scanned = 0;
+    let cursor = null;
+
+    while (true) {
+        const constraints = [orderBy('__name__'), limit(SCAN_BATCH)];
+        if (cursor) constraints.push(startAfter(cursor));
+
+        const snap = await getDocs(query(catalogRef, ...constraints));
+        if (snap.empty) break;
+
+        snap.docs.forEach(d => {
+            const data = d.data();
+            const val = data[field];
+            if (typeof val === 'string' && val.includes(findStr)) {
+                const newVal = val.replaceAll(findStr, ' PLACEHOLDER '); // placeholder calc
+                allMatches.push({ id: d.id, oldValue: val });
+                if (samples.length < 20) {
+                    samples.push({
+                        id: d.id,
+                        name: data.name || '',
+                        oldValue: val,
+                    });
+                }
+            }
+        });
+
+        scanned += snap.docs.length;
+        cursor = snap.docs[snap.docs.length - 1];
+        if (onProgress) onProgress(scanned, totalDocs);
+
+        if (snap.docs.length < SCAN_BATCH) break;
+    }
+
+    return {
+        totalMatches: allMatches.length,
+        totalScanned: scanned,
+        samples,
+        allMatches,
+    };
+}
+
+/**
+ * Executa a substituição em todos os documentos do allMatches.
+ * Cria entrada em etl_runs/{runId} para auditoria.
+ *
+ * @param {string} field
+ * @param {string} findStr
+ * @param {string} replaceStr
+ * @param {Array<{id, oldValue}>} allMatches  Resultado do preview
+ * @param {Function} [onProgress]   Callback com (applied, total) por batch
+ * @returns {Promise<{affectedCount: number, runId: string}>}
+ */
+export async function executeFindReplaceGlobal(field, findStr, replaceStr, allMatches, onProgress = null) {
+    if (!field) throw new Error('field obrigatório.');
+    if (typeof findStr !== 'string' || !findStr) throw new Error('findStr obrigatório.');
+    if (typeof replaceStr !== 'string') throw new Error('replaceStr deve ser string.');
+    if (!Array.isArray(allMatches) || !allMatches.length) {
+        throw new Error('Nenhum match para aplicar.');
+    }
+
+    const auth = getAuth();
+    const executedBy = auth.currentUser?.uid || null;
+    const executedByEmail = auth.currentUser?.email || null;
+
+    const catalogRef = await getActiveCatalogRef();
+    const total = allMatches.length;
+    const BATCH_LIMIT = 450;
+    let applied = 0;
+
+    // Cria etl_run com status pendente
+    const runRef = await addDoc(collection(db, 'etl_runs'), {
+        type: 'find_replace',
+        field,
+        find: findStr,
+        replace: replaceStr,
+        total_matches: total,
+        affected_count: 0,
+        executed_by: executedBy,
+        executed_by_email: executedByEmail,
+        executed_at: serverTimestamp(),
+        status: 'em_andamento',
+    });
+
+    try {
+        for (let i = 0; i < total; i += BATCH_LIMIT) {
+            const slice = allMatches.slice(i, i + BATCH_LIMIT);
+            const batch = writeBatch(db);
+
+            for (const item of slice) {
+                if (typeof item.oldValue !== 'string') continue;
+                const newVal = item.oldValue.replaceAll(findStr, replaceStr);
+                if (newVal === item.oldValue) continue;
+                batch.update(doc(catalogRef, item.id), { [field]: newVal });
+                applied++;
+            }
+            await batch.commit();
+            if (onProgress) onProgress(Math.min(i + BATCH_LIMIT, total), total);
+        }
+
+        await updateDoc(runRef, {
+            status: 'concluido',
+            affected_count: applied,
+            finished_at: serverTimestamp(),
+        });
+    } catch (err) {
+        await updateDoc(runRef, {
+            status: 'erro',
+            error: String(err.message || err),
+            affected_count: applied,
+            finished_at: serverTimestamp(),
+        });
+        throw err;
+    }
+
+    return { affectedCount: applied, runId: runRef.id };
 }
