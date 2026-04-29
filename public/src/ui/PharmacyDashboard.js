@@ -16,7 +16,7 @@ import {
     dispense, fetchDispensations,
     createPurchaseOrder, fetchPurchaseOrders, attendPurchaseOrder,
 } from '../services/pharmacyStockService.js';
-import { getMedicationCatalog } from '../services/prescriptionService.js';
+import { searchMedications } from '../services/medicationSearchService.js';
 
 // ── Definição dos módulos disponíveis por sub-permissão ───────────────────────
 const PHARMACY_MODULES = [
@@ -726,7 +726,6 @@ export class PharmacyDashboard {
     async _openCatalogModule() {
         const { MedicationManager } = await import('./MedicationManager.js');
         const mgr = new MedicationManager();
-        mgr.onClose = () => { this._medCatalog = null; }; // invalida cache ao fechar
         await mgr.open();
     }
 
@@ -739,11 +738,6 @@ export class PharmacyDashboard {
         if (!area) return;
         this._stockActiveTab = tab;
         this._stockFilters   = filters;
-
-        // Pré-carrega catálogo para autocomplete no modal de NF
-        if (!this._medCatalog) {
-            this._medCatalog = await getMedicationCatalog().catch(() => []);
-        }
 
         area.innerHTML = this._stockShellHtml(tab, filters);
         if (window.lucide) window.lucide.createIcons();
@@ -908,16 +902,11 @@ export class PharmacyDashboard {
                     Entrada de Estoque
                 </h3>
                 <div class="grid grid-cols-2 gap-3">
-                    <div class="col-span-2">
+                    <div class="col-span-2 relative">
                         <label class="text-xs font-bold text-slate-600 block mb-1">Medicamento *</label>
-                        <input id="se-med" type="text" list="se-med-list" placeholder="Nome do medicamento"
+                        <input id="se-med" type="text" autocomplete="off" placeholder="Digite 3+ letras para pesquisar no CMED…"
                             class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm focus:ring-2 focus:ring-emerald-400 outline-none">
-                        <datalist id="se-med-list">
-                            ${(this._medCatalog || []).map(m => {
-                                const label = [m.brandName, m.concentration].filter(Boolean).join(' — ');
-                                return `<option value="${m.name}"${label ? ` label="${label}"` : ''}></option>`;
-                            }).join('')}
-                        </datalist>
+                        <div id="se-med-results" class="hidden absolute z-20 w-full bg-white border border-slate-200 rounded-xl shadow-xl mt-1 max-h-52 overflow-y-auto text-sm"></div>
                     </div>
                     <div>
                         <label class="text-xs font-bold text-slate-600 block mb-1">Lote *</label>
@@ -954,6 +943,60 @@ export class PharmacyDashboard {
                 </div>
             </div>`;
         document.body.appendChild(modal);
+
+        // ── Busca ao vivo no CMED ──────────────────────────────────────────────
+        const medInput   = modal.querySelector('#se-med');
+        const medResults = modal.querySelector('#se-med-results');
+        let _searchTimer = null;
+
+        medInput.addEventListener('input', () => {
+            clearTimeout(_searchTimer);
+            const term = medInput.value.trim();
+            if (term.length < 3) { medResults.classList.add('hidden'); return; }
+            medResults.innerHTML = `<div class="px-3 py-2 text-slate-400 text-xs italic">Pesquisando…</div>`;
+            medResults.classList.remove('hidden');
+            _searchTimer = setTimeout(async () => {
+                try {
+                    const results = await searchMedications(term, 'prescricao', {
+                        institutionId: state.establishmentId,
+                        includeGlobal: true,
+                    });
+                    if (!results.length) {
+                        medResults.innerHTML = `<div class="px-3 py-2 text-slate-400 text-xs">Nenhum resultado. Você pode digitar o nome manualmente.</div>`;
+                        return;
+                    }
+                    medResults.innerHTML = results.slice(0, 12).map(r => {
+                        const name = r.data.name || r.data.trade_name || '';
+                        const sub  = [r.data.concentration, r.data.presentation].filter(Boolean).join(' · ');
+                        const badge = r.source === 'institutional'
+                            ? `<span class="text-[9px] bg-emerald-100 text-emerald-700 font-bold px-1 rounded">PADRÃO</span>`
+                            : `<span class="text-[9px] bg-slate-100 text-slate-500 font-bold px-1 rounded">CMED</span>`;
+                        return `<button type="button" data-med-name="${name.replace(/"/g, '&quot;')}"
+                            class="w-full text-left px-3 py-2 hover:bg-emerald-50 flex items-start gap-2 border-b border-slate-100 last:border-0 transition-colors">
+                            <div class="flex-1 min-w-0">
+                                <div class="flex items-center gap-1.5 flex-wrap">
+                                    <span class="font-semibold text-slate-800 truncate">${name}</span>
+                                    ${badge}
+                                </div>
+                                ${sub ? `<div class="text-slate-500 text-xs mt-0.5">${sub}</div>` : ''}
+                            </div>
+                        </button>`;
+                    }).join('');
+                    medResults.querySelectorAll('[data-med-name]').forEach(btn => {
+                        btn.addEventListener('mousedown', (e) => {
+                            e.preventDefault(); // evita blur antes do click
+                            medInput.value = btn.dataset.medName;
+                            medResults.classList.add('hidden');
+                        });
+                    });
+                } catch (e) {
+                    medResults.innerHTML = `<div class="px-3 py-2 text-red-500 text-xs">Erro na pesquisa.</div>`;
+                }
+            }, 320);
+        });
+
+        medInput.addEventListener('blur', () => setTimeout(() => medResults.classList.add('hidden'), 200));
+        medInput.addEventListener('focus', () => { if (medInput.value.trim().length >= 3) medResults.classList.remove('hidden'); });
 
         modal.querySelector('#se-cancel').onclick = () => modal.remove();
         modal.querySelector('#se-confirm').onclick = async () => {
