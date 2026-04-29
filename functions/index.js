@@ -1902,6 +1902,8 @@ exports.reprocessRegex = onCall(
             let processed = 0;
             let updated = 0;
             let errors = 0;
+            let aiRequiredCount = 0;
+            let compoundCount = 0;
             const CHUNK = 450;
 
             await runRef.update({ total: totalDocs + startOffset, processed: startOffset });
@@ -1932,6 +1934,11 @@ exports.reprocessRegex = onCall(
                         const medData = docSnap.data();
                         const updatedFields = reprocessRegexFields(medData);
 
+                        // Contagem incremental — evita segundo full-scan após o loop
+                        const merged = updatedFields ? { ...medData, ...updatedFields } : medData;
+                        if (merged.ai_required) aiRequiredCount++;
+                        if (merged.is_compound) compoundCount++;
+
                         if (updatedFields) {
                             batch.update(docSnap.ref, updatedFields);
                             batchHasWrites = true;
@@ -1960,17 +1967,8 @@ exports.reprocessRegex = onCall(
                 logger.info(`[Regex Reprocess] Lote ${chunkNum}/${totalChunks} — ${processed}/${totalDocs}`);
             }
 
-            // ── Atualiza contadores na versão ──────────────────────────
+            // ── Atualiza contadores na versão (calculados durante o loop, sem segundo full-scan) ──
             try {
-                const allMedsSnap = await medsCol.get();
-                let aiRequiredCount = 0;
-                let compoundCount = 0;
-                allMedsSnap.forEach(d => {
-                    const data = d.data();
-                    if (data.ai_required) aiRequiredCount++;
-                    if (data.is_compound) compoundCount++;
-                });
-
                 await db.collection('catalog_versions').doc(versionId).update({
                     ai_required_count: aiRequiredCount,
                     compound_count: compoundCount,
