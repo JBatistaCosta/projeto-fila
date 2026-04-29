@@ -1,7 +1,7 @@
 // public/uiadmin/templates/catalogExplorer.js
 import {
     fetchCatalogPage, getCatalogCount, getTherapeuticClasses, findAndReplace, PAGE_SIZE,
-    previewFindReplaceGlobal, executeFindReplaceGlobal,
+    previewFindReplaceGlobal, executeFindReplaceGlobal, exportFilteredToCsv,
 } from '../../src/modules/catalogExplorerModule.js';
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -225,6 +225,58 @@ function saveVisibleColumns(cols) {
 
 function getColumn(id) { return COLUMN_SCHEMA.find(c => c.id === id); }
 
+// ── Valor CSV (texto puro, sem HTML) por coluna ──────────────────────────────
+// Estratégia: id da coluna mapeia para o campo do doc, com casos especiais.
+function _columnCsvValue(col, med, idx) {
+    switch (col.id) {
+        case 'index':           return String((_state.currentPage * PAGE_SIZE + idx + 1));
+        case 'name':            return med.name || '';
+        case 'trade_name':      return [med.trade_name, med.default_manufacturer].filter(Boolean).join(' / ');
+        case 'registro_anvisa': return med.registro_anvisa || '';
+        case 'ean_list':        return Array.isArray(med.ean_list) ? med.ean_list.join('|') : '';
+        case 'sigtap_code':     return med.sigtap_code || '';
+        case 'form':            return med.form || '';
+        case 'concentration':   return med.concentration || '';
+        case 'packaging': {
+            const parts = [];
+            if (med.package_factor > 1) parts.push(`${med.package_factor} unid.`);
+            if (med.unit_volume) parts.push(med.unit_volume);
+            return parts.join(' / ');
+        }
+        case 'unit_volume':     return med.unit_volume || '';
+        case 'package_factor':  return med.package_factor != null ? String(med.package_factor) : '';
+        case 'substances_detailed':
+            return Array.isArray(med.substances_detailed)
+                ? med.substances_detailed.map(s => `${s.name}${s.dosage ? ' ' + s.dosage : ''}`).join('|')
+                : '';
+        case 'is_compound':       return med.is_compound ? 'sim' : 'não';
+        case 'therapeutic_class': return med.therapeutic_class || '';
+        case 'control':           return med.control_type || '';
+        case 'tax_list_type':     return med.tax_list_type || '';
+        case 'is_high_alert':     return med.is_high_alert ? 'sim' : 'não';
+        case 'hospital_only':     return med.hospital_only ? 'sim' : 'não';
+        case 'base_cost':         return typeof med.base_cost === 'number' ? med.base_cost.toFixed(2) : '';
+        case 'govt_max_price':    return typeof med.govt_max_price === 'number' ? med.govt_max_price.toFixed(2) : '';
+        case 'quality': {
+            const v = med.regex_confidence;
+            const aiOk = med.ai_extraction?.approved === true;
+            if (typeof v !== 'number') return '';
+            if (aiOk || v >= 80) return 'Boa';
+            if (v >= 60) return 'Média';
+            return 'Revisar';
+        }
+        case 'regex_confidence':  return typeof med.regex_confidence === 'number' ? `${med.regex_confidence}%` : '';
+        case 'ai_required':       return med.ai_required ? 'sim' : 'não';
+        case 'ai_approved':       return med.ai_extraction?.approved ? 'sim' : 'não';
+        case 'updated_at': {
+            const d = med.updated_at?.toDate ? med.updated_at.toDate() : (med.updated_at instanceof Date ? med.updated_at : null);
+            return d ? d.toISOString() : '';
+        }
+        case 'status':            return med.is_standardized ? 'Padronizada' : 'Global';
+        default:                  return med[col.id] != null ? String(med[col.id]) : '';
+    }
+}
+
 // ─────────────────────────────────────────────────────────────────────────────
 // VIEW
 // ─────────────────────────────────────────────────────────────────────────────
@@ -246,6 +298,9 @@ export const CatalogExplorerView = {
                                 <p class="text-xs text-slate-400 mt-1">Consulte a base CMED/Anvisa completa e os insumos extraídos por IA.</p>
                             </div>
                             <div class="flex items-center gap-3">
+                                <button id="btn-catalog-export" class="px-3 py-1.5 bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 rounded-lg text-xs font-bold hover:bg-emerald-500/20 transition-all flex items-center gap-1.5">
+                                    <i data-lucide="download" class="w-3.5 h-3.5"></i> Exportar CSV
+                                </button>
                                 <button id="btn-catalog-columns" class="px-3 py-1.5 bg-slate-700/40 text-slate-200 border border-slate-600 rounded-lg text-xs font-bold hover:bg-slate-700 transition-all flex items-center gap-1.5">
                                     <i data-lucide="columns-3" class="w-3.5 h-3.5"></i> Colunas
                                 </button>
@@ -649,6 +704,9 @@ window.initCatalogExplorer = async function () {
         document.getElementById('btn-frg-close').onclick = () => {
             document.getElementById('catalog-fr-global-modal').classList.add('hidden');
         };
+
+        // ── Export CSV ──────────────────────────────────────────────────────
+        document.getElementById('btn-catalog-export').onclick = () => _runExportCsv();
 
         // ── Drawer: fechamento ──────────────────────────────────────────────
         const closeDrawer = () => {
@@ -1134,6 +1192,60 @@ async function _runFindReplaceExecute(field, findStr, replaceStr, allMatches) {
                 <p class="text-[10px] text-rose-400/70 mt-2">Verifique etl_runs para o estado parcial.</p>
             </div>
         `;
+    }
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// EXPORT CSV — varre filtros atuais, monta CSV com colunas visíveis e baixa.
+// ─────────────────────────────────────────────────────────────────────────────
+async function _runExportCsv() {
+    const btn = document.getElementById('btn-catalog-export');
+    const original = btn.innerHTML;
+    btn.disabled = true;
+
+    try {
+        // Monta colunas a exportar a partir das visíveis no momento
+        const cols = _state.visibleColumns.map(getColumn).filter(Boolean).map(c => ({
+            id: c.id,
+            label: c.label,
+            getValue: (med) => _columnCsvValue(c, med, 0),
+        }));
+        if (!cols.length) {
+            if (window.showToast) window.showToast('Nenhuma coluna selecionada para exportar.', 'warn');
+            return;
+        }
+
+        btn.innerHTML = `<i data-lucide="loader-2" class="w-3.5 h-3.5 animate-spin"></i> Exportando…`;
+        if (window.lucide) window.lucide.createIcons();
+
+        const filters = { ..._state.filters, sortField: _state.sortField, sortDir: _state.sortDir };
+        const csv = await exportFilteredToCsv(filters, cols, (scanned, total) => {
+            const pct = total ? Math.round((scanned / total) * 100) : 0;
+            btn.innerHTML = `<i data-lucide="loader-2" class="w-3.5 h-3.5 animate-spin"></i> ${pct}% (${scanned.toLocaleString()})`;
+            if (window.lucide) window.lucide.createIcons();
+        });
+
+        // Download
+        const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        const ts = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
+        a.download = `catalogo-cmed-${ts}.csv`;
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        URL.revokeObjectURL(url);
+
+        if (window.showToast) window.showToast('Exportação concluída.', 'success');
+    } catch (err) {
+        console.error('[Export CSV]', err);
+        if (window.showToast) window.showToast('Erro ao exportar: ' + err.message, 'error');
+        else alert('Erro ao exportar: ' + err.message);
+    } finally {
+        btn.disabled = false;
+        btn.innerHTML = original;
+        if (window.lucide) window.lucide.createIcons();
     }
 }
 

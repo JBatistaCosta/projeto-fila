@@ -326,3 +326,95 @@ export async function executeFindReplaceGlobal(field, findStr, replaceStr, allMa
 
     return { affectedCount: applied, runId: runRef.id };
 }
+
+// ═════════════════════════════════════════════════════════════════════════════
+// EXPORT CSV — varre toda a coleção respeitando filtros e baixa CSV no browser.
+// Aceita um array de "colunas" no formato [{ id, label, getValue(doc) }].
+// Adiciona BOM UTF-8 para Excel reconhecer acentos.
+// ═════════════════════════════════════════════════════════════════════════════
+
+const EXPORT_BATCH = 500;
+
+function _escapeCsv(value) {
+    if (value === null || value === undefined) return '';
+    const s = String(value);
+    if (/[",\n\r;]/.test(s)) return '"' + s.replace(/"/g, '""') + '"';
+    return s;
+}
+
+/**
+ * Busca todos os documentos que casam com `filters` e retorna um CSV string.
+ * Reusa as mesmas constraints do fetchCatalogPage, mas remove paginação.
+ *
+ * @param {Object} filters         Filtros (mesmo shape de fetchCatalogPage)
+ * @param {Array<{id, label, getValue: (doc) => string}>} columns  Colunas exportadas
+ * @param {Function} [onProgress]  Callback (scanned, total)
+ * @returns {Promise<string>}      Conteúdo CSV (com BOM UTF-8)
+ */
+export async function exportFilteredToCsv(filters, columns, onProgress = null) {
+    if (!Array.isArray(columns) || !columns.length) {
+        throw new Error('columns vazio.');
+    }
+    const catalogRef = await getActiveCatalogRef();
+
+    // Replica as constraints de fetchCatalogPage (sem paginação)
+    const constraints = [];
+    if (filters.searchTerm && filters.searchTerm.trim().length >= 3) {
+        const term = filters.searchTerm.trim().toLowerCase();
+        const f = filters.searchField || 'name';
+        const sf = f === 'trade_name' ? 'trade_name_lower'
+            : f === 'default_manufacturer' ? 'manufacturer_lower'
+                : 'name_lower';
+        constraints.push(where(sf, '>=', term));
+        constraints.push(where(sf, '<=', term + ''));
+        constraints.push(orderBy(sf));
+    } else if (filters.sortField) {
+        constraints.push(orderBy(filters.sortField, filters.sortDir === 'desc' ? 'desc' : 'asc'));
+    } else {
+        constraints.push(orderBy('name'));
+    }
+    if (filters.therapeuticClass && filters.therapeuticClass !== 'all') {
+        constraints.push(where('therapeutic_class', '==', filters.therapeuticClass));
+    }
+    if (filters.controlledOnly)  constraints.push(where('control_type', '!=', ''));
+    if (filters.highAlertOnly)   constraints.push(where('is_high_alert', '==', true));
+    if (filters.hospitalOnly)    constraints.push(where('hospital_only', '==', true));
+    if (filters.aiRequiredOnly)  constraints.push(where('ai_required',   '==', true));
+
+    // Conta para progress
+    let total = 0;
+    try {
+        const countSnap = await getCountFromServer(query(catalogRef, ...constraints));
+        total = countSnap.data().count || 0;
+    } catch { /* opcional */ }
+
+    // Header CSV
+    const lines = [columns.map(c => _escapeCsv(c.label)).join(',')];
+
+    let cursor = null;
+    let scanned = 0;
+    while (true) {
+        const pageConstraints = [...constraints, limit(EXPORT_BATCH)];
+        if (cursor) pageConstraints.push(startAfter(cursor));
+        const snap = await getDocs(query(catalogRef, ...pageConstraints));
+        if (snap.empty) break;
+
+        snap.docs.forEach(d => {
+            const doc = { id: d.id, ...d.data() };
+            // Filtro client-side: noPriceOnly (mesmo de fetchCatalogPage)
+            if (filters.noPriceOnly &&
+                !(doc.base_cost === null || doc.base_cost === undefined || doc.base_cost === 0)) return;
+
+            const row = columns.map(c => _escapeCsv(c.getValue(doc))).join(',');
+            lines.push(row);
+        });
+
+        scanned += snap.docs.length;
+        cursor = snap.docs[snap.docs.length - 1];
+        if (onProgress) onProgress(scanned, total);
+        if (snap.docs.length < EXPORT_BATCH) break;
+    }
+
+    // BOM UTF-8 + linhas
+    return '﻿' + lines.join('\r\n');
+}
