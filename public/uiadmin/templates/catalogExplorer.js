@@ -55,6 +55,26 @@ export const CatalogExplorerView = {
                             </div>
                         </div>
 
+                        <!-- FILTROS ADICIONAIS -->
+                        <div class="grid grid-cols-2 md:grid-cols-4 gap-3 mt-3">
+                            <label class="flex items-center gap-2 cursor-pointer group bg-slate-950/40 border border-slate-800 rounded-lg px-3 py-2">
+                                <input type="checkbox" id="catalog-filter-high-alert" class="w-4 h-4 rounded border-slate-800 bg-slate-950 text-rose-600 focus:ring-offset-slate-900 focus:ring-rose-500">
+                                <span class="text-xs text-slate-400 group-hover:text-slate-200 transition-colors">Alto Risco</span>
+                            </label>
+                            <label class="flex items-center gap-2 cursor-pointer group bg-slate-950/40 border border-slate-800 rounded-lg px-3 py-2">
+                                <input type="checkbox" id="catalog-filter-hospital" class="w-4 h-4 rounded border-slate-800 bg-slate-950 text-blue-600 focus:ring-offset-slate-900 focus:ring-blue-500">
+                                <span class="text-xs text-slate-400 group-hover:text-slate-200 transition-colors">Hospitalar</span>
+                            </label>
+                            <label class="flex items-center gap-2 cursor-pointer group bg-slate-950/40 border border-slate-800 rounded-lg px-3 py-2">
+                                <input type="checkbox" id="catalog-filter-ai-required" class="w-4 h-4 rounded border-slate-800 bg-slate-950 text-violet-600 focus:ring-offset-slate-900 focus:ring-violet-500">
+                                <span class="text-xs text-slate-400 group-hover:text-slate-200 transition-colors">Requer IA</span>
+                            </label>
+                            <label class="flex items-center gap-2 cursor-pointer group bg-slate-950/40 border border-slate-800 rounded-lg px-3 py-2">
+                                <input type="checkbox" id="catalog-filter-no-price" class="w-4 h-4 rounded border-slate-800 bg-slate-950 text-amber-600 focus:ring-offset-slate-900 focus:ring-amber-500">
+                                <span class="text-xs text-slate-400 group-hover:text-slate-200 transition-colors">Sem Preço</span>
+                            </label>
+                        </div>
+
                         <!-- FIND & REPLACE BAR (hidden by default) -->
                         <div id="catalog-find-replace-bar" class="hidden mt-4 p-4 bg-amber-500/5 border border-amber-500/20 rounded-lg">
                             <div class="flex flex-col md:flex-row gap-3 items-end">
@@ -163,6 +183,10 @@ window.initCatalogExplorer = async function () {
     const searchField = document.getElementById('catalog-search-field');
     const filterClass = document.getElementById('catalog-filter-class');
     const filterControlled = document.getElementById('catalog-filter-controlled');
+    const filterHighAlert = document.getElementById('catalog-filter-high-alert');
+    const filterHospital = document.getElementById('catalog-filter-hospital');
+    const filterAiRequired = document.getElementById('catalog-filter-ai-required');
+    const filterNoPrice = document.getElementById('catalog-filter-no-price');
     const countBadge = document.getElementById('catalog-count-badge');
     const frToggle = document.getElementById('btn-catalog-find-replace');
     const frBar = document.getElementById('catalog-find-replace-bar');
@@ -190,7 +214,11 @@ window.initCatalogExplorer = async function () {
                     searchTerm: searchInput.value,
                     searchField: searchField.value,
                     therapeuticClass: filterClass.value,
-                    controlledOnly: filterControlled.checked
+                    controlledOnly: filterControlled.checked,
+                    highAlertOnly: filterHighAlert.checked,
+                    hospitalOnly: filterHospital.checked,
+                    aiRequiredOnly: filterAiRequired.checked,
+                    noPriceOnly: filterNoPrice.checked,
                 };
                 _state.currentPage = 0;
                 _loadPage(null, null);
@@ -201,6 +229,10 @@ window.initCatalogExplorer = async function () {
         searchField.onchange = triggerSearch;
         filterClass.onchange = triggerSearch;
         filterControlled.onchange = triggerSearch;
+        filterHighAlert.onchange = triggerSearch;
+        filterHospital.onchange = triggerSearch;
+        filterAiRequired.onchange = triggerSearch;
+        filterNoPrice.onchange = triggerSearch;
 
         prevBtn.onclick = () => {
             if (_state.firstDoc) {

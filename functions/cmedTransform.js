@@ -364,6 +364,11 @@ function transformRows(rawJson) {
                 name: substance,
                 trade_name: tradeName,
                 default_manufacturer: manufacturer,
+                // Versões lowercase para busca case-insensitive via prefix Firestore.
+                // Mantemos os originais com casing farmacêutico para exibição.
+                name_lower: (substance || '').toLowerCase(),
+                trade_name_lower: (tradeName || '').toLowerCase(),
+                manufacturer_lower: (manufacturer || '').toLowerCase(),
                 presentation: presentationRaw ? formatMedicalName(presentationRaw) : null,
                 form: form || null,
                 concentration,
@@ -465,11 +470,18 @@ function reprocessRegexFields(medData) {
     // Reformata nomes com casing farmacêutico
     const nameFormatted = formatMedicalName(substanceRaw);
     const tradeNameFormatted = formatMedicalName(tradeName);
+    const manufacturerFormatted = medData.default_manufacturer
+        ? formatMedicalName(medData.default_manufacturer)
+        : null;
     const presFormatted = presentationRaw ? formatMedicalName(presentationRaw) : null;
 
     return {
         name: nameFormatted,
         trade_name: tradeNameFormatted,
+        // Lowercase fields para busca case-insensitive (prefix query Firestore).
+        name_lower: (nameFormatted || '').toLowerCase(),
+        trade_name_lower: (tradeNameFormatted || '').toLowerCase(),
+        manufacturer_lower: (manufacturerFormatted || '').toLowerCase(),
         presentation: presFormatted,
         form: form || null,
         concentration,

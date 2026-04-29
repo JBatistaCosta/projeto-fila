@@ -27,11 +27,15 @@ export async function fetchCatalogPage(filters = {}, cursor = null, direction = 
 
     // Busca "começa com" via >= e <= \uf8ff
     if (filters.searchTerm && filters.searchTerm.trim().length >= 3) {
-        const term = filters.searchTerm.trim();
+        // Case-insensitive: usa campo _lower e termo lowercase. Os campos name_lower /
+        // trade_name_lower / manufacturer_lower são populados em cmedTransform.js (transformRows
+        // + reprocessRegexFields). Documentos legados sem esses campos só aparecem após
+        // reprocessamento via Revisão IA → "Regex nos Filtrados".
+        const term = filters.searchTerm.trim().toLowerCase();
         const field = filters.searchField || 'name';
-        const searchField = field === 'trade_name' ? 'trade_name'
-            : field === 'default_manufacturer' ? 'default_manufacturer'
-                : 'name';
+        const searchField = field === 'trade_name' ? 'trade_name_lower'
+            : field === 'default_manufacturer' ? 'manufacturer_lower'
+                : 'name_lower';
 
         constraints.push(where(searchField, '>=', term));
         constraints.push(where(searchField, '<=', term + '\uf8ff'));
@@ -50,6 +54,14 @@ export async function fetchCatalogPage(filters = {}, cursor = null, direction = 
         constraints.push(where('control_type', '!=', ''));
     }
 
+    // Filtros booleanos novos (todos por equality — não conflitam com range)
+    if (filters.highAlertOnly)   constraints.push(where('is_high_alert', '==', true));
+    if (filters.hospitalOnly)    constraints.push(where('hospital_only', '==', true));
+    if (filters.aiRequiredOnly)  constraints.push(where('ai_required',   '==', true));
+    // "Sem preço" inclui base_cost null ou 0. Firestore não tem OR direto fácil aqui;
+    // filtramos client-side após o fetch para não exigir índice composto.
+    // (Se necessário, futuramente migrar para or(where(..., null), where(..., 0))).
+
     // Paginação bidirecional
     if (cursor && direction === 'prev') {
         constraints.push(endBefore(cursor));
@@ -64,7 +76,12 @@ export async function fetchCatalogPage(filters = {}, cursor = null, direction = 
     const q = query(catalogRef, ...constraints);
     const snapshot = await getDocs(q);
 
-    const docs = snapshot.docs.map(d => ({ id: d.id, ...d.data() }));
+    let docs = snapshot.docs.map(d => ({ id: d.id, ...d.data() }));
+
+    // Filtro client-side: "Sem Preço" (base_cost null ou 0)
+    if (filters.noPriceOnly) {
+        docs = docs.filter(d => d.base_cost === null || d.base_cost === undefined || d.base_cost === 0);
+    }
     const firstVisible = snapshot.docs[0] || null;
     const lastVisible = snapshot.docs[snapshot.docs.length - 1] || null;
 
