@@ -1063,12 +1063,22 @@ REGRAS OBRIGATÓRIAS:
    - Pareie cada substância com sua dosagem correspondente
    - Se a dosagem não for identificável, use null
    - Use casing farmacêutico: mg (minúscula), mL (especial), UI (maiúscula)
+8. reason: String curta (máx 15 palavras) explicando por que a confiança é < 70.
+   null se confidence >= 70.
+   Exemplos: "Sigla XR ambígua, pode ser liberação prolongada ou outra forma"
+             "Quantidade de unidades não declarada na embalagem"
+             "Substância composta sem dosagem individual identificável"
+9. route: Via de administração. Valores permitidos (usar exatamente):
+   "oral" | "injetável" | "tópico" | "inalatório" | "retal" | "oftálmico" |
+   "otológico" | "nasal" | "sublingual" | "transdérmico" | "vaginal" | "bucal"
+   null se não identificável.
 
-FORMATO DE RESPOSTA: JSON array puro, sem markdown, sem explicações.`;
+FORMATO DE RESPOSTA: JSON array puro, sem markdown, sem explicações.
+ATENÇÃO: retorne EXATAMENTE um objeto por item recebido, na mesma ordem, com o mesmo "id".`;
 
-            // Batches de 30 itens
-            const BATCH_SIZE = 30;
-            const PARALLEL_CALLS = 5;
+            // Batches de 10 itens — lotes menores eliminam troca de ID e output truncado
+            const BATCH_SIZE = 10;
+            const PARALLEL_CALLS = 8;
             const batches = [];
             for (let i = 0; i < allMeds.length; i += BATCH_SIZE) {
                 batches.push(allMeds.slice(i, i + BATCH_SIZE));
@@ -1167,6 +1177,8 @@ FORMATO DE RESPOSTA: JSON array puro, sem markdown, sem explicações.`;
                                         unit_volume: { value: aiResult.unit_volume || null, confidence, source: 'gemini-2.0-flash' },
                                         package_factor: { value: packageFactor, confidence, source: 'gemini-2.0-flash' },
                                         substances: Array.isArray(aiResult.substances) ? aiResult.substances : [],
+                                        route: aiResult.route || null,
+                                        reason: confidence < 70 ? (aiResult.reason || null) : null,
                                         overall_confidence: confidence,
                                         approved: false,
                                         extracted_at: new Date(),

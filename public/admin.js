@@ -1958,23 +1958,61 @@ window.runAiExtraction = async function runAiExtraction(versionId, versionNumber
 let _aiReviewState = {
     versionId: null,
     versionNumber: null,
-    allMeds: [],       // todos os medicamentos carregados
-    filtered: [],      // após filtro
+    allMeds: [],
+    filtered: [],
     page: 0,
     pageSize: 50,
+    selectedIdx: -1,     // linha selecionada para atalhos de teclado
+    expandedIds: new Set(), // IDs com accordion aberto
 };
+
+// Atalhos de teclado para revisão rápida
+document.addEventListener('keydown', function _aiReviewKeys(e) {
+    const view = document.getElementById('view-ai-review');
+    if (!view || view.classList.contains('hidden')) return;
+    if (e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT' || e.target.tagName === 'TEXTAREA') return;
+
+    const { filtered, page, pageSize, selectedIdx } = _aiReviewState;
+    const start = page * pageSize;
+    const end = Math.min(start + pageSize, filtered.length);
+    const pageLen = end - start;
+
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+        e.preventDefault();
+        let next = selectedIdx;
+        if (e.key === 'ArrowDown') next = Math.min(selectedIdx + 1, pageLen - 1);
+        else next = Math.max(selectedIdx - 1, 0);
+        _aiReviewState.selectedIdx = next;
+        window.renderAiReviewPage();
+        document.querySelector(`#ai-review-table-body tr[data-row-idx="${next}"]`)
+            ?.scrollIntoView({ block: 'nearest' });
+    } else if (e.key === 'a' || e.key === 'A') {
+        if (selectedIdx < 0 || selectedIdx >= pageLen) return;
+        const med = filtered[start + selectedIdx];
+        if (med && !med.ai_extraction?.approved) window.approveAiItem(med.id);
+    } else if (e.key === 'r' || e.key === 'R') {
+        if (selectedIdx < 0 || selectedIdx >= pageLen) return;
+        const med = filtered[start + selectedIdx];
+        if (med) window.rejectAiItem(med.id);
+    } else if (e.key === 'Enter' || e.key === ' ') {
+        if (selectedIdx < 0 || selectedIdx >= pageLen) return;
+        const med = filtered[start + selectedIdx];
+        if (med) window.toggleAiAccordion(med.id);
+    }
+});
 
 window.openAiReview = async function openAiReview(versionId, versionNumber) {
     _aiReviewState.versionId = versionId;
     _aiReviewState.versionNumber = versionNumber;
     _aiReviewState.page = 0;
+    _aiReviewState.selectedIdx = -1;
+    _aiReviewState.expandedIds = new Set();
 
     window.switchTab('ai-review');
     document.getElementById('ai-review-version-label').textContent = `v${versionNumber}`;
 
-    // Carrega medicamentos da versão
     const tbody = document.getElementById('ai-review-table-body');
-    tbody.innerHTML = `<tr><td colspan="8" class="p-12 text-center text-slate-500">
+    tbody.innerHTML = `<tr><td colspan="11" class="p-12 text-center text-slate-500">
         <i data-lucide="loader-2" class="w-6 h-6 animate-spin text-violet-500 mx-auto mb-2"></i>
         Carregando medicamentos...
     </td></tr>`;
@@ -1994,46 +2032,192 @@ window.openAiReview = async function openAiReview(versionId, versionNumber) {
         window.filterAiReview();
     } catch (err) {
         console.error('[AI Review] Erro ao carregar:', err);
-        tbody.innerHTML = `<tr><td colspan="8" class="p-8 text-center text-red-400">Erro: ${err.message}</td></tr>`;
+        tbody.innerHTML = `<tr><td colspan="11" class="p-8 text-center text-red-400">Erro: ${err.message}</td></tr>`;
     }
 };
 
 window.filterAiReview = function filterAiReview() {
-    const threshold = parseInt(document.getElementById('ai-review-threshold').value) || 80;
-    const mode = document.getElementById('ai-review-filter-mode').value;
+    const threshold = parseInt(document.getElementById('ai-review-threshold')?.value) || 80;
+    const mode = document.getElementById('ai-review-filter-mode')?.value || 'below';
+    const routeFilter = document.getElementById('ai-review-filter-route')?.value || '';
+    const formFilter = (document.getElementById('ai-review-filter-form')?.value || '').toLowerCase().trim();
+    const searchFilter = (document.getElementById('ai-review-search')?.value || '').toLowerCase().trim();
+    const confMin = parseInt(document.getElementById('ai-conf-min')?.value ?? 0);
+    const confMax = parseInt(document.getElementById('ai-conf-max')?.value ?? 100);
 
     const all = _aiReviewState.allMeds;
     let above = 0, below = 0;
-
     for (const m of all) {
         const conf = m.ai_extraction?.overall_confidence ?? 0;
-        if (conf >= threshold) above++;
-        else below++;
+        if (conf >= threshold) above++; else below++;
     }
-
     document.getElementById('ai-review-total').textContent = all.length.toLocaleString('pt-BR');
     document.getElementById('ai-review-above').textContent = `${above.toLocaleString('pt-BR')} (${all.length ? ((above / all.length) * 100).toFixed(1) : 0}%)`;
     document.getElementById('ai-review-below').textContent = `${below.toLocaleString('pt-BR')} (${all.length ? ((below / all.length) * 100).toFixed(1) : 0}%)`;
 
-    if (mode === 'below') {
-        _aiReviewState.filtered = all.filter(m => (m.ai_extraction?.overall_confidence ?? 0) < threshold);
-    } else if (mode === 'unapproved') {
-        _aiReviewState.filtered = all.filter(m => !m.ai_extraction?.approved);
-    } else {
-        _aiReviewState.filtered = [...all];
-    }
+    let result = [...all];
 
-    // Sort by confidence ascending (worst first)
-    _aiReviewState.filtered.sort((a, b) =>
-        (a.ai_extraction?.overall_confidence ?? 0) - (b.ai_extraction?.overall_confidence ?? 0)
+    // Filtro de modo principal
+    if (mode === 'below') result = result.filter(m => (m.ai_extraction?.overall_confidence ?? 0) < threshold);
+    else if (mode === 'unapproved') result = result.filter(m => !m.ai_extraction?.approved);
+    else if (mode === 'no_substances') result = result.filter(m => !m.ai_extraction?.substances?.length);
+    else if (mode === 'parse_error') result = result.filter(m => m.ai_extraction?.form?.source === 'parse_error');
+    else if (mode === 'no_route') result = result.filter(m => !m.ai_extraction?.route);
+
+    // Faixa de confiança
+    result = result.filter(m => {
+        const c = m.ai_extraction?.overall_confidence ?? 0;
+        return c >= confMin && c <= confMax;
+    });
+
+    // Filtro de via
+    if (routeFilter) result = result.filter(m => m.ai_extraction?.route === routeFilter);
+
+    // Filtro de forma
+    if (formFilter) result = result.filter(m =>
+        (m.ai_extraction?.form?.value || '').toLowerCase().includes(formFilter) ||
+        (m.form || '').toLowerCase().includes(formFilter)
     );
 
+    // Busca texto
+    if (searchFilter) result = result.filter(m => {
+        const name = (m.name || m.trade_name || '').toLowerCase();
+        const pres = (m.presentation || '').toLowerCase();
+        return name.includes(searchFilter) || pres.includes(searchFilter);
+    });
+
+    result.sort((a, b) => (a.ai_extraction?.overall_confidence ?? 0) - (b.ai_extraction?.overall_confidence ?? 0));
+
+    _aiReviewState.filtered = result;
     _aiReviewState.page = 0;
+    _aiReviewState.selectedIdx = -1;
+    const countEl = document.getElementById('ai-review-filtered-count');
+    if (countEl) countEl.textContent = `${result.length.toLocaleString('pt-BR')} itens filtrados`;
+    window.renderAiReviewPage();
+};
+
+/** Formata timestamp Firestore ou Date para string relativa */
+function _relativeTime(ts) {
+    if (!ts) return '—';
+    const d = ts.toDate ? ts.toDate() : (ts instanceof Date ? ts : new Date(ts));
+    if (isNaN(d)) return '—';
+    const diff = Date.now() - d.getTime();
+    const mins = Math.floor(diff / 60000);
+    if (mins < 2) return 'agora';
+    if (mins < 60) return `${mins}min`;
+    const hrs = Math.floor(mins / 60);
+    if (hrs < 24) return `${hrs}h`;
+    const days = Math.floor(hrs / 24);
+    if (days < 30) return `${days}d`;
+    const months = Math.floor(days / 30);
+    return `${months}m`;
+}
+
+/** Badge colorido de via de administração */
+function _routeBadge(route) {
+    if (!route) return '<span class="text-[9px] text-slate-600">—</span>';
+    const colors = {
+        oral: 'bg-sky-500/10 text-sky-400 border-sky-500/20',
+        injetável: 'bg-red-500/10 text-red-400 border-red-500/20',
+        tópico: 'bg-lime-500/10 text-lime-400 border-lime-500/20',
+        inalatório: 'bg-cyan-500/10 text-cyan-400 border-cyan-500/20',
+        retal: 'bg-orange-500/10 text-orange-400 border-orange-500/20',
+        oftálmico: 'bg-violet-500/10 text-violet-400 border-violet-500/20',
+        otológico: 'bg-purple-500/10 text-purple-400 border-purple-500/20',
+        nasal: 'bg-teal-500/10 text-teal-400 border-teal-500/20',
+        sublingual: 'bg-yellow-500/10 text-yellow-400 border-yellow-500/20',
+        transdérmico: 'bg-pink-500/10 text-pink-400 border-pink-500/20',
+        vaginal: 'bg-rose-500/10 text-rose-400 border-rose-500/20',
+        bucal: 'bg-amber-500/10 text-amber-400 border-amber-500/20',
+    };
+    const cls = colors[route] || 'bg-slate-500/10 text-slate-400 border-slate-500/20';
+    return `<span class="text-[9px] font-bold border rounded px-1 py-0.5 ${cls}">${route}</span>`;
+}
+
+/** Diff visual: retorna badge se IA difere do regex */
+function _diffBadge(aiVal, regexVal) {
+    if (!aiVal || !regexVal) return '';
+    const norm = s => s.toLowerCase().replace(/\s+/g, ' ').trim();
+    if (norm(aiVal) === norm(regexVal)) return '';
+    return `<span class="text-[8px] bg-amber-500/10 text-amber-400 border border-amber-500/20 px-1 rounded ml-1" title="Regex: ${regexVal}">≠regex</span>`;
+}
+
+/** Accordion com substâncias, diff completo, reason */
+function _buildAccordion(m, id) {
+    const ai = m.ai_extraction || {};
+    const subs = Array.isArray(ai.substances) ? ai.substances : [];
+    const reason = ai.reason || null;
+
+    const subsHtml = subs.length
+        ? subs.map(s => `
+            <span class="inline-flex items-center gap-1 text-[10px] bg-violet-500/10 text-violet-300 border border-violet-500/20 rounded-full px-2 py-0.5">
+                <b>${s.name || '?'}</b>${s.dosage ? ` · ${s.dosage}` : ''}
+            </span>`).join('')
+        : '<span class="text-[10px] text-slate-600 italic">Nenhuma substância extraída</span>';
+
+    const diffRows = [
+        { label: 'Forma', aiVal: ai.form?.value, regexVal: m.form },
+        { label: 'Concentração', aiVal: ai.concentration?.value, regexVal: m.concentration },
+        { label: 'Embalagem', aiVal: ai.package_factor?.value != null ? String(ai.package_factor.value) : null, regexVal: m.package_factor != null ? String(m.package_factor) : null },
+        { label: 'Volume', aiVal: ai.unit_volume?.value, regexVal: m.unit_volume },
+    ].filter(r => r.aiVal || r.regexVal);
+
+    const diffHtml = diffRows.map(r => {
+        const match = r.aiVal && r.regexVal && r.aiVal.toLowerCase().trim() === r.regexVal.toLowerCase().trim();
+        const matchIcon = match
+            ? '<span class="text-emerald-400">✓</span>'
+            : '<span class="text-amber-400">≠</span>';
+        return `<tr class="text-[10px]">
+            <td class="pr-4 text-slate-500 whitespace-nowrap">${r.label}</td>
+            <td class="pr-3 text-violet-300 font-mono">${r.aiVal || '—'}</td>
+            <td class="pr-3 text-slate-400 font-mono">${r.regexVal || '—'}</td>
+            <td>${matchIcon}</td>
+        </tr>`;
+    }).join('');
+
+    const reasonHtml = reason
+        ? `<div class="mt-2 flex items-start gap-2 text-[10px] text-amber-300 bg-amber-500/5 border border-amber-500/20 rounded px-3 py-1.5">
+               <span class="text-amber-400 mt-0.5">⚠</span>
+               <span>${reason}</span>
+           </div>` : '';
+
+    return `
+        <tr id="accordion-${id}" class="bg-slate-950/60 border-b border-slate-800">
+            <td colspan="11" class="px-6 py-4">
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    <!-- Substâncias -->
+                    <div>
+                        <p class="text-[10px] uppercase font-bold text-slate-500 mb-2">Substâncias extraídas</p>
+                        <div class="flex flex-wrap gap-1.5">${subsHtml}</div>
+                        ${reasonHtml}
+                    </div>
+                    <!-- Diff IA vs Regex -->
+                    <div>
+                        <p class="text-[10px] uppercase font-bold text-slate-500 mb-2">IA vs Regex</p>
+                        <table class="border-collapse">
+                            <thead><tr class="text-[9px] uppercase text-slate-600">
+                                <th class="pr-4 text-left font-bold">Campo</th>
+                                <th class="pr-3 text-left font-bold">IA</th>
+                                <th class="pr-3 text-left font-bold">Regex</th>
+                                <th></th>
+                            </tr></thead>
+                            <tbody>${diffHtml}</tbody>
+                        </table>
+                    </div>
+                </div>
+            </td>
+        </tr>`;
+}
+
+window.toggleAiAccordion = function toggleAiAccordion(id) {
+    const { expandedIds } = _aiReviewState;
+    if (expandedIds.has(id)) expandedIds.delete(id);
+    else expandedIds.add(id);
     window.renderAiReviewPage();
 };
 
 window.renderAiReviewPage = function renderAiReviewPage() {
-    const { filtered, page, pageSize } = _aiReviewState;
+    const { filtered, page, pageSize, selectedIdx, expandedIds } = _aiReviewState;
     const start = page * pageSize;
     const end = Math.min(start + pageSize, filtered.length);
     const pageItems = filtered.slice(start, end);
@@ -2041,69 +2225,110 @@ window.renderAiReviewPage = function renderAiReviewPage() {
     const tbody = document.getElementById('ai-review-table-body');
 
     if (pageItems.length === 0) {
-        tbody.innerHTML = `<tr><td colspan="8" class="p-8 text-center text-slate-500">
+        tbody.innerHTML = `<tr><td colspan="11" class="p-8 text-center text-slate-500">
             <i data-lucide="check-circle-2" class="w-6 h-6 text-emerald-500/30 mx-auto mb-2"></i>
             Nenhum item para exibir com o filtro atual.
         </td></tr>`;
     } else {
-        tbody.innerHTML = pageItems.map((m, idx) => {
+        const rows = [];
+        pageItems.forEach((m, idx) => {
             const ai = m.ai_extraction || {};
             const conf = ai.overall_confidence ?? 0;
             const isApproved = ai.approved === true;
+            const isSelected = idx === selectedIdx;
+            const isExpanded = expandedIds.has(m.id);
 
             const confColor = conf >= 90 ? 'text-emerald-400' :
                 conf >= 70 ? 'text-amber-400' :
-                    conf >= 50 ? 'text-orange-400' : 'text-red-400';
+                conf >= 50 ? 'text-orange-400' : 'text-red-400';
 
-            const approvedBadge = isApproved
-                ? '<span class="text-[8px] bg-emerald-500/10 text-emerald-400 px-1 rounded">OK</span>'
-                : '';
+            const confBg = conf >= 90 ? 'bg-emerald-500/5' :
+                conf >= 70 ? 'bg-amber-500/5' :
+                conf >= 50 ? 'bg-orange-500/5' : 'bg-red-500/10';
 
             const name = m.name || m.trade_name || m.substance || '—';
-            const nameShort = name.length > 35 ? name.substring(0, 33) + '…' : name;
             const presentation = m.presentation || m.apresentacao || '—';
-            const presShort = presentation.length > 40 ? presentation.substring(0, 38) + '…' : presentation;
-
-            const formVal = ai.form?.value || '—';
+            const formAi = ai.form?.value || '—';
+            const formRegex = m.form || '';
             const concVal = ai.concentration?.value || '—';
-            const pkgVal = ai.package_factor?.value ?? '—';
+            const pkgVal = ai.package_factor?.value != null ? ai.package_factor.value : '—';
+            const volVal = ai.unit_volume?.value || '—';
+            const route = ai.route || null;
+            const age = _relativeTime(ai.extracted_at);
+            const hasSubs = Array.isArray(ai.substances) && ai.substances.length > 0;
 
-            return `<tr class="hover:bg-slate-800/50 transition-colors ${isApproved ? 'opacity-60' : ''}" data-med-id="${m.id}">
-                <td class="p-3 text-[10px] text-slate-500 font-mono">${start + idx + 1}</td>
-                <td class="p-3 text-xs text-slate-300 max-w-[200px]" title="${name}">
-                    <span class="block truncate">${nameShort}</span>
-                    ${approvedBadge}
-                </td>
-                <td class="p-3 text-[10px] text-slate-400 font-mono max-w-[220px]" title="${presentation}">
-                    <span class="block truncate">${presShort}</span>
-                </td>
-                <td class="p-3 text-xs text-violet-300" contenteditable="false" data-field="form">${formVal}</td>
-                <td class="p-3 text-xs text-violet-300" contenteditable="false" data-field="concentration">${concVal}</td>
-                <td class="p-3 text-xs text-violet-300 text-center" contenteditable="false" data-field="package_factor">${pkgVal}</td>
-                <td class="p-3 text-center">
-                    <span class="text-xs font-mono font-bold ${confColor}">${conf}%</span>
-                </td>
-                <td class="p-3 text-center">
-                    <div class="flex items-center justify-center gap-1">
-                        ${!isApproved ? `
-                            <button onclick="window.approveAiItem('${m.id}')"
-                                class="text-emerald-400 hover:text-white hover:bg-emerald-600 bg-emerald-500/10 p-1.5 rounded border border-emerald-500/20 transition-all" title="Aprovar">
-                                <i data-lucide="check" class="w-3 h-3"></i>
-                            </button>
-                            <button onclick="window.rejectAiItem('${m.id}')"
-                                class="text-red-400 hover:text-white hover:bg-red-600 bg-red-500/10 p-1.5 rounded border border-red-500/20 transition-all" title="Rejeitar (marcar para re-scan)">
-                                <i data-lucide="x" class="w-3 h-3"></i>
-                            </button>
-                        ` : `
-                            <span class="text-[9px] text-emerald-500 font-bold">Aprovado</span>
-                        `}
+            const approvedBadge = isApproved
+                ? '<span class="text-[8px] bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 px-1 rounded">✓ OK</span> '
+                : '';
+            const noSubsBadge = !hasSubs && ai.overall_confidence !== undefined
+                ? '<span class="text-[8px] bg-red-500/10 text-red-400 border border-red-500/20 px-1 rounded">sem substâncias</span>'
+                : '';
+
+            const rowClass = [
+                'transition-colors cursor-pointer',
+                isSelected ? 'bg-violet-500/10 outline outline-1 outline-violet-500/40' : 'hover:bg-slate-800/40',
+                isApproved ? 'opacity-60' : '',
+                confBg,
+            ].join(' ');
+
+            rows.push(`<tr class="${rowClass}" data-med-id="${m.id}" data-row-idx="${idx}"
+                onclick="window._aiRowClick(event, '${m.id}', ${idx})">
+                <td class="p-3 text-[10px] text-slate-500 font-mono sticky left-0 bg-slate-900">${start + idx + 1}</td>
+                <td class="p-3 text-xs text-slate-200 max-w-[190px]">
+                    <div class="flex flex-col gap-0.5">
+                        <span class="block truncate font-medium" title="${name}">${name.length > 32 ? name.substring(0, 30) + '…' : name}</span>
+                        <span class="text-[9px] text-slate-500 truncate" title="${presentation}">${presentation.length > 38 ? presentation.substring(0, 36) + '…' : presentation}</span>
+                        <div class="flex gap-1 flex-wrap mt-0.5">${approvedBadge}${noSubsBadge}</div>
                     </div>
                 </td>
-            </tr>`;
-        }).join('');
+                <td class="p-3 text-[10px] text-slate-400 font-mono max-w-[190px]">
+                    <span class="block truncate" title="${presentation}">${presentation.length > 42 ? presentation.substring(0, 40) + '…' : presentation}</span>
+                </td>
+                <td class="p-3 text-xs">
+                    <div class="flex items-center gap-1 flex-wrap">
+                        <span class="text-violet-300">${formAi}</span>
+                        ${_diffBadge(formAi, formRegex)}
+                    </div>
+                </td>
+                <td class="p-3 text-xs text-violet-300 font-mono">${concVal}</td>
+                <td class="p-3 text-xs text-violet-300 text-center font-mono">${pkgVal}</td>
+                <td class="p-3 text-xs text-slate-400 text-center font-mono">${volVal}</td>
+                <td class="p-3 text-center">${_routeBadge(route)}</td>
+                <td class="p-3 text-center">
+                    <div class="flex flex-col items-center gap-0.5">
+                        <span class="text-xs font-mono font-bold ${confColor}">${conf}%</span>
+                        ${ai.reason ? '<span class="text-[8px] text-amber-500" title="' + ai.reason.replace(/"/g, '&quot;') + '">⚠ reason</span>' : ''}
+                    </div>
+                </td>
+                <td class="p-3 text-center text-[10px] text-slate-500 font-mono">${age}</td>
+                <td class="p-3 text-center">
+                    <div class="flex items-center justify-center gap-1">
+                        <button onclick="event.stopPropagation(); window.toggleAiAccordion('${m.id}')"
+                            class="text-slate-400 hover:text-white hover:bg-slate-700 bg-slate-800/50 p-1.5 rounded border border-slate-700 transition-all"
+                            title="${isExpanded ? 'Fechar detalhes' : 'Ver detalhes'}">
+                            <i data-lucide="${isExpanded ? 'chevron-up' : 'chevron-down'}" class="w-3 h-3"></i>
+                        </button>
+                        ${!isApproved ? `
+                            <button onclick="event.stopPropagation(); window.approveAiItem('${m.id}')"
+                                class="text-emerald-400 hover:text-white hover:bg-emerald-600 bg-emerald-500/10 p-1.5 rounded border border-emerald-500/20 transition-all" title="Aprovar (A)">
+                                <i data-lucide="check" class="w-3 h-3"></i>
+                            </button>
+                            <button onclick="event.stopPropagation(); window.rejectAiItem('${m.id}')"
+                                class="text-red-400 hover:text-white hover:bg-red-600 bg-red-500/10 p-1.5 rounded border border-red-500/20 transition-all" title="Rejeitar (R)">
+                                <i data-lucide="x" class="w-3 h-3"></i>
+                            </button>
+                        ` : `<span class="text-[9px] text-emerald-500 font-bold">Aprovado</span>`}
+                    </div>
+                </td>
+            </tr>`);
+
+            if (isExpanded) {
+                rows.push(_buildAccordion(m, m.id));
+            }
+        });
+        tbody.innerHTML = rows.join('');
     }
 
-    // Paginação
     const totalPages = Math.ceil(filtered.length / pageSize);
     document.getElementById('ai-review-page-info').textContent =
         `Página ${page + 1} de ${totalPages || 1} — ${filtered.length} itens`;
@@ -2111,6 +2336,12 @@ window.renderAiReviewPage = function renderAiReviewPage() {
     document.getElementById('ai-review-next').disabled = page >= totalPages - 1;
 
     if (window.lucide) window.lucide.createIcons();
+};
+
+/** Clique em linha: seleciona e atualiza selectedIdx */
+window._aiRowClick = function _aiRowClick(e, medId, idx) {
+    _aiReviewState.selectedIdx = idx;
+    window.renderAiReviewPage();
 };
 
 window.aiReviewPrevPage = function () {
@@ -2171,6 +2402,44 @@ window.rejectAiItem = async function rejectAiItem(medId) {
         console.error('[Reject]', err);
         showToast(`Erro ao rejeitar: ${err.message}`, 'error');
     }
+};
+
+/** Exporta CSV dos itens filtrados (página atual) */
+window.exportAiReviewCsv = function exportAiReviewCsv() {
+    const { filtered, versionNumber } = _aiReviewState;
+    if (!filtered.length) { showToast('Nenhum item filtrado para exportar.', 'warning'); return; }
+
+    const esc = v => `"${String(v ?? '').replace(/"/g, '""')}"`;
+    const headers = ['#', 'Nome', 'Apresentação', 'Forma IA', 'Forma Regex', 'Concentração IA',
+        'Embalagem', 'Volume', 'Via', 'Substâncias', 'Confiança%', 'Aprovado', 'Motivo', 'Extração'];
+    const rows = filtered.map((m, i) => {
+        const ai = m.ai_extraction || {};
+        const subs = (ai.substances || []).map(s => `${s.name || ''}${s.dosage ? ' ' + s.dosage : ''}`).join(' | ');
+        return [
+            i + 1,
+            esc(m.name || m.trade_name || ''),
+            esc(m.presentation || ''),
+            esc(ai.form?.value || ''),
+            esc(m.form || ''),
+            esc(ai.concentration?.value || ''),
+            ai.package_factor?.value ?? '',
+            esc(ai.unit_volume?.value || ''),
+            esc(ai.route || ''),
+            esc(subs),
+            ai.overall_confidence ?? 0,
+            ai.approved ? 'Sim' : 'Não',
+            esc(ai.reason || ''),
+            ai.extracted_at?.toDate ? ai.extracted_at.toDate().toISOString().slice(0, 10) : '',
+        ].join(',');
+    });
+
+    const csv = '﻿' + headers.join(',') + '\n' + rows.join('\n');
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url; a.download = `ai-review-v${versionNumber || 'x'}-${Date.now()}.csv`;
+    a.click(); URL.revokeObjectURL(url);
+    showToast(`CSV exportado — ${filtered.length} itens.`, 'success');
 };
 
 window.bulkApproveAiReview = async function bulkApproveAiReview() {
