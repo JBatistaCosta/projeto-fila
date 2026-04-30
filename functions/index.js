@@ -1213,7 +1213,7 @@ FORMATO DE RESPOSTA: JSON array puro, sem markdown, sem explicações.`;
                     'ai_extraction_progress.processed': totalProcessed,
                     'ai_extraction_progress.below_threshold': totalBelowThreshold,
                 });
-                await runRef.update({ processed: startOffset + totalProcessed }).catch(() => { });
+                await runRef.update({ processed: startOffset + totalProcessed, updated: totalProcessed }).catch(() => { });
             }
 
             // Marca como concluído
@@ -1228,6 +1228,7 @@ FORMATO DE RESPOSTA: JSON array puro, sem markdown, sem explicações.`;
             await runRef.update({
                 status: 'completed',
                 processed: startOffset + totalProcessed,
+                updated: totalProcessed,
                 last_processed_offset: startOffset + totalProcessed,
                 completed_at: new Date(),
             }).catch(() => { });

@@ -2059,7 +2059,7 @@ window.renderAiReviewPage = function renderAiReviewPage() {
                 ? '<span class="text-[8px] bg-emerald-500/10 text-emerald-400 px-1 rounded">OK</span>'
                 : '';
 
-            const name = m.product_name || m.nome_produto || m.substance || '—';
+            const name = m.name || m.trade_name || m.substance || '—';
             const nameShort = name.length > 35 ? name.substring(0, 33) + '…' : name;
             const presentation = m.presentation || m.apresentacao || '—';
             const presShort = presentation.length > 40 ? presentation.substring(0, 38) + '…' : presentation;
@@ -3116,7 +3116,6 @@ function pollProcessingRunStatus(runId, label) {
         showCancelButton: true,
         cancelButtonText: '✕ Cancelar',
         cancelButtonColor: '#ef4444',
-        didOpen: () => { Swal.showLoading(); },
     });
 
     // Se o utilizador clica "Cancelar" no Swal → define flag no Firestore
