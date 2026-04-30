@@ -2533,9 +2533,228 @@ window.reprocessFilteredRegex = async function reprocessFilteredRegex() {
 window.rescanFromReview = function rescanFromReview() {
     const { versionId, versionNumber } = _aiReviewState;
     if (!versionId) return;
-    const threshold = parseInt(document.getElementById('ai-review-threshold')?.value) || 80;
-    window.runAiExtraction(versionId, versionNumber, threshold);
+    window.runAiExtractionStaged(versionId, versionNumber);
 };
+
+/**
+ * Divide a extração IA em 4 etapas ordenadas por prioridade.
+ * Os IDs são calculados no cliente a partir dos docs já carregados —
+ * resolve o problema do Firestore não conseguir filtrar "campo ausente".
+ *
+ * Etapa 1 — Nunca processados (sem ai_extraction)
+ * Etapa 2 — Erro de parse ou confiança = 0
+ * Etapa 3 — Confiança muito baixa (> 0 e < 50 %)
+ * Etapa 4 — Abaixo do threshold (50 % ≤ conf < threshold)
+ */
+window.runAiExtractionStaged = async function runAiExtractionStaged(versionId, versionNumber) {
+    const threshold = parseInt(document.getElementById('ai-review-threshold')?.value) || 80;
+    const allMeds = _aiReviewState.allMeds;
+
+    if (!allMeds.length) {
+        showToast('Carregue a Revisão IA antes de iniciar o pipeline.', 'warning');
+        return;
+    }
+
+    // Classificar cada doc na etapa correspondente
+    const stages = [
+        {
+            id: 1,
+            label: 'Nunca processados',
+            color: 'text-red-400',
+            desc: 'Sem nenhuma extração IA',
+            ids: allMeds.filter(m => !m.ai_extraction).map(m => m.id),
+        },
+        {
+            id: 2,
+            label: 'Erro de parse / confiança 0',
+            color: 'text-orange-400',
+            desc: 'source = parse_error ou confidence = 0',
+            ids: allMeds.filter(m =>
+                m.ai_extraction &&
+                (m.ai_extraction.form?.source === 'parse_error' ||
+                    (m.ai_extraction.overall_confidence ?? 1) === 0)
+            ).map(m => m.id),
+        },
+        {
+            id: 3,
+            label: 'Confiança muito baixa (< 50 %)',
+            color: 'text-amber-400',
+            desc: 'overall_confidence entre 1 e 49',
+            ids: allMeds.filter(m => {
+                const c = m.ai_extraction?.overall_confidence ?? -1;
+                return c > 0 && c < 50;
+            }).map(m => m.id),
+        },
+        {
+            id: 4,
+            label: `Abaixo do threshold (< ${threshold} %)`,
+            color: 'text-yellow-400',
+            desc: `overall_confidence entre 50 e ${threshold - 1}`,
+            ids: allMeds.filter(m => {
+                const c = m.ai_extraction?.overall_confidence ?? -1;
+                return c >= 50 && c < threshold;
+            }).map(m => m.id),
+        },
+    ];
+
+    const totalIds = stages.reduce((s, e) => s + e.ids.length, 0);
+
+    const stageRows = stages.map(s => `
+        <tr>
+            <td class="py-1 pr-4 text-sm font-bold ${s.color}">Etapa ${s.id}</td>
+            <td class="py-1 pr-4 text-sm text-gray-700">${s.label}</td>
+            <td class="py-1 text-sm font-mono font-bold text-right ${s.ids.length ? 'text-gray-800' : 'text-gray-300'}">${s.ids.length.toLocaleString('pt-BR')}</td>
+        </tr>`).join('');
+
+    const { value: choice } = await Swal.fire({
+        title: `Pipeline IA — v${versionNumber}`,
+        html: `
+            <p class="text-sm text-gray-500 mb-4">Total identificado: <b>${totalIds.toLocaleString('pt-BR')}</b> medicamentos em ${stages.filter(s => s.ids.length).length} etapas.</p>
+            <table class="w-full text-left mb-4">
+                <thead><tr class="text-xs uppercase text-gray-400 border-b">
+                    <th class="pb-1 pr-4">Etapa</th><th class="pb-1 pr-4">Critério</th><th class="pb-1 text-right">Docs</th>
+                </tr></thead>
+                <tbody>${stageRows}</tbody>
+            </table>
+            <div class="text-left space-y-2 border-t pt-4">
+                <label class="flex items-center gap-2 cursor-pointer">
+                    <input type="radio" name="stage-choice" value="all" checked class="accent-violet-600">
+                    <span class="text-sm font-medium">Executar todas as etapas em sequência</span>
+                </label>
+                ${stages.filter(s => s.ids.length).map(s => `
+                <label class="flex items-center gap-2 cursor-pointer">
+                    <input type="radio" name="stage-choice" value="${s.id}" class="accent-violet-600">
+                    <span class="text-sm">Apenas Etapa ${s.id} — ${s.label} (${s.ids.length.toLocaleString('pt-BR')} docs)</span>
+                </label>`).join('')}
+            </div>`,
+        showCancelButton: true,
+        confirmButtonText: '▶ Iniciar',
+        cancelButtonText: 'Cancelar',
+        confirmButtonColor: '#8b5cf6',
+        preConfirm: () => document.querySelector('input[name="stage-choice"]:checked')?.value || 'all',
+    });
+
+    if (!choice) return;
+
+    // Decide quais etapas rodar
+    const toRun = choice === 'all'
+        ? stages.filter(s => s.ids.length > 0)
+        : stages.filter(s => String(s.id) === choice && s.ids.length > 0);
+
+    if (!toRun.length) {
+        showToast('Nenhum documento encontrado para as etapas selecionadas.', 'info');
+        return;
+    }
+
+    // Executa as etapas em sequência, encadeando via Promisse
+    let stageIdx = 0;
+    async function runNextStage() {
+        if (stageIdx >= toRun.length) {
+            showToast(`✅ Pipeline IA concluído — ${toRun.length} etapa(s) executada(s).`, 'success');
+            return;
+        }
+        const stage = toRun[stageIdx++];
+        const runId = `ai_stage${stage.id}_${Date.now()}`;
+        const label = `IA Etapa ${stage.id}/${toRun.length} — ${stage.label}`;
+
+        try {
+            const { serverTimestamp } = await import('https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js');
+            await setDoc(doc(db, 'etl_runs', runId), {
+                type: 'ai_extraction',
+                version_id: versionId,
+                status: 'pending',
+                filters: { stage: stage.id, stageLabel: stage.label, medIds_count: stage.ids.length },
+                created_at: serverTimestamp(),
+            });
+
+            const extractFn = httpsCallable(functions, 'extractMedicationFields');
+            extractFn({ versionId, runId, medIds: stage.ids, confidenceThreshold: threshold })
+                .catch(err => console.warn(`[IA Etapa ${stage.id}] Browser-side timeout:`, err.message));
+
+            showToast(`${label} iniciada (${stage.ids.length.toLocaleString('pt-BR')} docs)…`, 'info');
+
+            // Aguarda conclusão desta etapa antes de iniciar a próxima
+            await _waitForRunCompletion(runId, label, stage.ids.length);
+            runNextStage();
+        } catch (err) {
+            console.error(`[IA Etapa ${stage.id}]`, err);
+            showToast(`Erro na Etapa ${stage.id}: ${err.message}`, 'error');
+        }
+    }
+
+    runNextStage();
+};
+
+/**
+ * Retorna uma Promise que resolve quando etl_runs/{runId}.status chega a
+ * 'completed', 'cancelled' ou 'failed'. Mostra barra de progresso via Swal.
+ */
+function _waitForRunCompletion(runId, label, expectedTotal) {
+    return new Promise((resolve) => {
+        let settled = false;
+        let startedAt = null;
+
+        const swalP = Swal.fire({
+            title: label,
+            html: _buildProgressHtml(0, 0, expectedTotal || 0, 0, null),
+            allowOutsideClick: false,
+            showConfirmButton: false,
+            showCancelButton: true,
+            cancelButtonText: '✕ Cancelar etapa',
+            cancelButtonColor: '#ef4444',
+        });
+
+        swalP.then(async (result) => {
+            if (result.dismiss === Swal.DismissReason.cancel && !settled) {
+                try {
+                    const { doc: docRef, updateDoc } = await import('https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js');
+                    await updateDoc(docRef(db, 'etl_runs', runId), { cancel_requested: true });
+                    showToast(`${label}: cancelamento solicitado.`, 'warning');
+                } catch (e) { /* ignore */ }
+            }
+        });
+
+        const unsubscribe = onSnapshot(
+            doc(db, 'etl_runs', runId),
+            (snap) => {
+                if (settled || !snap.exists()) return;
+                const data = snap.data();
+                if (!startedAt && data.started_at) {
+                    startedAt = data.started_at.toMillis ? data.started_at.toMillis() : Date.now();
+                }
+                const status = data.status;
+                const processed = data.processed || 0;
+                const total = data.total || expectedTotal || 0;
+                const updated = data.updated || 0;
+                const pct = total > 0 ? Math.round((processed / total) * 100) : 0;
+                const eta = _estimateEta(startedAt, processed, total);
+
+                const htmlEl = document.getElementById('swal-progress-inner');
+                if (htmlEl) htmlEl.innerHTML = _buildProgressHtml(pct, processed, total, updated, eta, data.errors || 0);
+
+                if (['completed', 'cancelled', 'failed'].includes(status)) {
+                    settled = true;
+                    unsubscribe();
+                    Swal.close();
+                    if (status === 'completed') showToast(`${label}: ✓ ${updated}/${total}`, 'success');
+                    else if (status === 'cancelled') showToast(`${label}: cancelado.`, 'warning');
+                    else showToast(`${label}: falhou — ${data.error_message || '?'}`, 'error');
+                    resolve(status);
+                }
+            },
+            () => { settled = true; unsubscribe(); Swal.close(); resolve('error'); }
+        );
+
+        // Safety: 15 minutos por etapa
+        setTimeout(() => {
+            if (!settled) {
+                settled = true; unsubscribe(); Swal.close();
+                showToast(`${label}: tempo limite excedido (15 min).`, 'warning');
+                resolve('timeout');
+            }
+        }, 15 * 60 * 1000);
+    });
+}
 
 // --- ARQUIVOS OFICIAIS (SUS) ---
 window.loadOfficialFiles = async function loadOfficialFiles() {

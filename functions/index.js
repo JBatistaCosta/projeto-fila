@@ -936,7 +936,7 @@ exports.extractMedicationFields = onCall(
 
         const {
             versionId, confidenceThreshold, onlyBelowThreshold, onlyAiRequired,
-            onlyUnapproved, onlyErrors,
+            onlyUnapproved, onlyErrors, medIds,
             runId: clientRunId, startOffset = 0,
         } = request.data;
         if (!versionId) {
@@ -974,31 +974,48 @@ exports.extractMedicationFields = onCall(
 
         try {
             const medsRef = db.collection(`catalog_versions/${versionId}/medications`);
-
-            // Query: filtros de escopo
-            let medsQuery;
-            if (onlyAiRequired === true) {
-                medsQuery = medsRef.where('ai_required', '==', true);
-            } else if (onlyBelowThreshold && typeof onlyBelowThreshold === 'number') {
-                medsQuery = medsRef.where('ai_extraction.overall_confidence', '<', onlyBelowThreshold);
-            } else if (onlyUnapproved === true) {
-                medsQuery = medsRef.where('ai_extraction.approved', '!=', true);
-            } else if (onlyErrors === true) {
-                medsQuery = medsRef.where('ai_extraction.source', '==', 'parse_error');
-            } else {
-                medsQuery = medsRef;
-            }
-
-            const medsSnap = await medsQuery.get();
             let allMeds = [];
-            medsSnap.forEach(doc => {
-                const data = doc.data();
-                allMeds.push({
-                    docId: doc.id,
-                    name: data.name || data.substancia || '',
-                    presentation: data.presentation || data.apresentacao || '',
+
+            // medIds: lista explícita de IDs enviada pelo cliente (pipeline em etapas)
+            if (Array.isArray(medIds) && medIds.length > 0) {
+                const { FieldPath } = require('firebase-admin/firestore');
+                const CHUNK = 30; // Firestore 'in' limit
+                for (let i = 0; i < medIds.length; i += CHUNK) {
+                    const chunk = medIds.slice(i, i + CHUNK);
+                    const snap = await medsRef.where(FieldPath.documentId(), 'in', chunk).get();
+                    snap.forEach(doc => {
+                        const data = doc.data();
+                        allMeds.push({
+                            docId: doc.id,
+                            name: data.name || data.substancia || '',
+                            presentation: data.presentation || data.apresentacao || '',
+                        });
+                    });
+                }
+            } else {
+                // Query: filtros de escopo (modo legado)
+                let medsQuery;
+                if (onlyAiRequired === true) {
+                    medsQuery = medsRef.where('ai_required', '==', true);
+                } else if (onlyBelowThreshold && typeof onlyBelowThreshold === 'number') {
+                    medsQuery = medsRef.where('ai_extraction.overall_confidence', '<', onlyBelowThreshold);
+                } else if (onlyUnapproved === true) {
+                    medsQuery = medsRef.where('ai_extraction.approved', '!=', true);
+                } else if (onlyErrors === true) {
+                    medsQuery = medsRef.where('ai_extraction.source', '==', 'parse_error');
+                } else {
+                    medsQuery = medsRef;
+                }
+                const medsSnap = await medsQuery.get();
+                medsSnap.forEach(doc => {
+                    const data = doc.data();
+                    allMeds.push({
+                        docId: doc.id,
+                        name: data.name || data.substancia || '',
+                        presentation: data.presentation || data.apresentacao || '',
+                    });
                 });
-            });
+            }
 
             // Aplica startOffset para retoma
             if (startOffset > 0 && startOffset < allMeds.length) {
