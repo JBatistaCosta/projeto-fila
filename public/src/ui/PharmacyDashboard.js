@@ -17,7 +17,7 @@ import {
     createPurchaseOrder, fetchPurchaseOrders, attendPurchaseOrder,
     fetchPharmacySectors,
 } from '../services/pharmacyStockService.js';
-import { searchMedications } from '../services/medicationSearchService.js';
+import { searchMedications, detectSearchType } from '../services/medicationSearchService.js';
 
 // ── Definição dos módulos disponíveis por sub-permissão ───────────────────────
 const PHARMACY_MODULES = [
@@ -943,9 +943,17 @@ export class PharmacyDashboard {
                 <div class="grid grid-cols-2 gap-3">
                     <div class="col-span-2 relative">
                         <label class="text-xs font-bold text-slate-600 block mb-1">Medicamento *</label>
-                        <input id="se-med" type="text" autocomplete="off" placeholder="Digite 3+ letras para pesquisar no CMED…"
-                            class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm focus:ring-2 focus:ring-emerald-400 outline-none">
-                        <div id="se-med-results" class="hidden absolute z-20 w-full bg-white border border-slate-200 rounded-xl shadow-xl mt-1 max-h-52 overflow-y-auto text-sm"></div>
+                        <div class="relative">
+                            <input id="se-med" type="text" autocomplete="off"
+                                placeholder="Nome comercial, substância, EAN ou Reg. ANVISA…"
+                                class="w-full border border-slate-300 rounded-lg pl-3 pr-8 py-2 text-sm focus:ring-2 focus:ring-emerald-400 outline-none">
+                            <span id="se-med-type-badge" class="hidden absolute right-2 top-1/2 -translate-y-1/2 text-[9px] font-bold px-1.5 py-0.5 rounded-full pointer-events-none"></span>
+                        </div>
+                        <p class="text-[10px] text-slate-400 mt-1">
+                            <span class="font-bold text-slate-500">Dica:</span>
+                            nome comercial · substância · EAN/GTIN (13 dígitos) · Registro ANVISA (6–11 dígitos)
+                        </p>
+                        <div id="se-med-results" class="hidden absolute z-20 w-full bg-white border border-slate-200 rounded-xl shadow-xl mt-1 max-h-64 overflow-y-auto text-sm"></div>
                     </div>
                     <div>
                         <label class="text-xs font-bold text-slate-600 block mb-1">Lote *</label>
@@ -984,14 +992,38 @@ export class PharmacyDashboard {
         document.body.appendChild(modal);
 
         // ── Busca ao vivo no CMED ──────────────────────────────────────────────
-        const medInput   = modal.querySelector('#se-med');
-        const medResults = modal.querySelector('#se-med-results');
+        const medInput     = modal.querySelector('#se-med');
+        const medResults   = modal.querySelector('#se-med-results');
+        const typeBadge    = modal.querySelector('#se-med-type-badge');
         let _searchTimer = null;
+
+        // Atualiza o badge de tipo de busca enquanto o usuário digita
+        const _updateTypeBadge = (term) => {
+            if (!term || term.length < 2) { typeBadge.classList.add('hidden'); return; }
+            const t = detectSearchType(term);
+            typeBadge.classList.remove('hidden');
+            if (t === 'ean') {
+                typeBadge.textContent = 'EAN';
+                typeBadge.className = typeBadge.className.replace(/bg-\S+|text-\S+(?=\s|$)/g, '');
+                typeBadge.classList.add('bg-blue-100', 'text-blue-700');
+            } else if (t === 'anvisa') {
+                typeBadge.textContent = 'ANVISA';
+                typeBadge.className = typeBadge.className.replace(/bg-\S+|text-\S+(?=\s|$)/g, '');
+                typeBadge.classList.add('bg-orange-100', 'text-orange-700');
+            } else {
+                typeBadge.classList.add('hidden');
+            }
+        };
 
         medInput.addEventListener('input', () => {
             clearTimeout(_searchTimer);
             const term = medInput.value.trim();
-            if (term.length < 3) { medResults.classList.add('hidden'); return; }
+            _updateTypeBadge(term);
+
+            // Mínimo: 3 chars texto, 6 dígitos para numérico
+            const minLen = /^\d+$/.test(term) ? 6 : 3;
+            if (term.length < minLen) { medResults.classList.add('hidden'); return; }
+
             medResults.innerHTML = `<div class="px-3 py-2 text-slate-400 text-xs italic">Pesquisando…</div>`;
             medResults.classList.remove('hidden');
             _searchTimer = setTimeout(async () => {
@@ -1001,41 +1033,87 @@ export class PharmacyDashboard {
                         includeGlobal: true,
                     });
                     if (!results.length) {
-                        medResults.innerHTML = `<div class="px-3 py-2 text-slate-400 text-xs">Nenhum resultado. Você pode digitar o nome manualmente.</div>`;
+                        medResults.innerHTML = `<div class="px-3 py-2 text-slate-400 text-xs">
+                            Nenhum resultado para "<strong>${term}</strong>".
+                            <br>Você pode continuar digitando o nome manualmente.
+                        </div>`;
                         return;
                     }
-                    medResults.innerHTML = results.slice(0, 12).map(r => {
-                        const name = r.data.name || r.data.trade_name || '';
-                        const sub  = [r.data.concentration, r.data.presentation].filter(Boolean).join(' · ');
-                        const badge = r.source === 'institutional'
-                            ? `<span class="text-[9px] bg-emerald-100 text-emerald-700 font-bold px-1 rounded">PADRÃO</span>`
-                            : `<span class="text-[9px] bg-slate-100 text-slate-500 font-bold px-1 rounded">CMED</span>`;
-                        return `<button type="button" data-med-name="${name.replace(/"/g, '&quot;')}"
-                            class="w-full text-left px-3 py-2 hover:bg-emerald-50 flex items-start gap-2 border-b border-slate-100 last:border-0 transition-colors">
+
+                    medResults.innerHTML = results.slice(0, 15).map(r => {
+                        // Nome principal: preferir trade_name (nome comercial); fallback name (substância)
+                        const tradeName  = r.data.trade_name || '';
+                        const substance  = r.data.name || '';
+                        const displayName = tradeName || substance;
+                        const subLine    = tradeName && substance && tradeName !== substance
+                            ? `<span class="text-slate-500">Substância: </span><span class="text-slate-700">${substance}</span>`
+                            : '';
+
+                        const details = [r.data.concentration, r.data.form, r.data.presentation]
+                            .filter(Boolean).join(' · ');
+                        const mfr = r.data.manufacturer || r.data.default_manufacturer || '';
+
+                        // Badges de fonte
+                        const sourceBadge = r.source === 'institutional' || r.source === 'regular'
+                            ? `<span class="text-[9px] bg-emerald-100 text-emerald-700 font-bold px-1.5 py-0.5 rounded-full">PADRÃO</span>`
+                            : `<span class="text-[9px] bg-slate-100 text-slate-500 font-bold px-1.5 py-0.5 rounded-full">CMED</span>`;
+
+                        // Badge de match (EAN / ANVISA)
+                        const matchBadge = r.matchType === 'ean'
+                            ? `<span class="text-[9px] bg-blue-100 text-blue-700 font-bold px-1.5 py-0.5 rounded-full">EAN</span>`
+                            : r.matchType === 'anvisa'
+                            ? `<span class="text-[9px] bg-orange-100 text-orange-700 font-bold px-1.5 py-0.5 rounded-full">ANVISA</span>`
+                            : '';
+
+                        // Informações extras para busca numérica
+                        const eanInfo = r.matchType === 'ean' && r.data.ean_list?.length
+                            ? `<span class="text-[10px] font-mono text-blue-600">${r.data.ean_list.join(', ')}</span>`
+                            : '';
+                        const anvisaInfo = (r.matchType === 'anvisa' || r.matchType === 'ean') && r.data.registro_anvisa
+                            ? `<span class="text-[10px] font-mono text-orange-600">Reg. ${r.data.registro_anvisa}</span>`
+                            : '';
+
+                        return `<button type="button"
+                            data-med-name="${displayName.replace(/"/g, '&quot;')}"
+                            data-med-ean="${(r.data.ean_list || []).join(',')}"
+                            data-med-anvisa="${r.data.registro_anvisa || ''}"
+                            class="w-full text-left px-3 py-2.5 hover:bg-emerald-50 flex items-start gap-2 border-b border-slate-100 last:border-0 transition-colors">
                             <div class="flex-1 min-w-0">
                                 <div class="flex items-center gap-1.5 flex-wrap">
-                                    <span class="font-semibold text-slate-800 truncate">${name}</span>
-                                    ${badge}
+                                    <span class="font-semibold text-slate-800">${displayName}</span>
+                                    ${sourceBadge}${matchBadge}
                                 </div>
-                                ${sub ? `<div class="text-slate-500 text-xs mt-0.5">${sub}</div>` : ''}
+                                ${subLine ? `<div class="text-[11px] mt-0.5">${subLine}</div>` : ''}
+                                ${details ? `<div class="text-[11px] text-slate-400 mt-0.5">${details}</div>` : ''}
+                                <div class="flex items-center gap-2 mt-0.5 flex-wrap">
+                                    ${mfr ? `<span class="text-[10px] text-slate-400">${mfr}</span>` : ''}
+                                    ${eanInfo}${anvisaInfo}
+                                </div>
                             </div>
                         </button>`;
                     }).join('');
+
                     medResults.querySelectorAll('[data-med-name]').forEach(btn => {
                         btn.addEventListener('mousedown', (e) => {
                             e.preventDefault(); // evita blur antes do click
                             medInput.value = btn.dataset.medName;
+                            typeBadge.classList.add('hidden');
                             medResults.classList.add('hidden');
                         });
                     });
                 } catch (e) {
-                    medResults.innerHTML = `<div class="px-3 py-2 text-red-500 text-xs">Erro na pesquisa.</div>`;
+                    console.error('[StockEntry] Erro na busca:', e);
+                    medResults.innerHTML = `<div class="px-3 py-2 text-red-500 text-xs">Erro na pesquisa. Tente novamente.</div>`;
                 }
             }, 320);
         });
 
         medInput.addEventListener('blur', () => setTimeout(() => medResults.classList.add('hidden'), 200));
-        medInput.addEventListener('focus', () => { if (medInput.value.trim().length >= 3) medResults.classList.remove('hidden'); });
+        medInput.addEventListener('focus', () => {
+            const term = medInput.value.trim();
+            const minLen = /^\d+$/.test(term) ? 6 : 3;
+            if (term.length >= minLen) medResults.classList.remove('hidden');
+        });
 
         modal.querySelector('#se-cancel').onclick = () => modal.remove();
         modal.querySelector('#se-confirm').onclick = async () => {

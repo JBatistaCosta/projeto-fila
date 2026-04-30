@@ -228,38 +228,101 @@ export async function isInstitutionalStandardized(institutionId, medId) {
 }
 
 // ═════════════════════════════════════════════════════════════════════════════
-// ── BUSCA NO CATÁLOGO GLOBAL (interno) ───────────────────────────────────────
+// ── BUSCA NO CATÁLOGO GLOBAL ──────────────────────────────────────────────────
 // ═════════════════════════════════════════════════════════════════════════════
 
 /**
- * Executa uma query no catálogo global activo (versionado ou legacy).
- * Reutiliza o padrão existente em PrescriptionModal.js e HospitalPrescriptionModal.js.
- *
- * @param {string} term    Termo de busca (lowercase)
- * @param {number} limitN  Limite de resultados Firestore
- * @returns {Promise<Array<{id: string, data: Object}>>}
+ * Detecta o tipo de pesquisa com base no termo digitado.
+ * @param {string} term
+ * @returns {'ean'|'anvisa'|'text'}
  */
-async function _searchGlobalCatalog(term, limitN = 30) {
-    const catalogRef = await getActiveCatalogRef();
+export function detectSearchType(term) {
+    const t = term.trim();
+    if (/^\d{12,14}$/.test(t)) return 'ean';          // EAN-13 / GTIN (12-14 dígitos)
+    if (/^\d{6,11}$/.test(t))  return 'anvisa';        // Registro ANVISA (6-11 dígitos)
+    return 'text';
+}
 
-    // array-contains é case-sensitive — normaliza para minúsculas
-    const termLower = term.toLowerCase();
-    const words = termLower.split(/\s+/).filter(w => w.length >= 3);
-    const searchWord = words[0] || termLower;
+/**
+ * Executa uma query no catálogo global activo (versionado ou legacy).
+ * Suporta busca por: nome comercial, substância, EAN (GTIN), Registro ANVISA.
+ *
+ * @param {string} term    Termo de busca
+ * @param {number} limitN  Limite de resultados Firestore
+ * @returns {Promise<Array<{id: string, data: Object, matchType: 'ean'|'anvisa'|'text'}>>}
+ */
+export async function searchGlobalCatalog(term, limitN = 30) {
+    const catalogRef = await getActiveCatalogRef();
+    const termTrimmed = term.trim();
+    const searchType = detectSearchType(termTrimmed);
+
+    // ── Busca numérica: EAN + Registro ANVISA em paralelo ─────────────────────
+    if (searchType === 'ean' || searchType === 'anvisa') {
+        const queries = [];
+
+        if (searchType === 'ean') {
+            // EAN-13: busca exata no array ean_list
+            queries.push(
+                getDocs(query(catalogRef, where('ean_list', 'array-contains', termTrimmed), limit(limitN)))
+                    .then(snap => snap.docs.map(d => ({ id: d.id, data: d.data(), matchType: 'ean' })))
+                    .catch(() => [])
+            );
+        }
+
+        // Registro ANVISA: prefixo (cobre tanto busca parcial quanto total)
+        queries.push(
+            getDocs(query(
+                catalogRef,
+                where('registro_anvisa', '>=', termTrimmed),
+                where('registro_anvisa', '<=', termTrimmed + ''),
+                limit(limitN)
+            ))
+                .then(snap => snap.docs.map(d => ({ id: d.id, data: d.data(), matchType: 'anvisa' })))
+                .catch(() => [])
+        );
+
+        const resultSets = await Promise.all(queries);
+        const seen = new Set();
+        const merged = [];
+        for (const set of resultSets) {
+            for (const item of set) {
+                if (!seen.has(item.id)) {
+                    seen.add(item.id);
+                    merged.push(item);
+                }
+            }
+        }
+        return merged;
+    }
+
+    // ── Busca textual: nome comercial / substância / forma ────────────────────
+    // Normaliza: remove acentos, lowercase, separa palavras com ≥3 chars
+    const termLower = termTrimmed.toLowerCase();
+    const normalize = (s) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9]/g, '');
+    const words = termLower
+        .split(/\s+/)
+        .map(normalize)
+        .filter(w => w.length >= 3);
+    const searchWord = words[0] || normalize(termLower);
+    if (!searchWord) return [];
 
     const q = query(catalogRef, where('search_terms', 'array-contains', searchWord), limit(limitN));
     const snap = await getDocs(q);
-
     let docs = snap.docs;
 
-    // Filtragem client-side para múltiplas palavras
+    // Filtragem client-side para multi-palavras
     if (words.length > 1) {
         docs = docs.filter(d => {
             const v = d.data();
-            const fullText = `${v.name || ''} ${v.trade_name || ''} ${v.presentation || ''}`.toLowerCase();
+            const fullText = normalize(`${v.name || ''} ${v.trade_name || ''} ${v.presentation || ''}`);
             return words.every(w => fullText.includes(w));
         });
     }
 
-    return docs.map(d => ({ id: d.id, data: d.data() }));
+    return docs.map(d => ({ id: d.id, data: d.data(), matchType: 'text' }));
+}
+
+// Mantém alias interno para não quebrar chamadas legadas dentro deste arquivo
+async function _searchGlobalCatalog(term, limitN = 30) {
+    return searchGlobalCatalog(term, limitN);
 }

@@ -9,6 +9,7 @@ import {
 import { Toast } from './toast.js';
 import { getDocs, query, where, limit } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
 import { getActiveCatalogRef } from '../services/catalogResolver.js';
+import { searchGlobalCatalog, detectSearchType } from '../services/medicationSearchService.js';
 
 export class MedicationManager {
     constructor() {
@@ -574,8 +575,8 @@ export class MedicationManager {
                 this.globalSearchMode = !this.globalSearchMode;
                 btnGlobal.style.color = this.globalSearchMode ? '#4f46e5' : '';
                 document.getElementById('search-meds').placeholder = this.globalSearchMode
-                    ? 'Buscar no catálogo CMED global...'
-                    : 'Buscar por nome, marca ou substância...';
+                    ? 'Nome comercial, substância, EAN (13 dígitos) ou Reg. ANVISA...'
+                    : 'Buscar por nome, substância, ATC, classe...';
                 document.getElementById('search-meds').value = '';
                 
                 this.currentPage = 1;
@@ -597,9 +598,11 @@ export class MedicationManager {
         });
 
         document.getElementById('search-meds').oninput = async (e) => {
-            const term = e.target.value;
+            const term = e.target.value.trim();
             if (this.globalSearchMode) {
-                if (term.length < 3) {
+                // Mínimo dinâmico: 6 para numérico (EAN/ANVISA), 3 para texto
+                const minLen = /^\d+$/.test(term) ? 6 : 3;
+                if (term.length < minLen) {
                     this.currentPage = 1;
                     this.filteredMeds = [];
                     this.updateListUI(this.filteredMeds);
@@ -808,65 +811,74 @@ export class MedicationManager {
     async _globalSearch(term) {
         const tbody = document.getElementById('med-table-body');
         if (!tbody) return;
-        tbody.innerHTML = '<tr><td colspan="3" class="p-4 text-center text-xs text-gray-400">Buscando no catálogo global...</td></tr>';
+        tbody.innerHTML = '<tr><td colspan="3" class="p-4 text-center text-xs text-gray-400">Buscando no catálogo CMED...</td></tr>';
         document.getElementById('empty-state').classList.add('hidden');
         try {
-            const catalogRef = await getActiveCatalogRef();
-            const normalized = term.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]/g, '');
-            const words = term.split(/\s+/)
-                .map(w => w.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]/g, ''))
-                .filter(w => w.length >= 3);
-            const searchWord = words[0] || normalized;
-            if (!searchWord) { tbody.innerHTML = ''; return; }
-            const q = query(catalogRef, where('search_terms', 'array-contains', searchWord), limit(15));
-            const snap = await getDocs(q);
-            let docs = snap.docs;
-            if (words.length > 1) {
-                docs = docs.filter(d => {
-                    const v = d.data();
-                    const text = `${v.name || ''} ${v.trade_name || ''} ${v.presentation || ''}`.toLowerCase();
-                    return words.every(w => text.includes(w));
-                });
-            }
-            if (!docs.length) {
-                tbody.innerHTML = '<tr><td colspan="3" class="p-4 text-center text-xs text-gray-400">Nenhum resultado encontrado no catálogo global.</td></tr>';
+            const results = await searchGlobalCatalog(term, 20);
+
+            if (!results.length) {
+                tbody.innerHTML = '<tr><td colspan="3" class="p-4 text-center text-xs text-gray-400">Nenhum resultado no catálogo global.</td></tr>';
                 if (document.getElementById('pagination-info')) document.getElementById('pagination-info').textContent = 'Catálogo Global (0 resultados)';
                 return;
             }
-            if (document.getElementById('pagination-info')) document.getElementById('pagination-info').textContent = `Catálogo Global (1 - ${docs.length})`;
+            if (document.getElementById('pagination-info'))
+                document.getElementById('pagination-info').textContent = `Catálogo Global (${results.length} resultado${results.length > 1 ? 's' : ''})`;
             if (document.getElementById('btn-prev-page')) document.getElementById('btn-prev-page').disabled = true;
             if (document.getElementById('btn-next-page')) document.getElementById('btn-next-page').disabled = true;
 
-            tbody.innerHTML = docs.map(d => {
-                const v = d.data();
-                const displayName = v.trade_name || v.name || d.id;
-                const sub = [v.name, v.presentation].filter(Boolean).join(' · ');
-                const mfr = v.manufacturer || '';
-                return `<tr class="hover:bg-blue-50 transition border-b cursor-pointer" onclick="window._medMgrGlobalSelect(${JSON.stringify(JSON.stringify(v))})">
-                    <td class="px-4 py-2">
-                        <div class="font-bold text-gray-800 text-sm">${displayName}</div>
-                        <div class="text-[10px] text-gray-500">${sub}</div>
+            tbody.innerHTML = results.map(({ id, data: v, matchType }) => {
+                const tradeName   = v.trade_name || '';
+                const substance   = v.name || id;
+                const displayName = tradeName || substance;
+                const subLine     = tradeName && substance && tradeName !== substance
+                    ? `Substância: ${substance}` : '';
+                const detail = [v.concentration, v.form, v.presentation].filter(Boolean).join(' · ');
+                const mfr = v.manufacturer || v.default_manufacturer || '';
+
+                const matchBadge = matchType === 'ean'
+                    ? '<span class="ml-1 text-[9px] bg-blue-100 text-blue-700 font-bold px-1 rounded">EAN</span>'
+                    : matchType === 'anvisa'
+                    ? '<span class="ml-1 text-[9px] bg-orange-100 text-orange-700 font-bold px-1 rounded">ANVISA</span>'
+                    : '';
+
+                const eanStr = (v.ean_list || []).length
+                    ? `<span class="font-mono text-blue-500">${v.ean_list[0]}</span>` : '';
+                const anvisaStr = v.registro_anvisa
+                    ? `<span class="font-mono text-orange-500">Reg. ${v.registro_anvisa}</span>` : '';
+                const extraInfo = matchType !== 'text' && (eanStr || anvisaStr)
+                    ? `<div class="text-[10px] flex gap-2 mt-0.5">${eanStr}${anvisaStr}</div>` : '';
+
+                return `<tr class="hover:bg-blue-50 transition border-b cursor-pointer" onclick="window._medMgrGlobalSelect(${JSON.stringify(JSON.stringify({ ...v, _id: id }))})">
+                    <td class="px-4 py-2.5">
+                        <div class="font-bold text-gray-800 text-sm flex items-center flex-wrap gap-1">
+                            ${displayName}${matchBadge}
+                        </div>
+                        ${subLine ? `<div class="text-[10px] text-gray-500">${subLine}</div>` : ''}
+                        ${detail ? `<div class="text-[10px] text-gray-400">${detail}</div>` : ''}
+                        ${extraInfo}
                     </td>
-                    <td class="px-4 py-2 text-xs text-blue-500 align-middle">🌐 Global</td>
-                    <td class="px-4 py-2 text-xs text-gray-400 align-middle">${mfr}</td>
+                    <td class="px-4 py-2 text-xs text-blue-500 align-top whitespace-nowrap">🌐 Global</td>
+                    <td class="px-4 py-2 text-xs text-gray-400 align-top">${mfr}</td>
                 </tr>`;
             }).join('');
+
             window._medMgrGlobalSelect = (jsonStr) => {
                 const v = JSON.parse(jsonStr);
-                const nameEl = document.getElementById('m-name');
-                const brandEl = document.getElementById('m-brand');
-                const mfrEl = document.getElementById('m-manufacturer');
-                const presEl = document.getElementById('m-presentation');
-                const volEl = document.getElementById('m-volume');
-                if (nameEl) nameEl.value = v.trade_name || v.name || '';
-                if (brandEl) brandEl.value = v.trade_name || '';
-                if (mfrEl) mfrEl.value = v.manufacturer || '';
-                if (presEl) presEl.value = v.presentation || '';
-                if (volEl) volEl.value = v.concentration || '';
-                // Switch off global mode and show form
+                const set = (elId, val) => { const el = document.getElementById(elId); if (el && val) el.value = val; };
+                set('m-name',              v.name || v.trade_name || '');
+                set('m-brand',             v.trade_name || '');
+                set('m-manufacturer',      v.manufacturer || v.default_manufacturer || '');
+                set('m-presentation',      v.presentation || '');
+                set('m-volume',            v.unit_volume || '');
+                set('m-concentration',     v.concentration || '');
+                set('m-form',              v.form || '');
+                set('m-route',             v.route || '');
+                set('m-cmed',              (v.ean_list || [])[0] || v.registro_anvisa || '');
+                set('m-atc',               v.atc_code || '');
+                set('m-therapeutic-class', v.therapeutic_class || '');
                 const btnGlobal = document.getElementById('btn-toggle-global-search');
                 if (btnGlobal) { this.globalSearchMode = false; btnGlobal.style.color = ''; }
-                document.getElementById('search-meds').placeholder = 'Buscar por nome, marca ou substância...';
+                document.getElementById('search-meds').placeholder = 'Buscar por nome, substância, EAN ou Reg. ANVISA...';
                 document.getElementById('search-meds').value = '';
                 this.updateListUI(this.medications);
                 document.getElementById('m-name').focus();
