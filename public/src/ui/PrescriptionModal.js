@@ -309,7 +309,9 @@ export class PrescriptionModal {
             const term = e.target.value.trim().toLowerCase();
             this.closeProtocolDropdown();
 
-            if (term.length < 3) {
+            // Mínimo dinâmico: 6 dígitos para EAN/ANVISA, 3 chars para texto
+            const minLen = /^\d+$/.test(term) ? 6 : 3;
+            if (term.length < minLen) {
                 if (resultsContainer) {
                     resultsContainer.classList.add('hidden');
                     resultsContainer.innerHTML = '';

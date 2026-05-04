@@ -424,7 +424,9 @@ export class HospitalPrescriptionModal {
 
         inputEl.addEventListener('input', (e) => {
             const term = e.target.value.trim().toLowerCase();
-            if (term.length < 3) {
+            // Mínimo dinâmico: 6 dígitos para EAN/ANVISA, 3 chars para texto
+            const minLen = /^\d+$/.test(term) ? 6 : 3;
+            if (term.length < minLen) {
                 resultsContainer.classList.add('hidden');
                 resultsContainer.innerHTML = '';
                 return;

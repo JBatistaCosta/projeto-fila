@@ -17,7 +17,7 @@ import {
     createPurchaseOrder, fetchPurchaseOrders, attendPurchaseOrder,
     fetchPharmacySectors,
 } from '../services/pharmacyStockService.js';
-import { searchMedications, detectSearchType } from '../services/medicationSearchService.js';
+import { searchMedications, detectSearchType, searchGlobalCatalog } from '../services/medicationSearchService.js';
 
 // ── Definição dos módulos disponíveis por sub-permissão ───────────────────────
 const PHARMACY_MODULES = [
@@ -1263,10 +1263,15 @@ export class PharmacyDashboard {
             <div class="bg-white rounded-2xl shadow-2xl w-full max-w-md p-6 space-y-4">
                 <h3 class="font-black text-slate-800">Novo Pedido ao Almoxarifado</h3>
                 <div class="space-y-3">
-                    <div>
+                    <div class="relative">
                         <label class="text-xs font-bold text-slate-600 block mb-1">Medicamento *</label>
-                        <input id="ord-med" type="text" placeholder="Nome do medicamento"
-                            class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm focus:ring-2 focus:ring-violet-400 outline-none">
+                        <div class="relative">
+                            <input id="ord-med" type="text" autocomplete="off"
+                                placeholder="Nome comercial, substância, EAN ou Reg. ANVISA…"
+                                class="w-full border border-slate-300 rounded-lg pl-3 pr-8 py-2 text-sm focus:ring-2 focus:ring-violet-400 outline-none">
+                            <span id="ord-med-type-badge" class="hidden absolute right-2 top-1/2 -translate-y-1/2 text-[9px] font-bold px-1.5 py-0.5 rounded-full pointer-events-none"></span>
+                        </div>
+                        <div id="ord-med-results" class="hidden absolute z-20 w-full bg-white border border-slate-200 rounded-xl shadow-xl mt-1 max-h-56 overflow-y-auto text-sm"></div>
                     </div>
                     <div class="grid grid-cols-2 gap-3">
                         <div>
@@ -1290,6 +1295,85 @@ export class PharmacyDashboard {
                 </div>
             </div>`;
         document.body.appendChild(modal);
+
+        // ── Autocomplete CMED para #ord-med ───────────────────────────────────
+        const ordInput     = modal.querySelector('#ord-med');
+        const ordResults   = modal.querySelector('#ord-med-results');
+        const ordTypeBadge = modal.querySelector('#ord-med-type-badge');
+        let _ordTimer = null;
+
+        const _ordUpdateBadge = (term) => {
+            if (!term || term.length < 2) { ordTypeBadge.classList.add('hidden'); return; }
+            const t = detectSearchType(term);
+            ordTypeBadge.classList.remove('hidden');
+            ordTypeBadge.className = ordTypeBadge.className.replace(/bg-\S+|text-[a-z]+-\d+/g, '');
+            if (t === 'ean')    { ordTypeBadge.textContent = 'EAN';    ordTypeBadge.classList.add('bg-blue-100','text-blue-700'); }
+            else if (t === 'anvisa') { ordTypeBadge.textContent = 'ANVISA'; ordTypeBadge.classList.add('bg-orange-100','text-orange-700'); }
+            else { ordTypeBadge.classList.add('hidden'); }
+        };
+
+        ordInput.addEventListener('input', () => {
+            clearTimeout(_ordTimer);
+            const term = ordInput.value.trim();
+            _ordUpdateBadge(term);
+            const minLen = /^\d+$/.test(term) ? 6 : 3;
+            if (term.length < minLen) { ordResults.classList.add('hidden'); return; }
+            ordResults.innerHTML = `<div class="px-3 py-2 text-slate-400 text-xs italic">Pesquisando…</div>`;
+            ordResults.classList.remove('hidden');
+            _ordTimer = setTimeout(async () => {
+                try {
+                    const results = await searchMedications(term, 'prescricao', {
+                        institutionId: state.establishmentId,
+                        includeGlobal: true,
+                    });
+                    if (!results.length) {
+                        ordResults.innerHTML = `<div class="px-3 py-2 text-slate-400 text-xs">Nenhum resultado. Continue digitando o nome.</div>`;
+                        return;
+                    }
+                    ordResults.innerHTML = results.slice(0, 12).map(r => {
+                        const tradeName  = r.data.trade_name || '';
+                        const substance  = r.data.name || '';
+                        const display    = tradeName || substance;
+                        const sub        = tradeName && substance && tradeName !== substance ? `Substância: ${substance}` : '';
+                        const detail     = [r.data.concentration, r.data.form].filter(Boolean).join(' · ');
+                        const matchBadge = r.matchType === 'ean'
+                            ? `<span class="text-[9px] bg-blue-100 text-blue-700 font-bold px-1 rounded ml-1">EAN</span>`
+                            : r.matchType === 'anvisa'
+                            ? `<span class="text-[9px] bg-orange-100 text-orange-700 font-bold px-1 rounded ml-1">ANVISA</span>`
+                            : '';
+                        const srcBadge = r.source === 'institutional' || r.source === 'regular'
+                            ? `<span class="text-[9px] bg-emerald-100 text-emerald-700 font-bold px-1.5 py-0.5 rounded-full">PADRÃO</span>`
+                            : `<span class="text-[9px] bg-slate-100 text-slate-500 font-bold px-1.5 py-0.5 rounded-full">CMED</span>`;
+                        return `<button type="button" data-med-name="${display.replace(/"/g,'&quot;')}"
+                            class="w-full text-left px-3 py-2.5 hover:bg-violet-50 flex items-start gap-2 border-b border-slate-100 last:border-0 transition-colors">
+                            <div class="flex-1 min-w-0">
+                                <div class="flex items-center gap-1 flex-wrap">
+                                    <span class="font-semibold text-slate-800">${display}</span>${matchBadge}${srcBadge}
+                                </div>
+                                ${sub    ? `<div class="text-[10px] text-slate-500 mt-0.5">${sub}</div>` : ''}
+                                ${detail ? `<div class="text-[10px] text-slate-400">${detail}</div>` : ''}
+                            </div>
+                        </button>`;
+                    }).join('');
+                    ordResults.querySelectorAll('[data-med-name]').forEach(btn => {
+                        btn.addEventListener('mousedown', e => {
+                            e.preventDefault();
+                            ordInput.value = btn.dataset.medName;
+                            ordTypeBadge.classList.add('hidden');
+                            ordResults.classList.add('hidden');
+                        });
+                    });
+                } catch (e) {
+                    ordResults.innerHTML = `<div class="px-3 py-2 text-red-500 text-xs">Erro na pesquisa.</div>`;
+                }
+            }, 320);
+        });
+        ordInput.addEventListener('blur',  () => setTimeout(() => ordResults.classList.add('hidden'), 200));
+        ordInput.addEventListener('focus', () => {
+            const term = ordInput.value.trim();
+            const minLen = /^\d+$/.test(term) ? 6 : 3;
+            if (term.length >= minLen) ordResults.classList.remove('hidden');
+        });
 
         modal.querySelector('#ord-cancel').onclick = () => modal.remove();
         modal.querySelector('#ord-confirm').onclick = async () => {
@@ -1375,10 +1459,13 @@ export class PharmacyDashboard {
             <div class="max-w-md space-y-4">
                 <p class="text-xs text-slate-500">Registra saída de estoque com seleção automática de lote por FEFO (first-expired-first-out).</p>
                 <div class="space-y-3">
-                    <div>
+                    <div class="relative">
                         <label class="text-xs font-bold text-slate-600 block mb-1">Medicamento *</label>
-                        <input id="disp-med" type="text" placeholder="Nome exato do medicamento"
+                        <input id="disp-med" type="text" autocomplete="off"
+                            placeholder="Digite para buscar no estoque…"
                             class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm focus:ring-2 focus:ring-violet-400 outline-none">
+                        <div id="disp-med-results" class="hidden absolute z-20 w-full bg-white border border-slate-200 rounded-xl shadow-xl mt-1 max-h-52 overflow-y-auto text-sm"></div>
+                        <p class="text-[10px] text-slate-400 mt-1">Mostra apenas itens com estoque disponível neste setor</p>
                     </div>
                     <div class="grid grid-cols-2 gap-3">
                         <div>
@@ -1411,6 +1498,66 @@ export class PharmacyDashboard {
                 <div id="disp-result" class="hidden"></div>
             </div>`;
         if (window.lucide) window.lucide.createIcons();
+
+        // ── Autocomplete do estoque para #disp-med ────────────────────────────
+        const dispMedInput   = container.querySelector('#disp-med');
+        const dispMedResults = container.querySelector('#disp-med-results');
+        let _dispTimer = null;
+
+        dispMedInput?.addEventListener('input', () => {
+            clearTimeout(_dispTimer);
+            const term = dispMedInput.value.trim();
+            if (term.length < 2) { dispMedResults.classList.add('hidden'); return; }
+            dispMedResults.innerHTML = `<div class="px-3 py-2 text-slate-400 text-xs italic">Buscando no estoque…</div>`;
+            dispMedResults.classList.remove('hidden');
+            _dispTimer = setTimeout(async () => {
+                try {
+                    // Busca no estoque da instituição (filtra por nome, case-insensitive)
+                    const { sectorId } = this._readSector(container.querySelector('#disp-sector'));
+                    const stock = await fetchStock(state.establishmentId, { sectorId });
+                    const termL = term.toLowerCase();
+                    // Deduplica por medicationName, soma quantidades disponíveis
+                    const grouped = new Map();
+                    for (const s of stock) {
+                        if (s.quantity <= 0) continue;
+                        const n = s.medicationName || '';
+                        if (!n.toLowerCase().includes(termL)) continue;
+                        const existing = grouped.get(n);
+                        if (existing) {
+                            existing.qty += s.quantity;
+                            existing.lots++;
+                        } else {
+                            grouped.set(n, { qty: s.quantity, lots: 1, expiring: s.expirationDate });
+                        }
+                    }
+                    if (!grouped.size) {
+                        dispMedResults.innerHTML = `<div class="px-3 py-2 text-slate-400 text-xs">Nenhum item em estoque para "<strong>${term}</strong>".</div>`;
+                        return;
+                    }
+                    dispMedResults.innerHTML = [...grouped.entries()].map(([name, info]) =>
+                        `<button type="button" data-med-name="${name.replace(/"/g, '&quot;')}"
+                            class="w-full text-left px-3 py-2 hover:bg-violet-50 flex items-center justify-between border-b border-slate-100 last:border-0 transition-colors">
+                            <div>
+                                <span class="font-semibold text-slate-800 text-sm">${name}</span>
+                                <div class="text-[10px] text-slate-400 mt-0.5">${info.lots} lote${info.lots > 1 ? 's' : ''} · Val. mais próxima: ${info.expiring || '—'}</div>
+                            </div>
+                            <span class="text-xs font-bold ${info.qty <= 5 ? 'text-orange-600' : 'text-emerald-600'} ml-2 whitespace-nowrap">${info.qty} un.</span>
+                        </button>`
+                    ).join('');
+                    dispMedResults.querySelectorAll('[data-med-name]').forEach(btn => {
+                        btn.addEventListener('mousedown', e => {
+                            e.preventDefault();
+                            dispMedInput.value = btn.dataset.medName;
+                            dispMedResults.classList.add('hidden');
+                        });
+                    });
+                } catch (e) {
+                    dispMedResults.innerHTML = `<div class="px-3 py-2 text-red-500 text-xs">Erro ao buscar estoque.</div>`;
+                }
+            }, 300);
+        });
+        dispMedInput?.addEventListener('blur',  () => setTimeout(() => dispMedResults.classList.add('hidden'), 200));
+        dispMedInput?.addEventListener('focus', () => { if ((dispMedInput.value.trim().length) >= 2) dispMedResults.classList.remove('hidden'); });
 
         const previewBtn = container.querySelector('#disp-preview-btn');
         const confirmBtn = container.querySelector('#disp-confirm-btn');

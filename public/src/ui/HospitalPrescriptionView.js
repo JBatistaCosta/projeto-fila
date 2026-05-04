@@ -168,7 +168,7 @@ export const HospitalPrescriptionView = {
             <div class="relative">
                 <label class="text-[10px] font-bold text-slate-500 uppercase block mb-1">Descrição *</label>
                 <div class="relative">
-                    <input type="text" id="field-name-${categoryId}" value="${editItem?.name || ''}" autocomplete="off" class="w-full text-sm border border-slate-200 rounded-lg px-3 py-2.5 bg-white focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-400 outline-none placeholder:text-slate-300 transition-shadow" placeholder="${isSimple ? 'Ex: Dieta branda, Medir PA 6/6h...' : 'Ex: Dipirona 500mg, SF 0.9% 500ml...'}">
+                    <input type="text" id="field-name-${categoryId}" value="${editItem?.name || ''}" autocomplete="off" class="w-full text-sm border border-slate-200 rounded-lg px-3 py-2.5 bg-white focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-400 outline-none placeholder:text-slate-300 transition-shadow" placeholder="${isSimple ? 'Ex: Dieta branda, Medir PA 6/6h...' : 'Nome comercial, substância, EAN ou Reg. ANVISA…'}">
                     <div id="search-results-${categoryId}" class="absolute z-50 w-full mt-1 bg-white border border-slate-200 rounded-lg shadow-xl max-h-64 overflow-y-auto hidden"></div>
                 </div>
                 ${!isSimple && isEdit && editItem?.is_special_request ? `<p class="text-[10px] text-amber-600 font-bold mt-1 flex items-center gap-1"><i data-lucide="alert-triangle" class="w-3 h-3"></i> Insumo Não-Padronizado (Especial)</p>` : ''}

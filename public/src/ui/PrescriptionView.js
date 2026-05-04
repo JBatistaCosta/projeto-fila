@@ -107,7 +107,7 @@ export const PrescriptionView = {
                                     <button id="btn-manage-meds" class="text-[10px] bg-gray-100 hover:bg-gray-200 text-gray-600 px-2 py-0.5 rounded border border-gray-300 font-bold transition">⚙️ Catálogo</button>
                                 </div>
                                 <div class="relative">
-                                    <textarea id="input-med-name" rows="1" autocomplete="off" class="w-full border p-2 rounded focus:ring-2 ring-blue-200 outline-none resize-y text-sm transition-shadow" placeholder="Busque no catálogo (Nome Comercial/Genérico)..."></textarea>
+                                    <textarea id="input-med-name" rows="1" autocomplete="off" class="w-full border p-2 rounded focus:ring-2 ring-blue-200 outline-none resize-y text-sm transition-shadow" placeholder="Nome comercial, substância, EAN ou Reg. ANVISA…"></textarea>
                                     <div id="search-results-ambulatory" class="absolute z-50 w-full mt-1 bg-white border border-slate-200 rounded-lg shadow-2xl max-h-64 overflow-y-auto hidden"></div>
                                 </div>
                                 <input type="hidden" id="input-med-special" value="false">
