@@ -7,8 +7,9 @@ import {
     getCountFromServer, doc, writeBatch, updateDoc, addDoc, collection, serverTimestamp
 } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
 import { getAuth } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+import { httpsCallable } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-functions.js";
 
-import { db } from '../config/firebase.js';
+import { db, functions } from '../config/firebase.js';
 import { getActiveCatalogRef } from '../services/catalogResolver.js';
 
 export const PAGE_SIZE = 30;
@@ -61,7 +62,8 @@ export async function fetchCatalogPage(filters = {}, cursor = null, direction = 
     // Filtros booleanos novos (todos por equality — não conflitam com range)
     if (filters.highAlertOnly)   constraints.push(where('is_high_alert', '==', true));
     if (filters.hospitalOnly)    constraints.push(where('hospital_only', '==', true));
-    if (filters.aiRequiredOnly)  constraints.push(where('ai_required',   '==', true));
+    if (filters.aiRequiredOnly)    constraints.push(where('ai_required',     '==', true));
+    if (filters.discontinuedOnly)  constraints.push(where('is_discontinued', '==', true));
     // "Sem preço" inclui base_cost null ou 0. Firestore não tem OR direto fácil aqui;
     // filtramos client-side após o fetch para não exigir índice composto.
     // (Se necessário, futuramente migrar para or(where(..., null), where(..., 0))).
@@ -437,7 +439,8 @@ export async function exportFilteredToCsv(filters, columns, onProgress = null) {
     if (filters.controlledOnly)  constraints.push(where('control_type', '!=', ''));
     if (filters.highAlertOnly)   constraints.push(where('is_high_alert', '==', true));
     if (filters.hospitalOnly)    constraints.push(where('hospital_only', '==', true));
-    if (filters.aiRequiredOnly)  constraints.push(where('ai_required',   '==', true));
+    if (filters.aiRequiredOnly)    constraints.push(where('ai_required',     '==', true));
+    if (filters.discontinuedOnly)  constraints.push(where('is_discontinued', '==', true));
 
     // Conta para progress
     let total = 0;
@@ -475,4 +478,24 @@ export async function exportFilteredToCsv(filters, columns, onProgress = null) {
 
     // BOM UTF-8 + linhas
     return '﻿' + lines.join('\r\n');
+}
+/**
+ * Chama a Cloud Function detectDuplicates para a versão ativa do catálogo.
+ * @param {string} [versionId] - ID da versão; se omitido, usa a versão ativa.
+ */
+export async function callDetectDuplicates(versionId = null) {
+    const fn = httpsCallable(functions, 'detectDuplicates');
+    const result = await fn({ versionId });
+    return result.data;
+}
+
+/**
+ * Chama a Cloud Function markDiscontinued para comparar duas versões.
+ * @param {string} newVersionId - ID da nova versão
+ * @param {string} oldVersionId - ID da versão anterior
+ */
+export async function callMarkDiscontinued(newVersionId, oldVersionId) {
+    const fn = httpsCallable(functions, 'markDiscontinued');
+    const result = await fn({ newVersionId, oldVersionId });
+    return result.data;
 }

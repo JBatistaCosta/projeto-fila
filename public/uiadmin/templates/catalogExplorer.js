@@ -2,7 +2,7 @@
 import {
     fetchCatalogPage, getCatalogCount, getTherapeuticClasses, findAndReplace, PAGE_SIZE,
     previewFindReplaceGlobal, executeFindReplaceGlobal, exportFilteredToCsv,
-    archiveDocument, unarchiveDocument,
+    archiveDocument, unarchiveDocument, callDetectDuplicates, callMarkDiscontinued,
 } from '../../src/modules/catalogExplorerModule.js';
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -168,6 +168,38 @@ const COLUMN_SCHEMA = [
         sortField: 'updated_at',
         render: med => fmtDate(med.updated_at) },
 
+    { id: 'dcb_code', group: 'Identificação', label: 'DCB', minWidth: '90px',
+        cellClass: 'py-3 px-4 text-[10px] text-slate-400 font-mono',
+        render: med => esc(med.dcb_code) || '' },
+
+    { id: 'dcb_name', group: 'Identificação', label: 'Nome DCB', minWidth: '180px',
+        cellClass: 'py-3 px-4 text-[11px] text-slate-300',
+        render: med => esc(med.dcb_name) || '' },
+
+    { id: 'atc_code', group: 'Classificação', label: 'Código ATC', minWidth: '110px',
+        cellClass: 'py-3 px-4 text-[11px] text-slate-400 font-mono',
+        render: med => esc(med.atc_code) || '' },
+
+    { id: 'form_normalized', group: 'Decomposição', label: 'Forma Normalizada', minWidth: '140px',
+        cellClass: 'py-3 px-4 text-[11px] text-slate-400',
+        render: med => esc(med.form_normalized) || '' },
+
+    { id: 'version_source', group: 'Auditoria', label: 'Import (versão)', minWidth: '140px',
+        cellClass: 'py-3 px-4 text-[10px] text-slate-500 font-mono truncate',
+        render: med => esc(med.version_source) || '' },
+
+    { id: 'is_discontinued', group: 'Auditoria', label: 'Descontinuado', minWidth: '100px',
+        cellClass: 'py-3 px-4 text-center',
+        render: med => med.is_discontinued
+            ? `<span class="text-[9px] bg-slate-500/20 text-slate-400 border border-slate-600 px-1.5 py-0.5 rounded">DESCONT.</span>`
+            : `<span class="text-slate-700 text-[10px]">—</span>` },
+
+    { id: 'duplicate_group_id', group: 'Auditoria', label: 'Grupo Dup.', minWidth: '120px',
+        cellClass: 'py-3 px-4 text-[10px] text-amber-400 font-mono truncate',
+        render: med => med.duplicate_group_id
+            ? `<span title="${esc(med.duplicate_group_id)}">⚠ ${esc(med.duplicate_group_id.slice(0,8))}</span>`
+            : '' },
+
     { id: 'status', group: 'Identificação', label: 'Status', minWidth: '90px',
         cellClass: 'py-3 px-4',
         render: med => `
@@ -308,6 +340,12 @@ export const CatalogExplorerView = {
                                 <button id="btn-catalog-find-replace" class="px-3 py-1.5 bg-amber-500/10 text-amber-400 border border-amber-500/20 rounded-lg text-xs font-bold hover:bg-amber-500/20 transition-all flex items-center gap-1.5">
                                     <i data-lucide="replace" class="w-3.5 h-3.5"></i> Localizar e Substituir
                                 </button>
+                                <button id="btn-detect-duplicates" class="px-3 py-1.5 bg-orange-500/10 text-orange-400 border border-orange-500/20 rounded-lg text-xs font-bold hover:bg-orange-500/20 transition-all flex items-center gap-1.5" title="Detectar documentos duplicados no catálogo ativo">
+                                    <i data-lucide="copy-x" class="w-3.5 h-3.5"></i> Detectar Duplicatas
+                                </button>
+                                <button id="btn-mark-discontinued" class="px-3 py-1.5 bg-rose-500/10 text-rose-400 border border-rose-500/20 rounded-lg text-xs font-bold hover:bg-rose-500/20 transition-all flex items-center gap-1.5" title="Comparar versões e marcar medicamentos descontinuados">
+                                    <i data-lucide="ban" class="w-3.5 h-3.5"></i> Marcar Descontinuados
+                                </button>
                                 <span id="catalog-count-badge" class="bg-blue-500/10 text-blue-400 text-[10px] font-bold px-2 py-1 rounded border border-blue-500/20">
                                     CARREGANDO TOTAL...
                                 </span>
@@ -362,6 +400,10 @@ export const CatalogExplorerView = {
                             <label class="flex items-center gap-2 cursor-pointer group bg-rose-950/30 border border-rose-800/40 rounded-lg px-3 py-2">
                                 <input type="checkbox" id="catalog-filter-archived" class="w-4 h-4 rounded border-rose-800 bg-slate-950 text-rose-600 focus:ring-offset-slate-900 focus:ring-rose-500">
                                 <span class="text-xs text-rose-400/80 group-hover:text-rose-300 transition-colors">Arquivados</span>
+                            </label>
+                            <label class="flex items-center gap-2 cursor-pointer group bg-slate-950/40 border border-slate-800 rounded-lg px-3 py-2">
+                                <input type="checkbox" id="catalog-filter-discontinued" class="w-4 h-4 rounded border-slate-800 bg-slate-950 text-slate-600 focus:ring-offset-slate-900 focus:ring-slate-500">
+                                <span class="text-xs text-slate-400 group-hover:text-slate-200 transition-colors">Descontinuados</span>
                             </label>
                         </div>
 
@@ -567,7 +609,8 @@ window.initCatalogExplorer = async function () {
     const filterHospital = document.getElementById('catalog-filter-hospital');
     const filterAiRequired = document.getElementById('catalog-filter-ai-required');
     const filterNoPrice = document.getElementById('catalog-filter-no-price');
-    const filterArchived = document.getElementById('catalog-filter-archived');
+    const filterArchived      = document.getElementById('catalog-filter-archived');
+        const filterDiscontinued  = document.getElementById('catalog-filter-discontinued');
     const btnDrawerArchive = document.getElementById('btn-drawer-archive');
     const drawerArchiveLabel = document.getElementById('btn-drawer-archive-label');
     const countBadge = document.getElementById('catalog-count-badge');
@@ -581,7 +624,9 @@ window.initCatalogExplorer = async function () {
     const colsReset = document.getElementById('btn-cols-reset');
     const drawerEl = document.getElementById('catalog-drawer');
     const drawerBackdrop = document.getElementById('catalog-drawer-backdrop');
-    const drawerClose = document.getElementById('btn-drawer-close');
+    const drawerClose         = document.getElementById('btn-drawer-close');
+    const btnDetectDups       = document.getElementById('btn-detect-duplicates');
+    const btnMarkDiscont      = document.getElementById('btn-mark-discontinued');
 
     if (!_state.initialized) {
         // Carrega preferências salvas e renderiza header
@@ -614,7 +659,8 @@ window.initCatalogExplorer = async function () {
                     hospitalOnly: filterHospital.checked,
                     aiRequiredOnly: filterAiRequired.checked,
                     noPriceOnly: filterNoPrice.checked,
-                    showArchived: filterArchived.checked,
+                    showArchived:      filterArchived.checked,
+                    discontinuedOnly:  filterDiscontinued ? filterDiscontinued.checked : false,
                 };
                 _state.currentPage = 0;
                 _loadPage(null, null);
@@ -630,6 +676,7 @@ window.initCatalogExplorer = async function () {
         filterAiRequired.onchange = triggerSearch;
         filterNoPrice.onchange = triggerSearch;
         filterArchived.onchange = triggerSearch;
+        if (filterDiscontinued) filterDiscontinued.onchange = triggerSearch;
 
         prevBtn.onclick = () => {
             if (_state.firstDoc) {
@@ -647,6 +694,50 @@ window.initCatalogExplorer = async function () {
 
         // ── Find-Replace ────────────────────────────────────────────────────
         frToggle.onclick = () => frBar.classList.toggle('hidden');
+
+        // ── Detectar Duplicatas ─────────────────────────────────
+        if (btnDetectDups) btnDetectDups.onclick = async () => {
+            if (!confirm('Iniciar detecção de duplicatas no catálogo ativo? Este processo pode demorar alguns minutos.')) return;
+            btnDetectDups.disabled = true;
+            btnDetectDups.innerHTML = '<i data-lucide="loader-2" class="w-3.5 h-3.5 animate-spin"></i> Detectando…';
+            try {
+                const res = await callDetectDuplicates();
+                if (window.showToast) window.showToast(
+                    `Duplicatas detectadas: ${res.totalGroups} grupos, ${res.totalAffectedMeds} meds afetados.`, 'success');
+                _loadPage(null, null);
+            } catch (err) {
+                if (window.showToast) window.showToast('Erro: ' + err.message, 'error');
+                else alert('Erro: ' + err.message);
+            } finally {
+                btnDetectDups.disabled = false;
+                btnDetectDups.innerHTML = '<i data-lucide="copy-x" class="w-3.5 h-3.5"></i> Detectar Duplicatas';
+                if (window.lucide) window.lucide.createIcons();
+            }
+        };
+
+        // ── Marcar Descontinuados ────────────────────────────────
+        if (btnMarkDiscont) btnMarkDiscont.onclick = async () => {
+            const newVerId = window.prompt('ID da nova versão do catálogo (versão atual):');
+            if (!newVerId || !newVerId.trim()) return;
+            const oldVerId = window.prompt('ID da versão anterior (para comparar):');
+            if (!oldVerId || !oldVerId.trim()) return;
+            if (!confirm(`Comparar versão '${newVerId.trim()}' com '${oldVerId.trim()}' e marcar descontinuados?`)) return;
+            btnMarkDiscont.disabled = true;
+            btnMarkDiscont.innerHTML = '<i data-lucide="loader-2" class="w-3.5 h-3.5 animate-spin"></i> Processando…';
+            try {
+                const res = await callMarkDiscontinued(newVerId.trim(), oldVerId.trim());
+                if (window.showToast) window.showToast(
+                    `Concluído: ${res.discontinuedCount} descontinuados, ${res.newCount} novos.`, 'success');
+                _loadPage(null, null);
+            } catch (err) {
+                if (window.showToast) window.showToast('Erro: ' + err.message, 'error');
+                else alert('Erro: ' + err.message);
+            } finally {
+                btnMarkDiscont.disabled = false;
+                btnMarkDiscont.innerHTML = '<i data-lucide="ban" class="w-3.5 h-3.5"></i> Marcar Descontinuados';
+                if (window.lucide) window.lucide.createIcons();
+            }
+        };
 
         frExecute.onclick = async () => {
             const field = document.getElementById('fr-field').value;
@@ -990,6 +1081,8 @@ function _renderDrawerBody(med) {
 
             ${_drawerSection('Classificação', [
                 ['Classe Terapêutica', esc(med.therapeutic_class)],
+                ['Código ATC', esc(med.atc_code) || '—', 'mono'],
+                ['DCB', med.dcb_code ? `${esc(med.dcb_code)} — ${esc(med.dcb_name)}` : '—', 'mono'],
                 ['Tarja / Controle', med.control_type
                     ? `<span class="bg-red-500/10 text-red-400 border border-red-500/20 text-[10px] font-bold px-2 py-0.5 rounded">${esc(med.control_type)}</span>`
                     : '—'],

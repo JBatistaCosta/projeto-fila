@@ -80,6 +80,7 @@ import { activateCatalogVersion, listCatalogVersions } from './src/modules/catal
 import { invalidateCache } from './src/services/catalogResolver.js';
 
 import { EmailSettingsView } from './uiadmin/templates/emailSettings.js';
+import { AuditLogView } from './uiadmin/templates/auditLog.js';
 
 // 1. Mount Base UI
 const appRoot = document.getElementById('app-root');
@@ -95,7 +96,8 @@ document.getElementById('app-views').innerHTML =
     CatalogCid10View.render() +
     AiReviewView.render() +
     ArchivedInstitutionsView.render() +
-    EmailSettingsView.render();
+    EmailSettingsView.render() +
+    AuditLogView.render();
 document.getElementById('modals-root').innerHTML = Modals.render();
 
 // 2. Attach Global switchTab
@@ -107,6 +109,8 @@ window.switchTab = function (tabId) {
     document.getElementById('view-catalog-explorer').classList.add('hidden');
     document.getElementById('view-catalog-cid10').classList.add('hidden');
     document.getElementById('view-ai-review').classList.add('hidden');
+    const viewAuditLog = document.getElementById('view-audit-log');
+    if (viewAuditLog) viewAuditLog.classList.add('hidden');
     const viewArchived = document.getElementById('view-archived-institutions');
     if (viewArchived) viewArchived.classList.add('hidden');
 
@@ -127,6 +131,11 @@ window.switchTab = function (tabId) {
     if (navAiReview) {
         navAiReview.classList.remove('bg-blue-600', 'text-white', 'shadow-lg', 'shadow-blue-900/30', 'border-blue-500');
         navAiReview.classList.add('text-slate-400', 'border-transparent');
+    }
+    const navAuditLog = document.getElementById('nav-audit-log');
+    if (navAuditLog) {
+        navAuditLog.classList.remove('bg-amber-600', 'text-white', 'shadow-lg', 'shadow-amber-900/30', 'border-amber-500');
+        navAuditLog.classList.add('text-slate-400', 'border-transparent');
     }
     const navArchived = document.getElementById('nav-archived-institutions');
     if (navArchived) {
@@ -188,6 +197,17 @@ window.switchTab = function (tabId) {
         }
         document.getElementById('page-title').innerHTML = '<i data-lucide="sparkles" class="w-8 h-8 text-violet-500"></i> Revisão IA';
         document.getElementById('page-subtitle').innerHTML = 'Revise e aprove os campos extraídos por inteligência artificial.';
+    } else if (tabId === 'audit-log') {
+        const viewAuditLogEl = document.getElementById('view-audit-log');
+        if (viewAuditLogEl) viewAuditLogEl.classList.remove('hidden');
+        const navAuditLogEl = document.getElementById('nav-audit-log');
+        if (navAuditLogEl) {
+            navAuditLogEl.classList.remove('text-slate-400', 'border-transparent');
+            navAuditLogEl.classList.add('bg-amber-600', 'text-white', 'shadow-lg', 'shadow-amber-900/30', 'border-amber-500');
+        }
+        document.getElementById('page-title').innerHTML = '<i data-lucide="scroll-text" class="w-8 h-8 text-amber-500"></i> Auditoria de Catálogo';
+        document.getElementById('page-subtitle').innerHTML = 'Histórico de operações ETL — substituições, reprocessamentos e IA.';
+        if (window.initAuditLog) window.initAuditLog(true);
     } else if (tabId === 'archived-institutions') {
         const viewEl = document.getElementById('view-archived-institutions');
         if (viewEl) viewEl.classList.remove('hidden');

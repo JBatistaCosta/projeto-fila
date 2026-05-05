@@ -2292,3 +2292,272 @@ exports.gerarLaudoAIH = onRequest(
         }
     }
 );
+
+
+// ─── PHASE 4 — DETECT DUPLICATES ─────────────────────────────────────────────
+// Callable: detectDuplicates({ versionId })
+// Finds medications with identical (name+concentration+form+manufacturer) keys,
+// groups them, and writes duplicate_groups subcollection + summary.
+exports.detectDuplicates = onCall(
+    { timeoutSeconds: 540, memory: '1GiB', region: 'southamerica-east1', cors: ALLOWED_CORS_ORIGINS },
+    async (request) => {
+        // ── Auth check ─────────────────────────────────────────────────
+        if (!request.auth) {
+            throw new HttpsError('unauthenticated', 'Autenticação obrigatória.');
+        }
+
+        const db = getFirestore();
+        const profileSnap = await db.collection('user_profiles').doc(request.auth.uid).get();
+        if (!profileSnap.exists || profileSnap.data().isSuperAdmin !== true) {
+            throw new HttpsError('permission-denied', 'Apenas SuperAdmins podem detectar duplicatas.');
+        }
+
+        const { versionId } = request.data;
+        if (!versionId) {
+            throw new HttpsError('invalid-argument', 'versionId é obrigatório.');
+        }
+
+        // ── Simple stable hash: combines djb2 hash + positional char-code sum ──
+        function stableId(key) {
+            let hash = 0;
+            for (let i = 0; i < key.length; i++) {
+                hash = ((hash << 5) - hash + key.charCodeAt(i)) >>> 0;
+            }
+            let sum = 0;
+            for (let i = 0; i < key.length; i++) {
+                sum += key.charCodeAt(i) * (i + 1);
+            }
+            return (hash.toString(16).padStart(8, '0') + sum.toString(16).padStart(12, '0')).slice(0, 20);
+        }
+
+        const runId = `dup_${Date.now()}`;
+        const runRef = db.collection('etl_runs').doc(runId);
+        await runRef.set({
+            type: 'detect_duplicates',
+            version_id: versionId,
+            status: 'running',
+            started_at: new Date(),
+        });
+
+        logger.info(`[DetectDuplicates] Iniciando para versão: ${versionId}, runId: ${runId}`);
+
+        try {
+            // 1. Fetch all medications
+            const medsCol = db.collection('catalog_versions').doc(versionId).collection('medications');
+            const snap = await medsCol.get();
+
+            if (snap.empty) {
+                await runRef.update({ status: 'completed', completed_at: new Date(), total_groups: 0, total_affected_meds: 0 });
+                return { runId, totalGroups: 0, totalAffectedMeds: 0, versionId };
+            }
+
+            // 2. Compute duplicate key per medication and group
+            const groups = new Map(); // key -> [{ id, name }]
+
+            for (const docSnap of snap.docs) {
+                const d = docSnap.data();
+                const dupKey = [
+                    normalizeSearch(d.name || ''),
+                    normalizeSearch(d.concentration || ''),
+                    normalizeSearch(d.form || ''),
+                    normalizeSearch(d.manufacturer || ''),
+                ].join('_');
+
+                if (!groups.has(dupKey)) {
+                    groups.set(dupKey, []);
+                }
+                groups.get(dupKey).push({ id: docSnap.id, name: d.name || '' });
+            }
+
+            // 3. Filter to groups with >1 member
+            const dupGroups = [];
+            for (const [key, members] of groups.entries()) {
+                if (members.length > 1) {
+                    dupGroups.push({ key, members });
+                }
+            }
+
+            const totalGroups = dupGroups.length;
+            const totalAffectedMeds = dupGroups.reduce((acc, g) => acc + g.members.length, 0);
+            const now = new Date();
+
+            // 4. Write duplicate_groups subcollection + update each affected medication
+            const dupGroupsCol = db.collection('catalog_versions').doc(versionId).collection('duplicate_groups');
+            const CHUNK = 400;
+
+            for (let i = 0; i < dupGroups.length; i += CHUNK) {
+                const chunk = dupGroups.slice(i, i + CHUNK);
+                const batch = db.batch();
+
+                for (const { key, members } of chunk) {
+                    const groupId = stableId(key);
+                    const groupRef = dupGroupsCol.doc(groupId);
+
+                    batch.set(groupRef, {
+                        key,
+                        medication_ids: members.map(m => m.id),
+                        medication_names: members.map(m => m.name),
+                        count: members.length,
+                        status: 'pending',
+                        detected_at: now,
+                        resolved_at: null,
+                        resolved_by: null,
+                    });
+
+                    // Update each duplicate medication with its group ID
+                    for (const { id } of members) {
+                        const medRef = medsCol.doc(id);
+                        batch.update(medRef, { duplicate_group_id: groupId });
+                    }
+                }
+
+                await batch.commit();
+            }
+
+            // 5. Write summary to version doc
+            const versionRef = db.collection('catalog_versions').doc(versionId);
+            await versionRef.update({
+                duplicate_count: totalGroups,
+                duplicates_detected_at: now,
+            });
+
+            // 6. Finalize etl_run
+            await runRef.update({
+                status: 'completed',
+                total_groups: totalGroups,
+                total_affected_meds: totalAffectedMeds,
+                completed_at: now,
+            });
+
+            logger.info(`[DetectDuplicates] Concluído — ${totalGroups} grupos, ${totalAffectedMeds} medicamentos afetados.`);
+            return { runId, totalGroups, totalAffectedMeds, versionId };
+
+        } catch (err) {
+            logger.error('[DetectDuplicates] Erro:', err);
+            await runRef.update({ status: 'error', error: err.message, completed_at: new Date() });
+            throw new HttpsError('internal', `Erro ao detectar duplicatas: ${err.message}`);
+        }
+    }
+);
+
+
+// ─── PHASE 5 — MARK DISCONTINUED ─────────────────────────────────────────────
+// Callable: markDiscontinued({ newVersionId, oldVersionId })
+// Compares two catalog versions; medications in oldVersion absent from newVersion
+// are marked is_discontinued=true. Medications new in newVersion get is_new=true.
+exports.markDiscontinued = onCall(
+    { timeoutSeconds: 540, memory: '1GiB', region: 'southamerica-east1', cors: ALLOWED_CORS_ORIGINS },
+    async (request) => {
+        // ── Auth check ─────────────────────────────────────────────────
+        if (!request.auth) {
+            throw new HttpsError('unauthenticated', 'Autenticação obrigatória.');
+        }
+
+        const db = getFirestore();
+        const profileSnap = await db.collection('user_profiles').doc(request.auth.uid).get();
+        if (!profileSnap.exists || profileSnap.data().isSuperAdmin !== true) {
+            throw new HttpsError('permission-denied', 'Apenas SuperAdmins podem marcar medicamentos descontinuados.');
+        }
+
+        const { newVersionId, oldVersionId } = request.data;
+        if (!newVersionId || !oldVersionId) {
+            throw new HttpsError('invalid-argument', 'newVersionId e oldVersionId são obrigatórios.');
+        }
+        if (newVersionId === oldVersionId) {
+            throw new HttpsError('invalid-argument', 'newVersionId e oldVersionId não podem ser iguais.');
+        }
+
+        const runId = `discontinued_${Date.now()}`;
+        const runRef = db.collection('etl_runs').doc(runId);
+        await runRef.set({
+            type: 'mark_discontinued',
+            new_version_id: newVersionId,
+            old_version_id: oldVersionId,
+            status: 'running',
+            started_at: new Date(),
+        });
+
+        logger.info(`[MarkDiscontinued] Iniciando — newVersionId: ${newVersionId}, oldVersionId: ${oldVersionId}, runId: ${runId}`);
+
+        try {
+            const newMedsCol = db.collection('catalog_versions').doc(newVersionId).collection('medications');
+            const oldMedsCol = db.collection('catalog_versions').doc(oldVersionId).collection('medications');
+
+            // 1. Fetch all IDs from new version
+            const newSnap = await newMedsCol.get();
+            const newIdSet = new Set(newSnap.docs.map(d => d.id));
+
+            // 2. Fetch all medications from old version
+            const oldSnap = await oldMedsCol.get();
+
+            // 3. Classify and mark discontinued: present in old, absent in new
+            let discontinuedCount = 0;
+            let newCount = 0;
+            const now = new Date();
+            const CHUNK = 400;
+
+            const discontinuedDocs = oldSnap.docs.filter(d => !newIdSet.has(d.id));
+            for (let i = 0; i < discontinuedDocs.length; i += CHUNK) {
+                const chunk = discontinuedDocs.slice(i, i + CHUNK);
+                const batch = db.batch();
+                for (const docSnap of chunk) {
+                    batch.update(docSnap.ref, {
+                        is_discontinued: true,
+                        discontinued_at: now,
+                        discontinued_in_version: newVersionId,
+                    });
+                }
+                await batch.commit();
+                discontinuedCount += chunk.length;
+            }
+
+            // 4. Mark new: present in new, absent in old
+            const oldIdSet = new Set(oldSnap.docs.map(d => d.id));
+            const newDocs = newSnap.docs.filter(d => !oldIdSet.has(d.id));
+            for (let i = 0; i < newDocs.length; i += CHUNK) {
+                const chunk = newDocs.slice(i, i + CHUNK);
+                const batch = db.batch();
+                for (const docSnap of chunk) {
+                    batch.update(docSnap.ref, {
+                        is_new: true,
+                        introduced_in_version: newVersionId,
+                    });
+                }
+                await batch.commit();
+                newCount += chunk.length;
+            }
+
+            // 5. Write summary to both version docs
+            await Promise.all([
+                db.collection('catalog_versions').doc(newVersionId).update({
+                    new_count: newCount,
+                    discontinued_count: discontinuedCount,
+                    compared_with: oldVersionId,
+                    compared_at: now,
+                }),
+                db.collection('catalog_versions').doc(oldVersionId).update({
+                    discontinued_count: discontinuedCount,
+                    new_count: newCount,
+                    compared_with: newVersionId,
+                    compared_at: now,
+                }),
+            ]);
+
+            // 6. Finalize etl_run
+            await runRef.update({
+                status: 'completed',
+                discontinued_count: discontinuedCount,
+                new_count: newCount,
+                completed_at: now,
+            });
+
+            logger.info(`[MarkDiscontinued] Concluído — ${discontinuedCount} descontinuados, ${newCount} novos.`);
+            return { runId, discontinuedCount, newCount, newVersionId, oldVersionId };
+
+        } catch (err) {
+            logger.error('[MarkDiscontinued] Erro:', err);
+            await runRef.update({ status: 'error', error: err.message, completed_at: new Date() });
+            throw new HttpsError('internal', `Erro ao marcar descontinuados: ${err.message}`);
+        }
+    }
+);

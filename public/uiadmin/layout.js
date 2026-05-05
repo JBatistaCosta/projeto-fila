@@ -53,6 +53,11 @@ export const Layout = {
                 <i data-lucide="sparkles" class="w-5 h-5 text-slate-500 group-hover:text-violet-400"></i>
                 Revisão IA
             </a>
+            <a href="#" onclick="switchTab('audit-log')" id="nav-audit-log"
+                class="flex items-center gap-3 px-4 py-3 rounded-lg text-sm font-medium transition-all duration-200 group text-slate-400 hover:bg-slate-900 hover:text-white border border-transparent mt-2">
+                <i data-lucide="scroll-text" class="w-5 h-5 text-slate-500 group-hover:text-amber-400"></i>
+                Auditoria
+            </a>
             <div class="border-t border-slate-800 my-2"></div>
             <a href="#" onclick="switchTab('archived-institutions')" id="nav-archived-institutions"
                 class="flex items-center gap-3 px-4 py-3 rounded-lg text-sm font-medium transition-all duration-200 group text-slate-500 hover:bg-slate-900 hover:text-orange-300 border border-transparent mt-1">
