@@ -64,6 +64,8 @@ import {
     handlePharmacyTabSwitch
 } from './modules/pharmacyModule.js';
 
+import { PharmacyDashboard } from './ui/PharmacyDashboard.js';
+import { calcPharmacyStatus } from './services/pharmacyValidationService.js';
 import { calculateExpiration } from './modules/prescriptionModule.js';
 import { nursingModule, initNursingModule, batchCloseAttendances } from './modules/nursingModule.js';
 import { doctorTemplateEngine } from './services/DoctorTemplateEngine.js';
@@ -95,9 +97,9 @@ window.renderCurrentView = function () { render(); };
 // --- INICIALIZAÇÃO DO LAYOUT ---
 document.getElementById('app').innerHTML = Layout.render();
 
-// Renderizar os 4 cards estáticos na inicialização
+// Renderizar cards de portais na inicialização (derivado do PORTAL_CONFIG)
 window.addEventListener('load', () => {
-    _renderPortalCards(['ADMIN', 'CLINICAL', 'BILLING', 'TV']);
+    _renderPortalCards(Object.keys(PORTAL_CONFIG));
 });
 
 // --- REFERÊNCIAS DOM ---
@@ -157,6 +159,14 @@ const PORTAL_CONFIG = {
         label: 'Painel / TV',
         sub: 'Display TV / Sala',
         svg: `<path stroke-linecap="round" stroke-linejoin="round" d="M9 17.25v1.007a3 3 0 0 1-.879 2.122L7.5 21h9l-.621-.621A3 3 0 0 1 15 18.257V17.25m6-12V15a2.25 2.25 0 0 1-2.25 2.25H5.25A2.25 2.25 0 0 1 3 15V5.25m18 0A2.25 2.25 0 0 0 18.75 3H5.25A2.25 2.25 0 0 0 3 5.25m18 0H3"/>`
+    },
+    PHARMACY: {
+        portalType: 'pharmacy',
+        roles: ['farmaceutico', 'farmaceutico_clinico', 'farmaceutico_logistica', 'auxiliar_farmacia', 'auxiliar'],
+        color: 'emerald',
+        label: 'Farmácia Hospitalar',
+        sub: 'Dispensação & Validação Clínica',
+        svg: `<path stroke-linecap="round" stroke-linejoin="round" d="M9.75 3.104v5.714a2.25 2.25 0 0 1-.659 1.591L5 14.5M9.75 3.104c-.251.023-.501.05-.75.082m.75-.082a24.301 24.301 0 0 1 4.5 0m0 0v5.714c0 .597.237 1.17.659 1.591L19.8 15.3M14.25 3.104c.251.023.501.05.75.082M19.8 15.3l-1.57.393A9.065 9.065 0 0 1 12 15a9.065 9.065 0 0 0-6.23-.693L5 14.5m14.8.8 1.402 1.402c1.232 1.232.65 3.318-1.067 3.611A48.309 48.309 0 0 1 12 21c-2.773 0-5.491-.235-8.135-.687-1.718-.293-2.3-2.379-1.067-3.61L5 14.5"/>`
     }
 };
 
@@ -187,7 +197,8 @@ function _renderPortalCards(availableCategories) {
         slate: { border: 'hover:border-slate-500 hover:shadow-slate-500/10', icon_bg: 'bg-slate-100', icon_col: 'text-slate-600 group-hover:bg-slate-200' },
         blue: { border: 'hover:border-blue-500 hover:shadow-blue-500/10', icon_bg: 'bg-blue-50', icon_col: 'text-blue-600 group-hover:bg-blue-100' },
         violet: { border: 'hover:border-violet-500 hover:shadow-violet-500/10', icon_bg: 'bg-violet-50', icon_col: 'text-violet-600 group-hover:bg-violet-100' },
-        amber: { border: 'hover:border-amber-500 hover:shadow-amber-500/10', icon_bg: 'bg-amber-50', icon_col: 'text-amber-600 group-hover:bg-amber-100' }
+        amber: { border: 'hover:border-amber-500 hover:shadow-amber-500/10', icon_bg: 'bg-amber-50', icon_col: 'text-amber-600 group-hover:bg-amber-100' },
+        emerald: { border: 'hover:border-emerald-500 hover:shadow-emerald-500/10', icon_bg: 'bg-emerald-50', icon_col: 'text-emerald-600 group-hover:bg-emerald-100' }
     };
     const container = document.getElementById('portal-cards-dynamic');
     if (!container) return;
@@ -955,8 +966,9 @@ async function _ctxLoadRoles(institutionId) {
         const roleId = d.id;
         const roleData = d.data();
 
-        // Verifica se o ID deste cargo está no array de cargos do usuário
-        if (userRolesIDs.includes(roleId)) {
+        // Verifica se o ID ou acronym deste cargo está no array de cargos do usuário
+        const roleSlug = roleData.acronym || roleId;
+        if (userRolesIDs.includes(roleId) || userRolesIDs.includes(roleSlug)) {
             _ctxRolesData.push({
                 id: roleId,
                 // Prioriza o 'name' salvo na coleção app_roles. Se falhar, usa o ID.
@@ -1264,7 +1276,7 @@ async function _completeLogin(user) {
         dom.mainAppContainer.classList.remove('hidden');
 
         // Determinar view inicial pelo portal
-        const portalViews = { panel: 'panel', billing: 'billing' };
+        const portalViews = { panel: 'panel', billing: 'billing', pharmacy: 'pharmacy' };
         const targetView = portalViews[state.selectedPortal] || state.allowedModules?.[0] || 'reception';
 
         window.susCboList = await SusDataService.getCbos();
@@ -1380,7 +1392,8 @@ async function _loadUserPermissions(user, institutionId) {
         const rolesSnap = await getDocs(collection(db, 'app_roles'));
         rolesSnap.forEach(roleDoc => {
             const roleData = roleDoc.data();
-            if (userRoles.includes(roleDoc.id)) {
+            const roleSlug = roleData.acronym || roleDoc.id;
+            if (userRoles.includes(roleDoc.id) || userRoles.includes(roleSlug)) {
                 if (!state.permissions.is_sys_admin && roleData.permissions) {
                     Object.keys(roleData.permissions).forEach(permKey => {
                         if (roleData.permissions[permKey] === true) state.permissions[permKey] = true;
@@ -1676,6 +1689,8 @@ function render() {
                 state.user.uid,
                 state
             );
+        } else if (state.currentView === 'pharmacy') {
+            activeViewElement.innerHTML = Templates.pharmacy(state.patients, state.user?.uid, state);
         } else if (state.currentView === 'hygiene') {
             activeViewElement.innerHTML = Templates.hygiene(state);
         } else if (state.currentView === 'billing') {
@@ -1913,9 +1928,10 @@ function render() {
         setupStickyObserver('rx-scroll-sentinel', 'radiology-sticky-header', 'rx-exam-scroll');
     }
 
-    // Auto-initialize pharmacy module when tab is rendered
+    // Auto-initialize pharmacy dashboard when tab is rendered
     if (state.currentView === 'pharmacy') {
-        initPharmacyModule();
+        if (!window._pharmacyDashboard) window._pharmacyDashboard = new PharmacyDashboard();
+        window._pharmacyDashboard.init();
     }
 
     // Auto-initialize regulation module when tab is rendered
@@ -3400,7 +3416,8 @@ function navigateTo(view) {
             'reports': p.module_billing_view || p.module_billing || p.module_admin_view || p.module_admin,
             'nursing': p.module_nursing_view || p.module_nursing || p.module_admin_view || p.module_admin,
             'inpatient': p.module_inpatient_view || p.module_inpatient || p.module_admin_view || p.module_admin,
-            'hygiene': p.module_hygiene_view || p.module_hygiene || p.module_admin_view || p.module_admin
+            'hygiene': p.module_hygiene_view || p.module_hygiene || p.module_admin_view || p.module_admin,
+            'pharmacy': p.module_pharmacy_validate || p.module_pharmacy_stock || p.module_pharmacy_dispense || p.module_pharmacy_controlled || p.module_pharmacy || p.module_admin_view || p.module_admin
         };
         if (viewPermissions[view] === false) {
             Toast.error("Acesso negado a este módulo.");
@@ -3864,6 +3881,9 @@ document.body.addEventListener('click', async (e) => {
                 const finalPresc = {
                     ...prescription,
                     dispensationStatus: prescription.dispensationStatus || 'PENDING_DISPENSATION',
+                    pharmacy_status: editIndex >= 0
+                        ? (prescription.pharmacy_status || calcPharmacyStatus(prescription.items || []))
+                        : calcPharmacyStatus(prescription.items || []),
                     expires_at: expiresAtDate ? expiresAtDate.toISOString() : null,
                     prescription_type: 'INPATIENT'
                 };

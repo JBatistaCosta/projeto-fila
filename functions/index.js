@@ -8,7 +8,7 @@ const textToSpeech = require('@google-cloud/text-to-speech');
 const logger = require("firebase-functions/logger");
 const { archivePatientData } = require("./history.js");
 const { getAuth } = require("firebase-admin/auth");
-const { transformRows, loadToFirestore, reprocessRegexFields, normalizeSearch } = require("./cmedTransform.js");
+const { transformRows, loadToFirestore, reprocessRegexFields, normalizeSearch, enrichDocument } = require("./cmedTransform.js");
 const crypto = require('crypto');
 const { Resend } = require("resend");
 const { defineSecret } = require("firebase-functions/params");
@@ -33,7 +33,7 @@ const resendKey = defineSecret("RESEND_API_KEY");
  * Updates system_configs/general_settings.
  * Validates isSuperAdmin, merges per-category settings, writes atomic audit log.
  */
-exports.updateSystemSettings = onCall({ cors: ALLOWED_CORS_ORIGINS }, async (request) => {
+exports.updateSystemSettings = onCall({ region: 'southamerica-east1', cors: ALLOWED_CORS_ORIGINS }, async (request) => {
     if (!request.auth) {
         throw new HttpsError('unauthenticated', 'Acesso negado.');
     }
@@ -179,7 +179,7 @@ const ttsClient = new textToSpeech.TextToSpeechClient();
 /**
  * Creates an Institution. Restricted to SuperAdmin.
  */
-exports.createInstitution = onCall({ cors: ALLOWED_CORS_ORIGINS }, async (request) => {
+exports.createInstitution = onCall({ region: 'southamerica-east1', cors: ALLOWED_CORS_ORIGINS }, async (request) => {
     if (!request.auth) {
         throw new HttpsError('unauthenticated', 'The function must be called while authenticated.');
     }
@@ -679,7 +679,7 @@ exports.resendInviteEmail = onRequest({ secrets: [resendKey], region: 'southamer
  * Não requer autenticação prévia (request.auth pode ser null).
  * Parâmetros: { token }
  */
-exports.acceptInvite = onCall({ cors: ALLOWED_CORS_ORIGINS }, async (request) => {
+exports.acceptInvite = onCall({ region: 'southamerica-east1', cors: ALLOWED_CORS_ORIGINS }, async (request) => {
     const { token } = request.data;
     if (!token || typeof token !== 'string' || token.length !== 64) {
         throw new HttpsError('invalid-argument', 'Token inválido.');
@@ -717,7 +717,7 @@ exports.acceptInvite = onCall({ cors: ALLOWED_CORS_ORIGINS }, async (request) =>
 /**
  * Revokes or Restores user access and logs it.
  */
-exports.manageStaffStatus = onCall({ cors: ALLOWED_CORS_ORIGINS }, async (request) => {
+exports.manageStaffStatus = onCall({ region: 'southamerica-east1', cors: ALLOWED_CORS_ORIGINS }, async (request) => {
     if (!request.auth) {
         throw new HttpsError('unauthenticated', 'The function must be called while authenticated.');
     }
@@ -798,7 +798,7 @@ exports.manageStaffStatus = onCall({ cors: ALLOWED_CORS_ORIGINS }, async (reques
  * Assigns or removes the ADM role for a user within an institution.
  * Used by SuperAdmin (and local ADMs) for delegation of local administration.
  */
-exports.assignInstitutionAdmin = onCall({ cors: ALLOWED_CORS_ORIGINS }, async (request) => {
+exports.assignInstitutionAdmin = onCall({ region: 'southamerica-east1', cors: ALLOWED_CORS_ORIGINS }, async (request) => {
     if (!request.auth) {
         throw new HttpsError('unauthenticated', 'The function must be called while authenticated.');
     }
@@ -919,6 +919,7 @@ exports.extractMedicationFields = onCall(
         timeoutSeconds: 540,
         memory: '512MiB',
         maxInstances: 2,
+        region: 'southamerica-east1',
         cors: ALLOWED_CORS_ORIGINS,
     },
     async (request) => {
@@ -935,7 +936,7 @@ exports.extractMedicationFields = onCall(
 
         const {
             versionId, confidenceThreshold, onlyBelowThreshold, onlyAiRequired,
-            onlyUnapproved, onlyErrors,
+            onlyUnapproved, onlyErrors, medIds,
             runId: clientRunId, startOffset = 0,
         } = request.data;
         if (!versionId) {
@@ -973,31 +974,48 @@ exports.extractMedicationFields = onCall(
 
         try {
             const medsRef = db.collection(`catalog_versions/${versionId}/medications`);
-
-            // Query: filtros de escopo
-            let medsQuery;
-            if (onlyAiRequired === true) {
-                medsQuery = medsRef.where('ai_required', '==', true);
-            } else if (onlyBelowThreshold && typeof onlyBelowThreshold === 'number') {
-                medsQuery = medsRef.where('ai_extraction.overall_confidence', '<', onlyBelowThreshold);
-            } else if (onlyUnapproved === true) {
-                medsQuery = medsRef.where('ai_extraction.approved', '!=', true);
-            } else if (onlyErrors === true) {
-                medsQuery = medsRef.where('ai_extraction.source', '==', 'parse_error');
-            } else {
-                medsQuery = medsRef;
-            }
-
-            const medsSnap = await medsQuery.get();
             let allMeds = [];
-            medsSnap.forEach(doc => {
-                const data = doc.data();
-                allMeds.push({
-                    docId: doc.id,
-                    name: data.name || data.substancia || '',
-                    presentation: data.presentation || data.apresentacao || '',
+
+            // medIds: lista explícita de IDs enviada pelo cliente (pipeline em etapas)
+            if (Array.isArray(medIds) && medIds.length > 0) {
+                const { FieldPath } = require('firebase-admin/firestore');
+                const CHUNK = 30; // Firestore 'in' limit
+                for (let i = 0; i < medIds.length; i += CHUNK) {
+                    const chunk = medIds.slice(i, i + CHUNK);
+                    const snap = await medsRef.where(FieldPath.documentId(), 'in', chunk).get();
+                    snap.forEach(doc => {
+                        const data = doc.data();
+                        allMeds.push({
+                            docId: doc.id,
+                            name: data.name || data.substancia || '',
+                            presentation: data.presentation || data.apresentacao || '',
+                        });
+                    });
+                }
+            } else {
+                // Query: filtros de escopo (modo legado)
+                let medsQuery;
+                if (onlyAiRequired === true) {
+                    medsQuery = medsRef.where('ai_required', '==', true);
+                } else if (onlyBelowThreshold && typeof onlyBelowThreshold === 'number') {
+                    medsQuery = medsRef.where('ai_extraction.overall_confidence', '<', onlyBelowThreshold);
+                } else if (onlyUnapproved === true) {
+                    medsQuery = medsRef.where('ai_extraction.approved', '!=', true);
+                } else if (onlyErrors === true) {
+                    medsQuery = medsRef.where('ai_extraction.source', '==', 'parse_error');
+                } else {
+                    medsQuery = medsRef;
+                }
+                const medsSnap = await medsQuery.get();
+                medsSnap.forEach(doc => {
+                    const data = doc.data();
+                    allMeds.push({
+                        docId: doc.id,
+                        name: data.name || data.substancia || '',
+                        presentation: data.presentation || data.apresentacao || '',
+                    });
                 });
-            });
+            }
 
             // Aplica startOffset para retoma
             if (startOffset > 0 && startOffset < allMeds.length) {
@@ -1062,12 +1080,22 @@ REGRAS OBRIGATÓRIAS:
    - Pareie cada substância com sua dosagem correspondente
    - Se a dosagem não for identificável, use null
    - Use casing farmacêutico: mg (minúscula), mL (especial), UI (maiúscula)
+8. reason: String curta (máx 15 palavras) explicando por que a confiança é < 70.
+   null se confidence >= 70.
+   Exemplos: "Sigla XR ambígua, pode ser liberação prolongada ou outra forma"
+             "Quantidade de unidades não declarada na embalagem"
+             "Substância composta sem dosagem individual identificável"
+9. route: Via de administração. Valores permitidos (usar exatamente):
+   "oral" | "injetável" | "tópico" | "inalatório" | "retal" | "oftálmico" |
+   "otológico" | "nasal" | "sublingual" | "transdérmico" | "vaginal" | "bucal"
+   null se não identificável.
 
-FORMATO DE RESPOSTA: JSON array puro, sem markdown, sem explicações.`;
+FORMATO DE RESPOSTA: JSON array puro, sem markdown, sem explicações.
+ATENÇÃO: retorne EXATAMENTE um objeto por item recebido, na mesma ordem, com o mesmo "id".`;
 
-            // Batches de 30 itens
-            const BATCH_SIZE = 30;
-            const PARALLEL_CALLS = 5;
+            // Batches de 10 itens — lotes menores eliminam troca de ID e output truncado
+            const BATCH_SIZE = 10;
+            const PARALLEL_CALLS = 8;
             const batches = [];
             for (let i = 0; i < allMeds.length; i += BATCH_SIZE) {
                 batches.push(allMeds.slice(i, i + BATCH_SIZE));
@@ -1166,6 +1194,8 @@ FORMATO DE RESPOSTA: JSON array puro, sem markdown, sem explicações.`;
                                         unit_volume: { value: aiResult.unit_volume || null, confidence, source: 'gemini-2.0-flash' },
                                         package_factor: { value: packageFactor, confidence, source: 'gemini-2.0-flash' },
                                         substances: Array.isArray(aiResult.substances) ? aiResult.substances : [],
+                                        route: aiResult.route || null,
+                                        reason: confidence < 70 ? (aiResult.reason || null) : null,
                                         overall_confidence: confidence,
                                         approved: false,
                                         extracted_at: new Date(),
@@ -1212,7 +1242,7 @@ FORMATO DE RESPOSTA: JSON array puro, sem markdown, sem explicações.`;
                     'ai_extraction_progress.processed': totalProcessed,
                     'ai_extraction_progress.below_threshold': totalBelowThreshold,
                 });
-                await runRef.update({ processed: startOffset + totalProcessed }).catch(() => { });
+                await runRef.update({ processed: startOffset + totalProcessed, updated: totalProcessed }).catch(() => { });
             }
 
             // Marca como concluído
@@ -1227,6 +1257,7 @@ FORMATO DE RESPOSTA: JSON array puro, sem markdown, sem explicações.`;
             await runRef.update({
                 status: 'completed',
                 processed: startOffset + totalProcessed,
+                updated: totalProcessed,
                 last_processed_offset: startOffset + totalProcessed,
                 completed_at: new Date(),
             }).catch(() => { });
@@ -1269,6 +1300,7 @@ exports.extractSingleMedication = onCall(
         timeoutSeconds: 30,
         memory: '256MiB',
         maxInstances: 5,
+        region: 'southamerica-east1',
         cors: ALLOWED_CORS_ORIGINS,
     },
     async (request) => {
@@ -1820,7 +1852,7 @@ exports.onCid10RawUpload = onObjectFinalized(
  * Requer SuperAdmin (custom claim isSuperAdmin = true).
  */
 exports.reprocessRegex = onCall(
-    { timeoutSeconds: 540, memory: '512MiB', cors: ALLOWED_CORS_ORIGINS },
+    { timeoutSeconds: 540, memory: '1GiB', region: 'southamerica-east1', cors: ALLOWED_CORS_ORIGINS },
     async (request) => {
         // ── Auth check ─────────────────────────────────────────────────
         if (!request.auth) {
@@ -1900,6 +1932,8 @@ exports.reprocessRegex = onCall(
             let processed = 0;
             let updated = 0;
             let errors = 0;
+            let aiRequiredCount = 0;
+            let compoundCount = 0;
             const CHUNK = 450;
 
             await runRef.update({ total: totalDocs + startOffset, processed: startOffset });
@@ -1930,6 +1964,11 @@ exports.reprocessRegex = onCall(
                         const medData = docSnap.data();
                         const updatedFields = reprocessRegexFields(medData);
 
+                        // Contagem incremental — evita segundo full-scan após o loop
+                        const merged = updatedFields ? { ...medData, ...updatedFields } : medData;
+                        if (merged.ai_required) aiRequiredCount++;
+                        if (merged.is_compound) compoundCount++;
+
                         if (updatedFields) {
                             batch.update(docSnap.ref, updatedFields);
                             batchHasWrites = true;
@@ -1958,17 +1997,8 @@ exports.reprocessRegex = onCall(
                 logger.info(`[Regex Reprocess] Lote ${chunkNum}/${totalChunks} — ${processed}/${totalDocs}`);
             }
 
-            // ── Atualiza contadores na versão ──────────────────────────
+            // ── Atualiza contadores na versão (calculados durante o loop, sem segundo full-scan) ──
             try {
-                const allMedsSnap = await medsCol.get();
-                let aiRequiredCount = 0;
-                let compoundCount = 0;
-                allMedsSnap.forEach(d => {
-                    const data = d.data();
-                    if (data.ai_required) aiRequiredCount++;
-                    if (data.is_compound) compoundCount++;
-                });
-
                 await db.collection('catalog_versions').doc(versionId).update({
                     ai_required_count: aiRequiredCount,
                     compound_count: compoundCount,
@@ -2008,7 +2038,7 @@ exports.reprocessRegex = onCall(
 );
 
 // ─── ANTIGRAVITY RESEND DISPATCH ────────────────────────────────────────
-exports.antigravitySendEmail = onCall({ secrets: [resendKey], cors: ALLOWED_CORS_ORIGINS }, async (request) => {
+exports.antigravitySendEmail = onCall({ secrets: [resendKey], region: 'southamerica-east1', cors: ALLOWED_CORS_ORIGINS }, async (request) => {
     // Validação estrita de Super Admin
     if (!request.auth || !request.auth.token || !request.auth.token.isSuperAdmin) {
         throw new HttpsError('permission-denied', 'Acesso restrito ao Super Administrador.');

@@ -309,7 +309,9 @@ export class PrescriptionModal {
             const term = e.target.value.trim().toLowerCase();
             this.closeProtocolDropdown();
 
-            if (term.length < 3) {
+            // Mínimo dinâmico: 6 dígitos para EAN/ANVISA, 3 chars para texto
+            const minLen = /^\d+$/.test(term) ? 6 : 3;
+            if (term.length < minLen) {
                 if (resultsContainer) {
                     resultsContainer.classList.add('hidden');
                     resultsContainer.innerHTML = '';
@@ -344,6 +346,22 @@ export class PrescriptionModal {
                         institutionalCache: this._institutionalIds,
                     });
 
+                    // Injeta medicamentos do catálogo local (MedicationManager) que casem com o termo
+                    const seenNames = new Set(results.map(r => (r.data.name || '').toLowerCase()));
+                    const catalogMatches = (this.medCatalog || [])
+                        .filter(m => {
+                            const nameLow = (m.name || '').toLowerCase();
+                            if (seenNames.has(nameLow)) return false;
+                            return (
+                                nameLow.includes(term) ||
+                                (m.brandName && m.brandName.toLowerCase().includes(term)) ||
+                                (m.concentration && m.concentration.toLowerCase().includes(term)) ||
+                                (m.ingredients && m.ingredients.some(i => (i.name || '').toLowerCase().includes(term)))
+                            );
+                        })
+                        .map(m => ({ source: 'catalog', id: m.id, data: { ...m, trade_name: m.brandName || m.name } }));
+                    catalogMatches.forEach(r => results.unshift(r));
+
                     if (results.length === 0) {
                         resultsContainer.innerHTML = `
                             <div class="p-3">
@@ -362,10 +380,11 @@ export class PrescriptionModal {
 
                     // Agrupa resultados por fonte para headers separadores
                     const groups = [
-                        { key: 'personal',     label: 'Favoritos Pessoais', color: 'text-violet-700 bg-violet-50 border-violet-100' },
-                        { key: 'regular',      label: 'Regular (Personalizadas)', color: 'text-pink-700 bg-pink-50 border-pink-100' },
-                        { key: 'institutional', label: 'Padronizados',       color: 'text-teal-700 bg-teal-50 border-teal-100' },
-                        { key: 'global',        label: 'Catálogo Global',    color: 'text-blue-700 bg-blue-50 border-blue-100' },
+                        { key: 'personal',      label: 'Favoritos Pessoais',        color: 'text-violet-700 bg-violet-50 border-violet-100' },
+                        { key: 'catalog',       label: 'Catálogo de Medicamentos',  color: 'text-emerald-700 bg-emerald-50 border-emerald-100' },
+                        { key: 'regular',       label: 'Personalizadas',            color: 'text-pink-700 bg-pink-50 border-pink-100' },
+                        { key: 'institutional', label: 'Padronizados',              color: 'text-teal-700 bg-teal-50 border-teal-100' },
+                        { key: 'global',        label: 'Catálogo Global',           color: 'text-blue-700 bg-blue-50 border-blue-100' },
                     ];
 
                     let html = '';
@@ -926,15 +945,21 @@ export class PrescriptionModal {
         dropdown.style.top = '100%';
         dropdown.style.left = '0';
 
-        dropdown.innerHTML = matches.map((m, idx) => `
+        dropdown.innerHTML = matches.map((m, idx) => {
+            const badges = [];
+            if (m.is_high_alert) badges.push('<span class="bg-red-600 text-white text-[9px] font-bold px-1.5 py-0.5 rounded uppercase tracking-wide" title="Medicamento Potencialmente Perigoso (ISMP)">⚠️ Alto Risco</span>');
+            if (m.lista_344) badges.push(`<span class="bg-yellow-100 text-yellow-800 border border-yellow-300 text-[9px] font-bold px-1.5 py-0.5 rounded uppercase" title="Portaria 344/98">${m.lista_344}</span>`);
+            if (m.tarja === 'preta') badges.push('<span class="bg-black text-white text-[9px] font-bold px-1.5 py-0.5 rounded uppercase">Tarja Preta</span>');
+            else if (m.tarja === 'vermelha') badges.push('<span class="bg-red-100 text-red-700 border border-red-300 text-[9px] font-bold px-1.5 py-0.5 rounded uppercase">Tarja Vermelha</span>');
+            return `
             <div class="p-3 border-b hover:bg-blue-50 cursor-pointer transition text-sm flex justify-between items-center" data-idx="${idx}">
                 <div>
-                    <div class="font-bold text-gray-800">${m.name}</div>
+                    <div class="font-bold text-gray-800 flex items-center gap-1.5 flex-wrap">${m.name} ${badges.join(' ')}</div>
                     ${m.brandName && m.brandName !== m.name ? `<div class="text-xs text-blue-600">Marca: ${m.brandName}</div>` : ''}
                 </div>
                 <div class="text-[10px] text-gray-400 bg-gray-100 px-2 py-1 rounded">Selecionar</div>
             </div>
-        `).join('');
+        `;}).join('');
 
         dropdown.querySelectorAll('div[data-idx]').forEach(item => {
             item.onclick = (e) => {

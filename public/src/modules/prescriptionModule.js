@@ -12,6 +12,8 @@ export const getSourceBadgeHtml = (source) => {
     const badges = {
         personal:
             `<span class="px-1.5 py-0.5 rounded text-[9px] font-bold bg-violet-100 text-violet-700 border border-violet-200" title="Nos seus favoritos pessoais">PESSOAL</span>`,
+        catalog:
+            `<span class="px-1.5 py-0.5 rounded text-[9px] font-bold bg-emerald-100 text-emerald-700 border border-emerald-200" title="Cadastrado no Catálogo de Medicamentos">CATÁLOGO</span>`,
         institutional:
             `<span class="px-1.5 py-0.5 rounded text-[9px] font-bold bg-teal-100 text-teal-700 border border-teal-200" title="Padronizado pela instituição">INSTITUCIONAL</span>`,
         global:

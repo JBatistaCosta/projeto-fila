@@ -9,6 +9,7 @@ import {
 import { Toast } from './toast.js';
 import { getDocs, query, where, limit } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
 import { getActiveCatalogRef } from '../services/catalogResolver.js';
+import { searchGlobalCatalog, detectSearchType } from '../services/medicationSearchService.js';
 
 export class MedicationManager {
     constructor() {
@@ -20,6 +21,7 @@ export class MedicationManager {
         this.currentPage = 1;
         this.itemsPerPage = 10;
         this.filteredMeds = [];
+        this.activeFilter = 'all';
     }
 
     async open() {
@@ -84,12 +86,62 @@ export class MedicationManager {
                                     <div class="bg-white p-3 rounded border shadow-sm space-y-3">
                                         <div class="grid grid-cols-2 gap-3">
                                             <div class="col-span-2">
-                                                <label class="label-sm">Nome de Exibição</label>
+                                                <label class="label-sm">Nome de Exibição (DCB)</label>
                                                 <input type="text" id="m-name" class="input-std font-bold" placeholder="Ex: Amoxicilina 250mg/5mL" required>
                                             </div>
                                             <div>
                                                 <label class="label-sm">Marca</label>
                                                 <input type="text" id="m-brand" class="input-std" placeholder="Ex: Amoxil">
+                                            </div>
+                                            <div>
+                                                <label class="label-sm">Concentração</label>
+                                                <input type="text" id="m-concentration" class="input-std" placeholder="Ex: 500 mg, 20 mg/mL">
+                                            </div>
+                                            <div>
+                                                <label class="label-sm">Forma Farmacêutica</label>
+                                                <select id="m-form" class="input-std">
+                                                    <option value="">-</option>
+                                                    <option value="comprimido">Comprimido</option>
+                                                    <option value="capsula">Cápsula</option>
+                                                    <option value="xarope">Xarope</option>
+                                                    <option value="suspensao">Suspensão</option>
+                                                    <option value="solucao">Solução</option>
+                                                    <option value="ampola">Ampola</option>
+                                                    <option value="frasco">Frasco-ampola</option>
+                                                    <option value="supositorio">Supositório</option>
+                                                    <option value="creme">Creme/Pomada</option>
+                                                    <option value="gotas">Gotas</option>
+                                                    <option value="aerosol">Aerosol/Spray</option>
+                                                    <option value="adesivo">Adesivo</option>
+                                                </select>
+                                            </div>
+                                            <div>
+                                                <label class="label-sm">Via de Administração</label>
+                                                <select id="m-route" class="input-std">
+                                                    <option value="">-</option>
+                                                    <option value="VO">Oral (VO)</option>
+                                                    <option value="IV">Intravenosa (IV)</option>
+                                                    <option value="IM">Intramuscular (IM)</option>
+                                                    <option value="SC">Subcutânea (SC)</option>
+                                                    <option value="SL">Sublingual (SL)</option>
+                                                    <option value="topica">Tópica</option>
+                                                    <option value="inalatoria">Inalatória</option>
+                                                    <option value="retal">Retal</option>
+                                                    <option value="oftalmica">Oftálmica</option>
+                                                    <option value="otologica">Otológica</option>
+                                                    <option value="nasal">Nasal</option>
+                                                    <option value="vaginal">Vaginal</option>
+                                                </select>
+                                            </div>
+                                            <div>
+                                                <label class="label-sm">Tarja</label>
+                                                <select id="m-tarja" class="input-std">
+                                                    <option value="livre">Livre / Isento</option>
+                                                    <option value="vermelha">Vermelha</option>
+                                                    <option value="preta">Preta</option>
+                                                    <option value="amarela">Amarela</option>
+                                                    <option value="azul">Azul</option>
+                                                </select>
                                             </div>
                                             <div>
                                                 <label class="label-sm">Fabricante</label>
@@ -129,19 +181,37 @@ export class MedicationManager {
                                             <div id="ingredients-list" class="space-y-2"></div>
                                         </div>
 
-                                        <div class="bg-white p-3 rounded border shadow-sm">
-                                            <h4 class="text-xs font-bold text-gray-500 uppercase mb-2 border-b pb-1">Parâmetros Clínicos</h4>
+                                        <div class="bg-white p-3 rounded border shadow-sm border-l-4 border-l-red-500">
+                                            <h4 class="text-xs font-bold text-gray-500 uppercase mb-2 border-b pb-1">Segurança Clínica</h4>
+                                            <div class="space-y-2 mb-3">
+                                                <label class="flex items-center gap-2 text-xs font-semibold text-red-700 cursor-pointer">
+                                                    <input type="checkbox" id="m-high-alert" class="w-4 h-4">
+                                                    <span>⚠️ Medicamento Potencialmente Perigoso (ISMP / Alto Risco)</span>
+                                                </label>
+                                                <label class="flex items-center gap-2 text-xs text-gray-700 cursor-pointer">
+                                                    <input type="checkbox" id="m-renal-adjust" class="w-4 h-4">
+                                                    <span>Requer ajuste de dose por função renal</span>
+                                                </label>
+                                            </div>
                                             <div class="grid grid-cols-2 gap-3 mb-3">
                                                 <div>
-                                                    <label class="label-sm">Dose Padrão (mg/kg)</label>
-                                                    <input type="number" id="m-std-dose" class="input-std" placeholder="Ex: 50">
+                                                    <label class="label-sm">Lista 344/98</label>
+                                                    <select id="m-lista-344" class="input-std">
+                                                        <option value="">Não se aplica</option>
+                                                        <option value="A1">A1 (entorpecente)</option>
+                                                        <option value="A2">A2 (entorpecente)</option>
+                                                        <option value="A3">A3 (psicotrópico)</option>
+                                                        <option value="B1">B1 (psicotrópico)</option>
+                                                        <option value="B2">B2 (anorexígeno)</option>
+                                                        <option value="C1">C1 (controle especial)</option>
+                                                        <option value="C2">C2 (retinóide sistêmico)</option>
+                                                        <option value="C3">C3 (imunossupressor)</option>
+                                                        <option value="C4">C4 (anti-retroviral)</option>
+                                                        <option value="C5">C5 (anabolizante)</option>
+                                                    </select>
                                                 </div>
                                                 <div>
-                                                    <label class="label-sm">Dose Máx (mg/dia)</label>
-                                                    <input type="number" id="m-max-dose" class="input-std" placeholder="Ex: 2000">
-                                                </div>
-                                                <div>
-                                                    <label class="label-sm">Gestação</label>
+                                                    <label class="label-sm">Cat. Gestação</label>
                                                     <select id="m-pregnancy" class="input-std">
                                                         <option value="">-</option>
                                                         <option value="A">A</option><option value="B">B</option>
@@ -149,16 +219,91 @@ export class MedicationManager {
                                                     </select>
                                                 </div>
                                                 <div>
-                                                    <label class="label-sm">Tipo Receita</label>
+                                                    <label class="label-sm">Dose Diária Máx</label>
+                                                    <input type="text" id="m-max-daily-dose" class="input-std" placeholder="Ex: 4 g/dia">
+                                                </div>
+                                                <div>
+                                                    <label class="label-sm">Dose Pediátrica</label>
+                                                    <input type="text" id="m-pediatric-dose" class="input-std" placeholder="Ex: 30-50 mg/kg/dia">
+                                                </div>
+                                                <div>
+                                                    <label class="label-sm">Dose Padrão (mg/kg)</label>
+                                                    <input type="number" id="m-std-dose" class="input-std" placeholder="Ex: 50">
+                                                </div>
+                                                <div>
+                                                    <label class="label-sm">Tipo Receita (legado)</label>
                                                     <select id="m-rx-type" class="input-std">
                                                         <option value="comum">Simples</option>
                                                         <option value="especial">Controle Esp.</option>
                                                     </select>
                                                 </div>
                                             </div>
-                                            <div>
-                                                <label class="label-sm">Indicações / Interações</label>
-                                                <textarea id="m-indications" rows="2" class="input-std" placeholder="Resumo clínico..."></textarea>
+                                            <div class="space-y-2">
+                                                <div>
+                                                    <label class="label-sm">Contraindicações <span class="text-gray-400 normal-case">(uma por linha)</span></label>
+                                                    <textarea id="m-contraindications" rows="2" class="input-std" placeholder="Ex:&#10;Insuficiência hepática grave&#10;Gestação 1º trimestre"></textarea>
+                                                </div>
+                                                <div>
+                                                    <label class="label-sm">Interações Relevantes <span class="text-gray-400 normal-case">(uma por linha)</span></label>
+                                                    <textarea id="m-interactions" rows="2" class="input-std" placeholder="Ex:&#10;Varfarina (potencializa)&#10;IMAO (crise hipertensiva)"></textarea>
+                                                </div>
+                                                <div>
+                                                    <label class="label-sm">Indicações / Notas</label>
+                                                    <textarea id="m-indications" rows="2" class="input-std" placeholder="Resumo clínico..."></textarea>
+                                                </div>
+                                            </div>
+                                        </div>
+
+                                        <div class="bg-white p-3 rounded border shadow-sm border-l-4 border-l-blue-500">
+                                            <h4 class="text-xs font-bold text-gray-500 uppercase mb-2 border-b pb-1">Interoperabilidade & Gestão</h4>
+                                            <div class="grid grid-cols-2 gap-3 mb-3">
+                                                <div>
+                                                    <label class="label-sm">Código TUSS</label>
+                                                    <input type="text" id="m-tuss" class="input-std" placeholder="Ex: 90031040">
+                                                </div>
+                                                <div>
+                                                    <label class="label-sm">Código ATC</label>
+                                                    <input type="text" id="m-atc" class="input-std" placeholder="Ex: J01CA04">
+                                                </div>
+                                                <div>
+                                                    <label class="label-sm">Código CMED / EAN</label>
+                                                    <input type="text" id="m-cmed" class="input-std" placeholder="Ex: 1234567890123">
+                                                </div>
+                                                <div>
+                                                    <label class="label-sm">Classe Terapêutica</label>
+                                                    <input type="text" id="m-therapeutic-class" class="input-std" list="therapeutic-class-list" placeholder="Ex: Antibiótico beta-lactâmico">
+                                                    <datalist id="therapeutic-class-list">
+                                                        <option value="Antibiótico"></option>
+                                                        <option value="Antifúngico"></option>
+                                                        <option value="Antiviral"></option>
+                                                        <option value="Anti-inflamatório (AINE)"></option>
+                                                        <option value="Analgésico"></option>
+                                                        <option value="Antipirético"></option>
+                                                        <option value="Anti-hipertensivo"></option>
+                                                        <option value="Anticoagulante"></option>
+                                                        <option value="Antidiabético"></option>
+                                                        <option value="Antidepressivo"></option>
+                                                        <option value="Ansiolítico"></option>
+                                                        <option value="Antipsicótico"></option>
+                                                        <option value="Broncodilatador"></option>
+                                                        <option value="Corticoide"></option>
+                                                        <option value="Diurético"></option>
+                                                    </datalist>
+                                                </div>
+                                            </div>
+                                            <div class="space-y-2">
+                                                <label class="flex items-center gap-2 text-xs text-gray-700 cursor-pointer">
+                                                    <input type="checkbox" id="m-is-standardized" class="w-4 h-4">
+                                                    <span>Padronizado pela instituição</span>
+                                                </label>
+                                                <label class="flex items-center gap-2 text-xs text-gray-700 cursor-pointer">
+                                                    <input type="checkbox" id="m-is-rename" class="w-4 h-4">
+                                                    <span>Constante na RENAME (lista nacional SUS)</span>
+                                                </label>
+                                                <label class="flex items-center gap-2 text-xs text-gray-700 cursor-pointer">
+                                                    <input type="checkbox" id="m-is-remume" class="w-4 h-4">
+                                                    <span>Constante na REMUME (lista municipal)</span>
+                                                </label>
                                             </div>
                                         </div>
                                     </div>
@@ -173,8 +318,16 @@ export class MedicationManager {
                         <div class="w-full lg:w-7/12 flex flex-col bg-white">
                             <div class="p-3 border-b flex items-center gap-2 bg-gray-50">
                                 <span class="text-gray-400">🔍</span>
-                                <input type="text" id="search-meds" class="flex-1 bg-transparent outline-none text-sm" placeholder="Buscar por nome, marca ou substância...">
+                                <input type="text" id="search-meds" class="flex-1 bg-transparent outline-none text-sm" placeholder="Buscar por nome, marca, substância, ATC, classe...">
                                 <button id="btn-toggle-global-search" title="Buscar no catálogo CMED global" class="text-lg text-gray-400 hover:text-blue-600 transition-colors" style="line-height:1">🌐</button>
+                            </div>
+                            <div id="med-filter-bar" class="px-3 py-2 border-b bg-white flex flex-wrap gap-1.5 text-[10px]">
+                                <button type="button" class="med-filter-chip px-2 py-1 rounded-full border border-gray-300 bg-gray-50 hover:bg-gray-100 font-bold uppercase active-filter" data-filter="all">Todos</button>
+                                <button type="button" class="med-filter-chip px-2 py-1 rounded-full border border-gray-300 bg-gray-50 hover:bg-gray-100 font-bold uppercase" data-filter="standardized">Padronizados</button>
+                                <button type="button" class="med-filter-chip px-2 py-1 rounded-full border border-gray-300 bg-gray-50 hover:bg-gray-100 font-bold uppercase" data-filter="rename">RENAME</button>
+                                <button type="button" class="med-filter-chip px-2 py-1 rounded-full border border-gray-300 bg-gray-50 hover:bg-gray-100 font-bold uppercase" data-filter="remume">REMUME</button>
+                                <button type="button" class="med-filter-chip px-2 py-1 rounded-full border border-red-300 bg-red-50 hover:bg-red-100 text-red-700 font-bold uppercase" data-filter="high_alert">⚠️ Alto Risco</button>
+                                <button type="button" class="med-filter-chip px-2 py-1 rounded-full border border-yellow-300 bg-yellow-50 hover:bg-yellow-100 text-yellow-800 font-bold uppercase" data-filter="controlled">Controlados (344)</button>
                             </div>
                             <div class="flex-grow overflow-y-auto p-0 custom-scrollbar">
                                 <table class="w-full text-sm text-left">
@@ -338,13 +491,20 @@ export class MedicationManager {
 
         tbody.innerHTML = paginatedMeds.map(m => {
             const protoCount = m.protocols ? m.protocols.length : (m.usage ? 1 : 0);
+            const badges = [];
+            if (m.is_high_alert) badges.push('<span class="bg-red-600 text-white text-[8px] font-bold px-1 py-0.5 rounded uppercase" title="Alto Risco (ISMP)">⚠️</span>');
+            if (m.lista_344) badges.push(`<span class="bg-yellow-100 text-yellow-800 border border-yellow-300 text-[8px] font-bold px-1 py-0.5 rounded uppercase" title="Lista 344/98">${m.lista_344}</span>`);
+            if (m.is_rename) badges.push('<span class="bg-blue-100 text-blue-700 border border-blue-300 text-[8px] font-bold px-1 py-0.5 rounded uppercase" title="RENAME">RN</span>');
+            if (m.is_remume) badges.push('<span class="bg-indigo-100 text-indigo-700 border border-indigo-300 text-[8px] font-bold px-1 py-0.5 rounded uppercase" title="REMUME">RM</span>');
+            if (m.is_standardized) badges.push('<span class="bg-green-100 text-green-700 border border-green-300 text-[8px] font-bold px-1 py-0.5 rounded uppercase" title="Padronizado">★</span>');
             return `
             <tr class="hover:bg-blue-50 transition border-b group">
                 <td class="px-4 py-2 cursor-pointer" onclick="window._medMgrEdit('${m.id}')">
-                    <div class="font-bold text-gray-800 text-sm">${m.name}</div>
+                    <div class="font-bold text-gray-800 text-sm flex items-center gap-1.5 flex-wrap">${m.name} ${badges.join('')}</div>
                     <div class="text-[10px] text-gray-500 flex gap-2">
                         <span>${m.brandName || ''}</span>
                         ${m.manufacturer ? `<span class="text-gray-400">• ${m.manufacturer}</span>` : ''}
+                        ${m.therapeutic_class ? `<span class="text-blue-500">• ${m.therapeutic_class}</span>` : ''}
                     </div>
                 </td>
                 <td class="px-4 py-2 text-xs text-gray-600 align-middle">
@@ -415,8 +575,8 @@ export class MedicationManager {
                 this.globalSearchMode = !this.globalSearchMode;
                 btnGlobal.style.color = this.globalSearchMode ? '#4f46e5' : '';
                 document.getElementById('search-meds').placeholder = this.globalSearchMode
-                    ? 'Buscar no catálogo CMED global...'
-                    : 'Buscar por nome, marca ou substância...';
+                    ? 'Nome comercial, substância, EAN (13 dígitos) ou Reg. ANVISA...'
+                    : 'Buscar por nome, substância, ATC, classe...';
                 document.getElementById('search-meds').value = '';
                 
                 this.currentPage = 1;
@@ -425,27 +585,63 @@ export class MedicationManager {
             };
         }
 
+        document.querySelectorAll('.med-filter-chip').forEach(chip => {
+            chip.onclick = () => {
+                this.activeFilter = chip.dataset.filter;
+                document.querySelectorAll('.med-filter-chip').forEach(c => {
+                    c.classList.toggle('active-filter', c.dataset.filter === this.activeFilter);
+                    c.classList.toggle('ring-2', c.dataset.filter === this.activeFilter);
+                    c.classList.toggle('ring-blue-400', c.dataset.filter === this.activeFilter);
+                });
+                this.applySearchAndFilter();
+            };
+        });
+
         document.getElementById('search-meds').oninput = async (e) => {
-            const term = e.target.value;
+            const term = e.target.value.trim();
             if (this.globalSearchMode) {
-                if (term.length < 3) { 
+                // Mínimo dinâmico: 6 para numérico (EAN/ANVISA), 3 para texto
+                const minLen = /^\d+$/.test(term) ? 6 : 3;
+                if (term.length < minLen) {
                     this.currentPage = 1;
                     this.filteredMeds = [];
-                    this.updateListUI(this.filteredMeds); 
-                    return; 
+                    this.updateListUI(this.filteredMeds);
+                    return;
                 }
                 await this._globalSearch(term);
             } else {
-                const tl = term.toLowerCase();
-                this.filteredMeds = this.medications.filter(m =>
-                    m.name.toLowerCase().includes(tl) ||
-                    (m.brandName && m.brandName.toLowerCase().includes(tl)) ||
-                    (m.ingredients && m.ingredients.some(i => i.name.toLowerCase().includes(tl)))
-                );
-                this.currentPage = 1;
-                this.updateListUI(this.filteredMeds);
+                this.applySearchAndFilter();
             }
         };
+    }
+
+    matchesFilter(m) {
+        switch (this.activeFilter) {
+            case 'standardized': return !!m.is_standardized;
+            case 'rename': return !!m.is_rename;
+            case 'remume': return !!m.is_remume;
+            case 'high_alert': return !!m.is_high_alert;
+            case 'controlled': return !!m.lista_344;
+            default: return true;
+        }
+    }
+
+    applySearchAndFilter() {
+        const term = (document.getElementById('search-meds')?.value || '').toLowerCase().trim();
+        this.filteredMeds = this.medications.filter(m => {
+            if (!this.matchesFilter(m)) return false;
+            if (!term) return true;
+            return (
+                m.name.toLowerCase().includes(term) ||
+                (m.brandName && m.brandName.toLowerCase().includes(term)) ||
+                (m.concentration && m.concentration.toLowerCase().includes(term)) ||
+                (m.atcCode && m.atcCode.toLowerCase().includes(term)) ||
+                (m.therapeutic_class && m.therapeutic_class.toLowerCase().includes(term)) ||
+                (m.ingredients && m.ingredients.some(i => i.name.toLowerCase().includes(term)))
+            );
+        });
+        this.currentPage = 1;
+        this.updateListUI(this.filteredMeds);
     }
 
     async handleSubmit() {
@@ -454,14 +650,37 @@ export class MedicationManager {
         const manufacturer = document.getElementById('m-manufacturer').value;
         const presentation = document.getElementById('m-presentation').value;
         const volume = document.getElementById('m-volume').value;
-        
+        const concentration = document.getElementById('m-concentration').value;
+        const form = document.getElementById('m-form').value;
+        const route = document.getElementById('m-route').value;
+        const tarja = document.getElementById('m-tarja').value || 'livre';
+
         const protocols = this.getProtocolsFromUI();
         const ingredients = this.getIngredientsFromUI();
 
+        const is_high_alert = document.getElementById('m-high-alert').checked;
+        const requires_renal_adjust = document.getElementById('m-renal-adjust').checked;
+        const lista_344 = document.getElementById('m-lista-344').value || null;
+        const pregnancy_category = document.getElementById('m-pregnancy').value || '';
+        const max_daily_dose = document.getElementById('m-max-daily-dose').value;
+        const pediatric_dose = document.getElementById('m-pediatric-dose').value;
+        const contraindications = document.getElementById('m-contraindications').value
+            .split('\n').map(s => s.trim()).filter(Boolean);
+        const interactions = document.getElementById('m-interactions').value
+            .split('\n').map(s => s.trim()).filter(Boolean);
+
+        const tussCode = document.getElementById('m-tuss').value.trim();
+        const atcCode = document.getElementById('m-atc').value.trim();
+        const cmedCode = document.getElementById('m-cmed').value.trim();
+        const therapeutic_class = document.getElementById('m-therapeutic-class').value.trim();
+        const is_standardized = document.getElementById('m-is-standardized').checked;
+        const is_rename = document.getElementById('m-is-rename').checked;
+        const is_remume = document.getElementById('m-is-remume').checked;
+
         const clinical = {
             stdDose: document.getElementById('m-std-dose').value,
-            maxDose: document.getElementById('m-max-dose').value,
-            pregnancy: document.getElementById('m-pregnancy').value,
+            maxDose: max_daily_dose,
+            pregnancy: pregnancy_category,
             type: document.getElementById('m-rx-type').value,
             indications: document.getElementById('m-indications').value
         };
@@ -472,7 +691,16 @@ export class MedicationManager {
         const btn = document.getElementById('btn-save-med');
         btn.disabled = true; btn.innerText = "Salvando...";
 
-        const data = { name, brandName, manufacturer, presentation, volume, protocols, ingredients, clinical };
+        const data = {
+            name, brandName, manufacturer, presentation, volume,
+            concentration, form, route, tarja,
+            is_high_alert, requires_renal_adjust, lista_344,
+            pregnancy_category, max_daily_dose, pediatric_dose,
+            contraindications, interactions,
+            tussCode, atcCode, cmedCode, therapeutic_class,
+            is_standardized, is_rename, is_remume,
+            protocols, ingredients, clinical
+        };
 
         try {
             if (this.currentEditId) {
@@ -493,15 +721,7 @@ export class MedicationManager {
                 return a.name.localeCompare(b.name);
             });
             
-            // Re-aplicar o filtro de busca ao salvar
-            const term = document.getElementById('search-meds').value.trim().toLowerCase();
-            this.filteredMeds = term ? this.medications.filter(m =>
-                m.name.toLowerCase().includes(term) ||
-                (m.brandName && m.brandName.toLowerCase().includes(term)) ||
-                (m.ingredients && m.ingredients.some(i => i.name.toLowerCase().includes(term)))
-            ) : [...this.medications];
-
-            this.updateListUI(this.filteredMeds);
+            this.applySearchAndFilter();
             this.resetForm();
         } catch (error) { console.error(error); Toast.error("Erro ao salvar."); } 
         finally { btn.disabled = false; btn.innerText = "Salvar Medicamento"; }
@@ -517,6 +737,10 @@ export class MedicationManager {
         document.getElementById('m-manufacturer').value = med.manufacturer || '';
         document.getElementById('m-presentation').value = med.presentation || '';
         document.getElementById('m-volume').value = med.volume || '';
+        document.getElementById('m-concentration').value = med.concentration || '';
+        document.getElementById('m-form').value = med.form || '';
+        document.getElementById('m-route').value = med.route || '';
+        document.getElementById('m-tarja').value = med.tarja || 'livre';
         
         document.getElementById('protocols-list').innerHTML = '';
         if (med.protocols && med.protocols.length > 0) {
@@ -530,13 +754,27 @@ export class MedicationManager {
         document.getElementById('ingredients-list').innerHTML = '';
         if (med.ingredients) med.ingredients.forEach(i => this.addIngredientRow(i));
 
-        if (med.clinical) {
-            document.getElementById('m-std-dose').value = med.clinical.stdDose || '';
-            document.getElementById('m-max-dose').value = med.clinical.maxDose || '';
-            document.getElementById('m-pregnancy').value = med.clinical.pregnancy || '';
-            document.getElementById('m-rx-type').value = med.clinical.type || 'comum';
-            document.getElementById('m-indications').value = med.clinical.indications || '';
-        }
+        document.getElementById('m-high-alert').checked = !!med.is_high_alert;
+        document.getElementById('m-renal-adjust').checked = !!med.requires_renal_adjust;
+        document.getElementById('m-lista-344').value = med.lista_344 || '';
+        document.getElementById('m-pediatric-dose').value = med.pediatric_dose || '';
+        document.getElementById('m-contraindications').value = (med.contraindications || []).join('\n');
+        document.getElementById('m-interactions').value = (med.interactions || []).join('\n');
+
+        document.getElementById('m-tuss').value = med.tussCode || '';
+        document.getElementById('m-atc').value = med.atcCode || '';
+        document.getElementById('m-cmed').value = med.cmedCode || '';
+        document.getElementById('m-therapeutic-class').value = med.therapeutic_class || '';
+        document.getElementById('m-is-standardized').checked = !!med.is_standardized;
+        document.getElementById('m-is-rename').checked = !!med.is_rename;
+        document.getElementById('m-is-remume').checked = !!med.is_remume;
+
+        const clin = med.clinical || {};
+        document.getElementById('m-std-dose').value = clin.stdDose || '';
+        document.getElementById('m-max-daily-dose').value = med.max_daily_dose || clin.maxDose || '';
+        document.getElementById('m-pregnancy').value = med.pregnancy_category || clin.pregnancy || '';
+        document.getElementById('m-rx-type').value = clin.type || 'comum';
+        document.getElementById('m-indications').value = clin.indications || '';
 
         document.getElementById('form-title').innerHTML = `<span>✏️</span> Editando`;
         document.getElementById('btn-cancel-edit').classList.remove('hidden');
@@ -561,6 +799,7 @@ export class MedicationManager {
     resetForm() {
         this.currentEditId = null;
         document.getElementById('med-form').reset();
+        document.getElementById('m-tarja').value = 'livre';
         document.getElementById('protocols-list').innerHTML = '';
         this.addProtocolRow();
         document.getElementById('ingredients-list').innerHTML = '';
@@ -572,65 +811,74 @@ export class MedicationManager {
     async _globalSearch(term) {
         const tbody = document.getElementById('med-table-body');
         if (!tbody) return;
-        tbody.innerHTML = '<tr><td colspan="3" class="p-4 text-center text-xs text-gray-400">Buscando no catálogo global...</td></tr>';
+        tbody.innerHTML = '<tr><td colspan="3" class="p-4 text-center text-xs text-gray-400">Buscando no catálogo CMED...</td></tr>';
         document.getElementById('empty-state').classList.add('hidden');
         try {
-            const catalogRef = await getActiveCatalogRef();
-            const normalized = term.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]/g, '');
-            const words = term.split(/\s+/)
-                .map(w => w.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]/g, ''))
-                .filter(w => w.length >= 3);
-            const searchWord = words[0] || normalized;
-            if (!searchWord) { tbody.innerHTML = ''; return; }
-            const q = query(catalogRef, where('search_terms', 'array-contains', searchWord), limit(15));
-            const snap = await getDocs(q);
-            let docs = snap.docs;
-            if (words.length > 1) {
-                docs = docs.filter(d => {
-                    const v = d.data();
-                    const text = `${v.name || ''} ${v.trade_name || ''} ${v.presentation || ''}`.toLowerCase();
-                    return words.every(w => text.includes(w));
-                });
-            }
-            if (!docs.length) {
-                tbody.innerHTML = '<tr><td colspan="3" class="p-4 text-center text-xs text-gray-400">Nenhum resultado encontrado no catálogo global.</td></tr>';
+            const results = await searchGlobalCatalog(term, 20);
+
+            if (!results.length) {
+                tbody.innerHTML = '<tr><td colspan="3" class="p-4 text-center text-xs text-gray-400">Nenhum resultado no catálogo global.</td></tr>';
                 if (document.getElementById('pagination-info')) document.getElementById('pagination-info').textContent = 'Catálogo Global (0 resultados)';
                 return;
             }
-            if (document.getElementById('pagination-info')) document.getElementById('pagination-info').textContent = `Catálogo Global (1 - ${docs.length})`;
+            if (document.getElementById('pagination-info'))
+                document.getElementById('pagination-info').textContent = `Catálogo Global (${results.length} resultado${results.length > 1 ? 's' : ''})`;
             if (document.getElementById('btn-prev-page')) document.getElementById('btn-prev-page').disabled = true;
             if (document.getElementById('btn-next-page')) document.getElementById('btn-next-page').disabled = true;
 
-            tbody.innerHTML = docs.map(d => {
-                const v = d.data();
-                const displayName = v.trade_name || v.name || d.id;
-                const sub = [v.name, v.presentation].filter(Boolean).join(' · ');
-                const mfr = v.manufacturer || '';
-                return `<tr class="hover:bg-blue-50 transition border-b cursor-pointer" onclick="window._medMgrGlobalSelect(${JSON.stringify(JSON.stringify(v))})">
-                    <td class="px-4 py-2">
-                        <div class="font-bold text-gray-800 text-sm">${displayName}</div>
-                        <div class="text-[10px] text-gray-500">${sub}</div>
+            tbody.innerHTML = results.map(({ id, data: v, matchType }) => {
+                const tradeName   = v.trade_name || '';
+                const substance   = v.name || id;
+                const displayName = tradeName || substance;
+                const subLine     = tradeName && substance && tradeName !== substance
+                    ? `Substância: ${substance}` : '';
+                const detail = [v.concentration, v.form, v.presentation].filter(Boolean).join(' · ');
+                const mfr = v.manufacturer || v.default_manufacturer || '';
+
+                const matchBadge = matchType === 'ean'
+                    ? '<span class="ml-1 text-[9px] bg-blue-100 text-blue-700 font-bold px-1 rounded">EAN</span>'
+                    : matchType === 'anvisa'
+                    ? '<span class="ml-1 text-[9px] bg-orange-100 text-orange-700 font-bold px-1 rounded">ANVISA</span>'
+                    : '';
+
+                const eanStr = (v.ean_list || []).length
+                    ? `<span class="font-mono text-blue-500">${v.ean_list[0]}</span>` : '';
+                const anvisaStr = v.registro_anvisa
+                    ? `<span class="font-mono text-orange-500">Reg. ${v.registro_anvisa}</span>` : '';
+                const extraInfo = matchType !== 'text' && (eanStr || anvisaStr)
+                    ? `<div class="text-[10px] flex gap-2 mt-0.5">${eanStr}${anvisaStr}</div>` : '';
+
+                return `<tr class="hover:bg-blue-50 transition border-b cursor-pointer" onclick="window._medMgrGlobalSelect(${JSON.stringify(JSON.stringify({ ...v, _id: id }))})">
+                    <td class="px-4 py-2.5">
+                        <div class="font-bold text-gray-800 text-sm flex items-center flex-wrap gap-1">
+                            ${displayName}${matchBadge}
+                        </div>
+                        ${subLine ? `<div class="text-[10px] text-gray-500">${subLine}</div>` : ''}
+                        ${detail ? `<div class="text-[10px] text-gray-400">${detail}</div>` : ''}
+                        ${extraInfo}
                     </td>
-                    <td class="px-4 py-2 text-xs text-blue-500 align-middle">🌐 Global</td>
-                    <td class="px-4 py-2 text-xs text-gray-400 align-middle">${mfr}</td>
+                    <td class="px-4 py-2 text-xs text-blue-500 align-top whitespace-nowrap">🌐 Global</td>
+                    <td class="px-4 py-2 text-xs text-gray-400 align-top">${mfr}</td>
                 </tr>`;
             }).join('');
+
             window._medMgrGlobalSelect = (jsonStr) => {
                 const v = JSON.parse(jsonStr);
-                const nameEl = document.getElementById('m-name');
-                const brandEl = document.getElementById('m-brand');
-                const mfrEl = document.getElementById('m-manufacturer');
-                const presEl = document.getElementById('m-presentation');
-                const volEl = document.getElementById('m-volume');
-                if (nameEl) nameEl.value = v.trade_name || v.name || '';
-                if (brandEl) brandEl.value = v.trade_name || '';
-                if (mfrEl) mfrEl.value = v.manufacturer || '';
-                if (presEl) presEl.value = v.presentation || '';
-                if (volEl) volEl.value = v.concentration || '';
-                // Switch off global mode and show form
+                const set = (elId, val) => { const el = document.getElementById(elId); if (el && val) el.value = val; };
+                set('m-name',              v.name || v.trade_name || '');
+                set('m-brand',             v.trade_name || '');
+                set('m-manufacturer',      v.manufacturer || v.default_manufacturer || '');
+                set('m-presentation',      v.presentation || '');
+                set('m-volume',            v.unit_volume || '');
+                set('m-concentration',     v.concentration || '');
+                set('m-form',              v.form || '');
+                set('m-route',             v.route || '');
+                set('m-cmed',              (v.ean_list || [])[0] || v.registro_anvisa || '');
+                set('m-atc',               v.atc_code || '');
+                set('m-therapeutic-class', v.therapeutic_class || '');
                 const btnGlobal = document.getElementById('btn-toggle-global-search');
                 if (btnGlobal) { this.globalSearchMode = false; btnGlobal.style.color = ''; }
-                document.getElementById('search-meds').placeholder = 'Buscar por nome, marca ou substância...';
+                document.getElementById('search-meds').placeholder = 'Buscar por nome, substância, EAN ou Reg. ANVISA...';
                 document.getElementById('search-meds').value = '';
                 this.updateListUI(this.medications);
                 document.getElementById('m-name').focus();
