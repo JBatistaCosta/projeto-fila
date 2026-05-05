@@ -430,7 +430,10 @@ async function loadToFirestore(validRows, versionId, db) {
         const medsCol = db.collection('catalog_versions').doc(versionId).collection('medications');
 
         chunk.forEach(({ id, data }) => {
-            batch.set(medsCol.doc(id), data);
+            // merge:true preserva campos gerenciados pelo operador (is_archived, archived_*)
+            // que não devem ser destruídos numa reimportação do catálogo CMED.
+            // version_source identifica qual importação gerou/atualizou o doc.
+            batch.set(medsCol.doc(id), { ...data, version_source: versionId }, { merge: true });
         });
         await batch.commit();
 
