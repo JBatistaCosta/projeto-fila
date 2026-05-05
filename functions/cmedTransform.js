@@ -8,12 +8,26 @@
 // Carregadas uma vez e usadas em enrichDocument(). Tolerante a falha (fallback {}).
 let ISMP_DATA = { substances: [], atc_prefixes_high_alert: [] };
 let FORM_TAXONOMY = { synonyms: {} };
+let DCB_DATA = { codes: [] };
 try { ISMP_DATA = require('./data/ismp_high_alert.json'); } catch (e) { /* dados opcionais */ }
 try { FORM_TAXONOMY = require('./data/form_taxonomy.json'); } catch (e) { /* dados opcionais */ }
+try { DCB_DATA = require('./data/dcb.json'); } catch (e) { /* dados opcionais */ }
 
 const ISMP_SET = new Set((ISMP_DATA.substances || []).map(s => String(s).toLowerCase()));
 const ISMP_ATC_PREFIXES = ISMP_DATA.atc_prefixes_high_alert || [];
 const FORM_SYNONYMS = FORM_TAXONOMY.synonyms || {};
+
+// Mapa DCB: nome normalizado → { code, name }
+const DCB_MAP = new Map();
+for (const entry of (DCB_DATA.codes || [])) {
+    if (entry && entry.code && entry.name) {
+        // key sem acentos e em minúsculas para lookup
+        const key = entry.name.trim().toLowerCase()
+            .normalize('NFD').replace(/[̀-ͯ]/g, '')
+            .replace(/[^a-z0-9\s]/g, '').replace(/\s+/g, ' ').trim();
+        DCB_MAP.set(key, { code: entry.code, name: entry.name });
+    }
+}
 
 // ── Casing sets ──────────────────────────────────────────────────────────────
 const UNIT_LOWERCASE = new Set(['MG', 'MCG', 'MMOL', 'MOL', 'G', 'KG']);
@@ -141,6 +155,74 @@ function normalizeSearch(str) {
         .normalize('NFD').replace(/[\u0300-\u036f]/g, '')
         .replace(/[^a-z0-9\s]/g, '')
         .replace(/\s+/g, ' ').trim();
+}
+
+/**
+ * Distância de Levenshtein pura em JS (sem dependências npm).
+ * Retorna o número mínimo de edições (inserção, remoção, substituição)
+ * para transformar a string a na string b.
+ */
+function levenshtein(a, b) {
+    const m = a.length;
+    const n = b.length;
+    // Linha anterior e atual do algoritmo de programação dinâmica
+    let prev = Array.from({ length: n + 1 }, (_, i) => i);
+    let curr = new Array(n + 1);
+    for (let i = 1; i <= m; i++) {
+        curr[0] = i;
+        for (let j = 1; j <= n; j++) {
+            const cost = a[i - 1] === b[j - 1] ? 0 : 1;
+            curr[j] = Math.min(
+                prev[j] + 1,       // remoção
+                curr[j - 1] + 1,   // inserção
+                prev[j - 1] + cost // substituição
+            );
+        }
+        [prev, curr] = [curr, prev];
+    }
+    return prev[n];
+}
+
+/**
+ * Tenta casar um nome de substância com o registro DCB/ANVISA.
+ * Ordem de tentativas:
+ *  1. Correspondência exata (normalizada)
+ *  2. Um começa com o outro (starts-with)
+ *  3. Distância de Levenshtein ≤ 2 (nomes curtos ≤ 12 chars) ou ≤ 3 (nomes mais longos)
+ *
+ * @param {string} substanceName  Nome da substância a pesquisar
+ * @returns {{ code: string, name: string }|null}
+ */
+function findDcbCode(substanceName) {
+    if (!substanceName || typeof substanceName !== 'string') return null;
+
+    const normalized = normalizeSearch(substanceName);
+    if (!normalized) return null;
+
+    // 1. Correspondência exata
+    if (DCB_MAP.has(normalized)) return DCB_MAP.get(normalized);
+
+    // 2. Starts-with em qualquer direção
+    for (const [key, entry] of DCB_MAP) {
+        if (key.startsWith(normalized) || normalized.startsWith(key)) {
+            return entry;
+        }
+    }
+
+    // 3. Levenshtein fuzzy
+    const maxDist = normalized.length <= 12 ? 2 : 3;
+    let bestDist = maxDist + 1;
+    let bestEntry = null;
+    for (const [key, entry] of DCB_MAP) {
+        const dist = levenshtein(normalized, key);
+        if (dist < bestDist) {
+            bestDist = dist;
+            bestEntry = entry;
+        }
+    }
+    if (bestEntry && bestDist <= maxDist) return bestEntry;
+
+    return null;
 }
 
 function parseCurrency(val) {
@@ -539,7 +621,7 @@ function reprocessRegexFields(medData) {
 // em qualquer update batch.
 // ─────────────────────────────────────────────────────────────────────────────
 
-const ATC_REGEX = /^([A-Z]\d{2}[A-Z]{0,2}\d?)\s*[-–:]\s*(.+)$/;
+const ATC_REGEX = /^([A-Z]\d{2}[A-Z]{0,2}\d{0,2})\s*[-–:]\s*(.+)$/;
 
 function parseAtcCode(therapeuticClass) {
     if (!therapeuticClass || typeof therapeuticClass !== 'string') return { atc_code: null, name: null };
@@ -640,6 +722,15 @@ function enrichDocument(data) {
     const ismpHit = checkIsmpHighAlert({ ...data, atc_code: out.atc_code || data.atc_code });
     out.is_high_alert = ismpHit || !!data.is_high_alert;
 
+    // 7. DCB lookup — tenta casar cada substância com o registro DCB/ANVISA
+    const substances = data.substances_detailed || [];
+    const primarySubstance = substances[0]?.name || data.name || '';
+    const dcbMatch = findDcbCode(primarySubstance);
+    if (dcbMatch) {
+        out.dcb_code = dcbMatch.code;
+        out.dcb_name = dcbMatch.name;
+    }
+
     return out;
 }
 
@@ -653,4 +744,6 @@ module.exports = {
     normalizeFormName,
     parseUnitVolume,
     checkIsmpHighAlert,
+    findDcbCode,
+    levenshtein,
 };
