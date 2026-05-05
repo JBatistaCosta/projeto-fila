@@ -66,6 +66,13 @@ export async function fetchCatalogPage(filters = {}, cursor = null, direction = 
     // filtramos client-side após o fetch para não exigir índice composto.
     // (Se necessário, futuramente migrar para or(where(..., null), where(..., 0))).
 
+    // Filtro de arquivados (soft-delete). Por padrão oculta is_archived==true;
+    // com showArchived=true mostra somente os arquivados.
+    // Documentos legados (sem campo) passam via filtro client-side após o fetch.
+    if (filters.showArchived) {
+        constraints.push(where('is_archived', '==', true));
+    }
+
     // Paginação bidirecional
     if (cursor && direction === 'prev') {
         constraints.push(endBefore(cursor));
@@ -86,6 +93,11 @@ export async function fetchCatalogPage(filters = {}, cursor = null, direction = 
     if (filters.noPriceOnly) {
         docs = docs.filter(d => d.base_cost === null || d.base_cost === undefined || d.base_cost === 0);
     }
+    // Filtro client-side: legados sem is_archived (retrocompatibilidade)
+    if (!filters.showArchived) {
+        docs = docs.filter(d => d.is_archived !== true);
+    }
+
     const firstVisible = snapshot.docs[0] || null;
     const lastVisible = snapshot.docs[snapshot.docs.length - 1] || null;
 
@@ -183,6 +195,52 @@ export async function findAndReplace(field, findStr, replaceStr, docs) {
 }
 
 // ═════════════════════════════════════════════════════════════════════════════
+// SOFT-DELETE — arquivar / restaurar medicamento sem destruir o documento.
+// ═══════════════════════════════════════════════════════════════════════════════
+
+/**
+ * Arquiva (soft-delete) um medicamento. O doc permanece no Firestore mas
+ * is_archived=true o exclui das buscas normais.
+ * @param {string} docId   ID do documento na subcoleção medications
+ * @param {string} reason  Motivo obrigatório
+ */
+export async function archiveDocument(docId, reason) {
+    if (!docId) throw new Error('docId obrigatório.');
+    if (!reason || !reason.trim()) throw new Error('Motivo de arquivamento obrigatório.');
+    const auth = getAuth();
+    const catalogRef = await getActiveCatalogRef();
+    await updateDoc(doc(catalogRef, docId), {
+        is_archived:       true,
+        archived_at:       serverTimestamp(),
+        archived_reason:   reason.trim(),
+        archived_by:       auth.currentUser?.uid   || null,
+        archived_by_email: auth.currentUser?.email || null,
+        restored_at:       null,
+        restored_by:       null,
+        restored_by_email: null,
+    });
+}
+
+/**
+ * Restaura um medicamento arquivado.
+ * @param {string} docId   ID do documento na subcoleção medications
+ */
+export async function unarchiveDocument(docId) {
+    if (!docId) throw new Error('docId obrigatório.');
+    const auth = getAuth();
+    const catalogRef = await getActiveCatalogRef();
+    await updateDoc(doc(catalogRef, docId), {
+        is_archived:       false,
+        archived_at:       null,
+        archived_reason:   null,
+        archived_by:       null,
+        archived_by_email: null,
+        restored_at:       serverTimestamp(),
+        restored_by:       auth.currentUser?.uid   || null,
+        restored_by_email: auth.currentUser?.email || null,
+    });
+}
+
 // FIND & REPLACE GLOBAL — varre toda a coleção, com preview e auditoria.
 // Fluxo: previewFindReplaceGlobal() → executeFindReplaceGlobal()
 //

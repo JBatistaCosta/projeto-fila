@@ -2,6 +2,7 @@
 import {
     fetchCatalogPage, getCatalogCount, getTherapeuticClasses, findAndReplace, PAGE_SIZE,
     previewFindReplaceGlobal, executeFindReplaceGlobal, exportFilteredToCsv,
+    archiveDocument, unarchiveDocument,
 } from '../../src/modules/catalogExplorerModule.js';
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -358,6 +359,10 @@ export const CatalogExplorerView = {
                                 <input type="checkbox" id="catalog-filter-no-price" class="w-4 h-4 rounded border-slate-800 bg-slate-950 text-amber-600 focus:ring-offset-slate-900 focus:ring-amber-500">
                                 <span class="text-xs text-slate-400 group-hover:text-slate-200 transition-colors">Sem Preço</span>
                             </label>
+                            <label class="flex items-center gap-2 cursor-pointer group bg-rose-950/30 border border-rose-800/40 rounded-lg px-3 py-2">
+                                <input type="checkbox" id="catalog-filter-archived" class="w-4 h-4 rounded border-rose-800 bg-slate-950 text-rose-600 focus:ring-offset-slate-900 focus:ring-rose-500">
+                                <span class="text-xs text-rose-400/80 group-hover:text-rose-300 transition-colors">Arquivados</span>
+                            </label>
                         </div>
 
                         <!-- FIND & REPLACE BAR (hidden by default) -->
@@ -439,9 +444,15 @@ export const CatalogExplorerView = {
                             <div id="drawer-subtitle" class="text-xs text-slate-400 truncate mt-0.5"></div>
                             <div id="drawer-id" class="text-[10px] text-slate-500 font-mono mt-1"></div>
                         </div>
-                        <button id="btn-drawer-close" class="text-slate-400 hover:text-white p-2 rounded hover:bg-slate-800 transition shrink-0">
-                            <i data-lucide="x" class="w-4 h-4"></i>
-                        </button>
+                        <div class="flex items-center gap-2 shrink-0">
+                            <button id="btn-drawer-archive" data-docid="" class="hidden text-xs font-bold px-3 py-1.5 rounded border transition items-center gap-1.5">
+                                <i data-lucide="archive" class="w-3.5 h-3.5"></i>
+                                <span id="btn-drawer-archive-label">Arquivar</span>
+                            </button>
+                            <button id="btn-drawer-close" class="text-slate-400 hover:text-white p-2 rounded hover:bg-slate-800 transition">
+                                <i data-lucide="x" class="w-4 h-4"></i>
+                            </button>
+                        </div>
                     </div>
                     <div id="drawer-body" class="flex-1 overflow-y-auto custom-scrollbar"></div>
                 </aside>
@@ -556,6 +567,9 @@ window.initCatalogExplorer = async function () {
     const filterHospital = document.getElementById('catalog-filter-hospital');
     const filterAiRequired = document.getElementById('catalog-filter-ai-required');
     const filterNoPrice = document.getElementById('catalog-filter-no-price');
+    const filterArchived = document.getElementById('catalog-filter-archived');
+    const btnDrawerArchive = document.getElementById('btn-drawer-archive');
+    const drawerArchiveLabel = document.getElementById('btn-drawer-archive-label');
     const countBadge = document.getElementById('catalog-count-badge');
     const frToggle = document.getElementById('btn-catalog-find-replace');
     const frBar = document.getElementById('catalog-find-replace-bar');
@@ -600,6 +614,7 @@ window.initCatalogExplorer = async function () {
                     hospitalOnly: filterHospital.checked,
                     aiRequiredOnly: filterAiRequired.checked,
                     noPriceOnly: filterNoPrice.checked,
+                    showArchived: filterArchived.checked,
                 };
                 _state.currentPage = 0;
                 _loadPage(null, null);
@@ -614,6 +629,7 @@ window.initCatalogExplorer = async function () {
         filterHospital.onchange = triggerSearch;
         filterAiRequired.onchange = triggerSearch;
         filterNoPrice.onchange = triggerSearch;
+        filterArchived.onchange = triggerSearch;
 
         prevBtn.onclick = () => {
             if (_state.firstDoc) {
@@ -870,9 +886,65 @@ function _openDrawer(med) {
 
     body.innerHTML = _renderDrawerBody(med);
 
+    // Configura botão Arquivar / Restaurar
+    const btnArchive = document.getElementById('btn-drawer-archive');
+    const archiveLabel = document.getElementById('btn-drawer-archive-label');
+    if (btnArchive) {
+        btnArchive.dataset.docid = med.id;
+        btnArchive.classList.remove('hidden', 'flex',
+            'bg-rose-500/10', 'text-rose-400', 'border-rose-500/20',
+            'bg-emerald-500/10', 'text-emerald-400', 'border-emerald-500/20');
+        btnArchive.classList.add('flex');
+        if (med.is_archived) {
+            btnArchive.classList.add('bg-emerald-500/10', 'text-emerald-400', 'border-emerald-500/20');
+            archiveLabel.textContent = 'Restaurar';
+            btnArchive.title = 'Restaurar este medicamento';
+        } else {
+            btnArchive.classList.add('bg-rose-500/10', 'text-rose-400', 'border-rose-500/20');
+            archiveLabel.textContent = 'Arquivar';
+            btnArchive.title = 'Arquivar (soft-delete) este medicamento';
+        }
+        btnArchive.onclick = () => _handleArchiveToggle(med, btnArchive, archiveLabel);
+    }
+
     backdrop.classList.remove('hidden');
     drawer.classList.remove('hidden');
     if (window.lucide) window.lucide.createIcons();
+}
+
+async function _handleArchiveToggle(med, btn, labelEl) {
+    const isArchived = med.is_archived;
+    if (!isArchived) {
+        const reason = window.prompt('Motivo do arquivamento (obrigatório):');
+        if (!reason || !reason.trim()) return;
+        try {
+            btn.disabled = true;
+            labelEl.textContent = 'Arquivando…';
+            await archiveDocument(med.id, reason);
+            med.is_archived = true;
+            med.archived_reason = reason.trim();
+            if (window.showToast) window.showToast('Medicamento arquivado.', 'success');
+            _loadPage(null, null);
+            document.getElementById('catalog-drawer').classList.add('hidden');
+            document.getElementById('catalog-drawer-backdrop').classList.add('hidden');
+        } catch (err) {
+            if (window.showToast) window.showToast('Erro: ' + err.message, 'error');
+        } finally { btn.disabled = false; }
+    } else {
+        if (!confirm('Restaurar este medicamento para o catálogo ativo?')) return;
+        try {
+            btn.disabled = true;
+            labelEl.textContent = 'Restaurando…';
+            await unarchiveDocument(med.id);
+            med.is_archived = false;
+            if (window.showToast) window.showToast('Medicamento restaurado.', 'success');
+            _loadPage(null, null);
+            document.getElementById('catalog-drawer').classList.add('hidden');
+            document.getElementById('catalog-drawer-backdrop').classList.add('hidden');
+        } catch (err) {
+            if (window.showToast) window.showToast('Erro: ' + err.message, 'error');
+        } finally { btn.disabled = false; }
+    }
 }
 
 function _renderDrawerBody(med) {
@@ -967,6 +1039,8 @@ function _renderDrawerBody(med) {
                 </details>
             ` : ''}
 
+            ${_renderArchivedSection(med)}
+
             <details class="bg-slate-800/40 border border-slate-700/40 rounded-xl">
                 <summary class="px-4 py-3 cursor-pointer text-xs font-bold text-slate-400 flex items-center gap-2">
                     <i data-lucide="braces" class="w-3.5 h-3.5"></i>
@@ -978,6 +1052,18 @@ function _renderDrawerBody(med) {
             </details>
         </div>
     `;
+}
+
+// Renderiza a seção de arquivamento no drawer (só aparece se o doc estiver arquivado)
+function _renderArchivedSection(med) {
+    if (!med.is_archived && !med.archived_at) return '';
+    return _drawerSection('Arquivamento', [
+        ['Status', '<span class="bg-rose-500/10 text-rose-400 border border-rose-500/20 text-[10px] font-bold px-2 py-0.5 rounded">ARQUIVADO</span>'],
+        ['Motivo', esc(med.archived_reason) || '—'],
+        ['Arquivado em', fmtDate(med.archived_at) || '—', 'mono'],
+        ['Arquivado por', esc(med.archived_by_email) || '—', 'mono'],
+        ['Restaurado em', fmtDate(med.restored_at) || '—', 'mono'],
+    ]);
 }
 
 // Substitui Firestore Timestamps por ISO strings no JSON.stringify

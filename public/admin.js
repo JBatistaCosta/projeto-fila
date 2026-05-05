@@ -2363,9 +2363,15 @@ window.approveAiItem = async function approveAiItem(medId) {
     if (!versionId) return;
 
     try {
-        const { doc, updateDoc } = await import('https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js');
+        const { doc, updateDoc, serverTimestamp } = await import('https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js');
         const medRef = doc(db, 'catalog_versions', versionId, 'medications', medId);
-        await updateDoc(medRef, { 'ai_extraction.approved': true });
+        await updateDoc(medRef, {
+            'ai_extraction.approved':          true,
+            'ai_extraction.approved_method':   'manual',
+            'ai_extraction.approved_by':       auth.currentUser?.uid   || null,
+            'ai_extraction.approved_by_email': auth.currentUser?.email || null,
+            'ai_extraction.approved_at':       serverTimestamp(),
+        });
 
         // Update local state
         const med = _aiReviewState.allMeds.find(m => m.id === medId);
@@ -2466,7 +2472,10 @@ window.bulkApproveAiReview = async function bulkApproveAiReview() {
             const batch = writeBatch(db);
             for (const m of chunk) {
                 batch.update(doc(db, 'catalog_versions', versionId, 'medications', m.id), {
-                    'ai_extraction.approved': true,
+                    'ai_extraction.approved':          true,
+                    'ai_extraction.approved_method':   'bulk',
+                    'ai_extraction.approved_by':       auth.currentUser?.uid   || null,
+                    'ai_extraction.approved_by_email': auth.currentUser?.email || null,
                 });
             }
             await batch.commit();
