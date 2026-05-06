@@ -375,6 +375,13 @@ export class PrescriptionModal {
         nameInput.addEventListener('input', (e) => {
             nameInput.dataset.fromCatalog = ''; // Reseta flag ao digitar manualmente
 
+            // Mostrar/ocultar botão X
+            const clearBtnEl = document.getElementById('btn-clear-med-name');
+            if (clearBtnEl) clearBtnEl.classList.toggle('hidden', !e.target.value.trim());
+
+            // Modo texto livre — não dispara busca no catálogo
+            if (nameInput.dataset.freeText === 'true') return;
+
             const term = e.target.value.trim().toLowerCase();
             this.closeProtocolDropdown();
 
@@ -542,6 +549,20 @@ export class PrescriptionModal {
 
                             if (isSpecial) Toast.info("Insumo Não-padronizado. Marcado como Pedido Especial.", 3000);
 
+                            // Mostrar card de confirmação do medicamento selecionado
+                            const selCard     = document.getElementById('med-selected-card');
+                            const selCardName = document.getElementById('med-selected-card-name');
+                            const selCardDet  = document.getElementById('med-selected-card-detail');
+                            if (selCard && selCardName) {
+                                selCardName.textContent = nameInput.value;
+                                if (selCardDet) {
+                                    const parts = [el.dataset.concentration, el.dataset.form].filter(Boolean);
+                                    selCardDet.textContent = parts.join(' ') ||
+                                        (el.dataset.source === 'personal' ? '★ Favorito pessoal' : '');
+                                }
+                                selCard.classList.remove('hidden');
+                            }
+
                             resultsContainer.classList.add('hidden');
                             this.handleMedicationSelect(nameInput.value, isSpecial);
                         });
@@ -632,6 +653,53 @@ export class PrescriptionModal {
                 });
             }
         } catch (_) {}
+
+        // ── X: limpar campo de medicamento ────────────────────────────────────
+        const clearMedNameBtn = this.container.querySelector('#btn-clear-med-name');
+        if (clearMedNameBtn) {
+            clearMedNameBtn.addEventListener('click', () => {
+                nameInput.value = '';
+                nameInput.dataset.fromCatalog = '';
+                nameInput.dataset.freeText = '';
+                clearMedNameBtn.classList.add('hidden');
+                const card = document.getElementById('med-selected-card');
+                if (card) card.classList.add('hidden');
+                resultsContainer.classList.add('hidden');
+                nameInput.focus();
+            });
+        }
+
+        // ── Modo texto livre ───────────────────────────────────────────────────
+        const freeTextBtn = this.container.querySelector('#btn-free-text');
+        if (freeTextBtn) {
+            freeTextBtn.addEventListener('click', () => {
+                const isActive = nameInput.dataset.freeText === 'true';
+                if (isActive) {
+                    nameInput.dataset.freeText = '';
+                    freeTextBtn.classList.remove('border-solid', 'border-blue-400', 'text-blue-600');
+                    freeTextBtn.classList.add('border-dashed', 'border-gray-300', 'text-gray-400');
+                } else {
+                    nameInput.dataset.freeText = 'true';
+                    freeTextBtn.classList.remove('border-dashed', 'border-gray-300', 'text-gray-400');
+                    freeTextBtn.classList.add('border-solid', 'border-blue-400', 'text-blue-600');
+                    resultsContainer.classList.add('hidden');
+                }
+                nameInput.focus();
+            });
+        }
+
+        // ── Dismiss do card de confirmação ────────────────────────────────────
+        const clearCardBtn = this.container.querySelector('#btn-clear-selected-card');
+        if (clearCardBtn) {
+            clearCardBtn.addEventListener('click', () => {
+                const card = document.getElementById('med-selected-card');
+                if (card) card.classList.add('hidden');
+                nameInput.value = '';
+                nameInput.dataset.fromCatalog = '';
+                if (clearMedNameBtn) clearMedNameBtn.classList.add('hidden');
+                nameInput.focus();
+            });
+        }
 
         this._outsideClickListener = (e) => {
             if (
@@ -1208,6 +1276,10 @@ export class PrescriptionModal {
             const unitElObs = document.getElementById('input-med-unit');
             if (qtyElObs)  qtyElObs.value  = '';
             if (unitElObs) unitElObs.value = '';
+            const obsCard = document.getElementById('med-selected-card');
+            if (obsCard) obsCard.classList.add('hidden');
+            const obsClearBtn = document.getElementById('btn-clear-med-name');
+            if (obsClearBtn) obsClearBtn.classList.add('hidden');
             usageInput.focus();
         } else {
             Toast.info("Escreva o texto da observação no campo posologia.");
@@ -1281,6 +1353,10 @@ export class PrescriptionModal {
             if (unitEl) unitEl.value = '';
             document.getElementById('input-med-special').value = 'false';
             this.selectedMedication = null;
+            const addCard = document.getElementById('med-selected-card');
+            if (addCard) addCard.classList.add('hidden');
+            const addClearBtn = document.getElementById('btn-clear-med-name');
+            if (addClearBtn) addClearBtn.classList.add('hidden');
             nameInput.focus();
         } else {
             Toast.error("Preencha nome e posologia");
@@ -1502,6 +1578,35 @@ export class PrescriptionModal {
         }
 
         listEl.innerHTML = PrescriptionView.getListHTML(this.items);
+
+        // ── Drag-and-Drop para reordenar itens ────────────────────────────────
+        let dndSrc = null;
+        listEl.querySelectorAll('.med-item-draggable').forEach(el => {
+            el.addEventListener('dragstart', (e) => {
+                dndSrc = parseInt(el.dataset.index, 10);
+                e.dataTransfer.effectAllowed = 'move';
+                setTimeout(() => el.classList.add('opacity-40'), 0);
+            });
+            el.addEventListener('dragend', () => {
+                el.classList.remove('opacity-40');
+                listEl.querySelectorAll('.med-item-draggable').forEach(x => x.classList.remove('ring-2', 'ring-blue-400'));
+            });
+            el.addEventListener('dragover', (e) => {
+                e.preventDefault();
+                e.dataTransfer.dropEffect = 'move';
+                listEl.querySelectorAll('.med-item-draggable').forEach(x => x.classList.remove('ring-2', 'ring-blue-400'));
+                el.classList.add('ring-2', 'ring-blue-400');
+            });
+            el.addEventListener('drop', (e) => {
+                e.preventDefault();
+                const dst = parseInt(el.dataset.index, 10);
+                if (dndSrc !== null && dndSrc !== dst) {
+                    const moved = this.items.splice(dndSrc, 1)[0];
+                    this.items.splice(dst, 0, moved);
+                    this.refreshList();
+                }
+            });
+        });
 
         window.removeMedItem = (idx) => { this.items.splice(idx, 1); this.refreshList(); };
         window.moveMedItem = (idx, direction) => {
