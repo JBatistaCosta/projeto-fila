@@ -549,10 +549,11 @@ export class PrescriptionModal {
 
                             if (isSpecial) Toast.info("Insumo Não-padronizado. Marcado como Pedido Especial.", 3000);
 
-                            // Mostrar card de confirmação do medicamento selecionado
+                            // Mostrar card de confirmação (substitui o textarea)
                             const selCard     = document.getElementById('med-selected-card');
                             const selCardName = document.getElementById('med-selected-card-name');
                             const selCardDet  = document.getElementById('med-selected-card-detail');
+                            const inputWrapper = document.getElementById('med-name-input-wrapper');
                             if (selCard && selCardName) {
                                 selCardName.textContent = nameInput.value;
                                 if (selCardDet) {
@@ -560,6 +561,7 @@ export class PrescriptionModal {
                                     selCardDet.textContent = parts.join(' ') ||
                                         (el.dataset.source === 'personal' ? '★ Favorito pessoal' : '');
                                 }
+                                if (inputWrapper) inputWrapper.classList.add('hidden');
                                 selCard.classList.remove('hidden');
                             }
 
@@ -664,6 +666,8 @@ export class PrescriptionModal {
                 clearMedNameBtn.classList.add('hidden');
                 const card = document.getElementById('med-selected-card');
                 if (card) card.classList.add('hidden');
+                const wrapper = document.getElementById('med-name-input-wrapper');
+                if (wrapper) wrapper.classList.remove('hidden');
                 resultsContainer.classList.add('hidden');
                 nameInput.focus();
             });
@@ -694,6 +698,8 @@ export class PrescriptionModal {
             clearCardBtn.addEventListener('click', () => {
                 const card = document.getElementById('med-selected-card');
                 if (card) card.classList.add('hidden');
+                const wrapper = document.getElementById('med-name-input-wrapper');
+                if (wrapper) wrapper.classList.remove('hidden');
                 nameInput.value = '';
                 nameInput.dataset.fromCatalog = '';
                 if (clearMedNameBtn) clearMedNameBtn.classList.add('hidden');
@@ -1278,6 +1284,8 @@ export class PrescriptionModal {
             if (unitElObs) unitElObs.value = '';
             const obsCard = document.getElementById('med-selected-card');
             if (obsCard) obsCard.classList.add('hidden');
+            const obsWrapper = document.getElementById('med-name-input-wrapper');
+            if (obsWrapper) obsWrapper.classList.remove('hidden');
             const obsClearBtn = document.getElementById('btn-clear-med-name');
             if (obsClearBtn) obsClearBtn.classList.add('hidden');
             usageInput.focus();
@@ -1355,6 +1363,8 @@ export class PrescriptionModal {
             this.selectedMedication = null;
             const addCard = document.getElementById('med-selected-card');
             if (addCard) addCard.classList.add('hidden');
+            const addWrapper = document.getElementById('med-name-input-wrapper');
+            if (addWrapper) addWrapper.classList.remove('hidden');
             const addClearBtn = document.getElementById('btn-clear-med-name');
             if (addClearBtn) addClearBtn.classList.add('hidden');
             nameInput.focus();

@@ -79,8 +79,13 @@ export const PrescriptionView = {
                         <div class="grid grid-cols-1 md:grid-cols-12 gap-3 items-end relative">
                             <div class="md:col-span-9 relative">
                                 <div class="flex justify-between items-center mb-1">
-                                    <div class="flex items-center gap-2">
+                                    <div class="flex items-center gap-2 flex-wrap">
                                         <label class="text-xs font-bold text-gray-600">Medicamento / Título (Permite Múltiplas Linhas)</label>
+                                        <button id="btn-free-text" type="button"
+                                            class="text-[10px] text-gray-400 hover:text-gray-700 border border-dashed border-gray-300 hover:border-gray-400 px-2 py-0.5 rounded transition"
+                                            title="Texto personalizado — desativa a busca no catálogo">
+                                            ✏️ texto livre
+                                        </button>
                                         <div id="med-source-toggles" class="flex gap-1.5">
                                             <button type="button" data-source="personal"
                                                 class="med-source-toggle active text-[10px] font-bold px-2 py-1 rounded-full border transition-all duration-150
@@ -106,9 +111,25 @@ export const PrescriptionView = {
                                     </div>
                                     <button id="btn-manage-meds" class="text-[10px] bg-gray-100 hover:bg-gray-200 text-gray-600 px-2 py-0.5 rounded border border-gray-300 font-bold transition">⚙️ Catálogo</button>
                                 </div>
-                                <div class="relative">
-                                    <textarea id="input-med-name" rows="1" autocomplete="off" class="w-full border p-2 rounded focus:ring-2 ring-blue-200 outline-none resize-y text-sm transition-shadow" placeholder="Nome comercial, substância, EAN ou Reg. ANVISA…"></textarea>
+                                <div id="med-name-input-wrapper" class="relative">
+                                    <textarea id="input-med-name" rows="1" autocomplete="off" class="w-full border p-2 pr-7 rounded focus:ring-2 ring-blue-200 outline-none resize-y text-sm transition-shadow" placeholder="Nome comercial, substância, EAN ou Reg. ANVISA…"></textarea>
+                                    <button id="btn-clear-med-name" type="button"
+                                        class="absolute top-2 right-2 hidden text-gray-400 hover:text-gray-700 transition leading-none"
+                                        title="Limpar">
+                                        <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+                                    </button>
                                     <div id="search-results-ambulatory" class="absolute z-50 w-full mt-1 bg-white border border-slate-200 rounded-lg shadow-2xl max-h-64 overflow-y-auto hidden"></div>
+                                </div>
+                                <!-- Card de confirmação do medicamento selecionado -->
+                                <div id="med-selected-card" class="hidden mt-1.5 flex items-center gap-2 bg-blue-50 border border-blue-200 rounded-lg px-3 py-2">
+                                    <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4 text-blue-500 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><polyline points="20 6 9 17 4 12"/></svg>
+                                    <div class="flex-1 min-w-0">
+                                        <div id="med-selected-card-name" class="text-sm font-bold text-blue-800 truncate"></div>
+                                        <div id="med-selected-card-detail" class="text-[10px] text-blue-500 truncate"></div>
+                                    </div>
+                                    <button id="btn-clear-selected-card" type="button"
+                                        class="text-blue-300 hover:text-blue-600 transition px-1 shrink-0 font-bold"
+                                        title="Desselecionar">✕</button>
                                 </div>
                                 <input type="hidden" id="input-med-special" value="false">
                             </div>
@@ -236,8 +257,8 @@ export const PrescriptionView = {
                 : `<span class="font-bold text-gray-400 text-lg w-6 text-center">${medCounter}.</span>`;
 
             return `
-            <div class="${containerClass} animate-fade-in">
-                <div class="flex flex-col gap-1 pt-1">
+            <div class="${containerClass} animate-fade-in med-item-draggable" draggable="true" data-index="${index}">
+                <div class="flex flex-col gap-1 pt-1 cursor-grab active:cursor-grabbing" title="Arrastar para reordenar">
                     <button onclick="window.moveMedItem(${index}, -1)" class="p-1 hover:bg-black hover:bg-opacity-5 rounded text-gray-400 text-[10px]">▲</button>
                     <button onclick="window.moveMedItem(${index}, 1)" class="p-1 hover:bg-black hover:bg-opacity-5 rounded text-gray-400 text-[10px]">▼</button>
                 </div>
