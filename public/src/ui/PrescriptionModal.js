@@ -34,6 +34,75 @@ import { PrescriptionView } from './PrescriptionView.js';
 import { Toast } from './toast.js';
 import { getPrescriptionItemBadgeHtml, getSourceBadgeHtml } from '../modules/prescriptionModule.js';
 import { formatMedicalName } from '../modules/catalogModule.js';
+
+// ─── Unidades de medida para o campo Total ──────────────────────────────────
+const PRESC_UNITS = [
+    { value: '',              label: '— sem unidade —',  plural: '',               match: [] },
+    { value: 'embalagem',     label: 'embalagem',        plural: 'embalagens',     match: ['CT','Cartucho','Caixa','caixa'] },
+    { value: 'comprimido',    label: 'comprimido',       plural: 'comprimidos',    match: ['BL','Blister','Comprimido','Drágea'] },
+    { value: 'cápsula',       label: 'cápsula',          plural: 'cápsulas',       match: ['Cápsula'] },
+    { value: 'ampola',        label: 'ampola',           plural: 'ampolas',        match: ['AMP','Ampola'] },
+    { value: 'frasco-ampola', label: 'frasco-ampola',    plural: 'frascos-ampola', match: ['FA','Frasco-Ampola'] },
+    { value: 'frasco',        label: 'frasco',           plural: 'frascos',        match: ['FR','Frasco'] },
+    { value: 'bisnaga',       label: 'bisnaga',          plural: 'bisnagas',       match: ['BIS','Bisnaga'] },
+    { value: 'sachê',         label: 'sachê',            plural: 'sachês',         match: ['SACHE','Sachê','ENV','Envelope'] },
+    { value: 'seringa',       label: 'seringa',          plural: 'seringas',       match: ['SER','Seringa'] },
+    { value: 'adesivo',       label: 'adesivo',          plural: 'adesivos',       match: ['PATCH','Adesivo'] },
+    { value: 'supositório',   label: 'supositório',      plural: 'supositórios',   match: ['Supositório'] },
+    { value: 'mL',            label: 'mL',               plural: 'mL',             match: [] },
+    { value: 'g',             label: 'g',                plural: 'g',              match: [] },
+];
+
+/** Infere unidade a partir dos dados de embalagem/forma do medicamento */
+function inferPrescUnit(packagingHint = '', form = '') {
+    const tokens = [packagingHint, form].map(s => s.toLowerCase());
+    for (const u of PRESC_UNITS) {
+        if (!u.value) continue;
+        if (u.match.some(m => tokens.some(t => t.includes(m.toLowerCase())))) return u.value;
+    }
+    const f = form.toLowerCase();
+    if (f.includes('comprimido') || f.includes('drágea'))  return 'comprimido';
+    if (f.includes('cápsula'))                              return 'cápsula';
+    if (f.includes('ampola'))                               return 'ampola';
+    if (f.includes('frasco-ampola'))                        return 'frasco-ampola';
+    if (f.includes('frasco') || f.includes('xarope') ||
+        f.includes('solução') || f.includes('suspensão'))   return 'frasco';
+    if (f.includes('bisnaga') || f.includes('pomada') ||
+        f.includes('gel')    || f.includes('creme'))        return 'bisnaga';
+    if (f.includes('sachê')  || f.includes('granulado'))    return 'sachê';
+    if (f.includes('seringa'))                              return 'seringa';
+    if (f.includes('adesivo') || f.includes('patch'))       return 'adesivo';
+    if (f.includes('supositório'))                          return 'supositório';
+    return 'embalagem';
+}
+
+/** Compõe a string final do total: "2 comprimidos", "1 embalagem", "30 mL" */
+function composeTotalString(qty, unitValue) {
+    const q = (qty || '').trim();
+    const u = (unitValue || '').trim();
+    if (!q && !u) return '';
+    if (!u)       return q;
+    if (!q)       return u;
+    const qNum = parseFloat(q.replace(',', '.'));
+    const unitObj = PRESC_UNITS.find(x => x.value === u);
+    const uStr = unitObj && !isNaN(qNum) && qNum > 1 ? unitObj.plural : u;
+    return `${q} ${uStr}`;
+}
+
+/** Parseia "2 comprimidos" → { qty: '2', unit: 'comprimido' } */
+function parseTotalString(text) {
+    const t = (text || '').trim();
+    const m = t.match(/^(.+?)\s+([a-záéíóúàâêôãõçüA-Za-z-]+(?:\/[a-záA-Z]+)?)$/);
+    if (!m) return { qty: t, unit: '' };
+    const unitText = m[2].toLowerCase();
+    const unitObj = PRESC_UNITS.find(u =>
+        u.value === unitText || u.plural === unitText ||
+        (u.value && unitText.startsWith(u.value)) ||
+        (u.plural && unitText.startsWith(u.plural))
+    );
+    return { qty: m[1], unit: unitObj ? unitObj.value : '' };
+}
+
 export class PrescriptionModal {
     constructor(firebaseUserId) {
         this.userId = firebaseUserId;
@@ -138,7 +207,7 @@ export class PrescriptionModal {
 
         // ATIVA O EDITOR INTELIGENTE NOS CAMPOS DE FÓRMULA
         const usageInput = this.container.querySelector('#input-med-usage');
-        const totalInput = this.container.querySelector('#input-med-total');
+        const totalInput = this.container.querySelector('#input-med-qty'); // campo Qty do novo total dividido
 
         this.enableAutoClose(usageInput);
         this.enableAutoClose(totalInput);
@@ -414,7 +483,9 @@ export class PrescriptionModal {
                             <div class="p-3 border-b hover:bg-blue-50 cursor-pointer transition flex flex-col gap-1 med-option"
                                  data-name="${tradeDisplay}" data-generic="${v.name || ''}"
                                  data-concentration="${v.concentration || ''}"
-                                 data-dose="${v.concentration || ''} ${v.form || ''}"
+                                 data-form="${v.form || ''}"
+                                 data-packaging="${(v.packaging_expanded && v.packaging_expanded[0]) || ''}"
+                                 data-custom-posology="${v.custom_posology || ''}"
                                  data-special="${isSpec}" data-id="${id}" data-source="${source}">
                                 <div class="flex items-center justify-between gap-2">
                                     <div class="flex items-center gap-1.5 min-w-0">
@@ -442,14 +513,32 @@ export class PrescriptionModal {
 
                             const selectedName = el.dataset.name;
                             const selectedConc = (el.dataset.concentration || '').trim();
-                            const isSpecial = el.dataset.special === "true";
+                            const selectedForm = (el.dataset.form || '').trim();
+                            const isSpecial    = el.dataset.special === "true";
 
-                            // Compõe: Nome (ou princípio ativo) + concentração
-                            nameInput.value = selectedConc
-                                ? `${selectedName} ${selectedConc}`
-                                : selectedName;
+                            // Compõe: Nome + Concentração + Forma farmacêutica
+                            nameInput.value = [selectedName, selectedConc, selectedForm]
+                                .filter(Boolean)
+                                .join(' ');
                             nameInput.dataset.fromCatalog = 'true';
                             document.getElementById('input-med-special').value = isSpecial ? "true" : "false";
+
+                            // Auto-selecionar unidade de medida
+                            const unitEl = document.getElementById('input-med-unit');
+                            if (unitEl) {
+                                unitEl.value = inferPrescUnit(
+                                    el.dataset.packaging || '',
+                                    el.dataset.form      || ''
+                                );
+                            }
+
+                            // Auto-preencher posologia de favorito pessoal
+                            const customPosology = (el.dataset.customPosology || '').trim();
+                            const usageInputEl   = document.getElementById('input-med-usage');
+                            if (el.dataset.source === 'personal' && customPosology &&
+                                usageInputEl && !usageInputEl.value.trim()) {
+                                usageInputEl.value = customPosology;
+                            }
 
                             if (isSpecial) Toast.info("Insumo Não-padronizado. Marcado como Pedido Especial.", 3000);
 
@@ -1070,11 +1159,13 @@ export class PrescriptionModal {
     }
 
     setTotalInputValue(text) {
-        const input = document.getElementById('input-med-total');
-        if (input) {
-            input.value = text;
-            input.dispatchEvent(new Event('input'));
-        }
+        const qtyEl  = document.getElementById('input-med-qty');
+        const unitEl = document.getElementById('input-med-unit');
+        if (!qtyEl) return;
+        const { qty, unit } = parseTotalString(text);
+        qtyEl.value = qty;
+        if (unitEl) unitEl.value = unit;
+        qtyEl.dispatchEvent(new Event('input'));
     }
 
     async incrementProtocolUsage(med, proto) {
@@ -1113,7 +1204,10 @@ export class PrescriptionModal {
             this.refreshList();
 
             nameInput.value = ''; usageInput.value = '';
-            document.getElementById('input-med-total').value = '';
+            const qtyElObs  = document.getElementById('input-med-qty');
+            const unitElObs = document.getElementById('input-med-unit');
+            if (qtyElObs)  qtyElObs.value  = '';
+            if (unitElObs) unitElObs.value = '';
             usageInput.focus();
         } else {
             Toast.info("Escreva o texto da observação no campo posologia.");
@@ -1122,20 +1216,31 @@ export class PrescriptionModal {
     }
 
     handleAddMedication() {
-        const nameInput = document.getElementById('input-med-name');
+        const nameInput  = document.getElementById('input-med-name');
         const usageInput = document.getElementById('input-med-usage');
-        const totalInput = document.getElementById('input-med-total');
+        const qtyEl      = document.getElementById('input-med-qty');
+        const unitEl     = document.getElementById('input-med-unit');
 
         const weightVal = document.getElementById('presc-weight').value;
-        const dobVal = document.getElementById('presc-dob').value;
+        const dobVal    = document.getElementById('presc-dob').value;
 
-        const name = nameInput.value;
+        const name  = nameInput.value;
         const usage = usageInput.value;
-        const total = totalInput.value;
+        // Compõe total a partir dos dois novos campos
+        const total = composeTotalString(qtyEl?.value || '', unitEl?.value || '');
         const isSpecialStr = document.getElementById('input-med-special')?.value;
-        const isSpecial = isSpecialStr === 'true';
+        const isSpecial    = isSpecialStr === 'true';
 
         if (name && usage) {
+            // Aviso de duplicata (não bloqueia)
+            const nameLower = name.trim().toLowerCase();
+            const alreadyInList = this.items.some(
+                item => !item.isObs && item.name.trim().toLowerCase() === nameLower
+            );
+            if (alreadyInList) {
+                Toast.warning(`"${name}" já está na receita. Verifique se é intencional.`);
+            }
+
             if (!this.selectedMedication) {
                 const medInCatalog = this.medCatalog.find(m => m.name === name);
                 if (medInCatalog) {
@@ -1172,7 +1277,8 @@ export class PrescriptionModal {
 
             nameInput.value = '';
             usageInput.value = '';
-            totalInput.value = '';
+            if (qtyEl)  qtyEl.value  = '';
+            if (unitEl) unitEl.value = '';
             document.getElementById('input-med-special').value = 'false';
             this.selectedMedication = null;
             nameInput.focus();
@@ -1409,7 +1515,12 @@ export class PrescriptionModal {
             const item = this.items[idx];
             document.getElementById('input-med-name').value = item.name;
             document.getElementById('input-med-usage').value = item.originalUsage || item.usage;
-            document.getElementById('input-med-total').value = item.originalTotal || item.total || '';
+            // Restaura total nos dois campos separados
+            const { qty: editQty, unit: editUnit } = parseTotalString(item.originalTotal || item.total || '');
+            const editQtyEl  = document.getElementById('input-med-qty');
+            const editUnitEl = document.getElementById('input-med-unit');
+            if (editQtyEl)  editQtyEl.value  = editQty;
+            if (editUnitEl) editUnitEl.value = editUnit;
 
             this.items.splice(idx, 1);
             this.refreshList();

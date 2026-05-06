@@ -114,8 +114,30 @@ export const PrescriptionView = {
                             </div>
                             
                             <div class="md:col-span-3">
-                                 <label class="block text-xs font-bold text-gray-600 mb-1">Total</label>
-                                 <input type="text" id="input-med-total" class="w-full border p-2 rounded text-center text-sm focus:ring-2 ring-blue-200 outline-none" placeholder="1cx">
+                                <label class="block text-xs font-bold text-gray-600 mb-1">Total</label>
+                                <div class="flex gap-1">
+                                    <input type="text" id="input-med-qty"
+                                           class="w-14 border p-2 rounded text-center text-sm focus:ring-2 ring-blue-200 outline-none"
+                                           placeholder="Qtd">
+                                    <select id="input-med-unit"
+                                            class="flex-1 border p-2 rounded text-sm focus:ring-2 ring-blue-200 outline-none bg-white text-gray-700 min-w-0">
+                                        <option value="">— unidade —</option>
+                                        <option value="embalagem">embalagem</option>
+                                        <option value="comprimido">comprimido</option>
+                                        <option value="cápsula">cápsula</option>
+                                        <option value="ampola">ampola</option>
+                                        <option value="frasco-ampola">frasco-ampola</option>
+                                        <option value="frasco">frasco</option>
+                                        <option value="bisnaga">bisnaga</option>
+                                        <option value="sachê">sachê</option>
+                                        <option value="seringa">seringa</option>
+                                        <option value="adesivo">adesivo</option>
+                                        <option value="supositório">supositório</option>
+                                        <option value="mL">mL</option>
+                                        <option value="g">g</option>
+                                    </select>
+                                </div>
+                                <div id="preview-total" class="text-[10px] text-blue-600 mt-0.5 min-h-[14px]"></div>
                             </div>
                             
                             <div class="md:col-span-12 relative mt-2">
