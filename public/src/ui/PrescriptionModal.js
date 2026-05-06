@@ -413,6 +413,7 @@ export class PrescriptionModal {
                             html += `
                             <div class="p-3 border-b hover:bg-blue-50 cursor-pointer transition flex flex-col gap-1 med-option"
                                  data-name="${tradeDisplay}" data-generic="${v.name || ''}"
+                                 data-concentration="${v.concentration || ''}"
                                  data-dose="${v.concentration || ''} ${v.form || ''}"
                                  data-special="${isSpec}" data-id="${id}" data-source="${source}">
                                 <div class="flex items-center justify-between gap-2">
@@ -440,16 +441,20 @@ export class PrescriptionModal {
                             if (ev.target.closest('.btn-add-fav')) return;
 
                             const selectedName = el.dataset.name;
+                            const selectedConc = (el.dataset.concentration || '').trim();
                             const isSpecial = el.dataset.special === "true";
 
-                            nameInput.value = selectedName;
+                            // Compõe: Nome (ou princípio ativo) + concentração
+                            nameInput.value = selectedConc
+                                ? `${selectedName} ${selectedConc}`
+                                : selectedName;
                             nameInput.dataset.fromCatalog = 'true';
                             document.getElementById('input-med-special').value = isSpecial ? "true" : "false";
 
                             if (isSpecial) Toast.info("Insumo Não-padronizado. Marcado como Pedido Especial.", 3000);
 
                             resultsContainer.classList.add('hidden');
-                            this.handleMedicationSelect(selectedName, isSpecial);
+                            this.handleMedicationSelect(nameInput.value, isSpecial);
                         });
                     });
 
