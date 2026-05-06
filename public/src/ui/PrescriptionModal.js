@@ -96,9 +96,9 @@ function parseTotalString(text) {
     if (!m) return { qty: t, unit: '' };
     const unitText = m[2].toLowerCase();
     const unitObj = PRESC_UNITS.find(u =>
-        u.value === unitText || u.plural === unitText ||
-        (u.value && unitText.startsWith(u.value)) ||
-        (u.plural && unitText.startsWith(u.plural))
+        u.value.toLowerCase() === unitText || u.plural.toLowerCase() === unitText ||
+        (u.value  && unitText.startsWith(u.value.toLowerCase())) ||
+        (u.plural && unitText.startsWith(u.plural.toLowerCase()))
     );
     return { qty: m[1], unit: unitObj ? unitObj.value : '' };
 }
