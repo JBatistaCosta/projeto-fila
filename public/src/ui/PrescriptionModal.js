@@ -614,8 +614,11 @@ export class PrescriptionModal {
                                     const tarja = getTarjaInfo(el.dataset.controlType);
                                     badges.push(`<span class="${badgeCls} ${tarja.cls}">${tarja.label}</span>`);
 
-                                    const receita = getTipoReceita(el.dataset.controlType);
-                                    badges.push(`<span class="${badgeCls} ${receita.cls}">${receita.label}</span>`);
+                                    const rawCode = (el.dataset.controlType || '').trim();
+                                    if (rawCode) {
+                                        const receita = getTipoReceita(rawCode);
+                                        badges.push(`<span class="${badgeCls} ${receita.cls}">${rawCode}</span>`);
+                                    }
 
                                     if (el.dataset.isHighAlert === 'true')
                                         badges.push(`<span class="${badgeCls} bg-rose-100 text-rose-700 border-rose-300">⚠ Alto Risco</span>`);
