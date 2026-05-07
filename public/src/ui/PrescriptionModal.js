@@ -89,6 +89,43 @@ function composeTotalString(qty, unitValue) {
     return `${q} ${uStr}`;
 }
 
+/** Retorna label + classes CSS Tailwind para a tarja do medicamento */
+function getTarjaInfo(controlType) {
+    const ct = (controlType || '').toUpperCase().trim();
+    if (!ct || ct === 'ISENTO' || ct === 'SEM TARJA' || ct === 'MIP')
+        return { label: 'Sem Tarja', cls: 'bg-green-100 text-green-700 border-green-300' };
+    if (ct.includes('PRETA') || ct === 'C1' || ct === 'C2')
+        return { label: 'Tarja Preta', cls: 'bg-gray-900 text-white border-gray-900' };
+    if (ct.includes('VERMELHA') || ct === 'C3' || ct === 'C4' || ct === 'C5')
+        return { label: 'Tarja Vermelha', cls: 'bg-red-100 text-red-700 border-red-400' };
+    if (ct.includes('AMARELA') || ct.includes('ANTIMICROBIANO') || ct === 'AM')
+        return { label: 'Tarja Amarela', cls: 'bg-yellow-100 text-yellow-800 border-yellow-400' };
+    if (ct.includes('AZUL'))
+        return { label: 'Tarja Azul', cls: 'bg-blue-100 text-blue-700 border-blue-300' };
+    return { label: controlType.trim(), cls: 'bg-gray-100 text-gray-600 border-gray-300' };
+}
+
+/** Retorna label + classes CSS Tailwind para o tipo de receita */
+function getTipoReceita(controlType) {
+    const ct = (controlType || '').toUpperCase().trim();
+    if (!ct || ct === 'ISENTO' || ct === 'SEM TARJA' || ct === 'MIP')
+        return { label: 'Receituário Simples', cls: 'bg-slate-100 text-slate-600 border-slate-300' };
+    if (ct.includes('PRETA') || ct === 'C1' || ct === 'C2')
+        return { label: 'Receita de Controle Especial', cls: 'bg-gray-100 text-gray-700 border-gray-400' };
+    if (ct.includes('VERMELHA') || ct === 'C3' || ct === 'C4' || ct === 'C5')
+        return { label: 'Receita com Retenção', cls: 'bg-red-50 text-red-700 border-red-300' };
+    if (ct.includes('AMARELA') || ct.includes('ANTIMICROBIANO') || ct === 'AM')
+        return { label: 'Receita Antimicrobiano', cls: 'bg-yellow-50 text-yellow-700 border-yellow-300' };
+    return { label: 'Receituário Simples', cls: 'bg-slate-100 text-slate-600 border-slate-300' };
+}
+
+/** Extrai só o nome da classe terapêutica, removendo o código numérico */
+function getTherapeuticClassShort(therapeuticClass) {
+    if (!therapeuticClass) return '';
+    const m = (therapeuticClass + '').match(/[-–]\s*(.+)$/);
+    return m ? m[1].trim() : therapeuticClass.trim();
+}
+
 /** Parseia "2 comprimidos" → { qty: '2', unit: 'comprimido' } */
 function parseTotalString(text) {
     const t = (text || '').trim();
@@ -493,6 +530,9 @@ export class PrescriptionModal {
                                  data-form="${v.form || ''}"
                                  data-packaging="${(v.packaging_expanded && v.packaging_expanded[0]) || ''}"
                                  data-custom-posology="${v.custom_posology || ''}"
+                                 data-control-type="${v.control_type || ''}"
+                                 data-therapeutic-class="${v.therapeutic_class || ''}"
+                                 data-is-high-alert="${v.is_high_alert ? 'true' : 'false'}"
                                  data-special="${isSpec}" data-id="${id}" data-source="${source}">
                                 <div class="flex items-center justify-between gap-2">
                                     <div class="flex items-center gap-1.5 min-w-0">
@@ -553,6 +593,7 @@ export class PrescriptionModal {
                             const selCard     = document.getElementById('med-selected-card');
                             const selCardName = document.getElementById('med-selected-card-name');
                             const selCardDet  = document.getElementById('med-selected-card-detail');
+                            const selCardBadges = document.getElementById('med-selected-card-badges');
                             const inputWrapper = document.getElementById('med-name-input-wrapper');
                             if (selCard && selCardName) {
                                 selCardName.textContent = nameInput.value;
@@ -561,6 +602,27 @@ export class PrescriptionModal {
                                     selCardDet.textContent = parts.join(' ') ||
                                         (el.dataset.source === 'personal' ? '★ Favorito pessoal' : '');
                                 }
+
+                                // Badges: classe terapêutica + tarja + tipo de receita
+                                if (selCardBadges) {
+                                    const badgeCls = 'inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold border';
+                                    const badges = [];
+
+                                    const classShort = getTherapeuticClassShort(el.dataset.therapeuticClass);
+                                    if (classShort) badges.push(`<span class="${badgeCls} bg-indigo-50 text-indigo-700 border-indigo-200">${classShort}</span>`);
+
+                                    const tarja = getTarjaInfo(el.dataset.controlType);
+                                    badges.push(`<span class="${badgeCls} ${tarja.cls}">${tarja.label}</span>`);
+
+                                    const receita = getTipoReceita(el.dataset.controlType);
+                                    badges.push(`<span class="${badgeCls} ${receita.cls}">${receita.label}</span>`);
+
+                                    if (el.dataset.isHighAlert === 'true')
+                                        badges.push(`<span class="${badgeCls} bg-rose-100 text-rose-700 border-rose-300">⚠ Alto Risco</span>`);
+
+                                    selCardBadges.innerHTML = badges.join('');
+                                }
+
                                 if (inputWrapper) inputWrapper.classList.add('hidden');
                                 selCard.classList.remove('hidden');
                             }

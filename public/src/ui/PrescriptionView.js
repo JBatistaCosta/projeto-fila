@@ -121,15 +121,18 @@ export const PrescriptionView = {
                                     <div id="search-results-ambulatory" class="absolute z-50 w-full mt-1 bg-white border border-slate-200 rounded-lg shadow-2xl max-h-64 overflow-y-auto hidden"></div>
                                 </div>
                                 <!-- Card de confirmação do medicamento selecionado -->
-                                <div id="med-selected-card" class="hidden mt-1.5 flex items-center gap-2 bg-blue-50 border border-blue-200 rounded-lg px-3 py-2">
-                                    <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4 text-blue-500 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><polyline points="20 6 9 17 4 12"/></svg>
-                                    <div class="flex-1 min-w-0">
-                                        <div id="med-selected-card-name" class="text-sm font-bold text-blue-800 truncate"></div>
-                                        <div id="med-selected-card-detail" class="text-[10px] text-blue-500 truncate"></div>
+                                <div id="med-selected-card" class="hidden mt-1.5 bg-blue-50 border border-blue-200 rounded-lg px-3 pt-2 pb-2">
+                                    <div class="flex items-start gap-2">
+                                        <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4 text-blue-500 shrink-0 mt-0.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><polyline points="20 6 9 17 4 12"/></svg>
+                                        <div class="flex-1 min-w-0">
+                                            <div id="med-selected-card-name" class="text-sm font-bold text-blue-800 leading-snug"></div>
+                                            <div id="med-selected-card-detail" class="text-[10px] text-blue-400 mt-0.5"></div>
+                                        </div>
+                                        <button id="btn-clear-selected-card" type="button"
+                                            class="text-blue-300 hover:text-blue-600 transition px-1 shrink-0 font-bold leading-none mt-0.5"
+                                            title="Desselecionar">✕</button>
                                     </div>
-                                    <button id="btn-clear-selected-card" type="button"
-                                        class="text-blue-300 hover:text-blue-600 transition px-1 shrink-0 font-bold"
-                                        title="Desselecionar">✕</button>
+                                    <div id="med-selected-card-badges" class="flex flex-wrap gap-1 mt-2"></div>
                                 </div>
                                 <input type="hidden" id="input-med-special" value="false">
                             </div>
