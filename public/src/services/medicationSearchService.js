@@ -161,13 +161,19 @@ export async function addToFavorites(userId, medId, medData, customPosology = nu
     if (!userId || !medId) throw new Error('userId e medId são obrigatórios.');
     const favRef = doc(db, 'user_profiles', userId, 'medication_favorites', medId);
     await setDoc(favRef, {
-        med_id:          medId,
-        display_name:    medData.trade_name || medData.name || '',
-        concentration:   medData.concentration || null,
-        form:            medData.form || null,
-        custom_posology: customPosology,
-        custom_notes:    customNotes,
-        added_at:        serverTimestamp(),
+        med_id:             medId,
+        display_name:       medData.trade_name || medData.name || '',
+        name:               medData.name || null,
+        trade_name:         medData.trade_name || null,
+        concentration:      medData.concentration || null,
+        form:               medData.form || null,
+        packaging_expanded: medData.packaging_expanded || null,
+        control_type:       medData.control_type || null,
+        therapeutic_class:  medData.therapeutic_class || null,
+        is_high_alert:      medData.is_high_alert || false,
+        custom_posology:    customPosology,
+        custom_notes:       customNotes,
+        added_at:           serverTimestamp(),
     }, { merge: true });
 }
 

@@ -611,11 +611,10 @@ export class PrescriptionModal {
                                     const classShort = getTherapeuticClassShort(el.dataset.therapeuticClass);
                                     if (classShort) badges.push(`<span class="${badgeCls} bg-indigo-50 text-indigo-700 border-indigo-200">${classShort}</span>`);
 
-                                    const tarja = getTarjaInfo(el.dataset.controlType);
-                                    badges.push(`<span class="${badgeCls} ${tarja.cls}">${tarja.label}</span>`);
-
                                     const rawCode = (el.dataset.controlType || '').trim();
                                     if (rawCode) {
+                                        const tarja = getTarjaInfo(rawCode);
+                                        badges.push(`<span class="${badgeCls} ${tarja.cls}">${tarja.label}</span>`);
                                         const receita = getTipoReceita(rawCode);
                                         badges.push(`<span class="${badgeCls} ${receita.cls}">${rawCode}</span>`);
                                     }
