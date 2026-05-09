@@ -1,0 +1,713 @@
+// functions/aiEnrichment.js
+// Enriquecimento clínico via IA (Gemini + Anthropic) para medication_profiles
+// e substance_groups. Mantém auditoria em ai_usage_logs e respeita os caps em
+// system_config/ai_settings (soft cap → alerta por e-mail).
+
+const { onCall, HttpsError } = require("firebase-functions/v2/https");
+const { getFirestore, FieldValue, Timestamp } = require("firebase-admin/firestore");
+const { defineSecret } = require("firebase-functions/params");
+const logger = require("firebase-functions/logger");
+
+const anthropicKey = defineSecret("ANTHROPIC_API_KEY");
+
+const ALLOWED_CORS_ORIGINS = [
+    'https://fila-atendimento-472912.firebaseapp.com',
+    'https://fila-atendimento-472912.web.app',
+    /https:\/\/fila-atendimento-472912--[^.]+\.web\.app/,
+    'https://sistema.regexmed.com.br',
+    'https://regexmed.com.br',
+    'http://localhost:5000',
+    'http://localhost:3000',
+];
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Defaults da config de IA — usados se system_config/ai_settings não existir
+// ─────────────────────────────────────────────────────────────────────────────
+const DEFAULT_AI_SETTINGS = {
+    providers: {
+        gemini: {
+            enabled:         true,
+            model:           'gemini-2.0-flash',
+            // BRL por 1.000 tokens (estimativa, ajustável pelo Super Admin)
+            input_cost_per_1k_brl:  0.0004,
+            output_cost_per_1k_brl: 0.00165,
+            daily_cap_brl:   50,
+            monthly_cap_brl: 500,
+        },
+        anthropic: {
+            enabled:         false,             // habilita após adicionar a key
+            model:           'claude-haiku-4-5-20251001',
+            input_cost_per_1k_brl:  0.0055,    // ~$1/1M
+            output_cost_per_1k_brl: 0.0275,    // ~$5/1M
+            daily_cap_brl:   100,
+            monthly_cap_brl: 1000,
+        },
+    },
+    routing: {
+        simple_tasks:  'gemini',
+        complex_tasks: 'gemini',                // muda para 'anthropic' quando habilitado
+    },
+    alert_email: null,
+    alert_at_percent: 80,
+};
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Schema dos campos enriquecíveis
+// path → { description, type, example }
+// O prompt da IA é construído dinamicamente apenas com os fields solicitados.
+// ─────────────────────────────────────────────────────────────────────────────
+const FIELD_SCHEMA = {
+    'clinical.administration_route': {
+        type: 'array<string>',
+        complexity: 'simple',
+        description: 'Vias de administração possíveis. Valores aceitos: oral, IV, IM, SC, topica, oftalmica, otologica, nasal, retal, vaginal, inalatoria, sublingual, transdermica.',
+        example: ['oral', 'IV'],
+    },
+    'clinical.pregnancy_risk': {
+        type: 'enum',
+        complexity: 'simple',
+        description: 'Categoria de risco na gravidez segundo FDA/ANVISA: "A", "B", "C", "D", "X" ou null se desconhecido.',
+        example: 'C',
+    },
+    'clinical.lactation_risk': {
+        type: 'enum',
+        complexity: 'simple',
+        description: 'Risco na lactação: "compatible", "caution", "avoid" ou null.',
+        example: 'caution',
+    },
+    'clinical.interactions': {
+        type: 'array<object>',
+        complexity: 'complex',
+        description: 'Interações medicamentosas estruturadas. Cada item: { with: nome, severity: "major"|"moderate"|"minor", mechanism: texto, recommendation: texto }. Liste apenas as 5-10 interações clinicamente mais relevantes.',
+        example: [{ with: 'varfarina', severity: 'major', mechanism: 'Inibe metabolismo CYP2C9', recommendation: 'Monitorar INR' }],
+    },
+    'clinical.contraindications': {
+        type: 'array<string>',
+        complexity: 'simple',
+        description: 'Contraindicações absolutas (frases curtas, máx 8 itens).',
+        example: ['Hipersensibilidade ao princípio ativo', 'Insuficiência hepática grave'],
+    },
+    'clinical.food_interactions': {
+        type: 'array<string>',
+        complexity: 'simple',
+        description: 'Interações com alimentos (frases curtas).',
+        example: ['Tomar com estômago vazio', 'Evitar laticínios em até 2h'],
+    },
+    'clinical.onset_minutes': {
+        type: 'number',
+        complexity: 'simple',
+        description: 'Tempo de início de ação em minutos (média).',
+        example: 30,
+    },
+    'clinical.duration_hours': {
+        type: 'number',
+        complexity: 'simple',
+        description: 'Duração de ação em horas (média).',
+        example: 6,
+    },
+    'clinical.high_alert_reason': {
+        type: 'string',
+        complexity: 'simple',
+        description: 'Motivo de ser high-alert (margem terapêutica estreita, confusão de nome, alta toxicidade etc.). null se não for high-alert.',
+        example: 'Margem terapêutica estreita, sobredose pode causar arritmia fatal',
+    },
+    'clinical.boxed_warnings': {
+        type: 'array<string>',
+        complexity: 'simple',
+        description: 'Avisos black-box (caixa preta) regulatórios.',
+        example: ['Risco de hepatotoxicidade fatal'],
+    },
+    'clinical.monitoring': {
+        type: 'object',
+        complexity: 'complex',
+        description: 'Monitoramento terapêutico necessário: { required: bool, parameter: texto, range: texto }.',
+        example: { required: true, parameter: 'INR', range: '2.0-3.0' },
+    },
+    'clinical.nephrotoxic':   { type: 'boolean', complexity: 'simple', description: 'Tem potencial nefrotóxico.', example: false },
+    'clinical.hepatotoxic':   { type: 'boolean', complexity: 'simple', description: 'Tem potencial hepatotóxico.', example: false },
+    'clinical.ototoxic':      { type: 'boolean', complexity: 'simple', description: 'Tem potencial ototóxico.', example: false },
+    'clinical.photosensitive': { type: 'boolean', complexity: 'simple', description: 'Causa fotossensibilidade.', example: false },
+    'clinical.notes': {
+        type: 'string',
+        complexity: 'simple',
+        description: 'Observações farmacológicas adicionais relevantes (1-3 frases).',
+        example: '...',
+    },
+    'treatment_protocols': {
+        type: 'array<object>',
+        complexity: 'complex',
+        description: 'Protocolos de tratamento por indicação + população. Cada item: { id, indication: { cid10_codes: [], display, notes }, population: { age_group, age_min_years, age_max_years, special: [] }, dosing: { route, regimen, regimen_structured: { dose_value, dose_unit, frequency_hours, formula_per_kg }, duration, max_daily_dose }, adjustments: { renal: [{crcl_min, crcl_max, recommendation}], hepatic: [{child_pugh, recommendation}], dialysis }, evidence_level: "A"|"B"|"C"|null, source_references: [], notes }. Gere os 1-5 protocolos mais relevantes.',
+        example: [{ id: 'tp_1', indication: { cid10_codes: ['J18.9'], display: 'Pneumonia comunitária' }, population: { age_group: 'adult', age_min_years: 18 }, dosing: { route: 'oral', regimen: '500mg 8/8h', duration: '7 dias' } }],
+    },
+};
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Settings + auditoria de gastos
+// ─────────────────────────────────────────────────────────────────────────────
+
+async function getAiSettings(db) {
+    const ref = db.collection('system_config').doc('ai_settings');
+    const snap = await ref.get();
+    if (!snap.exists) {
+        // semeia com defaults na primeira leitura
+        await ref.set(DEFAULT_AI_SETTINGS, { merge: true });
+        return DEFAULT_AI_SETTINGS;
+    }
+    return { ...DEFAULT_AI_SETTINGS, ...snap.data() };
+}
+
+/** Soma cost_brl_estimated dos logs do dia/mês para um provider. */
+async function computeSpend(db, provider) {
+    const now = new Date();
+    const startOfDay = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+    const startOfMonth = new Date(now.getFullYear(), now.getMonth(), 1);
+
+    const dailySnap = await db.collection('ai_usage_logs')
+        .where('provider', '==', provider)
+        .where('at', '>=', Timestamp.fromDate(startOfDay))
+        .get();
+    const monthlySnap = await db.collection('ai_usage_logs')
+        .where('provider', '==', provider)
+        .where('at', '>=', Timestamp.fromDate(startOfMonth))
+        .get();
+
+    const sumBrl = (snap) => {
+        let total = 0;
+        snap.forEach(d => { total += Number(d.data().cost_brl_estimated || 0); });
+        return total;
+    };
+    return {
+        daily:   sumBrl(dailySnap),
+        monthly: sumBrl(monthlySnap),
+    };
+}
+
+async function logUsage(db, entry) {
+    await db.collection('ai_usage_logs').add({
+        ...entry,
+        at: FieldValue.serverTimestamp(),
+    });
+}
+
+function calcCost(providerCfg, tokensIn, tokensOut) {
+    const inCost  = (tokensIn  / 1000) * (providerCfg.input_cost_per_1k_brl  || 0);
+    const outCost = (tokensOut / 1000) * (providerCfg.output_cost_per_1k_brl || 0);
+    return Number((inCost + outCost).toFixed(6));
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Roteamento auto: campos complexos → complex_tasks; demais → simple_tasks
+// ─────────────────────────────────────────────────────────────────────────────
+function resolveProvider(requestedProvider, fields, settings) {
+    if (requestedProvider && requestedProvider !== 'auto') return requestedProvider;
+    const hasComplex = fields.some(f => FIELD_SCHEMA[f]?.complexity === 'complex');
+    return hasComplex
+        ? (settings.routing?.complex_tasks || 'gemini')
+        : (settings.routing?.simple_tasks  || 'gemini');
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Resolução do alvo + valores atuais (para evitar sobrescrita pela IA)
+// ─────────────────────────────────────────────────────────────────────────────
+async function loadTargetContext(db, target, id) {
+    if (target === 'group') {
+        const snap = await db.collection('substance_groups').doc(id).get();
+        if (!snap.exists) throw new HttpsError('not-found', `Grupo ${id} não encontrado.`);
+        return { kind: 'group', data: snap.data() };
+    }
+    if (target === 'profile') {
+        const profSnap = await db.collection('medication_profiles').doc(id).get();
+        if (!profSnap.exists) throw new HttpsError('not-found', `Profile ${id} não encontrado.`);
+        const prof = profSnap.data();
+        let group = null;
+        if (prof.substance_group_id) {
+            const gSnap = await db.collection('substance_groups').doc(prof.substance_group_id).get();
+            if (gSnap.exists) group = gSnap.data();
+        }
+        return { kind: 'profile', data: prof, group };
+    }
+    throw new HttpsError('invalid-argument', `target inválido: ${target}`);
+}
+
+function pickByPath(obj, path) {
+    if (!obj) return undefined;
+    const parts = path.split('.');
+    let cur = obj;
+    for (const p of parts) {
+        if (cur == null) return undefined;
+        cur = cur[p];
+    }
+    return cur;
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Construção do prompt (campos solicitados + contexto)
+// ─────────────────────────────────────────────────────────────────────────────
+function buildPrompt({ target, ctx, fields, bulaText }) {
+    const cmed = ctx.kind === 'group'
+        ? null
+        : ctx.data.cmed || null;
+
+    const groupClinical = ctx.kind === 'group'
+        ? (ctx.data.clinical || {})
+        : (ctx.group?.clinical || {});
+
+    const productSpecific = ctx.kind === 'profile' ? (ctx.data.product_specific || {}) : null;
+
+    const displayName = ctx.kind === 'group'
+        ? ctx.data.display_name
+        : (cmed?.trade_name || cmed?.name || ctx.data.med_id);
+
+    const substance = ctx.kind === 'group'
+        ? ctx.data.substance
+        : (cmed?.name || (cmed?.substances_detailed || [])[0]?.name || null);
+
+    const concentration = ctx.kind === 'group' ? ctx.data.concentration : cmed?.concentration;
+    const form          = ctx.kind === 'group' ? ctx.data.form          : cmed?.form;
+
+    // Schema solicitado — só os fields pedidos
+    const schemaLines = fields.map(f => {
+        const s = FIELD_SCHEMA[f];
+        if (!s) return `- ${f}: campo livre`;
+        return `- "${f}" (${s.type}): ${s.description}`;
+    }).join('\n');
+
+    // Valores atuais (para a IA evitar sobrescrita gratuita)
+    const currentValues = {};
+    for (const f of fields) {
+        const v = pickByPath(ctx.kind === 'group' ? ctx.data : { clinical: groupClinical, product_specific: productSpecific, treatment_protocols: ctx.group?.treatment_protocols }, f);
+        if (v !== undefined) currentValues[f] = v;
+    }
+
+    const sysPrompt = `Você é um farmacêutico clínico brasileiro. Sua tarefa é preencher campos de um catálogo de medicamentos com base em conhecimento farmacológico atual e (quando fornecido) o texto da bula.
+
+REGRAS:
+- Use português do Brasil.
+- Seja preciso: NÃO invente interações, contraindicações ou ajustes que não tenha alta confiança.
+- Se não souber um campo com confiança razoável, retorne null para ele.
+- Respeite o tipo declarado no schema.
+- Para protocolos de tratamento, use CIDs válidos (formato Letra+Número).
+- NÃO sobrescreva valores existentes a menos que sejam claramente incorretos.
+- Responda APENAS um JSON válido com a chave "suggestions" (mapa fieldPath → valor) e "suggested_references" (array de { citation, source, url, year, fields_covered }).`;
+
+    const userPrompt = `MEDICAMENTO: ${displayName}
+PRINCÍPIO ATIVO: ${substance || '?'}
+CONCENTRAÇÃO: ${concentration || '?'}
+FORMA: ${form || '?'}
+
+CAMPOS A PREENCHER:
+${schemaLines}
+
+VALORES ATUAIS (não sobrescrever sem motivo):
+${JSON.stringify(currentValues, null, 2)}
+${bulaText ? `\nTEXTO DA BULA (até 12k chars):\n${String(bulaText).slice(0, 12000)}` : ''}
+
+Responda em JSON:
+{
+  "suggestions": { "<fieldPath>": <valor>, ... },
+  "suggested_references": [{ "citation": "...", "source": "...", "url": null, "year": 2024, "fields_covered": ["<fieldPath>"] }]
+}`;
+
+    return { sysPrompt, userPrompt };
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Chamada Gemini
+// ─────────────────────────────────────────────────────────────────────────────
+// ─────────────────────────────────────────────────────────────────────────────
+// Chamada Anthropic (Claude)
+// ─────────────────────────────────────────────────────────────────────────────
+async function callAnthropic({ sysPrompt, userPrompt, model }) {
+    let Anthropic;
+    try {
+        Anthropic = require('@anthropic-ai/sdk');
+    } catch (err) {
+        throw new Error('@anthropic-ai/sdk não instalado. Rode `npm install` em functions/.');
+    }
+    const apiKey = process.env.ANTHROPIC_API_KEY || anthropicKey.value();
+    if (!apiKey) throw new Error('ANTHROPIC_API_KEY não configurada (use `firebase functions:secrets:set ANTHROPIC_API_KEY`).');
+
+    const client = new Anthropic({ apiKey });
+    const result = await client.messages.create({
+        model: model || 'claude-haiku-4-5-20251001',
+        max_tokens: 4096,
+        temperature: 0.2,
+        system: sysPrompt,
+        messages: [{ role: 'user', content: userPrompt }],
+    });
+
+    const text = (result.content?.[0]?.text || '').trim();
+    // Remove fences se vier ```json
+    const cleaned = text.replace(/^```json\s*/i, '').replace(/\s*```$/, '');
+    let parsed;
+    try {
+        parsed = JSON.parse(cleaned);
+    } catch (err) {
+        throw new Error(`Resposta Anthropic não-JSON: ${text.slice(0, 200)}`);
+    }
+
+    return {
+        suggestions:           parsed.suggestions || {},
+        suggested_references:  Array.isArray(parsed.suggested_references) ? parsed.suggested_references : [],
+        tokens_in:             result.usage?.input_tokens  || 0,
+        tokens_out:            result.usage?.output_tokens || 0,
+    };
+}
+
+async function callGemini({ sysPrompt, userPrompt, model }) {
+    const { GoogleGenerativeAI } = require('@google/generative-ai');
+    const genAI = new GoogleGenerativeAI(process.env.GEMINI_API_KEY || process.env.GOOGLE_AI_API_KEY);
+    const m = genAI.getGenerativeModel({
+        model: model || 'gemini-2.0-flash',
+        systemInstruction: sysPrompt,
+        generationConfig: {
+            temperature: 0.2,
+            maxOutputTokens: 4096,
+            responseMimeType: 'application/json',
+        },
+    });
+
+    const result = await m.generateContent(userPrompt);
+    const response = result.response;
+    const text = response.text();
+    const usage = response.usageMetadata || {};
+
+    let parsed;
+    try {
+        parsed = JSON.parse(text);
+    } catch (err) {
+        throw new Error(`Resposta IA não-JSON: ${text.slice(0, 200)}`);
+    }
+
+    return {
+        suggestions:           parsed.suggestions || {},
+        suggested_references:  Array.isArray(parsed.suggested_references) ? parsed.suggested_references : [],
+        tokens_in:             usage.promptTokenCount || 0,
+        tokens_out:            usage.candidatesTokenCount || 0,
+    };
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Callable principal
+// ─────────────────────────────────────────────────────────────────────────────
+const enrichMedicationProfile = onCall(
+    {
+        region:         'southamerica-east1',
+        cors:           ALLOWED_CORS_ORIGINS,
+        timeoutSeconds: 120,
+        memory:         '512MiB',
+        secrets:        [anthropicKey],
+    },
+    async (request) => {
+        if (!request.auth) throw new HttpsError('unauthenticated', 'Autenticação obrigatória.');
+        const db = getFirestore();
+        const profileSnap = await db.collection('user_profiles').doc(request.auth.uid).get();
+        if (!profileSnap.exists || profileSnap.data().isSuperAdmin !== true) {
+            throw new HttpsError('permission-denied', 'Apenas SuperAdmins podem invocar enriquecimento IA.');
+        }
+
+        const { target, id, fields, provider, bulaText } = request.data || {};
+        if (!target || !id || !Array.isArray(fields) || fields.length === 0) {
+            throw new HttpsError('invalid-argument', 'target, id e fields[] são obrigatórios.');
+        }
+        // Valida fields contra o schema (rejeita desconhecidos)
+        const unknownFields = fields.filter(f => !FIELD_SCHEMA[f]);
+        if (unknownFields.length > 0) {
+            throw new HttpsError('invalid-argument', `Campos desconhecidos: ${unknownFields.join(', ')}`);
+        }
+
+        const settings = await getAiSettings(db);
+        const resolvedProvider = resolveProvider(provider, fields, settings);
+        const providerCfg = settings.providers?.[resolvedProvider];
+        if (!providerCfg || providerCfg.enabled === false) {
+            throw new HttpsError('failed-precondition', `Provedor ${resolvedProvider} não habilitado.`);
+        }
+
+        // ── Soft cap: avisa se ultrapassar threshold (não bloqueia) ─────
+        const spend = await computeSpend(db, resolvedProvider);
+        const dailyPct   = providerCfg.daily_cap_brl   ? (spend.daily   / providerCfg.daily_cap_brl)   * 100 : 0;
+        const monthlyPct = providerCfg.monthly_cap_brl ? (spend.monthly / providerCfg.monthly_cap_brl) * 100 : 0;
+        const exceedsAlertThreshold =
+            dailyPct   >= (settings.alert_at_percent || 80) ||
+            monthlyPct >= (settings.alert_at_percent || 80);
+        // (envio de email fica para fase posterior — aqui apenas marca no retorno)
+
+        // ── Carrega contexto do alvo ────────────────────────────────────
+        const ctx = await loadTargetContext(db, target, id);
+
+        // ── Constrói prompt e chama provedor ───────────────────────────
+        const { sysPrompt, userPrompt } = buildPrompt({ target, ctx, fields, bulaText });
+
+        let aiResult;
+        try {
+            if (resolvedProvider === 'gemini') {
+                aiResult = await callGemini({ sysPrompt, userPrompt, model: providerCfg.model });
+            } else if (resolvedProvider === 'anthropic') {
+                aiResult = await callAnthropic({ sysPrompt, userPrompt, model: providerCfg.model });
+            } else {
+                throw new HttpsError('unimplemented', `Provedor ${resolvedProvider} desconhecido.`);
+            }
+        } catch (err) {
+            await logUsage(db, {
+                med_id:      target === 'profile' ? id : null,
+                group_id:    target === 'group'   ? id : null,
+                provider:    resolvedProvider,
+                model:       providerCfg.model,
+                user_uid:    request.auth.uid,
+                tokens_in:   0,
+                tokens_out:  0,
+                cost_brl_estimated: 0,
+                task_type:   'enrich_field',
+                fields_count: fields.length,
+                status:      'error',
+                error_message: err.message?.slice(0, 500) || 'erro desconhecido',
+            });
+            if (err instanceof HttpsError) throw err;
+            throw new HttpsError('internal', err.message || 'Erro na IA.');
+        }
+
+        const cost = calcCost(providerCfg, aiResult.tokens_in, aiResult.tokens_out);
+
+        await logUsage(db, {
+            med_id:      target === 'profile' ? id : null,
+            group_id:    target === 'group'   ? id : null,
+            provider:    resolvedProvider,
+            model:       providerCfg.model,
+            user_uid:    request.auth.uid,
+            tokens_in:   aiResult.tokens_in,
+            tokens_out:  aiResult.tokens_out,
+            cost_brl_estimated: cost,
+            task_type:   'enrich_field',
+            fields_count: fields.length,
+            status:      'success',
+        });
+
+        return {
+            suggestions:           aiResult.suggestions,
+            suggested_references:  aiResult.suggested_references,
+            cost_brl:              cost,
+            tokens_in:             aiResult.tokens_in,
+            tokens_out:            aiResult.tokens_out,
+            provider_used:         resolvedProvider,
+            model_used:            providerCfg.model,
+            spend_today_brl:       spend.daily + cost,
+            spend_month_brl:       spend.monthly + cost,
+            alert_triggered:       exceedsAlertThreshold,
+        };
+    }
+);
+
+// ─────────────────────────────────────────────────────────────────────────────
+// enrichBatch — lote escalonado (callable assíncrona)
+// ─────────────────────────────────────────────────────────────────────────────
+
+const sleep = (ms) => new Promise(r => setTimeout(r, ms));
+
+async function processOneTarget(db, t, provider, settings) {
+    const providerCfg = settings.providers?.[provider];
+    const ctx = await loadTargetContext(db, t.target, t.id);
+    const { sysPrompt, userPrompt } = buildPrompt({ target: t.target, ctx, fields: t.fields });
+    const aiResult = provider === 'anthropic'
+        ? await callAnthropic({ sysPrompt, userPrompt, model: providerCfg.model })
+        : await callGemini({ sysPrompt, userPrompt, model: providerCfg.model });
+    const cost = calcCost(providerCfg, aiResult.tokens_in, aiResult.tokens_out);
+
+    // Grava em pending_ai_review.{fieldPath} para revisão posterior
+    const collName = t.target === 'group' ? 'substance_groups' : 'medication_profiles';
+    const docRef = db.collection(collName).doc(t.id);
+    const pending = {};
+    for (const [fieldPath, value] of Object.entries(aiResult.suggestions || {})) {
+        pending[fieldPath] = {
+            value,
+            suggested_at: FieldValue.serverTimestamp(),
+            provider,
+            model: providerCfg.model,
+            cost_brl: cost,
+        };
+    }
+    await docRef.set({
+        pending_ai_review: pending,
+        updated_at: FieldValue.serverTimestamp(),
+    }, { merge: true });
+
+    await logUsage(db, {
+        med_id:       t.target === 'profile' ? t.id : null,
+        group_id:     t.target === 'group'   ? t.id : null,
+        provider,
+        model:        providerCfg.model,
+        tokens_in:    aiResult.tokens_in,
+        tokens_out:   aiResult.tokens_out,
+        cost_brl_estimated: cost,
+        task_type:    'enrich_batch',
+        fields_count: t.fields.length,
+        status:       'success',
+    });
+    return { cost, fields: t.fields.length };
+}
+
+const enrichBatch = onCall(
+    {
+        region:         'southamerica-east1',
+        cors:           ALLOWED_CORS_ORIGINS,
+        timeoutSeconds: 540,
+        memory:         '1GiB',
+        secrets:        [anthropicKey],
+    },
+    async (request) => {
+        if (!request.auth) throw new HttpsError('unauthenticated', 'Autenticação obrigatória.');
+        const db = getFirestore();
+        const profileSnap = await db.collection('user_profiles').doc(request.auth.uid).get();
+        if (!profileSnap.exists || profileSnap.data().isSuperAdmin !== true) {
+            throw new HttpsError('permission-denied', 'Apenas SuperAdmins.');
+        }
+
+        const { targets = [], stages = {}, provider = 'auto', runId: clientRunId } = request.data || {};
+        if (!Array.isArray(targets) || targets.length === 0) {
+            throw new HttpsError('invalid-argument', 'targets[] obrigatório.');
+        }
+        const batchSize  = Math.max(1, Math.min(50, Number(stages.batch_size)  || 5));
+        const delayMs    = Math.max(0, Math.min(120000, (Number(stages.delay_seconds) || 30) * 1000));
+        const maxPara    = Math.max(1, Math.min(10, Number(stages.max_parallel) || 3));
+
+        const settings = await getAiSettings(db);
+        const allFields = [...new Set(targets.flatMap(t => t.fields || []))];
+        const resolvedProvider = resolveProvider(provider, allFields, settings);
+        const providerCfg = settings.providers?.[resolvedProvider];
+        if (!providerCfg || providerCfg.enabled === false) {
+            throw new HttpsError('failed-precondition', `Provedor ${resolvedProvider} não habilitado.`);
+        }
+
+        const runId = clientRunId || `enrich_batch_${Date.now()}`;
+        const runRef = db.collection('etl_runs').doc(runId);
+        await runRef.set({
+            type:         'enrich_batch',
+            status:       'running',
+            total:        targets.length,
+            processed:    0,
+            errors:       0,
+            provider:     resolvedProvider,
+            stages:       { batch_size: batchSize, delay_seconds: delayMs / 1000, max_parallel: maxPara },
+            started_at:   FieldValue.serverTimestamp(),
+        }, { merge: true });
+
+        let processed = 0;
+        let errors = 0;
+        let totalCost = 0;
+
+        for (let i = 0; i < targets.length; i += batchSize) {
+            // checa cancel
+            const runState = await runRef.get();
+            if (runState.exists && runState.data().cancel_requested === true) {
+                await runRef.update({ status: 'cancelled', completed_at: FieldValue.serverTimestamp() });
+                return { runId, processed, errors, total: targets.length, cancelled: true };
+            }
+
+            const stage = targets.slice(i, i + batchSize);
+            // Processa em paralelo dentro da etapa, respeitando maxPara
+            for (let j = 0; j < stage.length; j += maxPara) {
+                const slice = stage.slice(j, j + maxPara);
+                const results = await Promise.allSettled(
+                    slice.map(t => processOneTarget(db, t, resolvedProvider, settings))
+                );
+                for (const r of results) {
+                    if (r.status === 'fulfilled') {
+                        processed++;
+                        totalCost += r.value.cost;
+                    } else {
+                        errors++;
+                        logger.warn('[enrichBatch] erro item:', r.reason?.message);
+                    }
+                }
+                await runRef.update({ processed, errors, total_cost_brl: Number(totalCost.toFixed(4)) });
+            }
+
+            // delay entre etapas (não no último loop)
+            if (i + batchSize < targets.length && delayMs > 0) {
+                await sleep(delayMs);
+            }
+        }
+
+        await runRef.update({
+            status:     'completed',
+            processed,
+            errors,
+            total_cost_brl: Number(totalCost.toFixed(4)),
+            completed_at: FieldValue.serverTimestamp(),
+        });
+        return { runId, processed, errors, total: targets.length, total_cost_brl: Number(totalCost.toFixed(4)) };
+    }
+);
+
+// ─────────────────────────────────────────────────────────────────────────────
+// saveAiSuggestions — promove sugestões aprovadas para campos definitivos
+// ─────────────────────────────────────────────────────────────────────────────
+const saveAiSuggestions = onCall(
+    {
+        region:         'southamerica-east1',
+        cors:           ALLOWED_CORS_ORIGINS,
+        timeoutSeconds: 60,
+    },
+    async (request) => {
+        if (!request.auth) throw new HttpsError('unauthenticated', 'Autenticação obrigatória.');
+        const db = getFirestore();
+        const profileSnap = await db.collection('user_profiles').doc(request.auth.uid).get();
+        if (!profileSnap.exists || profileSnap.data().isSuperAdmin !== true) {
+            throw new HttpsError('permission-denied', 'Apenas SuperAdmins.');
+        }
+
+        const { target, id, suggestions = {}, references_to_add = [], source = 'manual_ai' } = request.data || {};
+        if (!target || !id) throw new HttpsError('invalid-argument', 'target e id obrigatórios.');
+        const collName = target === 'group' ? 'substance_groups' : 'medication_profiles';
+        const docRef = db.collection(collName).doc(id);
+
+        // Constrói patch dot-path → valor
+        const patch = {};
+        const fieldsChanged = [];
+        for (const [path, value] of Object.entries(suggestions)) {
+            patch[path] = value;
+            fieldsChanged.push(path);
+            // remove pending entry
+            patch[`pending_ai_review.${path}`] = FieldValue.delete();
+        }
+        if (Array.isArray(references_to_add) && references_to_add.length > 0) {
+            patch.references = FieldValue.arrayUnion(...references_to_add.map(r => ({
+                id: r.id || `ref_${Date.now()}`,
+                citation: r.citation || '',
+                source:   r.source || 'Outro',
+                url:      r.url || null,
+                year:     r.year || null,
+                fields_covered: Array.isArray(r.fields_covered) ? r.fields_covered : [],
+                created_at: new Date(),
+            })));
+        }
+        patch.updated_at = FieldValue.serverTimestamp();
+        patch.edit_history = FieldValue.arrayUnion({
+            user_uid: request.auth.uid,
+            user_name: request.auth.token?.email || 'super_admin',
+            at: new Date(),
+            fields: fieldsChanged,
+            note: `[${source}]`,
+        });
+
+        await docRef.update(patch);
+        return { success: true, target, id, fieldsChanged };
+    }
+);
+
+module.exports = {
+    enrichMedicationProfile,
+    enrichBatch,
+    saveAiSuggestions,
+    FIELD_SCHEMA,
+    DEFAULT_AI_SETTINGS,
+    // utilitários reutilizados em enrichBatch:
+    getAiSettings,
+    computeSpend,
+    logUsage,
+    calcCost,
+    resolveProvider,
+    loadTargetContext,
+    buildPrompt,
+    callGemini,
+    callAnthropic,
+};

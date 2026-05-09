@@ -238,6 +238,30 @@ service cloud.firestore {
       allow write: if isSuperAdmin();
     }
 
+    // --- 10e. MEDICATION PROFILES (camada de enriquecimento clínico) ---
+    // Espelho do catalog_versions ativo + bloco específico do produto.
+    // Leitura aberta para autenticados (futuramente exposto a médicos);
+    // escrita restrita a SuperAdmin (UI dedicada em super_admin.html).
+    match /medication_profiles/{medId} {
+      allow read: if isAuthenticated();
+      allow write: if isSuperAdmin();
+    }
+
+    // --- 10f. SUBSTANCE GROUPS (clínico por princípio ativo + concentração + forma) ---
+    // Agrupa marcas com mesma farmacologia para edição em lote.
+    match /substance_groups/{groupId} {
+      allow read: if isAuthenticated();
+      allow write: if isSuperAdmin();
+    }
+
+    // --- 10g. AI USAGE LOGS (auditoria de chamadas IA / controle de gastos) ---
+    // Backend grava via Admin SDK (bypass). Cliente só lê (SuperAdmin).
+    match /ai_usage_logs/{logId} {
+      allow read: if isSuperAdmin();
+      allow create: if isAuthenticated();
+      allow update, delete: if false;
+    }
+
     // --- 11. TEMPLATES DE PRESCRIÇÃO DO SISTEMA (GLOBAIS) ---
     // Leitura: qualquer usuário logado (protocolos compartilhados)
     // Escrita: apenas SuperAdmins

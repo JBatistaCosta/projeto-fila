@@ -9,6 +9,9 @@ const logger = require("firebase-functions/logger");
 const { archivePatientData } = require("./history.js");
 const { getAuth } = require("firebase-admin/auth");
 const { transformRows, loadToFirestore, reprocessRegexFields, normalizeSearch, enrichDocument } = require("./cmedTransform.js");
+const { syncMedicationProfiles, runSync: runProfilesSync } = require("./medicationProfiles.js");
+const { enrichMedicationProfile, enrichBatch, saveAiSuggestions } = require("./aiEnrichment.js");
+const { onBulaUpload } = require("./bulaPipeline.js");
 const crypto = require('crypto');
 const { Resend } = require("resend");
 const { defineSecret } = require("firebase-functions/params");
@@ -1599,6 +1602,19 @@ exports.onCmedFileUpload = onObjectFinalized(
             });
 
             logger.info(`[ETL CF] Concluído: runId=${runId}, versão=${versionId}, ${totalSaved} docs`);
+
+            // ── Auto-sync medication_profiles (best-effort) ──────────────
+            try {
+                logger.info(`[ETL CF] Disparando auto-sync de medication_profiles para versão ${versionId}…`);
+                const syncResult = await runProfilesSync({
+                    versionId,
+                    runId: `profsync_auto_${runId}`,
+                    triggeredBy: 'auto:onCmedFileUpload',
+                });
+                logger.info(`[ETL CF] Auto-sync OK — ${syncResult.processed} profiles, ${syncResult.groups} grupos`);
+            } catch (err) {
+                logger.warn('[ETL CF] Auto-sync de profiles falhou (não bloqueante):', err.message);
+            }
             return null;
 
         } catch (err) {
@@ -2561,3 +2577,12 @@ exports.markDiscontinued = onCall(
         }
     }
 );
+
+// ─────────────────────────────────────────────────────────────────────────────
+// MEDICATION PROFILES — camada de enriquecimento clínico (v2)
+// ─────────────────────────────────────────────────────────────────────────────
+exports.syncMedicationProfiles  = syncMedicationProfiles;
+exports.enrichMedicationProfile = enrichMedicationProfile;
+exports.enrichBatch             = enrichBatch;
+exports.saveAiSuggestions       = saveAiSuggestions;
+exports.onBulaUpload            = onBulaUpload;

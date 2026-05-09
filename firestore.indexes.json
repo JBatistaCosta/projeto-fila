@@ -75,6 +75,74 @@
           "order": "DESCENDING"
         }
       ]
+    },
+    {
+      "collectionGroup": "medication_profiles",
+      "queryScope": "COLLECTION",
+      "fields": [
+        { "fieldPath": "enrichment_status", "order": "ASCENDING" },
+        { "fieldPath": "cmed.therapeutic_class", "order": "ASCENDING" }
+      ]
+    },
+    {
+      "collectionGroup": "medication_profiles",
+      "queryScope": "COLLECTION",
+      "fields": [
+        { "fieldPath": "enrichment_status", "order": "ASCENDING" },
+        { "fieldPath": "cmed.control_type", "order": "ASCENDING" }
+      ]
+    },
+    {
+      "collectionGroup": "medication_profiles",
+      "queryScope": "COLLECTION",
+      "fields": [
+        { "fieldPath": "substance_group_id", "order": "ASCENDING" },
+        { "fieldPath": "updated_at", "order": "DESCENDING" }
+      ]
+    },
+    {
+      "collectionGroup": "medication_profiles",
+      "queryScope": "COLLECTION",
+      "fields": [
+        { "fieldPath": "updated_at", "order": "DESCENDING" }
+      ]
+    },
+    {
+      "collectionGroup": "substance_groups",
+      "queryScope": "COLLECTION",
+      "fields": [
+        { "fieldPath": "enrichment_status", "order": "ASCENDING" },
+        { "fieldPath": "substance", "order": "ASCENDING" }
+      ]
+    },
+    {
+      "collectionGroup": "substance_groups",
+      "queryScope": "COLLECTION",
+      "fields": [
+        { "fieldPath": "member_count", "order": "DESCENDING" }
+      ]
+    },
+    {
+      "collectionGroup": "substance_groups",
+      "queryScope": "COLLECTION",
+      "fields": [
+        { "fieldPath": "updated_at", "order": "DESCENDING" }
+      ]
+    },
+    {
+      "collectionGroup": "ai_usage_logs",
+      "queryScope": "COLLECTION",
+      "fields": [
+        { "fieldPath": "provider", "order": "ASCENDING" },
+        { "fieldPath": "at", "order": "DESCENDING" }
+      ]
+    },
+    {
+      "collectionGroup": "ai_usage_logs",
+      "queryScope": "COLLECTION",
+      "fields": [
+        { "fieldPath": "at", "order": "DESCENDING" }
+      ]
     }
   ],
   "fieldOverrides": [
