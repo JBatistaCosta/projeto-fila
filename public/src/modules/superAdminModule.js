@@ -7,6 +7,8 @@ import { onAuthStateChanged, signOut } from "https://www.gstatic.com/firebasejs/
 import { doc, getDoc } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
 import { MedicationProfilesPage } from '../ui/MedicationProfilesPage.js';
 import { MedicationProfileModal } from '../ui/MedicationProfileModal.js';
+import { AiSettingsPage } from '../ui/AiSettingsPage.js';
+import { AiUsagePage } from '../ui/AiUsagePage.js';
 
 const TABS = {
     medications: { label: 'Medicamentos', icon: 'pill' },
@@ -106,15 +108,11 @@ function switchTab(tabKey) {
         });
         currentPage.render();
     } else if (tabKey === 'ai_settings') {
-        main.innerHTML = `<div class="p-8 text-slate-400">
-            <h2 class="text-2xl font-bold text-white mb-4">Configurações IA</h2>
-            <p>Em implementação. Por ora as configurações são geridas em <code>system_config/ai_settings</code>.</p>
-        </div>`;
+        currentPage = new AiSettingsPage(main);
+        currentPage.render();
     } else if (tabKey === 'ai_usage') {
-        main.innerHTML = `<div class="p-8 text-slate-400">
-            <h2 class="text-2xl font-bold text-white mb-4">Uso & Custos da IA</h2>
-            <p>Painel de gastos por provedor — em implementação.</p>
-        </div>`;
+        currentPage = new AiUsagePage(main);
+        currentPage.render();
     }
 
     if (window.lucide) window.lucide.createIcons();
