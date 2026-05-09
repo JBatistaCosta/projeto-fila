@@ -9,11 +9,13 @@ import { MedicationProfilesPage } from '../ui/MedicationProfilesPage.js';
 import { MedicationProfileModal } from '../ui/MedicationProfileModal.js';
 import { AiSettingsPage } from '../ui/AiSettingsPage.js';
 import { AiUsagePage } from '../ui/AiUsagePage.js';
+import { AiReviewQueuePage } from '../ui/AiReviewQueuePage.js';
 
 const TABS = {
-    medications: { label: 'Medicamentos', icon: 'pill' },
-    ai_settings: { label: 'Configurações IA', icon: 'sparkles' },
-    ai_usage:    { label: 'Uso & Custos',    icon: 'bar-chart-3' },
+    medications:  { label: 'Medicamentos',     icon: 'pill' },
+    review_queue: { label: 'Fila de revisão',  icon: 'inbox' },
+    ai_settings:  { label: 'Configurações IA', icon: 'sparkles' },
+    ai_usage:     { label: 'Uso & Custos',     icon: 'bar-chart-3' },
 };
 
 let currentTab = 'medications';
@@ -106,6 +108,9 @@ function switchTab(tabKey) {
                 modal.open();
             },
         });
+        currentPage.render();
+    } else if (tabKey === 'review_queue') {
+        currentPage = new AiReviewQueuePage(main);
         currentPage.render();
     } else if (tabKey === 'ai_settings') {
         currentPage = new AiSettingsPage(main);

@@ -525,10 +525,18 @@ async function processOneTarget(db, t, provider, settings) {
             cost_brl: cost,
         };
     }
-    await docRef.set({
-        pending_ai_review: pending,
-        updated_at: FieldValue.serverTimestamp(),
-    }, { merge: true });
+    // Atualiza pending + count em uma transação (evita drift quando o
+    // mesmo path é re-sugerido em runs subsequentes).
+    await db.runTransaction(async (tx) => {
+        const snap = await tx.get(docRef);
+        const existing = (snap.exists && snap.data().pending_ai_review) || {};
+        const merged = { ...existing, ...pending };
+        tx.set(docRef, {
+            pending_ai_review: merged,
+            pending_ai_review_count: Object.keys(merged).length,
+            updated_at: FieldValue.serverTimestamp(),
+        }, { merge: true });
+    });
 
     await logUsage(db, {
         med_id:       t.target === 'profile' ? t.id : null,
@@ -695,7 +703,15 @@ const saveAiSuggestions = onCall(
             });
         }
 
-        await docRef.update(patch);
+        // Atualiza pending_ai_review_count em transação para refletir o
+        // estado pós-operação (paths aceitos + rejeitados deixam de pendentes)
+        await db.runTransaction(async (tx) => {
+            const snap = await tx.get(docRef);
+            const existing = (snap.exists && snap.data().pending_ai_review) || {};
+            const clearedPaths = new Set([...fieldsChanged, ...(Array.isArray(reject_paths) ? reject_paths : [])]);
+            const remaining = Object.keys(existing).filter(k => !clearedPaths.has(k)).length;
+            tx.update(docRef, { ...patch, pending_ai_review_count: remaining });
+        });
         return { success: true, target, id, fieldsChanged, rejected: reject_paths || [] };
     }
 );

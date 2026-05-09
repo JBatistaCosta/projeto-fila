@@ -240,6 +240,33 @@ export async function saveAiSuggestions(target, id, suggestions, { reject_paths 
     return result.data;
 }
 
+/**
+ * Lista todos os documentos (profiles e groups) com pending_ai_review_count > 0,
+ * ordenado por updated_at desc. Retorna { items: [{collection, id, data}] }.
+ */
+export async function listPendingReview({ pageSize = 50, cursor = null } = {}) {
+    const query_ = (await import("https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js"));
+    const { query, where, orderBy, limit, startAfter, getDocs, collection } = query_;
+
+    const fetchFrom = async (collName) => {
+        const constraints = [
+            where('pending_ai_review_count', '>', 0),
+            orderBy('pending_ai_review_count', 'desc'),
+            orderBy('updated_at', 'desc'),
+            limit(pageSize),
+        ];
+        if (cursor && cursor.collection === collName) constraints.push(startAfter(cursor.doc));
+        const snap = await getDocs(query(collection(db, collName), ...constraints));
+        return snap.docs.map(d => ({ collection: collName, id: d.id, data: d.data(), _docSnap: d }));
+    };
+
+    const [profiles, groups] = await Promise.all([
+        fetchFrom('medication_profiles'),
+        fetchFrom('substance_groups'),
+    ]);
+    return { profiles, groups };
+}
+
 /** Listener real-time em etl_runs/{runId}. Retorna unsubscribe. */
 export function watchBatchRun(runId, callback) {
     // import dinâmico de onSnapshot para não inflar o bundle inicial
