@@ -267,6 +267,11 @@ export async function listPendingReview({ pageSize = 50, cursor = null } = {}) {
     return { profiles, groups };
 }
 
+/** Sinaliza cancelamento de um job de lote. */
+export async function cancelBatchRun(runId) {
+    await setDoc(doc(db, 'etl_runs', runId), { cancel_requested: true }, { merge: true });
+}
+
 /** Listener real-time em etl_runs/{runId}. Retorna unsubscribe. */
 export function watchBatchRun(runId, callback) {
     // import dinâmico de onSnapshot para não inflar o bundle inicial

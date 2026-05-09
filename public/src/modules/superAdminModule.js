@@ -10,6 +10,7 @@ import { MedicationProfileModal } from '../ui/MedicationProfileModal.js';
 import { AiSettingsPage } from '../ui/AiSettingsPage.js';
 import { AiUsagePage } from '../ui/AiUsagePage.js';
 import { AiReviewQueuePage } from '../ui/AiReviewQueuePage.js';
+import { listPendingReview } from '../services/medicationProfileService.js';
 
 const TABS = {
     medications:  { label: 'Medicamentos',     icon: 'pill' },
@@ -55,7 +56,25 @@ async function init() {
 
         renderShell(user);
         switchTab('medications');
+        refreshPendingBadge();
     });
+}
+
+async function refreshPendingBadge() {
+    try {
+        const { profiles, groups } = await listPendingReview({ pageSize: 100 });
+        const total = profiles.length + groups.length;
+        const badge = document.getElementById('sa-pending-badge');
+        if (!badge) return;
+        if (total > 0) {
+            badge.textContent = total > 99 ? '99+' : String(total);
+            badge.classList.remove('hidden');
+        } else {
+            badge.classList.add('hidden');
+        }
+    } catch (_) {
+        // falha silenciosa — badge é cosmético
+    }
 }
 
 function renderShell(user) {
@@ -68,7 +87,8 @@ function renderShell(user) {
             <button data-tab="${key}" id="sa-nav-${key}"
                 class="sa-nav-btn w-full flex items-center gap-3 px-4 py-3 rounded-lg text-sm font-medium transition-all duration-200 text-slate-400 hover:bg-slate-900 hover:text-white border border-transparent">
                 <i data-lucide="${info.icon}" class="w-5 h-5"></i>
-                ${info.label}
+                <span class="flex-1 text-left">${info.label}</span>
+                ${key === 'review_queue' ? '<span id="sa-pending-badge" class="hidden text-[10px] font-bold px-1.5 py-0.5 rounded-full bg-amber-600 text-white min-w-[18px] text-center"></span>' : ''}
             </button>
         `).join('');
         nav.querySelectorAll('.sa-nav-btn').forEach(btn => {
@@ -112,6 +132,8 @@ function switchTab(tabKey) {
     } else if (tabKey === 'review_queue') {
         currentPage = new AiReviewQueuePage(main);
         currentPage.render();
+        // Refresca badge após exibir a fila (user pode ter aceito/rejeitado items)
+        setTimeout(refreshPendingBadge, 2000);
     } else if (tabKey === 'ai_settings') {
         currentPage = new AiSettingsPage(main);
         currentPage.render();

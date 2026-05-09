@@ -9,6 +9,7 @@ const { defineSecret } = require("firebase-functions/params");
 const logger = require("firebase-functions/logger");
 
 const anthropicKey = defineSecret("ANTHROPIC_API_KEY");
+const resendKey    = defineSecret("RESEND_API_KEY");
 
 const ALLOWED_CORS_ORIGINS = [
     'https://fila-atendimento-472912.firebaseapp.com',
@@ -193,6 +194,77 @@ function calcCost(providerCfg, tokensIn, tokensOut) {
     const inCost  = (tokensIn  / 1000) * (providerCfg.input_cost_per_1k_brl  || 0);
     const outCost = (tokensOut / 1000) * (providerCfg.output_cost_per_1k_brl || 0);
     return Number((inCost + outCost).toFixed(6));
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Alerta de soft cap via Resend — dispara se >80% do limite diário ou mensal.
+// Tem cooldown de 4h para não spam-ar. Falhas são silenciosas (não bloqueiam).
+// ─────────────────────────────────────────────────────────────────────────────
+
+async function sendAiCapAlert(db, settings, provider, spend, providerCfg) {
+    const alertEmail = settings.alert_email;
+    if (!alertEmail) return;
+
+    // Cooldown: só envia se nunca enviou ou se faz mais de 4h desde o último
+    const lastSentAt = settings.last_alert_sent_at?.toDate?.() || null;
+    if (lastSentAt && (Date.now() - lastSentAt.getTime()) < 4 * 60 * 60 * 1000) return;
+
+    const apiKey = process.env.RESEND_API_KEY || resendKey.value();
+    if (!apiKey) return;
+
+    const dailyPct   = providerCfg.daily_cap_brl   ? Math.round((spend.daily   / providerCfg.daily_cap_brl)   * 100) : 0;
+    const monthlyPct = providerCfg.monthly_cap_brl ? Math.round((spend.monthly / providerCfg.monthly_cap_brl) * 100) : 0;
+    const threshold  = settings.alert_at_percent || 80;
+
+    const html = `
+        <div style="font-family:sans-serif;background:#0f172a;color:#e2e8f0;padding:32px;border-radius:12px;max-width:500px;">
+            <h2 style="color:#fbbf24;margin:0 0 8px;">⚠️ Alerta de gasto IA — RegexMed</h2>
+            <p style="color:#94a3b8;margin:0 0 20px;">O limite configurado foi atingido para o provedor <strong style="color:#e2e8f0">${provider}</strong>.</p>
+            <table style="width:100%;border-collapse:collapse;font-size:14px;">
+                <tr>
+                    <td style="padding:8px;border:1px solid #334155;color:#94a3b8;">Gasto hoje</td>
+                    <td style="padding:8px;border:1px solid #334155;color:#fbbf24;font-weight:bold;">R$ ${spend.daily.toFixed(4)} (${dailyPct}% do limite diário)</td>
+                </tr>
+                <tr>
+                    <td style="padding:8px;border:1px solid #334155;color:#94a3b8;">Gasto no mês</td>
+                    <td style="padding:8px;border:1px solid #334155;color:#fbbf24;font-weight:bold;">R$ ${spend.monthly.toFixed(4)} (${monthlyPct}% do limite mensal)</td>
+                </tr>
+                <tr>
+                    <td style="padding:8px;border:1px solid #334155;color:#94a3b8;">Limite diário</td>
+                    <td style="padding:8px;border:1px solid #334155;">R$ ${providerCfg.daily_cap_brl}</td>
+                </tr>
+                <tr>
+                    <td style="padding:8px;border:1px solid #334155;color:#94a3b8;">Limite mensal</td>
+                    <td style="padding:8px;border:1px solid #334155;">R$ ${providerCfg.monthly_cap_brl}</td>
+                </tr>
+            </table>
+            <p style="color:#64748b;font-size:12px;margin-top:20px;">
+                Alerta configurado em ${threshold}% do limite. Acesse Configurações IA para ajustar os caps.
+            </p>
+        </div>`;
+
+    try {
+        const res = await fetch('https://api.resend.com/emails', {
+            method: 'POST',
+            headers: { 'Authorization': `Bearer ${apiKey}`, 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+                from: 'RegexMed <noreply@mail.regexmed.com.br>',
+                to: [alertEmail],
+                subject: `[RegexMed] Alerta: gasto IA ${provider} ≥ ${threshold}% do limite`,
+                html,
+            }),
+        });
+        if (res.ok) {
+            // Registra envio para cooldown
+            await db.collection('system_config').doc('ai_settings').update({
+                last_alert_sent_at: require('firebase-admin/firestore').FieldValue.serverTimestamp(),
+            });
+        } else {
+            logger.warn('[sendAiCapAlert] Resend retornou', res.status);
+        }
+    } catch (err) {
+        logger.warn('[sendAiCapAlert] falha ao enviar:', err.message);
+    }
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -396,7 +468,7 @@ const enrichMedicationProfile = onCall(
         cors:           ALLOWED_CORS_ORIGINS,
         timeoutSeconds: 120,
         memory:         '512MiB',
-        secrets:        [anthropicKey],
+        secrets:        [anthropicKey, resendKey],
     },
     async (request) => {
         if (!request.auth) throw new HttpsError('unauthenticated', 'Autenticação obrigatória.');
@@ -430,7 +502,10 @@ const enrichMedicationProfile = onCall(
         const exceedsAlertThreshold =
             dailyPct   >= (settings.alert_at_percent || 80) ||
             monthlyPct >= (settings.alert_at_percent || 80);
-        // (envio de email fica para fase posterior — aqui apenas marca no retorno)
+        if (exceedsAlertThreshold) {
+            // fire-and-forget — não bloqueia a resposta da IA
+            sendAiCapAlert(db, settings, resolvedProvider, spend, providerCfg).catch(() => {});
+        }
 
         // ── Carrega contexto do alvo ────────────────────────────────────
         const ctx = await loadTargetContext(db, target, id);
@@ -732,4 +807,5 @@ module.exports = {
     buildPrompt,
     callGemini,
     callAnthropic,
+    sendAiCapAlert,
 };

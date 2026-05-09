@@ -2,9 +2,10 @@
 // Modal de edição do grupo de princípio ativo (substance_groups).
 // Edição aqui afeta TODOS os medicamentos do grupo (via merge na leitura do profile).
 
-import { getSubstanceGroup, updateSubstanceGroup, enrichBatchStart, watchBatchRun, saveAiSuggestions } from '../services/medicationProfileService.js';
+import { getSubstanceGroup, updateSubstanceGroup, saveAiSuggestions } from '../services/medicationProfileService.js';
 import { EnrichmentField } from './EnrichmentField.js';
 import { TreatmentProtocolsEditor } from './TreatmentProtocolsEditor.js';
+import { AiBatchModal } from './AiBatchModal.js';
 
 const CLINICAL_FIELDS = [
     'clinical.administration_route',
@@ -110,9 +111,13 @@ export class SubstanceGroupModal {
                 </div>
             </div>
 
-            <div class="px-6 py-4 border-t border-slate-800 flex items-center justify-between bg-slate-900/40">
-                <span id="sg-status" class="text-xs text-slate-400"></span>
-                <div class="flex gap-2">
+            <div class="px-6 py-4 border-t border-slate-800 flex items-center justify-between bg-slate-900/40 gap-2">
+                <span id="sg-status" class="text-xs text-slate-400 flex-1"></span>
+                <div class="flex gap-2 flex-wrap justify-end">
+                    ${Object.keys(this.group.pending_ai_review || {}).length > 0 ? `
+                    <button class="sg-reject-all px-3 py-1.5 rounded-lg bg-slate-700 hover:bg-slate-600 text-slate-300 text-xs">Rejeitar tudo (${Object.keys(this.group.pending_ai_review).length})</button>
+                    <button class="sg-accept-all px-3 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-500 text-white text-xs font-medium">Aceitar tudo (${Object.keys(this.group.pending_ai_review).length})</button>
+                    ` : ''}
                     <button class="sg-cancel px-4 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-sm">Cancelar</button>
                     <button class="sg-save px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-sm font-medium disabled:opacity-50" disabled>
                         Salvar mudanças
@@ -129,6 +134,8 @@ export class SubstanceGroupModal {
         modal.querySelector('.sg-save').addEventListener('click', () => this._handleSave());
         modal.querySelector('#sg-batch-toggle').addEventListener('change', (e) => this._toggleBatchMode(e.target.checked));
         modal.querySelector('#sg-batch-run').addEventListener('click', () => this._handleBatchRun());
+        modal.querySelector('.sg-accept-all')?.addEventListener('click', () => this._handleAcceptAll());
+        modal.querySelector('.sg-reject-all')?.addEventListener('click', () => this._handleRejectAll());
 
         // Renderiza campos clínicos
         const fieldsContainer = modal.querySelector('#sg-fields');
@@ -251,39 +258,52 @@ export class SubstanceGroupModal {
         if (runBtn) runBtn.classList.toggle('hidden', this.batchSet.size === 0);
     }
 
-    async _handleBatchRun() {
+    _handleBatchRun() {
         const fields = Array.from(this.batchSet);
         if (!fields.length) return;
-        const batchSizeStr = prompt('Tamanho de etapa (default 5):', '5');
-        if (batchSizeStr === null) return;
-        const delayStr     = prompt('Delay entre etapas em segundos (default 30):', '30');
-        if (delayStr === null) return;
-        const stages = {
-            batch_size:     parseInt(batchSizeStr, 10) || 5,
-            delay_seconds:  parseInt(delayStr, 10) || 30,
-            max_parallel:   3,
-        };
-        const status = this.element.querySelector('#sg-status');
-        status.textContent = 'Iniciando lote IA…';
-        try {
-            const { runId } = await enrichBatchStart(
-                [{ target: 'group', id: this.groupId, fields }],
-                stages,
-                { provider: 'auto' }
-            );
-            status.textContent = `Job iniciado: ${runId}`;
-            const unsubPromise = watchBatchRun(runId, (run) => {
-                if (!run) return;
-                status.textContent = `[${run.status}] ${run.processed || 0}/${run.total || '?'} · custo R$ ${(run.total_cost_brl || 0).toFixed(4)}`;
-                if (run.status === 'completed' || run.status === 'cancelled') {
+        const batchModal = new AiBatchModal({
+            targets: [{ target: 'group', id: this.groupId, fields }],
+            onComplete: ({ status }) => {
+                if (status === 'completed') {
                     setTimeout(() => {
                         this.close();
                         new SubstanceGroupModal(this.groupId).open();
-                    }, 1500);
+                    }, 800);
                 }
-            });
-            // descarta unsub quando modal fechar (best-effort)
-            this._batchUnsub = unsubPromise;
+            },
+        });
+        batchModal.open();
+    }
+
+    async _handleAcceptAll() {
+        const pending = this.group.pending_ai_review || {};
+        const paths = Object.keys(pending);
+        if (!paths.length) return;
+        const status = this.element.querySelector('#sg-status');
+        const suggestions = {};
+        for (const path of paths) {
+            suggestions[path] = pending[path].value;
+        }
+        try {
+            status.textContent = 'Aceitando todas as sugestões…';
+            await saveAiSuggestions('group', this.groupId, suggestions, { source: 'batch_review' });
+            status.textContent = `✓ ${paths.length} campo${paths.length === 1 ? '' : 's'} aceito${paths.length === 1 ? '' : 's'}`;
+            setTimeout(() => { this.close(); new SubstanceGroupModal(this.groupId).open(); }, 800);
+        } catch (err) {
+            status.textContent = `✗ ${err.message}`;
+        }
+    }
+
+    async _handleRejectAll() {
+        const pending = this.group.pending_ai_review || {};
+        const paths = Object.keys(pending);
+        if (!paths.length) return;
+        const status = this.element.querySelector('#sg-status');
+        try {
+            status.textContent = 'Rejeitando todas as sugestões…';
+            await saveAiSuggestions('group', this.groupId, {}, { reject_paths: paths, source: 'batch_review_reject' });
+            status.textContent = `✓ ${paths.length} sugestão${paths.length === 1 ? '' : 'ões'} rejeitada${paths.length === 1 ? '' : 's'}`;
+            setTimeout(() => { this.close(); new SubstanceGroupModal(this.groupId).open(); }, 800);
         } catch (err) {
             status.textContent = `✗ ${err.message}`;
         }

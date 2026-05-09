@@ -7,7 +7,7 @@
 //   - Bloco "Específico do produto" (editável: bula, manufacturer_warnings, etc.)
 //   - Referências do produto
 
-import { getProfileMerged, updateProfile, uploadBula } from '../services/medicationProfileService.js';
+import { getProfileMerged, updateProfile, uploadBula, saveAiSuggestions } from '../services/medicationProfileService.js';
 import { EnrichmentField } from './EnrichmentField.js';
 import { SubstanceGroupModal } from './SubstanceGroupModal.js';
 
@@ -180,9 +180,13 @@ export class MedicationProfileModal {
                 </details>
             </div>
 
-            <div class="px-6 py-4 border-t border-slate-800 flex items-center justify-between bg-slate-900/40">
-                <span id="mp-status" class="text-xs text-slate-400"></span>
-                <div class="flex gap-2">
+            <div class="px-6 py-4 border-t border-slate-800 flex items-center justify-between bg-slate-900/40 gap-2">
+                <span id="mp-status" class="text-xs text-slate-400 flex-1"></span>
+                <div class="flex gap-2 flex-wrap justify-end">
+                    ${Object.keys(this.profile.pending_ai_review || {}).length > 0 ? `
+                    <button class="mp-reject-all px-3 py-1.5 rounded-lg bg-slate-700 hover:bg-slate-600 text-slate-300 text-xs">Rejeitar tudo (${Object.keys(this.profile.pending_ai_review).length})</button>
+                    <button class="mp-accept-all px-3 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-500 text-white text-xs font-medium">Aceitar tudo (${Object.keys(this.profile.pending_ai_review).length})</button>
+                    ` : ''}
                     <button class="mp-cancel px-4 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-sm">Cancelar</button>
                     <button class="mp-save px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-sm font-medium disabled:opacity-50" disabled>
                         Salvar mudanças
@@ -197,6 +201,8 @@ export class MedicationProfileModal {
         modal.querySelector('.mp-close').addEventListener('click', () => this.close());
         modal.querySelector('.mp-cancel').addEventListener('click', () => this.close());
         modal.querySelector('.mp-save').addEventListener('click', () => this._handleSave());
+        modal.querySelector('.mp-accept-all')?.addEventListener('click', () => this._handleAcceptAll());
+        modal.querySelector('.mp-reject-all')?.addEventListener('click', () => this._handleRejectAll());
         modal.querySelector('.mp-open-group').addEventListener('click', () => {
             if (!this.profile.substance_group_id) return;
             const groupModal = new SubstanceGroupModal(this.profile.substance_group_id);
@@ -276,6 +282,40 @@ export class MedicationProfileModal {
         btn.disabled = this.dirty.size === 0;
         const status = this.element.querySelector('#mp-status');
         if (status) status.textContent = this.dirty.size > 0 ? `${this.dirty.size} alterações pendentes` : '';
+    }
+
+    async _handleAcceptAll() {
+        const pending = this.profile.pending_ai_review || {};
+        const paths = Object.keys(pending);
+        if (!paths.length) return;
+        const status = this.element.querySelector('#mp-status');
+        const suggestions = {};
+        for (const path of paths) {
+            suggestions[path] = pending[path].value;
+        }
+        try {
+            status.textContent = 'Aceitando todas as sugestões…';
+            await saveAiSuggestions('profile', this.medId, suggestions, { source: 'batch_review' });
+            status.textContent = `✓ ${paths.length} campo${paths.length === 1 ? '' : 's'} aceito${paths.length === 1 ? '' : 's'}`;
+            setTimeout(() => { this.close(); new MedicationProfileModal(this.medId).open(); }, 800);
+        } catch (err) {
+            status.textContent = `✗ ${err.message}`;
+        }
+    }
+
+    async _handleRejectAll() {
+        const pending = this.profile.pending_ai_review || {};
+        const paths = Object.keys(pending);
+        if (!paths.length) return;
+        const status = this.element.querySelector('#mp-status');
+        try {
+            status.textContent = 'Rejeitando todas as sugestões…';
+            await saveAiSuggestions('profile', this.medId, {}, { reject_paths: paths, source: 'batch_review_reject' });
+            status.textContent = `✓ ${paths.length} sugestão${paths.length === 1 ? '' : 'ões'} rejeitada${paths.length === 1 ? '' : 's'}`;
+            setTimeout(() => { this.close(); new MedicationProfileModal(this.medId).open(); }, 800);
+        } catch (err) {
+            status.textContent = `✗ ${err.message}`;
+        }
     }
 
     async _handleSave() {
