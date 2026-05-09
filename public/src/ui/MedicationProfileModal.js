@@ -229,6 +229,7 @@ export class MedicationProfileModal {
             'product_specific.product_notes':         { label: 'Observações do produto', type: 'string' },
             'product_specific.storage':               { label: 'Armazenamento (objeto)', type: 'object' },
         };
+        const pending = this.profile.pending_ai_review || {};
         for (const path of PRODUCT_FIELDS) {
             const value = pickByPath(this.profile, path);
             const field = new EnrichmentField({
@@ -238,9 +239,34 @@ export class MedicationProfileModal {
                 target: { kind: 'profile', id: this.medId },
                 onChange: () => { this.dirty.add(path); this._refreshSaveBtn(); },
                 disabled: false,
+                pendingSuggestion: pending[path] || null,
             });
             this.fields.set(path, field);
             fieldsContainer.appendChild(field.render());
+        }
+
+        // Banner de bula extraction pendente (sugestões geradas pelo trigger onBulaUpload)
+        const bulaExtraction = this.profile.bula_extraction;
+        if (bulaExtraction && bulaExtraction.status === 'ready_review' && bulaExtraction.suggestions) {
+            const banner = document.createElement('div');
+            banner.className = 'mt-4 p-3 rounded-lg bg-violet-900/30 border border-violet-700/60';
+            const suggCount = Object.keys(bulaExtraction.suggestions.clinical || {}).length;
+            const protoCount = (bulaExtraction.suggestions.treatment_protocols || []).length;
+            const refCount = (bulaExtraction.suggestions.suggested_references || []).length;
+            banner.innerHTML = `
+                <div class="text-xs font-bold text-violet-300 uppercase tracking-wider mb-1">📄 Sugestões da bula</div>
+                <p class="text-xs text-slate-300 mb-2">
+                    A IA extraiu da bula: <strong>${suggCount}</strong> campos clínicos,
+                    <strong>${protoCount}</strong> protocolos, <strong>${refCount}</strong> referências.
+                    Custo: R$ ${(bulaExtraction.cost_brl || 0).toFixed(4)} ·
+                    Provedor: ${escape(bulaExtraction.provider || '?')}
+                </p>
+                <p class="text-[10px] text-slate-500">
+                    Estas sugestões aplicam-se ao <strong>grupo</strong> deste medicamento.
+                    Abra o grupo e revise os campos com banner amarelo.
+                </p>
+            `;
+            fieldsContainer.appendChild(banner);
         }
     }
 

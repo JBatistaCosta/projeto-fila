@@ -235,8 +235,8 @@ export async function enrichBatchStart(targets, stages, { provider = 'auto' } = 
 }
 
 /** Promove sugestões aprovadas para campos definitivos. */
-export async function saveAiSuggestions(target, id, suggestions, { references_to_add = [], source = 'manual_ai' } = {}) {
-    const result = await _saveCallable({ target, id, suggestions, references_to_add, source });
+export async function saveAiSuggestions(target, id, suggestions, { reject_paths = [], references_to_add = [], source = 'manual_ai' } = {}) {
+    const result = await _saveCallable({ target, id, suggestions, reject_paths, references_to_add, source });
     return result.data;
 }
 

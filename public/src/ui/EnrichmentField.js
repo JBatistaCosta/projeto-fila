@@ -13,10 +13,11 @@
 //       onChange: (newValue) => { ... },
 //       onBatchToggle: (checked) => { ... },
 //       batchMode: false,
+//       pendingSuggestion: { value, suggested_at, provider, model, cost_brl }, // opcional
 //   });
 //   container.appendChild(field.render());
 
-import { enrichField } from '../services/medicationProfileService.js';
+import { enrichField, saveAiSuggestions } from '../services/medicationProfileService.js';
 
 /**
  * Schema (vem de FIELD_SCHEMA do backend; subset replicado aqui para UX local).
@@ -52,6 +53,7 @@ export class EnrichmentField {
         this.onBatchToggle = opts.onBatchToggle || (() => {});
         this.batchMode   = !!opts.batchMode;
         this.disabled    = !!opts.disabled;
+        this.pendingSuggestion = opts.pendingSuggestion || null;
         this.element     = null;
     }
 
@@ -92,8 +94,60 @@ export class EnrichmentField {
         const editor = this._buildEditor();
         wrap.appendChild(editor);
 
+        if (this.pendingSuggestion) {
+            wrap.appendChild(this._buildPendingBanner());
+        }
+
         this.element = wrap;
         return wrap;
+    }
+
+    _buildPendingBanner() {
+        const banner = document.createElement('div');
+        banner.className = 'mt-2 p-2 rounded-lg bg-amber-900/20 border border-amber-700/50';
+        const ps = this.pendingSuggestion;
+        const cost = ps.cost_brl != null ? `R$ ${Number(ps.cost_brl).toFixed(5)}` : '';
+        const at = ps.suggested_at?.toDate ? ps.suggested_at.toDate().toLocaleString('pt-BR') : '';
+        banner.innerHTML = `
+            <div class="flex items-center justify-between mb-1">
+                <span class="text-[10px] font-bold text-amber-300 uppercase tracking-wider">
+                    ✨ Sugestão IA pendente · ${escape(ps.provider || '?')} · ${escape(cost)}
+                </span>
+                <span class="text-[10px] text-amber-400/70">${escape(at)}</span>
+            </div>
+            <pre class="bg-slate-950/50 rounded p-1.5 text-xs text-amber-100 max-h-24 overflow-auto whitespace-pre-wrap">${escape(formatSuggestion(ps.value))}</pre>
+            <div class="flex gap-2 justify-end mt-2">
+                <button class="ef-pending-reject px-2 py-1 text-xs rounded bg-slate-800 hover:bg-slate-700 text-slate-300">Rejeitar</button>
+                <button class="ef-pending-accept px-2 py-1 text-xs rounded bg-emerald-600 hover:bg-emerald-500 text-white font-medium">Aceitar</button>
+            </div>
+        `;
+        banner.querySelector('.ef-pending-reject').addEventListener('click', () => this._handlePendingReject(banner));
+        banner.querySelector('.ef-pending-accept').addEventListener('click', () => this._handlePendingAccept(banner));
+        return banner;
+    }
+
+    async _handlePendingAccept(banner) {
+        const value = this.pendingSuggestion?.value;
+        try {
+            // Persiste e limpa pending no backend
+            await saveAiSuggestions(this.target.kind, this.target.id, { [this.path]: value }, { source: 'batch_review' });
+            this.setValue(value);
+            this.onChange(value);
+            this.pendingSuggestion = null;
+            banner.remove();
+        } catch (err) {
+            alert(`Erro ao aceitar: ${err.message}`);
+        }
+    }
+
+    async _handlePendingReject(banner) {
+        try {
+            await saveAiSuggestions(this.target.kind, this.target.id, {}, { reject_paths: [this.path], source: 'batch_review_reject' });
+            this.pendingSuggestion = null;
+            banner.remove();
+        } catch (err) {
+            alert(`Erro ao rejeitar: ${err.message}`);
+        }
     }
 
     _buildEditor() {

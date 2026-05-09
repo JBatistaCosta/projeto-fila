@@ -129,6 +129,7 @@ export class SubstanceGroupModal {
 
         // Renderiza campos clínicos
         const fieldsContainer = modal.querySelector('#sg-fields');
+        const pending = this.group.pending_ai_review || {};
         for (const path of CLINICAL_FIELDS) {
             const initialValue = pickByPath(this.group, path);
             const field = new EnrichmentField({
@@ -138,6 +139,7 @@ export class SubstanceGroupModal {
                 onChange: () => { this.dirty.add(path); this._refreshSaveBtn(); },
                 onBatchToggle: (checked) => this._handleBatchToggle(path, checked),
                 batchMode: this.batchMode,
+                pendingSuggestion: pending[path] || null,
             });
             this.fields.set(path, field);
             fieldsContainer.appendChild(field.render());
@@ -153,6 +155,7 @@ export class SubstanceGroupModal {
             onChange: () => { this.dirty.add('treatment_protocols'); this._refreshSaveBtn(); },
             onBatchToggle: (checked) => this._handleBatchToggle('treatment_protocols', checked),
             batchMode: this.batchMode,
+            pendingSuggestion: pending['treatment_protocols'] || null,
         });
         this.fields.set('treatment_protocols', protoField);
         protocolsContainer.appendChild(protoField.render());

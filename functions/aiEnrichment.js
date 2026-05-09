@@ -655,7 +655,7 @@ const saveAiSuggestions = onCall(
             throw new HttpsError('permission-denied', 'Apenas SuperAdmins.');
         }
 
-        const { target, id, suggestions = {}, references_to_add = [], source = 'manual_ai' } = request.data || {};
+        const { target, id, suggestions = {}, reject_paths = [], references_to_add = [], source = 'manual_ai' } = request.data || {};
         if (!target || !id) throw new HttpsError('invalid-argument', 'target e id obrigatórios.');
         const collName = target === 'group' ? 'substance_groups' : 'medication_profiles';
         const docRef = db.collection(collName).doc(id);
@@ -663,10 +663,14 @@ const saveAiSuggestions = onCall(
         // Constrói patch dot-path → valor
         const patch = {};
         const fieldsChanged = [];
+        // Aceitas: persiste valor + limpa pending
         for (const [path, value] of Object.entries(suggestions)) {
             patch[path] = value;
             fieldsChanged.push(path);
-            // remove pending entry
+            patch[`pending_ai_review.${path}`] = FieldValue.delete();
+        }
+        // Rejeitadas: só apaga pending, sem tocar no campo
+        for (const path of (Array.isArray(reject_paths) ? reject_paths : [])) {
             patch[`pending_ai_review.${path}`] = FieldValue.delete();
         }
         if (Array.isArray(references_to_add) && references_to_add.length > 0) {
@@ -681,16 +685,18 @@ const saveAiSuggestions = onCall(
             })));
         }
         patch.updated_at = FieldValue.serverTimestamp();
-        patch.edit_history = FieldValue.arrayUnion({
-            user_uid: request.auth.uid,
-            user_name: request.auth.token?.email || 'super_admin',
-            at: new Date(),
-            fields: fieldsChanged,
-            note: `[${source}]`,
-        });
+        if (fieldsChanged.length > 0) {
+            patch.edit_history = FieldValue.arrayUnion({
+                user_uid: request.auth.uid,
+                user_name: request.auth.token?.email || 'super_admin',
+                at: new Date(),
+                fields: fieldsChanged,
+                note: `[${source}]`,
+            });
+        }
 
         await docRef.update(patch);
-        return { success: true, target, id, fieldsChanged };
+        return { success: true, target, id, fieldsChanged, rejected: reject_paths || [] };
     }
 );
 
