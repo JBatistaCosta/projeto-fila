@@ -1,0 +1,283 @@
+// src/services/medicationProfileService.js
+// Wrapper Firestore para a camada de enriquecimento clínico.
+// Coleções: medication_profiles, substance_groups, ai_usage_logs.
+
+import { db, auth, storage, functions } from '../config/firebase.js';
+import {
+    doc, getDoc, getDocs, setDoc, updateDoc, collection, query, where,
+    orderBy, limit, startAfter, startAt, endAt, serverTimestamp, arrayUnion,
+} from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+import { httpsCallable } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-functions.js";
+import { ref as storageRef, uploadBytes, getDownloadURL } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-storage.js";
+
+const PAGE_SIZE = 50;
+
+// ── Helpers de path ──────────────────────────────────────────────────────────
+const profilesCol = () => collection(db, 'medication_profiles');
+const groupsCol   = () => collection(db, 'substance_groups');
+const logsCol     = () => collection(db, 'ai_usage_logs');
+const aiSettingsRef = () => doc(db, 'system_config', 'ai_settings');
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Profiles
+// ─────────────────────────────────────────────────────────────────────────────
+
+export async function getProfile(medId) {
+    const snap = await getDoc(doc(profilesCol(), medId));
+    return snap.exists() ? { id: snap.id, ...snap.data() } : null;
+}
+
+/** Listagem paginada com filtros simples. Cursor = último doc da página anterior. */
+export async function listProfiles({ filters = {}, cursor = null, pageSize = PAGE_SIZE } = {}) {
+    const constraints = [];
+    if (filters.enrichmentStatus) {
+        constraints.push(where('enrichment_status', '==', filters.enrichmentStatus));
+    }
+    if (filters.therapeuticClass) {
+        constraints.push(where('cmed.therapeutic_class', '==', filters.therapeuticClass));
+    }
+    if (filters.controlType) {
+        constraints.push(where('cmed.control_type', '==', filters.controlType));
+    }
+    if (filters.substanceGroupId) {
+        constraints.push(where('substance_group_id', '==', filters.substanceGroupId));
+    }
+    constraints.push(orderBy('updated_at', 'desc'));
+    if (cursor) constraints.push(startAfter(cursor));
+    constraints.push(limit(pageSize));
+
+    const snap = await getDocs(query(profilesCol(), ...constraints));
+    return {
+        items: snap.docs.map(d => ({ id: d.id, ...d.data() })),
+        cursor: snap.docs[snap.docs.length - 1] || null,
+        hasMore: snap.size === pageSize,
+    };
+}
+
+/**
+ * Lê o profile + substance_group e retorna a "view mesclada" para a UI.
+ * Resolve overrides em product_specific.clinical_override que vencem o grupo.
+ */
+export async function getProfileMerged(medId) {
+    const profile = await getProfile(medId);
+    if (!profile) return null;
+    let group = null;
+    if (profile.substance_group_id) {
+        group = await getSubstanceGroup(profile.substance_group_id);
+    }
+    const groupClinical   = group?.clinical || {};
+    const overrideClinical = profile.product_specific?.clinical_override || {};
+    const mergedClinical   = { ...groupClinical, ...overrideClinical };
+
+    return {
+        profile,
+        group,
+        merged: {
+            clinical: mergedClinical,
+            treatment_protocols: group?.treatment_protocols || [],
+        },
+    };
+}
+
+/**
+ * Persiste mudanças no profile (apenas product_specific* e references*).
+ * Adiciona entrada em edit_history com user e timestamp.
+ */
+export async function updateProfile(medId, patch, { fieldsChanged = [], note = null } = {}) {
+    const userUid = auth.currentUser?.uid || null;
+    const userName = auth.currentUser?.displayName || auth.currentUser?.email || 'desconhecido';
+    const cleaned = { ...patch, updated_at: serverTimestamp() };
+    cleaned.edit_history = arrayUnion({
+        user_uid: userUid,
+        user_name: userName,
+        at: new Date(),  // serverTimestamp() não funciona dentro de arrayUnion
+        fields: fieldsChanged,
+        note: note || null,
+    });
+    await setDoc(doc(profilesCol(), medId), cleaned, { merge: true });
+}
+
+/** Faz upload da bula PDF para Cloud Storage e atualiza o profile. */
+export async function uploadBula(medId, file) {
+    if (!file) throw new Error('Arquivo obrigatório.');
+    if (file.type !== 'application/pdf') throw new Error('Apenas PDF é aceito.');
+    if (file.size > 10 * 1024 * 1024) throw new Error('Tamanho máximo 10MB.');
+
+    const fileName = file.name.replace(/[^a-zA-Z0-9._-]/g, '_');
+    const path = `bulas/${medId}/${Date.now()}_${fileName}`;
+    const ref  = storageRef(storage, path);
+    await uploadBytes(ref, file, { contentType: 'application/pdf' });
+    const url = await getDownloadURL(ref);
+
+    await updateProfile(medId, {
+        product_specific: {
+            bula_url:         url,
+            bula_uploaded_at: serverTimestamp(),
+            bula_filename:    fileName,
+        },
+    }, { fieldsChanged: ['product_specific.bula_url'] });
+
+    return { url, filename: fileName };
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Substance Groups
+// ─────────────────────────────────────────────────────────────────────────────
+
+export async function getSubstanceGroup(groupId) {
+    const snap = await getDoc(doc(groupsCol(), groupId));
+    return snap.exists() ? { id: snap.id, ...snap.data() } : null;
+}
+
+export async function listSubstanceGroups({ filters = {}, cursor = null, pageSize = PAGE_SIZE } = {}) {
+    const constraints = [];
+    if (filters.enrichmentStatus) {
+        constraints.push(where('enrichment_status', '==', filters.enrichmentStatus));
+    }
+    if (filters.substancePrefix) {
+        // requer índice; usa orderBy substance + range para prefix-search
+        constraints.push(orderBy('substance'));
+        constraints.push(startAt(filters.substancePrefix));
+        constraints.push(endAt(filters.substancePrefix + ''));
+    } else {
+        constraints.push(orderBy('member_count', 'desc'));
+    }
+    if (cursor) constraints.push(startAfter(cursor));
+    constraints.push(limit(pageSize));
+
+    const snap = await getDocs(query(groupsCol(), ...constraints));
+    return {
+        items: snap.docs.map(d => ({ id: d.id, ...d.data() })),
+        cursor: snap.docs[snap.docs.length - 1] || null,
+        hasMore: snap.size === pageSize,
+    };
+}
+
+export async function updateSubstanceGroup(groupId, patch, { fieldsChanged = [], note = null } = {}) {
+    const userUid = auth.currentUser?.uid || null;
+    const userName = auth.currentUser?.displayName || auth.currentUser?.email || 'desconhecido';
+    const cleaned = { ...patch, updated_at: serverTimestamp() };
+    cleaned.edit_history = arrayUnion({
+        user_uid: userUid,
+        user_name: userName,
+        at: new Date(),
+        fields: fieldsChanged,
+        note: note || null,
+    });
+    await setDoc(doc(groupsCol(), groupId), cleaned, { merge: true });
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Referências (product-level ou group-level)
+// ─────────────────────────────────────────────────────────────────────────────
+
+export async function addReference(target, id, ref) {
+    const target_doc = target === 'group'
+        ? doc(groupsCol(), id)
+        : doc(profilesCol(), id);
+    await updateDoc(target_doc, {
+        references: arrayUnion({
+            id: ref.id || `ref_${Date.now()}`,
+            citation: ref.citation || '',
+            source:   ref.source || 'Outro',
+            url:      ref.url || null,
+            year:     ref.year || null,
+            fields_covered: Array.isArray(ref.fields_covered) ? ref.fields_covered : [],
+            created_at: new Date(),
+        }),
+        updated_at: serverTimestamp(),
+    });
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// AI Settings
+// ─────────────────────────────────────────────────────────────────────────────
+
+export async function getAiSettings() {
+    const snap = await getDoc(aiSettingsRef());
+    return snap.exists() ? snap.data() : null;
+}
+
+export async function updateAiSettings(patch) {
+    await setDoc(aiSettingsRef(), { ...patch, updated_at: serverTimestamp() }, { merge: true });
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Callables
+// ─────────────────────────────────────────────────────────────────────────────
+
+const _syncCallable    = httpsCallable(functions, 'syncMedicationProfiles');
+const _enrichCallable  = httpsCallable(functions, 'enrichMedicationProfile');
+const _batchCallable   = httpsCallable(functions, 'enrichBatch');
+const _saveCallable    = httpsCallable(functions, 'saveAiSuggestions');
+
+export async function syncProfiles({ versionId = null, runId = null } = {}) {
+    const result = await _syncCallable({ versionId, runId });
+    return result.data;
+}
+
+/**
+ * Pede sugestão IA para um campo (ou conjunto pequeno de campos) de um alvo.
+ * Não persiste — UI revisa e aprova depois via saveAiSuggestions.
+ */
+export async function enrichField(target, id, fields, { provider = 'auto', bulaText = null } = {}) {
+    const result = await _enrichCallable({ target, id, fields, provider, bulaText });
+    return result.data;
+}
+
+/**
+ * Inicia um job em lote escalonado. Retorna { runId } imediatamente — UI pode
+ * escutar etl_runs/{runId} para progresso real-time.
+ */
+export async function enrichBatchStart(targets, stages, { provider = 'auto' } = {}) {
+    const result = await _batchCallable({ targets, stages, provider });
+    return result.data;
+}
+
+/** Promove sugestões aprovadas para campos definitivos. */
+export async function saveAiSuggestions(target, id, suggestions, { references_to_add = [], source = 'manual_ai' } = {}) {
+    const result = await _saveCallable({ target, id, suggestions, references_to_add, source });
+    return result.data;
+}
+
+/** Listener real-time em etl_runs/{runId}. Retorna unsubscribe. */
+export function watchBatchRun(runId, callback) {
+    // import dinâmico de onSnapshot para não inflar o bundle inicial
+    return import("https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js").then(({ onSnapshot, doc: docFn }) => {
+        return onSnapshot(docFn(db, 'etl_runs', runId), (snap) => {
+            callback(snap.exists() ? { id: snap.id, ...snap.data() } : null);
+        });
+    });
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// AI Usage logs
+// ─────────────────────────────────────────────────────────────────────────────
+
+export async function getAiUsageSummary({ days = 30 } = {}) {
+    const since = new Date(Date.now() - days * 24 * 60 * 60 * 1000);
+    const snap = await getDocs(query(
+        logsCol(),
+        where('at', '>=', since),
+        orderBy('at', 'desc'),
+        limit(500),
+    ));
+    const byProvider = new Map();
+    let totalBrl = 0;
+    snap.forEach(d => {
+        const r = d.data();
+        const p = r.provider || 'unknown';
+        const cur = byProvider.get(p) || { calls: 0, cost_brl: 0, errors: 0 };
+        cur.calls++;
+        cur.cost_brl += Number(r.cost_brl_estimated || 0);
+        if (r.status === 'error') cur.errors++;
+        byProvider.set(p, cur);
+        totalBrl += Number(r.cost_brl_estimated || 0);
+    });
+    return {
+        totalBrl: Number(totalBrl.toFixed(4)),
+        byProvider: Object.fromEntries(byProvider),
+        sampleSize: snap.size,
+        sinceIso: since.toISOString(),
+    };
+}

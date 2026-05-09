@@ -48,6 +48,11 @@ export const Layout = {
                 <i data-lucide="file-heart" class="w-5 h-5 text-slate-500 group-hover:text-emerald-400"></i>
                 Catálogo CID-10
             </a>
+            <a href="super_admin.html" id="nav-catalog-enriched"
+                class="flex items-center gap-3 px-4 py-3 rounded-lg text-sm font-medium transition-all duration-200 group text-slate-400 hover:bg-slate-900 hover:text-white border border-transparent mt-2">
+                <i data-lucide="pill" class="w-5 h-5 text-slate-500 group-hover:text-rose-400"></i>
+                Catálogo Enriquecido (IA)
+            </a>
             <a href="#" onclick="switchTab('ai-review')" id="nav-ai-review"
                 class="flex items-center gap-3 px-4 py-3 rounded-lg text-sm font-medium transition-all duration-200 group text-slate-400 hover:bg-slate-900 hover:text-white border border-transparent mt-2">
                 <i data-lucide="sparkles" class="w-5 h-5 text-slate-500 group-hover:text-violet-400"></i>

@@ -1,0 +1,297 @@
+// src/ui/SubstanceGroupModal.js
+// Modal de edição do grupo de princípio ativo (substance_groups).
+// Edição aqui afeta TODOS os medicamentos do grupo (via merge na leitura do profile).
+
+import { getSubstanceGroup, updateSubstanceGroup, enrichBatchStart, watchBatchRun, saveAiSuggestions } from '../services/medicationProfileService.js';
+import { EnrichmentField } from './EnrichmentField.js';
+
+const CLINICAL_FIELDS = [
+    'clinical.administration_route',
+    'clinical.pregnancy_risk',
+    'clinical.lactation_risk',
+    'clinical.contraindications',
+    'clinical.food_interactions',
+    'clinical.interactions',
+    'clinical.onset_minutes',
+    'clinical.duration_hours',
+    'clinical.high_alert_reason',
+    'clinical.boxed_warnings',
+    'clinical.monitoring',
+    'clinical.nephrotoxic',
+    'clinical.hepatotoxic',
+    'clinical.ototoxic',
+    'clinical.photosensitive',
+    'clinical.notes',
+];
+
+export class SubstanceGroupModal {
+    constructor(groupId) {
+        this.groupId = groupId;
+        this.group   = null;
+        this.fields  = new Map();          // path → EnrichmentField
+        this.dirty   = new Set();          // paths que foram alterados
+        this.batchMode  = false;
+        this.batchSet   = new Set();
+        this.element    = null;
+    }
+
+    async open() {
+        this.group = await getSubstanceGroup(this.groupId);
+        if (!this.group) {
+            alert(`Grupo ${this.groupId} não encontrado.`);
+            return;
+        }
+        this._render();
+        document.body.appendChild(this.element);
+        if (window.lucide) window.lucide.createIcons();
+    }
+
+    close() {
+        if (this.element) this.element.remove();
+        this.element = null;
+    }
+
+    _render() {
+        const overlay = document.createElement('div');
+        overlay.className = 'fixed inset-0 bg-black/70 z-50 flex items-center justify-center p-4';
+        overlay.addEventListener('click', (e) => { if (e.target === overlay) this.close(); });
+
+        const modal = document.createElement('div');
+        modal.className = 'bg-slate-950 border border-slate-700 rounded-2xl shadow-2xl w-full max-w-4xl max-h-[90vh] flex flex-col overflow-hidden';
+        overlay.appendChild(modal);
+
+        const memberCount = this.group.member_count || 0;
+        modal.innerHTML = `
+            <div class="px-6 py-4 border-b border-slate-800 flex items-start justify-between">
+                <div>
+                    <div class="text-xs text-rose-400 font-bold uppercase tracking-wider mb-1">Grupo de Princípio Ativo</div>
+                    <h2 class="text-xl font-bold text-white">${escape(this.group.display_name || this.group.id)}</h2>
+                    <p class="text-xs text-slate-400 mt-1">
+                        ${escape(this.group.substance || '?')} ·
+                        ${escape(this.group.concentration || '?')} ·
+                        ${escape(this.group.form || '?')} ·
+                        <strong class="text-amber-400">${memberCount} medicamentos no grupo</strong>
+                    </p>
+                </div>
+                <button class="sg-close text-slate-500 hover:text-white text-2xl leading-none">×</button>
+            </div>
+
+            <div class="px-6 py-2 border-b border-slate-800 bg-amber-900/10 text-xs text-amber-200">
+                ⚠️ Mudanças aqui afetam todos os ${memberCount} medicamentos deste grupo.
+            </div>
+
+            <div class="px-6 py-3 border-b border-slate-800 flex items-center gap-3 text-sm">
+                <label class="flex items-center gap-2 text-slate-300">
+                    <input type="checkbox" id="sg-batch-toggle" class="accent-amber-500">
+                    <span>Modo seleção em lote</span>
+                </label>
+                <span id="sg-batch-counter" class="text-xs text-slate-500"></span>
+                <button id="sg-batch-run" class="hidden ml-auto px-3 py-1.5 rounded bg-amber-600 hover:bg-amber-500 text-white text-xs font-medium">
+                    Preencher selecionados com IA…
+                </button>
+            </div>
+
+            <div class="flex-1 overflow-y-auto custom-scrollbar">
+                <div class="px-6 py-5">
+                    <h3 class="text-sm font-semibold text-emerald-400 uppercase tracking-wider mb-3">Clínico geral</h3>
+                    <div id="sg-fields"></div>
+                </div>
+                <div class="px-6 py-5 border-t border-slate-800">
+                    <h3 class="text-sm font-semibold text-emerald-400 uppercase tracking-wider mb-3">Protocolos de tratamento</h3>
+                    <p class="text-xs text-slate-500 mb-2">Editor visual de protocolos será adicionado em fase posterior. Por ora, edite via JSON.</p>
+                    <div id="sg-protocols"></div>
+                </div>
+                <div class="px-6 py-5 border-t border-slate-800">
+                    <h3 class="text-sm font-semibold text-emerald-400 uppercase tracking-wider mb-3">Referências bibliográficas</h3>
+                    <div id="sg-references" class="text-xs text-slate-400"></div>
+                </div>
+            </div>
+
+            <div class="px-6 py-4 border-t border-slate-800 flex items-center justify-between bg-slate-900/40">
+                <span id="sg-status" class="text-xs text-slate-400"></span>
+                <div class="flex gap-2">
+                    <button class="sg-cancel px-4 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-sm">Cancelar</button>
+                    <button class="sg-save px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-sm font-medium disabled:opacity-50" disabled>
+                        Salvar mudanças
+                    </button>
+                </div>
+            </div>
+        `;
+
+        this.element = overlay;
+
+        // Bind
+        modal.querySelector('.sg-close').addEventListener('click', () => this.close());
+        modal.querySelector('.sg-cancel').addEventListener('click', () => this.close());
+        modal.querySelector('.sg-save').addEventListener('click', () => this._handleSave());
+        modal.querySelector('#sg-batch-toggle').addEventListener('change', (e) => this._toggleBatchMode(e.target.checked));
+        modal.querySelector('#sg-batch-run').addEventListener('click', () => this._handleBatchRun());
+
+        // Renderiza campos clínicos
+        const fieldsContainer = modal.querySelector('#sg-fields');
+        for (const path of CLINICAL_FIELDS) {
+            const initialValue = pickByPath(this.group, path);
+            const field = new EnrichmentField({
+                path,
+                value: initialValue,
+                target: { kind: 'group', id: this.groupId },
+                onChange: () => { this.dirty.add(path); this._refreshSaveBtn(); },
+                onBatchToggle: (checked) => this._handleBatchToggle(path, checked),
+                batchMode: this.batchMode,
+            });
+            this.fields.set(path, field);
+            fieldsContainer.appendChild(field.render());
+        }
+
+        // Protocolos (JSON puro por ora)
+        const protocolsContainer = modal.querySelector('#sg-protocols');
+        const protoField = new EnrichmentField({
+            path: 'treatment_protocols',
+            schema: { label: 'treatment_protocols (array)', type: 'array<object>' },
+            value: this.group.treatment_protocols || [],
+            target: { kind: 'group', id: this.groupId },
+            onChange: () => { this.dirty.add('treatment_protocols'); this._refreshSaveBtn(); },
+            onBatchToggle: (checked) => this._handleBatchToggle('treatment_protocols', checked),
+            batchMode: this.batchMode,
+        });
+        this.fields.set('treatment_protocols', protoField);
+        protocolsContainer.appendChild(protoField.render());
+
+        // Referências (read-only por ora)
+        const refsContainer = modal.querySelector('#sg-references');
+        const refs = this.group.references || [];
+        if (!refs.length) {
+            refsContainer.innerHTML = '<em class="text-slate-500">Nenhuma referência cadastrada.</em>';
+        } else {
+            refsContainer.innerHTML = '<ul class="space-y-1">' + refs.map(r => `
+                <li class="flex items-start gap-2">
+                    <span class="text-emerald-400">•</span>
+                    <div>
+                        <strong class="text-slate-200">${escape(r.citation || '?')}</strong>
+                        ${r.year ? `<span class="text-slate-500"> (${escape(r.year)})</span>` : ''}
+                        ${r.url ? `<a href="${escape(r.url)}" target="_blank" class="text-emerald-400 ml-2 underline">link</a>` : ''}
+                        ${(r.fields_covered || []).length ? `<div class="text-[10px] text-slate-500 mt-0.5">Cobre: ${(r.fields_covered || []).map(escape).join(', ')}</div>` : ''}
+                    </div>
+                </li>
+            `).join('') + '</ul>';
+        }
+    }
+
+    _refreshSaveBtn() {
+        const btn = this.element?.querySelector('.sg-save');
+        if (!btn) return;
+        btn.disabled = this.dirty.size === 0;
+        const status = this.element.querySelector('#sg-status');
+        if (status) status.textContent = this.dirty.size > 0 ? `${this.dirty.size} alterações pendentes` : '';
+    }
+
+    _toggleBatchMode(enabled) {
+        this.batchMode = enabled;
+        this.batchSet.clear();
+        // Re-renderiza apenas para mostrar/esconder checkboxes (forma simples: refresh inteiro)
+        const open = !!this.element;
+        if (open) {
+            this.close();
+            this.open();
+            // restaura toggle
+            requestAnimationFrame(() => {
+                const cb = this.element?.querySelector('#sg-batch-toggle');
+                if (cb) cb.checked = enabled;
+            });
+        }
+    }
+
+    _handleBatchToggle(path, checked) {
+        if (checked) this.batchSet.add(path);
+        else this.batchSet.delete(path);
+        const counter = this.element.querySelector('#sg-batch-counter');
+        if (counter) counter.textContent = this.batchSet.size > 0 ? `${this.batchSet.size} campos selecionados` : '';
+        const runBtn = this.element.querySelector('#sg-batch-run');
+        if (runBtn) runBtn.classList.toggle('hidden', this.batchSet.size === 0);
+    }
+
+    async _handleBatchRun() {
+        const fields = Array.from(this.batchSet);
+        if (!fields.length) return;
+        const batchSizeStr = prompt('Tamanho de etapa (default 5):', '5');
+        if (batchSizeStr === null) return;
+        const delayStr     = prompt('Delay entre etapas em segundos (default 30):', '30');
+        if (delayStr === null) return;
+        const stages = {
+            batch_size:     parseInt(batchSizeStr, 10) || 5,
+            delay_seconds:  parseInt(delayStr, 10) || 30,
+            max_parallel:   3,
+        };
+        const status = this.element.querySelector('#sg-status');
+        status.textContent = 'Iniciando lote IA…';
+        try {
+            const { runId } = await enrichBatchStart(
+                [{ target: 'group', id: this.groupId, fields }],
+                stages,
+                { provider: 'auto' }
+            );
+            status.textContent = `Job iniciado: ${runId}`;
+            const unsubPromise = watchBatchRun(runId, (run) => {
+                if (!run) return;
+                status.textContent = `[${run.status}] ${run.processed || 0}/${run.total || '?'} · custo R$ ${(run.total_cost_brl || 0).toFixed(4)}`;
+                if (run.status === 'completed' || run.status === 'cancelled') {
+                    setTimeout(() => {
+                        this.close();
+                        new SubstanceGroupModal(this.groupId).open();
+                    }, 1500);
+                }
+            });
+            // descarta unsub quando modal fechar (best-effort)
+            this._batchUnsub = unsubPromise;
+        } catch (err) {
+            status.textContent = `✗ ${err.message}`;
+        }
+    }
+
+    async _handleSave() {
+        const patch = {};
+        for (const path of this.dirty) {
+            const field = this.fields.get(path);
+            if (!field) continue;
+            setByPath(patch, path, field.value);
+        }
+        const status = this.element.querySelector('#sg-status');
+        try {
+            status.textContent = 'Salvando…';
+            await updateSubstanceGroup(this.groupId, patch, {
+                fieldsChanged: Array.from(this.dirty),
+                note: null,
+            });
+            status.textContent = '✓ Salvo';
+            this.dirty.clear();
+            this._refreshSaveBtn();
+            setTimeout(() => this.close(), 600);
+        } catch (err) {
+            console.error('[SubstanceGroupModal] erro ao salvar:', err);
+            status.textContent = `✗ Erro: ${err.message}`;
+        }
+    }
+}
+
+// ── Helpers de path ─────────────────────────────────────────────────────────
+function pickByPath(obj, path) {
+    if (!obj) return undefined;
+    return path.split('.').reduce((cur, p) => (cur == null ? cur : cur[p]), obj);
+}
+
+function setByPath(obj, path, value) {
+    const parts = path.split('.');
+    let cur = obj;
+    for (let i = 0; i < parts.length - 1; i++) {
+        const p = parts[i];
+        if (cur[p] == null || typeof cur[p] !== 'object') cur[p] = {};
+        cur = cur[p];
+    }
+    cur[parts[parts.length - 1]] = value;
+}
+
+function escape(s) {
+    return String(s ?? '').replace(/[&<>"']/g, m => ({
+        '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+    })[m]);
+}

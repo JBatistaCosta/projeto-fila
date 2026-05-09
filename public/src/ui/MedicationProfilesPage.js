@@ -1,0 +1,228 @@
+// src/ui/MedicationProfilesPage.js
+// Tabela paginada de medication_profiles + ações de sync e abertura de detalhes.
+// Usado dentro de super_admin.html (aba "Medicamentos").
+
+import { listProfiles, syncProfiles } from '../services/medicationProfileService.js';
+
+const ENRICHMENT_LABELS = {
+    pending:        { label: 'Pendente',     cls: 'bg-slate-700 text-slate-300' },
+    partial:        { label: 'Parcial',      cls: 'bg-amber-700 text-amber-100' },
+    complete:       { label: 'Completo',     cls: 'bg-emerald-700 text-emerald-100' },
+    needs_review:   { label: 'Revisar',      cls: 'bg-rose-700 text-rose-100' },
+};
+
+export class MedicationProfilesPage {
+    constructor(container, opts = {}) {
+        this.container = container;
+        this.opts = opts;
+        this.cursor = null;
+        this.cursors = [null]; // pilha para "voltar"
+        this.items = [];
+        this.filters = {};
+        this.loading = false;
+        this.lastSyncResult = null;
+    }
+
+    render() {
+        this.container.innerHTML = `
+            <div class="flex items-center justify-between mb-6">
+                <div>
+                    <h2 class="text-2xl font-bold text-white">Catálogo Enriquecido</h2>
+                    <p class="text-sm text-slate-400 mt-1">
+                        Espelho do CMED com enriquecimento clínico. Edição apenas Super Admin.
+                    </p>
+                </div>
+                <button id="mp-btn-sync"
+                        class="px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-sm font-medium flex items-center gap-2 transition-colors">
+                    <i data-lucide="refresh-cw" class="w-4 h-4"></i>
+                    Sincronizar com versão ativa
+                </button>
+            </div>
+
+            <div id="mp-sync-result" class="hidden mb-4 p-3 rounded-lg bg-slate-800 border border-slate-700 text-sm"></div>
+
+            <div class="flex flex-wrap gap-3 mb-4">
+                <input id="mp-filter-substance" type="text" placeholder="Buscar por princípio ativo..."
+                       class="flex-1 min-w-[240px] px-3 py-2 rounded-lg bg-slate-800 border border-slate-700 text-white text-sm placeholder:text-slate-500" />
+                <select id="mp-filter-status"
+                        class="px-3 py-2 rounded-lg bg-slate-800 border border-slate-700 text-white text-sm">
+                    <option value="">Todos os status</option>
+                    <option value="pending">Pendente</option>
+                    <option value="partial">Parcial</option>
+                    <option value="complete">Completo</option>
+                    <option value="needs_review">Revisar</option>
+                </select>
+                <select id="mp-filter-control"
+                        class="px-3 py-2 rounded-lg bg-slate-800 border border-slate-700 text-white text-sm">
+                    <option value="">Todos os tipos</option>
+                    <option value="A1">A1</option>
+                    <option value="A2">A2</option>
+                    <option value="A3">A3</option>
+                    <option value="B1">B1</option>
+                    <option value="B2">B2</option>
+                    <option value="C1">C1</option>
+                    <option value="C2">C2</option>
+                    <option value="C5">C5</option>
+                </select>
+                <button id="mp-btn-apply" class="px-4 py-2 rounded-lg bg-slate-700 hover:bg-slate-600 text-white text-sm">
+                    Aplicar
+                </button>
+            </div>
+
+            <div class="bg-slate-800/40 border border-slate-700 rounded-lg overflow-hidden">
+                <table class="w-full text-sm">
+                    <thead class="bg-slate-800 border-b border-slate-700">
+                        <tr class="text-left text-slate-300">
+                            <th class="px-4 py-3 font-medium">Code</th>
+                            <th class="px-4 py-3 font-medium">Nome</th>
+                            <th class="px-4 py-3 font-medium">Apresentação</th>
+                            <th class="px-4 py-3 font-medium">Tarja</th>
+                            <th class="px-4 py-3 font-medium">Status</th>
+                            <th class="px-4 py-3 font-medium text-right">Ações</th>
+                        </tr>
+                    </thead>
+                    <tbody id="mp-tbody" class="divide-y divide-slate-700/60">
+                        <tr><td colspan="6" class="px-4 py-12 text-center text-slate-500">Carregando…</td></tr>
+                    </tbody>
+                </table>
+            </div>
+
+            <div class="flex items-center justify-between mt-4 text-sm text-slate-400">
+                <span id="mp-page-info"></span>
+                <div class="flex gap-2">
+                    <button id="mp-btn-prev" class="px-3 py-1.5 rounded-lg bg-slate-800 border border-slate-700 hover:bg-slate-700 disabled:opacity-50">
+                        ← Anterior
+                    </button>
+                    <button id="mp-btn-next" class="px-3 py-1.5 rounded-lg bg-slate-800 border border-slate-700 hover:bg-slate-700 disabled:opacity-50">
+                        Próxima →
+                    </button>
+                </div>
+            </div>
+        `;
+
+        this._bindEvents();
+        this._loadPage();
+        if (window.lucide) window.lucide.createIcons();
+    }
+
+    _bindEvents() {
+        this.container.querySelector('#mp-btn-sync').addEventListener('click', () => this._handleSync());
+        this.container.querySelector('#mp-btn-apply').addEventListener('click', () => {
+            this.filters.enrichmentStatus = this.container.querySelector('#mp-filter-status').value || undefined;
+            this.filters.controlType      = this.container.querySelector('#mp-filter-control').value || undefined;
+            this.cursors = [null];
+            this.cursor = null;
+            this._loadPage();
+        });
+        this.container.querySelector('#mp-btn-next').addEventListener('click', () => {
+            if (!this.lastResult?.hasMore) return;
+            this.cursors.push(this.lastResult.cursor);
+            this.cursor = this.lastResult.cursor;
+            this._loadPage();
+        });
+        this.container.querySelector('#mp-btn-prev').addEventListener('click', () => {
+            if (this.cursors.length <= 1) return;
+            this.cursors.pop();
+            this.cursor = this.cursors[this.cursors.length - 1];
+            this._loadPage();
+        });
+    }
+
+    async _loadPage() {
+        if (this.loading) return;
+        this.loading = true;
+        const tbody = this.container.querySelector('#mp-tbody');
+        tbody.innerHTML = `<tr><td colspan="6" class="px-4 py-12 text-center text-slate-500">Carregando…</td></tr>`;
+        try {
+            const result = await listProfiles({ filters: this.filters, cursor: this.cursor });
+            this.lastResult = result;
+            this._renderRows(result.items);
+            const pageInfo = this.container.querySelector('#mp-page-info');
+            if (pageInfo) pageInfo.textContent = `Página ${this.cursors.length} — ${result.items.length} itens nesta página`;
+            this.container.querySelector('#mp-btn-prev').disabled = this.cursors.length <= 1;
+            this.container.querySelector('#mp-btn-next').disabled = !result.hasMore;
+        } catch (err) {
+            console.error('[MedProfilesPage] erro ao listar:', err);
+            tbody.innerHTML = `<tr><td colspan="6" class="px-4 py-12 text-center text-rose-400">
+                Erro: ${err.message}. Verifique se já houve sync inicial.
+            </td></tr>`;
+        } finally {
+            this.loading = false;
+        }
+    }
+
+    _renderRows(items) {
+        const tbody = this.container.querySelector('#mp-tbody');
+        if (!items.length) {
+            tbody.innerHTML = `<tr><td colspan="6" class="px-4 py-12 text-center text-slate-500">
+                Nenhum medicamento encontrado. Rode "Sincronizar com versão ativa" para popular.
+            </td></tr>`;
+            return;
+        }
+        tbody.innerHTML = items.map(item => {
+            const status = ENRICHMENT_LABELS[item.enrichment_status] || ENRICHMENT_LABELS.pending;
+            const cmed = item.cmed || {};
+            const tarja = cmed.control_type || '—';
+            const tarjaCls = cmed.control_type ? 'bg-rose-800/40 text-rose-200' : 'bg-slate-700 text-slate-400';
+            const name = cmed.trade_name || cmed.name || item.med_id;
+            const presentation = [cmed.concentration, cmed.form, cmed.presentation].filter(Boolean).join(' · ');
+            return `
+                <tr class="hover:bg-slate-800/40">
+                    <td class="px-4 py-3 text-slate-400 font-mono text-xs">${item.short_code || item.id.slice(0, 8)}</td>
+                    <td class="px-4 py-3 text-white font-medium">${escape(name)}</td>
+                    <td class="px-4 py-3 text-slate-300 text-xs">${escape(presentation)}</td>
+                    <td class="px-4 py-3"><span class="text-[10px] px-2 py-0.5 rounded-full font-bold ${tarjaCls}">${escape(tarja)}</span></td>
+                    <td class="px-4 py-3"><span class="text-[10px] px-2 py-0.5 rounded-full font-medium ${status.cls}">${status.label}</span></td>
+                    <td class="px-4 py-3 text-right">
+                        <button class="mp-btn-open text-emerald-400 hover:text-emerald-300 text-xs font-medium" data-id="${item.id}">
+                            Abrir →
+                        </button>
+                    </td>
+                </tr>
+            `;
+        }).join('');
+
+        tbody.querySelectorAll('.mp-btn-open').forEach(btn => {
+            btn.addEventListener('click', () => {
+                const medId = btn.dataset.id;
+                if (this.opts.onOpenMedication) this.opts.onOpenMedication(medId);
+            });
+        });
+    }
+
+    async _handleSync() {
+        const btn = this.container.querySelector('#mp-btn-sync');
+        const result = this.container.querySelector('#mp-sync-result');
+        btn.disabled = true;
+        btn.innerHTML = '<i data-lucide="loader" class="w-4 h-4 animate-spin"></i> Sincronizando…';
+        if (window.lucide) window.lucide.createIcons();
+        try {
+            const data = await syncProfiles();
+            result.classList.remove('hidden');
+            result.classList.remove('border-rose-700');
+            result.classList.add('border-emerald-700');
+            result.innerHTML = `
+                <span class="text-emerald-300 font-medium">✓ Sync concluído.</span>
+                Processados: <strong>${data.processed}</strong> ·
+                Grupos: <strong>${data.groups}</strong> ·
+                Erros: <strong>${data.errors}</strong> ·
+                Run: <code class="text-xs">${data.runId}</code>
+            `;
+            this._loadPage();
+        } catch (err) {
+            result.classList.remove('hidden');
+            result.classList.add('border-rose-700');
+            result.innerHTML = `<span class="text-rose-300">✗ Erro:</span> ${escape(err.message)}`;
+        } finally {
+            btn.disabled = false;
+            btn.innerHTML = '<i data-lucide="refresh-cw" class="w-4 h-4"></i> Sincronizar com versão ativa';
+            if (window.lucide) window.lucide.createIcons();
+        }
+    }
+}
+
+function escape(s) {
+    return String(s ?? '').replace(/[&<>"']/g, m => ({
+        '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+    })[m]);
+}
