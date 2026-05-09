@@ -4,6 +4,7 @@
 
 import { getSubstanceGroup, updateSubstanceGroup, enrichBatchStart, watchBatchRun, saveAiSuggestions } from '../services/medicationProfileService.js';
 import { EnrichmentField } from './EnrichmentField.js';
+import { TreatmentProtocolsEditor } from './TreatmentProtocolsEditor.js';
 
 const CLINICAL_FIELDS = [
     'clinical.administration_route',
@@ -97,8 +98,10 @@ export class SubstanceGroupModal {
                     <div id="sg-fields"></div>
                 </div>
                 <div class="px-6 py-5 border-t border-slate-800">
-                    <h3 class="text-sm font-semibold text-emerald-400 uppercase tracking-wider mb-3">Protocolos de tratamento</h3>
-                    <p class="text-xs text-slate-500 mb-2">Editor visual de protocolos será adicionado em fase posterior. Por ora, edite via JSON.</p>
+                    <h3 class="text-sm font-semibold text-emerald-400 uppercase tracking-wider mb-3 flex items-center justify-between">
+                        <span>Protocolos de tratamento</span>
+                        <span id="sg-protocols-pending-badge"></span>
+                    </h3>
                     <div id="sg-protocols"></div>
                 </div>
                 <div class="px-6 py-5 border-t border-slate-800">
@@ -145,20 +148,55 @@ export class SubstanceGroupModal {
             fieldsContainer.appendChild(field.render());
         }
 
-        // Protocolos (JSON puro por ora)
+        // Protocolos — editor visual estruturado
         const protocolsContainer = modal.querySelector('#sg-protocols');
-        const protoField = new EnrichmentField({
-            path: 'treatment_protocols',
-            schema: { label: 'treatment_protocols (array)', type: 'array<object>' },
+        const protoEditor = new TreatmentProtocolsEditor({
             value: this.group.treatment_protocols || [],
-            target: { kind: 'group', id: this.groupId },
-            onChange: () => { this.dirty.add('treatment_protocols'); this._refreshSaveBtn(); },
-            onBatchToggle: (checked) => this._handleBatchToggle('treatment_protocols', checked),
-            batchMode: this.batchMode,
-            pendingSuggestion: pending['treatment_protocols'] || null,
+            references: this.group.references || [],
+            onChange: (next) => {
+                this._protocolsValue = next;
+                this.dirty.add('treatment_protocols');
+                this._refreshSaveBtn();
+            },
         });
-        this.fields.set('treatment_protocols', protoField);
-        protocolsContainer.appendChild(protoField.render());
+        this._protocolsEditor = protoEditor;
+        this._protocolsValue  = this.group.treatment_protocols || [];
+        protocolsContainer.appendChild(protoEditor.render());
+
+        // Banner de sugestão IA pendente para treatment_protocols (fica abaixo do editor)
+        if (pending['treatment_protocols']) {
+            const ps = pending['treatment_protocols'];
+            const banner = document.createElement('div');
+            banner.className = 'mt-3 p-2 rounded-lg bg-amber-900/20 border border-amber-700/50';
+            const cost = ps.cost_brl != null ? `R$ ${Number(ps.cost_brl).toFixed(5)}` : '';
+            banner.innerHTML = `
+                <div class="flex items-center justify-between mb-1">
+                    <span class="text-[10px] font-bold text-amber-300 uppercase tracking-wider">
+                        ✨ Protocolos sugeridos pela IA · ${escape(ps.provider || '?')} · ${escape(cost)}
+                    </span>
+                </div>
+                <pre class="bg-slate-950/50 rounded p-1.5 text-xs text-amber-100 max-h-40 overflow-auto whitespace-pre-wrap">${escape(JSON.stringify(ps.value, null, 2))}</pre>
+                <div class="flex gap-2 justify-end mt-2">
+                    <button class="sg-proto-reject px-2 py-1 text-xs rounded bg-slate-800 hover:bg-slate-700 text-slate-300">Rejeitar</button>
+                    <button class="sg-proto-accept px-2 py-1 text-xs rounded bg-emerald-600 hover:bg-emerald-500 text-white font-medium">Aceitar</button>
+                </div>
+            `;
+            banner.querySelector('.sg-proto-accept').addEventListener('click', async () => {
+                try {
+                    await saveAiSuggestions('group', this.groupId, { treatment_protocols: ps.value }, { source: 'batch_review' });
+                    protoEditor.setValue(ps.value);
+                    this._protocolsValue = ps.value;
+                    banner.remove();
+                } catch (err) { alert('Erro ao aceitar: ' + err.message); }
+            });
+            banner.querySelector('.sg-proto-reject').addEventListener('click', async () => {
+                try {
+                    await saveAiSuggestions('group', this.groupId, {}, { reject_paths: ['treatment_protocols'], source: 'batch_review_reject' });
+                    banner.remove();
+                } catch (err) { alert('Erro ao rejeitar: ' + err.message); }
+            });
+            protocolsContainer.appendChild(banner);
+        }
 
         // Referências (read-only por ora)
         const refsContainer = modal.querySelector('#sg-references');
@@ -254,6 +292,10 @@ export class SubstanceGroupModal {
     async _handleSave() {
         const patch = {};
         for (const path of this.dirty) {
+            if (path === 'treatment_protocols') {
+                patch.treatment_protocols = this._protocolsValue || [];
+                continue;
+            }
             const field = this.fields.get(path);
             if (!field) continue;
             setByPath(patch, path, field.value);
