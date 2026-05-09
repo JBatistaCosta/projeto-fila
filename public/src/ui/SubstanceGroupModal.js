@@ -2,7 +2,7 @@
 // Modal de edição do grupo de princípio ativo (substance_groups).
 // Edição aqui afeta TODOS os medicamentos do grupo (via merge na leitura do profile).
 
-import { getSubstanceGroup, updateSubstanceGroup, saveAiSuggestions } from '../services/medicationProfileService.js';
+import { getSubstanceGroup, updateSubstanceGroup, saveAiSuggestions, addReference } from '../services/medicationProfileService.js';
 import { EnrichmentField } from './EnrichmentField.js';
 import { TreatmentProtocolsEditor } from './TreatmentProtocolsEditor.js';
 import { AiBatchModal } from './AiBatchModal.js';
@@ -106,9 +106,19 @@ export class SubstanceGroupModal {
                     <div id="sg-protocols"></div>
                 </div>
                 <div class="px-6 py-5 border-t border-slate-800">
-                    <h3 class="text-sm font-semibold text-emerald-400 uppercase tracking-wider mb-3">Referências bibliográficas</h3>
+                    <h3 class="text-sm font-semibold text-emerald-400 uppercase tracking-wider mb-3 flex items-center justify-between">
+                        <span>Referências bibliográficas</span>
+                        <button id="sg-ref-add-btn" class="text-xs px-2 py-1 rounded bg-slate-800 hover:bg-slate-700 text-emerald-400 border border-slate-700">+ Adicionar</button>
+                    </h3>
+                    <div id="sg-ref-form" class="hidden mb-3 p-3 bg-slate-900 rounded-lg border border-slate-700 space-y-2 text-xs"></div>
                     <div id="sg-references" class="text-xs text-slate-400"></div>
                 </div>
+                <details class="border-t border-slate-800">
+                    <summary class="px-6 py-3 cursor-pointer text-sm font-semibold text-emerald-400 uppercase tracking-wider">
+                        Histórico de edições
+                    </summary>
+                    <div class="px-6 pb-4 text-xs text-slate-300" id="sg-history"></div>
+                </details>
             </div>
 
             <div class="px-6 py-4 border-t border-slate-800 flex items-center justify-between bg-slate-900/40 gap-2">
@@ -205,24 +215,123 @@ export class SubstanceGroupModal {
             protocolsContainer.appendChild(banner);
         }
 
-        // Referências (read-only por ora)
+        // Referências
+        this._renderRefs(modal);
+
+        // Botão + formulário Add Reference
+        modal.querySelector('#sg-ref-add-btn').addEventListener('click', () => this._toggleRefForm(modal));
+
+        // Histórico de edições
+        const historyEl = modal.querySelector('#sg-history');
+        if (historyEl) historyEl.innerHTML = renderHistory(this.group.edit_history);
+    }
+
+    _renderRefs(modal) {
         const refsContainer = modal.querySelector('#sg-references');
+        if (!refsContainer) return;
         const refs = this.group.references || [];
         if (!refs.length) {
             refsContainer.innerHTML = '<em class="text-slate-500">Nenhuma referência cadastrada.</em>';
         } else {
-            refsContainer.innerHTML = '<ul class="space-y-1">' + refs.map(r => `
+            refsContainer.innerHTML = '<ul class="space-y-1.5">' + refs.map(r => `
                 <li class="flex items-start gap-2">
-                    <span class="text-emerald-400">•</span>
+                    <span class="text-emerald-400 mt-0.5">•</span>
                     <div>
                         <strong class="text-slate-200">${escape(r.citation || '?')}</strong>
-                        ${r.year ? `<span class="text-slate-500"> (${escape(r.year)})</span>` : ''}
+                        ${r.year ? `<span class="text-slate-500"> (${escape(String(r.year))})</span>` : ''}
                         ${r.url ? `<a href="${escape(r.url)}" target="_blank" class="text-emerald-400 ml-2 underline">link</a>` : ''}
                         ${(r.fields_covered || []).length ? `<div class="text-[10px] text-slate-500 mt-0.5">Cobre: ${(r.fields_covered || []).map(escape).join(', ')}</div>` : ''}
                     </div>
                 </li>
             `).join('') + '</ul>';
         }
+    }
+
+    _toggleRefForm(modal) {
+        const form = modal.querySelector('#sg-ref-form');
+        if (!form.classList.contains('hidden')) {
+            form.classList.add('hidden');
+            form.innerHTML = '';
+            return;
+        }
+        form.classList.remove('hidden');
+        const fieldOpts = CLINICAL_FIELDS.map(f => `<option value="${f}">${f}</option>`).join('');
+        form.innerHTML = `
+            <div class="grid grid-cols-2 gap-2">
+                <div class="col-span-2">
+                    <label class="text-slate-400 block mb-0.5">Citação *</label>
+                    <input id="sgrf-citation" type="text" placeholder="Autor, Título, Journal, ano"
+                        class="w-full bg-slate-800 border border-slate-600 rounded px-2 py-1 text-white">
+                </div>
+                <div>
+                    <label class="text-slate-400 block mb-0.5">Fonte</label>
+                    <select id="sgrf-source" class="w-full bg-slate-800 border border-slate-600 rounded px-2 py-1 text-white">
+                        <option value="Outro">Outro</option>
+                        <option value="PubMed">PubMed</option>
+                        <option value="UpToDate">UpToDate</option>
+                        <option value="Micromedex">Micromedex</option>
+                        <option value="Bula">Bula oficial</option>
+                        <option value="ANVISA">ANVISA</option>
+                        <option value="Diretrizes">Diretrizes clínicas</option>
+                    </select>
+                </div>
+                <div>
+                    <label class="text-slate-400 block mb-0.5">Ano</label>
+                    <input id="sgrf-year" type="number" placeholder="2024" min="1900" max="2100"
+                        class="w-full bg-slate-800 border border-slate-600 rounded px-2 py-1 text-white">
+                </div>
+                <div class="col-span-2">
+                    <label class="text-slate-400 block mb-0.5">URL (opcional)</label>
+                    <input id="sgrf-url" type="url" placeholder="https://..."
+                        class="w-full bg-slate-800 border border-slate-600 rounded px-2 py-1 text-white">
+                </div>
+                <div class="col-span-2">
+                    <label class="text-slate-400 block mb-0.5">Campos cobertos</label>
+                    <select id="sgrf-fields" multiple size="4"
+                        class="w-full bg-slate-800 border border-slate-600 rounded px-2 py-1 text-white text-[10px]">
+                        ${fieldOpts}
+                        <option value="treatment_protocols">treatment_protocols</option>
+                    </select>
+                    <p class="text-[10px] text-slate-500 mt-0.5">Ctrl+clique para selecionar múltiplos</p>
+                </div>
+            </div>
+            <div class="flex gap-2 justify-end mt-2">
+                <button id="sgrf-cancel" class="px-3 py-1 text-xs rounded bg-slate-700 hover:bg-slate-600 text-slate-300">Cancelar</button>
+                <button id="sgrf-save" class="px-3 py-1 text-xs rounded bg-emerald-600 hover:bg-emerald-500 text-white font-medium">Salvar referência</button>
+            </div>
+            <div id="sgrf-status" class="text-[10px] text-slate-400 mt-1"></div>
+        `;
+        form.querySelector('#sgrf-cancel').addEventListener('click', () => {
+            form.classList.add('hidden');
+            form.innerHTML = '';
+        });
+        form.querySelector('#sgrf-save').addEventListener('click', async () => {
+            const citation = form.querySelector('#sgrf-citation').value.trim();
+            if (!citation) { form.querySelector('#sgrf-status').textContent = 'Citação obrigatória.'; return; }
+            const yearRaw = form.querySelector('#sgrf-year').value;
+            const fieldsEl = form.querySelector('#sgrf-fields');
+            const fields_covered = Array.from(fieldsEl.selectedOptions).map(o => o.value);
+            const ref = {
+                citation,
+                source:   form.querySelector('#sgrf-source').value,
+                url:      form.querySelector('#sgrf-url').value.trim() || null,
+                year:     yearRaw ? parseInt(yearRaw, 10) : null,
+                fields_covered,
+            };
+            const statusEl = form.querySelector('#sgrf-status');
+            statusEl.textContent = 'Salvando…';
+            try {
+                await addReference('group', this.groupId, ref);
+                statusEl.textContent = '✓ Referência adicionada.';
+                // Recarrega grupo para exibir nova ref
+                this.group = await getSubstanceGroup(this.groupId);
+                form.classList.add('hidden');
+                form.innerHTML = '';
+                this._renderRefs(modal);
+            } catch (err) {
+                statusEl.textContent = `✗ ${err.message}`;
+            }
+        });
     }
 
     _refreshSaveBtn() {
@@ -336,6 +445,23 @@ export class SubstanceGroupModal {
             status.textContent = `✗ Erro: ${err.message}`;
         }
     }
+}
+
+// ── Helpers ──────────────────────────────────────────────────────────────────
+function renderHistory(history) {
+    if (!Array.isArray(history) || !history.length) {
+        return '<em class="text-slate-500">Sem edições registradas.</em>';
+    }
+    return '<ul class="space-y-1">' + history.slice(-10).reverse().map(h => {
+        const at = h.at?.toDate ? h.at.toDate() : (h.at instanceof Date ? h.at : null);
+        const dateStr = at ? at.toLocaleString('pt-BR') : '?';
+        return `<li class="text-xs">
+            <span class="text-slate-500">${escape(dateStr)}</span> ·
+            <strong class="text-slate-200">${escape(h.user_name || h.user_uid || '?')}</strong>:
+            ${escape((h.fields || []).join(', ') || 'edição')}
+            ${h.note ? `<span class="text-slate-500"> ${escape(h.note)}</span>` : ''}
+        </li>`;
+    }).join('') + '</ul>';
 }
 
 // ── Helpers de path ─────────────────────────────────────────────────────────

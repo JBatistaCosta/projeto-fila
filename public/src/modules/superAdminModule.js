@@ -7,6 +7,7 @@ import { onAuthStateChanged, signOut } from "https://www.gstatic.com/firebasejs/
 import { doc, getDoc } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
 import { MedicationProfilesPage } from '../ui/MedicationProfilesPage.js';
 import { MedicationProfileModal } from '../ui/MedicationProfileModal.js';
+import { SubstanceGroupsPage } from '../ui/SubstanceGroupsPage.js';
 import { AiSettingsPage } from '../ui/AiSettingsPage.js';
 import { AiUsagePage } from '../ui/AiUsagePage.js';
 import { AiReviewQueuePage } from '../ui/AiReviewQueuePage.js';
@@ -14,6 +15,7 @@ import { listPendingReview } from '../services/medicationProfileService.js';
 
 const TABS = {
     medications:  { label: 'Medicamentos',     icon: 'pill' },
+    groups:       { label: 'Grupos (PA)',       icon: 'layers' },
     review_queue: { label: 'Fila de revisão',  icon: 'inbox' },
     ai_settings:  { label: 'Configurações IA', icon: 'sparkles' },
     ai_usage:     { label: 'Uso & Custos',     icon: 'bar-chart-3' },
@@ -128,6 +130,9 @@ function switchTab(tabKey) {
                 modal.open();
             },
         });
+        currentPage.render();
+    } else if (tabKey === 'groups') {
+        currentPage = new SubstanceGroupsPage(main);
         currentPage.render();
     } else if (tabKey === 'review_queue') {
         currentPage = new AiReviewQueuePage(main);
