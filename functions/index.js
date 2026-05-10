@@ -14,7 +14,6 @@ const { enrichMedicationProfile, enrichBatch, saveAiSuggestions } = require("./a
 const { onBulaUpload } = require("./bulaPipeline.js");
 const crypto = require('crypto');
 const { Resend } = require("resend");
-const { defineSecret } = require("firebase-functions/params");
 const cors = require('cors');
 const { gerarPDF } = require("./generateAIH.js");
 
@@ -31,7 +30,7 @@ const ALLOWED_CORS_ORIGINS = [
 
 initializeApp();
 
-const resendKey = defineSecret("RESEND_API_KEY");
+const getResendKey = () => process.env.RESEND_API_KEY || '';
 /**
  * Updates system_configs/general_settings.
  * Validates isSuperAdmin, merges per-category settings, writes atomic audit log.
@@ -278,7 +277,7 @@ const inviteCorsHandler = cors({
     optionsSuccessStatus: 204,
 });
 
-exports.secureInviteUser = onRequest({ secrets: [resendKey], region: 'southamerica-east1', invoker: 'public' }, (req, res) => {
+exports.secureInviteUser = onRequest({ region: 'southamerica-east1', invoker: 'public' }, (req, res) => {
     return inviteCorsHandler(req, res, async () => {
         if (req.method !== 'POST') return res.status(405).send({ error: 'Método não permitido.' });
 
@@ -459,7 +458,7 @@ exports.secureInviteUser = onRequest({ secrets: [resendKey], region: 'southameri
 
             if (emailProvider === 'RESEND' && resetLink) {
                 try {
-                    const resendResult = await sendViaResend(email, fullName, resetLink, resendKey.value());
+                    const resendResult = await sendViaResend(email, fullName, resetLink, getResendKey());
                     if (resendResult.ok) {
                         logger.info(`Convite enviado via Resend para ${email}`);
                     } else if (resendResult.quotaExceeded) {
@@ -584,7 +583,7 @@ function _buildInviteEmailHtml({ fullName, institutionName, inviteLink }) {
  * Reenvia o email de convite para um usuário já cadastrado.
  * Parâmetros: { uid, institutionId }
  */
-exports.resendInviteEmail = onRequest({ secrets: [resendKey], region: 'southamerica-east1', invoker: 'public' }, (req, res) => {
+exports.resendInviteEmail = onRequest({ region: 'southamerica-east1', invoker: 'public' }, (req, res) => {
     return inviteCorsHandler(req, res, async () => {
         if (req.method !== 'POST') return res.status(405).send({ error: 'Método não permitido.' });
 
@@ -639,7 +638,7 @@ exports.resendInviteEmail = onRequest({ secrets: [resendKey], region: 'southamer
             return res.status(500).send({ error: 'Não foi possível gerar o link de redefinição de senha para este convite.' });
         }
         try {
-            await sendViaResend(email, fullName || email, resetLink, resendKey.value());
+            await sendViaResend(email, fullName || email, resetLink, getResendKey());
         } catch (err) {
             return res.status(500).send({ error: 'Falha ao reenviar e-mail: ' + err.message });
         }
@@ -2054,13 +2053,13 @@ exports.reprocessRegex = onCall(
 );
 
 // ─── ANTIGRAVITY RESEND DISPATCH ────────────────────────────────────────
-exports.antigravitySendEmail = onCall({ secrets: [resendKey], region: 'southamerica-east1', cors: ALLOWED_CORS_ORIGINS }, async (request) => {
+exports.antigravitySendEmail = onCall({ region: 'southamerica-east1', cors: ALLOWED_CORS_ORIGINS }, async (request) => {
     // Validação estrita de Super Admin
     if (!request.auth || !request.auth.token || !request.auth.token.isSuperAdmin) {
         throw new HttpsError('permission-denied', 'Acesso restrito ao Super Administrador.');
     }
 
-    const resend = new Resend(resendKey.value());
+    const resend = new Resend(getResendKey());
     const { to, subject, html, templateId } = request.data;
 
     if (!to || !subject || !html) {

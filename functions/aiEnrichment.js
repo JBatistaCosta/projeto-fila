@@ -5,11 +5,11 @@
 
 const { onCall, HttpsError } = require("firebase-functions/v2/https");
 const { getFirestore, FieldValue, Timestamp } = require("firebase-admin/firestore");
-const { defineSecret } = require("firebase-functions/params");
 const logger = require("firebase-functions/logger");
 
-const anthropicKey = defineSecret("ANTHROPIC_API_KEY");
-const resendKey    = defineSecret("RESEND_API_KEY");
+// Chaves lidas de variáveis de ambiente (definidas no Firebase Console → Functions → Edit → Environment variables)
+const getAnthropicKey = () => process.env.ANTHROPIC_API_KEY || '';
+const getResendKey    = () => process.env.RESEND_API_KEY    || '';
 
 const ALLOWED_CORS_ORIGINS = [
     'https://fila-atendimento-472912.firebaseapp.com',
@@ -209,7 +209,7 @@ async function sendAiCapAlert(db, settings, provider, spend, providerCfg) {
     const lastSentAt = settings.last_alert_sent_at?.toDate?.() || null;
     if (lastSentAt && (Date.now() - lastSentAt.getTime()) < 4 * 60 * 60 * 1000) return;
 
-    const apiKey = process.env.RESEND_API_KEY || resendKey.value();
+    const apiKey = getResendKey();
     if (!apiKey) return;
 
     const dailyPct   = providerCfg.daily_cap_brl   ? Math.round((spend.daily   / providerCfg.daily_cap_brl)   * 100) : 0;
@@ -396,8 +396,8 @@ async function callAnthropic({ sysPrompt, userPrompt, model }) {
     } catch (err) {
         throw new Error('@anthropic-ai/sdk não instalado. Rode `npm install` em functions/.');
     }
-    const apiKey = process.env.ANTHROPIC_API_KEY || anthropicKey.value();
-    if (!apiKey) throw new Error('ANTHROPIC_API_KEY não configurada (use `firebase functions:secrets:set ANTHROPIC_API_KEY`).');
+    const apiKey = getAnthropicKey();
+    if (!apiKey) throw new Error('ANTHROPIC_API_KEY não configurada (defina em Firebase Console → Functions → Environment variables).');
 
     const client = new Anthropic({ apiKey });
     const result = await client.messages.create({
@@ -468,7 +468,6 @@ const enrichMedicationProfile = onCall(
         cors:           ALLOWED_CORS_ORIGINS,
         timeoutSeconds: 120,
         memory:         '512MiB',
-        secrets:        [anthropicKey, resendKey],
     },
     async (request) => {
         if (!request.auth) throw new HttpsError('unauthenticated', 'Autenticação obrigatória.');
@@ -634,7 +633,6 @@ const enrichBatch = onCall(
         cors:           ALLOWED_CORS_ORIGINS,
         timeoutSeconds: 540,
         memory:         '1GiB',
-        secrets:        [anthropicKey],
     },
     async (request) => {
         if (!request.auth) throw new HttpsError('unauthenticated', 'Autenticação obrigatória.');
