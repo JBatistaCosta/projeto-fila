@@ -9,40 +9,96 @@
     <script src="https://unpkg.com/lucide@latest"></script>
     <link rel="stylesheet" type="text/css" href="https://cdn.jsdelivr.net/npm/toastify-js/src/toastify.min.css">
     <style>
-        .custom-scrollbar::-webkit-scrollbar { width: 8px; }
+        .custom-scrollbar::-webkit-scrollbar { width: 6px; }
         .custom-scrollbar::-webkit-scrollbar-track { background: transparent; }
         .custom-scrollbar::-webkit-scrollbar-thumb { background: #334155; border-radius: 4px; }
         .custom-scrollbar::-webkit-scrollbar-thumb:hover { background: #475569; }
+
+        /* Sidebar collapse transition */
+        #sa-aside {
+            transition: width 200ms ease;
+            overflow: hidden;
+        }
+        #sa-aside.sa-collapsed { width: 56px; }
+        #sa-aside:not(.sa-collapsed) { width: 256px; }
+
+        /* Elements hidden when sidebar is collapsed */
+        #sa-aside.sa-collapsed .sa-label { display: none; }
+        #sa-aside.sa-collapsed .sa-group-header-label { display: none; }
+        #sa-aside.sa-collapsed .sa-group-children { display: block !important; } /* always show items in icon mode */
+        #sa-aside.sa-collapsed #sa-user-badge { display: none; }
+        #sa-aside.sa-collapsed .sa-footer-label { display: none; }
+        #sa-aside.sa-collapsed .sa-nav-btn { justify-content: center; padding-left: 0; padding-right: 0; }
+        #sa-aside.sa-collapsed .sa-group-header { justify-content: center; }
+
+        /* Tooltip for collapsed state */
+        #sa-aside.sa-collapsed .sa-nav-btn,
+        #sa-aside.sa-collapsed .sa-footer-btn {
+            position: relative;
+        }
+        #sa-aside.sa-collapsed .sa-nav-btn:hover::after,
+        #sa-aside.sa-collapsed .sa-footer-btn:hover::after {
+            content: attr(data-tooltip);
+            position: fixed;
+            left: 64px;
+            background: #1e293b;
+            border: 1px solid #334155;
+            color: #e2e8f0;
+            font-size: 11px;
+            padding: 4px 10px;
+            border-radius: 6px;
+            white-space: nowrap;
+            z-index: 9999;
+            pointer-events: none;
+            box-shadow: 0 4px 12px rgba(0,0,0,0.4);
+        }
+
+        /* Group children collapse */
+        .sa-group-children { overflow: hidden; }
+        .sa-group-children.sa-group-collapsed { display: none; }
     </style>
 </head>
 
 <body class="bg-slate-950 text-slate-100 font-sans h-screen flex overflow-hidden">
 
     <!-- SIDEBAR -->
-    <aside class="w-64 border-r border-slate-800 flex flex-col bg-slate-950 z-20">
-        <div class="p-6 flex items-center gap-3 border-b border-slate-800">
-            <div class="bg-rose-600 p-2 rounded-lg shadow-lg shadow-rose-900/20">
-                <i data-lucide="shield" class="w-5 h-5 text-white"></i>
+    <aside id="sa-aside" class="border-r border-slate-800 flex flex-col bg-slate-950 z-20 shrink-0">
+
+        <!-- Header -->
+        <div class="px-3 py-4 flex items-center gap-3 border-b border-slate-800 min-h-[64px]">
+            <div class="bg-rose-600 p-2 rounded-lg shadow-lg shadow-rose-900/20 shrink-0">
+                <i data-lucide="shield" class="w-4 h-4 text-white"></i>
             </div>
-            <div>
-                <h1 class="font-bold tracking-tight text-white">Super Admin</h1>
-                <span class="text-[10px] uppercase text-rose-400 font-bold tracking-widest bg-rose-500/10 px-1.5 py-0.5 rounded border border-rose-500/20">
+            <div class="sa-label flex-1 min-w-0">
+                <div class="font-bold tracking-tight text-white text-sm leading-tight">Super Admin</div>
+                <span class="text-[9px] uppercase text-rose-400 font-bold tracking-widest bg-rose-500/10 px-1 py-0.5 rounded border border-rose-500/20">
                     SISTEMA GLOBAL
                 </span>
             </div>
+            <button id="sa-sidebar-toggle"
+                class="sa-label shrink-0 w-6 h-6 flex items-center justify-center rounded text-slate-500 hover:text-white hover:bg-slate-800 transition-colors"
+                title="Recolher barra lateral">
+                <i data-lucide="chevron-left" class="w-4 h-4" id="sa-toggle-icon"></i>
+            </button>
         </div>
 
-        <nav id="sa-nav" class="flex-1 p-4 space-y-2 overflow-y-auto custom-scrollbar"></nav>
+        <!-- Nav groups -->
+        <nav id="sa-nav" class="flex-1 py-3 overflow-y-auto custom-scrollbar space-y-1"></nav>
 
-        <div class="p-4 border-t border-slate-800 bg-slate-900/30 flex flex-col gap-2">
-            <div class="text-xs text-slate-500 px-1 truncate" id="sa-user-badge">…</div>
+        <!-- Footer -->
+        <div class="px-2 py-3 border-t border-slate-800 bg-slate-900/30 flex flex-col gap-1">
+            <div class="sa-label text-[10px] text-slate-500 px-2 pb-1 truncate" id="sa-user-badge">…</div>
             <a href="index.html"
-                class="flex items-center justify-center gap-2 text-slate-400 hover:text-white hover:bg-slate-800 text-xs w-full py-2.5 rounded-lg transition-colors border border-transparent font-bold">
-                <i data-lucide="arrow-left" class="w-4 h-4"></i> Voltar ao App
+                data-tooltip="Voltar ao App"
+                class="sa-footer-btn flex items-center gap-2 text-slate-400 hover:text-white hover:bg-slate-800 text-xs w-full py-2 px-2 rounded-lg transition-colors font-medium">
+                <i data-lucide="arrow-left" class="w-4 h-4 shrink-0"></i>
+                <span class="sa-footer-label">Voltar ao App</span>
             </a>
             <button id="sa-logout"
-                class="flex items-center justify-center gap-2 text-red-400 hover:text-red-300 hover:bg-red-500/10 text-xs w-full py-2.5 rounded-lg transition-colors border border-transparent hover:border-red-500/20 font-bold uppercase tracking-wide">
-                <i data-lucide="log-out" class="w-4 h-4"></i> Sair / Logout
+                data-tooltip="Sair"
+                class="sa-footer-btn flex items-center gap-2 text-red-400 hover:text-red-300 hover:bg-red-500/10 text-xs w-full py-2 px-2 rounded-lg transition-colors font-medium">
+                <i data-lucide="log-out" class="w-4 h-4 shrink-0"></i>
+                <span class="sa-footer-label">Sair</span>
             </button>
         </div>
     </aside>

@@ -1,6 +1,5 @@
 // src/modules/superAdminModule.js
 // Entry point da página super_admin.html — gestão system-wide do Super Admin.
-// Tabs: Medicamentos (medication_profiles), Configurações IA, Uso/Custos.
 
 import { app, db, auth } from '../config/firebase.js';
 import { onAuthStateChanged, signOut } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
@@ -13,16 +12,34 @@ import { AiUsagePage } from '../ui/AiUsagePage.js';
 import { AiReviewQueuePage } from '../ui/AiReviewQueuePage.js';
 import { listPendingReview } from '../services/medicationProfileService.js';
 
-const TABS = {
-    medications:  { label: 'Medicamentos',     icon: 'pill' },
-    groups:       { label: 'Grupos (PA)',       icon: 'layers' },
-    review_queue: { label: 'Fila de revisão',  icon: 'inbox' },
-    ai_settings:  { label: 'Configurações IA', icon: 'sparkles' },
-    ai_usage:     { label: 'Uso & Custos',     icon: 'bar-chart-3' },
-};
+// ─── Estrutura de navegação em grupos ────────────────────────────────────────
+const NAV_GROUPS = [
+    {
+        key:   'catalog',
+        label: 'Catálogo',
+        icon:  'database',
+        tabs: [
+            { key: 'medications', label: 'Medicamentos', icon: 'pill' },
+            { key: 'groups',      label: 'Grupos (PA)',  icon: 'layers' },
+        ],
+    },
+    {
+        key:   'ai',
+        label: 'Inteligência Artificial',
+        icon:  'sparkles',
+        tabs: [
+            { key: 'review_queue', label: 'Fila de revisão',  icon: 'inbox' },
+            { key: 'ai_settings',  label: 'Configurações IA', icon: 'settings-2' },
+            { key: 'ai_usage',     label: 'Uso & Custos',     icon: 'bar-chart-3' },
+        ],
+    },
+];
 
-let currentTab = 'medications';
-let currentPage = null;
+// Estado local persistido em localStorage
+let currentTab       = 'medications';
+let currentPage      = null;
+let sidebarCollapsed = localStorage.getItem('sa_sidebar_collapsed') === '1';
+const groupCollapsed = JSON.parse(localStorage.getItem('sa_group_collapsed') || '{}');
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Auth + role check
@@ -33,7 +50,6 @@ async function init() {
             window.location.href = 'index.html';
             return;
         }
-        // Verifica isSuperAdmin no documento user_profiles
         try {
             const snap = await getDoc(doc(db, 'user_profiles', user.uid));
             const isSA = snap.exists() && snap.data().isSuperAdmin === true;
@@ -62,44 +78,40 @@ async function init() {
     });
 }
 
+// ─────────────────────────────────────────────────────────────────────────────
+// Badge de pendentes
+// ─────────────────────────────────────────────────────────────────────────────
 async function refreshPendingBadge() {
     try {
         const { profiles, groups } = await listPendingReview({ pageSize: 100 });
         const total = profiles.length + groups.length;
-        const badge = document.getElementById('sa-pending-badge');
-        if (!badge) return;
-        if (total > 0) {
+        document.querySelectorAll('.sa-pending-badge').forEach(badge => {
             badge.textContent = total > 99 ? '99+' : String(total);
-            badge.classList.remove('hidden');
-        } else {
-            badge.classList.add('hidden');
-        }
+            badge.classList.toggle('hidden', total === 0);
+        });
     } catch (_) {
-        // falha silenciosa — badge é cosmético
+        // cosmético — falha silenciosa
     }
 }
 
+// ─────────────────────────────────────────────────────────────────────────────
+// Renderização da sidebar
+// ─────────────────────────────────────────────────────────────────────────────
 function renderShell(user) {
     const userBadge = document.getElementById('sa-user-badge');
     if (userBadge) userBadge.textContent = user.displayName || user.email || user.uid;
 
-    const nav = document.getElementById('sa-nav');
-    if (nav) {
-        nav.innerHTML = Object.entries(TABS).map(([key, info]) => `
-            <button data-tab="${key}" id="sa-nav-${key}"
-                class="sa-nav-btn w-full flex items-center gap-3 px-4 py-3 rounded-lg text-sm font-medium transition-all duration-200 text-slate-400 hover:bg-slate-900 hover:text-white border border-transparent">
-                <i data-lucide="${info.icon}" class="w-5 h-5"></i>
-                <span class="flex-1 text-left">${info.label}</span>
-                ${key === 'review_queue' ? '<span id="sa-pending-badge" class="hidden text-[10px] font-bold px-1.5 py-0.5 rounded-full bg-amber-600 text-white min-w-[18px] text-center"></span>' : ''}
-            </button>
-        `).join('');
-        nav.querySelectorAll('.sa-nav-btn').forEach(btn => {
-            btn.addEventListener('click', () => switchTab(btn.dataset.tab));
-        });
-    }
+    _buildNav();
+    _applySidebarCollapse();
 
-    const logoutBtn = document.getElementById('sa-logout');
-    if (logoutBtn) logoutBtn.addEventListener('click', async () => {
+    // Toggle colapso total da sidebar
+    document.getElementById('sa-sidebar-toggle')?.addEventListener('click', () => {
+        sidebarCollapsed = !sidebarCollapsed;
+        localStorage.setItem('sa_sidebar_collapsed', sidebarCollapsed ? '1' : '0');
+        _applySidebarCollapse();
+    });
+
+    document.getElementById('sa-logout')?.addEventListener('click', async () => {
         await signOut(auth);
         window.location.href = 'index.html';
     });
@@ -107,17 +119,112 @@ function renderShell(user) {
     if (window.lucide) window.lucide.createIcons();
 }
 
+function _buildNav() {
+    const nav = document.getElementById('sa-nav');
+    if (!nav) return;
+
+    nav.innerHTML = NAV_GROUPS.map(group => {
+        const isCollapsed = groupCollapsed[group.key] === true;
+        const tabsHtml = group.tabs.map(tab => `
+            <button
+                data-tab="${tab.key}"
+                id="sa-nav-${tab.key}"
+                data-tooltip="${tab.label}"
+                class="sa-nav-btn w-full flex items-center gap-2.5 px-3 py-2.5 rounded-lg text-sm font-medium
+                       transition-all duration-150 text-slate-400 hover:bg-slate-800 hover:text-white border border-transparent">
+                <i data-lucide="${tab.icon}" class="w-4 h-4 shrink-0"></i>
+                <span class="sa-label flex-1 text-left truncate">${tab.label}</span>
+                ${tab.key === 'review_queue' ? `
+                    <span class="sa-pending-badge hidden text-[10px] font-bold px-1.5 py-0.5 rounded-full bg-amber-600 text-white min-w-[18px] text-center leading-none"></span>
+                ` : ''}
+            </button>
+        `).join('');
+
+        return `
+            <div class="sa-group mb-1" data-group="${group.key}">
+                <button class="sa-group-header w-full flex items-center gap-2 px-3 py-1.5 text-[10px] font-bold uppercase tracking-widest text-slate-500 hover:text-slate-300 transition-colors rounded-md hover:bg-slate-800/40"
+                    data-group="${group.key}">
+                    <i data-lucide="${group.icon}" class="w-3.5 h-3.5 shrink-0"></i>
+                    <span class="sa-group-header-label flex-1 text-left">${group.label}</span>
+                    <i data-lucide="${isCollapsed ? 'chevron-right' : 'chevron-down'}"
+                       class="w-3 h-3 sa-group-chevron transition-transform shrink-0"></i>
+                </button>
+                <div class="sa-group-children pl-1 space-y-0.5 mt-0.5 ${isCollapsed ? 'sa-group-collapsed' : ''}">
+                    ${tabsHtml}
+                </div>
+            </div>
+        `;
+    }).join('');
+
+    // Eventos de tab
+    nav.querySelectorAll('.sa-nav-btn').forEach(btn => {
+        btn.addEventListener('click', () => switchTab(btn.dataset.tab));
+    });
+
+    // Eventos de colapso de grupo
+    nav.querySelectorAll('.sa-group-header').forEach(btn => {
+        btn.addEventListener('click', () => _toggleGroup(btn.dataset.group));
+    });
+}
+
+function _toggleGroup(groupKey) {
+    const aside = document.getElementById('sa-aside');
+    // No modo colapsado total da sidebar, grupos não colapsam individualmente
+    if (aside?.classList.contains('sa-collapsed')) return;
+
+    groupCollapsed[groupKey] = !groupCollapsed[groupKey];
+    localStorage.setItem('sa_group_collapsed', JSON.stringify(groupCollapsed));
+
+    const groupEl = document.querySelector(`.sa-group[data-group="${groupKey}"]`);
+    if (!groupEl) return;
+
+    const children = groupEl.querySelector('.sa-group-children');
+    const chevron  = groupEl.querySelector('.sa-group-chevron');
+    const isNowCollapsed = groupCollapsed[groupKey];
+
+    children?.classList.toggle('sa-group-collapsed', isNowCollapsed);
+    if (chevron) {
+        chevron.setAttribute('data-lucide', isNowCollapsed ? 'chevron-right' : 'chevron-down');
+        if (window.lucide) window.lucide.createIcons();
+    }
+}
+
+function _applySidebarCollapse() {
+    const aside  = document.getElementById('sa-aside');
+    const toggle = document.getElementById('sa-sidebar-toggle');
+    if (!aside) return;
+
+    aside.classList.toggle('sa-collapsed', sidebarCollapsed);
+
+    // Troca o ícone do botão de toggle
+    const iconEl = document.getElementById('sa-toggle-icon');
+    if (iconEl) {
+        iconEl.setAttribute('data-lucide', sidebarCollapsed ? 'chevron-right' : 'chevron-left');
+        if (window.lucide) window.lucide.createIcons();
+    }
+
+    // No modo colapsado, mostra o botão de toggle mesmo sem label (ele está na .sa-label)
+    // Garante que o botão de toggle seja sempre visível
+    if (toggle) {
+        toggle.classList.toggle('sa-label', false); // nunca esconde o toggle
+    }
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Troca de tab
+// ─────────────────────────────────────────────────────────────────────────────
 function switchTab(tabKey) {
     currentTab = tabKey;
-    // Highlight nav
+
     document.querySelectorAll('.sa-nav-btn').forEach(btn => {
-        if (btn.dataset.tab === tabKey) {
-            btn.classList.remove('text-slate-400', 'border-transparent');
-            btn.classList.add('bg-emerald-600', 'text-white', 'shadow-lg', 'shadow-emerald-900/30', 'border-emerald-500');
-        } else {
-            btn.classList.add('text-slate-400', 'border-transparent');
-            btn.classList.remove('bg-emerald-600', 'text-white', 'shadow-lg', 'shadow-emerald-900/30', 'border-emerald-500');
-        }
+        const active = btn.dataset.tab === tabKey;
+        btn.classList.toggle('bg-emerald-600',          active);
+        btn.classList.toggle('text-white',              active);
+        btn.classList.toggle('shadow-lg',               active);
+        btn.classList.toggle('shadow-emerald-900/30',   active);
+        btn.classList.toggle('border-emerald-500',      active);
+        btn.classList.toggle('text-slate-400',         !active);
+        btn.classList.toggle('border-transparent',     !active);
     });
 
     const main = document.getElementById('sa-main');
@@ -125,10 +232,7 @@ function switchTab(tabKey) {
 
     if (tabKey === 'medications') {
         currentPage = new MedicationProfilesPage(main, {
-            onOpenMedication: (medId) => {
-                const modal = new MedicationProfileModal(medId);
-                modal.open();
-            },
+            onOpenMedication: (medId) => new MedicationProfileModal(medId).open(),
         });
         currentPage.render();
     } else if (tabKey === 'groups') {
@@ -137,7 +241,6 @@ function switchTab(tabKey) {
     } else if (tabKey === 'review_queue') {
         currentPage = new AiReviewQueuePage(main);
         currentPage.render();
-        // Refresca badge após exibir a fila (user pode ter aceito/rejeitado items)
         setTimeout(refreshPendingBadge, 2000);
     } else if (tabKey === 'ai_settings') {
         currentPage = new AiSettingsPage(main);
