@@ -2,7 +2,7 @@
 // Modal de edição do grupo de princípio ativo (substance_groups).
 // Edição aqui afeta TODOS os medicamentos do grupo (via merge na leitura do profile).
 
-import { getSubstanceGroup, updateSubstanceGroup, saveAiSuggestions, addReference } from '../services/medicationProfileService.js';
+import { getSubstanceGroup, updateSubstanceGroup, saveAiSuggestions, addReference, listProfiles } from '../services/medicationProfileService.js';
 import { EnrichmentField } from './EnrichmentField.js';
 import { TreatmentProtocolsEditor } from './TreatmentProtocolsEditor.js';
 import { AiBatchModal } from './AiBatchModal.js';
@@ -94,6 +94,13 @@ export class SubstanceGroupModal {
             </div>
 
             <div class="flex-1 overflow-y-auto custom-scrollbar">
+                <details class="border-b border-slate-800">
+                    <summary class="px-6 py-3 cursor-pointer text-sm font-semibold text-emerald-400 uppercase tracking-wider flex items-center justify-between">
+                        <span>Medicamentos do grupo</span>
+                        <span class="text-slate-500 font-normal text-xs">${memberCount} membros — clique para listar</span>
+                    </summary>
+                    <div id="sg-members" class="px-6 pb-4"></div>
+                </details>
                 <div class="px-6 py-5">
                     <h3 class="text-sm font-semibold text-emerald-400 uppercase tracking-wider mb-3">Clínico geral</h3>
                     <div id="sg-fields"></div>
@@ -160,6 +167,7 @@ export class SubstanceGroupModal {
                 onBatchToggle: (checked) => this._handleBatchToggle(path, checked),
                 batchMode: this.batchMode,
                 pendingSuggestion: pending[path] || null,
+                references: this.group.references || [],
             });
             this.fields.set(path, field);
             fieldsContainer.appendChild(field.render());
@@ -221,9 +229,56 @@ export class SubstanceGroupModal {
         // Botão + formulário Add Reference
         modal.querySelector('#sg-ref-add-btn').addEventListener('click', () => this._toggleRefForm(modal));
 
+        // Member list — carrega na primeira abertura do <details>
+        const membersDetails = modal.querySelector('details');
+        let membersLoaded = false;
+        membersDetails?.addEventListener('toggle', () => {
+            if (membersDetails.open && !membersLoaded) {
+                membersLoaded = true;
+                this._loadMembers(modal);
+            }
+        });
+
         // Histórico de edições
         const historyEl = modal.querySelector('#sg-history');
         if (historyEl) historyEl.innerHTML = renderHistory(this.group.edit_history);
+    }
+
+    async _loadMembers(modal) {
+        const container = modal.querySelector('#sg-members');
+        if (!container) return;
+        container.innerHTML = '<p class="text-xs text-slate-500 py-2">Carregando…</p>';
+        try {
+            const { items } = await listProfiles({ filters: { substanceGroupId: this.groupId }, pageSize: 100 });
+            if (!items.length) {
+                container.innerHTML = '<p class="text-xs text-slate-500 py-2">Nenhum medicamento associado.</p>';
+                return;
+            }
+            const ul = document.createElement('ul');
+            ul.className = 'divide-y divide-slate-800';
+            for (const item of items) {
+                const cmed = item.cmed || {};
+                const li = document.createElement('li');
+                li.className = 'flex items-center justify-between py-2 gap-3 cursor-pointer hover:bg-slate-800/40 -mx-6 px-6 rounded';
+                li.innerHTML = `
+                    <div class="flex-1 min-w-0">
+                        <div class="text-sm text-white truncate">${escape(cmed.trade_name || cmed.name || item.id)}</div>
+                        <div class="text-[10px] text-slate-500">${escape(item.short_code || '')} · ${escape(cmed.manufacturer || '')}</div>
+                    </div>
+                    <span class="text-emerald-500 text-xs shrink-0">→</span>
+                `;
+                li.addEventListener('click', async () => {
+                    // import dinâmico evita dependência circular com MedicationProfileModal
+                    const { MedicationProfileModal } = await import('./MedicationProfileModal.js');
+                    new MedicationProfileModal(item.id).open();
+                });
+                ul.appendChild(li);
+            }
+            container.innerHTML = '';
+            container.appendChild(ul);
+        } catch (err) {
+            container.innerHTML = `<p class="text-xs text-rose-400 py-2">Erro: ${escape(err.message)}</p>`;
+        }
     }
 
     _renderRefs(modal) {

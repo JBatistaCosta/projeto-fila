@@ -7,7 +7,7 @@
 //   - Bloco "Específico do produto" (editável: bula, manufacturer_warnings, etc.)
 //   - Referências do produto
 
-import { getProfileMerged, updateProfile, uploadBula, saveAiSuggestions } from '../services/medicationProfileService.js';
+import { getProfileMerged, updateProfile, uploadBula, saveAiSuggestions, addReference } from '../services/medicationProfileService.js';
 import { EnrichmentField } from './EnrichmentField.js';
 import { SubstanceGroupModal } from './SubstanceGroupModal.js';
 
@@ -169,6 +169,18 @@ export class MedicationProfileModal {
                     </div>
                 </details>
 
+                <!-- Referências do produto -->
+                <details class="border-b border-slate-800">
+                    <summary class="px-6 py-3 cursor-pointer text-sm font-semibold text-emerald-400 uppercase tracking-wider flex items-center justify-between">
+                        <span>Referências (deste produto)</span>
+                        <button id="mp-ref-add-btn" class="text-xs px-2 py-1 rounded bg-slate-800 hover:bg-slate-700 text-emerald-400 border border-slate-700" onclick="event.stopPropagation()">+ Adicionar</button>
+                    </summary>
+                    <div class="px-6 pb-4">
+                        <div id="mp-ref-form" class="hidden mb-3 p-3 bg-slate-900 rounded-lg border border-slate-700 space-y-2 text-xs"></div>
+                        <div id="mp-references" class="text-xs text-slate-400"></div>
+                    </div>
+                </details>
+
                 <!-- Histórico -->
                 <details class="border-b border-slate-800">
                     <summary class="px-6 py-3 cursor-pointer text-sm font-semibold text-emerald-400 uppercase tracking-wider">
@@ -228,6 +240,10 @@ export class MedicationProfileModal {
             }
         });
 
+        // References section
+        this._renderProfileRefs(modal);
+        modal.querySelector('#mp-ref-add-btn')?.addEventListener('click', () => this._toggleProfileRefForm(modal));
+
         // Product-specific fields
         const fieldsContainer = modal.querySelector('#mp-product-fields');
         const productSchemas = {
@@ -246,6 +262,7 @@ export class MedicationProfileModal {
                 onChange: () => { this.dirty.add(path); this._refreshSaveBtn(); },
                 disabled: false,
                 pendingSuggestion: pending[path] || null,
+                references: this.profile.references || [],
             });
             this.fields.set(path, field);
             fieldsContainer.appendChild(field.render());
@@ -282,6 +299,114 @@ export class MedicationProfileModal {
         btn.disabled = this.dirty.size === 0;
         const status = this.element.querySelector('#mp-status');
         if (status) status.textContent = this.dirty.size > 0 ? `${this.dirty.size} alterações pendentes` : '';
+    }
+
+    _renderProfileRefs(modal) {
+        const container = modal.querySelector('#mp-references');
+        if (!container) return;
+        const refs = this.profile.references || [];
+        if (!refs.length) {
+            container.innerHTML = '<em class="text-slate-500">Nenhuma referência específica deste produto.</em>';
+        } else {
+            container.innerHTML = '<ul class="space-y-1.5">' + refs.map(r => `
+                <li class="flex items-start gap-2">
+                    <span class="text-emerald-400 mt-0.5">•</span>
+                    <div>
+                        <strong class="text-slate-200">${escape(r.citation || '?')}</strong>
+                        ${r.year ? `<span class="text-slate-500"> (${escape(String(r.year))})</span>` : ''}
+                        ${r.url ? `<a href="${escape(r.url)}" target="_blank" class="text-emerald-400 ml-2 underline">link</a>` : ''}
+                        ${(r.fields_covered || []).length ? `<div class="text-[10px] text-slate-500 mt-0.5">Cobre: ${r.fields_covered.map(escape).join(', ')}</div>` : ''}
+                    </div>
+                </li>
+            `).join('') + '</ul>';
+        }
+    }
+
+    _toggleProfileRefForm(modal) {
+        const form = modal.querySelector('#mp-ref-form');
+        if (!form.classList.contains('hidden')) {
+            form.classList.add('hidden');
+            form.innerHTML = '';
+            return;
+        }
+        form.classList.remove('hidden');
+        form.innerHTML = `
+            <div class="grid grid-cols-2 gap-2">
+                <div class="col-span-2">
+                    <label class="text-slate-400 block mb-0.5">Citação *</label>
+                    <input id="mprf-citation" type="text" placeholder="Autor, Título, Journal, ano"
+                        class="w-full bg-slate-800 border border-slate-600 rounded px-2 py-1 text-white">
+                </div>
+                <div>
+                    <label class="text-slate-400 block mb-0.5">Fonte</label>
+                    <select id="mprf-source" class="w-full bg-slate-800 border border-slate-600 rounded px-2 py-1 text-white">
+                        <option value="Outro">Outro</option>
+                        <option value="PubMed">PubMed</option>
+                        <option value="UpToDate">UpToDate</option>
+                        <option value="Micromedex">Micromedex</option>
+                        <option value="Bula">Bula oficial</option>
+                        <option value="ANVISA">ANVISA</option>
+                        <option value="Diretrizes">Diretrizes clínicas</option>
+                    </select>
+                </div>
+                <div>
+                    <label class="text-slate-400 block mb-0.5">Ano</label>
+                    <input id="mprf-year" type="number" placeholder="2024" min="1900" max="2100"
+                        class="w-full bg-slate-800 border border-slate-600 rounded px-2 py-1 text-white">
+                </div>
+                <div class="col-span-2">
+                    <label class="text-slate-400 block mb-0.5">URL (opcional)</label>
+                    <input id="mprf-url" type="url" placeholder="https://..."
+                        class="w-full bg-slate-800 border border-slate-600 rounded px-2 py-1 text-white">
+                </div>
+                <div class="col-span-2">
+                    <label class="text-slate-400 block mb-0.5">Campos cobertos</label>
+                    <select id="mprf-fields" multiple size="3"
+                        class="w-full bg-slate-800 border border-slate-600 rounded px-2 py-1 text-white text-[10px]">
+                        <option value="product_specific.manufacturer_warnings">manufacturer_warnings</option>
+                        <option value="product_specific.product_notes">product_notes</option>
+                        <option value="product_specific.storage">storage</option>
+                        <option value="product_specific.bula_url">bula_url</option>
+                    </select>
+                </div>
+            </div>
+            <div class="flex gap-2 justify-end mt-2">
+                <button id="mprf-cancel" class="px-3 py-1 text-xs rounded bg-slate-700 hover:bg-slate-600 text-slate-300">Cancelar</button>
+                <button id="mprf-save" class="px-3 py-1 text-xs rounded bg-emerald-600 hover:bg-emerald-500 text-white font-medium">Salvar referência</button>
+            </div>
+            <div id="mprf-status" class="text-[10px] text-slate-400 mt-1"></div>
+        `;
+        form.querySelector('#mprf-cancel').addEventListener('click', () => {
+            form.classList.add('hidden');
+            form.innerHTML = '';
+        });
+        form.querySelector('#mprf-save').addEventListener('click', async () => {
+            const citation = form.querySelector('#mprf-citation').value.trim();
+            if (!citation) { form.querySelector('#mprf-status').textContent = 'Citação obrigatória.'; return; }
+            const yearRaw = form.querySelector('#mprf-year').value;
+            const fieldsEl = form.querySelector('#mprf-fields');
+            const ref = {
+                citation,
+                source:        form.querySelector('#mprf-source').value,
+                url:           form.querySelector('#mprf-url').value.trim() || null,
+                year:          yearRaw ? parseInt(yearRaw, 10) : null,
+                fields_covered: Array.from(fieldsEl.selectedOptions).map(o => o.value),
+            };
+            const statusEl = form.querySelector('#mprf-status');
+            statusEl.textContent = 'Salvando…';
+            try {
+                await addReference('profile', this.medId, ref);
+                statusEl.textContent = '✓ Referência adicionada.';
+                const data = await import('../services/medicationProfileService.js');
+                const fresh = await data.getProfile(this.medId);
+                this.profile = { ...this.profile, references: fresh?.references || [] };
+                form.classList.add('hidden');
+                form.innerHTML = '';
+                this._renderProfileRefs(modal);
+            } catch (err) {
+                statusEl.textContent = `✗ ${err.message}`;
+            }
+        });
     }
 
     async _handleAcceptAll() {

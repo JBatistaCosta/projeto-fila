@@ -54,6 +54,7 @@ export class EnrichmentField {
         this.batchMode   = !!opts.batchMode;
         this.disabled    = !!opts.disabled;
         this.pendingSuggestion = opts.pendingSuggestion || null;
+        this.references  = (opts.references || []).filter(r => (r.fields_covered || []).includes(opts.path));
         this.element     = null;
     }
 
@@ -87,6 +88,16 @@ export class EnrichmentField {
             aiBtn.innerHTML = '✨';
             aiBtn.addEventListener('click', () => this._handleAi(aiBtn));
             labelRow.appendChild(aiBtn);
+        }
+
+        if (this.references.length > 0) {
+            const refBtn = document.createElement('button');
+            refBtn.type = 'button';
+            refBtn.className = 'text-[10px] text-emerald-500 hover:text-emerald-300 font-medium leading-none transition-colors';
+            refBtn.title = `${this.references.length} referência(s) cobre este campo`;
+            refBtn.textContent = `📚 ${this.references.length}`;
+            refBtn.addEventListener('click', (e) => { e.stopPropagation(); this._showRefTooltip(refBtn); });
+            labelRow.appendChild(refBtn);
         }
 
         wrap.appendChild(labelRow);
@@ -294,6 +305,34 @@ export class EnrichmentField {
             btn.innerHTML = original;
             btn.disabled = false;
         }
+    }
+
+    _showRefTooltip(anchor) {
+        document.querySelectorAll('.ef-ref-tooltip').forEach(p => p.remove());
+        const tip = document.createElement('div');
+        tip.className = 'ef-ref-tooltip fixed z-[60] bg-slate-900 border border-emerald-800 rounded-lg shadow-xl p-3 w-80 text-xs';
+        const rect = anchor.getBoundingClientRect();
+        tip.style.top  = `${rect.bottom + 6}px`;
+        tip.style.left = `${Math.max(8, rect.right - 320)}px`;
+        tip.innerHTML = `
+            <div class="flex items-center justify-between mb-2">
+                <span class="font-bold text-emerald-400">📚 Referências cobrindo este campo</span>
+                <button class="ef-ref-close text-slate-500 hover:text-slate-300 text-base leading-none">×</button>
+            </div>
+            <ul class="space-y-1.5">
+                ${this.references.map(r => `
+                    <li class="text-slate-300 border-l-2 border-emerald-800 pl-2">
+                        <div>${escape(r.citation || '?')}${r.year ? ` <span class="text-slate-500">(${r.year})</span>` : ''}</div>
+                        ${r.url ? `<a href="${escape(r.url)}" target="_blank" class="text-emerald-400 underline">link</a>` : ''}
+                        ${r.source ? `<span class="text-slate-500 ml-1">[${escape(r.source)}]</span>` : ''}
+                    </li>
+                `).join('')}
+            </ul>
+        `;
+        document.body.appendChild(tip);
+        tip.querySelector('.ef-ref-close').addEventListener('click', () => tip.remove());
+        const closeOutside = (e) => { if (!tip.contains(e.target) && e.target !== anchor) { tip.remove(); document.removeEventListener('click', closeOutside); } };
+        setTimeout(() => document.addEventListener('click', closeOutside), 0);
     }
 
     _showSuggestionPopover(anchor, suggestion, result) {
