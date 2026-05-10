@@ -610,7 +610,7 @@ async function handleUserLogin(user) {
             // Super Admin → redirecionar sem modal
             if (data.isSuperAdmin === true) {
                 Toast.info('Redirecionando para o Painel Super Admin...');
-                setTimeout(() => { window.location.href = '/admin.html'; }, 1200);
+                setTimeout(() => { window.location.href = '/sa_home.html'; }, 1200);
                 return;
             }
 
