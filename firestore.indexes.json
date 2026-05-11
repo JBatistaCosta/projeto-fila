@@ -104,13 +104,6 @@
       "collectionGroup": "medication_profiles",
       "queryScope": "COLLECTION",
       "fields": [
-        { "fieldPath": "updated_at", "order": "DESCENDING" }
-      ]
-    },
-    {
-      "collectionGroup": "medication_profiles",
-      "queryScope": "COLLECTION",
-      "fields": [
         { "fieldPath": "pending_ai_review_count", "order": "DESCENDING" },
         { "fieldPath": "updated_at", "order": "DESCENDING" }
       ]
@@ -127,20 +120,6 @@
       "collectionGroup": "substance_groups",
       "queryScope": "COLLECTION",
       "fields": [
-        { "fieldPath": "member_count", "order": "DESCENDING" }
-      ]
-    },
-    {
-      "collectionGroup": "substance_groups",
-      "queryScope": "COLLECTION",
-      "fields": [
-        { "fieldPath": "updated_at", "order": "DESCENDING" }
-      ]
-    },
-    {
-      "collectionGroup": "substance_groups",
-      "queryScope": "COLLECTION",
-      "fields": [
         { "fieldPath": "pending_ai_review_count", "order": "DESCENDING" },
         { "fieldPath": "updated_at", "order": "DESCENDING" }
       ]
@@ -150,13 +129,6 @@
       "queryScope": "COLLECTION",
       "fields": [
         { "fieldPath": "provider", "order": "ASCENDING" },
-        { "fieldPath": "at", "order": "DESCENDING" }
-      ]
-    },
-    {
-      "collectionGroup": "ai_usage_logs",
-      "queryScope": "COLLECTION",
-      "fields": [
         { "fieldPath": "at", "order": "DESCENDING" }
       ]
     }
