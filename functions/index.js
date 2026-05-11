@@ -14,6 +14,7 @@ const { enrichMedicationProfile, enrichBatch, saveAiSuggestions } = require("./a
 const { onBulaUpload } = require("./bulaPipeline.js");
 const crypto = require('crypto');
 const { Resend } = require("resend");
+const { defineSecret } = require("firebase-functions/params");
 const cors = require('cors');
 const { gerarPDF } = require("./generateAIH.js");
 
@@ -30,7 +31,8 @@ const ALLOWED_CORS_ORIGINS = [
 
 initializeApp();
 
-const getResendKey = () => process.env.RESEND_API_KEY || '';
+const resendKey    = defineSecret("RESEND_API_KEY");
+const getResendKey = () => process.env.RESEND_API_KEY || resendKey.value();
 /**
  * Updates system_configs/general_settings.
  * Validates isSuperAdmin, merges per-category settings, writes atomic audit log.
@@ -277,7 +279,7 @@ const inviteCorsHandler = cors({
     optionsSuccessStatus: 204,
 });
 
-exports.secureInviteUser = onRequest({ region: 'southamerica-east1', invoker: 'public' }, (req, res) => {
+exports.secureInviteUser = onRequest({ secrets: [resendKey], region: 'southamerica-east1', invoker: 'public' }, (req, res) => {
     return inviteCorsHandler(req, res, async () => {
         if (req.method !== 'POST') return res.status(405).send({ error: 'Método não permitido.' });
 
@@ -583,7 +585,7 @@ function _buildInviteEmailHtml({ fullName, institutionName, inviteLink }) {
  * Reenvia o email de convite para um usuário já cadastrado.
  * Parâmetros: { uid, institutionId }
  */
-exports.resendInviteEmail = onRequest({ region: 'southamerica-east1', invoker: 'public' }, (req, res) => {
+exports.resendInviteEmail = onRequest({ secrets: [resendKey], region: 'southamerica-east1', invoker: 'public' }, (req, res) => {
     return inviteCorsHandler(req, res, async () => {
         if (req.method !== 'POST') return res.status(405).send({ error: 'Método não permitido.' });
 
@@ -2053,7 +2055,7 @@ exports.reprocessRegex = onCall(
 );
 
 // ─── ANTIGRAVITY RESEND DISPATCH ────────────────────────────────────────
-exports.antigravitySendEmail = onCall({ region: 'southamerica-east1', cors: ALLOWED_CORS_ORIGINS }, async (request) => {
+exports.antigravitySendEmail = onCall({ secrets: [resendKey], region: 'southamerica-east1', cors: ALLOWED_CORS_ORIGINS }, async (request) => {
     // Validação estrita de Super Admin
     if (!request.auth || !request.auth.token || !request.auth.token.isSuperAdmin) {
         throw new HttpsError('permission-denied', 'Acesso restrito ao Super Administrador.');
