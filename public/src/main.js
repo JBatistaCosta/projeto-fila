@@ -606,18 +606,16 @@ async function handleUserLogin(user) {
             }
         } else {
             const data = profileSnap.data();
-
-            // Super Admin → redirecionar sem modal
-            if (data.isSuperAdmin === true) {
-                Toast.info('Redirecionando para o Painel Super Admin...');
-                setTimeout(() => { window.location.href = '/sa_home.html'; }, 1200);
-                return;
-            }
-
+            state.isSuperAdmin = data.isSuperAdmin === true;
             institutionIds = data.institutions || (data.activeInstitutionId ? [data.activeInstitutionId] : []);
         }
 
         if (institutionIds.length === 0) {
+            if (state.isSuperAdmin) {
+                // SA sem instituição vinculada → vai direto para sa_home
+                window.location.href = '/sa_home.html';
+                return;
+            }
             Toast.error('Sua conta não possui uma instituição vinculada. Contate o Suporte.');
             await signOut(auth);
             return;
@@ -1301,6 +1299,23 @@ async function _completeLogin(user) {
         // Versionamento: restaura contexto pós-reload e inicia verificador
         await restoreContext();
         initVersionChecker({ onBeforeReload: saveContext });
+
+        // Botão Super Admin — visível apenas para isSuperAdmin
+        if (state.isSuperAdmin) {
+            const footer = document.querySelector('.sidebar-footer');
+            if (footer && !document.getElementById('sa-home-btn')) {
+                const btn = document.createElement('a');
+                btn.id = 'sa-home-btn';
+                btn.href = '/sa_home.html';
+                btn.className = 'sidebar-nav-item w-full flex items-center';
+                btn.setAttribute('data-tooltip', 'Super Admin');
+                btn.innerHTML = `
+                    <div class="nav-icon bg-rose-500/20">🛡️</div>
+                    <span class="nav-label text-rose-300 font-semibold">Super Admin</span>
+                `;
+                footer.insertBefore(btn, footer.firstChild);
+            }
+        }
 
     } catch (error) {
         console.error("Erro ao finalizar contexto:", error);
