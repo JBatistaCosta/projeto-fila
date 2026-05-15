@@ -262,6 +262,14 @@ service cloud.firestore {
       allow update, delete: if false;
     }
 
+    // --- 10h. CMED UNKNOWN TOKENS (telemetria do parser de Apresentação) ---
+    // Backend grava via Admin SDK no batch de reparse. SA lê e marca resolvido
+    // via callable markUnknownTokenResolved.
+    match /cmed_unknown_tokens/{tok} {
+      allow read:  if isSuperAdmin();
+      allow write: if isSuperAdmin();
+    }
+
     // --- 11. TEMPLATES DE PRESCRIÇÃO DO SISTEMA (GLOBAIS) ---
     // Leitura: qualquer usuário logado (protocolos compartilhados)
     // Escrita: apenas SuperAdmins

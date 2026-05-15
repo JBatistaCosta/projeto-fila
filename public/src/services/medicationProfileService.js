@@ -313,3 +313,100 @@ export async function getAiUsageSummary({ days = 30 } = {}) {
         sinceIso: since.toISOString(),
     };
 }
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Parser estruturado de Apresentação (cmed.parsed)
+// ─────────────────────────────────────────────────────────────────────────────
+
+import { parsePresentation as parseFront, applyOverrides } from '../utils/presentationParser.js';
+
+/**
+ * Retorna o objeto `parsed` para um profile, com overrides aplicados.
+ * Se o profile não tem `cmed.parsed`, usa o parser front como fallback
+ * (não persiste). Se tem, aplica `manual_overrides` por path.
+ */
+export function getParsedPresentation(profile) {
+    const cmed = profile?.cmed || {};
+    if (cmed.parsed) {
+        return applyOverrides(cmed.parsed);
+    }
+    if (cmed.presentation) {
+        return parseFront(cmed.presentation);
+    }
+    return null;
+}
+
+/**
+ * Grava override manual em `cmed.parsed.manual_overrides.{fieldPath}` e marca
+ * o método de extração como 'manual_override' (impede reparse automático de
+ * sobrescrever).
+ */
+export async function saveCmedParsedOverride(medId, fieldPath, value, note = null) {
+    if (!auth.currentUser) throw new Error('Não autenticado.');
+    const ref = doc(db, 'medication_profiles', medId);
+    const payload = {
+        cmed: {
+            parsed: {
+                manual_overrides: {
+                    [fieldPath]: {
+                        value,
+                        user_uid:   auth.currentUser.uid,
+                        user_email: auth.currentUser.email || null,
+                        at:         serverTimestamp(),
+                        note,
+                    },
+                },
+                extraction: { method: 'manual_override' },
+            },
+        },
+    };
+    await setDoc(ref, payload, { merge: true });
+}
+
+/**
+ * Remove um override manual específico — volta a usar o valor regex/IA.
+ */
+export async function clearCmedParsedOverride(medId, fieldPath) {
+    if (!auth.currentUser) throw new Error('Não autenticado.');
+    const ref = doc(db, 'medication_profiles', medId);
+    const snap = await getDoc(ref);
+    const cur = snap.data()?.cmed?.parsed?.manual_overrides || {};
+    const next = { ...cur };
+    delete next[fieldPath];
+    await updateDoc(ref, { 'cmed.parsed.manual_overrides': next });
+}
+
+/**
+ * Dispara o reparse de Apresentação em lote (Super Admin). Retorna runId
+ * para watchBatchRun().
+ */
+export async function reparseCmedStart({ filter = 'missing', batchSize = 200 } = {}) {
+    const runId = `cmedreparse_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
+    const fn = httpsCallable(functions, 'reparseCmedPresentations');
+    const result = await fn({ filter, batch_size: batchSize, runId });
+    return { runId, ...(result.data || {}) };
+}
+
+/**
+ * Lista tokens desconhecidos detectados pela telemetria do parser, ordenados
+ * por frequência decrescente. Filtrável por resolved.
+ */
+export async function listUnknownTokens({ resolved = false, pageSize = 50 } = {}) {
+    const colRef = collection(db, 'cmed_unknown_tokens');
+    const q = query(colRef,
+        where('resolved', '==', resolved),
+        orderBy('count', 'desc'),
+        limit(pageSize),
+    );
+    const snap = await getDocs(q);
+    return snap.docs.map(d => ({ id: d.id, ...d.data() }));
+}
+
+/**
+ * Marca um token desconhecido como resolvido (adicionado ao dicionário).
+ */
+export async function markUnknownTokenResolved(token, { resolved = true, note = null } = {}) {
+    const fn = httpsCallable(functions, 'markUnknownTokenResolved');
+    const result = await fn({ token, resolved, note });
+    return result.data;
+}

@@ -131,6 +131,14 @@
         { "fieldPath": "provider", "order": "ASCENDING" },
         { "fieldPath": "at", "order": "ASCENDING" }
       ]
+    },
+    {
+      "collectionGroup": "cmed_unknown_tokens",
+      "queryScope": "COLLECTION",
+      "fields": [
+        { "fieldPath": "resolved", "order": "ASCENDING" },
+        { "fieldPath": "count",    "order": "DESCENDING" }
+      ]
     }
   ],
   "fieldOverrides": [

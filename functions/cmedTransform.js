@@ -4,6 +4,11 @@
 // No browser dependencies — safe to run in Cloud Function environment.
 'use strict';
 
+// Parser estruturado de Apresentação (v1) — calibrado pela Fase 0 do plano
+// de cmed.parsed. Importa com alias para não colidir com a função local
+// parsePresentation que tem propósito diferente (extrai concentração/form).
+const { parsePresentation: parseStructured } = require('./cmedParser.js');
+
 // ── Tabelas estáticas de enriquecimento ──────────────────────────────────────
 // Carregadas uma vez e usadas em enrichDocument(). Tolerante a falha (fallback {}).
 let ISMP_DATA = { substances: [], atc_prefixes_high_alert: [] };
@@ -437,6 +442,13 @@ function transformRows(rawJson) {
             packaging_acronyms, packaging_expanded,
         } = parsePresentation(presentationRaw);
 
+        // Parser estruturado v1 (cmedParser) — popula cmed.parsed.* com forma_base,
+        // modificadores, via, embalagem hierárquica, materiais compostos, acessórios.
+        const parsedStruct = parseStructured(presentationRaw);
+        // Remove campo transitório de telemetria; será coletado em batch via cmedReparse.
+        delete parsedStruct._unknown_tokens;
+        parsedStruct.extraction.extracted_at = new Date();
+
         const { substances_detailed, is_compound } = parseSubstances(substanceRaw, concentrationList);
 
         const { regex_confidence, ai_required } = computeRegexConfidence({
@@ -468,6 +480,7 @@ function transformRows(rawJson) {
                 package_factor,
                 packaging_acronyms,
                 packaging_expanded,
+                parsed: parsedStruct,
                 substances_detailed,
                 is_compound,
                 regex_confidence,

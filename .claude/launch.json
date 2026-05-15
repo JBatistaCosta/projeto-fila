@@ -6,6 +6,12 @@
       "runtimeExecutable": "cmd",
       "runtimeArgs": ["/c", "firebase", "serve", "--only", "hosting,functions"],
       "port": 5000
+    },
+    {
+      "name": "Firebase Hosting Only (main repo)",
+      "runtimeExecutable": "cmd",
+      "runtimeArgs": ["/c", "C:\\Users\\jbati\\AntiGravity\\projeto-fila\\.claude\\serve-main.cmd"],
+      "port": 5050
     }
   ]
 }

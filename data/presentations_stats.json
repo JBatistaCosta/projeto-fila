@@ -1,0 +1,179 @@
+{
+  "total_profiles": 24664,
+  "profiles_with_presentation": 24664,
+  "unique_presentations": 13936,
+  "unique_tokens": 1346,
+  "coverage": {
+    "top_10": 0.021407719753486862,
+    "top_50": 0.05895231916963996,
+    "top_100": 0.08883392799221537,
+    "top_500": 0.21655043788517678,
+    "top_1000": 0.31381771002270514
+  },
+  "top_20_tokens": [
+    {
+      "token": "x",
+      "count": 24210
+    },
+    {
+      "token": "ct",
+      "count": 22194
+    },
+    {
+      "token": "al",
+      "count": 19773
+    },
+    {
+      "token": "mg",
+      "count": 17756
+    },
+    {
+      "token": "bl",
+      "count": 15316
+    },
+    {
+      "token": "plas",
+      "count": 13714
+    },
+    {
+      "token": "com",
+      "count": 13712
+    },
+    {
+      "token": "trans",
+      "count": 10641
+    },
+    {
+      "token": "rev",
+      "count": 8893
+    },
+    {
+      "token": "+",
+      "count": 7161
+    },
+    {
+      "token": "ml",
+      "count": 6046
+    },
+    {
+      "token": "sol",
+      "count": 5139
+    },
+    {
+      "token": "vd",
+      "count": 4721
+    },
+    {
+      "token": "opc",
+      "count": 4658
+    },
+    {
+      "token": "mg/ml",
+      "count": 4213
+    },
+    {
+      "token": "inj",
+      "count": 3752
+    },
+    {
+      "token": "fr",
+      "count": 3423
+    },
+    {
+      "token": "cap",
+      "count": 2736
+    },
+    {
+      "token": "fa",
+      "count": 2453
+    },
+    {
+      "token": "pvc/pvdc",
+      "count": 2349
+    }
+  ],
+  "top_20_presentations": [
+    {
+      "presentation": "10 mg Com Rev CT BL AL AL X 30",
+      "count": 96
+    },
+    {
+      "presentation": "20 mg Com Rev CT BL AL AL X 30",
+      "count": 86
+    },
+    {
+      "presentation": "5 mg Com Rev CT BL AL AL X 30",
+      "count": 66
+    },
+    {
+      "presentation": "25 mg Com CT BL AL Plas Trans X 30",
+      "count": 50
+    },
+    {
+      "presentation": "10 mg Com Rev CT BL AL Plas Pvc/pvdc Trans X 30",
+      "count": 44
+    },
+    {
+      "presentation": "10 mg Com Rev CT BL AL Plas Trans X 30",
+      "count": 39
+    },
+    {
+      "presentation": "100 mg Com CT BL AL Plas Trans X 30",
+      "count": 39
+    },
+    {
+      "presentation": "40 mg Com Rev CT BL AL AL X 30",
+      "count": 37
+    },
+    {
+      "presentation": "20 mg Com Rev CT BL AL Plas Trans X 30",
+      "count": 36
+    },
+    {
+      "presentation": "50 mg Com CT BL AL Plas Trans X 30",
+      "count": 35
+    },
+    {
+      "presentation": "10 mg Com Rev CT BL Al/al X 30",
+      "count": 34
+    },
+    {
+      "presentation": "20 mg Com Rev CT BL AL AL X 60",
+      "count": 34
+    },
+    {
+      "presentation": "10 mg Com CT BL AL AL X 30",
+      "count": 33
+    },
+    {
+      "presentation": "40 mg Com Rev Lib Retard CT BL AL AL X 28",
+      "count": 33
+    },
+    {
+      "presentation": "5 mg Com Rev CT BL AL AL X 60",
+      "count": 31
+    },
+    {
+      "presentation": "20 mg Com Rev Lib Retard CT BL AL AL X 28",
+      "count": 30
+    },
+    {
+      "presentation": "5 mg Com Rev CT BL AL AL X 10",
+      "count": 29
+    },
+    {
+      "presentation": "10 mg Com Rev CT BL AL AL X 60",
+      "count": 27
+    },
+    {
+      "presentation": "10 mg Com CT BL AL Plas Trans X 30",
+      "count": 25
+    },
+    {
+      "presentation": "5 mg Com Rev CT BL AL Plas Trans X 30",
+      "count": 25
+    }
+  ],
+  "elapsed_seconds": 37.2,
+  "generated_at": "2026-05-15T14:50:54.957Z"
+}

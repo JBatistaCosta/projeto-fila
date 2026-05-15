@@ -2,7 +2,7 @@
 // Tabela paginada de medication_profiles + ações de sync e abertura de detalhes.
 // Usado dentro de super_admin.html (aba "Medicamentos").
 
-import { listProfiles, syncProfiles } from '../services/medicationProfileService.js';
+import { listProfiles, syncProfiles, reparseCmedStart, watchBatchRun, cancelBatchRun } from '../services/medicationProfileService.js';
 
 const ENRICHMENT_LABELS = {
     pending:        { label: 'Pendente',     cls: 'bg-slate-700 text-slate-300' },
@@ -32,14 +32,23 @@ export class MedicationProfilesPage {
                         Espelho do CMED com enriquecimento clínico. Edição apenas Super Admin.
                     </p>
                 </div>
-                <button id="mp-btn-sync"
-                        class="px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-sm font-medium flex items-center gap-2 transition-colors">
-                    <i data-lucide="refresh-cw" class="w-4 h-4"></i>
-                    Sincronizar com versão ativa
-                </button>
+                <div class="flex gap-2">
+                    <button id="mp-btn-reparse"
+                            title="Re-processa cmed.presentation em todos os profiles (popula cmed.parsed)"
+                            class="px-3 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-medium flex items-center gap-2 transition-colors border border-slate-700">
+                        <i data-lucide="zap" class="w-3.5 h-3.5"></i>
+                        Reparse apresentações
+                    </button>
+                    <button id="mp-btn-sync"
+                            class="px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-sm font-medium flex items-center gap-2 transition-colors">
+                        <i data-lucide="refresh-cw" class="w-4 h-4"></i>
+                        Sincronizar com versão ativa
+                    </button>
+                </div>
             </div>
 
             <div id="mp-sync-result" class="hidden mb-4 p-3 rounded-lg bg-slate-800 border border-slate-700 text-sm"></div>
+            <div id="mp-reparse-result" class="hidden mb-4 p-3 rounded-lg bg-slate-800 border border-slate-700 text-sm"></div>
 
             <div class="flex flex-wrap gap-3 mb-4">
                 <input id="mp-filter-substance" type="text" placeholder="Buscar por princípio ativo..."
@@ -107,6 +116,25 @@ export class MedicationProfilesPage {
 
     _bindEvents() {
         this.container.querySelector('#mp-btn-sync').addEventListener('click', () => this._handleSync());
+        this.container.querySelector('#mp-btn-reparse').addEventListener('click', () => this._handleReparse());
+
+        // Listener global — modal de medicamento dispara para filtrar a tabela
+        // pela classe terapêutica clicada
+        if (!this._classListener) {
+            this._classListener = (ev) => {
+                const tc = ev.detail;
+                if (!tc) return;
+                const input = this.container.querySelector('#mp-filter-substance');
+                if (input) input.value = '';
+                this.filters.therapeuticClass = tc;
+                this.cursors = [null];
+                this.cursor = null;
+                this._loadPage();
+                this._showFilterBanner(`Filtrando por classe: ${tc}`);
+            };
+            window.addEventListener('sa:filter-class', this._classListener);
+        }
+
         this.container.querySelector('#mp-btn-apply').addEventListener('click', () => {
             this.filters.enrichmentStatus = this.container.querySelector('#mp-filter-status').value || undefined;
             this.filters.controlType      = this.container.querySelector('#mp-filter-control').value || undefined;
@@ -218,6 +246,94 @@ export class MedicationProfilesPage {
             btn.innerHTML = '<i data-lucide="refresh-cw" class="w-4 h-4"></i> Sincronizar com versão ativa';
             if (window.lucide) window.lucide.createIcons();
         }
+    }
+
+    async _handleReparse() {
+        const filter = window.confirm(
+            'Re-processar Apresentação CMED em medication_profiles?\n\n' +
+            'OK: só profiles sem cmed.parsed (mais rápido)\n' +
+            'Cancelar: cancela operação'
+        );
+        if (!filter) return;
+
+        const btn = this.container.querySelector('#mp-btn-reparse');
+        const result = this.container.querySelector('#mp-reparse-result');
+        btn.disabled = true;
+        btn.innerHTML = '<i data-lucide="loader" class="w-3.5 h-3.5 animate-spin"></i> Iniciando…';
+        if (window.lucide) window.lucide.createIcons();
+
+        result.classList.remove('hidden');
+        result.classList.remove('border-rose-700', 'border-emerald-700');
+        result.classList.add('border-slate-700');
+        result.innerHTML = '<span class="text-slate-300">⏳ Iniciando reparse…</span>';
+
+        try {
+            const { runId } = await reparseCmedStart({ filter: 'missing' });
+            result.innerHTML = `<span class="text-slate-300">⏳ Reparse em andamento (run: <code class="text-xs">${runId}</code>)</span>`;
+
+            // Watch progresso real-time
+            const unsub = watchBatchRun(runId, (run) => {
+                if (!run) return;
+                const status = run.status || 'running';
+                const processed = run.processed || 0;
+                const updated = run.updated || 0;
+                const lowConf = run.low_confidence || 0;
+                const errors = run.errors || 0;
+
+                if (status === 'running') {
+                    result.innerHTML = `
+                        <div class="flex items-center justify-between">
+                            <span class="text-slate-300">⏳ <strong>${processed}</strong> processados · <strong>${updated}</strong> atualizados · ${lowConf} confidence baixa</span>
+                            <button id="mp-reparse-cancel" class="text-xs px-2 py-1 rounded bg-rose-600 hover:bg-rose-500 text-white">Cancelar</button>
+                        </div>
+                    `;
+                    result.querySelector('#mp-reparse-cancel')?.addEventListener('click', () => {
+                        cancelBatchRun(runId);
+                    });
+                } else if (status === 'success' || status === 'cancelled') {
+                    result.classList.remove('border-slate-700');
+                    result.classList.add(status === 'success' ? 'border-emerald-700' : 'border-rose-700');
+                    result.innerHTML = `
+                        <span class="${status === 'success' ? 'text-emerald-300' : 'text-rose-300'} font-medium">
+                            ${status === 'success' ? '✓' : '⛔'} Reparse ${status === 'success' ? 'concluído' : 'cancelado'}.
+                        </span>
+                        Processados: <strong>${processed}</strong> ·
+                        Atualizados: <strong>${updated}</strong> ·
+                        Confidence baixa: <strong>${lowConf}</strong> ·
+                        Erros: <strong>${errors}</strong>
+                    `;
+                    btn.disabled = false;
+                    btn.innerHTML = '<i data-lucide="zap" class="w-3.5 h-3.5"></i> Reparse apresentações';
+                    if (window.lucide) window.lucide.createIcons();
+                    if (typeof unsub === 'function') unsub();
+                    // Recarrega a lista para mostrar os novos dados
+                    this._loadPage();
+                }
+            });
+        } catch (err) {
+            result.classList.remove('border-slate-700');
+            result.classList.add('border-rose-700');
+            result.innerHTML = `<span class="text-rose-300">✗ Erro:</span> ${escape(err.message)}`;
+            btn.disabled = false;
+            btn.innerHTML = '<i data-lucide="zap" class="w-3.5 h-3.5"></i> Reparse apresentações';
+            if (window.lucide) window.lucide.createIcons();
+        }
+    }
+
+    _showFilterBanner(msg) {
+        const result = this.container.querySelector('#mp-sync-result');
+        if (!result) return;
+        result.classList.remove('hidden', 'border-rose-700', 'border-emerald-700');
+        result.classList.add('border-sky-700');
+        result.innerHTML = `<span class="text-sky-300">🔎 ${escape(msg)}</span>
+            <button id="mp-clear-filter" class="ml-2 text-xs underline text-slate-400 hover:text-white">limpar</button>`;
+        result.querySelector('#mp-clear-filter')?.addEventListener('click', () => {
+            delete this.filters.therapeuticClass;
+            this.cursors = [null];
+            this.cursor = null;
+            result.classList.add('hidden');
+            this._loadPage();
+        });
     }
 }
 

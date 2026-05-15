@@ -90,7 +90,7 @@ function composeTotalString(qty, unitValue) {
 }
 
 /** Retorna label + classes CSS Tailwind para a tarja do medicamento */
-function getTarjaInfo(controlType) {
+export function getTarjaInfo(controlType) {
     const ct = (controlType || '').toUpperCase().trim();
     if (!ct || ct === 'ISENTO' || ct === 'SEM TARJA' || ct === 'MIP')
         return { label: 'Sem Tarja', cls: 'bg-green-100 text-green-700 border-green-300' };

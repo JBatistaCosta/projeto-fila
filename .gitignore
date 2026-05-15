@@ -4,4 +4,5 @@ functions/serviceAccountKey.json
 .firebase-debug.log
 export_context.py
 project_context_for_claude.md
-.claude
+.claudedata/presentations_corpus.csv
+data/presentations_tokens.csv

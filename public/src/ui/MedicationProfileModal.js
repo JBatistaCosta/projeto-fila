@@ -7,9 +7,13 @@
 //   - Bloco "Específico do produto" (editável: bula, manufacturer_warnings, etc.)
 //   - Referências do produto
 
-import { getProfileMerged, updateProfile, uploadBula, saveAiSuggestions, addReference } from '../services/medicationProfileService.js';
+import {
+    getProfileMerged, updateProfile, uploadBula, saveAiSuggestions, addReference,
+    getParsedPresentation, saveCmedParsedOverride, reparseCmedStart,
+} from '../services/medicationProfileService.js';
 import { EnrichmentField } from './EnrichmentField.js';
 import { SubstanceGroupModal } from './SubstanceGroupModal.js';
+import { getTarjaInfo } from './PrescriptionModal.js';
 
 const PRODUCT_FIELDS = [
     'product_specific.manufacturer_warnings',
@@ -58,20 +62,34 @@ export class MedicationProfileModal {
 
         const cmed   = this.profile.cmed || {};
         const ps     = this.profile.product_specific || {};
-        const tarja  = cmed.control_type || '—';
-        const tarjaCls = cmed.control_type ? 'bg-rose-800/40 text-rose-200' : 'bg-slate-700 text-slate-400';
+        const tarjaInfo = getTarjaInfo(cmed.control_type);
         const groupLabel = this.group ? `${this.group.display_name} (${this.group.member_count} no grupo)` : '—';
+
+        // Composição & Apresentação estruturada
+        const parsed = getParsedPresentation(this.profile);
+        const composition = renderComposition(cmed, this.group);
+        const highAlertReason = this.merged?.clinical?.high_alert_reason || '';
 
         modal.innerHTML = `
             <div class="px-6 py-4 border-b border-slate-800 flex items-start justify-between gap-4">
                 <div class="flex-1 min-w-0">
-                    <div class="flex items-center gap-2 mb-1">
-                        <span class="text-[10px] px-2 py-0.5 rounded-full font-bold ${tarjaCls}">${escape(tarja)}</span>
+                    <div class="flex items-center gap-2 mb-1 flex-wrap">
+                        <span class="text-[10px] px-2 py-0.5 rounded-full font-bold border ${tarjaInfo.cls}">${escape(tarjaInfo.label)}</span>
+                        ${cmed.is_high_alert ? `
+                            <span class="text-[10px] px-2 py-0.5 rounded-full font-bold bg-amber-500/20 text-amber-300 border border-amber-500/40" title="${escape(highAlertReason || 'Medicamento de alta vigilância')}">
+                                ⚠️ High-alert
+                            </span>
+                        ` : ''}
+                        ${cmed.hospital_only ? `
+                            <span class="text-[10px] px-2 py-0.5 rounded-full font-bold bg-sky-500/20 text-sky-300 border border-sky-500/40" title="Uso hospitalar exclusivo">
+                                🏥 Hospitalar
+                            </span>
+                        ` : ''}
                         <span class="text-xs text-slate-500 font-mono">${escape(this.profile.short_code || this.profile.med_id || '')}</span>
                     </div>
                     <h2 class="text-xl font-bold text-white truncate">${escape(cmed.trade_name || cmed.name || this.medId)}</h2>
                     <p class="text-xs text-slate-400 mt-1">
-                        ${escape(cmed.name || '')} · ${escape(cmed.concentration || '')} · ${escape(cmed.form || '')}
+                        ${composition.subtitle}
                     </p>
                     <p class="text-xs text-slate-500 mt-0.5">
                         Grupo:
@@ -85,8 +103,18 @@ export class MedicationProfileModal {
 
             <div class="flex-1 overflow-y-auto custom-scrollbar">
 
-                <!-- CMED (read-only) -->
+                <!-- Composição & Apresentação (parsed) -->
                 <details class="border-b border-slate-800" open>
+                    <summary class="px-6 py-3 cursor-pointer text-sm font-semibold text-emerald-400 uppercase tracking-wider">
+                        Composição & Apresentação
+                    </summary>
+                    <div class="px-6 pb-4 text-xs text-slate-300">
+                        ${renderCompositionSection(cmed, this.group, parsed)}
+                    </div>
+                </details>
+
+                <!-- CMED (read-only) -->
+                <details class="border-b border-slate-800">
                     <summary class="px-6 py-3 cursor-pointer text-sm font-semibold text-emerald-400 uppercase tracking-wider">
                         CMED (somente leitura)
                     </summary>
@@ -94,15 +122,13 @@ export class MedicationProfileModal {
                         ${rowKV('Nome (DCB)', cmed.name)}
                         ${rowKV('Marca', cmed.trade_name)}
                         ${rowKV('Fabricante', cmed.manufacturer)}
-                        ${rowKV('Reg. ANVISA', cmed.registro_anvisa)}
+                        ${rowAnvisa(cmed.registro_anvisa)}
                         ${rowKV('EAN', (cmed.ean_list || []).join(', '))}
                         ${rowKV('Forma', cmed.form)}
                         ${rowKV('Concentração', cmed.concentration)}
                         ${rowKV('Apresentação', cmed.presentation)}
-                        ${rowKV('Classe terapêutica', cmed.therapeutic_class)}
+                        ${rowTherapeuticClass(cmed.therapeutic_class)}
                         ${rowKV('ATC', cmed.atc_code)}
-                        ${rowKV('High-alert', cmed.is_high_alert ? 'Sim' : 'Não')}
-                        ${rowKV('Hospitalar', cmed.hospital_only ? 'Sim' : 'Não')}
                     </div>
                 </details>
 
@@ -190,6 +216,11 @@ export class MedicationProfileModal {
                         ${renderHistory(this.profile.edit_history)}
                     </div>
                 </details>
+
+                <!-- Rodapé de rastreabilidade -->
+                <div class="px-6 py-2 text-[10px] text-slate-500 flex flex-wrap gap-3 items-center bg-slate-900/30">
+                    ${renderTraceability(cmed, parsed)}
+                </div>
             </div>
 
             <div class="px-6 py-4 border-t border-slate-800 flex items-center justify-between bg-slate-900/40 gap-2">
@@ -220,6 +251,16 @@ export class MedicationProfileModal {
             const groupModal = new SubstanceGroupModal(this.profile.substance_group_id);
             groupModal.open();
         });
+
+        // Classe terapêutica clicável → fecha modal e dispara filtro na página
+        const classBtn = modal.querySelector('.mp-filter-class');
+        if (classBtn) {
+            classBtn.addEventListener('click', () => {
+                const tc = classBtn.dataset.class;
+                this.close();
+                window.dispatchEvent(new CustomEvent('sa:filter-class', { detail: tc }));
+            });
+        }
 
         // Bula upload
         const bulaInput = modal.querySelector('#mp-bula-input');
@@ -471,6 +512,155 @@ export class MedicationProfileModal {
 function rowKV(k, v) {
     const value = (v == null || v === '') ? '<em class="text-slate-500">—</em>' : escape(String(v));
     return `<div><span class="text-slate-500">${escape(k)}:</span> <span class="text-slate-200">${value}</span></div>`;
+}
+
+function rowAnvisa(reg) {
+    if (!reg) return rowKV('Reg. ANVISA', null);
+    const url = `https://consultas.anvisa.gov.br/#/medicamentos/?nrProcesso=${encodeURIComponent(reg)}`;
+    return `<div><span class="text-slate-500">Reg. ANVISA:</span>
+        <a href="${escape(url)}" target="_blank" rel="noopener noreferrer" class="text-emerald-400 hover:text-emerald-300 underline">${escape(reg)} ↗</a>
+    </div>`;
+}
+
+function rowTherapeuticClass(tc) {
+    if (!tc) return rowKV('Classe terapêutica', null);
+    return `<div><span class="text-slate-500">Classe terapêutica:</span>
+        <button type="button" class="mp-filter-class text-emerald-400 hover:text-emerald-300 underline text-left"
+            data-class="${escape(tc)}">${escape(tc)}</button>
+    </div>`;
+}
+
+/**
+ * Render do subtítulo do cabeçalho + composição estruturada na seção.
+ * Retorna { subtitle, sectionHtml }.
+ */
+function renderComposition(cmed, group) {
+    const subs = Array.isArray(cmed.substances_detailed) ? cmed.substances_detailed : [];
+    const assoc = Array.isArray(group?.associated_substances) ? group.associated_substances : [];
+
+    let subtitle;
+    if (subs.length >= 2) {
+        // Associação com dosagens
+        subtitle = subs
+            .map(s => `${escape(s.name || '')} ${escape(s.dosage || '')}`.trim())
+            .join(' + ') + (cmed.form ? ` · ${escape(cmed.form)}` : '');
+    } else if (subs.length === 1) {
+        const s = subs[0];
+        subtitle = `${escape(s.name || cmed.name || '')} ${escape(s.dosage || cmed.concentration || '')}`.trim() +
+            (cmed.form ? ` · ${escape(cmed.form)}` : '');
+    } else {
+        subtitle = `${escape(cmed.name || '')} · ${escape(cmed.concentration || '')} · ${escape(cmed.form || '')}`;
+    }
+
+    return { subtitle, subs, assoc };
+}
+
+/**
+ * Bloco completo "Composição & Apresentação" — substâncias + dados parseados
+ * da apresentação (forma detalhada, via, embalagem, recipiente, volume,
+ * acessórios, flags).
+ */
+function renderCompositionSection(cmed, group, parsed) {
+    const { subs, assoc } = renderComposition(cmed, group);
+
+    // Lista de substâncias
+    let substanceListHtml;
+    if (subs.length > 0) {
+        substanceListHtml = '<ul class="list-disc pl-5 space-y-0.5 text-slate-200">' +
+            subs.map(s => `<li><strong>${escape(s.name || '?')}</strong>${s.dosage ? ` <span class="text-slate-400">${escape(s.dosage)}</span>` : ''}</li>`).join('') +
+            '</ul>';
+    } else if (assoc.length > 0) {
+        substanceListHtml = '<ul class="list-disc pl-5 space-y-0.5 text-slate-200">' +
+            assoc.map(n => `<li>${escape(n)}</li>`).join('') +
+            '</ul>';
+    } else {
+        substanceListHtml = '<em class="text-slate-500">Substâncias não estruturadas no CMED.</em>';
+    }
+
+    if (!parsed) {
+        return `
+            <div class="mb-3">
+                <div class="text-slate-400 mb-1 font-semibold">Substâncias ativas</div>
+                ${substanceListHtml}
+            </div>
+            <div class="mt-3"><em class="text-slate-500">Apresentação ainda não foi parseada. Rode o reparse na página principal.</em></div>
+        `;
+    }
+
+    const formaDetalhada = [parsed.form_base, ...(parsed.form_modifiers || [])].filter(Boolean).join(' ');
+    const routeLabel = parsed.implicit_route
+        ? `${parsed.implicit_route}${parsed.route_source === 'default_by_form' ? ' *' : ''}`
+        : '';
+    const specRouteLabel = (parsed.specific_routes || []).join(' · ');
+    const outerStack = (parsed.packaging?.outer_stack || []).join(' > ');
+    const primaryStack = (parsed.packaging?.primary_stack || []).join(' > ');
+    const material = [parsed.packaging?.material, parsed.packaging?.material_secondary].filter(Boolean).join(' / ');
+    const materialCompound = parsed.packaging?.material_compound;
+    const volume = parsed.unit_volume ? `${parsed.unit_volume.value} ${parsed.unit_volume.unit}` : null;
+    const qty = parsed.unit_quantity ? `${parsed.unit_quantity.value} ${parsed.unit_quantity.unit}` : null;
+    const accessories = parsed.accessories || [];
+    const flags = parsed.flags || {};
+
+    const flagBadges = [];
+    if (flags.photosensitive) flagBadges.push('<span class="px-1.5 py-0.5 rounded bg-yellow-900/40 text-yellow-300 border border-yellow-700/40 text-[10px]">🌑 Fotossensível</span>');
+    if (flags.requires_preparation) flagBadges.push('<span class="px-1.5 py-0.5 rounded bg-amber-900/40 text-amber-300 border border-amber-700/40 text-[10px]">🧪 Requer preparo</span>');
+    if (flags.single_dose) flagBadges.push('<span class="px-1.5 py-0.5 rounded bg-emerald-900/40 text-emerald-300 border border-emerald-700/40 text-[10px]">💉 Dose única</span>');
+
+    const confPct = Math.round((parsed.extraction?.confidence || 0) * 100);
+    const confColor = confPct >= 80 ? 'text-emerald-400' : confPct >= 60 ? 'text-amber-400' : 'text-rose-400';
+
+    return `
+        <div class="mb-3">
+            <div class="text-slate-400 mb-1 font-semibold">Substâncias ativas</div>
+            ${substanceListHtml}
+        </div>
+
+        <div class="grid grid-cols-2 gap-3 mt-3">
+            ${rowKV('Forma detalhada', formaDetalhada)}
+            ${rowKV('Via (coarse)', routeLabel)}
+            ${specRouteLabel ? rowKV('Vias específicas', specRouteLabel) : ''}
+            ${rowKV('Embalagem', outerStack)}
+            ${rowKV('Recipiente', primaryStack)}
+            ${rowKV('Material', materialCompound || material)}
+            ${rowKV('Cor recipiente', parsed.container_color)}
+            ${volume ? rowKV('Volume unitário', volume) : ''}
+            ${qty ? rowKV('Quantidade', qty) : ''}
+        </div>
+
+        ${accessories.length ? `
+        <div class="mt-3">
+            <span class="text-slate-500">Acessórios:</span>
+            <span class="text-slate-200">${accessories.map(a => escape(a)).join(' · ')}</span>
+        </div>
+        ` : ''}
+
+        ${flagBadges.length ? `
+        <div class="mt-3 flex flex-wrap gap-1.5">
+            ${flagBadges.join(' ')}
+        </div>
+        ` : ''}
+
+        <div class="mt-3 pt-2 border-t border-slate-800 text-[10px] text-slate-500 flex items-center gap-2 flex-wrap">
+            <span>Apresentação:</span>
+            <code class="text-slate-400 bg-slate-900 px-1 py-0.5 rounded">${escape(cmed.presentation || '—')}</code>
+            <span class="ml-auto">extraído via <strong class="${confColor}">${escape(parsed.extraction?.method || 'regex')} (${confPct}%)</strong> · ${escape(parsed.extraction?.version || 'v1')}</span>
+        </div>
+    `;
+}
+
+function renderTraceability(cmed, parsed) {
+    const parts = [];
+    if (cmed.last_synced_at) {
+        const d = cmed.last_synced_at?.toDate ? cmed.last_synced_at.toDate() : null;
+        if (d) parts.push(`Sincronizado em ${d.toLocaleString('pt-BR')}`);
+    }
+    if (cmed.source_version_number) parts.push(`CMED v${cmed.source_version_number}`);
+    if (cmed.registro_anvisa) parts.push(`ANVISA ${cmed.registro_anvisa}`);
+    if (parsed?.extraction) {
+        const conf = Math.round((parsed.extraction.confidence || 0) * 100);
+        parts.push(`Apresentação ${parsed.extraction.method} ${parsed.extraction.version} (${conf}%)`);
+    }
+    return parts.map(p => `<span>${escape(p)}</span>`).join('<span>·</span>');
 }
 
 function renderHistory(history) {

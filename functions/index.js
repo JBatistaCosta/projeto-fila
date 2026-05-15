@@ -12,6 +12,7 @@ const { transformRows, loadToFirestore, reprocessRegexFields, normalizeSearch, e
 const { syncMedicationProfiles, runSync: runProfilesSync } = require("./medicationProfiles.js");
 const { enrichMedicationProfile, enrichBatch, saveAiSuggestions } = require("./aiEnrichment.js");
 const { onBulaUpload } = require("./bulaPipeline.js");
+const { reparseCmedPresentations, markUnknownTokenResolved } = require("./cmedReparse.js");
 const crypto = require('crypto');
 const { Resend } = require("resend");
 const { defineSecret } = require("firebase-functions/params");
@@ -2587,3 +2588,5 @@ exports.enrichMedicationProfile = enrichMedicationProfile;
 exports.enrichBatch             = enrichBatch;
 exports.saveAiSuggestions       = saveAiSuggestions;
 exports.onBulaUpload            = onBulaUpload;
+exports.reparseCmedPresentations = reparseCmedPresentations;
+exports.markUnknownTokenResolved = markUnknownTokenResolved;

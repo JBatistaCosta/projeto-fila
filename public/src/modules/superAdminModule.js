@@ -10,6 +10,7 @@ import { SubstanceGroupsPage } from '../ui/SubstanceGroupsPage.js';
 import { AiSettingsPage } from '../ui/AiSettingsPage.js';
 import { AiUsagePage } from '../ui/AiUsagePage.js';
 import { AiReviewQueuePage } from '../ui/AiReviewQueuePage.js';
+import { CmedUnknownTokensPage } from '../ui/CmedUnknownTokensPage.js';
 import { listPendingReview } from '../services/medicationProfileService.js';
 
 // ─── Estrutura de navegação em grupos ────────────────────────────────────────
@@ -19,8 +20,9 @@ const NAV_GROUPS = [
         label: 'Catálogo',
         icon:  'database',
         tabs: [
-            { key: 'medications', label: 'Medicamentos', icon: 'pill' },
-            { key: 'groups',      label: 'Grupos (PA)',  icon: 'layers' },
+            { key: 'medications',   label: 'Medicamentos',     icon: 'pill' },
+            { key: 'groups',        label: 'Grupos (PA)',      icon: 'layers' },
+            { key: 'unknown_tokens', label: 'Tokens parser',   icon: 'help-circle' },
         ],
     },
     {
@@ -237,6 +239,9 @@ function switchTab(tabKey) {
         currentPage.render();
     } else if (tabKey === 'groups') {
         currentPage = new SubstanceGroupsPage(main);
+        currentPage.render();
+    } else if (tabKey === 'unknown_tokens') {
+        currentPage = new CmedUnknownTokensPage(main);
         currentPage.render();
     } else if (tabKey === 'review_queue') {
         currentPage = new AiReviewQueuePage(main);
