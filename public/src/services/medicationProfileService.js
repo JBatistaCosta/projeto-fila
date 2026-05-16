@@ -410,3 +410,36 @@ export async function markUnknownTokenResolved(token, { resolved = true, note = 
     const result = await fn({ token, resolved, note });
     return result.data;
 }
+
+/**
+ * Baixa a bula profissional ANVISA, faz upload para Storage e dispara extração
+ * IA automaticamente. Retorna { found, url, anvisaUrl, filename, message, ... }
+ */
+export async function fetchBulaAnvisaOnDemand(medId) {
+    const fn = httpsCallable(functions, 'fetchBulaAnvisa', { timeout: 120000 });
+    const result = await fn({ medId, linkOnly: false });
+    return result.data;
+}
+
+/**
+ * Obtém apenas a URL direta do PDF mais recente no Bulário ANVISA — sem
+ * download nem Storage. Salva em product_specific.bula_anvisa_url.
+ * Retorna { found, url, filename, message, ... }
+ */
+export async function linkBulaAnvisa(medId) {
+    const fn = httpsCallable(functions, 'fetchBulaAnvisa', { timeout: 30000 });
+    const result = await fn({ medId, linkOnly: true });
+    return result.data;
+}
+
+/**
+ * Constrói o link estático para o Bulário Eletrônico ANVISA a partir do
+ * registro_anvisa — sem nenhuma chamada de backend.
+ */
+export function anvisaBularioUrl(registro) {
+    if (!registro) return null;
+    const num = String(registro).replace(/[^0-9]/g, '');
+    return num
+        ? `https://consultas.anvisa.gov.br/#/bulario/?numRegistro=${num}`
+        : null;
+}

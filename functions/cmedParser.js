@@ -285,7 +285,16 @@ function parsePresentation(rawStr) {
         i++;
     }
 
-    // 5. Default de via por forma quando vazia
+    // 5a. Override semântico: Orodispersível é sempre sólido (comprimido).
+    //     Se form_base foi capturado como Aerossol/Spray/Solução/etc. por erro
+    //     de ordem de tokens mas o modificador diz Orodispersível, corrige.
+    const LIQUID_BASES = new Set(['Aerossol', 'Spray', 'Solução', 'Suspensão', 'Emulsão', 'Xarope', 'Gel', 'Loção', 'Espuma', 'Elixir']);
+    if (parsed.form_modifiers.includes('Orodispersível') &&
+        (parsed.form_base == null || LIQUID_BASES.has(parsed.form_base))) {
+        parsed.form_base = 'Comprimido';
+    }
+
+    // 5b. Default de via por forma quando vazia
     if (!parsed.implicit_route && parsed.form_base) {
         const defaultRoute = dict.ROUTE_DEFAULTS_BY_FORM[parsed.form_base];
         if (defaultRoute) {

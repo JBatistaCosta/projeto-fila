@@ -10,6 +10,7 @@
 import {
     getProfileMerged, updateProfile, uploadBula, saveAiSuggestions, addReference,
     getParsedPresentation, saveCmedParsedOverride, reparseCmedStart,
+    fetchBulaAnvisaOnDemand, linkBulaAnvisa, anvisaBularioUrl,
 } from '../services/medicationProfileService.js';
 import { EnrichmentField } from './EnrichmentField.js';
 import { SubstanceGroupModal } from './SubstanceGroupModal.js';
@@ -179,14 +180,59 @@ export class MedicationProfileModal {
                     <div class="px-6 pb-4">
                         <div class="mb-4">
                             <label class="text-xs font-medium text-slate-300">Bula (PDF)</label>
-                            <div id="mp-bula-row" class="mt-1 flex items-center gap-3">
-                                ${ps.bula_url
-                                    ? `<a href="${escape(ps.bula_url)}" target="_blank" class="text-emerald-400 underline text-xs">📄 ${escape(ps.bula_filename || 'Bula')}</a>`
-                                    : '<span class="text-slate-500 text-xs">Nenhuma bula carregada.</span>'
+
+                            <!-- Links existentes -->
+                            <div id="mp-bula-row" class="mt-1 flex flex-col gap-1.5">
+                                ${ps.bula_url ? `
+                                    <div class="flex items-center gap-2">
+                                        <a href="${escape(ps.bula_url)}" target="_blank" rel="noopener"
+                                           class="text-emerald-400 underline text-xs">
+                                            📄 ${escape(ps.bula_filename || 'Bula')}
+                                            ${ps.bula_source === 'anvisa_auto'
+                                                ? '<span class="text-slate-500 text-[10px] ml-1">· armazenada · IA processou</span>'
+                                                : ''}
+                                        </a>
+                                    </div>` : ''
                                 }
+                                ${ps.bula_anvisa_url ? `
+                                    <div class="flex items-center gap-2">
+                                        <a href="${escape(ps.bula_anvisa_url)}" target="_blank" rel="noopener"
+                                           class="text-sky-400 underline text-xs">
+                                            🔗 ${escape(ps.bula_anvisa_name || 'Bula ANVISA')}
+                                            <span class="text-slate-500 text-[10px] ml-1">· link direto ANVISA</span>
+                                        </a>
+                                    </div>` : ''
+                                }
+                                ${(() => {
+                                    const bulUrl = anvisaBularioUrl(cmed.registro_anvisa);
+                                    return bulUrl ? `
+                                        <a href="${escape(bulUrl)}" target="_blank" rel="noopener"
+                                           class="text-slate-400 hover:text-slate-200 underline text-xs">
+                                            🔍 Bulário ANVISA ↗
+                                        </a>` : '';
+                                })()}
+                                ${!ps.bula_url && !ps.bula_anvisa_url
+                                    ? '<span class="text-slate-500 text-xs">Nenhuma bula vinculada.</span>'
+                                    : ''
+                                }
+                            </div>
+
+                            <!-- Ações -->
+                            <div class="mt-2 flex items-center gap-2 flex-wrap">
                                 <input type="file" id="mp-bula-input" accept="application/pdf" class="hidden">
-                                <button id="mp-bula-btn" class="px-3 py-1.5 rounded bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs">
-                                    ${ps.bula_url ? 'Substituir' : 'Carregar PDF'}
+                                <button id="mp-bula-btn"
+                                    class="px-3 py-1.5 rounded bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs">
+                                    ${ps.bula_url ? 'Substituir PDF' : 'Carregar PDF'}
+                                </button>
+                                <button id="mp-bula-link-btn"
+                                    class="px-3 py-1.5 rounded bg-slate-700 hover:bg-slate-600 text-sky-300 text-xs flex items-center gap-1"
+                                    title="Vincula a URL direta do PDF mais recente no Bulário ANVISA — sem baixar nem armazenar">
+                                    <i data-lucide="link" class="w-3 h-3"></i> Vincular PDF ANVISA
+                                </button>
+                                <button id="mp-bula-anvisa-btn"
+                                    class="px-3 py-1.5 rounded bg-sky-800 hover:bg-sky-700 text-white text-xs flex items-center gap-1"
+                                    title="Baixa o PDF, armazena e processa com IA automaticamente">
+                                    <i data-lucide="download-cloud" class="w-3 h-3"></i> Baixar + IA
                                 </button>
                                 <span id="mp-bula-status" class="text-xs text-slate-500"></span>
                             </div>
@@ -262,9 +308,9 @@ export class MedicationProfileModal {
             });
         }
 
-        // Bula upload
-        const bulaInput = modal.querySelector('#mp-bula-input');
-        const bulaBtn   = modal.querySelector('#mp-bula-btn');
+        // Bula upload manual
+        const bulaInput  = modal.querySelector('#mp-bula-input');
+        const bulaBtn    = modal.querySelector('#mp-bula-btn');
         const bulaStatus = modal.querySelector('#mp-bula-status');
         bulaBtn.addEventListener('click', () => bulaInput.click());
         bulaInput.addEventListener('change', async (e) => {
@@ -274,11 +320,58 @@ export class MedicationProfileModal {
             try {
                 const result = await uploadBula(this.medId, file);
                 bulaStatus.textContent = `✓ Bula carregada: ${result.filename}`;
-                // Recarrega profile p/ mostrar link novo
                 setTimeout(() => { this.close(); this.open(); }, 800);
             } catch (err) {
                 bulaStatus.textContent = `✗ ${err.message}`;
             }
+        });
+
+        // "Vincular PDF ANVISA" — só obtém a URL, sem download nem Storage
+        const linkBtn = modal.querySelector('#mp-bula-link-btn');
+        linkBtn?.addEventListener('click', async () => {
+            linkBtn.disabled = true;
+            linkBtn.innerHTML = '<i data-lucide="loader" class="w-3 h-3 animate-spin"></i> Buscando…';
+            if (window.lucide) window.lucide.createIcons();
+            bulaStatus.textContent = '';
+            try {
+                const res = await linkBulaAnvisa(this.medId);
+                if (!res.found) {
+                    bulaStatus.textContent = `⚠ ${res.message}`;
+                } else {
+                    bulaStatus.textContent = `✓ Link vinculado`;
+                    setTimeout(() => { this.close(); this.open(); }, 800);
+                    return;
+                }
+            } catch (err) {
+                bulaStatus.textContent = `✗ ${err.message}`;
+            }
+            linkBtn.disabled = false;
+            linkBtn.innerHTML = '<i data-lucide="link" class="w-3 h-3"></i> Vincular PDF ANVISA';
+            if (window.lucide) window.lucide.createIcons();
+        });
+
+        // "Baixar + IA" — download completo para Storage → dispara extração IA
+        const anvisaBtn = modal.querySelector('#mp-bula-anvisa-btn');
+        anvisaBtn?.addEventListener('click', async () => {
+            anvisaBtn.disabled = true;
+            anvisaBtn.innerHTML = '<i data-lucide="loader" class="w-3 h-3 animate-spin"></i> Baixando…';
+            if (window.lucide) window.lucide.createIcons();
+            bulaStatus.textContent = '';
+            try {
+                const res = await fetchBulaAnvisaOnDemand(this.medId);
+                if (!res.found) {
+                    bulaStatus.textContent = `⚠ ${res.message}`;
+                } else {
+                    bulaStatus.textContent = `✓ ${res.message}`;
+                    setTimeout(() => { this.close(); this.open(); }, 1200);
+                    return;
+                }
+            } catch (err) {
+                bulaStatus.textContent = `✗ ${err.message}`;
+            }
+            anvisaBtn.disabled = false;
+            anvisaBtn.innerHTML = '<i data-lucide="download-cloud" class="w-3 h-3"></i> Baixar + IA';
+            if (window.lucide) window.lucide.createIcons();
         });
 
         // References section

@@ -4,6 +4,12 @@
 const { parsePresentation } = require('../functions/cmedParser.js');
 
 const samples = [
+    // Ondansetron ODT — casos de regressão (bug: form_base = Aerossol/Spray)
+    '4 Mg Com Orodisp CT BL X 10',
+    '8 Mg Com Orodisp CT BL X 6',
+    '4 Mg Aer Orodisp CT BL X 10',    // token order bug simulado
+    '4 Mg Spr Orodisp CT BL X 10',    // token order bug simulado
+    '4 Mg Orodisp CT BL X 10',         // sem COM explícito
     '10 mg Com Rev CT BL AL AL X 30',
     '20 mg Com Rev CT BL AL AL X 30',
     '25 mg Com CT BL AL Plas Trans X 30',

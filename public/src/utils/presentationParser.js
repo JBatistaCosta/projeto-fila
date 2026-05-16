@@ -216,6 +216,12 @@ export function parsePresentation(rawStr) {
         i++;
     }
 
+    const LIQUID_BASES = new Set(['Aerossol', 'Spray', 'Solução', 'Suspensão', 'Emulsão', 'Xarope', 'Gel', 'Loção', 'Espuma', 'Elixir']);
+    if (parsed.form_modifiers.includes('Orodispersível') &&
+        (parsed.form_base == null || LIQUID_BASES.has(parsed.form_base))) {
+        parsed.form_base = 'Comprimido';
+    }
+
     if (!parsed.implicit_route && parsed.form_base) {
         const defaultRoute = dict.ROUTE_DEFAULTS_BY_FORM[parsed.form_base];
         if (defaultRoute) {
