@@ -143,6 +143,25 @@ const FIELD_SCHEMA = {
         description: 'Protocolos de tratamento por indicação + população. Cada item: { id, indication: { cid10_codes: [], display, notes }, population: { age_group, age_min_years, age_max_years, special: [] }, dosing: { route, regimen, regimen_structured: { dose_value, dose_unit, frequency_hours, formula_per_kg }, duration, max_daily_dose }, adjustments: { renal: [{crcl_min, crcl_max, recommendation}], hepatic: [{child_pugh, recommendation}], dialysis }, evidence_level: "A"|"B"|"C"|null, source_references: [], notes }. Gere os 1-5 protocolos mais relevantes.',
         example: [{ id: 'tp_1', indication: { cid10_codes: ['J18.9'], display: 'Pneumonia comunitária' }, population: { age_group: 'adult', age_min_years: 18 }, dosing: { route: 'oral', regimen: '500mg 8/8h', duration: '7 dias' } }],
     },
+    // ── Campos produto-específicos (product_specific.*) ──────────────────────
+    'product_specific.manufacturer_warnings': {
+        type: 'array<string>',
+        complexity: 'simple',
+        description: 'Avisos específicos do fabricante para este produto (não do princípio ativo em geral). Ex.: alertas de recall, lotes específicos, advertências de embalagem. Frases curtas, máx 8 itens.',
+        example: ['Não refrigerar após abertura', 'Agitar antes de usar'],
+    },
+    'product_specific.product_notes': {
+        type: 'string',
+        complexity: 'simple',
+        description: 'Observações gerais específicas deste produto comercial (não do princípio ativo). Ex.: diferenças de formulação, informações de validade, características de embalagem relevantes clinicamente.',
+        example: 'Formulação de liberação prolongada — não partir ou mastigar o comprimido.',
+    },
+    'product_specific.storage': {
+        type: 'object',
+        complexity: 'simple',
+        description: 'Condições de armazenamento. Objeto: { temperature: "texto" (ex: "15–30°C"), light: "protect"|"normal", humidity: "dry"|"normal", notes: "texto livre" }.',
+        example: { temperature: '15–30°C', light: 'protect', humidity: 'normal', notes: 'Manter na embalagem original.' },
+    },
 };
 
 // ─────────────────────────────────────────────────────────────────────────────
