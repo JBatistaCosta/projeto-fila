@@ -11,6 +11,7 @@ import { AiSettingsPage } from '../ui/AiSettingsPage.js';
 import { AiUsagePage } from '../ui/AiUsagePage.js';
 import { AiReviewQueuePage } from '../ui/AiReviewQueuePage.js';
 import { CmedUnknownTokensPage } from '../ui/CmedUnknownTokensPage.js';
+import { TestNotesPage } from '../ui/TestNotesPage.js';
 import { listPendingReview } from '../services/medicationProfileService.js';
 
 // ─── Estrutura de navegação em grupos ────────────────────────────────────────
@@ -33,6 +34,14 @@ const NAV_GROUPS = [
             { key: 'review_queue', label: 'Fila de revisão',  icon: 'inbox' },
             { key: 'ai_settings',  label: 'Configurações IA', icon: 'settings-2' },
             { key: 'ai_usage',     label: 'Uso & Custos',     icon: 'bar-chart-3' },
+        ],
+    },
+    {
+        key:   'dev',
+        label: 'Desenvolvimento',
+        icon:  'terminal',
+        tabs: [
+            { key: 'test_notes', label: 'Anotações de Teste', icon: 'notebook-pen' },
         ],
     },
 ];
@@ -252,6 +261,9 @@ function switchTab(tabKey) {
         currentPage.render();
     } else if (tabKey === 'ai_usage') {
         currentPage = new AiUsagePage(main);
+        currentPage.render();
+    } else if (tabKey === 'test_notes') {
+        currentPage = new TestNotesPage(main);
         currentPage.render();
     }
 
