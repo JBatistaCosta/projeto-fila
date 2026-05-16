@@ -34,7 +34,9 @@ const ALLOWED_CORS_ORIGINS = [
 initializeApp();
 
 const resendKey    = defineSecret("RESEND_API_KEY");
+const geminiKey    = defineSecret("GEMINI_API_KEY");
 const getResendKey = () => process.env.RESEND_API_KEY || resendKey.value();
+const getGeminiKey = () => process.env.GEMINI_API_KEY || process.env.GOOGLE_AI_API_KEY || geminiKey.value();
 /**
  * Updates system_configs/general_settings.
  * Validates isSuperAdmin, merges per-category settings, writes atomic audit log.
@@ -927,6 +929,7 @@ exports.extractMedicationFields = onCall(
         maxInstances: 2,
         region: 'southamerica-east1',
         cors: ALLOWED_CORS_ORIGINS,
+        secrets: [geminiKey],
     },
     async (request) => {
         if (!request.auth) {
@@ -1046,7 +1049,7 @@ exports.extractMedicationFields = onCall(
 
             // Inicializa Gemini
             const { GoogleGenerativeAI } = require('@google/generative-ai');
-            const genAI = new GoogleGenerativeAI(process.env.GEMINI_API_KEY || process.env.GOOGLE_AI_API_KEY);
+            const genAI = new GoogleGenerativeAI(getGeminiKey());
 
             const model = genAI.getGenerativeModel({
                 model: 'gemini-2.0-flash',
@@ -1308,6 +1311,7 @@ exports.extractSingleMedication = onCall(
         maxInstances: 5,
         region: 'southamerica-east1',
         cors: ALLOWED_CORS_ORIGINS,
+        secrets: [geminiKey],
     },
     async (request) => {
         if (!request.auth) {
@@ -1337,7 +1341,7 @@ exports.extractSingleMedication = onCall(
 
         try {
             const { GoogleGenerativeAI } = require('@google/generative-ai');
-            const genAI = new GoogleGenerativeAI(process.env.GEMINI_API_KEY || process.env.GOOGLE_AI_API_KEY);
+            const genAI = new GoogleGenerativeAI(getGeminiKey());
 
             const model = genAI.getGenerativeModel({
                 model: 'gemini-2.0-flash',

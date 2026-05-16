@@ -10,9 +10,11 @@ const logger = require("firebase-functions/logger");
 
 const anthropicKey = defineSecret("ANTHROPIC_API_KEY");
 const resendKey    = defineSecret("RESEND_API_KEY");
+const geminiKey    = defineSecret("GEMINI_API_KEY");
 
 const getAnthropicKey = () => process.env.ANTHROPIC_API_KEY || anthropicKey.value();
 const getResendKey    = () => process.env.RESEND_API_KEY    || resendKey.value();
+const getGeminiKey    = () => process.env.GEMINI_API_KEY    || process.env.GOOGLE_AI_API_KEY || geminiKey.value();
 
 const ALLOWED_CORS_ORIGINS = [
     'https://fila-atendimento-472912.firebaseapp.com',
@@ -450,7 +452,7 @@ async function callAnthropic({ sysPrompt, userPrompt, model }) {
 
 async function callGemini({ sysPrompt, userPrompt, model }) {
     const { GoogleGenerativeAI } = require('@google/generative-ai');
-    const genAI = new GoogleGenerativeAI(process.env.GEMINI_API_KEY || process.env.GOOGLE_AI_API_KEY);
+    const genAI = new GoogleGenerativeAI(getGeminiKey());
     const m = genAI.getGenerativeModel({
         model: model || 'gemini-2.0-flash',
         systemInstruction: sysPrompt,
@@ -490,7 +492,7 @@ const enrichMedicationProfile = onCall(
         cors:           ALLOWED_CORS_ORIGINS,
         timeoutSeconds: 120,
         memory:         '512MiB',
-        secrets:        [anthropicKey, resendKey],
+        secrets:        [anthropicKey, resendKey, geminiKey],
     },
     async (request) => {
         if (!request.auth) throw new HttpsError('unauthenticated', 'Autenticação obrigatória.');
@@ -656,7 +658,7 @@ const enrichBatch = onCall(
         cors:           ALLOWED_CORS_ORIGINS,
         timeoutSeconds: 540,
         memory:         '1GiB',
-        secrets:        [anthropicKey],
+        secrets:        [anthropicKey, geminiKey],
     },
     async (request) => {
         if (!request.auth) throw new HttpsError('unauthenticated', 'Autenticação obrigatória.');
