@@ -64,6 +64,7 @@ export async function fetchCatalogPage(filters = {}, cursor = null, direction = 
     if (filters.hospitalOnly)    constraints.push(where('hospital_only', '==', true));
     if (filters.aiRequiredOnly)    constraints.push(where('ai_required',     '==', true));
     if (filters.discontinuedOnly)  constraints.push(where('is_discontinued', '==', true));
+    if (filters.productType && filters.productType !== 'all') constraints.push(where('product_type', '==', filters.productType));
     // "Sem preço" inclui base_cost null ou 0. Firestore não tem OR direto fácil aqui;
     // filtramos client-side após o fetch para não exigir índice composto.
     // (Se necessário, futuramente migrar para or(where(..., null), where(..., 0))).

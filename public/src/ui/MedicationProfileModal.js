@@ -86,6 +86,13 @@ export class MedicationProfileModal {
                                 🏥 Hospitalar
                             </span>
                         ` : ''}
+                        ${(()=>{
+                            const PT_LABEL = { referencia:'Referência', generico:'Genérico', similar:'Similar', biologico_referencia:'Bio Ref.', biossimilar:'Biossimilar', especifico:'Específico', fitoterapico:'Fitoterápico', radiofarmaco:'Radiofarma.' };
+                            const PT_CLS   = { referencia:'bg-blue-500/20 text-blue-300 border-blue-500/30', generico:'bg-emerald-500/20 text-emerald-300 border-emerald-500/30', similar:'bg-amber-500/20 text-amber-300 border-amber-500/30', biologico_referencia:'bg-violet-500/20 text-violet-300 border-violet-500/30', biossimilar:'bg-purple-500/20 text-purple-300 border-purple-500/30' };
+                            const pt = cmed.product_type;
+                            if (!pt || !PT_LABEL[pt]) return '';
+                            return `<span class="text-[10px] px-2 py-0.5 rounded-full font-bold border ${PT_CLS[pt] || 'bg-slate-700 text-slate-300 border-slate-600'}" title="Tipo ANVISA">${PT_LABEL[pt]}</span>`;
+                        })()}
                         <span class="text-xs text-slate-500 font-mono">${escape(this.profile.short_code || this.profile.med_id || '')}</span>
                     </div>
                     <h2 class="text-xl font-bold text-white truncate">${escape(cmed.trade_name || cmed.name || this.medId)}</h2>

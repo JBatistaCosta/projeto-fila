@@ -4,40 +4,70 @@
       "collectionGroup": "medications",
       "queryScope": "COLLECTION_GROUP",
       "fields": [
-        { "fieldPath": "is_high_alert", "order": "ASCENDING" },
-        { "fieldPath": "name", "order": "ASCENDING" }
+        {
+          "fieldPath": "is_high_alert",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "name",
+          "order": "ASCENDING"
+        }
       ]
     },
     {
       "collectionGroup": "medications",
       "queryScope": "COLLECTION_GROUP",
       "fields": [
-        { "fieldPath": "ai_required", "order": "ASCENDING" },
-        { "fieldPath": "name", "order": "ASCENDING" }
+        {
+          "fieldPath": "ai_required",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "name",
+          "order": "ASCENDING"
+        }
       ]
     },
     {
       "collectionGroup": "medications",
       "queryScope": "COLLECTION_GROUP",
       "fields": [
-        { "fieldPath": "hospital_only", "order": "ASCENDING" },
-        { "fieldPath": "name", "order": "ASCENDING" }
+        {
+          "fieldPath": "hospital_only",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "name",
+          "order": "ASCENDING"
+        }
       ]
     },
     {
       "collectionGroup": "medications",
       "queryScope": "COLLECTION_GROUP",
       "fields": [
-        { "fieldPath": "control_type", "order": "ASCENDING" },
-        { "fieldPath": "name", "order": "ASCENDING" }
+        {
+          "fieldPath": "control_type",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "name",
+          "order": "ASCENDING"
+        }
       ]
     },
     {
       "collectionGroup": "medications",
       "queryScope": "COLLECTION_GROUP",
       "fields": [
-        { "fieldPath": "is_standardized", "order": "ASCENDING" },
-        { "fieldPath": "name", "order": "ASCENDING" }
+        {
+          "fieldPath": "is_standardized",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "name",
+          "order": "ASCENDING"
+        }
       ]
     },
     {
@@ -80,64 +110,126 @@
       "collectionGroup": "medication_profiles",
       "queryScope": "COLLECTION",
       "fields": [
-        { "fieldPath": "enrichment_status", "order": "ASCENDING" },
-        { "fieldPath": "cmed.therapeutic_class", "order": "ASCENDING" }
+        {
+          "fieldPath": "enrichment_status",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "cmed.therapeutic_class",
+          "order": "ASCENDING"
+        }
       ]
     },
     {
       "collectionGroup": "medication_profiles",
       "queryScope": "COLLECTION",
       "fields": [
-        { "fieldPath": "enrichment_status", "order": "ASCENDING" },
-        { "fieldPath": "cmed.control_type", "order": "ASCENDING" }
+        {
+          "fieldPath": "enrichment_status",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "cmed.control_type",
+          "order": "ASCENDING"
+        }
       ]
     },
     {
       "collectionGroup": "medication_profiles",
       "queryScope": "COLLECTION",
       "fields": [
-        { "fieldPath": "substance_group_id", "order": "ASCENDING" },
-        { "fieldPath": "updated_at", "order": "DESCENDING" }
+        {
+          "fieldPath": "substance_group_id",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "updated_at",
+          "order": "DESCENDING"
+        }
       ]
     },
     {
       "collectionGroup": "medication_profiles",
       "queryScope": "COLLECTION",
       "fields": [
-        { "fieldPath": "pending_ai_review_count", "order": "DESCENDING" },
-        { "fieldPath": "updated_at", "order": "DESCENDING" }
+        {
+          "fieldPath": "pending_ai_review_count",
+          "order": "DESCENDING"
+        },
+        {
+          "fieldPath": "updated_at",
+          "order": "DESCENDING"
+        }
       ]
     },
     {
       "collectionGroup": "substance_groups",
       "queryScope": "COLLECTION",
       "fields": [
-        { "fieldPath": "enrichment_status", "order": "ASCENDING" },
-        { "fieldPath": "substance", "order": "ASCENDING" }
+        {
+          "fieldPath": "enrichment_status",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "substance",
+          "order": "ASCENDING"
+        }
       ]
     },
     {
       "collectionGroup": "substance_groups",
       "queryScope": "COLLECTION",
       "fields": [
-        { "fieldPath": "pending_ai_review_count", "order": "DESCENDING" },
-        { "fieldPath": "updated_at", "order": "DESCENDING" }
+        {
+          "fieldPath": "pending_ai_review_count",
+          "order": "DESCENDING"
+        },
+        {
+          "fieldPath": "updated_at",
+          "order": "DESCENDING"
+        }
       ]
     },
     {
       "collectionGroup": "ai_usage_logs",
       "queryScope": "COLLECTION",
       "fields": [
-        { "fieldPath": "provider", "order": "ASCENDING" },
-        { "fieldPath": "at", "order": "ASCENDING" }
+        {
+          "fieldPath": "provider",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "at",
+          "order": "ASCENDING"
+        }
       ]
     },
     {
       "collectionGroup": "cmed_unknown_tokens",
       "queryScope": "COLLECTION",
       "fields": [
-        { "fieldPath": "resolved", "order": "ASCENDING" },
-        { "fieldPath": "count",    "order": "DESCENDING" }
+        {
+          "fieldPath": "resolved",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "count",
+          "order": "DESCENDING"
+        }
+      ]
+    },
+    {
+      "collectionGroup": "medications",
+      "queryScope": "COLLECTION_GROUP",
+      "fields": [
+        {
+          "fieldPath": "product_type",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "name",
+          "order": "ASCENDING"
+        }
       ]
     }
   ],

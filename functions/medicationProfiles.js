@@ -94,6 +94,7 @@ function buildCmedMirror(cmedDoc, sourceVersionId, sourceVersionNumber) {
         control_type:       cmedDoc.control_type ?? null,
         is_high_alert:      cmedDoc.is_high_alert === true,
         hospital_only:      cmedDoc.hospital_only === true,
+        product_type:          cmedDoc.product_type ?? null,
         base_cost:          cmedDoc.base_cost ?? null,
         govt_max_price:     cmedDoc.govt_max_price ?? null,
         substances_detailed: cmedDoc.substances_detailed ?? null,

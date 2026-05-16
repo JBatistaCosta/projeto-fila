@@ -357,9 +357,46 @@ function generateSearchTerms(...fields) {
 // Pure in-memory — no I/O.
 // ─────────────────────────────────────────────────────────────────────────────
 
+// ─────────────────────────────────────────────────────────────────────────────
+// TIPO DO PRODUTO — mapeamento ANVISA → enum interno
+// ─────────────────────────────────────────────────────────────────────────────
+
+const PRODUCT_TYPE_MAP = {
+    'REFERENCIA':                'referencia',
+    'ETICO DE REFERENCIA':       'referencia',
+    'ETICO':                     'referencia',
+    'MEDICAMENTO DE REFERENCIA': 'referencia',
+    'GENERICO':                  'generico',
+    'MEDICAMENTO GENERICO':      'generico',
+    'SIMILAR':                   'similar',
+    'MEDICAMENTO SIMILAR':       'similar',
+    'BIOLOGICO DE REFERENCIA':   'biologico_referencia',
+    'BIOLOGICO REFERENCIA':      'biologico_referencia',
+    'BIOSSIMILAR':               'biossimilar',
+    'ESPECIFICO':                'especifico',
+    'FITOTERAPICO':              'fitoterapico',
+    'RADIOFARMACO':              'radiofarmaco',
+};
+
+function parseProductType(raw) {
+    if (!raw) return null;
+    const key = String(raw)
+        .normalize('NFD').replace(/[̀-ͯ]/g, '')
+        .toUpperCase()
+        .replace(/[.-/]/g, ' ')
+        .replace(/s+/g, ' ')
+        .trim();
+    return PRODUCT_TYPE_MAP[key] ?? null;
+}
+
 function transformRows(rawJson) {
-    const normKey = k => String(k ?? '').normalize('NFD')
-        .replace(/[\u0300-\u036f]/g, '').toUpperCase().trim();
+    // Normaliza cabeçalhos: remove acentos, colapsa espaços/pontos/hífens, maiúsculas.
+    const normKey = k => String(k ?? '')
+        .normalize('NFD').replace(/[̀-ͯ]/g, '')
+        .toUpperCase()
+        .replace(/[.-/]/g, ' ')
+        .replace(/s+/g, ' ')
+        .trim();
 
     const findCol = (row, aliases) => {
         const rowKeys = Object.keys(row);
@@ -413,6 +450,7 @@ function transformRows(rawJson) {
         const sigtapRaw = findCol(row, ['SIGTAP_CODE', 'SIGTAP', 'CODIGO SIGTAP']);
         const hospRaw = findCol(row, ['RESTRIÇÃO HOSPITALAR', 'RESTRICAO HOSPITALAR', 'HOSPITAL_ONLY', 'USO HOSPITALAR', 'RESTR HOSPITALAR']);
         const taxListRaw = findCol(row, ['LISTA', 'TIPO LISTA', 'TAX_LIST_TYPE', 'LISTA PIS COFINS', 'TIPO DE LISTA']);
+        const tipoRaw   = findCol(row, ['TIPO DO PRODUTO', 'TIPO PRODUTO', 'TIPO', 'PRODUCT TYPE', 'CATEGORIA', 'CLASSIFICACAO', 'TIPO DE MEDICAMENTO']);
 
         const substance = formatMedicalName(substanceRaw);
         const tradeName = tradeRaw ? formatMedicalName(tradeRaw) : substance;
@@ -491,6 +529,7 @@ function transformRows(rawJson) {
                 tax_list_type,
                 is_high_alert,
                 hospital_only,
+                product_type:  parseProductType(tipoRaw),
                 base_cost: parseCurrency(pfRaw),
                 base_cost_raw: pfRaw || null,
                 govt_max_price: parseCurrency(pmvgRaw),

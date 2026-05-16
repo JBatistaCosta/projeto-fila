@@ -405,6 +405,29 @@ export const CatalogExplorerView = {
                                 <input type="checkbox" id="catalog-filter-discontinued" class="w-4 h-4 rounded border-slate-800 bg-slate-950 text-slate-600 focus:ring-offset-slate-900 focus:ring-slate-500">
                                 <span class="text-xs text-slate-400 group-hover:text-slate-200 transition-colors">Descontinuados</span>
                             </label>
+                            <div class="col-span-2 md:col-span-4 mt-1">
+                                <label class="text-[10px] uppercase text-slate-500 font-bold tracking-widest mb-1 block">Tipo de produto</label>
+                                <div class="flex flex-wrap gap-2">
+                                    <label class="flex items-center gap-1.5 cursor-pointer">
+                                        <input type="radio" name="catalog-product-type" value="all" checked class="accent-slate-400"> <span class="text-xs text-slate-400">Todos</span>
+                                    </label>
+                                    <label class="flex items-center gap-1.5 cursor-pointer">
+                                        <input type="radio" name="catalog-product-type" value="referencia" class="accent-blue-400"> <span class="text-xs text-blue-400">Referência</span>
+                                    </label>
+                                    <label class="flex items-center gap-1.5 cursor-pointer">
+                                        <input type="radio" name="catalog-product-type" value="generico" class="accent-emerald-400"> <span class="text-xs text-emerald-400">Genérico</span>
+                                    </label>
+                                    <label class="flex items-center gap-1.5 cursor-pointer">
+                                        <input type="radio" name="catalog-product-type" value="similar" class="accent-amber-400"> <span class="text-xs text-amber-400">Similar</span>
+                                    </label>
+                                    <label class="flex items-center gap-1.5 cursor-pointer">
+                                        <input type="radio" name="catalog-product-type" value="biologico_referencia" class="accent-violet-400"> <span class="text-xs text-violet-400">Bio. Ref.</span>
+                                    </label>
+                                    <label class="flex items-center gap-1.5 cursor-pointer">
+                                        <input type="radio" name="catalog-product-type" value="biossimilar" class="accent-purple-400"> <span class="text-xs text-purple-400">Biossimilar</span>
+                                    </label>
+                                </div>
+                            </div>
                         </div>
 
                         <!-- FIND & REPLACE BAR (hidden by default) -->
@@ -529,6 +552,16 @@ export const CatalogExplorerView = {
         `;
     },
 
+    { id: 'product_type', group: 'Classificação', label: 'Tipo ANVISA', minWidth: '110px',
+        cellClass: 'py-3 px-4 text-center',
+        render: med => {
+            const PT_LABEL = { referencia:'Referência', generico:'Genérico', similar:'Similar', biologico_referencia:'Bio Ref.', biossimilar:'Biossimilar', especifico:'Específico', fitoterapico:'Fitoterápico', radiofarmaco:'Radiofarma.' };
+            const PT_CLS   = { referencia:'text-blue-400 bg-blue-500/10 border-blue-500/20', generico:'text-emerald-400 bg-emerald-500/10 border-emerald-500/20', similar:'text-amber-400 bg-amber-500/10 border-amber-500/20', biologico_referencia:'text-violet-400 bg-violet-500/10 border-violet-500/20', biossimilar:'text-purple-400 bg-purple-500/10 border-purple-500/20' };
+            const pt = med.product_type;
+            if (!pt || !PT_LABEL[pt]) return `<span class="text-slate-600 text-[10px]">—</span>`;
+            return `<span class="text-[9px] font-bold px-1.5 py-0.5 rounded border ${PT_CLS[pt] || 'text-slate-400 bg-slate-500/10 border-slate-600'}">${esc(PT_LABEL[pt])}</span>`;
+        } },
+
     // Skeleton dinâmico baseado no número de colunas visíveis
     renderSkeletons(colCount) {
         const cols = colCount ?? loadVisibleColumns().length;
@@ -611,6 +644,7 @@ window.initCatalogExplorer = async function () {
     const filterNoPrice = document.getElementById('catalog-filter-no-price');
     const filterArchived      = document.getElementById('catalog-filter-archived');
         const filterDiscontinued  = document.getElementById('catalog-filter-discontinued');
+    const filterProductType = document.querySelectorAll('input[name="catalog-product-type"]');
     const btnDrawerArchive = document.getElementById('btn-drawer-archive');
     const drawerArchiveLabel = document.getElementById('btn-drawer-archive-label');
     const countBadge = document.getElementById('catalog-count-badge');
@@ -661,6 +695,7 @@ window.initCatalogExplorer = async function () {
                     noPriceOnly: filterNoPrice.checked,
                     showArchived:      filterArchived.checked,
                     discontinuedOnly:  filterDiscontinued ? filterDiscontinued.checked : false,
+                    productType: [...filterProductType].find(r => r.checked)?.value || 'all',
                 };
                 _state.currentPage = 0;
                 _loadPage(null, null);
@@ -677,6 +712,7 @@ window.initCatalogExplorer = async function () {
         filterNoPrice.onchange = triggerSearch;
         filterArchived.onchange = triggerSearch;
         if (filterDiscontinued) filterDiscontinued.onchange = triggerSearch;
+        filterProductType.forEach(r => r.addEventListener('change', triggerSearch));
 
         prevBtn.onclick = () => {
             if (_state.firstDoc) {
