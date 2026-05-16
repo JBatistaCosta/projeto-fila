@@ -3619,7 +3619,7 @@ window.processCmedCsv = processCmedCsv;
  */
 function pollProcessingRunStatus(runId, label) {
     const runRef = doc(db, 'etl_runs', runId);
-    const TIMEOUT_MS = 10 * 60 * 1000;
+    const TIMEOUT_MS = 20 * 60 * 1000;
     let settled = false;
     let swalInstance = null;
     let startedAt = null;
@@ -3837,7 +3837,7 @@ function pollEtlRunStatus(runId, btn, oldHtml) {
         error: '❌ Erro no processamento',
     };
 
-    const TIMEOUT_MS = 10 * 60 * 1000; // 10 minutos
+    const TIMEOUT_MS = 20 * 60 * 1000; // 20 minutos
 
     return new Promise((resolve, reject) => {
         const runRef = doc(db, 'etl_runs', runId);
@@ -3906,7 +3906,7 @@ function pollEtlRunStatus(runId, btn, oldHtml) {
             }
         );
 
-        // Timeout de segurança: 10 minutos
+        // Timeout de segurança: 20 minutos — não-fatal, pois a Cloud Function continua rodando
         setTimeout(() => {
             if (settled) return;
             settled = true;
@@ -3914,7 +3914,11 @@ function pollEtlRunStatus(runId, btn, oldHtml) {
             btn.disabled = false;
             btn.innerHTML = oldHtml;
             if (window.lucide) window.lucide.createIcons();
-            reject(new Error('Timeout: Cloud Function não completou em 10 minutos.'));
+            showToast(
+                '⏱ O processamento está demorando mais de 20 min. A Cloud Function continua rodando no servidor — verifique o status em "Histórico de Runs" ou no Firestore (etl_runs).',
+                'warning'
+            );
+            resolve(); // não rejeita — CF continua rodando server-side
         }, TIMEOUT_MS);
     });
 }
