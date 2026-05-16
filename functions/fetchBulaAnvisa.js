@@ -37,7 +37,7 @@ function httpsGet(urlStr, extraHeaders = {}, maxRedirects = 6) {
                 'Accept':     'application/json, application/pdf, */*',
                 ...extraHeaders,
             },
-            timeout: 30000,
+            timeout: 60000,
         }, (res) => {
             if ([301, 302, 303, 307, 308].includes(res.statusCode) &&
                 res.headers.location && maxRedirects > 0) {
@@ -97,7 +97,7 @@ async function _findDoc(registro, nomeBusca, medId) {
 
 // ── Callable ──────────────────────────────────────────────────────────────────
 const fetchBulaAnvisa = onCall(
-    { region: 'us-central1', timeoutSeconds: 120, memory: '512MiB' },
+    { region: 'us-central1', timeoutSeconds: 300, memory: '512MiB' },
     async (req) => {
         if (!req.auth) throw new HttpsError('unauthenticated', 'Login necessário.');
 

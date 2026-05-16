@@ -419,7 +419,7 @@ export async function markUnknownTokenResolved(token, { resolved = true, note = 
  * IA automaticamente. Retorna { found, url, anvisaUrl, filename, message, ... }
  */
 export async function fetchBulaAnvisaOnDemand(medId) {
-    const fn = httpsCallable(functionsUsCentral, 'fetchBulaAnvisa', { timeout: 120000 });
+    const fn = httpsCallable(functionsUsCentral, 'fetchBulaAnvisa', { timeout: 310000 });
     const result = await fn({ medId, linkOnly: false });
     return result.data;
 }
@@ -430,7 +430,7 @@ export async function fetchBulaAnvisaOnDemand(medId) {
  * Retorna { found, url, filename, message, ... }
  */
 export async function linkBulaAnvisa(medId) {
-    const fn = httpsCallable(functionsUsCentral, 'fetchBulaAnvisa', { timeout: 30000 });
+    const fn = httpsCallable(functionsUsCentral, 'fetchBulaAnvisa', { timeout: 90000 });
     const result = await fn({ medId, linkOnly: true });
     return result.data;
 }
