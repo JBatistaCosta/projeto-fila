@@ -383,8 +383,8 @@ function parseProductType(raw) {
     const key = String(raw)
         .normalize('NFD').replace(/[̀-ͯ]/g, '')
         .toUpperCase()
-        .replace(/[.-/]/g, ' ')
-        .replace(/s+/g, ' ')
+        .replace(/[.\-/]/g, ' ')
+        .replace(/\s+/g, ' ')
         .trim();
     return PRODUCT_TYPE_MAP[key] ?? null;
 }
@@ -394,8 +394,8 @@ function transformRows(rawJson) {
     const normKey = k => String(k ?? '')
         .normalize('NFD').replace(/[̀-ͯ]/g, '')
         .toUpperCase()
-        .replace(/[.-/]/g, ' ')
-        .replace(/s+/g, ' ')
+        .replace(/[.\-/]/g, ' ')
+        .replace(/\s+/g, ' ')
         .trim();
 
     const findCol = (row, aliases) => {
