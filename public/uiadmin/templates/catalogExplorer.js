@@ -106,6 +106,16 @@ const COLUMN_SCHEMA = [
             ? `<span class="text-[9px] bg-blue-500/10 text-blue-400 border border-blue-500/20 px-1.5 py-0.5 rounded">HOSP</span>`
             : `<span class="text-slate-600 text-[10px]">—</span>` },
 
+    { id: 'product_type', group: 'Classificação', label: 'Tipo ANVISA', minWidth: '110px',
+        cellClass: 'py-3 px-4 text-center',
+        render: med => {
+            const PT_LABEL = { referencia:'Referência', generico:'Genérico', similar:'Similar', biologico_referencia:'Bio Ref.', biossimilar:'Biossimilar', especifico:'Específico', fitoterapico:'Fitoterápico', radiofarmaco:'Radiofarma.' };
+            const PT_CLS   = { referencia:'text-blue-400 bg-blue-500/10 border-blue-500/20', generico:'text-emerald-400 bg-emerald-500/10 border-emerald-500/20', similar:'text-amber-400 bg-amber-500/10 border-amber-500/20', biologico_referencia:'text-violet-400 bg-violet-500/10 border-violet-500/20', biossimilar:'text-purple-400 bg-purple-500/10 border-purple-500/20' };
+            const pt = med.product_type;
+            if (!pt || !PT_LABEL[pt]) return `<span class="text-slate-600 text-[10px]">—</span>`;
+            return `<span class="text-[9px] font-bold px-1.5 py-0.5 rounded border ${PT_CLS[pt] || 'text-slate-400 bg-slate-500/10 border-slate-600'}">${esc(PT_LABEL[pt])}</span>`;
+        } },
+
     { id: 'base_cost', group: 'Preço', label: 'PF (R$)', minWidth: '100px',
         cellClass: 'py-3 px-4 text-xs text-emerald-400 font-mono text-right',
         sortField: 'base_cost',
@@ -551,17 +561,6 @@ export const CatalogExplorerView = {
             </div>
         `;
     },
-
-    { id: 'product_type', group: 'Classificação', label: 'Tipo ANVISA', minWidth: '110px',
-        cellClass: 'py-3 px-4 text-center',
-        render: med => {
-            const PT_LABEL = { referencia:'Referência', generico:'Genérico', similar:'Similar', biologico_referencia:'Bio Ref.', biossimilar:'Biossimilar', especifico:'Específico', fitoterapico:'Fitoterápico', radiofarmaco:'Radiofarma.' };
-            const PT_CLS   = { referencia:'text-blue-400 bg-blue-500/10 border-blue-500/20', generico:'text-emerald-400 bg-emerald-500/10 border-emerald-500/20', similar:'text-amber-400 bg-amber-500/10 border-amber-500/20', biologico_referencia:'text-violet-400 bg-violet-500/10 border-violet-500/20', biossimilar:'text-purple-400 bg-purple-500/10 border-purple-500/20' };
-            const pt = med.product_type;
-            if (!pt || !PT_LABEL[pt]) return `<span class="text-slate-600 text-[10px]">—</span>`;
-            return `<span class="text-[9px] font-bold px-1.5 py-0.5 rounded border ${PT_CLS[pt] || 'text-slate-400 bg-slate-500/10 border-slate-600'}">${esc(PT_LABEL[pt])}</span>`;
-        } },
-
     // Skeleton dinâmico baseado no número de colunas visíveis
     renderSkeletons(colCount) {
         const cols = colCount ?? loadVisibleColumns().length;
