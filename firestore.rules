@@ -270,6 +270,11 @@ service cloud.firestore {
       allow write: if isSuperAdmin();
     }
 
+    // --- 10i. TEST NOTES (anotações de teste e logs de erros internos) ---
+    match /test_notes/{noteId} {
+      allow read, write: if isSuperAdmin();
+    }
+
     // --- 11. TEMPLATES DE PRESCRIÇÃO DO SISTEMA (GLOBAIS) ---
     // Leitura: qualquer usuário logado (protocolos compartilhados)
     // Escrita: apenas SuperAdmins

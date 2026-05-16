@@ -2,12 +2,15 @@
 // Wrapper Firestore para a camada de enriquecimento clínico.
 // Coleções: medication_profiles, substance_groups, ai_usage_logs.
 
-import { db, auth, storage, functions } from '../config/firebase.js';
+import { app, db, auth, storage, functions } from '../config/firebase.js';
 import {
     doc, getDoc, getDocs, setDoc, updateDoc, collection, query, where,
     orderBy, limit, startAfter, startAt, endAt, serverTimestamp, arrayUnion,
 } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
-import { httpsCallable } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-functions.js";
+import { httpsCallable, getFunctions } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-functions.js";
+
+// fetchBulaAnvisa está deployada em us-central1 (não southamerica-east1)
+const functionsUsCentral = getFunctions(app, 'us-central1');
 import { ref as storageRef, uploadBytes, getDownloadURL } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-storage.js";
 
 const PAGE_SIZE = 50;
@@ -416,7 +419,7 @@ export async function markUnknownTokenResolved(token, { resolved = true, note = 
  * IA automaticamente. Retorna { found, url, anvisaUrl, filename, message, ... }
  */
 export async function fetchBulaAnvisaOnDemand(medId) {
-    const fn = httpsCallable(functions, 'fetchBulaAnvisa', { timeout: 120000 });
+    const fn = httpsCallable(functionsUsCentral, 'fetchBulaAnvisa', { timeout: 120000 });
     const result = await fn({ medId, linkOnly: false });
     return result.data;
 }
@@ -427,7 +430,7 @@ export async function fetchBulaAnvisaOnDemand(medId) {
  * Retorna { found, url, filename, message, ... }
  */
 export async function linkBulaAnvisa(medId) {
-    const fn = httpsCallable(functions, 'fetchBulaAnvisa', { timeout: 30000 });
+    const fn = httpsCallable(functionsUsCentral, 'fetchBulaAnvisa', { timeout: 30000 });
     const result = await fn({ medId, linkOnly: true });
     return result.data;
 }
