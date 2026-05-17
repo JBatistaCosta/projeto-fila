@@ -1052,7 +1052,7 @@ exports.extractMedicationFields = onCall(
             const genAI = new GoogleGenerativeAI(getGeminiKey());
 
             const model = genAI.getGenerativeModel({
-                model: 'gemini-2.5-flash-preview-05-20',
+                model: 'gemini-3.1-flash-lite-preview',
                 generationConfig: {
                     temperature: 0.1,
                     maxOutputTokens: 4096,
@@ -1197,11 +1197,11 @@ ATENÇÃO: retorne EXATAMENTE um objeto por item recebido, na mesma ordem, com o
                                 ref: medRef,
                                 data: {
                                     ai_extraction: {
-                                        form: { value: aiResult.form || null, confidence, source: 'gemini-2.5-flash-preview-05-20' },
-                                        concentration: { value: aiResult.concentration || null, confidence, source: 'gemini-2.5-flash-preview-05-20' },
+                                        form: { value: aiResult.form || null, confidence, source: 'gemini-3.1-flash-lite-preview' },
+                                        concentration: { value: aiResult.concentration || null, confidence, source: 'gemini-3.1-flash-lite-preview' },
                                         concentration_list: Array.isArray(aiResult.concentration_list) ? aiResult.concentration_list : [],
-                                        unit_volume: { value: aiResult.unit_volume || null, confidence, source: 'gemini-2.5-flash-preview-05-20' },
-                                        package_factor: { value: packageFactor, confidence, source: 'gemini-2.5-flash-preview-05-20' },
+                                        unit_volume: { value: aiResult.unit_volume || null, confidence, source: 'gemini-3.1-flash-lite-preview' },
+                                        package_factor: { value: packageFactor, confidence, source: 'gemini-3.1-flash-lite-preview' },
                                         substances: Array.isArray(aiResult.substances) ? aiResult.substances : [],
                                         route: aiResult.route || null,
                                         reason: confidence < 70 ? (aiResult.reason || null) : null,
@@ -1344,7 +1344,7 @@ exports.extractSingleMedication = onCall(
             const genAI = new GoogleGenerativeAI(getGeminiKey());
 
             const model = genAI.getGenerativeModel({
-                model: 'gemini-2.5-flash-preview-05-20',
+                model: 'gemini-3.1-flash-lite-preview',
                 generationConfig: {
                     temperature: 0.1,
                     maxOutputTokens: 2048,
@@ -1399,11 +1399,11 @@ FORMATO DE RESPOSTA: JSON objeto único, sem markdown, sem explicações.`;
 
             await medRef.update({
                 ai_extraction: {
-                    form: { value: parsed.form || null, confidence, source: 'gemini-2.5-flash-preview-05-20' },
-                    concentration: { value: parsed.concentration || null, confidence, source: 'gemini-2.5-flash-preview-05-20' },
+                    form: { value: parsed.form || null, confidence, source: 'gemini-3.1-flash-lite-preview' },
+                    concentration: { value: parsed.concentration || null, confidence, source: 'gemini-3.1-flash-lite-preview' },
                     concentration_list: Array.isArray(parsed.concentration_list) ? parsed.concentration_list : [],
-                    unit_volume: { value: parsed.unit_volume || null, confidence, source: 'gemini-2.5-flash-preview-05-20' },
-                    package_factor: { value: packageFactor, confidence, source: 'gemini-2.5-flash-preview-05-20' },
+                    unit_volume: { value: parsed.unit_volume || null, confidence, source: 'gemini-3.1-flash-lite-preview' },
+                    package_factor: { value: packageFactor, confidence, source: 'gemini-3.1-flash-lite-preview' },
                     substances: Array.isArray(parsed.substances) ? parsed.substances : [],
                     overall_confidence: confidence,
                     approved: false,

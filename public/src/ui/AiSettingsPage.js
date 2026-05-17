@@ -5,7 +5,7 @@ import { getAiSettings, updateAiSettings } from '../services/medicationProfileSe
 
 const DEFAULTS = {
     providers: {
-        gemini:    { enabled: true,  model: 'gemini-2.5-flash-preview-05-20',           input_cost_per_1k_brl: 0.0004, output_cost_per_1k_brl: 0.00165, daily_cap_brl: 50,  monthly_cap_brl: 500 },
+        gemini:    { enabled: true,  model: 'gemini-3.1-flash-lite-preview',           input_cost_per_1k_brl: 0.0004, output_cost_per_1k_brl: 0.00165, daily_cap_brl: 50,  monthly_cap_brl: 500 },
         anthropic: { enabled: false, model: 'claude-haiku-4-5-20251001',  input_cost_per_1k_brl: 0.0055, output_cost_per_1k_brl: 0.0275,  daily_cap_brl: 100, monthly_cap_brl: 1000 },
     },
     routing: { simple_tasks: 'gemini', complex_tasks: 'gemini' },
