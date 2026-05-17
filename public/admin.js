@@ -64,6 +64,7 @@ function applyTheme(s) {
     }
 }
 
+import { RegexUI } from './src/utils/helpers.js';
 import { Layout } from './uiadmin/layout.js';
 import { AuthUI } from './uiadmin/auth.js';
 import { DashboardView } from './uiadmin/templates/dashboard.js';
