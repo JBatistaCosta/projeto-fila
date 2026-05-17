@@ -666,7 +666,7 @@ export async function processCmedCsv(file, btnElement) {
     // ── [0] Extract ───────────────────────────────────────────────────────
     notify('Etapa 1/3 — Extraindo dados do arquivo…', 'info');
     const extracted = await extractFile(file, btnElement);
-    const { rows: rawJson, metadata, headers } = extracted;
+    let { rows: rawJson, metadata, headers } = extracted;
     if (!rawJson?.length) throw new Error('Arquivo vazio ou formato inválido.');
     console.log(`[ETL:0] Extract: ${rawJson.length} linhas brutas`, metadata);
 
@@ -801,6 +801,9 @@ export async function processCmedCsv(file, btnElement) {
             const pmcPairSnap = await getDocs(pmcPairQ);
             if (!pmcPairSnap.empty) {
                 pmcPairVersionId = pmcPairSnap.docs[0].id;
+                // Marca metadata IMEDIATAMENTE — garante que a CF receba pmc_pair_version_id
+                // mesmo se uma etapa posterior (slimming, etc.) falhar.
+                metadata.pmc_pair_version_id = pmcPairVersionId;
                 // Confirma modo linked com o usuário
                 if (window.Swal) {
                     const linkResult = await Swal.fire({
@@ -840,7 +843,6 @@ export async function processCmedCsv(file, btnElement) {
                     }
                     return slim;
                 });
-                metadata.pmc_pair_version_id = pmcPairVersionId;
                 notify(`🔗 Modo complementar PMVG ativo — par PMC: ${pmcPairVersionId}`, 'info');
             } else {
                 notify(`⚠️ Nenhum par PMC encontrado para esta data ANVISA. Será criada coleção gov separada.`, 'warning');

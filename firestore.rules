@@ -223,6 +223,19 @@ service cloud.firestore {
       }
     }
 
+    // --- 10b-gov. CATÁLOGO GOVERNO (PMVG isolado) ---
+    // Pipeline gov: apenas SuperAdmin lê/grava (dados restritos a clientes governamentais).
+    // Browser precisa de read para: detectar duplicata e buscar par PMC por publication_datetime_iso.
+    match /catalog_versions_gov/{versionId} {
+      allow read: if isSuperAdmin();
+      allow write: if isSuperAdmin();
+
+      match /medications/{medId} {
+        allow read: if isSuperAdmin();
+        allow write: if isSuperAdmin();
+      }
+    }
+
     // --- 10c. ETL RUNS (auditoria de imports CMED) ---
     // Create: qualquer utilizador autenticado (o admin panel controla quem acede ao upload)
     // Update/Delete: apenas SuperAdmin (ou Cloud Function via Admin SDK que bypassa regras)
