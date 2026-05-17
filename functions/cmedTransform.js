@@ -519,7 +519,7 @@ function transformRows(rawJson) {
         // parsePresentation: usado apenas como fallback e para concentrationList
         // (o parsedStruct não captura concentrações — cobre apenas o prefixo via CONCENTRATION_RE)
         const {
-            concentration: concFlat, concentrationList,
+            concentration: concFlatRaw, concentrationList: concListRaw,
             form: formFlat, unit_volume: uvFlat,
             package_factor: pfFlat, packaging_acronyms: paFlat, packaging_expanded: peFlat,
         } = parsePresentation(presentationRaw);
@@ -529,6 +529,27 @@ function transformRows(rawJson) {
         const unit_volume      = parsedUnitVolume  || uvFlat   || null;
         const package_factor   = parsedPackageFactor ?? pfFlat ?? 1;
         const packaging_acronyms = parsedPackagingAcronyms.length > 0 ? parsedPackagingAcronyms : (paFlat || []);
+
+        // ── Filtra volume-da-embalagem do concentrationList ──────────────────
+        // parsePresentation é greedy: ao ver "1 Mg/g Emu Derm CT Bg AL X 20 g" inclui
+        // tanto "1mg/g" (dosagem real) quanto "20g" (volume da embalagem). O parser
+        // canonical já separou o unit_volume — usamos ele para limpar a lista.
+        const volumeTokens = new Set();
+        if (parsedStruct.unit_volume) {
+            const v = parsedStruct.unit_volume.value;
+            const u = (parsedStruct.unit_volume.unit || '').toLowerCase();
+            volumeTokens.add(`${v}${u}`);
+            volumeTokens.add(`${v} ${u}`.trim());
+        }
+        if (uvFlat) volumeTokens.add(String(uvFlat).toLowerCase().replace(/\s+/g, ''));
+
+        const concentrationList = (concListRaw || []).filter(c => {
+            const norm = String(c || '').toLowerCase().replace(/\s+/g, '');
+            return !volumeTokens.has(norm);
+        });
+        const concFlat = concentrationList.length > 0
+            ? concentrationList.join(' + ')
+            : (concFlatRaw || null);
         const packaging_expanded = packaging_acronyms.map(a => {
             const PACKAGING_MAP = {
                 'CT': 'Caixa', 'BL': 'Blister', 'FR': 'Frasco', 'AMP': 'Ampola',
