@@ -1558,7 +1558,19 @@ exports.onCmedFileUpload = onObjectFinalized(
                 await runRef.update({ status: 'applying_gov_prices', catalog_type: catalogType, pmc_pair_version_id: pmcPairVersionId });
                 logger.info(`[ETL CF] Modo gov linked — aplicando preços PMVG em ${pmcPairVersionId}`);
 
-                const { updated, missing } = await applyGovPrices(validRows, pmcPairVersionId, runId, db);
+                // Throttle: atualiza Firestore a cada 2 lotes (evita 1 write/100ms)
+                let lastReported = 0;
+                const govProgress = async (p) => {
+                    if (p.loaded_chunks - lastReported >= 2 || p.loaded_chunks === p.total_chunks) {
+                        lastReported = p.loaded_chunks;
+                        await runRef.update({
+                            loaded_chunks: p.loaded_chunks,
+                            total_chunks:  p.total_chunks,
+                            loaded_count:  p.loaded_count,
+                        });
+                    }
+                };
+                const { updated, missing } = await applyGovPrices(validRows, pmcPairVersionId, runId, db, govProgress);
                 logger.info(`[ETL CF] Gov linked concluído: ${updated} atualizados, ${missing} não encontrados no PMC`);
 
                 await runRef.update({
@@ -1655,7 +1667,19 @@ exports.onCmedFileUpload = onObjectFinalized(
             await runRef.update({ status: 'loading', version_id: versionId, catalog_type: catalogType });
 
             // ── [3] Load — escreve medicamentos na subcoleção ─────────────
-            const totalSaved = await loadToFirestore(validRows, versionId, db, targetCollection);
+            // Throttle: atualiza etl_runs a cada 2 lotes (evita 1 write a cada ~10s desnecessário)
+            let lastReportedLoad = 0;
+            const loadProgress = async (p) => {
+                if (p.loaded_chunks - lastReportedLoad >= 2 || p.loaded_chunks === p.total_chunks) {
+                    lastReportedLoad = p.loaded_chunks;
+                    await runRef.update({
+                        loaded_chunks: p.loaded_chunks,
+                        total_chunks:  p.total_chunks,
+                        loaded_count:  p.loaded_count,
+                    });
+                }
+            };
+            const totalSaved = await loadToFirestore(validRows, versionId, db, targetCollection, loadProgress);
             await versionRef.update({ row_count: totalSaved });
             logger.info(`[ETL CF] Load: ${totalSaved} medicamentos gravados em ${targetCollection}/${versionId}`);
 

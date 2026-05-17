@@ -3889,6 +3889,7 @@ function pollEtlRunStatus(runId, btn, oldHtml) {
         running: 'Iniciando processamento…',
         transforming: 'Mapeando substâncias…',
         loading: 'Gravando no Firestore…',
+        applying_gov_prices: 'Aplicando preços PMVG…',
         completed: '✅ Concluído!',
         failed: '❌ Falha no processamento',
         error: '❌ Erro no processamento',
@@ -3908,7 +3909,19 @@ function pollEtlRunStatus(runId, btn, oldHtml) {
 
                 const data = snap.data();
                 const status = data.status || 'raw_uploaded';
-                const label = STATUS_LABELS[status] || status;
+                let label = STATUS_LABELS[status] || status;
+
+                // Anexa progresso de batches quando disponível (loading / applying_gov_prices)
+                if ((status === 'loading' || status === 'applying_gov_prices')
+                    && typeof data.loaded_chunks === 'number'
+                    && typeof data.total_chunks === 'number'
+                    && data.total_chunks > 0) {
+                    const pct = Math.round((data.loaded_chunks / data.total_chunks) * 100);
+                    const cnt = data.loaded_count
+                        ? ` (${data.loaded_count.toLocaleString('pt-BR')} docs)`
+                        : '';
+                    label = `${STATUS_LABELS[status]} ${data.loaded_chunks}/${data.total_chunks} — ${pct}%${cnt}`;
+                }
 
                 btn.innerHTML = `<i data-lucide="loader-2" class="w-4 h-4 animate-spin text-white"></i> ${label}`;
                 if (window.lucide) window.lucide.createIcons();

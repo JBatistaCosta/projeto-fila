@@ -616,7 +616,7 @@ function transformRows(rawJson) {
 // Accepts an Admin SDK Firestore instance.
 // ─────────────────────────────────────────────────────────────────────────────
 
-async function loadToFirestore(validRows, versionId, db, targetCollection = 'catalog_versions') {
+async function loadToFirestore(validRows, versionId, db, targetCollection = 'catalog_versions', onProgress = null) {
     const CHUNK = 450;
     let totalSaved = 0;
     const totalChunks = Math.ceil(validRows.length / CHUNK);
@@ -637,6 +637,18 @@ async function loadToFirestore(validRows, versionId, db, targetCollection = 'cat
         totalSaved += chunk.length;
         const chunkNum = Math.floor(i / CHUNK) + 1;
         console.log(`[ETL:Load] Lote ${chunkNum}/${totalChunks} — ${totalSaved}/${validRows.length}`);
+
+        // Reporta progresso (best-effort, não bloqueia em falha)
+        if (typeof onProgress === 'function') {
+            try {
+                await onProgress({
+                    loaded_chunks: chunkNum,
+                    total_chunks:  totalChunks,
+                    loaded_count:  totalSaved,
+                    total_count:   validRows.length,
+                });
+            } catch (_) { /* ignora erros de progress */ }
+        }
     }
 
     return totalSaved;
@@ -865,11 +877,12 @@ function enrichDocument(data) {
  * @param {Object} db             Admin SDK Firestore
  * @returns {Promise<{updated: number, missing: number}>}
  */
-async function applyGovPrices(govRows, pmcVersionId, govVersionId, db) {
+async function applyGovPrices(govRows, pmcVersionId, govVersionId, db, onProgress = null) {
     const medsCol = db.collection('catalog_versions').doc(pmcVersionId).collection('medications');
     const CHUNK = 450;
     let updated = 0;
     let missing = 0;
+    const totalChunks = Math.ceil(govRows.length / CHUNK);
 
     for (let i = 0; i < govRows.length; i += CHUNK) {
         const chunk = govRows.slice(i, i + CHUNK);
@@ -901,7 +914,20 @@ async function applyGovPrices(govRows, pmcVersionId, govVersionId, db) {
         }
 
         if (opsInBatch > 0) await batch.commit();
-        console.log(`[ETL:GovPrices] Lote ${Math.floor(i / CHUNK) + 1} — ${updated} atualizados, ${missing} não encontrados`);
+        const chunkNum = Math.floor(i / CHUNK) + 1;
+        console.log(`[ETL:GovPrices] Lote ${chunkNum}/${totalChunks} — ${updated} atualizados, ${missing} não encontrados`);
+
+        if (typeof onProgress === 'function') {
+            try {
+                await onProgress({
+                    loaded_chunks: chunkNum,
+                    total_chunks:  totalChunks,
+                    loaded_count:  updated,
+                    missing_count: missing,
+                    total_count:   govRows.length,
+                });
+            } catch (_) { /* ignora */ }
+        }
     }
 
     return { updated, missing };
