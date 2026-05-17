@@ -332,9 +332,128 @@ function generateSearchTerms(...fields) {
 }
 
 // ═════════════════════════════════════════════════════════════════════════════
+// ── DETECÇÃO DE TIPO CMED (site/gov) ─────────────────────────────────────────
+// Heurística em 3 camadas com pesos para determinar se o arquivo é
+// PMC (preços consumidor) ou PMVG (preços governo).
+// ═════════════════════════════════════════════════════════════════════════════
+
+/**
+ * Detecta automaticamente o tipo de arquivo CMED (site/gov) usando 3 camadas:
+ *   Peso 3 — Identificador oficial ANVISA (linha 2 do xlsx) — mais confiável
+ *   Peso 2 — Colunas presentes na tabela (PMC % vs PMVG %)
+ *   Peso 1 — Nome do arquivo — mais fraco (usuário pode renomear)
+ *
+ * @param {string} filename       Nome do arquivo original
+ * @param {string[]} headers      Cabeçalhos da tabela (linha de SUBSTÂNCIA)
+ * @param {string|null} fileIdentifier  Conteúdo da linha 2 do xlsx (identificador ANVISA)
+ * @returns {{ detected: 'site'|'gov'|null, score: {site,gov}, conflict: boolean }}
+ */
+function detectCmedType(filename, headers, fileIdentifier) {
+    const nameLower = String(filename || '').toLowerCase();
+    const idLower   = String(fileIdentifier || '').toLowerCase();
+    const headerSet = new Set((headers || []).map(h => String(h ?? '').toUpperCase().trim()));
+
+    // Camada 1 — identificador oficial ANVISA (linha 2 do xlsx) — peso 3
+    const identifierHints = {
+        gov:  /\b(governo|pmvg|preç[oa]s?\s+para\s+o\s+governo)\b/.test(idLower),
+        site: /\b(consumidor|pmc|preç[oa]s?\s+para\s+o\s+consumidor)\b/.test(idLower),
+    };
+    // Camada 2 — colunas presentes — peso 2
+    const columnHints = {
+        gov:  [...headerSet].some(h => /\bPMVG\b/.test(h)),
+        site: [...headerSet].some(h => /\bPMC\b/.test(h)),
+    };
+    // Camada 3 — nome do arquivo — peso 1
+    const filenameHints = {
+        gov:  /\b(gov|pmvg|governo)\b/.test(nameLower),
+        site: /\b(site|pmc|consumidor)\b/.test(nameLower),
+    };
+
+    const score = {
+        gov:  (identifierHints.gov  ? 3 : 0) + (columnHints.gov  ? 2 : 0) + (filenameHints.gov  ? 1 : 0),
+        site: (identifierHints.site ? 3 : 0) + (columnHints.site ? 2 : 0) + (filenameHints.site ? 1 : 0),
+    };
+    const detected = score.site > score.gov ? 'site'
+                   : score.gov  > score.site ? 'gov'
+                   : null;  // ambíguo
+
+    // Conflito grave: identificador ANVISA diz uma coisa, colunas dizem outra
+    const conflict = (identifierHints.gov && columnHints.site)
+                  || (identifierHints.site && columnHints.gov);
+
+    return { detected, score, conflict, identifierHints, columnHints, filenameHints };
+}
+
+// ═════════════════════════════════════════════════════════════════════════════
+// ── WHITELIST DE COLUNAS CMED ─────────────────────────────────────────────────
+// Apenas estas colunas são incluídas no rawJson para evitar transmitir as ~48
+// colunas redundantes de variação de preço por alíquota (PF 12%, PMC 17%, etc.)
+// que são 100% deriváveis via: Preço X% = Preço Sem Impostos ÷ (1 − X%)
+//
+// NUNCA inclua colunas PMC/PMVG/PF com percentuais (ex: "PF 12 %", "PMC 17% ALC").
+// Capture apenas "Sem Impostos" (base) de cada família de preços.
+// ═════════════════════════════════════════════════════════════════════════════
+
+/**
+ * Normaliza nome de coluna para comparação com a whitelist.
+ * Remove acentos, converte para maiúsculas, colapsa espaços.
+ * Mantém caracteres especiais como %, (, ), / para distinguir variantes.
+ */
+function normColName(s) {
+    return String(s ?? '')
+        .normalize('NFD').replace(/[̀-ͯ]/g, '')  // strip acentos
+        .toUpperCase().replace(/\s+/g, ' ').trim();
+}
+
+/**
+ * Conjunto de colunas essenciais (normalizadas).
+ * Derivadas diretamente dos cabeçalhos oficiais ANVISA/CMED.
+ */
+const CMED_ESSENTIAL_COLS = new Set([
+    // ── Identidade do produto ──────────────────────────────────────────────
+    'SUBSTANCIA', 'PRINCIPIO ATIVO', 'NOME', 'NAME',
+    'CNPJ',
+    'LABORATORIO', 'FABRICANTE', 'MANUFACTURER', 'EMPRESA', 'DETENTOR',
+    'CODIGO GGREM', 'GGREM',
+    'REGISTRO', 'REGISTRO ANVISA', 'REGISTRO MS', 'REG ANVISA', 'REG. ANVISA',
+    'EAN 1', 'EAN1', 'EAN 2', 'EAN2', 'EAN 3', 'EAN3', 'CODIGO BARRAS', 'EAN',
+    'PRODUTO', 'NOME COMERCIAL', 'TRADE NAME', 'NOME PRODUTO', 'NOME DO PRODUTO',
+    'APRESENTACAO', 'APRESENT', 'CONCENTRACAO', 'FORM',
+    // ── Classificação regulatória ──────────────────────────────────────────
+    'CLASSE TERAPEUTICA', 'THERAPEUTIC CLASS', 'CLASSE',
+    'TIPO DE PRODUTO (STATUS DO PRODUTO)', 'TIPO DO PRODUTO', 'TIPO PRODUTO',
+    'TIPO', 'PRODUCT TYPE', 'CATEGORIA', 'CLASSIFICACAO', 'TIPO DE MEDICAMENTO',
+    'REGIME DE PRECO', 'REGIME PRECO',
+    'TARJA', 'TIPO RECEITUARIO', 'CONTROL TYPE', 'LISTA CONTROLE',
+    // ── Preços BASE (apenas Sem Impostos — as variantes % são deriváveis) ──
+    'PF SEM IMPOSTOS', 'PF SEM IMPOSTO', 'PF 0%', 'PF 0 %',  // fábrica
+    'PMC SEM IMPOSTOS', 'PMC SEM IMPOSTO', 'PMC 0%', 'PMC 0 %', // consumidor (site)
+    'PMVG SEM IMPOSTOS', 'PMVG SEM IMPOSTO', 'PMVG 0%', 'PMVG 0 %', // governo (gov)
+    // ── Flags regulatórias (não deriváveis por cálculo) ───────────────────
+    'RESTRICAO HOSPITALAR', 'USO HOSPITALAR', 'RESTR HOSPITALAR', 'HOSPITAL ONLY',
+    'CAP',
+    'CONFAZ 87', 'CONFAZ87',
+    'ICMS 0%', 'ICMS 0 %', 'ICMS 0',
+    'ANALISE RECURSAL',
+    'LISTA DE CONCESSAO DE CREDITO TRIBUTARIO (PIS/COFINS)',
+    'LISTA DE CONCESSAO DE CREDITO TRIBUTARIO (PIS COFINS)',
+    'LISTA PIS COFINS',
+    'COMERCIALIZACAO 2024', 'COMERCIALIZACAO',
+]);
+
+/**
+ * Retorna true se o nome de coluna está na whitelist de essenciais.
+ * Usa correspondência exata no nome normalizado.
+ */
+function isCmedEssentialColumn(colName) {
+    return CMED_ESSENTIAL_COLS.has(normColName(colName));
+}
+
+// ═════════════════════════════════════════════════════════════════════════════
 // ── STAGE 0: EXTRACT ─────────────────────────────────────────────────────────
 // Converte o arquivo bruto (.xlsx / .csv) em array de objetos JSON,
-// preservando os nomes de colunas originais da CMED.
+// preservando apenas as colunas essenciais (whitelist) da CMED.
+// Retorna { rows, metadata, headers } com metadados das linhas pré-header.
 // ═════════════════════════════════════════════════════════════════════════════
 
 async function extractFile(file, btnElement) {
@@ -373,15 +492,52 @@ async function extractFile(file, btnElement) {
                     ));
 
                     const headers = rawData[headerIndex].map(h => String(h ?? '').trim());
+
+                    // ── Captura metadados regulatórios ANVISA (linhas pré-header) ──
+                    const metadata = {
+                        file_identifier:          null,   // linha 2 — tipo do arquivo (ANVISA)
+                        publication_date:          null,   // linha 3 — data DD/MM/YYYY
+                        publication_time:          null,   // linha 3 — hora HH:MM
+                        publication_datetime_iso:  null,   // ISO 8601 — chave canônica de versão
+                        raw_header_block:          [],     // todas as linhas pré-header (auditoria)
+                    };
+                    for (let i = 0; i < Math.min(10, headerIndex); i++) {
+                        const row = rawData[i];
+                        if (!row?.length) continue;
+                        const joined = row.filter(c => c !== undefined && c !== null && c !== '').join(' ').trim();
+                        if (!joined) continue;
+                        metadata.raw_header_block.push(joined);
+
+                        // Linha 2 — identificador oficial (primeira linha com palavras-chave ANVISA)
+                        if (!metadata.file_identifier && /lista|preç|cmed|anvisa|consumidor|governo|pmc|pmvg/i.test(joined)) {
+                            metadata.file_identifier = joined;
+                            continue;
+                        }
+                        // Linha 3 — data e hora de publicação
+                        if (!metadata.publication_date) {
+                            const dateMatch = joined.match(/(\d{2})\/(\d{2})\/(\d{4})/);
+                            const timeMatch = joined.match(/(\d{1,2}):(\d{2})(?::(\d{2}))?/);
+                            if (dateMatch) {
+                                const [, d, m, y] = dateMatch;
+                                metadata.publication_date = `${d}/${m}/${y}`;
+                                const hh = timeMatch ? String(timeMatch[1]).padStart(2, '0') : '00';
+                                const mm = timeMatch ? timeMatch[2] : '00';
+                                if (timeMatch) metadata.publication_time = `${hh}:${mm}`;
+                                // ISO 8601 com offset BRT (UTC-3)
+                                metadata.publication_datetime_iso = `${y}-${m}-${d}T${hh}:${mm}:00-03:00`;
+                            }
+                        }
+                    }
+
                     const mapped = [];
                     for (let i = headerIndex + 1; i < rawData.length; i++) {
                         const row = rawData[i];
                         if (!row?.length || row.every(c => c === undefined || c === null || c === '')) continue;
                         const obj = {};
-                        headers.forEach((col, idx) => { if (col) obj[col] = row[idx]; });
+                        headers.forEach((col, idx) => { if (col && isCmedEssentialColumn(col)) obj[col] = row[idx]; });
                         mapped.push(obj);
                     }
-                    resolve(mapped);
+                    resolve({ rows: mapped, metadata, headers });
                 } catch (err) { reject(err); }
             };
             reader.onerror = reject;
@@ -389,14 +545,22 @@ async function extractFile(file, btnElement) {
         });
     }
 
-    // CSV
+    // CSV — sem bloco de metadados pré-header (Papa parseia direto com header)
     if (!window.Papa) throw new Error('Biblioteca PapaParse não carregada.');
     return new Promise((resolve, reject) => {
         Papa.parse(file, {
             header: true,
             skipEmptyLines: true,
             delimitersToGuess: [';', ',', '\t'],
-            complete: r => resolve(r.data),
+            complete: r => resolve({
+                rows: r.data,
+                headers: r.meta?.fields || [],
+                metadata: {
+                    file_identifier: null, publication_date: null,
+                    publication_time: null, publication_datetime_iso: null,
+                    raw_header_block: [],
+                },
+            }),
             error: reject,
         });
     });
@@ -408,7 +572,15 @@ async function extractFile(file, btnElement) {
 // reprocessamento futuro sem precisar do arquivo original.
 // ═════════════════════════════════════════════════════════════════════════════
 
-async function backupRawToStorage(rawJson, fileName, runId, firestoreFns) {
+/**
+ * @param {Array}  rawJson      Linhas brutas do arquivo CMED
+ * @param {string} fileName     Nome original do arquivo
+ * @param {string} runId        ID canônico da corrida (ex: cmed_site_v_20260513_1430)
+ * @param {object} firestoreFns Helpers Firestore injetados
+ * @param {string} catalogType  'site' | 'gov'
+ * @param {object} metadata     Metadados ANVISA extraídos (file_identifier, publication_*)
+ */
+async function backupRawToStorage(rawJson, fileName, runId, firestoreFns, catalogType = 'site', metadata = {}) {
     try {
         const { getStorage, ref, uploadString, getDownloadURL } = await import(
             'https://www.gstatic.com/firebasejs/11.6.1/firebase-storage.js'
@@ -417,25 +589,43 @@ async function backupRawToStorage(rawJson, fileName, runId, firestoreFns) {
         const storagePath = `official_data/cmed/raw/${runId}.json`;
         const storageRef = ref(storage, storagePath);
 
-        // Upload do JSON bruto
+        // Upload do JSON bruto com metadados no Storage (lidos pela Cloud Function via event.data.metadata)
         await uploadString(storageRef, JSON.stringify(rawJson), 'raw', {
             contentType: 'application/json',
+            customMetadata: {
+                catalog_type:             catalogType,
+                publication_datetime_iso: metadata.publication_datetime_iso || '',
+                publication_date:         metadata.publication_date || '',
+                publication_time:         metadata.publication_time || '',
+                file_identifier:          (metadata.file_identifier || '').substring(0, 500), // limite metadata
+                source_file:              fileName,
+                // Modo gov linked: se definido, a CF usa applyGovPrices em vez de loadToFirestore
+                pmc_pair_version_id:      metadata.pmc_pair_version_id || '',
+            },
         });
 
         // Obtém URL de download público do raw backup
         const downloadUrl = await getDownloadURL(storageRef);
 
-        // Regista versão no Firestore (log de auditoria)
+        // Regista versão no Firestore (log de auditoria) — também armazena metadados
+        // para que a CF possa lê-los mesmo em casos de race condition
         await firestoreFns.setDoc(firestoreFns.docRef(db, 'etl_runs', runId), {
-            source_file: fileName,
-            raw_path: storagePath,
-            raw_download_url: downloadUrl,
-            row_count: rawJson.length,
-            status: 'raw_uploaded',
-            created_at: firestoreFns.serverTimestamp(),
+            source_file:              fileName,
+            raw_path:                 storagePath,
+            raw_download_url:         downloadUrl,
+            row_count:                rawJson.length,
+            status:                   'raw_uploaded',
+            catalog_type:             catalogType,
+            publication_datetime_iso: metadata.publication_datetime_iso || null,
+            publication_date:         metadata.publication_date || null,
+            publication_time:         metadata.publication_time || null,
+            file_identifier:          metadata.file_identifier || null,
+            raw_header_block:         metadata.raw_header_block || [],
+            pmc_pair_version_id:      metadata.pmc_pair_version_id || null,
+            created_at:               firestoreFns.serverTimestamp(),
         });
 
-        console.log(`[ETL:0b] Raw backup → ${storagePath} (${rawJson.length} linhas)`);
+        console.log(`[ETL:0b] Raw backup → ${storagePath} (${rawJson.length} linhas, tipo=${catalogType})`);
         return { storagePath, downloadUrl };
     } catch (err) {
         // Falha no backup não bloqueia o pipeline principal
@@ -450,8 +640,10 @@ async function backupRawToStorage(rawJson, fileName, runId, firestoreFns) {
 
 /**
  * Orquestra as fases iniciais do pipeline ETL CMED:
- *   [0] Extract — Converte o arquivo (xlsx/csv) em rawJson no browser.
- *   [0b] Raw Backup — Upload do rawJson para Firebase Storage.
+ *   [0] Extract — Converte o arquivo (xlsx/csv) em rawJson no browser,
+ *                 capturando metadados ANVISA das linhas pré-header.
+ *   [0a] Detecção — Determina automaticamente se é PMC (consumidor) ou PMVG (governo).
+ *   [0b] Raw Backup — Upload do rawJson para Firebase Storage com metadados.
  *         O Storage trigger (onCmedFileUpload Cloud Function) detecta o upload
  *         e executa Transform + Load + Register de forma assíncrona no backend.
  *
@@ -464,6 +656,7 @@ export async function processCmedCsv(file, btnElement) {
 
     const {
         doc: docFn, setDoc, updateDoc, serverTimestamp,
+        collection, query, where, getDocs,
     } = await import('https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js');
 
     const firestoreFns = {
@@ -471,21 +664,218 @@ export async function processCmedCsv(file, btnElement) {
     };
 
     // ── [0] Extract ───────────────────────────────────────────────────────
-    notify('Etapa 1/2 — Extraindo dados do arquivo…', 'info');
-    const rawJson = await extractFile(file, btnElement);
+    notify('Etapa 1/3 — Extraindo dados do arquivo…', 'info');
+    const extracted = await extractFile(file, btnElement);
+    const { rows: rawJson, metadata, headers } = extracted;
     if (!rawJson?.length) throw new Error('Arquivo vazio ou formato inválido.');
-    console.log(`[ETL:0] Extract: ${rawJson.length} linhas brutas`);
+    console.log(`[ETL:0] Extract: ${rawJson.length} linhas brutas`, metadata);
+
+    // ── [0a] Detecção de tipo (PMC/PMVG) ─────────────────────────────────
+    notify('Etapa 2/3 — Identificando tipo de arquivo CMED…', 'info');
+    const detection = detectCmedType(file.name, headers, metadata.file_identifier);
+    console.log('[ETL:0a] Detecção CMED:', detection);
+
+    // Verificação de conflito grave — aborta sem confirmação
+    if (detection.conflict) {
+        const idLabel = metadata.file_identifier
+            ? `«${metadata.file_identifier.substring(0, 80)}»`
+            : '(ausente)';
+        const colType = detection.columnHints.site ? 'PMC (consumidor)' : 'PMVG (governo)';
+        const idType  = detection.identifierHints.site ? 'PMC (consumidor)' : 'PMVG (governo)';
+        if (window.Swal) {
+            await Swal.fire({
+                icon: 'error', title: 'Conflito detectado',
+                html: `<p class="text-sm text-slate-300">Identificador ANVISA aponta para <strong>${idType}</strong> mas as colunas indicam <strong>${colType}</strong>.</p>
+                       <p class="text-xs text-slate-400 mt-2">Identificador ANVISA: ${idLabel}</p>
+                       <p class="text-xs text-red-400 mt-1">Não é seguro importar — verifique o arquivo original.</p>`,
+                confirmButtonText: 'Cancelar',
+                background: '#0f172a', color: '#e2e8f0',
+            });
+        } else {
+            notify('❌ Conflito: identificador ANVISA e colunas contradizem o tipo do arquivo.', 'error');
+        }
+        throw new Error('Conflito de tipo de arquivo CMED — importação cancelada.');
+    }
+
+    // Determina catalogType final (pode precisar de confirmação do usuário)
+    let catalogType = detection.detected; // 'site', 'gov' ou null
+
+    if (catalogType === 'site' && (detection.score.site >= 5)) {
+        // Alta confiança (identificador + colunas concordam) — toast informativo, sem modal
+        const idLabel = metadata.file_identifier
+            ? `ANVISA: «${metadata.file_identifier.substring(0, 60)}»`
+            : '';
+        notify(`✅ PMC (preços consumidor) detectado com alta confiança. ${idLabel}`, 'info');
+
+    } else if (catalogType === 'gov') {
+        // Arquivo de preços governo — sempre pede confirmação explícita
+        const idLabel = metadata.file_identifier
+            ? `<p class="text-xs text-amber-300 mt-2">Identificador ANVISA: «${metadata.file_identifier.substring(0, 80)}»</p>`
+            : '';
+        if (window.Swal) {
+            const result = await Swal.fire({
+                icon: 'warning', title: '🏛 Arquivo PMVG (preços governo)',
+                html: `<p class="text-sm text-slate-300">Este arquivo contém preços para o governo (PMVG).</p>
+                       ${idLabel}
+                       <p class="text-xs text-slate-400 mt-2">Será importado em coleção separada <code>catalog_versions_gov/</code>. O catálogo público (clientes) não será afetado.</p>`,
+                showCancelButton: true,
+                confirmButtonText: 'Confirmar — importar como PMVG',
+                cancelButtonText: 'Cancelar',
+                confirmButtonColor: '#d97706',
+                background: '#0f172a', color: '#e2e8f0',
+            });
+            if (!result.isConfirmed) throw new Error('Importação cancelada pelo usuário.');
+        } else {
+            notify('⚠️ Arquivo PMVG detectado — importando em coleção separada.', 'warning');
+        }
+
+    } else {
+        // Ambíguo (score=0 ou baixo) — pede confirmação manual obrigatória
+        const idLabel = metadata.file_identifier
+            ? `<p class="text-xs text-slate-400 mt-2">Identificador ANVISA: «${metadata.file_identifier.substring(0, 80)}»</p>`
+            : '<p class="text-xs text-amber-400 mt-2">⚠️ Identificador ANVISA ausente — confirme manualmente.</p>';
+        if (window.Swal) {
+            const result = await Swal.fire({
+                icon: 'question', title: 'Qual o tipo deste arquivo CMED?',
+                html: `<p class="text-sm text-slate-300">Não foi possível determinar automaticamente.</p>
+                       ${idLabel}`,
+                showDenyButton: true,
+                showCancelButton: true,
+                confirmButtonText: 'É PMC (consumidor)',
+                denyButtonText: 'É PMVG (governo)',
+                cancelButtonText: 'Cancelar',
+                background: '#0f172a', color: '#e2e8f0',
+            });
+            if (result.isConfirmed) catalogType = 'site';
+            else if (result.isDenied) catalogType = 'gov';
+            else throw new Error('Importação cancelada pelo usuário.');
+        } else {
+            catalogType = 'site'; // fallback conservador sem SweetAlert
+            notify('⚠️ Tipo de arquivo não detectado — assumindo PMC (consumidor).', 'warning');
+        }
+    }
+
+    // ── [0b-check] Verifica duplicata por publication_datetime_iso ────────
+    if (metadata.publication_datetime_iso) {
+        try {
+            const targetCol = catalogType === 'gov' ? 'catalog_versions_gov' : 'catalog_versions';
+            const dupQ = query(
+                collection(db, targetCol),
+                where('publication_datetime_iso', '==', metadata.publication_datetime_iso)
+            );
+            const dupSnap = await getDocs(dupQ);
+            if (!dupSnap.empty) {
+                const existingId = dupSnap.docs[0].id;
+                const importedAt = dupSnap.docs[0].data().imported_at?.toDate?.()?.toLocaleDateString('pt-BR') || '?';
+                if (window.Swal) {
+                    const dupResult = await Swal.fire({
+                        icon: 'warning', title: 'Versão já importada',
+                        html: `<p class="text-sm text-slate-300">Esta lista ANVISA (publicada em <strong>${metadata.publication_date} ${metadata.publication_time || ''}</strong>) já foi importada em <strong>${importedAt}</strong>.</p>
+                               <p class="text-xs text-slate-400 mt-2">ID existente: <code>${existingId}</code></p>
+                               <p class="text-xs text-amber-400 mt-1">Reimportar criará uma versão duplicada.</p>`,
+                        showCancelButton: true,
+                        confirmButtonText: 'Reimportar mesmo assim',
+                        cancelButtonText: 'Cancelar (recomendado)',
+                        confirmButtonColor: '#dc2626',
+                        background: '#0f172a', color: '#e2e8f0',
+                    });
+                    if (!dupResult.isConfirmed) throw new Error('Importação cancelada — versão já existente.');
+                }
+            }
+        } catch (err) {
+            if (err.message.includes('cancelada')) throw err;
+            console.warn('[ETL:0b-check] Falha na verificação de duplicata (não crítico):', err.message);
+        }
+    }
+
+    // ── [0b-gov] Modo linked: detecta par PMC para arquivos PMVG ─────────
+    // Quando o arquivo PMVG tem publication_datetime_iso correspondente a uma versão
+    // PMC já importada, enviamos apenas os campos complementares (sem duplicar catálogo).
+    let pmcPairVersionId = null;
+    if (catalogType === 'gov' && metadata.publication_datetime_iso) {
+        try {
+            const pmcPairQ = query(
+                collection(db, 'catalog_versions'),
+                where('publication_datetime_iso', '==', metadata.publication_datetime_iso)
+            );
+            const pmcPairSnap = await getDocs(pmcPairQ);
+            if (!pmcPairSnap.empty) {
+                pmcPairVersionId = pmcPairSnap.docs[0].id;
+                // Confirma modo linked com o usuário
+                if (window.Swal) {
+                    const linkResult = await Swal.fire({
+                        icon: 'info',
+                        title: '🔗 Par PMC encontrado',
+                        html: `<p class="text-sm text-slate-300">Esta lista PMVG (publicada em <strong>${metadata.publication_date} ${metadata.publication_time || ''}</strong>) tem um par PMC já importado:</p>
+                               <p class="text-xs text-emerald-400 mt-2"><code>${pmcPairVersionId}</code></p>
+                               <p class="text-sm text-slate-300 mt-2">Modo <strong>complementar</strong>: apenas preços PMVG e flags regulatórias serão adicionadas aos medicamentos PMC existentes. Nenhuma coleção separada será criada.</p>`,
+                        showCancelButton: true,
+                        confirmButtonText: 'Importar em modo complementar',
+                        cancelButtonText: 'Cancelar',
+                        confirmButtonColor: '#059669',
+                        background: '#0f172a', color: '#e2e8f0',
+                    });
+                    if (!linkResult.isConfirmed) throw new Error('Importação gov cancelada pelo usuário.');
+                }
+                // Modo linked: reduz o rawJson a apenas os campos necessários para
+                // aplicar gov_prices (registro/EAN para identificação + campos gov)
+                const GOV_LINKED_COLS = new Set([
+                    'REGISTRO', 'REGISTRO ANVISA', 'REGISTRO MS', 'REG ANVISA', 'REG. ANVISA',
+                    'EAN 1', 'EAN1', 'EAN 2', 'EAN2', 'EAN 3', 'EAN3', 'EAN', 'CODIGO BARRAS',
+                    'PMVG SEM IMPOSTOS', 'PMVG SEM IMPOSTO', 'PMVG 0%', 'PMVG',
+                    'CAP', 'CONFAZ 87', 'CONFAZ87',
+                    'ICMS 0%', 'ICMS 0 %', 'ICMS 0',
+                    'ANÁLISE RECURSAL', 'ANALISE RECURSAL',
+                    'COMERCIALIZAÇÃO 2024', 'COMERCIALIZACAO 2024', 'COMERCIALIZACAO',
+                    'REGIME DE PREÇO', 'REGIME DE PRECO',
+                    'LISTA DE CONCESSÃO DE CRÉDITO TRIBUTÁRIO (PIS/COFINS)',
+                    'LISTA DE CONCESSAO DE CREDITO TRIBUTARIO (PIS/COFINS)',
+                    'LISTA DE CONCESSAO DE CREDITO TRIBUTARIO (PIS COFINS)',
+                    'LISTA PIS COFINS',
+                ]);
+                rawJson = rawJson.map(row => {
+                    const slim = {};
+                    for (const k of Object.keys(row)) {
+                        if (GOV_LINKED_COLS.has(k)) slim[k] = row[k];
+                    }
+                    return slim;
+                });
+                metadata.pmc_pair_version_id = pmcPairVersionId;
+                notify(`🔗 Modo complementar PMVG ativo — par PMC: ${pmcPairVersionId}`, 'info');
+            } else {
+                notify(`⚠️ Nenhum par PMC encontrado para esta data ANVISA. Será criada coleção gov separada.`, 'warning');
+            }
+        } catch (err) {
+            if (err.message.includes('cancelada')) throw err;
+            console.warn('[ETL:0b-gov] Falha na busca de par PMC (não crítico):', err.message);
+        }
+    }
+
+    // ── Gera runId canônico baseado nos metadados ANVISA ─────────────────
+    let runId;
+    if (metadata.publication_datetime_iso) {
+        // cmed_site_v_20260513_1430 — auditável e idempotente
+        const dtStr = metadata.publication_datetime_iso.replace(/[-:T]/g, '').substring(0, 12); // YYYYMMDDHHmm
+        const datePart = dtStr.substring(0, 8);  // YYYYMMDD
+        const timePart = dtStr.substring(8, 12); // HHmm
+        runId = `cmed_${catalogType}_v_${datePart}_${timePart}`;
+    } else {
+        // Fallback: timestamp de upload (comportamento anterior)
+        runId = `cmed_${catalogType}_${new Date().toISOString().replace(/[:.]/g, '-')}`;
+    }
 
     // ── [0b] Raw Backup → Storage (dispara a Cloud Function automaticamente) ──
-    notify('Etapa 2/2 — Enviando para processamento na nuvem…', 'info');
+    notify('Etapa 3/3 — Enviando para processamento na nuvem…', 'info');
     if (btnElement) btnElement.innerHTML =
         `<i data-lucide="loader-2" class="w-4 h-4 animate-spin text-white"></i> Enviando para a nuvem…`;
 
-    const runId = `cmed_${new Date().toISOString().replace(/[:.]/g, '-')}`;
-    await backupRawToStorage(rawJson, file.name, runId, firestoreFns);
+    await backupRawToStorage(rawJson, file.name, runId, firestoreFns, catalogType, metadata);
 
-    notify('☁️ Arquivo enviado! Processamento em andamento na nuvem…', 'info');
-    console.log(`[ETL:0b] runId=${runId} — aguardando Cloud Function`);
+    const modeLabel = pmcPairVersionId
+        ? `PMVG complementar → par ${pmcPairVersionId}`
+        : catalogType === 'gov' ? 'PMVG — coleção separada' : 'PMC';
+    notify(`☁️ Arquivo enviado! (${modeLabel}) Processamento em andamento na nuvem…`, 'info');
+    console.log(`[ETL:0b] runId=${runId}, catalogType=${catalogType}, pmcPair=${pmcPairVersionId || 'nenhum'} — aguardando Cloud Function`);
 
     // Retorna o runId para que o chamador possa fazer poll via onSnapshot
     return runId;
@@ -557,16 +947,27 @@ export async function activateCatalogVersion(versionId, userId) {
 }
 
 /**
- * Lista todas as versões do catálogo CMED ordenadas por versão descendente.
+ * Lista todas as versões do catálogo CMED.
+ * @param {'site'|'gov'} catalogType  Tipo a listar (default: 'site' → PMC)
  * @returns {Promise<Array<{ id: string, ...data }>>}
  */
-export async function listCatalogVersions() {
-    const { collection, query, orderBy, getDocs }
+export async function listCatalogVersions(catalogType = 'site') {
+    const { collection, query, orderBy, getDocs, where }
         = await import('https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js');
 
-    const versionsRef = collection(db, 'catalog_versions');
-    const q = query(versionsRef, orderBy('version', 'desc'));
-    const snap = await getDocs(q);
+    const colName = catalogType === 'gov' ? 'catalog_versions_gov' : 'catalog_versions';
+    const versionsRef = collection(db, colName);
+
+    // Ordena por publication_datetime_iso DESC quando disponível (mais preciso que version int)
+    // Fallback para orderBy version desc para versões antigas sem ISO
+    let snap;
+    try {
+        const q = query(versionsRef, orderBy('publication_datetime_iso', 'desc'));
+        snap = await getDocs(q);
+    } catch {
+        const q = query(versionsRef, orderBy('version', 'desc'));
+        snap = await getDocs(q);
+    }
 
     return snap.docs.map(d => ({ id: d.id, ...d.data() }));
 }

@@ -149,8 +149,28 @@ async function runSync({ versionId, runId, triggeredBy } = {}) {
         resolvedVersionNumber = v.versionNumber;
     } else {
         // tenta ler version_number da própria versão para registrar no profile
+        // Verifica se a versão é do tipo 'gov' — se for, pula o sync completamente
         const vSnap = await db.collection('catalog_versions').doc(versionId).get();
-        if (vSnap.exists) resolvedVersionNumber = vSnap.data().version_number ?? null;
+        if (vSnap.exists) {
+            const vData = vSnap.data();
+            resolvedVersionNumber = vData.version_number ?? vData.version ?? null;
+            if (vData.catalog_type === 'gov') {
+                logger.info(`[ProfilesSync] Versão ${versionId} é do tipo 'gov' — sync de profiles DESABILITADO.`);
+                runId = runId || `profsync_skip_gov_${Date.now()}`;
+                await db.collection('etl_runs').doc(runId).set({
+                    type:         'profiles_sync',
+                    version_id:   versionId,
+                    catalog_type: 'gov',
+                    status:       'skipped',
+                    skipped_reason: 'gov_catalog_isolated',
+                    triggered_by: triggeredBy || null,
+                    processed:    0,
+                    started_at:   FieldValue.serverTimestamp(),
+                    completed_at: FieldValue.serverTimestamp(),
+                }, { merge: true });
+                return { runId, versionId, skipped: 'gov_catalog', processed: 0, groups: 0, errors: 0 };
+            }
+        }
     }
 
     runId = runId || `profsync_${Date.now()}`;

@@ -231,6 +231,34 @@
           "order": "ASCENDING"
         }
       ]
+    },
+    {
+      "collectionGroup": "catalog_versions",
+      "queryScope": "COLLECTION",
+      "fields": [
+        {
+          "fieldPath": "catalog_type",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "publication_datetime_iso",
+          "order": "DESCENDING"
+        }
+      ]
+    },
+    {
+      "collectionGroup": "catalog_versions_gov",
+      "queryScope": "COLLECTION",
+      "fields": [
+        {
+          "fieldPath": "catalog_type",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "publication_datetime_iso",
+          "order": "DESCENDING"
+        }
+      ]
     }
   ],
   "fieldOverrides": [

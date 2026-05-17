@@ -8,7 +8,7 @@ const textToSpeech = require('@google-cloud/text-to-speech');
 const logger = require("firebase-functions/logger");
 const { archivePatientData } = require("./history.js");
 const { getAuth } = require("firebase-admin/auth");
-const { transformRows, loadToFirestore, reprocessRegexFields, normalizeSearch, enrichDocument } = require("./cmedTransform.js");
+const { transformRows, loadToFirestore, applyGovPrices, reprocessRegexFields, normalizeSearch, enrichDocument } = require("./cmedTransform.js");
 const { syncMedicationProfiles, runSync: runProfilesSync } = require("./medicationProfiles.js");
 const { enrichMedicationProfile, enrichBatch, saveAiSuggestions } = require("./aiEnrichment.js");
 const { onBulaUpload } = require("./bulaPipeline.js");
@@ -1520,6 +1520,17 @@ exports.onCmedFileUpload = onObjectFinalized(
             }, { merge: true });
         }
 
+        // ── Lê metadados do Storage (customMetadata enviado pelo browser) ─────
+        const storageMetadata = event.data.metadata || {};
+        // catalogType: 'site' (PMC — padrão) ou 'gov' (PMVG — pipeline isolado)
+        const catalogType = storageMetadata.catalog_type || 'site';
+        // Modo gov linked: se definido, aplica preços gov nos meds PMC existentes
+        const pmcPairVersionId = storageMetadata.pmc_pair_version_id || null;
+        const isGovLinked = catalogType === 'gov' && !!pmcPairVersionId;
+        const targetCollection = catalogType === 'gov' ? 'catalog_versions_gov' : 'catalog_versions';
+
+        logger.info(`[ETL CF] catalogType=${catalogType}, govLinked=${isGovLinked}, pmcPair=${pmcPairVersionId || 'N/A'}, coleção=${targetCollection}`);
+
         try {
             // ── [0] Lê raw JSON do Storage ────────────────────────────────
             const bucket = getStorage().bucket();
@@ -1536,57 +1547,123 @@ exports.onCmedFileUpload = onObjectFinalized(
             const validRows = transformRows(rawJson);
             if (!validRows.length) throw new Error('Nenhum medicamento válido após transformação.');
 
+            logger.info(`[ETL CF] Transform: ${validRows.length} válidos`);
+
+            // ══════════════════════════════════════════════════════════════
+            // MODO GOV LINKED: arquivo PMVG com par PMC já importado.
+            // Apenas aplica preços PMVG + flags regulatórias nos docs PMC.
+            // Nenhuma nova versão é criada em catalog_versions_gov.
+            // ══════════════════════════════════════════════════════════════
+            if (isGovLinked) {
+                await runRef.update({ status: 'applying_gov_prices', catalog_type: catalogType, pmc_pair_version_id: pmcPairVersionId });
+                logger.info(`[ETL CF] Modo gov linked — aplicando preços PMVG em ${pmcPairVersionId}`);
+
+                const { updated, missing } = await applyGovPrices(validRows, pmcPairVersionId, runId, db);
+                logger.info(`[ETL CF] Gov linked concluído: ${updated} atualizados, ${missing} não encontrados no PMC`);
+
+                await runRef.update({
+                    status: 'completed',
+                    gov_updated_count: updated,
+                    gov_missing_count: missing,
+                    pmc_pair_version_id: pmcPairVersionId,
+                    completed_at: new Date(),
+                });
+                return null;
+            }
+
+            // ══════════════════════════════════════════════════════════════
+            // MODO NORMAL (PMC) ou GOV ISOLADO: pipeline completo.
+            // ══════════════════════════════════════════════════════════════
             const aiRequiredCount = validRows.filter(r => r.data.ai_required).length;
             const compoundCount = validRows.filter(r => r.data.is_compound).length;
-            logger.info(`[ETL CF] Transform: ${validRows.length} válidos, ${aiRequiredCount} IA, ${compoundCount} compostos`);
 
-            // ── [2] Cria versão INATIVA em catalog_versions ───────────────
+            // ── [2] Cria versão INATIVA na coleção correta ────────────────
+            // Recupera metadados ANVISA — prioriza customMetadata do Storage,
+            // fallback para etl_runs (gravado pelo browser lado a lado com o upload)
+            const runSnap = await runRef.get();
+            const runData = runSnap.data() || {};
+
+            const publicationDatetimeIso = storageMetadata.publication_datetime_iso
+                || runData.publication_datetime_iso || null;
+            const publicationDate = storageMetadata.publication_date
+                || runData.publication_date || null;
+            const publicationTime = storageMetadata.publication_time
+                || runData.publication_time || null;
+            const fileIdentifier = storageMetadata.file_identifier
+                || runData.file_identifier || null;
+            const rawHeaderBlock = runData.raw_header_block || [];
+
+            // versionId canônico: usa runId se já tem o formato cmed_{type}_v_* (gerado pelo browser),
+            // caso contrário gera baseado em publicationDatetimeIso ou timestamp
+            let versionId;
+            if (/^cmed_(site|gov)_v_\d{8}_\d{4}/.test(runId)) {
+                versionId = runId; // já é canônico
+            } else if (publicationDatetimeIso) {
+                const dtStr = publicationDatetimeIso.replace(/[-:T]/g, '').substring(0, 12);
+                versionId = `cmed_${catalogType}_v_${dtStr.substring(0, 8)}_${dtStr.substring(8, 12)}`;
+            } else {
+                // Fallback legado: número sequencial
+                let currentVersion = 0;
+                try {
+                    const vSnap = await db.collection(targetCollection)
+                        .orderBy('version', 'desc').limit(1).get();
+                    if (!vSnap.empty) currentVersion = vSnap.docs[0].data().version || 0;
+                } catch (_) { /* primeira versão */ }
+                versionId = `cmed_${catalogType}_v${currentVersion + 1}_${Date.now()}`;
+            }
+
+            // Número de versão sequencial (mantido para retrocompatibilidade)
             let currentVersion = 0;
             try {
-                const vSnap = await db.collection('catalog_versions')
+                const vSnap = await db.collection(targetCollection)
                     .orderBy('version', 'desc').limit(1).get();
                 if (!vSnap.empty) currentVersion = vSnap.docs[0].data().version || 0;
             } catch (_) { /* primeira versão */ }
-
             const newVersion = currentVersion + 1;
-            const versionId = `cmed_v${newVersion}_${Date.now()}`;
 
-            // Lê metadados do etl_run para source_file e raw_path
-            const runSnap = await runRef.get();
-            const runData = runSnap.data() || {};
-            const sourceFile = runData.source_file || 'desconhecido.xlsx';
+            const sourceFile = storageMetadata.source_file || runData.source_file || 'desconhecido.xlsx';
             const rawStoragePath = runData.raw_path || filePath;
             const rawDownloadUrl = runData.raw_download_url || null;
 
-            const versionRef = db.collection('catalog_versions').doc(versionId);
+            const versionRef = db.collection(targetCollection).doc(versionId);
             await versionRef.set({
-                status: 'inactive',
-                version: newVersion,
-                source_file: sourceFile,
-                row_count: validRows.length,
-                etl_run_id: runId,
-                raw_storage_path: rawStoragePath,
-                raw_download_url: rawDownloadUrl,
-                created_at: new Date(),
-                activated_at: null,
-                ai_extraction_status: 'pending',
-                ai_extraction_progress: { total: validRows.length, processed: 0, below_threshold: 0 },
-                ai_required_count: aiRequiredCount,
-                compound_count: compoundCount,
-            });
-            logger.info(`[ETL CF] Versão ${versionId} (v${newVersion}) criada como INATIVA`);
+                version_id:               versionId,
+                catalog_type:             catalogType,
+                status:                   'inactive',
+                version:                  newVersion,
+                source_file:              sourceFile,
+                row_count:                validRows.length,
+                etl_run_id:               runId,
+                raw_storage_path:         rawStoragePath,
+                raw_download_url:         rawDownloadUrl,
+                // Metadados ANVISA — chave canônica de versão
+                file_identifier:          fileIdentifier,
+                publication_date:         publicationDate,
+                publication_time:         publicationTime,
+                publication_datetime_iso: publicationDatetimeIso,
+                raw_header_block:         rawHeaderBlock,
+                created_at:               new Date(),
+                imported_at:              new Date(),
+                activated_at:             null,
+                ai_extraction_status:     'pending',
+                ai_extraction_progress:   { total: validRows.length, processed: 0, below_threshold: 0 },
+                ai_required_count:        aiRequiredCount,
+                compound_count:           compoundCount,
+            }, { merge: true }); // merge:true para idempotência (reimportação do mesmo runId)
+            logger.info(`[ETL CF] Versão ${versionId} (v${newVersion}, ${catalogType}) criada como INATIVA`);
 
-            await runRef.update({ status: 'loading', version_id: versionId });
+            await runRef.update({ status: 'loading', version_id: versionId, catalog_type: catalogType });
 
             // ── [3] Load — escreve medicamentos na subcoleção ─────────────
-            const totalSaved = await loadToFirestore(validRows, versionId, db);
+            const totalSaved = await loadToFirestore(validRows, versionId, db, targetCollection);
             await versionRef.update({ row_count: totalSaved });
-            logger.info(`[ETL CF] Load: ${totalSaved} medicamentos gravados`);
+            logger.info(`[ETL CF] Load: ${totalSaved} medicamentos gravados em ${targetCollection}/${versionId}`);
 
             // ── [4] Regista em official_table_versions ─────────────────────
             try {
                 await db.collection('official_table_versions').add({
-                    type: 'cmed',
+                    type: catalogType === 'gov' ? 'cmed_gov' : 'cmed',
+                    catalog_type: catalogType,
                     url: rawDownloadUrl || '',
                     storagePath: rawStoragePath,
                     updatedAt: new Date(),
@@ -1595,6 +1672,7 @@ exports.onCmedFileUpload = onObjectFinalized(
                     source_file: sourceFile,
                     etl_run_id: runId,
                     catalog_version_id: versionId,
+                    publication_datetime_iso: publicationDatetimeIso,
                 });
             } catch (err) {
                 logger.warn('[ETL CF] Falha ao registar em official_table_versions (não crítico):', err.message);
@@ -1611,16 +1689,22 @@ exports.onCmedFileUpload = onObjectFinalized(
             logger.info(`[ETL CF] Concluído: runId=${runId}, versão=${versionId}, ${totalSaved} docs`);
 
             // ── Auto-sync medication_profiles (best-effort) ──────────────
-            try {
-                logger.info(`[ETL CF] Disparando auto-sync de medication_profiles para versão ${versionId}…`);
-                const syncResult = await runProfilesSync({
-                    versionId,
-                    runId: `profsync_auto_${runId}`,
-                    triggeredBy: 'auto:onCmedFileUpload',
-                });
-                logger.info(`[ETL CF] Auto-sync OK — ${syncResult.processed} profiles, ${syncResult.groups} grupos`);
-            } catch (err) {
-                logger.warn('[ETL CF] Auto-sync de profiles falhou (não bloqueante):', err.message);
+            // IMPORTANTE: sync de profiles só ocorre para catálogos PMC (site).
+            // Catálogos gov isolados não criam/atualizam medication_profiles.
+            if (catalogType === 'gov') {
+                logger.info(`[ETL CF] catalogType=gov isolado — auto-sync de profiles DESABILITADO para ${versionId}`);
+            } else {
+                try {
+                    logger.info(`[ETL CF] Disparando auto-sync de medication_profiles para versão ${versionId}…`);
+                    const syncResult = await runProfilesSync({
+                        versionId,
+                        runId: `profsync_auto_${runId}`,
+                        triggeredBy: 'auto:onCmedFileUpload',
+                    });
+                    logger.info(`[ETL CF] Auto-sync OK — ${syncResult.processed} profiles, ${syncResult.groups} grupos`);
+                } catch (err) {
+                    logger.warn('[ETL CF] Auto-sync de profiles falhou (não bloqueante):', err.message);
+                }
             }
             return null;
 

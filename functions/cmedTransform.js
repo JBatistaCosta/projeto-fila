@@ -443,14 +443,29 @@ function transformRows(rawJson) {
         const presentationRaw = findCol(row, ['APRESENTAÇÃO', 'APRESENTACAO', 'CONCENTRAÇÃO', 'CONCENTRACAO', 'APRESENT', 'FORM']);
         const tradeRaw = findCol(row, ['PRODUTO', 'NOME COMERCIAL', 'TRADE_NAME', 'NOME PRODUTO', 'NOME DO PRODUTO']);
         const manufacturerRaw = findCol(row, ['LABORATÓRIO', 'LABORATORIO', 'FABRICANTE', 'MANUFACTURER', 'EMPRESA', 'DETENTOR']);
+        const cnpjRaw = findCol(row, ['CNPJ']);
+        const codigoGgremRaw = findCol(row, ['CÓDIGO GGREM', 'CODIGO GGREM', 'GGREM']);
         const tClassRaw = findCol(row, ['CLASSE TERAPÊUTICA', 'CLASSE TERAPEUTICA', 'THERAPEUTIC_CLASS', 'CLASSE']);
         const tarjaRaw = findCol(row, ['TARJA', 'TIPO_RECEITUARIO', 'CONTROL_TYPE', 'TIPO RECEITUARIO', 'LISTA CONTROLE']);
-        const pfRaw = findCol(row, ['PF SEM IMPOSTOS', 'PF 0%', 'BASE_COST', 'PF0', 'PRECO FAB', 'PF SEM IMPOSTO']);
-        const pmvgRaw = findCol(row, ['PMVG', 'PMVG SEM IMPOSTOS', 'PMVG 0%', 'GOV_MAX_PRICE', 'PMVG SEM IMPOSTO']);
-        const sigtapRaw = findCol(row, ['SIGTAP_CODE', 'SIGTAP', 'CODIGO SIGTAP']);
+        const pfRaw   = findCol(row, ['PF SEM IMPOSTOS', 'PF SEM IMPOSTO', 'PF 0%', 'BASE_COST', 'PF0', 'PRECO FAB']);
+        const pmcRaw  = findCol(row, ['PMC SEM IMPOSTOS', 'PMC SEM IMPOSTO', 'PMC 0%']);
+        const pmvgRaw = findCol(row, ['PMVG SEM IMPOSTOS', 'PMVG SEM IMPOSTO', 'PMVG 0%', 'PMVG', 'GOV_MAX_PRICE']);
         const hospRaw = findCol(row, ['RESTRIÇÃO HOSPITALAR', 'RESTRICAO HOSPITALAR', 'HOSPITAL_ONLY', 'USO HOSPITALAR', 'RESTR HOSPITALAR']);
-        const taxListRaw = findCol(row, ['LISTA', 'TIPO LISTA', 'TAX_LIST_TYPE', 'LISTA PIS COFINS', 'TIPO DE LISTA']);
-        const tipoRaw   = findCol(row, ['TIPO DO PRODUTO', 'TIPO PRODUTO', 'TIPO', 'PRODUCT TYPE', 'CATEGORIA', 'CLASSIFICACAO', 'TIPO DE MEDICAMENTO']);
+        // REGIME DE PREÇO: coluna distinta de "LISTA DE CONCESSÃO..." — usar alias exato para evitar colisão
+        const regimePrecoRaw   = findCol(row, ['REGIME DE PREÇO', 'REGIME DE PRECO', 'REGIME PREÇO', 'REGIME PRECO']);
+        // Lista PIS/COFINS: "LISTA DE CONCESSÃO DE CRÉDITO TRIBUTÁRIO (PIS/COFINS)"
+        const listaPisCofinsRaw = findCol(row, [
+            'LISTA DE CONCESSÃO DE CRÉDITO TRIBUTÁRIO (PIS/COFINS)',
+            'LISTA DE CONCESSAO DE CREDITO TRIBUTARIO (PIS/COFINS)',
+            'LISTA DE CONCESSAO DE CREDITO TRIBUTARIO (PIS COFINS)',
+            'LISTA PIS COFINS',
+        ]);
+        const capRaw             = findCol(row, ['CAP']);
+        const confaz87Raw        = findCol(row, ['CONFAZ 87', 'CONFAZ87']);
+        const icms0Raw           = findCol(row, ['ICMS 0%', 'ICMS 0 %', 'ICMS 0']);
+        const analiseRecursalRaw = findCol(row, ['ANÁLISE RECURSAL', 'ANALISE RECURSAL']);
+        const comercializacaoRaw = findCol(row, ['COMERCIALIZAÇÃO 2024', 'COMERCIALIZACAO 2024', 'COMERCIALIZACAO']);
+        const tipoRaw = findCol(row, ['TIPO DE PRODUTO (STATUS DO PRODUTO)', 'TIPO DO PRODUTO', 'TIPO PRODUTO', 'TIPO', 'PRODUCT TYPE', 'CATEGORIA', 'CLASSIFICACAO', 'TIPO DE MEDICAMENTO']);
 
         const substance = formatMedicalName(substanceRaw);
         const tradeName = tradeRaw ? formatMedicalName(tradeRaw) : substance;
@@ -468,24 +483,62 @@ function transformRows(rawJson) {
             ? ['SIM', 'S', 'YES', '1', 'TRUE', 'HOSPITALAR', 'X'].includes(hospRaw.toUpperCase())
             : false;
 
-        const tlUpper = taxListRaw.toUpperCase();
+        // tax_list_type: derivado da lista PIS/COFINS (positiva/negativa/neutra/isenta)
+        const tlUpper = (listaPisCofinsRaw || '').toUpperCase();
         const tax_list_type = tlUpper.includes('POSITIV') ? 'Positiva'
             : tlUpper.includes('NEGATIV') ? 'Negativa'
                 : tlUpper.includes('NEUTR') ? 'Neutra'
                     : tlUpper.includes('ISENT') ? 'Isenta'
                         : null;
+        // regime_preco: "Liberado" | "Monitorado" | "Controlado" | etc.
+        const regime_preco = regimePrecoRaw || null;
 
-        const {
-            concentration, concentrationList, form, unit_volume, package_factor,
-            packaging_acronyms, packaging_expanded,
-        } = parsePresentation(presentationRaw);
-
-        // Parser estruturado v1 (cmedParser) — popula cmed.parsed.* com forma_base,
-        // modificadores, via, embalagem hierárquica, materiais compostos, acessórios.
+        // ── Parser estruturado v1 (cmedParser) — fonte canônica para form, packaging, volume ──
+        // cmed.parsed.* é o source of truth. Os campos flat (form, unit_volume, package_factor,
+        // packaging_acronyms) são derivados dele quando disponíveis.
         const parsedStruct = parseStructured(presentationRaw);
         // Remove campo transitório de telemetria; será coletado em batch via cmedReparse.
         delete parsedStruct._unknown_tokens;
         parsedStruct.extraction.extracted_at = new Date();
+
+        // ── Campos flat derivados do parsedStruct (source of truth) ──────────────
+        // Mantemos parsePresentation como fallback para campos não cobertos pelo parser
+        // estruturado (principalmente concentração, que usa regex mais abrangente).
+        const parsedForm = parsedStruct.form_base
+            ? [parsedStruct.form_base, ...(parsedStruct.form_modifiers || [])].join(' ')
+            : null;
+
+        const parsedUnitVolume = parsedStruct.unit_volume
+            ? `${parsedStruct.unit_volume.value}${parsedStruct.unit_volume.unit}`
+            : null;
+
+        const parsedPackageFactor = parsedStruct.unit_quantity?.value ?? null;
+
+        const parsedPackagingAcronyms = parsedStruct.packaging?.acronyms ?? [];
+
+        // parsePresentation: usado apenas como fallback e para concentrationList
+        // (o parsedStruct não captura concentrações — cobre apenas o prefixo via CONCENTRATION_RE)
+        const {
+            concentration: concFlat, concentrationList,
+            form: formFlat, unit_volume: uvFlat,
+            package_factor: pfFlat, packaging_acronyms: paFlat, packaging_expanded: peFlat,
+        } = parsePresentation(presentationRaw);
+
+        // Campos finais: parsedStruct tem prioridade; parsePresentation é fallback
+        const form             = parsedForm        || formFlat || null;
+        const unit_volume      = parsedUnitVolume  || uvFlat   || null;
+        const package_factor   = parsedPackageFactor ?? pfFlat ?? 1;
+        const packaging_acronyms = parsedPackagingAcronyms.length > 0 ? parsedPackagingAcronyms : (paFlat || []);
+        const packaging_expanded = packaging_acronyms.map(a => {
+            const PACKAGING_MAP = {
+                'CT': 'Caixa', 'BL': 'Blister', 'FR': 'Frasco', 'AMP': 'Ampola',
+                'CAP': 'Cápsula', 'COMP': 'Comprimido', 'ENV': 'Envelope',
+                'TUB': 'Tubo', 'SER': 'Seringa', 'BOLS': 'Bolsa', 'FA': 'Frasco-ampola',
+                'BISC': 'Bisnaga', 'SACH': 'Sachê', 'MG': 'Milligram', 'G': 'Grama',
+            };
+            return PACKAGING_MAP[a] ?? a;
+        });
+        const concentration = concFlat;
 
         const { substances_detailed, is_compound } = parseSubstances(substanceRaw, concentrationList);
 
@@ -501,7 +554,8 @@ function transformRows(rawJson) {
         const baseData = {
                 registro_anvisa: registroRaw || null,
                 ean_list,
-                sigtap_code: sigtapRaw || null,
+                codigo_ggrem: codigoGgremRaw || null,
+                cnpj_fabricante: cnpjRaw || null,
                 name: substance,
                 trade_name: tradeName,
                 default_manufacturer: manufacturer,
@@ -526,13 +580,22 @@ function transformRows(rawJson) {
                 ai_extraction: null,
                 therapeutic_class: tClass,
                 control_type: tarjaRaw || null,
+                regime_preco,
                 tax_list_type,
                 is_high_alert,
                 hospital_only,
-                product_type:  parseProductType(tipoRaw),
+                product_type: parseProductType(tipoRaw),
                 base_cost: parseCurrency(pfRaw),
                 base_cost_raw: pfRaw || null,
+                pmc_price: parseCurrency(pmcRaw),
+                pmc_price_raw: pmcRaw || null,
                 govt_max_price: parseCurrency(pmvgRaw),
+                // Campos regulatórios adicionais
+                cap: capRaw ? ['SIM', 'S', 'YES', '1', 'X'].includes((capRaw || '').toUpperCase()) : null,
+                confaz_87: confaz87Raw ? ['SIM', 'S', 'YES', '1', 'X'].includes((confaz87Raw || '').toUpperCase()) : null,
+                icms_0: icms0Raw ? ['SIM', 'S', 'YES', '1', 'X'].includes((icms0Raw || '').toUpperCase()) : null,
+                analise_recursal: analiseRecursalRaw ? ['SIM', 'S', 'YES', '1', 'X'].includes((analiseRecursalRaw || '').toUpperCase()) : null,
+                comercializacao: comercializacaoRaw || null,
                 search_terms,
                 search_name_index,
                 is_standardized: false,
@@ -553,7 +616,7 @@ function transformRows(rawJson) {
 // Accepts an Admin SDK Firestore instance.
 // ─────────────────────────────────────────────────────────────────────────────
 
-async function loadToFirestore(validRows, versionId, db) {
+async function loadToFirestore(validRows, versionId, db, targetCollection = 'catalog_versions') {
     const CHUNK = 450;
     let totalSaved = 0;
     const totalChunks = Math.ceil(validRows.length / CHUNK);
@@ -561,7 +624,7 @@ async function loadToFirestore(validRows, versionId, db) {
     for (let i = 0; i < validRows.length; i += CHUNK) {
         const chunk = validRows.slice(i, i + CHUNK);
         const batch = db.batch();
-        const medsCol = db.collection('catalog_versions').doc(versionId).collection('medications');
+        const medsCol = db.collection(targetCollection).doc(versionId).collection('medications');
 
         chunk.forEach(({ id, data }) => {
             // merge:true preserva campos gerenciados pelo operador (is_archived, archived_*)
@@ -786,9 +849,68 @@ function enrichDocument(data) {
     return out;
 }
 
+// ─────────────────────────────────────────────────────────────────────────────
+// STAGE 2-GOV: APPLY GOV PRICES → FIRESTORE (linked mode)
+// Quando um arquivo PMVG tem par PMC pela publication_datetime_iso,
+// em vez de criar coleção separada fazemos batch-update nos docs PMC existentes,
+// adicionando apenas os campos complementares (govt_max_price + flags regulatórios).
+// ─────────────────────────────────────────────────────────────────────────────
+
+/**
+ * Aplica preços PMVG e flags regulatórias em documentos já existentes na coleção PMC.
+ *
+ * @param {Array}  govRows        Saída de transformRows() para o arquivo gov
+ * @param {string} pmcVersionId   ID da versão PMC par (em catalog_versions/)
+ * @param {string} govVersionId   ID da versão gov (para auditoria)
+ * @param {Object} db             Admin SDK Firestore
+ * @returns {Promise<{updated: number, missing: number}>}
+ */
+async function applyGovPrices(govRows, pmcVersionId, govVersionId, db) {
+    const medsCol = db.collection('catalog_versions').doc(pmcVersionId).collection('medications');
+    const CHUNK = 450;
+    let updated = 0;
+    let missing = 0;
+
+    for (let i = 0; i < govRows.length; i += CHUNK) {
+        const chunk = govRows.slice(i, i + CHUNK);
+        const batch = db.batch();
+        let opsInBatch = 0;
+
+        for (const { id, data } of chunk) {
+            // Verifica se o doc PMC existe antes de atualizar
+            const docRef = medsCol.doc(id);
+            const snap = await docRef.get();
+            if (!snap.exists) {
+                missing++;
+                continue;
+            }
+            batch.update(docRef, {
+                govt_max_price:  data.govt_max_price ?? null,
+                cap:             data.cap ?? null,
+                confaz_87:       data.confaz_87 ?? null,
+                icms_0:          data.icms_0 ?? null,
+                analise_recursal: data.analise_recursal ?? null,
+                comercializacao: data.comercializacao ?? null,
+                regime_preco:    data.regime_preco ?? null,
+                tax_list_type:   data.tax_list_type ?? null,
+                gov_version_source: govVersionId,
+                gov_updated_at:  new Date(),
+            });
+            opsInBatch++;
+            updated++;
+        }
+
+        if (opsInBatch > 0) await batch.commit();
+        console.log(`[ETL:GovPrices] Lote ${Math.floor(i / CHUNK) + 1} — ${updated} atualizados, ${missing} não encontrados`);
+    }
+
+    return { updated, missing };
+}
+
 module.exports = {
     transformRows,
     loadToFirestore,
+    applyGovPrices,
     reprocessRegexFields,
     normalizeSearch,
     enrichDocument,

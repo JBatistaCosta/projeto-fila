@@ -1582,63 +1582,74 @@ window.loadCmedStatus = async function loadCmedStatus() {
     if (!panel) return;
 
     try {
-        const versions = await listCatalogVersions();
+        // Carrega versões PMC e PMVG em paralelo
+        const [versionsSite, versionsGov] = await Promise.all([
+            listCatalogVersions('site').catch(() => []),
+            listCatalogVersions('gov').catch(() => []),
+        ]);
+        const versions = versionsSite; // compatibilidade com código legado
 
-        // Se não há versões, esconde o painel
-        if (!versions || versions.length === 0) {
+        // Se não há versões PMC, esconde o painel
+        if (!versionsSite?.length && !versionsGov?.length) {
             panel.classList.add('hidden');
             if (badge) badge.classList.add('hidden');
             return;
         }
 
-        // Encontra a versão ativa
-        const activeVersion = versions.find(v => v.status === 'active');
+        // Encontra a versão ativa PMC
+        const activeVersion = versionsSite.find(v => v.status === 'active');
 
-        // Badge de total (medicamentos da versão ativa)
+        // Badge de total (medicamentos da versão ativa PMC)
         if (badge) {
             if (activeVersion && activeVersion.row_count > 0) {
-                badge.textContent = `v${activeVersion.version} — ${activeVersion.row_count.toLocaleString('pt-BR')} med.`;
+                badge.textContent = `PMC v${activeVersion.version} — ${activeVersion.row_count.toLocaleString('pt-BR')} med.`;
                 badge.classList.remove('hidden');
             } else {
-                badge.textContent = `${versions.length} versões`;
+                badge.textContent = `${versionsSite.length} versões PMC`;
                 badge.classList.remove('hidden');
             }
         }
 
-        // Renderiza cards de versão (últimas 5)
-        const topVersions = versions.slice(0, 5);
-        panel.className = 'mb-4 rounded-lg border border-fuchsia-500/20 bg-fuchsia-500/5 overflow-hidden';
-        panel.innerHTML = `
-            <div class="flex items-center justify-between px-4 py-2 bg-fuchsia-500/10 border-b border-fuchsia-500/15">
-                <div class="flex items-center gap-2">
-                    <i data-lucide="layers" class="w-3.5 h-3.5 text-fuchsia-400"></i>
-                    <span class="text-[10px] font-bold uppercase tracking-wider text-fuchsia-400">
-                        Versões do Catálogo (${versions.length} total)
-                    </span>
-                </div>
-            </div>
-            <div class="p-3 space-y-2">
-                ${topVersions.map(v => {
+        /** Gera HTML de um card de versão */
+        const renderVersionCard = (v) => {
             const isActive = v.status === 'active';
-            const borderColor = isActive ? 'border-emerald-500/50 bg-emerald-500/5' : 'border-slate-700 bg-slate-900/50';
+            const isGov = v.catalog_type === 'gov';
+            const borderColor = isActive
+                ? 'border-emerald-500/50 bg-emerald-500/5'
+                : 'border-slate-700 bg-slate-900/50';
 
-            // Data de criação
-            const ts = v.activated_at || v.created_at;
+            // Data de publicação ANVISA (prioritária) ou data de criação (fallback)
+            const pubDate = v.publication_date
+                ? `${v.publication_date}${v.publication_time ? ' ' + v.publication_time : ''}`
+                : null;
+            const pubBadge = pubDate
+                ? (() => {
+                    // Badge "Nova" se < 7 dias
+                    const isRecent = v.publication_datetime_iso
+                        && (Date.now() - new Date(v.publication_datetime_iso).getTime()) < 7 * 24 * 3600 * 1000;
+                    return `<span class="text-[9px] font-bold ${isRecent ? 'text-emerald-400 bg-emerald-500/10 border-emerald-500/20' : 'text-blue-400 bg-blue-500/10 border-blue-500/20'} px-1.5 py-0.5 rounded border flex items-center gap-1" title="Publicação ANVISA">
+                                <i data-lucide="calendar" class="w-2.5 h-2.5"></i> ${pubDate}${isRecent ? ' ✨' : ''}
+                            </span>`;
+                })()
+                : '';
+
+            // Identificador ANVISA (tooltip)
+            const fileIdTooltip = v.file_identifier
+                ? ` title="${v.file_identifier.replace(/"/g, '&quot;')}"`
+                : '';
+
+            // Data de importação (timestamp upload)
+            const ts = v.activated_at || v.imported_at || v.created_at;
             const dateStr = ts?.seconds
-                ? new Date(ts.seconds * 1000).toLocaleString('pt-BR', {
-                    day: '2-digit', month: '2-digit', year: 'numeric',
-                    hour: '2-digit', minute: '2-digit'
-                })
+                ? new Date(ts.seconds * 1000).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' })
                 : ts instanceof Date
                     ? ts.toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' })
                     : '—';
 
-            // Badge ativa/inativa
             const statusBadge = isActive
                 ? '<span class="text-emerald-400 font-bold bg-emerald-500/10 px-1.5 py-0.5 rounded border border-emerald-500/20 text-[9px]">ATIVA</span>'
                 : '<span class="text-slate-400 font-bold bg-slate-800 px-1.5 py-0.5 rounded border border-slate-700 text-[9px]">INATIVA</span>';
 
-            // AI extraction status badge
             const aiStatus = v.ai_extraction_status || 'pending';
             const aiProgress = v.ai_extraction_progress || {};
             let aiBadge = '';
@@ -1647,107 +1658,152 @@ window.loadCmedStatus = async function loadCmedStatus() {
                     ? ((aiProgress.total - (aiProgress.below_threshold || 0)) / aiProgress.total * 100).toFixed(1)
                     : '—';
                 aiBadge = `<span class="text-violet-400 bg-violet-500/10 px-1.5 py-0.5 rounded border border-violet-500/20 text-[9px] flex items-center gap-1">
-                            <i data-lucide="sparkles" class="w-2.5 h-2.5"></i> IA ${pct}%
-                        </span>`;
+                                <i data-lucide="sparkles" class="w-2.5 h-2.5"></i> IA ${pct}%
+                            </span>`;
             } else if (aiStatus === 'running') {
-                const pct = aiProgress.total > 0
-                    ? ((aiProgress.processed || 0) / aiProgress.total * 100).toFixed(0)
-                    : '0';
+                const pct = aiProgress.total > 0 ? ((aiProgress.processed || 0) / aiProgress.total * 100).toFixed(0) : '0';
                 aiBadge = `<span class="text-amber-400 bg-amber-500/10 px-1.5 py-0.5 rounded border border-amber-500/20 text-[9px] flex items-center gap-1">
-                            <i data-lucide="loader-2" class="w-2.5 h-2.5 animate-spin"></i> IA ${pct}%
-                        </span>`;
+                                <i data-lucide="loader-2" class="w-2.5 h-2.5 animate-spin"></i> IA ${pct}%
+                            </span>`;
             } else {
                 aiBadge = `<span class="text-slate-500 bg-slate-800 px-1.5 py-0.5 rounded border border-slate-700 text-[9px] flex items-center gap-1">
-                            <i data-lucide="sparkles" class="w-2.5 h-2.5"></i> IA Pendente
-                        </span>`;
+                                <i data-lucide="sparkles" class="w-2.5 h-2.5"></i> IA Pendente
+                            </span>`;
             }
 
-            // Nome do arquivo (curto)
             const fileName = v.source_file ?? '—';
             const fileShort = fileName.length > 25 ? fileName.substring(0, 23) + '…' : fileName;
 
-            // Botão de ativar (apenas inativas)
-            const activateBtn = !isActive
+            const activateBtn = !isActive && !isGov
                 ? `<button onclick="window.confirmActivateVersion('${v.id}', ${v.version})"
-                            class="text-[9px] font-bold text-fuchsia-400 hover:text-white bg-fuchsia-500/10 hover:bg-fuchsia-600 px-2 py-1 rounded border border-fuchsia-500/20 hover:border-fuchsia-500 transition-all flex items-center gap-1"
-                            title="Tornar esta versão ativa para todos os utilizadores">
+                            class="text-[9px] font-bold text-fuchsia-400 hover:text-white bg-fuchsia-500/10 hover:bg-fuchsia-600 px-2 py-1 rounded border border-fuchsia-500/20 hover:border-fuchsia-500 transition-all flex items-center gap-1">
                             <i data-lucide="power" class="w-3 h-3"></i> Ativar
                         </button>`
                 : '';
 
-            // Botão de extração IA
             let aiBtn = '';
-            if (aiStatus === 'pending') {
-                aiBtn = `<button onclick="window.runAiExtraction('${v.id}', ${v.version})"
-                            class="text-[9px] font-bold text-violet-400 hover:text-white bg-violet-500/10 hover:bg-violet-600 px-2 py-1 rounded border border-violet-500/20 hover:border-violet-500 transition-all flex items-center gap-1"
-                            title="Executar extração IA com Gemini Flash">
-                            <i data-lucide="sparkles" class="w-3 h-3"></i> Extrair IA
-                        </button>`;
-            } else if (aiStatus === 'completed') {
-                aiBtn = `<button onclick="window.runAiExtraction('${v.id}', ${v.version}, 80)"
-                            class="text-[9px] font-bold text-slate-400 hover:text-violet-400 bg-slate-800 hover:bg-violet-500/10 px-2 py-1 rounded border border-slate-700 hover:border-violet-500/20 transition-all flex items-center gap-1"
-                            title="Re-scan apenas itens de baixa confiança">
-                            <i data-lucide="refresh-cw" class="w-3 h-3"></i> Re-scan
-                        </button>`;
-            } else if (aiStatus === 'error') {
-                aiBtn = `<button onclick="window.runAiExtraction('${v.id}', ${v.version})"
-                            class="text-[9px] font-bold text-red-400 hover:text-white bg-red-500/10 hover:bg-red-600 px-2 py-1 rounded border border-red-500/20 hover:border-red-500 transition-all flex items-center gap-1"
-                            title="Tentar novamente a extração IA">
-                            <i data-lucide="alert-circle" class="w-3 h-3"></i> Retry IA
-                        </button>`;
+            if (!isGov) {
+                if (aiStatus === 'pending') {
+                    aiBtn = `<button onclick="window.runAiExtraction('${v.id}', ${v.version})"
+                                class="text-[9px] font-bold text-violet-400 hover:text-white bg-violet-500/10 hover:bg-violet-600 px-2 py-1 rounded border border-violet-500/20 hover:border-violet-500 transition-all flex items-center gap-1">
+                                <i data-lucide="sparkles" class="w-3 h-3"></i> Extrair IA
+                            </button>`;
+                } else if (aiStatus === 'completed') {
+                    aiBtn = `<button onclick="window.runAiExtraction('${v.id}', ${v.version}, 80)"
+                                class="text-[9px] font-bold text-slate-400 hover:text-violet-400 bg-slate-800 hover:bg-violet-500/10 px-2 py-1 rounded border border-slate-700 hover:border-violet-500/20 transition-all flex items-center gap-1">
+                                <i data-lucide="refresh-cw" class="w-3 h-3"></i> Re-scan
+                            </button>`;
+                } else if (aiStatus === 'error') {
+                    aiBtn = `<button onclick="window.runAiExtraction('${v.id}', ${v.version})"
+                                class="text-[9px] font-bold text-red-400 hover:text-white bg-red-500/10 hover:bg-red-600 px-2 py-1 rounded border border-red-500/20 hover:border-red-500 transition-all flex items-center gap-1">
+                                <i data-lucide="alert-circle" class="w-3 h-3"></i> Retry IA
+                            </button>`;
+                }
             }
-            // Botão de reprocessamento regex
-            const regexBtn = `<button onclick="window.runRegexReprocess('${v.id}', ${v.version})"
-                        class="text-[9px] font-bold text-cyan-400 hover:text-white bg-cyan-500/10 hover:bg-cyan-600 px-2 py-1 rounded border border-cyan-500/20 hover:border-cyan-500 transition-all flex items-center gap-1"
-                        title="Reprocessar parsing regex (forma, concentração, confiança)">
-                        <i data-lucide="regex" class="w-3 h-3"></i> Regex
-                    </button>`;
 
-            // Botão de revisão (apenas se IA já foi executada)
-            const reviewBtn = (aiStatus === 'completed')
+            const regexBtn = !isGov
+                ? `<button onclick="window.runRegexReprocess('${v.id}', ${v.version})"
+                        class="text-[9px] font-bold text-cyan-400 hover:text-white bg-cyan-500/10 hover:bg-cyan-600 px-2 py-1 rounded border border-cyan-500/20 hover:border-cyan-500 transition-all flex items-center gap-1">
+                        <i data-lucide="regex" class="w-3 h-3"></i> Regex
+                    </button>`
+                : '';
+
+            const reviewBtn = (!isGov && aiStatus === 'completed')
                 ? `<button onclick="window.openAiReview('${v.id}', ${v.version})"
-                            class="text-[9px] font-bold text-sky-400 hover:text-white bg-sky-500/10 hover:bg-sky-600 px-2 py-1 rounded border border-sky-500/20 hover:border-sky-500 transition-all flex items-center gap-1"
-                            title="Revisar campos extraídos pela IA">
+                            class="text-[9px] font-bold text-sky-400 hover:text-white bg-sky-500/10 hover:bg-sky-600 px-2 py-1 rounded border border-sky-500/20 hover:border-sky-500 transition-all flex items-center gap-1">
                             <i data-lucide="eye" class="w-3 h-3"></i> Revisar
                         </button>`
                 : '';
-            // running → no button (in progress)
 
             return `
-                        <div class="flex items-center justify-between p-2.5 rounded-lg border ${borderColor} transition-all">
-                            <div class="flex flex-col gap-1.5 min-w-0 flex-1">
-                                <div class="flex items-center gap-2 flex-wrap">
-                                    <span class="text-slate-300 font-mono font-bold text-[11px]">v${v.version}</span>
-                                    ${statusBadge}
-                                    ${aiBadge}
-                                </div>
-                                <div class="flex items-center gap-3 text-[9px] text-slate-500">
-                                    <span class="flex items-center gap-1">
-                                        <i data-lucide="file" class="w-2.5 h-2.5"></i>
-                                        <span title="${fileName}">${fileShort}</span>
-                                    </span>
-                                    <span class="flex items-center gap-1">
-                                        <i data-lucide="database" class="w-2.5 h-2.5"></i>
-                                        ${v.row_count ? v.row_count.toLocaleString('pt-BR') : '—'} reg.
-                                    </span>
-                                    <span class="flex items-center gap-1">
-                                        <i data-lucide="clock" class="w-2.5 h-2.5"></i>
-                                        ${dateStr}
-                                    </span>
-                                </div>
-                            </div>
-                            <div class="flex items-center gap-1.5 ml-2 flex-shrink-0">
-                                ${reviewBtn}
-                                ${regexBtn}
-                                ${aiBtn}
-                                ${activateBtn}
-                            </div>
-                        </div>`;
-        }).join('')}
+                <div class="flex items-center justify-between p-2.5 rounded-lg border ${borderColor} transition-all">
+                    <div class="flex flex-col gap-1.5 min-w-0 flex-1">
+                        <div class="flex items-center gap-2 flex-wrap">
+                            <span class="text-slate-300 font-mono font-bold text-[11px]"${fileIdTooltip}>v${v.version}</span>
+                            ${statusBadge}
+                            ${pubBadge}
+                            ${aiBadge}
+                        </div>
+                        <div class="flex items-center gap-3 text-[9px] text-slate-500">
+                            <span class="flex items-center gap-1">
+                                <i data-lucide="file" class="w-2.5 h-2.5"></i>
+                                <span title="${fileName}">${fileShort}</span>
+                            </span>
+                            <span class="flex items-center gap-1">
+                                <i data-lucide="database" class="w-2.5 h-2.5"></i>
+                                ${v.row_count ? v.row_count.toLocaleString('pt-BR') : '—'} reg.
+                            </span>
+                            <span class="flex items-center gap-1" title="Importado em">
+                                <i data-lucide="upload" class="w-2.5 h-2.5"></i>
+                                ${dateStr}
+                            </span>
+                        </div>
+                    </div>
+                    <div class="flex items-center gap-1.5 ml-2 flex-shrink-0">
+                        ${reviewBtn}
+                        ${regexBtn}
+                        ${aiBtn}
+                        ${activateBtn}
+                    </div>
+                </div>`;
+        };
+
+        // Renderiza painel com abas PMC / PMVG
+        const topSite = versionsSite.slice(0, 5);
+        const topGov = versionsGov.slice(0, 5);
+
+        panel.className = 'mb-4 rounded-lg border border-fuchsia-500/20 bg-fuchsia-500/5 overflow-hidden';
+        panel.innerHTML = `
+            <!-- Abas PMC / PMVG -->
+            <div class="flex border-b border-fuchsia-500/15">
+                <button id="cmed-tab-pmc" onclick="window._switchCmedTab('pmc')"
+                    class="flex items-center gap-2 px-4 py-2 text-[10px] font-bold uppercase tracking-wider text-fuchsia-400 bg-fuchsia-500/10 border-r border-fuchsia-500/15 flex-1 justify-center">
+                    <i data-lucide="shopping-bag" class="w-3 h-3"></i>
+                    PMC — Consumidor (${versionsSite.length})
+                </button>
+                <button id="cmed-tab-gov" onclick="window._switchCmedTab('gov')"
+                    class="flex items-center gap-2 px-4 py-2 text-[10px] font-bold uppercase tracking-wider text-slate-500 hover:text-amber-400 flex-1 justify-center">
+                    <i data-lucide="landmark" class="w-3 h-3"></i>
+                    PMVG — Governo (${versionsGov.length})
+                    <span class="text-[8px] px-1 py-0.5 rounded bg-amber-500/10 text-amber-400 border border-amber-500/20">Restrito</span>
+                </button>
+            </div>
+            <!-- Conteúdo aba PMC -->
+            <div id="cmed-tab-content-pmc" class="p-3 space-y-2">
+                ${topSite.length > 0
+                    ? topSite.map(renderVersionCard).join('')
+                    : '<p class="text-center text-slate-500 text-xs py-4">Nenhuma versão PMC importada.</p>'
+                }
+            </div>
+            <!-- Conteúdo aba PMVG -->
+            <div id="cmed-tab-content-gov" class="p-3 space-y-2 hidden">
+                ${topGov.length > 0
+                    ? topGov.map(v => renderVersionCard({ ...v, catalog_type: 'gov' })).join('')
+                    : '<p class="text-center text-slate-500 text-xs py-4">Nenhuma versão PMVG importada.</p>'
+                }
             </div>`;
 
         panel.classList.remove('hidden');
         if (window.lucide) window.lucide.createIcons();
+
+        // Função de troca de abas
+        window._switchCmedTab = function(tab) {
+            const pmcContent = document.getElementById('cmed-tab-content-pmc');
+            const govContent = document.getElementById('cmed-tab-content-gov');
+            const pmcBtn     = document.getElementById('cmed-tab-pmc');
+            const govBtn     = document.getElementById('cmed-tab-gov');
+            if (tab === 'pmc') {
+                pmcContent?.classList.remove('hidden');
+                govContent?.classList.add('hidden');
+                pmcBtn?.classList.replace('text-slate-500', 'text-fuchsia-400');
+                govBtn?.classList.replace('text-fuchsia-400', 'text-slate-500');
+            } else {
+                govContent?.classList.remove('hidden');
+                pmcContent?.classList.add('hidden');
+                govBtn?.classList.replace('text-slate-500', 'text-amber-400');
+                pmcBtn?.classList.replace('text-fuchsia-400', 'text-slate-500');
+            }
+        };
 
     } catch (err) {
         console.warn('[CMED Status]', err.message);
