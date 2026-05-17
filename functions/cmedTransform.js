@@ -242,15 +242,22 @@ function parseCurrency(val) {
 }
 
 function detectForm(p) {
-    const has = (...tokens) => tokens.some(t => p.includes(t));
+    // hasWord: casa token como PALAVRA INTEIRA (não substring) — evita "Orodisp" disparar "DISP"
+    // Aceita início/fim de string ou delimitador não alfanumérico ao redor
+    const hasWord = (...tokens) => tokens.some(t => new RegExp(`(^|[^A-Z0-9])${t}([^A-Z0-9]|$)`).test(p));
+    // has: substring (mantido só para tokens longos sem risco de colisão tipo COMPRIMIDO, AEROSS, NEBUL)
+    const has     = (...tokens) => tokens.some(t => p.includes(t));
 
-    if (has('LIOF', 'PO LIOF') || (has('PO', 'PO INJ') && has('INJ'))) return 'Pó para Injetável';
-    if (has('EMULS') && has('INJ')) return 'Emulsão Injetável';
-    if (has('SUSP') && has('INJ')) return 'Suspensão Injetável';
-    if (has('SOL') && (has('INJ', 'EV', 'IV', 'IM', 'SC', 'INJET'))) return 'Solução Injetável';
-    if (has('AER', 'AEROSS', 'SPRAY', 'NEBUL', 'INAL', 'PULV', 'DISP')) return 'Aerossol / Spray';
+    if (hasWord('LIOF', 'PO') && hasWord('INJ')) return 'Pó para Injetável';
+    if (has('LIOF')) return 'Pó para Injetável';
+    if (has('EMULS') && hasWord('INJ')) return 'Emulsão Injetável';
+    if (has('SUSP') && hasWord('INJ')) return 'Suspensão Injetável';
+    if (has('SOL') && hasWord('INJ', 'EV', 'IV', 'IM', 'SC', 'INJET')) return 'Solução Injetável';
+    // Comprimido / Drágea vem ANTES de Aerossol — "ORODISP" deve ser Comprimido orodispersível, não Spray
+    if (has('COMPRIMIDO') || hasWord('COMP', 'DRG', 'DRAGEA', 'CPR')) return 'Comprimido / Drágea';
+    // Aerossol: usa hasWord para 'DISP' (não casa OroDISPersível); demais ficam substring (longos)
+    if (has('AEROSS', 'SPRAY', 'NEBUL', 'INAL', 'PULV') || hasWord('AER', 'DISP')) return 'Aerossol / Spray';
     if (has('ADESIV', 'PATCH', 'TRANSDERM', 'SISTEM TRANS')) return 'Adesivo Transdérmico';
-    if (has('COMP', 'DRG', 'DRAGEA', 'COMPRIMIDO')) return 'Comprimido / Drágea';
     if (has('PAST', 'PASTILHA')) return 'Pastilha';
     if (has('CAP') && !has('CAPILAR', 'CAPACIDADE', 'CAPSULA GEL')) return 'Cápsula';
     if (has('CAPSULA GEL', 'GEL MOL', 'CAP MOL')) return 'Cápsula Gelatinosa Mole';
@@ -691,11 +698,58 @@ function reprocessRegexFields(medData) {
     const registroAnvisa = medData.registro_anvisa || '';
     const eanList = medData.ean_list || [];
 
-    // Re-aplica parsePresentation no campo de apresentação original
+    // ── Canonical parser (mesma lógica de transformRows) ──
+    const parsedStruct = parseStructured(presentationRaw);
+    delete parsedStruct._unknown_tokens;
+    parsedStruct.extraction.extracted_at = new Date();
+
+    const parsedForm = parsedStruct.form_base
+        ? [parsedStruct.form_base, ...(parsedStruct.form_modifiers || [])].join(' ')
+        : null;
+    const parsedUnitVolume = parsedStruct.unit_volume
+        ? `${parsedStruct.unit_volume.value}${parsedStruct.unit_volume.unit}`
+        : null;
+    const parsedPackageFactor    = parsedStruct.unit_quantity?.value ?? null;
+    const parsedPackagingAcronyms = parsedStruct.packaging?.acronyms ?? [];
+
+    // Legado como fallback (concentração é sempre derivada do legacy)
     const {
-        concentration, concentrationList, form, unit_volume,
-        package_factor, packaging_acronyms, packaging_expanded,
+        concentration: concFlatRaw, concentrationList: concListRaw,
+        form: formFlat, unit_volume: uvFlat,
+        package_factor: pfFlat, packaging_acronyms: paFlat, packaging_expanded: peFlat,
     } = parsePresentation(presentationRaw);
+
+    // Filtra volume da embalagem do concentrationList (mesma lógica de transformRows)
+    const volumeTokens = new Set();
+    if (parsedStruct.unit_volume) {
+        const v = parsedStruct.unit_volume.value;
+        const u = (parsedStruct.unit_volume.unit || '').toLowerCase();
+        volumeTokens.add(`${v}${u}`);
+        volumeTokens.add(`${v} ${u}`.trim());
+    }
+    if (uvFlat) volumeTokens.add(String(uvFlat).toLowerCase().replace(/\s+/g, ''));
+    const concentrationList = (concListRaw || []).filter(c => {
+        const norm = String(c || '').toLowerCase().replace(/\s+/g, '');
+        return !volumeTokens.has(norm);
+    });
+    const concentration = concentrationList.length > 0
+        ? concentrationList.join(' + ')
+        : (concFlatRaw || null);
+
+    // Campos finais: canonical tem prioridade, legado é fallback
+    const form               = parsedForm        || formFlat || null;
+    const unit_volume        = parsedUnitVolume  || uvFlat   || null;
+    const package_factor     = parsedPackageFactor ?? pfFlat ?? 1;
+    const packaging_acronyms = parsedPackagingAcronyms.length > 0 ? parsedPackagingAcronyms : (paFlat || []);
+    const packaging_expanded = packaging_acronyms.map(a => {
+        const PACKAGING_MAP_LOCAL = {
+            'CT': 'Caixa', 'BL': 'Blister', 'FR': 'Frasco', 'AMP': 'Ampola',
+            'CAP': 'Cápsula', 'COMP': 'Comprimido', 'ENV': 'Envelope',
+            'TUB': 'Tubo', 'SER': 'Seringa', 'BOLS': 'Bolsa', 'FA': 'Frasco-ampola',
+            'BISC': 'Bisnaga', 'SACH': 'Sachê',
+        };
+        return PACKAGING_MAP_LOCAL[a] ?? a;
+    });
 
     // Re-decompõe substâncias com a nova lista de concentrações
     const { substances_detailed, is_compound } = parseSubstances(substanceRaw, concentrationList);
@@ -735,6 +789,7 @@ function reprocessRegexFields(medData) {
         package_factor,
         packaging_acronyms,
         packaging_expanded,
+        parsed: parsedStruct,
         substances_detailed,
         is_compound,
         regex_confidence,
