@@ -33,7 +33,7 @@ const DEFAULT_AI_SETTINGS = {
     providers: {
         gemini: {
             enabled:         true,
-            model:           'gemini-2.0-flash',
+            model:           'gemini-2.5-flash-preview-05-20',
             // BRL por 1.000 tokens (estimativa, ajustável pelo Super Admin)
             input_cost_per_1k_brl:  0.0004,
             output_cost_per_1k_brl: 0.00165,
@@ -454,7 +454,7 @@ async function callGemini({ sysPrompt, userPrompt, model }) {
     const { GoogleGenerativeAI } = require('@google/generative-ai');
     const genAI = new GoogleGenerativeAI(getGeminiKey());
     const m = genAI.getGenerativeModel({
-        model: model || 'gemini-2.0-flash',
+        model: model || 'gemini-2.5-flash-preview-05-20',
         systemInstruction: sysPrompt,
         generationConfig: {
             temperature: 0.2,
