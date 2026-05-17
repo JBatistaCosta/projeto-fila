@@ -453,15 +453,18 @@ async function callAnthropic({ sysPrompt, userPrompt, model }) {
 async function callGemini({ sysPrompt, userPrompt, model }) {
     const { GoogleGenerativeAI } = require('@google/generative-ai');
     const genAI = new GoogleGenerativeAI(getGeminiKey());
-    const m = genAI.getGenerativeModel({
-        model: model || 'gemini-3.1-flash-lite-preview',
-        systemInstruction: sysPrompt,
-        generationConfig: {
-            temperature: 0.2,
-            maxOutputTokens: 4096,
-            responseMimeType: 'application/json',
+    const m = genAI.getGenerativeModel(
+        {
+            model: model || 'gemini-3.1-flash-lite-preview',
+            systemInstruction: sysPrompt,
+            generationConfig: {
+                temperature: 0.2,
+                maxOutputTokens: 4096,
+                responseMimeType: 'application/json',
+            },
         },
-    });
+        { timeout: 90000 }   // 90s — evita hang caso o modelo demore
+    );
 
     const result = await m.generateContent(userPrompt);
     const response = result.response;
@@ -490,7 +493,7 @@ const enrichMedicationProfile = onCall(
     {
         region:         'southamerica-east1',
         cors:           ALLOWED_CORS_ORIGINS,
-        timeoutSeconds: 120,
+        timeoutSeconds: 300,
         memory:         '512MiB',
         secrets:        [anthropicKey, resendKey, geminiKey],
     },
