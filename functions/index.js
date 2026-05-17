@@ -972,11 +972,13 @@ exports.extractMedicationFields = onCall(
             started_at: new Date(),
         }, { merge: true });
 
-        // Marca status como "running"
+        // Marca status como "running" e registra active_run_id para UI reconectar
         await versionRef.update({
             ai_extraction_status: 'running',
             'ai_extraction_progress.processed': 0,
             'ai_extraction_progress.below_threshold': 0,
+            'ai_extraction_progress.active_run_id': runId,
+            'ai_extraction_progress.last_progress_at': new Date(),
         });
 
         let totalProcessed = 0;
@@ -1119,7 +1121,11 @@ ATENÇÃO: retorne EXATAMENTE um objeto por item recebido, na mesma ordem, com o
                 // ── Check de cancelamento ──────────────────────────────
                 const cancelSnap = await runRef.get();
                 if (cancelSnap.data()?.cancel_requested === true) {
-                    await versionRef.update({ ai_extraction_status: 'cancelled' });
+                    await versionRef.update({
+                        ai_extraction_status: 'cancelled',
+                        'ai_extraction_progress.active_run_id': null,
+                        'ai_extraction_progress.last_progress_at': new Date(),
+                    });
                     await runRef.update({
                         status: 'cancelled',
                         processed: startOffset + totalProcessed,
@@ -1250,15 +1256,19 @@ ATENÇÃO: retorne EXATAMENTE um objeto por item recebido, na mesma ordem, com o
                 await versionRef.update({
                     'ai_extraction_progress.processed': totalProcessed,
                     'ai_extraction_progress.below_threshold': totalBelowThreshold,
+                    'ai_extraction_progress.active_run_id': runId,
+                    'ai_extraction_progress.last_progress_at': new Date(),
                 });
                 await runRef.update({ processed: startOffset + totalProcessed, updated: totalProcessed }).catch(() => { });
             }
 
-            // Marca como concluído
+            // Marca como concluído (limpa active_run_id)
             await versionRef.update({
                 ai_extraction_status: 'completed',
                 'ai_extraction_progress.processed': totalProcessed,
                 'ai_extraction_progress.below_threshold': totalBelowThreshold,
+                'ai_extraction_progress.active_run_id': null,
+                'ai_extraction_progress.last_progress_at': new Date(),
             });
 
             logger.info(`[AI Extraction] Concluída: ${totalProcessed}/${totalMeds} processados, ${totalBelowThreshold} abaixo do threshold (${threshold}%)`);
@@ -1284,6 +1294,9 @@ ATENÇÃO: retorne EXATAMENTE um objeto por item recebido, na mesma ordem, com o
             logger.error('[AI Extraction] Erro fatal:', err);
             await versionRef.update({
                 ai_extraction_status: 'error',
+                'ai_extraction_progress.active_run_id': null,
+                'ai_extraction_progress.last_progress_at': new Date(),
+                'ai_extraction_progress.last_error': err.message?.substring(0, 500) || 'erro desconhecido',
             }).catch(() => { });
             await runRef.update({
                 status: 'failed',

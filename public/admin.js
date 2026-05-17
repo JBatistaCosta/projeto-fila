@@ -1666,6 +1666,16 @@ window.loadCmedStatus = async function loadCmedStatus() {
                 aiBadge = `<span class="text-amber-400 bg-amber-500/10 px-1.5 py-0.5 rounded border border-amber-500/20 text-[9px] flex items-center gap-1">
                                 <i data-lucide="loader-2" class="w-2.5 h-2.5 animate-spin"></i> IA ${pct}%
                             </span>`;
+            } else if (aiStatus === 'cancelled') {
+                const pct = aiProgress.total > 0 ? ((aiProgress.processed || 0) / aiProgress.total * 100).toFixed(0) : '0';
+                aiBadge = `<span class="text-rose-400 bg-rose-500/10 px-1.5 py-0.5 rounded border border-rose-500/20 text-[9px] flex items-center gap-1">
+                                <i data-lucide="pause-circle" class="w-2.5 h-2.5"></i> IA Pausada ${pct}%
+                            </span>`;
+            } else if (aiStatus === 'error') {
+                const pct = aiProgress.total > 0 ? ((aiProgress.processed || 0) / aiProgress.total * 100).toFixed(0) : '0';
+                aiBadge = `<span class="text-red-400 bg-red-500/10 px-1.5 py-0.5 rounded border border-red-500/20 text-[9px] flex items-center gap-1">
+                                <i data-lucide="alert-circle" class="w-2.5 h-2.5"></i> IA Erro ${pct}%
+                            </span>`;
             } else {
                 aiBadge = `<span class="text-slate-500 bg-slate-800 px-1.5 py-0.5 rounded border border-slate-700 text-[9px] flex items-center gap-1">
                                 <i data-lucide="sparkles" class="w-2.5 h-2.5"></i> IA Pendente
@@ -1684,7 +1694,38 @@ window.loadCmedStatus = async function loadCmedStatus() {
 
             let aiBtn = '';
             if (!isGov) {
-                if (aiStatus === 'pending') {
+                // Detecta se está travado: status=running mas sem update há > 5 min
+                const lastProgressAt = aiProgress.last_progress_at?.toDate?.()
+                    ?? (aiProgress.last_progress_at?.seconds ? new Date(aiProgress.last_progress_at.seconds * 1000) : null);
+                const minutesSinceUpdate = lastProgressAt ? (Date.now() - lastProgressAt.getTime()) / 60000 : Infinity;
+                const isStuck = aiStatus === 'running' && minutesSinceUpdate > 5;
+                const activeRunId = aiProgress.active_run_id || null;
+
+                if (aiStatus === 'running' && !isStuck && activeRunId) {
+                    // Em execução ativa: Acompanhar + Pausar
+                    aiBtn = `
+                        <button onclick="window.attachAiRunMonitor('${activeRunId}', 'IA — v${v.version}', ${aiProgress.total || 0})"
+                                class="text-[9px] font-bold text-amber-400 hover:text-white bg-amber-500/10 hover:bg-amber-600 px-2 py-1 rounded border border-amber-500/20 hover:border-amber-500 transition-all flex items-center gap-1">
+                                <i data-lucide="activity" class="w-3 h-3"></i> Acompanhar
+                        </button>
+                        <button onclick="window.pauseAiRun('${activeRunId}', '${v.id}')"
+                                class="text-[9px] font-bold text-rose-400 hover:text-white bg-rose-500/10 hover:bg-rose-600 px-2 py-1 rounded border border-rose-500/20 hover:border-rose-500 transition-all flex items-center gap-1">
+                                <i data-lucide="pause" class="w-3 h-3"></i> Pausar
+                        </button>`;
+                } else if (isStuck) {
+                    // Travado: oferece forçar conclusão e continuar
+                    aiBtn = `
+                        <button onclick="window.forceResetAiStatus('${v.id}', ${v.version})"
+                                class="text-[9px] font-bold text-orange-400 hover:text-white bg-orange-500/10 hover:bg-orange-600 px-2 py-1 rounded border border-orange-500/20 hover:border-orange-500 transition-all flex items-center gap-1"
+                                title="Sem progresso há ${Math.round(minutesSinceUpdate)} min. Marca como erro para retomar.">
+                                <i data-lucide="alert-triangle" class="w-3 h-3"></i> Travada (${Math.round(minutesSinceUpdate)}min)
+                        </button>`;
+                } else if (aiStatus === 'cancelled') {
+                    aiBtn = `<button onclick="window.runAiExtraction('${v.id}', ${v.version})"
+                                class="text-[9px] font-bold text-emerald-400 hover:text-white bg-emerald-500/10 hover:bg-emerald-600 px-2 py-1 rounded border border-emerald-500/20 hover:border-emerald-500 transition-all flex items-center gap-1">
+                                <i data-lucide="play" class="w-3 h-3"></i> Continuar IA
+                            </button>`;
+                } else if (aiStatus === 'pending') {
                     aiBtn = `<button onclick="window.runAiExtraction('${v.id}', ${v.version})"
                                 class="text-[9px] font-bold text-violet-400 hover:text-white bg-violet-500/10 hover:bg-violet-600 px-2 py-1 rounded border border-violet-500/20 hover:border-violet-500 transition-all flex items-center gap-1">
                                 <i data-lucide="sparkles" class="w-3 h-3"></i> Extrair IA
@@ -2841,6 +2882,88 @@ function _waitForRunCompletion(runId, label, expectedTotal) {
         }, 15 * 60 * 1000);
     });
 }
+
+// ──────────────────────────────────────────────────────────────────────────
+// Controles da extração IA (acompanhar / pausar / forçar reset)
+// ──────────────────────────────────────────────────────────────────────────
+
+/**
+ * Reabre o modal de progresso para um run de IA já em andamento.
+ * Útil quando o usuário fecha o Swal mas o pipeline continua na CF.
+ */
+window.attachAiRunMonitor = async function attachAiRunMonitor(runId, label, expectedTotal) {
+    if (!runId) {
+        showToast('Sem runId ativo para acompanhar.', 'warning');
+        return;
+    }
+    await _waitForRunCompletion(runId, label || `IA Run ${runId}`, expectedTotal || 0);
+    // Refresca a grid quando termina
+    if (window.loadCmedStatus) await window.loadCmedStatus().catch(() => { });
+    if (window.loadOfficialFiles) await window.loadOfficialFiles().catch(() => { });
+};
+
+/**
+ * Sinaliza cancelamento para uma extração IA em andamento.
+ * A CF detecta cancel_requested no próximo check (entre batches) e para.
+ */
+window.pauseAiRun = async function pauseAiRun(runId, versionId) {
+    if (!runId) {
+        showToast('Sem runId para pausar.', 'warning');
+        return;
+    }
+    const { isConfirmed } = await Swal.fire({
+        icon: 'question',
+        title: 'Pausar extração IA?',
+        html: `<p class="text-sm">A IA termina o lote atual e para.</p>
+               <p class="text-xs text-slate-400 mt-2">Você poderá retomar do mesmo ponto depois clicando em "Continuar IA".</p>`,
+        showCancelButton: true,
+        confirmButtonText: 'Sim, pausar',
+        cancelButtonText: 'Voltar',
+        confirmButtonColor: '#e11d48',
+        background: '#0f172a', color: '#e2e8f0',
+    });
+    if (!isConfirmed) return;
+    try {
+        const { doc: docRef, setDoc: setDocFn } = await import('https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js');
+        await setDocFn(docRef(db, 'etl_runs', runId), { cancel_requested: true }, { merge: true });
+        showToast('⏸ Cancelamento solicitado. A IA para no próximo lote.', 'info');
+    } catch (err) {
+        showToast('Falha ao solicitar cancelamento: ' + err.message, 'error');
+    }
+};
+
+/**
+ * Força reset do ai_extraction_status de uma versão que ficou "running" travada.
+ * Usa-se quando a CF crashou sem atualizar o doc.
+ */
+window.forceResetAiStatus = async function forceResetAiStatus(versionId, versionNumber) {
+    const { isConfirmed } = await Swal.fire({
+        icon: 'warning',
+        title: `IA travada — v${versionNumber}`,
+        html: `<p class="text-sm">Sem atualização de progresso há vários minutos. A Cloud Function provavelmente travou ou foi morta.</p>
+               <p class="text-sm mt-2">Marcar como "erro" para liberar o botão de Retry IA?</p>
+               <p class="text-xs text-slate-400 mt-2">Isso não cancela nada na nuvem — apenas atualiza o status para você poder relançar.</p>`,
+        showCancelButton: true,
+        confirmButtonText: 'Sim, marcar erro',
+        cancelButtonText: 'Voltar',
+        confirmButtonColor: '#f97316',
+        background: '#0f172a', color: '#e2e8f0',
+    });
+    if (!isConfirmed) return;
+    try {
+        const { doc: docRef, updateDoc: updateDocFn } = await import('https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js');
+        await updateDocFn(docRef(db, 'catalog_versions', versionId), {
+            ai_extraction_status: 'error',
+            'ai_extraction_progress.active_run_id': null,
+            'ai_extraction_progress.last_error': 'force_reset_by_user',
+        });
+        showToast('Status resetado. Você pode clicar em Retry IA.', 'success');
+        if (window.loadCmedStatus) await window.loadCmedStatus().catch(() => { });
+        if (window.loadOfficialFiles) await window.loadOfficialFiles().catch(() => { });
+    } catch (err) {
+        showToast('Falha ao resetar status: ' + err.message, 'error');
+    }
+};
 
 // --- ARQUIVOS OFICIAIS (SUS) ---
 window.loadOfficialFiles = async function loadOfficialFiles() {
