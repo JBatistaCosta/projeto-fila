@@ -241,52 +241,144 @@ function parseCurrency(val) {
     return parseFloat(s.replace(',', '.')) || null;
 }
 
+/**
+ * Detecta a forma farmacêutica a partir da string de apresentação CMED (uppercase, sem acento).
+ *
+ * Estratégia de matching em duas camadas:
+ *
+ *   tok(...tokens)  — token EXATO delimitado por espaços.
+ *                     ' DISP ' NÃO casa 'ORODISPERSIVEL'; ' COM ' NÃO casa 'COMPRIMIDO'.
+ *                     Usado para abreviações curtas e ambíguas (COM, SUSP, SOL, CAP, PO…).
+ *
+ *   sub(...tokens)  — substring livre, sem restrição de fronteira.
+ *                     Para tokens longos e não ambíguos (COMPRIMIDO, AEROSSOL, SOLUCAO…).
+ *
+ * Padrões compostos (dois tok obrigatórios) têm PRECEDÊNCIA sobre padrões simples:
+ *   'COM ORODISP' → Comprimido Orodispersível  (ganha de 'COM' → Comprimido genérico)
+ *   'COM REV'     → Comprimido Revestido        (ganha de 'COM' → Comprimido genérico)
+ *
+ * Nota: 'COM' sozinho pode ser a preposição "com" (ex.: "FR COM 250ML"). Por isso o
+ * fallback genérico de Comprimido usa compGeneric (sem tok('COM')), enquanto os
+ * padrões compostos usam compBase (inclui tok('COM') + modificador específico).
+ */
 function detectForm(p) {
-    // hasWord: casa token como PALAVRA INTEIRA (não substring) — evita "Orodisp" disparar "DISP"
-    // Aceita início/fim de string ou delimitador não alfanumérico ao redor
-    const hasWord = (...tokens) => tokens.some(t => new RegExp(`(^|[^A-Z0-9])${t}([^A-Z0-9]|$)`).test(p));
-    // has: substring (mantido só para tokens longos sem risco de colisão tipo COMPRIMIDO, AEROSS, NEBUL)
-    const has     = (...tokens) => tokens.some(t => p.includes(t));
+    if (!p) return '';
 
-    if (hasWord('LIOF', 'PO') && hasWord('INJ')) return 'Pó para Injetável';
-    if (has('LIOF')) return 'Pó para Injetável';
-    if (has('EMULS') && hasWord('INJ')) return 'Emulsão Injetável';
-    if (has('SUSP') && hasWord('INJ')) return 'Suspensão Injetável';
-    if (has('SOL') && hasWord('INJ', 'EV', 'IV', 'IM', 'SC', 'INJET')) return 'Solução Injetável';
-    // Comprimido / Drágea vem ANTES de Aerossol — "ORODISP" deve ser Comprimido orodispersível, não Spray
-    if (has('COMPRIMIDO') || hasWord('COMP', 'DRG', 'DRAGEA', 'CPR')) return 'Comprimido / Drágea';
-    // Aerossol: usa hasWord para 'DISP' (não casa OroDISPersível); demais ficam substring (longos)
-    if (has('AEROSS', 'SPRAY', 'NEBUL', 'INAL', 'PULV') || hasWord('AER', 'DISP')) return 'Aerossol / Spray';
-    if (has('ADESIV', 'PATCH', 'TRANSDERM', 'SISTEM TRANS')) return 'Adesivo Transdérmico';
-    if (has('PAST', 'PASTILHA')) return 'Pastilha';
-    if (has('CAP') && !has('CAPILAR', 'CAPACIDADE', 'CAPSULA GEL')) return 'Cápsula';
-    if (has('CAPSULA GEL', 'GEL MOL', 'CAP MOL')) return 'Cápsula Gelatinosa Mole';
-    if (has('GRAN', 'GRANUL')) return 'Granulado / Sachê';
-    if (has('SACHE', 'SACHÊ', 'SACHET')) return 'Granulado / Sachê';
-    if (has('GEL') && !has('CAPSULA GEL')) return 'Gel';
-    if (has('POM', 'POMADA')) return 'Pomada / Creme';
-    if (has('CREM VAG', 'CR VAG', 'CREME VAG')) return 'Creme Vaginal';
-    if (has('CREM', 'CREME')) return 'Pomada / Creme';
-    if (has('LOC', 'LOCAO')) return 'Loção';
-    if (has('EMULS')) return 'Emulsão';
-    if (has('OLEO', 'OLEO MED')) return 'Óleo';
-    if (has('COLIRIO', 'COL OFT', 'OFTAL', 'OFT')) return 'Colírio / Oftálmico';
-    if (has('OTICO', 'AURIC', 'OTIC')) return 'Solução Otológica';
-    if (has('XPE', 'XAROPE')) return 'Xarope';
-    if (has('GOTA', 'GOTAS')) return 'Gotas';
-    if (has('SUSP', 'SUSPENSAO', 'SUSPENSÃO')) return 'Suspensão Oral';
-    if (has('SOL') && has('ORAL', 'OR ')) return 'Solução Oral';
-    if (has('SOL') && has('TOP', 'TOPIC')) return 'Solução Tópica';
-    if (has('SOL') && has('NAS', 'NASAL')) return 'Solução Nasal';
-    if (has('SOL') && has('OFT', 'OFTAL')) return 'Colírio / Oftálmico';
-    if (has('SOL')) return 'Solução';
-    if (has('PO') && has('ORAL', 'SUSP', 'SOL ORAL')) return 'Pó para Suspensão Oral';
-    if (has('PO')) return 'Pó para Solução Oral';
-    if (has('ENV', 'ENVELOPE')) return 'Granulado / Sachê';
-    if (has('SUP', 'SUPOSIT')) return 'Supositório';
-    if (has('OVULO', 'OVUL')) return 'Óvulo Vaginal';
-    if (has('SHAMP', 'XAMPU', 'SHAMPOO')) return 'Shampoo Medicinal';
-    if (has('IMPL', 'IMPLANTE')) return 'Implante';
+    // Padding com espaços → garante que todo token tem delimitador em ambas as pontas
+    const pp = ' ' + p + ' ';
+
+    // tok: token exato (qualquer dos args basta — OR)
+    const tok = (...ts) => ts.some(t => pp.includes(' ' + t + ' '));
+    // sub: substring livre (qualquer dos args basta — OR)
+    const sub = (...ts) => ts.some(t => p.includes(t));
+
+    // ─── INJETÁVEIS ────────────────────────────────────────────────────────────
+    if ((tok('LIOF', 'PO') || sub('LIOF')) && tok('INJ'))            return 'Pó para Injetável';
+    if (sub('LIOF'))                                                   return 'Pó para Injetável';
+    if (sub('EMULS') && tok('INJ'))                                    return 'Emulsão Injetável';
+    if ((tok('SUSP') || sub('SUSPENSAO')) && tok('INJ'))               return 'Suspensão Injetável';
+    if ((tok('SOL') || sub('SOLUCAO')) && tok('INJ','EV','IV','IM','SC','INJET')) return 'Solução Injetável';
+
+    // ─── COMPRIMIDOS ───────────────────────────────────────────────────────────
+    // compBase: inclui tok('COM') — válido apenas em combinação com modificador específico
+    //   (evita que "COM" como preposição, ex. "FR COM 250ML", dispare o fallback genérico)
+    // compGeneric: fallback seguro — sem tok('COM') isolado
+    const compBase    = tok('COM','COMP','CPR','DRG','DRAGEA') || sub('COMPRIMIDO','DRAGEA');
+    const compGeneric = tok('COMP','CPR','DRG','DRAGEA')       || sub('COMPRIMIDO','DRAGEA');
+
+    // Padrões compostos — mais específicos primeiro (compBase + modificador)
+    // ORODISP/ORODISPERS é unambíguo: implica comprimido mesmo sem tok('COM')/'COMP'
+    if (tok('ORODISP') || sub('ORODISPERS'))                                        return 'Comprimido Orodispersível';
+    if (compBase && (tok('ORODISP')                || sub('ORODISPERS')))           return 'Comprimido Orodispersível'; // redundante mas explícito
+    if (compBase && (tok('EFERVESC','EFERV')        || sub('EFERVESC')))             return 'Comprimido Efervescente';
+    if (compBase && (tok('SUBLINGUAL','SUBL')       || sub('SUBLINGUAL')))           return 'Comprimido Sublingual';
+    if (compBase && (tok('MAST')                    || sub('MASTIGAVEL','MASTIGÁVEL'))) return 'Comprimido Mastigável';
+    if (compBase && (tok('REV')                     || sub('REVESTIDO','REVESTIM'))) return 'Comprimido Revestido';
+    if (compBase && (tok('LIB','PROL','RETARD','PROLONGA') || sub('PROLONGADA','RETARD'))) return 'Comprimido de Liberação Prolongada';
+    // Fallback genérico (sem tok('COM') isolado)
+    if (compGeneric)                                                                 return 'Comprimido / Drágea';
+
+    // ─── AEROSSOL / SPRAY ──────────────────────────────────────────────────────
+    // tok('DISP') não casa 'ORODISPERSIVEL' (já tratado acima de qualquer forma)
+    if (sub('AEROSS','SPRAY','NEBUL','INAL','PULV') || tok('AER','DISP'))            return 'Aerossol / Spray';
+
+    // ─── ADESIVO TRANSDÉRMICO ──────────────────────────────────────────────────
+    if (sub('ADESIV','PATCH','TRANSDERM','SISTEM TRANS'))                            return 'Adesivo Transdérmico';
+
+    // ─── PASTILHA ──────────────────────────────────────────────────────────────
+    if (sub('PASTILHA') || tok('PAST'))                                              return 'Pastilha';
+
+    // ─── CÁPSULA — compostos antes do genérico ────────────────────────────────
+    const isCap = tok('CAP') || sub('CAPSULA');   // tok('CAP') não casa 'CAPILAR'/'CAPSULA' (palavra maior)
+    if (isCap && (tok('MOL') || sub('GEL MOL','CAP MOL','CAPSULA GEL','GELATINOSA'))) return 'Cápsula Gelatinosa Mole';
+    if (isCap && (tok('DUR') || sub('CAP DUR','CAPSULA DURA')))                       return 'Cápsula Dura';
+    if (isCap)                                                                         return 'Cápsula';
+
+    // ─── GRANULADO / SACHÊ ─────────────────────────────────────────────────────
+    if (sub('GRAN','GRANUL','SACHE','SACHÊ','SACHET'))                               return 'Granulado / Sachê';
+
+    // ─── GEL ───────────────────────────────────────────────────────────────────
+    if (tok('GEL') || sub('GELEIA'))                                                 return 'Gel';
+
+    // ─── POMADA / CREME ────────────────────────────────────────────────────────
+    if (sub('CREM VAG','CR VAG','CREME VAG'))                                        return 'Creme Vaginal';
+    if (sub('POM','POMADA','CREM','CREME'))                                          return 'Pomada / Creme';
+
+    // ─── LOÇÃO ─────────────────────────────────────────────────────────────────
+    if (sub('LOCAO','LOÇÃO') || tok('LOC'))                                          return 'Loção';
+
+    // ─── EMULSÃO (não injetável — já descartada acima) ────────────────────────
+    if (sub('EMULS'))                                                                return 'Emulsão';
+
+    // ─── ÓLEO ──────────────────────────────────────────────────────────────────
+    if (sub('OLEO'))                                                                 return 'Óleo';
+
+    // ─── COLÍRIO / OFTÁLMICO ───────────────────────────────────────────────────
+    if (sub('COLIRIO','COL OFT','OFTAL') || tok('OFT'))                              return 'Colírio / Oftálmico';
+
+    // ─── OTOLÓGICO ─────────────────────────────────────────────────────────────
+    if (sub('OTICO','AURIC','OTIC'))                                                 return 'Solução Otológica';
+
+    // ─── XAROPE ────────────────────────────────────────────────────────────────
+    if (sub('XPE','XAROPE'))                                                         return 'Xarope';
+
+    // ─── GOTAS ─────────────────────────────────────────────────────────────────
+    if (sub('GOTA','GOTAS') || tok('GT'))                                            return 'Gotas';
+
+    // ─── PÓ — ANTES da Suspensão Oral standalone ──────────────────────────────
+    // Deve vir antes de tok('SUSP') isolado: "PO ORAL SUSP" → Pó para Suspensão Oral
+    // tok('PO') não casa 'POMADA', 'POTASSIO', 'POLIMERO' etc. (space-padded)
+    const isPo = tok('PO') || sub('GRANULADO');
+    if (isPo && (sub('ORAL') || tok('SUSP') || sub('SOL ORAL')))     return 'Pó para Suspensão Oral';
+    if (isPo)                                                         return 'Pó para Solução Oral';
+
+    // ─── SUSPENSÃO ORAL (SUSP sem INJ e sem PO — já tratados) ─────────────────
+    if (tok('SUSP') || sub('SUSPENSAO','SUSPENSÃO'))                                 return 'Suspensão Oral';
+
+    // ─── SOLUÇÕES ──────────────────────────────────────────────────────────────
+    const isSol = tok('SOL') || sub('SOLUCAO','SOLUÇÃO');
+    if (isSol && (sub('ORAL') || tok('OR')))                 return 'Solução Oral';
+    if (isSol && (sub('TOPIC') || tok('TOP')))               return 'Solução Tópica';
+    if (isSol && (sub('NASAL') || tok('NAS')))               return 'Solução Nasal';
+    if (isSol && (sub('OFTAL') || tok('OFT')))               return 'Colírio / Oftálmico';
+    if (isSol)                                               return 'Solução';
+
+    // ─── ENVELOPE (sachê avulso) ───────────────────────────────────────────────
+    if (tok('ENV') || sub('ENVELOPE'))                                               return 'Granulado / Sachê';
+
+    // ─── SUPOSITÓRIO ───────────────────────────────────────────────────────────
+    // tok('SUP') não casa 'SUSPENSAO' (já tratado antes)
+    if (tok('SUP') || sub('SUPOSIT'))                                                return 'Supositório';
+
+    // ─── ÓVULO VAGINAL ─────────────────────────────────────────────────────────
+    if (sub('OVULO','OVUL'))                                                         return 'Óvulo Vaginal';
+
+    // ─── SHAMPOO ───────────────────────────────────────────────────────────────
+    if (sub('SHAMP','XAMPU','SHAMPOO'))                                              return 'Shampoo Medicinal';
+
+    // ─── IMPLANTE ──────────────────────────────────────────────────────────────
+    if (tok('IMPL') || sub('IMPLANTE'))                                              return 'Implante';
+
     return '';
 }
 
