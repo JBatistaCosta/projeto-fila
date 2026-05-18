@@ -3,7 +3,9 @@ import {
     fetchCatalogPage, getCatalogCount, getTherapeuticClasses, findAndReplace, PAGE_SIZE,
     previewFindReplaceGlobal, executeFindReplaceGlobal, exportFilteredToCsv,
     archiveDocument, unarchiveDocument, callDetectDuplicates, callMarkDiscontinued,
+    callExtractSingleMedication,
 } from '../../src/modules/catalogExplorerModule.js';
+import { getActiveVersionInfo } from '../../src/services/catalogResolver.js';
 
 // ─────────────────────────────────────────────────────────────────────────────
 // SCHEMA DE COLUNAS DISPONÍVEIS
@@ -524,6 +526,13 @@ export const CatalogExplorerView = {
                                 <i data-lucide="archive" class="w-3.5 h-3.5"></i>
                                 <span id="btn-drawer-archive-label">Arquivar</span>
                             </button>
+                            <!-- Botão de extração IA individual — wired em _openDrawer() -->
+                            <button id="btn-drawer-ai-extract" data-docid=""
+                                class="hidden text-xs font-bold px-3 py-1.5 rounded border transition items-center gap-1.5 bg-violet-500/10 text-violet-400 border-violet-500/20 hover:bg-violet-500/20"
+                                title="Executar extração por IA para este medicamento">
+                                <i data-lucide="sparkles" class="w-3 h-3"></i>
+                                <span>Extrair IA</span>
+                            </button>
                             <button id="btn-drawer-close" class="text-slate-400 hover:text-white p-2 rounded hover:bg-slate-800 transition">
                                 <i data-lucide="x" class="w-4 h-4"></i>
                             </button>
@@ -1033,6 +1042,22 @@ function _openDrawer(med) {
         btnArchive.onclick = () => _handleArchiveToggle(med, btnArchive, archiveLabel);
     }
 
+    // Configura botão de extração IA individual
+    const btnAiExtract = document.getElementById('btn-drawer-ai-extract');
+    if (btnAiExtract) {
+        btnAiExtract.dataset.docid = med.id;
+        // Reset completo: volta ao estado padrão violet independentemente do medicamento anterior
+        btnAiExtract.disabled = false;
+        btnAiExtract.className = 'flex text-xs font-bold px-3 py-1.5 rounded border transition items-center gap-1.5 bg-violet-500/10 text-violet-400 border-violet-500/20 hover:bg-violet-500/20';
+        const conf = med.ai_extraction?.overall_confidence;
+        const hasAi = !!med.ai_extraction;
+        btnAiExtract.innerHTML = hasAi
+            ? `<i data-lucide="sparkles" class="w-3 h-3"></i> Reextrair IA${typeof conf === 'number' ? ` (${conf}%)` : ''}`
+            : `<i data-lucide="sparkles" class="w-3 h-3"></i> Extrair IA`;
+        btnAiExtract.classList.remove('hidden');
+        btnAiExtract.onclick = () => _handleAiExtractSingle(med, btnAiExtract);
+    }
+
     backdrop.classList.remove('hidden');
     drawer.classList.remove('hidden');
     if (window.lucide) window.lucide.createIcons();
@@ -1152,20 +1177,7 @@ function _renderDrawerBody(med) {
                 ['Atualizado em', fmtDate(med.updated_at), 'mono'],
             ])}
 
-            ${med.ai_extraction ? `
-                <details class="bg-violet-500/5 border border-violet-500/20 rounded-xl">
-                    <summary class="px-4 py-3 cursor-pointer text-xs font-bold text-violet-300 flex items-center gap-2">
-                        <i data-lucide="sparkles" class="w-3.5 h-3.5"></i>
-                        Extração IA (Gemini)
-                        ${typeof med.ai_extraction.overall_confidence === 'number'
-                            ? `<span class="ml-auto font-mono font-bold ${med.ai_extraction.overall_confidence >= 80 ? 'text-emerald-400' : 'text-amber-400'}">${med.ai_extraction.overall_confidence}%</span>`
-                            : ''}
-                    </summary>
-                    <div class="px-4 pb-4 pt-1">
-                        <pre class="text-[10px] text-slate-300 bg-slate-950/60 p-3 rounded-lg overflow-x-auto custom-scrollbar font-mono leading-relaxed">${esc(JSON.stringify(med.ai_extraction, null, 2))}</pre>
-                    </div>
-                </details>
-            ` : ''}
+            ${med.ai_extraction ? _renderAiSection(med.ai_extraction) : '<div id="drawer-ai-section"></div>'}
 
             ${_renderArchivedSection(med)}
 
@@ -1192,6 +1204,111 @@ function _renderArchivedSection(med) {
         ['Arquivado por', esc(med.archived_by_email) || '—', 'mono'],
         ['Restaurado em', fmtDate(med.restored_at) || '—', 'mono'],
     ]);
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// SEÇÃO IA — renderização isolada para permitir update in-place pós-extração
+// ─────────────────────────────────────────────────────────────────────────────
+
+/**
+ * Renderiza o bloco <details> de extração IA com id="drawer-ai-section".
+ * Chamado por _renderDrawerBody e por _handleAiExtractSingle (via outerHTML).
+ */
+function _renderAiSection(aiEx) {
+    if (!aiEx) return '<div id="drawer-ai-section"></div>';
+    const conf = aiEx.overall_confidence;
+    const confBadge = typeof conf === 'number'
+        ? `<span class="ml-auto font-mono font-bold ${conf >= 80 ? 'text-emerald-400' : 'text-amber-400'}">${conf}%</span>`
+        : '';
+    return `
+        <details id="drawer-ai-section" class="bg-violet-500/5 border border-violet-500/20 rounded-xl" open>
+            <summary class="px-4 py-3 cursor-pointer text-xs font-bold text-violet-300 flex items-center gap-2">
+                <i data-lucide="sparkles" class="w-3.5 h-3.5"></i>
+                Extração IA (Gemini)
+                ${confBadge}
+            </summary>
+            <div class="px-4 pb-4 pt-1">
+                <pre class="text-[10px] text-slate-300 bg-slate-950/60 p-3 rounded-lg overflow-x-auto custom-scrollbar font-mono leading-relaxed">${esc(JSON.stringify(aiEx, null, 2))}</pre>
+            </div>
+        </details>
+    `;
+}
+
+/**
+ * Handler do botão "Extrair IA" / "Reextrair IA" no drawer.
+ * Chama extractSingleMedication, atualiza med in-memory e re-renderiza a seção IA.
+ *
+ * Estados do botão:
+ *   loading  → spinner cinza, desabilitado
+ *   success  → volta a violet com "(XX%)" no label
+ *   error    → toast vermelho, volta ao label anterior
+ */
+async function _handleAiExtractSingle(med, btn) {
+    const { versionId, isLegacy } = getActiveVersionInfo();
+    if (isLegacy || !versionId) {
+        if (window.showToast) window.showToast('Extração IA não disponível em catálogo legado.', 'warn');
+        return;
+    }
+
+    // Helper: atualiza classe + innerHTML do botão em um passo
+    const setBtn = (state, conf) => {
+        if (state === 'loading') {
+            btn.disabled = true;
+            btn.className = 'flex text-xs font-bold px-3 py-1.5 rounded border items-center gap-1.5 bg-slate-700/40 text-slate-500 border-slate-600/30 cursor-not-allowed';
+            btn.innerHTML = '<i data-lucide="loader-2" class="w-3 h-3 animate-spin"></i> Extraindo…';
+        } else if (state === 'success') {
+            btn.disabled = false;
+            btn.className = 'flex text-xs font-bold px-3 py-1.5 rounded border transition items-center gap-1.5 bg-violet-500/10 text-violet-400 border-violet-500/20 hover:bg-violet-500/20';
+            btn.innerHTML = `<i data-lucide="sparkles" class="w-3 h-3"></i> Reextrair IA (${conf}%)`;
+        } else {
+            // reset / error
+            btn.disabled = false;
+            btn.className = 'flex text-xs font-bold px-3 py-1.5 rounded border transition items-center gap-1.5 bg-violet-500/10 text-violet-400 border-violet-500/20 hover:bg-violet-500/20';
+            const existingConf = med.ai_extraction?.overall_confidence;
+            btn.innerHTML = med.ai_extraction
+                ? `<i data-lucide="sparkles" class="w-3 h-3"></i> Reextrair IA${typeof existingConf === 'number' ? ` (${existingConf}%)` : ''}`
+                : '<i data-lucide="sparkles" class="w-3 h-3"></i> Extrair IA';
+        }
+        if (window.lucide) window.lucide.createIcons();
+    };
+
+    setBtn('loading');
+
+    try {
+        const result = await callExtractSingleMedication(versionId, med.id);
+        const conf = typeof result.confidence === 'number' ? result.confidence : 0;
+
+        // Atualiza objeto med in-memory com os dados retornados
+        med.ai_extraction = {
+            form:               { value: result.form || null,               confidence: conf, source: 'gemini-single' },
+            concentration:      { value: result.concentration || null,      confidence: conf, source: 'gemini-single' },
+            concentration_list: Array.isArray(result.concentration_list) ? result.concentration_list : [],
+            unit_volume:        { value: result.unit_volume || null,        confidence: conf, source: 'gemini-single' },
+            package_factor:     { value: result.package_factor ?? 1,       confidence: conf, source: 'gemini-single' },
+            substances:         Array.isArray(result.substances) ? result.substances : [],
+            overall_confidence: conf,
+            approved:           false,
+            extracted_at:       new Date().toISOString(),
+        };
+
+        // Re-renderiza a seção IA no drawer (mantém o drawer aberto)
+        const aiSection = document.getElementById('drawer-ai-section');
+        if (aiSection) {
+            aiSection.outerHTML = _renderAiSection(med.ai_extraction);
+            if (window.lucide) window.lucide.createIcons();
+        }
+
+        setBtn('success', conf);
+
+        if (window.showToast) window.showToast(
+            `IA extraída: "${result.form || '—'}" · ${conf}% confiança.`, 'success');
+
+    } catch (err) {
+        console.error('[AI Single]', err);
+        setBtn('reset');
+        if (window.showToast) window.showToast(
+            'Erro na extração IA: ' + (err.message || 'desconhecido'), 'error');
+    }
 }
 
 // Substitui Firestore Timestamps por ISO strings no JSON.stringify

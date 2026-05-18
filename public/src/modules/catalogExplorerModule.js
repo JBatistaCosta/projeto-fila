@@ -500,3 +500,18 @@ export async function callMarkDiscontinued(newVersionId, oldVersionId) {
     const result = await fn({ newVersionId, oldVersionId });
     return result.data;
 }
+
+/**
+ * Chama extractSingleMedication para extração IA unitária de um medicamento.
+ * Timeout estendido para 35 s (a CF tem 30 s de timeout interno).
+ *
+ * @param {string} versionId      - ID da versão do catálogo
+ * @param {string} medicationId   - ID do documento do medicamento
+ * @returns {Promise<{success, medicationId, confidence, form, concentration,
+ *                    concentration_list, unit_volume, substances, package_factor}>}
+ */
+export async function callExtractSingleMedication(versionId, medicationId) {
+    const fn = httpsCallable(functions, 'extractSingleMedication', { timeout: 35_000 });
+    const result = await fn({ versionId, medicationId });
+    return result.data;
+}
