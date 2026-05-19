@@ -136,11 +136,17 @@ export class MedicationProfilesPage {
         }
 
         this.container.querySelector('#mp-btn-apply').addEventListener('click', () => {
+            const substanceVal = this.container.querySelector('#mp-filter-substance').value.trim();
+            this.filters.substancePrefix  = substanceVal || undefined;
             this.filters.enrichmentStatus = this.container.querySelector('#mp-filter-status').value || undefined;
             this.filters.controlType      = this.container.querySelector('#mp-filter-control').value || undefined;
             this.cursors = [null];
             this.cursor = null;
             this._loadPage();
+        });
+        // Enter no campo de busca dispara o Apply
+        this.container.querySelector('#mp-filter-substance').addEventListener('keydown', (e) => {
+            if (e.key === 'Enter') this.container.querySelector('#mp-btn-apply').click();
         });
         this.container.querySelector('#mp-btn-next').addEventListener('click', () => {
             if (!this.lastResult?.hasMore) return;

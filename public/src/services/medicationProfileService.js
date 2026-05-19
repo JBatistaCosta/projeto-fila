@@ -32,6 +32,47 @@ export async function getProfile(medId) {
 
 /** Listagem paginada com filtros simples. Cursor = último doc da página anterior. */
 export async function listProfiles({ filters = {}, cursor = null, pageSize = PAGE_SIZE } = {}) {
+    // ── Busca por texto (princípio ativo OU nome comercial) ────────────────
+    // Estratégia: 3 queries paralelas (name_lower, trade_name_lower, search_terms)
+    // + dedupe. Necessário porque Firestore não suporta OR nativo entre campos.
+    if (filters.substancePrefix) {
+        const q = String(filters.substancePrefix).toLowerCase().trim();
+        if (!q) {
+            // segue para a query padrão
+        } else {
+            const end = q + '';
+
+            const byName = query(profilesCol(),
+                orderBy('cmed.name_lower'),
+                startAt(q), endAt(end),
+                limit(pageSize)
+            );
+            const byTrade = query(profilesCol(),
+                orderBy('cmed.trade_name_lower'),
+                startAt(q), endAt(end),
+                limit(pageSize)
+            );
+            // array-contains: matches tokens individuais (ex: "ondansetrona" em "Cloridrato De Ondansetrona")
+            const byTerms = query(profilesCol(),
+                where('cmed.search_terms', 'array-contains', q),
+                limit(pageSize)
+            );
+
+            const [s1, s2, s3] = await Promise.all([
+                getDocs(byName).catch(() => ({ docs: [] })),
+                getDocs(byTrade).catch(() => ({ docs: [] })),
+                getDocs(byTerms).catch(() => ({ docs: [] })),
+            ]);
+
+            const seen = new Map();
+            [...s1.docs, ...s2.docs, ...s3.docs].forEach(d => {
+                if (!seen.has(d.id)) seen.set(d.id, { id: d.id, ...d.data() });
+            });
+            const items = Array.from(seen.values()).slice(0, pageSize);
+            return { items, cursor: null, hasMore: false };
+        }
+    }
+
     const constraints = [];
     if (filters.enrichmentStatus) {
         constraints.push(where('enrichment_status', '==', filters.enrichmentStatus));

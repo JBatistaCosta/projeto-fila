@@ -32,6 +32,12 @@ const DRY_RUN   = process.argv.includes('--dryRun');
 
 const FV = admin.firestore.FieldValue;
 
+function arraysEqual(a, b) {
+    if (a.length !== b.length) return false;
+    const sa = new Set(a);
+    return b.every(x => sa.has(x));
+}
+
 async function main() {
     console.log(`\n🔧 Fix Profile Forms${DRY_RUN ? ' (DRY RUN)' : ''}`);
     console.log(`   batch: ${BATCH}\n`);
@@ -90,10 +96,12 @@ async function main() {
 
                 const reprocessed = reprocessRegexFields(medData);
 
-                // Verifica se form mudou (ou parsed mudou) → só escreve se necessário
-                const formChanged  = reprocessed.form !== cmed.form;
-                const concChanged  = reprocessed.concentration !== cmed.concentration;
-                const needsUpdate  = formChanged || concChanged;
+                // Verifica se algo relevante mudou → só escreve se necessário
+                const formChanged   = reprocessed.form !== cmed.form;
+                const concChanged   = reprocessed.concentration !== cmed.concentration;
+                const termsChanged  = !arraysEqual(reprocessed.search_terms || [], cmed.search_terms || []);
+                const lowerChanged  = !cmed.name_lower || !cmed.trade_name_lower;
+                const needsUpdate   = formChanged || concChanged || termsChanged || lowerChanged;
 
                 if (!needsUpdate) continue;
 
@@ -117,6 +125,9 @@ async function main() {
                     'cmed.parsed':             reprocessed.parsed,
                     'cmed.regex_confidence':   reprocessed.regex_confidence,
                     'cmed.ai_required':        reprocessed.ai_required,
+                    'cmed.search_terms':       reprocessed.search_terms || [],
+                    'cmed.name_lower':         reprocessed.name_lower || (cmed.name || '').toLowerCase(),
+                    'cmed.trade_name_lower':   reprocessed.trade_name_lower || (cmed.trade_name || '').toLowerCase(),
                     updated_at: FV.serverTimestamp(),
                 };
 

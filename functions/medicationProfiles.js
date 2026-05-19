@@ -101,6 +101,10 @@ function buildCmedMirror(cmedDoc, sourceVersionId, sourceVersionNumber) {
         parsed:                cmedDoc.parsed ?? null,
         packaging_acronyms:    cmedDoc.packaging_acronyms ?? null,
         packaging_expanded:    cmedDoc.packaging_expanded ?? null,
+        // Espelhados para suportar busca por tokens no Catálogo Enriquecido (array-contains)
+        name_lower:            cmedDoc.name_lower ?? (cmedDoc.name || '').toLowerCase(),
+        trade_name_lower:      cmedDoc.trade_name_lower ?? (cmedDoc.trade_name || '').toLowerCase(),
+        search_terms:          Array.isArray(cmedDoc.search_terms) ? cmedDoc.search_terms : [],
         source_version_id:     sourceVersionId,
         source_version_number: sourceVersionNumber ?? null,
         last_synced_at:        FieldValue.serverTimestamp(),
