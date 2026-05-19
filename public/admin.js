@@ -1750,6 +1750,14 @@ window.loadCmedStatus = async function loadCmedStatus() {
                     </button>`
                 : '';
 
+            const syncBtn = !isGov
+                ? `<button onclick="window.runProfilesSync('${v.id}', ${v.version})"
+                        class="text-[9px] font-bold text-emerald-400 hover:text-white bg-emerald-500/10 hover:bg-emerald-600 px-2 py-1 rounded border border-emerald-500/20 hover:border-emerald-500 transition-all flex items-center gap-1"
+                        title="Propaga form/concentration/is_high_alert do catálogo para medication_profiles">
+                        <i data-lucide="refresh-cw" class="w-3 h-3"></i> Sync
+                    </button>`
+                : '';
+
             const reviewBtn = (!isGov && aiStatus === 'completed')
                 ? `<button onclick="window.openAiReview('${v.id}', ${v.version})"
                             class="text-[9px] font-bold text-sky-400 hover:text-white bg-sky-500/10 hover:bg-sky-600 px-2 py-1 rounded border border-sky-500/20 hover:border-sky-500 transition-all flex items-center gap-1">
@@ -1783,6 +1791,7 @@ window.loadCmedStatus = async function loadCmedStatus() {
                     </div>
                     <div class="flex items-center gap-1.5 ml-2 flex-shrink-0">
                         ${reviewBtn}
+                        ${syncBtn}
                         ${regexBtn}
                         ${aiBtn}
                         ${activateBtn}
@@ -1980,6 +1989,58 @@ window.runRegexReprocess = async function runRegexReprocess(versionId, versionNu
     } catch (err) {
         console.error('[Regex Reprocess]', err);
         showToast(`Erro ao iniciar reprocessamento regex: ${err.message}`, 'error');
+    }
+};
+
+// Sincroniza medication_profiles a partir do catálogo CMED ativo (ou da versão indicada).
+// Deve ser executado APÓS o Regex Reprocess para propagar form/concentration/is_high_alert.
+window.runProfilesSync = async function runProfilesSync(versionId, versionNumber) {
+    const { isConfirmed } = await Swal.fire({
+        title: `Sync Profiles — v${versionNumber}`,
+        html: `
+            <p class="text-sm text-gray-500 mb-3">
+                Propaga os campos do catálogo CMED para <b>medication_profiles</b>
+                e <b>substance_groups</b>:
+            </p>
+            <ul class="text-left text-xs text-gray-400 space-y-1 mb-3 pl-4 list-disc">
+                <li>form, concentration, is_high_alert</li>
+                <li>control_type, hospital_only, therapeutic_class</li>
+                <li>base_cost, substances_detailed, packaging_acronyms</li>
+            </ul>
+            <p class="text-xs text-amber-500">⚠ Rode sempre após o Regex Reprocess.</p>
+        `,
+        icon: 'info',
+        showCancelButton: true,
+        confirmButtonText: 'Sincronizar',
+        cancelButtonText: 'Cancelar',
+        confirmButtonColor: '#10b981',
+    });
+    if (!isConfirmed) return;
+
+    try {
+        const { doc, setDoc, serverTimestamp } = await import('https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js');
+        const { httpsCallable } = await import('https://www.gstatic.com/firebasejs/11.6.1/firebase-functions.js');
+
+        const runId = `sync_profiles_${Date.now()}`;
+        await setDoc(doc(db, 'etl_runs', runId), {
+            type: 'profiles_sync',
+            version_id: versionId,
+            status: 'pending',
+            created_at: serverTimestamp(),
+        });
+
+        // Fire-and-forget: CF roda até 9 min; browser-side timeout é esperado
+        const syncFn = httpsCallable(functions, 'syncMedicationProfiles', { timeout: 10_000 });
+        syncFn({ versionId, runId }).catch(err => {
+            console.warn('[ProfileSync] Browser-side timeout (CF continua no backend):', err.message);
+        });
+
+        showToast(`Sync Profiles v${versionNumber} iniciado…`, 'info');
+        pollProcessingRunStatus(runId, `Sync Profiles v${versionNumber}`);
+
+    } catch (err) {
+        console.error('[ProfileSync]', err);
+        showToast(`Erro ao iniciar sync: ${err.message}`, 'error');
     }
 };
 

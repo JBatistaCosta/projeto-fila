@@ -209,11 +209,36 @@ export async function updateAiSettings(patch) {
 // Callables
 // ─────────────────────────────────────────────────────────────────────────────
 
-const _syncCallable    = httpsCallable(functions, 'syncMedicationProfiles');
+const _syncCallable    = httpsCallable(functions, 'syncMedicationProfiles', { timeout: 10_000 });
 const _enrichCallable  = httpsCallable(functions, 'enrichMedicationProfile');
 const _batchCallable   = httpsCallable(functions, 'enrichBatch');
 const _saveCallable    = httpsCallable(functions, 'saveAiSuggestions');
 
+/**
+ * Fire-and-forget: cria o doc de tracking, dispara a CF com timeout curto
+ * (CF continua rodando ~3 min no backend) e retorna { runId } imediatamente.
+ * Use watchBatchRun(runId, cb) para monitorar o progresso em tempo real.
+ */
+export async function syncProfilesStart({ versionId = null } = {}) {
+    const runId = `profsync_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
+
+    // Pré-cria doc para o watchBatchRun começar a escutar antes da CF responder
+    await setDoc(doc(db, 'etl_runs', runId), {
+        type:       'profiles_sync',
+        version_id: versionId,
+        status:     'pending',
+        created_at: serverTimestamp(),
+    });
+
+    // Dispara sem aguardar — browser-side timeout é esperado
+    _syncCallable({ versionId, runId }).catch(err => {
+        console.warn('[syncProfilesStart] Browser timeout (CF continua no backend):', err.message);
+    });
+
+    return { runId };
+}
+
+/** @deprecated Use syncProfilesStart() + watchBatchRun() — este bloqueia ~176s */
 export async function syncProfiles({ versionId = null, runId = null } = {}) {
     const result = await _syncCallable({ versionId, runId });
     return result.data;

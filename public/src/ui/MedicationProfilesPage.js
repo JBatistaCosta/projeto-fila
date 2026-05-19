@@ -2,7 +2,7 @@
 // Tabela paginada de medication_profiles + ações de sync e abertura de detalhes.
 // Usado dentro de super_admin.html (aba "Medicamentos").
 
-import { listProfiles, syncProfiles, reparseCmedStart, watchBatchRun, cancelBatchRun } from '../services/medicationProfileService.js';
+import { listProfiles, syncProfilesStart, reparseCmedStart, watchBatchRun, cancelBatchRun } from '../services/medicationProfileService.js';
 
 const ENRICHMENT_LABELS = {
     pending:        { label: 'Pendente',     cls: 'bg-slate-700 text-slate-300' },
@@ -219,29 +219,64 @@ export class MedicationProfilesPage {
     }
 
     async _handleSync() {
-        const btn = this.container.querySelector('#mp-btn-sync');
+        const btn    = this.container.querySelector('#mp-btn-sync');
         const result = this.container.querySelector('#mp-sync-result');
+
         btn.disabled = true;
-        btn.innerHTML = '<i data-lucide="loader" class="w-4 h-4 animate-spin"></i> Sincronizando…';
+        btn.innerHTML = '<i data-lucide="loader" class="w-4 h-4 animate-spin"></i> Iniciando…';
         if (window.lucide) window.lucide.createIcons();
+
+        result.classList.remove('hidden', 'border-rose-700', 'border-emerald-700');
+        result.classList.add('border-slate-700');
+        result.innerHTML = '<span class="text-slate-300">⏳ Iniciando sincronização…</span>';
+
         try {
-            const data = await syncProfiles();
-            result.classList.remove('hidden');
-            result.classList.remove('border-rose-700');
-            result.classList.add('border-emerald-700');
-            result.innerHTML = `
-                <span class="text-emerald-300 font-medium">✓ Sync concluído.</span>
-                Processados: <strong>${data.processed}</strong> ·
-                Grupos: <strong>${data.groups}</strong> ·
-                Erros: <strong>${data.errors}</strong> ·
-                Run: <code class="text-xs">${data.runId}</code>
-            `;
-            this._loadPage();
+            const { runId } = await syncProfilesStart();
+            result.innerHTML = `<span class="text-slate-300">⏳ Sync em andamento… <code class="text-xs opacity-60">${runId}</code></span>`;
+
+            // Monitoramento real-time via etl_runs (mesmo padrão do _handleReparse)
+            const unsub = await watchBatchRun(runId, (run) => {
+                if (!run) return;
+                const status    = run.status || 'running';
+                const processed = run.processed || 0;
+                const errors    = run.errors    || 0;
+                const groups    = run.groups_seen ?? run.groups ?? 0;
+
+                if (status === 'running') {
+                    result.innerHTML = `
+                        <div class="flex items-center justify-between">
+                            <span class="text-slate-300">
+                                ⏳ <strong>${processed.toLocaleString('pt-BR')}</strong> profiles sincronizados…
+                            </span>
+                            <button id="mp-sync-cancel"
+                                    class="text-xs px-2 py-1 rounded bg-rose-600 hover:bg-rose-500 text-white">
+                                Cancelar
+                            </button>
+                        </div>`;
+                    result.querySelector('#mp-sync-cancel')?.addEventListener('click', () => cancelBatchRun(runId));
+
+                } else if (status === 'completed' || status === 'cancelled') {
+                    result.classList.remove('border-slate-700');
+                    result.classList.add(status === 'completed' ? 'border-emerald-700' : 'border-rose-700');
+                    result.innerHTML = `
+                        <span class="${status === 'completed' ? 'text-emerald-300' : 'text-rose-300'} font-medium">
+                            ${status === 'completed' ? '✓ Sync concluído.' : '⛔ Sync cancelado.'}
+                        </span>
+                        Processados: <strong>${processed.toLocaleString('pt-BR')}</strong> ·
+                        Grupos: <strong>${groups.toLocaleString('pt-BR')}</strong> ·
+                        Erros: <strong>${errors}</strong>`;
+                    btn.disabled = false;
+                    btn.innerHTML = '<i data-lucide="refresh-cw" class="w-4 h-4"></i> Sincronizar com versão ativa';
+                    if (window.lucide) window.lucide.createIcons();
+                    if (typeof unsub === 'function') unsub();
+                    if (status === 'completed') this._loadPage();
+                }
+            });
+
         } catch (err) {
-            result.classList.remove('hidden');
+            result.classList.remove('border-slate-700');
             result.classList.add('border-rose-700');
             result.innerHTML = `<span class="text-rose-300">✗ Erro:</span> ${escape(err.message)}`;
-        } finally {
             btn.disabled = false;
             btn.innerHTML = '<i data-lucide="refresh-cw" class="w-4 h-4"></i> Sincronizar com versão ativa';
             if (window.lucide) window.lucide.createIcons();
