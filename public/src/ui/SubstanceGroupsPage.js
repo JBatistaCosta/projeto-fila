@@ -5,6 +5,18 @@
 import { listSubstanceGroups } from '../services/medicationProfileService.js';
 import { SubstanceGroupModal } from './SubstanceGroupModal.js';
 
+// ── Helpers de formatação PT-BR ──────────────────────────────────────────────
+/** Converte "0.5mg/mL" → "0,5mg/mL" (decimal anglo → PT-BR). */
+function toPtBrDecimal(s) {
+    if (s == null) return s;
+    return String(s).replace(/(\d)\.(\d)/g, '$1,$2');
+}
+/** Formata inteiros com separador de milhar PT-BR: 12345 → "12.345" */
+function fmtInt(n) {
+    const v = Number(n);
+    return Number.isFinite(v) ? v.toLocaleString('pt-BR') : String(n ?? '');
+}
+
 const ENRICHMENT_LABELS = {
     pending:      { label: 'Pendente',  cls: 'bg-slate-700 text-slate-300' },
     partial:      { label: 'Parcial',   cls: 'bg-amber-700 text-amber-100' },
@@ -152,14 +164,14 @@ export class SubstanceGroupsPage {
             return `
                 <tr class="hover:bg-slate-800/40 cursor-pointer sg-row" data-id="${escape(item.id)}">
                     <td class="px-4 py-3">
-                        <div class="text-white font-medium">${escape(item.display_name || item.id)}</div>
+                        <div class="text-white font-medium">${escape(toPtBrDecimal(item.display_name) || item.id)}</div>
                         <div class="text-xs text-slate-500 mt-0.5">${escape(item.substance || '?')}</div>
                     </td>
                     <td class="px-4 py-3 text-slate-300 text-xs">
-                        ${escape(item.concentration || '?')} · ${escape(item.form || '?')}
+                        ${escape(toPtBrDecimal(item.concentration) || '?')} · ${escape(item.form || '?')}
                     </td>
                     <td class="px-4 py-3 text-center">
-                        <span class="text-slate-300 font-mono text-sm">${item.member_count || 0}</span>
+                        <span class="text-slate-300 font-mono text-sm">${fmtInt(item.member_count || 0)}</span>
                     </td>
                     <td class="px-4 py-3">
                         <span class="text-[10px] px-2 py-0.5 rounded-full font-medium ${status.cls}">${status.label}</span>

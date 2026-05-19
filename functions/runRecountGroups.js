@@ -116,10 +116,14 @@ async function main() {
                     .where('substance_group_id', '==', u.ref.id).limit(1).get();
                 if (!sample.empty) {
                     const cmed = sample.docs[0].data().cmed || {};
+                    const conc = (cmed.concentration || '').replace(/(\d)\.(\d)/g, '$1,$2');
+                    const substance = cmed.name || '';
+                    const form = cmed.form || '';
                     batch.set(u.ref, {
-                        substance:     cmed.name || '',
-                        concentration: cmed.concentration || '',
-                        form:          cmed.form || '',
+                        substance,
+                        concentration: conc,
+                        form,
+                        display_name:  [substance, conc, form].filter(Boolean).join(' '),
                         member_count:  u.newCount,
                         enrichment_status: 'pending',
                         created_at:    FV.serverTimestamp(),

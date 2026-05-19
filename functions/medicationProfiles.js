@@ -62,6 +62,12 @@ function buildGroupId(cmedDoc) {
     return `${substancePart}__${concPart || 'sem_concentracao'}__${formPart}`;
 }
 
+/** Converte "0.5mg/mL" → "0,5mg/mL" (decimal PT-BR). */
+function toPtBrDecimal(s) {
+    if (s == null) return s;
+    return String(s).replace(/(\d)\.(\d)/g, '$1,$2');
+}
+
 function buildGroupDisplayName(cmedDoc) {
     const subs = Array.isArray(cmedDoc.substances_detailed) ? cmedDoc.substances_detailed : null;
     let subStr = '';
@@ -70,7 +76,7 @@ function buildGroupDisplayName(cmedDoc) {
     } else {
         subStr = cmedDoc.name || '';
     }
-    const conc = cmedDoc.concentration || '';
+    const conc = toPtBrDecimal(cmedDoc.concentration || '');
     const form = cmedDoc.form || '';
     return [subStr, conc, form].filter(Boolean).join(' ');
 }

@@ -4,6 +4,13 @@
 
 import { listProfiles, syncProfilesStart, reparseCmedStart, watchBatchRun, cancelBatchRun } from '../services/medicationProfileService.js';
 
+// ── Helper PT-BR ─────────────────────────────────────────────────────────────
+/** Converte "0.5mg/mL" → "0,5mg/mL" (decimal anglo → PT-BR). */
+function toPtBrDecimal(s) {
+    if (s == null) return s;
+    return String(s).replace(/(\d)\.(\d)/g, '$1,$2');
+}
+
 const ENRICHMENT_LABELS = {
     pending:        { label: 'Pendente',     cls: 'bg-slate-700 text-slate-300' },
     partial:        { label: 'Parcial',      cls: 'bg-amber-700 text-amber-100' },
@@ -199,7 +206,9 @@ export class MedicationProfilesPage {
             const tarja = cmed.control_type || '—';
             const tarjaCls = cmed.control_type ? 'bg-rose-800/40 text-rose-200' : 'bg-slate-700 text-slate-400';
             const name = cmed.trade_name || cmed.name || item.med_id;
-            const presentation = [cmed.concentration, cmed.form, cmed.presentation].filter(Boolean).join(' · ');
+            const presentation = toPtBrDecimal(
+                [cmed.concentration, cmed.form, cmed.presentation].filter(Boolean).join(' · ')
+            );
             return `
                 <tr class="hover:bg-slate-800/40">
                     <td class="px-4 py-3 text-slate-400 font-mono text-xs">${item.short_code || item.id.slice(0, 8)}</td>
