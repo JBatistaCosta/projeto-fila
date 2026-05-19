@@ -253,16 +253,22 @@ async function runSync({ versionId, runId, triggeredBy } = {}) {
                         const groupRef = db.collection('substance_groups').doc(groupId);
                         const subs = Array.isArray(cmed.substances_detailed) ? cmed.substances_detailed : [];
                         const isAssociation = subs.length > 1;
+                        // substance: para associações, junta todas com " + ". Para única, usa name.
+                        const substanceField = isAssociation
+                            ? subs.map(s => s.name).filter(Boolean).join(' + ')
+                            : (subs[0]?.name ?? cmed.name ?? null);
                         groupBatch.set(groupRef, {
-                            group_id: groupId,
+                            // group_id removido: é redundante com o doc id
                             display_name: buildGroupDisplayName(cmed),
-                            substance: subs[0]?.name ?? cmed.name ?? null,
+                            substance: substanceField,
                             is_association: isAssociation,
                             associated_substances: isAssociation ? subs.map(s => s.name).filter(Boolean) : [],
-                            concentration: cmed.concentration ?? null,
+                            concentration: toPtBrDecimal(cmed.concentration ?? null),
                             form: cmed.form ?? null,
                             updated_at: FieldValue.serverTimestamp(),
                             // member_count será recalculado no fim
+                            // enrichment_status: setado em runRecountGroups/runCleanGroups (não aqui
+                            //   pra não sobrescrever 'complete'/'partial' definido pelo usuário)
                         }, { merge: true });
                         groupOps++;
                     }

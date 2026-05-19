@@ -117,12 +117,19 @@ async function main() {
                 if (!sample.empty) {
                     const cmed = sample.docs[0].data().cmed || {};
                     const conc = (cmed.concentration || '').replace(/(\d)\.(\d)/g, '$1,$2');
-                    const substance = cmed.name || '';
+                    // Para associações, junta todas as substâncias com " + "
+                    const subs = Array.isArray(cmed.substances_detailed) ? cmed.substances_detailed : [];
+                    const isAssociation = subs.length > 1;
+                    const substance = isAssociation
+                        ? subs.map(s => s.name).filter(Boolean).join(' + ')
+                        : (cmed.name || '');
                     const form = cmed.form || '';
                     batch.set(u.ref, {
                         substance,
                         concentration: conc,
                         form,
+                        is_association: isAssociation,
+                        associated_substances: isAssociation ? subs.map(s => s.name).filter(Boolean) : [],
                         display_name:  [substance, conc, form].filter(Boolean).join(' '),
                         member_count:  u.newCount,
                         enrichment_status: 'pending',
