@@ -76,6 +76,26 @@ export class MedicationProfileModal {
             ? `Regras: ${matchedRules.join(', ')}`
             : (highAlertReason || 'Medicamento de alta vigilância');
 
+        // Badge de origem da substância canônica
+        const primaryId = cmed.primary_substance_id || null;
+        const substanceBadge = (() => {
+            if (!primaryId) return '';
+            if (primaryId.startsWith('dcb_')) {
+                const code = primaryId.replace('dcb_', '');
+                return `<span class="text-[10px] px-2 py-0.5 rounded-full font-bold bg-emerald-500/20 text-emerald-300 border border-emerald-500/40"
+                              title="Substância canônica DCB/ANVISA — código ${escape(code)}">
+                            DCB ${escape(code)}
+                        </span>`;
+            }
+            if (primaryId.startsWith('der_')) {
+                return `<span class="text-[10px] px-2 py-0.5 rounded-full font-bold bg-amber-500/10 text-amber-400 border border-amber-500/30"
+                              title="Substância derivada do CMED — sem código DCB definitivo">
+                            Derivada CMED
+                        </span>`;
+            }
+            return '';
+        })();
+
         modal.innerHTML = `
             <div class="px-6 py-4 border-b border-slate-800 flex items-start justify-between gap-4">
                 <div class="flex-1 min-w-0">
@@ -105,6 +125,7 @@ export class MedicationProfileModal {
                             if (!pt || !PT_LABEL[pt]) return '';
                             return `<span class="text-[10px] px-2 py-0.5 rounded-full font-bold border ${PT_CLS[pt] || 'bg-slate-700 text-slate-300 border-slate-600'}" title="Tipo ANVISA">${PT_LABEL[pt]}</span>`;
                         })()}
+                        ${substanceBadge}
                         <span class="text-xs text-slate-500 font-mono">${escape(this.profile.short_code || this.profile.med_id || '')}</span>
                     </div>
                     <h2 class="text-xl font-bold text-white truncate">${escape(cmed.trade_name || cmed.name || this.medId)}</h2>

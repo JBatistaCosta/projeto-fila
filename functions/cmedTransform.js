@@ -77,6 +77,36 @@ const MEDICAL_UPPERCASE = new Set([
     'CT', 'BL', 'AL', 'FR', 'FA', 'AMP', 'ENV', 'BIS',
     'EAN', 'MS', 'SUS', 'ANVISA', 'CMED', 'PIS', 'COFINS', 'PMVG', 'PF',
     'I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X',
+    // Siglas endócrinas / imunológicas
+    'NPH', 'LH', 'FSH', 'TSH', 'ACTH', 'GH', 'EPO', 'TPO', 'IGF',
+    // Vacinas / imunobiológicos
+    'BCG', 'MMR', 'HPV', 'DTP',
+    // Marcadores infecciosos / biologia molecular
+    'DNA', 'RNA', 'PCR', 'HIV', 'HCV', 'HBV', 'CMV',
+]);
+
+// Preposições / conectivos PT-BR — minúsculas exceto quando primeira palavra
+const PT_BR_LOWERCASE = new Set([
+    'DE', 'DO', 'DA', 'DOS', 'DAS',
+    'E', 'COM', 'SEM', 'EM', 'NO', 'NA', 'NOS', 'NAS',
+    'PARA', 'POR', 'A', 'O', 'AS', 'OS',
+]);
+
+// Modificadores de forma farmacêutica — sempre minúsculas
+const PHARMA_FORM_LOWERCASE = new Set([
+    'REVESTIDO', 'REVESTIDA',
+    'GELATINOSO', 'GELATINOSA',
+    'SUBLINGUAL', 'EFERVESCENTE',
+    'MASTIGAVEL', 'MASTIGÁVEL',
+    'LIOFILIZADO', 'LIOFILIZADA',
+    'DISPERSIVEL', 'DISPERSÍVEL',
+    'RETARD', 'PROLONGADA', 'PROLONGADO',
+    'ORAL', 'TOPICO', 'TÓPICO',
+    'INJETAVEL', 'INJETÁVEL',
+    'OFTALMICO', 'OFTÁLMICO',
+    'NASAL', 'AURICULAR', 'VAGINAL', 'RETAL',
+    'INALATORIO', 'INALATÓRIO',
+    'TRANSDERMICO', 'TRANSDÉRMICO',
 ]);
 
 // ── Embalagens ────────────────────────────────────────────────────────────────
@@ -95,11 +125,31 @@ const PACKAGING_MAP = {
 
 function formatMedicalName(str) {
     if (!str || typeof str !== 'string') return str ?? '';
-    return str.trim().toLowerCase().split(/\s+/).map(word => {
+    const words = str.trim().toLowerCase().split(/\s+/);
+    return words.map((word, idx) => {
         const clean = word.replace(/[^a-z0-9]/gi, '').toUpperCase();
+        const isFirst = idx === 0;
+
+        // Siglas com casing misto especial (exceções antes das regras gerais)
+        if (clean === 'HCG')  return 'hCG';
+        if (clean === 'GNRH') return 'GnRH';
+        if (clean === 'HIB')  return 'HiB';
+        if (clean === 'DTPA') return 'DTPa';
+
+        // 1. Siglas médicas — sempre MAIÚSCULAS
+        if (MEDICAL_UPPERCASE.has(clean)) return word.toUpperCase();
+
+        // 2. Modificadores de forma farmacêutica — sempre minúsculas
+        if (PHARMA_FORM_LOWERCASE.has(clean)) return word.toLowerCase();
+
+        // 3. Unidades de medida
         if (UNIT_LOWERCASE.has(clean)) return word.toLowerCase();
         if (UNIT_VOLUME_CASE[clean]) return UNIT_VOLUME_CASE[clean];
-        if (MEDICAL_UPPERCASE.has(clean)) return word.toUpperCase();
+
+        // 4. Preposições PT-BR — minúsculas, exceto quando primeira palavra
+        if (!isFirst && PT_BR_LOWERCASE.has(clean)) return word.toLowerCase();
+
+        // 5. Padrão: Title Case
         return word.charAt(0).toUpperCase() + word.slice(1);
     }).join(' ');
 }
@@ -262,6 +312,86 @@ function findDcbCode(substanceName) {
     if (bestEntry && bestDist <= maxDist) return bestEntry;
 
     return null;
+}
+
+/**
+ * Gera um slug seguro para uso como ID Firestore (fonte: derived_cmed).
+ * Ex: "Cloridrato de Ciclobenzaprina" → "cloridrato_de_ciclobenzaprina"
+ */
+function _slugify(str) {
+    return str.trim().toLowerCase()
+        .normalize('NFD').replace(/[̀-ͯ]/g, '')
+        .replace(/[^a-z0-9]+/g, '_')
+        .replace(/^_+|_+$/g, '');
+}
+
+/**
+ * Resolve ou cria o `substance_id` para um nome de substância bruto.
+ *
+ * Estratégia de 3 estágios:
+ *  1. Alias exato na coleção `substances` (campo aliases, array-contains)
+ *  2. Lookup DCB por Levenshtein (findDcbCode) → doc `dcb_{code}` já existe após seed
+ *  3. Cria doc derivado `der_{slug}` se não houver match
+ *
+ * @param {string}  rawName  Nome bruto da substância (ex: vindo do CMED, UPPERCASE)
+ * @param {Object}  db       Admin SDK Firestore instance
+ * @param {Map}     [cache]  Cache em memória para evitar re-resolução de nomes repetidos
+ * @returns {Promise<string|null>}  substance_id ou null se rawName inválido
+ */
+async function resolveSubstanceId(rawName, db, cache = new Map()) {
+    if (!rawName || typeof rawName !== 'string' || !rawName.trim()) return null;
+
+    const key = rawName.trim();
+    if (cache.has(key)) return cache.get(key);
+
+    const { FieldValue } = require('firebase-admin/firestore');
+
+    // 1. Alias exato (CMED costuma vir em UPPERCASE)
+    const aliasSnap = await db.collection('substances')
+        .where('aliases', 'array-contains', key.toUpperCase())
+        .limit(1).get();
+    if (!aliasSnap.empty) {
+        const id = aliasSnap.docs[0].id;
+        cache.set(key, id);
+        return id;
+    }
+
+    // 2. DCB lookup via Levenshtein
+    const dcbMatch = findDcbCode(key);
+    if (dcbMatch) {
+        const substanceId = `dcb_${dcbMatch.code}`;
+        // Registra a variação como alias para acelerar próximos lookups
+        await db.collection('substances').doc(substanceId).update({
+            aliases: FieldValue.arrayUnion(key.toUpperCase()),
+        }).catch(() => null); // doc pode ainda não existir no seed
+        cache.set(key, substanceId);
+        return substanceId;
+    }
+
+    // 3. Cria substance derivada (sem equivalente DCB)
+    const ismpResult = checkIsmpHighAlert({ name: key });
+    const canonicalName = formatMedicalName(key);
+    const derivedId = `der_${_slugify(canonicalName)}`;
+    await db.collection('substances').doc(derivedId).set({
+        dcb_code:            null,
+        name_canonical:      canonicalName,
+        name_lower:          normalizeSearch(key),
+        aliases:             [key.toUpperCase()],
+        atc_code:            null,
+        therapeutic_class:   null,
+        is_high_alert:       ismpResult.matched,
+        high_alert_rule_ids: ismpResult.matched_rules,
+        is_compound:         /\s\+\s/.test(key),
+        composition:         [],
+        source:              'derived_cmed',
+        source_confidence:   0.5,
+        edit_history:        [],
+        created_at:          FieldValue.serverTimestamp(),
+        updated_at:          FieldValue.serverTimestamp(),
+    }, { merge: true });
+
+    cache.set(key, derivedId);
+    return derivedId;
 }
 
 function parseCurrency(val) {
@@ -1164,9 +1294,11 @@ module.exports = {
     enrichDocument,
     parseAtcCode,
     normalizeFormName,
+    formatMedicalName,
     parseUnitVolume,
     checkIsmpHighAlert,
     initHighAlertRules,
     findDcbCode,
     levenshtein,
+    resolveSubstanceId,
 };

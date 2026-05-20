@@ -35,21 +35,68 @@ const MEDICAL_UPPERCASE = new Set([
     'EAN', 'MS', 'SUS', 'ANVISA', 'CMED', 'PIS', 'COFINS', 'PMVG', 'PF',
     // Algarismos romanos (Vitamina B12, etc.)
     'I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X',
+    // Siglas endócrinas / imunológicas
+    'NPH', 'LH', 'FSH', 'TSH', 'ACTH', 'GH', 'EPO', 'TPO', 'IGF',
+    // Vacinas / imunobiológicos
+    'BCG', 'MMR', 'HPV', 'DTP',
+    // Marcadores infecciosos / biologia molecular
+    'DNA', 'RNA', 'PCR', 'HIV', 'HCV', 'HBV', 'CMV',
+]);
+
+// Preposições / conectivos PT-BR — minúsculas exceto quando primeira palavra
+const PT_BR_LOWERCASE = new Set([
+    'DE', 'DO', 'DA', 'DOS', 'DAS',
+    'E', 'COM', 'SEM', 'EM', 'NO', 'NA', 'NOS', 'NAS',
+    'PARA', 'POR', 'A', 'O', 'AS', 'OS',
+]);
+
+// Modificadores de forma farmacêutica — sempre minúsculas
+const PHARMA_FORM_LOWERCASE = new Set([
+    'REVESTIDO', 'REVESTIDA', 'GELATINOSO', 'GELATINOSA',
+    'SUBLINGUAL', 'EFERVESCENTE', 'MASTIGAVEL', 'MASTIGÁVEL',
+    'LIOFILIZADO', 'LIOFILIZADA', 'DISPERSIVEL', 'DISPERSÍVEL',
+    'RETARD', 'PROLONGADA', 'PROLONGADO',
+    'ORAL', 'TOPICO', 'TÓPICO',
+    'INJETAVEL', 'INJETÁVEL', 'OFTALMICO', 'OFTÁLMICO',
+    'NASAL', 'AURICULAR', 'VAGINAL', 'RETAL',
+    'INALATORIO', 'INALATÓRIO', 'TRANSDERMICO', 'TRANSDÉRMICO',
 ]);
 
 /**
- * Converte ALL CAPS para Title Case respeitando unidades farmacêuticas.
- * Unidades de medida ficam em minúsculas (mg, g, mcg), volumes especiais (mL),
- * vias (EV, VO, IM) e siglas permanecem MAIÚSCULAS.
- * @example 'DIPIRONA SÓDICA 500MG/ML' → 'Dipirona Sódica 500mg/mL'
+ * Converte ALL CAPS para Title Case respeitando PT-BR farmacêutico.
+ * Preposições ficam em minúsculas (de, do, da…), siglas médicas MAIÚSCULAS (NPH, FSH…),
+ * modificadores de forma farmacêutica em minúsculas (revestido, sublingual…),
+ * unidades de medida em minúsculas (mg, g, mcg), volumes especiais (mL).
+ * @example 'CLORIDRATO DE CICLOBENZAPRINA 5MG' → 'Cloridrato de Ciclobenzaprina 5mg'
+ * @example 'INSULINA NPH 100UI/ML' → 'Insulina NPH 100UI/mL'
  */
 export function formatMedicalName(str) {
     if (!str || typeof str !== 'string') return str ?? '';
-    return str.trim().toLowerCase().split(/\s+/).map(word => {
+    const words = str.trim().toLowerCase().split(/\s+/);
+    return words.map((word, idx) => {
         const clean = word.replace(/[^a-z0-9]/gi, '').toUpperCase();
+        const isFirst = idx === 0;
+
+        // Siglas com casing misto especial
+        if (clean === 'HCG')  return 'hCG';
+        if (clean === 'GNRH') return 'GnRH';
+        if (clean === 'HIB')  return 'HiB';
+        if (clean === 'DTPA') return 'DTPa';
+
+        // 1. Siglas médicas — sempre MAIÚSCULAS
+        if (MEDICAL_UPPERCASE.has(clean)) return word.toUpperCase();
+
+        // 2. Modificadores de forma farmacêutica — sempre minúsculas
+        if (PHARMA_FORM_LOWERCASE.has(clean)) return word.toLowerCase();
+
+        // 3. Unidades de medida
         if (UNIT_LOWERCASE.has(clean)) return word.toLowerCase();
         if (UNIT_VOLUME_CASE[clean]) return UNIT_VOLUME_CASE[clean];
-        if (MEDICAL_UPPERCASE.has(clean)) return word.toUpperCase();
+
+        // 4. Preposições PT-BR — minúsculas, exceto quando primeira palavra
+        if (!isFirst && PT_BR_LOWERCASE.has(clean)) return word.toLowerCase();
+
+        // 5. Padrão: Title Case
         return word.charAt(0).toUpperCase() + word.slice(1);
     }).join(' ');
 }

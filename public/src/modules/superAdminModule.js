@@ -14,6 +14,7 @@ import { CmedUnknownTokensPage } from '../ui/CmedUnknownTokensPage.js';
 import { TestNotesPage } from '../ui/TestNotesPage.js';
 import { HighAlertRulesPage } from '../ui/HighAlertRulesPage.js';
 import { HighAlertProfilesPage } from '../ui/HighAlertProfilesPage.js';
+import { SubstancesPage } from '../ui/SubstancesPage.js';
 import { listPendingReview } from '../services/medicationProfileService.js';
 
 // ─── Estrutura de navegação em grupos ────────────────────────────────────────
@@ -25,6 +26,7 @@ const NAV_GROUPS = [
         tabs: [
             { key: 'medications',      label: 'Medicamentos',       icon: 'pill' },
             { key: 'groups',           label: 'Grupos (PA)',         icon: 'layers' },
+            { key: 'substances',       label: 'Substâncias',         icon: 'beaker' },
             { key: 'unknown_tokens',   label: 'Tokens parser',       icon: 'help-circle' },
         ],
     },
@@ -281,6 +283,9 @@ function switchTab(tabKey) {
         currentPage.render();
     } else if (tabKey === 'high_alert_profiles') {
         currentPage = new HighAlertProfilesPage(main);
+        currentPage.render();
+    } else if (tabKey === 'substances') {
+        currentPage = new SubstancesPage(main);
         currentPage.render();
     }
 

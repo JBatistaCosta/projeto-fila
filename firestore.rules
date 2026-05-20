@@ -304,6 +304,14 @@ service cloud.firestore {
       allow write: if false;   // somente Cloud Function via Admin SDK
     }
 
+    // --- 10l. SUBSTANCES (coleção canônica de substâncias DCB/ANVISA) ---
+    // Leitura: qualquer autenticado (exibição de badge DCB no modal)
+    // Escrita: apenas SuperAdmin (gestão de aliases, aprovação como canônica)
+    match /substances/{substanceId} {
+      allow read: if isAuthenticated();
+      allow write: if isSuperAdmin();
+    }
+
     // --- 11. TEMPLATES DE PRESCRIÇÃO DO SISTEMA (GLOBAIS) ---
     // Leitura: qualquer usuário logado (protocolos compartilhados)
     // Escrita: apenas SuperAdmins

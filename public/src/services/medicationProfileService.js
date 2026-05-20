@@ -608,3 +608,121 @@ export async function applySafetyOverride(medId, { is_high_alert_override, reaso
     const result = await fn({ medId, is_high_alert_override, reason });
     return result.data;
 }
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Substances (coleção canônica de substâncias)
+// ─────────────────────────────────────────────────────────────────────────────
+
+const substancesCol = () => collection(db, 'substances');
+
+/**
+ * Lista substâncias com filtros e paginação.
+ * @param {Object} opts
+ * @param {string|null} opts.source       'dcb' | 'derived_cmed' | 'manual' | null (todos)
+ * @param {boolean|null} opts.isHighAlert true | false | null (todos)
+ * @param {string|null} opts.search       Busca por name_lower (prefix)
+ * @param {*|null}      opts.cursor       Cursor de paginação (último doc do lote anterior)
+ * @param {number}      opts.pageSize
+ */
+export async function listSubstances({ source = null, isHighAlert = null, search = null, cursor = null, pageSize = PAGE_SIZE } = {}) {
+    const constraints = [];
+    if (source)               constraints.push(where('source', '==', source));
+    if (isHighAlert !== null) constraints.push(where('is_high_alert', '==', isHighAlert));
+    if (search) {
+        const term = search.trim().toLowerCase();
+        constraints.push(where('name_lower', '>=', term));
+        constraints.push(where('name_lower', '<=', term + ''));
+    }
+    constraints.push(orderBy('name_lower'));
+    if (cursor) constraints.push(startAfter(cursor));
+    constraints.push(limit(pageSize));
+
+    const snap = await getDocs(query(substancesCol(), ...constraints));
+    return {
+        items:   snap.docs.map(d => ({ id: d.id, ...d.data() })),
+        cursor:  snap.docs[snap.docs.length - 1] || null,
+        hasMore: snap.size === pageSize,
+    };
+}
+
+/** Busca uma substância pelo ID. */
+export async function getSubstance(substanceId) {
+    const snap = await getDoc(doc(substancesCol(), substanceId));
+    if (!snap.exists()) return null;
+    return { id: snap.id, ...snap.data() };
+}
+
+/**
+ * Atualiza campos editáveis de uma substância.
+ * @param {string} substanceId
+ * @param {Object} fields  { name_canonical, is_compound, source, ... }
+ */
+export async function updateSubstance(substanceId, fields) {
+    if (!auth.currentUser) throw new Error('Não autenticado.');
+    const ref = doc(substancesCol(), substanceId);
+    const historyEntry = {
+        at:        new Date(),
+        user_uid:  auth.currentUser.uid,
+        user_name: auth.currentUser.displayName || auth.currentUser.email || 'desconhecido',
+        fields:    Object.keys(fields),
+    };
+    await setDoc(ref, {
+        ...fields,
+        name_lower:   fields.name_canonical ? fields.name_canonical.toLowerCase() : undefined,
+        updated_at:   serverTimestamp(),
+        edit_history: arrayUnion(historyEntry),
+    }, { merge: true });
+}
+
+/**
+ * Adiciona um alias a uma substância.
+ * @param {string} substanceId
+ * @param {string} alias  String em qualquer case (será normalizada para UPPER)
+ */
+export async function addSubstanceAlias(substanceId, alias) {
+    if (!auth.currentUser) throw new Error('Não autenticado.');
+    const ref = doc(substancesCol(), substanceId);
+    const historyEntry = {
+        at:        new Date(),
+        user_uid:  auth.currentUser.uid,
+        user_name: auth.currentUser.displayName || auth.currentUser.email || 'desconhecido',
+        action:    'add_alias',
+        alias:     alias.toUpperCase(),
+    };
+    await setDoc(ref, {
+        aliases:      arrayUnion(alias.toUpperCase()),
+        updated_at:   serverTimestamp(),
+        edit_history: arrayUnion(historyEntry),
+    }, { merge: true });
+}
+
+/**
+ * Remove um alias de uma substância.
+ * @param {string} substanceId
+ * @param {string} alias
+ */
+export async function removeSubstanceAlias(substanceId, alias) {
+    if (!auth.currentUser) throw new Error('Não autenticado.');
+    const ref = doc(substancesCol(), substanceId);
+    const { arrayRemove } = await import("https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js");
+    const historyEntry = {
+        at:        new Date(),
+        user_uid:  auth.currentUser.uid,
+        user_name: auth.currentUser.displayName || auth.currentUser.email || 'desconhecido',
+        action:    'remove_alias',
+        alias:     alias.toUpperCase(),
+    };
+    await setDoc(ref, {
+        aliases:      arrayRemove(alias.toUpperCase()),
+        updated_at:   serverTimestamp(),
+        edit_history: arrayUnion(historyEntry),
+    }, { merge: true });
+}
+
+/**
+ * Aprova uma substância derivada (source: 'derived_cmed') como canônica (source: 'manual').
+ * @param {string} substanceId
+ */
+export async function approveSubstanceAsCanonical(substanceId) {
+    return updateSubstance(substanceId, { source: 'manual' });
+}

@@ -84,6 +84,66 @@
         "TINTURA": "tintura",
         "TIN": "tintura",
         "EXTRATO": "extrato",
-        "EXT": "extrato"
+        "EXT": "extrato",
+
+        "COMPRIMIDO REVESTIDO": "comprimido revestido",
+        "COMPRIMIDO EFERVESCENTE": "comprimido efervescente",
+        "COMPRIMIDO SUBLINGUAL": "comprimido sublingual",
+        "COMPRIMIDO MASTIGÁVEL": "comprimido mastigável",
+        "COMPRIMIDO MASTIGAVEL": "comprimido mastigável",
+        "COMPRIMIDO ORODISPERSÍVEL": "comprimido orodispersível",
+        "COMPRIMIDO ORODISPERSIVEL": "comprimido orodispersível",
+        "COMPRIMIDO / DRÁGEA": "comprimido / drágea",
+        "COMPRIMIDO / DRAGEA": "comprimido / drágea",
+        "COMPRIMIDO DE LIBERAÇÃO PROLONGADA": "comprimido de liberação prolongada",
+        "COMPRIMIDO DE LIBERACAO PROLONGADA": "comprimido de liberação prolongada",
+
+        "CÁPSULA GELATINOSA MOLE": "cápsula gelatinosa mole",
+        "CAPSULA GELATINOSA MOLE": "cápsula gelatinosa mole",
+        "CÁPSULA DURA": "cápsula dura",
+        "CAPSULA DURA": "cápsula dura",
+
+        "PÓ PARA INJETÁVEL": "pó para injetável",
+        "PO PARA INJETAVEL": "pó para injetável",
+        "EMULSÃO INJETÁVEL": "emulsão injetável",
+        "EMULSAO INJETAVEL": "emulsão injetável",
+        "SUSPENSÃO INJETÁVEL": "suspensão injetável",
+        "SUSPENSAO INJETAVEL": "suspensão injetável",
+        "SOLUÇÃO INJETÁVEL": "solução injetável",
+        "SOLUCAO INJETAVEL": "solução injetável",
+
+        "AEROSSOL / SPRAY": "aerossol / spray",
+        "ADESIVO TRANSDÉRMICO": "adesivo transdérmico",
+        "ADESIVO TRANSDERMICO": "adesivo transdérmico",
+
+        "GRANULADO / SACHÊ": "granulado / sachê",
+        "GRANULADO / SACHE": "granulado / sachê",
+
+        "SUSPENSÃO ORAL": "suspensão oral",
+        "SUSPENSAO ORAL": "suspensão oral",
+        "SOLUÇÃO ORAL": "solução oral",
+        "SOLUCAO ORAL": "solução oral",
+        "SOLUÇÃO TÓPICA": "solução tópica",
+        "SOLUCAO TOPICA": "solução tópica",
+        "SOLUÇÃO NASAL": "solução nasal",
+        "SOLUCAO NASAL": "solução nasal",
+        "SOLUÇÃO OTOLÓGICA": "solução otológica",
+        "SOLUCAO OTOLOGICA": "solução otológica",
+        "COLÍRIO / OFTÁLMICO": "colírio / oftálmico",
+        "COLIRIO / OFTALMICO": "colírio / oftálmico",
+
+        "PÓ PARA SUSPENSÃO ORAL": "pó para suspensão oral",
+        "PO PARA SUSPENSAO ORAL": "pó para suspensão oral",
+        "PÓ PARA SOLUÇÃO ORAL": "pó para solução oral",
+        "PO PARA SOLUCAO ORAL": "pó para solução oral",
+
+        "CREME VAGINAL": "creme vaginal",
+        "POMADA / CREME": "pomada / creme",
+
+        "SUPOSITÓRIO": "supositório",
+        "SUPOSITORIOS": "supositório",
+        "ÓVULO VAGINAL": "óvulo vaginal",
+        "OVULO VAGINAL": "óvulo vaginal",
+        "SHAMPOO MEDICINAL": "shampoo medicinal"
     }
 }
