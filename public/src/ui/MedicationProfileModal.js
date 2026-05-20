@@ -70,6 +70,11 @@ export class MedicationProfileModal {
         const parsed = getParsedPresentation(this.profile);
         const composition = renderComposition(cmed, this.group);
         const highAlertReason = this.merged?.clinical?.high_alert_reason || '';
+        const matchedRules    = Array.isArray(cmed.high_alert_matched_rules) ? cmed.high_alert_matched_rules : [];
+        const hasOverride     = !!this.profile.safety_override?.active;
+        const highAlertTooltip = matchedRules.length > 0
+            ? `Regras: ${matchedRules.join(', ')}`
+            : (highAlertReason || 'Medicamento de alta vigilância');
 
         modal.innerHTML = `
             <div class="px-6 py-4 border-b border-slate-800 flex items-start justify-between gap-4">
@@ -77,8 +82,15 @@ export class MedicationProfileModal {
                     <div class="flex items-center gap-2 mb-1 flex-wrap">
                         <span class="text-[10px] px-2 py-0.5 rounded-full font-bold border ${tarjaInfo.cls}">${escape(tarjaInfo.label)}</span>
                         ${cmed.is_high_alert ? `
-                            <span class="text-[10px] px-2 py-0.5 rounded-full font-bold bg-amber-500/20 text-amber-300 border border-amber-500/40" title="${escape(highAlertReason || 'Medicamento de alta vigilância')}">
-                                ⚠️ High-alert
+                            <span class="text-[10px] px-2 py-0.5 rounded-full font-bold bg-amber-500/20 text-amber-300 border border-amber-500/40"
+                                  title="${escape(highAlertTooltip)}">
+                                ⚠️ High-alert${hasOverride ? ' ✏' : ''}
+                            </span>
+                        ` : ''}
+                        ${hasOverride && !cmed.is_high_alert ? `
+                            <span class="text-[10px] px-2 py-0.5 rounded-full font-bold bg-slate-600/40 text-slate-400 border border-slate-600"
+                                  title="Exceção ativa: ${escape(this.profile.safety_override?.reason || '')}">
+                                ✏ Exceção alto risco
                             </span>
                         ` : ''}
                         ${cmed.hospital_only ? `
@@ -139,6 +151,37 @@ export class MedicationProfileModal {
                         ${rowKV('ATC', cmed.atc_code)}
                     </div>
                 </details>
+
+                <!-- Alto Risco & Segurança -->
+                ${cmed.is_high_alert || hasOverride ? `
+                <details class="border-b border-slate-800" open>
+                    <summary class="px-6 py-3 cursor-pointer text-sm font-semibold text-amber-400 uppercase tracking-wider flex items-center gap-2">
+                        ⚠️ Alto Risco — Detalhes
+                    </summary>
+                    <div class="px-6 pb-4 space-y-3">
+                        ${matchedRules.length > 0 ? `
+                        <div>
+                            <p class="text-xs text-slate-400 mb-2">Regras ISMP-Brasil que dispararam:</p>
+                            <div class="flex flex-wrap gap-1.5">
+                                ${matchedRules.map(r => `
+                                    <span class="text-[10px] bg-rose-500/10 text-rose-400 border border-rose-500/20 px-2 py-0.5 rounded font-mono">${escape(r)}</span>
+                                `).join('')}
+                            </div>
+                        </div>
+                        ` : `<p class="text-xs text-slate-500">Marcado por heurística (tarja preta, ATC oncológico ou imunossupressor).</p>`}
+                        ${cmed.high_alert_evaluated_at ? `
+                        <p class="text-[10px] text-slate-600">Avaliado em: ${new Date(cmed.high_alert_evaluated_at?.seconds ? cmed.high_alert_evaluated_at.seconds * 1000 : cmed.high_alert_evaluated_at).toLocaleString('pt-BR')}</p>
+                        ` : ''}
+                        ${hasOverride ? `
+                        <div class="bg-amber-900/20 border border-amber-500/20 rounded-lg px-3 py-2">
+                            <p class="text-xs text-amber-400 font-semibold mb-1">✏ Exceção institucional ativa</p>
+                            <p class="text-xs text-slate-300">${escape(this.profile.safety_override?.reason || '')}</p>
+                            <p class="text-[10px] text-slate-500 mt-1">Por: ${escape(this.profile.safety_override?.by_name || '—')}</p>
+                        </div>
+                        ` : ''}
+                    </div>
+                </details>
+                ` : ''}
 
                 <!-- Clínico (do grupo) — read-only aqui -->
                 <details class="border-b border-slate-800" open>

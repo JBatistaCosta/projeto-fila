@@ -12,6 +12,8 @@ import { AiUsagePage } from '../ui/AiUsagePage.js';
 import { AiReviewQueuePage } from '../ui/AiReviewQueuePage.js';
 import { CmedUnknownTokensPage } from '../ui/CmedUnknownTokensPage.js';
 import { TestNotesPage } from '../ui/TestNotesPage.js';
+import { HighAlertRulesPage } from '../ui/HighAlertRulesPage.js';
+import { HighAlertProfilesPage } from '../ui/HighAlertProfilesPage.js';
 import { listPendingReview } from '../services/medicationProfileService.js';
 
 // ─── Estrutura de navegação em grupos ────────────────────────────────────────
@@ -21,9 +23,18 @@ const NAV_GROUPS = [
         label: 'Catálogo',
         icon:  'database',
         tabs: [
-            { key: 'medications',   label: 'Medicamentos',     icon: 'pill' },
-            { key: 'groups',        label: 'Grupos (PA)',      icon: 'layers' },
-            { key: 'unknown_tokens', label: 'Tokens parser',   icon: 'help-circle' },
+            { key: 'medications',      label: 'Medicamentos',       icon: 'pill' },
+            { key: 'groups',           label: 'Grupos (PA)',         icon: 'layers' },
+            { key: 'unknown_tokens',   label: 'Tokens parser',       icon: 'help-circle' },
+        ],
+    },
+    {
+        key:   'safety',
+        label: 'Segurança',
+        icon:  'shield-alert',
+        tabs: [
+            { key: 'high_alert_rules',    label: 'Regras Alto Risco',   icon: 'alert-triangle' },
+            { key: 'high_alert_profiles', label: 'Meds Alto Risco',     icon: 'shield-x' },
         ],
     },
     {
@@ -264,6 +275,12 @@ function switchTab(tabKey) {
         currentPage.render();
     } else if (tabKey === 'test_notes') {
         currentPage = new TestNotesPage(main);
+        currentPage.render();
+    } else if (tabKey === 'high_alert_rules') {
+        currentPage = new HighAlertRulesPage(main);
+        currentPage.render();
+    } else if (tabKey === 'high_alert_profiles') {
+        currentPage = new HighAlertProfilesPage(main);
         currentPage.render();
     }
 

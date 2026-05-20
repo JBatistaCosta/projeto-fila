@@ -512,3 +512,99 @@ export function anvisaBularioUrl(registro) {
         ? `https://consultas.anvisa.gov.br/#/bulario/?numRegistro=${num}`
         : null;
 }
+
+// ─────────────────────────────────────────────────────────────────────────────
+// High-Alert Rules (coleção `high_alert_rules`)
+// ─────────────────────────────────────────────────────────────────────────────
+
+const rulesCol = () => collection(db, 'high_alert_rules');
+const overridesCol = () => collection(db, 'medication_safety_overrides');
+
+/** Lista todas as regras de alto risco. */
+export async function listHighAlertRules({ activeOnly = false } = {}) {
+    const constraints = [];
+    if (activeOnly) constraints.push(where('active', '==', true));
+    constraints.push(orderBy('rule_type'), orderBy('pattern'));
+    const snap = await getDocs(query(rulesCol(), ...constraints));
+    return snap.docs.map(d => ({ id: d.id, ...d.data() }));
+}
+
+/** Cria ou atualiza uma regra de alto risco. */
+export async function saveHighAlertRule(ruleId, data) {
+    if (!auth.currentUser) throw new Error('Não autenticado.');
+    const ref = ruleId ? doc(rulesCol(), ruleId) : doc(rulesCol());
+    const existing = await getDoc(ref);
+    const histEntry = {
+        at:        new Date(),
+        user_uid:  auth.currentUser.uid,
+        user_name: auth.currentUser.displayName || auth.currentUser.email || 'desconhecido',
+        action:    existing.exists ? 'edit' : 'create',
+    };
+    await setDoc(ref, {
+        ...data,
+        updated_at:   serverTimestamp(),
+        created_at:   existing.exists ? (existing.data().created_at || serverTimestamp()) : serverTimestamp(),
+        edit_history: arrayUnion(histEntry),
+    }, { merge: true });
+    return ref.id;
+}
+
+/** Ativa ou desativa uma regra. */
+export async function toggleHighAlertRule(ruleId, active) {
+    if (!auth.currentUser) throw new Error('Não autenticado.');
+    const ref = doc(rulesCol(), ruleId);
+    await setDoc(ref, {
+        active,
+        updated_at: serverTimestamp(),
+        edit_history: arrayUnion({
+            at:        new Date(),
+            user_uid:  auth.currentUser.uid,
+            user_name: auth.currentUser.displayName || auth.currentUser.email || 'desconhecido',
+            action:    active ? 'activate' : 'deactivate',
+        }),
+    }, { merge: true });
+}
+
+/**
+ * Lista profiles com cmed.is_high_alert === true (paginado).
+ * Opcionalmente filtra por matched_rule_id.
+ */
+export async function listHighAlertProfiles({ matchedRule = null, cursor = null, pageSize = PAGE_SIZE } = {}) {
+    const constraints = [where('cmed.is_high_alert', '==', true)];
+    if (matchedRule) {
+        constraints.push(where('cmed.high_alert_matched_rules', 'array-contains', matchedRule));
+    }
+    constraints.push(orderBy('cmed.name_lower'));
+    if (cursor) constraints.push(startAfter(cursor));
+    constraints.push(limit(pageSize));
+
+    const snap = await getDocs(query(profilesCol(), ...constraints));
+    return {
+        items:   snap.docs.map(d => ({ id: d.id, ...d.data() })),
+        cursor:  snap.docs[snap.docs.length - 1] || null,
+        hasMore: snap.size === pageSize,
+    };
+}
+
+/** Lista overrides de segurança de um profile. */
+export async function listSafetyOverrides(medId) {
+    const snap = await getDocs(query(
+        overridesCol(),
+        where('med_id', '==', medId),
+        orderBy('created_at', 'desc'),
+    ));
+    return snap.docs.map(d => ({ id: d.id, ...d.data() }));
+}
+
+/**
+ * Aplica override de segurança via Cloud Function.
+ * @param {string} medId
+ * @param {Object} opts
+ * @param {boolean}  opts.is_high_alert_override  true = forçar alto risco; false = forçar NÃO alto risco
+ * @param {string}   opts.reason                  Justificativa obrigatória
+ */
+export async function applySafetyOverride(medId, { is_high_alert_override, reason }) {
+    const fn = httpsCallable(functions, 'applySafetyOverride');
+    const result = await fn({ medId, is_high_alert_override, reason });
+    return result.data;
+}

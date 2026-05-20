@@ -8,7 +8,7 @@ const textToSpeech = require('@google-cloud/text-to-speech');
 const logger = require("firebase-functions/logger");
 const { archivePatientData } = require("./history.js");
 const { getAuth } = require("firebase-admin/auth");
-const { transformRows, loadToFirestore, applyGovPrices, reprocessRegexFields, normalizeSearch, enrichDocument } = require("./cmedTransform.js");
+const { transformRows, loadToFirestore, applyGovPrices, reprocessRegexFields, normalizeSearch, enrichDocument, initHighAlertRules } = require("./cmedTransform.js");
 const { syncMedicationProfiles, runSync: runProfilesSync } = require("./medicationProfiles.js");
 const { enrichMedicationProfile, enrichBatch, saveAiSuggestions } = require("./aiEnrichment.js");
 const { onBulaUpload } = require("./bulaPipeline.js");
@@ -32,6 +32,22 @@ const ALLOWED_CORS_ORIGINS = [
 ];
 
 initializeApp();
+
+// Carrega regras de alto risco do Firestore na inicialização da Cloud Function.
+// Cache em memória por toda a vida do container (cold-start recarrega automaticamente).
+(async () => {
+    try {
+        const db = getFirestore();
+        const snap = await db.collection('high_alert_rules').where('active', '==', true).get();
+        if (!snap.empty) {
+            const rules = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+            initHighAlertRules(rules);
+            logger.info(`[HighAlert] ${rules.length} regras carregadas do Firestore.`);
+        }
+    } catch (err) {
+        logger.warn('[HighAlert] Falha ao carregar regras do Firestore — usando JSON estático.', err.message);
+    }
+})();
 
 const resendKey    = defineSecret("RESEND_API_KEY");
 const geminiKey    = defineSecret("GEMINI_API_KEY");
@@ -2717,3 +2733,106 @@ exports.onBulaUpload            = onBulaUpload;
 exports.reparseCmedPresentations = reparseCmedPresentations;
 exports.markUnknownTokenResolved = markUnknownTokenResolved;
 exports.fetchBulaAnvisa          = fetchBulaAnvisa;
+
+// ─────────────────────────────────────────────────────────────────────────────
+// SEGURANÇA — Exceções de alto risco (medication_safety_overrides)
+// ─────────────────────────────────────────────────────────────────────────────
+
+/**
+ * applySafetyOverride — cria ou atualiza uma exceção de segurança para um profile.
+ *
+ * Parâmetros:
+ *   medId               {string}  ID do medication_profile
+ *   is_high_alert_override {boolean} true = forçar alto risco; false = remover marcação
+ *   reason              {string}  Justificativa obrigatória (min 10 chars)
+ *
+ * Efeitos:
+ *   1. Cria/atualiza `medication_safety_overrides/{medId}` com auditoria.
+ *   2. Atualiza `medication_profiles/{medId}`:
+ *        cmed.is_high_alert = is_high_alert_override
+ *        safety_override = { active: true, is_high_alert: ..., reason: ..., by, at }
+ */
+exports.applySafetyOverride = onCall(
+    { region: 'southamerica-east1', cors: ALLOWED_CORS_ORIGINS },
+    async (request) => {
+        if (!request.auth) {
+            throw new HttpsError('unauthenticated', 'Autenticação necessária.');
+        }
+
+        const { medId, is_high_alert_override, reason } = request.data || {};
+
+        if (!medId || typeof medId !== 'string') {
+            throw new HttpsError('invalid-argument', 'medId obrigatório.');
+        }
+        if (typeof is_high_alert_override !== 'boolean') {
+            throw new HttpsError('invalid-argument', 'is_high_alert_override deve ser boolean.');
+        }
+        if (!reason || typeof reason !== 'string' || reason.trim().length < 10) {
+            throw new HttpsError('invalid-argument', 'reason deve ter pelo menos 10 caracteres.');
+        }
+
+        const db         = getFirestore();
+        const FieldValue = require('firebase-admin/firestore').FieldValue;
+        const userUid    = request.auth.uid;
+        const userName   = request.auth.token?.name || request.auth.token?.email || userUid;
+
+        // Verifica se é SuperAdmin (lê user_profiles)
+        const profileSnap = await db.collection('user_profiles').doc(userUid).get();
+        if (!profileSnap.exists || profileSnap.data()?.isSuperAdmin !== true) {
+            throw new HttpsError('permission-denied', 'Apenas SuperAdmins podem criar exceções de segurança.');
+        }
+
+        // Verifica se o profile existe
+        const profileRef = db.collection('medication_profiles').doc(medId);
+        const profileDoc = await profileRef.get();
+        if (!profileDoc.exists) {
+            throw new HttpsError('not-found', `Profile ${medId} não encontrado.`);
+        }
+
+        const now = new Date();
+        const overrideRef = db.collection('medication_safety_overrides').doc(medId);
+
+        const overrideData = {
+            med_id:                medId,
+            is_high_alert_override,
+            reason:                reason.trim(),
+            created_by_uid:        userUid,
+            created_by_name:       userName,
+            created_at:            FieldValue.serverTimestamp(),
+            updated_at:            FieldValue.serverTimestamp(),
+            history: FieldValue.arrayUnion({
+                action:              is_high_alert_override ? 'mark_high_alert' : 'remove_high_alert',
+                reason:              reason.trim(),
+                by_uid:              userUid,
+                by_name:             userName,
+                at:                  now,
+            }),
+        };
+
+        const profileUpdate = {
+            'cmed.is_high_alert': is_high_alert_override,
+            'safety_override': {
+                active:        true,
+                is_high_alert: is_high_alert_override,
+                reason:        reason.trim(),
+                by_uid:        userUid,
+                by_name:       userName,
+                at:            FieldValue.serverTimestamp(),
+            },
+            updated_at: FieldValue.serverTimestamp(),
+        };
+
+        const batch = db.batch();
+        batch.set(overrideRef, overrideData, { merge: true });
+        batch.update(profileRef, profileUpdate);
+        await batch.commit();
+
+        logger.info(`[SafetyOverride] ${userUid} → ${medId}: is_high_alert=${is_high_alert_override}`);
+
+        return {
+            success: true,
+            medId,
+            is_high_alert_override,
+        };
+    }
+);

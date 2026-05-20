@@ -288,6 +288,22 @@ service cloud.firestore {
       allow read, write: if isSuperAdmin();
     }
 
+    // --- 10j. HIGH ALERT RULES (regras ISMP-Brasil de medicamentos de alto risco) ---
+    // Leitura: SuperAdmin (gestão) + qualquer autenticado (leitura para exibição no modal/catálogo)
+    // Escrita: apenas SuperAdmin (gestão de regras via UI)
+    match /high_alert_rules/{ruleId} {
+      allow read: if isAuthenticated();
+      allow write: if isSuperAdmin();
+    }
+
+    // --- 10k. MEDICATION SAFETY OVERRIDES (exceções por produto) ---
+    // Criadas exclusivamente pela CF applySafetyOverride (Admin SDK, bypass de regras).
+    // Leitura para SuperAdmin (auditoria).
+    match /medication_safety_overrides/{medId} {
+      allow read: if isSuperAdmin();
+      allow write: if false;   // somente Cloud Function via Admin SDK
+    }
+
     // --- 11. TEMPLATES DE PRESCRIÇÃO DO SISTEMA (GLOBAIS) ---
     // Leitura: qualquer usuário logado (protocolos compartilhados)
     // Escrita: apenas SuperAdmins

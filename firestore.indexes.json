@@ -259,6 +259,70 @@
           "order": "DESCENDING"
         }
       ]
+    },
+    {
+      "collectionGroup": "medication_profiles",
+      "queryScope": "COLLECTION",
+      "fields": [
+        {
+          "fieldPath": "cmed.is_high_alert",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "cmed.name_lower",
+          "order": "ASCENDING"
+        }
+      ]
+    },
+    {
+      "collectionGroup": "medication_profiles",
+      "queryScope": "COLLECTION",
+      "fields": [
+        {
+          "fieldPath": "cmed.is_high_alert",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "cmed.high_alert_matched_rules",
+          "arrayConfig": "CONTAINS"
+        },
+        {
+          "fieldPath": "cmed.name_lower",
+          "order": "ASCENDING"
+        }
+      ]
+    },
+    {
+      "collectionGroup": "high_alert_rules",
+      "queryScope": "COLLECTION",
+      "fields": [
+        {
+          "fieldPath": "active",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "rule_type",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "pattern",
+          "order": "ASCENDING"
+        }
+      ]
+    },
+    {
+      "collectionGroup": "medication_safety_overrides",
+      "queryScope": "COLLECTION",
+      "fields": [
+        {
+          "fieldPath": "med_id",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "created_at",
+          "order": "DESCENDING"
+        }
+      ]
     }
   ],
   "fieldOverrides": [

@@ -18,9 +18,43 @@ try { ISMP_DATA = require('./data/ismp_high_alert.json'); } catch (e) { /* dados
 try { FORM_TAXONOMY = require('./data/form_taxonomy.json'); } catch (e) { /* dados opcionais */ }
 try { DCB_DATA = require('./data/dcb.json'); } catch (e) { /* dados opcionais */ }
 
-const ISMP_SET = new Set((ISMP_DATA.substances || []).map(s => String(s).toLowerCase()));
-const ISMP_ATC_PREFIXES = ISMP_DATA.atc_prefixes_high_alert || [];
+let ISMP_SET = new Set((ISMP_DATA.substances || []).map(s => String(s).toLowerCase()));
+let ISMP_ATC_PREFIXES = ISMP_DATA.atc_prefixes_high_alert || [];
 const FORM_SYNONYMS = FORM_TAXONOMY.synonyms || {};
+
+// Mapa de ruleId → pattern (preenchido quando regras vêm do Firestore)
+let _ruleBySubstance = new Map(); // pattern → ruleId
+let _ruleByAtc       = new Map(); // atcPrefix → ruleId
+let _rulesLoaded     = false;
+
+/**
+ * initHighAlertRules — substitui os dados ISMP estáticos por regras vindas do Firestore.
+ * Chamado uma vez no boot da Cloud Function (index.js).
+ *
+ * @param {Array<{id:string, rule_type:string, pattern:string, active:boolean}>} rules
+ */
+function initHighAlertRules(rules) {
+    const substanceSet = new Set();
+    const subMap = new Map();
+    const atcMap = new Map();
+
+    for (const r of rules) {
+        if (!r.active) continue;
+        if (r.rule_type === 'substance') {
+            const p = String(r.pattern).toLowerCase();
+            substanceSet.add(p);
+            subMap.set(p, r.id);
+        } else if (r.rule_type === 'atc_prefix') {
+            atcMap.set(String(r.pattern).toUpperCase(), r.id);
+        }
+    }
+
+    ISMP_SET           = substanceSet;
+    ISMP_ATC_PREFIXES  = [...atcMap.keys()];
+    _ruleBySubstance   = subMap;
+    _ruleByAtc         = atcMap;
+    _rulesLoaded       = true;
+}
 
 // Mapa DCB: nome normalizado → { code, name }
 const DCB_MAP = new Map();
@@ -935,7 +969,17 @@ function normalizeFormName(formStr) {
     return formStr.toLowerCase().trim();
 }
 
+/**
+ * checkIsmpHighAlert — verifica se um medicamento é de alto risco (ISMP-Brasil).
+ *
+ * @param {Object} med  Doc do medicamento (fields: name, substances_detailed, atc_code)
+ * @returns {{ matched: boolean, matched_rules: string[] }}
+ *   matched_rules contém os IDs das regras que dispararam (quando regras do Firestore
+ *   estão carregadas); caso contrário contém placeholders "sub_*" / "atc_*".
+ */
 function checkIsmpHighAlert(med) {
+    const matched_rules = [];
+
     // 1. Match direto pelo nome do princípio
     const candidates = [];
     if (med.name) candidates.push(String(med.name).toLowerCase());
@@ -945,19 +989,26 @@ function checkIsmpHighAlert(med) {
         }
     }
     for (const c of candidates) {
-        // Normaliza diacríticos para comparação
         const norm = c.normalize('NFD').replace(/[̀-ͯ]/g, '');
         for (const ismp of ISMP_SET) {
-            if (norm.includes(ismp)) return true;
+            if (norm.includes(ismp)) {
+                const ruleId = _ruleBySubstance.get(ismp) || `sub_${ismp.replace(/[^a-z0-9]+/g, '_')}`;
+                if (!matched_rules.includes(ruleId)) matched_rules.push(ruleId);
+            }
         }
     }
+
     // 2. Match por prefixo ATC
     if (med.atc_code) {
         for (const prefix of ISMP_ATC_PREFIXES) {
-            if (med.atc_code.startsWith(prefix)) return true;
+            if (med.atc_code.startsWith(prefix)) {
+                const ruleId = _ruleByAtc.get(prefix) || `atc_${prefix.toLowerCase()}`;
+                if (!matched_rules.includes(ruleId)) matched_rules.push(ruleId);
+            }
         }
     }
-    return false;
+
+    return { matched: matched_rules.length > 0, matched_rules };
 }
 
 function parseUnitVolume(unitVolume) {
@@ -1014,8 +1065,11 @@ function enrichDocument(data) {
     // 6. is_high_alert via ISMP (substitui heurística simples como autoritativo,
     //    mas preserva original em is_high_alert_heuristic).
     out.is_high_alert_heuristic = !!data.is_high_alert;
-    const ismpHit = checkIsmpHighAlert({ ...data, atc_code: out.atc_code || data.atc_code });
-    out.is_high_alert = ismpHit || !!data.is_high_alert;
+    const ismpResult = checkIsmpHighAlert({ ...data, atc_code: out.atc_code || data.atc_code });
+    out.is_high_alert = ismpResult.matched || !!data.is_high_alert;
+    if (ismpResult.matched_rules.length > 0) {
+        out.high_alert_matched_rules = ismpResult.matched_rules;
+    }
 
     // 7. DCB lookup — tenta casar cada substância com o registro DCB/ANVISA
     const substances = data.substances_detailed || [];
@@ -1112,6 +1166,7 @@ module.exports = {
     normalizeFormName,
     parseUnitVolume,
     checkIsmpHighAlert,
+    initHighAlertRules,
     findDcbCode,
     levenshtein,
 };
