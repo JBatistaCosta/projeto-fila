@@ -3,6 +3,7 @@
 // Lista, cria, edita e ativa/desativa regras em `high_alert_rules`.
 
 import { listHighAlertRules, saveHighAlertRule, toggleHighAlertRule } from '../services/medicationProfileService.js';
+import { HelpPanel } from './HelpPanel.js';
 
 function esc(s) { return String(s ?? '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
 
@@ -33,9 +34,16 @@ export class HighAlertRulesPage {
                         enriquecimento de medicamentos (backfill não automático).
                     </p>
                 </div>
-                <button id="ha-btn-new" class="flex items-center gap-2 px-4 py-2 rounded-lg bg-rose-700 hover:bg-rose-600 text-white text-sm font-medium">
-                    <i data-lucide="plus" class="w-4 h-4"></i> Nova regra
-                </button>
+                <div class="flex items-center gap-2">
+                    <button id="ha-help-btn"
+                            title="Ajuda sobre regras de alto risco"
+                            class="w-9 h-9 flex items-center justify-center rounded-full border border-slate-600
+                                   text-slate-400 hover:text-white hover:border-indigo-500 hover:bg-indigo-950
+                                   transition-colors text-base font-bold shrink-0">?</button>
+                    <button id="ha-btn-new" class="flex items-center gap-2 px-4 py-2 rounded-lg bg-rose-700 hover:bg-rose-600 text-white text-sm font-medium">
+                        <i data-lucide="plus" class="w-4 h-4"></i> Nova regra
+                    </button>
+                </div>
             </div>
 
             <!-- Filtros -->
@@ -125,6 +133,7 @@ export class HighAlertRulesPage {
     }
 
     _bindEvents() {
+        this.container.querySelector('#ha-help-btn')?.addEventListener('click', () => HelpPanel.open('high_alert_rules'));
         this.container.querySelector('#ha-btn-apply')?.addEventListener('click', () => this._loadRules());
         this.container.querySelector('#ha-filter-q')?.addEventListener('keydown', e => { if (e.key === 'Enter') this._loadRules(); });
         this.container.querySelector('#ha-btn-new')?.addEventListener('click', () => this._openModal(null));

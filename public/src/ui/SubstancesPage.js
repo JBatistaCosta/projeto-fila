@@ -10,6 +10,7 @@ import {
     removeSubstanceAlias,
     approveSubstanceAsCanonical,
 } from '../services/medicationProfileService.js';
+import { HelpPanel } from './HelpPanel.js';
 
 function esc(s) { return String(s ?? '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
 
@@ -50,6 +51,11 @@ export class SubstancesPage {
                         Derivadas do CMED podem ser aprovadas como canônicas após revisão.
                     </p>
                 </div>
+                <button id="sub-help-btn"
+                        title="Ajuda sobre substâncias canônicas"
+                        class="w-9 h-9 flex items-center justify-center rounded-full border border-slate-600
+                               text-slate-400 hover:text-white hover:border-indigo-500 hover:bg-indigo-950
+                               transition-colors text-base font-bold shrink-0">?</button>
             </div>
 
             <!-- Filtros -->
@@ -161,6 +167,8 @@ export class SubstancesPage {
     }
 
     _bindEvents() {
+        this.container.querySelector('#sub-help-btn')?.addEventListener('click', () => HelpPanel.open('substances'));
+
         this.container.querySelector('#sub-btn-filter').addEventListener('click', () => {
             this.filterQuery     = this.container.querySelector('#sub-filter-q').value.trim();
             this.filterSource    = this.container.querySelector('#sub-filter-source').value;

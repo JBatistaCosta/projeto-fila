@@ -2835,4 +2835,105 @@ exports.applySafetyOverride = onCall(
             is_high_alert_override,
         };
     }
+
+// ─── updateDcbData ────────────────────────────────────────────────────────────
+/**
+ * Callable CF — atualiza a coleção `substances/` com entradas DCB fornecidas pelo front.
+ *
+ * Payload: {
+ *   entries: Array<{ code: string, name: string }>,
+ *   force?: boolean   — se true, sobrescreve inclusive source:'manual'
+ * }
+ *
+ * Retorna: { processed, created, updated, skipped }
+ */
+exports.updateDcbData = onCall(
+    { region: 'southamerica-east1', cors: ALLOWED_CORS_ORIGINS },
+    async (request) => {
+        if (!request.auth) {
+            throw new HttpsError('unauthenticated', 'Autenticação necessária.');
+        }
+
+        const db  = getFirestore();
+        const uid = request.auth.uid;
+
+        // Verifica Super Admin
+        const userSnap = await db.collection('user_profiles').doc(uid).get();
+        if (!userSnap.exists || userSnap.data().isSuperAdmin !== true) {
+            throw new HttpsError('permission-denied', 'Apenas Super Admins podem atualizar o DCB.');
+        }
+
+        const { entries, force = false } = request.data || {};
+
+        if (!Array.isArray(entries) || entries.length === 0) {
+            throw new HttpsError('invalid-argument', 'entries deve ser um array não vazio.');
+        }
+
+        // Importa helpers de transformação (já carregados no módulo)
+        const { normalizeSearch, checkIsmpHighAlert } = require('./cmedTransform.js');
+
+        const BATCH_SIZE = 400;
+        let created = 0, updated = 0, skipped = 0;
+
+        for (let i = 0; i < entries.length; i += BATCH_SIZE) {
+            const chunk = entries.slice(i, i + BATCH_SIZE);
+            const batch = db.batch();
+
+            for (const entry of chunk) {
+                const code = String(entry.code ?? '').trim().replace(/^0+/, '').padStart(4, '0');
+                const name = String(entry.name ?? '').trim();
+                if (!code || !name) { skipped++; continue; }
+
+                const substanceId  = `dcb_${code}`;
+                const substanceRef = db.collection('substances').doc(substanceId);
+
+                // Lê o doc atual para decidir se atualiza ou pula
+                const existing = await substanceRef.get();
+
+                if (existing.exists && existing.data().source === 'manual' && !force) {
+                    skipped++;
+                    continue;
+                }
+
+                const ismpResult = checkIsmpHighAlert({ name }) || {};
+
+                const nameNorm = normalizeSearch(name);
+
+                const payload = {
+                    dcb_code:             code,
+                    name_canonical:       name,
+                    name_lower:           nameNorm,
+                    is_high_alert:        ismpResult.matched       ?? false,
+                    high_alert_rule_ids:  ismpResult.matched_rules ?? [],
+                    is_compound:          /\s\+\s/.test(name),
+                    source:               existing.exists ? (existing.data().source ?? 'dcb') : 'dcb',
+                    source_confidence:    1.0,
+                    updated_at:           FieldValue.serverTimestamp(),
+                };
+
+                if (!existing.exists) {
+                    payload.created_at    = FieldValue.serverTimestamp();
+                    payload.aliases       = [name.toUpperCase()];
+                    payload.composition   = [];
+                    payload.atc_code      = null;
+                    payload.edit_history  = [];
+                    created++;
+                } else {
+                    // Adiciona o nome atual como alias se ainda não estiver
+                    payload.aliases = FieldValue.arrayUnion(name.toUpperCase());
+                    updated++;
+                }
+
+                batch.set(substanceRef, payload, { merge: true });
+            }
+
+            await batch.commit();
+        }
+
+        const processed = created + updated + skipped;
+        logger.info(`[updateDcbData] uid=${uid} — ${processed} processadas, ${created} criadas, ${updated} atualizadas, ${skipped} ignoradas`);
+
+        return { processed, created, updated, skipped };
+    }
+);
 );

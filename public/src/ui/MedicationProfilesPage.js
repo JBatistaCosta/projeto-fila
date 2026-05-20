@@ -3,6 +3,7 @@
 // Usado dentro de super_admin.html (aba "Medicamentos").
 
 import { listProfiles, syncProfilesStart, reparseCmedStart, watchBatchRun, cancelBatchRun } from '../services/medicationProfileService.js';
+import { HelpPanel } from './HelpPanel.js';
 
 // ── Helper PT-BR ─────────────────────────────────────────────────────────────
 /** Converte "0.5mg/mL" → "0,5mg/mL" (decimal anglo → PT-BR). */
@@ -39,7 +40,12 @@ export class MedicationProfilesPage {
                         Espelho do CMED com enriquecimento clínico. Edição apenas Super Admin.
                     </p>
                 </div>
-                <div class="flex gap-2">
+                <div class="flex gap-2 items-center">
+                    <button id="mp-help-btn"
+                            title="Ajuda sobre importação CMED"
+                            class="w-9 h-9 flex items-center justify-center rounded-full border border-slate-600
+                                   text-slate-400 hover:text-white hover:border-indigo-500 hover:bg-indigo-950
+                                   transition-colors text-base font-bold shrink-0">?</button>
                     <button id="mp-btn-reparse"
                             title="Re-processa cmed.presentation em todos os profiles (popula cmed.parsed)"
                             class="px-3 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-medium flex items-center gap-2 transition-colors border border-slate-700">
@@ -122,6 +128,7 @@ export class MedicationProfilesPage {
     }
 
     _bindEvents() {
+        this.container.querySelector('#mp-help-btn')?.addEventListener('click', () => HelpPanel.open('cmed_import'));
         this.container.querySelector('#mp-btn-sync').addEventListener('click', () => this._handleSync());
         this.container.querySelector('#mp-btn-reparse').addEventListener('click', () => this._handleReparse());
 

@@ -15,6 +15,7 @@ import { TestNotesPage } from '../ui/TestNotesPage.js';
 import { HighAlertRulesPage } from '../ui/HighAlertRulesPage.js';
 import { HighAlertProfilesPage } from '../ui/HighAlertProfilesPage.js';
 import { SubstancesPage } from '../ui/SubstancesPage.js';
+import { DcbUpdatePage } from '../ui/DcbUpdatePage.js';
 import { listPendingReview } from '../services/medicationProfileService.js';
 
 // ─── Estrutura de navegação em grupos ────────────────────────────────────────
@@ -27,6 +28,7 @@ const NAV_GROUPS = [
             { key: 'medications',      label: 'Medicamentos',       icon: 'pill' },
             { key: 'groups',           label: 'Grupos (PA)',         icon: 'layers' },
             { key: 'substances',       label: 'Substâncias',         icon: 'beaker' },
+            { key: 'dcb_update',       label: 'Atualizar DCB',       icon: 'clipboard-list' },
             { key: 'unknown_tokens',   label: 'Tokens parser',       icon: 'help-circle' },
         ],
     },
@@ -286,6 +288,9 @@ function switchTab(tabKey) {
         currentPage.render();
     } else if (tabKey === 'substances') {
         currentPage = new SubstancesPage(main);
+        currentPage.render();
+    } else if (tabKey === 'dcb_update') {
+        currentPage = new DcbUpdatePage(main);
         currentPage.render();
     }
 

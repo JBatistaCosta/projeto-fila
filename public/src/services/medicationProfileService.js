@@ -726,3 +726,16 @@ export async function removeSubstanceAlias(substanceId, alias) {
 export async function approveSubstanceAsCanonical(substanceId) {
     return updateSubstance(substanceId, { source: 'manual' });
 }
+
+// ─── DCB Update ───────────────────────────────────────────────────────────────
+
+/**
+ * Chama a CF `updateDcbData` para upsert em massa de entradas DCB na coleção substances/.
+ * @param {{ entries: Array<{code:string, name:string}>, force?: boolean }} opts
+ * @returns {Promise<{ processed: number, created: number, updated: number, skipped: number }>}
+ */
+export async function updateDcbData({ entries, force = false } = {}) {
+    const fn = httpsCallable(functions, 'updateDcbData', { timeout: 120_000 });
+    const res = await fn({ entries, force });
+    return res.data;
+}
