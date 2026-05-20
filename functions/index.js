@@ -2835,6 +2835,7 @@ exports.applySafetyOverride = onCall(
             is_high_alert_override,
         };
     }
+);
 
 // ─── updateDcbData ────────────────────────────────────────────────────────────
 /**
@@ -2935,5 +2936,4 @@ exports.updateDcbData = onCall(
 
         return { processed, created, updated, skipped };
     }
-);
 );
