@@ -66,6 +66,7 @@ import {
 
 import { PharmacyDashboard } from './ui/PharmacyDashboard.js';
 import { calcPharmacyStatus } from './services/pharmacyValidationService.js';
+import { fetchPreferences, clearPreferencesCache } from './services/userPreferencesService.js';
 import { calculateExpiration } from './modules/prescriptionModule.js';
 import { nursingModule, initNursingModule, batchCloseAttendances } from './modules/nursingModule.js';
 import { doctorTemplateEngine } from './services/DoctorTemplateEngine.js';
@@ -594,7 +595,14 @@ async function handleUserLogin(user) {
 
     try {
         const profileRef = doc(db, 'user_profiles', user.uid);
-        const profileSnap = await getDoc(profileRef);
+        // Carrega profile e preferências em paralelo (preferências não bloqueiam o resto do login)
+        const [profileSnap] = await Promise.all([
+            getDoc(profileRef),
+            fetchPreferences(user.uid).catch(err => {
+                console.warn('[main] Falha ao carregar preferências do usuário:', err?.message);
+                return null;
+            }),
+        ]);
 
         let institutionIds = [];
 
@@ -1543,6 +1551,8 @@ function handleUserLogout(user) {
     if (user && user.isAnonymous) signOut(auth);
     // Limpar chave de criptografia da memória ao fazer logout
     _unitEncryptionKey = null;
+    // Limpar cache de preferências do usuário (P1.5)
+    clearPreferencesCache();
     state.user = null;
     state.prescModal = null;
     clearAllListeners();

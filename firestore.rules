@@ -43,6 +43,12 @@ service cloud.firestore {
       }
     }
 
+    // --- 1b. PREFERÊNCIAS DO USUÁRIO ---
+    // Preferências de UI/impressão/prescrição (P1.5). Apenas o próprio usuário lê/escreve.
+    match /user_preferences/{userId} {
+      allow read, write: if request.auth != null && request.auth.uid == userId;
+    }
+
     // --- 2. INSTITUIÇÕES (CORE) ---
     match /institutions/{institutionId} {
       allow read: if isSuperAdmin() ||
