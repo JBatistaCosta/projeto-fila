@@ -1615,8 +1615,70 @@ function handleQrCodeMode() {
 
 // --- RENDERIZAÇÃO E NAVEGAÇÃO ---
 
+// ── Global anti-destructive-render guard ──────────────────────────────────
+// Qualquer view pode ser reconstruída via innerHTML a qualquer momento por
+// causa do onSnapshot global de pacientes (dispara para QUALQUER alteração
+// em QUALQUER paciente da instituição, mesmo sem relação com a tela atual).
+// Antes, apenas 'triage' tinha proteção manual contra isso; 'doctor',
+// 'nursing', 'radiology', 'inpatient', 'pharmacy', 'billing' e 'reception'
+// destruíam e recriavam o DOM incondicionalmente a cada snapshot, apagando
+// o texto que o usuário estivesse digitando (input/textarea/Quill) naquele
+// exato instante. Esta guarda é genérica e cobre QUALQUER campo editável em
+// QUALQUER lugar do documento — inclusive modais fora da view atual (ex:
+// PrescriptionModal, CertificateModal, que são anexados a document.body) —
+// para que abrir/editar um modal nunca fique sujeito ao ciclo de render()
+// da view por trás dele. O render() destrutivo é adiado enquanto o usuário
+// digita e é re-executado automaticamente assim que o campo perder o foco
+// (blur) ou ficar ~1.5s sem novas teclas.
+let _pendingRenderEl = null;
+
+function _findEditableFocus() {
+    const ae = document.activeElement;
+    if (!ae) return null;
+    const isEditable = ae.tagName === 'TEXTAREA' || ae.tagName === 'INPUT' || ae.isContentEditable;
+    return isEditable ? ae : null;
+}
+
+function _armDeferredRender(el) {
+    _pendingRenderEl = el;
+    const reschedule = () => {
+        clearTimeout(el._deferredRenderTimer);
+        el._deferredRenderTimer = setTimeout(() => _flushDeferredRender(el), 1500);
+    };
+    reschedule();
+    if (!el._deferredRenderBound) {
+        el._deferredRenderBound = true;
+        el.addEventListener('input', reschedule);
+        el.addEventListener('blur', function onBlur() {
+            el.removeEventListener('input', reschedule);
+            el.removeEventListener('blur', onBlur);
+            el._deferredRenderBound = false;
+            _flushDeferredRender(el);
+        });
+    }
+}
+
+function _flushDeferredRender(el) {
+    clearTimeout(el._deferredRenderTimer);
+    el._deferredRenderTimer = null;
+    if (_pendingRenderEl === el) _pendingRenderEl = null;
+    if (state._renderPending) {
+        state._renderPending = false;
+        render();
+    }
+}
+
 function render() {
     if (!state.user || !state.currentView) return;
+
+    const _editingEl = _findEditableFocus();
+    if (_editingEl) {
+        state._renderPending = true;
+        _armDeferredRender(_editingEl);
+        updateSidebarUI(); // seguro: não destrói DOM de views ou modais em edição
+        return;
+    }
+    state._renderPending = false;
 
     // ── Cursor guard: preservar posição do cursor em textareas/inputs durante re-renders ──
     const _rAE = document.activeElement;
@@ -1825,8 +1887,15 @@ function render() {
         if (state._doctorActiveTab && state._doctorActiveTab !== 'prescriptions') {
             window.setDoctorActiveTab(state._doctorActiveTab);
         }
-        // Init SOAP Quill editors if a patient is selected AND the DOM containers actually exist
-        if (window.selectedDoctorPatientId && document.getElementById('doctor-subj-editor')) {
+        // Init SOAP Quill editors if a patient is selected AND the DOM containers actually exist.
+        // Só destrói/recria os editores Quill quando o paciente realmente mudou (ou quando eles
+        // ainda não existem) — evita reinicialização desnecessária a cada render de "catch-up"
+        // (pós-blur/idle) que agora ocorre para o MESMO paciente.
+        const _soapNeedsRemount = window.selectedDoctorPatientId
+            && document.getElementById('doctor-subj-editor')
+            && (window._soapEditorsPatientId !== window.selectedDoctorPatientId || !window._soapEditors?.subjective?.quill);
+        if (_soapNeedsRemount) {
+            window._soapEditorsPatientId = window.selectedDoctorPatientId;
             (async () => {
                 const { DoctorSOAPEditor } = await import('./ui/DoctorSOAPEditor.js');
                 window._soapEditors?.subjective?.destroy();
@@ -4652,18 +4721,26 @@ document.body.addEventListener('input', (e) => {
 
     // Nursing evolution draft auto-save
     if (e.target.matches('#timeline-new-evolution')) {
-        const pid = e.target.closest('[data-patient-id]')?.dataset?.patientId || window.selectedDoctorPatientId;
+        const pid = _resolveNursingAttendedPatientId();
         if (window._nursEvolDraftTimer) clearTimeout(window._nursEvolDraftTimer);
         window._nursEvolDraftTimer = setTimeout(() => saveNursEvolDraft(pid), 400);
     }
 
     // Nursing vitals draft auto-save
     if (e.target.matches('#nurs-pa, #nurs-fc, #nurs-fr, #nurs-temp, #nurs-spo2, #nurs-glic')) {
-        const pid = e.target.closest('[data-patient-id]')?.dataset?.patientId || window.selectedDoctorPatientId;
+        const pid = _resolveNursingAttendedPatientId();
         if (window._nursVitalsDraftTimer) clearTimeout(window._nursVitalsDraftTimer);
         window._nursVitalsDraftTimer = setTimeout(() => saveNursVitalsDraft(pid), 400);
     }
 });
+
+// O textarea de evolução e os inputs de sinais vitais da enfermagem não têm nenhum
+// ancestral com [data-patient-id] (só os botões de ação têm data-id), então o rascunho
+// SEMPRE caía no fallback errado (window.selectedDoctorPatientId — o paciente do MÉDICO,
+// não o da enfermagem), gravando a chave errada no localStorage e nunca sendo recuperado.
+function _resolveNursingAttendedPatientId() {
+    return state.patients?.find(p => p.nursingAttendedBy === state.user?.uid)?.id || null;
+}
 
 // Adicione 'async' aqui para permitir o upload
 document.body.addEventListener('change', async (e) => {
