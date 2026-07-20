@@ -316,8 +316,17 @@ function renderAttendancePanel(patient, state, queueCollapsed) {
     // Drafts
     const estId = state.establishmentId || 'x';
     const _nursEvolDraft = (() => {
-        try { return localStorage.getItem(`draft_nurs_evol_${estId}_${patient.id}`) || ''; } catch (_) { return ''; }
+        try {
+            const raw = localStorage.getItem(`draft_nurs_evol_${estId}_${patient.id}`);
+            if (!raw) return '';
+            // saveNursEvolDraft() grava {value, ss, se} — suporta também string legada
+            let d;
+            try { d = JSON.parse(raw); } catch (_) { return raw; }
+            return (typeof d === 'string' ? d : (d?.value || ''));
+        } catch (_) { return ''; }
     })();
+    const _nursEvolDraftEsc = _nursEvolDraft
+        .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
     const _nursVitalsDraft = (() => {
         try { return JSON.parse(localStorage.getItem(`draft_nurs_vitals_${estId}_${patient.id}`) || 'null'); } catch (_) { return null; }
     })();
@@ -477,7 +486,7 @@ function renderAttendancePanel(patient, state, queueCollapsed) {
                         <textarea id="timeline-new-evolution" rows="2"
                                   class="flex-1 text-xs border border-slate-200 rounded px-2 py-1.5 outline-none resize-none
                                          focus:ring-2 focus:ring-blue-500/20 focus:border-blue-400 placeholder:text-slate-300"
-                                  placeholder="Registrar evolução, intercorrência...">${_nursEvolDraft}</textarea>
+                                  placeholder="Registrar evolução, intercorrência...">${_nursEvolDraftEsc}</textarea>
                         <button data-action="nursing-save-evolution" data-id="${patient.id}"
                                 class="self-end px-3 py-1.5 bg-blue-600 text-white rounded text-xs font-bold hover:bg-blue-700 transition shrink-0">
                             ✈️
