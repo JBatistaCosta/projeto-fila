@@ -1,0 +1,38 @@
+name: Deploy to Firebase (manual)
+
+# Disparo manual apenas — nenhum push/merge aciona deploy automaticamente.
+# Vá em Actions > Deploy to Firebase (manual) > Run workflow.
+on:
+  workflow_dispatch:
+    inputs:
+      targets:
+        description: 'Alvo do "firebase deploy --only" (ex.: hosting | hosting,firestore,storage | hosting,firestore,functions,storage)'
+        required: false
+        default: 'hosting'
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Instalar dependências das Functions
+        working-directory: functions
+        run: npm ci
+
+      - name: Autenticar no Google Cloud
+        uses: google-github-actions/auth@v2
+        with:
+          credentials_json: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+
+      - name: Instalar Firebase CLI
+        run: npm install -g firebase-tools
+
+      - name: Deploy
+        run: firebase deploy --project fila-atendimento-472912 --only "${{ github.event.inputs.targets }}" --non-interactive
