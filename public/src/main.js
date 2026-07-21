@@ -6859,7 +6859,11 @@ window.handlePrintPatientSheetPro = async function handlePrintPatientSheetPro(pa
             if (_triageTs) _set('ficha-triage-hora', _triageTs.toTimeString().substring(0, 5));
 
             // ── Nome do enfermeiro (a) de triagem ──
-            _set('ficha-enfermeiro-nome', patient.triageNurseName || '');
+            // Mesmo padrão do ficha-atendente (Recepção): usa quem realmente fez a
+            // triagem quando gravado; só cai para o usuário logado no momento da
+            // impressão se o campo estiver em branco (ex: registros antigos, sem
+            // este dado persistido).
+            _set('ficha-enfermeiro-nome', patient.triageNurseName || state.userDisplayName || '');
 
             // ── Horário de Alta / encerramento do atendimento ──
             // Quando o print é disparado a partir do finalize (finishDoctorConsultation),
