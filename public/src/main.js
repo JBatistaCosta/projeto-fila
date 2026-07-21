@@ -1888,12 +1888,18 @@ function render() {
             window.setDoctorActiveTab(state._doctorActiveTab);
         }
         // Init SOAP Quill editors if a patient is selected AND the DOM containers actually exist.
-        // Só destrói/recria os editores Quill quando o paciente realmente mudou (ou quando eles
-        // ainda não existem) — evita reinicialização desnecessária a cada render de "catch-up"
-        // (pós-blur/idle) que agora ocorre para o MESMO paciente.
+        // IMPORTANTE: activeViewElement.innerHTML = Templates.doctor(...) (acima) SEMPRE recria um
+        // container #doctor-subj-editor/#doctor-obj-editor NOVO e VAZIO. O objeto _soapEditors ainda
+        // existe e ainda tem .quill definido mesmo quando isso acontece — ele só aponta para um DOM
+        // órfão, desconectado da página. Por isso a checagem de "precisa remontar" NÃO pode se basear
+        // só em "o paciente mudou?": tem que verificar se o container ATUAL (o que está de fato na
+        // tela agora) já contém um .ql-editor vivo. Sem isso, o editor fica com a caixa vazia e não
+        // editável sempre que o mount acontece para o MESMO paciente após o container ser recriado.
+        const _subjContainerEl = document.getElementById('doctor-subj-editor');
+        const _soapAlreadyMounted = !!_subjContainerEl?.querySelector('.ql-editor');
         const _soapNeedsRemount = window.selectedDoctorPatientId
-            && document.getElementById('doctor-subj-editor')
-            && (window._soapEditorsPatientId !== window.selectedDoctorPatientId || !window._soapEditors?.subjective?.quill);
+            && _subjContainerEl
+            && (!_soapAlreadyMounted || window._soapEditorsPatientId !== window.selectedDoctorPatientId);
         if (_soapNeedsRemount) {
             window._soapEditorsPatientId = window.selectedDoctorPatientId;
             (async () => {
@@ -8523,6 +8529,13 @@ window.submitTriageForm = async function (id) {
         return;
     }
 
+    // Nome do(a) enfermeiro(a) responsável — usado pela Ficha de Atendimento
+    // (ficha-enfermeiro-nome). Antes só era gravado no fluxo de reclassificação;
+    // na triagem inicial o campo nunca era escrito, então a ficha saía sempre
+    // em branco nesse campo para o caso comum (sem reclassificação).
+    const _triageNurseName = (JSON.parse(localStorage.getItem('triageSettings') || '{}')['triage-name'])
+        || state.user?.displayName || state.user?.email || 'Enfermagem';
+
     try {
         await StatusEngine.executeTransition(patientId, STATUS.AWAITING_APPOINTMENT, state.user.uid, {
             priority: priority,
@@ -8531,7 +8544,8 @@ window.submitTriageForm = async function (id) {
             gender: gender, // backward compat
             isPriority: document.getElementById('triage-is-priority')?.checked || false,
             triageTimestamp: serverTimestamp(),
-            triagedBy: state.user.uid
+            triagedBy: state.user.uid,
+            triageNurseName: _triageNurseName
         });
 
         // care_timeline — triage Encounter event
