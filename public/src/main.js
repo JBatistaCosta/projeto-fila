@@ -6856,16 +6856,26 @@ window.handlePrintPatientSheetPro = async function handlePrintPatientSheetPro(pa
             _set('ficha-enfermeiro-nome', patient.triageNurseName || '');
 
             // ── Horário de Alta / encerramento do atendimento ──
-            const _finishRaw = patient.finishTimestamp ?? patient.doctorNotes?.finishedAt ?? null;
+            // Quando o print é disparado a partir do finalize (finishDoctorConsultation),
+            // ele acontece ANTES da escrita de finishTimestamp/doctorNotes.finishedAt no
+            // Firestore — nesse caso patient.* ainda não tem esse dado. _snap.finishedAt
+            // (capturado sincronamente no momento do finalize) resolve isso; na ausência
+            // de qualquer fonte, cai para "agora", igual ao fallback já usado em ficha-data/horario.
+            const _finishRaw = _snap?.finishedAt ?? patient.finishTimestamp ?? patient.doctorNotes?.finishedAt ?? null;
             const _finishTs = _finishRaw?.seconds
                 ? new Date(_finishRaw.seconds * 1000)
-                : (_finishRaw instanceof Date ? _finishRaw : null);
-            if (_finishTs) _set('ficha-hora-alta', _finishTs.toTimeString().substring(0, 5));
+                : (_finishRaw instanceof Date ? _finishRaw : new Date());
+            _set('ficha-hora-alta', _finishTs.toTimeString().substring(0, 5));
 
             // ── Médico responsável e CRM ──
+            // Mesma lógica: no print disparado pelo finalize, patient.doctorNotes ainda é
+            // o valor ANTERIOR (ou inexistente). Prioriza o snapshot; na ausência de
+            // dado salvo, resolve a partir da sessão atual (PrintUtils.resolveDoctorInfo),
+            // igual a handlePrintAIH e às demais impressões do sistema.
             const _dn = patient.doctorNotes || {};
-            _set('ficha-medico-nome', _dn.attendedByName || '');
-            _set('ficha-medico-crm',  _dn.attendedByCRM  || '');
+            const _sessionDoctor = PrintUtils.resolveDoctorInfo(state.user);
+            _set('ficha-medico-nome', _snap?.doctorName || _dn.attendedByName || _sessionDoctor.doctorName || '');
+            _set('ficha-medico-crm',  _snap?.doctorCRM  || _dn.attendedByCRM  || _sessionDoctor.doctorCRM  || '');
 
             // ── Anamnese: Subjetivo (esquerda) + Objetivo/Exame Físico (direita) ──
             const notes = patient.doctorNotes || {};
@@ -10494,9 +10504,17 @@ window.finishDoctorConsultation = async function (patientId) {
         // encontre conteúdo mesmo que o debounce de 400 ms ainda não tenha disparado.
         saveDoctorDraft(patientId);
 
+        // Resolve nome e CRM do médico ANTES do print/snapshot — reaproveitado tanto
+        // na ficha impressa quanto no doctorNotes gravado no Firestore logo abaixo.
+        const { doctorName: _dnName, doctorCRM: _dnCRM } = PrintUtils.resolveDoctorInfo(state.user);
+
         // Snapshot síncrono ANTES de qualquer await — editores Quill, CID10,
         // urgencyItems e condutas ainda vivos aqui. O finalize limpa tudo adiante,
         // e o print é async; sem snapshot, populateAndPrint leria globais zerados.
+        // Inclui também nome/CRM do médico e o horário de alta: no momento do print
+        // (disparado ANTES da escrita de doctorNotes/finishTimestamp no Firestore),
+        // patient.doctorNotes ainda reflete o estado ANTERIOR ao atendimento atual —
+        // sem este snapshot, a ficha sairia com médico/CRM/hora de alta em branco.
         const _preFinalizeSnap = (() => {
             try {
                 const ed = window._soapEditors;
@@ -10536,6 +10554,9 @@ window.finishDoctorConsultation = async function (patientId) {
                     diagnoses: (window._cid10State?.diagnoses || []).slice(),
                     urgencyPrescriptions: (window._urgencyItems || []).slice(),
                     condutas: (window._condutas || []).slice(),
+                    doctorName: _dnName || '',
+                    doctorCRM: _dnCRM || '',
+                    finishedAt: new Date(),
                 };
             } catch (_) { return null; }
         })();
@@ -10577,8 +10598,8 @@ window.finishDoctorConsultation = async function (patientId) {
         };
         const _subjHTML = subjEditor?.getHTML() || '';
         const _objHTML  = objEditor?.getHTML()  || '';
-        // Resolve nome e CRM do médico para gravar no histórico
-        const { doctorName: _dnName, doctorCRM: _dnCRM } = PrintUtils.resolveDoctorInfo(state.user);
+        // Nome e CRM do médico já foram resolvidos acima (_dnName/_dnCRM), antes do
+        // prompt de impressão, e reaproveitados aqui para o histórico no Firestore.
         const doctorNotes = {
             // Structured SOAP fields (rich HTML)
             subjective: _subjHTML,
