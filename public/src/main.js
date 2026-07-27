@@ -3584,7 +3584,12 @@ function setupAllListeners() {
 
         for (const cp of newCalledPatients) {
             const prevTs = state._calledTimestamps[cp.id] || 0;
-            const newTs = cp.callTimestamp?.seconds || 0;
+            // Precisão de milissegundos (seconds*1000 + nanoseconds/1e6) — só usar
+            // `.seconds` faz duas chamadas no mesmo segundo empatarem e a mais nova
+            // deixar de disparar o áudio (mesma classe de bug corrigida em panelCore.js).
+            const newTs = cp.callTimestamp?.seconds
+                ? cp.callTimestamp.seconds * 1000 + (cp.callTimestamp.nanoseconds || 0) / 1e6
+                : 0;
             if (newTs > prevTs) {
                 state._calledTimestamps[cp.id] = newTs;
                 if (state.currentView === 'panel' && state.isPanelAudioActive) {

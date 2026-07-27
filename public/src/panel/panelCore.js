@@ -10,6 +10,19 @@ import { getQueueIdForPatient, buildCallDest } from './roomResolver.js';
 
 const MAX_HISTORY_DEFAULT = 8;
 
+// Firestore Timestamp só tem resolução de segundos em `.seconds` — duas chamadas
+// no mesmo segundo (comum quando mais de um atendente chama pacientes quase ao
+// mesmo tempo) empatam na comparação e o desempate por nanossegundos é perdido.
+// Usa milissegundos completos (seconds*1000 + nanoseconds/1e6) para comparar/
+// ordenar chamados com precisão real, evitando que uma chamada mais nova deixe
+// de ser detectada como "nova" (e portanto nunca seja anunciada/exibida).
+function _tsMs(ts) {
+    if (!ts) return 0;
+    if (typeof ts.toMillis === 'function') return ts.toMillis();
+    if (typeof ts.seconds === 'number') return ts.seconds * 1000 + (ts.nanoseconds || 0) / 1e6;
+    return 0;
+}
+
 export class PanelCore {
     /**
      * @param {object} args
@@ -74,9 +87,24 @@ export class PanelCore {
 
         try {
             const snap = await getDocs(collection(this.db, `institutions/${this.instId}/queues`));
-            this._queues = snap.docs
+            const matched = snap.docs
                 .filter(d => queueIds.includes(d.id))
                 .map(d => ({ id: d.id, ...d.data() }));
+
+            if (matched.length === 0) {
+                // queueIds configurados, mas NENHUM bateu com filas existentes (ex: fila
+                // renomeada/excluída após a configuração do painel). Sem este fallback,
+                // getQueueIdForPatient() retorna null para TODO paciente (this._queues
+                // vazio) e o painel fica mudo/parado — sem chamado, sem áudio, sem erro
+                // visível — em vez de cair para "painel aberto" como no caso sem config.
+                console.warn(
+                    `[PanelCore] queueIds configurados (${queueIds.join(', ')}) não correspondem a nenhuma fila existente em institutions/${this.instId}/queues — caindo para painel aberto (mostra todas as chamadas).`
+                );
+                this._queues = [{ id: '__all__', callerLocationIds: [] }];
+                return;
+            }
+
+            this._queues = matched;
         } catch (e) {
             console.warn('[PanelCore] failed to load queues:', e);
             this._queues = [{ id: '__all__', callerLocationIds: [] }];
@@ -105,7 +133,7 @@ export class PanelCore {
                 .filter(p => !p.isDeleted)
                 .filter(p => getQueueIdForPatient(p, this._queues) !== null)
                 // Ordenação client-side por callTimestamp desc (mais recente primeiro)
-                .sort((a, b) => (b.callTimestamp?.seconds || 0) - (a.callTimestamp?.seconds || 0));
+                .sort((a, b) => _tsMs(b.callTimestamp) - _tsMs(a.callTimestamp));
 
             // Sem chamados ativos → limpa display e cancela timer
             if (called.length === 0) {
@@ -120,8 +148,8 @@ export class PanelCore {
             // Calcula quanto tempo falta para o display expirar.
             // Se callTimestamp não estiver disponível (serverTimestamp pendente),
             // assume chamada recentíssima e usa o TTL completo.
-            const topAgeMs = top.callTimestamp?.seconds
-                ? (Date.now() - top.callTimestamp.seconds * 1000)
+            const topAgeMs = top.callTimestamp
+                ? (Date.now() - _tsMs(top.callTimestamp))
                 : 0;
             const displayRemainingMs = CALL_DISPLAY_TTL_MS - topAgeMs;
 
@@ -133,7 +161,7 @@ export class PanelCore {
             }
 
             const isNew = top.id !== this._lastCallId
-                || (top.callTimestamp?.seconds || 0) > (this._currentCall?.callTimestamp?.seconds || 0);
+                || _tsMs(top.callTimestamp) > _tsMs(this._currentCall?.callTimestamp);
 
             this._currentCall = top;
 
