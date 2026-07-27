@@ -87,9 +87,24 @@ export class PanelCore {
 
         try {
             const snap = await getDocs(collection(this.db, `institutions/${this.instId}/queues`));
-            this._queues = snap.docs
+            const matched = snap.docs
                 .filter(d => queueIds.includes(d.id))
                 .map(d => ({ id: d.id, ...d.data() }));
+
+            if (matched.length === 0) {
+                // queueIds configurados, mas NENHUM bateu com filas existentes (ex: fila
+                // renomeada/excluída após a configuração do painel). Sem este fallback,
+                // getQueueIdForPatient() retorna null para TODO paciente (this._queues
+                // vazio) e o painel fica mudo/parado — sem chamado, sem áudio, sem erro
+                // visível — em vez de cair para "painel aberto" como no caso sem config.
+                console.warn(
+                    `[PanelCore] queueIds configurados (${queueIds.join(', ')}) não correspondem a nenhuma fila existente em institutions/${this.instId}/queues — caindo para painel aberto (mostra todas as chamadas).`
+                );
+                this._queues = [{ id: '__all__', callerLocationIds: [] }];
+                return;
+            }
+
+            this._queues = matched;
         } catch (e) {
             console.warn('[PanelCore] failed to load queues:', e);
             this._queues = [{ id: '__all__', callerLocationIds: [] }];
