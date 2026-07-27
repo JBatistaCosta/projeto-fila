@@ -12,18 +12,23 @@ let failedAttempts = 0;
 let isLocked = false;
 let isInputBlocked = false; // Debounce do teclado/botoes
 
-const TIMEOUT_LIMIT = 3 * 60 * 60 * 1000; // 3 Horas (Hard Timeout)
+const TIMEOUT_LIMIT = 3 * 60 * 60 * 1000; // 3 Horas SEM interação (mouse/teclado/toque) — timeout por inatividade
 const PING_INTERVAL = 60 * 1000; // Checa 1 vez por minuto
 const PIN_IDLE_LIMIT = 20 * 1000; // 20 Segundos parado apaga a digitação do PIN do modal
 
 /**
  * Inicializa a orquestração do módulo de Segurança.
  * Deve ser chamado logo após o _completeLogin com o DOM do app já injetado.
+ *
+ * Ordem importa: startSessionTimers() roda ANTES de setupActivityListeners()
+ * para poder checar o `last_activity_timestamp` de ANTES deste boot (ex: aba
+ * ficou parada em segundo plano e recarregou) — setupActivityListeners()
+ * sobrescreve esse valor para "agora" assim que é chamado.
  */
 export function initSecurityModule() {
+    startSessionTimers();
     setupActivityListeners();
     checkPinRegistration();
-    startSessionTimers();
 }
 
 /**
@@ -56,18 +61,22 @@ function setupActivityListeners() {
 
 /**
  * Inicia cronómetro mestre. Executa de minuto a minuto.
- * Inclui verificação síncrona imediata para cobrir o caso de F5 após Hard Timeout.
+ * Timeout é por INATIVIDADE: baseado em last_activity_timestamp (última
+ * interação de mouse/teclado/toque), não em quando o login aconteceu — usuário
+ * ativo continuamente nunca é derrubado por essa checagem.
+ * Inclui verificação síncrona imediata para cobrir o caso de F5 após o limite
+ * de inatividade já ter estourado com a aba em segundo plano.
  */
 function startSessionTimers() {
-    const sessionStart = parseInt(sessionStorage.getItem('session_start_time'));
-    if (!sessionStart) {
+    if (!sessionStorage.getItem('session_start_time')) {
         sessionStorage.setItem('session_start_time', Date.now().toString());
     }
 
-    // [FIX-1] Verificação imediata: se o Hard Timeout já foi ultrapassado ao
-    // carregar/recarregar a página (F5), bloqueia antes de montar qualquer UI.
-    const _startTs = parseInt(sessionStorage.getItem('session_start_time'));
-    if (_startTs && (Date.now() - _startTs) >= TIMEOUT_LIMIT) {
+    // [FIX-1] Verificação imediata: se o limite de inatividade já foi
+    // ultrapassado ao carregar/recarregar a página (F5, aba reativada após
+    // ficar em segundo plano), bloqueia antes de montar qualquer UI.
+    const _lastActivity = parseInt(sessionStorage.getItem('last_activity_timestamp'));
+    if (_lastActivity && (Date.now() - _lastActivity) >= TIMEOUT_LIMIT) {
         handleHardTimeout();
         return; // Não instala o interval — a sessão está encerrada.
     }
@@ -77,23 +86,23 @@ function startSessionTimers() {
     activityInterval = setInterval(() => {
         if (isLocked) return;
 
-        const startTimestamp = parseInt(sessionStorage.getItem('session_start_time'));
         const lastActivity = parseInt(sessionStorage.getItem('last_activity_timestamp'));
         const now = Date.now();
+        if (!lastActivity) return; // ainda sem nenhuma interação registrada nesta sessão
 
-        // Checar Hard Timeout
-        if (now - startTimestamp >= TIMEOUT_LIMIT) {
+        // Checar timeout de inatividade
+        if (now - lastActivity >= TIMEOUT_LIMIT) {
             handleHardTimeout();
             return;
         }
 
-        // Warning de 5 Minutos Finais
-        if (now - startTimestamp >= (TIMEOUT_LIMIT - (5 * 60 * 1000))) {
+        // Warning de 5 Minutos Finais (de inatividade)
+        if (now - lastActivity >= (TIMEOUT_LIMIT - (5 * 60 * 1000))) {
             const warned = sessionStorage.getItem('timeout_warned');
             if (warned !== 'true') {
                 if (window.Toastify) {
                     Toastify({
-                        text: "Sua sessão técnica expira em 5 minutos. Salve seu trabalho.",
+                        text: "Por inatividade, sua sessão expira em 5 minutos. Mova o mouse ou toque na tela para continuar.",
                         duration: 8000,
                         close: true,
                         gravity: "top",
@@ -103,6 +112,10 @@ function startSessionTimers() {
                 }
                 sessionStorage.setItem('timeout_warned', 'true');
             }
+        } else if (sessionStorage.getItem('timeout_warned') === 'true') {
+            // Usuário voltou a interagir antes do timeout final — permite avisar
+            // de novo caso fique inativo outra vez mais adiante.
+            sessionStorage.setItem('timeout_warned', 'false');
         }
 
     }, PING_INTERVAL);
@@ -110,15 +123,17 @@ function startSessionTimers() {
 
 /**
  * Tratamento exclusivo para Refresh (F5).
- * Se tivermos em sessão mas o gap for alto (1h mudo de tab, minimizado), deslogar o contexto.
+ * Se a última interação registrada for mais antiga que o limite de inatividade
+ * (aba minimizada/em segundo plano por horas), invalida a sessão em cache.
  * Retorna true se deve matar.
  */
 export function validateSessionOnRefresh() {
     const lastActivity = parseInt(sessionStorage.getItem('last_activity_timestamp'));
     const now = Date.now();
 
-    // Alinhado ao Hard Timeout (3h). Antes era 1h e causava logout silencioso no F5,
-    // apagando contextSettings e derrubando o acesso do usuário sem aviso.
+    // Mesmo limite de inatividade (3h) do timeout principal — antes era 1h e
+    // causava logout silencioso no F5, apagando contextSettings e derrubando
+    // o acesso do usuário sem aviso.
     if (lastActivity && (now - lastActivity > TIMEOUT_LIMIT)) {
         return false;
     }
@@ -126,7 +141,7 @@ export function validateSessionOnRefresh() {
 }
 
 /**
- * Lança o Hard Timeout da Sessão. Bloqueia a UI e limpa variáveis de criptografia.
+ * Lança o timeout de inatividade da sessão. Bloqueia a UI e limpa variáveis de criptografia.
  */
 function handleHardTimeout() {
     isLocked = true;
@@ -143,7 +158,7 @@ function handleHardTimeout() {
     if (!window._requirePin) {
         if (window.Toastify) {
             Toastify({
-                text: "Sessão expirada por tempo (3h). Faça login novamente.",
+                text: "Sessão expirada por inatividade (3h sem uso). Faça login novamente.",
                 duration: 4000,
                 gravity: "top",
                 position: "center",
@@ -333,6 +348,14 @@ function hideLockScreen() {
     isLocked = false;
     currentPinInput = "";
     clearPinTimers();
+
+    // Reinicia o relógio de inatividade a partir de agora — sem isso, o próximo
+    // tick do interval (até 60s depois) veria last_activity_timestamp ainda
+    // parado no momento em que o timeout disparou (updateTime() não atualiza
+    // enquanto isLocked=true) e re-bloquearia a tela imediatamente após o
+    // usuário acabar de desbloquear com o PIN correto.
+    sessionStorage.setItem('last_activity_timestamp', Date.now().toString());
+    sessionStorage.setItem('timeout_warned', 'false');
 
     const container = document.getElementById('security-lock-screen');
     const panel = document.getElementById('lock-screen-panel');
