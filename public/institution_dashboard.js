@@ -1909,7 +1909,19 @@ window.pairTvDevice = async function () {
         );
 
         if (snap.empty) {
-            showToast('Código não encontrado ou já utilizado.', 'error');
+            // Diagnóstico mais preciso: existe algum dispositivo com este código,
+            // só que não está mais PENDING? Isso normalmente significa que o código
+            // já rotacionou (a TV gera um novo automaticamente a cada 5 minutos,
+            // mostrando um contador na tela) — diferente de um código digitado errado.
+            const anySnap = await getDocs(
+                query(collection(db, 'tv_pairings'), where('code', '==', code), limit(1))
+            );
+            showToast(
+                anySnap.empty
+                    ? 'Código não encontrado. Confira se digitou certo.'
+                    : 'Este código expirou (a TV renova automaticamente a cada 5 min). Veja o código atual na tela da TV.',
+                'error'
+            );
             return;
         }
 
@@ -1962,6 +1974,12 @@ window.unlinkTvDevice = async function (deviceId) {
             linked_location_ids: [],
             locationName:        null,
             instName:            null,
+            // Limpa o código antigo: sem isso, o código usado da ÚLTIMA vez que essa
+            // TV foi pareada continuava gravado no doc (a TV, uma vez LINKED, nunca
+            // mais grava/rotaciona code). Um código velho — de dias atrás, por exemplo,
+            // anotado ou lembrado por alguém — voltaria a "funcionar" para reparear
+            // mesmo não sendo o código atual exibido na tela da TV.
+            code:                null,
             updatedAt:           serverTimestamp()
         });
         showToast('Dispositivo desvinculado.');

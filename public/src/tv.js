@@ -64,12 +64,18 @@ function updateCountdown(remainingMs) {
     if (!el) return;
     if (remainingMs <= 0) {
         el.textContent = 'A renovar…';
+        el.classList.remove('code-timer-warning');
         return;
     }
     const totalSec = Math.ceil(remainingMs / 1000);
     const m = String(Math.floor(totalSec / 60)).padStart(2, '0');
     const s = String(totalSec % 60).padStart(2, '0');
-    el.innerHTML = `Renova em <span class="font-mono text-indigo-400">${m}:${s}</span>`;
+    // Últimos 60s: destaca em âmbar para deixar claro que o código está prestes a
+    // renovar — antes o contador ficava discreto o tempo todo e passava
+    // despercebido enquanto alguém preenchia o formulário de pareamento.
+    el.classList.toggle('code-timer-warning', totalSec <= 60);
+    const colorClass = totalSec <= 60 ? 'text-amber-400' : 'text-indigo-400';
+    el.innerHTML = `Renova em <span class="font-mono ${colorClass}">${m}:${s}</span>`;
 }
 
 async function requestWakeLock() {
