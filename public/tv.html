@@ -75,6 +75,11 @@
             50% { opacity: 0.3; }
         }
         .pulse-dot { animation: pulse-dot 1.5s ease-in-out infinite; }
+
+        /* Destaca o contador de renovação do código nos últimos 60s — sem isso
+           passa despercebido enquanto alguém preenche o formulário de pareamento
+           e o código expira/rotaciona sem aviso visível. */
+        .code-timer-warning { font-weight: 700; animation: pulse-dot 1.5s ease-in-out infinite; }
     </style>
 </head>
 <body class="bg-slate-950 text-white">

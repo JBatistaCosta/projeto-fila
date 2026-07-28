@@ -133,7 +133,22 @@ async function doPair(instId, code, panelId, roomIds) {
         where('status', '==', 'PENDING'),
         limit(1),
     ));
-    if (snap.empty) throw new Error('Código não encontrado ou já utilizado.');
+    if (snap.empty) {
+        // Diagnóstico mais preciso: existe algum dispositivo com este código, só que
+        // não está mais PENDING? Normalmente significa que o código já rotacionou —
+        // a TV gera um novo automaticamente a cada 5 minutos (contador na tela) —
+        // diferente de um código digitado errado.
+        const anySnap = await getDocs(query(
+            collection(db, 'tv_pairings'),
+            where('code', '==', code),
+            limit(1),
+        ));
+        throw new Error(
+            anySnap.empty
+                ? 'Código não encontrado. Confira se digitou certo.'
+                : 'Este código expirou (a TV renova automaticamente a cada 5 min). Veja o código atual na tela da TV.'
+        );
+    }
 
     const pairingDoc = snap.docs[0];
     const instSnap = await getDoc(doc(db, 'institutions', instId));
