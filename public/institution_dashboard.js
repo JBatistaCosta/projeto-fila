@@ -1882,6 +1882,8 @@ async function _populateTvRoomCheckboxes() {
     }
 }
 
+const TV_CODE_TTL_MS = 5 * 60 * 1000;
+
 /**
  * Pair a TV device using the 6-digit code entered by admin.
  */
@@ -1908,11 +1910,19 @@ window.pairTvDevice = async function () {
                   limit(1))
         );
 
-        if (snap.empty) {
+        // Além de existir e estar PENDING, o código precisa ter sido gerado/renovado
+        // dentro da janela de 5 min (TV_CODE_TTL_MS). Sem isso, uma TV que ficou
+        // PENDING sem nunca ser pareada (ex.: alguém desistiu no meio do processo)
+        // deixaria o código antigo "válido para sempre", já que nada mais o invalida.
+        const fresh = !snap.empty
+            && (Date.now() - (snap.docs[0].data().updatedAt?.toMillis?.() ?? 0)) < TV_CODE_TTL_MS;
+
+        if (!fresh) {
             // Diagnóstico mais preciso: existe algum dispositivo com este código,
-            // só que não está mais PENDING? Isso normalmente significa que o código
-            // já rotacionou (a TV gera um novo automaticamente a cada 5 minutos,
-            // mostrando um contador na tela) — diferente de um código digitado errado.
+            // só que não está mais PENDING (ou está PENDING mas velho demais)? Isso
+            // normalmente significa que o código já rotacionou (a TV gera um novo
+            // automaticamente a cada 5 minutos, mostrando um contador na tela) —
+            // diferente de um código digitado errado.
             const anySnap = await getDocs(
                 query(collection(db, 'tv_pairings'), where('code', '==', code), limit(1))
             );

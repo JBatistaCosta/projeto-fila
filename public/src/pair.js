@@ -123,6 +123,8 @@ async function loadRooms(instId) {
     }
 }
 
+const CODE_TTL_MS = 5 * 60 * 1000;
+
 async function doPair(instId, code, panelId, roomIds) {
     if (!code || !/^\d{6}$/.test(code)) throw new Error('Código inválido — deve ter 6 dígitos.');
     if (!instId) throw new Error('Selecione uma instituição.');
@@ -133,11 +135,18 @@ async function doPair(instId, code, panelId, roomIds) {
         where('status', '==', 'PENDING'),
         limit(1),
     ));
-    if (snap.empty) {
+    // Além de existir e estar PENDING, o código precisa ter sido gerado/renovado
+    // dentro da janela de 5 min (CODE_TTL_MS). Sem isso, uma TV que ficou PENDING
+    // sem nunca ser pareada (ex.: alguém desistiu no meio do processo e a TV foi
+    // desligada antes de rotacionar) deixaria o código antigo "válido para sempre",
+    // já que nada mais o invalida.
+    const fresh = !snap.empty
+        && (Date.now() - (snap.docs[0].data().updatedAt?.toMillis?.() ?? 0)) < CODE_TTL_MS;
+    if (!fresh) {
         // Diagnóstico mais preciso: existe algum dispositivo com este código, só que
-        // não está mais PENDING? Normalmente significa que o código já rotacionou —
-        // a TV gera um novo automaticamente a cada 5 minutos (contador na tela) —
-        // diferente de um código digitado errado.
+        // não está mais PENDING (ou está PENDING mas velho demais)? Normalmente
+        // significa que o código já rotacionou — a TV gera um novo automaticamente
+        // a cada 5 minutos (contador na tela) — diferente de um código digitado errado.
         const anySnap = await getDocs(query(
             collection(db, 'tv_pairings'),
             where('code', '==', code),
