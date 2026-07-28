@@ -5,9 +5,11 @@
 
 import {
     doc, getDoc, setDoc, updateDoc, onSnapshot, serverTimestamp,
+    collection, query, where, getDocs, limit,
 } from 'https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js';
 
 const CODE_TTL_MS = 5 * 60 * 1000;
+const CODE_GEN_MAX_ATTEMPTS = 5;
 
 function generateDeviceId() {
     const chars = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789';
@@ -15,6 +17,30 @@ function generateDeviceId() {
 }
 function generateCode() {
     return String(Math.floor(100000 + Math.random() * 900000));
+}
+
+// Sorteia um código de 6 dígitos garantindo que nenhum OUTRO dispositivo o esteja
+// usando como PENDING no momento. Sem isso, duas TVs podiam coincidentemente gerar
+// o mesmo código; como o pareamento busca por code+status==PENDING com limit(1), o
+// admin podia acabar vinculando o painel errado sem nenhum aviso.
+async function _generateUniqueCode(db, deviceId) {
+    for (let attempt = 0; attempt < CODE_GEN_MAX_ATTEMPTS; attempt++) {
+        const code = generateCode();
+        try {
+            const snap = await getDocs(query(
+                collection(db, 'tv_pairings'),
+                where('code', '==', code),
+                where('status', '==', 'PENDING'),
+                limit(2),
+            ));
+            const collides = snap.docs.some((d) => d.id !== deviceId);
+            if (!collides) return code;
+        } catch (e) {
+            console.warn('[PairedSession] collision check failed, using code anyway:', e);
+            return code;
+        }
+    }
+    return generateCode();
 }
 
 // ─── Sintetiza um panelConfig "model2" a partir de linked_location_ids legados ──
@@ -138,7 +164,7 @@ export class PairedSession {
         if (stored && stored.code && (now - stored.createdAt) < CODE_TTL_MS) {
             this.pairingCode = stored.code;
         } else {
-            this.pairingCode = generateCode();
+            this.pairingCode = await _generateUniqueCode(this.db, this.deviceId);
             localStorage.setItem('tv_pairing_code', JSON.stringify({ code: this.pairingCode, createdAt: now }));
         }
 
@@ -177,7 +203,7 @@ export class PairedSession {
         let _refreshing = false;
 
         const _refreshCode = async () => {
-            this.pairingCode = generateCode();
+            this.pairingCode = await _generateUniqueCode(this.db, this.deviceId);
             codeCreatedAt = Date.now(); // reinicia o temporizador no closure
             localStorage.setItem('tv_pairing_code', JSON.stringify({ code: this.pairingCode, createdAt: codeCreatedAt }));
             try {
