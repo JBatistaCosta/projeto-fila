@@ -5168,7 +5168,17 @@ async function mountModalPanel() {
         const view = await mountPanelView(host, { panelConfig, meta });
         const core = new PanelCore({
             db, instId, panelConfig,
-            onUpdate: (s) => view.update(s),
+            onUpdate: (s, deltas) => {
+                view.update(s);
+                // Chamados de paciente já são falados pelo listener legado (queueCallForPanel,
+                // main.js ~3590) sempre que state.currentView==='panel' && isPanelAudioActive —
+                // não repetir aqui para não anunciar o mesmo chamado duas vezes.
+                // Avisos institucionais, porém, não tinham NENHUM caminho de áudio para quem
+                // está vendo este painel embutido (só quem clicou "enviar" ouvia, localmente).
+                if (deltas?.newAnnouncement?.text) {
+                    queueAnnouncementPriority(deltas.newAnnouncement.text);
+                }
+            },
         });
         await core.start();
 
