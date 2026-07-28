@@ -266,6 +266,19 @@ export class CertificateModal {
 
         this.container.querySelector('#btn-print-cert').onclick = () => this.printCertificate();
 
+        // --- TIPO DE DOCUMENTO (Atestado/Declaração/Laudo/Relatório) ---
+        // O select é só um atalho de preenchimento — o campo de texto ao lado
+        // continua livremente editável a qualquer momento.
+        const titlePreset = this.container.querySelector('#cert-title-preset');
+        const titleText = this.container.querySelector('#cert-title-text');
+        if (titlePreset && titleText) {
+            titlePreset.addEventListener('change', () => {
+                titleText.value = titlePreset.value;
+                this.updatePreviewIfActive();
+            });
+            titleText.addEventListener('input', () => this.updatePreviewIfActive());
+        }
+
         // SALVAR NO HISTÓRICO
         const btnSaveHistory = this.container.querySelector('#btn-save-cert');
         if (btnSaveHistory) {
@@ -273,6 +286,7 @@ export class CertificateModal {
                 const html = this.getEditorHTML();
                 const plainText = this.getEditorText();
                 const cid = document.getElementById('cert-cid').value.trim();
+                const title = document.getElementById('cert-title-text')?.value.trim() || 'ATESTADO MÉDICO';
                 const days = document.getElementById('cert-days').value;
                 const date = document.getElementById('cert-start-date').value;
                 const companionEl = document.getElementById('cert-companion');
@@ -281,7 +295,7 @@ export class CertificateModal {
                 if (!plainText) return Toast.error("O texto do atestado não pode estar vazio.");
                 if (typeof this.onSave === 'function') {
                     // Manda HTML rico + texto plano para o main.js
-                    this.onSave({ text: plainText, html, cid, days, date, companion });
+                    this.onSave({ text: plainText, html, cid, title, days, date, companion });
                     Toast.success('Atestado salvo com sucesso! ✅');
                 } else {
                     Toast.info("Função de salvamento não configurada.");
@@ -456,6 +470,13 @@ export class CertificateModal {
             } else {
                 this.setEditorText(t.text || '');
             }
+            // Título/tipo do documento salvo junto com o modelo. Templates salvos
+            // antes deste campo existir não têm t.title — mantém o que já estava
+            // no campo (não força de volta para "ATESTADO MÉDICO").
+            if (t.title) {
+                const titleEl = this.container.querySelector('#cert-title-text');
+                if (titleEl) titleEl.value = t.title;
+            }
             this.isManuallyEdited = true;
             this.updatePreviewIfActive();
             Toast.success("Modelo aplicado!");
@@ -468,11 +489,12 @@ export class CertificateModal {
             clearTimeout(_certDraftTimer);
             _certDraftTimer = setTimeout(() => this._saveDraft(), 400);
         };
-        ['cert-cid', 'cert-companion'].forEach(id => {
+        ['cert-cid', 'cert-companion', 'cert-title-text'].forEach(id => {
             const el = this.container.querySelector(`#${id}`);
             if (el) el.addEventListener('input', _saveCertDraft);
         });
         this.container.querySelector('#cert-start-date')?.addEventListener('change', _saveCertDraft);
+        titlePreset?.addEventListener('change', _saveCertDraft);
         btnDec.addEventListener('click', _saveCertDraft);
         btnInc.addEventListener('click', _saveCertDraft);
         if (this.quill) this.quill.on('text-change', _saveCertDraft);
@@ -487,6 +509,7 @@ export class CertificateModal {
             days: this.container?.querySelector('#cert-days')?.value || '',
             date: this.container?.querySelector('#cert-start-date')?.value || '',
             cid: this.container?.querySelector('#cert-cid')?.value || '',
+            title: this.container?.querySelector('#cert-title-text')?.value || '',
             companion: this.container?.querySelector('#cert-companion')?.value || '',
             html: this.quill?.root.innerHTML || '',
             isManuallyEdited: this.isManuallyEdited,
@@ -504,6 +527,10 @@ export class CertificateModal {
             if (d.cid) {
                 const el = this.container.querySelector('#cert-cid');
                 if (el) { el.value = d.cid; this.container.querySelector('#cid-container')?.classList.remove('hidden'); this.container.querySelector('#cid-toggle-icon') && (this.container.querySelector('#cid-toggle-icon').innerText = '➖'); }
+            }
+            if (d.title) {
+                const el = this.container.querySelector('#cert-title-text');
+                if (el) el.value = d.title;
             }
             if (d.companion) {
                 const el = this.container.querySelector('#cert-companion');
@@ -602,12 +629,14 @@ export class CertificateModal {
 
         const renderedHTML = this.getRenderedText(rawHTML);
         const cid = document.getElementById('cert-cid').value.trim();
+        const title = document.getElementById('cert-title-text')?.value.trim() || 'ATESTADO MÉDICO';
         const globalUser = (window.state && window.state.user) ? window.state.user : { uid: this.userId };
         const globalConfig = (window.state && window.state.config) ? window.state.config : this.institutionData;
         const certData = {
             patientName: this.patientData.name || 'Paciente',
             text: renderedHTML,
             cid: cid,
+            title: title,
             institution: globalConfig,
             isHTML: true
         };
@@ -661,6 +690,7 @@ export class CertificateModal {
                         <h4 class="font-bold text-sm text-gray-800 line-clamp-1">${t.name}</h4>
                         ${this.getBadgeHTML(t.scope)}
                     </div>
+                    ${t.title && t.title !== 'ATESTADO MÉDICO' ? `<span class="text-[10px] font-bold text-indigo-600 uppercase">${t.title}</span>` : ''}
                     <p class="text-xs text-gray-500 mt-2 line-clamp-2 italic">"${t.text || ''}"</p>
                 </div>
             </div>
@@ -670,6 +700,7 @@ export class CertificateModal {
     async handleSaveTemplate() {
         const rawHTML = this.getEditorHTML();
         const plainText = this.getEditorText();
+        const title = this.container.querySelector('#cert-title-text')?.value.trim() || 'ATESTADO MÉDICO';
         if (!plainText) return Toast.error("O atestado está vazio.");
 
         const sidebar = this.container.querySelector('#cert-template-sidebar');
@@ -731,7 +762,7 @@ export class CertificateModal {
                 const safeUid = (window.state && window.state.establishmentId) ? window.state.establishmentId : this.userId;
                 const path = scope === 'Clínica' ? `institutions/${safeUid}/establishment_cert_templates` : `institutions/${this.userId}/user_cert_templates`;
 
-                const templateData = { name, text: plainText, html: rawHTML };
+                const templateData = { name, text: plainText, html: rawHTML, title };
 
                 if (existingTemplate) {
                     await updateDoc(doc(db, path, existingTemplate.id), templateData);
