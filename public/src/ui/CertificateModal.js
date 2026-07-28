@@ -7,6 +7,32 @@ import { CertificateView } from './CertificateView.js';
 import { Toast } from './toast.js';
 import { institutionNow } from '../utils/helpers.js';
 
+// ── Format customizado de espaçamento entre linhas ──────────────────────────
+// Quill não tem "line-height" nativo. Registra um StyleAttributor de bloco uma
+// única vez (Quill.register com overwrite=true torna chamadas repetidas
+// seguras — initQuill() roda de novo a cada abertura do modal). O valor vira
+// style="line-height: X" no próprio elemento de bloco (<p>, <li>...), que é
+// preservado literalmente no HTML impresso (getRenderedText só troca
+// @{variáveis}, não mexe em tags/atributos).
+const LINEHEIGHT_VALUES = ['1', '1.15', '1.5', '2'];
+let LINEHEIGHT_FORMAT_AVAILABLE = false;
+if (typeof Quill !== 'undefined') {
+    try {
+        const Parchment = Quill.import('parchment');
+        const LineHeightStyle = new Parchment.StyleAttributor('lineheight', 'line-height', {
+            scope: Parchment.Scope.BLOCK,
+            whitelist: LINEHEIGHT_VALUES,
+        });
+        Quill.register(LineHeightStyle, true);
+        LINEHEIGHT_FORMAT_AVAILABLE = true;
+    } catch (e) {
+        // Nunca deixa uma falha aqui (ex: mudança de API numa versão futura do
+        // Quill) derrubar o import do módulo inteiro — só perde-se o controle
+        // de espaçamento, o resto do editor de atestado continua funcionando.
+        console.warn('[CertificateModal] Falha ao registrar format de espaçamento entre linhas:', e);
+    }
+}
+
 export class CertificateModal {
     constructor(firebaseUserId) {
         this.userId = firebaseUserId;
@@ -78,6 +104,7 @@ export class CertificateModal {
             modules: {
                 toolbar: [
                     ['bold', 'italic', 'underline'],
+                    [{ 'size': ['small', false, 'large', 'huge'] }],
                     [{ 'align': [] }],
                     [{ 'list': 'ordered' }, { 'list': 'bullet' }],
                     ['clean']
@@ -93,6 +120,42 @@ export class CertificateModal {
 
         // Menu de variáveis @{...} dentro do Quill
         this.setupQuillVariablesMenu();
+
+        // Controle de espaçamento entre linhas — não existe como botão nativo do
+        // Quill, então é injetado manualmente na toolbar já montada.
+        if (LINEHEIGHT_FORMAT_AVAILABLE) this.setupLineHeightControl();
+    }
+
+    /**
+     * Adiciona um <select> de espaçamento entre linhas na toolbar do Quill.
+     * Aplica-se ao(s) parágrafo(s)/item(ns) da seleção atual (mesmo padrão de
+     * "Alinhar" e "Lista"): selecione o texto (ou Ctrl+A para o atestado
+     * inteiro) e escolha o espaçamento desejado.
+     */
+    setupLineHeightControl() {
+        const toolbarEl = this.container.querySelector('.ql-toolbar');
+        if (!toolbarEl) return;
+
+        const wrap = document.createElement('span');
+        wrap.className = 'ql-formats';
+        wrap.innerHTML = `
+            <select id="cert-lineheight-select" class="text-xs border border-gray-300 rounded px-1 py-0.5 bg-white" title="Espaçamento entre linhas">
+                <option value="">Espaçamento</option>
+                <option value="1">Simples</option>
+                <option value="1.15">Normal</option>
+                <option value="1.5">1,5 linhas</option>
+                <option value="2">Duplo</option>
+            </select>
+        `;
+        toolbarEl.appendChild(wrap);
+
+        const select = wrap.querySelector('#cert-lineheight-select');
+        select.addEventListener('change', () => {
+            const value = select.value || false; // '' remove o format (volta ao padrão do CSS)
+            try { this.quill.format('lineheight', value); } catch (e) { console.warn('[CertificateModal] lineheight format:', e); }
+            select.value = '';
+            this.quill.focus();
+        });
     }
 
     // ── Helpers: get/set conteúdo do editor ───────────────────────────

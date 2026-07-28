@@ -82,6 +82,14 @@ export class CertificateView {
                             <div id="cert-quill-editor" class="flex-1 bg-white rounded-lg shadow-sm"></div>
                             <!-- Preview renderizado (somente leitura) -->
                             <div id="cert-preview-box" class="hidden flex-1 min-h-[300px] border border-gray-300 rounded-lg p-4 text-sm overflow-y-auto leading-relaxed text-gray-800 bg-gray-100 shadow-inner custom-scrollbar"></div>
+                            <!-- #cert-preview-box não é .ql-editor, então o CSS de tamanho de fonte
+                                 do Quill (quill.snow.css) não se aplica aqui por padrão — replica
+                                 as mesmas classes para o preview bater com a impressão. -->
+                            <style>
+                                #cert-preview-box .ql-size-small { font-size: 0.75em; }
+                                #cert-preview-box .ql-size-large { font-size: 1.5em; }
+                                #cert-preview-box .ql-size-huge { font-size: 2.5em; }
+                            </style>
                         </div>
 
                         <p class="text-[10px] text-gray-400 italic">Dica: Digite "@" para inserir variáveis. Use a toolbar para formatar (negrito, itálico, etc).</p>
@@ -203,7 +211,22 @@ export class CertificateView {
                 /* Área de Conteúdo (Atestado) */
                 .prescription-wrapper { flex: 1; display: flex; flex-direction: column; }
                 .prescription-border { border: 1px solid #000; border-radius: 4px; padding: 20px; flex: 1; display: flex; flex-direction: column; justify-content: space-between; }
-                .content-text { line-height: 1.8; text-align: justify; font-size: 12pt; }
+                /* line-height base reduzido de 1.8 para 1.4 — o Quill grava cada parágrafo
+                   como <p>, e o margin padrão do navegador para <p> SOMADO a um line-height
+                   alto é o que causava o "espaçamento duplo" que estourava a área impressa.
+                   Usuário agora controla o espaçamento por parágrafo via toolbar
+                   (style="line-height:X" inline, que sobrescreve este valor base). */
+                .content-text { line-height: 1.4; text-align: justify; font-size: 12pt; }
+                .content-text p { margin: 0 0 0.5em 0; }
+                .content-text p:last-child { margin-bottom: 0; }
+                .content-text ol, .content-text ul { margin: 0 0 0.5em 0; padding-left: 1.4em; }
+                .content-text li { margin-bottom: 0.15em; }
+                .content-text .ql-align-center { text-align: center; }
+                .content-text .ql-align-right { text-align: right; }
+                .content-text .ql-align-justify { text-align: justify; }
+                .content-text .ql-size-small { font-size: 0.75em; }
+                .content-text .ql-size-large { font-size: 1.5em; }
+                .content-text .ql-size-huge { font-size: 2.5em; }
                 
                 /* Assinatura */
                 .signature-area { margin-top: 40px; text-align: center; }
