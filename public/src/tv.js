@@ -246,6 +246,12 @@ async function boot() {
         onUpdate: (state, deltas) => {
             view.update(state);
             if (audio && deltas.newCall) audio.enqueueCall(deltas.newCall);
+            // Avisos institucionais (currentAnnouncement) já eram exibidos visualmente
+            // via view.update(), mas nunca eram falados — PanelAudio.enqueueAnnouncement()
+            // existe desde sempre, só nunca era chamado aqui.
+            if (audio && deltas.newAnnouncement?.text) {
+                audio.enqueueAnnouncement(deltas.newAnnouncement.text);
+            }
             if (deltas.command) {
                 if (deltas.command.type === 'REFRESH') {
                     // Hard-reload: cache-bust param forces browser to re-download all assets

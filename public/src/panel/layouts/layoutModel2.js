@@ -96,9 +96,19 @@ export function patch(host, state, opts) {
         host.innerHTML = render(state, opts);
         return;
     }
-    // Atualização cirúrgica — não toca no ticker para não reiniciar a animação
+    // Atualização cirúrgica.
     const $ = (id) => host.querySelector('#' + id);
     const set = (id, val) => { const el = $(id); if (el && el.textContent !== val) el.textContent = val; };
+
+    // Ticker: antes nunca era atualizado após o primeiro render ("para não reiniciar
+    // a animação"), então um aviso institucional enviado depois do boot da TV nunca
+    // aparecia. `set()` só escreve quando o texto muda, então isso só reinicia a
+    // animação CSS quando o conteúdo realmente muda — exatamente quando queremos
+    // que o marquee reinicie do começo (novo aviso chegando ou aviso expirando).
+    const tickerText = (state.announcement && state.announcement.text)
+        ? state.announcement.text
+        : 'Sistema RegexMed — Atendimento Humanizado · Bem-vindo · Aguarde ser chamado ·';
+    set('pv-ticker', tickerText);
 
     const c = state.currentCall;
     const ticket = c ? (c.queueTicket || c.ticket || (c.id || '').slice(-4).toUpperCase() || '—') : '—';
