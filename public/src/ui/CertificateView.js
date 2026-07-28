@@ -30,6 +30,20 @@ export class CertificateView {
                             
                             <div class="space-y-4">
                                 <div>
+                                    <label class="block text-xs font-bold text-gray-600 mb-1">Tipo de Documento</label>
+                                    <div class="flex gap-2">
+                                        <select id="cert-title-preset" class="border border-gray-300 rounded-lg text-sm px-2 bg-white focus:ring-2 focus:ring-blue-500 outline-none h-[40px]" title="Preencher com um tipo padrão">
+                                            <option value="ATESTADO MÉDICO">Atestado (Padrão)</option>
+                                            <option value="DECLARAÇÃO MÉDICA">Declaração</option>
+                                            <option value="LAUDO MÉDICO">Laudo</option>
+                                            <option value="RELATÓRIO MÉDICO">Relatório</option>
+                                        </select>
+                                        <input type="text" id="cert-title-text" value="ATESTADO MÉDICO" maxlength="60" class="flex-1 min-w-0 border border-gray-300 rounded-lg p-2 text-sm font-bold uppercase focus:ring-2 focus:ring-blue-500 outline-none h-[40px]" placeholder="Título do documento">
+                                    </div>
+                                    <p class="text-[10px] text-gray-400 mt-1">Escolha um tipo padrão ou edite o texto livremente.</p>
+                                </div>
+
+                                <div>
                                     <label class="block text-xs font-bold text-gray-600 mb-1">Dias de Afastamento</label>
                                     <div class="flex items-center border border-gray-300 rounded-lg overflow-hidden shadow-sm bg-white h-[40px] focus-within:ring-2 focus-within:ring-blue-500 focus-within:border-blue-500 transition">
                                         <button id="btn-dec-days" class="w-12 h-full bg-gray-50 hover:bg-gray-200 text-gray-600 font-bold border-r border-gray-300 transition outline-none flex items-center justify-center text-lg active:bg-gray-300">−</button>
@@ -82,6 +96,14 @@ export class CertificateView {
                             <div id="cert-quill-editor" class="flex-1 bg-white rounded-lg shadow-sm"></div>
                             <!-- Preview renderizado (somente leitura) -->
                             <div id="cert-preview-box" class="hidden flex-1 min-h-[300px] border border-gray-300 rounded-lg p-4 text-sm overflow-y-auto leading-relaxed text-gray-800 bg-gray-100 shadow-inner custom-scrollbar"></div>
+                            <!-- #cert-preview-box não é .ql-editor, então o CSS de tamanho de fonte
+                                 do Quill (quill.snow.css) não se aplica aqui por padrão — replica
+                                 as mesmas classes para o preview bater com a impressão. -->
+                            <style>
+                                #cert-preview-box .ql-size-small { font-size: 0.75em; }
+                                #cert-preview-box .ql-size-large { font-size: 1.5em; }
+                                #cert-preview-box .ql-size-huge { font-size: 2.5em; }
+                            </style>
                         </div>
 
                         <p class="text-[10px] text-gray-400 italic">Dica: Digite "@" para inserir variáveis. Use a toolbar para formatar (negrito, itálico, etc).</p>
@@ -172,12 +194,17 @@ export class CertificateView {
                 </div>`;
         }
 
+        // Título/tipo do documento — escolhido pelo usuário (Atestado/Declaração/
+        // Laudo/Relatório ou texto livre). Mantém "ATESTADO MÉDICO" como padrão
+        // para documentos antigos/salvos antes deste campo existir.
+        const docTitle = (certData.title || '').trim() || 'ATESTADO MÉDICO';
+
         return `
         <!DOCTYPE html>
         <html lang="pt-BR">
         <head>
             <meta charset="UTF-8">
-            <title>Atestado Médico - ${certData.patientName}</title>
+            <title>${docTitle} - ${certData.patientName}</title>
             <style>
                 @page { size: A4 portrait; margin: 0; }
                 * { box-sizing: border-box; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
@@ -203,7 +230,22 @@ export class CertificateView {
                 /* Área de Conteúdo (Atestado) */
                 .prescription-wrapper { flex: 1; display: flex; flex-direction: column; }
                 .prescription-border { border: 1px solid #000; border-radius: 4px; padding: 20px; flex: 1; display: flex; flex-direction: column; justify-content: space-between; }
-                .content-text { line-height: 1.8; text-align: justify; font-size: 12pt; }
+                /* line-height base reduzido de 1.8 para 1.4 — o Quill grava cada parágrafo
+                   como <p>, e o margin padrão do navegador para <p> SOMADO a um line-height
+                   alto é o que causava o "espaçamento duplo" que estourava a área impressa.
+                   Usuário agora controla o espaçamento por parágrafo via toolbar
+                   (style="line-height:X" inline, que sobrescreve este valor base). */
+                .content-text { line-height: 1.4; text-align: justify; font-size: 12pt; }
+                .content-text p { margin: 0 0 0.5em 0; }
+                .content-text p:last-child { margin-bottom: 0; }
+                .content-text ol, .content-text ul { margin: 0 0 0.5em 0; padding-left: 1.4em; }
+                .content-text li { margin-bottom: 0.15em; }
+                .content-text .ql-align-center { text-align: center; }
+                .content-text .ql-align-right { text-align: right; }
+                .content-text .ql-align-justify { text-align: justify; }
+                .content-text .ql-size-small { font-size: 0.75em; }
+                .content-text .ql-size-large { font-size: 1.5em; }
+                .content-text .ql-size-huge { font-size: 2.5em; }
                 
                 /* Assinatura */
                 .signature-area { margin-top: 40px; text-align: center; }
@@ -227,7 +269,7 @@ export class CertificateView {
                     <div class="header-hospital">${inst.nome}</div>
                 </div>
                 
-                <div class="rx-title">ATESTADO MÉDICO</div>
+                <div class="rx-title">${docTitle}</div>
                 
                 <div class="section-label">EMITENTE</div>
                 <div class="data-box">

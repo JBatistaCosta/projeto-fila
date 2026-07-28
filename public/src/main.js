@@ -8006,6 +8006,7 @@ window.openCertificate = async function (btn) {
             text: certData.text,
             html: certData.html || '',
             cid: certData.cid,
+            title: certData.title || 'ATESTADO MÉDICO',
             days: certData.days,
             startDate: certData.date,
             companion: certData.companion,
@@ -8060,6 +8061,7 @@ window.viewCertificate = async function (index) {
 
         if (cert.days) document.getElementById('cert-days').value = cert.days;
         if (cert.startDate) document.getElementById('cert-start-date').value = cert.startDate;
+        if (cert.title) document.getElementById('cert-title-text').value = cert.title;
         if (cert.companion) {
             document.getElementById('companion-container').classList.remove('hidden');
             document.getElementById('cert-companion').value = cert.companion;
@@ -8106,6 +8108,7 @@ window.editCertificate = async function (index) {
         window.savedCertificates[index].text = updatedData.text;
         window.savedCertificates[index].html = updatedData.html || '';
         window.savedCertificates[index].cid = updatedData.cid;
+        window.savedCertificates[index].title = updatedData.title || 'ATESTADO MÉDICO';
 
         window.savedCertificates[index].days = updatedData.days;
         window.savedCertificates[index].startDate = updatedData.date;
@@ -8137,6 +8140,7 @@ window.editCertificate = async function (index) {
 
         if (cert.days) document.getElementById('cert-days').value = cert.days;
         if (cert.startDate) document.getElementById('cert-start-date').value = cert.startDate;
+        if (cert.title) document.getElementById('cert-title-text').value = cert.title;
         if (cert.companion) {
             document.getElementById('companion-container').classList.remove('hidden');
             document.getElementById('cert-companion').value = cert.companion;
