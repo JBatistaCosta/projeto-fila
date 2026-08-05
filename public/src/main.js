@@ -1995,16 +1995,22 @@ function render() {
 
                 // Wire Quill text-change for auto-save
                 const _quillSave = () => {
+                    // Captura o paciente AGORA (momento da edição), não dentro do timeout —
+                    // se o médico trocar de paciente antes do debounce disparar, o rascunho
+                    // não pode ser salvo sob o ID do paciente errado.
+                    const _quillSavePid = window.selectedDoctorPatientId;
                     if (window._doctorDraftTimer) clearTimeout(window._doctorDraftTimer);
-                    window._doctorDraftTimer = setTimeout(() => saveDoctorDraft(window.selectedDoctorPatientId), 400);
+                    window._doctorDraftTimer = setTimeout(() => saveDoctorDraft(_quillSavePid), 400);
                 };
                 window._soapEditors.subjective.quill?.on('text-change', _quillSave);
                 window._soapEditors.objective.quill?.on('text-change', _quillSave);
 
                 // Auto-save scroll positions on scroll
                 const _scrollSave = () => {
+                    // Mesmo cuidado do _quillSave: captura o paciente no momento do scroll.
+                    const _scrollSavePid = window.selectedDoctorPatientId;
                     if (window._doctorScrollTimer) clearTimeout(window._doctorScrollTimer);
-                    window._doctorScrollTimer = setTimeout(() => saveDoctorDraft(window.selectedDoctorPatientId), 500);
+                    window._doctorScrollTimer = setTimeout(() => saveDoctorDraft(_scrollSavePid), 500);
                 };
                 document.getElementById('doctor-queue-scroll')?.addEventListener('scroll', _scrollSave, { passive: true });
                 document.getElementById('doctor-form-container')?.addEventListener('scroll', _scrollSave, { passive: true });
@@ -4711,8 +4717,12 @@ document.body.addEventListener('input', (e) => {
 
     // Doctor draft auto-save (Quill editors fire separately via text-change)
     if (e.target.matches('#doctor_assessment')) {
+        // Captura o paciente no momento da digitação, não dentro do timeout —
+        // evita salvar o rascunho sob o ID de outro paciente se a troca
+        // acontecer antes do debounce disparar.
+        const _assessmentSavePid = window.selectedDoctorPatientId;
         if (window._doctorDraftTimer) clearTimeout(window._doctorDraftTimer);
-        window._doctorDraftTimer = setTimeout(() => saveDoctorDraft(window.selectedDoctorPatientId), 400);
+        window._doctorDraftTimer = setTimeout(() => saveDoctorDraft(_assessmentSavePid), 400);
     }
 
     // Desfecho do atendimento (radios) — auto-save
