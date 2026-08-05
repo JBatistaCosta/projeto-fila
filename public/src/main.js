@@ -1747,6 +1747,17 @@ function render() {
                 // Sem paciente ativo, preservar só o config panel
                 window._detailsSnapshot = { ...(window._detailsSnapshot || {}), configPanelOpen: _docConfigOpen };
             }
+            // Força gravação síncrona do rascunho ANTES de destruir o DOM abaixo.
+            // Este re-render pode ser disparado por uma ação de OUTRO usuário em
+            // qualquer paciente da fila (mesmo listener do Firestore), a qualquer
+            // momento — inclusive enquanto o médico ainda está digitando e o
+            // debounce de 400ms do autosave ainda não rodou. Sem este flush, o
+            // remount do editor abaixo recarrega o último rascunho salvo no
+            // localStorage, que pode não incluir as teclas mais recentes,
+            // fazendo o campo parecer "apagar" o que acabou de ser digitado.
+            if (window.selectedDoctorPatientId) {
+                saveDoctorDraft(window.selectedDoctorPatientId);
+            }
             activeViewElement.innerHTML = Templates.doctor(
                 state.patients,
                 state.user.uid,
