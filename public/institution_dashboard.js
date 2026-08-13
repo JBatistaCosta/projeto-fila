@@ -1778,12 +1778,16 @@ window.loadPairedDevices = async function () {
     if (window.lucide) window.lucide.createIcons();
 
     try {
-        const snap = await getDocs(
-            query(
-                collection(db, 'tv_pairings'),
-                where('institution_id', '==', currentInstId)
-            )
-        );
+        const [snap, panelSnap] = await Promise.all([
+            getDocs(
+                query(
+                    collection(db, 'tv_pairings'),
+                    where('institution_id', '==', currentInstId)
+                )
+            ),
+            getDocs(collection(db, `institutions/${currentInstId}/panels`)).catch(() => null),
+        ]);
+        const panelNames = new Map((panelSnap?.docs || []).map(d => [d.id, d.data().name || d.id]));
 
         if (snap.empty) {
             container.innerHTML = `
@@ -1803,6 +1807,9 @@ window.loadPairedDevices = async function () {
             const roomsLabel = roomCount > 0
                 ? `<span class="text-xs text-slate-300">${data.locationName || `${roomCount} sala(s)`}</span>`
                 : `<span class="text-xs text-slate-500 italic">Todas as salas</span>`;
+            const modelLabel = data.panelId
+                ? `<span class="text-xs text-slate-300">${panelNames.get(data.panelId) || '(painel removido)'}</span>`
+                : `<span class="text-xs text-slate-500 italic">Legado</span>`;
             const statusBadge = data.status === 'LINKED'
                 ? `<span class="inline-flex items-center gap-1 bg-emerald-900/40 text-emerald-400 border border-emerald-700/50 text-[10px] font-bold px-2 py-0.5 rounded-full">
                        <span class="w-1.5 h-1.5 bg-emerald-400 rounded-full animate-pulse"></span>Vinculado
@@ -1813,13 +1820,14 @@ window.loadPairedDevices = async function () {
             return `
                 <tr class="border-b border-slate-800 hover:bg-slate-900/50 transition-colors">
                     <td class="px-5 py-3 text-xs font-mono text-slate-400">${d.id.slice(0,12)}…</td>
+                    <td class="px-5 py-3">${modelLabel}</td>
                     <td class="px-5 py-3">${roomsLabel}</td>
                     <td class="px-5 py-3">${statusBadge}</td>
                     <td class="px-5 py-3 text-xs text-slate-500">${linkedAt}</td>
                     <td class="px-5 py-3 text-right flex items-center justify-end gap-2">
                         <button onclick="window.editTvDeviceRooms('${d.id}')"
                             class="text-xs text-indigo-400 hover:text-indigo-300 hover:bg-indigo-900/20 border border-indigo-900/30 px-3 py-1 rounded-lg transition-colors">
-                            Editar Salas
+                            Editar
                         </button>
                         <button onclick="window.unlinkTvDevice('${d.id}')"
                             class="text-xs text-red-400 hover:text-red-300 hover:bg-red-900/20 border border-red-900/30 px-3 py-1 rounded-lg transition-colors">
@@ -1835,6 +1843,7 @@ window.loadPairedDevices = async function () {
                     <thead>
                         <tr class="bg-slate-950 text-[10px] uppercase tracking-wider text-slate-500 font-bold">
                             <th class="px-5 py-3">ID Dispositivo</th>
+                            <th class="px-5 py-3">Modelo</th>
                             <th class="px-5 py-3">Salas</th>
                             <th class="px-5 py-3">Status</th>
                             <th class="px-5 py-3">Vinculado em</th>
@@ -2001,17 +2010,21 @@ window.unlinkTvDevice = async function (deviceId) {
 };
 
 /**
- * Edit the monitored rooms for a paired TV device without unlinking it.
+ * Edit the monitored rooms and panel/model of a paired TV device without unlinking it.
+ * A regra do Firestore (Caminho 4) já permitia atualizar `panelId` de uma TV LINKED —
+ * só faltava a UI para trocar o modelo sem precisar desvincular e reparear do zero.
  */
 window.editTvDeviceRooms = async function (deviceId) {
     if (!currentInstId) return;
 
     // Load current pairing data
     let currentLinked = [];
+    let currentPanelId = '';
     try {
         const pairSnap = await getDoc(doc(db, 'tv_pairings', deviceId));
         if (!pairSnap.exists()) { showToast('Dispositivo não encontrado.', 'error'); return; }
         currentLinked = pairSnap.data().linked_location_ids || [];
+        currentPanelId = pairSnap.data().panelId || '';
     } catch (err) {
         showToast('Erro ao carregar dados do dispositivo.', 'error');
         return;
@@ -2028,6 +2041,13 @@ window.editTvDeviceRooms = async function (deviceId) {
         locDocs = locSnap.docs;
     } catch (_) {}
 
+    // Load all panel configs (modelos)
+    let panelDocs = [];
+    try {
+        const panelSnap = await getDocs(collection(db, `institutions/${currentInstId}/panels`));
+        panelDocs = panelSnap.docs;
+    } catch (_) {}
+
     const checkboxesHtml = locDocs.length > 0
         ? locDocs.map(d => `
             <label class="flex items-center gap-2 cursor-pointer hover:bg-slate-700/50 px-3 py-2 rounded-lg transition-colors">
@@ -2039,11 +2059,26 @@ window.editTvDeviceRooms = async function (deviceId) {
             </label>`).join('')
         : '<p class="text-sm text-slate-500 px-3 py-2">Nenhuma sala cadastrada.</p>';
 
+    const panelOptionsHtml = ['<option value="">— sem painel (legado) —</option>']
+        .concat(panelDocs.map(d =>
+            `<option value="${d.id}" ${currentPanelId === d.id ? 'selected' : ''}>${d.data().name || d.id}</option>`
+        )).join('');
+
     const { isConfirmed } = await Swal.fire({
-        title: 'Editar Salas Monitoradas',
-        html: `<p class="text-slate-400 text-sm mb-3 text-left">Selecione as salas que este ecrã deve monitorar. Deixe tudo desmarcado para monitorar todas.</p>
-               <div class="text-left space-y-0.5 max-h-60 overflow-y-auto border border-slate-700 rounded-xl p-2 bg-slate-900">
-                   ${checkboxesHtml}
+        title: 'Editar Dispositivo',
+        html: `<div class="text-left space-y-4">
+                   <div>
+                       <label class="block text-xs uppercase font-bold text-slate-500 mb-1">Modelo de painel</label>
+                       <select id="edit-tv-panel" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-white text-sm">
+                           ${panelOptionsHtml}
+                       </select>
+                   </div>
+                   <div>
+                       <p class="text-slate-400 text-sm mb-2">Salas monitoradas. Deixe tudo desmarcado para monitorar todas.</p>
+                       <div class="space-y-0.5 max-h-52 overflow-y-auto border border-slate-700 rounded-xl p-2 bg-slate-900">
+                           ${checkboxesHtml}
+                       </div>
+                   </div>
                </div>`,
         showCancelButton: true,
         confirmButtonText: 'Salvar',
@@ -2060,18 +2095,20 @@ window.editTvDeviceRooms = async function (deviceId) {
     const locationName = checked.length > 0
         ? checked.map(cb => cb.dataset.name).join(', ')
         : 'Geral';
+    const panelId = document.getElementById('edit-tv-panel')?.value || null;
 
     try {
         await updateDoc(doc(db, 'tv_pairings', deviceId), {
             linked_location_ids,
             locationName,
+            panelId,
             updatedAt: serverTimestamp()
         });
-        showToast('Salas atualizadas com sucesso!');
+        showToast('Dispositivo atualizado! A TV precisa recarregar para aplicar (use "Recarregar Painéis" ou aguarde o próximo boot).');
         window.loadPairedDevices();
     } catch (err) {
         console.error('[TV] editTvDeviceRooms:', err);
-        showToast('Erro ao atualizar salas.', 'error');
+        showToast('Erro ao atualizar dispositivo.', 'error');
     }
 };
 
