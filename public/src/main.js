@@ -1034,6 +1034,31 @@ async function _ctxLoadRooms(institutionId) {
     state.radiologyRooms = _allActive
         .filter(l => l.type_code === 'RADIOLOGY')
         .map(l => ({ id: l.id, name: l.name || l.id }));
+
+    // Painel Radiologia exige uma sala configurável: se a instituição não tem
+    // nenhum ambiente RADIOLOGY habilitado, cria automaticamente um padrão
+    // "Sala de Radiologia" para não deixar o painel sem opção de sala.
+    if (state.radiologyRooms.length === 0) {
+        try {
+            const ref = await addDoc(collection(db, 'hospital_locations'), {
+                institution_id: institutionId,
+                name:           'Sala de Radiologia',
+                type_code:      'RADIOLOGY',
+                status:         'ACTIVE',
+                parent_id:      null,
+                position:       100,
+                is_attendance:  false,
+                is_bed:         false,
+                has_stock:      false,
+                allowed_roles:  [],
+                createdAt:      serverTimestamp(),
+                updatedAt:      serverTimestamp(),
+            });
+            state.radiologyRooms = [{ id: ref.id, name: 'Sala de Radiologia' }];
+        } catch (e) {
+            console.warn('[_ctxLoadRooms] Falha ao criar sala de radiologia padrão:', e);
+        }
+    }
 }
 
 async function _ctxLoadFunctions(instId, roleId) {
