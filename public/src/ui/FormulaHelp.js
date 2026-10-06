@@ -37,6 +37,13 @@ export function showFormulaHelp() {
                 </table>
             </div>
 
+            <div class="bg-amber-50 border-l-4 border-amber-500 p-3 text-sm space-y-2">
+                <h4 class="font-bold text-amber-800">⚠️ Vírgula e ponto nos números</h4>
+                <p>Fora de funções, e dentro de <code>teto</code>, <code>piso</code>, <code>raiz</code>, <code>ln</code> e <code>log</code>, a vírgula é decimal: <code>\${ peso * 2,5 }</code> e <code>\${ teto(peso*2,5) }</code> funcionam.</p>
+                <p>Dentro de <code>min</code>, <code>max</code>, <code>div</code>, <code>se</code> e <code>arredondar</code>, a vírgula <b>separa os argumentos</b>. Nelas, use <b>ponto</b> nos decimais:</p>
+                <div class="bg-gray-800 text-green-400 p-2 rounded text-xs font-mono">\${ min(peso*2.5, 30) } ✔<br><span class="text-red-400">\${ min(peso*2,5, 30) } ✘ (lido como 3 argumentos)</span></div>
+            </div>
+
             <div>
                 <h4 class="font-bold text-gray-800 border-b pb-1 mb-2 flex items-center gap-2"><span>💊</span> Exemplos</h4>
                 <div class="mb-3">
