@@ -162,9 +162,11 @@ Observação (`handleAddObservation`): item `{ name, usage, isObs: true }`, só 
 - Tarja e tipo de receita são inferidos de `control_type` (`getTarjaInfo`, `getTipoReceita`, em `utils/controlType.js`).
   Regra atual do tipo: sem tarja → Simples; tarja vermelha comum → **Simples** (sem retenção; antes era "com retenção");
   retenção só se o texto da tarja diz "retenção" ou nas listas C3, C4 e C5; tarja preta, C1 e C2 → Controle Especial;
-  amarela/antimicrobiano → Antimicrobiano. Pendentes de revisão regulatória: tarja preta cobre também listas A e B
-  (Notificação de Receita), C2 e C3 pedem notificação especial, "Tarja Azul" cai em Simples, e antimicrobianos de tarja
-  vermelha não são detectados (exigiria a classe terapêutica).
+  amarela/antimicrobiano → Antimicrobiano; **tarja vermelha + antimicrobiano sistêmico** (classe terapêutica com código ATC J01/EphMRA J1x,
+  ou descrição "antibacteriano/antibiótico/antimicrobiano" sem ser tópico/local) → Antimicrobiano (retenção, `isSystemicAntimicrobial`).
+  Antifúngicos, antivirais e antiparasitários **não** são detectados (conferir a lista da RDC 20/2011); o formato real de
+  `therapeutic_class` da CMED não foi conferido com dados. Pendentes de revisão regulatória: tarja preta cobre também listas A e B
+  (Notificação de Receita), C2 e C3 pedem notificação especial, "Tarja Azul" cai em Simples.
 
 ## 8. Problemas e riscos identificados
 

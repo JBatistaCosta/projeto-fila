@@ -1,7 +1,7 @@
 // Rodar com: node --test public/src/utils/controlType.test.mjs
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { resolveControlType as r, getTipoReceita as tipo, getTarjaInfo as tarja } from './controlType.js';
+import { resolveControlType as r, getTipoReceita as tipo, getTarjaInfo as tarja, isSystemicAntimicrobial as anti } from './controlType.js';
 
 test('control_type (global/favorito) tem prioridade', () => {
     assert.equal(r({ control_type: 'Tarja Preta', tarja: 'livre' }), 'Tarja Preta');
@@ -51,4 +51,39 @@ test('getTarjaInfo continua igual', () => {
     assert.equal(tarja('Tarja Preta').label, 'Tarja Preta');
     assert.equal(tarja('').label, 'Sem Tarja');
     assert.equal(tarja(' Xyz ').label, 'Xyz');
+});
+
+test('antimicrobiano sistêmico: códigos J01 e J1x', () => {
+    assert.equal(anti('J01C1 - Penicilinas'), true);
+    assert.equal(anti('J01 - Antibacterianos de uso sistêmico'), true);
+    assert.equal(anti('J1A - Tetraciclinas'), true);
+    assert.equal(anti('J1C1 - Penicilinas de amplo espectro'), true);
+});
+
+test('antimicrobiano sistêmico: por descrição, sem tópicos/locais', () => {
+    assert.equal(anti('X9 - Antibióticos sistêmicos'), true);
+    assert.equal(anti('Antimicrobianos'), true);
+    assert.equal(anti('D6A - Antibióticos e quimioterápicos tópicos'), false);
+    assert.equal(anti('S1A - Antibióticos oftálmicos'), false);
+    assert.equal(anti('J01 - Antibacterianos para uso tópico'), false);
+});
+
+test('não antimicrobianos', () => {
+    assert.equal(anti('N2B1 - Analgésicos não narcóticos'), false);
+    assert.equal(anti('J05 - Antivirais'), false);
+    assert.equal(anti(''), false);
+    assert.equal(anti(null), false);
+});
+
+test('tarja vermelha + antimicrobiano sistêmico: receita antimicrobiano (retenção)', () => {
+    assert.equal(tipo('Tarja Vermelha', 'J01C1 - Penicilinas').label, 'Receita Antimicrobiano');
+    assert.equal(tipo('Tarja Vermelha', 'N2B1 - Analgésicos').label, 'Receituário Simples');
+    assert.equal(tipo('Tarja Vermelha', 'D6A - Antibióticos tópicos').label, 'Receituário Simples');
+    assert.equal(tipo('Tarja Vermelha').label, 'Receituário Simples');
+});
+
+test('antimicrobiano não muda os outros tipos', () => {
+    assert.equal(tipo('Tarja Preta', 'J01 - Antibacterianos').label, 'Receita de Controle Especial');
+    assert.equal(tipo('ISENTO', 'J01 - Antibacterianos').label, 'Receituário Simples');
+    assert.equal(tipo('C3', 'J01 - Antibacterianos').label, 'Receita com Retenção');
 });

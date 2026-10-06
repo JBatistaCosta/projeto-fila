@@ -529,7 +529,7 @@ export class PrescriptionModal {
                                     if (rawCode) {
                                         const tarja = getTarjaInfo(rawCode);
                                         badges.push(`<span class="${badgeCls} ${tarja.cls}">${esc(tarja.label)}</span>`);
-                                        const receita = getTipoReceita(rawCode);
+                                        const receita = getTipoReceita(rawCode, el.dataset.therapeuticClass);
                                         badges.push(`<span class="${badgeCls} ${receita.cls}">${esc(receita.label)}</span>`);
                                     }
 
