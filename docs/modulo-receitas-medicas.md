@@ -1,8 +1,7 @@
 # Módulo de Receitas Médicas (Atendimento Ambulatorial)
 
 Documentação do fluxo pelo qual o médico insere **medicações e posologias** na receita.
-Serve de base para melhorias e alterações. Levantamento feito por leitura de código; o
-`FormulaEngine.js` **não** foi analisado (sua sintaxe e funções ficam por documentar).
+Serve de base para melhorias e alterações. Levantamento feito por leitura de código (sem execução).
 
 ## 1. Arquivos envolvidos
 
@@ -59,8 +58,56 @@ Serve de base para melhorias e alterações. Levantamento feito por leitura de c
   e total e incrementa o contador no Firestore (`incrementProtocolUsage`). Sem protocolos, usa
   `usage` e `volume` do cadastro.
 - **Marcador (•)**: insere `• ` para listas.
-- **Fórmulas** `${...}`, ex.: `${teto(peso)}`. Contexto: `peso`/`weight`, `anos`/`years`, `meses`/`months`.
-  Há prévia ao vivo e auto-fechamento de `(`.
+- **Fórmulas** `${...}`, ex.: `${teto(peso)}`. Há prévia ao vivo e auto-fechamento de `(`.
+  Detalhes do motor na seção 4.1.
+
+### 4.1 Motor de fórmulas (`public/src/services/FormulaEngine.js`)
+
+- Baseado em **math.js 14** (CDN jsdelivr, `math.evaluate`). Instância única: `formulaEngine`.
+- `parseText(texto, contexto)`: substitui cada `${expr}` do texto pelo resultado de `evaluate(expr, contexto)`.
+- `evaluate(formula, contexto)`:
+  1. troca vírgula decimal por ponto (`/(\d),(\d)/` → `$1.$2`);
+  2. avalia com `{ ...funçõesBase, ...contexto }`;
+  3. número → formatado em pt-BR (máx. 2 casas, sem zeros à direita, **sem separador de milhar**);
+     `NaN`/infinito → `"Erro"`; exceção → `"[Erro]"`; resultado não numérico (texto, booleano) volta como está.
+- Outras funções do motor: `previewWithFictitious(formula, peso=70)` (testa com paciente fictício: 30 anos / 360 meses)
+  e `formatWithMemory(formula, contexto)` (retorna resultado + memória de cálculo, ex.: `72 * 10 = 720`).
+
+**Funções (`baseScope`)**
+
+| Função | Equivale a | Observação |
+|---|---|---|
+| `teto(x)` | `ceil` | arredonda para cima |
+| `piso(x)` | `floor` | arredonda para baixo |
+| `arredondar(x[, casas])` | `round` | **não consta no guia de ajuda** |
+| `min(...)`, `max(...)` | `min`, `max` | |
+| `raiz(x)` | `sqrt` | **não consta no guia** |
+| `ln(x)` | log natural | **não consta no guia** |
+| `log(x)` | log base 10 | **não consta no guia** (cuidado: `log` aqui é base 10) |
+| `div(a, b)` | `a / b` | retorna 0 se `b === 0` |
+| `se(cond, a, b)` | `cond ? a : b` | os dois ramos são calculados (não é preguiçoso) |
+
+Como o escopo é o `math.evaluate` completo, **todas as demais funções e operadores do math.js** também funcionam
+(`abs`, `pow`, `^`, comparações, etc.), mesmo sem estarem documentados.
+
+**Variáveis do paciente (contexto)**
+
+| Origem | Variáveis fornecidas |
+|---|---|
+| `prepareContext` (adicionar item, aplicar protocolo) | `peso`, `weight`, `anos`, `years`, `meses`, `months` |
+| Prévia no modal (`enableFormulaPreview`) | `peso`, `idade`, `weight`, `age` (**sem** `anos`/`meses`) |
+| `templates_manager.js` (teste do Diretor) | `peso`, `anos: 30`, `meses: 360` |
+
+**Guia de ajuda** (`public/src/ui/FormulaHelp.js`): lista `peso`, `anos`, `meses`, `teto`, `piso`, `min`, `max`, `div`, `se`
+e um exemplo (`Tomar ${ teto(peso) } gotas...`).
+
+**Quem usa o motor**
+
+| Arquivo | Uso |
+|---|---|
+| `PrescriptionModal.js` | prévia, adicionar item, aplicar protocolo |
+| `templates_manager.js` (~l.792) | teste de fórmula com peso fictício e memória de cálculo |
+| `DoctorTemplateEngine.js` (l.97, l.137) | avalia expressões dentro dos modelos de documentos do médico |
 
 ## 5. Quantidade total
 
@@ -124,6 +171,14 @@ Observação (`handleAddObservation`): item `{ name, usage, isObs: true }`, só 
 | 6 | Auto-fechamento de `(` age em qualquer texto, ex.: "(se dor)" | `enableAutoClose` | Incômodo na digitação |
 | 7 | Contadores de uso por caminhos diferentes (`incrementMedicationUsage` só sem `selectedMedication`; protocolos via `incrementProtocolUsage`) | `handleAddMedication`, `showProtocolDropdown` | Ranking inconsistente |
 | 8 | Favorito pede posologia via `window.prompt` | `.btn-add-fav` | UX pobre |
+| 9 | **Vírgula decimal quebra argumentos de funções**: `/(\d),(\d)/` transforma `min(2,3)` em `min(2.3)` e `se(peso>10,2,3)` em `se(peso>10,2.3)` | `FormulaEngine.evaluate` | **Resultado errado e silencioso** em dose. Só funciona se o separador for seguido de espaço ou variável (`min(2, 3)`) |
+| 10 | Resultado `"Erro"` (NaN/infinito) não é detectado: a checagem do modal procura `"[Erro"` | `handleAddMedication` (l.1402) | O texto "Erro" pode ir para a receita. Ex.: `${peso/0}` |
+| 11 | Erro na fórmula do **total** não é verificado (só a posologia aborta) | `handleAddMedication` (l.1405) | Total com `[Erro]` entra na receita |
+| 12 | Paciente sem peso: `peso` vira 0 e a fórmula calcula normalmente (ex.: `teto(peso)` = 0 gotas) | `prepareContext` | Dose 0 gravada sem nenhum alerta (o aviso "Falta peso" ao aplicar protocolo só aparece se houver `[Erro`, o que não ocorre com peso 0) |
+| 13 | Variáveis diferentes entre prévia (`idade`, `age`) e cálculo final (`anos`, `meses`): fórmula com `anos`/`meses` dá erro na prévia | `enableFormulaPreview` | Prévia mostra "Prévia: [Erro]" para fórmula válida. O `catch` da prévia nunca dispara, pois `evaluate` não lança exceção: devolve `"[Erro]"` |
+| 14 | `evaluate` usa o math.js completo sobre texto digitado; modelos com escopo "Clínica" são compartilhados | `FormulaEngine` | Recomenda-se restringir funções perigosas do math.js (`import`, `evaluate`, `parse`, `simplify`, `derivative`), como indica a documentação do math.js para entrada de usuário |
+| 15 | Ajuda incompleta: faltam `arredondar`, `raiz`, `ln`, `log` (base 10) e as variáveis `weight`/`years`/`months` | `FormulaHelp.js` | Médico não descobre os recursos |
+| 16 | Sem separador de milhar e máx. 2 casas; doses pequenas (ex.: 0,005) viram `0,01` ou `0` | `formatador` | Perda de precisão em doses pequenas |
 
 ## 9. Ideias de melhoria
 
@@ -133,9 +188,17 @@ Observação (`handleAddObservation`): item `{ name, usage, isObs: true }`, só 
 - Importar explicitamente `RegexUI` e `state`.
 - Padronizar contadores de uso e o caminho dos modelos pessoais.
 - Substituir `window.prompt` por um campo no próprio modal.
+- **Prioridade alta (segurança de dose):** corrigir o tratamento da vírgula decimal no `FormulaEngine`
+  (converter só números fora de chamadas de função, ou exigir ponto), tratar `"Erro"` e `"[Erro"` juntos,
+  validar também o total, e alertar/bloquear fórmula com `peso` ausente ou zero.
+- Fazer a prévia usar o mesmo contexto de `prepareContext` (e idealmente uma única função de contexto compartilhada
+  com `templates_manager.js`).
+- Completar o `FormulaHelp.js` (todas as funções e variáveis) e considerar uma lista fechada de funções permitidas.
+- Criar testes unitários para `FormulaEngine` (vírgula, NaN, `se`, `div`, arredondamentos, peso 0).
 
 ## 10. Pendências de análise
 
-- Ler `FormulaEngine.js` e `FormulaHelp.js` (funções e sintaxe suportadas).
+- ~~Ler `FormulaEngine.js` e `FormulaHelp.js`~~ (feito; ver seção 4.1).
+- Ler `DoctorTemplateEngine.js` e `templates_manager.js` (outros consumidores do motor).
 - Ler `PrescriptionView.js` completo (layout e impressão) e `MedicationManager.js` (formato do cadastro e `protocols`).
 - Verificar regras do Firestore para as coleções acima (`firestore.rules`).
