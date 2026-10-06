@@ -97,7 +97,7 @@ Como o escopo é o `math.evaluate` completo, **todas as demais funções e opera
 |---|---|
 | `prepareContext` (adicionar item, aplicar protocolo) | `peso`, `weight`, `anos`, `years`, `meses`, `months` |
 | Prévia no modal (`enableFormulaPreview`) | igual a `prepareContext` (via `resolveFormulas`) |
-| `templates_manager.js` (teste do Diretor) | `peso`, `anos: 30`, `meses: 360` |
+| Teste do Diretor (`templates_manager.js`) | igual a `prepareContext`, via `buildPatientContext`; peso e idade fictícios editáveis |
 
 **Guia de ajuda** (`public/src/ui/FormulaHelp.js`): lista todas as variáveis (com sinônimos) e funções acima, a regra de
 vírgula/ponto e exemplos (gotas por kg, dose com teto, faixa de idade, casas decimais).
@@ -107,7 +107,7 @@ vírgula/ponto e exemplos (gotas por kg, dose com teto, faixa de idade, casas de
 | Arquivo | Uso |
 |---|---|
 | `PrescriptionModal.js` | prévia, adicionar item, aplicar protocolo |
-| `templates_manager.js` (~l.792) | teste de fórmula com peso fictício e memória de cálculo |
+| `templates_manager.js` (`_previewFormula`) | teste de fórmula do Diretor: peso e idade fictícios (padrão 70 kg / 30 anos), resultado e memória de cálculo, com texto escapado |
 | `DoctorTemplateEngine.js` (l.97, l.137) | avalia expressões dentro dos modelos de documentos do médico |
 
 ## 5. Quantidade total
@@ -190,7 +190,8 @@ Observação (`handleAddObservation`): item `{ name, usage, isObs: true }`, só 
 - Padronizar contadores de uso e o caminho dos modelos pessoais.
 - Substituir `window.prompt` por um campo no próprio modal.
 - **Prioridade alta (segurança de dose):** concluída (problemas 9 a 13 corrigidos).
-- Compartilhar a função de contexto com `templates_manager.js` (teste do Diretor ainda usa contexto próprio).
+- ~~Compartilhar a função de contexto com `templates_manager.js`~~ (feito: `FormulaEngine.buildPatientContext`).
+- `DoctorTemplateEngine.resolveUrgencyItem` só detecta `"[Erro]"` e não `"Erro"` (mesmo problema do item 10 da tabela).
 - Considerar uma lista fechada de funções permitidas.
 - Criar testes unitários para `FormulaEngine` (vírgula, NaN, `se`, `div`, arredondamentos, peso 0).
 

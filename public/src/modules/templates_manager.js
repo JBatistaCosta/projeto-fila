@@ -239,6 +239,9 @@ function _buildManagerHTML() {
                             <label class="text-xs text-amber-700">Peso fictício (kg):</label>
                             <input type="number" id="tpl-formula-test-weight" value="70" min="1" max="300"
                                 class="w-20 border border-amber-300 rounded p-1 text-xs text-center bg-white">
+                            <label class="text-xs text-amber-700 ml-2">Idade fictícia (anos):</label>
+                            <input type="number" id="tpl-formula-test-age" value="30" min="0" max="120"
+                                class="w-20 border border-amber-300 rounded p-1 text-xs text-center bg-white">
                         </div>
                         <div id="tpl-formula-preview-result" class="mt-2 hidden">
                             <div class="bg-white border border-amber-200 rounded-lg p-2.5 text-sm font-mono"></div>
@@ -784,21 +787,36 @@ function _previewFormula() {
     if (!overlay) return;
 
     const formula = overlay.querySelector('#tpl-formula')?.value?.trim();
-    const weight = parseFloat(overlay.querySelector('#tpl-formula-test-weight')?.value) || 70;
+    const weightRaw = overlay.querySelector('#tpl-formula-test-weight')?.value?.trim();
+    const ageRaw = overlay.querySelector('#tpl-formula-test-age')?.value?.trim();
     const resultContainer = overlay.querySelector('#tpl-formula-preview-result');
 
     if (!formula || !resultContainer) return;
 
-    const { result, isValid } = formulaEngine.previewWithFictitious(formula, weight);
-    const { memory } = formulaEngine.formatWithMemory(formula, { peso: weight, anos: 30, meses: 360 });
+    // Campo vazio usa o padrão (70 kg / 30 anos); valor inválido é recusado, não substituído
+    const weight = weightRaw === '' || weightRaw == null ? 70 : parseFloat(weightRaw.replace(',', '.'));
+    const years = ageRaw === '' || ageRaw == null ? 30 : parseFloat(ageRaw.replace(',', '.'));
 
     resultContainer.classList.remove('hidden');
     const inner = resultContainer.querySelector('div');
-    if (inner) {
-        inner.innerHTML = isValid
-            ? `<span class="text-green-600 font-bold">✅ Resultado: ${result}</span><br><span class="text-xs text-slate-500">Memória: ${_escHtml(memory)}</span>`
-            : `<span class="text-red-600 font-bold">❌ Erro na fórmula</span>`;
+    if (!inner) return;
+
+    if (!(weight > 0)) {
+        inner.innerHTML = `<span class="text-red-600 font-bold">❌ Informe um peso fictício maior que zero.</span>`;
+        return;
     }
+    if (!(years >= 0)) {
+        inner.innerHTML = `<span class="text-red-600 font-bold">❌ Informe uma idade fictícia válida (0 ou mais).</span>`;
+        return;
+    }
+
+    const { result, isValid, context } = formulaEngine.previewWithFictitious(formula, weight, years);
+    const { memory } = formulaEngine.formatWithMemory(formula, context);
+
+    // result/memory podem conter texto digitado na fórmula: sempre escapar antes do innerHTML
+    inner.innerHTML = isValid
+        ? `<span class="text-green-600 font-bold">✅ Resultado: ${_escHtml(String(result))}</span><br><span class="text-xs text-slate-500">Memória: ${_escHtml(memory)}</span>`
+        : `<span class="text-red-600 font-bold">❌ Erro na fórmula</span>`;
 }
 
 // ═══════════════════════════════════════════════════════════════════════════════

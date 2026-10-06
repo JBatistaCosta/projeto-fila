@@ -99,13 +99,28 @@ export class FormulaEngine {
      * Preview de fórmula com peso fictício (para teste do Diretor).
      * @param {string} formula
      * @param {number} fictitiousWeight - Peso fictício em kg
-     * @returns {{ result: string, isValid: boolean }}
+     * @param {number} fictitiousYears - Idade fictícia em anos
+     * @returns {{ result: string, isValid: boolean, context: object|null }}
      */
-    previewWithFictitious(formula, fictitiousWeight = 70) {
-        if (!formula) return { result: '', isValid: false };
-        const result = this.evaluate(formula, { peso: fictitiousWeight, anos: 30, meses: 360 });
+    previewWithFictitious(formula, fictitiousWeight = 70, fictitiousYears = 30) {
+        if (!formula) return { result: '', isValid: false, context: null };
+        const context = this.buildPatientContext({
+            peso: fictitiousWeight,
+            anos: fictitiousYears,
+            meses: fictitiousYears * 12
+        });
+        const result = this.evaluate(formula, context);
         const isValid = result !== '[Erro]' && result !== 'Erro' && result !== '';
-        return { result, isValid };
+        return { result, isValid, context };
+    }
+
+    /**
+     * Contexto único de variáveis do paciente (com sinônimos pt/en), usado pela
+     * receita, pelos modelos e pelo teste do Diretor.
+     * @param {{ peso?: number, anos?: number, meses?: number }} dados
+     */
+    buildPatientContext({ peso = 0, anos = 0, meses = 0 } = {}) {
+        return { peso, weight: peso, anos, years: anos, meses, months: meses };
     }
 
     /**
