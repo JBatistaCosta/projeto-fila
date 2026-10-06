@@ -171,6 +171,7 @@ export async function addToFavorites(userId, medId, medData, customPosology = nu
         concentration:      medData.concentration || null,
         form:               medData.form || null,
         packaging_expanded: medData.packaging_expanded || null,
+        registro_anvisa:    medData.registro_anvisa || null,
         control_type:       resolveControlType(medData) || null,
         therapeutic_class:  medData.therapeutic_class || null,
         is_high_alert:      medData.is_high_alert || false,

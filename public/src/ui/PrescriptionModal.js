@@ -151,6 +151,8 @@ export class PrescriptionModal {
         this.container = null;
         this.institutionData = {};
         this.selectedMedication = null;
+        // Dados do catálogo do medicamento escolhido na busca (vão para o item da receita)
+        this._pickedMed = null;
         this._outsideClickListener = null;
         // Cache para busca multi-fonte (carregados no init)
         this._favoritesCache = new Map();
@@ -400,6 +402,7 @@ export class PrescriptionModal {
 
         nameInput.addEventListener('input', (e) => {
             nameInput.dataset.fromCatalog = ''; // Reseta flag ao digitar manualmente
+            this._pickedMed = null;             // nome digitado à mão: deixa de ser o item do catálogo
 
             // Mostrar/ocultar botão X
             const clearBtnEl = document.getElementById('btn-clear-med-name');
@@ -520,6 +523,7 @@ export class PrescriptionModal {
                                  data-packaging="${esc(v.packaging_expanded && v.packaging_expanded[0])}"
                                  data-custom-posology="${esc(v.custom_posology)}"
                                  data-control-type="${esc(resolveControlType(v))}"
+                                 data-registro="${esc(v.registro_anvisa)}"
                                  data-therapeutic-class="${esc(v.therapeutic_class)}"
                                  data-is-high-alert="${v.is_high_alert ? 'true' : 'false'}"
                                  data-special="${isSpec}" data-id="${esc(id)}" data-source="${esc(source)}">
@@ -551,6 +555,16 @@ export class PrescriptionModal {
                             const selectedConc = (el.dataset.concentration || '').trim();
                             const selectedForm = (el.dataset.form || '').trim();
                             const isSpecial    = el.dataset.special === "true";
+
+                            // Guarda dados do catálogo para o item da receita
+                            this._pickedMed = {
+                                id:                el.dataset.id || null,
+                                source:            el.dataset.source || null,
+                                registro_anvisa:   (el.dataset.registro || '').trim() || null,
+                                control_type:      (el.dataset.controlType || '').trim() || null,
+                                therapeutic_class: (el.dataset.therapeuticClass || '').trim() || null,
+                                is_high_alert:     el.dataset.isHighAlert === 'true',
+                            };
 
                             // Compõe: Nome + Concentração + Forma farmacêutica
                             nameInput.value = [selectedName, selectedConc, selectedForm]
@@ -716,6 +730,7 @@ export class PrescriptionModal {
                 nameInput.value = '';
                 nameInput.dataset.fromCatalog = '';
                 nameInput.dataset.freeText = '';
+                this._pickedMed = null;
                 clearMedNameBtn.classList.add('hidden');
                 const card = document.getElementById('med-selected-card');
                 if (card) card.classList.add('hidden');
@@ -755,6 +770,7 @@ export class PrescriptionModal {
                 if (wrapper) wrapper.classList.remove('hidden');
                 nameInput.value = '';
                 nameInput.dataset.fromCatalog = '';
+                this._pickedMed = null;
                 if (clearMedNameBtn) clearMedNameBtn.classList.add('hidden');
                 nameInput.focus();
             });
@@ -1403,6 +1419,8 @@ export class PrescriptionModal {
                 total: processedTotal,
                 originalTotal: total,
                 is_special_request: isSpecial,
+                // Dados do catálogo (tarja, registro...) quando o item foi escolhido na busca; null se digitado à mão
+                catalog: this._pickedMed ? { ...this._pickedMed } : null,
                 isObs: false
             });
 
@@ -1423,6 +1441,7 @@ export class PrescriptionModal {
             if (unitEl) unitEl.value = '';
             document.getElementById('input-med-special').value = 'false';
             this.selectedMedication = null;
+            this._pickedMed = null;
             const addCard = document.getElementById('med-selected-card');
             if (addCard) addCard.classList.add('hidden');
             const addWrapper = document.getElementById('med-name-input-wrapper');
@@ -1569,6 +1588,17 @@ export class PrescriptionModal {
         let type = tipoReceitaPreDefinido || await this.askPrescriptionType();
         if (!type) return;
 
+        // Aviso (não bloqueia): medicamento de controle especial (tarja preta, C1/C2) em receita Simples.
+        // Só controle especial: a impressão só oferece Simples/Especial, e "tarja vermelha" comum não exige receita especial.
+        if (String(type).toLowerCase() === 'comum') {
+            const exigem = this.items.filter(i =>
+                !i.isObs && i.catalog?.control_type &&
+                getTipoReceita(i.catalog.control_type).label === 'Receita de Controle Especial');
+            if (exigem.length) {
+                Toast.warning(`Atenção: receita Simples com item de controle especial (${exigem.map(i => i.name).join(', ')}). Confira o tipo de receita.`);
+            }
+        }
+
         const globalConfig = (window.state && window.state.config) ? window.state.config : {};
         const globalUser = (window.state && window.state.user) ? window.state.user : { uid: this.userId };
 
@@ -1710,6 +1740,7 @@ export class PrescriptionModal {
         window.editMedItem = (idx) => {
             const item = this.items[idx];
             document.getElementById('input-med-name').value = item.name;
+            this._pickedMed = item.catalog ? { ...item.catalog } : null;
             document.getElementById('input-med-usage').value = item.originalUsage || item.usage;
             // Restaura total nos dois campos separados
             const { qty: editQty, unit: editUnit } = parseTotalString(item.originalTotal || item.total || '');
