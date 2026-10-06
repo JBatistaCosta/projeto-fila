@@ -1635,7 +1635,7 @@ export class PrescriptionModal {
             if (today.getDate() < birth.getDate()) meses--;
             meses = Math.max(0, meses); anos = Math.max(0, anos);
         }
-        return { peso: weight, weight: weight, anos, years: anos, meses, months: meses };
+        return formulaEngine.buildPatientContext({ peso: weight, anos, meses });
     }
 
     calculateDisplayAge(dateString) {
