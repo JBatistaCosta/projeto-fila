@@ -37,7 +37,7 @@ Serve de base para melhorias e alterações. Levantamento feito por leitura de c
 | Ordem | Fonte (`source`) | Origem no Firestore |
 |---|---|---|
 | 1 | `personal` (favoritos) | `user_profiles/{uid}/medication_favorites` |
-| 2 | `catalog` (catálogo local) | `medications` (injetado em `PrescriptionModal`, não em `searchMedications`) |
+| 2 | ~~Posologia só em texto livre~~ **Corrigido (entrada opcional)**: painel "Posologia estruturada" com dose (qtd + unidade), via, frequência (de X/X h, X vezes ao dia, se necessário, dose única) e duração; `utils/posology.js` gera o texto, valida e sugere o total; o item guarda `posology` | `PrescriptionModal`, `PrescriptionView` | O texto livre continua sendo o que se imprime. `posology.in_sync` indica se o texto ainda corresponde à estrutura (falso se editado à mão ou vindo de protocolo). Modelos/protocolos antigos e itens sem a estrutura seguem como antes (`posology: null`). Ainda sem verificação clínica (problema 1) |
 | 3 | `regular` / `institutional` | `institutions/{id}/standardized_medications` |
 | 4 | `global` | catálogo versionado (`getActiveCatalogRef`), via `search_terms`, EAN ou ANVISA |
 
@@ -134,9 +134,26 @@ sachê, seringa, adesivo, supositório, mL, g. O campo de quantidade também ace
   total,          // ex.: "2 comprimidos"
   originalTotal,
   is_special_request, // pedido especial (não padronizado)
+  posology,           // posologia estruturada ou null (ver abaixo)
   isObs: false
 }
 ```
+
+**Posologia estruturada** (opcional, `utils/posology.js`):
+
+```js
+posology: {
+  dose:      { qty: '1', unit: 'comprimido' },        // qtd pode ser fórmula; guardada já calculada
+  route:     'oral',                                  // oral, sublingual, intramuscular, intravenosa, subcutanea, topica...
+  frequency: { kind: 'interval', value: '8' },        // interval | daily | prn | once
+  duration:  { value: '7', unit: 'dias' },            // dias | semanas | meses | continuo
+  in_sync:   true                                     // o texto `usage` ainda é o gerado a partir desta estrutura
+}
+```
+
+"Gerar texto" monta a frase ("Tomar 1 comprimido por via oral, de 8/8 horas, por 7 dias.") e, se o Total estiver vazio e a conta for
+exata (unidade contável × doses por dia × dias), sugere o total (ex.: 21 comprimidos) para o médico conferir. Valores inválidos
+(dose ≤ 0, intervalo fracionado, duração negativa) impedem adicionar o item.
 
 Observação (`handleAddObservation`): item `{ name, usage, isObs: true }`, só texto.
 
@@ -282,7 +299,7 @@ Candidatos úteis para a receita/impressão: `registro_anvisa`, `dcb_name`/`dcb_
 O catálogo **não** alimenta a impressão diretamente. O item gravado na receita é (`catalog` = `{ id, source, registro_anvisa, control_type, therapeutic_class, is_high_alert }` ou `null`):
 
 ```js
-{ name, usage, total, originalUsage, originalTotal, is_special_request, catalog, isObs }
+{ name, usage, total, originalUsage, originalTotal, is_special_request, posology, catalog, isObs }
 ```
 
 `PrescriptionView.getPrintHTML` usa apenas `item.name` (nome composto), `item.usage`, `item.total` (ou `---`) e `item.isObs`,
