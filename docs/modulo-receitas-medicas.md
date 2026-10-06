@@ -159,7 +159,12 @@ Observação (`handleAddObservation`): item `{ name, usage, isObs: true }`, só 
   (itens, peso, endereço), restaurado em `open()`.
 - **Salvar**: `onSave({ id, items, summary, date, time, patient })`; id `rx_<timestamp>_<aleatório>`.
 - **Imprimir**: escolha entre Receita Simples e Controle Especial → `PrescriptionView.getPrintHTML`.
-- Tarja e tipo de receita são inferidos de `control_type` (`getTarjaInfo`, `getTipoReceita`).
+- Tarja e tipo de receita são inferidos de `control_type` (`getTarjaInfo`, `getTipoReceita`, em `utils/controlType.js`).
+  Regra atual do tipo: sem tarja → Simples; tarja vermelha comum → **Simples** (sem retenção; antes era "com retenção");
+  retenção só se o texto da tarja diz "retenção" ou nas listas C3, C4 e C5; tarja preta, C1 e C2 → Controle Especial;
+  amarela/antimicrobiano → Antimicrobiano. Pendentes de revisão regulatória: tarja preta cobre também listas A e B
+  (Notificação de Receita), C2 e C3 pedem notificação especial, "Tarja Azul" cai em Simples, e antimicrobianos de tarja
+  vermelha não são detectados (exigiria a classe terapêutica).
 
 ## 8. Problemas e riscos identificados
 

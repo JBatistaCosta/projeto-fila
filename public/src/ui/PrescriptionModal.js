@@ -22,6 +22,10 @@ import {
 import { escapeHtml as esc } from '../utils/escapeHtml.js';
 import { isStandardizedForInstitution } from '../utils/standardization.js';
 import { inferPrescUnit, composeTotalString, parseTotalString } from '../utils/prescUnits.js';
+import { getTarjaInfo, getTipoReceita } from '../utils/controlType.js';
+
+// Reexportado: MedicationProfileModal importa daqui
+export { getTarjaInfo };
 
 import {
     getMedicationCatalog,
@@ -38,36 +42,6 @@ import { PrescriptionView } from './PrescriptionView.js';
 import { Toast } from './toast.js';
 import { getPrescriptionItemBadgeHtml, getSourceBadgeHtml } from '../modules/prescriptionModule.js';
 import { formatMedicalName } from '../modules/catalogModule.js';
-
-/** Retorna label + classes CSS Tailwind para a tarja do medicamento */
-export function getTarjaInfo(controlType) {
-    const ct = (controlType || '').toUpperCase().trim();
-    if (!ct || ct === 'ISENTO' || ct === 'SEM TARJA' || ct === 'MIP')
-        return { label: 'Sem Tarja', cls: 'bg-green-100 text-green-700 border-green-300' };
-    if (ct.includes('PRETA') || ct === 'C1' || ct === 'C2')
-        return { label: 'Tarja Preta', cls: 'bg-gray-900 text-white border-gray-900' };
-    if (ct.includes('VERMELHA') || ct === 'C3' || ct === 'C4' || ct === 'C5')
-        return { label: 'Tarja Vermelha', cls: 'bg-red-100 text-red-700 border-red-400' };
-    if (ct.includes('AMARELA') || ct.includes('ANTIMICROBIANO') || ct === 'AM')
-        return { label: 'Tarja Amarela', cls: 'bg-yellow-100 text-yellow-800 border-yellow-400' };
-    if (ct.includes('AZUL'))
-        return { label: 'Tarja Azul', cls: 'bg-blue-100 text-blue-700 border-blue-300' };
-    return { label: controlType.trim(), cls: 'bg-gray-100 text-gray-600 border-gray-300' };
-}
-
-/** Retorna label + classes CSS Tailwind para o tipo de receita */
-function getTipoReceita(controlType) {
-    const ct = (controlType || '').toUpperCase().trim();
-    if (!ct || ct === 'ISENTO' || ct === 'SEM TARJA' || ct === 'MIP')
-        return { label: 'Receituário Simples', cls: 'bg-slate-100 text-slate-600 border-slate-300' };
-    if (ct.includes('PRETA') || ct === 'C1' || ct === 'C2')
-        return { label: 'Receita de Controle Especial', cls: 'bg-gray-100 text-gray-700 border-gray-400' };
-    if (ct.includes('VERMELHA') || ct === 'C3' || ct === 'C4' || ct === 'C5')
-        return { label: 'Receita com Retenção', cls: 'bg-red-50 text-red-700 border-red-300' };
-    if (ct.includes('AMARELA') || ct.includes('ANTIMICROBIANO') || ct === 'AM')
-        return { label: 'Receita Antimicrobiano', cls: 'bg-yellow-50 text-yellow-700 border-yellow-300' };
-    return { label: 'Receituário Simples', cls: 'bg-slate-100 text-slate-600 border-slate-300' };
-}
 
 /** Extrai só o nome da classe terapêutica, removendo o código numérico */
 function getTherapeuticClassShort(therapeuticClass) {
