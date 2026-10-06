@@ -359,3 +359,75 @@ Os pontos abaixo são o que se lembra da RDC 20/2011 (antimicrobianos) e **preci
 - Receber do responsável a tabela "tipo/classe → campos obrigatórios e layout".
 - Criar o enum de tipo de impressão e a sugestão automática pelo conteúdo da receita.
 - Implementar o modelo "Com retenção" primeiro (antimicrobianos), depois os demais, um por vez.
+
+## 13. Alterações futuras
+
+Itens discutidos e **ainda não implementados**. Nenhum código foi alterado por causa desta seção.
+
+### 13.1 Verificação clínica de dose máxima (problema 1)
+
+Discussão em aberto com o responsável pelo projeto; falta decidir antes de implementar.
+
+**Dados que existem hoje**
+
+| Onde | Campo | Formato |
+|---|---|---|
+| Catálogo local (`medications`, `MedicationManager`) | `max_daily_dose`, `pediatric_dose`, `clinical.maxDose`, `clinical.stdDose` (mg/kg) | texto livre ("4 g/dia", "30-50 mg/kg/dia") |
+| Perfis clínicos (`substance_groups` e `medication_profiles`, enriquecidos por IA) | `treatment_protocols[].dosing.max_daily_dose`, com `regimen_structured` (`dose_value`, `dose_unit`, `frequency_hours`, `formula_per_kg`), faixa etária e ajuste renal/hepático | `max_daily_dose` em texto; o restante estruturado |
+| Catálogo global (CMED) | nenhum | — |
+
+O módulo de receitas **não lê** os perfis clínicos hoje.
+
+**Obstáculos**
+
+- O limite está em texto livre; a comparação exige número e unidade.
+- A dose da receita é "N comprimidos por intervalo"; converter para mg/dia exige a concentração do produto, também em texto
+  ("500 mg", "400+80 mg", "125 mg/5 mL"). Associações têm limite por substância.
+- "Se necessário" e "uso contínuo" não permitem calcular doses por dia.
+- O limite varia por população (criança em mg/kg, idoso, função renal ou hepática) e às vezes por indicação. Peso e idade do paciente já existem no sistema.
+- O conteúdo dos perfis vem de IA; limite errado ou inventado pode induzir ao erro. Existe uma fila de revisão (`AiReviewQueuePage`).
+
+**Riscos a pesar**
+
+- Falsa segurança: ausência de alerta não significa dose segura; a tela deve distinguir "dentro do limite" de "sem dado de dose máxima".
+- Fadiga de alertas.
+- Responsabilidade: é apoio à decisão clínica; confirmar com o responsável técnico/regulatório se há exigência de enquadramento, fonte e versionamento.
+
+**Caminho sugerido (a validar)**
+
+1. Dado: campo estruturado por princípio ativo no nível do `substance_groups`, por exemplo `max_daily_dose: { value, unit }` por população
+   (dose máxima é propriedade da substância, não da marca).
+2. Fonte: cadastro por equipe clínica com referência (bula, formulário terapêutico); sugestão por IA só com revisão obrigatória, reaproveitando a fila existente.
+3. Comportamento: aviso com justificativa registrada no item, sem bloqueio.
+4. Piloto: adultos, limite em mg/dia, poucos medicamentos (ex.: alto risco, ou os mais prescritos), com silêncio claro onde não há dado.
+5. Depois: pediátrico por kg, ajuste renal e soma da mesma substância entre itens da receita.
+
+**Decisões pendentes do responsável**
+
+1. Onde o dado deve morar: `substance_groups` (sugerido) ou catálogo local?
+2. Quem cadastra e revisa; sugestão por IA é aceitável com revisão?
+3. Aviso com justificativa, só aviso, ou bloqueio?
+4. O piloto cobre só adultos? Quais medicamentos primeiro?
+5. Sem dado de dose máxima: aviso discreto ou silêncio?
+6. Somar doses de itens diferentes com a mesma substância na mesma receita?
+
+**Pré-requisito já pronto:** posologia estruturada (problema 2) fornece dose, unidade, via, frequência e duração; `posology.in_sync`
+indica quando o texto impresso ainda corresponde à estrutura.
+
+### 13.2 Modelos de receita por tipo
+
+Ver seção 12 (terceiro modelo "com retenção" e demais tipos; depende da tabela tipo/classe → campos obrigatórios).
+
+### 13.3 Outras pendências registradas neste documento
+
+| Tema | Onde está descrito |
+|---|---|
+| Imprimir tarja e registro ANVISA no papel | seção 11.5 e problema 17 |
+| Revisão regulatória de `getTipoReceita` (listas A/B, C2/C3, tarja azul, antifúngicos/antivirais/antiparasitários) | seção 7 |
+| Conferir o formato real de `therapeutic_class` da CMED com dados | seção 7 |
+| Quem grava `institutions/{id}/standardized_medications` (não há escrita no repositório) | seção 11.1 e problema 19 |
+| `protocols` do catálogo local ainda reescrevível por qualquer logado; implantar regras de `medications` junto com o hosting | problema 23 |
+| Atributos `data-*`, módulos fora do modal e fluxo hospitalar sem revisão de escape de HTML | problema 22 |
+| `DoctorTemplateEngine.resolveUrgencyItem` só detecta `"[Erro]"` | seção 10 |
+| Fluxo hospitalar, `medication_profiles` e demais partes do `MedicationManager` não analisados | seção 11.6 |
+| Teste em navegador do modal, da posologia estruturada e da impressão | descrição do PR #29 |
