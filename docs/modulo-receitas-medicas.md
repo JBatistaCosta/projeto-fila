@@ -180,6 +180,13 @@ Observação (`handleAddObservation`): item `{ name, usage, isObs: true }`, só 
 | 14 | `evaluate` usa o math.js completo sobre texto digitado; modelos com escopo "Clínica" são compartilhados | `FormulaEngine` | Recomenda-se restringir funções perigosas do math.js (`import`, `evaluate`, `parse`, `simplify`, `derivative`), como indica a documentação do math.js para entrada de usuário |
 | 15 | ~~Ajuda incompleta~~ **Corrigido**: `FormulaHelp.js` lista todas as funções (`arredondar`, `raiz`, `ln`, `log`), os sinônimos `weight`/`years`/`months`, a regra da vírgula e mais exemplos | `FormulaHelp.js` | — |
 | 16 | Sem separador de milhar e máx. 2 casas; doses pequenas (ex.: 0,005) viram `0,01` ou `0` | `formatador` | Perda de precisão em doses pequenas |
+| 17 | O item da receita guarda só `name` (texto composto "Nome Concentração Forma"), `usage`, `total`, `is_special_request`. Não guarda id do catálogo, registro ANVISA, tarja nem fonte | `handleAddMedication` | A impressão não consegue exibir tarja/registro nem validar o tipo de receita; o tipo (Simples/Controle Especial) é escolhido à mão em `askPrescriptionType` |
+| 18 | ~~Nomenclatura diferente entre catálogos (`tarja` local x `control_type` global)~~ **Corrigido**: `resolveControlType` (`utils/controlType.js`) converte `tarja` local (`livre`, `vermelha`, `preta`, `amarela`, `azul`) em `control_type`; usado nos resultados da busca, no cartão do item e ao favoritar | `PrescriptionModal`, `medicationSearchService` | Os demais campos ainda diferem (`brandName`/`trade_name`, `atcCode`/`atc_code`) |
+| 19 | Itens do catálogo global têm `is_standardized: false` (gravado pelo ETL), e o modal marca como pedido especial tudo que não é padronizado | `data-special` / `is_special_request` | Todo item vindo só do catálogo global tende a ser marcado "Pedido Especial" |
+| 20 | Inferência da unidade (`inferPrescUnit`) testa `packaging_expanded[0]` por substring e a lista começa por "embalagem" (`CT`, `Caixa`) | `PRESC_UNITS`, `inferPrescUnit` | Como o 1º acrônimo da CMED costuma ser `CT` (Caixa), a unidade tende a cair em "embalagem" mesmo para ampolas ou comprimidos (hipótese a validar com dados reais) |
+| 21 | Busca global textual usa só a 1ª palavra em `array-contains` e aplica `limit` antes do filtro de múltiplas palavras | `searchGlobalCatalog` | Termos com várias palavras podem perder resultados |
+| 22 | ~~Falta de escape de HTML~~ **Corrigido** com `escapeHtml` (`utils/escapeHtml.js`): resultados da busca (`data-*` e texto), cartão do item, listas de modelos/protocolos, lista da receita, impressão (itens, paciente, médico, unidade, logos) e campos do formulário | `PrescriptionModal`, `PrescriptionView` | Fórmulas, `templates_manager` e outros módulos não foram revisados |
+| 23 | Regra `medications`: `allow read, write: if isAuthenticated()` com comentário "catálogo global" | `firestore.rules` (seção 2) | Qualquer usuário logado altera o catálogo local compartilhado, que alimenta a busca de todos os médicos |
 
 ## 9. Ideias de melhoria
 
@@ -201,3 +208,86 @@ Observação (`handleAddObservation`): item `{ name, usage, isObs: true }`, só 
 - Ler `DoctorTemplateEngine.js` e `templates_manager.js` (outros consumidores do motor).
 - Ler `PrescriptionView.js` completo (layout e impressão) e `MedicationManager.js` (formato do cadastro e `protocols`).
 - Verificar regras do Firestore para as coleções acima (`firestore.rules`).
+
+## 11. Dados importados do catálogo de medicamentos
+
+Levantamento de **quais propriedades** do banco de medicamentos entram no módulo e na impressão.
+
+### 11.1 Fontes
+
+| Fonte | Caminho | Quem grava | Como o módulo lê |
+|---|---|---|---|
+| Catálogo global (CMED/ANVISA) | `system_config/active_catalog_version` → `catalog_versions/{versionId}/medications` (fallback `global_medication_catalog`) | Somente SuperAdmin, via ETL `functions/cmedTransform.js` | `catalogResolver.getActiveCatalogRef()` (cache de 5 min) + `searchGlobalCatalog` |
+| Catálogo local | `medications` | `MedicationManager` (qualquer usuário autenticado) | `getMedicationCatalog()` carrega tudo ao abrir o modal |
+| Padronizados / Personalizadas da instituição | `institutions/{id}/standardized_medications` | **Nenhum código de escrita encontrado no repositório** (só leitura) | `loadInstitutionalStandardizedIds` (cache em memória) |
+| Favoritos do médico | `user_profiles/{uid}/medication_favorites` | O próprio médico (`addToFavorites`) | `loadUserFavorites` |
+
+Resultado de busca: `{ source: 'personal'|'catalog'|'regular'|'institutional'|'global', id, data }`.
+
+### 11.2 Campos do catálogo global usados pelo módulo
+
+| Campo | Uso | Onde |
+|---|---|---|
+| `search_terms` (array) | Busca textual: `array-contains` na 1ª palavra (≥3 letras, sem acento) | `searchGlobalCatalog` |
+| `ean_list` (array) | Busca por EAN (12 a 14 dígitos) | `searchGlobalCatalog` |
+| `registro_anvisa` | Busca por registro (6 a 11 dígitos, por prefixo) | `searchGlobalCatalog` |
+| `name` (princípio ativo), `trade_name` (marca), `presentation` | Filtro de várias palavras no cliente; exibição | busca e lista de resultados |
+| `concentration`, `form` | Compõem o nome do item (`Nome + Concentração + Forma`); exibição | seleção do resultado |
+| `unit_volume` | Exibido entre parênteses na lista | lista de resultados |
+| `packaging_expanded[0]` (e `form`) | Inferir a unidade do campo Total | `inferPrescUnit` |
+| `control_type` | Selos de tarja e de tipo de receita (`getTarjaInfo`, `getTipoReceita`) | cartão do item selecionado |
+| `therapeutic_class` | Selo da classe (código removido por `getTherapeuticClassShort`) | cartão do item selecionado |
+| `is_high_alert` | Selo "Alto risco" | lista e cartão |
+| `is_standardized` | Define "Pedido Especial" (`!is_standardized`) | seleção do resultado |
+| id do documento | Chave do favorito | `addToFavorites` |
+
+Copiados ao favoritar (`addToFavorites`): `display_name` (`trade_name` ou `name`), `name`, `trade_name`, `concentration`, `form`,
+`packaging_expanded`, `control_type`, `therapeutic_class`, `is_high_alert`, mais `custom_posology`, `custom_notes`, `added_at`.
+
+Busca nos padronizados/personalizados da instituição (texto): `name`, `trade_name`, `brandName`, `presentation`, `concentration`,
+`form`, `atcCode`, `tussCode`, `therapeutic_class`, `contraindications`, `interactions`, `search_terms`.
+Um doc é tratado como "personalizado" (`regular`) se tem `brandName` ou `usageCount`, ou não tem `trade_name`.
+
+### 11.3 Campos do catálogo local (`medications`, via MedicationManager)
+
+`name`, `brandName`, `manufacturer`, `presentation`, `volume`, `concentration`, `form`, `route`, `tarja`, `is_high_alert`,
+`requires_renal_adjust`, `lista_344`, `pregnancy_category`, `max_daily_dose`, `pediatric_dose`, `contraindications[]`, `interactions[]`,
+`tussCode`, `atcCode`, `cmedCode`, `therapeutic_class`, `is_standardized`, `is_rename`, `is_remume`, `protocols[]`
+(`text`, `label`, `qty`/`unit`/`total`, `count`), `ingredients[]`, `clinical` (`stdDose`, `maxDose`, `pregnancy`, `type`, `indications`),
+mais `usageCount` e `createdAt` (gravados pelo serviço). No modal: `name`, `brandName`, `concentration`, `ingredients[].name`
+(busca), `protocols`, `usage`, `volume`, `supply.unit` (preenchimento de posologia/total) e `usageCount` (ordenação).
+
+### 11.4 Campos do catálogo global disponíveis e **não** usados
+
+Gravados pelo ETL, mas sem leitura no módulo de receitas: `codigo_ggrem`, `cnpj_fabricante`, `default_manufacturer`,
+`concentration_list`, `package_factor`, `packaging_acronyms`, `parsed`, `substances_detailed`, `is_compound`, `regex_confidence`,
+`ai_required`, `ai_extraction`, `regime_preco`, `tax_list_type`, `hospital_only`, `product_type`, `base_cost`, `pmc_price`,
+`govt_max_price`, `cap`, `confaz_87`, `icms_0`, `analise_recursal`, `comercializacao`, `atc_code`, `therapeutic_class_name`,
+`form_normalized`, `unit_volume_value`/`unit_volume_unit`, `base_cost_per_unit`, `is_high_alert_heuristic`, `high_alert_matched_rules`,
+`dcb_code`, `dcb_name`, `name_lower`, `trade_name_lower`, `manufacturer_lower`, `search_name_index`, `updated_at`.
+
+Candidatos úteis para a receita/impressão: `registro_anvisa`, `dcb_name`/`dcb_code` (nome genérico padronizado), `substances_detailed`
+(avisar duplicidade de princípio ativo), `hospital_only` (alertar uso hospitalar em receita ambulatorial), `atc_code`.
+
+### 11.5 O que chega à impressão
+
+O catálogo **não** alimenta a impressão diretamente. O item gravado na receita é:
+
+```js
+{ name, usage, total, originalUsage, originalTotal, is_special_request, isObs }
+```
+
+`PrescriptionView.getPrintHTML` usa apenas `item.name` (nome composto), `item.usage`, `item.total` (ou `---`) e `item.isObs`,
+mais dados do paciente (`name`, `birthdate`, `age`, `gender`, `cpf`, `cns`, `address`), do médico (`doctorSettings` no
+`localStorage`, senão `authUser`: nome, CRM, UF, sala, `councilCustomAcronym`) e da unidade (`config`: logos, mantenedora,
+secundária, nome, CNES, endereço, cidade, UF, contatos). Itens por página: 6 (simples) ou 3 (controle especial), em 2 vias.
+O tipo de receita vem do diálogo `askPrescriptionType`, não da tarja do medicamento. Todos os textos interpolados passam por `escapeHtml`.
+No cartão do item selecionado, o selo de tipo de receita mostra o nome do tipo (ex.: "Receita com Retenção") em vez do código bruto da tarja.
+
+Para mostrar tarja, registro ou exigir o tipo certo na impressão, é preciso **guardar esses campos no item** no momento da
+seleção (ver problemas 17 e 18) e ler `PrescriptionView`.
+
+### 11.6 Não analisado
+
+Fluxo hospitalar (`HospitalPrescriptionModal` usa `searchMedications` com o contexto `prescricao`), `MedicationManager` além do
+formulário de salvamento, `medication_profiles` e `functions/medicationProfiles.js`.

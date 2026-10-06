@@ -12,6 +12,9 @@ import {
 } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
 import { getAuth } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
 import { getActiveCatalogRef } from './catalogResolver.js';
+import { resolveControlType } from '../utils/controlType.js';
+
+export { resolveControlType };
 
 // ── Constante de limites por fonte ────────────────────────────────────────────
 const LIMIT_PERSONAL     = 10;
@@ -168,7 +171,7 @@ export async function addToFavorites(userId, medId, medData, customPosology = nu
         concentration:      medData.concentration || null,
         form:               medData.form || null,
         packaging_expanded: medData.packaging_expanded || null,
-        control_type:       medData.control_type || null,
+        control_type:       resolveControlType(medData) || null,
         therapeutic_class:  medData.therapeutic_class || null,
         is_high_alert:      medData.is_high_alert || false,
         custom_posology:    customPosology,

@@ -1,6 +1,7 @@
 // src/ui/PrescriptionView.js
 
 import { PrintUtils } from './PrintUtils.js';
+import { escapeHtml as esc } from '../utils/escapeHtml.js';
 
 export const PrescriptionView = {
 
@@ -16,13 +17,13 @@ export const PrescriptionView = {
                     ingredientsStr = m.ingredients.map(i => i.name).join(' + ');
                 }
 
-                const displayValue = m.name;
+                const displayValue = esc(m.name);
 
                 let searchText = m.name;
                 if (m.brandName && m.brandName !== m.name) searchText += ` [${m.brandName}]`;
                 if (ingredientsStr) searchText += ` (${ingredientsStr})`;
 
-                return `<option value="${displayValue}" label="${searchText}">`;
+                return `<option value="${displayValue}" label="${esc(searchText)}">`;
             })
             .join('');
 
@@ -43,7 +44,7 @@ export const PrescriptionView = {
                         <legend class="text-xs font-bold text-blue-600 px-2 uppercase tracking-wide">Identificação</legend>
                         <div class="md:col-span-5">
                             <label class="text-xs text-gray-500">Nome</label>
-                            <input type="text" id="presc-name" class="w-full border-b border-gray-300 focus:border-blue-500 outline-none py-1 font-medium" value="${patient.name || ''}">
+                            <input type="text" id="presc-name" class="w-full border-b border-gray-300 focus:border-blue-500 outline-none py-1 font-medium" value="${esc(patient.name)}">
                         </div>
                         <div class="md:col-span-2">
                             <label class="text-xs text-gray-500">Sexo</label>
@@ -56,7 +57,7 @@ export const PrescriptionView = {
                         </div>
                         <div class="md:col-span-2">
                             <label class="text-xs text-gray-500">CPF</label>
-                            <input type="text" id="presc-cpf" class="w-full border-b border-gray-300 focus:border-blue-500 outline-none py-1 font-medium text-sm" value="${patient.cpf || ''}" placeholder="000.000.000-00">
+                            <input type="text" id="presc-cpf" class="w-full border-b border-gray-300 focus:border-blue-500 outline-none py-1 font-medium text-sm" value="${esc(patient.cpf)}" placeholder="000.000.000-00">
                         </div>
                         <div class="md:col-span-1">
                             <label class="text-xs text-gray-500">Peso(kg)</label>
@@ -65,13 +66,13 @@ export const PrescriptionView = {
                         <div class="md:col-span-2">
                             <label class="text-xs text-gray-500">Idade</label>
                             <div class="text-sm text-gray-700 py-1 font-semibold flex items-center gap-2">
-                                <span>${ageDisplay}</span>
-                                <input type="hidden" id="presc-dob" value="${patient.birthdate || ''}">
+                                <span>${esc(ageDisplay)}</span>
+                                <input type="hidden" id="presc-dob" value="${esc(patient.birthdate)}">
                             </div>
                         </div>
                         <div class="md:col-span-12">
                             <label class="text-xs text-gray-500">Endereço</label>
-                            <input type="text" id="presc-address" class="w-full border-b border-gray-300 focus:border-blue-500 outline-none py-1 text-sm" placeholder="Rua, Número..." value="${patient.address || ''}">
+                            <input type="text" id="presc-address" class="w-full border-b border-gray-300 focus:border-blue-500 outline-none py-1 text-sm" placeholder="Rua, Número..." value="${esc(patient.address)}">
                         </div>
                     </fieldset>
 
@@ -272,10 +273,10 @@ export const PrescriptionView = {
 
                 <div class="flex-grow border-l pl-3 ${isObs ? 'border-yellow-200' : ''}">
                     ${item.name ? `<div class="flex justify-between items-start">
-                        <span class="font-bold text-gray-800 ${isObs ? 'text-sm uppercase tracking-wide text-yellow-800' : 'text-lg'}">${item.name}</span>
-                        ${item.total ? `<span class="bg-blue-100 text-blue-800 text-xs px-2 py-1 rounded font-bold border border-blue-200">Qtd: ${item.total}</span>` : ''}
+                        <span class="font-bold text-gray-800 ${isObs ? 'text-sm uppercase tracking-wide text-yellow-800' : 'text-lg'}">${esc(item.name)}</span>
+                        ${item.total ? `<span class="bg-blue-100 text-blue-800 text-xs px-2 py-1 rounded font-bold border border-blue-200">Qtd: ${esc(item.total)}</span>` : ''}
                     </div>` : ''}
-                    <div class="text-gray-600 mt-1 font-medium whitespace-pre-wrap ${isObs ? 'text-sm leading-relaxed' : 'leading-relaxed'}">${item.usage}</div>
+                    <div class="text-gray-600 mt-1 font-medium whitespace-pre-wrap ${isObs ? 'text-sm leading-relaxed' : 'leading-relaxed'}">${esc(item.usage)}</div>
                 </div>
                 
                 <div class="flex flex-col gap-1">
@@ -351,7 +352,7 @@ export const PrescriptionView = {
             <html lang="pt-BR">
             <head>
                 <meta charset="UTF-8">
-                <title>Receita - ${data.name}</title>
+                <title>Receita - ${esc(data.name)}</title>
                 <style>
                     @page { size: A4 landscape; margin: 0; }
                     * { box-sizing: border-box; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
@@ -420,7 +421,7 @@ export const PrescriptionView = {
         const viaLabel = viaNumber === 1 ? "1ª VIA (FARMÁCIA)" : "2ª VIA (PACIENTE)";
         let ageStr = '';
         if (data.birthdate) ageStr = `(${data.age || ''})`;
-        const emitenteLinha2 = `${inst.endereco} &nbsp;|&nbsp; Tel: ${inst.contato}`;
+        const emitenteLinha2 = `${esc(inst.endereco)} &nbsp;|&nbsp; Tel: ${esc(inst.contato)}`;
 
         // RENDERIZAÇÃO DOS ITENS MANUALMENTE
         let currentCounter = startIndex;
@@ -435,10 +436,10 @@ export const PrescriptionView = {
                         ${item.name ? `
                         <div class="med-line">
                             <span class="med-num"></span>
-                            <span class="med-name">${item.name}</span>
+                            <span class="med-name">${esc(item.name)}</span>
                         </div>
                         ` : ''}
-                        <span class="med-instruction">${item.usage}</span>
+                        <span class="med-instruction">${esc(item.usage)}</span>
                     </div>
                 `;
             } else {
@@ -447,11 +448,11 @@ export const PrescriptionView = {
                     <div class="med-item-container">
                         <div class="med-line">
                             <span class="med-num">${currentCounter}.</span>
-                            <span class="med-name">${item.name}</span>
+                            <span class="med-name">${esc(item.name)}</span>
                             <div class="med-dots"></div>
-                            <span class="med-qty">${item.total || '---'}</span>
+                            <span class="med-qty">${esc(item.total) || '---'}</span>
                         </div>
-                        <span class="med-instruction">${item.usage}</span>
+                        <span class="med-instruction">${esc(item.usage)}</span>
                     </div>
                 `;
                 currentCounter++; // O incremento deve ocorrer ANTES do return
@@ -463,30 +464,30 @@ export const PrescriptionView = {
             <div class="via">
                 <div class="header-container">
                     <div class="header-top">
-                        ${inst.logoLeft ? `<img src="${inst.logoLeft}" class="header-logo">` : '<div style="width:35px"></div>'}
+                        ${inst.logoLeft ? `<img src="${esc(inst.logoLeft)}" class="header-logo">` : '<div style="width:35px"></div>'}
                         <div class="header-text">
-                            <div class="header-mantenedora">${inst.mantenedora}<br>${inst.secundaria}</div>
+                            <div class="header-mantenedora">${esc(inst.mantenedora)}<br>${esc(inst.secundaria)}</div>
                         </div>
-                        ${inst.logoRight ? `<img src="${inst.logoRight}" class="header-logo">` : '<div style="width:35px"></div>'}
+                        ${inst.logoRight ? `<img src="${esc(inst.logoRight)}" class="header-logo">` : '<div style="width:35px"></div>'}
                     </div>
-                    <div class="header-hospital">${inst.nome}</div>
+                    <div class="header-hospital">${esc(inst.nome)}</div>
                 </div>
                 <div class="rx-title">${title}<span class="rx-subtitle">${viaLabel}</span></div>
                 <div class="section-label">EMITENTE</div>
                 <div class="data-box">
-                    <div><strong>Dr(a). ${docName}</strong> (${councilDisplay} ${docCRM})</div>
+                    <div><strong>Dr(a). ${esc(docName)}</strong> (${esc(councilDisplay)} ${esc(docCRM)})</div>
                     <div style="font-size: 8pt; margin-top: 2px; color:#444;">${emitenteLinha2}</div>
                 </div>
                 <div class="section-label">PACIENTE</div>
                 <div class="data-box">
-                    <div style="margin-bottom: 3px;"><strong>Nome:</strong> ${data.name}</div>
+                    <div style="margin-bottom: 3px;"><strong>Nome:</strong> ${esc(data.name)}</div>
                     <div style="margin-bottom: 3px;">
-                        <strong>Nascimento:</strong> ${PrintUtils.formatBirthdate(data.birthdate)} ${data.age ? `(${data.age})` : ''}
-                        ${data.gender ? ` &nbsp;|&nbsp; <strong>Sexo:</strong> ${data.gender}` : ''}
-                        ${data.cpf ? ` &nbsp;|&nbsp; <strong>CPF:</strong> ${data.cpf}` : ''}
-                        ${data.cns ? ` &nbsp;|&nbsp; <strong>CNS:</strong> ${data.cns}` : ''}
+                        <strong>Nascimento:</strong> ${esc(PrintUtils.formatBirthdate(data.birthdate))} ${data.age ? `(${esc(data.age)})` : ''}
+                        ${data.gender ? ` &nbsp;|&nbsp; <strong>Sexo:</strong> ${esc(data.gender)}` : ''}
+                        ${data.cpf ? ` &nbsp;|&nbsp; <strong>CPF:</strong> ${esc(data.cpf)}` : ''}
+                        ${data.cns ? ` &nbsp;|&nbsp; <strong>CNS:</strong> ${esc(data.cns)}` : ''}
                     </div>
-                    ${data.address ? `<div><strong>Endereço:</strong> ${data.address}</div>` : ''}
+                    ${data.address ? `<div><strong>Endereço:</strong> ${esc(data.address)}</div>` : ''}
                 </div>
                 <div class="prescription-wrapper">
                     <div class="section-label">PRESCRIÇÃO</div>
@@ -499,7 +500,7 @@ export const PrescriptionView = {
                             <div style="height: 20px;"></div>
                             <div class="signature-line"></div>
                             <div style="font-size: 8pt; color: #555;">Carimbo e Assinatura do Médico</div>
-                            <div class="location-date">${inst.cidade || 'Local'} ${inst.uf ? '- ' + inst.uf : ''}, ${dateString}.</div>
+                            <div class="location-date">${esc(inst.cidade) || 'Local'} ${inst.uf ? '- ' + esc(inst.uf) : ''}, ${dateString}.</div>
                         </div>
                     </div>
                 </div>
@@ -529,7 +530,7 @@ export const PrescriptionView = {
                     </div>
                 ` : ''}
                 <div class="system-footer">
-                    <div>Impresso em ${dateString} às ${timeString} por ${docName} ${docRoom ? `(${docRoom})` : ''}</div>
+                    <div>Impresso em ${dateString} às ${timeString} por ${esc(docName)} ${docRoom ? `(${esc(docRoom)})` : ''}</div>
                     <div>Pág. ${pageNum}/${totalPages}</div>
                 </div>
             </div>
