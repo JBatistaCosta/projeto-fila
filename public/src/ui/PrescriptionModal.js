@@ -1370,15 +1370,6 @@ export class PrescriptionModal {
         const isSpecial    = isSpecialStr === 'true';
 
         if (name && usage) {
-            // Aviso de duplicata (não bloqueia)
-            const nameLower = name.trim().toLowerCase();
-            const alreadyInList = this.items.some(
-                item => !item.isObs && item.name.trim().toLowerCase() === nameLower
-            );
-            if (alreadyInList) {
-                Toast.warning(`"${name}" já está na receita. Verifique se é intencional.`);
-            }
-
             let processedUsage = usage;
             let processedTotal = total;
 
@@ -1392,6 +1383,15 @@ export class PrescriptionModal {
                 const r = this.resolveFormulas(total, weightVal, dobVal);
                 if (r.problems.length) return Toast.error(`Total: ${r.problems[0]}`);
                 processedTotal = r.text;
+            }
+
+            // Aviso de duplicata (não bloqueia), só após a validação e antes de inserir o item
+            const nameLower = name.trim().toLowerCase();
+            const alreadyInList = this.items.some(
+                item => !item.isObs && item.name.trim().toLowerCase() === nameLower
+            );
+            if (alreadyInList) {
+                Toast.warning(`"${name}" já está na receita. Verifique se é intencional.`);
             }
 
             this.items.push({
