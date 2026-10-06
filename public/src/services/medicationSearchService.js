@@ -13,6 +13,7 @@ import {
 import { getAuth } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
 import { getActiveCatalogRef } from './catalogResolver.js';
 import { resolveControlType } from '../utils/controlType.js';
+import { planTextSearch, matchesAllWords, normalizeToken } from '../utils/catalogTextSearch.js';
 
 export { resolveControlType };
 
@@ -20,6 +21,9 @@ export { resolveControlType };
 const LIMIT_PERSONAL     = 10;
 const LIMIT_INSTITUTIONAL = 10;
 const LIMIT_GLOBAL        = 15;
+// Busca global com várias palavras: documentos lidos por consulta e nº máximo de palavras tentadas
+const MULTI_WORD_FETCH       = 100;
+const MULTI_WORD_MAX_QUERIES = 3;
 
 // ═════════════════════════════════════════════════════════════════════════════
 // ── BUSCA MULTI-FONTE ─────────────────────────────────────────────────────────
@@ -306,30 +310,39 @@ export async function searchGlobalCatalog(term, limitN = 30) {
     }
 
     // ── Busca textual: nome comercial / substância / forma ────────────────────
-    // Normaliza: remove acentos, lowercase, separa palavras com ≥3 chars
-    const termLower = termTrimmed.toLowerCase();
-    const normalize = (s) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9]/g, '');
-    const words = termLower
-        .split(/\s+/)
-        .map(normalize)
-        .filter(w => w.length >= 3);
-    const searchWord = words[0] || normalize(termLower);
-    if (!searchWord) return [];
-
-    const q = query(catalogRef, where('search_terms', 'array-contains', searchWord), limit(limitN));
-    const snap = await getDocs(q);
-    let docs = snap.docs;
-
-    // Filtragem client-side para multi-palavras
-    if (words.length > 1) {
-        docs = docs.filter(d => {
-            const v = d.data();
-            const fullText = normalize(`${v.name || ''} ${v.trade_name || ''} ${v.presentation || ''}`);
-            return words.every(w => fullText.includes(w));
-        });
+    // Firestore aceita um só `array-contains` por consulta: consultamos por uma palavra
+    // (a mais rara, ver planTextSearch) e filtramos as demais no cliente.
+    const { words, candidates } = planTextSearch(termTrimmed);
+    if (candidates.length === 0) {
+        const fallback = normalizeToken(termTrimmed);   // termos curtos (<3 letras)
+        if (!fallback) return [];
+        const snap = await getDocs(query(catalogRef, where('search_terms', 'array-contains', fallback), limit(limitN)));
+        return snap.docs.map(d => ({ id: d.id, data: d.data(), matchType: 'text' }));
     }
 
-    return docs.map(d => ({ id: d.id, data: d.data(), matchType: 'text' }));
+    // Uma só palavra: sem filtro extra. Várias: busca mais documentos que o limite, pois o filtro descarta parte deles.
+    const multiWord = words.length > 1;
+    const fetchN = multiWord ? Math.max(limitN, MULTI_WORD_FETCH) : limitN;
+
+    const results = [];
+    const seen = new Set();
+    for (const word of candidates.slice(0, multiWord ? MULTI_WORD_MAX_QUERIES : 1)) {
+        const snap = await getDocs(query(catalogRef, where('search_terms', 'array-contains', word), limit(fetchN)));
+
+        for (const d of snap.docs) {
+            if (seen.has(d.id)) continue;
+            const data = d.data();
+            if (multiWord && !matchesAllWords(data, words)) continue;
+            seen.add(d.id);
+            results.push({ id: d.id, data, matchType: 'text' });
+        }
+
+        // Já há resultados suficientes, ou a consulta trouxe tudo o que existia e nada mais a tentar
+        const hitCap = snap.size >= fetchN;
+        if (!multiWord || results.length >= limitN || (results.length > 0 && !hitCap)) break;
+    }
+
+    return results.slice(0, limitN);
 }
 
 // Mantém alias interno para não quebrar chamadas legadas dentro deste arquivo
