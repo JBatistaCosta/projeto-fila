@@ -17,7 +17,9 @@ import {
     addToFavorites,
     loadUserFavorites,
     loadInstitutionalStandardizedIds,
+    resolveControlType,
 } from '../services/medicationSearchService.js';
+import { escapeHtml as esc } from '../utils/escapeHtml.js';
 
 import {
     getMedicationCatalog,
@@ -459,7 +461,7 @@ export class PrescriptionModal {
                                 (m.ingredients && m.ingredients.some(i => (i.name || '').toLowerCase().includes(term)))
                             );
                         })
-                        .map(m => ({ source: 'catalog', id: m.id, data: { ...m, trade_name: m.brandName || m.name } }));
+                        .map(m => ({ source: 'catalog', id: m.id, data: { ...m, trade_name: m.brandName || m.name, control_type: resolveControlType(m) } }));
                     catalogMatches.forEach(r => results.unshift(r));
 
                     if (results.length === 0) {
@@ -502,7 +504,7 @@ export class PrescriptionModal {
                             const isFav = source === 'personal';
                             const favBtn = isFav
                                 ? `<span class="text-violet-500 shrink-0" title="Nos seus favoritos">&#9733;</span>`
-                                : `<button type="button" class="btn-add-fav text-slate-300 hover:text-violet-500 transition shrink-0" data-med-id="${id}" title="Adicionar aos Favoritos">&#9734;</button>`;
+                                : `<button type="button" class="btn-add-fav text-slate-300 hover:text-violet-500 transition shrink-0" data-med-id="${esc(id)}" title="Adicionar aos Favoritos">&#9734;</button>`;
 
                             const tradeDisplay = formatMedicalName(v.trade_name || v.name || '');
                             const genericDisplay = v.trade_name && v.trade_name !== v.name
@@ -512,27 +514,27 @@ export class PrescriptionModal {
 
                             html += `
                             <div class="p-3 border-b hover:bg-blue-50 cursor-pointer transition flex flex-col gap-1 med-option"
-                                 data-name="${tradeDisplay}" data-generic="${v.name || ''}"
-                                 data-concentration="${v.concentration || ''}"
-                                 data-form="${v.form || ''}"
-                                 data-packaging="${(v.packaging_expanded && v.packaging_expanded[0]) || ''}"
-                                 data-custom-posology="${v.custom_posology || ''}"
-                                 data-control-type="${v.control_type || ''}"
-                                 data-therapeutic-class="${v.therapeutic_class || ''}"
+                                 data-name="${esc(tradeDisplay)}" data-generic="${esc(v.name)}"
+                                 data-concentration="${esc(v.concentration)}"
+                                 data-form="${esc(v.form)}"
+                                 data-packaging="${esc(v.packaging_expanded && v.packaging_expanded[0])}"
+                                 data-custom-posology="${esc(v.custom_posology)}"
+                                 data-control-type="${esc(resolveControlType(v))}"
+                                 data-therapeutic-class="${esc(v.therapeutic_class)}"
                                  data-is-high-alert="${v.is_high_alert ? 'true' : 'false'}"
-                                 data-special="${isSpec}" data-id="${id}" data-source="${source}">
+                                 data-special="${isSpec}" data-id="${esc(id)}" data-source="${esc(source)}">
                                 <div class="flex items-center justify-between gap-2">
                                     <div class="flex items-center gap-1.5 min-w-0">
                                         ${favBtn}
-                                        <strong class="text-sm text-blue-800 truncate">${tradeDisplay}</strong>
+                                        <strong class="text-sm text-blue-800 truncate">${esc(tradeDisplay)}</strong>
                                     </div>
                                     <div class="flex items-center gap-1 shrink-0">${highAlert}${sourceBadge}</div>
                                 </div>
                                 <div class="text-xs text-gray-500 flex justify-between items-center">
-                                    <span>${v.concentration || ''} ${v.form || ''} ${v.unit_volume ? '(' + v.unit_volume + ')' : ''}</span>
-                                    ${genericDisplay ? `<span class="italic text-[10px] bg-gray-100 px-1 rounded">Gen: ${genericDisplay}</span>` : ''}
+                                    <span>${esc(v.concentration)} ${esc(v.form)} ${v.unit_volume ? '(' + esc(v.unit_volume) + ')' : ''}</span>
+                                    ${genericDisplay ? `<span class="italic text-[10px] bg-gray-100 px-1 rounded">Gen: ${esc(genericDisplay)}</span>` : ''}
                                 </div>
-                                ${source === 'personal' && v.custom_posology ? `<div class="text-[10px] text-violet-600 bg-violet-50 px-2 py-0.5 rounded">Posologia: ${v.custom_posology}</div>` : ''}
+                                ${source === 'personal' && v.custom_posology ? `<div class="text-[10px] text-violet-600 bg-violet-50 px-2 py-0.5 rounded">Posologia: ${esc(v.custom_posology)}</div>` : ''}
                             </div>`;
                         });
                     });
@@ -596,14 +598,14 @@ export class PrescriptionModal {
                                     const badges = [];
 
                                     const classShort = getTherapeuticClassShort(el.dataset.therapeuticClass);
-                                    if (classShort) badges.push(`<span class="${badgeCls} bg-indigo-50 text-indigo-700 border-indigo-200">${classShort}</span>`);
+                                    if (classShort) badges.push(`<span class="${badgeCls} bg-indigo-50 text-indigo-700 border-indigo-200">${esc(classShort)}</span>`);
 
                                     const rawCode = (el.dataset.controlType || '').trim();
                                     if (rawCode) {
                                         const tarja = getTarjaInfo(rawCode);
-                                        badges.push(`<span class="${badgeCls} ${tarja.cls}">${tarja.label}</span>`);
+                                        badges.push(`<span class="${badgeCls} ${tarja.cls}">${esc(tarja.label)}</span>`);
                                         const receita = getTipoReceita(rawCode);
-                                        badges.push(`<span class="${badgeCls} ${receita.cls}">${rawCode}</span>`);
+                                        badges.push(`<span class="${badgeCls} ${receita.cls}">${esc(receita.label)}</span>`);
                                     }
 
                                     if (el.dataset.isHighAlert === 'true')
@@ -662,7 +664,7 @@ export class PrescriptionModal {
                         };
                     } else {
                         console.error('Erro na consulta ao catálogo:', err);
-                        resultsContainer.innerHTML = `<div class="p-3 text-xs text-red-500">Erro na consulta: ${err.message}</div>`;
+                        resultsContainer.innerHTML = `<div class="p-3 text-xs text-red-500">Erro na consulta: ${esc(err.message)}</div>`;
                     }
                 }
             }, 600);
@@ -966,11 +968,11 @@ export class PrescriptionModal {
         };
 
         container.innerHTML = filteredTemplates.map(t => `
-            <div class="template-row bg-white border border-gray-200 rounded-lg shadow-sm overflow-hidden mb-2" data-id="${t.id}">
+            <div class="template-row bg-white border border-gray-200 rounded-lg shadow-sm overflow-hidden mb-2" data-id="${esc(t.id)}">
                 <div class="p-3 flex justify-between items-center hover:bg-gray-50 transition cursor-pointer template-header">
                     <div class="flex-1">
                         <div class="flex items-center gap-2 mb-1">
-                            <h4 class="font-bold text-sm text-gray-800">${t.name || t.templateName || 'Sem Nome'}</h4>
+                            <h4 class="font-bold text-sm text-gray-800">${esc(t.name || t.templateName || 'Sem Nome')}</h4>
                             ${getBadge(t.scope)}
                         </div>
                         <div class="text-[10px] text-gray-400 font-medium">Usado ${t.usageCount || 0} vezes</div>
@@ -985,8 +987,8 @@ export class PrescriptionModal {
                     <ul class="space-y-2">
                         ${(t.items || []).map(i => `
                             <li class="pl-2 border-l-2 ${i.isObs ? 'border-yellow-400' : 'border-blue-400'}">
-                                <strong>${i.name}</strong><br>
-                                <span class="text-gray-500">${i.usage || i.originalUsage || ''}</span>
+                                <strong>${esc(i.name)}</strong><br>
+                                <span class="text-gray-500">${esc(i.usage || i.originalUsage)}</span>
                             </li>
                         `).join('')}
                     </ul>
@@ -1044,8 +1046,8 @@ export class PrescriptionModal {
                     <td class="py-3 px-4">
                         <div class="flex items-center gap-2">
                             <span class="text-gray-400">📄</span>
-                            <span class="template-name-display font-medium text-gray-800">${t.name || t.templateName || 'Sem Nome'}</span>
-                            <input type="text" class="template-name-input hidden w-full border-b border-blue-500 outline-none bg-transparent py-1 text-gray-800 font-medium" value="${t.name || t.templateName || ''}">
+                            <span class="template-name-display font-medium text-gray-800">${esc(t.name || t.templateName || 'Sem Nome')}</span>
+                            <input type="text" class="template-name-input hidden w-full border-b border-blue-500 outline-none bg-transparent py-1 text-gray-800 font-medium" value="${esc(t.name || t.templateName)}">
                         </div>
                     </td>
                     <td class="py-3 px-4">${getBadge(t.scope)}</td>
@@ -1071,10 +1073,10 @@ export class PrescriptionModal {
                                 ${(t.items || []).map(i => `
                                     <li class="flex flex-col">
                                         <div class="flex items-baseline gap-2">
-                                            <span class="font-bold ${i.isObs ? 'text-yellow-600' : 'text-gray-800'}">${i.name || 'Observação'}</span>
-                                            ${i.originalTotal || i.total ? `<span class="text-[10px] font-mono bg-white border border-gray-200 px-1.5 py-0.5 rounded text-gray-500">Qtd: ${i.originalTotal || i.total}</span>` : ''}
+                                            <span class="font-bold ${i.isObs ? 'text-yellow-600' : 'text-gray-800'}">${esc(i.name || 'Observação')}</span>
+                                            ${i.originalTotal || i.total ? `<span class="text-[10px] font-mono bg-white border border-gray-200 px-1.5 py-0.5 rounded text-gray-500">Qtd: ${esc(i.originalTotal || i.total)}</span>` : ''}
                                         </div>
-                                        <span class="text-gray-600 text-xs mt-0.5">${i.originalUsage || i.usage || ''}</span>
+                                        <span class="text-gray-600 text-xs mt-0.5">${esc(i.originalUsage || i.usage)}</span>
                                     </li>
                                 `).join('')}
                             </ul>
@@ -1174,14 +1176,14 @@ export class PrescriptionModal {
         dropdown.innerHTML = matches.map((m, idx) => {
             const badges = [];
             if (m.is_high_alert) badges.push('<span class="bg-red-600 text-white text-[9px] font-bold px-1.5 py-0.5 rounded uppercase tracking-wide" title="Medicamento Potencialmente Perigoso (ISMP)">⚠️ Alto Risco</span>');
-            if (m.lista_344) badges.push(`<span class="bg-yellow-100 text-yellow-800 border border-yellow-300 text-[9px] font-bold px-1.5 py-0.5 rounded uppercase" title="Portaria 344/98">${m.lista_344}</span>`);
+            if (m.lista_344) badges.push(`<span class="bg-yellow-100 text-yellow-800 border border-yellow-300 text-[9px] font-bold px-1.5 py-0.5 rounded uppercase" title="Portaria 344/98">${esc(m.lista_344)}</span>`);
             if (m.tarja === 'preta') badges.push('<span class="bg-black text-white text-[9px] font-bold px-1.5 py-0.5 rounded uppercase">Tarja Preta</span>');
             else if (m.tarja === 'vermelha') badges.push('<span class="bg-red-100 text-red-700 border border-red-300 text-[9px] font-bold px-1.5 py-0.5 rounded uppercase">Tarja Vermelha</span>');
             return `
             <div class="p-3 border-b hover:bg-blue-50 cursor-pointer transition text-sm flex justify-between items-center" data-idx="${idx}">
                 <div>
-                    <div class="font-bold text-gray-800 flex items-center gap-1.5 flex-wrap">${m.name} ${badges.join(' ')}</div>
-                    ${m.brandName && m.brandName !== m.name ? `<div class="text-xs text-blue-600">Marca: ${m.brandName}</div>` : ''}
+                    <div class="font-bold text-gray-800 flex items-center gap-1.5 flex-wrap">${esc(m.name)} ${badges.join(' ')}</div>
+                    ${m.brandName && m.brandName !== m.name ? `<div class="text-xs text-blue-600">Marca: ${esc(m.brandName)}</div>` : ''}
                 </div>
                 <div class="text-[10px] text-gray-400 bg-gray-100 px-2 py-1 rounded">Selecionar</div>
             </div>
@@ -1225,13 +1227,13 @@ export class PrescriptionModal {
 
         dropdown.innerHTML = sortedProtos.map((p, idx) => `
             <div class="p-3 border-b hover:bg-blue-50 cursor-pointer transition group last:border-0" data-idx="${idx}">
-                <div class="font-mono text-sm text-gray-800 mb-1 leading-snug">${p.text}</div>
+                <div class="font-mono text-sm text-gray-800 mb-1 leading-snug">${esc(p.text)}</div>
                 <div class="flex justify-between items-center mt-1">
                     <span class="text-[10px] font-bold text-gray-500 uppercase tracking-wider bg-gray-100 px-2 py-0.5 rounded border border-gray-200 group-hover:bg-white">
-                        ${p.label || 'Padrão'}
+                        ${esc(p.label || 'Padrão')}
                     </span>
                     <div class="flex items-center gap-2">
-                        ${p.total ? `<span class="text-[9px] text-gray-500 bg-gray-50 px-1 border rounded">Qtd: ${p.total}</span>` : ''}
+                        ${p.total ? `<span class="text-[9px] text-gray-500 bg-gray-50 px-1 border rounded">Qtd: ${esc(p.total)}</span>` : ''}
                         <span class="text-[9px] text-gray-300 group-hover:text-blue-400 transition">
                             ${p.count || 0} usos
                         </span>

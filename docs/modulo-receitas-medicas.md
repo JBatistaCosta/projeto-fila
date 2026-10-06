@@ -181,11 +181,11 @@ Observação (`handleAddObservation`): item `{ name, usage, isObs: true }`, só 
 | 15 | ~~Ajuda incompleta~~ **Corrigido**: `FormulaHelp.js` lista todas as funções (`arredondar`, `raiz`, `ln`, `log`), os sinônimos `weight`/`years`/`months`, a regra da vírgula e mais exemplos | `FormulaHelp.js` | — |
 | 16 | Sem separador de milhar e máx. 2 casas; doses pequenas (ex.: 0,005) viram `0,01` ou `0` | `formatador` | Perda de precisão em doses pequenas |
 | 17 | O item da receita guarda só `name` (texto composto "Nome Concentração Forma"), `usage`, `total`, `is_special_request`. Não guarda id do catálogo, registro ANVISA, tarja nem fonte | `handleAddMedication` | A impressão não consegue exibir tarja/registro nem validar o tipo de receita; o tipo (Simples/Controle Especial) é escolhido à mão em `askPrescriptionType` |
-| 18 | Nomenclatura diferente entre catálogos: local usa `brandName`, `tarja`, `atcCode`, `tussCode`; global usa `trade_name`, `control_type`, `atc_code`. O modal só lê `control_type` | `PrescriptionModal` (resultado da busca) | Medicamentos do catálogo local (`medications`) nunca mostram selo de tarja/tipo de receita |
+| 18 | ~~Nomenclatura diferente entre catálogos (`tarja` local x `control_type` global)~~ **Corrigido**: `resolveControlType` (`utils/controlType.js`) converte `tarja` local (`livre`, `vermelha`, `preta`, `amarela`, `azul`) em `control_type`; usado nos resultados da busca, no cartão do item e ao favoritar | `PrescriptionModal`, `medicationSearchService` | Os demais campos ainda diferem (`brandName`/`trade_name`, `atcCode`/`atc_code`) |
 | 19 | Itens do catálogo global têm `is_standardized: false` (gravado pelo ETL), e o modal marca como pedido especial tudo que não é padronizado | `data-special` / `is_special_request` | Todo item vindo só do catálogo global tende a ser marcado "Pedido Especial" |
 | 20 | Inferência da unidade (`inferPrescUnit`) testa `packaging_expanded[0]` por substring e a lista começa por "embalagem" (`CT`, `Caixa`) | `PRESC_UNITS`, `inferPrescUnit` | Como o 1º acrônimo da CMED costuma ser `CT` (Caixa), a unidade tende a cair em "embalagem" mesmo para ampolas ou comprimidos (hipótese a validar com dados reais) |
 | 21 | Busca global textual usa só a 1ª palavra em `array-contains` e aplica `limit` antes do filtro de múltiplas palavras | `searchGlobalCatalog` | Termos com várias palavras podem perder resultados |
-| 22 | Nome do medicamento e outros campos do catálogo vão para atributos `data-*` e para o HTML da impressão sem escape (`item.name`, `item.usage`) | `PrescriptionModal`, `PrescriptionView` | Aspas quebram o atributo; HTML digitado vai para a página de impressão |
+| 22 | ~~Falta de escape de HTML~~ **Corrigido** com `escapeHtml` (`utils/escapeHtml.js`): resultados da busca (`data-*` e texto), cartão do item, listas de modelos/protocolos, lista da receita, impressão (itens, paciente, médico, unidade, logos) e campos do formulário | `PrescriptionModal`, `PrescriptionView` | Fórmulas, `templates_manager` e outros módulos não foram revisados |
 | 23 | Regra `medications`: `allow read, write: if isAuthenticated()` com comentário "catálogo global" | `firestore.rules` (seção 2) | Qualquer usuário logado altera o catálogo local compartilhado, que alimenta a busca de todos os médicos |
 
 ## 9. Ideias de melhoria
@@ -281,7 +281,8 @@ O catálogo **não** alimenta a impressão diretamente. O item gravado na receit
 mais dados do paciente (`name`, `birthdate`, `age`, `gender`, `cpf`, `cns`, `address`), do médico (`doctorSettings` no
 `localStorage`, senão `authUser`: nome, CRM, UF, sala, `councilCustomAcronym`) e da unidade (`config`: logos, mantenedora,
 secundária, nome, CNES, endereço, cidade, UF, contatos). Itens por página: 6 (simples) ou 3 (controle especial), em 2 vias.
-O tipo de receita vem do diálogo `askPrescriptionType`, não da tarja do medicamento.
+O tipo de receita vem do diálogo `askPrescriptionType`, não da tarja do medicamento. Todos os textos interpolados passam por `escapeHtml`.
+No cartão do item selecionado, o selo de tipo de receita mostra o nome do tipo (ex.: "Receita com Retenção") em vez do código bruto da tarja.
 
 Para mostrar tarja, registro ou exigir o tipo certo na impressão, é preciso **guardar esses campos no item** no momento da
 seleção (ver problemas 17 e 18) e ler `PrescriptionView`.
