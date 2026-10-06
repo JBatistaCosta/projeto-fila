@@ -2,6 +2,7 @@
 
 import { PrintUtils } from './PrintUtils.js';
 import { escapeHtml as esc } from '../utils/escapeHtml.js';
+import { DOSE_UNITS, ROUTES, FREQUENCY_KINDS, DURATION_UNITS } from '../utils/posology.js';
 
 export const PrescriptionView = {
 
@@ -174,6 +175,42 @@ export const PrescriptionView = {
                                     </div>
                                 </div>
                                 <textarea id="input-med-usage" rows="1" class="w-full border p-2 rounded focus:ring-2 ring-blue-200 outline-none font-mono text-sm resize-y leading-relaxed" placeholder="Ex: Tomar \${teto(peso)} gotas... ou Use o botão Marcador (•) para criar listas"></textarea>
+
+                                <details id="posology-structured" class="mt-1 border border-gray-200 rounded bg-gray-50">
+                                    <summary class="cursor-pointer text-[11px] font-bold text-gray-600 px-2 py-1 select-none">Posologia estruturada (opcional): dose, via, frequência e duração</summary>
+                                    <div class="p-2 grid grid-cols-2 md:grid-cols-12 gap-2 text-xs">
+                                        <div class="md:col-span-2">
+                                            <label class="block font-bold text-gray-500 mb-0.5">Dose</label>
+                                            <input type="text" id="input-pos-dose-qty" class="w-full border p-1.5 rounded text-center" placeholder="Qtd">
+                                        </div>
+                                        <div class="md:col-span-2">
+                                            <label class="block font-bold text-gray-500 mb-0.5">Unidade</label>
+                                            <select id="input-pos-dose-unit" class="w-full border p-1.5 rounded bg-white"><option value="">—</option>${DOSE_UNITS.map(u => `<option value="${esc(u.value)}">${esc(u.value)}</option>`).join('')}</select>
+                                        </div>
+                                        <div class="col-span-2 md:col-span-3">
+                                            <label class="block font-bold text-gray-500 mb-0.5">Via</label>
+                                            <select id="input-pos-route" class="w-full border p-1.5 rounded bg-white"><option value="">—</option>${ROUTES.map(r => `<option value="${esc(r.value)}">${esc(r.label)}</option>`).join('')}</select>
+                                        </div>
+                                        <div class="col-span-2 md:col-span-3">
+                                            <label class="block font-bold text-gray-500 mb-0.5">Frequência</label>
+                                            <div class="flex gap-1">
+                                                <select id="input-pos-freq-kind" class="flex-1 min-w-0 border p-1.5 rounded bg-white"><option value="">—</option>${FREQUENCY_KINDS.map(f => `<option value="${esc(f.value)}">${esc(f.label)}</option>`).join('')}</select>
+                                                <input type="text" id="input-pos-freq-value" class="w-12 border p-1.5 rounded text-center" placeholder="X">
+                                            </div>
+                                        </div>
+                                        <div class="col-span-2 md:col-span-2">
+                                            <label class="block font-bold text-gray-500 mb-0.5">Duração</label>
+                                            <div class="flex gap-1">
+                                                <input type="text" id="input-pos-dur-value" class="w-12 border p-1.5 rounded text-center" placeholder="N">
+                                                <select id="input-pos-dur-unit" class="flex-1 min-w-0 border p-1.5 rounded bg-white"><option value="">—</option>${DURATION_UNITS.map(d => `<option value="${esc(d.value)}">${esc(d.label)}</option>`).join('')}</select>
+                                            </div>
+                                        </div>
+                                        <div class="col-span-2 md:col-span-12 flex items-center justify-between gap-2">
+                                            <span class="text-[10px] text-gray-500">O texto da posologia (acima) é o que vai impresso. Se você editar o texto depois de gerá-lo, a estrutura fica marcada como fora de sincronia.</span>
+                                            <button type="button" id="btn-pos-generate" class="shrink-0 bg-blue-50 hover:bg-blue-100 text-blue-700 font-bold px-3 py-1.5 rounded border border-blue-200 transition">Gerar texto</button>
+                                        </div>
+                                    </div>
+                                </details>
                             </div>
                             
                             <div class="md:col-span-12 mt-2 flex gap-2">

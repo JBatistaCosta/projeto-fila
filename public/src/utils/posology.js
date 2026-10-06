@@ -1,0 +1,184 @@
+// src/utils/posology.js
+// Posologia estruturada: dose, via, frequência e duração.
+// O texto da posologia (`usage`) continua sendo o que vai para a impressão; a estrutura
+// serve para gerar esse texto, sugerir o total e permitir verificações futuras (dose máxima etc.).
+
+export const DOSE_UNITS = [
+    { value: 'comprimido', plural: 'comprimidos', pack: 'comprimido' },
+    { value: 'cápsula',    plural: 'cápsulas',    pack: 'cápsula' },
+    { value: 'ampola',     plural: 'ampolas',     pack: 'ampola' },
+    { value: 'sachê',      plural: 'sachês',      pack: 'sachê' },
+    { value: 'supositório', plural: 'supositórios', pack: 'supositório' },
+    { value: 'adesivo',    plural: 'adesivos',    pack: 'adesivo' },
+    { value: 'mL',         plural: 'mL',          pack: null },
+    { value: 'gota',       plural: 'gotas',       pack: null },
+    { value: 'mg',         plural: 'mg',          pack: null },
+    { value: 'g',          plural: 'g',           pack: null },
+    { value: 'mcg',        plural: 'mcg',         pack: null },
+    { value: 'UI',         plural: 'UI',          pack: null },
+    { value: 'jato',       plural: 'jatos',       pack: null },
+    { value: 'aplicação',  plural: 'aplicações',  pack: null },
+];
+
+export const ROUTES = [
+    { value: 'oral',         label: 'Oral',         verb: 'Tomar',      phrase: 'por via oral' },
+    { value: 'sublingual',   label: 'Sublingual',   verb: 'Tomar',      phrase: 'por via sublingual' },
+    { value: 'intramuscular', label: 'Intramuscular (IM)', verb: 'Aplicar', phrase: 'por via intramuscular' },
+    { value: 'intravenosa',  label: 'Intravenosa (IV)',   verb: 'Administrar', phrase: 'por via intravenosa' },
+    { value: 'subcutanea',   label: 'Subcutânea (SC)',    verb: 'Aplicar', phrase: 'por via subcutânea' },
+    { value: 'topica',       label: 'Tópica',       verb: 'Aplicar',    phrase: 'por via tópica' },
+    { value: 'oftalmica',    label: 'Oftálmica',    verb: 'Instilar',   phrase: 'por via oftálmica' },
+    { value: 'otologica',    label: 'Otológica',    verb: 'Instilar',   phrase: 'por via otológica' },
+    { value: 'nasal',        label: 'Nasal',        verb: 'Instilar',   phrase: 'por via nasal' },
+    { value: 'inalatoria',   label: 'Inalatória',   verb: 'Inalar',     phrase: 'por via inalatória' },
+    { value: 'retal',        label: 'Retal',        verb: 'Inserir',    phrase: 'por via retal' },
+    { value: 'vaginal',      label: 'Vaginal',      verb: 'Inserir',    phrase: 'por via vaginal' },
+    { value: 'transdermica', label: 'Transdérmica', verb: 'Aplicar',    phrase: 'por via transdérmica' },
+];
+
+export const FREQUENCY_KINDS = [
+    { value: 'interval', label: 'De X em X horas' },
+    { value: 'daily',    label: 'X vezes ao dia' },
+    { value: 'prn',      label: 'Se necessário' },
+    { value: 'once',     label: 'Dose única' },
+];
+
+export const DURATION_UNITS = [
+    { value: 'dias',     label: 'dias',     days: 1 },
+    { value: 'semanas',  label: 'semanas',  days: 7 },
+    { value: 'meses',    label: 'meses',    days: 30 },
+    { value: 'continuo', label: 'uso contínuo', days: null },
+];
+
+const hasFormula = (s) => String(s ?? '').includes('${');
+const toNumber = (s) => {
+    const n = parseFloat(String(s ?? '').trim().replace(',', '.'));
+    return Number.isFinite(n) ? n : null;
+};
+
+/** Normaliza (e limpa vazios) a estrutura vinda do formulário; devolve null se nada foi preenchido. */
+export function normalizePosology(raw = {}) {
+    const doseQty  = String(raw.dose?.qty ?? '').trim();
+    const doseUnit = String(raw.dose?.unit ?? '').trim();
+    const route    = String(raw.route ?? '').trim();
+    const fKind    = String(raw.frequency?.kind ?? '').trim();
+    const fValue   = String(raw.frequency?.value ?? '').trim();
+    const dUnit    = String(raw.duration?.unit ?? '').trim();
+    const dValue   = String(raw.duration?.value ?? '').trim();
+
+    const p = {
+        dose:      (doseQty || doseUnit) ? { qty: doseQty, unit: doseUnit } : null,
+        route:     route || null,
+        frequency: fKind ? { kind: fKind, value: fValue } : null,
+        duration:  dUnit ? { value: dUnit === 'continuo' ? '' : dValue, unit: dUnit } : null,
+    };
+    return p.dose || p.route || p.frequency || p.duration ? p : null;
+}
+
+/** Erros que impedem usar a estrutura (valores inválidos ou incompletos). */
+export function validatePosology(p) {
+    const errors = [];
+    if (!p) return errors;
+
+    if (p.dose) {
+        if (!p.dose.qty) errors.push('Informe a quantidade da dose.');
+        else if (!hasFormula(p.dose.qty)) {
+            const n = toNumber(p.dose.qty);
+            if (n === null || n <= 0) errors.push('A quantidade da dose deve ser um número maior que zero.');
+        }
+        if (!p.dose.unit) errors.push('Informe a unidade da dose.');
+    }
+    if (p.frequency) {
+        const { kind, value } = p.frequency;
+        if (kind === 'interval' || kind === 'daily') {
+            const n = toNumber(value);
+            const max = kind === 'interval' ? 72 : 24;
+            if (n === null || !Number.isInteger(n) || n < 1 || n > max)
+                errors.push(kind === 'interval'
+                    ? 'O intervalo entre doses deve ser um número inteiro de horas (1 a 72).'
+                    : 'O número de vezes ao dia deve ser um inteiro de 1 a 24.');
+        }
+    }
+    if (p.duration && p.duration.unit !== 'continuo') {
+        const n = toNumber(p.duration.value);
+        if (n === null || !Number.isInteger(n) || n < 1 || n > 3650)
+            errors.push('A duração deve ser um número inteiro maior que zero.');
+    }
+    return errors;
+}
+
+function doseText(dose) {
+    if (!dose?.qty || !dose?.unit) return '';
+    const unit = DOSE_UNITS.find(u => u.value === dose.unit);
+    if (!unit) return `${dose.qty} ${dose.unit}`;
+    const n = toNumber(dose.qty);
+    // fórmula (${...}) não tem valor conhecido na hora: usa o plural
+    const plural = hasFormula(dose.qty) || (n !== null && n > 1);
+    return `${dose.qty} ${plural ? unit.plural : unit.value}`;
+}
+
+function frequencyText(f) {
+    if (!f) return '';
+    const n = toNumber(f.value);
+    if (f.kind === 'interval' && n) return `de ${n}/${n} horas`;
+    if (f.kind === 'daily' && n)    return n === 1 ? '1 vez ao dia' : `${n} vezes ao dia`;
+    if (f.kind === 'prn')           return 'se necessário';
+    if (f.kind === 'once')          return 'em dose única';
+    return '';
+}
+
+function durationText(d) {
+    if (!d) return '';
+    if (d.unit === 'continuo') return 'uso contínuo';
+    const n = toNumber(d.value);
+    if (!n) return '';
+    const unit = d.unit === 'dias' ? (n === 1 ? 'dia' : 'dias')
+        : d.unit === 'semanas' ? (n === 1 ? 'semana' : 'semanas')
+        : d.unit === 'meses' ? (n === 1 ? 'mês' : 'meses') : d.unit;
+    return `por ${n} ${unit}`;
+}
+
+/**
+ * Texto da posologia a partir da estrutura. Ex.: "Tomar 1 comprimido por via oral, de 8/8 horas, por 7 dias."
+ * Sem dose não gera texto ('').
+ */
+export function composePosology(p) {
+    if (!p?.dose) return '';
+    const dose = doseText(p.dose);
+    if (!dose) return '';
+
+    const route = ROUTES.find(r => r.value === p.route);
+    const verb = route?.verb || (['comprimido', 'cápsula'].includes(p.dose.unit) ? 'Tomar' : 'Usar');
+
+    const first = `${verb} ${dose}${route ? ' ' + route.phrase : ''}`;
+    const rest = [frequencyText(p.frequency), p.frequency?.kind === 'once' ? '' : durationText(p.duration)].filter(Boolean);
+    return [first, ...rest].join(', ') + '.';
+}
+
+/**
+ * Total sugerido (quantidade × doses por dia × dias) quando tudo é numérico e a unidade da dose
+ * é uma unidade contável de embalagem (comprimido, cápsula, ampola...). Senão, null.
+ * É só uma sugestão: o médico confere.
+ * @returns {{ qty: string, unit: string } | null}
+ */
+export function suggestTotal(p) {
+    if (!p?.dose || validatePosology(p).length > 0) return null;
+    if (hasFormula(p.dose.qty)) return null;
+    const unit = DOSE_UNITS.find(u => u.value === p.dose.unit);
+    if (!unit?.pack) return null;
+    const qty = toNumber(p.dose.qty);
+    if (qty === null) return null;
+
+    const f = p.frequency;
+    if (f?.kind === 'once') return { qty: String(Math.ceil(qty)), unit: unit.pack };
+    if (!f || !['interval', 'daily'].includes(f.kind)) return null;
+
+    const n = toNumber(f.value);
+    const perDay = f.kind === 'interval' ? 24 / n : n;
+
+    const dur = DURATION_UNITS.find(u => u.value === p.duration?.unit);
+    if (!dur?.days) return null;
+    const days = toNumber(p.duration.value) * dur.days;
+
+    return { qty: String(Math.ceil(qty * perDay * days)), unit: unit.pack };
+}
