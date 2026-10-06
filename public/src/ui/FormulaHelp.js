@@ -15,9 +15,9 @@ export function showFormulaHelp() {
                 <table class="w-full text-sm text-left border-collapse">
                     <thead class="bg-gray-100 text-gray-600"><tr><th class="p-2 border-b">Variável</th><th class="p-2 border-b">Descrição</th></tr></thead>
                     <tbody>
-                        <tr class="border-b"><td class="p-2 font-mono text-blue-600 font-bold">peso</td><td class="p-2">Peso em kg</td></tr>
-                        <tr class="border-b"><td class="p-2 font-mono text-blue-600 font-bold">anos</td><td class="p-2">Idade em anos</td></tr>
-                        <tr class="border-b"><td class="p-2 font-mono text-blue-600 font-bold">meses</td><td class="p-2">Idade total em meses</td></tr>
+                        <tr class="border-b"><td class="p-2 font-mono text-blue-600 font-bold">peso <span class="text-gray-400 font-normal">ou</span> weight</td><td class="p-2">Peso em kg</td></tr>
+                        <tr class="border-b"><td class="p-2 font-mono text-blue-600 font-bold">anos <span class="text-gray-400 font-normal">ou</span> years</td><td class="p-2">Idade em anos</td></tr>
+                        <tr class="border-b"><td class="p-2 font-mono text-blue-600 font-bold">meses <span class="text-gray-400 font-normal">ou</span> months</td><td class="p-2">Idade total em meses</td></tr>
                     </tbody>
                 </table>
             </div>
@@ -29,10 +29,14 @@ export function showFormulaHelp() {
                     <tbody>
                         <tr class="border-b"><td class="p-2 font-mono text-purple-600">teto(x)</td><td class="p-2">Arredonda p/ CIMA</td></tr>
                         <tr class="border-b"><td class="p-2 font-mono text-purple-600">piso(x)</td><td class="p-2">Arredonda p/ BAIXO</td></tr>
+                        <tr class="border-b"><td class="p-2 font-mono text-purple-600">arredondar(x)</td><td class="p-2">Arredonda p/ o inteiro mais próximo. <code>arredondar(x, 1)</code> mantém 1 casa decimal</td></tr>
+                        <tr class="border-b"><td class="p-2 font-mono text-purple-600">raiz(x)</td><td class="p-2">Raiz quadrada</td></tr>
+                        <tr class="border-b"><td class="p-2 font-mono text-purple-600">ln(x)</td><td class="p-2">Logaritmo natural (base e)</td></tr>
+                        <tr class="border-b"><td class="p-2 font-mono text-purple-600">log(x)</td><td class="p-2">Logaritmo na base 10</td></tr>
                         <tr class="border-b"><td class="p-2 font-mono text-purple-600">min(a,b)</td><td class="p-2">Usa o MENOR valor</td></tr>
                         <tr class="border-b"><td class="p-2 font-mono text-purple-600">max(a,b)</td><td class="p-2">Usa o MAIOR valor</td></tr>
                         <tr class="border-b"><td class="p-2 font-mono text-red-600">div(a,b)</td><td class="p-2">Divisão segura (evita erro zero)</td></tr>
-                        <tr class="border-b"><td class="p-2 font-mono text-red-600">se(cond,a,b)</td><td class="p-2">Condicional (Se... então...)</td></tr>
+                        <tr class="border-b"><td class="p-2 font-mono text-red-600">se(cond,a,b)</td><td class="p-2">Condicional: se a condição for verdadeira usa <b>a</b>, senão <b>b</b>. Ex.: <code>se(anos&lt;12, 5, 10)</code></td></tr>
                     </tbody>
                 </table>
             </div>
@@ -49,6 +53,18 @@ export function showFormulaHelp() {
                 <div class="mb-3">
                     <p class="text-xs font-bold text-gray-500 mb-1">DIPIRONA (1 gota/kg)</p>
                     <div class="bg-gray-800 text-green-400 p-2 rounded text-xs font-mono">Tomar \${ teto(peso) } gotas...</div>
+                </div>
+                <div class="mb-3">
+                    <p class="text-xs font-bold text-gray-500 mb-1">DOSE POR PESO COM LIMITE MÁXIMO (15 mg/kg, máx. 500 mg)</p>
+                    <div class="bg-gray-800 text-green-400 p-2 rounded text-xs font-mono">Tomar \${ min(peso*15, 500) } mg...</div>
+                </div>
+                <div class="mb-3">
+                    <p class="text-xs font-bold text-gray-500 mb-1">DOSE POR FAIXA DE IDADE</p>
+                    <div class="bg-gray-800 text-green-400 p-2 rounded text-xs font-mono">Tomar \${ se(anos&lt;12, 5, 10) } mL...</div>
+                </div>
+                <div class="mb-3">
+                    <p class="text-xs font-bold text-gray-500 mb-1">DOSE COM 1 CASA DECIMAL</p>
+                    <div class="bg-gray-800 text-green-400 p-2 rounded text-xs font-mono">Tomar \${ arredondar(peso*0.3, 1) } mL...</div>
                 </div>
             </div>
         </div>

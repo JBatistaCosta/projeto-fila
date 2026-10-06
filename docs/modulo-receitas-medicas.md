@@ -82,9 +82,9 @@ Serve de base para melhorias e alterações. Levantamento feito por leitura de c
 | `piso(x)` | `floor` | arredonda para baixo |
 | `arredondar(x[, casas])` | `round` | **não consta no guia de ajuda** |
 | `min(...)`, `max(...)` | `min`, `max` | |
-| `raiz(x)` | `sqrt` | **não consta no guia** |
-| `ln(x)` | log natural | **não consta no guia** |
-| `log(x)` | log base 10 | **não consta no guia** (cuidado: `log` aqui é base 10) |
+| `raiz(x)` | `sqrt` |  |
+| `ln(x)` | log natural |  |
+| `log(x)` | log base 10 | (cuidado: `log` aqui é base 10) |
 | `div(a, b)` | `a / b` | retorna 0 se `b === 0` |
 | `se(cond, a, b)` | `cond ? a : b` | os dois ramos são calculados (não é preguiçoso) |
 
@@ -99,8 +99,8 @@ Como o escopo é o `math.evaluate` completo, **todas as demais funções e opera
 | Prévia no modal (`enableFormulaPreview`) | `peso`, `idade`, `weight`, `age` (**sem** `anos`/`meses`) |
 | `templates_manager.js` (teste do Diretor) | `peso`, `anos: 30`, `meses: 360` |
 
-**Guia de ajuda** (`public/src/ui/FormulaHelp.js`): lista `peso`, `anos`, `meses`, `teto`, `piso`, `min`, `max`, `div`, `se`
-e um exemplo (`Tomar ${ teto(peso) } gotas...`).
+**Guia de ajuda** (`public/src/ui/FormulaHelp.js`): lista todas as variáveis (com sinônimos) e funções acima, a regra de
+vírgula/ponto e exemplos (gotas por kg, dose com teto, faixa de idade, casas decimais).
 
 **Quem usa o motor**
 
@@ -178,7 +178,7 @@ Observação (`handleAddObservation`): item `{ name, usage, isObs: true }`, só 
 | 12 | Paciente sem peso: `peso` vira 0 e a fórmula calcula normalmente (ex.: `teto(peso)` = 0 gotas) | `prepareContext` | Dose 0 gravada sem nenhum alerta (o aviso "Falta peso" ao aplicar protocolo só aparece se houver `[Erro`, o que não ocorre com peso 0) |
 | 13 | Variáveis diferentes entre prévia (`idade`, `age`) e cálculo final (`anos`, `meses`): fórmula com `anos`/`meses` dá erro na prévia | `enableFormulaPreview` | Prévia mostra "Prévia: [Erro]" para fórmula válida. O `catch` da prévia nunca dispara, pois `evaluate` não lança exceção: devolve `"[Erro]"` |
 | 14 | `evaluate` usa o math.js completo sobre texto digitado; modelos com escopo "Clínica" são compartilhados | `FormulaEngine` | Recomenda-se restringir funções perigosas do math.js (`import`, `evaluate`, `parse`, `simplify`, `derivative`), como indica a documentação do math.js para entrada de usuário |
-| 15 | Ajuda incompleta: faltam `arredondar`, `raiz`, `ln`, `log` (base 10) e as variáveis `weight`/`years`/`months` | `FormulaHelp.js` | Médico não descobre os recursos |
+| 15 | ~~Ajuda incompleta~~ **Corrigido**: `FormulaHelp.js` lista todas as funções (`arredondar`, `raiz`, `ln`, `log`), os sinônimos `weight`/`years`/`months`, a regra da vírgula e mais exemplos | `FormulaHelp.js` | — |
 | 16 | Sem separador de milhar e máx. 2 casas; doses pequenas (ex.: 0,005) viram `0,01` ou `0` | `formatador` | Perda de precisão em doses pequenas |
 
 ## 9. Ideias de melhoria
@@ -193,7 +193,7 @@ Observação (`handleAddObservation`): item `{ name, usage, isObs: true }`, só 
   validar também o total, e alertar/bloquear fórmula com `peso` ausente ou zero.
 - Fazer a prévia usar o mesmo contexto de `prepareContext` (e idealmente uma única função de contexto compartilhada
   com `templates_manager.js`).
-- Completar o `FormulaHelp.js` (todas as funções e variáveis) e considerar uma lista fechada de funções permitidas.
+- Considerar uma lista fechada de funções permitidas.
 - Criar testes unitários para `FormulaEngine` (vírgula, NaN, `se`, `div`, arredondamentos, peso 0).
 
 ## 10. Pendências de análise
