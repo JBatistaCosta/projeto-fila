@@ -80,7 +80,7 @@ Serve de base para melhorias e alterações. Levantamento feito por leitura de c
 |---|---|---|
 | `teto(x)` | `ceil` | arredonda para cima |
 | `piso(x)` | `floor` | arredonda para baixo |
-| `arredondar(x[, casas])` | `round` | **não consta no guia de ajuda** |
+| `arredondar(x[, casas])` | `round` | |
 | `min(...)`, `max(...)` | `min`, `max` | |
 | `raiz(x)` | `sqrt` |  |
 | `ln(x)` | log natural |  |
