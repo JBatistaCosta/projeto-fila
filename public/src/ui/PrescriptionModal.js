@@ -20,6 +20,7 @@ import {
     resolveControlType,
 } from '../services/medicationSearchService.js';
 import { escapeHtml as esc } from '../utils/escapeHtml.js';
+import { isStandardizedForInstitution } from '../utils/standardization.js';
 
 import {
     getMedicationCatalog,
@@ -513,7 +514,10 @@ export class PrescriptionModal {
                             const genericDisplay = v.trade_name && v.trade_name !== v.name
                                 ? formatMedicalName(v.name)
                                 : '';
-                            const isSpec = !v.is_standardized;
+                            // Especial = fora da lista padronizada da instituição (null = sem lista: não marca)
+                            const isSpec = isStandardizedForInstitution({
+                                source, id, data: v, institutionalIds: this._institutionalIds,
+                            }) === false;
 
                             html += `
                             <div class="p-3 border-b hover:bg-blue-50 cursor-pointer transition flex flex-col gap-1 med-option"
