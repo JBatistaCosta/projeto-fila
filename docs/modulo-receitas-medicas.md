@@ -180,9 +180,9 @@ Observação (`handleAddObservation`): item `{ name, usage, isObs: true }`, só 
 | 14 | `evaluate` usa o math.js completo sobre texto digitado; modelos com escopo "Clínica" são compartilhados | `FormulaEngine` | Recomenda-se restringir funções perigosas do math.js (`import`, `evaluate`, `parse`, `simplify`, `derivative`), como indica a documentação do math.js para entrada de usuário |
 | 15 | ~~Ajuda incompleta~~ **Corrigido**: `FormulaHelp.js` lista todas as funções (`arredondar`, `raiz`, `ln`, `log`), os sinônimos `weight`/`years`/`months`, a regra da vírgula e mais exemplos | `FormulaHelp.js` | — |
 | 16 | Sem separador de milhar e máx. 2 casas; doses pequenas (ex.: 0,005) viram `0,01` ou `0` | `formatador` | Perda de precisão em doses pequenas |
-| 17 | O item da receita guarda só `name` (texto composto "Nome Concentração Forma"), `usage`, `total`, `is_special_request`. Não guarda id do catálogo, registro ANVISA, tarja nem fonte | `handleAddMedication` | A impressão não consegue exibir tarja/registro nem validar o tipo de receita; o tipo (Simples/Controle Especial) é escolhido à mão em `askPrescriptionType` |
+| 17 | ~~Item da receita não guardava dados do catálogo~~ **Corrigido**: o item agora tem `catalog` (`id`, `source`, `registro_anvisa`, `control_type`, `therapeutic_class`, `is_high_alert`), ou `null` se o nome foi digitado à mão | `handleAddMedication`, `_pickedMed` | Ao imprimir como Simples, um aviso (não bloqueia) lista itens de controle especial (tarja preta, C1/C2). Itens antigos não têm `catalog`. O registro só existe para itens do catálogo global (e favoritos novos) |
 | 18 | ~~Nomenclatura diferente entre catálogos (`tarja` local x `control_type` global)~~ **Corrigido**: `resolveControlType` (`utils/controlType.js`) converte `tarja` local (`livre`, `vermelha`, `preta`, `amarela`, `azul`) em `control_type`; usado nos resultados da busca, no cartão do item e ao favoritar | `PrescriptionModal`, `medicationSearchService` | Os demais campos ainda diferem (`brandName`/`trade_name`, `atcCode`/`atc_code`) |
-| 19 | Itens do catálogo global têm `is_standardized: false` (gravado pelo ETL), e o modal marca como pedido especial tudo que não é padronizado | `data-special` / `is_special_request` | Todo item vindo só do catálogo global tende a ser marcado "Pedido Especial" |
+| 19 | ~~Todo item do catálogo global virava "Pedido Especial"~~ **Corrigido**: `isStandardizedForInstitution` (`utils/standardization.js`) decide pela lista da instituição (`standardized_medications`), não pelo `is_standardized` do catálogo global (que o ETL grava sempre `false`) | `PrescriptionModal` (`data-special`) | Especial = fora da lista; se a instituição não mantém lista, nada é marcado como especial; favoritos seguem a lista (antes eram sempre especiais); catálogo local segue o campo do cadastro. A busca atual evita duplicar: item que consta na lista aparece como Padronizado |
 | 20 | Inferência da unidade (`inferPrescUnit`) testa `packaging_expanded[0]` por substring e a lista começa por "embalagem" (`CT`, `Caixa`) | `PRESC_UNITS`, `inferPrescUnit` | Como o 1º acrônimo da CMED costuma ser `CT` (Caixa), a unidade tende a cair em "embalagem" mesmo para ampolas ou comprimidos (hipótese a validar com dados reais) |
 | 21 | Busca global textual usa só a 1ª palavra em `array-contains` e aplica `limit` antes do filtro de múltiplas palavras | `searchGlobalCatalog` | Termos com várias palavras podem perder resultados |
 | 22 | ~~Falta de escape de HTML~~ **Corrigido** com `escapeHtml` (`utils/escapeHtml.js`): resultados da busca (`data-*` e texto), cartão do item, listas de modelos/protocolos, lista da receita, impressão (itens, paciente, médico, unidade, logos) e campos do formulário | `PrescriptionModal`, `PrescriptionView` | Fórmulas, `templates_manager` e outros módulos não foram revisados |
@@ -238,7 +238,7 @@ Resultado de busca: `{ source: 'personal'|'catalog'|'regular'|'institutional'|'g
 | `control_type` | Selos de tarja e de tipo de receita (`getTarjaInfo`, `getTipoReceita`) | cartão do item selecionado |
 | `therapeutic_class` | Selo da classe (código removido por `getTherapeuticClassShort`) | cartão do item selecionado |
 | `is_high_alert` | Selo "Alto risco" | lista e cartão |
-| `is_standardized` | Define "Pedido Especial" (`!is_standardized`) | seleção do resultado |
+| `is_standardized` | Só usado no catálogo local e como marca explícita nos docs da instituição; "Pedido Especial" vem da lista da instituição (`isStandardizedForInstitution`) | seleção do resultado |
 | id do documento | Chave do favorito | `addToFavorites` |
 
 Copiados ao favoritar (`addToFavorites`): `display_name` (`trade_name` ou `name`), `name`, `trade_name`, `concentration`, `form`,
@@ -271,10 +271,10 @@ Candidatos úteis para a receita/impressão: `registro_anvisa`, `dcb_name`/`dcb_
 
 ### 11.5 O que chega à impressão
 
-O catálogo **não** alimenta a impressão diretamente. O item gravado na receita é:
+O catálogo **não** alimenta a impressão diretamente. O item gravado na receita é (`catalog` = `{ id, source, registro_anvisa, control_type, therapeutic_class, is_high_alert }` ou `null`):
 
 ```js
-{ name, usage, total, originalUsage, originalTotal, is_special_request, isObs }
+{ name, usage, total, originalUsage, originalTotal, is_special_request, catalog, isObs }
 ```
 
 `PrescriptionView.getPrintHTML` usa apenas `item.name` (nome composto), `item.usage`, `item.total` (ou `---`) e `item.isObs`,
@@ -284,8 +284,8 @@ secundária, nome, CNES, endereço, cidade, UF, contatos). Itens por página: 6 
 O tipo de receita vem do diálogo `askPrescriptionType`, não da tarja do medicamento. Todos os textos interpolados passam por `escapeHtml`.
 No cartão do item selecionado, o selo de tipo de receita mostra o nome do tipo (ex.: "Receita com Retenção") em vez do código bruto da tarja.
 
-Para mostrar tarja, registro ou exigir o tipo certo na impressão, é preciso **guardar esses campos no item** no momento da
-seleção (ver problemas 17 e 18) e ler `PrescriptionView`.
+O item agora guarda `catalog` (problema 17), mas `PrescriptionView` ainda **não imprime** tarja nem registro; só o aviso
+de tipo de receita usa esses dados. Imprimir tarja/registro é a próxima melhoria possível.
 
 ### 11.6 Não analisado
 
