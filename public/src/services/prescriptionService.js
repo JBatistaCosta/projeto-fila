@@ -14,6 +14,7 @@ import {
   serverTimestamp,
   increment
 } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+import { getAuth } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
 
 // --- Dados da Instituição ---
 export async function getInstitutionData(establishmentId) {
@@ -31,9 +32,14 @@ export async function getInstitutionData(establishmentId) {
 
 export async function addMedicationToCatalog(medData) {
   try {
+    const uid = getAuth().currentUser?.uid;
+    if (!uid) throw new Error('Usuário não autenticado.');
+    // `createdBy` é exigido pelas regras do Firestore (dono do cadastro); nunca vem do formulário
+    const { createdBy: _ignorado, ...data } = medData;
     // Adicionamos createdAt para ordenação futura se necessário
     return await addDoc(collection(db, "medications"), {
-      ...medData,
+      ...data,
+      createdBy: uid,
       usageCount: 0, // Inicia com 0 usos
       createdAt: serverTimestamp()
     });
@@ -56,7 +62,19 @@ export async function getMedicationCatalog() {
 
 // NOVAS FUNÇÕES ADICIONADAS
 export async function updateMedicationInCatalog(id, medData) {
-  await updateDoc(doc(db, "medications", id), medData);
+  const ref = doc(db, "medications", id);
+  const { createdBy: _ignorado, ...payload } = medData; // o dono não vem do formulário
+
+  // Cadastro antigo (sem dono): quem edita passa a ser o dono (ver regras de `medications`).
+  // Atualizações só de contador (usageCount/protocols) não reivindicam o cadastro.
+  const editsMore = Object.keys(payload).some(k => k !== 'usageCount' && k !== 'protocols');
+  const uid = getAuth().currentUser?.uid;
+  if (editsMore && uid) {
+    const current = await getDoc(ref);
+    if (current.exists() && !current.data().createdBy) payload.createdBy = uid;
+  }
+
+  await updateDoc(ref, payload);
 }
 
 export async function deleteMedicationFromCatalog(id) {

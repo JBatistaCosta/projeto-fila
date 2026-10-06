@@ -723,7 +723,12 @@ export class MedicationManager {
             
             this.applySearchAndFilter();
             this.resetForm();
-        } catch (error) { console.error(error); Toast.error("Erro ao salvar."); } 
+        } catch (error) {
+            console.error(error);
+            Toast.error(error?.code === 'permission-denied'
+                ? "Sem permissão: só quem criou o medicamento (ou um administrador) pode alterá-lo."
+                : "Erro ao salvar.");
+        }
         finally { btn.disabled = false; btn.innerText = "Salvar Medicamento"; }
     }
 
@@ -787,8 +792,16 @@ export class MedicationManager {
     async deleteMed(id) {
         const isConfirmed = await RegexUI.danger('Excluir Medicamento', 'Tem certeza que deseja excluir este medicamento do catálogo?', { confirmText: 'Sim, excluir' });
         if (!isConfirmed) return;
-        await deleteMedicationFromCatalog(id);
-        
+        try {
+            await deleteMedicationFromCatalog(id);
+        } catch (error) {
+            console.error(error);
+            Toast.error(error?.code === 'permission-denied'
+                ? "Sem permissão: só quem criou o medicamento (ou um administrador) pode excluí-lo."
+                : "Erro ao excluir.");
+            return;
+        }
+
         this.medications = this.medications.filter(m => m.id !== id);
         this.filteredMeds = this.filteredMeds.filter(m => m.id !== id);
         

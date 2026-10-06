@@ -131,9 +131,44 @@ service cloud.firestore {
     }
 
     // --- 2. MEDICAMENTOS (CATÁLOGO GLOBAL) ---
+    // Catálogo local compartilhado (MedicationManager). Alimenta a busca de todos os médicos.
+    // - Leitura: qualquer usuário logado.
+    // - Criação: logado, e o documento nasce com `createdBy` = próprio uid.
+    // - Contadores de uso (usageCount/protocols): qualquer logado (receitas incrementam ao usar).
+    // - Edição completa e exclusão: dono (`createdBy`) ou SuperAdmin.
+    // - Documentos antigos, sem `createdBy`, seguem editáveis por qualquer logado (transição);
+    //   quem edita um deles passa a ser o dono (o cliente grava `createdBy` na edição).
     match /medications/{medicationId} {
-      // Qualquer médico logado pode ler e escrever no catálogo
-      allow read, write: if isAuthenticated();
+      function medIsCreator() {
+        return isAuthenticated() && resource.data.get('createdBy', null) == request.auth.uid;
+      }
+      function medIsLegacy() {
+        return resource.data.get('createdBy', null) == null;
+      }
+      function medOnlyCounters() {
+        return request.resource.data.diff(resource.data).affectedKeys().hasOnly(['usageCount', 'protocols']);
+      }
+      // Dono nunca muda, exceto: SuperAdmin, ou documento antigo sendo "reivindicado" por quem edita
+      function medOwnerUnchangedOrClaimed() {
+        return request.resource.data.get('createdBy', null) == resource.data.get('createdBy', null) ||
+               (medIsLegacy() && request.resource.data.get('createdBy', null) == request.auth.uid);
+      }
+
+      allow read: if isAuthenticated();
+
+      allow create: if isAuthenticated()
+        && request.resource.data.get('createdBy', null) == request.auth.uid
+        && request.resource.data.name is string
+        && request.resource.data.name.size() > 0;
+
+      // isSuperAdmin() por último: lê user_profiles, só quando as demais condições não resolveram
+      allow update: if isAuthenticated() && (
+        medOnlyCounters() ||
+        ((medIsCreator() || medIsLegacy()) && medOwnerUnchangedOrClaimed()) ||
+        isSuperAdmin()
+      );
+
+      allow delete: if isAuthenticated() && (medIsCreator() || medIsLegacy() || isSuperAdmin());
     }
 
     // --- 3. AUDITORIA (AUDIT LOGS) ---
