@@ -2,6 +2,8 @@
 // (Ajuste o caminho do import conforme seu projeto: node_modules ou CDN)
 import { create, all } from 'https://cdn.jsdelivr.net/npm/mathjs@14.0.0/+esm';
 
+import { normalizeDecimalCommas } from './formulaNormalizer.js';
+
 const math = create(all, { number: 'number' });
 
 export class FormulaEngine {
@@ -32,8 +34,9 @@ export class FormulaEngine {
         if (!formula) return "";
 
         try {
-            // 1. Tratamento da entrada (aceita 2,5 na fórmula convertendo para 2.5 pro cálculo)
-            let expr = formula.replace(/(\d),(\d)/g, '$1.$2');
+            // 1. Tratamento da entrada (aceita 2,5 na fórmula convertendo para 2.5 pro cálculo,
+            //    sem quebrar a vírgula que separa argumentos, ex.: min(2,3))
+            let expr = normalizeDecimalCommas(formula);
 
             const finalScope = { ...this.baseScope, ...contextData };
             const result = math.evaluate(expr, finalScope);
@@ -59,6 +62,37 @@ export class FormulaEngine {
         return text.replace(/\$\{([^}]+)\}/g, (match, formulaInside) => {
             return this.evaluate(formulaInside, contextData);
         });
+    }
+
+    /**
+     * Como parseText, mas informa quais fórmulas falharam (resultado "Erro" ou "[Erro]").
+     * @returns {{ text: string, errors: string[] }}
+     */
+    parseTextDetailed(text, contextData) {
+        const errors = [];
+        if (!text) return { text: '', errors };
+        const out = text.replace(/\$\{([^}]+)\}/g, (match, formulaInside) => {
+            const r = this.evaluate(formulaInside, contextData);
+            if (r === 'Erro' || r === '[Erro]') errors.push(formulaInside.trim());
+            return r;
+        });
+        return { text: out, errors };
+    }
+
+    /**
+     * Informa quais dados do paciente a fórmula exige mas estão ausentes.
+     * Evita gravar dose calculada com peso 0 ou idade desconhecida.
+     * @param {string} text  Texto com fórmulas ${...}
+     * @param {{ peso: number, hasAge: boolean }} data
+     * @returns {Array<'peso'|'idade'>}
+     */
+    missingInputs(text, { peso = 0, hasAge = false } = {}) {
+        const missing = [];
+        if (!text) return missing;
+        const formulas = [...text.matchAll(/\$\{([^}]+)\}/g)].map(m => m[1]).join(' ');
+        if (/\b(peso|weight)\b/.test(formulas) && !(peso > 0)) missing.push('peso');
+        if (/\b(anos|years|meses|months)\b/.test(formulas) && !hasAge) missing.push('idade');
+        return missing;
     }
 
     /**
