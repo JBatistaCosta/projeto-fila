@@ -65,6 +65,37 @@ export class FormulaEngine {
     }
 
     /**
+     * Como parseText, mas informa quais fórmulas falharam (resultado "Erro" ou "[Erro]").
+     * @returns {{ text: string, errors: string[] }}
+     */
+    parseTextDetailed(text, contextData) {
+        const errors = [];
+        if (!text) return { text: '', errors };
+        const out = text.replace(/\$\{([^}]+)\}/g, (match, formulaInside) => {
+            const r = this.evaluate(formulaInside, contextData);
+            if (r === 'Erro' || r === '[Erro]') errors.push(formulaInside.trim());
+            return r;
+        });
+        return { text: out, errors };
+    }
+
+    /**
+     * Informa quais dados do paciente a fórmula exige mas estão ausentes.
+     * Evita gravar dose calculada com peso 0 ou idade desconhecida.
+     * @param {string} text  Texto com fórmulas ${...}
+     * @param {{ peso: number, hasAge: boolean }} data
+     * @returns {Array<'peso'|'idade'>}
+     */
+    missingInputs(text, { peso = 0, hasAge = false } = {}) {
+        const missing = [];
+        if (!text) return missing;
+        const formulas = [...text.matchAll(/\$\{([^}]+)\}/g)].map(m => m[1]).join(' ');
+        if (/\b(peso|weight)\b/.test(formulas) && !(peso > 0)) missing.push('peso');
+        if (/\b(anos|years|meses|months)\b/.test(formulas) && !hasAge) missing.push('idade');
+        return missing;
+    }
+
+    /**
      * Preview de fórmula com peso fictício (para teste do Diretor).
      * @param {string} formula
      * @param {number} fictitiousWeight - Peso fictício em kg

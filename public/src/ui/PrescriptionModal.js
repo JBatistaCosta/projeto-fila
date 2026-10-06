@@ -287,25 +287,12 @@ export class PrescriptionModal {
             if (val.includes('${')) {
                 const weightVal = document.getElementById('presc-weight').value;
                 const dobVal = document.getElementById('presc-dob').value;
+                const { text, problems } = this.resolveFormulas(val, weightVal, dobVal);
 
-                let weight = parseFloat(weightVal) || 0;
-                let age = 0;
-                if (dobVal) {
-                    const today = new Date();
-                    const birth = new Date(dobVal);
-                    age = today.getFullYear() - birth.getFullYear();
-                }
-                const context = { peso: weight, idade: age, weight, age };
-
-                try {
-                    const result = formulaEngine.parseText(val, context);
-                    previewEl.innerText = "Prévia: " + result;
-                    previewEl.classList.remove('text-red-500');
-                    previewEl.classList.add('text-blue-500');
-                } catch (e) {
-                    previewEl.innerText = "Erro na fórmula";
-                    previewEl.classList.add('text-red-500');
-                }
+                const isProblem = problems.length > 0;
+                previewEl.innerText = isProblem ? problems[0] : "Prévia: " + text;
+                previewEl.classList.toggle('text-red-500', isProblem);
+                previewEl.classList.toggle('text-blue-500', !isProblem);
             } else {
                 previewEl.innerText = "";
             }
@@ -854,8 +841,8 @@ export class PrescriptionModal {
 
                 const weightVal = document.getElementById('presc-weight')?.value || '';
                 const dobVal = document.getElementById('presc-dob')?.value || '';
-                const contextData = this.prepareContext(weightVal, dobVal);
-
+                // Calcula todos os itens antes de adicionar; se algum falhar, nada é aplicado
+                const problems = [];
                 const newItems = t.items.map(item => {
                     if (item.isObs) return { ...item };
                     const baseUsage = item.originalUsage || item.usage || '';
@@ -864,14 +851,21 @@ export class PrescriptionModal {
                     let processedTotal = baseTotal;
 
                     if (baseUsage.includes('${')) {
-                        processedUsage = formulaEngine.parseText(baseUsage, contextData);
-                        if (processedUsage.includes("[Erro")) Toast.error(`Falta peso para: ${item.name}`);
+                        const r = this.resolveFormulas(baseUsage, weightVal, dobVal);
+                        r.problems.forEach(pr => problems.push(`${item.name}: ${pr}`));
+                        processedUsage = r.text;
                     }
                     if (baseTotal.includes('${')) {
-                        processedTotal = formulaEngine.parseText(baseTotal, contextData);
+                        const r = this.resolveFormulas(baseTotal, weightVal, dobVal);
+                        r.problems.forEach(pr => problems.push(`${item.name} (total): ${pr}`));
+                        processedTotal = r.text;
                     }
                     return { ...item, usage: processedUsage, originalUsage: baseUsage, total: processedTotal, originalTotal: baseTotal };
                 });
+
+                if (problems.length) {
+                    return Toast.error(`Protocolo não aplicado. ${problems[0]}`);
+                }
 
                 this.items = [...this.items, ...newItems];
                 this.refreshList();
@@ -1392,18 +1386,19 @@ export class PrescriptionModal {
                 }
             }
 
-            const contextData = this.prepareContext(weightVal, dobVal);
-
             let processedUsage = usage;
             let processedTotal = total;
 
             if (usage.includes('${')) {
-                processedUsage = formulaEngine.parseText(usage, contextData);
-                if (processedUsage.includes("[Erro")) return Toast.error("Erro na fórmula da posologia.");
+                const r = this.resolveFormulas(usage, weightVal, dobVal);
+                if (r.problems.length) return Toast.error(`Posologia: ${r.problems[0]}`);
+                processedUsage = r.text;
             }
 
             if (total.includes('${')) {
-                processedTotal = formulaEngine.parseText(total, contextData);
+                const r = this.resolveFormulas(total, weightVal, dobVal);
+                if (r.problems.length) return Toast.error(`Total: ${r.problems[0]}`);
+                processedTotal = r.text;
             }
 
             this.items.push({
@@ -1604,6 +1599,25 @@ export class PrescriptionModal {
             console.error("Classe PrescriptionView não encontrada!");
             alert("Erro interno: Visualizador de impressão não configurado.");
         }
+    }
+
+    /**
+     * Resolve as fórmulas ${...} de um texto usando peso e nascimento do paciente.
+     * Retorna o texto calculado e a lista de problemas (dado ausente ou fórmula com erro).
+     * Quando há problemas, o texto NÃO deve ser gravado na receita.
+     */
+    resolveFormulas(text, weightVal, dobVal) {
+        const ctx = this.prepareContext(weightVal, dobVal);
+        const problems = [];
+
+        const missing = formulaEngine.missingInputs(text, { peso: ctx.peso, hasAge: !!dobVal });
+        if (missing.includes('peso')) problems.push('Informe o peso do paciente para calcular a fórmula.');
+        if (missing.includes('idade')) problems.push('Informe a data de nascimento do paciente para calcular a fórmula.');
+
+        const { text: resolved, errors } = formulaEngine.parseTextDetailed(text, ctx);
+        errors.forEach(f => problems.push(`Erro na fórmula: ${f}`));
+
+        return { text: resolved, problems };
     }
 
     prepareContext(weightString, birthDateString) {

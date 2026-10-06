@@ -96,7 +96,7 @@ Como o escopo é o `math.evaluate` completo, **todas as demais funções e opera
 | Origem | Variáveis fornecidas |
 |---|---|
 | `prepareContext` (adicionar item, aplicar protocolo) | `peso`, `weight`, `anos`, `years`, `meses`, `months` |
-| Prévia no modal (`enableFormulaPreview`) | `peso`, `idade`, `weight`, `age` (**sem** `anos`/`meses`) |
+| Prévia no modal (`enableFormulaPreview`) | igual a `prepareContext` (via `resolveFormulas`) |
 | `templates_manager.js` (teste do Diretor) | `peso`, `anos: 30`, `meses: 360` |
 
 **Guia de ajuda** (`public/src/ui/FormulaHelp.js`): lista todas as variáveis (com sinônimos) e funções acima, a regra de
@@ -173,10 +173,10 @@ Observação (`handleAddObservation`): item `{ name, usage, isObs: true }`, só 
 | 7 | Contadores de uso por caminhos diferentes (`incrementMedicationUsage` só sem `selectedMedication`; protocolos via `incrementProtocolUsage`) | `handleAddMedication`, `showProtocolDropdown` | Ranking inconsistente |
 | 8 | Favorito pede posologia via `window.prompt` | `.btn-add-fav` | UX pobre |
 | 9 | ~~Vírgula decimal quebrava argumentos de funções~~ (`min(2,3)` virava `min(2.3)`). **Corrigido** em `formulaNormalizer.js` | `FormulaEngine.evaluate` | Regra atual: fora de funções, ou dentro de `teto/piso/raiz/ln/log`, `2,5` é decimal; dentro de `min/max/div/se/arredondar`, `2,5` separa argumentos (decimais ali devem usar ponto: `min(peso*2.5,30)`) |
-| 10 | Resultado `"Erro"` (NaN/infinito) não é detectado: a checagem do modal procura `"[Erro"` | `handleAddMedication` (l.1402) | O texto "Erro" pode ir para a receita. Ex.: `${peso/0}` |
-| 11 | Erro na fórmula do **total** não é verificado (só a posologia aborta) | `handleAddMedication` (l.1405) | Total com `[Erro]` entra na receita |
-| 12 | Paciente sem peso: `peso` vira 0 e a fórmula calcula normalmente (ex.: `teto(peso)` = 0 gotas) | `prepareContext` | Dose 0 gravada sem nenhum alerta (o aviso "Falta peso" ao aplicar protocolo só aparece se houver `[Erro`, o que não ocorre com peso 0) |
-| 13 | Variáveis diferentes entre prévia (`idade`, `age`) e cálculo final (`anos`, `meses`): fórmula com `anos`/`meses` dá erro na prévia | `enableFormulaPreview` | Prévia mostra "Prévia: [Erro]" para fórmula válida. O `catch` da prévia nunca dispara, pois `evaluate` não lança exceção: devolve `"[Erro]"` |
+| 10 | ~~Resultado `"Erro"` não era detectado~~ **Corrigido**: `parseTextDetailed` informa as fórmulas com erro (`"Erro"` e `"[Erro]"`) | `FormulaEngine`, `resolveFormulas` | Item com fórmula inválida não é adicionado |
+| 11 | ~~Total não era validado~~ **Corrigido**: posologia e total passam por `resolveFormulas` | `handleAddMedication` | Mensagem indica se o erro é na posologia ou no total |
+| 12 | ~~Peso ausente virava 0~~ **Corrigido**: `missingInputs` exige peso > 0 se a fórmula usa `peso`/`weight`, e data de nascimento se usa `anos`/`meses`/`years`/`months` | `resolveFormulas` | Também vale ao aplicar protocolo (aborta o protocolo inteiro se algum item falhar) |
+| 13 | ~~Prévia com variáveis diferentes~~ **Corrigido**: a prévia usa `resolveFormulas` (mesmo contexto do cálculo final) e mostra o problema em vermelho | `enableFormulaPreview` | — |
 | 14 | `evaluate` usa o math.js completo sobre texto digitado; modelos com escopo "Clínica" são compartilhados | `FormulaEngine` | Recomenda-se restringir funções perigosas do math.js (`import`, `evaluate`, `parse`, `simplify`, `derivative`), como indica a documentação do math.js para entrada de usuário |
 | 15 | ~~Ajuda incompleta~~ **Corrigido**: `FormulaHelp.js` lista todas as funções (`arredondar`, `raiz`, `ln`, `log`), os sinônimos `weight`/`years`/`months`, a regra da vírgula e mais exemplos | `FormulaHelp.js` | — |
 | 16 | Sem separador de milhar e máx. 2 casas; doses pequenas (ex.: 0,005) viram `0,01` ou `0` | `formatador` | Perda de precisão em doses pequenas |
@@ -189,10 +189,8 @@ Observação (`handleAddObservation`): item `{ name, usage, isObs: true }`, só 
 - Importar explicitamente `RegexUI` e `state`.
 - Padronizar contadores de uso e o caminho dos modelos pessoais.
 - Substituir `window.prompt` por um campo no próprio modal.
-- **Prioridade alta (segurança de dose):** tratar `"Erro"` e `"[Erro"` juntos,
-  validar também o total, e alertar/bloquear fórmula com `peso` ausente ou zero.
-- Fazer a prévia usar o mesmo contexto de `prepareContext` (e idealmente uma única função de contexto compartilhada
-  com `templates_manager.js`).
+- **Prioridade alta (segurança de dose):** concluída (problemas 9 a 13 corrigidos).
+- Compartilhar a função de contexto com `templates_manager.js` (teste do Diretor ainda usa contexto próprio).
 - Considerar uma lista fechada de funções permitidas.
 - Criar testes unitários para `FormulaEngine` (vírgula, NaN, `se`, `div`, arredondamentos, peso 0).
 
