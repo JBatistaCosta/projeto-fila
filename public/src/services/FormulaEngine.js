@@ -2,6 +2,8 @@
 // (Ajuste o caminho do import conforme seu projeto: node_modules ou CDN)
 import { create, all } from 'https://cdn.jsdelivr.net/npm/mathjs@14.0.0/+esm';
 
+import { normalizeDecimalCommas } from './formulaNormalizer.js';
+
 const math = create(all, { number: 'number' });
 
 export class FormulaEngine {
@@ -32,8 +34,9 @@ export class FormulaEngine {
         if (!formula) return "";
 
         try {
-            // 1. Tratamento da entrada (aceita 2,5 na fórmula convertendo para 2.5 pro cálculo)
-            let expr = formula.replace(/(\d),(\d)/g, '$1.$2');
+            // 1. Tratamento da entrada (aceita 2,5 na fórmula convertendo para 2.5 pro cálculo,
+            //    sem quebrar a vírgula que separa argumentos, ex.: min(2,3))
+            let expr = normalizeDecimalCommas(formula);
 
             const finalScope = { ...this.baseScope, ...contextData };
             const result = math.evaluate(expr, finalScope);

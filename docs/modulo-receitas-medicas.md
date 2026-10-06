@@ -11,7 +11,8 @@ Serve de base para melhorias e alterações. Levantamento feito por leitura de c
 | `public/src/ui/PrescriptionView.js` | HTML do modal (`getModalHTML`), lista (`getListHTML`) e impressão (`getPrintHTML`) |
 | `public/src/services/medicationSearchService.js` | Busca multi-fonte e favoritos pessoais |
 | `public/src/services/prescriptionService.js` | CRUD do catálogo `medications`, uso e modelos legados |
-| `public/src/services/FormulaEngine.js` | Resolve fórmulas `${...}` (não analisado) |
+| `public/src/services/FormulaEngine.js` | Resolve fórmulas `${...}` |
+| `public/src/services/formulaNormalizer.js` | Normaliza vírgula decimal (testes: `node --test public/src/services/formulaNormalizer.test.mjs`) |
 | `public/src/ui/MedicationManager.js` | Gerência do catálogo local de medicamentos |
 | `public/src/modules/prescriptionModule.js` | Selos (badges) de item e de fonte |
 | `public/src/ui/HospitalPrescriptionModal.js` | Fluxo hospitalar (separado, fora deste documento) |
@@ -66,7 +67,7 @@ Serve de base para melhorias e alterações. Levantamento feito por leitura de c
 - Baseado em **math.js 14** (CDN jsdelivr, `math.evaluate`). Instância única: `formulaEngine`.
 - `parseText(texto, contexto)`: substitui cada `${expr}` do texto pelo resultado de `evaluate(expr, contexto)`.
 - `evaluate(formula, contexto)`:
-  1. troca vírgula decimal por ponto (`/(\d),(\d)/` → `$1.$2`);
+  1. troca vírgula decimal por ponto via `normalizeDecimalCommas` (`formulaNormalizer.js`), preservando a vírgula de argumentos (ver problema 9);
   2. avalia com `{ ...funçõesBase, ...contexto }`;
   3. número → formatado em pt-BR (máx. 2 casas, sem zeros à direita, **sem separador de milhar**);
      `NaN`/infinito → `"Erro"`; exceção → `"[Erro]"`; resultado não numérico (texto, booleano) volta como está.
@@ -171,7 +172,7 @@ Observação (`handleAddObservation`): item `{ name, usage, isObs: true }`, só 
 | 6 | Auto-fechamento de `(` age em qualquer texto, ex.: "(se dor)" | `enableAutoClose` | Incômodo na digitação |
 | 7 | Contadores de uso por caminhos diferentes (`incrementMedicationUsage` só sem `selectedMedication`; protocolos via `incrementProtocolUsage`) | `handleAddMedication`, `showProtocolDropdown` | Ranking inconsistente |
 | 8 | Favorito pede posologia via `window.prompt` | `.btn-add-fav` | UX pobre |
-| 9 | **Vírgula decimal quebra argumentos de funções**: `/(\d),(\d)/` transforma `min(2,3)` em `min(2.3)` e `se(peso>10,2,3)` em `se(peso>10,2.3)` | `FormulaEngine.evaluate` | **Resultado errado e silencioso** em dose. Só funciona se o separador for seguido de espaço ou variável (`min(2, 3)`) |
+| 9 | ~~Vírgula decimal quebrava argumentos de funções~~ (`min(2,3)` virava `min(2.3)`). **Corrigido** em `formulaNormalizer.js` | `FormulaEngine.evaluate` | Regra atual: fora de funções, ou dentro de `teto/piso/raiz/ln/log`, `2,5` é decimal; dentro de `min/max/div/se/arredondar`, `2,5` separa argumentos (decimais ali devem usar ponto: `min(peso*2.5,30)`) |
 | 10 | Resultado `"Erro"` (NaN/infinito) não é detectado: a checagem do modal procura `"[Erro"` | `handleAddMedication` (l.1402) | O texto "Erro" pode ir para a receita. Ex.: `${peso/0}` |
 | 11 | Erro na fórmula do **total** não é verificado (só a posologia aborta) | `handleAddMedication` (l.1405) | Total com `[Erro]` entra na receita |
 | 12 | Paciente sem peso: `peso` vira 0 e a fórmula calcula normalmente (ex.: `teto(peso)` = 0 gotas) | `prepareContext` | Dose 0 gravada sem nenhum alerta (o aviso "Falta peso" ao aplicar protocolo só aparece se houver `[Erro`, o que não ocorre com peso 0) |
@@ -188,8 +189,7 @@ Observação (`handleAddObservation`): item `{ name, usage, isObs: true }`, só 
 - Importar explicitamente `RegexUI` e `state`.
 - Padronizar contadores de uso e o caminho dos modelos pessoais.
 - Substituir `window.prompt` por um campo no próprio modal.
-- **Prioridade alta (segurança de dose):** corrigir o tratamento da vírgula decimal no `FormulaEngine`
-  (converter só números fora de chamadas de função, ou exigir ponto), tratar `"Erro"` e `"[Erro"` juntos,
+- **Prioridade alta (segurança de dose):** tratar `"Erro"` e `"[Erro"` juntos,
   validar também o total, e alertar/bloquear fórmula com `peso` ausente ou zero.
 - Fazer a prévia usar o mesmo contexto de `prepareContext` (e idealmente uma única função de contexto compartilhada
   com `templates_manager.js`).
