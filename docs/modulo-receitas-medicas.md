@@ -159,7 +159,14 @@ Observação (`handleAddObservation`): item `{ name, usage, isObs: true }`, só 
   (itens, peso, endereço), restaurado em `open()`.
 - **Salvar**: `onSave({ id, items, summary, date, time, patient })`; id `rx_<timestamp>_<aleatório>`.
 - **Imprimir**: escolha entre Receita Simples e Controle Especial → `PrescriptionView.getPrintHTML`.
-- Tarja e tipo de receita são inferidos de `control_type` (`getTarjaInfo`, `getTipoReceita`).
+- Tarja e tipo de receita são inferidos de `control_type` (`getTarjaInfo`, `getTipoReceita`, em `utils/controlType.js`).
+  Regra atual do tipo: sem tarja → Simples; tarja vermelha comum → **Simples** (sem retenção; antes era "com retenção");
+  retenção só se o texto da tarja diz "retenção" ou nas listas C3, C4 e C5; tarja preta, C1 e C2 → Controle Especial;
+  amarela/antimicrobiano → Antimicrobiano; **tarja vermelha + antimicrobiano sistêmico** (classe terapêutica com código ATC J01/EphMRA J1x,
+  ou descrição "antibacteriano/antibiótico/antimicrobiano" sem ser tópico/local) → Antimicrobiano (retenção, `isSystemicAntimicrobial`).
+  Antifúngicos, antivirais e antiparasitários **não** são detectados (conferir a lista da RDC 20/2011); o formato real de
+  `therapeutic_class` da CMED não foi conferido com dados. Pendentes de revisão regulatória: tarja preta cobre também listas A e B
+  (Notificação de Receita), C2 e C3 pedem notificação especial, "Tarja Azul" cai em Simples.
 
 ## 8. Problemas e riscos identificados
 
@@ -292,3 +299,46 @@ de tipo de receita usa esses dados. Imprimir tarja/registro é a próxima melhor
 
 Fluxo hospitalar (`HospitalPrescriptionModal` usa `searchMedications` com o contexto `prescricao`), `MedicationManager` além do
 formulário de salvamento, `medication_profiles` e `functions/medicationProfiles.js`.
+
+## 12. Modelos de receita por tipo (planejamento)
+
+Decisão registrada com o responsável pelo projeto: **"Com retenção" será um terceiro modelo de impressão**. Conforme a classe
+terapêutica do medicamento, o modelo exigirá informações específicas, de acordo com as normas da ANVISA (RDC) no Brasil.
+Depois serão implementados modelos de receita para cada tipo. Esta seção é só planejamento; **nada disto está implementado**.
+
+### 12.1 Situação atual no código
+
+| Ponto | Hoje |
+|---|---|
+| `askPrescriptionType` (`PrescriptionModal.js`) | oferece 2 opções: `comum` e `especial` |
+| `PrescriptionView.getPrintHTML(data, config, authUser, type)` | só distingue `ESPECIAL` (3 itens/página, rodapé de comprador e fornecedor) de qualquer outro valor (6 itens/página) |
+| `getTipoReceita(controlType, therapeuticClass)` (`utils/controlType.js`) | já devolve 4 rótulos: Simples, Controle Especial, **Com Retenção** (C3 a C5 ou texto "retenção") e **Antimicrobiano** (tarja vermelha + antibacteriano sistêmico) |
+| Item da receita | guarda `catalog` (`control_type`, `therapeutic_class`, `registro_anvisa`...) quando escolhido na busca: base para decidir o modelo |
+| Escolha do tipo | manual; só há aviso (não bloqueia) para controle especial em receita Simples |
+
+### 12.2 Direção sugerida (a validar)
+
+1. **Tipo de impressão** passa a ser um enum, por exemplo `comum | retencao | especial` (e outros depois), em vez do par atual.
+2. **Sugestão automática** no diálogo de tipo: a partir dos itens (`item.catalog.control_type` e `therapeutic_class`), pré-selecionar o
+   tipo mais restritivo (ordem: especial > retenção > comum), mantendo a escolha manual.
+3. **Modelo por tipo**: cada tipo com seu layout e seus campos obrigatórios; o `getPrintHTML` delega a um gerador por tipo.
+4. **Campos obrigatórios por classe**: definidos numa tabela (tipo/classe → campos), para validar antes de imprimir e apontar o que falta.
+5. **Dados que a receita ainda não guarda de forma estruturada**: duração do tratamento, quantidade por item (hoje o total é texto livre
+   `qty + unidade`) e dose/via/frequência (posologia é texto livre, ver problema 2). Alguns modelos de retenção provavelmente exigirão isso.
+
+### 12.3 Informações que o responsável precisa definir (ou confirmar com o RT/farmacêutico)
+
+Os pontos abaixo são o que se lembra da RDC 20/2011 (antimicrobianos) e **precisam ser conferidos na norma vigente** antes de implementar:
+
+- número de vias e destino de cada via (retenção pela farmácia, devolução ao paciente com carimbo);
+- validade da receita (a lembrança é de 10 dias a partir da emissão para antimicrobianos);
+- dados do paciente exigidos (nome completo, idade, endereço?), do prescritor (nome, conselho, endereço profissional, telefone) e da data;
+- como identificar o medicamento (nome genérico/DCB, concentração, forma, posologia, quantidade, duração do tratamento);
+- quais classes entram: só antibacterianos sistêmicos ou também antifúngicos, antivirais e antiparasitários (hoje só antibacterianos são detectados);
+- demais tipos (Notificação de Receita A, B, B2, Especial de retinoides e de talidomida; Controle Especial de 2 vias) e suas exigências.
+
+### 12.4 Próximos passos possíveis
+
+- Receber do responsável a tabela "tipo/classe → campos obrigatórios e layout".
+- Criar o enum de tipo de impressão e a sugestão automática pelo conteúdo da receita.
+- Implementar o modelo "Com retenção" primeiro (antimicrobianos), depois os demais, um por vez.
