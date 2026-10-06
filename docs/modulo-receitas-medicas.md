@@ -430,4 +430,4 @@ Ver seção 12 (terceiro modelo "com retenção" e demais tipos; depende da tabe
 | Atributos `data-*`, módulos fora do modal e fluxo hospitalar sem revisão de escape de HTML | problema 22 |
 | `DoctorTemplateEngine.resolveUrgencyItem` só detecta `"[Erro]"` | seção 10 |
 | Fluxo hospitalar, `medication_profiles` e demais partes do `MedicationManager` não analisados | seção 11.6 |
-| Teste em navegador do modal, da posologia estruturada e da impressão | descrição do PR #29 |
+| Teste em navegador do modal, da posologia estruturada e da impressão | descrições dos PRs da série (teste em navegador não feito) |
