@@ -21,6 +21,7 @@ import {
 } from '../services/medicationSearchService.js';
 import { escapeHtml as esc } from '../utils/escapeHtml.js';
 import { isStandardizedForInstitution } from '../utils/standardization.js';
+import { inferPrescUnit, composeTotalString, parseTotalString } from '../utils/prescUnits.js';
 
 import {
     getMedicationCatalog,
@@ -37,60 +38,6 @@ import { PrescriptionView } from './PrescriptionView.js';
 import { Toast } from './toast.js';
 import { getPrescriptionItemBadgeHtml, getSourceBadgeHtml } from '../modules/prescriptionModule.js';
 import { formatMedicalName } from '../modules/catalogModule.js';
-
-// ─── Unidades de medida para o campo Total ──────────────────────────────────
-const PRESC_UNITS = [
-    { value: '',              label: '— sem unidade —',  plural: '',               match: [] },
-    { value: 'embalagem',     label: 'embalagem',        plural: 'embalagens',     match: ['CT','Cartucho','Caixa','caixa'] },
-    { value: 'comprimido',    label: 'comprimido',       plural: 'comprimidos',    match: ['BL','Blister','Comprimido','Drágea'] },
-    { value: 'cápsula',       label: 'cápsula',          plural: 'cápsulas',       match: ['Cápsula'] },
-    { value: 'ampola',        label: 'ampola',           plural: 'ampolas',        match: ['AMP','Ampola'] },
-    { value: 'frasco-ampola', label: 'frasco-ampola',    plural: 'frascos-ampola', match: ['FA','Frasco-Ampola'] },
-    { value: 'frasco',        label: 'frasco',           plural: 'frascos',        match: ['FR','Frasco'] },
-    { value: 'bisnaga',       label: 'bisnaga',          plural: 'bisnagas',       match: ['BIS','Bisnaga'] },
-    { value: 'sachê',         label: 'sachê',            plural: 'sachês',         match: ['SACHE','Sachê','ENV','Envelope'] },
-    { value: 'seringa',       label: 'seringa',          plural: 'seringas',       match: ['SER','Seringa'] },
-    { value: 'adesivo',       label: 'adesivo',          plural: 'adesivos',       match: ['PATCH','Adesivo'] },
-    { value: 'supositório',   label: 'supositório',      plural: 'supositórios',   match: ['Supositório'] },
-    { value: 'mL',            label: 'mL',               plural: 'mL',             match: [] },
-    { value: 'g',             label: 'g',                plural: 'g',              match: [] },
-];
-
-/** Infere unidade a partir dos dados de embalagem/forma do medicamento */
-function inferPrescUnit(packagingHint = '', form = '') {
-    const tokens = [packagingHint, form].map(s => s.toLowerCase());
-    for (const u of PRESC_UNITS) {
-        if (!u.value) continue;
-        if (u.match.some(m => tokens.some(t => t.includes(m.toLowerCase())))) return u.value;
-    }
-    const f = form.toLowerCase();
-    if (f.includes('comprimido') || f.includes('drágea'))  return 'comprimido';
-    if (f.includes('cápsula'))                              return 'cápsula';
-    if (f.includes('ampola'))                               return 'ampola';
-    if (f.includes('frasco-ampola'))                        return 'frasco-ampola';
-    if (f.includes('frasco') || f.includes('xarope') ||
-        f.includes('solução') || f.includes('suspensão'))   return 'frasco';
-    if (f.includes('bisnaga') || f.includes('pomada') ||
-        f.includes('gel')    || f.includes('creme'))        return 'bisnaga';
-    if (f.includes('sachê')  || f.includes('granulado'))    return 'sachê';
-    if (f.includes('seringa'))                              return 'seringa';
-    if (f.includes('adesivo') || f.includes('patch'))       return 'adesivo';
-    if (f.includes('supositório'))                          return 'supositório';
-    return 'embalagem';
-}
-
-/** Compõe a string final do total: "2 comprimidos", "1 embalagem", "30 mL" */
-function composeTotalString(qty, unitValue) {
-    const q = (qty || '').trim();
-    const u = (unitValue || '').trim();
-    if (!q && !u) return '';
-    if (!u)       return q;
-    if (!q)       return u;
-    const qNum = parseFloat(q.replace(',', '.'));
-    const unitObj = PRESC_UNITS.find(x => x.value === u);
-    const uStr = unitObj && !isNaN(qNum) && qNum > 1 ? unitObj.plural : u;
-    return `${q} ${uStr}`;
-}
 
 /** Retorna label + classes CSS Tailwind para a tarja do medicamento */
 export function getTarjaInfo(controlType) {
@@ -127,20 +74,6 @@ function getTherapeuticClassShort(therapeuticClass) {
     if (!therapeuticClass) return '';
     const m = (therapeuticClass + '').match(/[-–]\s*(.+)$/);
     return m ? m[1].trim() : therapeuticClass.trim();
-}
-
-/** Parseia "2 comprimidos" → { qty: '2', unit: 'comprimido' } */
-function parseTotalString(text) {
-    const t = (text || '').trim();
-    const m = t.match(/^(.+?)\s+([a-záéíóúàâêôãõçüA-Za-z-]+(?:\/[a-záA-Z]+)?)$/);
-    if (!m) return { qty: t, unit: '' };
-    const unitText = m[2].toLowerCase();
-    const unitObj = PRESC_UNITS.find(u =>
-        u.value.toLowerCase() === unitText || u.plural.toLowerCase() === unitText ||
-        (u.value  && unitText.startsWith(u.value.toLowerCase())) ||
-        (u.plural && unitText.startsWith(u.plural.toLowerCase()))
-    );
-    return { qty: m[1], unit: unitObj ? unitObj.value : '' };
 }
 
 export class PrescriptionModal {
@@ -524,7 +457,7 @@ export class PrescriptionModal {
                                  data-name="${esc(tradeDisplay)}" data-generic="${esc(v.name)}"
                                  data-concentration="${esc(v.concentration)}"
                                  data-form="${esc(v.form)}"
-                                 data-packaging="${esc(v.packaging_expanded && v.packaging_expanded[0])}"
+                                 data-packaging="${esc(Array.isArray(v.packaging_expanded) ? v.packaging_expanded.join('|') : v.packaging_expanded)}"
                                  data-custom-posology="${esc(v.custom_posology)}"
                                  data-control-type="${esc(resolveControlType(v))}"
                                  data-registro="${esc(v.registro_anvisa)}"
