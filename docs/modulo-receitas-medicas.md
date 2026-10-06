@@ -113,7 +113,8 @@ vírgula/ponto e exemplos (gotas por kg, dose com teto, faixa de idade, casas de
 ## 5. Quantidade total
 
 `composeTotalString(qty, unit)` junta os dois campos e pluraliza (ex.: "2 comprimidos").
-`parseTotalString` faz o caminho inverso (usado ao editar item e ao carregar protocolos).
+`parseTotalString` faz o caminho inverso (usado ao editar item e ao carregar protocolos). Estas funções e `inferPrescUnit`
+ficam em `public/src/utils/prescUnits.js` (testes: `node --test public/src/utils/prescUnits.test.mjs`).
 Unidades em `PRESC_UNITS`: embalagem, comprimido, cápsula, ampola, frasco-ampola, frasco, bisnaga,
 sachê, seringa, adesivo, supositório, mL, g. O campo de quantidade também aceita fórmula.
 
@@ -183,7 +184,7 @@ Observação (`handleAddObservation`): item `{ name, usage, isObs: true }`, só 
 | 17 | ~~Item da receita não guardava dados do catálogo~~ **Corrigido**: o item agora tem `catalog` (`id`, `source`, `registro_anvisa`, `control_type`, `therapeutic_class`, `is_high_alert`), ou `null` se o nome foi digitado à mão | `handleAddMedication`, `_pickedMed` | Ao imprimir como Simples, um aviso (não bloqueia) lista itens de controle especial (tarja preta, C1/C2). Itens antigos não têm `catalog`. O registro só existe para itens do catálogo global (e favoritos novos) |
 | 18 | ~~Nomenclatura diferente entre catálogos (`tarja` local x `control_type` global)~~ **Corrigido**: `resolveControlType` (`utils/controlType.js`) converte `tarja` local (`livre`, `vermelha`, `preta`, `amarela`, `azul`) em `control_type`; usado nos resultados da busca, no cartão do item e ao favoritar | `PrescriptionModal`, `medicationSearchService` | Os demais campos ainda diferem (`brandName`/`trade_name`, `atcCode`/`atc_code`) |
 | 19 | ~~Todo item do catálogo global virava "Pedido Especial"~~ **Corrigido**: `isStandardizedForInstitution` (`utils/standardization.js`) decide pela lista da instituição (`standardized_medications`), não pelo `is_standardized` do catálogo global (que o ETL grava sempre `false`) | `PrescriptionModal` (`data-special`) | Especial = fora da lista; se a instituição não mantém lista, nada é marcado como especial; favoritos seguem a lista (antes eram sempre especiais); catálogo local segue o campo do cadastro. A busca atual evita duplicar: item que consta na lista aparece como Padronizado |
-| 20 | Inferência da unidade (`inferPrescUnit`) testa `packaging_expanded[0]` por substring e a lista começa por "embalagem" (`CT`, `Caixa`) | `PRESC_UNITS`, `inferPrescUnit` | Como o 1º acrônimo da CMED costuma ser `CT` (Caixa), a unidade tende a cair em "embalagem" mesmo para ampolas ou comprimidos (hipótese a validar com dados reais) |
+| 20 | ~~Unidade do Total caía em "embalagem" por testar só `packaging_expanded[0]` por substring~~ **Corrigido**: `inferPrescUnit` (`utils/prescUnits.js`) lê todos os recipientes da embalagem e usa o mais interno (BL → comprimido/cápsula, AMP → ampola, FR → frasco...); só caixa/invólucro → "embalagem"; sem embalagem → forma farmacêutica | `PrescriptionModal` (`data-packaging` agora traz a lista inteira, separada por `\|`) | Comparação exata de siglas (antes `fa`, `bl`, `ct` casavam por substring). Continua uma sugestão: o médico pode trocar a unidade |
 | 21 | Busca global textual usa só a 1ª palavra em `array-contains` e aplica `limit` antes do filtro de múltiplas palavras | `searchGlobalCatalog` | Termos com várias palavras podem perder resultados |
 | 22 | ~~Falta de escape de HTML~~ **Corrigido** com `escapeHtml` (`utils/escapeHtml.js`): resultados da busca (`data-*` e texto), cartão do item, listas de modelos/protocolos, lista da receita, impressão (itens, paciente, médico, unidade, logos) e campos do formulário | `PrescriptionModal`, `PrescriptionView` | Fórmulas, `templates_manager` e outros módulos não foram revisados |
 | 23 | Regra `medications`: `allow read, write: if isAuthenticated()` com comentário "catálogo global" | `firestore.rules` (seção 2) | Qualquer usuário logado altera o catálogo local compartilhado, que alimenta a busca de todos os médicos |
@@ -234,7 +235,7 @@ Resultado de busca: `{ source: 'personal'|'catalog'|'regular'|'institutional'|'g
 | `name` (princípio ativo), `trade_name` (marca), `presentation` | Filtro de várias palavras no cliente; exibição | busca e lista de resultados |
 | `concentration`, `form` | Compõem o nome do item (`Nome + Concentração + Forma`); exibição | seleção do resultado |
 | `unit_volume` | Exibido entre parênteses na lista | lista de resultados |
-| `packaging_expanded[0]` (e `form`) | Inferir a unidade do campo Total | `inferPrescUnit` |
+| `packaging_expanded` (lista inteira) e `form` | Inferir a unidade do campo Total (recipiente mais interno) | `inferPrescUnit` |
 | `control_type` | Selos de tarja e de tipo de receita (`getTarjaInfo`, `getTipoReceita`) | cartão do item selecionado |
 | `therapeutic_class` | Selo da classe (código removido por `getTherapeuticClassShort`) | cartão do item selecionado |
 | `is_high_alert` | Selo "Alto risco" | lista e cartão |
