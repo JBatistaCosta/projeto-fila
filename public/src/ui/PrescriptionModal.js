@@ -1379,13 +1379,6 @@ export class PrescriptionModal {
                 Toast.warning(`"${name}" já está na receita. Verifique se é intencional.`);
             }
 
-            if (!this.selectedMedication) {
-                const medInCatalog = this.medCatalog.find(m => m.name === name);
-                if (medInCatalog) {
-                    incrementMedicationUsage(medInCatalog.id).catch(console.error);
-                }
-            }
-
             let processedUsage = usage;
             let processedTotal = total;
 
@@ -1410,6 +1403,14 @@ export class PrescriptionModal {
                 is_special_request: isSpecial,
                 isObs: false
             });
+
+            // Só conta o uso depois que o item passou na validação
+            if (!this.selectedMedication) {
+                const medInCatalog = this.medCatalog.find(m => m.name === name);
+                if (medInCatalog) {
+                    incrementMedicationUsage(medInCatalog.id).catch(console.error);
+                }
+            }
 
             this.refreshList();
             Toast.success("Adicionado!");
