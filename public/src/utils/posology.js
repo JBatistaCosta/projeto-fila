@@ -236,7 +236,7 @@ function doseText(dose) {
     return `${dose.qty} ${plural ? unit.plural : unit.value}`;
 }
 
-function frequencyText(f) {
+export function frequencyText(f) {
     if (!f) return '';
     const n = toNumber(f.value);
     if (f.kind === 'interval' && n) return `de ${n}/${n} horas`;
@@ -249,7 +249,7 @@ function frequencyText(f) {
     return '';
 }
 
-function durationText(d) {
+export function durationText(d) {
     if (!d) return '';
     if (d.unit === 'continuo') return 'uso contínuo';
     const n = toNumber(d.value);

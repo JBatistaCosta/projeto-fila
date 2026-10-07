@@ -1,0 +1,269 @@
+// Teste de navegador da "caixa de blocos" da posologia (paleta, arrastar e soltar, menus, Σ, texto e total automáticos).
+// Usa o HTML real de PrescriptionView e os módulos PosologyBlocks/MatrixPicker, servidos por um servidor local; não usa Firebase.
+//
+// Como rodar (precisa de Chromium; as dependências não ficam no package.json do projeto):
+//   cd <pasta temporária> && npm init -y && npm i playwright-core
+//   PW_CHROMIUM=/caminho/do/chrome node <caminho>/tests/browser/posologyBlocks.e2e.mjs
+// (em ambientes com PLAYWRIGHT_BROWSERS_PATH, o caminho costuma ser /opt/pw-browsers/chromium-*/chrome-linux/chrome)
+// Variável opcional SHOTS=<pasta>: grava imagens da tela nessa pasta.
+import http from 'node:http';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import assert from 'node:assert/strict';
+
+const root = fileURLToPath(new URL('../../public', import.meta.url));
+const types = { '.js': 'text/javascript', '.css': 'text/css', '.html': 'text/html' };
+const PORT = 8766;
+
+function start(port = PORT) {
+  const html = `<!doctype html><html lang="pt-BR"><head><meta charset="utf-8">
+<link rel="stylesheet" href="/css/style.css"><link rel="stylesheet" href="/css/global.css"></head><body class="bg-gray-200"><div id="app"></div>
+<script type="module">
+ import { PrescriptionView } from '/src/ui/PrescriptionView.js';
+ import { bindPosologyBlocks } from '/src/ui/PosologyBlocks.js';
+ import { bindMatrixPicker } from '/src/ui/MatrixPicker.js';
+ const app = document.getElementById('app');
+ app.innerHTML = PrescriptionView.getModalHTML({ id: 'p1', name: 'Maria da Silva', gender: 'Feminino', cpf: '000.000.000-00', weight: '68', address: 'Rua das Flores, 120', birthdate: '1984-05-12' }, '42 anos', []);
+ window.ctx = { peso: 68, anos: 42, meses: 504, hasAge: true };
+ // avaliador simples só para o teste (no app quem avalia é o FormulaEngine)
+ window.panel = bindPosologyBlocks(app, {
+   getContext: () => window.ctx,
+   previewFormula: (f, extra) => { try { const e = f.slice(2, -1); const v = new Function('min','teto','peso','anos','doses_dia', 'return (' + e + ')')(Math.min, Math.ceil, window.ctx.peso, window.ctx.anos, extra.doses_dia); return { text: String(v).replace('.', ','), problems: [] }; } catch (err) { return { text: '', problems: ['Erro na fórmula'] }; } },
+   onHelp: () => { window.helpOpened = true; },
+ });
+ bindMatrixPicker(app, { kind: 'total', hiddenId: 'input-med-unit' });
+ window.ready = true;
+</script></body></html>`;
+  const srv = http.createServer((req, res) => {
+    if (req.url === '/test.html') { res.setHeader('content-type', 'text/html'); return res.end(html); }
+    const f = path.join(root, decodeURIComponent(req.url.split('?')[0]));
+    if (!f.startsWith(root) || !fs.existsSync(f) || fs.statSync(f).isDirectory()) { res.statusCode = 404; return res.end('nf'); }
+    res.setHeader('content-type', types[path.extname(f)] || 'application/octet-stream'); res.end(fs.readFileSync(f));
+  });
+  return new Promise(r => srv.listen(port, () => r(srv)));
+}
+
+const { chromium } = await import('playwright-core');
+const srv = await start();
+const browser = await chromium.launch({ executablePath: process.env.PW_CHROMIUM || undefined, args: ['--no-sandbox'] });
+const pg = await (await browser.newContext({ viewport: { width: 1100, height: 900 } })).newPage();
+const errors = []; pg.on('pageerror', e => errors.push(e.message));
+pg.on('response', r => { if (r.status() >= 400 && !r.url().endsWith('/favicon.ico')) errors.push(r.status() + ' ' + r.url()); });
+await pg.goto(`http://localhost:${PORT}/test.html`); await pg.waitForFunction(() => window.ready);
+await pg.evaluate(() => { document.getElementById('posology-structured').open = true; });
+
+const shot = async (name) => { if (process.env.SHOTS) { await pg.waitForTimeout(350); await pg.locator('#posology-structured').screenshot({ path: path.join(process.env.SHOTS, name + '.png') }); } };
+const usage = () => pg.inputValue('#input-med-usage');
+const total = async () => (await pg.inputValue('#input-med-qty')) + '|' + (await pg.inputValue('#input-med-unit'));
+const keys = () => pg.$$eval('[data-pb-key]', els => els.map(e => e.dataset.pbKey));
+const read = () => pg.evaluate(() => window.panel.read());
+const add = (t) => pg.click(`[data-pb-add="${t}"]`);
+const block = (k) => pg.locator(`[data-pb-key="${k}"]`);
+const menu = pg.locator('[data-pb-menu]');
+const sigmaOut = () => menu.locator('[data-pb-sigma-out]').textContent();
+const esc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+const chip = (act, txt) => menu.locator(`[data-pb-act="${act}"]`, { hasText: new RegExp('^' + esc(txt) + '$') });
+const onChips = () => pg.$$eval('[data-pb-menu] .pb-chip.on', els => els.map(e => e.textContent.trim()));
+const openSigma = async () => { await block('dose').hover(); await block('dose').locator('.pb-sigma').click(); };
+
+// 1) Montar pela paleta: clique adiciona e abre o menu do bloco
+await add('dose');
+assert.deepEqual(await keys(), ['dose']);
+assert.ok(await menu.isVisible(), 'menu do bloco abre ao adicionar');
+await chip('qty', '1').click();
+await chip('unit', 'comprimido').click();
+assert.equal(await usage(), 'Tomar 1 comprimido.');
+await add('frequency'); await chip('freq', '8h').click();
+await add('duration'); await chip('dur', '7 dias').click();
+assert.equal(await usage(), 'Tomar 1 comprimido, de 8/8 horas, por 7 dias.');
+assert.equal(await total(), '21|comprimido');
+await add('route'); await chip('route', 'Oral').click();
+assert.equal(await usage(), 'Tomar 1 comprimido, de 8/8 horas, por 7 dias, por via oral.');
+assert.deepEqual(await keys(), ['dose', 'frequency', 'duration', 'route'], 'via entra onde foi adicionada (no fim)');
+console.log('1) paleta e texto automático OK ->', await usage(), '|', await total());
+await shot('1-blocos');
+
+// 2) Reordenar por teclado (← →); a frase acompanha a ordem
+await block('route').focus();
+await pg.keyboard.press('ArrowLeft'); await pg.keyboard.press('ArrowLeft');
+assert.deepEqual(await keys(), ['dose', 'route', 'frequency', 'duration']);
+assert.equal(await usage(), 'Tomar 1 comprimido por via oral, de 8/8 horas, por 7 dias.');
+await block('duration').focus();
+await pg.keyboard.press('ArrowLeft');
+assert.deepEqual(await keys(), ['dose', 'route', 'duration', 'frequency']);
+assert.equal(await usage(), 'Tomar 1 comprimido por via oral, por 7 dias, de 8/8 horas.');
+await pg.keyboard.press('ArrowRight');
+assert.equal(await usage(), 'Tomar 1 comprimido por via oral, de 8/8 horas, por 7 dias.');
+await block('dose').focus(); await pg.keyboard.press('ArrowRight');
+assert.equal((await keys())[0], 'dose', 'dose fica sempre no início');
+await block('frequency').focus(); for (let i = 0; i < 3; i++) await pg.keyboard.press('ArrowLeft');
+assert.equal((await keys())[0], 'dose', 'nada passa na frente da dose');
+console.log('2) reordenar por teclado OK');
+
+// 3) Arrastar e soltar: reordenar dentro da caixa e da paleta para a caixa
+const box = pg.locator('[data-pb-box]');
+const k = await keys();
+const last = k[k.length - 1];
+await block(last).dragTo(block(k[1]), { targetPosition: { x: 2, y: 10 } });
+const k2 = await keys();
+assert.equal(k2[1], last, 'arrastar para antes do 2º bloco');
+assert.equal(k2[0], 'dose');
+await pg.locator('[data-pb-add="condition"]').dragTo(box, { targetPosition: { x: 5, y: 5 } });
+assert.ok((await keys()).includes('condition'), 'bloco arrastado da paleta entra na caixa');
+await chip('cond', 'Dor').click();
+assert.ok((await usage()).includes('se dor'), await usage());
+console.log('3) arrastar e soltar OK ->', await usage());
+
+// 4) Remover pelo menu e pelo teclado; ordem volta ao padrão
+await menu.locator('[data-pb-act="remove"]').click();
+assert.ok(!(await keys()).includes('condition'));
+for (const key of await keys()) if (key !== 'dose') { await block(key).focus(); await pg.keyboard.press('Delete'); }
+assert.deepEqual(await keys(), ['dose']);
+assert.equal(await usage(), 'Tomar 1 comprimido.');
+console.log('4) remover OK');
+
+// 5) Frequência: caixa "outro", dias da semana, inválido
+await add('frequency');
+await menu.locator('[data-pb-input="freq"]').fill('3x');
+assert.equal(await usage(), 'Tomar 1 comprimido, 3 vezes ao dia.');
+await menu.locator('[data-pb-input="freq"]').fill('abc');
+assert.ok(await menu.locator('[data-pb-input="freq"]').evaluate(e => e.classList.contains('bad')));
+assert.equal(await usage(), 'Tomar 1 comprimido.', 'texto inválido tira a frequência do texto');
+assert.equal((await read()).frequency, null);
+await menu.locator('[data-pb-input="freq"]').fill('');
+for (const d of ['Seg', 'Qua', 'Sex']) await chip('wday', d).click();
+assert.equal(await usage(), 'Tomar 1 comprimido, às segundas, quartas e sextas.');
+assert.deepEqual((await read()).frequency, { kind: 'weekdays', value: '1,3,5' });
+await chip('freq', 'Se necessário').click();
+assert.deepEqual(await onChips(), ['Se necessário']);
+await chip('freq', 'Se necessário').click();   // clicar de novo desmarca
+assert.equal((await read()).frequency, null);
+await chip('freq', '12h').click();
+console.log('5) frequência OK ->', await usage());
+
+// 6) Condição, momento e observação
+await add('timing'); await chip('timing', 'Em jejum').click();
+await add('condition'); await menu.locator('[data-pb-input="cond"]').fill('se crise de enxaqueca');
+await add('note'); await menu.locator('[data-pb-input="note"]').fill('não ingerir com leite');
+assert.equal(await usage(), 'Tomar 1 comprimido, de 12/12 horas, em jejum, se crise de enxaqueca. Não ingerir com leite.');
+const p6 = await read();
+assert.deepEqual([p6.condition, p6.timing, p6.notes], ['se crise de enxaqueca', 'jejum', ['não ingerir com leite']]);
+console.log('6) condição/momento/observação OK ->', await usage());
+await shot('2-extras');
+
+// 7) Texto editado à mão não é mais sobrescrito; "Refazer texto" confirma
+await pg.fill('#input-med-usage', 'Texto do médico');
+await add('duration'); await chip('dur', '5 dias').click();
+assert.equal(await usage(), 'Texto do médico');
+const r = await pg.evaluate(async () => window.panel.regenerate(async () => false));
+assert.equal(r.ok, false); assert.equal(await usage(), 'Texto do médico');
+const r2 = await pg.evaluate(async () => window.panel.regenerate(async () => true));
+assert.equal(r2.ok, true);
+assert.ok((await usage()).startsWith('Tomar 1 comprimido'));
+console.log('7) texto manual protegido OK');
+
+// 8) Dose: círculos ao passar o mouse, valores rápidos e Σ
+await block('dose').hover();
+await pg.waitForSelector('[data-pb-circles] .pb-circle', { state: 'visible' });
+assert.deepEqual(await block('dose').locator('.pb-circle').allTextContents(), ['½', '1', '2', 'Σ']);
+await shot('3-circulos');
+await block('dose').locator('.pb-circle', { hasText: '½' }).click();
+assert.ok((await usage()).includes('Tomar 0,5 comprimido'), await usage());
+await openSigma();
+assert.ok(await menu.locator('[data-pb-sigma-out]').isVisible(), 'Σ abre o editor de fórmula');
+console.log('8) círculos e Σ abrem OK');
+
+// 9) Σ: modelo mg/kg com limite, memória de cálculo, aplicar
+await menu.locator('[data-pb-act="tpl"][data-v="mgkg_dose"]').click();
+assert.ok((await sigmaOut()).includes('Preencha'));
+await menu.locator('[data-pb-input="sp:x"]').fill('10');
+await menu.locator('[data-pb-input="sp:max"]').fill('500');
+const out = await sigmaOut();
+assert.ok(out.includes('${min(10*peso, 500)}'), out);
+assert.ok(out.includes('10 mg/kg × 68 kg = 680 mg → limite 500 mg'), out);
+await shot('4-sigma');
+await menu.locator('[data-pb-act="sigma-apply"]').click();
+const p9 = await read();
+assert.equal(p9.dose.qty, '${min(10*peso, 500)}');
+assert.deepEqual(p9.dose.formula_meta, { template: 'mgkg_dose', params: { x: '10', max: '500' } });
+assert.equal(p9.dose.unit, 'comprimido', 'unidade já escolhida é mantida');
+assert.match(await block('dose').locator('.pb-val').textContent(), /Σ 500/);
+console.log('9) Σ modelo OK ->', await usage());
+
+// 10) Σ sem peso e com doses_dia; reabrir mostra o modelo certo
+await pg.evaluate(() => { window.ctx = { peso: 0, anos: 0, meses: 0, hasAge: false }; });
+await openSigma();
+assert.equal(await menu.locator('[data-pb-input="sp:x"]').inputValue(), '10', 'reabre no modelo e valores salvos');
+assert.ok((await sigmaOut()).includes('Informe o peso'));
+await pg.evaluate(() => { window.ctx = { peso: 20, anos: 6, meses: 72, hasAge: true }; });
+await menu.locator('[data-pb-act="tpl"][data-v="mgkg_dia"]').click();
+await menu.locator('[data-pb-input="sp:x"]').fill('30');
+assert.ok((await sigmaOut()).includes('30 mg/kg/dia × 20 kg ÷ 2 doses = 300 mg'), await sigmaOut());
+await menu.locator('[data-pb-act="sigma-apply"]').click();
+assert.equal((await read()).dose.qty, '${30*peso/doses_dia}');
+await menu.locator('[data-pb-act="close"]').click();
+console.log('10) Σ dose diária OK');
+
+// 11) Fórmula livre e remover fórmula
+await openSigma();
+await menu.locator('[data-pb-act="tpl"][data-v="livre"]').click();
+await menu.locator('[data-pb-input="sp:formula"]').fill('teto(peso/4)');
+assert.ok((await sigmaOut()).includes('Resultado com 20 kg: 5'), await sigmaOut());
+await menu.locator('[data-pb-act="sigma-apply"]').click();
+assert.equal((await read()).dose.qty, '${teto(peso/4)}');
+await openSigma();
+await menu.locator('[data-pb-act="sigma-off"]').click();
+assert.equal((await read()).dose.qty, '');
+assert.equal((await read()).dose.formula_meta, undefined);
+console.log('11) fórmula livre OK');
+
+// 12) Validação visual: dose inválida fica com borda vermelha
+await menu.locator('[data-pb-input="qty"]').fill('-1');
+assert.ok(await block('dose').evaluate(e => e.classList.contains('pb-invalid')));
+await menu.locator('[data-pb-input="qty"]').fill('2');
+assert.ok(!(await block('dose').evaluate(e => e.classList.contains('pb-invalid'))));
+console.log('12) validação visual OK');
+
+// 13) fill / clear / read (item antigo sem order e item com ordem própria)
+await pg.evaluate(() => window.panel.fill({ dose: { qty: '2', unit: 'cápsula' }, route: 'oral', frequency: { kind: 'daily', value: '2' }, duration: { unit: 'dias', value: '5' } }, { syncedText: '' }));
+assert.deepEqual(await keys(), ['dose', 'route', 'frequency', 'duration']);
+await pg.evaluate(() => window.panel.fill({ dose: { qty: '1', unit: 'comprimido' }, frequency: { kind: 'interval', value: '8' }, condition: 'dor', notes: ['a', 'b'], order: ['dose', 'note:1', 'frequency', 'condition', 'note:0'] }));
+assert.deepEqual(await keys(), ['dose', 'note:1', 'frequency', 'condition', 'note:0']);
+const p13 = await read();   // ao ler, as observações são renumeradas na ordem em que aparecem
+assert.deepEqual([p13.order, p13.notes], [['dose', 'note:0', 'frequency', 'condition', 'note:1'], ['b', 'a']]);
+await pg.evaluate(() => window.panel.clear());
+assert.deepEqual(await keys(), []);
+assert.equal(await read(), null);
+assert.ok(await box.evaluate(e => getComputedStyle(e, '::before').content !== 'none'), 'caixa vazia mostra a dica');
+console.log('13) fill/clear/read OK');
+
+// 14) Somente leitura
+await pg.evaluate(() => window.panel.fill({ dose: { qty: '1', unit: 'comprimido' } }));
+await pg.evaluate(() => window.panel.setReadOnly(true));
+await pg.evaluate(() => document.querySelector('[data-pb-add="route"]').click());
+assert.deepEqual(await keys(), ['dose'], 'somente leitura não adiciona blocos');
+await pg.evaluate(() => window.panel.setReadOnly(false));
+console.log('14) somente leitura OK');
+
+// 15) Matriz da unidade do Total continua funcionando
+await pg.fill('#input-med-usage', ''); await pg.fill('#input-med-qty', '');
+await pg.click('[data-pos-picker="total"]');
+assert.ok(await pg.locator('[data-pos-matrix="total"]').isVisible());
+await pg.locator('[data-pos-option="total"]').first().click();
+assert.ok(!(await pg.locator('[data-pos-matrix="total"]').isVisible()));
+assert.notEqual(await pg.locator('[data-pos-picker="total"] [data-pos-picker-label]').textContent(), 'unidade');
+await pg.evaluate(() => { document.getElementById('input-med-unit').value = ''; });
+assert.equal(await pg.locator('[data-pos-picker="total"] [data-pos-picker-label]').textContent(), 'unidade');
+console.log('15) unidade do Total OK');
+
+// 16) Cores distintas por tipo de bloco
+await pg.evaluate(() => window.panel.fill({ dose: { qty: '1', unit: 'comprimido' }, route: 'oral', frequency: { kind: 'interval', value: '8' }, duration: { unit: 'dias', value: '7' }, condition: 'dor', timing: 'jejum', notes: ['x'] }));
+const colors = await pg.$$eval('[data-pb-key]', els => els.map(e => getComputedStyle(e).backgroundColor));
+assert.equal(new Set(colors).size, 7, 'cada tipo de bloco tem uma cor própria: ' + colors.join(' '));
+await shot('5-cores');
+console.log('16) cores distintas OK');
+
+assert.deepEqual(errors, [], 'sem erros no console/rede: ' + errors.join(' | '));
+await browser.close(); srv.close();
+console.log('\nTodos os testes de navegador passaram.');
