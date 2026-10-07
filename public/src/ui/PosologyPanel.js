@@ -48,7 +48,8 @@ export function bindPosologyPanel(root) {
     }
 
     // ── matrizes de seleção (unidade e via) ─────────────────────────────────
-    const PICKERS = { unit: 'input-pos-dose-unit', route: 'input-pos-route' };
+    // `total`: unidade do campo Total da receita (fora do painel); os demais são do painel
+    const PICKERS = { unit: 'input-pos-dose-unit', route: 'input-pos-route', total: 'input-med-unit' };
 
     function closeMatrices() {
         root.querySelectorAll('[data-pos-matrix]').forEach(m => { m.classList.add('hidden'); m.style.display = ''; });
@@ -199,7 +200,7 @@ export function bindPosologyPanel(root) {
             const hidden = $(PICKERS[option.dataset.posOption]);
             if (hidden) hidden.value = hidden.value === option.dataset.value ? '' : option.dataset.value;
             closeMatrices();
-            changed();
+            if (option.dataset.posOption === 'total') refreshPickers(); else changed();
             return;
         }
         // clique em qualquer outro lugar do modal fecha a matriz aberta
@@ -256,6 +257,17 @@ export function bindPosologyPanel(root) {
     $('input-pos-dose-qty')?.addEventListener('input', changed);
 
     root.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeMatrices(); });
+
+    // O modal grava `#input-med-unit.value` direto (sugestão de unidade, editar item, limpar...): o rótulo do botão acompanha
+    const totalHidden = $('input-med-unit');
+    if (totalHidden && !Object.getOwnPropertyDescriptor(totalHidden, 'value')) {
+        const native = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value');
+        Object.defineProperty(totalHidden, 'value', {
+            configurable: true,
+            get() { return native.get.call(this); },
+            set(v) { native.set.call(this, v); refreshPickers(); },
+        });
+    }
 
     refreshChips({ syncCustom: true });
 

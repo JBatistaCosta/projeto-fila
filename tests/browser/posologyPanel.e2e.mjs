@@ -227,6 +227,42 @@ assert.ok((await pg.textContent('[data-pos-picker="unit"]')).includes('cápsula'
 assert.ok((await pg.textContent('[data-pos-picker="route"]')).includes('Sublingual'));
 console.log('9) matrizes de unidade e via OK');
 
+
+// 10) Unidade do Total em botão + matriz
+await pg.evaluate(() => { window.panel.clear(); for (const id of ['input-med-usage', 'input-med-qty', 'input-med-unit']) document.getElementById(id).value = ''; });
+assert.equal((await pg.textContent('[data-pos-picker="total"]')).trim(), 'unidade ▾');
+await click(pg.locator('[data-pos-picker="total"]'));
+assert.ok(await pg.locator('[data-pos-matrix="total"]').isVisible(), 'matriz do Total deve abrir');
+assert.equal(await pg.locator('[data-pos-option="total"]').count(), 13);
+assert.ok(!(await pg.locator('[data-pos-matrix="unit"]').isVisible()));
+await click(pg.locator('[data-pos-option="total"][data-value="frasco"]'));
+assert.ok(!(await pg.locator('[data-pos-matrix="total"]').isVisible()), 'matriz fecha ao escolher');
+assert.equal(await pg.inputValue('#input-med-unit'), 'frasco');
+assert.ok((await pg.textContent('[data-pos-picker="total"]')).includes('frasco'));
+// o painel de posologia não mexe no que o médico escolheu
+await pg.fill('#input-med-qty', '2');
+await click(chip('dose', '1').first());
+await pick('unit', 'comprimido');
+await click(chip('freq', '8h')); await click(chip('dur', '7 dias'));
+assert.equal(await total(), '2|frasco');
+// quem grava .value direto (sugestão do catálogo, editar item) também atualiza o botão
+await pg.evaluate(() => { document.getElementById('input-med-unit').value = 'ampola'; });
+assert.ok((await pg.textContent('[data-pos-picker="total"]')).includes('ampola'));
+await pg.evaluate(() => { document.getElementById('input-med-unit').value = ''; });
+assert.equal((await pg.textContent('[data-pos-picker="total"]')).trim(), 'unidade ▾');
+// o Total sugerido pelo painel aparece no botão
+await pg.evaluate(() => { window.panel.clear(); for (const id of ['input-med-usage', 'input-med-qty']) document.getElementById(id).value = ''; });
+await pick('unit', 'comprimido'); await click(chip('dose', '1').first());
+await click(chip('freq', '8h')); await click(chip('dur', '7 dias'));
+assert.equal(await total(), '21|comprimido');
+assert.ok((await pg.textContent('[data-pos-picker="total"]')).includes('comprimido'));
+// abrir a matriz do Total fecha a de unidade e vice-versa
+await click(pg.locator('[data-pos-picker="unit"]'));
+await click(pg.locator('[data-pos-picker="total"]'));
+assert.ok(await pg.locator('[data-pos-matrix="total"]').isVisible() && !(await pg.locator('[data-pos-matrix="unit"]').isVisible()));
+await pg.keyboard.press('Escape');
+console.log('10) unidade do Total em matriz OK');
+
 assert.deepEqual(errors, [], 'erros no console: ' + errors.join(' | '));
 // Classes sem regra no CSS compilado
 const missing = await pg.evaluate(() => {
