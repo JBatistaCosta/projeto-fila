@@ -2,7 +2,11 @@
 
 import { PrintUtils } from './PrintUtils.js';
 import { escapeHtml as esc } from '../utils/escapeHtml.js';
-import { DOSE_UNITS, ROUTES, FREQUENCY_KINDS, DURATION_UNITS } from '../utils/posology.js';
+import { DOSE_UNITS, ROUTES, FREQUENCY_CHIPS, SPACED_FREQUENCY_CHIPS, WEEKDAYS, DURATION_CHIPS, DOSE_CHIPS } from '../utils/posology.js';
+
+// Botão de atalho da posologia estruturada (o comportamento fica em PosologyPanel.js)
+const posChip = (group, data, label, title = '') =>
+    `<button type="button" class="pos-chip px-2 py-1 rounded border text-xs font-bold transition bg-white text-gray-700 border-gray-300 hover:bg-blue-50" data-pos-chip="${group}" ${Object.entries(data).map(([k, v]) => `data-${k}="${esc(v)}"`).join(' ')}${title ? ` title="${esc(title)}"` : ''}>${esc(label)}</button>`;
 
 export const PrescriptionView = {
 
@@ -177,37 +181,43 @@ export const PrescriptionView = {
                                 <textarea id="input-med-usage" rows="1" class="w-full border p-2 rounded focus:ring-2 ring-blue-200 outline-none font-mono text-sm resize-y leading-relaxed" placeholder="Ex: Tomar \${teto(peso)} gotas... ou Use o botão Marcador (•) para criar listas"></textarea>
 
                                 <details id="posology-structured" class="mt-1 border border-gray-200 rounded bg-gray-50">
-                                    <summary class="cursor-pointer text-[11px] font-bold text-gray-600 px-2 py-1 select-none">Posologia estruturada (opcional): dose, via, frequência e duração</summary>
-                                    <div class="p-2 grid grid-cols-2 md:grid-cols-12 gap-2 text-xs">
-                                        <div class="md:col-span-2">
-                                            <label class="block font-bold text-gray-500 mb-0.5">Dose</label>
-                                            <input type="text" id="input-pos-dose-qty" class="w-full border p-1.5 rounded text-center" placeholder="Qtd">
+                                    <summary class="cursor-pointer text-[11px] font-bold text-gray-600 px-2 py-1 select-none">Posologia estruturada (opcional): toque nos botões e o texto é gerado sozinho</summary>
+                                    <div class="p-2 space-y-2 text-xs">
+                                        <div class="flex flex-wrap items-center gap-1">
+                                            <span class="w-14 font-bold text-gray-500">Dose</span>
+                                            ${DOSE_CHIPS.map(c => posChip('dose', { value: c.value }, c.label)).join('')}
+                                            <input type="text" id="input-pos-dose-qty" class="w-16 border p-1 rounded text-center" placeholder="outra" title="Quantidade (aceita fórmula, ex.: \${teto(peso)})">
+                                            <select id="input-pos-dose-unit" class="border p-1 rounded bg-white"><option value="">unidade</option>${DOSE_UNITS.map(u => `<option value="${esc(u.value)}">${esc(u.value)}</option>`).join('')}</select>
+                                            <span class="ml-2 font-bold text-gray-500">Via</span>
+                                            <select id="input-pos-route" class="border p-1 rounded bg-white"><option value="">—</option>${ROUTES.map(r => `<option value="${esc(r.value)}">${esc(r.label)}</option>`).join('')}</select>
                                         </div>
-                                        <div class="md:col-span-2">
-                                            <label class="block font-bold text-gray-500 mb-0.5">Unidade</label>
-                                            <select id="input-pos-dose-unit" class="w-full border p-1.5 rounded bg-white"><option value="">—</option>${DOSE_UNITS.map(u => `<option value="${esc(u.value)}">${esc(u.value)}</option>`).join('')}</select>
+                                        <div class="flex flex-wrap items-center gap-1">
+                                            <span class="w-14 font-bold text-gray-500">A cada</span>
+                                            ${FREQUENCY_CHIPS.map(h => posChip('freq', { kind: 'interval', value: h }, h + 'h', `De ${h} em ${h} horas`)).join('')}
+                                            <input type="text" id="input-pos-freq-custom" class="w-16 border p-1 rounded text-center" placeholder="outro" title="Horas (5), vezes ao dia (3x), a cada N dias (3d), vezes por semana (2x/sem) ou dias da semana (seg qua sex)">
+                                            ${posChip('freq', { kind: 'prn', value: '' }, 'Se necessário')}
+                                            ${posChip('freq', { kind: 'once', value: '' }, 'Dose única')}
+                                            <input type="hidden" id="input-pos-freq-kind"><input type="hidden" id="input-pos-freq-value">
                                         </div>
-                                        <div class="col-span-2 md:col-span-3">
-                                            <label class="block font-bold text-gray-500 mb-0.5">Via</label>
-                                            <select id="input-pos-route" class="w-full border p-1.5 rounded bg-white"><option value="">—</option>${ROUTES.map(r => `<option value="${esc(r.value)}">${esc(r.label)}</option>`).join('')}</select>
+                                        <div class="flex flex-wrap items-center gap-1">
+                                            <span class="w-14 font-bold text-gray-500">Ou</span>
+                                            ${SPACED_FREQUENCY_CHIPS.map(c => posChip('freq', { kind: c.kind, value: c.value }, c.label)).join('')}
                                         </div>
-                                        <div class="col-span-2 md:col-span-3">
-                                            <label class="block font-bold text-gray-500 mb-0.5">Frequência</label>
-                                            <div class="flex gap-1">
-                                                <select id="input-pos-freq-kind" class="flex-1 min-w-0 border p-1.5 rounded bg-white"><option value="">—</option>${FREQUENCY_KINDS.map(f => `<option value="${esc(f.value)}">${esc(f.label)}</option>`).join('')}</select>
-                                                <input type="text" id="input-pos-freq-value" class="w-12 border p-1.5 rounded text-center" placeholder="X">
-                                            </div>
+                                        <div class="flex flex-wrap items-center gap-1">
+                                            <span class="w-14 font-bold text-gray-500">Dias</span>
+                                            ${WEEKDAYS.map(w => posChip('wday', { day: w.n }, w.short, w.plural)).join('')}
+                                            <span class="text-[10px] text-gray-400 ml-1">marque os dias da semana</span>
                                         </div>
-                                        <div class="col-span-2 md:col-span-2">
-                                            <label class="block font-bold text-gray-500 mb-0.5">Duração</label>
-                                            <div class="flex gap-1">
-                                                <input type="text" id="input-pos-dur-value" class="w-12 border p-1.5 rounded text-center" placeholder="N">
-                                                <select id="input-pos-dur-unit" class="flex-1 min-w-0 border p-1.5 rounded bg-white"><option value="">—</option>${DURATION_UNITS.map(d => `<option value="${esc(d.value)}">${esc(d.label)}</option>`).join('')}</select>
-                                            </div>
+                                        <div class="flex flex-wrap items-center gap-1">
+                                            <span class="w-14 font-bold text-gray-500">Por</span>
+                                            ${DURATION_CHIPS.map(d => posChip('dur', { unit: 'dias', value: d }, d + ' dias')).join('')}
+                                            <input type="text" id="input-pos-dur-custom" class="w-16 border p-1 rounded text-center" placeholder="outro" title="Dias (ex.: 21); 2s = semanas; 1m = meses">
+                                            ${posChip('dur', { unit: 'continuo', value: '' }, 'Uso contínuo')}
+                                            <input type="hidden" id="input-pos-dur-value"><input type="hidden" id="input-pos-dur-unit">
                                         </div>
-                                        <div class="col-span-2 md:col-span-12 flex items-center justify-between gap-2">
-                                            <span class="text-[10px] text-gray-500">O texto da posologia (acima) é o que vai impresso. Se você editar o texto depois de gerá-lo, a estrutura fica marcada como fora de sincronia.</span>
-                                            <button type="button" id="btn-pos-generate" class="shrink-0 bg-blue-50 hover:bg-blue-100 text-blue-700 font-bold px-3 py-1.5 rounded border border-blue-200 transition">Gerar texto</button>
+                                        <div class="flex items-center justify-between gap-2">
+                                            <span class="text-[10px] text-gray-500">O texto acima é atualizado enquanto você escolhe, até você editá-lo à mão. É o texto que vai impresso.</span>
+                                            <button type="button" id="btn-pos-generate" class="shrink-0 bg-blue-50 hover:bg-blue-100 text-blue-700 font-bold px-3 py-1.5 rounded border border-blue-200 transition" title="Gera o texto de novo a partir dos botões, substituindo o que está escrito">Refazer texto</button>
                                         </div>
                                     </div>
                                 </details>

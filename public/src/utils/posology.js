@@ -39,6 +39,9 @@ export const ROUTES = [
 export const FREQUENCY_KINDS = [
     { value: 'interval', label: 'De X em X horas' },
     { value: 'daily',    label: 'X vezes ao dia' },
+    { value: 'days',     label: 'A cada N dias' },
+    { value: 'weekly',   label: 'N vezes por semana' },
+    { value: 'weekdays', label: 'Dias da semana' },
     { value: 'prn',      label: 'Se necessário' },
     { value: 'once',     label: 'Dose única' },
 ];
@@ -49,6 +52,40 @@ export const DURATION_UNITS = [
     { value: 'meses',    label: 'meses',    days: 30 },
     { value: 'continuo', label: 'uso contínuo', days: null },
 ];
+
+/** Dias da semana (1 = segunda ... 7 = domingo). `art`: "às" (feminino) ou "aos" (masculino). */
+export const WEEKDAYS = [
+    { n: 1, short: 'Seg', plural: 'segundas', art: 'às' },
+    { n: 2, short: 'Ter', plural: 'terças',   art: 'às' },
+    { n: 3, short: 'Qua', plural: 'quartas',  art: 'às' },
+    { n: 4, short: 'Qui', plural: 'quintas',  art: 'às' },
+    { n: 5, short: 'Sex', plural: 'sextas',   art: 'às' },
+    { n: 6, short: 'Sáb', plural: 'sábados',  art: 'aos' },
+    { n: 7, short: 'Dom', plural: 'domingos', art: 'aos' },
+];
+
+/** "1,3,5" → [1, 3, 5] (ordenado, sem repetição); null se algum valor for inválido ou a lista for vazia. */
+export function parseWeekdays(value) {
+    const parts = String(value ?? '').split(',').map(x => x.trim()).filter(Boolean);
+    if (parts.length === 0 || parts.length > 7) return null;
+    const nums = parts.map(Number);
+    if (nums.some(n => !Number.isInteger(n) || n < 1 || n > 7)) return null;
+    return [...new Set(nums)].sort((a, b) => a - b);
+}
+
+const joinList = (items) => items.length <= 1 ? (items[0] ?? '') : `${items.slice(0, -1).join(', ')} e ${items[items.length - 1]}`;
+
+function weekdaysText(value) {
+    const days = parseWeekdays(value);
+    if (!days) return '';
+    if (days.length === 7) return 'todos os dias';
+    if (days.length === 5 && days.every((d, i) => d === i + 1)) return 'de segunda a sexta';
+    const groups = ['às', 'aos'].map(art => ({
+        art,
+        names: days.map(d => WEEKDAYS[d - 1]).filter(w => w.art === art).map(w => w.plural),
+    })).filter(g => g.names.length > 0);
+    return groups.map(g => `${g.art} ${joinList(g.names)}`).join(' e ');
+}
 
 const hasFormula = (s) => String(s ?? '').includes('${');
 const toNumber = (s) => {
@@ -90,13 +127,19 @@ export function validatePosology(p) {
     }
     if (p.frequency) {
         const { kind, value } = p.frequency;
-        if (kind === 'interval' || kind === 'daily') {
+        const RULES = {
+            interval: { min: 1, max: 72, msg: 'O intervalo entre doses deve ser um número inteiro de horas (1 a 72).' },
+            daily:    { min: 1, max: 24, msg: 'O número de vezes ao dia deve ser um inteiro de 1 a 24.' },
+            days:     { min: 2, max: 60, msg: 'O intervalo entre doses deve ser um número inteiro de dias (2 a 60).' },
+            weekly:   { min: 1, max: 7,  msg: 'O número de vezes por semana deve ser um inteiro de 1 a 7.' },
+        };
+        if (kind === 'weekdays') {
+            if (!parseWeekdays(value)) errors.push('Escolha ao menos um dia da semana.');
+        }
+        const rule = RULES[kind];
+        if (rule) {
             const n = toNumber(value);
-            const max = kind === 'interval' ? 72 : 24;
-            if (n === null || !Number.isInteger(n) || n < 1 || n > max)
-                errors.push(kind === 'interval'
-                    ? 'O intervalo entre doses deve ser um número inteiro de horas (1 a 72).'
-                    : 'O número de vezes ao dia deve ser um inteiro de 1 a 24.');
+            if (n === null || !Number.isInteger(n) || n < rule.min || n > rule.max) errors.push(rule.msg);
         }
     }
     if (p.duration && p.duration.unit !== 'continuo') {
@@ -122,6 +165,9 @@ function frequencyText(f) {
     const n = toNumber(f.value);
     if (f.kind === 'interval' && n) return `de ${n}/${n} horas`;
     if (f.kind === 'daily' && n)    return n === 1 ? '1 vez ao dia' : `${n} vezes ao dia`;
+    if (f.kind === 'days' && n)     return `a cada ${n} dias`;
+    if (f.kind === 'weekly' && n)   return n === 1 ? '1 vez por semana' : `${n} vezes por semana`;
+    if (f.kind === 'weekdays')      return weekdaysText(f.value);
     if (f.kind === 'prn')           return 'se necessário';
     if (f.kind === 'once')          return 'em dose única';
     return '';
@@ -171,14 +217,108 @@ export function suggestTotal(p) {
 
     const f = p.frequency;
     if (f?.kind === 'once') return { qty: String(Math.ceil(qty)), unit: unit.pack };
-    if (!f || !['interval', 'daily'].includes(f.kind)) return null;
-
-    const n = toNumber(f.value);
-    const perDay = f.kind === 'interval' ? 24 / n : n;
+    if (!f || !['interval', 'daily', 'days', 'weekly', 'weekdays'].includes(f.kind)) return null;
 
     const dur = DURATION_UNITS.find(u => u.value === p.duration?.unit);
     if (!dur?.days) return null;
     const days = toNumber(p.duration.value) * dur.days;
+    const n = f.kind === 'weekdays' ? (parseWeekdays(f.value)?.length ?? null) : toNumber(f.value);
+    if (n === null) return null;
 
-    return { qty: String(Math.ceil(qty * perDay * days)), unit: unit.pack };
+    // número de doses no período (contas inteiras, para não errar por arredondamento de ponto flutuante)
+    const doses = f.kind === 'interval' ? (24 * days) / n
+        : f.kind === 'daily' ? n * days
+        : f.kind === 'days' ? days / n          // 1 dose a cada N dias: dias 0, N, 2N...
+        : (n * days) / 7;                       // N vezes por semana (ou N dias escolhidos da semana)
+    const total = Math.ceil(Number((qty * doses).toFixed(6)));
+    return { qty: String(total), unit: unit.pack };
+}
+
+// ── Atalhos da tela (botões + caixa "outro") ────────────────────────────────
+
+/** Intervalos (em horas) mais comuns: viram botões; qualquer outro valor vai na caixa "outro". */
+export const FREQUENCY_CHIPS = [4, 6, 8, 12, 24];
+/** Durações (em dias) mais comuns. */
+export const DURATION_CHIPS = [3, 5, 7, 10, 14];
+/** Doses mais comuns (valor em formato pt-BR). */
+export const DOSE_CHIPS = [
+    { label: '½', value: '0,5' },
+    { label: '1', value: '1' },
+    { label: '2', value: '2' },
+];
+
+/** Frequências espaçadas mais comuns (botões da segunda linha). */
+export const SPACED_FREQUENCY_CHIPS = [
+    { kind: 'days',   value: 2, label: 'A cada 2 dias' },
+    { kind: 'days',   value: 3, label: 'A cada 3 dias' },
+    { kind: 'weekly', value: 1, label: '1×/semana' },
+    { kind: 'weekly', value: 2, label: '2×/semana' },
+    { kind: 'weekly', value: 3, label: '3×/semana' },
+];
+
+/**
+ * Interpreta o texto da caixa "outro" da frequência.
+ *   "5", "5h", "5/5"          → de 5 em 5 horas
+ *   "3x", "3 x", "3x/dia"     → 3 vezes ao dia
+ *   "3d", "3 dias"            → a cada 3 dias ("1d" equivale a 1 vez ao dia)
+ *   "2x/sem", "2x semana", "semanal" → 2 vezes por semana (semanal = 1)
+ *   "seg qua sex", "terça e quinta", "sab, dom" → nos dias da semana indicados
+ * Devolve null se vazio ou fora dos limites (1 a 72 h; 1 a 24 vezes ao dia; 2 a 60 dias; 1 a 7 vezes por semana).
+ * @returns {{ kind: 'interval'|'daily'|'days'|'weekly', value: string } | null}
+ */
+export function parseFrequencyInput(text) {
+    const t = String(text ?? '').trim().toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
+    if (!t) return null;
+
+    if (t === 'semanal') return { kind: 'weekly', value: '1' };
+
+    // Dias da semana por extenso ou abreviados: "seg qua sex", "terça e quinta", "sab, dom"
+    if (!/\d/.test(t)) {
+        const TOKEN = /(seg|ter|qua|qui|sex|sab|dom)[a-z]*(?:-feiras?)?/g;
+        const idx = { seg: 1, ter: 2, qua: 3, qui: 4, sex: 5, sab: 6, dom: 7 };
+        const found = [...t.matchAll(TOKEN)].map(m => idx[m[1]]);
+        const rest = t.replace(TOKEN, '#').replace(/\be\b/g, '');
+        if (found.length > 0 && /^[#\s,;\/+-]*$/.test(rest)) {
+            return { kind: 'weekdays', value: [...new Set(found)].sort((a, b) => a - b).join(',') };
+        }
+    }
+
+    let m = t.match(/^(\d{1,2})\s*x\s*\/?\s*(?:sem|semana)$/);
+    if (m) {
+        const n = Number(m[1]);
+        return n >= 1 && n <= 7 ? { kind: 'weekly', value: String(n) } : null;
+    }
+    m = t.match(/^(\d{1,2})\s*x(?:\s*\/?\s*dia)?$/);
+    if (m) {
+        const n = Number(m[1]);
+        return n >= 1 && n <= 24 ? { kind: 'daily', value: String(n) } : null;
+    }
+    m = t.match(/^(\d{1,2})\s*(?:d|dia|dias)$/);
+    if (m) {
+        const n = Number(m[1]);
+        if (n === 1) return { kind: 'daily', value: '1' };
+        return n >= 2 && n <= 60 ? { kind: 'days', value: String(n) } : null;
+    }
+    m = t.match(/^(\d{1,2})(?:\s*\/\s*\1)?\s*h?$/);
+    if (m) {
+        const n = Number(m[1]);
+        return n >= 1 && n <= 72 ? { kind: 'interval', value: String(n) } : null;
+    }
+    return null;
+}
+
+/**
+ * Interpreta o texto da caixa "outro" da duração.
+ *   "21", "21d" → 21 dias;  "2s", "2 sem" → 2 semanas;  "1m", "1 mês" → 1 mês
+ * @returns {{ value: string, unit: 'dias'|'semanas'|'meses' } | null}
+ */
+export function parseDurationInput(text) {
+    const t = String(text ?? '').trim().toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
+    const m = t.match(/^(\d{1,4})\s*(d|dia|dias|s|sem|semana|semanas|m|mes|meses)?$/);
+    if (!m) return null;
+    const n = Number(m[1]);
+    if (n < 1 || n > 3650) return null;
+    const u = m[2] || 'd';
+    const unit = u[0] === 'd' ? 'dias' : u[0] === 's' ? 'semanas' : 'meses';
+    return { value: String(n), unit };
 }

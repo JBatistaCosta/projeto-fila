@@ -23,7 +23,8 @@ import { escapeHtml as esc } from '../utils/escapeHtml.js';
 import { isStandardizedForInstitution } from '../utils/standardization.js';
 import { inferPrescUnit, composeTotalString, parseTotalString } from '../utils/prescUnits.js';
 import { getTarjaInfo, getTipoReceita } from '../utils/controlType.js';
-import { normalizePosology, validatePosology, composePosology, suggestTotal } from '../utils/posology.js';
+import { validatePosology, composePosology } from '../utils/posology.js';
+import { bindPosologyPanel } from './PosologyPanel.js';
 
 // Reexportado: MedicationProfileModal importa daqui
 export { getTarjaInfo };
@@ -114,6 +115,7 @@ export class PrescriptionModal {
                 titleEl.innerHTML += ` <span class="ml-2 text-xs font-bold bg-blue-100 text-blue-700 border border-blue-300 px-2 py-0.5 rounded-full">[VISUALIZAÇÃO]</span>`;
             }
             // 2. Desabilita todos os campos editáveis
+            this.container.querySelectorAll('.pos-chip').forEach(el => { el.disabled = true; el.classList.add('opacity-60', 'cursor-not-allowed'); });
             this.container.querySelectorAll('input, select, textarea').forEach(el => {
                 el.disabled = true;
                 el.classList.add('opacity-60', 'cursor-not-allowed');
@@ -250,6 +252,7 @@ export class PrescriptionModal {
         };
 
         // Posologia estruturada → gera o texto da posologia (e sugere o total, se estiver vazio)
+        this._posology = bindPosologyPanel(this.container);
         const btnPosGen = this.container.querySelector('#btn-pos-generate');
         if (btnPosGen) btnPosGen.onclick = () => this.handleGeneratePosology();
 
@@ -1256,59 +1259,26 @@ export class PrescriptionModal {
 
     /** Lê a posologia estruturada do formulário (null se nada foi preenchido) */
     readStructuredPosology() {
-        const val = (id) => document.getElementById(id)?.value ?? '';
-        return normalizePosology({
-            dose:      { qty: val('input-pos-dose-qty'), unit: val('input-pos-dose-unit') },
-            route:     val('input-pos-route'),
-            frequency: { kind: val('input-pos-freq-kind'), value: val('input-pos-freq-value') },
-            duration:  { value: val('input-pos-dur-value'), unit: val('input-pos-dur-unit') },
-        });
+        return this._posology ? this._posology.read() : null;
     }
 
-    fillStructuredPosology(p) {
-        const set = (id, v) => { const el = document.getElementById(id); if (el) el.value = v ?? ''; };
-        set('input-pos-dose-qty',   p?.dose?.qty);
-        set('input-pos-dose-unit',  p?.dose?.unit);
-        set('input-pos-route',      p?.route);
-        set('input-pos-freq-kind',  p?.frequency?.kind);
-        set('input-pos-freq-value', p?.frequency?.value);
-        set('input-pos-dur-value',  p?.duration?.value);
-        set('input-pos-dur-unit',   p?.duration?.unit);
-        const box = document.getElementById('posology-structured');
-        if (box && p) box.open = true;
+    /** `item` (opcional): item que está sendo editado; se o texto dele ainda correspondia à estrutura, o painel volta a acompanhá-lo */
+    fillStructuredPosology(p, syncedText = '') {
+        this._posology?.fill(p, { syncedText });
     }
 
     clearStructuredPosology() {
-        this.fillStructuredPosology(null);
+        this._posology?.clear();
     }
 
+    /** Botão "Refazer texto": gera o texto de novo a partir dos botões */
     async handleGeneratePosology() {
-        const p = this.readStructuredPosology();
-        if (!p) return Toast.info('Preencha ao menos a dose (quantidade e unidade).');
-        const errors = validatePosology(p);
-        if (errors.length) return Toast.error(errors[0]);
-
-        const text = composePosology(p);
-        if (!text) return Toast.info('Preencha a dose (quantidade e unidade) para gerar o texto.');
-
-        const usageEl = document.getElementById('input-med-usage');
-        const current = (usageEl?.value || '').trim();
-        if (current && current !== text) {
-            const ok = window.RegexUI?.confirm
-                ? await window.RegexUI.confirm('Substituir posologia', 'O campo de posologia já tem texto. Substituir pelo texto gerado?', { confirmText: 'Substituir' })
-                : window.confirm('O campo de posologia já tem texto. Substituir pelo texto gerado?');
-            if (!ok) return;
-        }
-        this.setUsageInputValue(text);
-
-        // Total sugerido só quando o campo está vazio; é uma sugestão para o médico conferir
-        const qtyEl = document.getElementById('input-med-qty');
-        const unitEl = document.getElementById('input-med-unit');
-        const sugg = suggestTotal(p);
-        if (sugg && qtyEl && !qtyEl.value.trim() && !(unitEl?.value || '').trim()) {
-            this.setTotalInputValue(composeTotalString(sugg.qty, sugg.unit));
-            Toast.info(`Total sugerido: ${composeTotalString(sugg.qty, sugg.unit)}. Confira.`, 4000);
-        }
+        if (!this._posology) return;
+        const confirmFn = async () => window.RegexUI?.confirm
+            ? window.RegexUI.confirm('Substituir posologia', 'O campo de posologia já tem texto. Substituir pelo texto gerado?', { confirmText: 'Substituir' })
+            : window.confirm('O campo de posologia já tem texto. Substituir pelo texto gerado?');
+        const r = await this._posology.regenerate(confirmFn);
+        if (!r.ok && r.message) Toast.info(r.message);
     }
 
     handleAddObservation() {
@@ -1732,7 +1702,7 @@ export class PrescriptionModal {
             const item = this.items[idx];
             document.getElementById('input-med-name').value = item.name;
             this._pickedMed = item.catalog ? { ...item.catalog } : null;
-            this.fillStructuredPosology(item.posology || null);
+            this.fillStructuredPosology(item.posology || null, item.posology?.in_sync ? (item.originalUsage || item.usage || '').trim() : '');
             document.getElementById('input-med-usage').value = item.originalUsage || item.usage;
             // Restaura total nos dois campos separados
             const { qty: editQty, unit: editUnit } = parseTotalString(item.originalTotal || item.total || '');
