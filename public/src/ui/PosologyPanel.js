@@ -47,8 +47,42 @@ export function bindPosologyPanel(root) {
         });
     }
 
+    // ── matrizes de seleção (unidade e via) ─────────────────────────────────
+    const PICKERS = { unit: 'input-pos-dose-unit', route: 'input-pos-route' };
+
+    function closeMatrices() {
+        root.querySelectorAll('[data-pos-matrix]').forEach(m => { m.classList.add('hidden'); m.style.display = ''; });
+        root.querySelectorAll('[data-pos-picker]').forEach(t => t.setAttribute('aria-expanded', 'false'));
+    }
+
+    function toggleMatrix(kind) {
+        const matrix = root.querySelector(`[data-pos-matrix="${kind}"]`);
+        const open = matrix?.classList.contains('hidden');
+        closeMatrices();
+        if (matrix && open) {
+            matrix.classList.remove('hidden');
+            matrix.style.display = 'grid';
+            root.querySelector(`[data-pos-picker="${kind}"]`)?.setAttribute('aria-expanded', 'true');
+        }
+    }
+
+    /** Atualiza o rótulo do botão e o destaque da opção marcada. */
+    function refreshPickers() {
+        for (const [kind, hiddenId] of Object.entries(PICKERS)) {
+            const value = $(hiddenId)?.value || '';
+            const trigger = root.querySelector(`[data-pos-picker="${kind}"]`);
+            if (trigger) {
+                const opt = value ? [...root.querySelectorAll(`[data-pos-option="${kind}"]`)].find(o => o.dataset.value === value) : null;
+                trigger.querySelector('[data-pos-picker-label]').textContent = opt ? opt.textContent : trigger.dataset.placeholder;
+                setClasses(trigger, !!value);
+            }
+            root.querySelectorAll(`[data-pos-option="${kind}"]`).forEach(o => setClasses(o, !!value && o.dataset.value === value));
+        }
+    }
+
     /** Deixa botões e caixas "outro" coerentes com os valores guardados. */
     function refreshChips({ syncCustom = false } = {}) {
+        refreshPickers();
         const doseQty = ($('input-pos-dose-qty')?.value || '').trim();
         const fKind = $('input-pos-freq-kind')?.value || '';
         const fVal = $('input-pos-freq-value')?.value || '';
@@ -89,6 +123,7 @@ export function bindPosologyPanel(root) {
         set('input-pos-freq-value', p?.frequency?.value);
         set('input-pos-dur-value',  p?.duration?.value);
         set('input-pos-dur-unit',   p?.duration?.unit);
+        closeMatrices();
         refreshChips({ syncCustom: true });
         const box = $('posology-structured');
         if (box && p) box.open = true;
@@ -154,6 +189,22 @@ export function bindPosologyPanel(root) {
 
     // ── eventos ─────────────────────────────────────────────────────────────
     root.addEventListener('click', (e) => {
+        const trigger = e.target.closest('[data-pos-picker]');
+        if (trigger && root.contains(trigger)) {
+            if (!trigger.disabled) toggleMatrix(trigger.dataset.posPicker);
+            return;
+        }
+        const option = e.target.closest('[data-pos-option]');
+        if (option && root.contains(option)) {
+            const hidden = $(PICKERS[option.dataset.posOption]);
+            if (hidden) hidden.value = hidden.value === option.dataset.value ? '' : option.dataset.value;
+            closeMatrices();
+            changed();
+            return;
+        }
+        // clique em qualquer outro lugar do modal fecha a matriz aberta
+        if (!e.target.closest('[data-pos-matrix]')) closeMatrices();
+
         const btn = e.target.closest('[data-pos-chip]');
         if (!btn || !root.contains(btn) || btn.disabled) return;
         const g = btn.dataset.posChip;
@@ -202,10 +253,9 @@ export function bindPosologyPanel(root) {
         changed();
     });
 
-    ['input-pos-dose-qty', 'input-pos-dose-unit', 'input-pos-route'].forEach(id => {
-        $(id)?.addEventListener('input', changed);
-        $(id)?.addEventListener('change', changed);
-    });
+    $('input-pos-dose-qty')?.addEventListener('input', changed);
+
+    root.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeMatrices(); });
 
     refreshChips({ syncCustom: true });
 
