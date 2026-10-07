@@ -160,7 +160,7 @@ posology: {
 | Por | 3, 5, 7, 10, 14 dias; "Uso contínuo" | `21` ou `21d` = dias; `2s` = semanas; `1m` = meses |
 
 - Dias da semana: o texto sai como "às segundas, quartas e sextas", "aos sábados e domingos", "de segunda a sexta" ou "todos os dias"; `frequency` guarda `{ kind: 'weekdays', value: '1,3,5' }` (1 = segunda ... 7 = domingo). O Total sugerido usa a média semanal (dias escolhidos × dias do período ÷ 7, arredondado para cima), então é aproximado quando o período não é múltiplo de 7 dias.
-- Matriz de unidade/via: abre ao clicar no botão (só uma por vez), fecha ao escolher, ao clicar em outro lugar do modal ou com Esc. O botão passa a mostrar a opção escolhida. O campo Total do formulário principal continua sendo uma lista.
+- Matriz de unidade/via: abre ao clicar no botão (só uma por vez), fecha ao escolher, ao clicar em outro lugar do modal ou com Esc. O botão passa a mostrar a opção escolhida. A **unidade do campo Total** (fora do painel) usa o mesmo mecanismo, com as 13 unidades de `PRESC_UNITS`; o campo oculto `#input-med-unit` guarda o valor e o rótulo do botão acompanha qualquer atribuição direta a `.value` (sugestão de unidade do catálogo, editar item, limpar).
 - Clicar de novo no botão marcado desmarca. Valor digitado em "outro" desmarca os botões; texto inválido deixa a caixa com borda vermelha e tira aquele campo da estrutura.
 - **O texto e o Total são gerados sozinhos** a cada escolha ("Tomar 1 comprimido por via oral, de 8/8 horas, por 7 dias." e, quando a conta é exata, 21 comprimidos),
   enquanto o campo ainda for o que o painel escreveu (ou estiver vazio). Se o médico edita o texto, ou digita o Total, o painel para de sobrescrevê-los.

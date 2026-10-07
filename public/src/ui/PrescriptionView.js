@@ -2,15 +2,16 @@
 
 import { PrintUtils } from './PrintUtils.js';
 import { escapeHtml as esc } from '../utils/escapeHtml.js';
+import { PRESC_UNITS } from '../utils/prescUnits.js';
 import { DOSE_UNITS, ROUTES, FREQUENCY_CHIPS, SPACED_FREQUENCY_CHIPS, WEEKDAYS, DURATION_CHIPS, DOSE_CHIPS } from '../utils/posology.js';
 
 // Botão que abre a matriz de seleção (unidade ou via) e opção dentro da matriz (comportamento em PosologyPanel.js)
-const posPicker = (kind, placeholder) =>
-    `<button type="button" class="pos-chip px-2 py-1 rounded border text-xs font-bold transition bg-white text-gray-700 border-gray-300 hover:bg-blue-50" data-pos-picker="${kind}" data-placeholder="${esc(placeholder)}" aria-expanded="false"><span data-pos-picker-label>${esc(placeholder)}</span> ▾</button>`;
+const posPicker = (kind, placeholder, size = 'px-2 py-1 text-xs font-bold') =>
+    `<button type="button" class="pos-chip ${size} rounded border transition bg-white text-gray-700 border-gray-300 hover:bg-blue-50" data-pos-picker="${kind}" data-placeholder="${esc(placeholder)}" aria-expanded="false"><span data-pos-picker-label>${esc(placeholder)}</span> ▾</button>`;
 const posOption = (kind, value, label) =>
     `<button type="button" class="pos-chip px-2 py-1.5 rounded border text-xs font-bold transition bg-white text-gray-700 border-gray-300 hover:bg-blue-50" data-pos-option="${kind}" data-value="${esc(value)}">${esc(label)}</button>`;
-const posMatrix = (kind, options) =>
-    `<div data-pos-matrix="${kind}" class="hidden gap-1 p-1 bg-white border border-gray-200 rounded" style="grid-template-columns:repeat(7,minmax(0,1fr))">${options.map(o => posOption(kind, o.value, o.label)).join('')}</div>`;
+const posMatrix = (kind, options, extra = '') =>
+    `<div data-pos-matrix="${kind}" class="hidden ${extra} gap-1 p-1 bg-white border border-gray-200 rounded" style="grid-template-columns:repeat(7,minmax(0,1fr))">${options.map(o => posOption(kind, o.value, o.label)).join('')}</div>`;
 
 // Botão de atalho da posologia estruturada (o comportamento fica em PosologyPanel.js)
 const posChip = (group, data, label, title = '') =>
@@ -157,26 +158,11 @@ export const PrescriptionView = {
                                     <input type="text" id="input-med-qty"
                                            class="w-14 border p-2 rounded text-center text-sm focus:ring-2 ring-blue-200 outline-none"
                                            placeholder="Qtd">
-                                    <select id="input-med-unit"
-                                            class="flex-1 border p-2 rounded text-sm focus:ring-2 ring-blue-200 outline-none bg-white text-gray-700 min-w-0">
-                                        <option value="">— unidade —</option>
-                                        <option value="embalagem">embalagem</option>
-                                        <option value="comprimido">comprimido</option>
-                                        <option value="cápsula">cápsula</option>
-                                        <option value="ampola">ampola</option>
-                                        <option value="frasco-ampola">frasco-ampola</option>
-                                        <option value="frasco">frasco</option>
-                                        <option value="bisnaga">bisnaga</option>
-                                        <option value="sachê">sachê</option>
-                                        <option value="seringa">seringa</option>
-                                        <option value="adesivo">adesivo</option>
-                                        <option value="supositório">supositório</option>
-                                        <option value="mL">mL</option>
-                                        <option value="g">g</option>
-                                    </select>
+                                    ${posPicker('total', 'unidade', 'flex-1 min-w-0 p-2 text-sm font-medium text-left truncate')}<input type="hidden" id="input-med-unit">
                                 </div>
                                 <div id="preview-total" class="text-[10px] text-blue-600 mt-0.5 min-h-[14px]"></div>
                             </div>
+                            ${posMatrix('total', PRESC_UNITS.filter(u => u.value).map(u => ({ value: u.value, label: u.label })), 'md:col-span-12')}
                             
                             <div class="md:col-span-12 relative mt-2">
                                 <div class="flex justify-between items-center mb-1">
