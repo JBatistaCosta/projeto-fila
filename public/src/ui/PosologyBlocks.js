@@ -13,6 +13,10 @@ import {
 import {
     FORMULA_TEMPLATES, buildFormula, validateTemplateParams, explainTemplate, dosesPerDay,
 } from '../utils/doseFormulas.js';
+import {
+    FORMULA_VARS, FORMULA_FUNCTIONS, FORMULA_OPERATORS,
+    tokenizeFormula, serializeTokens, classifyToken, tokenLabel, numberToken, openParens,
+} from '../utils/formulaTokens.js';
 import { composeTotalString } from '../utils/prescUnits.js';
 import { escapeHtml as esc } from '../utils/escapeHtml.js';
 
@@ -88,6 +92,18 @@ const STYLES = `
 .pb-out .pb-warn{color:#b45309}
 .pb-out .pb-err{color:#b91c1c}
 .pb-hint{font-size:10px;color:#64748b}
+.pb-tokens{display:flex;flex-wrap:wrap;align-items:center;gap:3px;min-height:34px;width:100%;padding:4px 6px;border:1px solid #cbd5e1;border-radius:6px;background:#fff;cursor:text}
+.pb-tokens:empty::before{content:attr(data-empty);color:#94a3b8;font-size:11px}
+.pb-tk{padding:1px 7px;border-radius:6px;border:1px solid #cbd5e1;background:#f1f5f9;color:#334155;font-size:12px;font-weight:700;cursor:pointer;font-family:ui-monospace,monospace}
+.pb-tk-var{background:#dbeafe;border-color:#93c5fd;color:#1e3a8a}
+.pb-tk-fn{background:#ede9fe;border-color:#c4b5fd;color:#4c1d95}
+.pb-tk-num{background:#fef3c7;border-color:#fcd34d;color:#78350f}
+.pb-tk-par,.pb-tk-sep{background:#e2e8f0;border-color:#cbd5e1;color:#475569}
+.pb-tk-unk{background:#fee2e2;border-color:#fca5a5;color:#991b1b}
+.pb-caret{display:inline-block;width:2px;height:18px;background:#2563eb;animation:pb-blink 1s steps(1) infinite}
+@keyframes pb-blink{50%{opacity:0}}
+.pb-pal-row{display:flex;flex-wrap:wrap;align-items:center;gap:3px;margin-bottom:4px;width:100%}
+.pb-pal-row .pb-rl{width:70px}
 .pb-readonly{opacity:.6}
 .pb-readonly *{pointer-events:none}
 @media (max-width:640px){.pb-grid{grid-template-columns:repeat(3,minmax(0,1fr))}}
@@ -446,9 +462,33 @@ export function bindPosologyBlocks(root, options = {}) {
         return '';
     }
 
+    const tkChip = (value, label, title = '') =>
+        `<button type="button" class="pb-tk pb-tk-${classifyToken(value)}" data-pb-act="tk-add" data-v="${esc(value)}"${title ? ` title="${esc(title)}"` : ''}>${esc(label)}</button>`;
+
+    function tokenBuilderHtml() {
+        if (!sigma.tokens) {
+            // texto que não vira fichas: edição direta do texto
+            return `<label class="pb-row" style="margin-bottom:4px"><span class="pb-rl">Fórmula</span>
+                <input type="text" class="pb-in wide" data-pb-input="sp:formula" value="${esc(sigma.params.formula ?? '')}" placeholder="Ex.: se(anos<12, 5, 10)"></label>
+                <div class="pb-hint">Esta fórmula tem partes que não viram chips; edite o texto.
+                <button type="button" class="pb-chip" data-pb-act="tk-reset">Montar de novo com chips</button></div>`;
+        }
+        return `<div class="pb-pal-row"><span class="pb-rl">Fórmula</span>
+                <div class="pb-tokens" data-pb-tokens data-pb-act="tk-end" data-empty="Clique nos chips abaixo para montar a conta" role="group" aria-label="Fórmula em chips"></div></div>
+            <div class="pb-pal-row"><span class="pb-rl">Variáveis</span>${FORMULA_VARS.map(v => tkChip(v.value, v.label, v.title)).join('')}</div>
+            <div class="pb-pal-row"><span class="pb-rl">Funções</span>${FORMULA_FUNCTIONS.map(f => tkChip(f.value, f.label + '(', f.title)).join('')}</div>
+            <div class="pb-pal-row"><span class="pb-rl">Operadores</span>${FORMULA_OPERATORS.map(o => tkChip(o.value, o.label, o.title || '')).join('')}</div>
+            <div class="pb-pal-row"><span class="pb-rl">Número</span>
+                <input type="text" class="pb-in" data-pb-input="tk-num" inputmode="decimal" placeholder="ex.: 2,5" title="Digite o número e tecle Enter (ou clique em +)">
+                <button type="button" class="pb-chip" data-pb-act="tk-num" title="Inserir o número">+</button>
+                <button type="button" class="pb-chip" data-pb-act="tk-del" title="Apagar a ficha antes do cursor" aria-label="Apagar">⌫</button>
+                <button type="button" class="pb-chip" data-pb-act="tk-clear" title="Limpar a fórmula">Limpar</button>
+                <span class="pb-hint" data-pb-paren></span></div>`;
+    }
+
     function sigmaBody() {
         const tpl = FORMULA_TEMPLATES.find(x => x.value === sigma.template) || FORMULA_TEMPLATES[0];
-        const fields = tpl.params.map(p => `<label class="pb-row" style="margin-bottom:4px"><span class="pb-rl" style="width:auto;min-width:150px">${esc(p.label)}${p.required ? '' : ' (opcional)'}</span>
+        const fields = sigma.template === 'livre' ? tokenBuilderHtml() : tpl.params.map(p => `<label class="pb-row" style="margin-bottom:4px"><span class="pb-rl" style="width:auto;min-width:150px">${esc(p.label)}${p.required ? '' : ' (opcional)'}</span>
             <input type="text" class="${p.text ? 'pb-in wide' : 'pb-in'}" data-pb-input="sp:${p.key}" value="${esc(sigma.params[p.key] ?? '')}" ${p.text ? 'placeholder="Ex.: se(anos<12, 5, 10)"' : 'inputmode="decimal"'}></label>`).join('');
         return `<div class="pb-row"><span class="pb-rl">Modelo</span>${FORMULA_TEMPLATES.map(x => chip('tpl', x.label, { v: x.value })).join('')}</div>
             ${fields}
@@ -477,7 +517,7 @@ export function bindPosologyBlocks(root, options = {}) {
                 <button type="button" class="pb-chip" data-pb-act="close" title="Fechar" aria-label="Fechar menu">✕</button>
             </span></div>${view === 'sigma' && t === 'dose' ? sigmaBody() : menuBody(openKey)}`;
         syncMenu();
-        if (view === 'sigma') updateSigmaOut();
+        if (view === 'sigma') { renderTokens(); updateSigmaOut(); }
     }
 
     function chipOn(el) {
@@ -522,6 +562,58 @@ export function bindPosologyBlocks(root, options = {}) {
         if (meta?.template) sigma = { template: meta.template, params: { ...meta.params } };
         else if (hasFormula(data.dose.qty)) sigma = { template: 'livre', params: { formula: innerFormula(data.dose.qty) ?? '' } };
         else sigma = { template: 'mgkg_dose', params: {} };
+        loadTokens();
+    }
+
+    // Fórmula livre em chips: `tokens` é a lista de fichas; `caret` é a posição onde a próxima ficha entra.
+    // Se o texto não puder virar fichas (caractere estranho), `tokens` fica null e a tela mostra o texto.
+    function loadTokens() {
+        if (sigma.template !== 'livre') { sigma.tokens = null; return; }
+        sigma.tokens = tokenizeFormula(sigma.params.formula ?? '');
+        sigma.caret = sigma.tokens ? sigma.tokens.length : 0;
+    }
+
+    function tokensChanged() {
+        sigma.params.formula = serializeTokens(sigma.tokens);
+        renderTokens();
+        updateSigmaOut();
+    }
+
+    function insertToken(t) {
+        if (!sigma.tokens) return;
+        sigma.tokens.splice(sigma.caret, 0, t);
+        sigma.caret += 1;
+        tokensChanged();
+    }
+
+    function deleteToken() {
+        if (!sigma.tokens || sigma.caret <= 0) return;
+        sigma.tokens.splice(sigma.caret - 1, 1);
+        sigma.caret -= 1;
+        tokensChanged();
+    }
+
+    function addTypedNumber() {
+        const inp = menuEl.querySelector('[data-pb-input="tk-num"]');
+        if (!inp) return;
+        const n = numberToken(inp.value);
+        inp.classList.toggle('bad', !!inp.value.trim() && !n);
+        if (!n) { inp.focus(); return; }
+        inp.value = '';
+        insertToken(n);
+        inp.focus();
+    }
+
+    function renderTokens() {
+        const el = menuEl.querySelector('[data-pb-tokens]');
+        if (!el || !sigma.tokens) return;
+        const caret = '<span class="pb-caret" aria-hidden="true"></span>';
+        el.innerHTML = sigma.tokens.map((t, i) =>
+            `${i === sigma.caret ? caret : ''}<button type="button" class="pb-tk pb-tk-${classifyToken(t)}" data-pb-act="tk-at" data-i="${i}" title="Clique para colocar o cursor depois desta ficha">${esc(tokenLabel(t))}</button>`).join('')
+            + (sigma.caret >= sigma.tokens.length ? caret : '');
+        const open = openParens(sigma.tokens);
+        const hint = menuEl.querySelector('[data-pb-paren]');
+        if (hint) hint.textContent = open > 0 ? `Falta fechar ${open} parêntese${open > 1 ? 's' : ''} )` : open < 0 ? 'Há ) a mais' : '';
     }
 
     function sigmaFormula() {
@@ -638,7 +730,21 @@ export function bindPosologyBlocks(root, options = {}) {
             case 'sigma-apply': applySigma(); return;
             case 'sigma-back': view = 'main'; renderMenu(); return;
             case 'sigma-off': data.dose.qty = ''; data.dose.meta = null; view = 'main'; break;
-            case 'tpl': sigma = { template: v, params: sigma.template === v ? sigma.params : {} }; renderMenu(); return;
+            case 'tpl': {
+                // ao passar um modelo pronto para "Fórmula livre", a conta do modelo vira chips para ajustar
+                const prev = sigma.template !== 'livre' && v === 'livre' ? sigmaFormula() : null;
+                sigma = { template: v, params: sigma.template === v ? sigma.params : (prev ? { formula: innerFormula(prev) ?? '' } : {}) };
+                loadTokens();
+                renderMenu();
+                return;
+            }
+            case 'tk-add': insertToken(v); return;
+            case 'tk-del': deleteToken(); return;
+            case 'tk-clear': if (sigma.tokens) { sigma.tokens = []; sigma.caret = 0; tokensChanged(); } return;
+            case 'tk-at': sigma.caret = Number(btn.dataset.i) + 1; renderTokens(); return;
+            case 'tk-end': if (sigma.tokens) { sigma.caret = sigma.tokens.length; renderTokens(); } return;
+            case 'tk-num': addTypedNumber(); return;
+            case 'tk-reset': sigma.params.formula = ''; loadTokens(); renderMenu(); return;
             case 'help': options.onHelp?.(); return;
             case 'qty': data.dose.qty = on ? '' : v; data.dose.meta = null; break;
             case 'unit': data.dose.unit = on ? '' : v; break;
@@ -690,6 +796,7 @@ export function bindPosologyBlocks(root, options = {}) {
         if (!inp || readOnly) return;
         const kind = inp.dataset.pbInput;
         const text = inp.value;
+        if (kind === 'tk-num') { inp.classList.remove('bad'); return; }
         if (kind === 'qty') {
             data.dose.qty = text;
             data.dose.meta = null;
@@ -719,6 +826,10 @@ export function bindPosologyBlocks(root, options = {}) {
     host.addEventListener('keydown', (e) => {
         if (readOnly) return;
         const block = e.target.closest?.('[data-pb-key]');
+        if (e.target.dataset?.pbInput === 'tk-num') {
+            if (e.key === 'Enter') { e.preventDefault(); addTypedNumber(); return; }
+            if (e.key === 'Backspace' && !e.target.value) { e.preventDefault(); deleteToken(); return; }
+        }
         if (e.key === 'Escape' && openKey) {
             const k = openKey; openKey = null; view = 'main'; render(); focusBlock(k);
             e.stopPropagation();

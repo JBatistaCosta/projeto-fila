@@ -65,6 +65,8 @@ const sigmaOut = () => menu.locator('[data-pb-sigma-out]').textContent();
 const esc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 const chip = (act, txt) => menu.locator(`[data-pb-act="${act}"]`, { hasText: new RegExp('^' + esc(txt) + '$') });
 const onChips = () => pg.$$eval('[data-pb-menu] .pb-chip.on', els => els.map(e => e.textContent.trim()));
+const tk = (v) => menu.locator(`[data-pb-act="tk-add"][data-v="${v}"]`).click();
+const tokens = () => pg.$$eval('[data-pb-tokens] .pb-tk', els => els.map(e => e.textContent));
 const openSigma = async () => { await block('dose').hover(); await block('dose').locator('.pb-sigma').click(); };
 
 // 1) Montar pela paleta: clique adiciona e abre o menu do bloco
@@ -208,10 +210,28 @@ console.log('10) Σ dose diária OK');
 // 11) Fórmula livre e remover fórmula
 await openSigma();
 await menu.locator('[data-pb-act="tpl"][data-v="livre"]').click();
-await menu.locator('[data-pb-input="sp:formula"]').fill('teto(peso/4)');
+// fórmula em chips: teto( peso / 4 )
+assert.deepEqual(await tokens(), ['30', '×', 'peso', '÷', 'doses_dia'], 'o modelo anterior vira chips ao ir para a fórmula livre');
+await menu.locator('[data-pb-act="tk-clear"]').click();
+assert.deepEqual(await tokens(), []);
+await tk('teto('); await tk('peso'); await tk('/');
+await menu.locator('[data-pb-input="tk-num"]').fill('4'); await pg.keyboard.press('Enter');
+assert.ok((await sigmaOut()).includes('Falta fechar') || (await menu.textContent()).includes('Falta fechar 1 parêntese'), 'avisa parêntese aberto');
+await tk(')');
+assert.deepEqual(await tokens(), ['teto(', 'peso', '÷', '4', ')']);
 assert.ok((await sigmaOut()).includes('Resultado com 20 kg: 5'), await sigmaOut());
+assert.ok((await sigmaOut()).includes('teto(peso / 4)'), await sigmaOut());
+// o cursor: clicar numa ficha e inserir no meio; ⌫ apaga a ficha antes do cursor
+await menu.locator('[data-pb-act="tk-at"][data-i="1"]').click();   // cursor depois de "peso"
+await tk('*'); await menu.locator('[data-pb-input="tk-num"]').fill('2,5'); await pg.keyboard.press('Enter');
+assert.deepEqual(await tokens(), ['teto(', 'peso', '×', '2,5', '÷', '4', ')']);
+await menu.locator('[data-pb-act="tk-del"]').click(); await menu.locator('[data-pb-act="tk-del"]').click(); await menu.locator('[data-pb-act="tk-del"]').click();
+assert.deepEqual(await tokens(), ['teto(', '÷', '4', ')']);
+await tk('peso');
+assert.deepEqual(await tokens(), ['teto(', 'peso', '÷', '4', ')']);
+await shot('6-formula-chips');
 await menu.locator('[data-pb-act="sigma-apply"]').click();
-assert.equal((await read()).dose.qty, '${teto(peso/4)}');
+assert.equal((await read()).dose.qty, '${teto(peso / 4)}');
 await openSigma();
 await menu.locator('[data-pb-act="sigma-off"]').click();
 assert.equal((await read()).dose.qty, '');
