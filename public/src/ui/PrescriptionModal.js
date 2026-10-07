@@ -25,6 +25,7 @@ import { inferPrescUnit, composeTotalString, parseTotalString } from '../utils/p
 import { getTarjaInfo, getTipoReceita } from '../utils/controlType.js';
 import { validatePosology, composePosology } from '../utils/posology.js';
 import { bindPosologyPanel } from './PosologyPanel.js';
+import { dosesPerDay, usesDosesPerDay } from '../utils/doseFormulas.js';
 
 // Reexportado: MedicationProfileModal importa daqui
 export { getTarjaInfo };
@@ -202,7 +203,8 @@ export class PrescriptionModal {
             if (val.includes('${')) {
                 const weightVal = document.getElementById('presc-weight').value;
                 const dobVal = document.getElementById('presc-dob').value;
-                const { text, problems } = this.resolveFormulas(val, weightVal, dobVal);
+                const posCtx = { doses_dia: dosesPerDay(this.readStructuredPosology()?.frequency) };
+                const { text, problems } = this.resolveFormulas(val, weightVal, dobVal, posCtx);
 
                 const isProblem = problems.length > 0;
                 previewEl.innerText = isProblem ? problems[0] : "Prévia: " + text;
@@ -786,14 +788,15 @@ export class PrescriptionModal {
                     const baseTotal = item.originalTotal || item.total || '';
                     let processedUsage = baseUsage;
                     let processedTotal = baseTotal;
+                    const posCtx = { doses_dia: dosesPerDay(item.posology?.frequency) };
 
                     if (baseUsage.includes('${')) {
-                        const r = this.resolveFormulas(baseUsage, weightVal, dobVal);
+                        const r = this.resolveFormulas(baseUsage, weightVal, dobVal, posCtx);
                         r.problems.forEach(pr => problems.push(`${item.name}: ${pr}`));
                         processedUsage = r.text;
                     }
                     if (baseTotal.includes('${')) {
-                        const r = this.resolveFormulas(baseTotal, weightVal, dobVal);
+                        const r = this.resolveFormulas(baseTotal, weightVal, dobVal, posCtx);
                         r.problems.forEach(pr => problems.push(`${item.name} (total): ${pr}`));
                         processedTotal = r.text;
                     }
@@ -1334,27 +1337,30 @@ export class PrescriptionModal {
             let processedUsage = usage;
             let processedTotal = total;
 
+            // Posologia estruturada (opcional): lida antes para as fórmulas poderem usar `doses_dia`
+            let posology = this.readStructuredPosology();
+            const posCtx = { doses_dia: dosesPerDay(posology?.frequency) };
+
             if (usage.includes('${')) {
-                const r = this.resolveFormulas(usage, weightVal, dobVal);
+                const r = this.resolveFormulas(usage, weightVal, dobVal, posCtx);
                 if (r.problems.length) return Toast.error(`Posologia: ${r.problems[0]}`);
                 processedUsage = r.text;
             }
 
             if (total.includes('${')) {
-                const r = this.resolveFormulas(total, weightVal, dobVal);
+                const r = this.resolveFormulas(total, weightVal, dobVal, posCtx);
                 if (r.problems.length) return Toast.error(`Total: ${r.problems[0]}`);
                 processedTotal = r.text;
             }
 
-            // Posologia estruturada (opcional): valida, confere se o texto ainda corresponde a ela e resolve fórmulas da dose
-            let posology = this.readStructuredPosology();
+            // Posologia estruturada: valida, confere se o texto ainda corresponde a ela e resolve fórmulas da dose
             if (posology) {
                 const posErrors = validatePosology(posology);
                 if (posErrors.length) return Toast.error(`Posologia estruturada: ${posErrors[0]}`);
 
                 const inSync = composePosology(posology) === usage.trim();
                 if (posology.dose.qty.includes('${')) {
-                    const r = this.resolveFormulas(posology.dose.qty, weightVal, dobVal);
+                    const r = this.resolveFormulas(posology.dose.qty, weightVal, dobVal, posCtx);
                     if (r.problems.length) return Toast.error(`Dose: ${r.problems[0]}`);
                     posology = { ...posology, dose: { ...posology.dose, qty: r.text } };
                 }
@@ -1600,9 +1606,15 @@ export class PrescriptionModal {
      * Retorna o texto calculado e a lista de problemas (dado ausente ou fórmula com erro).
      * Quando há problemas, o texto NÃO deve ser gravado na receita.
      */
-    resolveFormulas(text, weightVal, dobVal) {
-        const ctx = this.prepareContext(weightVal, dobVal);
+    resolveFormulas(text, weightVal, dobVal, extra = {}) {
+        // `extra`: variáveis da posologia (ex.: doses_dia, vindo da frequência)
+        const ctx = { ...this.prepareContext(weightVal, dobVal), ...extra };
         const problems = [];
+
+        if (usesDosesPerDay(text) && !(ctx.doses_dia > 0)) {
+            problems.push('A fórmula usa doses_dia: escolha a frequência "a cada X horas" ou "X vezes ao dia" na posologia estruturada.');
+            return { text, problems };
+        }
 
         const missing = formulaEngine.missingInputs(text, { peso: ctx.peso, hasAge: !!dobVal });
         if (missing.includes('peso')) problems.push('Informe o peso do paciente para calcular a fórmula.');

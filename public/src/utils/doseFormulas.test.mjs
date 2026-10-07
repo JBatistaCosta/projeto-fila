@@ -1,0 +1,86 @@
+// Rodar com: node --test public/src/utils/doseFormulas.test.mjs
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { dosesPerDay, buildFormula, validateTemplateParams, explainTemplate, usesDosesPerDay, FORMULA_TEMPLATES } from './doseFormulas.js';
+
+// Avaliador mínimo só para conferir a fórmula gerada (no app quem calcula é o FormulaEngine/math.js).
+function evalFormula(f, ctx) {
+    const expr = f.slice(2, -1);
+    const fn = new Function('min', 'teto', 'arredondar', 'peso', 'doses_dia',
+        `return (${expr});`);
+    return fn(Math.min, Math.ceil, (x, d = 0) => Math.round(x * 10 ** d) / 10 ** d, ctx.peso, ctx.doses_dia);
+}
+
+test('dosesPerDay: só para intervalo em horas e vezes ao dia', () => {
+    assert.equal(dosesPerDay({ kind: 'interval', value: '8' }), 3);
+    assert.equal(dosesPerDay({ kind: 'interval', value: '12' }), 2);
+    assert.equal(dosesPerDay({ kind: 'daily', value: '4' }), 4);
+    assert.equal(dosesPerDay({ kind: 'days', value: '3' }), null);
+    assert.equal(dosesPerDay({ kind: 'weekly', value: '1' }), null);
+    assert.equal(dosesPerDay({ kind: 'prn' }), null);
+    assert.equal(dosesPerDay(null), null);
+});
+
+test('buildFormula: modelos', () => {
+    assert.equal(buildFormula('mgkg_dose', { x: '10', max: '500' }), '${min(10*peso, 500)}');
+    assert.equal(buildFormula('mgkg_dose', { x: '2,5' }), '${2.5*peso}');
+    assert.equal(buildFormula('mgkg_dia', { x: '30', max: '' }), '${30*peso/doses_dia}');
+    assert.equal(buildFormula('mgkg_dia', { x: '50', max: '1000' }), '${min(50*peso/doses_dia, 1000)}');
+    assert.equal(buildFormula('gotas_kg', { x: '1' }), '${teto(1*peso)}');
+    assert.equal(buildFormula('ml_conc', { x: '15', max: '750', conc: '50' }), '${arredondar(min(15*peso, 750)/50, 1)}');
+    assert.equal(buildFormula('livre', { formula: ' se(anos<12, 5, 10) ' }), '${se(anos<12, 5, 10)}');
+});
+
+test('buildFormula: campos inválidos → null', () => {
+    assert.equal(buildFormula('mgkg_dose', {}), null);
+    assert.equal(buildFormula('mgkg_dose', { x: '0' }), null);
+    assert.equal(buildFormula('mgkg_dose', { x: 'abc' }), null);
+    assert.equal(buildFormula('ml_conc', { x: '10' }), null);
+    assert.equal(buildFormula('livre', { formula: '${peso}' }), null);
+    assert.equal(buildFormula('xyz', { x: '1' }), null);
+});
+
+test('validateTemplateParams: mensagens', () => {
+    assert.deepEqual(validateTemplateParams('mgkg_dose', { x: '10' }), []);
+    assert.deepEqual(validateTemplateParams('mgkg_dose', {}), ['Preencha "mg/kg por dose".']);
+    assert.deepEqual(validateTemplateParams('mgkg_dose', { x: '10', max: '-1' }), ['"Dose máxima (mg)" deve ser um número maior que zero.']);
+    assert.deepEqual(validateTemplateParams('livre', {}), ['Escreva a fórmula.']);
+});
+
+test('explainTemplate: memória de cálculo e limite', () => {
+    const r = explainTemplate('mgkg_dose', { x: '10', max: '500' }, { peso: 68 });
+    assert.equal(r.value, 500);
+    assert.equal(r.memory, '10 mg/kg × 68 kg = 680 mg → limite 500 mg');
+    assert.equal(explainTemplate('mgkg_dose', { x: '10', max: '500' }, { peso: 20 }).memory, '10 mg/kg × 20 kg = 200 mg');
+    assert.equal(explainTemplate('mgkg_dia', { x: '30' }, { peso: 20, doses_dia: 3 }).memory, '30 mg/kg/dia × 20 kg ÷ 3 doses = 200 mg');
+    assert.equal(explainTemplate('gotas_kg', { x: '1' }, { peso: 13.4 }).memory, '1 gota/kg × 13,4 kg = 13,4 → 14 gotas');
+    const ml = explainTemplate('ml_conc', { x: '15', conc: '50' }, { peso: 13 });
+    assert.equal(ml.value, 3.9);
+    assert.equal(ml.memory, '15 mg/kg × 13 kg = 195 mg → 195 mg ÷ 50 mg/mL = 3,9 mL');
+});
+
+test('explainTemplate: dados faltando', () => {
+    assert.deepEqual(explainTemplate('mgkg_dose', { x: '10' }, {}).missing, ['peso']);
+    assert.deepEqual(explainTemplate('mgkg_dia', { x: '30' }, { peso: 20, doses_dia: null }).missing, ['doses_dia']);
+    assert.equal(explainTemplate('livre', { formula: 'peso' }, { peso: 20 }).value, null);
+});
+
+test('a fórmula gerada dá o mesmo resultado que a memória de cálculo', () => {
+    const cases = [
+        ['mgkg_dose', { x: '10', max: '500' }, { peso: 68 }],
+        ['mgkg_dose', { x: '2,5' }, { peso: 31 }],
+        ['mgkg_dia', { x: '50', max: '1000' }, { peso: 22, doses_dia: 2 }],
+        ['gotas_kg', { x: '1' }, { peso: 13.4 }],
+        ['ml_conc', { x: '15', max: '750', conc: '50' }, { peso: 13 }],
+        ['ml_conc', { x: '15', max: '750', conc: '50' }, { peso: 80 }],
+    ];
+    for (const [t, p, ctx] of cases) {
+        assert.equal(evalFormula(buildFormula(t, p), ctx), explainTemplate(t, p, ctx).value, `${t} ${JSON.stringify(p)}`);
+    }
+});
+
+test('usesDosesPerDay e modelos únicos', () => {
+    assert.equal(usesDosesPerDay('${30*peso/doses_dia}'), true);
+    assert.equal(usesDosesPerDay('${30*peso}'), false);
+    assert.equal(new Set(FORMULA_TEMPLATES.map(t => t.value)).size, FORMULA_TEMPLATES.length);
+});

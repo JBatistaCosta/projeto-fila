@@ -53,6 +53,36 @@ export const DURATION_UNITS = [
     { value: 'continuo', label: 'uso contínuo', days: null },
 ];
 
+/** Condição de uso (bloco "Condição"). Valor fora da lista = texto livre do médico. */
+export const CONDITIONS = [
+    { value: 'dor',     label: 'Dor',      phrase: 'se dor' },
+    { value: 'febre',   label: 'Febre',    phrase: 'se febre' },
+    { value: 'nausea',  label: 'Náusea',   phrase: 'se náuseas ou vômitos' },
+    { value: 'colica',  label: 'Cólica',   phrase: 'se cólica' },
+    { value: 'prurido', label: 'Coceira',  phrase: 'se coceira' },
+    { value: 'falta_ar', label: 'Falta de ar', phrase: 'se falta de ar' },
+];
+
+/** Momento da dose (bloco "Momento"). Valor fora da lista = texto livre do médico. */
+export const TIMINGS = [
+    { value: 'jejum',           label: 'Em jejum',        phrase: 'em jejum' },
+    { value: 'antes_refeicoes', label: 'Antes das refeições', phrase: 'antes das refeições' },
+    { value: 'apos_refeicoes',  label: 'Após as refeições',   phrase: 'após as refeições' },
+    { value: 'manha',           label: 'Pela manhã',      phrase: 'pela manhã' },
+    { value: 'noite',           label: 'À noite',         phrase: 'à noite' },
+    { value: 'ao_deitar',       label: 'Ao deitar',       phrase: 'ao deitar' },
+];
+
+/**
+ * Ordem padrão dos blocos na frase. "note:N" é a N-ésima observação livre.
+ * A dose fica sempre no início (a frase começa pelo verbo + dose).
+ */
+export const DEFAULT_ORDER = ['dose', 'route', 'frequency', 'timing', 'duration', 'condition'];
+
+/** Limites de tamanho dos textos livres. */
+const MAX_FREE_TEXT = 80;
+const MAX_NOTE = 200;
+
 /** Dias da semana (1 = segunda ... 7 = domingo). `art`: "às" (feminino) ou "aos" (masculino). */
 export const WEEKDAYS = [
     { n: 1, short: 'Seg', plural: 'segundas', art: 'às' },
@@ -103,13 +133,56 @@ export function normalizePosology(raw = {}) {
     const dUnit    = String(raw.duration?.unit ?? '').trim();
     const dValue   = String(raw.duration?.value ?? '').trim();
 
+    const condition = String(raw.condition ?? '').trim();
+    const timing    = String(raw.timing ?? '').trim();
+    const notes     = (Array.isArray(raw.notes) ? raw.notes : []).map(n => String(n ?? '').trim()).filter(Boolean);
+
     const p = {
         dose:      (doseQty || doseUnit) ? { qty: doseQty, unit: doseUnit } : null,
         route:     route || null,
         frequency: fKind ? { kind: fKind, value: fValue } : null,
         duration:  dUnit ? { value: dUnit === 'continuo' ? '' : dValue, unit: dUnit } : null,
     };
-    return p.dose || p.route || p.frequency || p.duration ? p : null;
+    // Campos dos blocos extras: só aparecem quando usados (itens antigos ficam iguais).
+    if (p.dose && raw.dose?.formula_meta?.template) {
+        p.dose.formula_meta = {
+            template: String(raw.dose.formula_meta.template),
+            params: { ...(raw.dose.formula_meta.params || {}) },
+        };
+    }
+    if (condition) p.condition = condition;
+    if (timing) p.timing = timing;
+    if (notes.length) p.notes = notes;
+    if (!(p.dose || p.route || p.frequency || p.duration || p.condition || p.timing || p.notes)) return null;
+    if (Array.isArray(raw.order) && raw.order.length) {
+        const order = normalizeOrder(raw.order, p);
+        if (order.join() !== normalizeOrder(null, p).join()) p.order = order;
+    }
+    return p;
+}
+
+/** Chaves dos blocos presentes em `p` (as observações viram "note:0", "note:1"...). */
+function presentKeys(p) {
+    const keys = DEFAULT_ORDER.filter(k => p?.[k]);
+    (p?.notes || []).forEach((_, i) => keys.push(`note:${i}`));
+    return keys;
+}
+
+/**
+ * Ordem dos blocos: mantém a ordem pedida só com blocos existentes, sem repetir;
+ * dose sempre primeiro; blocos esquecidos entram no fim na ordem padrão.
+ * Sem `order` (itens antigos) → ordem padrão.
+ */
+export function normalizeOrder(order, p) {
+    const present = presentKeys(p);
+    const out = [];
+    for (const k of Array.isArray(order) ? order : []) {
+        const key = String(k);
+        if (present.includes(key) && !out.includes(key)) out.push(key);
+    }
+    for (const k of present) if (!out.includes(k)) out.push(k);
+    if (out.includes('dose')) { out.splice(out.indexOf('dose'), 1); out.unshift('dose'); }
+    return out;
 }
 
 /** Erros que impedem usar a estrutura (valores inválidos ou incompletos). */
@@ -147,6 +220,9 @@ export function validatePosology(p) {
         if (n === null || !Number.isInteger(n) || n < 1 || n > 3650)
             errors.push('A duração deve ser um número inteiro maior que zero.');
     }
+    if (p.condition && p.condition.length > MAX_FREE_TEXT) errors.push(`A condição deve ter no máximo ${MAX_FREE_TEXT} caracteres.`);
+    if (p.timing && p.timing.length > MAX_FREE_TEXT) errors.push(`O momento da dose deve ter no máximo ${MAX_FREE_TEXT} caracteres.`);
+    if ((p.notes || []).some(n => n.length > MAX_NOTE)) errors.push(`Cada observação deve ter no máximo ${MAX_NOTE} caracteres.`);
     return errors;
 }
 
@@ -184,8 +260,23 @@ function durationText(d) {
     return `por ${n} ${unit}`;
 }
 
+const conditionText = (c) => c ? (CONDITIONS.find(x => x.value === c)?.phrase ?? c) : '';
+const timingText = (t) => t ? (TIMINGS.find(x => x.value === t)?.phrase ?? t) : '';
+
+/** Observação livre vira frase própria: primeira letra maiúscula e ponto final. */
+function noteSentence(n) {
+    const t = String(n ?? '').trim();
+    if (!t) return '';
+    const s = t[0].toUpperCase() + t.slice(1);
+    return /[.!?]$/.test(s) ? s : s + '.';
+}
+
 /**
- * Texto da posologia a partir da estrutura. Ex.: "Tomar 1 comprimido por via oral, de 8/8 horas, por 7 dias."
+ * Texto da posologia a partir da estrutura, seguindo a ordem dos blocos (`order`).
+ * Ex.: "Tomar 1 comprimido por via oral, de 8/8 horas, por 7 dias."
+ * - A dose abre a frase (verbo escolhido pela via); a via logo após a dose fica colada a ela.
+ * - Dose única não leva duração; "se necessário" some quando há uma condição (ex.: "se dor").
+ * - Observações livres viram frases próprias depois da frase principal.
  * Sem dose não gera texto ('').
  */
 export function composePosology(p) {
@@ -195,10 +286,29 @@ export function composePosology(p) {
 
     const route = ROUTES.find(r => r.value === p.route);
     const verb = route?.verb || (['comprimido', 'cápsula'].includes(p.dose.unit) ? 'Tomar' : 'Usar');
+    const routePhrase = route ? route.phrase : (p.route || '');
 
-    const first = `${verb} ${dose}${route ? ' ' + route.phrase : ''}`;
-    const rest = [frequencyText(p.frequency), p.frequency?.kind === 'once' ? '' : durationText(p.duration)].filter(Boolean);
-    return [first, ...rest].join(', ') + '.';
+    const segText = {
+        route: routePhrase,
+        frequency: p.frequency?.kind === 'prn' && p.condition ? '' : frequencyText(p.frequency),
+        duration: p.frequency?.kind === 'once' ? '' : durationText(p.duration),
+        timing: timingText(p.timing),
+        condition: conditionText(p.condition),
+    };
+
+    const order = normalizeOrder(p.order, p);
+    const parts = [`${verb} ${dose}`];
+    const notes = [];
+    for (let i = 1; i < order.length; i++) {
+        const key = order[i];
+        if (key.startsWith('note:')) { notes.push(noteSentence(p.notes?.[Number(key.slice(5))])); continue; }
+        const text = segText[key];
+        if (!text) continue;
+        // via logo após a dose: "Tomar 1 comprimido por via oral" (sem vírgula)
+        if (key === 'route' && order[i - 1] === 'dose') parts[0] += ` ${text}`;
+        else parts.push(text);
+    }
+    return [parts.join(', ') + '.', ...notes.filter(Boolean)].join(' ');
 }
 
 /**
