@@ -169,6 +169,47 @@ posology: {
 - Valores inválidos (dose ≤ 0, intervalo fracionado, duração negativa) impedem adicionar o item.
 - Testes: `utils/posology.test.mjs` (lógica) e `tests/browser/posologyPanel.e2e.mjs` (navegador, instruções no cabeçalho).
 
+**Caixa de blocos (em construção)** — a posologia estruturada vai virar uma caixa de blocos coloridos
+(Dose, Via, A cada, Durante, Condição, Momento, Observação), que se arrastam e se reordenam, com Σ no bloco Dose
+para calcular a dose por fórmula. Já pronto (sem tela ainda):
+
+- **Campos novos** (opcionais; itens antigos continuam iguais e geram o mesmo texto):
+
+  ```js
+  posology: {
+    ...,
+    condition: 'dor',              // CONDITIONS: dor, febre, nausea, colica, prurido, falta_ar — ou texto livre
+    timing: 'jejum',               // TIMINGS: jejum, antes_refeicoes, apos_refeicoes, manha, noite, ao_deitar — ou texto livre
+    notes: ['Não ingerir com leite'],  // observações livres (até 200 caracteres cada)
+    order: ['dose', 'condition', 'frequency', 'route', 'duration', 'note:0'],  // só gravado se diferente do padrão
+    dose: { qty: '${min(10*peso, 500)}', unit: 'mg',
+            formula_meta: { template: 'mgkg_dose', params: { x: '10', max: '500' } } }  // quando a dose veio do Σ
+  }
+  ```
+
+- **Frase pela ordem dos blocos** (`composePosology` + `normalizeOrder`): ordem padrão
+  `dose, route, frequency, timing, duration, condition`, observações no fim; a dose fica sempre no início; a via
+  logo depois da dose fica colada ("Tomar 1 comprimido por via oral"); com uma condição, "se necessário" é omitido
+  ("Tomar 1 comprimido, se febre."); observações viram frases próprias depois da frase principal.
+  Ex.: "Tomar 1 comprimido por via oral, de 8/8 horas, em jejum, por 7 dias, se dor. Não ingerir com leite."
+- **Modelos do Σ** (`utils/doseFormulas.js`) — ajudam a montar a conta, **não recomendam dose**:
+
+  | Modelo | Fórmula gerada |
+  |---|---|
+  | `mgkg_dose` mg/kg por dose (máx. opcional) | `${min(X*peso, MAX)}` ou `${X*peso}` |
+  | `mgkg_dia` mg/kg/dia dividido nas doses do dia | `${min(X*peso/doses_dia, MAX)}` |
+  | `gotas_kg` gotas/kg | `${teto(X*peso)}` |
+  | `ml_conc` dose em mL pela concentração (mg/mL) | `${arredondar(min(X*peso, MAX)/CONC, 1)}` |
+  | `livre` | a fórmula digitada |
+
+  `explainTemplate` dá a memória de cálculo ("10 mg/kg × 68 kg = 680 mg → limite 500 mg") e avisa dado faltante.
+  Os números entram com ponto na fórmula (dentro de `min` a vírgula separa argumentos).
+- **Variável `doses_dia`** (`dosesPerDay`): doses por dia vindas da frequência — "de 8/8 horas" = 3, "2 vezes ao dia" = 2;
+  nas demais frequências não existe e a fórmula que a usa é recusada com mensagem. O modal passa `doses_dia` ao
+  `resolveFormulas` (posologia, total, dose, prévia e protocolos). Está no Guia de Fórmulas.
+- Testes: `utils/posology.test.mjs` e `utils/doseFormulas.test.mjs` (este confere que a fórmula gerada dá o mesmo
+  valor que a memória de cálculo).
+
 Observação (`handleAddObservation`): item `{ name, usage, isObs: true }`, só texto.
 
 ## 7. Lista, modelos e persistência

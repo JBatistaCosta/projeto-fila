@@ -18,6 +18,7 @@ export function showFormulaHelp() {
                         <tr class="border-b"><td class="p-2 font-mono text-blue-600 font-bold">peso <span class="text-gray-400 font-normal">ou</span> weight</td><td class="p-2">Peso em kg</td></tr>
                         <tr class="border-b"><td class="p-2 font-mono text-blue-600 font-bold">anos <span class="text-gray-400 font-normal">ou</span> years</td><td class="p-2">Idade em anos</td></tr>
                         <tr class="border-b"><td class="p-2 font-mono text-blue-600 font-bold">meses <span class="text-gray-400 font-normal">ou</span> months</td><td class="p-2">Idade total em meses</td></tr>
+                        <tr class="border-b"><td class="p-2 font-mono text-blue-600 font-bold">doses_dia</td><td class="p-2">Doses por dia, vindas da frequência da posologia estruturada (de 8/8 horas = 3; 2 vezes ao dia = 2). Só existe com "de X em X horas" ou "X vezes ao dia"</td></tr>
                     </tbody>
                 </table>
             </div>
@@ -57,6 +58,10 @@ export function showFormulaHelp() {
                 <div class="mb-3">
                     <p class="text-xs font-bold text-gray-500 mb-1">DOSE POR PESO COM LIMITE MÁXIMO (15 mg/kg, máx. 500 mg)</p>
                     <div class="bg-gray-800 text-green-400 p-2 rounded text-xs font-mono">Tomar \${ min(peso*15, 500) } mg...</div>
+                </div>
+                <div class="mb-3">
+                    <p class="text-xs font-bold text-gray-500 mb-1">DOSE DIÁRIA DIVIDIDA NAS DOSES DO DIA (50 mg/kg/dia, máx. 1000 mg por dose)</p>
+                    <div class="bg-gray-800 text-green-400 p-2 rounded text-xs font-mono">Tomar \${ min(50*peso/doses_dia, 1000) } mg...</div>
                 </div>
                 <div class="mb-3">
                     <p class="text-xs font-bold text-gray-500 mb-1">DOSE POR FAIXA DE IDADE</p>

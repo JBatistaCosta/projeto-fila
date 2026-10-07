@@ -1,7 +1,7 @@
 // Rodar com: node --test public/src/utils/posology.test.mjs
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { normalizePosology as norm, validatePosology as val, composePosology as comp, suggestTotal as total, parseFrequencyInput as pf, parseDurationInput as pd, FREQUENCY_CHIPS, DURATION_CHIPS, DOSE_CHIPS, SPACED_FREQUENCY_CHIPS, parseWeekdays, WEEKDAYS } from './posology.js';
+import { normalizePosology as norm, validatePosology as val, composePosology as comp, suggestTotal as total, parseFrequencyInput as pf, parseDurationInput as pd, FREQUENCY_CHIPS, DURATION_CHIPS, DOSE_CHIPS, SPACED_FREQUENCY_CHIPS, parseWeekdays, WEEKDAYS, normalizeOrder, CONDITIONS, TIMINGS } from './posology.js';
 
 const P = (o) => norm(o);
 
@@ -182,4 +182,77 @@ test('parseFrequencyInput: dias da semana por extenso', () => {
     assert.deepEqual(pf('domingo'), { kind: 'weekdays', value: '7' });
     for (const bad of ['seg xyz', 'segunda3', 'foo', 'semana']) assert.equal(pf(bad), null, bad);
     assert.deepEqual(pf('semanal'), { kind: 'weekly', value: '1' }); // continua valendo
+});
+
+// ── Blocos extras e ordem (caixa de blocos) ────────────────────────────────
+
+const BASE = { dose: { qty: '1', unit: 'comprimido' }, route: 'oral', frequency: { kind: 'interval', value: '8' }, duration: { unit: 'dias', value: '7' } };
+
+test('itens antigos (sem order/extras): mesma estrutura e mesmo texto', () => {
+    const p = P(BASE);
+    assert.deepEqual(Object.keys(p), ['dose', 'route', 'frequency', 'duration']);
+    assert.equal(comp(p), 'Tomar 1 comprimido por via oral, de 8/8 horas, por 7 dias.');
+});
+
+test('condição, momento e observações entram na frase', () => {
+    const p = P({ ...BASE, timing: 'jejum', condition: 'dor', notes: [' não ingerir com leite ', ''] });
+    assert.deepEqual(p.notes, ['não ingerir com leite']);
+    assert.equal(comp(p), 'Tomar 1 comprimido por via oral, de 8/8 horas, em jejum, por 7 dias, se dor. Não ingerir com leite.');
+});
+
+test('texto livre em condição/momento é usado como escrito', () => {
+    const p = P({ dose: { qty: '1', unit: 'comprimido' }, condition: 'se crise de enxaqueca', timing: 'com bastante água' });
+    assert.equal(comp(p), 'Tomar 1 comprimido, com bastante água, se crise de enxaqueca.');
+});
+
+test('"se necessário" some quando há condição', () => {
+    const p = P({ dose: { qty: '1', unit: 'comprimido' }, frequency: { kind: 'prn' }, condition: 'febre' });
+    assert.equal(comp(p), 'Tomar 1 comprimido, se febre.');
+    assert.equal(comp(P({ dose: { qty: '1', unit: 'comprimido' }, frequency: { kind: 'prn' } })), 'Tomar 1 comprimido, se necessário.');
+});
+
+test('order muda a ordem da frase; dose sempre primeiro', () => {
+    const p = P({ ...BASE, condition: 'dor', order: ['condition', 'frequency', 'dose', 'route', 'duration'] });
+    assert.deepEqual(p.order, ['dose', 'condition', 'frequency', 'route', 'duration']);
+    assert.equal(comp(p), 'Tomar 1 comprimido, se dor, de 8/8 horas, por via oral, por 7 dias.');
+});
+
+test('order igual ao padrão não é gravado', () => {
+    const p = P({ ...BASE, order: ['dose', 'route', 'frequency', 'duration'] });
+    assert.equal(p.order, undefined);
+});
+
+test('normalizeOrder: ignora blocos ausentes/repetidos e completa os esquecidos', () => {
+    const p = P({ ...BASE, notes: ['a', 'b'] });
+    assert.deepEqual(normalizeOrder(['note:1', 'xyz', 'duration', 'duration', 'timing'], p),
+        ['dose', 'note:1', 'duration', 'route', 'frequency', 'note:0']);
+    assert.deepEqual(normalizeOrder(null, p), ['dose', 'route', 'frequency', 'duration', 'note:0', 'note:1']);
+});
+
+test('observações seguem a ordem relativa e não duplicam ponto final', () => {
+    const p = P({ dose: { qty: '2', unit: 'gota' }, notes: ['agitar antes de usar.', 'guardar na geladeira'], order: ['dose', 'note:1', 'note:0'] });
+    assert.equal(comp(p), 'Usar 2 gotas. Guardar na geladeira. Agitar antes de usar.');
+});
+
+test('formula_meta é mantido na dose', () => {
+    const p = P({ dose: { qty: '${min(10*peso, 500)}', unit: 'mg', formula_meta: { template: 'mgkg_dose', params: { x: 10, max: 500 } } } });
+    assert.deepEqual(p.dose.formula_meta, { template: 'mgkg_dose', params: { x: 10, max: 500 } });
+    assert.equal(P({ dose: { qty: '1', unit: 'mg', formula_meta: {} } }).dose.formula_meta, undefined);
+});
+
+test('validação dos textos livres', () => {
+    assert.deepEqual(val(P({ ...BASE, condition: 'dor', notes: ['ok'] })), []);
+    assert.equal(val(P({ ...BASE, condition: 'x'.repeat(81) })).length, 1);
+    assert.equal(val(P({ ...BASE, timing: 'x'.repeat(81) })).length, 1);
+    assert.equal(val(P({ ...BASE, notes: ['x'.repeat(201)] })).length, 1);
+});
+
+test('só blocos extras (sem dose) ainda é estrutura, mas não gera texto', () => {
+    const p = P({ condition: 'dor' });
+    assert.deepEqual(p, { dose: null, route: null, frequency: null, duration: null, condition: 'dor' });
+    assert.equal(comp(p), '');
+});
+
+test('CONDITIONS e TIMINGS têm valores únicos', () => {
+    for (const list of [CONDITIONS, TIMINGS]) assert.equal(new Set(list.map(x => x.value)).size, list.length);
 });
