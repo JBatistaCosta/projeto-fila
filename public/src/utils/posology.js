@@ -182,3 +182,56 @@ export function suggestTotal(p) {
 
     return { qty: String(Math.ceil(qty * perDay * days)), unit: unit.pack };
 }
+
+// ── Atalhos da tela (botões + caixa "outro") ────────────────────────────────
+
+/** Intervalos (em horas) mais comuns: viram botões; qualquer outro valor vai na caixa "outro". */
+export const FREQUENCY_CHIPS = [4, 6, 8, 12, 24];
+/** Durações (em dias) mais comuns. */
+export const DURATION_CHIPS = [3, 5, 7, 10, 14];
+/** Doses mais comuns (valor em formato pt-BR). */
+export const DOSE_CHIPS = [
+    { label: '½', value: '0,5' },
+    { label: '1', value: '1' },
+    { label: '2', value: '2' },
+];
+
+/**
+ * Interpreta o texto da caixa "outro" da frequência.
+ *   "5", "5h", "5/5"   → de 5 em 5 horas
+ *   "3x", "3 x", "3x/dia" → 3 vezes ao dia
+ * Devolve null se vazio ou fora dos limites (1 a 72 h; 1 a 24 vezes).
+ * @returns {{ kind: 'interval'|'daily', value: string } | null}
+ */
+export function parseFrequencyInput(text) {
+    const t = String(text ?? '').trim().toLowerCase();
+    if (!t) return null;
+
+    let m = t.match(/^(\d{1,2})\s*x(?:\s*\/?\s*dia)?$/);
+    if (m) {
+        const n = Number(m[1]);
+        return n >= 1 && n <= 24 ? { kind: 'daily', value: String(n) } : null;
+    }
+    m = t.match(/^(\d{1,2})(?:\s*\/\s*\1)?\s*h?$/);
+    if (m) {
+        const n = Number(m[1]);
+        return n >= 1 && n <= 72 ? { kind: 'interval', value: String(n) } : null;
+    }
+    return null;
+}
+
+/**
+ * Interpreta o texto da caixa "outro" da duração.
+ *   "21", "21d" → 21 dias;  "2s", "2 sem" → 2 semanas;  "1m", "1 mês" → 1 mês
+ * @returns {{ value: string, unit: 'dias'|'semanas'|'meses' } | null}
+ */
+export function parseDurationInput(text) {
+    const t = String(text ?? '').trim().toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
+    const m = t.match(/^(\d{1,4})\s*(d|dia|dias|s|sem|semana|semanas|m|mes|meses)?$/);
+    if (!m) return null;
+    const n = Number(m[1]);
+    if (n < 1 || n > 3650) return null;
+    const u = m[2] || 'd';
+    const unit = u[0] === 'd' ? 'dias' : u[0] === 's' ? 'semanas' : 'meses';
+    return { value: String(n), unit };
+}

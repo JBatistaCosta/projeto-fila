@@ -37,7 +37,7 @@ Serve de base para melhorias e alterações. Levantamento feito por leitura de c
 | Ordem | Fonte (`source`) | Origem no Firestore |
 |---|---|---|
 | 1 | `personal` (favoritos) | `user_profiles/{uid}/medication_favorites` |
-| 2 | ~~Posologia só em texto livre~~ **Corrigido (entrada opcional)**: painel "Posologia estruturada" com dose (qtd + unidade), via, frequência (de X/X h, X vezes ao dia, se necessário, dose única) e duração; `utils/posology.js` gera o texto, valida e sugere o total; o item guarda `posology` | `PrescriptionModal`, `PrescriptionView` | O texto livre continua sendo o que se imprime. `posology.in_sync` indica se o texto ainda corresponde à estrutura (falso se editado à mão ou vindo de protocolo). Modelos/protocolos antigos e itens sem a estrutura seguem como antes (`posology: null`). Ainda sem verificação clínica (problema 1) |
+| 2 | ~~Posologia só em texto livre~~ **Corrigido (entrada opcional)**: painel "Posologia estruturada" com botões de atalho (dose, intervalo em horas, duração) e caixa "outro", via e unidade em listas; o texto e o total são gerados sozinhos; `utils/posology.js` gera o texto, valida e sugere o total; o item guarda `posology` | `PrescriptionModal`, `PrescriptionView` | O texto livre continua sendo o que se imprime. `posology.in_sync` indica se o texto ainda corresponde à estrutura (falso se editado à mão ou vindo de protocolo). Modelos/protocolos antigos e itens sem a estrutura seguem como antes (`posology: null`). Ainda sem verificação clínica (problema 1) |
 | 3 | `regular` / `institutional` | `institutions/{id}/standardized_medications` |
 | 4 | `global` | catálogo versionado (`getActiveCatalogRef`), via `search_terms`, EAN ou ANVISA |
 
@@ -151,9 +151,21 @@ posology: {
 }
 ```
 
-"Gerar texto" monta a frase ("Tomar 1 comprimido por via oral, de 8/8 horas, por 7 dias.") e, se o Total estiver vazio e a conta for
-exata (unidade contável × doses por dia × dias), sugere o total (ex.: 21 comprimidos) para o médico conferir. Valores inválidos
-(dose ≤ 0, intervalo fracionado, duração negativa) impedem adicionar o item.
+**Painel (menos cliques)** — `PrescriptionView` (markup) + `ui/PosologyPanel.js` (comportamento, sem Firebase):
+
+| Campo | Botões de atalho | Caixa "outro" |
+|---|---|---|
+| Dose | ½, 1, 2 | quantidade livre (aceita fórmula, ex.: `${teto(peso)}`) + unidade + via (listas) |
+| A cada | 4h, 6h, 8h, 12h, 24h; "Se necessário"; "Dose única" | `5` ou `5h` ou `8/8` = de 5 em 5 horas; `3x` = 3 vezes ao dia (1 a 72 h; 1 a 24 vezes) |
+| Por | 3, 5, 7, 10, 14 dias; "Uso contínuo" | `21` ou `21d` = dias; `2s` = semanas; `1m` = meses |
+
+- Clicar de novo no botão marcado desmarca. Valor digitado em "outro" desmarca os botões; texto inválido deixa a caixa com borda vermelha e tira aquele campo da estrutura.
+- **O texto e o Total são gerados sozinhos** a cada escolha ("Tomar 1 comprimido por via oral, de 8/8 horas, por 7 dias." e, quando a conta é exata, 21 comprimidos),
+  enquanto o campo ainda for o que o painel escreveu (ou estiver vazio). Se o médico edita o texto, ou digita o Total, o painel para de sobrescrevê-los.
+  "Refazer texto" gera de novo e pede confirmação antes de substituir texto diferente.
+- Ao editar um item cujo texto ainda correspondia à estrutura (`in_sync`), o painel volta a acompanhá-lo.
+- Valores inválidos (dose ≤ 0, intervalo fracionado, duração negativa) impedem adicionar o item.
+- Testes: `utils/posology.test.mjs` (lógica) e `tests/browser/posologyPanel.e2e.mjs` (navegador, instruções no cabeçalho).
 
 Observação (`handleAddObservation`): item `{ name, usage, isObs: true }`, só texto.
 
