@@ -1,7 +1,7 @@
 // Rodar com: node --test public/src/utils/posology.test.mjs
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { normalizePosology as norm, validatePosology as val, composePosology as comp, suggestTotal as total, parseFrequencyInput as pf, parseDurationInput as pd, FREQUENCY_CHIPS, DURATION_CHIPS, DOSE_CHIPS } from './posology.js';
+import { normalizePosology as norm, validatePosology as val, composePosology as comp, suggestTotal as total, parseFrequencyInput as pf, parseDurationInput as pd, FREQUENCY_CHIPS, DURATION_CHIPS, DOSE_CHIPS, SPACED_FREQUENCY_CHIPS } from './posology.js';
 
 const P = (o) => norm(o);
 
@@ -96,4 +96,49 @@ test('botões: valores usados nos atalhos são válidos para o parser/validador'
     for (const h of FREQUENCY_CHIPS) assert.deepEqual(pf(String(h)), { kind: 'interval', value: String(h) });
     for (const d of DURATION_CHIPS) assert.deepEqual(pd(String(d)), { value: String(d), unit: 'dias' });
     for (const c of DOSE_CHIPS) assert.equal(val(P({ dose: { qty: c.value, unit: 'mg' } })).length, 0);
+});
+
+test('frequência espaçada: texto (a cada N dias e N vezes por semana)', () => {
+    assert.equal(comp(P({ dose: { qty: '1', unit: 'comprimido' }, route: 'oral', frequency: { kind: 'days', value: '3' }, duration: { unit: 'dias', value: '30' } })),
+        'Tomar 1 comprimido por via oral, a cada 3 dias, por 30 dias.');
+    assert.equal(comp(P({ dose: { qty: '1', unit: 'comprimido' }, route: 'oral', frequency: { kind: 'weekly', value: '1' }, duration: { unit: 'semanas', value: '4' } })),
+        'Tomar 1 comprimido por via oral, 1 vez por semana, por 4 semanas.');
+    assert.equal(comp(P({ dose: { qty: '1', unit: 'comprimido' }, frequency: { kind: 'weekly', value: '3' }, duration: { unit: 'continuo' } })),
+        'Tomar 1 comprimido, 3 vezes por semana, uso contínuo.');
+});
+
+test('frequência espaçada: validação', () => {
+    const f = (kind, value) => val(P({ dose: { qty: '1', unit: 'mg' }, frequency: { kind, value } })).length;
+    assert.equal(f('days', '3'), 0); assert.equal(f('days', '1'), 1); assert.equal(f('days', '61'), 1); assert.equal(f('days', '2,5'), 1);
+    assert.equal(f('weekly', '1'), 0); assert.equal(f('weekly', '7'), 0); assert.equal(f('weekly', '8'), 1); assert.equal(f('weekly', '0'), 1);
+});
+
+test('frequência espaçada: total sugerido', () => {
+    const t = (kind, value, du, dv, qty = '1') => total(P({ dose: { qty, unit: 'comprimido' }, frequency: { kind, value }, duration: { unit: du, value: dv } }));
+    assert.deepEqual(t('days', '3', 'dias', '30'), { qty: '10', unit: 'comprimido' });   // dias 0,3,...,27
+    assert.deepEqual(t('days', '3', 'dias', '7'), { qty: '3', unit: 'comprimido' });     // dias 0, 3, 6
+    assert.deepEqual(t('days', '2', 'semanas', '2'), { qty: '7', unit: 'comprimido' });  // 14 dias a cada 2
+    assert.deepEqual(t('weekly', '1', 'semanas', '4'), { qty: '4', unit: 'comprimido' });
+    assert.deepEqual(t('weekly', '3', 'semanas', '2'), { qty: '6', unit: 'comprimido' });
+    assert.deepEqual(t('weekly', '3', 'dias', '10'), { qty: '5', unit: 'comprimido' });  // 10×3/7 = 4,3 → 5
+    assert.deepEqual(t('weekly', '2', 'meses', '1', '2'), { qty: '18', unit: 'comprimido' }); // 30 dias: 2×30/7 = 8,57 → ×2 = 17,14 → 18
+    assert.equal(t('weekly', '1', 'continuo', ''), null);
+});
+
+test('parseFrequencyInput: dias e semana', () => {
+    assert.deepEqual(pf('3d'), { kind: 'days', value: '3' });
+    assert.deepEqual(pf('3 dias'), { kind: 'days', value: '3' });
+    assert.deepEqual(pf('1d'), { kind: 'daily', value: '1' });
+    assert.deepEqual(pf('2x/sem'), { kind: 'weekly', value: '2' });
+    assert.deepEqual(pf('3x semana'), { kind: 'weekly', value: '3' });
+    assert.deepEqual(pf('2xsem'), { kind: 'weekly', value: '2' });
+    assert.deepEqual(pf('Semanal'), { kind: 'weekly', value: '1' });
+    for (const bad of ['61d', '0d', '8x/sem', '0x/sem', 'sem', '3 semanas']) assert.equal(pf(bad), null, bad);
+    // não confunde com as formas antigas
+    assert.deepEqual(pf('3x'), { kind: 'daily', value: '3' });
+    assert.deepEqual(pf('8'), { kind: 'interval', value: '8' });
+});
+
+test('botões de frequência espaçada são válidos', () => {
+    for (const c of SPACED_FREQUENCY_CHIPS) assert.equal(val(P({ dose: { qty: '1', unit: 'mg' }, frequency: { kind: c.kind, value: String(c.value) } })).length, 0, c.label);
 });

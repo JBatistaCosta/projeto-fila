@@ -145,7 +145,7 @@ sachê, seringa, adesivo, supositório, mL, g. O campo de quantidade também ace
 posology: {
   dose:      { qty: '1', unit: 'comprimido' },        // qtd pode ser fórmula; guardada já calculada
   route:     'oral',                                  // oral, sublingual, intramuscular, intravenosa, subcutanea, topica...
-  frequency: { kind: 'interval', value: '8' },        // interval | daily | prn | once
+  frequency: { kind: 'interval', value: '8' },        // interval | daily | days | weekly | prn | once
   duration:  { value: '7', unit: 'dias' },            // dias | semanas | meses | continuo
   in_sync:   true                                     // o texto `usage` ainda é o gerado a partir desta estrutura
 }
@@ -156,7 +156,7 @@ posology: {
 | Campo | Botões de atalho | Caixa "outro" |
 |---|---|---|
 | Dose | ½, 1, 2 | quantidade livre (aceita fórmula, ex.: `${teto(peso)}`) + unidade + via (listas) |
-| A cada | 4h, 6h, 8h, 12h, 24h; "Se necessário"; "Dose única" | `5` ou `5h` ou `8/8` = de 5 em 5 horas; `3x` = 3 vezes ao dia (1 a 72 h; 1 a 24 vezes) |
+| A cada / Ou | 4h, 6h, 8h, 12h, 24h; "Se necessário"; "Dose única"; segunda linha: "A cada 2 dias", "A cada 3 dias", 1×, 2×, 3×/semana | `5` ou `5h` ou `8/8` = de 5 em 5 horas; `3x` = 3 vezes ao dia; `3d` = a cada 3 dias; `2x/sem` = 2 vezes por semana; `semanal` = 1 vez por semana (limites: 1 a 72 h; 1 a 24 vezes ao dia; 2 a 60 dias; 1 a 7 vezes por semana) |
 | Por | 3, 5, 7, 10, 14 dias; "Uso contínuo" | `21` ou `21d` = dias; `2s` = semanas; `1m` = meses |
 
 - Clicar de novo no botão marcado desmarca. Valor digitado em "outro" desmarca os botões; texto inválido deixa a caixa com borda vermelha e tira aquele campo da estrutura.

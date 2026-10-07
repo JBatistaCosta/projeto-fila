@@ -124,9 +124,33 @@ await click(chip('freq', '24h'));
 assert.equal(await pg.inputValue('#input-med-qty'), '2');
 console.log('7) total manual preservado');
 
+// 7b) Intervalos em dias e vezes por semana
+await pg.evaluate(() => { window.panel.clear(); for (const id of ['input-med-usage', 'input-med-qty', 'input-med-unit']) document.getElementById(id).value = ''; });
+await click(chip('dose', '1').first());
+await pg.selectOption('#input-pos-dose-unit', 'comprimido'); clicks++;
+await click(chip('freq', 'A cada 3 dias'));
+await click(chip('dur', '10 dias'));
+assert.equal(await usage(), 'Tomar 1 comprimido, a cada 3 dias, por 10 dias.');
+assert.equal(await total(), '4|comprimido');
+await click(chip('freq', '3×/semana'));
+assert.deepEqual(await pressed('freq'), ['3×/semana']);
+assert.equal(await usage(), 'Tomar 1 comprimido, 3 vezes por semana, por 10 dias.');
+assert.equal(await total(), '5|comprimido');
+await pg.fill('#input-pos-freq-custom', '2x/sem');
+assert.equal(await usage(), 'Tomar 1 comprimido, 2 vezes por semana, por 10 dias.');
+assert.deepEqual(await pressed('freq'), ['2×/semana']); // o valor digitado coincide com um botão
+await pg.fill('#input-pos-freq-custom', '5d');
+assert.equal(await usage(), 'Tomar 1 comprimido, a cada 5 dias, por 10 dias.');
+await click(chip('freq', '1×/semana'));
+await click(chip('dur', '7 dias'));
+await pg.fill('#input-pos-dur-custom', '4s');
+assert.equal(await usage(), 'Tomar 1 comprimido, 1 vez por semana, por 4 semanas.');
+assert.equal(await total(), '4|comprimido');
+console.log('7b) dias/semana OK ->', await usage(), '|', await total());
+
 // 8) fill()/clear()/read()
 const posology = await pg.evaluate(() => window.panel.read());
-assert.equal(posology.dose.qty, '1'); assert.equal(posology.frequency.kind, 'interval'); assert.equal(posology.frequency.value, '24');
+assert.equal(posology.dose.qty, '1'); assert.equal(posology.frequency.kind, 'weekly'); assert.equal(posology.frequency.value, '1');
 await pg.evaluate(() => window.panel.clear());
 assert.equal(await pg.evaluate(() => window.panel.read()), null);
 assert.deepEqual(await pressed('freq'), []); assert.deepEqual(await pressed('dose'), []);

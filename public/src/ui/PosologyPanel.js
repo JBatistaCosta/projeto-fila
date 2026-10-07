@@ -71,7 +71,7 @@ export function bindPosologyPanel(root) {
 
         if (syncCustom) {
             const fc = $('input-pos-freq-custom');
-            if (fc) fc.value = !fKind || freqOnChip || fKind === 'prn' || fKind === 'once' ? '' : (fKind === 'daily' ? `${fVal}x` : fVal);
+            if (fc) fc.value = !fKind || freqOnChip || fKind === 'prn' || fKind === 'once' ? '' : ({ daily: `${fVal}x`, days: `${fVal}d`, weekly: `${fVal}x/sem` }[fKind] ?? fVal);
             const dc = $('input-pos-dur-custom');
             if (dc) dc.value = !dUnit || durOnChip || dUnit === 'continuo' ? '' : `${dVal}${dUnit === 'semanas' ? 's' : dUnit === 'meses' ? 'm' : ''}`;
             fc?.classList.remove(INVALID);
