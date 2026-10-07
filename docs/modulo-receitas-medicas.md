@@ -155,11 +155,12 @@ posology: {
 
 | Campo | Botões de atalho | Caixa "outro" |
 |---|---|---|
-| Dose | ½, 1, 2 | quantidade livre (aceita fórmula, ex.: `${teto(peso)}`) + unidade + via (listas) |
+| Dose | ½, 1, 2 | quantidade livre (aceita fórmula, ex.: `${teto(peso)}`). **Unidade** e **via** são botões que abrem uma matriz de opções (todas visíveis de uma vez, 7 por linha); clicar na opção marcada de novo desmarca |
 | A cada / Ou / Dias | 4h, 6h, 8h, 12h, 24h; "Se necessário"; "Dose única"; segunda linha: "A cada 2 dias", "A cada 3 dias", 1×, 2×, 3×/semana; terceira linha: Seg a Dom (seleção múltipla) | `5` ou `5h` ou `8/8` = de 5 em 5 horas; `3x` = 3 vezes ao dia; `3d` = a cada 3 dias; `2x/sem` = 2 vezes por semana; `semanal`; `seg qua sex` ou `terça e quinta` = nos dias da semana indicados (limites: 1 a 72 h; 1 a 24 vezes ao dia; 2 a 60 dias; 1 a 7 vezes por semana) |
 | Por | 3, 5, 7, 10, 14 dias; "Uso contínuo" | `21` ou `21d` = dias; `2s` = semanas; `1m` = meses |
 
 - Dias da semana: o texto sai como "às segundas, quartas e sextas", "aos sábados e domingos", "de segunda a sexta" ou "todos os dias"; `frequency` guarda `{ kind: 'weekdays', value: '1,3,5' }` (1 = segunda ... 7 = domingo). O Total sugerido usa a média semanal (dias escolhidos × dias do período ÷ 7, arredondado para cima), então é aproximado quando o período não é múltiplo de 7 dias.
+- Matriz de unidade/via: abre ao clicar no botão (só uma por vez), fecha ao escolher, ao clicar em outro lugar do modal ou com Esc. O botão passa a mostrar a opção escolhida. O campo Total do formulário principal continua sendo uma lista.
 - Clicar de novo no botão marcado desmarca. Valor digitado em "outro" desmarca os botões; texto inválido deixa a caixa com borda vermelha e tira aquele campo da estrutura.
 - **O texto e o Total são gerados sozinhos** a cada escolha ("Tomar 1 comprimido por via oral, de 8/8 horas, por 7 dias." e, quando a conta é exata, 21 comprimidos),
   enquanto o campo ainda for o que o painel escreveu (ou estiver vazio). Se o médico edita o texto, ou digita o Total, o painel para de sobrescrevê-los.

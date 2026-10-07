@@ -4,6 +4,14 @@ import { PrintUtils } from './PrintUtils.js';
 import { escapeHtml as esc } from '../utils/escapeHtml.js';
 import { DOSE_UNITS, ROUTES, FREQUENCY_CHIPS, SPACED_FREQUENCY_CHIPS, WEEKDAYS, DURATION_CHIPS, DOSE_CHIPS } from '../utils/posology.js';
 
+// Botão que abre a matriz de seleção (unidade ou via) e opção dentro da matriz (comportamento em PosologyPanel.js)
+const posPicker = (kind, placeholder) =>
+    `<button type="button" class="pos-chip px-2 py-1 rounded border text-xs font-bold transition bg-white text-gray-700 border-gray-300 hover:bg-blue-50" data-pos-picker="${kind}" data-placeholder="${esc(placeholder)}" aria-expanded="false"><span data-pos-picker-label>${esc(placeholder)}</span> ▾</button>`;
+const posOption = (kind, value, label) =>
+    `<button type="button" class="pos-chip px-2 py-1.5 rounded border text-xs font-bold transition bg-white text-gray-700 border-gray-300 hover:bg-blue-50" data-pos-option="${kind}" data-value="${esc(value)}">${esc(label)}</button>`;
+const posMatrix = (kind, options) =>
+    `<div data-pos-matrix="${kind}" class="hidden gap-1 p-1 bg-white border border-gray-200 rounded" style="grid-template-columns:repeat(7,minmax(0,1fr))">${options.map(o => posOption(kind, o.value, o.label)).join('')}</div>`;
+
 // Botão de atalho da posologia estruturada (o comportamento fica em PosologyPanel.js)
 const posChip = (group, data, label, title = '') =>
     `<button type="button" class="pos-chip px-2 py-1 rounded border text-xs font-bold transition bg-white text-gray-700 border-gray-300 hover:bg-blue-50" data-pos-chip="${group}" ${Object.entries(data).map(([k, v]) => `data-${k}="${esc(v)}"`).join(' ')}${title ? ` title="${esc(title)}"` : ''}>${esc(label)}</button>`;
@@ -187,10 +195,12 @@ export const PrescriptionView = {
                                             <span class="w-14 font-bold text-gray-500">Dose</span>
                                             ${DOSE_CHIPS.map(c => posChip('dose', { value: c.value }, c.label)).join('')}
                                             <input type="text" id="input-pos-dose-qty" class="w-16 border p-1 rounded text-center" placeholder="outra" title="Quantidade (aceita fórmula, ex.: \${teto(peso)})">
-                                            <select id="input-pos-dose-unit" class="border p-1 rounded bg-white"><option value="">unidade</option>${DOSE_UNITS.map(u => `<option value="${esc(u.value)}">${esc(u.value)}</option>`).join('')}</select>
+                                            ${posPicker('unit', 'unidade')}<input type="hidden" id="input-pos-dose-unit">
                                             <span class="ml-2 font-bold text-gray-500">Via</span>
-                                            <select id="input-pos-route" class="border p-1 rounded bg-white"><option value="">—</option>${ROUTES.map(r => `<option value="${esc(r.value)}">${esc(r.label)}</option>`).join('')}</select>
+                                            ${posPicker('route', 'via')}<input type="hidden" id="input-pos-route">
                                         </div>
+                                        ${posMatrix('unit', DOSE_UNITS.map(u => ({ value: u.value, label: u.value })))}
+                                        ${posMatrix('route', ROUTES.map(r => ({ value: r.value, label: r.label })))}
                                         <div class="flex flex-wrap items-center gap-1">
                                             <span class="w-14 font-bold text-gray-500">A cada</span>
                                             ${FREQUENCY_CHIPS.map(h => posChip('freq', { kind: 'interval', value: h }, h + 'h', `De ${h} em ${h} horas`)).join('')}

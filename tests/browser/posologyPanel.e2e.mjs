@@ -49,17 +49,23 @@ const pressed = async (g) => pg.$$eval(`[data-pos-chip="${g}"]`, els => els.filt
 let clicks = 0;
 const click = async (loc) => { clicks++; await loc.click(); };
 
-// 1) Fluxo típico: 5 toques
+const pick = async (kind, value) => {            // abre a matriz e escolhe (2 toques)
+  await click(pg.locator(`[data-pos-picker="${kind}"]`));
+  assert.ok(await pg.locator(`[data-pos-matrix="${kind}"]`).isVisible(), 'matriz deve abrir');
+  await click(pg.locator(`[data-pos-option="${kind}"][data-value="${value}"]`));
+  assert.ok(!(await pg.locator(`[data-pos-matrix="${kind}"]`).isVisible()), 'matriz deve fechar ao escolher');
+};
+// 1) Fluxo típico
 await click(chip('dose', '1').first());
-await pg.selectOption('#input-pos-dose-unit', 'comprimido'); clicks++;
+await pick('unit', 'comprimido');
 await click(chip('freq', '8h'));
 await click(chip('dur', '7 dias'));
 assert.equal(await usage(), 'Tomar 1 comprimido, de 8/8 horas, por 7 dias.');
 assert.equal(await total(), '21|comprimido');
-await pg.selectOption('#input-pos-route', 'oral'); clicks++;
+await pick('route', 'oral');
 assert.equal(await usage(), 'Tomar 1 comprimido por via oral, de 8/8 horas, por 7 dias.');
 assert.deepEqual(await pressed('freq'), ['8h']); assert.deepEqual(await pressed('dur'), ['7 dias']); assert.deepEqual(await pressed('dose'), ['1']);
-console.log('1) fluxo com', clicks, 'toques OK ->', await usage(), '|', await total());
+console.log('1) fluxo com', clicks, 'cliques OK ->', await usage(), '|', await total());
 
 // 2) Troca de botão atualiza o texto e o total
 await click(chip('freq', '12h'));
@@ -127,7 +133,7 @@ console.log('7) total manual preservado');
 // 7b) Intervalos em dias e vezes por semana
 await pg.evaluate(() => { window.panel.clear(); for (const id of ['input-med-usage', 'input-med-qty', 'input-med-unit']) document.getElementById(id).value = ''; });
 await click(chip('dose', '1').first());
-await pg.selectOption('#input-pos-dose-unit', 'comprimido'); clicks++;
+await pick('unit', 'comprimido');
 await click(chip('freq', 'A cada 3 dias'));
 await click(chip('dur', '10 dias'));
 assert.equal(await usage(), 'Tomar 1 comprimido, a cada 3 dias, por 10 dias.');
@@ -151,7 +157,7 @@ console.log('7b) dias/semana OK ->', await usage(), '|', await total());
 // 7c) Dias da semana (seleção múltipla)
 await pg.evaluate(() => { window.panel.clear(); for (const id of ['input-med-usage', 'input-med-qty', 'input-med-unit']) document.getElementById(id).value = ''; });
 await click(chip('dose', '1').first());
-await pg.selectOption('#input-pos-dose-unit', 'comprimido'); clicks++;
+await pick('unit', 'comprimido');
 await click(chip('wday', 'Seg')); await click(chip('wday', 'Qua')); await click(chip('wday', 'Sex'));
 assert.deepEqual(await pressed('wday'), ['Seg', 'Qua', 'Sex']);
 assert.equal(await usage(), 'Tomar 1 comprimido, às segundas, quartas e sextas.');
@@ -189,6 +195,37 @@ assert.equal(await pg.inputValue('#input-pos-freq-custom'), '3x');
 assert.equal(await pg.inputValue('#input-pos-dur-custom'), '21');
 assert.deepEqual(await pressed('dose'), ['2']);
 console.log('8) read/clear/fill OK');
+
+
+// 9) Matrizes de unidade e via
+await pg.evaluate(() => window.panel.clear());
+assert.equal((await pg.textContent('[data-pos-picker="unit"]')).trim(), 'unidade ▾');
+await click(pg.locator('[data-pos-picker="unit"]'));
+assert.equal(await pg.locator('[data-pos-option="unit"]').count(), 14);
+assert.ok(!(await pg.locator('[data-pos-matrix="route"]').isVisible()), 'só uma matriz aberta');
+await click(pg.locator('[data-pos-picker="route"]'));              // abrir outra fecha a primeira
+assert.ok(await pg.locator('[data-pos-matrix="route"]').isVisible());
+assert.ok(!(await pg.locator('[data-pos-matrix="unit"]').isVisible()));
+assert.equal(await pg.locator('[data-pos-option="route"]').count(), 13);
+await click(pg.locator('[data-pos-option="route"][data-value="intramuscular"]'));
+assert.equal(await pg.inputValue('#input-pos-route'), 'intramuscular');
+assert.ok((await pg.textContent('[data-pos-picker="route"]')).includes('Intramuscular'));
+assert.equal(await pg.getAttribute('[data-pos-picker="route"]', 'aria-pressed'), 'true');
+await click(pg.locator('[data-pos-picker="route"]'));              // escolher de novo a mesma opção desmarca
+await click(pg.locator('[data-pos-option="route"][data-value="intramuscular"]'));
+assert.equal(await pg.inputValue('#input-pos-route'), '');
+assert.equal((await pg.textContent('[data-pos-picker="route"]')).trim(), 'via ▾');
+await click(pg.locator('[data-pos-picker="unit"]'));               // clicar fora fecha
+await click(pg.locator('#input-pos-dose-qty'));
+assert.ok(!(await pg.locator('[data-pos-matrix="unit"]').isVisible()));
+await click(pg.locator('[data-pos-picker="unit"]'));               // Esc fecha
+await pg.keyboard.press('Escape');
+assert.ok(!(await pg.locator('[data-pos-matrix="unit"]').isVisible()));
+// fill() mostra o valor guardado no botão
+await pg.evaluate(() => window.panel.fill({ dose: { qty: '2', unit: 'cápsula' }, route: 'sublingual', frequency: { kind: 'interval', value: '6' }, duration: null }));
+assert.ok((await pg.textContent('[data-pos-picker="unit"]')).includes('cápsula'));
+assert.ok((await pg.textContent('[data-pos-picker="route"]')).includes('Sublingual'));
+console.log('9) matrizes de unidade e via OK');
 
 assert.deepEqual(errors, [], 'erros no console: ' + errors.join(' | '));
 // Classes sem regra no CSS compilado
