@@ -148,9 +148,39 @@ assert.equal(await usage(), 'Tomar 1 comprimido, 1 vez por semana, por 4 semanas
 assert.equal(await total(), '4|comprimido');
 console.log('7b) dias/semana OK ->', await usage(), '|', await total());
 
+// 7c) Dias da semana (seleção múltipla)
+await pg.evaluate(() => { window.panel.clear(); for (const id of ['input-med-usage', 'input-med-qty', 'input-med-unit']) document.getElementById(id).value = ''; });
+await click(chip('dose', '1').first());
+await pg.selectOption('#input-pos-dose-unit', 'comprimido'); clicks++;
+await click(chip('wday', 'Seg')); await click(chip('wday', 'Qua')); await click(chip('wday', 'Sex'));
+assert.deepEqual(await pressed('wday'), ['Seg', 'Qua', 'Sex']);
+assert.equal(await usage(), 'Tomar 1 comprimido, às segundas, quartas e sextas.');
+await click(chip('dur', '14 dias'));
+assert.equal(await usage(), 'Tomar 1 comprimido, às segundas, quartas e sextas, por 14 dias.');
+assert.equal(await total(), '6|comprimido');
+await click(chip('wday', 'Qua'));
+assert.deepEqual(await pressed('wday'), ['Seg', 'Sex']);
+assert.equal(await usage(), 'Tomar 1 comprimido, às segundas e sextas, por 14 dias.');
+await click(chip('wday', 'Sáb'));
+assert.equal(await usage(), 'Tomar 1 comprimido, às segundas e sextas e aos sábados, por 14 dias.');
+// outro frequência substitui os dias; botão de horas também
+await click(chip('freq', '12h'));
+assert.deepEqual(await pressed('wday'), []);
+assert.equal(await usage(), 'Tomar 1 comprimido, de 12/12 horas, por 14 dias.');
+await click(chip('wday', 'Ter'));
+assert.deepEqual(await pressed('freq'), []);
+assert.equal(await usage(), 'Tomar 1 comprimido, às terças, por 14 dias.');
+await click(chip('wday', 'Ter'));          // desmarcar o último dia limpa a frequência
+assert.equal(await usage(), 'Tomar 1 comprimido, por 14 dias.');
+// caixa "outro" com dias por extenso
+await pg.fill('#input-pos-freq-custom', 'terça e quinta');
+assert.deepEqual(await pressed('wday'), ['Ter', 'Qui']);
+assert.equal(await usage(), 'Tomar 1 comprimido, às terças e quintas, por 14 dias.');
+console.log('7c) dias da semana OK ->', await usage(), '|', await total());
+
 // 8) fill()/clear()/read()
 const posology = await pg.evaluate(() => window.panel.read());
-assert.equal(posology.dose.qty, '1'); assert.equal(posology.frequency.kind, 'weekly'); assert.equal(posology.frequency.value, '1');
+assert.equal(posology.dose.qty, '1'); assert.equal(posology.frequency.kind, 'weekdays'); assert.equal(posology.frequency.value, '2,4');
 await pg.evaluate(() => window.panel.clear());
 assert.equal(await pg.evaluate(() => window.panel.read()), null);
 assert.deepEqual(await pressed('freq'), []); assert.deepEqual(await pressed('dose'), []);

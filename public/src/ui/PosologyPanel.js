@@ -5,7 +5,7 @@
 
 import {
     normalizePosology, validatePosology, composePosology, suggestTotal,
-    parseFrequencyInput, parseDurationInput,
+    parseFrequencyInput, parseDurationInput, parseWeekdays,
 } from '../utils/posology.js';
 import { composeTotalString } from '../utils/prescUnits.js';
 
@@ -63,6 +63,7 @@ export function bindPosologyPanel(root) {
             let on = false;
             if (g === 'dose') on = doseQty === btn.dataset.value;
             if (g === 'freq') on = !!fKind && btn.dataset.kind === fKind && (btn.dataset.value || '') === fVal;
+            if (g === 'wday') on = fKind === 'weekdays' && (parseWeekdays(fVal) || []).includes(Number(btn.dataset.day));
             if (g === 'dur') on = !!dUnit && btn.dataset.unit === dUnit && (btn.dataset.value || '') === dVal;
             if (g === 'freq' && on) freqOnChip = true;
             if (g === 'dur' && on) durOnChip = true;
@@ -71,7 +72,7 @@ export function bindPosologyPanel(root) {
 
         if (syncCustom) {
             const fc = $('input-pos-freq-custom');
-            if (fc) fc.value = !fKind || freqOnChip || fKind === 'prn' || fKind === 'once' ? '' : ({ daily: `${fVal}x`, days: `${fVal}d`, weekly: `${fVal}x/sem` }[fKind] ?? fVal);
+            if (fc) fc.value = !fKind || freqOnChip || ['prn', 'once', 'weekdays'].includes(fKind) ? '' : ({ daily: `${fVal}x`, days: `${fVal}d`, weekly: `${fVal}x/sem` }[fKind] ?? fVal);
             const dc = $('input-pos-dur-custom');
             if (dc) dc.value = !dUnit || durOnChip || dUnit === 'continuo' ? '' : `${dVal}${dUnit === 'semanas' ? 's' : dUnit === 'meses' ? 'm' : ''}`;
             fc?.classList.remove(INVALID);
@@ -164,6 +165,15 @@ export function bindPosologyPanel(root) {
             const same = $('input-pos-freq-kind').value === btn.dataset.kind && $('input-pos-freq-value').value === (btn.dataset.value || '');
             $('input-pos-freq-kind').value = same ? '' : btn.dataset.kind;
             $('input-pos-freq-value').value = same ? '' : (btn.dataset.value || '');
+            const fc = $('input-pos-freq-custom'); if (fc) { fc.value = ''; fc.classList.remove(INVALID); }
+        } else if (g === 'wday') {
+            // Dias da semana: seleção múltipla; ao marcar o primeiro, substitui qualquer outra frequência
+            const kindEl = $('input-pos-freq-kind'), valEl = $('input-pos-freq-value');
+            const current = kindEl.value === 'weekdays' ? (parseWeekdays(valEl.value) || []) : [];
+            const day = Number(btn.dataset.day);
+            const next = current.includes(day) ? current.filter(d => d !== day) : [...current, day].sort((a, b) => a - b);
+            kindEl.value = next.length ? 'weekdays' : '';
+            valEl.value = next.join(',');
             const fc = $('input-pos-freq-custom'); if (fc) { fc.value = ''; fc.classList.remove(INVALID); }
         } else if (g === 'dur') {
             const same = $('input-pos-dur-unit').value === btn.dataset.unit && $('input-pos-dur-value').value === (btn.dataset.value || '');

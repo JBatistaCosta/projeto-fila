@@ -2,7 +2,7 @@
 
 import { PrintUtils } from './PrintUtils.js';
 import { escapeHtml as esc } from '../utils/escapeHtml.js';
-import { DOSE_UNITS, ROUTES, FREQUENCY_CHIPS, SPACED_FREQUENCY_CHIPS, DURATION_CHIPS, DOSE_CHIPS } from '../utils/posology.js';
+import { DOSE_UNITS, ROUTES, FREQUENCY_CHIPS, SPACED_FREQUENCY_CHIPS, WEEKDAYS, DURATION_CHIPS, DOSE_CHIPS } from '../utils/posology.js';
 
 // Botão de atalho da posologia estruturada (o comportamento fica em PosologyPanel.js)
 const posChip = (group, data, label, title = '') =>
@@ -194,7 +194,7 @@ export const PrescriptionView = {
                                         <div class="flex flex-wrap items-center gap-1">
                                             <span class="w-14 font-bold text-gray-500">A cada</span>
                                             ${FREQUENCY_CHIPS.map(h => posChip('freq', { kind: 'interval', value: h }, h + 'h', `De ${h} em ${h} horas`)).join('')}
-                                            <input type="text" id="input-pos-freq-custom" class="w-16 border p-1 rounded text-center" placeholder="outro" title="Horas (5), vezes ao dia (3x), a cada N dias (3d) ou vezes por semana (2x/sem)">
+                                            <input type="text" id="input-pos-freq-custom" class="w-16 border p-1 rounded text-center" placeholder="outro" title="Horas (5), vezes ao dia (3x), a cada N dias (3d), vezes por semana (2x/sem) ou dias da semana (seg qua sex)">
                                             ${posChip('freq', { kind: 'prn', value: '' }, 'Se necessário')}
                                             ${posChip('freq', { kind: 'once', value: '' }, 'Dose única')}
                                             <input type="hidden" id="input-pos-freq-kind"><input type="hidden" id="input-pos-freq-value">
@@ -202,6 +202,11 @@ export const PrescriptionView = {
                                         <div class="flex flex-wrap items-center gap-1">
                                             <span class="w-14 font-bold text-gray-500">Ou</span>
                                             ${SPACED_FREQUENCY_CHIPS.map(c => posChip('freq', { kind: c.kind, value: c.value }, c.label)).join('')}
+                                        </div>
+                                        <div class="flex flex-wrap items-center gap-1">
+                                            <span class="w-14 font-bold text-gray-500">Dias</span>
+                                            ${WEEKDAYS.map(w => posChip('wday', { day: w.n }, w.short, w.plural)).join('')}
+                                            <span class="text-[10px] text-gray-400 ml-1">marque os dias da semana</span>
                                         </div>
                                         <div class="flex flex-wrap items-center gap-1">
                                             <span class="w-14 font-bold text-gray-500">Por</span>

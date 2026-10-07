@@ -1,7 +1,7 @@
 // Rodar com: node --test public/src/utils/posology.test.mjs
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { normalizePosology as norm, validatePosology as val, composePosology as comp, suggestTotal as total, parseFrequencyInput as pf, parseDurationInput as pd, FREQUENCY_CHIPS, DURATION_CHIPS, DOSE_CHIPS, SPACED_FREQUENCY_CHIPS } from './posology.js';
+import { normalizePosology as norm, validatePosology as val, composePosology as comp, suggestTotal as total, parseFrequencyInput as pf, parseDurationInput as pd, FREQUENCY_CHIPS, DURATION_CHIPS, DOSE_CHIPS, SPACED_FREQUENCY_CHIPS, parseWeekdays, WEEKDAYS } from './posology.js';
 
 const P = (o) => norm(o);
 
@@ -141,4 +141,45 @@ test('parseFrequencyInput: dias e semana', () => {
 
 test('botões de frequência espaçada são válidos', () => {
     for (const c of SPACED_FREQUENCY_CHIPS) assert.equal(val(P({ dose: { qty: '1', unit: 'mg' }, frequency: { kind: c.kind, value: String(c.value) } })).length, 0, c.label);
+});
+
+test('dias da semana: texto', () => {
+    const t = (v, extra = {}) => comp(P({ dose: { qty: '1', unit: 'comprimido' }, route: 'oral', frequency: { kind: 'weekdays', value: v }, ...extra }));
+    assert.equal(t('1,3,5'), 'Tomar 1 comprimido por via oral, às segundas, quartas e sextas.');
+    assert.equal(t('2,4'), 'Tomar 1 comprimido por via oral, às terças e quintas.');
+    assert.equal(t('6'), 'Tomar 1 comprimido por via oral, aos sábados.');
+    assert.equal(t('6,7'), 'Tomar 1 comprimido por via oral, aos sábados e domingos.');
+    assert.equal(t('1,6,7'), 'Tomar 1 comprimido por via oral, às segundas e aos sábados e domingos.');
+    assert.equal(t('1,2,3,4,5'), 'Tomar 1 comprimido por via oral, de segunda a sexta.');
+    assert.equal(t('1,2,3,4,5,6,7'), 'Tomar 1 comprimido por via oral, todos os dias.');
+    assert.equal(t('5,1,3,1'), 'Tomar 1 comprimido por via oral, às segundas, quartas e sextas.');
+    assert.equal(t('3', { duration: { unit: 'semanas', value: '4' } }), 'Tomar 1 comprimido por via oral, às quartas, por 4 semanas.');
+});
+
+test('dias da semana: parseWeekdays e validação', () => {
+    assert.deepEqual(parseWeekdays('3,1,5'), [1, 3, 5]);
+    for (const bad of ['', '0', '8', '1,x', '1.5', null, '1,2,3,4,5,6,7,1,2']) assert.equal(parseWeekdays(bad), null, String(bad));
+    const f = (v) => val(P({ dose: { qty: '1', unit: 'mg' }, frequency: { kind: 'weekdays', value: v } })).length;
+    assert.equal(f('1,3,5'), 0); assert.equal(f(''), 1); assert.equal(f('9'), 1);
+    assert.equal(WEEKDAYS.length, 7);
+});
+
+test('dias da semana: total sugerido', () => {
+    const t = (v, du, dv) => total(P({ dose: { qty: '1', unit: 'comprimido' }, frequency: { kind: 'weekdays', value: v }, duration: { unit: du, value: dv } }));
+    assert.deepEqual(t('1,3,5', 'semanas', '4'), { qty: '12', unit: 'comprimido' });
+    assert.deepEqual(t('2', 'semanas', '8'), { qty: '8', unit: 'comprimido' });
+    assert.deepEqual(t('1,3,5', 'dias', '10'), { qty: '5', unit: 'comprimido' }); // 3×10/7 = 4,3 → 5
+    assert.equal(t('1,3,5', 'continuo', ''), null);
+});
+
+test('parseFrequencyInput: dias da semana por extenso', () => {
+    assert.deepEqual(pf('seg qua sex'), { kind: 'weekdays', value: '1,3,5' });
+    assert.deepEqual(pf('Segunda, Quarta e Sexta'), { kind: 'weekdays', value: '1,3,5' });
+    assert.deepEqual(pf('terça e quinta'), { kind: 'weekdays', value: '2,4' });
+    assert.deepEqual(pf('terça-feira, quinta-feira'), { kind: 'weekdays', value: '2,4' });
+    assert.deepEqual(pf('sab/dom'), { kind: 'weekdays', value: '6,7' });
+    assert.deepEqual(pf('sex seg'), { kind: 'weekdays', value: '1,5' });
+    assert.deepEqual(pf('domingo'), { kind: 'weekdays', value: '7' });
+    for (const bad of ['seg xyz', 'segunda3', 'foo', 'semana']) assert.equal(pf(bad), null, bad);
+    assert.deepEqual(pf('semanal'), { kind: 'weekly', value: '1' }); // continua valendo
 });
