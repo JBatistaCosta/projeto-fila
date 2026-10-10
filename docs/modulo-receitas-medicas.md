@@ -37,7 +37,7 @@ Serve de base para melhorias e alterações. Levantamento feito por leitura de c
 | Ordem | Fonte (`source`) | Origem no Firestore |
 |---|---|---|
 | 1 | `personal` (favoritos) | `user_profiles/{uid}/medication_favorites` |
-| 2 | ~~Posologia só em texto livre~~ **Corrigido (entrada opcional)**: painel "Posologia estruturada" com botões de atalho (dose, intervalo em horas, duração) e caixa "outro", via e unidade em listas; o texto e o total são gerados sozinhos; `utils/posology.js` gera o texto, valida e sugere o total; o item guarda `posology` | `PrescriptionModal`, `PrescriptionView` | O texto livre continua sendo o que se imprime. `posology.in_sync` indica se o texto ainda corresponde à estrutura (falso se editado à mão ou vindo de protocolo). Modelos/protocolos antigos e itens sem a estrutura seguem como antes (`posology: null`). Ainda sem verificação clínica (problema 1) |
+| 2 | ~~Posologia só em texto livre~~ **Corrigido (entrada opcional)**: caixa de blocos coloridos (dose, via, a cada, durante, condição, momento, observação) com arrastar e soltar, atalhos em cada bloco e Σ para dose por fórmula; o texto e o total são gerados sozinhos; `utils/posology.js` gera o texto, valida e sugere o total; o item guarda `posology` | `PrescriptionModal`, `PrescriptionView` | O texto livre continua sendo o que se imprime. `posology.in_sync` indica se o texto ainda corresponde à estrutura (falso se editado à mão ou vindo de protocolo). Modelos/protocolos antigos e itens sem a estrutura seguem como antes (`posology: null`). Ainda sem verificação clínica (problema 1) |
 | 3 | `regular` / `institutional` | `institutions/{id}/standardized_medications` |
 | 4 | `global` | catálogo versionado (`getActiveCatalogRef`), via `search_terms`, EAN ou ANVISA |
 
@@ -151,27 +151,34 @@ posology: {
 }
 ```
 
-**Painel (menos cliques)** — `PrescriptionView` (markup) + `ui/PosologyPanel.js` (comportamento, sem Firebase):
+**Caixa de blocos** — `PrescriptionView` (frame `#pb-host`) + `ui/PosologyBlocks.js` (comportamento, sem Firebase) + `ui/MatrixPicker.js`
+(matriz da unidade do Total). Substitui o antigo painel de botões (`PosologyPanel.js`).
 
-| Campo | Botões de atalho | Caixa "outro" |
+- **Paleta** (`+ Dose`, `+ Via`, `+ A cada`, `+ Durante`, `+ Condição`, `+ Momento`, `+ Observação`): clicar adiciona o bloco ao fim da caixa e abre o menu dele; arrastar solta na posição desejada. Blocos únicos (todos menos Observação) não duplicam: clicar de novo abre o já existente.
+- **Cada bloco tem uma cor clara própria** (tokens `--pb-*` no CSS injetado por `PosologyBlocks.js`, sem depender do Tailwind compilado): Dose azul, Via verde-água, A cada âmbar, Durante violeta, Condição rosa, Momento laranja, Observação cinza.
+- **Reordenar**: arrastar dentro da caixa, setas ← → (bloco focado), ◀ ▶ no menu (toque); Delete/🗑 remove. **A dose fica sempre no início**; a frase segue a ordem dos blocos (ver acima). Bloco vazio fica tracejado; bloco inválido, com borda vermelha.
+- **Menu de cada bloco** (clicar no bloco; clicar de novo, Esc ou clicar fora fecha) reaproveita os atalhos de antes:
+
+| Bloco | Atalhos | Caixa "outro" |
 |---|---|---|
-| Dose | ½, 1, 2 | quantidade livre (aceita fórmula, ex.: `${teto(peso)}`). **Unidade** e **via** são botões que abrem uma matriz de opções (todas visíveis de uma vez, 7 por linha); clicar na opção marcada de novo desmarca |
-| A cada / Ou / Dias | 4h, 6h, 8h, 12h, 24h; "Se necessário"; "Dose única"; segunda linha: "A cada 2 dias", "A cada 3 dias", 1×, 2×, 3×/semana; terceira linha: Seg a Dom (seleção múltipla) | `5` ou `5h` ou `8/8` = de 5 em 5 horas; `3x` = 3 vezes ao dia; `3d` = a cada 3 dias; `2x/sem` = 2 vezes por semana; `semanal`; `seg qua sex` ou `terça e quinta` = nos dias da semana indicados (limites: 1 a 72 h; 1 a 24 vezes ao dia; 2 a 60 dias; 1 a 7 vezes por semana) |
-| Por | 3, 5, 7, 10, 14 dias; "Uso contínuo" | `21` ou `21d` = dias; `2s` = semanas; `1m` = meses |
+| Dose | ½, 1, 2; matriz de unidades (7 por linha) | quantidade livre (aceita fórmula, ex.: `${teto(peso)}`) |
+| Via | matriz com as 13 vias | — |
+| A cada | 4h, 6h, 8h, 12h, 24h; "Se necessário"; "Dose única"; A cada 2/3 dias, 1×/2×/3× por semana; Seg a Dom (seleção múltipla) | `5` ou `5h` ou `8/8` = de 5 em 5 horas; `3x` = 3 vezes ao dia; `3d` = a cada 3 dias; `2x/sem`; `semanal`; `seg qua sex` (limites: 1 a 72 h; 1 a 24 vezes ao dia; 2 a 60 dias; 1 a 7 vezes por semana) |
+| Durante | 3, 5, 7, 10, 14 dias; "Uso contínuo" | `21` ou `21d` = dias; `2s` = semanas; `1m` = meses |
+| Condição | dor, febre, náusea, cólica, coceira, falta de ar | texto livre (até 80 caracteres) |
+| Momento | em jejum, antes/após as refeições, manhã, noite, ao deitar | texto livre (até 80 caracteres) |
+| Observação | — | texto livre (até 200 caracteres); pode haver várias |
 
+- **Σ na dose**: passar o mouse (ou focar) no bloco Dose mostra círculos `½ 1 2 Σ`. O Σ abre o editor de fórmula: escolher um dos modelos (tabela abaixo) ou "Fórmula livre", preencher os números e ver a fórmula gerada e a memória de cálculo com o peso/idade do paciente; **Aplicar fórmula** grava `dose.qty` com `${...}` e `dose.formula_meta`. O bloco passa a mostrar `Σ 500 | mg`. Sem peso ou sem frequência que permita `doses_dia`, o editor avisa. "Remover fórmula" volta à dose numérica; digitar a dose à mão também desfaz o vínculo com o Σ.
+- **Fórmula livre em chips** (`utils/formulaTokens.js`): no Σ → "Fórmula livre" a conta é montada clicando, não digitando. A fórmula aparece como uma fila de chips coloridos com um cursor: **variáveis** (`peso`, `anos`, `meses`, `doses_dia`, azul), **funções** (`min(`, `max(`, `teto(`, `piso(`, `arredondar(`, `raiz(`, `div(`, `se(`, `ln(`, `log(`, roxo), **operadores** (+ − × ÷ ( ) , < > ≤ ≥ =) e **números** (caixa "Número": digitar e Enter; vírgula decimal vira ponto). Clicar numa ficha move o cursor para depois dela; ⌫ apaga a ficha antes do cursor; "Limpar" esvazia. A tela avisa quando falta fechar parêntese e mostra a fórmula gerada e o resultado com o peso do paciente. Ao trocar um modelo pronto por "Fórmula livre", a conta do modelo vira chips para ajustar; fórmulas antigas com partes que não viram chips abrem como texto, com a opção de montar de novo. Testes: `utils/formulaTokens.test.mjs`.
+- **O texto e o Total são gerados sozinhos** a cada alteração ("Tomar 1 comprimido por via oral, de 8/8 horas, por 7 dias." e, quando a conta é exata, 21 comprimidos), enquanto o campo ainda for o que a caixa escreveu (ou estiver vazio). Se o médico edita o texto, ou digita o Total, a caixa para de sobrescrevê-los. "Refazer texto" gera de novo e pede confirmação antes de substituir texto diferente.
+- Ao editar um item cujo texto ainda correspondia à estrutura (`in_sync`), a caixa volta a acompanhá-lo. Em modo de visualização a caixa fica somente leitura (`setReadOnly`).
 - Dias da semana: o texto sai como "às segundas, quartas e sextas", "aos sábados e domingos", "de segunda a sexta" ou "todos os dias"; `frequency` guarda `{ kind: 'weekdays', value: '1,3,5' }` (1 = segunda ... 7 = domingo). O Total sugerido usa a média semanal (dias escolhidos × dias do período ÷ 7, arredondado para cima), então é aproximado quando o período não é múltiplo de 7 dias.
-- Matriz de unidade/via: abre ao clicar no botão (só uma por vez), fecha ao escolher, ao clicar em outro lugar do modal ou com Esc. O botão passa a mostrar a opção escolhida. A **unidade do campo Total** (fora do painel) usa o mesmo mecanismo, com as 13 unidades de `PRESC_UNITS`; o campo oculto `#input-med-unit` guarda o valor e o rótulo do botão acompanha qualquer atribuição direta a `.value` (sugestão de unidade do catálogo, editar item, limpar).
-- Clicar de novo no botão marcado desmarca. Valor digitado em "outro" desmarca os botões; texto inválido deixa a caixa com borda vermelha e tira aquele campo da estrutura.
-- **O texto e o Total são gerados sozinhos** a cada escolha ("Tomar 1 comprimido por via oral, de 8/8 horas, por 7 dias." e, quando a conta é exata, 21 comprimidos),
-  enquanto o campo ainda for o que o painel escreveu (ou estiver vazio). Se o médico edita o texto, ou digita o Total, o painel para de sobrescrevê-los.
-  "Refazer texto" gera de novo e pede confirmação antes de substituir texto diferente.
-- Ao editar um item cujo texto ainda correspondia à estrutura (`in_sync`), o painel volta a acompanhá-lo.
-- Valores inválidos (dose ≤ 0, intervalo fracionado, duração negativa) impedem adicionar o item.
-- Testes: `utils/posology.test.mjs` (lógica) e `tests/browser/posologyPanel.e2e.mjs` (navegador, instruções no cabeçalho).
+- Matriz de unidade do **Total** (`MatrixPicker.js`): abre ao clicar no botão, fecha ao escolher, ao clicar em outro lugar ou com Esc; o campo oculto `#input-med-unit` guarda o valor e o rótulo do botão acompanha qualquer atribuição direta a `.value` (sugestão de unidade do catálogo, editar item, limpar).
+- Valores inválidos (dose ≤ 0, intervalo fracionado, duração negativa, textos longos demais) deixam o bloco com borda vermelha e impedem adicionar o item.
+- Testes: `utils/posology.test.mjs` e `utils/doseFormulas.test.mjs` (lógica) e `tests/browser/posologyBlocks.e2e.mjs` (navegador: paleta, arrastar e soltar, teclado, menus, Σ, texto/total automáticos; instruções no cabeçalho).
 
-**Caixa de blocos (em construção)** — a posologia estruturada vai virar uma caixa de blocos coloridos
-(Dose, Via, A cada, Durante, Condição, Momento, Observação), que se arrastam e se reordenam, com Σ no bloco Dose
-para calcular a dose por fórmula. Já pronto (sem tela ainda):
+**Modelo de dados da caixa de blocos** (`utils/posology.js` e `utils/doseFormulas.js`):
 
 - **Campos novos** (opcionais; itens antigos continuam iguais e geram o mesmo texto):
 

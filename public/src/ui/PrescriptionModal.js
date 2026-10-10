@@ -24,7 +24,8 @@ import { isStandardizedForInstitution } from '../utils/standardization.js';
 import { inferPrescUnit, composeTotalString, parseTotalString } from '../utils/prescUnits.js';
 import { getTarjaInfo, getTipoReceita } from '../utils/controlType.js';
 import { validatePosology, composePosology } from '../utils/posology.js';
-import { bindPosologyPanel } from './PosologyPanel.js';
+import { bindPosologyBlocks } from './PosologyBlocks.js';
+import { bindMatrixPicker } from './MatrixPicker.js';
 import { dosesPerDay, usesDosesPerDay } from '../utils/doseFormulas.js';
 
 // Reexportado: MedicationProfileModal importa daqui
@@ -254,7 +255,17 @@ export class PrescriptionModal {
         };
 
         // Posologia estruturada → gera o texto da posologia (e sugere o total, se estiver vazio)
-        this._posology = bindPosologyPanel(this.container);
+        this._posology = bindPosologyBlocks(this.container, {
+            getContext: () => {
+                const dob = document.getElementById('presc-dob')?.value || '';
+                const c = this.prepareContext(document.getElementById('presc-weight')?.value || '', dob);
+                return { peso: c.peso, anos: c.anos, meses: c.meses, hasAge: !!dob };
+            },
+            previewFormula: (formula, extra) => this.resolveFormulas(formula, document.getElementById('presc-weight')?.value || '', document.getElementById('presc-dob')?.value || '', extra),
+            onHelp: () => showFormulaHelp(),
+        });
+        bindMatrixPicker(this.container, { kind: 'total', hiddenId: 'input-med-unit' });
+        if (this._isViewOnly) this._posology.setReadOnly(true);
         const btnPosGen = this.container.querySelector('#btn-pos-generate');
         if (btnPosGen) btnPosGen.onclick = () => this.handleGeneratePosology();
 
