@@ -28,6 +28,7 @@ import { suggestAdministration } from '../utils/medSuggest.js';
 import { validatePosology, composePosology } from '../utils/posology.js';
 import { bindPosologyBlocks } from './PosologyBlocks.js';
 import { bindMatrixPicker } from './MatrixPicker.js';
+import { bindTotalSigma } from './TotalSigma.js';
 import { dosesPerDay, usesDosesPerDay } from '../utils/doseFormulas.js';
 
 // Reexportado: MedicationProfileModal importa daqui
@@ -192,8 +193,30 @@ export class PrescriptionModal {
 
     /** Esquece o medicamento escolhido na busca (e as sugestões de via/unidade que vieram dele). */
     _clearPicked() {
-        if (this._pickedMed) this._posology?.setSuggestions(null);
+        if (this._pickedMed) { this._posology?.setSuggestions(null); this._totalSigma?.hide(); }
         this._pickedMed = null;
+    }
+
+    /**
+     * Dados para o Σ do Total: posologia estruturada válida e dose numérica (resolvendo fórmula com peso/idade).
+     * `problems` explica o que falta.
+     */
+    _totalInput() {
+        const posology = this.readStructuredPosology();
+        if (!posology) return { problems: ['Monte a posologia em blocos (dose, frequência e duração) para calcular o total.'] };
+        const errors = validatePosology(posology);
+        if (errors.length) return { problems: [errors[0]] };
+
+        const weightVal = document.getElementById('presc-weight')?.value || '';
+        const dobVal = document.getElementById('presc-dob')?.value || '';
+        let doseText = String(posology.dose?.qty ?? '');
+        if (doseText.includes('${')) {
+            const r = this.resolveFormulas(doseText, weightVal, dobVal, { doses_dia: dosesPerDay(posology.frequency) });
+            if (r.problems.length) return { problems: [`Dose: ${r.problems[0]}`] };
+            doseText = r.text;
+        }
+        const doseValue = parseFloat(doseText.replace(',', '.'));
+        return { posology, doseValue, display: this._pickedMed?.display || null, problems: [] };
     }
 
     enableFormulaPreview(input, previewId) {
@@ -273,7 +296,16 @@ export class PrescriptionModal {
             onHelp: () => showFormulaHelp(),
         });
         bindMatrixPicker(this.container, { kind: 'total', hiddenId: 'input-med-unit' });
-        if (this._isViewOnly) this._posology.setReadOnly(true);
+        // Σ do Total: calcula pela posologia + embalagem e deixa ajustar a fórmula em chips
+        this._totalSigma = bindTotalSigma(this.container, {
+            getInput: () => this._totalInput(),
+            getPeso: () => this.prepareContext(document.getElementById('presc-weight')?.value || '', document.getElementById('presc-dob')?.value || '').peso,
+            evaluate: (formula, vars) => formulaEngine.evaluate(
+                formula,
+                { ...this.prepareContext(document.getElementById('presc-weight')?.value || '', document.getElementById('presc-dob')?.value || ''), ...vars }
+            ),
+        });
+        if (this._isViewOnly) { this._posology.setReadOnly(true); this._totalSigma.setReadOnly(true); }
         const btnPosGen = this.container.querySelector('#btn-pos-generate');
         if (btnPosGen) btnPosGen.onclick = () => this.handleGeneratePosology();
 
@@ -1459,6 +1491,7 @@ export class PrescriptionModal {
             document.getElementById('input-med-special').value = 'false';
             this.selectedMedication = null;
             this._clearPicked();
+            this._totalSigma?.hide();
             this.clearStructuredPosology();
             const addCard = document.getElementById('med-selected-card');
             if (addCard) addCard.classList.add('hidden');

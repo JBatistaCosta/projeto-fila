@@ -188,10 +188,12 @@ export const PrescriptionView = {
                                            class="w-14 border p-2 rounded text-center text-sm focus:ring-2 ring-blue-200 outline-none"
                                            placeholder="Qtd">
                                     ${posPicker('total', 'unidade', 'flex-1 min-w-0 p-2 text-sm font-medium text-left truncate')}<input type="hidden" id="input-med-unit">
+                                    <button type="button" id="btn-total-sigma" class="shrink-0 rounded border text-base font-bold" style="width:34px;background:#fef9c3;border-color:#facc15;color:#713f12" title="Calcular o total automaticamente (posologia + embalagem), com a conta à mostra">Σ</button>
                                 </div>
                                 <div id="preview-total" class="text-[10px] text-blue-600 mt-0.5 min-h-[14px]"></div>
                             </div>
                             ${posMatrix('total', PRESC_UNITS.filter(u => u.value).map(u => ({ value: u.value, label: u.label })), 'md:col-span-12')}
+                            <div id="total-sigma-panel" class="md:col-span-12" hidden></div>
                             
                             <div class="md:col-span-12 relative mt-2">
                                 <div class="flex justify-between items-center mb-1">

@@ -50,7 +50,7 @@ export function formatConcentration(text) {
 /**
  * Monta `display` a partir de um documento de medicamento (catálogo global, catálogo local ou favorito).
  * @returns {{ brand: string|null, generic: string, concentration: string, presentation: string, form: string,
- *             substances: Array<{ name: string, dosage: string|null }> } | null}
+ *             substances: Array<{ name: string, dosage: string|null }>, volume: string, packaging: string } | null}
  */
 export function buildMedDisplay(v) {
     if (!v) return null;
@@ -74,7 +74,10 @@ export function buildMedDisplay(v) {
 
     const presentation = clean(v.presentation) || [form, clean(v.unit_volume)].filter(Boolean).join(', ');
     if (!generic && !brand) return null;
-    return { brand, generic, concentration, presentation, form, substances };
+    // Embalagem (para calcular o Total): volume por unidade e recipientes, como vêm do catálogo
+    const volume = clean(v.unit_volume);
+    const packaging = Array.isArray(v.packaging_expanded) ? v.packaging_expanded.join('|') : clean(v.packaging_expanded);
+    return { brand, generic, concentration, presentation, form, substances, volume, packaging };
 }
 
 const joinSubstances = (list) => list.map(s => (s.dosage ? `${s.name} ${s.dosage}` : s.name)).join(' + ');

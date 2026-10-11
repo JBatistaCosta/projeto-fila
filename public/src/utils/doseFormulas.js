@@ -3,17 +3,13 @@
 // Os modelos só montam a conta a partir dos números que o médico digita: NÃO são recomendação de dose.
 // A fórmula gerada usa a sintaxe do FormulaEngine (${...}) e é resolvida ao adicionar o item, como hoje.
 
+import { dosesPerDayOf } from './posology.js';
+
 /**
  * Doses por dia a partir da frequência da posologia (variável `doses_dia` das fórmulas).
  * Só faz sentido para "de X em X horas" e "X vezes ao dia"; nos demais casos devolve null.
  */
-export function dosesPerDay(frequency) {
-    const n = parseFloat(String(frequency?.value ?? '').replace(',', '.'));
-    if (!Number.isFinite(n) || n <= 0) return null;
-    if (frequency.kind === 'interval') return 24 / n;
-    if (frequency.kind === 'daily') return n;
-    return null;
-}
+export const dosesPerDay = dosesPerDayOf;
 
 /**
  * Modelos prontos. `params`: campos que o médico preenche (X, MAX, CONC).

@@ -404,7 +404,16 @@ Aplicar 1 aplicação por via tópica, de 12/12 horas, por 7 dias.   ← posolog
   Pendente: as listas A e B (notificação de receita) ainda **não** são associadas a um tipo de receita em `getTipoReceita` (hoje caem em "Receituário Simples"); o selo mostra só o código e a lista até isso ser definido.
 - **Alertas ao escolher/adicionar** (não bloqueiam): uso hospitalar (aviso ao escolher o medicamento) e **princípio ativo repetido** (`findSharedIngredients`: mesma substância, mesmo com nome comercial diferente, já na receita).
 - **Não muda:** tarja e registro ANVISA continuam fora da impressão (decisão registrada: não imprimir por enquanto).
-- Testes: `utils/medDisplay.test.mjs`, `utils/medSuggest.test.mjs`, `utils/controlType.test.mjs` (selo da lista), `ui/PrescriptionView.med.test.mjs` (lista e impressão) e `tests/browser/posologyBlocks.e2e.mjs` (passo 20, sugestões).
+- Testes: `utils/medDisplay.test.mjs`, `utils/medSuggest.test.mjs`, `utils/totalCalc.test.mjs`, `utils/controlType.test.mjs` (selo da lista), `ui/PrescriptionView.med.test.mjs` (lista e impressão) e `tests/browser/posologyBlocks.e2e.mjs` (passo 20, sugestões).
+
+- **Σ do campo Total** (`ui/TotalSigma.js` + `utils/totalCalc.js`, botão Σ ao lado da unidade): **um clique calcula** o total pela posologia e pela embalagem e **mostra a conta**:
+  - unidade contável (comprimido, cápsula, ampola...): dose × doses no período, arredondado para cima (`1 comprimido × 21 doses = 21 comprimidos`);
+  - dose em mL ou g com o tamanho da embalagem no catálogo (`display.volume` = `unit_volume`, ou o texto da apresentação, ex.: "Bisnaga 3,5 g"): converte em frascos/bisnagas, arredondando para cima
+    (`5 mL × 21 doses = 105 mL ÷ 150 mL por frasco = 0,7 → 1 frasco`); a unidade da embalagem vem de `inferPrescUnit`;
+  - mL/g sem tamanho da embalagem: sugere o volume total e avisa; gotas, aplicações, mg etc.: não calcula sozinho e explica o motivo; uso contínuo não tem total fixo.
+  - **Ajustar fórmula** abre o editor em chips (`ui/FormulaChips.js`, reaproveitável) com as variáveis `dose`, `doses_total`, `dias`, `doses_dia`, `volume_embalagem` e `peso` (as indisponíveis ficam riscadas) e o resultado ao vivo;
+    **Aplicar** grava o número no Total (a fórmula não fica no campo); **Desfazer** restaura o total de antes do Σ. O Σ não muda o Total sozinho depois: clique de novo se mudar a posologia.
+  - `countDoses(p)` (`utils/posology.js`) é a conta de doses no período, compartilhada com `suggestTotal`.
 
 ### 11.7 Não analisado
 
