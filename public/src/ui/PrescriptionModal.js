@@ -53,7 +53,7 @@ import { formatMedicalName } from '../modules/catalogModule.js';
 import { bodySurfaceArea } from '../utils/bodySurface.js';
 import { parseAllergies, describeCondition, ASPECTS } from '../utils/caseLogic.js';
 import { applyCasesToItem, buildCaseResult } from '../utils/caseItem.js';
-import { checkReceitaRequirements } from '../utils/receitaRules.js';
+import { checkReceitaRequirements, isAnabolizante, isValidCid10 } from '../utils/receitaRules.js';
 
 /** Extrai só o nome da classe terapêutica, removendo o código numérico */
 function getTherapeuticClassShort(therapeuticClass) {
@@ -112,6 +112,8 @@ export class PrescriptionModal {
     }
 
     open(patientData, isViewOnly = false) {
+        // CID do atendimento só pré-preenche o campo do item se tiver formato de CID-10 (J45, J45.0)
+        if (patientData && patientData.cid) patientData.cid = isValidCid10(patientData.cid) ? String(patientData.cid).trim().toUpperCase() : '';
         this.patientData = patientData;
         this.items = [];
         this._isViewOnly = isViewOnly;
@@ -153,7 +155,8 @@ export class PrescriptionModal {
             } catch (e) { /* draft corrompido — ignora */ }
         }
         this.bindBodyMetrics();
-        ['presc-cpf', 'presc-cid'].forEach(id => document.getElementById(id)?.addEventListener('input', () => this.updateRequirementsNote()));
+        document.getElementById('presc-cpf')?.addEventListener('input', () => this.updateRequirementsNote());
+        document.getElementById('input-med-cid')?.addEventListener('input', (e) => { e.target.value = e.target.value.toUpperCase(); e.target.classList.remove('border-red-400'); });
         this.updateRequirementsNote();
     }
 
@@ -162,13 +165,12 @@ export class PrescriptionModal {
         try { return JSON.parse(localStorage.getItem('doctorSettings') || '{}').cpf || ''; } catch { return ''; }
     }
 
-    /** Dados obrigatórios conforme os medicamentos da receita (CPF do paciente, CPF do prescritor e CID-10). */
+    /** Dados obrigatórios conforme os medicamentos da receita (CPF do paciente e do prescritor, e o CID-10 de cada anabolizante). */
     checkRequirements() {
         return checkReceitaRequirements({
             items: this.items,
             patientCpf: document.getElementById('presc-cpf')?.value || '',
             prescriberCpf: this.getPrescriberCpf(),
-            cid: document.getElementById('presc-cid')?.value || '',
         });
     }
 
@@ -179,10 +181,8 @@ export class PrescriptionModal {
         const r = this.checkRequirements();
         note.classList.toggle('hidden', r.problems.length === 0);
         note.innerHTML = r.problems.map(p => `⚠ ${esc(p)}`).join('<br>');
-        document.getElementById('presc-cid-req')?.classList.toggle('hidden', !r.needs.cid);
         const mark = (id, bad) => document.getElementById(id)?.classList.toggle('border-red-400', !!bad);
         mark('presc-cpf', r.needs.patientCpf && r.problems.some(p => p.includes('do paciente')));
-        mark('presc-cid', r.needs.cid && r.problems.some(p => p.includes('CID-10')));
     }
 
     /** Bloqueia salvar/imprimir enquanto faltar dado obrigatório. */
@@ -292,6 +292,14 @@ export class PrescriptionModal {
     _clearPicked() {
         if (this._pickedMed) { this._posology?.setSuggestions(null); this._totalSigma?.hide(); }
         this._pickedMed = null;
+        this.updateCidRequirement();
+    }
+
+    /** O medicamento escolhido é anabolizante (C5)? Então o CID-10 do item é obrigatório (asterisco no campo). */
+    updateCidRequirement() {
+        const need = isAnabolizante(this._pickedMed?.control_type);
+        document.getElementById('med-cid-req')?.classList.toggle('hidden', !need);
+        return need;
     }
 
     /**
@@ -448,8 +456,7 @@ export class PrescriptionModal {
                     cpf: document.getElementById('presc-cpf')?.value || '',
                     weight: document.getElementById('presc-weight')?.value || '',
                     address: document.getElementById('presc-address')?.value || '',
-                    birthdate: document.getElementById('presc-dob')?.value || '',
-                    cid: (document.getElementById('presc-cid')?.value || '').trim().toUpperCase()
+                    birthdate: document.getElementById('presc-dob')?.value || ''
                 };
 
                 const receitaId = this.patientData?.receitaId || ('rx_' + Date.now() + '_' + Math.random().toString(36).substr(2, 9));
@@ -652,6 +659,7 @@ export class PrescriptionModal {
                                 // Cópia dos dados de exibição (marca, concentração, apresentação, substâncias) para a receita
                                 display:           (() => { try { return JSON.parse(el.dataset.display || 'null'); } catch (_) { return null; } })(),
                             };
+                            this.updateCidRequirement();
 
                             // Compõe: Nome + Concentração + Forma farmacêutica
                             nameInput.value = [selectedName, formatConcentration(selectedConc), selectedForm]
@@ -1553,7 +1561,12 @@ export class PrescriptionModal {
             caseResult = buildCaseResult(ev, this.readPatientForCases());
         }
 
+        // CID-10 do item (indicação): obrigatório para anabolizante (lista C5)
+        const cidEl = document.getElementById('input-med-cid');
+        const cid = (cidEl?.value || '').trim().toUpperCase();
         if (name && usage) {
+            if (cid && !isValidCid10(cid)) { cidEl?.classList.add('border-red-400'); cidEl?.focus(); return Toast.error('CID-10 inválido. Use o formato J45 ou J45.0.'); }
+            if (!cid && this.updateCidRequirement()) { cidEl?.classList.add('border-red-400'); cidEl?.focus(); return Toast.error('Informe o CID-10 deste medicamento (obrigatório para anabolizante).'); }
             let processedUsage = usage;
             let processedTotal = total;
 
@@ -1617,6 +1630,8 @@ export class PrescriptionModal {
                 // Casos (árvore condição → prescrição) e o caso que valeu para este paciente; null se não usa casos
                 cases: casesTree,
                 case_result: caseResult,
+                // CID-10 (indicação) deste medicamento; vazio se não informado
+                cid,
                 // Dados do catálogo (tarja, registro...) quando o item foi escolhido na busca; null se digitado à mão
                 catalog: this._pickedMed ? pickedCatalog : null,
                 isObs: false
@@ -1643,6 +1658,7 @@ export class PrescriptionModal {
             this._totalSigma?.hide();
             this.clearStructuredPosology();
             this._cases?.clear();
+            if (cidEl) cidEl.value = this.patientData?.cid || '';
             const addCard = document.getElementById('med-selected-card');
             if (addCard) addCard.classList.add('hidden');
             const addWrapper = document.getElementById('med-name-input-wrapper');
@@ -1657,7 +1673,7 @@ export class PrescriptionModal {
 
     /** Itens para guardar como modelo: o resultado do caso (`case_result`) é do paciente atual, não do modelo. */
     itemsForTemplate() {
-        return this.items.map(({ case_result, ...rest }) => rest);
+        return this.items.map(({ case_result, cid, ...rest }) => rest);
     }
 
     /** Resumo dos casos de um item para as prévias dos modelos. */
@@ -1837,7 +1853,6 @@ export class PrescriptionModal {
                 ? this.calculateDisplayAge(document.getElementById('presc-dob').value)
                 : '',
             items: this.items,
-            cid: (document.getElementById('presc-cid')?.value || '').trim().toUpperCase(),
             prescriberCpf: this.getPrescriberCpf(),
             institution: this.institutionData
         };
@@ -1979,6 +1994,9 @@ export class PrescriptionModal {
             this.refreshList();
 
             this._cases?.setTree(item.cases || null);
+            const editCid = document.getElementById('input-med-cid');
+            if (editCid) editCid.value = item.cid || '';
+            this.updateCidRequirement();
             document.getElementById('input-med-usage').focus();
         };
     }

@@ -47,16 +47,23 @@ test('antimicrobiano e GLP-1 (tarja vermelha) não exigem CPF', () => {
     assert.equal(check({ items: [med('Semaglutida', 'Tarja Vermelha'), med('Cefalexina', 'Tarja Amarela')] }).ok, true);
 });
 
-test('anabolizante (C5) exige também CPF do prescritor e CID-10', () => {
-    const items = [med('Oxandrolona', 'C5')];
-    const r = check({ items, patientCpf: CPF });
+test('anabolizante (C5) exige também CPF do prescritor e CID-10 em cada item', () => {
+    const item = (cid) => ({ ...med('Oxandrolona', 'C5'), cid });
+    const r = check({ items: [item('')], patientCpf: CPF });
     assert.equal(r.ok, false);
     assert.equal(r.problems.length, 2);
     assert.match(r.problems.join(' '), /seu CPF/);
-    assert.match(r.problems.join(' '), /CID-10/);
-    assert.equal(check({ items, patientCpf: CPF, prescriberCpf: CPF, cid: 'E29.1' }).ok, true);
-    assert.match(check({ items, patientCpf: CPF, prescriberCpf: CPF, cid: 'xx' }).problems[0], /CID-10 inválido/);
-    assert.match(check({ items, patientCpf: CPF, prescriberCpf: '123', cid: 'E29.1' }).problems[0], /CPF do profissional é inválido/);
+    assert.match(r.problems.join(' '), /CID-10 de Oxandrolona/);
+    assert.equal(check({ items: [item('E29.1')], patientCpf: CPF, prescriberCpf: CPF }).ok, true);
+    assert.match(check({ items: [item('xx')], patientCpf: CPF, prescriberCpf: CPF }).problems[0], /CID-10 inválido em Oxandrolona/);
+    assert.match(check({ items: [item('E29.1')], patientCpf: CPF, prescriberCpf: '123' }).problems[0], /CPF do profissional é inválido/);
+});
+
+test('CID-10 é por item: só o C5 é cobrado; outros itens não precisam', () => {
+    const r = check({ items: [{ ...med('Diazepam', 'B1') }, { ...med('Oxandrolona', 'C5'), cid: 'E29.1' }], patientCpf: CPF, prescriberCpf: CPF });
+    assert.equal(r.ok, true);
+    const r2 = check({ items: [{ ...med('Diazepam', 'B1') }, { ...med('Oxandrolona', 'C5'), cid: '' }], patientCpf: CPF, prescriberCpf: CPF });
+    assert.equal(r2.problems.length, 1);
 });
 
 test('só um C5 na receita já exige; outros controlados exigem só o CPF do paciente', () => {

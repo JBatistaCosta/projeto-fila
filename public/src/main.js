@@ -7831,7 +7831,8 @@ window.abrirPrescricao = function (btn) {
         address: btn.dataset.endereco || '',
         gender: btn.dataset.gender || '',
         height: btn.dataset.altura || '',
-        allergies: btn.dataset.alergias || ''
+        allergies: btn.dataset.alergias || '',
+        cid: btn.dataset.cid || ''
     };
 
     state.prescModal.onSave = async (prescriptionData) => {
@@ -8041,7 +8042,8 @@ window.openCertificate = async function (btn) {
         address: btn.dataset.endereco || '',
         gender: btn.dataset.gender || '',
         height: btn.dataset.altura || '',
-        allergies: btn.dataset.alergias || ''
+        allergies: btn.dataset.alergias || '',
+        cid: btn.dataset.cid || ''
     };
 
     state.certModal.onSave = async (certData) => {

@@ -2,7 +2,7 @@
 // Dados obrigatórios da receita conforme o medicamento (funções puras):
 //  - CPF do paciente: obrigatório em receita de medicamento controlado (listas A, B, C da Portaria 344/98 e tarja preta);
 //    não vale para antimicrobianos nem análogos de GLP-1 (RDC Anvisa 1.000/2025).
-//  - Anabolizantes (lista C5): além disso, CPF do profissional prescritor e CID-10 do paciente obrigatórios.
+//  - Anabolizantes (lista C5): além disso, CPF do profissional prescritor e CID-10 do medicamento (campo `cid` de cada item).
 // O sistema só confere o que foi digitado; as regras mudam por RDC da Anvisa (ver docs/modulo-receitas-medicas.md).
 
 import { getListaCode, exigeReceitaEspecial } from './controlType.js';
@@ -32,10 +32,10 @@ export const exigeCpfPaciente = (controlType) => exigeReceitaEspecial(controlTyp
 
 /**
  * Confere os dados obrigatórios da receita.
- * @param {{ items: object[], patientCpf?: string, prescriberCpf?: string, cid?: string }} r
+ * @param {{ items: object[], patientCpf?: string, prescriberCpf?: string }} r   (o CID-10 é de cada item: `item.cid`)
  * @returns {{ ok: boolean, problems: string[], needs: { patientCpf: boolean, prescriberCpf: boolean, cid: boolean }, controlled: string[], anabolic: string[] }}
  */
-export function checkReceitaRequirements({ items = [], patientCpf = '', prescriberCpf = '', cid = '' } = {}) {
+export function checkReceitaRequirements({ items = [], patientCpf = '', prescriberCpf = '' } = {}) {
     const meds = items.filter(i => !i.isObs && i.catalog?.control_type);
     const controlled = meds.filter(i => exigeCpfPaciente(i.catalog.control_type)).map(i => i.name);
     const anabolic = meds.filter(i => isAnabolizante(i.catalog.control_type)).map(i => i.name);
@@ -50,9 +50,9 @@ export function checkReceitaRequirements({ items = [], patientCpf = '', prescrib
         if (!onlyDigits(prescriberCpf)) problems.push(`Cadastre o seu CPF em "Dados do profissional" (obrigatório para anabolizante: ${anabolic.join(', ')}).`);
         else if (!isValidCpf(prescriberCpf)) problems.push('O CPF do profissional é inválido. Confira em "Dados do profissional".');
     }
-    if (needs.cid) {
-        if (!String(cid ?? '').trim()) problems.push(`Informe o CID-10 (obrigatório para anabolizante: ${anabolic.join(', ')}).`);
-        else if (!isValidCid10(cid)) problems.push('CID-10 inválido. Use o formato J45 ou J45.0.');
+    for (const it of meds.filter(i => isAnabolizante(i.catalog.control_type))) {
+        if (!String(it.cid ?? '').trim()) problems.push(`Informe o CID-10 de ${it.name} (obrigatório para anabolizante).`);
+        else if (!isValidCid10(it.cid)) problems.push(`CID-10 inválido em ${it.name}. Use o formato J45 ou J45.0.`);
     }
     return { ok: problems.length === 0, problems, needs, controlled, anabolic };
 }
