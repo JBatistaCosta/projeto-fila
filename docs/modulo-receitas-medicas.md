@@ -187,7 +187,8 @@ posology: {
     ...,
     condition: 'dor',              // CONDITIONS: dor, febre, nausea, colica, prurido, falta_ar — ou texto livre
     timing: 'jejum',               // TIMINGS: jejum, antes_refeicoes, apos_refeicoes, manha, noite, ao_deitar — ou texto livre
-    notes: ['Não ingerir com leite'],  // observações livres (até 200 caracteres cada)
+    notes: ['+ 10ml AD', 'ao deitar'],  // observações livres (até 200 caracteres cada)
+    note_modes: ['inline', 'sentence'], // por observação: 'inline' = na posição do bloco; 'sentence' = frase separada no fim (padrão se ausente)
     order: ['dose', 'condition', 'frequency', 'route', 'duration', 'note:0'],  // só gravado se diferente do padrão
     dose: { qty: '${min(10*peso, 500)}', unit: 'mg',
             formula_meta: { template: 'mgkg_dose', params: { x: '10', max: '500' } } }  // quando a dose veio do Σ
@@ -197,7 +198,7 @@ posology: {
 - **Frase pela ordem dos blocos** (`composePosology` + `normalizeOrder`): ordem padrão
   `dose, route, frequency, timing, duration, condition`, observações no fim; a dose fica sempre no início; a via
   logo depois da dose fica colada ("Tomar 1 comprimido por via oral"); com uma condição, "se necessário" é omitido
-  ("Tomar 1 comprimido, se febre."); observações viram frases próprias depois da frase principal.
+  ("Tomar 1 comprimido, se febre."); observações em modo `sentence` viram frases próprias depois da frase principal (comportamento dos itens antigos); em modo `inline` (padrão ao criar o bloco) entram **na posição do bloco**: texto que começa com `+`, `-`, `/` ou `(` cola na parte anterior (`12,8 mL + 10ml AD`), os demais entram depois de vírgula (`..., ao deitar, por 7 dias`). Arrastar o bloco muda onde a observação aparece. No menu da observação, "Entra: Na posição do bloco / Frase separada no fim" (bloco em frase separada mostra o rótulo "Obs. fim").
   Ex.: "Tomar 1 comprimido por via oral, de 8/8 horas, em jejum, por 7 dias, se dor. Não ingerir com leite."
 - **Modelos do Σ** (`utils/doseFormulas.js`) — ajudam a montar a conta, **não recomendam dose**:
 

@@ -135,7 +135,13 @@ export function normalizePosology(raw = {}) {
 
     const condition = String(raw.condition ?? '').trim();
     const timing    = String(raw.timing ?? '').trim();
-    const notes     = (Array.isArray(raw.notes) ? raw.notes : []).map(n => String(n ?? '').trim()).filter(Boolean);
+    // Observações: cada uma tem um modo ('inline' = entra na posição do bloco; 'sentence' = frase separada no fim,
+    // que é o padrão de itens antigos sem `note_modes`). Os modos acompanham as observações que sobram após limpar vazias.
+    const rawModes  = Array.isArray(raw.note_modes) ? raw.note_modes : [];
+    const notePairs = (Array.isArray(raw.notes) ? raw.notes : [])
+        .map((n, i) => ({ text: String(n ?? '').trim(), mode: rawModes[i] === 'inline' ? 'inline' : 'sentence' }))
+        .filter(x => x.text);
+    const notes     = notePairs.map(x => x.text);
 
     const p = {
         dose:      (doseQty || doseUnit) ? { qty: doseQty, unit: doseUnit } : null,
@@ -153,6 +159,7 @@ export function normalizePosology(raw = {}) {
     if (condition) p.condition = condition;
     if (timing) p.timing = timing;
     if (notes.length) p.notes = notes;
+    if (notePairs.some(x => x.mode === 'inline')) p.note_modes = notePairs.map(x => x.mode);
     if (!(p.dose || p.route || p.frequency || p.duration || p.condition || p.timing || p.notes)) return null;
     if (Array.isArray(raw.order) && raw.order.length) {
         const order = normalizeOrder(raw.order, p);
@@ -276,7 +283,8 @@ function noteSentence(n) {
  * Ex.: "Tomar 1 comprimido por via oral, de 8/8 horas, por 7 dias."
  * - A dose abre a frase (verbo escolhido pela via); a via logo após a dose fica colada a ela.
  * - Dose única não leva duração; "se necessário" some quando há uma condição (ex.: "se dor").
- * - Observações livres viram frases próprias depois da frase principal.
+ * - Observações livres: em modo 'inline' entram na posição do bloco (texto que começa com + - / ( cola na parte anterior);
+ *   em modo 'sentence' (padrão de itens antigos) viram frases próprias depois da frase principal.
  * Sem dose não gera texto ('').
  */
 export function composePosology(p) {
@@ -299,14 +307,26 @@ export function composePosology(p) {
     const order = normalizeOrder(p.order, p);
     const parts = [`${verb} ${dose}`];
     const notes = [];
+    let prev = 'dose';   // último bloco que entrou na frase (observação em frase separada não conta)
     for (let i = 1; i < order.length; i++) {
         const key = order[i];
-        if (key.startsWith('note:')) { notes.push(noteSentence(p.notes?.[Number(key.slice(5))])); continue; }
+        if (key.startsWith('note:')) {
+            const idx = Number(key.slice(5));
+            const raw = String(p.notes?.[idx] ?? '').trim();
+            if (!raw) continue;
+            if (p.note_modes?.[idx] !== 'inline') { notes.push(noteSentence(raw)); continue; }
+            // observação dentro da frase, na posição do bloco: "+ 10ml AD" cola na parte anterior; as demais entram após vírgula
+            if (/^[+\-/(]/.test(raw)) parts[parts.length - 1] += ` ${raw}`;
+            else parts.push(raw);
+            prev = key;
+            continue;
+        }
         const text = segText[key];
         if (!text) continue;
         // via logo após a dose: "Tomar 1 comprimido por via oral" (sem vírgula)
-        if (key === 'route' && order[i - 1] === 'dose') parts[0] += ` ${text}`;
+        if (key === 'route' && prev === 'dose') parts[0] += ` ${text}`;
         else parts.push(text);
+        prev = key;
     }
     return [parts.join(', ') + '.', ...notes.filter(Boolean)].join(' ');
 }

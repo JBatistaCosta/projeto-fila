@@ -256,3 +256,40 @@ test('só blocos extras (sem dose) ainda é estrutura, mas não gera texto', () 
 test('CONDITIONS e TIMINGS têm valores únicos', () => {
     for (const list of [CONDITIONS, TIMINGS]) assert.equal(new Set(list.map(x => x.value)).size, list.length);
 });
+
+// ── Observações na posição do bloco (note_modes) ───────────────────────────
+
+const IV = { dose: { qty: '12,8', unit: 'mL' }, route: 'intravenosa', frequency: { kind: 'interval', value: '24' }, duration: { unit: 'dias', value: '7' } };
+
+test('observação inline que começa com + cola na parte anterior (logo após a dose)', () => {
+    const p = P({ ...IV, notes: ['+ 10ml AD', 'ao deitar'], note_modes: ['inline', 'sentence'], order: ['dose', 'note:0', 'frequency', 'route', 'duration', 'note:1'] });
+    assert.equal(comp(p), 'Administrar 12,8 mL + 10ml AD, de 24/24 horas, por via intravenosa, por 7 dias. Ao deitar.');
+});
+
+test('observação inline sem + entra depois de vírgula, na posição do bloco', () => {
+    const mid = P({ ...IV, notes: ['ao deitar'], note_modes: ['inline'], order: ['dose', 'route', 'frequency', 'note:0', 'duration'] });
+    assert.equal(comp(mid), 'Administrar 12,8 mL por via intravenosa, de 24/24 horas, ao deitar, por 7 dias.');
+    const end = P({ ...IV, notes: ['ao deitar'], note_modes: ['inline'] });
+    assert.equal(comp(end), 'Administrar 12,8 mL por via intravenosa, de 24/24 horas, por 7 dias, ao deitar.');
+});
+
+test('mover a observação inline muda o texto; o modo "frase separada" ignora a posição', () => {
+    const base = { ...IV, notes: ['agitar antes'] };
+    const sentenceFirst = P({ ...base, note_modes: ['sentence'], order: ['dose', 'note:0', 'route', 'frequency', 'duration'] });
+    assert.equal(comp(sentenceFirst), 'Administrar 12,8 mL por via intravenosa, de 24/24 horas, por 7 dias. Agitar antes.');
+    const inlineFirst = P({ ...base, note_modes: ['inline'], order: ['dose', 'note:0', 'route', 'frequency', 'duration'] });
+    assert.equal(comp(inlineFirst), 'Administrar 12,8 mL, agitar antes, por via intravenosa, de 24/24 horas, por 7 dias.');
+});
+
+test('itens antigos (sem note_modes) mantêm observação como frase separada, e note_modes não é gravado', () => {
+    const p = P({ ...IV, notes: ['ao deitar'] });
+    assert.equal(p.note_modes, undefined);
+    assert.equal(comp(p), 'Administrar 12,8 mL por via intravenosa, de 24/24 horas, por 7 dias. Ao deitar.');
+    assert.equal(P({ ...IV, notes: ['a'], note_modes: ['sentence'] }).note_modes, undefined);
+});
+
+test('note_modes acompanha as observações que sobram depois de limpar as vazias', () => {
+    const p = P({ ...IV, notes: ['', 'b', '  ', 'c'], note_modes: ['inline', 'sentence', 'inline', 'inline'] });
+    assert.deepEqual(p.notes, ['b', 'c']);
+    assert.deepEqual(p.note_modes, ['sentence', 'inline']);
+});

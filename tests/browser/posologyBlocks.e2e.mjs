@@ -148,7 +148,7 @@ console.log('5) frequência OK ->', await usage());
 await add('timing'); await chip('timing', 'Em jejum').click();
 await add('condition'); await menu.locator('[data-pb-input="cond"]').fill('se crise de enxaqueca');
 await add('note'); await menu.locator('[data-pb-input="note"]').fill('não ingerir com leite');
-assert.equal(await usage(), 'Tomar 1 comprimido, de 12/12 horas, em jejum, se crise de enxaqueca. Não ingerir com leite.');
+assert.equal(await usage(), 'Tomar 1 comprimido, de 12/12 horas, em jejum, se crise de enxaqueca, não ingerir com leite.');
 const p6 = await read();
 assert.deepEqual([p6.condition, p6.timing, p6.notes], ['se crise de enxaqueca', 'jejum', ['não ingerir com leite']]);
 console.log('6) condição/momento/observação OK ->', await usage());
@@ -276,6 +276,28 @@ assert.notEqual(await pg.locator('[data-pos-picker="total"] [data-pos-picker-lab
 await pg.evaluate(() => { document.getElementById('input-med-unit').value = ''; });
 assert.equal(await pg.locator('[data-pos-picker="total"] [data-pos-picker-label]').textContent(), 'unidade');
 console.log('15) unidade do Total OK');
+
+// 17) Observação na posição do bloco: mover o bloco muda o lugar do texto (caso real: "+ 10ml AD" logo após a dose)
+await pg.evaluate(() => window.panel.fill({ dose: { qty: '12,8', unit: 'mL' }, route: 'intravenosa', frequency: { kind: 'interval', value: '24' }, duration: { unit: 'dias', value: '7' }, notes: ['+ 10ml AD', 'ao deitar'] }));
+await pg.fill('#input-med-usage', '');
+await block('note:0').click();   // abre o menu da observação (padrão de item antigo: frase separada)
+assert.deepEqual(await onChips(), ['Frase separada no fim']);
+await chip('nmode', 'Na posição do bloco').click();
+assert.equal(await usage(), 'Administrar 12,8 mL por via intravenosa, de 24/24 horas, por 7 dias + 10ml AD. Ao deitar.');
+await block('note:0').focus();
+for (let i = 0; i < 3; i++) await pg.keyboard.press('ArrowLeft');
+assert.deepEqual(await keys(), ['dose', 'note:0', 'route', 'frequency', 'duration', 'note:1']);
+assert.equal(await usage(), 'Administrar 12,8 mL + 10ml AD, por via intravenosa, de 24/24 horas, por 7 dias. Ao deitar.');
+await block('note:1').click();
+await chip('nmode', 'Na posição do bloco').click();
+assert.equal(await usage(), 'Administrar 12,8 mL + 10ml AD, por via intravenosa, de 24/24 horas, por 7 dias, ao deitar.');
+await block('note:1').focus(); for (let i = 0; i < 3; i++) await pg.keyboard.press('ArrowLeft');
+assert.equal(await usage(), 'Administrar 12,8 mL + 10ml AD, ao deitar, por via intravenosa, de 24/24 horas, por 7 dias.');
+const p17 = await read();
+assert.deepEqual([p17.notes, p17.note_modes], [['+ 10ml AD', 'ao deitar'], ['inline', 'inline']]);
+assert.equal(await block('note:1').locator('.pb-tag').textContent(), 'Observação');
+await shot('7-observacoes-na-posicao');
+console.log('17) observação na posição do bloco OK ->', await usage());
 
 // 16) Cores distintas por tipo de bloco
 await pg.evaluate(() => window.panel.fill({ dose: { qty: '1', unit: 'comprimido' }, route: 'oral', frequency: { kind: 'interval', value: '8' }, duration: { unit: 'dias', value: '7' }, condition: 'dor', timing: 'jejum', notes: ['x'] }));

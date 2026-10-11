@@ -134,6 +134,7 @@ const emptyData = () => ({
     condition: '',
     timing: '',
     notes: [],
+    noteModes: [],      // paralelo a notes: 'inline' (na posição do bloco) | 'sentence' (frase separada no fim)
 });
 
 /**
@@ -190,11 +191,13 @@ export function bindPosologyBlocks(root, options = {}) {
     function read() {
         const has = (k) => blocks.includes(k);
         const notes = [];
+        const noteModes = [];
         const noteKey = {};
         blocks.forEach((k) => {
             if (!k.startsWith('note:')) return;
-            const text = (data.notes[Number(k.slice(5))] || '').trim();
-            if (text) { noteKey[k] = `note:${notes.length}`; notes.push(text); }
+            const i = Number(k.slice(5));
+            const text = (data.notes[i] || '').trim();
+            if (text) { noteKey[k] = `note:${notes.length}`; notes.push(text); noteModes.push(data.noteModes[i] || 'sentence'); }
         });
         const order = blocks.map(k => (k.startsWith('note:') ? noteKey[k] : k)).filter(Boolean);
         return normalizePosology({
@@ -205,6 +208,7 @@ export function bindPosologyBlocks(root, options = {}) {
             condition: has('condition') ? data.condition : '',
             timing: has('timing') ? data.timing : '',
             notes,
+            note_modes: noteModes,
             order,
         });
     }
@@ -220,6 +224,7 @@ export function bindPosologyBlocks(root, options = {}) {
             data.condition = p.condition ?? '';
             data.timing = p.timing ?? '';
             data.notes = [...(p.notes || [])];
+            data.noteModes = data.notes.map((_, i) => (p.note_modes?.[i] === 'inline' ? 'inline' : 'sentence'));
             blocks = normalizeOrder(p.order, p);
         }
         openKey = null;
@@ -251,7 +256,7 @@ export function bindPosologyBlocks(root, options = {}) {
     function addBlock(type, index = blocks.length) {
         if (TYPES[type].single && blocks.includes(type)) { openMenu(type); return; }
         let key = type;
-        if (type === 'note') { key = `note:${data.notes.length}`; data.notes.push(''); }
+        if (type === 'note') { key = `note:${data.notes.length}`; data.notes.push(''); data.noteModes.push('inline'); }
         const at = type === 'dose' ? 0 : Math.max(minIndex(key), Math.min(index, blocks.length));
         blocks.splice(at, 0, key);
         pinDose();
@@ -296,6 +301,7 @@ export function bindPosologyBlocks(root, options = {}) {
         if (t === 'note') {
             const n = Number(key.slice(5));
             data.notes.splice(n, 1);
+            data.noteModes.splice(n, 1);
             blocks = blocks.map(k => (k.startsWith('note:') && Number(k.slice(5)) > n ? `note:${Number(k.slice(5)) - 1}` : k));
         }
         const neighbour = blocks[Math.min(i, blocks.length - 1)] || null;
@@ -376,6 +382,12 @@ export function bindPosologyBlocks(root, options = {}) {
         return validatePosology(part())[0] || '';
     }
 
+    /** Observação em "frase separada" lembra no rótulo que sai no fim do texto, qualquer que seja a posição. */
+    function tagLabel(key, t) {
+        if (t === 'note' && (data.noteModes[Number(key.slice(5))] || 'sentence') === 'sentence') return 'Obs. fim';
+        return TYPES[t].label;
+    }
+
     function blockHtml(key) {
         const t = typeOf(key);
         const value = blockValueHtml(key);
@@ -386,7 +398,7 @@ export function bindPosologyBlocks(root, options = {}) {
             : '';
         const label = TYPES[t].label + (value ? ': ' + value.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim() : ' (vazio)');
         return `<div class="${cls}" data-pb-key="${esc(key)}" draggable="${readOnly ? 'false' : 'true'}" tabindex="0" role="listitem" aria-label="${esc(label)}" title="${esc(err || 'Clique para editar; arraste para mudar a ordem; setas ← → movem; Delete remove')}">`
-            + `<span class="pb-tag">${esc(TYPES[t].label)}</span><span class="pb-val">${value || '…'}</span>${circles}</div>`;
+            + `<span class="pb-tag">${esc(tagLabel(key, t))}</span><span class="pb-val">${value || '…'}</span>${circles}</div>`;
     }
 
     function renderBlocks() {
@@ -457,7 +469,11 @@ export function bindPosologyBlocks(root, options = {}) {
         }
         if (t === 'note') {
             const idx = Number(key.slice(5));
-            return `<div class="pb-row"><span class="pb-rl">Texto</span><input type="text" class="pb-in wide" data-pb-input="note" maxlength="200" value="${esc(data.notes[idx] || '')}" placeholder="Ex.: não ingerir com leite"></div>`;
+            return `<div class="pb-row"><span class="pb-rl">Texto</span><input type="text" class="pb-in wide" data-pb-input="note" maxlength="200" value="${esc(data.notes[idx] || '')}" placeholder="Ex.: não ingerir com leite  ou  + 10 mL de AD"></div>
+                <div class="pb-row"><span class="pb-rl">Entra</span>
+                    ${chip('nmode', 'Na posição do bloco', { v: 'inline' }, 'O texto aparece na frase exatamente onde o bloco está; se começar com + - / ( cola na parte anterior, senão entra depois de uma vírgula')}
+                    ${chip('nmode', 'Frase separada no fim', { v: 'sentence' }, 'Vira uma frase própria depois da frase principal, não importa a posição do bloco')}</div>
+                <div class="pb-hint">Arraste o bloco para mudar onde a observação aparece no texto. Dica: começar com + cola na parte anterior (ex.: "12,8 mL + 10 mL de AD").</div>`;
         }
         return '';
     }
@@ -531,6 +547,7 @@ export function bindPosologyBlocks(root, options = {}) {
             case 'dur': return !!data.duration.unit && data.duration.unit === k && (data.duration.value || '') === v;
             case 'cond': return data.condition === v;
             case 'timing': return data.timing === v;
+            case 'nmode': return (data.noteModes[Number(openKey?.slice(5))] || 'sentence') === v;
             case 'tpl': return sigma.template === v;
             default: return false;
         }
@@ -539,7 +556,7 @@ export function bindPosologyBlocks(root, options = {}) {
     /** Destaca os botões coerentes com os valores guardados (sem refazer o menu, para não perder o foco ao digitar). */
     function syncMenu() {
         menuEl.querySelectorAll('.pb-chip[data-pb-act]').forEach((el) => {
-            if (['qty', 'unit', 'route', 'freq', 'wday', 'dur', 'cond', 'timing', 'tpl'].includes(el.dataset.pbAct)) {
+            if (['qty', 'unit', 'route', 'freq', 'wday', 'dur', 'cond', 'timing', 'nmode', 'tpl'].includes(el.dataset.pbAct)) {
                 const on = chipOn(el);
                 el.classList.toggle('on', on);
                 el.setAttribute('aria-pressed', on ? 'true' : 'false');
@@ -760,6 +777,7 @@ export function bindPosologyBlocks(root, options = {}) {
             case 'dur': data.duration = on ? { unit: '', value: '' } : { unit: k, value: v }; break;
             case 'cond': data.condition = on ? '' : v; break;
             case 'timing': data.timing = on ? '' : v; break;
+            case 'nmode': data.noteModes[Number(openKey.slice(5))] = v; break;
             case 'left': shiftBlock(openKey, -1); return;
             case 'right': shiftBlock(openKey, 1); return;
             case 'remove': removeBlock(openKey); return;
