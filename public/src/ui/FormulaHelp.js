@@ -18,6 +18,8 @@ export function showFormulaHelp() {
                         <tr class="border-b"><td class="p-2 font-mono text-blue-600 font-bold">peso <span class="text-gray-400 font-normal">ou</span> weight</td><td class="p-2">Peso em kg</td></tr>
                         <tr class="border-b"><td class="p-2 font-mono text-blue-600 font-bold">anos <span class="text-gray-400 font-normal">ou</span> years</td><td class="p-2">Idade em anos</td></tr>
                         <tr class="border-b"><td class="p-2 font-mono text-blue-600 font-bold">meses <span class="text-gray-400 font-normal">ou</span> months</td><td class="p-2">Idade total em meses</td></tr>
+                        <tr class="border-b"><td class="p-2 font-mono text-blue-600 font-bold">altura <span class="text-gray-400 font-normal">ou</span> height</td><td class="p-2">Altura em cm</td></tr>
+                        <tr class="border-b"><td class="p-2 font-mono text-blue-600 font-bold">sc <span class="text-gray-400 font-normal">ou</span> bsa</td><td class="p-2">Superfície corporal em m² (Mosteller ou DuBois, conforme o cabeçalho)</td></tr>
                         <tr class="border-b"><td class="p-2 font-mono text-blue-600 font-bold">doses_dia</td><td class="p-2">Doses por dia, vindas da frequência da posologia estruturada (de 8/8 horas = 3; 2 vezes ao dia = 2). Só existe com "de X em X horas" ou "X vezes ao dia"</td></tr>
                     </tbody>
                 </table>

@@ -22,11 +22,12 @@ import {
 import { escapeHtml as esc } from '../utils/escapeHtml.js';
 import { isStandardizedForInstitution } from '../utils/standardization.js';
 import { inferPrescUnit, composeTotalString, parseTotalString } from '../utils/prescUnits.js';
-import { getTarjaInfo, getTipoReceita, getReceitaBadge } from '../utils/controlType.js';
+import { getTarjaInfo, getTipoReceita, getReceitaBadge, exigeReceitaEspecial } from '../utils/controlType.js';
 import { buildMedDisplay, medDisplayLines, findSharedIngredients, formatConcentration } from '../utils/medDisplay.js';
 import { suggestAdministration } from '../utils/medSuggest.js';
 import { validatePosology, composePosology } from '../utils/posology.js';
 import { bindPosologyBlocks } from './PosologyBlocks.js';
+import { bindCasesPanel } from './CasesPanel.js';
 import { bindMatrixPicker } from './MatrixPicker.js';
 import { bindTotalSigma } from './TotalSigma.js';
 import { dosesPerDay, usesDosesPerDay } from '../utils/doseFormulas.js';
@@ -49,6 +50,9 @@ import { PrescriptionView } from './PrescriptionView.js';
 import { Toast } from './toast.js';
 import { getPrescriptionItemBadgeHtml, getSourceBadgeHtml } from '../modules/prescriptionModule.js';
 import { formatMedicalName } from '../modules/catalogModule.js';
+import { bodySurfaceArea } from '../utils/bodySurface.js';
+import { parseAllergies, describeCondition, ASPECTS } from '../utils/caseLogic.js';
+import { applyCasesToItem, buildCaseResult } from '../utils/caseItem.js';
 
 /** Extrai só o nome da classe terapêutica, removendo o código numérico */
 function getTherapeuticClassShort(therapeuticClass) {
@@ -147,6 +151,60 @@ export class PrescriptionModal {
                 Toast.info("Rascunho anterior recuperado!");
             } catch (e) { /* draft corrompido — ignora */ }
         }
+        this.bindBodyMetrics();
+    }
+
+    /** Superfície corporal (SC) mostrada no cabeçalho; recalcula ao mudar peso, altura ou fórmula. */
+    bindBodyMetrics() {
+        const ids = ['presc-weight', 'presc-height', 'presc-bsa-formula'];
+        const update = () => {
+            const out = document.getElementById('presc-bsa');
+            if (!out) return;
+            const w = parseFloat(String(document.getElementById('presc-weight')?.value || '').replace(',', '.'));
+            const h = parseFloat(String(document.getElementById('presc-height')?.value || '').replace(',', '.'));
+            const f = document.getElementById('presc-bsa-formula')?.value || 'mosteller';
+            const sc = bodySurfaceArea(w, h, f);
+            out.textContent = sc ? `${String(sc).replace('.', ',')} m²` : 'informe peso e altura';
+        };
+        ids.forEach(id => {
+            const el = document.getElementById(id);
+            if (el) { el.addEventListener('input', update); el.addEventListener('change', update); }
+        });
+        update();
+    }
+
+    /** Coloca a prescrição de um caso nos campos da receita (usage, total e blocos); null limpa os campos. */
+    loadCaseRx(rx) {
+        const usage = document.getElementById('input-med-usage');
+        const qty = document.getElementById('input-med-qty');
+        const unit = document.getElementById('input-med-unit');
+        this._totalSigma?.hide();
+        if (!rx) {
+            if (usage) usage.value = '';
+            if (qty) qty.value = '';
+            if (unit) unit.value = '';
+            this.clearStructuredPosology();
+            return;
+        }
+        this.fillStructuredPosology(rx.posology || null, rx.posology?.in_sync ? String(rx.usage || '').trim() : '');
+        if (usage) usage.value = rx.usage || '';
+        if (qty) qty.value = rx.qty || '';
+        if (unit) unit.value = rx.unit || '';
+    }
+
+    /** Dados do paciente usados pelos casos (idade em anos, peso, altura, SC, alergias). */
+    readPatientForCases() {
+        const ctx = this.prepareContext(document.getElementById('presc-weight')?.value || '', document.getElementById('presc-dob')?.value || '');
+        const h = parseFloat(String(document.getElementById('presc-height')?.value || '').replace(',', '.'));
+        const f = document.getElementById('presc-bsa-formula')?.value || 'mosteller';
+        const peso = ctx.peso > 0 ? ctx.peso : null;
+        return {
+            idade: document.getElementById('presc-dob')?.value ? ctx.anos + ctx.meses % 12 / 12 : null,
+            peso,
+            altura: h > 0 ? h : null,
+            sc: bodySurfaceArea(peso, h > 0 ? h : null, f),
+            alergias: parseAllergies(document.getElementById('presc-allergies')?.value || ''),
+        };
     }
 
     render(p) {
@@ -295,6 +353,17 @@ export class PrescriptionModal {
             previewFormula: (formula, extra) => this.resolveFormulas(formula, document.getElementById('presc-weight')?.value || '', document.getElementById('presc-dob')?.value || '', extra),
             onHelp: () => showFormulaHelp(),
         });
+        // Casos: prescrição por idade, peso, altura, SC ou alergia (cada caso usa os mesmos campos de posologia e total)
+        this._cases = bindCasesPanel(this.container, {
+            captureRx: () => ({
+                usage: document.getElementById('input-med-usage')?.value || '',
+                qty: document.getElementById('input-med-qty')?.value || '',
+                unit: document.getElementById('input-med-unit')?.value || '',
+                posology: this.readStructuredPosology(),
+            }),
+            loadRx: (rx) => this.loadCaseRx(rx),
+            getPatient: () => this.readPatientForCases(),
+        });
         bindMatrixPicker(this.container, { kind: 'total', hiddenId: 'input-med-unit' });
         // Σ do Total: calcula pela posologia + embalagem e deixa ajustar a fórmula em chips
         this._totalSigma = bindTotalSigma(this.container, {
@@ -305,7 +374,7 @@ export class PrescriptionModal {
                 { ...this.prepareContext(document.getElementById('presc-weight')?.value || '', document.getElementById('presc-dob')?.value || ''), ...vars }
             ),
         });
-        if (this._isViewOnly) { this._posology.setReadOnly(true); this._totalSigma.setReadOnly(true); }
+        if (this._isViewOnly) { this._posology.setReadOnly(true); this._totalSigma.setReadOnly(true); this._cases.setReadOnly(true); }
         const btnPosGen = this.container.querySelector('#btn-pos-generate');
         if (btnPosGen) btnPosGen.onclick = () => this.handleGeneratePosology();
 
@@ -856,8 +925,17 @@ export class PrescriptionModal {
                 const dobVal = document.getElementById('presc-dob')?.value || '';
                 // Calcula todos os itens antes de adicionar; se algum falhar, nada é aplicado
                 const problems = [];
-                const newItems = t.items.map(item => {
-                    if (item.isObs) return { ...item };
+                const patientForCases = this.readPatientForCases();
+                const newItems = t.items.map(rawItem => {
+                    if (rawItem.isObs) return { ...rawItem };
+                    // Item com casos: vale só o caso aplicável ao paciente atual (o texto salvo pelo autor do modelo não conta)
+                    let item = rawItem;
+                    if (rawItem.cases) {
+                        const r = applyCasesToItem(rawItem, patientForCases);
+                        if (!r.ok) { problems.push(`${rawItem.name}: ${r.message}`); return { ...rawItem }; }
+                        r.overlaps.forEach(o => Toast.warning(`${rawItem.name}: ${o} valem juntos; usei o primeiro.`, 6000));
+                        item = r.item;
+                    }
                     const baseUsage = item.originalUsage || item.usage || '';
                     const baseTotal = item.originalTotal || item.total || '';
                     let processedUsage = baseUsage;
@@ -1000,7 +1078,7 @@ export class PrescriptionModal {
                         ${(t.items || []).map(i => `
                             <li class="pl-2 border-l-2 ${i.isObs ? 'border-yellow-400' : 'border-blue-400'}">
                                 <strong>${esc(i.name)}</strong><br>
-                                <span class="text-gray-500">${esc(i.usage || i.originalUsage)}</span>
+                                ${i.cases ? this.casesPreviewHtml(i.cases) : `<span class="text-gray-500">${esc(i.usage || i.originalUsage)}</span>`}
                             </li>
                         `).join('')}
                     </ul>
@@ -1088,7 +1166,7 @@ export class PrescriptionModal {
                                             <span class="font-bold ${i.isObs ? 'text-yellow-600' : 'text-gray-800'}">${esc(i.name || 'Observação')}</span>
                                             ${i.originalTotal || i.total ? `<span class="text-[10px] font-mono bg-white border border-gray-200 px-1.5 py-0.5 rounded text-gray-500">Qtd: ${esc(i.originalTotal || i.total)}</span>` : ''}
                                         </div>
-                                        <span class="text-gray-600 text-xs mt-0.5">${esc(i.originalUsage || i.usage)}</span>
+                                        ${i.cases ? this.casesPreviewHtml(i.cases) : `<span class="text-gray-600 text-xs mt-0.5">${esc(i.originalUsage || i.usage)}</span>`}
                                     </li>
                                 `).join('')}
                             </ul>
@@ -1245,6 +1323,7 @@ export class PrescriptionModal {
                         ${esc(p.label || 'Padrão')}
                     </span>
                     <div class="flex items-center gap-2">
+                        ${p.cases ? `<span class="text-[9px] text-blue-700 bg-blue-50 px-1 border border-blue-200 rounded" title="A prescrição muda conforme o paciente">🔀 casos</span>` : ''}
                         ${p.total ? `<span class="text-[9px] text-gray-500 bg-gray-50 px-1 border rounded">Qtd: ${esc(p.total)}</span>` : ''}
                         <span class="text-[9px] text-gray-300 group-hover:text-blue-400 transition">
                             ${p.count || 0} usos
@@ -1259,6 +1338,17 @@ export class PrescriptionModal {
                 const idx = item.getAttribute('data-idx');
                 const selectedProto = sortedProtos[idx];
 
+                if (selectedProto.cases) {
+                    // Posologia com casos: carrega o painel Casos; o caso aplicável é escolhido ao adicionar o item
+                    this._cases.setTree(selectedProto.cases);
+                    const det = document.getElementById('cases-details');
+                    if (det) det.open = true;
+                    if (!selectedProto.count) selectedProto.count = 0;
+                    selectedProto.count++;
+                    this.incrementProtocolUsage(this.selectedMedication, selectedProto);
+                    this.closeProtocolDropdown();
+                    return;
+                }
                 this.setUsageInputValue(selectedProto.text);
 
                 let finalTotal = '';
@@ -1401,18 +1491,33 @@ export class PrescriptionModal {
         const dobVal    = document.getElementById('presc-dob').value;
 
         const name  = nameInput.value;
-        const usage = usageInput.value;
+        let usage = usageInput.value;
         // Compõe total a partir dos dois novos campos
-        const total = composeTotalString(qtyEl?.value || '', unitEl?.value || '');
+        let total = composeTotalString(qtyEl?.value || '', unitEl?.value || '');
         const isSpecialStr = document.getElementById('input-med-special')?.value;
         const isSpecial    = isSpecialStr === 'true';
+
+        // Casos: vale só a prescrição do caso aplicável ao paciente; sem caso ou sem dado, bloqueia
+        let casesTree = null, caseResult = null, casePosology;
+        if (this._cases?.enabled()) {
+            const chk = this._cases.check();
+            if (!chk.ok) return Toast.error(`Casos: ${chk.problems[0]}`);
+            const ev = this._cases.evaluate();
+            if (!ev.ok) return Toast.error(`Casos: ${ev.message}`);
+            ev.overlaps.forEach(o => Toast.warning(`Casos: ${o} valem juntos; usei o primeiro.`, 6000));
+            usage = ev.rx.usage;
+            total = composeTotalString(ev.rx.qty || '', ev.rx.unit || '');
+            casePosology = ev.rx.posology || null;
+            casesTree = this._cases.getTree();
+            caseResult = buildCaseResult(ev, this.readPatientForCases());
+        }
 
         if (name && usage) {
             let processedUsage = usage;
             let processedTotal = total;
 
             // Posologia estruturada (opcional): lida antes para as fórmulas poderem usar `doses_dia`
-            let posology = this.readStructuredPosology();
+            let posology = casesTree ? casePosology : this.readStructuredPosology();
             const posCtx = { doses_dia: dosesPerDay(posology?.frequency) };
 
             if (usage.includes('${')) {
@@ -1468,6 +1573,9 @@ export class PrescriptionModal {
                 is_special_request: isSpecial,
                 // Posologia estruturada (null se não usada). `in_sync`: o texto `usage` ainda corresponde a ela
                 posology,
+                // Casos (árvore condição → prescrição) e o caso que valeu para este paciente; null se não usa casos
+                cases: casesTree,
+                case_result: caseResult,
                 // Dados do catálogo (tarja, registro...) quando o item foi escolhido na busca; null se digitado à mão
                 catalog: this._pickedMed ? pickedCatalog : null,
                 isObs: false
@@ -1493,6 +1601,7 @@ export class PrescriptionModal {
             this._clearPicked();
             this._totalSigma?.hide();
             this.clearStructuredPosology();
+            this._cases?.clear();
             const addCard = document.getElementById('med-selected-card');
             if (addCard) addCard.classList.add('hidden');
             const addWrapper = document.getElementById('med-name-input-wrapper');
@@ -1503,6 +1612,20 @@ export class PrescriptionModal {
         } else {
             Toast.error("Preencha nome e posologia");
         }
+    }
+
+    /** Itens para guardar como modelo: o resultado do caso (`case_result`) é do paciente atual, não do modelo. */
+    itemsForTemplate() {
+        return this.items.map(({ case_result, ...rest }) => rest);
+    }
+
+    /** Resumo dos casos de um item para as prévias dos modelos. */
+    casesPreviewHtml(cases) {
+        if (!cases) return '';
+        const line = (label, slot) => `<div class="ml-2">• ${esc(label)}: ${slot?.node ? `outro conjunto (${esc(ASPECTS[slot.node.aspect]?.label?.toLowerCase() || '')})` : esc(slot?.rx?.usage || '(vazio)')}</div>`;
+        return `<div class="text-[11px] text-blue-800 mt-1">🔀 Casos por ${esc(ASPECTS[cases.aspect]?.label?.toLowerCase() || '')}:
+            ${cases.cases.map((c, i) => line(`Caso ${i + 1} (${describeCondition(c.when)})`, c.then)).join('')}
+            ${cases.otherwise ? line('Caso contrário', cases.otherwise) : ''}</div>`;
     }
 
     async handleSaveTemplate() {
@@ -1572,10 +1695,10 @@ export class PrescriptionModal {
                 const path = scope === 'Clínica' ? `institutions/${safeUid}/establishment_templates` : `institutions/${this.userId}/user_templates`;
 
                 if (existingTemplate) {
-                    await updateDoc(doc(db, path, existingTemplate.id), { items: this.items });
+                    await updateDoc(doc(db, path, existingTemplate.id), { items: this.itemsForTemplate() });
                     Toast.success("Modelo atualizado com sucesso!");
                 } else {
-                    await setDoc(doc(collection(db, path)), { name, templateName: name, items: this.items, usageCount: 0 });
+                    await setDoc(doc(collection(db, path)), { name, templateName: name, items: this.itemsForTemplate(), usageCount: 0 });
                     Toast.success("Novo modelo salvo com sucesso!");
                 }
 
@@ -1643,8 +1766,7 @@ export class PrescriptionModal {
         // Só controle especial: a impressão só oferece Simples/Especial, e "tarja vermelha" comum não exige receita especial.
         if (String(type).toLowerCase() === 'comum') {
             const exigem = this.items.filter(i =>
-                !i.isObs && i.catalog?.control_type &&
-                getTipoReceita(i.catalog.control_type).label === 'Receita de Controle Especial');
+                !i.isObs && i.catalog?.control_type && exigeReceitaEspecial(i.catalog.control_type));
             if (exigem.length) {
                 Toast.warning(`Atenção: receita Simples com item de controle especial (${exigem.map(i => i.name).join(', ')}). Confira o tipo de receita.`);
             }
@@ -1711,6 +1833,7 @@ export class PrescriptionModal {
     }
 
     prepareContext(weightString, birthDateString) {
+        const altura = parseFloat(String(document.getElementById('presc-height')?.value || '').replace(',', '.')) || 0;
         const safeWeight = weightString ? weightString.toString().replace(',', '.') : '0';
         const weight = parseFloat(safeWeight) || 0;
         let anos = 0; let meses = 0;
@@ -1724,7 +1847,7 @@ export class PrescriptionModal {
             if (today.getDate() < birth.getDate()) meses--;
             meses = Math.max(0, meses); anos = Math.max(0, anos);
         }
-        return formulaEngine.buildPatientContext({ peso: weight, anos, meses });
+        return formulaEngine.buildPatientContext({ peso: weight, anos, meses, altura, sc: bodySurfaceArea(weight, altura, document.getElementById('presc-bsa-formula')?.value || 'mosteller') || 0 });
     }
 
     calculateDisplayAge(dateString) {
@@ -1810,6 +1933,7 @@ export class PrescriptionModal {
             this.items.splice(idx, 1);
             this.refreshList();
 
+            this._cases?.setTree(item.cases || null);
             document.getElementById('input-med-usage').focus();
         };
     }

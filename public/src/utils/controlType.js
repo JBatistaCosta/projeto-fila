@@ -85,6 +85,10 @@ export function getTipoReceita(controlType, therapeuticClass = '') {
     const simples = { label: 'Receituário Simples', cls: 'bg-slate-100 text-slate-600 border-slate-300' };
     const retencao = { label: 'Receita com Retenção', cls: 'bg-red-50 text-red-700 border-red-300' };
 
+    // Listas da Portaria 344/98 (o código da lista manda): ver LISTA_RECEITA
+    const lista = getListaCode(controlType);
+    if (lista && LISTA_RECEITA[lista]) return { ...LISTA_RECEITA[lista] };
+
     if (!ct || ct === 'ISENTO' || ct === 'SEM TARJA' || ct === 'MIP') return simples;
     if (ct.includes('PRETA') || ct === 'C1' || ct === 'C2')
         return { label: 'Receita de Controle Especial', cls: 'bg-gray-100 text-gray-700 border-gray-400' };
@@ -100,6 +104,33 @@ export function getTipoReceita(controlType, therapeuticClass = '') {
 }
 
 // ── Lista da Portaria 344/98 (A1, B1, C3...) como badge do tipo de receita ──────────────────────
+
+/**
+ * Tipo de receita por lista da Portaria SVS/MS 344/98 (regra geral; as listas mudam por RDC da Anvisa: conferir a versão vigente).
+ *  - A1, A2, A3: Notificação de Receita A (amarela)         - B1, B2: Notificação de Receita B (azul)
+ *  - C2 (retinoides sistêmicos), C3 (imunossupressores): Notificação de Receita Especial (branca, só médico)
+ *  - C1, C4, C5: Receita de Controle Especial (branca, 2 vias; a 1ª via fica retida na farmácia)
+ * Em todas as listas A, B e C a farmácia retém a receita (ou a 1ª via). D1/D2 ficam fora (tratadas como hoje).
+ */
+const LISTA_RECEITA = {
+    A1: { label: 'Notificação de Receita A', cls: 'bg-yellow-100 text-yellow-900 border-yellow-400', retained: true },
+    A2: { label: 'Notificação de Receita A', cls: 'bg-yellow-100 text-yellow-900 border-yellow-400', retained: true },
+    A3: { label: 'Notificação de Receita A', cls: 'bg-yellow-100 text-yellow-900 border-yellow-400', retained: true },
+    B1: { label: 'Notificação de Receita B', cls: 'bg-blue-100 text-blue-800 border-blue-400', retained: true },
+    B2: { label: 'Notificação de Receita B', cls: 'bg-blue-100 text-blue-800 border-blue-400', retained: true },
+    C2: { label: 'Notificação de Receita Especial', cls: 'bg-gray-100 text-gray-800 border-gray-400', retained: true },
+    C3: { label: 'Notificação de Receita Especial', cls: 'bg-gray-100 text-gray-800 border-gray-400', retained: true },
+    C1: { label: 'Receita de Controle Especial', cls: 'bg-gray-100 text-gray-700 border-gray-400', retained: true },
+    C4: { label: 'Receita de Controle Especial', cls: 'bg-gray-100 text-gray-700 border-gray-400', retained: true },
+    C5: { label: 'Receita de Controle Especial', cls: 'bg-gray-100 text-gray-700 border-gray-400', retained: true },
+};
+
+/** O medicamento exige receita especial/notificação (listas A, B, C ou tarja preta)? Usado no aviso da impressão "Simples". */
+export function exigeReceitaEspecial(controlType) {
+    const lista = getListaCode(controlType);
+    if (lista) return !!LISTA_RECEITA[lista];
+    return /PRETA/.test(String(controlType || '').toUpperCase());
+}
 
 const LISTA_VALIDAS = new Set(['A1', 'A2', 'A3', 'B1', 'B2', 'C1', 'C2', 'C3', 'C4', 'C5', 'D1', 'D2']);
 
@@ -118,8 +149,6 @@ export function getListaCode(controlType) {
  * Badge do tipo de receita para a tela: o código da lista (B1, C3, A2) quando o catálogo o informa;
  * senão o nome do tipo de receita. `title` explica o código; `label` é o tipo conforme `getTipoReceita`.
  *
- * A associação das listas A e B com o tipo de receita (notificação) NÃO é feita aqui: `getTipoReceita` ainda
- * as trata como simples, então para elas o badge mostra só o código e a lista, sem afirmar o tipo.
  *
  * @returns {{ text: string, title: string, cls: string, code: string, label: string }}
  */
@@ -134,12 +163,12 @@ export function getReceitaBadge(controlType, therapeuticClass = '') {
         : lista === 'B' ? `${base} bg-blue-100 text-blue-800 border-blue-400`
         : lista === 'D' ? `${base} bg-purple-100 text-purple-800 border-purple-300`
         : tipo.cls;
-    const known = lista === 'C' ? tipo.label : '';
+    const known = LISTA_RECEITA[code] ? `${tipo.label} (a farmácia retém a receita)` : '';
     return {
         text: code,
         title: `Lista ${code} (Portaria 344/98)${known ? ` · ${known}` : ''}`,
         cls,
         code,
-        label: known,
+        label: LISTA_RECEITA[code] ? tipo.label : '',
     };
 }

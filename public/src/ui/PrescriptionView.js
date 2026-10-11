@@ -113,6 +113,18 @@ export const PrescriptionView = {
                                 <input type="hidden" id="presc-dob" value="${esc(patient.birthdate)}">
                             </div>
                         </div>
+                        <div class="md:col-span-2">
+                            <label class="text-xs text-gray-500">Altura (cm)</label>
+                            <input type="number" id="presc-height" class="w-full border-b border-gray-300 focus:border-blue-500 outline-none py-1 font-bold text-blue-700" value="${esc(patient.height)}" step="0.1" placeholder="000">
+                        </div>
+                        <div class="md:col-span-3">
+                            <label class="text-xs text-gray-500">Superfície corporal <select id="presc-bsa-formula" class="text-xs bg-white border-0 text-gray-500"><option value="mosteller">Mosteller</option><option value="dubois">DuBois</option></select></label>
+                            <div id="presc-bsa" class="text-sm text-gray-700 py-1 font-semibold">—</div>
+                        </div>
+                        <div class="md:col-span-7">
+                            <label class="text-xs text-gray-500">Alergias <span class="text-gray-400">(escreva "Nega" se não houver)</span></label>
+                            <input type="text" id="presc-allergies" class="w-full border-b border-gray-300 focus:border-red-500 outline-none py-1 text-sm text-red-700 font-medium" value="${esc(patient.allergies)}" placeholder="Ex.: dipirona, penicilina">
+                        </div>
                         <div class="md:col-span-12">
                             <label class="text-xs text-gray-500">Endereço</label>
                             <input type="text" id="presc-address" class="w-full border-b border-gray-300 focus:border-blue-500 outline-none py-1 text-sm" placeholder="Rua, Número..." value="${esc(patient.address)}">
@@ -204,6 +216,11 @@ export const PrescriptionView = {
                                     </div>
                                 </div>
                                 <textarea id="input-med-usage" rows="1" class="w-full border p-2 rounded focus:ring-2 ring-blue-200 outline-none font-mono text-sm resize-y leading-relaxed" placeholder="Ex: Tomar \${teto(peso)} gotas... ou Use o botão Marcador (•) para criar listas"></textarea>
+
+                                <details id="cases-details" class="mt-1 border border-blue-200 rounded bg-blue-50/40">
+                                    <summary class="cursor-pointer text-[11px] font-bold text-blue-700 px-2 py-1 select-none">Casos (opcional): prescrição diferente por idade, peso, altura, superfície corporal ou alergia</summary>
+                                    <div class="p-2"><div id="cases-host"></div></div>
+                                </details>
 
                                 <details id="posology-structured" class="mt-1 border border-gray-200 rounded bg-gray-50">
                                     <summary class="cursor-pointer text-[11px] font-bold text-gray-600 px-2 py-1 select-none">Posologia em blocos (opcional): monte a frase e o texto é gerado sozinho</summary>
@@ -318,6 +335,7 @@ export const PrescriptionView = {
                         ${item.total ? `<span class="shrink-0 bg-blue-100 text-blue-800 text-xs px-2 py-1 rounded font-bold border border-blue-200">Qtd: ${esc(item.total)}</span>` : ''}
                     </div>` : ''}
                     <div class="text-gray-600 mt-1 font-medium whitespace-pre-wrap ${isObs ? 'text-sm leading-relaxed' : 'leading-relaxed'}">${esc(item.usage)}</div>
+                    ${item.case_result ? `<div class="text-[11px] mt-1 px-2 py-0.5 rounded bg-blue-50 border border-blue-200 text-blue-800" title="${esc(item.case_result.reason)}">🔀 ${esc(item.case_result.name)}: ${esc(item.case_result.reason)}</div>` : ''}
                 </div>
                 
                 <div class="flex flex-col gap-1">
