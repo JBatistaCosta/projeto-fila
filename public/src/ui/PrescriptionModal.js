@@ -27,6 +27,7 @@ import { buildMedDisplay, medDisplayLines, findSharedIngredients, formatConcentr
 import { suggestAdministration } from '../utils/medSuggest.js';
 import { validatePosology, composePosology } from '../utils/posology.js';
 import { bindPosologyBlocks } from './PosologyBlocks.js';
+import { bindCasesPanel } from './CasesPanel.js';
 import { bindMatrixPicker } from './MatrixPicker.js';
 import { bindTotalSigma } from './TotalSigma.js';
 import { dosesPerDay, usesDosesPerDay } from '../utils/doseFormulas.js';
@@ -169,6 +170,25 @@ export class PrescriptionModal {
             if (el) { el.addEventListener('input', update); el.addEventListener('change', update); }
         });
         update();
+    }
+
+    /** Coloca a prescrição de um caso nos campos da receita (usage, total e blocos); null limpa os campos. */
+    loadCaseRx(rx) {
+        const usage = document.getElementById('input-med-usage');
+        const qty = document.getElementById('input-med-qty');
+        const unit = document.getElementById('input-med-unit');
+        this._totalSigma?.hide();
+        if (!rx) {
+            if (usage) usage.value = '';
+            if (qty) qty.value = '';
+            if (unit) unit.value = '';
+            this.clearStructuredPosology();
+            return;
+        }
+        this.fillStructuredPosology(rx.posology || null, rx.posology?.in_sync ? String(rx.usage || '').trim() : '');
+        if (usage) usage.value = rx.usage || '';
+        if (qty) qty.value = rx.qty || '';
+        if (unit) unit.value = rx.unit || '';
     }
 
     /** Dados do paciente usados pelos casos (idade em anos, peso, altura, SC, alergias). */
@@ -332,6 +352,17 @@ export class PrescriptionModal {
             previewFormula: (formula, extra) => this.resolveFormulas(formula, document.getElementById('presc-weight')?.value || '', document.getElementById('presc-dob')?.value || '', extra),
             onHelp: () => showFormulaHelp(),
         });
+        // Casos: prescrição por idade, peso, altura, SC ou alergia (cada caso usa os mesmos campos de posologia e total)
+        this._cases = bindCasesPanel(this.container, {
+            captureRx: () => ({
+                usage: document.getElementById('input-med-usage')?.value || '',
+                qty: document.getElementById('input-med-qty')?.value || '',
+                unit: document.getElementById('input-med-unit')?.value || '',
+                posology: this.readStructuredPosology(),
+            }),
+            loadRx: (rx) => this.loadCaseRx(rx),
+            getPatient: () => this.readPatientForCases(),
+        });
         bindMatrixPicker(this.container, { kind: 'total', hiddenId: 'input-med-unit' });
         // Σ do Total: calcula pela posologia + embalagem e deixa ajustar a fórmula em chips
         this._totalSigma = bindTotalSigma(this.container, {
@@ -342,7 +373,7 @@ export class PrescriptionModal {
                 { ...this.prepareContext(document.getElementById('presc-weight')?.value || '', document.getElementById('presc-dob')?.value || ''), ...vars }
             ),
         });
-        if (this._isViewOnly) { this._posology.setReadOnly(true); this._totalSigma.setReadOnly(true); }
+        if (this._isViewOnly) { this._posology.setReadOnly(true); this._totalSigma.setReadOnly(true); this._cases.setReadOnly(true); }
         const btnPosGen = this.container.querySelector('#btn-pos-generate');
         if (btnPosGen) btnPosGen.onclick = () => this.handleGeneratePosology();
 
@@ -1438,18 +1469,38 @@ export class PrescriptionModal {
         const dobVal    = document.getElementById('presc-dob').value;
 
         const name  = nameInput.value;
-        const usage = usageInput.value;
+        let usage = usageInput.value;
         // Compõe total a partir dos dois novos campos
-        const total = composeTotalString(qtyEl?.value || '', unitEl?.value || '');
+        let total = composeTotalString(qtyEl?.value || '', unitEl?.value || '');
         const isSpecialStr = document.getElementById('input-med-special')?.value;
         const isSpecial    = isSpecialStr === 'true';
+
+        // Casos: vale só a prescrição do caso aplicável ao paciente; sem caso ou sem dado, bloqueia
+        let casesTree = null, caseResult = null, casePosology;
+        if (this._cases?.enabled()) {
+            const chk = this._cases.check();
+            if (!chk.ok) return Toast.error(`Casos: ${chk.problems[0]}`);
+            const ev = this._cases.evaluate();
+            if (!ev.ok) return Toast.error(`Casos: ${ev.message}`);
+            ev.overlaps.forEach(o => Toast.warning(`Casos: ${o} valem juntos; usei o primeiro.`, 6000));
+            usage = ev.rx.usage;
+            total = composeTotalString(ev.rx.qty || '', ev.rx.unit || '');
+            casePosology = ev.rx.posology || null;
+            casesTree = this._cases.getTree();
+            const pt = this.readPatientForCases();
+            caseResult = {
+                name: ev.path.map(p => p.name).join(' › '),
+                reason: ev.path.map(p => p.reason).join(' · '),
+                patient: { idade: pt.idade == null ? null : Math.round(pt.idade * 10) / 10, peso: pt.peso, altura: pt.altura, sc: pt.sc, alergias: pt.alergias.informed ? pt.alergias.list : null },
+            };
+        }
 
         if (name && usage) {
             let processedUsage = usage;
             let processedTotal = total;
 
             // Posologia estruturada (opcional): lida antes para as fórmulas poderem usar `doses_dia`
-            let posology = this.readStructuredPosology();
+            let posology = casesTree ? casePosology : this.readStructuredPosology();
             const posCtx = { doses_dia: dosesPerDay(posology?.frequency) };
 
             if (usage.includes('${')) {
@@ -1505,6 +1556,9 @@ export class PrescriptionModal {
                 is_special_request: isSpecial,
                 // Posologia estruturada (null se não usada). `in_sync`: o texto `usage` ainda corresponde a ela
                 posology,
+                // Casos (árvore condição → prescrição) e o caso que valeu para este paciente; null se não usa casos
+                cases: casesTree,
+                case_result: caseResult,
                 // Dados do catálogo (tarja, registro...) quando o item foi escolhido na busca; null se digitado à mão
                 catalog: this._pickedMed ? pickedCatalog : null,
                 isObs: false
@@ -1530,6 +1584,7 @@ export class PrescriptionModal {
             this._clearPicked();
             this._totalSigma?.hide();
             this.clearStructuredPosology();
+            this._cases?.clear();
             const addCard = document.getElementById('med-selected-card');
             if (addCard) addCard.classList.add('hidden');
             const addWrapper = document.getElementById('med-name-input-wrapper');
@@ -1848,6 +1903,7 @@ export class PrescriptionModal {
             this.items.splice(idx, 1);
             this.refreshList();
 
+            this._cases?.setTree(item.cases || null);
             document.getElementById('input-med-usage').focus();
         };
     }

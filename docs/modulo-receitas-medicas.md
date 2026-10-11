@@ -420,6 +420,20 @@ Aplicar 1 aplicação por via tópica, de 12/12 horas, por 7 dias.   ← posolog
 Fluxo hospitalar (`HospitalPrescriptionModal` usa `searchMedications` com o contexto `prescricao`), `MedicationManager` além do
 formulário de salvamento, `medication_profiles` e `functions/medicationProfiles.js`.
 
+### 11.7 Prescrição por casos (idade, peso, altura, SC, alergia)
+
+Painel opcional "Casos" (`ui/CasesPanel.js`, lógica em `utils/caseLogic.js`, SC em `utils/bodySurface.js`), logo abaixo do campo de posologia.
+
+- **Cabeçalho da receita:** campos *Altura (cm)* e *Alergias* (vindos da triagem, editáveis) e *Superfície corporal* (Mosteller ou DuBois). Variáveis de fórmula novas: `altura`/`height` e `sc`/`bsa`.
+- **Estrutura:** `Caso n [condição] → prescrição`, `Caso contrário → prescrição`. Cada conjunto fala de **um aspecto**; a prescrição de um caso pode ser outro conjunto (subconjunto, 🌿). A **exceção** é um conjunto de alergia testado antes (botão "Exceção antes de tudo").
+- **Condições:** `<`, `≤`, `>`, `≥`, `=`, `entre`, com **NÃO** e **E / OU / XOU** entre condições do mesmo aspecto. Alergia: "alérgico a [substância]".
+- **Cada caso usa os mesmos campos** de posologia, blocos e total: "✏️ editar" carrega a prescrição do caso nos campos; trocar de caso guarda a anterior.
+- **Teste de cobertura** (barra e mensagens, ao vivo): lacunas (vermelho), sobreposições (âmbar), casos que nunca valem; domínios: idade 0–120 anos, peso 0,3–300 kg, altura 30–250 cm, SC 0,1–3,5 m². Alergia: tabela-verdade (até 8 substâncias).
+- **Ao adicionar o item:** valem a prescrição do caso aplicável ao paciente; **bloqueia** com aviso se faltar dado (peso, nascimento, altura, alergias) ou se nenhum caso se aplicar; em sobreposição usa o primeiro e avisa. O item guarda `cases` (árvore) e `case_result` (caso, motivo e dados usados). Só a prescrição aplicável é impressa; a lista da tela mostra "Caso 2: peso 18 kg…".
+- O sistema aplica o que o médico definiu e avisa falhas; **não sugere doses**.
+- Testes: `utils/caseLogic.test.mjs`, `utils/bodySurface.test.mjs`, `tests/browser/casesPanel.e2e.mjs`.
+- Pendente: guardar casos nos protocolos do catálogo; impressão por modelos de hospital.
+
 ## 12. Modelos de receita por tipo (planejamento)
 
 Decisão registrada com o responsável pelo projeto: **"Com retenção" será um terceiro modelo de impressão**. Conforme a classe
