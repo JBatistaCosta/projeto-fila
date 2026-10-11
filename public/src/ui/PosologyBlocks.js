@@ -415,11 +415,20 @@ export function bindPosologyBlocks(root, options = {}) {
 
     function customFreqText() {
         const { kind, value } = data.frequency;
-        if (!kind || ['prn', 'once', 'weekdays'].includes(kind)) return '';
-        if (kind === 'interval' && FREQUENCY_CHIPS.includes(Number(value))) return '';
-        if (kind === 'days' && [2, 3].includes(Number(value))) return '';
-        if (['daily', 'weekly', 'monthly'].includes(kind) && TIMES_CHIPS.includes(Number(value))) return '';
-        return { interval: value, daily: `${value}x`, days: `${value}d`, weekly: `${value}x/sem`, monthly: `${value}x/mes` }[kind] ?? value;
+        if (kind === 'interval' && !FREQUENCY_CHIPS.includes(Number(value))) return value;
+        return '';   // "N vezes" e "a cada N dias" têm caixas próprias (customTimesText / customDaysText)
+    }
+
+    /** Quantidade personalizada de "N vezes" (fora de 1× a 5×), quando a frequência atual é desse tipo. */
+    function customTimesText() {
+        const { kind, value } = data.frequency;
+        return ['daily', 'weekly', 'monthly'].includes(kind) && !TIMES_CHIPS.includes(Number(value)) ? value : '';
+    }
+
+    /** "A cada N dias" personalizado (fora de 2 e 3). */
+    function customDaysText() {
+        const { kind, value } = data.frequency;
+        return kind === 'days' && ![2, 3].includes(Number(value)) ? value : '';
     }
 
     // período escolhido nos botões "N vezes ao dia / por semana / ao mês" (acompanha a frequência atual quando ela é desse tipo)
@@ -459,10 +468,14 @@ export function bindPosologyBlocks(root, options = {}) {
                 </div>
                 <div class="pb-row"><span class="pb-rl">Vezes</span>
                     ${TIMES_CHIPS.map(n => chip('times', n + '×', { v: n }, n === 1 ? '1 vez' : `${n} vezes`)).join('')}
+                    <input type="text" class="pb-in" style="width:52px" data-pb-input="times" inputmode="numeric" value="${esc(customTimesText())}" placeholder="outro" title="Outra quantidade de vezes (até 24 ao dia, 7 por semana, 31 ao mês)">
                     <span class="pb-hint" style="margin:0 2px">por</span>
                     ${TIMES_PERIODS.map(p => chip('tperiod', p.label, { v: p.value })).join('')}
                 </div>
-                <div class="pb-row"><span class="pb-rl">Ou</span>${SPACED_FREQUENCY_CHIPS.filter(c => c.kind === 'days').map(c => chip('freq', c.label, { k: c.kind, v: c.value })).join('')}</div>
+                <div class="pb-row"><span class="pb-rl">Ou</span>${SPACED_FREQUENCY_CHIPS.filter(c => c.kind === 'days').map(c => chip('freq', c.label, { k: c.kind, v: c.value })).join('')}
+                    <span class="pb-hint" style="margin:0 2px">a cada</span>
+                    <input type="text" class="pb-in" style="width:52px" data-pb-input="days" inputmode="numeric" value="${esc(customDaysText())}" placeholder="N" title="A cada quantos dias (2 a 60; 1 equivale a 1 vez ao dia)">
+                    <span class="pb-hint">dias</span></div>
                 <div class="pb-row"><span class="pb-rl">Dias</span>${WEEKDAYS.map(w => chip('wday', w.short, { v: w.n }, w.plural)).join('')}<span class="pb-hint">marque os dias da semana</span></div>`;
         }
         if (t === 'duration') {
@@ -852,6 +865,19 @@ export function bindPosologyBlocks(root, options = {}) {
             resetPeriod();
             data.frequency = parsed ? { kind: parsed.kind, value: parsed.value } : { kind: '', value: '' };
             inp.classList.toggle('bad', !!text.trim() && !parsed);
+        } else if (kind === 'times') {
+            const n = /^\d{1,2}$/.test(text.trim()) ? Number(text.trim()) : 0;
+            const period = currentPeriod();
+            const max = { daily: 24, weekly: 7, monthly: 31 }[period];
+            const ok = n >= 1 && n <= max;
+            data.frequency = ok ? { kind: period, value: String(n) } : { kind: '', value: '' };
+            inp.classList.toggle('bad', !!text.trim() && !ok);
+        } else if (kind === 'days') {
+            const n = /^\d{1,2}$/.test(text.trim()) ? Number(text.trim()) : 0;
+            resetPeriod();
+            const ok = n >= 1 && n <= 60;
+            data.frequency = !ok ? { kind: '', value: '' } : n === 1 ? { kind: 'daily', value: '1' } : { kind: 'days', value: String(n) };
+            inp.classList.toggle('bad', !!text.trim() && !ok);
         } else if (kind === 'dur') {
             const parsed = parseDurationInput(text);
             data.duration = parsed ? { unit: parsed.unit, value: parsed.value } : { unit: '', value: '' };

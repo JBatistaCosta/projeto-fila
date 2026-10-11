@@ -329,6 +329,48 @@ assert.equal(await usage(), 'Tomar 1 comprimido, por 30 dias, 1 vez ao dia.');
 await shot('8-vezes-por-periodo');
 console.log('18) N vezes por dia/semana/mês OK ->', await usage());
 
+// 19) Números personalizados: "Vezes [  ] por período" e "a cada [  ] dias"
+await pg.evaluate(() => window.panel.fill({ dose: { qty: '1', unit: 'comprimido' }, frequency: { kind: 'daily', value: '1' }, duration: { unit: 'dias', value: '30' } }));
+await pg.fill('#input-med-usage', ''); await pg.fill('#input-med-qty', ''); await pg.evaluate(() => { document.getElementById('input-med-unit').value = ''; });
+await block('frequency').click();
+const times = menu.locator('[data-pb-input="times"]'), days = menu.locator('[data-pb-input="days"]');
+await times.fill('7');
+assert.deepEqual((await read()).frequency, { kind: 'daily', value: '7' });
+assert.equal(await usage(), 'Tomar 1 comprimido, 7 vezes ao dia, por 30 dias.');
+await chip('tperiod', 'por semana').click();                    // troca o período e mantém o 7 (aparece na caixa)
+assert.deepEqual((await read()).frequency, { kind: 'weekly', value: '7' });
+assert.equal(await times.inputValue(), '7');
+await times.fill('8');                                           // acima do limite da semana
+assert.ok(await times.evaluate(e => e.classList.contains('bad')));
+assert.equal((await read()).frequency, null);
+await chip('tperiod', 'ao mês').click();
+await times.fill('12');
+assert.equal(await usage(), 'Tomar 1 comprimido, 12 vezes ao mês, por 30 dias.');
+await times.fill('abc');
+assert.ok(await times.evaluate(e => e.classList.contains('bad')));
+await chip('times', '4×').click();                               // botão limpa a caixa personalizada
+assert.equal(await times.inputValue(), '');
+assert.deepEqual((await read()).frequency, { kind: 'monthly', value: '4' });
+// a cada N dias
+await days.fill('10');
+assert.deepEqual((await read()).frequency, { kind: 'days', value: '10' });
+assert.equal(await usage(), 'Tomar 1 comprimido, a cada 10 dias, por 30 dias.');
+assert.equal(await total(), '3|comprimido');
+assert.equal(await block('frequency').locator('.pb-val').textContent(), 'a cada 10 dias');
+await days.fill('1');
+assert.deepEqual((await read()).frequency, { kind: 'daily', value: '1' });
+await days.fill('61');
+assert.ok(await days.evaluate(e => e.classList.contains('bad')));
+assert.equal((await read()).frequency, null);
+await chip('freq', 'A cada 3 dias').click();                     // chip: caixa de dias fica vazia
+assert.equal(await days.inputValue(), '');
+assert.deepEqual(await onChips(), ['A cada 3 dias']);
+await days.fill('15');
+await block('frequency').click(); await block('frequency').click();   // fecha e reabre o menu: a caixa mostra o valor atual
+assert.equal(await menu.locator('[data-pb-input="days"]').inputValue(), '15');
+await shot('9-numeros-personalizados');
+console.log('19) números personalizados OK ->', await usage());
+
 // 16) Cores distintas por tipo de bloco
 await pg.evaluate(() => window.panel.fill({ dose: { qty: '1', unit: 'comprimido' }, route: 'oral', frequency: { kind: 'interval', value: '8' }, duration: { unit: 'dias', value: '7' }, condition: 'dor', timing: 'jejum', notes: ['x'] }));
 const colors = await pg.$$eval('[data-pb-key]', els => els.map(e => getComputedStyle(e).backgroundColor));
