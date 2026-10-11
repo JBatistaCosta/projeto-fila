@@ -54,6 +54,8 @@ import { bodySurfaceArea } from '../utils/bodySurface.js';
 import { parseAllergies, describeCondition, ASPECTS } from '../utils/caseLogic.js';
 import { applyCasesToItem, buildCaseResult } from '../utils/caseItem.js';
 import { checkReceitaRequirements, isAnabolizante, isValidCid10 } from '../utils/receitaRules.js';
+import { bindCidSearch } from './CidSearch.js';
+import { searchCid10 } from '../services/cid10SearchService.js';
 
 /** Extrai só o nome da classe terapêutica, removendo o código numérico */
 function getTherapeuticClassShort(therapeuticClass) {
@@ -112,8 +114,6 @@ export class PrescriptionModal {
     }
 
     open(patientData, isViewOnly = false) {
-        // CID do atendimento só pré-preenche o campo do item se tiver formato de CID-10 (J45, J45.0)
-        if (patientData && patientData.cid) patientData.cid = isValidCid10(patientData.cid) ? String(patientData.cid).trim().toUpperCase() : '';
         this.patientData = patientData;
         this.items = [];
         this._isViewOnly = isViewOnly;
@@ -156,7 +156,11 @@ export class PrescriptionModal {
         }
         this.bindBodyMetrics();
         document.getElementById('presc-cpf')?.addEventListener('input', () => this.updateRequirementsNote());
-        document.getElementById('input-med-cid')?.addEventListener('input', (e) => { e.target.value = e.target.value.toUpperCase(); e.target.classList.remove('border-red-400'); });
+        // CID-10 do item: pesquisa no catálogo oficial, com atalhos dos diagnósticos do atendimento
+        this._cidSearch = bindCidSearch(this.container, {
+            search: (term) => searchCid10(term),
+            getSuggestions: () => this.patientData?.diagnoses || [],
+        });
         this.updateRequirementsNote();
     }
 
@@ -1562,11 +1566,12 @@ export class PrescriptionModal {
         }
 
         // CID-10 do item (indicação): obrigatório para anabolizante (lista C5)
-        const cidEl = document.getElementById('input-med-cid');
-        const cid = (cidEl?.value || '').trim().toUpperCase();
+        const cidSel = this._cidSearch?.getValue() || null;
+        const cid = cidSel?.code || '';
+        const cidName = cidSel?.name || '';
         if (name && usage) {
-            if (cid && !isValidCid10(cid)) { cidEl?.classList.add('border-red-400'); cidEl?.focus(); return Toast.error('CID-10 inválido. Use o formato J45 ou J45.0.'); }
-            if (!cid && this.updateCidRequirement()) { cidEl?.classList.add('border-red-400'); cidEl?.focus(); return Toast.error('Informe o CID-10 deste medicamento (obrigatório para anabolizante).'); }
+            if (!cid && this._cidSearch?.text()) { this._cidSearch.markInvalid(); return Toast.error('Escolha o CID-10 na lista (ou digite o código completo, ex.: E29.1).'); }
+            if (!cid && this.updateCidRequirement()) { this._cidSearch?.markInvalid(); return Toast.error('Informe o CID-10 deste medicamento (obrigatório para anabolizante).'); }
             let processedUsage = usage;
             let processedTotal = total;
 
@@ -1630,8 +1635,9 @@ export class PrescriptionModal {
                 // Casos (árvore condição → prescrição) e o caso que valeu para este paciente; null se não usa casos
                 cases: casesTree,
                 case_result: caseResult,
-                // CID-10 (indicação) deste medicamento; vazio se não informado
+                // CID-10 (indicação) deste medicamento: código e nome; vazio se não informado
                 cid,
+                cid_name: cidName,
                 // Dados do catálogo (tarja, registro...) quando o item foi escolhido na busca; null se digitado à mão
                 catalog: this._pickedMed ? pickedCatalog : null,
                 isObs: false
@@ -1658,7 +1664,7 @@ export class PrescriptionModal {
             this._totalSigma?.hide();
             this.clearStructuredPosology();
             this._cases?.clear();
-            if (cidEl) cidEl.value = this.patientData?.cid || '';
+            this._cidSearch?.clear();
             const addCard = document.getElementById('med-selected-card');
             if (addCard) addCard.classList.add('hidden');
             const addWrapper = document.getElementById('med-name-input-wrapper');
@@ -1673,7 +1679,7 @@ export class PrescriptionModal {
 
     /** Itens para guardar como modelo: o resultado do caso (`case_result`) é do paciente atual, não do modelo. */
     itemsForTemplate() {
-        return this.items.map(({ case_result, cid, ...rest }) => rest);
+        return this.items.map(({ case_result, cid, cid_name, ...rest }) => rest);
     }
 
     /** Resumo dos casos de um item para as prévias dos modelos. */
@@ -1994,8 +2000,7 @@ export class PrescriptionModal {
             this.refreshList();
 
             this._cases?.setTree(item.cases || null);
-            const editCid = document.getElementById('input-med-cid');
-            if (editCid) editCid.value = item.cid || '';
+            this._cidSearch?.setValue(item.cid ? { code: item.cid, name: item.cid_name || '' } : null);
             this.updateCidRequirement();
             document.getElementById('input-med-usage').focus();
         };
