@@ -5,7 +5,7 @@
 // Só mexe no DOM (sem Firebase), para poder ser testado no navegador.
 
 import {
-    DOSE_UNITS, ROUTES, CONDITIONS, TIMINGS, WEEKDAYS,
+    DOSE_UNITS, ROUTES, MAX_ROUTE_TEXT, CONDITIONS, TIMINGS, WEEKDAYS,
     FREQUENCY_CHIPS, SPACED_FREQUENCY_CHIPS, TIMES_CHIPS, TIMES_PERIODS, DURATION_CHIPS, DOSE_CHIPS,
     normalizePosology, normalizeOrder, validatePosology, composePosology, suggestTotal,
     parseFrequencyInput, parseDurationInput, parseWeekdays, frequencyText, durationText,
@@ -83,6 +83,11 @@ const STYLES = `
 .pb-chip{padding:3px 8px;border:1px solid #d1d5db;border-radius:6px;background:#fff;color:#374151;font-weight:700;font-size:12px;cursor:pointer}
 .pb-chip.on{background:#2563eb;border-color:#2563eb;color:#fff}
 .pb-chip:hover:not(.on){background:#eff6ff}
+.pb-chip.pb-sugg{border-style:dashed;border-color:#16a34a;box-shadow:0 0 0 1px #bbf7d0}
+.pb-chip.pb-sugg::before{content:'★ ';color:#16a34a}
+.pb-chip.pb-sugg.on::before{color:#bbf7d0}
+.pb-pal.pb-has-sugg::after{content:' ★';color:#16a34a}
+.pb-sugg-hint{display:flex;flex-wrap:wrap;align-items:center;gap:6px;width:100%;margin:2px 0 6px;padding:4px 8px;border:1px dashed #86efac;border-radius:6px;background:#f0fdf4;color:#166534;font-size:11px}
 .pb-in{border:1px solid #d1d5db;border-radius:6px;padding:3px 6px;width:70px;text-align:center;font-size:12px;background:#fff}
 .pb-in.wide{width:100%;text-align:left}
 .pb-in.bad{border-color:#f87171}
@@ -165,11 +170,12 @@ export function bindPosologyBlocks(root, options = {}) {
     let view = 'main';          // 'main' | 'sigma'
     let sigma = { template: 'mgkg_dose', params: {} };
     let readOnly = false;
+    let suggestions = null;     // { routes: string[], unit: string, label: string } sugerido pelo medicamento escolhido
     let dragging = null;        // { from: 'palette'|'block', value }
 
     if (!host) {
         const none = () => null;
-        return { read: none, fill: none, clear: none, setReadOnly: none, resetAuto: none, regenerate: async () => ({ ok: false, message: '' }) };
+        return { read: none, fill: none, clear: none, setReadOnly: none, setSuggestions: none, resetAuto: none, regenerate: async () => ({ ok: false, message: '' }) };
     }
 
     ensureStyles();
@@ -447,6 +453,22 @@ export function bindPosologyBlocks(root, options = {}) {
         return `${value}${unit === 'semanas' ? 's' : unit === 'meses' ? 'm' : ''}`;
     }
 
+    /** Linha "★ Sugerido para <forma>" com botão para confirmar (só aparece quando o medicamento escolhido sugere algo). */
+    function suggestHint(kind) {
+        if (!suggestions) return '';
+        const values = kind === 'route' ? suggestions.routes : suggestions.unit ? [suggestions.unit] : [];
+        if (!values.length) return '';
+        const current = kind === 'route' ? data.route : data.dose.unit;
+        const labelOf = (v) => (kind === 'route' ? ROUTES.find(r => r.value === v)?.label : v) || v;
+        const buttons = values.length === 1 && current !== values[0]
+            ? chip(kind === 'route' ? 'route' : 'unit', `Usar ${labelOf(values[0])}`, { v: values[0], sugg: '1' }, 'Confirma a sugestão')
+            : '';
+        const text = values.length > 1
+            ? `★ Vias possíveis para ${esc(suggestions.label)}: ${values.map(v => esc(labelOf(v))).join(', ')}. Escolha a sua indicação.`
+            : `★ Sugerido para ${esc(suggestions.label)}: <b>${esc(labelOf(values[0]))}</b>${current === values[0] ? ' (já escolhido)' : ' — confirme abaixo.'}`;
+        return `<div class="pb-sugg-hint" data-pb-sugg-hint="${kind}">${text}${buttons}</div>`;
+    }
+
     function menuBody(key) {
         const t = typeOf(key);
         if (t === 'dose') {
@@ -455,10 +477,13 @@ export function bindPosologyBlocks(root, options = {}) {
                     <input type="text" class="pb-in" data-pb-input="qty" value="${esc(data.dose.qty)}" placeholder="outra" title="Quantidade (aceita fórmula, ex.: \${teto(peso)})">
                     <button type="button" class="pb-circle pb-sigma" data-pb-act="sigma" title="Calcular a dose por fórmula" style="width:26px;height:26px;border-radius:50%;border:1px solid #facc15;background:#fef9c3;color:#713f12;font-weight:700">Σ</button>
                 </div>
+                ${suggestHint('unit')}
                 <div class="pb-row"><span class="pb-rl">Unidade</span>${grid(DOSE_UNITS.map(u => chip('unit', u.value, { v: u.value })))}</div>`;
         }
         if (t === 'route') {
-            return `<div class="pb-row"><span class="pb-rl">Via</span>${grid(ROUTES.map(r => chip('route', r.label, { v: r.value })))}</div>`;
+            const customRoute = ROUTES.some(r => r.value === data.route) ? '' : data.route;
+            return `${suggestHint('route')}<div class="pb-row"><span class="pb-rl">Via</span>${grid(ROUTES.map(r => chip('route', r.label, { v: r.value })))}</div>
+                <div class="pb-row"><span class="pb-rl">Outra</span><input type="text" class="pb-in wide" data-pb-input="route" maxlength="${MAX_ROUTE_TEXT}" value="${esc(customRoute)}" placeholder="Escreva a via como deve sair no texto. Ex.: por gastrostomia"></div>`;
         }
         if (t === 'frequency') {
             return `<div class="pb-row"><span class="pb-rl">A cada</span>
@@ -590,8 +615,28 @@ export function bindPosologyBlocks(root, options = {}) {
                 const on = chipOn(el);
                 el.classList.toggle('on', on);
                 el.setAttribute('aria-pressed', on ? 'true' : 'false');
+                const a = el.dataset.pbAct;
+                const sugg = !!suggestions && !el.dataset.sugg && ((a === 'route' && suggestions.routes.includes(el.dataset.v)) || (a === 'unit' && el.dataset.v === suggestions.unit));
+                el.classList.toggle('pb-sugg', sugg);
+                if (sugg) el.title = '★ Sugerido pelo medicamento escolhido';
             }
         });
+    }
+
+    /** Destaca na paleta os blocos que têm sugestão ainda não preenchida. */
+    function syncPalette() {
+        paletteEl.querySelector('[data-pb-add="route"]')?.classList.toggle('pb-has-sugg', !!suggestions?.routes?.length && !data.route);
+        paletteEl.querySelector('[data-pb-add="dose"]')?.classList.toggle('pb-has-sugg', !!suggestions?.unit && !data.dose.unit);
+    }
+
+    /**
+     * Sugestão de via/unidade vinda do medicamento escolhido ({ routes, unit, label }) ou null para limpar.
+     * Só marca com ★ e oferece "Usar"; não preenche nada sozinha.
+     */
+    function setSuggestions(s) {
+        suggestions = s && (s.routes?.length || s.unit) ? { routes: s.routes || [], unit: s.unit || '', label: s.label || '' } : null;
+        renderMenu();
+        syncPalette();
     }
 
     function openMenu(key, v = 'main') {
@@ -741,6 +786,7 @@ export function bindPosologyBlocks(root, options = {}) {
     function render() { renderBlocks(); renderMenu(); }
 
     function changed({ menu = true } = {}) {
+        syncPalette();
         renderBlocks();
         if (menu) renderMenu(); else { syncMenu(); if (view === 'sigma') updateSigmaOut(); }
         autoGenerate();
@@ -860,6 +906,8 @@ export function bindPosologyBlocks(root, options = {}) {
         if (kind === 'qty') {
             data.dose.qty = text;
             data.dose.meta = null;
+        } else if (kind === 'route') {
+            data.route = text.trim();
         } else if (kind === 'freq') {
             const parsed = parseFrequencyInput(text);
             resetPeriod();
@@ -978,5 +1026,5 @@ export function bindPosologyBlocks(root, options = {}) {
 
     render();
 
-    return { read, fill, clear, regenerate, setReadOnly, resetAuto() { lastText = ''; lastTotal = ''; } };
+    return { read, fill, clear, regenerate, setReadOnly, setSuggestions, resetAuto() { lastText = ''; lastTotal = ''; } };
 }

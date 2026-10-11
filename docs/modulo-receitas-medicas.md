@@ -162,7 +162,7 @@ posology: {
 | Bloco | Atalhos | Caixa "outro" |
 |---|---|---|
 | Dose | ½, 1, 2; matriz de unidades (7 por linha) | quantidade livre (aceita fórmula, ex.: `${teto(peso)}`) |
-| Via | matriz com as 13 vias | — |
+| Via | matriz com 17 vias (inclui sonda nasogástrica/nasoentérica, inalatória oral/nasal, retal) | **Outra**: texto livre (até 80 caracteres) que entra na frase **exatamente como digitado** (ex.: "por gastrostomia"); o valor de `route` passa a ser o próprio texto |
 | A cada | 4h, 6h, 8h, 12h, 24h; "Se necessário"; "Dose única"; **Vezes: 1× a 5× + caixa para outro número + período (ao dia / por semana / ao mês)**; A cada 2/3 dias + caixa "a cada [N] dias"; Seg a Dom (seleção múltipla) | `5` ou `5h` ou `8/8` = de 5 em 5 horas; `3x` = 3 vezes ao dia; `3d` = a cada 3 dias; `2x/sem`; `semanal`; `2x/mes`; `mensal`; `seg qua sex` (limites: 1 a 72 h; 1 a 24 vezes ao dia; 2 a 60 dias; 1 a 7 vezes por semana; 1 a 31 vezes ao mês) |
 | Durante | 3, 5, 7, 10, 14 dias; "Uso contínuo" | `21` ou `21d` = dias; `2s` = semanas; `1m` = meses |
 | Condição | dor, febre, náusea, cólica, coceira, falta de ar | texto livre (até 80 caracteres) |
@@ -377,7 +377,45 @@ No cartão do item selecionado, o selo de tipo de receita mostra o nome do tipo 
 O item agora guarda `catalog` (problema 17), mas `PrescriptionView` ainda **não imprime** tarja nem registro; só o aviso
 de tipo de receita usa esses dados. Imprimir tarja/registro é a próxima melhoria possível.
 
-### 11.6 Não analisado
+### 11.6 Nome da medicação em três níveis, sugestões e alertas
+
+Ao escolher um medicamento na busca, o item da receita guarda uma **cópia** dos dados de exibição (`item.display`, feita na hora da prescrição:
+receitas antigas não mudam se o catálogo for atualizado) e mostra o nome em três níveis (`utils/medDisplay.js`: `buildMedDisplay`, `medDisplayLines`):
+
+```
+Tobradex   Pomada Oftálmica, Bisnaga 3,5 g                        ← marca; apresentação em itálico, menor
+Tobramicina 3 mg/g + Dexametasona 1 mg/g                          ← formulação: substâncias com a concentração de cada uma (menor)
+Aplicar 1 aplicação por via tópica, de 12/12 horas, por 7 dias.   ← posologia
+```
+
+- **Onde aparece:** cartão do medicamento selecionado, lista de itens da tela e impressão (`PrescriptionView`). Itens sem `display` (digitados à mão ou antigos) mostram só `item.name`.
+- **Fontes** (`display`): catálogo global (`trade_name`, `name`, `concentration`, `presentation`, `form`, `unit_volume`, `substances_detailed`), catálogo local (`brandName`, `ingredients[]` com `conc` + `unit`) e favoritos (só nome, marca, concentração e forma).
+  **A concentração só aparece na linha principal quando não há linha de formulação com a concentração de todas as substâncias** (visual mais limpo).
+  Sem nome comercial (genérico), o título é a substância com a concentração (genérico composto: cada substância com a sua) e não há linha de substâncias.
+- **Concentração em pt-BR** (`formatConcentration`): vírgula decimal, sem zeros à direita, espaço entre número e unidade (`3.0mg/g + 1.0mg/g` → `3 mg/g + 1 mg/g`; `0.125mg/mL` → `0,125 mg/mL`);
+  `1.000`, `10.000` e `1.000.000` ficam como milhar. O nome salvo do item (`item.name`) também usa a concentração formatada.
+- **Via e unidade sugeridas** (`utils/medSuggest.js`, `suggestAdministration`, a partir da forma + apresentação): pomada/creme/gel → tópica + aplicação; pomada oftálmica → oftálmica + aplicação; colírio → oftálmica + gota;
+  solução otológica → otológica + gota; spray nasal → nasal + jato; aerossol → inalatória + jato; adesivo → transdérmica + adesivo; supositório → retal; óvulo/creme vaginal → vaginal; comprimido/cápsula → oral;
+  xarope/suspensão (inclusive pó para suspensão) → oral + mL; gotas orais → oral + gota; injetável/ampola → **várias vias possíveis** (IV, IM, SC) + ampola. A caixa de blocos **marca com ★** a opção sugerida
+  (menu de Via e de Unidade, e a paleta; para injetáveis, todas as vias possíveis com "Escolha a sua indicação"), mostra "★ Sugerido para <forma>" com botão **Usar**; **nada entra no texto sozinho** até o médico confirmar. A sugestão some ao limpar ou trocar o medicamento
+  (`setSuggestions` em `PosologyBlocks.js`).
+- **Selos do item na lista da tela:** tipo de receita (`getReceitaBadge`: o **código da lista da Portaria 344/98** quando o catálogo o informa — A1 a A3, B1, B2, C1 a C5, D1, D2 — senão o nome do tipo, como "Receituário Simples"; o texto completo fica no `title`),
+  **Alto risco** e **Uso hospitalar** (`catalog.hospital_only`). No cartão do medicamento o selo mostra o código e o nome (ex.: `C3 · Receita com Retenção`).
+  Pendente: as listas A e B (notificação de receita) ainda **não** são associadas a um tipo de receita em `getTipoReceita` (hoje caem em "Receituário Simples"); o selo mostra só o código e a lista até isso ser definido.
+- **Alertas ao escolher/adicionar** (não bloqueiam): uso hospitalar (aviso ao escolher o medicamento) e **princípio ativo repetido** (`findSharedIngredients`: mesma substância, mesmo com nome comercial diferente, já na receita).
+- **Não muda:** tarja e registro ANVISA continuam fora da impressão (decisão registrada: não imprimir por enquanto).
+- Testes: `utils/medDisplay.test.mjs`, `utils/medSuggest.test.mjs`, `utils/totalCalc.test.mjs`, `utils/controlType.test.mjs` (selo da lista), `ui/PrescriptionView.med.test.mjs` (lista e impressão) e `tests/browser/posologyBlocks.e2e.mjs` (passo 20, sugestões).
+
+- **Σ do campo Total** (`ui/TotalSigma.js` + `utils/totalCalc.js`, botão Σ ao lado da unidade): **um clique calcula** o total pela posologia e pela embalagem e **mostra a conta**:
+  - unidade contável (comprimido, cápsula, ampola...): dose × doses no período, arredondado para cima (`1 comprimido × 21 doses = 21 comprimidos`);
+  - dose em mL ou g com o tamanho da embalagem no catálogo (`display.volume` = `unit_volume`, ou o texto da apresentação, ex.: "Bisnaga 3,5 g"): converte em frascos/bisnagas, arredondando para cima
+    (`5 mL × 21 doses = 105 mL ÷ 150 mL por frasco = 0,7 → 1 frasco`); a unidade da embalagem vem de `inferPrescUnit`;
+  - mL/g sem tamanho da embalagem: sugere o volume total e avisa; gotas, aplicações, mg etc.: não calcula sozinho e explica o motivo; uso contínuo não tem total fixo.
+  - **Ajustar fórmula** abre o editor em chips (`ui/FormulaChips.js`, reaproveitável) com as variáveis `dose`, `doses_total`, `dias`, `doses_dia`, `volume_embalagem` e `peso` (as indisponíveis ficam riscadas) e o resultado ao vivo;
+    **Aplicar** grava o número no Total (a fórmula não fica no campo); **Desfazer** restaura o total de antes do Σ. O Σ não muda o Total sozinho depois: clique de novo se mudar a posologia.
+  - `countDoses(p)` (`utils/posology.js`) é a conta de doses no período, compartilhada com `suggestTotal`.
+
+### 11.7 Não analisado
 
 Fluxo hospitalar (`HospitalPrescriptionModal` usa `searchMedications` com o contexto `prescricao`), `MedicationManager` além do
 formulário de salvamento, `medication_profiles` e `functions/medicationProfiles.js`.

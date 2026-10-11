@@ -23,6 +23,8 @@ function start(port = PORT) {
  import { PrescriptionView } from '/src/ui/PrescriptionView.js';
  import { bindPosologyBlocks } from '/src/ui/PosologyBlocks.js';
  import { bindMatrixPicker } from '/src/ui/MatrixPicker.js';
+ import { bindTotalSigma } from '/src/ui/TotalSigma.js';
+ import { validatePosology } from '/src/utils/posology.js';
  const app = document.getElementById('app');
  app.innerHTML = PrescriptionView.getModalHTML({ id: 'p1', name: 'Maria da Silva', gender: 'Feminino', cpf: '000.000.000-00', weight: '68', address: 'Rua das Flores, 120', birthdate: '1984-05-12' }, '42 anos', []);
  window.ctx = { peso: 68, anos: 42, meses: 504, hasAge: true };
@@ -33,6 +35,12 @@ function start(port = PORT) {
    onHelp: () => { window.helpOpened = true; },
  });
  bindMatrixPicker(app, { kind: 'total', hiddenId: 'input-med-unit' });
+ window.display = null;
+ window.totalSigma = bindTotalSigma(app, {
+   getInput: () => { const p = window.panel.read(); if (!p) return { problems: ['Monte a posologia em blocos (dose, frequência e duração) para calcular o total.'] }; const e = validatePosology(p); if (e.length) return { problems: [e[0]] }; return { posology: p, doseValue: parseFloat(String(p.dose.qty).replace(',', '.')), display: window.display, problems: [] }; },
+   getPeso: () => window.ctx.peso,
+   evaluate: (f, vars) => { try { return String(new Function(...Object.keys(vars), 'teto', 'min', 'max', 'return (' + f + ')')(...Object.values(vars), Math.ceil, Math.min, Math.max)).replace('.', ','); } catch (err) { return 'Erro'; } },
+ });
  window.ready = true;
 </script></body></html>`;
   const srv = http.createServer((req, res) => {
@@ -392,6 +400,113 @@ await block('frequency').click(); await block('frequency').click();   // fecha e
 assert.equal(await menu.locator('[data-pb-input="days"]').inputValue(), '15');
 await shot('9-numeros-personalizados');
 console.log('19) números personalizados OK ->', await usage());
+
+// 20) Sugestão de via e unidade pelo medicamento escolhido (★): marca, oferece "Usar", não preenche sozinha
+await pg.evaluate(() => window.panel.clear());
+await pg.fill('#input-med-usage', '');
+await pg.evaluate(() => window.panel.setSuggestions({ routes: ['topica'], unit: 'aplicação', label: 'pomada' }));
+assert.equal(await read(), null, 'sugerir não preenche nada');
+assert.ok(await pg.locator('[data-pb-add="route"]').evaluate(e => e.classList.contains('pb-has-sugg')), 'paleta destaca Via');
+assert.ok(await pg.locator('[data-pb-add="dose"]').evaluate(e => e.classList.contains('pb-has-sugg')), 'paleta destaca Dose');
+await add('dose');
+assert.ok((await menu.locator('[data-pb-sugg-hint="unit"]').textContent()).includes('Sugerido para pomada'));
+assert.ok(await chip('unit', 'aplicação').evaluate(e => e.classList.contains('pb-sugg')), 'unidade sugerida marcada');
+assert.ok(!(await chip('unit', 'comprimido').evaluate(e => e.classList.contains('pb-sugg'))));
+assert.equal((await read())?.dose?.unit ?? null, null, 'ainda não confirmada');
+await menu.locator('[data-pb-sugg-hint="unit"] [data-pb-act="unit"]').click();      // "Usar aplicação"
+assert.equal((await read()).dose.unit, 'aplicação');
+assert.ok((await menu.locator('[data-pb-sugg-hint="unit"]').textContent()).includes('já escolhido'));
+assert.ok(!(await pg.locator('[data-pb-add="dose"]').evaluate(e => e.classList.contains('pb-has-sugg'))), 'dose confirmada: paleta sem ★');
+await add('route');
+assert.ok(await chip('route', 'Tópica').evaluate(e => e.classList.contains('pb-sugg')));
+await menu.locator('[data-pb-sugg-hint="route"] [data-pb-act="route"]').click();
+assert.equal((await read()).route, 'topica');
+// várias vias possíveis (injetável): todas marcadas, sem botão "Usar"
+await pg.evaluate(() => window.panel.setSuggestions({ routes: ['intravenosa', 'intramuscular', 'subcutanea'], unit: 'ampola', label: 'injetável' }));
+await block('route').click(); await block('route').click();
+assert.ok((await menu.locator('[data-pb-sugg-hint="route"]').textContent()).includes('Escolha a sua indicação'));
+assert.equal(await menu.locator('[data-pb-sugg-hint="route"] [data-pb-act]').count(), 0);
+assert.equal(await menu.locator('.pb-chip.pb-sugg').count(), 3);
+await shot('11-sugestoes');
+await pg.evaluate(() => window.panel.setSuggestions(null));
+assert.equal(await menu.locator('.pb-chip.pb-sugg').count(), 0, 'limpar a sugestão remove as marcas');
+console.log('20) sugestões de via/unidade OK');
+
+// 21) Mais vias (sondas, inalatória oral/nasal, retal) e via "Outra" com o texto exatamente como digitado
+await pg.evaluate(() => window.panel.setSuggestions(null));
+await pg.evaluate(() => window.panel.fill({ dose: { qty: '10', unit: 'mL' }, frequency: { kind: 'daily', value: '2' } }));
+await pg.fill('#input-med-usage', '');
+await add('route');
+const routeLabels = await menu.locator('[data-pb-act="route"]').allTextContents();
+for (const l of ['Sonda nasogástrica (SNG)', 'Sonda nasoentérica (SNE)', 'Inalatória oral', 'Inalatória nasal', 'Retal']) assert.ok(routeLabels.includes(l), l);
+await chip('route', 'Sonda nasogástrica (SNG)').click();
+assert.equal(await usage(), 'Administrar 10 mL, 2 vezes ao dia, por sonda nasogástrica.');
+await menu.locator('[data-pb-input="route"]').fill('por gastrostomia');
+assert.deepEqual(await onChips(), []);
+assert.equal(await usage(), 'Usar 10 mL, 2 vezes ao dia, por gastrostomia.');
+assert.equal(await block('route').locator('.pb-val').textContent(), 'por gastrostomia');
+await chip('route', 'Retal').click();                                    // botão limpa a caixa "Outra"
+assert.equal(await menu.locator('[data-pb-input="route"]').inputValue(), '');
+assert.equal((await read()).route, 'retal');
+await menu.locator('[data-pb-input="route"]').fill('x'.repeat(80));
+assert.equal((await read()).route.length, 80);
+await shot('13-vias-outra');
+console.log('21) mais vias e via "Outra" OK');
+
+// 22) Σ do Total: cálculo automático, conta à mostra, "Ajustar fórmula" com chips e desfazer
+const sigmaPanel = pg.locator('#total-sigma-panel');
+const resetTotal = async () => { await pg.fill('#input-med-qty', ''); await pg.evaluate(() => { document.getElementById('input-med-unit').value = ''; }); await pg.fill('#input-med-usage', ''); };
+assert.ok(!(await sigmaPanel.isVisible()), 'painel do Σ começa escondido');
+await pg.evaluate(() => window.panel.clear()); await resetTotal();
+await pg.click('#btn-total-sigma');
+assert.ok((await sigmaPanel.textContent()).includes('Monte a posologia em blocos'), 'sem posologia: explica o que falta');
+assert.equal(await total(), '|');
+// comprimidos: dose × doses
+await pg.evaluate(() => window.panel.fill({ dose: { qty: '1', unit: 'comprimido' }, frequency: { kind: 'interval', value: '8' }, duration: { unit: 'dias', value: '7' } }));
+await resetTotal();
+await pg.click('#btn-total-sigma');
+assert.equal(await total(), '21|comprimido');
+assert.ok((await sigmaPanel.textContent()).includes('1 comprimido × 21 doses = 21 comprimidos'));
+assert.ok(await sigmaPanel.locator('[data-ts-act="undo"]').isVisible());
+await sigmaPanel.locator('[data-ts-act="undo"]').click();
+assert.equal(await total(), '|', 'desfazer restaura o total anterior');
+// líquido com o volume do frasco no catálogo
+await pg.evaluate(() => { window.display = { volume: '150 mL', packaging: 'Caixa|Frasco', form: 'Pó para Suspensão Oral', presentation: '' }; });
+await pg.evaluate(() => window.panel.fill({ dose: { qty: '5', unit: 'mL' }, frequency: { kind: 'interval', value: '8' }, duration: { unit: 'dias', value: '7' } }));
+await resetTotal();
+await pg.click('#btn-total-sigma');
+assert.equal(await total(), '1|frasco');
+assert.ok((await sigmaPanel.textContent()).includes('105 mL ÷ 150 mL por frasco = 0,7 → 1 frasco'));
+// Ajustar fórmula: chips, variáveis com o valor de agora, resultado ao vivo
+await sigmaPanel.locator('[data-ts-act="adjust"]').click();
+const fcTokens = () => pg.$$eval('#total-sigma-panel [data-fc-tokens] .fc-tk', els => els.map(e => e.textContent));
+assert.deepEqual(await fcTokens(), ['teto(', 'dose', '×', 'doses_total', '÷', 'volume_embalagem', ')']);
+assert.ok((await sigmaPanel.locator('[data-ts-prev]').textContent()).includes('Resultado: 1'));
+assert.ok((await sigmaPanel.locator('[data-fc-add="volume_embalagem"]').getAttribute('title')).includes('agora: 150'));
+await sigmaPanel.locator('[data-fc-act="clear"]').click();
+for (const v of ['teto(', 'dose', '*', 'doses_total', ')']) await sigmaPanel.locator(`[data-fc-add="${v}"]`).click();
+assert.ok((await sigmaPanel.locator('[data-ts-prev]').textContent()).includes('Resultado: 105'));
+await shot('14-total-sigma');
+await sigmaPanel.locator('[data-ts-act="apply"]').click();
+assert.equal(await pg.inputValue('#input-med-qty'), '105');
+assert.ok((await sigmaPanel.textContent()).includes('teto(dose * doses_total) = 105'));
+await sigmaPanel.locator('[data-ts-act="undo"]').click();
+assert.equal(await total(), '|', 'desfazer volta ao total de antes do Σ (vazio)');
+// sem volume da embalagem: a variável fica riscada/indisponível e a fórmula avisa
+await pg.evaluate(() => { window.display = null; });
+await pg.click('#btn-total-sigma');
+assert.ok((await sigmaPanel.textContent()).includes('O catálogo não informa o tamanho da embalagem'));
+await sigmaPanel.locator('[data-ts-act="adjust"]').click();
+assert.ok(await sigmaPanel.locator('[data-fc-add="volume_embalagem"]').isDisabled());
+// gotas: não calcula sozinho, mas permite ajustar
+await pg.evaluate(() => window.panel.fill({ dose: { qty: '10', unit: 'gota' }, frequency: { kind: 'daily', value: '3' }, duration: { unit: 'dias', value: '5' } }));
+await resetTotal();
+await pg.click('#btn-total-sigma');
+assert.equal(await total(), '|');
+assert.ok((await sigmaPanel.textContent()).includes('Ajustar fórmula'));
+await sigmaPanel.locator('[data-ts-act="close"]').click();
+assert.ok(!(await sigmaPanel.isVisible()));
+console.log('22) Σ do Total OK');
 
 // 16) Cores distintas por tipo de bloco
 await pg.evaluate(() => window.panel.fill({ dose: { qty: '1', unit: 'comprimido' }, route: 'oral', frequency: { kind: 'interval', value: '8' }, duration: { unit: 'dias', value: '7' }, condition: 'dor', timing: 'jejum', notes: ['x'] }));

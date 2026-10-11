@@ -34,7 +34,17 @@ export const ROUTES = [
     { value: 'retal',        label: 'Retal',        verb: 'Inserir',    phrase: 'por via retal' },
     { value: 'vaginal',      label: 'Vaginal',      verb: 'Inserir',    phrase: 'por via vaginal' },
     { value: 'transdermica', label: 'Transdérmica', verb: 'Aplicar',    phrase: 'por via transdérmica' },
+    { value: 'inalatoria_oral',  label: 'Inalatória oral',  verb: 'Inalar', phrase: 'por via inalatória oral' },
+    { value: 'inalatoria_nasal', label: 'Inalatória nasal', verb: 'Inalar', phrase: 'por via inalatória nasal' },
+    { value: 'sonda_nasogastrica', label: 'Sonda nasogástrica (SNG)', verb: 'Administrar', phrase: 'por sonda nasogástrica' },
+    { value: 'sonda_nasoenterica', label: 'Sonda nasoentérica (SNE)', verb: 'Administrar', phrase: 'por sonda nasoentérica' },
 ];
+
+/**
+ * Via fora da lista ("Outra"): o texto digitado vira o valor de `route` e entra na frase exatamente como escrito
+ * (ex.: "por gastrostomia"). Até este limite de caracteres.
+ */
+export const MAX_ROUTE_TEXT = 80;
 
 export const FREQUENCY_KINDS = [
     { value: 'interval', label: 'De X em X horas' },
@@ -229,6 +239,7 @@ export function validatePosology(p) {
         if (n === null || !Number.isInteger(n) || n < 1 || n > 3650)
             errors.push('A duração deve ser um número inteiro maior que zero.');
     }
+    if (p.route && !ROUTES.some(r => r.value === p.route) && p.route.length > MAX_ROUTE_TEXT) errors.push(`A via de administração deve ter no máximo ${MAX_ROUTE_TEXT} caracteres.`);
     if (p.condition && p.condition.length > MAX_FREE_TEXT) errors.push(`A condição deve ter no máximo ${MAX_FREE_TEXT} caracteres.`);
     if (p.timing && p.timing.length > MAX_FREE_TEXT) errors.push(`O momento da dose deve ter no máximo ${MAX_FREE_TEXT} caracteres.`);
     if ((p.notes || []).some(n => n.length > MAX_NOTE)) errors.push(`Cada observação deve ter no máximo ${MAX_NOTE} caracteres.`);
@@ -348,9 +359,31 @@ export function suggestTotal(p) {
     const qty = toNumber(p.dose.qty);
     if (qty === null) return null;
 
-    const f = p.frequency;
-    if (f?.kind === 'once') return { qty: String(Math.ceil(qty)), unit: unit.pack };
-    if (!f || !['interval', 'daily', 'days', 'weekly', 'monthly', 'weekdays'].includes(f.kind)) return null;
+    const cd = countDoses(p);
+    if (!cd) return null;
+    const total = Math.ceil(Number((qty * cd.doses).toFixed(6)));
+    return { qty: String(total), unit: unit.pack };
+}
+
+/** Doses por dia para fórmulas (`doses_dia`): só "de X em X horas" e "X vezes ao dia". */
+export function dosesPerDayOf(frequency) {
+    const n = parseFloat(String(frequency?.value ?? '').replace(',', '.'));
+    if (!Number.isFinite(n) || n <= 0) return null;
+    if (frequency.kind === 'interval') return 24 / n;
+    if (frequency.kind === 'daily') return n;
+    return null;
+}
+
+/**
+ * Quantas doses a posologia prevê no período, e quantos dias ele tem.
+ * Dose única = 1 dose (dias = null). Sem frequência numérica ou com uso contínuo → null.
+ * @returns {{ doses: number, days: number|null } | null}
+ */
+export function countDoses(p) {
+    const f = p?.frequency;
+    if (!f || validatePosology(p).length > 0) return null;
+    if (f.kind === 'once') return { doses: 1, days: null };
+    if (!['interval', 'daily', 'days', 'weekly', 'monthly', 'weekdays'].includes(f.kind)) return null;
 
     const dur = DURATION_UNITS.find(u => u.value === p.duration?.unit);
     if (!dur?.days) return null;
@@ -364,8 +397,7 @@ export function suggestTotal(p) {
         : f.kind === 'days' ? days / n          // 1 dose a cada N dias: dias 0, N, 2N...
         : f.kind === 'monthly' ? (n * days) / 30   // N vezes por mês (mês = 30 dias, como a duração em meses)
         : (n * days) / 7;                       // N vezes por semana (ou N dias escolhidos da semana)
-    const total = Math.ceil(Number((qty * doses).toFixed(6)));
-    return { qty: String(total), unit: unit.pack };
+    return { doses, days };
 }
 
 // ── Atalhos da tela (botões + caixa "outro") ────────────────────────────────

@@ -3,6 +3,8 @@
 import { PrintUtils } from './PrintUtils.js';
 import { escapeHtml as esc } from '../utils/escapeHtml.js';
 import { PRESC_UNITS } from '../utils/prescUnits.js';
+import { medDisplayLines } from '../utils/medDisplay.js';
+import { getReceitaBadge } from '../utils/controlType.js';
 
 // Botão que abre a matriz de seleção (unidade do Total) e opção dentro da matriz (comportamento em MatrixPicker.js)
 const posPicker = (kind, placeholder, size = 'px-2 py-1 text-xs font-bold') =>
@@ -11,6 +13,38 @@ const posOption = (kind, value, label) =>
     `<button type="button" class="pos-chip px-2 py-1.5 rounded border text-xs font-bold transition bg-white text-gray-700 border-gray-300 hover:bg-blue-50" data-pos-option="${kind}" data-value="${esc(value)}">${esc(label)}</button>`;
 const posMatrix = (kind, options, extra = '') =>
     `<div data-pos-matrix="${kind}" class="hidden ${extra} gap-1 p-1 bg-white border border-gray-200 rounded" style="grid-template-columns:repeat(7,minmax(0,1fr))">${options.map(o => posOption(kind, o.value, o.label)).join('')}</div>`;
+
+/** Nome na receita impressa: título, apresentação em itálico (menor) e, em linha abaixo, as substâncias (menor). */
+function printNameHtml(item) {
+    const l = medDisplayLines(item.display, item.name);
+    return esc(l.title)
+        + (l.presentation ? ` <span class="med-pres">${esc(l.presentation)}</span>` : '')
+        + (l.substances ? `<span class="med-subst">${esc(l.substances)}</span>` : '');
+}
+
+/** Selos do item na lista da tela: tipo de receita (código da lista ou nome), alto risco e uso hospitalar. */
+function itemBadgesHtml(item) {
+    const cat = item.catalog;
+    if (!cat) return '';
+    const cls = 'inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold border';
+    const out = [];
+    const tipo = getReceitaBadge(cat.control_type || '', cat.therapeutic_class || '');
+    out.push(`<span class="${cls} ${esc(tipo.cls)}" title="${esc(tipo.title)}">${esc(tipo.text)}</span>`);
+    if (cat.is_high_alert) out.push(`<span class="${cls} bg-rose-100 text-rose-700 border-rose-300" title="Medicamento de alto risco">&#9888; Alto risco</span>`);
+    if (cat.hospital_only) out.push(`<span class="${cls} bg-amber-100 text-amber-800 border-amber-300" title="Uso restrito a ambiente hospitalar">&#127973; Uso hospitalar</span>`);
+    return `<div class="flex flex-wrap gap-1 mt-1">${out.join('')}</div>`;
+}
+
+/**
+ * Nome da medicação em três níveis (lista da tela): título em destaque, apresentação em itálico e menor,
+ * substâncias com concentração abaixo. Sem `item.display`, mostra só o nome salvo.
+ */
+function itemNameHtml(item, titleClass) {
+    const l = medDisplayLines(item.display, item.name);
+    return `<span class="${titleClass}">${esc(l.title)}</span>`
+        + (l.presentation ? ` <span class="text-xs italic font-normal text-gray-500">${esc(l.presentation)}</span>` : '')
+        + (l.substances ? `<div class="text-xs font-normal text-gray-500 leading-snug">${esc(l.substances)}</div>` : '');
+}
 
 export const PrescriptionView = {
 
@@ -154,10 +188,12 @@ export const PrescriptionView = {
                                            class="w-14 border p-2 rounded text-center text-sm focus:ring-2 ring-blue-200 outline-none"
                                            placeholder="Qtd">
                                     ${posPicker('total', 'unidade', 'flex-1 min-w-0 p-2 text-sm font-medium text-left truncate')}<input type="hidden" id="input-med-unit">
+                                    <button type="button" id="btn-total-sigma" class="shrink-0 rounded border text-base font-bold" style="width:34px;background:#fef9c3;border-color:#facc15;color:#713f12" title="Calcular o total automaticamente (posologia + embalagem), com a conta à mostra">Σ</button>
                                 </div>
                                 <div id="preview-total" class="text-[10px] text-blue-600 mt-0.5 min-h-[14px]"></div>
                             </div>
                             ${posMatrix('total', PRESC_UNITS.filter(u => u.value).map(u => ({ value: u.value, label: u.label })), 'md:col-span-12')}
+                            <div id="total-sigma-panel" class="md:col-span-12" hidden></div>
                             
                             <div class="md:col-span-12 relative mt-2">
                                 <div class="flex justify-between items-center mb-1">
@@ -277,9 +313,9 @@ export const PrescriptionView = {
                 </div>
 
                 <div class="flex-grow border-l pl-3 ${isObs ? 'border-yellow-200' : ''}">
-                    ${item.name ? `<div class="flex justify-between items-start">
-                        <span class="font-bold text-gray-800 ${isObs ? 'text-sm uppercase tracking-wide text-yellow-800' : 'text-lg'}">${esc(item.name)}</span>
-                        ${item.total ? `<span class="bg-blue-100 text-blue-800 text-xs px-2 py-1 rounded font-bold border border-blue-200">Qtd: ${esc(item.total)}</span>` : ''}
+                    ${item.name ? `<div class="flex justify-between items-start gap-2">
+                        <div class="min-w-0">${itemNameHtml(item, `font-bold text-gray-800 ${isObs ? 'text-sm uppercase tracking-wide text-yellow-800' : 'text-lg'}`)}${isObs ? '' : itemBadgesHtml(item)}</div>
+                        ${item.total ? `<span class="shrink-0 bg-blue-100 text-blue-800 text-xs px-2 py-1 rounded font-bold border border-blue-200">Qtd: ${esc(item.total)}</span>` : ''}
                     </div>` : ''}
                     <div class="text-gray-600 mt-1 font-medium whitespace-pre-wrap ${isObs ? 'text-sm leading-relaxed' : 'leading-relaxed'}">${esc(item.usage)}</div>
                 </div>
@@ -390,6 +426,8 @@ export const PrescriptionView = {
                     .med-line { display: flex; align-items: flex-end; font-weight: bold; font-size: 10pt; width: 100%; }
                     .med-num { margin-right: 5px; min-width: 20px; }
                     .med-name { flex-shrink: 0; white-space: pre-wrap; max-width: 85%; line-height: 1.2; } /* Suporte Multilinha */
+                    .med-pres { font-style: italic; font-weight: normal; font-size: 8pt; }
+                    .med-subst { display: block; font-weight: normal; font-size: 8pt; line-height: 1.2; }
                     .med-dots { flex-grow: 1; border-bottom: 1px dotted #000; margin: 0 4px; position: relative; bottom: 4px; }
                     .med-qty { flex-shrink: 0; white-space: nowrap; }
                     .med-instruction { display: block; font-size: 9pt; margin-top: 2px; color: #000; margin-left: 25px; font-weight: normal; text-align: justify; white-space: pre-wrap; line-height: 1.3; }
@@ -453,7 +491,7 @@ export const PrescriptionView = {
                     <div class="med-item-container">
                         <div class="med-line">
                             <span class="med-num">${currentCounter}.</span>
-                            <span class="med-name">${esc(item.name)}</span>
+                            <span class="med-name">${printNameHtml(item)}</span>
                             <div class="med-dots"></div>
                             <span class="med-qty">${esc(item.total) || '---'}</span>
                         </div>

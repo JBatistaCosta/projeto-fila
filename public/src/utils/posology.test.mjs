@@ -1,7 +1,7 @@
 // Rodar com: node --test public/src/utils/posology.test.mjs
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { normalizePosology as norm, validatePosology as val, composePosology as comp, suggestTotal as total, parseFrequencyInput as pf, parseDurationInput as pd, FREQUENCY_CHIPS, DURATION_CHIPS, DOSE_CHIPS, SPACED_FREQUENCY_CHIPS, parseWeekdays, WEEKDAYS, normalizeOrder, CONDITIONS, TIMINGS, TIMES_CHIPS, TIMES_PERIODS } from './posology.js';
+import { normalizePosology as norm, validatePosology as val, composePosology as comp, suggestTotal as total, parseFrequencyInput as pf, parseDurationInput as pd, FREQUENCY_CHIPS, DURATION_CHIPS, DOSE_CHIPS, SPACED_FREQUENCY_CHIPS, parseWeekdays, WEEKDAYS, normalizeOrder, CONDITIONS, TIMINGS, TIMES_CHIPS, TIMES_PERIODS, ROUTES } from './posology.js';
 
 const P = (o) => norm(o);
 
@@ -329,4 +329,25 @@ test('TIMES_CHIPS e TIMES_PERIODS: 1 a 5 e tipos de frequência válidos', () =>
     assert.deepEqual(TIMES_CHIPS, [1, 2, 3, 4, 5]);
     assert.deepEqual(TIMES_PERIODS.map(p => p.value), ['daily', 'weekly', 'monthly']);
     for (const p of TIMES_PERIODS) for (const n of TIMES_CHIPS) assert.deepEqual(val(F(p.value, String(n))), []);
+});
+
+// ── Mais vias e via "Outra" (texto livre) ──────────────────────────────────
+
+test('novas vias: sondas e inalatória oral/nasal', () => {
+    const c = (route, unit = 'mL', qty = '5') => comp(P({ dose: { qty, unit }, route, frequency: { kind: 'interval', value: '8' }, duration: { unit: 'dias', value: '7' } }));
+    assert.equal(c('sonda_nasogastrica'), 'Administrar 5 mL por sonda nasogástrica, de 8/8 horas, por 7 dias.');
+    assert.equal(c('sonda_nasoenterica'), 'Administrar 5 mL por sonda nasoentérica, de 8/8 horas, por 7 dias.');
+    assert.equal(c('inalatoria_oral', 'jato', '2'), 'Inalar 2 jatos por via inalatória oral, de 8/8 horas, por 7 dias.');
+    assert.equal(c('inalatoria_nasal', 'jato', '2'), 'Inalar 2 jatos por via inalatória nasal, de 8/8 horas, por 7 dias.');
+    assert.equal(c('retal', 'supositório', '1'), 'Inserir 1 supositório por via retal, de 8/8 horas, por 7 dias.');
+    for (const v of ['sonda_nasogastrica', 'sonda_nasoenterica', 'inalatoria_oral', 'inalatoria_nasal', 'retal']) assert.ok(ROUTES.some(r => r.value === v), v);
+});
+
+test('via "Outra": o texto digitado entra exatamente como escrito', () => {
+    const p = P({ dose: { qty: '10', unit: 'mL' }, route: 'por gastrostomia', frequency: { kind: 'daily', value: '2' } });
+    assert.equal(comp(p), 'Usar 10 mL por gastrostomia, 2 vezes ao dia.');
+    assert.deepEqual(val(p), []);
+    assert.equal(comp(P({ dose: { qty: '1', unit: 'comprimido' }, route: 'via intravítrea' })), 'Tomar 1 comprimido via intravítrea.');
+    assert.equal(val(P({ dose: { qty: '1', unit: 'mL' }, route: 'x'.repeat(81) })).length, 1);
+    assert.deepEqual(val(P({ dose: { qty: '1', unit: 'mL' }, route: 'x'.repeat(80) })), []);
 });

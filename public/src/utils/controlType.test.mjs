@@ -1,7 +1,7 @@
 // Rodar com: node --test public/src/utils/controlType.test.mjs
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { resolveControlType as r, getTipoReceita as tipo, getTarjaInfo as tarja, isSystemicAntimicrobial as anti } from './controlType.js';
+import { resolveControlType as r, getTipoReceita as tipo, getTarjaInfo as tarja, isSystemicAntimicrobial as anti, getListaCode, getReceitaBadge } from './controlType.js';
 
 test('control_type (global/favorito) tem prioridade', () => {
     assert.equal(r({ control_type: 'Tarja Preta', tarja: 'livre' }), 'Tarja Preta');
@@ -86,4 +86,43 @@ test('antimicrobiano não muda os outros tipos', () => {
     assert.equal(tipo('Tarja Preta', 'J01 - Antibacterianos').label, 'Receita de Controle Especial');
     assert.equal(tipo('ISENTO', 'J01 - Antibacterianos').label, 'Receituário Simples');
     assert.equal(tipo('C3', 'J01 - Antibacterianos').label, 'Receita com Retenção');
+});
+
+// ── Badge do tipo de receita: lista da Portaria 344/98 ─────────────────────
+
+
+test('getListaCode: reconhece A1..D2 em texto livre', () => {
+    assert.equal(getListaCode('B1'), 'B1');
+    assert.equal(getListaCode('c3'), 'C3');
+    assert.equal(getListaCode('Lista A2'), 'A2');
+    assert.equal(getListaCode('C1 - Outras substâncias sujeitas a controle especial'), 'C1');
+    assert.equal(getListaCode('B2 (Anorexígenos)'), 'B2');
+    assert.equal(getListaCode('D1'), 'D1');
+});
+
+test('getListaCode: sem código ou código inválido', () => {
+    assert.equal(getListaCode(''), '');
+    assert.equal(getListaCode(null), '');
+    assert.equal(getListaCode('Tarja Vermelha'), '');
+    assert.equal(getListaCode('ISENTO'), '');
+    assert.equal(getListaCode('AM'), '');
+    assert.equal(getListaCode('A9'), '');
+    assert.equal(getListaCode('B3'), '');
+    assert.equal(getListaCode('MIP'), '');
+});
+
+test('getReceitaBadge: mostra o código quando há lista; senão o nome do tipo', () => {
+    const c3 = getReceitaBadge('C3');
+    assert.equal(c3.text, 'C3');
+    assert.equal(c3.label, 'Receita com Retenção');
+    assert.match(c3.title, /Lista C3 \(Portaria 344\/98\) · Receita com Retenção/);
+    const b1 = getReceitaBadge('B1');
+    assert.equal(b1.text, 'B1');
+    assert.equal(b1.label, '');                       // tipo da lista B ainda não é afirmado
+    assert.equal(b1.title, 'Lista B1 (Portaria 344/98)');
+    assert.match(b1.cls, /blue/);
+    assert.match(getReceitaBadge('A2').cls, /yellow/);
+    assert.equal(getReceitaBadge('Tarja Vermelha').text, 'Receituário Simples');
+    assert.equal(getReceitaBadge('Tarja Vermelha', 'J01 - Antibacterianos Sistêmicos').text, 'Receita Antimicrobiano');
+    assert.equal(getReceitaBadge('').text, 'Receituário Simples');
 });
