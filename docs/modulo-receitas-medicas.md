@@ -432,7 +432,24 @@ Painel opcional "Casos" (`ui/CasesPanel.js`, lógica em `utils/caseLogic.js`, SC
 - **Ao adicionar o item:** valem a prescrição do caso aplicável ao paciente; **bloqueia** com aviso se faltar dado (peso, nascimento, altura, alergias) ou se nenhum caso se aplicar; em sobreposição usa o primeiro e avisa. O item guarda `cases` (árvore) e `case_result` (caso, motivo e dados usados). Só a prescrição aplicável é impressa; a lista da tela mostra "Caso 2: peso 18 kg…".
 - O sistema aplica o que o médico definiu e avisa falhas; **não sugere doses**.
 - Testes: `utils/caseLogic.test.mjs`, `utils/bodySurface.test.mjs`, `tests/browser/casesPanel.e2e.mjs`.
-- Pendente: guardar casos nos protocolos do catálogo; impressão por modelos de hospital.
+- **Texto das lacunas:** extremos que coincidem com o limite do domínio saem abertos: "Falta cobrir peso a partir de 10 kg", "acima de 20 kg", "abaixo de 12 anos"; só os intervalos internos usam "entre X e Y".
+- **Casos nos protocolos (modelos de receita):** o modelo guarda a árvore (`cases`) de cada item, sem o `case_result` (que é do paciente). Ao **aplicar** o modelo, o sistema reavalia a árvore com o paciente atual e usa só o caso aceito (`utils/caseItem.js`, `applyCasesToItem`); se faltar dado ou nenhum caso valer, o modelo inteiro **não é aplicado** e a mensagem explica o motivo.
+- **Casos nas posologias do catálogo:** em Cadastro de medicamentos, cada posologia tem o botão "🔀 Casos" (editor com texto e total de cada caso e teste de cobertura). O protocolo guarda `cases` (e, em `text`/`total`, a primeira prescrição, para quem não conhece casos). Na receita, escolher esse protocolo carrega o painel Casos; o caso aplicável é escolhido ao adicionar o item.
+- **Impressão:** só `usage` e `total` do caso aceito vão para a receita. `cases` (os outros casos) e `case_result` (motivo) nunca são impressos; a faixa "🔀 Caso 2: peso 18 kg…" aparece só na tela (teste em `ui/PrescriptionView.cases.test.mjs`).
+
+### 11.8 Tipo de receita pelas listas da Portaria 344/98
+
+`getTipoReceita`/`getReceitaBadge` (`utils/controlType.js`) usam o código da lista quando o catálogo o informa:
+
+| Lista | Tipo de receita | Observação |
+|---|---|---|
+| A1, A2, A3 | Notificação de Receita A (amarela) | farmácia retém a notificação |
+| B1, B2 | Notificação de Receita B (azul) | farmácia retém a notificação |
+| C2 (retinoides sistêmicos), C3 (imunossupressores) | Notificação de Receita Especial (branca) | só médico; retida |
+| C1, C4, C5 | Receita de Controle Especial (branca, 2 vias) | 1ª via retida na farmácia |
+| D1, D2 e demais | como antes (Receituário Simples) | não alterado |
+
+O selo da tela mostra o código (A2, B1, C3...) e o `title` diz o tipo e a retenção. Base: Portaria SVS/MS 344/98 (art. 35: notificação para A1, A2, A3, B1, B2, C2 e C3). **As listas são atualizadas por RDC da Anvisa e a notificação pode ser digital (SNCR): conferir a versão vigente antes de depender deste mapa.** O aviso ao imprimir receita "Simples" usa `exigeReceitaEspecial` (listas A, B, C e tarja preta).
 
 ## 12. Modelos de receita por tipo (planejamento)
 

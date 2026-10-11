@@ -134,9 +134,10 @@ function slotSummary(rx) {
  *   captureRx: () => { usage: string, qty: string, unit: string, posology: object|null },
  *   loadRx: (rx: object|null) => void,
  *   getPatient: () => object,
+ *   showTest?: boolean,  // false: sem o quadro "com os dados deste paciente" (ex.: cadastro do catálogo, sem paciente)
  * }} cfg
  */
-export function bindCasesPanel(root, { captureRx, loadRx, getPatient } = {}) {
+export function bindCasesPanel(root, { captureRx, loadRx, getPatient, showTest = true } = {}) {
     const host = root.querySelector('#cases-host');
     if (!host) {
         const none = () => null;
@@ -295,7 +296,7 @@ export function bindCasesPanel(root, { captureRx, loadRx, getPatient } = {}) {
                 <span class="cp-hint">a prescrição muda conforme idade, peso, altura, superfície corporal ou alergia do paciente</span></div>
             ${on ? `<div class="cp-hint">Cada caso tem a sua prescrição: clique em <b>✏️ editar</b> e use os campos de posologia, blocos e total acima. Só a prescrição do caso aplicável vai para a receita.
                 <button type="button" class="cp-add" data-act="exception" title="Cria um conjunto de alergia que é testado antes dos demais">⚠ Exceção antes de tudo (alergia)</button></div>
-                ${nodeHtml(tree, '')}<div data-test class="cp-test"></div>` : ''}</div>`;
+                ${nodeHtml(tree, '')}${showTest ? '<div data-test class="cp-test"></div>' : ''}` : ''}</div>`;
         refreshLive();
     }
 

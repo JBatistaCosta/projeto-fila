@@ -328,6 +328,15 @@ function casesSets(node) {
     return node.cases.map(c => conditionToSet(c.when));
 }
 
+/** Para descrever: extremos que coincidem com o limite do domínio viram "aberto" ("a partir de 10 kg", não "entre 10 e 300 kg"). */
+function openAtDomain(a, domain) {
+    return {
+        ...a,
+        lo: a.lo === domain.lo && a.loC ? -INF : a.lo,
+        hi: a.hi === domain.hi && a.hiC ? INF : a.hi,
+    };
+}
+
 function coverageNumeric(node, aspect) {
     const A = ASPECTS[aspect];
     const domain = [iv(A.domain.lo, A.domain.hi, true, true)];
@@ -345,12 +354,12 @@ function coverageNumeric(node, aspect) {
     for (let i = 0; i < sets.length; i++) for (let j = i + 1; j < sets.length; j++) {
         const inter = intersectSets(sets[i], sets[j]);
         if (!isEmptySet(inter)) {
-            overlaps.push({ a: i, b: j, set: inter, text: `${caseName(node.cases[i], i)} e ${caseName(node.cases[j], j)} valem juntos ${describeSet(inter, aspect)}; vale o primeiro (${caseName(node.cases[i], i)}).` });
+            overlaps.push({ a: i, b: j, set: inter, text: `${caseName(node.cases[i], i)} e ${caseName(node.cases[j], j)} valem juntos ${describeSet(inter.map(x => openAtDomain(x, A.domain)), aspect)}; vale o primeiro (${caseName(node.cases[i], i)}).` });
         }
     }
     const remaining = differenceSets(domain, covered);
     if (!node.otherwise) {
-        for (const g of remaining) gaps.push({ set: [g], text: `Falta cobrir ${A.label.toLowerCase()} ${describeInterval(g, aspect)}.` });
+        for (const g of remaining) gaps.push({ set: [g], text: `Falta cobrir ${A.label.toLowerCase()} ${describeInterval(openAtDomain(g, A.domain), aspect)}.` });
     }
 
     // segmentos para a barra: entre pontos de quebra consecutivos, pelo número de casos verdadeiros no ponto médio

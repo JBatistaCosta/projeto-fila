@@ -206,7 +206,7 @@ test('lacuna de um ponto só: [0,10) e (10,20] deixam o 10 de fora', () => {
 test('lacunas nas pontas do domínio: sem nada abaixo de 12 anos', () => {
     const node = { aspect: 'idade', cases: [{ when: cmp('idade', '>=', 12), then: rx(1) }] };
     const c = coverageOfNode(node);
-    assert.equal(c.gaps[0].text, 'Falta cobrir idade entre 0 anos e 12 anos (exclusivo).');
+    assert.equal(c.gaps[0].text, 'Falta cobrir idade abaixo de 12 anos.');
 });
 
 test('"caso contrário" cobre as lacunas', () => {

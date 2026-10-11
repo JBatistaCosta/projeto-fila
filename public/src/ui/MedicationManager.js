@@ -7,6 +7,7 @@ import {
     deleteMedicationFromCatalog
 } from '../services/prescriptionService.js';
 import { Toast } from './toast.js';
+import { bindCasesPanel } from './CasesPanel.js';
 import { getDocs, query, where, limit } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
 import { getActiveCatalogRef } from '../services/catalogResolver.js';
 import { searchGlobalCatalog, detectSearchType } from '../services/medicationSearchService.js';
@@ -386,12 +387,78 @@ export class MedicationManager {
                 <input type="text" class="bg-white border border-gray-300 rounded px-2 py-0.5 text-[10px] text-gray-600 w-1/4 focus:outline-none focus:border-green-500 proto-total" placeholder="Total" value="${data.total || ''}">
                 <div class="flex items-center gap-2">
                     <span class="text-[9px] text-gray-400">Usado: <span class="proto-count">${data.count || 0}</span>x</span>
+                    <button type="button" class="proto-cases-btn text-[10px] font-bold text-blue-700 bg-blue-50 border border-blue-200 rounded px-1.5 py-0.5 hover:bg-blue-100" title="Prescrição diferente por idade, peso, altura, superfície corporal ou alergia">🔀 <span class="proto-cases-label"></span></button>
                     <button type="button" onclick="document.getElementById('proto-row-${id}').remove()" class="text-red-400 hover:text-red-600 font-bold px-1">✕</button>
                 </div>
             </div>
             <textarea class="w-full text-xs border rounded p-1 font-mono focus:ring-1 ring-green-200 outline-none proto-text" rows="2" placeholder="Fórmula...">${data.text}</textarea>
         `;
         container.appendChild(row);
+        row._cases = data.cases || null;
+        this.updateProtocolCasesLabel(row);
+        row.querySelector('.proto-cases-btn').onclick = () => this.openProtocolCases(row);
+    }
+
+    updateProtocolCasesLabel(row) {
+        const n = row._cases ? this.countCases(row._cases) : 0;
+        row.querySelector('.proto-cases-label').textContent = n ? `${n} casos` : 'Casos';
+    }
+
+    countCases(node) {
+        return node.cases.reduce((acc, c) => acc + (c.then?.node ? this.countCases(c.then.node) : 1), 0) + (node.otherwise ? (node.otherwise.node ? this.countCases(node.otherwise.node) : 1) : 0);
+    }
+
+    /** Editor dos casos de uma posologia do catálogo: texto + total de cada caso, com teste de cobertura (sem paciente). */
+    openProtocolCases(row) {
+        document.getElementById('proto-cases-overlay')?.remove();
+        const ov = document.createElement('div');
+        ov.id = 'proto-cases-overlay';
+        ov.className = 'fixed inset-0 z-[120] bg-black/50 flex items-center justify-center p-4';
+        ov.innerHTML = `<div class="bg-white rounded-xl shadow-2xl w-full max-w-3xl max-h-[92vh] overflow-y-auto p-4 space-y-3">
+            <div class="flex justify-between items-center"><h3 class="font-bold text-gray-800">🔀 Casos desta posologia: ${row.querySelector('.proto-label').value || 'Padrão'}</h3>
+                <button type="button" id="pc-close" class="text-2xl text-gray-400 hover:text-red-500 font-bold">&times;</button></div>
+            <p class="text-xs text-gray-500">Escreva a prescrição do caso nos campos abaixo e use "✏️ editar" para trocar de caso. Na receita, o sistema escolhe o caso pelo paciente.</p>
+            <div class="grid grid-cols-12 gap-2">
+                <div class="col-span-9"><label class="text-[11px] font-bold text-gray-600">Posologia do caso (pode usar fórmulas)</label>
+                    <textarea id="pc-usage" rows="2" class="w-full border rounded p-2 text-sm font-mono"></textarea></div>
+                <div class="col-span-3"><label class="text-[11px] font-bold text-gray-600">Total</label>
+                    <input id="pc-total" type="text" class="w-full border rounded p-2 text-sm" placeholder="Ex.: 1 frasco"></div>
+            </div>
+            <div id="cases-host"></div>
+            <div class="flex justify-end gap-2"><button type="button" id="pc-cancel" class="px-3 py-1.5 rounded border text-sm">Cancelar</button>
+                <button type="button" id="pc-save" class="px-3 py-1.5 rounded bg-blue-600 text-white font-bold text-sm">Guardar casos</button></div></div>`;
+        document.body.appendChild(ov);
+        const usage = ov.querySelector('#pc-usage'), total = ov.querySelector('#pc-total');
+        usage.value = row.querySelector('.proto-text').value;
+        total.value = row.querySelector('.proto-total').value;
+        const panel = bindCasesPanel(ov, {
+            captureRx: () => ({ usage: usage.value, qty: total.value, unit: '', posology: null }),
+            loadRx: (rx) => { usage.value = rx ? rx.usage : ''; total.value = rx ? rx.qty : ''; },
+            getPatient: () => ({}),
+            showTest: false,
+        });
+        if (row._cases) panel.setTree(row._cases);
+        const close = () => ov.remove();
+        ov.querySelector('#pc-close').onclick = close;
+        ov.querySelector('#pc-cancel').onclick = close;
+        ov.querySelector('#pc-save').onclick = () => {
+            if (panel.enabled()) {
+                const chk = panel.check();
+                if (!chk.ok) return Toast.error(`Casos: ${chk.problems[0]}`);
+                row._cases = panel.getTree();
+                // texto/total "comuns" da linha = primeira prescrição (compatível com quem não conhece os casos)
+                let first = null;
+                (function walk(n) { for (const sl of [...n.cases.map(c => c.then), n.otherwise]) { if (!sl || first) continue; if (sl.node) walk(sl.node); else first = sl.rx; } })(row._cases);
+                row.querySelector('.proto-text').value = first?.usage || '';
+                row.querySelector('.proto-total').value = first?.qty || '';
+            } else {
+                row._cases = null;
+                row.querySelector('.proto-text').value = usage.value;
+                row.querySelector('.proto-total').value = total.value;
+            }
+            this.updateProtocolCasesLabel(row);
+            close();
+        };
     }
 
     getProtocolsFromUI() {
@@ -402,7 +469,7 @@ export class MedicationManager {
             const text = row.querySelector('.proto-text').value.trim();
             const total = row.querySelector('.proto-total').value.trim();
             const count = parseInt(row.querySelector('.proto-count').innerText) || 0;
-            if (text) protos.push({ label: label || 'Geral', text, total, count });
+            if (text) protos.push({ label: label || 'Geral', text, total, count, ...(row._cases ? { cases: row._cases } : {}) });
         });
         return protos;
     }

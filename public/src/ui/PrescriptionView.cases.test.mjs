@@ -1,0 +1,43 @@
+// Rodar com: node --test public/src/ui/PrescriptionView.cases.test.mjs
+// Item com casos: a impressão leva só a prescrição do caso aceito (nunca os outros casos nem o motivo da tela).
+import test from 'node:test';
+import assert from 'node:assert/strict';
+
+globalThis.localStorage = { getItem: () => null };
+globalThis.window = {};
+const { PrescriptionView } = await import('./PrescriptionView.js');
+const { applyCasesToItem } = await import('../utils/caseItem.js');
+const { parseAllergies } = await import('../utils/caseLogic.js');
+
+const rx = (usage, qty = '', unit = '') => ({ rx: { usage, qty, unit, posology: null } });
+const cmp = (op, value) => ({ type: 'cmp', aspect: 'peso', op, value });
+const base = {
+    name: 'Dipirona gotas',
+    catalog: null,
+    cases: {
+        aspect: 'peso',
+        cases: [
+            { when: cmp('<', 10), then: rx('TEXTO-CASO-UM 5 gotas', '1', 'frasco') },
+            { when: { type: 'between', aspect: 'peso', lo: 10, hi: 20 }, then: rx('TEXTO-CASO-DOIS 10 gotas', '1', 'frasco') },
+        ],
+        otherwise: rx('TEXTO-CASO-TRES 20 gotas', '2', 'frasco'),
+    },
+};
+const patient = { idade: 8, peso: 18, altura: 120, sc: 0.8, alergias: parseAllergies('Nega') };
+
+test('impressão: só a prescrição do caso aceito', () => {
+    const r = applyCasesToItem(base, patient);
+    assert.equal(r.ok, true);
+    const html = PrescriptionView.getPrintHTML({ name: 'Maria', items: [r.item] }, {}, { displayName: 'Dr. Teste' }, 'SIMPLES');
+    assert.ok(html.includes('TEXTO-CASO-DOIS 10 gotas'), 'o caso aceito é impresso');
+    assert.ok(!html.includes('TEXTO-CASO-UM') && !html.includes('TEXTO-CASO-TRES'), 'os outros casos não saem');
+    assert.ok(!html.includes('Caso 2') && !html.includes('peso 18 kg'), 'o motivo é só da tela');
+    assert.ok(html.includes('1 frasco'));
+});
+
+test('lista da tela mostra qual caso valeu e por quê', () => {
+    const r = applyCasesToItem(base, patient);
+    const html = PrescriptionView.getListHTML([r.item]);
+    assert.ok(html.includes('Caso 2') && html.includes('peso 18 kg'));
+    assert.ok(!html.includes('TEXTO-CASO-UM'));
+});

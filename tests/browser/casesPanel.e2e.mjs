@@ -66,7 +66,7 @@ step('ligar casos: o texto dos campos vira o Caso 1');
 
 // 2) condição do Caso 1: peso < 10
 await fillVal(0, 'v', '10');
-assert.ok((await msgs()).some(m => m.includes('Falta cobrir peso entre 10 kg e 300 kg')), 'lacuna de peso: ' + (await msgs()).join(' / '));
+assert.ok((await msgs()).some(m => m.includes('Falta cobrir peso a partir de 10 kg')), 'lacuna de peso: ' + (await msgs()).join(' / '));
 step('lacuna aparece em vermelho com texto claro');
 await shot('1-lacuna');
 
@@ -84,7 +84,7 @@ assert.equal(await usage(), 'Dar 10 mL a cada 8 horas por 7 dias');
 step('cada caso guarda a sua prescrição ao trocar de caso');
 await card(0).locator('[data-act="op"]').selectOption('<=');
 const m3 = await msgs();
-assert.ok(m3.some(m => m.includes('Falta cobrir') && m.includes('20 kg (exclusivo) e 300 kg')), 'falta acima de 20');
+assert.ok(m3.some(m => m.includes('Falta cobrir') && m.includes('acima de 20 kg')), 'falta acima de 20');
 assert.ok(m3.some(m => m.includes('valem juntos') && m.includes('exatamente 10 kg')), 'ponto 10 em dois casos: ' + m3.join(' / '));
 step('lacuna acima de 20 kg e sobreposição no ponto 10 detectadas');
 
