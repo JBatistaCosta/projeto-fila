@@ -22,7 +22,9 @@ import {
 import { escapeHtml as esc } from '../utils/escapeHtml.js';
 import { isStandardizedForInstitution } from '../utils/standardization.js';
 import { inferPrescUnit, composeTotalString, parseTotalString } from '../utils/prescUnits.js';
-import { getTarjaInfo, getTipoReceita } from '../utils/controlType.js';
+import { getTarjaInfo, getTipoReceita, getReceitaBadge } from '../utils/controlType.js';
+import { buildMedDisplay, medDisplayLines, findSharedIngredients, formatConcentration } from '../utils/medDisplay.js';
+import { suggestAdministration } from '../utils/medSuggest.js';
 import { validatePosology, composePosology } from '../utils/posology.js';
 import { bindPosologyBlocks } from './PosologyBlocks.js';
 import { bindMatrixPicker } from './MatrixPicker.js';
@@ -188,6 +190,12 @@ export class PrescriptionModal {
         });
     }
 
+    /** Esquece o medicamento escolhido na busca (e as sugestões de via/unidade que vieram dele). */
+    _clearPicked() {
+        if (this._pickedMed) this._posology?.setSuggestions(null);
+        this._pickedMed = null;
+    }
+
     enableFormulaPreview(input, previewId) {
         if (!input) return;
 
@@ -331,7 +339,7 @@ export class PrescriptionModal {
 
         nameInput.addEventListener('input', (e) => {
             nameInput.dataset.fromCatalog = ''; // Reseta flag ao digitar manualmente
-            this._pickedMed = null;             // nome digitado à mão: deixa de ser o item do catálogo
+            this._clearPicked();                // nome digitado à mão: deixa de ser o item do catálogo
 
             // Mostrar/ocultar botão X
             const clearBtnEl = document.getElementById('btn-clear-med-name');
@@ -458,6 +466,8 @@ export class PrescriptionModal {
                                  data-registro="${esc(v.registro_anvisa)}"
                                  data-therapeutic-class="${esc(v.therapeutic_class)}"
                                  data-is-high-alert="${v.is_high_alert ? 'true' : 'false'}"
+                                 data-hospital-only="${v.hospital_only ? 'true' : 'false'}"
+                                 data-display="${esc(JSON.stringify(buildMedDisplay(v) || null))}"
                                  data-special="${isSpec}" data-id="${esc(id)}" data-source="${esc(source)}">
                                 <div class="flex items-center justify-between gap-2">
                                     <div class="flex items-center gap-1.5 min-w-0">
@@ -496,10 +506,13 @@ export class PrescriptionModal {
                                 control_type:      (el.dataset.controlType || '').trim() || null,
                                 therapeutic_class: (el.dataset.therapeuticClass || '').trim() || null,
                                 is_high_alert:     el.dataset.isHighAlert === 'true',
+                                hospital_only:     el.dataset.hospitalOnly === 'true',
+                                // Cópia dos dados de exibição (marca, concentração, apresentação, substâncias) para a receita
+                                display:           (() => { try { return JSON.parse(el.dataset.display || 'null'); } catch (_) { return null; } })(),
                             };
 
                             // Compõe: Nome + Concentração + Forma farmacêutica
-                            nameInput.value = [selectedName, selectedConc, selectedForm]
+                            nameInput.value = [selectedName, formatConcentration(selectedConc), selectedForm]
                                 .filter(Boolean)
                                 .join(' ');
                             nameInput.dataset.fromCatalog = 'true';
@@ -531,11 +544,14 @@ export class PrescriptionModal {
                             const selCardBadges = document.getElementById('med-selected-card-badges');
                             const inputWrapper = document.getElementById('med-name-input-wrapper');
                             if (selCard && selCardName) {
-                                selCardName.textContent = nameInput.value;
+                                // Três níveis: marca + concentração (pt-BR), apresentação em itálico e, abaixo, as substâncias
+                                const lines = medDisplayLines(this._pickedMed.display, nameInput.value);
+                                selCardName.innerHTML = `${esc(lines.title)}`
+                                    + (lines.presentation ? ` <span class="text-xs italic font-normal text-blue-500">${esc(lines.presentation)}</span>` : '');
                                 if (selCardDet) {
-                                    const parts = [el.dataset.concentration, el.dataset.form].filter(Boolean);
-                                    selCardDet.textContent = parts.join(' ') ||
+                                    selCardDet.textContent = lines.substances ||
                                         (el.dataset.source === 'personal' ? '★ Favorito pessoal' : '');
+                                    selCardDet.classList.toggle('text-xs', !!lines.substances);
                                 }
 
                                 // Badges: classe terapêutica + tarja + tipo de receita
@@ -550,9 +566,13 @@ export class PrescriptionModal {
                                     if (rawCode) {
                                         const tarja = getTarjaInfo(rawCode);
                                         badges.push(`<span class="${badgeCls} ${tarja.cls}">${esc(tarja.label)}</span>`);
-                                        const receita = getTipoReceita(rawCode, el.dataset.therapeuticClass);
-                                        badges.push(`<span class="${badgeCls} ${receita.cls}">${esc(receita.label)}</span>`);
+                                        const receita = getReceitaBadge(rawCode, el.dataset.therapeuticClass);
+                                        const receitaText = receita.code && receita.label ? `${receita.code} · ${receita.label}` : receita.text;
+                                        badges.push(`<span class="${badgeCls} ${receita.cls}" title="${esc(receita.title)}">${esc(receitaText)}</span>`);
                                     }
+
+                                    if (el.dataset.hospitalOnly === 'true')
+                                        badges.push(`<span class="${badgeCls} bg-amber-100 text-amber-800 border-amber-300" title="Uso restrito a ambiente hospitalar">&#127973; Uso hospitalar</span>`);
 
                                     if (el.dataset.isHighAlert === 'true')
                                         badges.push(`<span class="${badgeCls} bg-rose-100 text-rose-700 border-rose-300">⚠ Alto Risco</span>`);
@@ -565,6 +585,17 @@ export class PrescriptionModal {
                             }
 
                             resultsContainer.classList.add('hidden');
+
+                            // Via e unidade sugeridas pela forma farmacêutica: a caixa de blocos marca com ★ e o médico confirma
+                            const picked = this._pickedMed.display;
+                            this._posology?.setSuggestions(suggestAdministration({
+                                form: picked?.form || el.dataset.form || '',
+                                presentation: picked?.presentation || '',
+                            }));
+                            if (el.dataset.hospitalOnly === 'true') {
+                                Toast.warning('Medicamento de uso hospitalar: confira se é adequado para esta receita.', 5000);
+                            }
+
                             this.handleMedicationSelect(nameInput.value, isSpecial);
                         });
                     });
@@ -662,7 +693,7 @@ export class PrescriptionModal {
                 nameInput.value = '';
                 nameInput.dataset.fromCatalog = '';
                 nameInput.dataset.freeText = '';
-                this._pickedMed = null;
+                this._clearPicked();
                 clearMedNameBtn.classList.add('hidden');
                 const card = document.getElementById('med-selected-card');
                 if (card) card.classList.add('hidden');
@@ -702,7 +733,7 @@ export class PrescriptionModal {
                 if (wrapper) wrapper.classList.remove('hidden');
                 nameInput.value = '';
                 nameInput.dataset.fromCatalog = '';
-                this._pickedMed = null;
+                this._clearPicked();
                 if (clearMedNameBtn) clearMedNameBtn.classList.add('hidden');
                 nameInput.focus();
             });
@@ -1387,8 +1418,17 @@ export class PrescriptionModal {
                 Toast.warning(`"${name}" já está na receita. Verifique se é intencional.`);
             }
 
+            // Dados do catálogo guardados no item: `display` (marca, concentração, apresentação, substâncias) e `catalog` (resto)
+            const { display: pickedDisplay = null, ...pickedCatalog } = this._pickedMed || {};
+
+            // Aviso de princípio ativo repetido (não bloqueia): mesma substância com nome comercial diferente
+            findSharedIngredients(pickedDisplay, this.items).forEach(dup => {
+                Toast.warning(`Princípio ativo repetido: ${dup.shared.join(', ')} já está em "${dup.name}".`, 6000);
+            });
+
             this.items.push({
                 name,
+                display: pickedDisplay,
                 usage: processedUsage,
                 originalUsage: usage,
                 total: processedTotal,
@@ -1397,7 +1437,7 @@ export class PrescriptionModal {
                 // Posologia estruturada (null se não usada). `in_sync`: o texto `usage` ainda corresponde a ela
                 posology,
                 // Dados do catálogo (tarja, registro...) quando o item foi escolhido na busca; null se digitado à mão
-                catalog: this._pickedMed ? { ...this._pickedMed } : null,
+                catalog: this._pickedMed ? pickedCatalog : null,
                 isObs: false
             });
 
@@ -1418,7 +1458,7 @@ export class PrescriptionModal {
             if (unitEl) unitEl.value = '';
             document.getElementById('input-med-special').value = 'false';
             this.selectedMedication = null;
-            this._pickedMed = null;
+            this._clearPicked();
             this.clearStructuredPosology();
             const addCard = document.getElementById('med-selected-card');
             if (addCard) addCard.classList.add('hidden');
@@ -1724,7 +1764,7 @@ export class PrescriptionModal {
         window.editMedItem = (idx) => {
             const item = this.items[idx];
             document.getElementById('input-med-name').value = item.name;
-            this._pickedMed = item.catalog ? { ...item.catalog } : null;
+            this._pickedMed = item.catalog ? { ...item.catalog, display: item.display || null } : null;
             this.fillStructuredPosology(item.posology || null, item.posology?.in_sync ? (item.originalUsage || item.usage || '').trim() : '');
             document.getElementById('input-med-usage').value = item.originalUsage || item.usage;
             // Restaura total nos dois campos separados

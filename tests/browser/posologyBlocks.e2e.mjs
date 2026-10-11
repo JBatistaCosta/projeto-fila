@@ -393,6 +393,37 @@ assert.equal(await menu.locator('[data-pb-input="days"]').inputValue(), '15');
 await shot('9-numeros-personalizados');
 console.log('19) números personalizados OK ->', await usage());
 
+// 20) Sugestão de via e unidade pelo medicamento escolhido (★): marca, oferece "Usar", não preenche sozinha
+await pg.evaluate(() => window.panel.clear());
+await pg.fill('#input-med-usage', '');
+await pg.evaluate(() => window.panel.setSuggestions({ routes: ['topica'], unit: 'aplicação', label: 'pomada' }));
+assert.equal(await read(), null, 'sugerir não preenche nada');
+assert.ok(await pg.locator('[data-pb-add="route"]').evaluate(e => e.classList.contains('pb-has-sugg')), 'paleta destaca Via');
+assert.ok(await pg.locator('[data-pb-add="dose"]').evaluate(e => e.classList.contains('pb-has-sugg')), 'paleta destaca Dose');
+await add('dose');
+assert.ok((await menu.locator('[data-pb-sugg-hint="unit"]').textContent()).includes('Sugerido para pomada'));
+assert.ok(await chip('unit', 'aplicação').evaluate(e => e.classList.contains('pb-sugg')), 'unidade sugerida marcada');
+assert.ok(!(await chip('unit', 'comprimido').evaluate(e => e.classList.contains('pb-sugg'))));
+assert.equal((await read())?.dose?.unit ?? null, null, 'ainda não confirmada');
+await menu.locator('[data-pb-sugg-hint="unit"] [data-pb-act="unit"]').click();      // "Usar aplicação"
+assert.equal((await read()).dose.unit, 'aplicação');
+assert.ok((await menu.locator('[data-pb-sugg-hint="unit"]').textContent()).includes('já escolhido'));
+assert.ok(!(await pg.locator('[data-pb-add="dose"]').evaluate(e => e.classList.contains('pb-has-sugg'))), 'dose confirmada: paleta sem ★');
+await add('route');
+assert.ok(await chip('route', 'Tópica').evaluate(e => e.classList.contains('pb-sugg')));
+await menu.locator('[data-pb-sugg-hint="route"] [data-pb-act="route"]').click();
+assert.equal((await read()).route, 'topica');
+// várias vias possíveis (injetável): todas marcadas, sem botão "Usar"
+await pg.evaluate(() => window.panel.setSuggestions({ routes: ['intravenosa', 'intramuscular', 'subcutanea'], unit: 'ampola', label: 'injetável' }));
+await block('route').click(); await block('route').click();
+assert.ok((await menu.locator('[data-pb-sugg-hint="route"]').textContent()).includes('Vias possíveis'));
+assert.equal(await menu.locator('[data-pb-sugg-hint="route"] [data-pb-act]').count(), 0);
+assert.equal(await menu.locator('.pb-chip.pb-sugg').count(), 3);
+await shot('11-sugestoes');
+await pg.evaluate(() => window.panel.setSuggestions(null));
+assert.equal(await menu.locator('.pb-chip.pb-sugg').count(), 0, 'limpar a sugestão remove as marcas');
+console.log('20) sugestões de via/unidade OK');
+
 // 16) Cores distintas por tipo de bloco
 await pg.evaluate(() => window.panel.fill({ dose: { qty: '1', unit: 'comprimido' }, route: 'oral', frequency: { kind: 'interval', value: '8' }, duration: { unit: 'dias', value: '7' }, condition: 'dor', timing: 'jejum', notes: ['x'] }));
 const colors = await pg.$$eval('[data-pb-key]', els => els.map(e => getComputedStyle(e).backgroundColor));

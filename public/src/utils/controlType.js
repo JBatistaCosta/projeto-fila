@@ -98,3 +98,48 @@ export function getTipoReceita(controlType, therapeuticClass = '') {
         return { label: 'Receita Antimicrobiano', cls: 'bg-yellow-50 text-yellow-700 border-yellow-300' };
     return simples;
 }
+
+// ── Lista da Portaria 344/98 (A1, B1, C3...) como badge do tipo de receita ──────────────────────
+
+const LISTA_VALIDAS = new Set(['A1', 'A2', 'A3', 'B1', 'B2', 'C1', 'C2', 'C3', 'C4', 'C5', 'D1', 'D2']);
+
+/**
+ * Código da lista da Portaria 344/98 contido no `control_type` ("B1", "Lista C3", "C1 - Outras substâncias..."),
+ * ou '' se não houver (tarjas por extenso, ISENTO, AM...).
+ */
+export function getListaCode(controlType) {
+    const ct = _norm(controlType);
+    if (!ct) return '';
+    const m = ct.match(/(?:^|[^A-Z0-9])([ABCD][1-5])(?![A-Z0-9])/);
+    return m && LISTA_VALIDAS.has(m[1]) ? m[1] : '';
+}
+
+/**
+ * Badge do tipo de receita para a tela: o código da lista (B1, C3, A2) quando o catálogo o informa;
+ * senão o nome do tipo de receita. `title` explica o código; `label` é o tipo conforme `getTipoReceita`.
+ *
+ * A associação das listas A e B com o tipo de receita (notificação) NÃO é feita aqui: `getTipoReceita` ainda
+ * as trata como simples, então para elas o badge mostra só o código e a lista, sem afirmar o tipo.
+ *
+ * @returns {{ text: string, title: string, cls: string, code: string, label: string }}
+ */
+export function getReceitaBadge(controlType, therapeuticClass = '') {
+    const tipo = getTipoReceita(controlType, therapeuticClass);
+    const code = getListaCode(controlType);
+    if (!code) return { text: tipo.label, title: tipo.label, cls: tipo.cls, code: '', label: tipo.label };
+
+    const lista = code[0];
+    const base = 'border';
+    const cls = lista === 'A' ? `${base} bg-yellow-100 text-yellow-900 border-yellow-400`
+        : lista === 'B' ? `${base} bg-blue-100 text-blue-800 border-blue-400`
+        : lista === 'D' ? `${base} bg-purple-100 text-purple-800 border-purple-300`
+        : tipo.cls;
+    const known = lista === 'C' ? tipo.label : '';
+    return {
+        text: code,
+        title: `Lista ${code} (Portaria 344/98)${known ? ` · ${known}` : ''}`,
+        cls,
+        code,
+        label: known,
+    };
+}
