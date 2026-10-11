@@ -41,3 +41,19 @@ test('lista da tela mostra qual caso valeu e por quê', () => {
     assert.ok(html.includes('Caso 2') && html.includes('peso 18 kg'));
     assert.ok(!html.includes('TEXTO-CASO-UM'));
 });
+
+test('impressão: CPF do prescritor no emitente e CID-10 junto do medicamento', () => {
+    const it = { name: 'Oxandrolona 2,5 mg', usage: '1 comprimido ao dia', total: '30 comprimidos', cid: 'e29.1', catalog: { control_type: 'C5' } };
+    const outro = { name: 'Vitamina D', usage: '1 cápsula ao dia', total: '30 cápsulas', catalog: null };
+    const html = PrescriptionView.getPrintHTML({ name: 'Maria', items: [it, outro], prescriberCpf: '529.982.247-25' }, {}, { displayName: 'Dr. Teste' }, 'ESPECIAL');
+    assert.ok(html.includes('529.982.247-25'));
+    assert.equal((html.match(/CID-10: E29\.1/g) || []).length, 2, 'uma vez por via (2 vias)');
+    assert.ok(html.indexOf('CID-10: E29.1') < html.indexOf('1 comprimido ao dia'), 'CID-10 vem antes da posologia do mesmo item');
+    const semCid = PrescriptionView.getPrintHTML({ name: 'Maria', items: [outro] }, {}, { displayName: 'Dr. Teste' }, 'ESPECIAL');
+    assert.ok(!semCid.includes('CID-10'));
+});
+
+test('lista da tela mostra o CID-10 do item', () => {
+    const html = PrescriptionView.getListHTML([{ name: 'Oxandrolona', usage: 'u', total: '1', cid: 'E29.1', catalog: null }]);
+    assert.ok(html.includes('CID-10 E29.1'));
+});

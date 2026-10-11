@@ -128,6 +128,11 @@ export const doctor = (patients, userUid, state) => {
                     </div>
                 </div>
                 <div>
+                    <label class="block text-xs font-bold text-gray-600 mb-1" title="Obrigatório na receita de anabolizantes (lista C5)">CPF do prescritor</label>
+                    <input type="text" id="local-doc-cpf" value="${_v('cpf')}" onchange="window.saveDoctorLocalSettings()"
+                        class="w-full border rounded p-2 text-sm doctor-local-setting" placeholder="000.000.000-00">
+                </div>
+                <div>
                     <label class="block text-xs font-bold text-gray-600 mb-1">UF CRM</label>
                     <select id="local-doc-uf" onchange="window.saveDoctorLocalSettings()" class="w-full border rounded p-2 text-sm doctor-local-setting">
                         <option value="">UF</option>
@@ -632,7 +637,7 @@ export const doctor = (patients, userUid, state) => {
                             <div class="flex justify-between items-center mb-3">
                                 <h4 class="text-sm font-bold text-blue-800 flex items-center gap-2">📄 Receitas</h4>
                                 <button type="button" class="bg-blue-600 hover:bg-blue-700 text-white font-bold py-1.5 px-3 rounded text-xs shadow-sm flex items-center gap-2 transition"
-                                    data-id="${activePatient.id}" data-nome="${activePatient.name}" data-nasc="${activePatient.birthdate}" data-peso="${activePatient.weight || ''}" data-cpf="${activePatient.cpf || ''}" data-endereco="${activePatient.address || ''}" data-gender="${activePatient.gender || ''}" data-altura="${activePatient.triageData?.altura || ''}" data-alergias="${(activePatient.triageData?.alergias || '').replace(/"/g, '&quot;')}"
+                                    data-id="${activePatient.id}" data-nome="${activePatient.name}" data-nasc="${activePatient.birthdate}" data-peso="${activePatient.weight || ''}" data-cpf="${activePatient.cpf || ''}" data-endereco="${activePatient.address || ''}" data-gender="${activePatient.gender || ''}" data-altura="${activePatient.triageData?.altura || ''}" data-alergias="${(activePatient.triageData?.alergias || '').replace(/"/g, '&quot;')}" data-cid="${(activePatient.doctorNotes?.cid || '').replace(/"/g, '&quot;')}"
                                     onclick="window.abrirPrescricao(this)">
                                     <span>+ Nova Receita</span>
                                 </button>
@@ -655,7 +660,7 @@ export const doctor = (patients, userUid, state) => {
                             <div class="flex justify-between items-center mb-3">
                                 <h4 class="text-sm font-bold text-green-800 flex items-center gap-2">📝 Atestados</h4>
                                 <button type="button" class="bg-green-600 hover:bg-green-700 text-white font-bold py-1.5 px-3 rounded text-xs shadow-sm flex items-center gap-2 transition"
-                                    data-id="${activePatient.id}" data-nome="${activePatient.name}" data-nasc="${activePatient.birthdate}" data-peso="${activePatient.weight || ''}" data-cpf="${activePatient.cpf || ''}" data-endereco="${activePatient.address || ''}" data-gender="${activePatient.gender || ''}" data-altura="${activePatient.triageData?.altura || ''}" data-alergias="${(activePatient.triageData?.alergias || '').replace(/"/g, '&quot;')}"
+                                    data-id="${activePatient.id}" data-nome="${activePatient.name}" data-nasc="${activePatient.birthdate}" data-peso="${activePatient.weight || ''}" data-cpf="${activePatient.cpf || ''}" data-endereco="${activePatient.address || ''}" data-gender="${activePatient.gender || ''}" data-altura="${activePatient.triageData?.altura || ''}" data-alergias="${(activePatient.triageData?.alergias || '').replace(/"/g, '&quot;')}" data-cid="${(activePatient.doctorNotes?.cid || '').replace(/"/g, '&quot;')}"
                                     onclick="window.openCertificate(this)">
                                     <span>+ Novo Atestado</span>
                                 </button>

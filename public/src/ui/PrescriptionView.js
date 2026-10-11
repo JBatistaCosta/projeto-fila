@@ -113,18 +113,19 @@ export const PrescriptionView = {
                                 <input type="hidden" id="presc-dob" value="${esc(patient.birthdate)}">
                             </div>
                         </div>
-                        <div class="md:col-span-2">
+                        <div class="md:col-span-3">
                             <label class="text-xs text-gray-500">Altura (cm)</label>
                             <input type="number" id="presc-height" class="w-full border-b border-gray-300 focus:border-blue-500 outline-none py-1 font-bold text-blue-700" value="${esc(patient.height)}" step="0.1" placeholder="000">
                         </div>
-                        <div class="md:col-span-3">
+                        <div class="md:col-span-4">
                             <label class="text-xs text-gray-500">Superfície corporal <select id="presc-bsa-formula" class="text-xs bg-white border-0 text-gray-500"><option value="mosteller">Mosteller</option><option value="dubois">DuBois</option></select></label>
                             <div id="presc-bsa" class="text-sm text-gray-700 py-1 font-semibold">—</div>
                         </div>
-                        <div class="md:col-span-7">
-                            <label class="text-xs text-gray-500">Alergias <span class="text-gray-400">(escreva "Nega" se não houver)</span></label>
+                        <div class="md:col-span-5">
+                            <label class="text-xs text-gray-500">Alergias <span class="text-gray-400">("Nega" se não houver)</span></label>
                             <input type="text" id="presc-allergies" class="w-full border-b border-gray-300 focus:border-red-500 outline-none py-1 text-sm text-red-700 font-medium" value="${esc(patient.allergies)}" placeholder="Ex.: dipirona, penicilina">
                         </div>
+                        <div class="md:col-span-12"><div id="presc-req-note" class="hidden w-full text-[11px] rounded border border-red-200 bg-red-50 text-red-800 px-2 py-1"></div></div>
                         <div class="md:col-span-12">
                             <label class="text-xs text-gray-500">Endereço</label>
                             <input type="text" id="presc-address" class="w-full border-b border-gray-300 focus:border-blue-500 outline-none py-1 text-sm" placeholder="Rua, Número..." value="${esc(patient.address)}">
@@ -206,7 +207,13 @@ export const PrescriptionView = {
                             </div>
                             ${posMatrix('total', PRESC_UNITS.filter(u => u.value).map(u => ({ value: u.value, label: u.label })), 'md:col-span-12')}
                             <div id="total-sigma-panel" class="md:col-span-12" hidden></div>
-                            
+                            <div class="md:col-span-3">
+                                <label class="block text-xs font-bold text-gray-600 mb-1" title="Indicação deste medicamento">CID-10 <span id="med-cid-req" class="text-red-600 hidden">(obrigatório)</span></label>
+                                <input type="text" id="input-med-cid" maxlength="6" value="${esc(patient.cid)}" autocomplete="off"
+                                       class="w-full border p-2 rounded text-sm uppercase font-bold focus:ring-2 ring-blue-200 outline-none" placeholder="Ex.: E29.1">
+                            </div>
+                            <div class="md:col-span-9 text-[11px] text-gray-500 self-end pb-2">Indicação deste medicamento (sai impressa abaixo do nome dele). Obrigatório para anabolizantes.</div>
+                                                        
                             <div class="md:col-span-12 relative mt-2">
                                 <div class="flex justify-between items-center mb-1">
                                     <label class="text-xs font-bold text-gray-600">Posologia / Texto Livre / Observação</label>
@@ -334,6 +341,7 @@ export const PrescriptionView = {
                         <div class="min-w-0">${itemNameHtml(item, `font-bold text-gray-800 ${isObs ? 'text-sm uppercase tracking-wide text-yellow-800' : 'text-lg'}`)}${isObs ? '' : itemBadgesHtml(item)}</div>
                         ${item.total ? `<span class="shrink-0 bg-blue-100 text-blue-800 text-xs px-2 py-1 rounded font-bold border border-blue-200">Qtd: ${esc(item.total)}</span>` : ''}
                     </div>` : ''}
+                    ${!isObs && item.cid ? `<span class="inline-block mt-1 text-[10px] font-bold px-1.5 py-0.5 rounded bg-purple-50 text-purple-700 border border-purple-200" title="Indicação (CID-10)">CID-10 ${esc(String(item.cid).toUpperCase())}</span>` : ''}
                     <div class="text-gray-600 mt-1 font-medium whitespace-pre-wrap ${isObs ? 'text-sm leading-relaxed' : 'leading-relaxed'}">${esc(item.usage)}</div>
                     ${item.case_result ? `<div class="text-[11px] mt-1 px-2 py-0.5 rounded bg-blue-50 border border-blue-200 text-blue-800" title="${esc(item.case_result.reason)}">🔀 ${esc(item.case_result.name)}: ${esc(item.case_result.reason)}</div>` : ''}
                 </div>
@@ -448,6 +456,7 @@ export const PrescriptionView = {
                     .med-subst { display: block; font-weight: normal; font-size: 8pt; line-height: 1.2; }
                     .med-dots { flex-grow: 1; border-bottom: 1px dotted #000; margin: 0 4px; position: relative; bottom: 4px; }
                     .med-qty { flex-shrink: 0; white-space: nowrap; }
+                    .med-cid { display: block; font-size: 8pt; font-style: italic; margin-left: 25px; color: #333; }
                     .med-instruction { display: block; font-size: 9pt; margin-top: 2px; color: #000; margin-left: 25px; font-weight: normal; text-align: justify; white-space: pre-wrap; line-height: 1.3; }
                     
                     /* ITEM OBSERVAÇÃO */
@@ -513,6 +522,7 @@ export const PrescriptionView = {
                             <div class="med-dots"></div>
                             <span class="med-qty">${esc(item.total) || '---'}</span>
                         </div>
+                        ${item.cid ? `<span class="med-cid">CID-10: ${esc(String(item.cid).toUpperCase())}</span>` : ''}
                         <span class="med-instruction">${esc(item.usage)}</span>
                     </div>
                 `;
@@ -536,7 +546,7 @@ export const PrescriptionView = {
                 <div class="rx-title">${title}<span class="rx-subtitle">${viaLabel}</span></div>
                 <div class="section-label">EMITENTE</div>
                 <div class="data-box">
-                    <div><strong>Dr(a). ${esc(docName)}</strong> (${esc(councilDisplay)} ${esc(docCRM)})</div>
+                    <div><strong>Dr(a). ${esc(docName)}</strong> (${esc(councilDisplay)} ${esc(docCRM)})${data.prescriberCpf ? ` &nbsp;|&nbsp; <strong>CPF:</strong> ${esc(data.prescriberCpf)}` : ''}</div>
                     <div style="font-size: 8pt; margin-top: 2px; color:#444;">${emitenteLinha2}</div>
                 </div>
                 <div class="section-label">PACIENTE</div>
@@ -548,6 +558,7 @@ export const PrescriptionView = {
                         ${data.cpf ? ` &nbsp;|&nbsp; <strong>CPF:</strong> ${esc(data.cpf)}` : ''}
                         ${data.cns ? ` &nbsp;|&nbsp; <strong>CNS:</strong> ${esc(data.cns)}` : ''}
                     </div>
+                    ${data.cid ? `<div style="margin-bottom: 3px;"><strong>CID-10:</strong> ${esc(String(data.cid).toUpperCase())}</div>` : ''}
                     ${data.address ? `<div><strong>Endereço:</strong> ${esc(data.address)}</div>` : ''}
                 </div>
                 <div class="prescription-wrapper">

@@ -451,6 +451,17 @@ Painel opcional "Casos" (`ui/CasesPanel.js`, lógica em `utils/caseLogic.js`, SC
 
 O selo da tela mostra o código (A2, B1, C3...) e o `title` diz o tipo e a retenção. Base: Portaria SVS/MS 344/98 (art. 35: notificação para A1, A2, A3, B1, B2, C2 e C3). **As listas são atualizadas por RDC da Anvisa e a notificação pode ser digital (SNCR): conferir a versão vigente antes de depender deste mapa.** O aviso ao imprimir receita "Simples" usa `exigeReceitaEspecial` (listas A, B, C e tarja preta).
 
+### 11.9 Dados obrigatórios: CPF e CID-10
+
+`utils/receitaRules.js` (`checkReceitaRequirements`), usado em `PrescriptionModal` (aviso vermelho sob o cabeçalho, ao salvar e ao imprimir):
+
+- **CPF do paciente** obrigatório (e válido, com dígitos verificadores) quando a receita tem medicamento controlado: listas A, B, C da Portaria 344/98 ou tarja preta. Não vale para antimicrobianos nem análogos de GLP-1 (RDC Anvisa 1.000/2025).
+- **Anabolizantes (lista C5):** além do CPF do paciente, exigem o **CPF do profissional prescritor** (cadastrado em "Dados do profissional", guardado neste computador) e o **CID-10 do próprio medicamento**.
+- **CID-10 por medicamento:** campo "CID-10" logo abaixo do nome/total do item (formato J45 ou J45.0); vale para qualquer medicamento (opcional), e é **obrigatório** quando o item é C5 (bloqueia ao adicionar). É gravado em `item.cid`, impresso em itálico abaixo do nome do medicamento, mostrado na lista da tela e **não** vai para os modelos (é do paciente). Se o atendimento tem um CID válido, ele pré-preenche o campo. Receitas antigas com CID no cabeçalho (`data.cid`) ainda imprimem no bloco do paciente.
+- A impressão leva o CPF do prescritor no emitente.
+- As duas vias da Receita de Controle Especial permanecem.
+- Pendente: paciente estrangeiro (passaporte no lugar do CPF).
+
 ## 12. Modelos de receita por tipo (planejamento)
 
 Decisão registrada com o responsável pelo projeto: **"Com retenção" será um terceiro modelo de impressão**. Conforme a classe
