@@ -21,6 +21,13 @@ export function dosesPerDay(frequency) {
  */
 export const FORMULA_TEMPLATES = [
     {
+        value: 'mlkg_dose', label: 'mL/kg por dose', unit: 'mL',
+        params: [
+            { key: 'x',   label: 'mL/kg por dose', required: true },
+            { key: 'max', label: 'Dose máxima (mL)', required: false },
+        ],
+    },
+    {
         value: 'mgkg_dose', label: 'mg/kg por dose', unit: 'mg',
         params: [
             { key: 'x',   label: 'mg/kg por dose', required: true },
@@ -88,6 +95,7 @@ export function validateTemplateParams(template, params = {}) {
 
 /**
  * Monta a fórmula (${...}) a partir do modelo e dos números digitados; null se houver erro nos campos.
+ *   mlkg_dose → ${arredondar(min(X*peso, MAX), 1)}   (sem MAX: ${arredondar(X*peso, 1)}; resultado em mL com 1 casa)
  *   mgkg_dose → ${min(X*peso, MAX)}         (sem MAX: ${X*peso})
  *   mgkg_dia  → ${min(X*peso/doses_dia, MAX)}
  *   gotas_kg  → ${teto(X*peso)}
@@ -102,6 +110,7 @@ export function buildFormula(template, params = {}) {
     const max = num(params.max);
     const capped = (expr) => max ? `min(${expr}, ${lit(max)})` : expr;
 
+    if (template === 'mlkg_dose') return '${' + `arredondar(${capped(`${x}*peso`)}, 1)` + '}';
     if (template === 'mgkg_dose') return '${' + capped(`${x}*peso`) + '}';
     if (template === 'mgkg_dia')  return '${' + capped(`${x}*peso/doses_dia`) + '}';
     if (template === 'gotas_kg')  return '${' + `teto(${x}*peso)` + '}';
@@ -133,6 +142,16 @@ export function explainTemplate(template, params = {}, ctx = {}) {
     const max = num(params.max);
     const steps = [];
     let v;
+    if (template === 'mlkg_dose') {
+        v = x * peso;
+        steps.push(`${fmt(x)} mL/kg × ${fmt(peso)} kg = ${fmt(v)} mL`);
+        if (max && v > max) { v = max; steps.push(`limite ${fmt(max)} mL`); }
+        const rounded = Math.round(v * 10) / 10;
+        if (rounded !== v) steps.push(`${fmt(rounded)} mL (1 casa decimal)`);
+        out.value = rounded;
+        out.memory = steps.join(' → ');
+        return out;
+    }
     if (template === 'mgkg_dose' || template === 'ml_conc') {
         v = x * peso;
         steps.push(`${fmt(x)} mg/kg × ${fmt(peso)} kg = ${fmt(v)} mg`);

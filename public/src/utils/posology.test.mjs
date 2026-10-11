@@ -1,7 +1,7 @@
 // Rodar com: node --test public/src/utils/posology.test.mjs
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { normalizePosology as norm, validatePosology as val, composePosology as comp, suggestTotal as total, parseFrequencyInput as pf, parseDurationInput as pd, FREQUENCY_CHIPS, DURATION_CHIPS, DOSE_CHIPS, SPACED_FREQUENCY_CHIPS, parseWeekdays, WEEKDAYS, normalizeOrder, CONDITIONS, TIMINGS } from './posology.js';
+import { normalizePosology as norm, validatePosology as val, composePosology as comp, suggestTotal as total, parseFrequencyInput as pf, parseDurationInput as pd, FREQUENCY_CHIPS, DURATION_CHIPS, DOSE_CHIPS, SPACED_FREQUENCY_CHIPS, parseWeekdays, WEEKDAYS, normalizeOrder, CONDITIONS, TIMINGS, TIMES_CHIPS, TIMES_PERIODS } from './posology.js';
 
 const P = (o) => norm(o);
 
@@ -255,4 +255,78 @@ test('só blocos extras (sem dose) ainda é estrutura, mas não gera texto', () 
 
 test('CONDITIONS e TIMINGS têm valores únicos', () => {
     for (const list of [CONDITIONS, TIMINGS]) assert.equal(new Set(list.map(x => x.value)).size, list.length);
+});
+
+// ── Observações na posição do bloco (note_modes) ───────────────────────────
+
+const IV = { dose: { qty: '12,8', unit: 'mL' }, route: 'intravenosa', frequency: { kind: 'interval', value: '24' }, duration: { unit: 'dias', value: '7' } };
+
+test('observação inline que começa com + cola na parte anterior (logo após a dose)', () => {
+    const p = P({ ...IV, notes: ['+ 10ml AD', 'ao deitar'], note_modes: ['inline', 'sentence'], order: ['dose', 'note:0', 'frequency', 'route', 'duration', 'note:1'] });
+    assert.equal(comp(p), 'Administrar 12,8 mL + 10ml AD, de 24/24 horas, por via intravenosa, por 7 dias. Ao deitar.');
+});
+
+test('observação inline sem + entra depois de vírgula, na posição do bloco', () => {
+    const mid = P({ ...IV, notes: ['ao deitar'], note_modes: ['inline'], order: ['dose', 'route', 'frequency', 'note:0', 'duration'] });
+    assert.equal(comp(mid), 'Administrar 12,8 mL por via intravenosa, de 24/24 horas, ao deitar, por 7 dias.');
+    const end = P({ ...IV, notes: ['ao deitar'], note_modes: ['inline'] });
+    assert.equal(comp(end), 'Administrar 12,8 mL por via intravenosa, de 24/24 horas, por 7 dias, ao deitar.');
+});
+
+test('mover a observação inline muda o texto; o modo "frase separada" ignora a posição', () => {
+    const base = { ...IV, notes: ['agitar antes'] };
+    const sentenceFirst = P({ ...base, note_modes: ['sentence'], order: ['dose', 'note:0', 'route', 'frequency', 'duration'] });
+    assert.equal(comp(sentenceFirst), 'Administrar 12,8 mL por via intravenosa, de 24/24 horas, por 7 dias. Agitar antes.');
+    const inlineFirst = P({ ...base, note_modes: ['inline'], order: ['dose', 'note:0', 'route', 'frequency', 'duration'] });
+    assert.equal(comp(inlineFirst), 'Administrar 12,8 mL, agitar antes, por via intravenosa, de 24/24 horas, por 7 dias.');
+});
+
+test('itens antigos (sem note_modes) mantêm observação como frase separada, e note_modes não é gravado', () => {
+    const p = P({ ...IV, notes: ['ao deitar'] });
+    assert.equal(p.note_modes, undefined);
+    assert.equal(comp(p), 'Administrar 12,8 mL por via intravenosa, de 24/24 horas, por 7 dias. Ao deitar.');
+    assert.equal(P({ ...IV, notes: ['a'], note_modes: ['sentence'] }).note_modes, undefined);
+});
+
+test('note_modes acompanha as observações que sobram depois de limpar as vazias', () => {
+    const p = P({ ...IV, notes: ['', 'b', '  ', 'c'], note_modes: ['inline', 'sentence', 'inline', 'inline'] });
+    assert.deepEqual(p.notes, ['b', 'c']);
+    assert.deepEqual(p.note_modes, ['sentence', 'inline']);
+});
+
+// ── "N vezes ao dia / por semana / ao mês" ─────────────────────────────────
+
+const F = (kind, value) => P({ dose: { qty: '1', unit: 'comprimido' }, frequency: { kind, value }, duration: { unit: 'dias', value: '30' } });
+
+test('N vezes: texto para dia, semana e mês', () => {
+    assert.equal(comp(F('daily', '1')), 'Tomar 1 comprimido, 1 vez ao dia, por 30 dias.');
+    assert.equal(comp(F('daily', '4')), 'Tomar 1 comprimido, 4 vezes ao dia, por 30 dias.');
+    assert.equal(comp(F('weekly', '5')), 'Tomar 1 comprimido, 5 vezes por semana, por 30 dias.');
+    assert.equal(comp(F('monthly', '1')), 'Tomar 1 comprimido, 1 vez ao mês, por 30 dias.');
+    assert.equal(comp(F('monthly', '3')), 'Tomar 1 comprimido, 3 vezes ao mês, por 30 dias.');
+});
+
+test('N vezes ao mês: limites e total (mês = 30 dias)', () => {
+    assert.deepEqual(val(F('monthly', '31')), []);
+    assert.equal(val(F('monthly', '0')).length, 1);
+    assert.equal(val(F('monthly', '32')).length, 1);
+    assert.equal(val(F('monthly', '1,5')).length, 1);
+    assert.equal(val(F('weekly', '8')).length, 1);
+    assert.deepEqual(total(F('monthly', '2')), { qty: '2', unit: 'comprimido' });                 // 2 por mês, 30 dias
+    assert.deepEqual(total(P({ dose: { qty: '1', unit: 'comprimido' }, frequency: { kind: 'monthly', value: '3' }, duration: { unit: 'meses', value: '3' } })), { qty: '9', unit: 'comprimido' });
+    assert.deepEqual(total(P({ dose: { qty: '1', unit: 'comprimido' }, frequency: { kind: 'monthly', value: '1' }, duration: { unit: 'dias', value: '10' } })), { qty: '1', unit: 'comprimido' });   // 10/30 → arredonda para cima
+});
+
+test('N vezes: caixa "outro" aceita mês', () => {
+    assert.deepEqual(pf('2x/mes'), { kind: 'monthly', value: '2' });
+    assert.deepEqual(pf('3 x mês'), { kind: 'monthly', value: '3' });
+    assert.deepEqual(pf('mensal'), { kind: 'monthly', value: '1' });
+    assert.equal(pf('32x/mes'), null);
+    assert.equal(pf('0x/mes'), null);
+});
+
+test('TIMES_CHIPS e TIMES_PERIODS: 1 a 5 e tipos de frequência válidos', () => {
+    assert.deepEqual(TIMES_CHIPS, [1, 2, 3, 4, 5]);
+    assert.deepEqual(TIMES_PERIODS.map(p => p.value), ['daily', 'weekly', 'monthly']);
+    for (const p of TIMES_PERIODS) for (const n of TIMES_CHIPS) assert.deepEqual(val(F(p.value, String(n))), []);
 });

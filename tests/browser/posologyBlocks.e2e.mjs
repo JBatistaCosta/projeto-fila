@@ -148,7 +148,7 @@ console.log('5) frequência OK ->', await usage());
 await add('timing'); await chip('timing', 'Em jejum').click();
 await add('condition'); await menu.locator('[data-pb-input="cond"]').fill('se crise de enxaqueca');
 await add('note'); await menu.locator('[data-pb-input="note"]').fill('não ingerir com leite');
-assert.equal(await usage(), 'Tomar 1 comprimido, de 12/12 horas, em jejum, se crise de enxaqueca. Não ingerir com leite.');
+assert.equal(await usage(), 'Tomar 1 comprimido, de 12/12 horas, em jejum, se crise de enxaqueca, não ingerir com leite.');
 const p6 = await read();
 assert.deepEqual([p6.condition, p6.timing, p6.notes], ['se crise de enxaqueca', 'jejum', ['não ingerir com leite']]);
 console.log('6) condição/momento/observação OK ->', await usage());
@@ -193,10 +193,32 @@ assert.equal(p9.dose.unit, 'comprimido', 'unidade já escolhida é mantida');
 assert.match(await block('dose').locator('.pb-val').textContent(), /Σ 500/);
 console.log('9) Σ modelo OK ->', await usage());
 
+// 9b) mL/kg é o primeiro modelo (e o padrão ao abrir o Σ em uma dose sem fórmula)
+await menu.locator('[data-pb-act="sigma"]').click();   // após aplicar, o menu da dose segue aberto; o círculo Σ reabre o editor
+assert.equal(await menu.locator('[data-pb-act="tpl"]').first().getAttribute('data-v'), 'mlkg_dose');
+assert.equal((await menu.locator('[data-pb-act="tpl"]').first().textContent()).trim(), 'mL/kg por dose');
+await menu.locator('[data-pb-act="tpl"][data-v="mlkg_dose"]').click();
+await menu.locator('[data-pb-input="sp:x"]').fill('0,5');
+await menu.locator('[data-pb-input="sp:max"]').fill('15');
+let o9b = await sigmaOut();
+assert.ok(o9b.includes('${arredondar(min(0.5*peso, 15), 1)}'), o9b);
+assert.ok(o9b.includes('0,5 mL/kg × 68 kg = 34 mL → limite 15 mL'), o9b);
+await menu.locator('[data-pb-input="sp:max"]').fill('');
+await pg.evaluate(() => { window.ctx = { peso: 36.5, anos: 8, meses: 96, hasAge: true }; });
+await menu.locator('[data-pb-input="sp:x"]').fill('0,5');
+o9b = await sigmaOut();
+assert.ok(o9b.includes('0,5 mL/kg × 36,5 kg = 18,25 mL → 18,3 mL (1 casa decimal)'), o9b);
+await shot('10-sigma-ml-kg');
+await menu.locator('[data-pb-act="sigma-apply"]').click();
+assert.equal((await read()).dose.qty, '${arredondar(0.5*peso, 1)}');
+assert.equal((await read()).dose.unit, 'comprimido');
+await pg.evaluate(() => { window.ctx = { peso: 68, anos: 42, meses: 504, hasAge: true }; });
+console.log('9b) mL/kg primeiro modelo OK');
+
 // 10) Σ sem peso e com doses_dia; reabrir mostra o modelo certo
 await pg.evaluate(() => { window.ctx = { peso: 0, anos: 0, meses: 0, hasAge: false }; });
 await openSigma();
-assert.equal(await menu.locator('[data-pb-input="sp:x"]').inputValue(), '10', 'reabre no modelo e valores salvos');
+assert.equal(await menu.locator('[data-pb-input="sp:x"]').inputValue(), '0,5', 'reabre no modelo e valores salvos (mL/kg do passo 9b)');
 assert.ok((await sigmaOut()).includes('Informe o peso'));
 await pg.evaluate(() => { window.ctx = { peso: 20, anos: 6, meses: 72, hasAge: true }; });
 await menu.locator('[data-pb-act="tpl"][data-v="mgkg_dia"]').click();
@@ -276,6 +298,100 @@ assert.notEqual(await pg.locator('[data-pos-picker="total"] [data-pos-picker-lab
 await pg.evaluate(() => { document.getElementById('input-med-unit').value = ''; });
 assert.equal(await pg.locator('[data-pos-picker="total"] [data-pos-picker-label]').textContent(), 'unidade');
 console.log('15) unidade do Total OK');
+
+// 17) Observação na posição do bloco: mover o bloco muda o lugar do texto (caso real: "+ 10ml AD" logo após a dose)
+await pg.evaluate(() => window.panel.fill({ dose: { qty: '12,8', unit: 'mL' }, route: 'intravenosa', frequency: { kind: 'interval', value: '24' }, duration: { unit: 'dias', value: '7' }, notes: ['+ 10ml AD', 'ao deitar'] }));
+await pg.fill('#input-med-usage', '');
+await block('note:0').click();   // abre o menu da observação (padrão de item antigo: frase separada)
+assert.deepEqual(await onChips(), ['Frase separada no fim']);
+await chip('nmode', 'Na posição do bloco').click();
+assert.equal(await usage(), 'Administrar 12,8 mL por via intravenosa, de 24/24 horas, por 7 dias + 10ml AD. Ao deitar.');
+await block('note:0').focus();
+for (let i = 0; i < 3; i++) await pg.keyboard.press('ArrowLeft');
+assert.deepEqual(await keys(), ['dose', 'note:0', 'route', 'frequency', 'duration', 'note:1']);
+assert.equal(await usage(), 'Administrar 12,8 mL + 10ml AD, por via intravenosa, de 24/24 horas, por 7 dias. Ao deitar.');
+await block('note:1').click();
+await chip('nmode', 'Na posição do bloco').click();
+assert.equal(await usage(), 'Administrar 12,8 mL + 10ml AD, por via intravenosa, de 24/24 horas, por 7 dias, ao deitar.');
+await block('note:1').focus(); for (let i = 0; i < 3; i++) await pg.keyboard.press('ArrowLeft');
+assert.equal(await usage(), 'Administrar 12,8 mL + 10ml AD, ao deitar, por via intravenosa, de 24/24 horas, por 7 dias.');
+const p17 = await read();
+assert.deepEqual([p17.notes, p17.note_modes], [['+ 10ml AD', 'ao deitar'], ['inline', 'inline']]);
+assert.equal(await block('note:1').locator('.pb-tag').textContent(), 'Observação');
+await shot('7-observacoes-na-posicao');
+console.log('17) observação na posição do bloco OK ->', await usage());
+
+// 18) "N vezes" (1× a 5×) por dia, semana ou mês (o bloco A cada entra depois de Durante, então a frase segue essa ordem)
+await pg.evaluate(() => window.panel.fill({ dose: { qty: '1', unit: 'comprimido' }, duration: { unit: 'dias', value: '30' } }));
+await pg.fill('#input-med-usage', ''); await pg.fill('#input-med-qty', ''); await pg.evaluate(() => { document.getElementById('input-med-unit').value = ''; });
+await add('frequency');
+assert.deepEqual(await menu.locator('[data-pb-act="times"]').allTextContents(), ['1×', '2×', '3×', '4×', '5×']);
+assert.deepEqual(await menu.locator('[data-pb-act="tperiod"]').allTextContents(), ['ao dia', 'por semana', 'ao mês']);
+assert.deepEqual(await onChips(), [], 'sem frequência, nenhum botão aparece marcado');
+await chip('times', '3×').click();
+assert.equal(await usage(), 'Tomar 1 comprimido, por 30 dias, 3 vezes ao dia.');
+assert.equal(await total(), '90|comprimido');
+assert.deepEqual(await onChips(), ['3×', 'ao dia']);
+await chip('tperiod', 'por semana').click();            // troca só o período, mantém o 3
+assert.equal(await usage(), 'Tomar 1 comprimido, por 30 dias, 3 vezes por semana.');
+assert.deepEqual((await read()).frequency, { kind: 'weekly', value: '3' });
+await chip('tperiod', 'ao mês').click();
+assert.equal(await usage(), 'Tomar 1 comprimido, por 30 dias, 3 vezes ao mês.');
+assert.equal(await total(), '3|comprimido', 'total de 3 por mês em 30 dias');
+await chip('times', '5×').click();
+assert.deepEqual((await read()).frequency, { kind: 'monthly', value: '5' });
+assert.equal(await block('frequency').locator('.pb-val').textContent(), '5 vezes ao mês');
+await chip('times', '5×').click();                         // clicar de novo desmarca
+assert.equal((await read()).frequency, null);
+await chip('tperiod', 'por semana').click();            // sem frequência: só guarda o período para o próximo 1×..5×
+await chip('times', '2×').click();
+assert.deepEqual((await read()).frequency, { kind: 'weekly', value: '2' });
+await chip('tperiod', 'ao dia').click(); await chip('times', '1×').click();
+assert.equal(await usage(), 'Tomar 1 comprimido, por 30 dias, 1 vez ao dia.');
+await shot('8-vezes-por-periodo');
+console.log('18) N vezes por dia/semana/mês OK ->', await usage());
+
+// 19) Números personalizados: "Vezes [  ] por período" e "a cada [  ] dias"
+await pg.evaluate(() => window.panel.fill({ dose: { qty: '1', unit: 'comprimido' }, frequency: { kind: 'daily', value: '1' }, duration: { unit: 'dias', value: '30' } }));
+await pg.fill('#input-med-usage', ''); await pg.fill('#input-med-qty', ''); await pg.evaluate(() => { document.getElementById('input-med-unit').value = ''; });
+await block('frequency').click();
+const times = menu.locator('[data-pb-input="times"]'), days = menu.locator('[data-pb-input="days"]');
+await times.fill('7');
+assert.deepEqual((await read()).frequency, { kind: 'daily', value: '7' });
+assert.equal(await usage(), 'Tomar 1 comprimido, 7 vezes ao dia, por 30 dias.');
+await chip('tperiod', 'por semana').click();                    // troca o período e mantém o 7 (aparece na caixa)
+assert.deepEqual((await read()).frequency, { kind: 'weekly', value: '7' });
+assert.equal(await times.inputValue(), '7');
+await times.fill('8');                                           // acima do limite da semana
+assert.ok(await times.evaluate(e => e.classList.contains('bad')));
+assert.equal((await read()).frequency, null);
+await chip('tperiod', 'ao mês').click();
+await times.fill('12');
+assert.equal(await usage(), 'Tomar 1 comprimido, 12 vezes ao mês, por 30 dias.');
+await times.fill('abc');
+assert.ok(await times.evaluate(e => e.classList.contains('bad')));
+await chip('times', '4×').click();                               // botão limpa a caixa personalizada
+assert.equal(await times.inputValue(), '');
+assert.deepEqual((await read()).frequency, { kind: 'monthly', value: '4' });
+// a cada N dias
+await days.fill('10');
+assert.deepEqual((await read()).frequency, { kind: 'days', value: '10' });
+assert.equal(await usage(), 'Tomar 1 comprimido, a cada 10 dias, por 30 dias.');
+assert.equal(await total(), '3|comprimido');
+assert.equal(await block('frequency').locator('.pb-val').textContent(), 'a cada 10 dias');
+await days.fill('1');
+assert.deepEqual((await read()).frequency, { kind: 'daily', value: '1' });
+await days.fill('61');
+assert.ok(await days.evaluate(e => e.classList.contains('bad')));
+assert.equal((await read()).frequency, null);
+await chip('freq', 'A cada 3 dias').click();                     // chip: caixa de dias fica vazia
+assert.equal(await days.inputValue(), '');
+assert.deepEqual(await onChips(), ['A cada 3 dias']);
+await days.fill('15');
+await block('frequency').click(); await block('frequency').click();   // fecha e reabre o menu: a caixa mostra o valor atual
+assert.equal(await menu.locator('[data-pb-input="days"]').inputValue(), '15');
+await shot('9-numeros-personalizados');
+console.log('19) números personalizados OK ->', await usage());
 
 // 16) Cores distintas por tipo de bloco
 await pg.evaluate(() => window.panel.fill({ dose: { qty: '1', unit: 'comprimido' }, route: 'oral', frequency: { kind: 'interval', value: '8' }, duration: { unit: 'dias', value: '7' }, condition: 'dor', timing: 'jejum', notes: ['x'] }));

@@ -6,7 +6,7 @@
 
 import {
     DOSE_UNITS, ROUTES, CONDITIONS, TIMINGS, WEEKDAYS,
-    FREQUENCY_CHIPS, SPACED_FREQUENCY_CHIPS, DURATION_CHIPS, DOSE_CHIPS,
+    FREQUENCY_CHIPS, SPACED_FREQUENCY_CHIPS, TIMES_CHIPS, TIMES_PERIODS, DURATION_CHIPS, DOSE_CHIPS,
     normalizePosology, normalizeOrder, validatePosology, composePosology, suggestTotal,
     parseFrequencyInput, parseDurationInput, parseWeekdays, frequencyText, durationText,
 } from '../utils/posology.js';
@@ -134,6 +134,7 @@ const emptyData = () => ({
     condition: '',
     timing: '',
     notes: [],
+    noteModes: [],      // paralelo a notes: 'inline' (na posição do bloco) | 'sentence' (frase separada no fim)
 });
 
 /**
@@ -190,11 +191,13 @@ export function bindPosologyBlocks(root, options = {}) {
     function read() {
         const has = (k) => blocks.includes(k);
         const notes = [];
+        const noteModes = [];
         const noteKey = {};
         blocks.forEach((k) => {
             if (!k.startsWith('note:')) return;
-            const text = (data.notes[Number(k.slice(5))] || '').trim();
-            if (text) { noteKey[k] = `note:${notes.length}`; notes.push(text); }
+            const i = Number(k.slice(5));
+            const text = (data.notes[i] || '').trim();
+            if (text) { noteKey[k] = `note:${notes.length}`; notes.push(text); noteModes.push(data.noteModes[i] || 'sentence'); }
         });
         const order = blocks.map(k => (k.startsWith('note:') ? noteKey[k] : k)).filter(Boolean);
         return normalizePosology({
@@ -205,6 +208,7 @@ export function bindPosologyBlocks(root, options = {}) {
             condition: has('condition') ? data.condition : '',
             timing: has('timing') ? data.timing : '',
             notes,
+            note_modes: noteModes,
             order,
         });
     }
@@ -220,10 +224,12 @@ export function bindPosologyBlocks(root, options = {}) {
             data.condition = p.condition ?? '';
             data.timing = p.timing ?? '';
             data.notes = [...(p.notes || [])];
+            data.noteModes = data.notes.map((_, i) => (p.note_modes?.[i] === 'inline' ? 'inline' : 'sentence'));
             blocks = normalizeOrder(p.order, p);
         }
         openKey = null;
         view = 'main';
+        resetPeriod();
         render();
         const box = root.querySelector('#posology-structured');
         if (box && p && 'open' in box) box.open = true;
@@ -251,7 +257,7 @@ export function bindPosologyBlocks(root, options = {}) {
     function addBlock(type, index = blocks.length) {
         if (TYPES[type].single && blocks.includes(type)) { openMenu(type); return; }
         let key = type;
-        if (type === 'note') { key = `note:${data.notes.length}`; data.notes.push(''); }
+        if (type === 'note') { key = `note:${data.notes.length}`; data.notes.push(''); data.noteModes.push('inline'); }
         const at = type === 'dose' ? 0 : Math.max(minIndex(key), Math.min(index, blocks.length));
         blocks.splice(at, 0, key);
         pinDose();
@@ -296,6 +302,7 @@ export function bindPosologyBlocks(root, options = {}) {
         if (t === 'note') {
             const n = Number(key.slice(5));
             data.notes.splice(n, 1);
+            data.noteModes.splice(n, 1);
             blocks = blocks.map(k => (k.startsWith('note:') && Number(k.slice(5)) > n ? `note:${Number(k.slice(5)) - 1}` : k));
         }
         const neighbour = blocks[Math.min(i, blocks.length - 1)] || null;
@@ -376,6 +383,12 @@ export function bindPosologyBlocks(root, options = {}) {
         return validatePosology(part())[0] || '';
     }
 
+    /** Observação em "frase separada" lembra no rótulo que sai no fim do texto, qualquer que seja a posição. */
+    function tagLabel(key, t) {
+        if (t === 'note' && (data.noteModes[Number(key.slice(5))] || 'sentence') === 'sentence') return 'Obs. fim';
+        return TYPES[t].label;
+    }
+
     function blockHtml(key) {
         const t = typeOf(key);
         const value = blockValueHtml(key);
@@ -386,7 +399,7 @@ export function bindPosologyBlocks(root, options = {}) {
             : '';
         const label = TYPES[t].label + (value ? ': ' + value.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim() : ' (vazio)');
         return `<div class="${cls}" data-pb-key="${esc(key)}" draggable="${readOnly ? 'false' : 'true'}" tabindex="0" role="listitem" aria-label="${esc(label)}" title="${esc(err || 'Clique para editar; arraste para mudar a ordem; setas ← → movem; Delete remove')}">`
-            + `<span class="pb-tag">${esc(TYPES[t].label)}</span><span class="pb-val">${value || '…'}</span>${circles}</div>`;
+            + `<span class="pb-tag">${esc(tagLabel(key, t))}</span><span class="pb-val">${value || '…'}</span>${circles}</div>`;
     }
 
     function renderBlocks() {
@@ -402,11 +415,29 @@ export function bindPosologyBlocks(root, options = {}) {
 
     function customFreqText() {
         const { kind, value } = data.frequency;
-        if (!kind || ['prn', 'once', 'weekdays'].includes(kind)) return '';
-        if (kind === 'interval' && FREQUENCY_CHIPS.includes(Number(value))) return '';
-        if (kind === 'days' && [2, 3].includes(Number(value))) return '';
-        if (kind === 'weekly' && [1, 2, 3].includes(Number(value))) return '';
-        return { interval: value, daily: `${value}x`, days: `${value}d`, weekly: `${value}x/sem` }[kind] ?? value;
+        if (kind === 'interval' && !FREQUENCY_CHIPS.includes(Number(value))) return value;
+        return '';   // "N vezes" e "a cada N dias" têm caixas próprias (customTimesText / customDaysText)
+    }
+
+    /** Quantidade personalizada de "N vezes" (fora de 1× a 5×), quando a frequência atual é desse tipo. */
+    function customTimesText() {
+        const { kind, value } = data.frequency;
+        return ['daily', 'weekly', 'monthly'].includes(kind) && !TIMES_CHIPS.includes(Number(value)) ? value : '';
+    }
+
+    /** "A cada N dias" personalizado (fora de 2 e 3). */
+    function customDaysText() {
+        const { kind, value } = data.frequency;
+        return kind === 'days' && ![2, 3].includes(Number(value)) ? value : '';
+    }
+
+    // período escolhido nos botões "N vezes ao dia / por semana / ao mês" (acompanha a frequência atual quando ela é desse tipo)
+    let timesPeriod = 'daily';
+    let periodChosen = false;   // o médico clicou num período sem ter "N vezes" ainda: só então ele aparece marcado
+    const resetPeriod = () => { timesPeriod = 'daily'; periodChosen = false; };
+    function currentPeriod() {
+        if (['daily', 'weekly', 'monthly'].includes(data.frequency.kind)) timesPeriod = data.frequency.kind;
+        return timesPeriod;
     }
 
     function customDurText() {
@@ -432,10 +463,19 @@ export function bindPosologyBlocks(root, options = {}) {
         if (t === 'frequency') {
             return `<div class="pb-row"><span class="pb-rl">A cada</span>
                     ${FREQUENCY_CHIPS.map(h => chip('freq', h + 'h', { k: 'interval', v: h }, `De ${h} em ${h} horas`)).join('')}
-                    <input type="text" class="pb-in" data-pb-input="freq" value="${esc(customFreqText())}" placeholder="outro" title="Horas (5), vezes ao dia (3x), a cada N dias (3d), vezes por semana (2x/sem) ou dias da semana (seg qua sex)">
+                    <input type="text" class="pb-in" data-pb-input="freq" value="${esc(customFreqText())}" placeholder="outro" title="Horas (5), vezes ao dia (3x), a cada N dias (3d), vezes por semana (2x/sem), vezes ao mês (2x/mes) ou dias da semana (seg qua sex)">
                     ${chip('freq', 'Se necessário', { k: 'prn', v: '' })}${chip('freq', 'Dose única', { k: 'once', v: '' })}
                 </div>
-                <div class="pb-row"><span class="pb-rl">Ou</span>${SPACED_FREQUENCY_CHIPS.map(c => chip('freq', c.label, { k: c.kind, v: c.value })).join('')}</div>
+                <div class="pb-row"><span class="pb-rl">Vezes</span>
+                    ${TIMES_CHIPS.map(n => chip('times', n + '×', { v: n }, n === 1 ? '1 vez' : `${n} vezes`)).join('')}
+                    <input type="text" class="pb-in" style="width:52px" data-pb-input="times" inputmode="numeric" value="${esc(customTimesText())}" placeholder="outro" title="Outra quantidade de vezes (até 24 ao dia, 7 por semana, 31 ao mês)">
+                    <span class="pb-hint" style="margin:0 2px">por</span>
+                    ${TIMES_PERIODS.map(p => chip('tperiod', p.label, { v: p.value })).join('')}
+                </div>
+                <div class="pb-row"><span class="pb-rl">Ou</span>${SPACED_FREQUENCY_CHIPS.filter(c => c.kind === 'days').map(c => chip('freq', c.label, { k: c.kind, v: c.value })).join('')}
+                    <span class="pb-hint" style="margin:0 2px">a cada</span>
+                    <input type="text" class="pb-in" style="width:52px" data-pb-input="days" inputmode="numeric" value="${esc(customDaysText())}" placeholder="N" title="A cada quantos dias (2 a 60; 1 equivale a 1 vez ao dia)">
+                    <span class="pb-hint">dias</span></div>
                 <div class="pb-row"><span class="pb-rl">Dias</span>${WEEKDAYS.map(w => chip('wday', w.short, { v: w.n }, w.plural)).join('')}<span class="pb-hint">marque os dias da semana</span></div>`;
         }
         if (t === 'duration') {
@@ -457,7 +497,11 @@ export function bindPosologyBlocks(root, options = {}) {
         }
         if (t === 'note') {
             const idx = Number(key.slice(5));
-            return `<div class="pb-row"><span class="pb-rl">Texto</span><input type="text" class="pb-in wide" data-pb-input="note" maxlength="200" value="${esc(data.notes[idx] || '')}" placeholder="Ex.: não ingerir com leite"></div>`;
+            return `<div class="pb-row"><span class="pb-rl">Texto</span><input type="text" class="pb-in wide" data-pb-input="note" maxlength="200" value="${esc(data.notes[idx] || '')}" placeholder="Ex.: não ingerir com leite  ou  + 10 mL de AD"></div>
+                <div class="pb-row"><span class="pb-rl">Entra</span>
+                    ${chip('nmode', 'Na posição do bloco', { v: 'inline' }, 'O texto aparece na frase exatamente onde o bloco está; se começar com + - / ( cola na parte anterior, senão entra depois de uma vírgula')}
+                    ${chip('nmode', 'Frase separada no fim', { v: 'sentence' }, 'Vira uma frase própria depois da frase principal, não importa a posição do bloco')}</div>
+                <div class="pb-hint">Arraste o bloco para mudar onde a observação aparece no texto. Dica: começar com + cola na parte anterior (ex.: "12,8 mL + 10 mL de AD").</div>`;
         }
         return '';
     }
@@ -527,10 +571,13 @@ export function bindPosologyBlocks(root, options = {}) {
             case 'unit': return data.dose.unit === v;
             case 'route': return data.route === v;
             case 'freq': return !!data.frequency.kind && data.frequency.kind === k && (data.frequency.value || '') === v;
+            case 'times': return data.frequency.kind === currentPeriod() && (data.frequency.value || '') === v;
+            case 'tperiod': return ['daily', 'weekly', 'monthly'].includes(data.frequency.kind) ? data.frequency.kind === v : (periodChosen && currentPeriod() === v);
             case 'wday': return data.frequency.kind === 'weekdays' && (parseWeekdays(data.frequency.value) || []).includes(Number(v));
             case 'dur': return !!data.duration.unit && data.duration.unit === k && (data.duration.value || '') === v;
             case 'cond': return data.condition === v;
             case 'timing': return data.timing === v;
+            case 'nmode': return (data.noteModes[Number(openKey?.slice(5))] || 'sentence') === v;
             case 'tpl': return sigma.template === v;
             default: return false;
         }
@@ -539,7 +586,7 @@ export function bindPosologyBlocks(root, options = {}) {
     /** Destaca os botões coerentes com os valores guardados (sem refazer o menu, para não perder o foco ao digitar). */
     function syncMenu() {
         menuEl.querySelectorAll('.pb-chip[data-pb-act]').forEach((el) => {
-            if (['qty', 'unit', 'route', 'freq', 'wday', 'dur', 'cond', 'timing', 'tpl'].includes(el.dataset.pbAct)) {
+            if (['qty', 'unit', 'route', 'freq', 'times', 'tperiod', 'wday', 'dur', 'cond', 'timing', 'nmode', 'tpl'].includes(el.dataset.pbAct)) {
                 const on = chipOn(el);
                 el.classList.toggle('on', on);
                 el.setAttribute('aria-pressed', on ? 'true' : 'false');
@@ -561,7 +608,7 @@ export function bindPosologyBlocks(root, options = {}) {
         const meta = data.dose.meta;
         if (meta?.template) sigma = { template: meta.template, params: { ...meta.params } };
         else if (hasFormula(data.dose.qty)) sigma = { template: 'livre', params: { formula: innerFormula(data.dose.qty) ?? '' } };
-        else sigma = { template: 'mgkg_dose', params: {} };
+        else sigma = { template: FORMULA_TEMPLATES[0].value, params: {} };
         loadTokens();
     }
 
@@ -749,8 +796,20 @@ export function bindPosologyBlocks(root, options = {}) {
             case 'qty': data.dose.qty = on ? '' : v; data.dose.meta = null; break;
             case 'unit': data.dose.unit = on ? '' : v; break;
             case 'route': data.route = on ? '' : v; break;
-            case 'freq': data.frequency = on ? { kind: '', value: '' } : { kind: k, value: v }; break;
+            case 'freq': resetPeriod(); data.frequency = on ? { kind: '', value: '' } : { kind: k, value: v }; break;
+            case 'times': data.frequency = on ? { kind: '', value: '' } : { kind: currentPeriod(), value: v }; break;
+            case 'tperiod': {
+                timesPeriod = v;
+                periodChosen = true;
+                // se já há "N vezes", troca só o período (respeitando o limite: 7 por semana)
+                if (['daily', 'weekly', 'monthly'].includes(data.frequency.kind)) {
+                    const n = Math.min(Number(data.frequency.value) || 1, v === 'weekly' ? 7 : 31);
+                    data.frequency = { kind: v, value: String(n) };
+                }
+                break;
+            }
             case 'wday': {
+                resetPeriod();
                 const cur = data.frequency.kind === 'weekdays' ? (parseWeekdays(data.frequency.value) || []) : [];
                 const day = Number(v);
                 const next = cur.includes(day) ? cur.filter(d => d !== day) : [...cur, day].sort((x, y) => x - y);
@@ -760,6 +819,7 @@ export function bindPosologyBlocks(root, options = {}) {
             case 'dur': data.duration = on ? { unit: '', value: '' } : { unit: k, value: v }; break;
             case 'cond': data.condition = on ? '' : v; break;
             case 'timing': data.timing = on ? '' : v; break;
+            case 'nmode': data.noteModes[Number(openKey.slice(5))] = v; break;
             case 'left': shiftBlock(openKey, -1); return;
             case 'right': shiftBlock(openKey, 1); return;
             case 'remove': removeBlock(openKey); return;
@@ -802,8 +862,22 @@ export function bindPosologyBlocks(root, options = {}) {
             data.dose.meta = null;
         } else if (kind === 'freq') {
             const parsed = parseFrequencyInput(text);
+            resetPeriod();
             data.frequency = parsed ? { kind: parsed.kind, value: parsed.value } : { kind: '', value: '' };
             inp.classList.toggle('bad', !!text.trim() && !parsed);
+        } else if (kind === 'times') {
+            const n = /^\d{1,2}$/.test(text.trim()) ? Number(text.trim()) : 0;
+            const period = currentPeriod();
+            const max = { daily: 24, weekly: 7, monthly: 31 }[period];
+            const ok = n >= 1 && n <= max;
+            data.frequency = ok ? { kind: period, value: String(n) } : { kind: '', value: '' };
+            inp.classList.toggle('bad', !!text.trim() && !ok);
+        } else if (kind === 'days') {
+            const n = /^\d{1,2}$/.test(text.trim()) ? Number(text.trim()) : 0;
+            resetPeriod();
+            const ok = n >= 1 && n <= 60;
+            data.frequency = !ok ? { kind: '', value: '' } : n === 1 ? { kind: 'daily', value: '1' } : { kind: 'days', value: String(n) };
+            inp.classList.toggle('bad', !!text.trim() && !ok);
         } else if (kind === 'dur') {
             const parsed = parseDurationInput(text);
             data.duration = parsed ? { unit: parsed.unit, value: parsed.value } : { unit: '', value: '' };

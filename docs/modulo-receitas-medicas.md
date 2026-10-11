@@ -163,7 +163,7 @@ posology: {
 |---|---|---|
 | Dose | ½, 1, 2; matriz de unidades (7 por linha) | quantidade livre (aceita fórmula, ex.: `${teto(peso)}`) |
 | Via | matriz com as 13 vias | — |
-| A cada | 4h, 6h, 8h, 12h, 24h; "Se necessário"; "Dose única"; A cada 2/3 dias, 1×/2×/3× por semana; Seg a Dom (seleção múltipla) | `5` ou `5h` ou `8/8` = de 5 em 5 horas; `3x` = 3 vezes ao dia; `3d` = a cada 3 dias; `2x/sem`; `semanal`; `seg qua sex` (limites: 1 a 72 h; 1 a 24 vezes ao dia; 2 a 60 dias; 1 a 7 vezes por semana) |
+| A cada | 4h, 6h, 8h, 12h, 24h; "Se necessário"; "Dose única"; **Vezes: 1× a 5× + caixa para outro número + período (ao dia / por semana / ao mês)**; A cada 2/3 dias + caixa "a cada [N] dias"; Seg a Dom (seleção múltipla) | `5` ou `5h` ou `8/8` = de 5 em 5 horas; `3x` = 3 vezes ao dia; `3d` = a cada 3 dias; `2x/sem`; `semanal`; `2x/mes`; `mensal`; `seg qua sex` (limites: 1 a 72 h; 1 a 24 vezes ao dia; 2 a 60 dias; 1 a 7 vezes por semana; 1 a 31 vezes ao mês) |
 | Durante | 3, 5, 7, 10, 14 dias; "Uso contínuo" | `21` ou `21d` = dias; `2s` = semanas; `1m` = meses |
 | Condição | dor, febre, náusea, cólica, coceira, falta de ar | texto livre (até 80 caracteres) |
 | Momento | em jejum, antes/após as refeições, manhã, noite, ao deitar | texto livre (até 80 caracteres) |
@@ -173,6 +173,7 @@ posology: {
 - **Fórmula livre em chips** (`utils/formulaTokens.js`): no Σ → "Fórmula livre" a conta é montada clicando, não digitando. A fórmula aparece como uma fila de chips coloridos com um cursor: **variáveis** (`peso`, `anos`, `meses`, `doses_dia`, azul), **funções** (`min(`, `max(`, `teto(`, `piso(`, `arredondar(`, `raiz(`, `div(`, `se(`, `ln(`, `log(`, roxo), **operadores** (+ − × ÷ ( ) , < > ≤ ≥ =) e **números** (caixa "Número": digitar e Enter; vírgula decimal vira ponto). Clicar numa ficha move o cursor para depois dela; ⌫ apaga a ficha antes do cursor; "Limpar" esvazia. A tela avisa quando falta fechar parêntese e mostra a fórmula gerada e o resultado com o peso do paciente. Ao trocar um modelo pronto por "Fórmula livre", a conta do modelo vira chips para ajustar; fórmulas antigas com partes que não viram chips abrem como texto, com a opção de montar de novo. Testes: `utils/formulaTokens.test.mjs`.
 - **O texto e o Total são gerados sozinhos** a cada alteração ("Tomar 1 comprimido por via oral, de 8/8 horas, por 7 dias." e, quando a conta é exata, 21 comprimidos), enquanto o campo ainda for o que a caixa escreveu (ou estiver vazio). Se o médico edita o texto, ou digita o Total, a caixa para de sobrescrevê-los. "Refazer texto" gera de novo e pede confirmação antes de substituir texto diferente.
 - Ao editar um item cujo texto ainda correspondia à estrutura (`in_sync`), a caixa volta a acompanhá-lo. Em modo de visualização a caixa fica somente leitura (`setReadOnly`).
+- **N vezes por período** (`frequency.kind` = `daily`, `weekly` ou `monthly`, `value` = N): botões 1× a 5×, uma caixa para outro número (limites: 24 ao dia, 7 por semana, 31 ao mês; fora do limite a caixa fica vermelha e a frequência sai) e o período "ao dia / por semana / ao mês"; trocar o período mantém o N (limite 7 por semana). O período só aparece marcado depois de escolhido ou quando já há uma frequência desse tipo. Texto: "3 vezes ao dia", "2 vezes por semana", "1 vez ao mês". O Total sugerido por mês usa mês = 30 dias (N × dias ÷ 30, arredondado para cima). `monthly` não define `doses_dia` para as fórmulas. **"A cada [N] dias"**: caixa ao lado de "A cada 2 dias" / "A cada 3 dias" (2 a 60; 1 equivale a 1 vez ao dia).
 - Dias da semana: o texto sai como "às segundas, quartas e sextas", "aos sábados e domingos", "de segunda a sexta" ou "todos os dias"; `frequency` guarda `{ kind: 'weekdays', value: '1,3,5' }` (1 = segunda ... 7 = domingo). O Total sugerido usa a média semanal (dias escolhidos × dias do período ÷ 7, arredondado para cima), então é aproximado quando o período não é múltiplo de 7 dias.
 - Matriz de unidade do **Total** (`MatrixPicker.js`): abre ao clicar no botão, fecha ao escolher, ao clicar em outro lugar ou com Esc; o campo oculto `#input-med-unit` guarda o valor e o rótulo do botão acompanha qualquer atribuição direta a `.value` (sugestão de unidade do catálogo, editar item, limpar).
 - Valores inválidos (dose ≤ 0, intervalo fracionado, duração negativa, textos longos demais) deixam o bloco com borda vermelha e impedem adicionar o item.
@@ -187,7 +188,8 @@ posology: {
     ...,
     condition: 'dor',              // CONDITIONS: dor, febre, nausea, colica, prurido, falta_ar — ou texto livre
     timing: 'jejum',               // TIMINGS: jejum, antes_refeicoes, apos_refeicoes, manha, noite, ao_deitar — ou texto livre
-    notes: ['Não ingerir com leite'],  // observações livres (até 200 caracteres cada)
+    notes: ['+ 10ml AD', 'ao deitar'],  // observações livres (até 200 caracteres cada)
+    note_modes: ['inline', 'sentence'], // por observação: 'inline' = na posição do bloco; 'sentence' = frase separada no fim (padrão se ausente)
     order: ['dose', 'condition', 'frequency', 'route', 'duration', 'note:0'],  // só gravado se diferente do padrão
     dose: { qty: '${min(10*peso, 500)}', unit: 'mg',
             formula_meta: { template: 'mgkg_dose', params: { x: '10', max: '500' } } }  // quando a dose veio do Σ
@@ -197,12 +199,13 @@ posology: {
 - **Frase pela ordem dos blocos** (`composePosology` + `normalizeOrder`): ordem padrão
   `dose, route, frequency, timing, duration, condition`, observações no fim; a dose fica sempre no início; a via
   logo depois da dose fica colada ("Tomar 1 comprimido por via oral"); com uma condição, "se necessário" é omitido
-  ("Tomar 1 comprimido, se febre."); observações viram frases próprias depois da frase principal.
+  ("Tomar 1 comprimido, se febre."); observações em modo `sentence` viram frases próprias depois da frase principal (comportamento dos itens antigos); em modo `inline` (padrão ao criar o bloco) entram **na posição do bloco**: texto que começa com `+`, `-`, `/` ou `(` cola na parte anterior (`12,8 mL + 10ml AD`), os demais entram depois de vírgula (`..., ao deitar, por 7 dias`). Arrastar o bloco muda onde a observação aparece. No menu da observação, "Entra: Na posição do bloco / Frase separada no fim" (bloco em frase separada mostra o rótulo "Obs. fim").
   Ex.: "Tomar 1 comprimido por via oral, de 8/8 horas, em jejum, por 7 dias, se dor. Não ingerir com leite."
 - **Modelos do Σ** (`utils/doseFormulas.js`) — ajudam a montar a conta, **não recomendam dose**:
 
   | Modelo | Fórmula gerada |
   |---|---|
+  | `mlkg_dose` **mL/kg por dose** (máx. opcional em mL; primeiro da lista e padrão do Σ) | `${arredondar(min(X*peso, MAX), 1)}` ou `${arredondar(X*peso, 1)}` (resultado em mL, 1 casa decimal) |
   | `mgkg_dose` mg/kg por dose (máx. opcional) | `${min(X*peso, MAX)}` ou `${X*peso}` |
   | `mgkg_dia` mg/kg/dia dividido nas doses do dia | `${min(X*peso/doses_dia, MAX)}` |
   | `gotas_kg` gotas/kg | `${teto(X*peso)}` |
