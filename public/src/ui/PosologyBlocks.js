@@ -608,7 +608,7 @@ export function bindPosologyBlocks(root, options = {}) {
         const meta = data.dose.meta;
         if (meta?.template) sigma = { template: meta.template, params: { ...meta.params } };
         else if (hasFormula(data.dose.qty)) sigma = { template: 'livre', params: { formula: innerFormula(data.dose.qty) ?? '' } };
-        else sigma = { template: 'mgkg_dose', params: {} };
+        else sigma = { template: FORMULA_TEMPLATES[0].value, params: {} };
         loadTokens();
     }
 

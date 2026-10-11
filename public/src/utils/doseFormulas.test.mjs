@@ -84,3 +84,25 @@ test('usesDosesPerDay e modelos únicos', () => {
     assert.equal(usesDosesPerDay('${30*peso}'), false);
     assert.equal(new Set(FORMULA_TEMPLATES.map(t => t.value)).size, FORMULA_TEMPLATES.length);
 });
+
+test('mL/kg por dose: primeiro modelo, fórmula, limite e arredondamento', () => {
+    assert.equal(FORMULA_TEMPLATES[0].value, 'mlkg_dose');
+    assert.equal(FORMULA_TEMPLATES[0].unit, 'mL');
+    assert.equal(buildFormula('mlkg_dose', { x: '0,5' }), '${arredondar(0.5*peso, 1)}');
+    assert.equal(buildFormula('mlkg_dose', { x: '0,5', max: '15' }), '${arredondar(min(0.5*peso, 15), 1)}');
+    assert.equal(buildFormula('mlkg_dose', {}), null);
+    const r = explainTemplate('mlkg_dose', { x: '0,5' }, { peso: 36.5 });
+    assert.equal(r.value, 18.3);
+    assert.equal(r.memory, '0,5 mL/kg × 36,5 kg = 18,25 mL → 18,3 mL (1 casa decimal)');
+    const lim = explainTemplate('mlkg_dose', { x: '0,5', max: '15' }, { peso: 36.5 });
+    assert.equal(lim.value, 15);
+    assert.equal(lim.memory, '0,5 mL/kg × 36,5 kg = 18,25 mL → limite 15 mL');
+    assert.equal(explainTemplate('mlkg_dose', { x: '1' }, { peso: 20 }).memory, '1 mL/kg × 20 kg = 20 mL');
+    assert.deepEqual(explainTemplate('mlkg_dose', { x: '1' }, {}).missing, ['peso']);
+});
+
+test('mL/kg: a fórmula gerada dá o mesmo valor que a memória de cálculo', () => {
+    for (const [p, ctx] of [[{ x: '0,5' }, { peso: 36.5 }], [{ x: '0,5', max: '15' }, { peso: 36.5 }], [{ x: '2' }, { peso: 7.3 }], [{ x: '1,5', max: '10' }, { peso: 4 }]]) {
+        assert.equal(evalFormula(buildFormula('mlkg_dose', p), ctx), explainTemplate('mlkg_dose', p, ctx).value, JSON.stringify([p, ctx]));
+    }
+});

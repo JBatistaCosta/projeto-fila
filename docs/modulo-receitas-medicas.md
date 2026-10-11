@@ -205,6 +205,7 @@ posology: {
 
   | Modelo | Fórmula gerada |
   |---|---|
+  | `mlkg_dose` **mL/kg por dose** (máx. opcional em mL; primeiro da lista e padrão do Σ) | `${arredondar(min(X*peso, MAX), 1)}` ou `${arredondar(X*peso, 1)}` (resultado em mL, 1 casa decimal) |
   | `mgkg_dose` mg/kg por dose (máx. opcional) | `${min(X*peso, MAX)}` ou `${X*peso}` |
   | `mgkg_dia` mg/kg/dia dividido nas doses do dia | `${min(X*peso/doses_dia, MAX)}` |
   | `gotas_kg` gotas/kg | `${teto(X*peso)}` |

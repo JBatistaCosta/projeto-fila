@@ -193,10 +193,32 @@ assert.equal(p9.dose.unit, 'comprimido', 'unidade já escolhida é mantida');
 assert.match(await block('dose').locator('.pb-val').textContent(), /Σ 500/);
 console.log('9) Σ modelo OK ->', await usage());
 
+// 9b) mL/kg é o primeiro modelo (e o padrão ao abrir o Σ em uma dose sem fórmula)
+await menu.locator('[data-pb-act="sigma"]').click();   // após aplicar, o menu da dose segue aberto; o círculo Σ reabre o editor
+assert.equal(await menu.locator('[data-pb-act="tpl"]').first().getAttribute('data-v'), 'mlkg_dose');
+assert.equal((await menu.locator('[data-pb-act="tpl"]').first().textContent()).trim(), 'mL/kg por dose');
+await menu.locator('[data-pb-act="tpl"][data-v="mlkg_dose"]').click();
+await menu.locator('[data-pb-input="sp:x"]').fill('0,5');
+await menu.locator('[data-pb-input="sp:max"]').fill('15');
+let o9b = await sigmaOut();
+assert.ok(o9b.includes('${arredondar(min(0.5*peso, 15), 1)}'), o9b);
+assert.ok(o9b.includes('0,5 mL/kg × 68 kg = 34 mL → limite 15 mL'), o9b);
+await menu.locator('[data-pb-input="sp:max"]').fill('');
+await pg.evaluate(() => { window.ctx = { peso: 36.5, anos: 8, meses: 96, hasAge: true }; });
+await menu.locator('[data-pb-input="sp:x"]').fill('0,5');
+o9b = await sigmaOut();
+assert.ok(o9b.includes('0,5 mL/kg × 36,5 kg = 18,25 mL → 18,3 mL (1 casa decimal)'), o9b);
+await shot('10-sigma-ml-kg');
+await menu.locator('[data-pb-act="sigma-apply"]').click();
+assert.equal((await read()).dose.qty, '${arredondar(0.5*peso, 1)}');
+assert.equal((await read()).dose.unit, 'comprimido');
+await pg.evaluate(() => { window.ctx = { peso: 68, anos: 42, meses: 504, hasAge: true }; });
+console.log('9b) mL/kg primeiro modelo OK');
+
 // 10) Σ sem peso e com doses_dia; reabrir mostra o modelo certo
 await pg.evaluate(() => { window.ctx = { peso: 0, anos: 0, meses: 0, hasAge: false }; });
 await openSigma();
-assert.equal(await menu.locator('[data-pb-input="sp:x"]').inputValue(), '10', 'reabre no modelo e valores salvos');
+assert.equal(await menu.locator('[data-pb-input="sp:x"]').inputValue(), '0,5', 'reabre no modelo e valores salvos (mL/kg do passo 9b)');
 assert.ok((await sigmaOut()).includes('Informe o peso'));
 await pg.evaluate(() => { window.ctx = { peso: 20, anos: 6, meses: 72, hasAge: true }; });
 await menu.locator('[data-pb-act="tpl"][data-v="mgkg_dia"]').click();
