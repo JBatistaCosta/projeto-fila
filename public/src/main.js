@@ -7832,7 +7832,8 @@ window.abrirPrescricao = function (btn) {
         gender: btn.dataset.gender || '',
         height: btn.dataset.altura || '',
         allergies: btn.dataset.alergias || '',
-        cid: btn.dataset.cid || ''
+        // diagnósticos (CID-10) do atendimento: viram atalhos no campo CID-10 de cada medicamento
+        diagnoses: (window._cid10State?.diagnoses || []).map(d => ({ code: d.code, name: d.name }))
     };
 
     state.prescModal.onSave = async (prescriptionData) => {
@@ -8043,7 +8044,8 @@ window.openCertificate = async function (btn) {
         gender: btn.dataset.gender || '',
         height: btn.dataset.altura || '',
         allergies: btn.dataset.alergias || '',
-        cid: btn.dataset.cid || ''
+        // diagnósticos (CID-10) do atendimento: viram atalhos no campo CID-10 de cada medicamento
+        diagnoses: (window._cid10State?.diagnoses || []).map(d => ({ code: d.code, name: d.name }))
     };
 
     state.certModal.onSave = async (certData) => {

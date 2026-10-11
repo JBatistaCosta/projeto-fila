@@ -5,6 +5,7 @@ import { escapeHtml as esc } from '../utils/escapeHtml.js';
 import { PRESC_UNITS } from '../utils/prescUnits.js';
 import { medDisplayLines } from '../utils/medDisplay.js';
 import { getReceitaBadge } from '../utils/controlType.js';
+import { formatCid } from '../utils/cid10.js';
 
 // Botão que abre a matriz de seleção (unidade do Total) e opção dentro da matriz (comportamento em MatrixPicker.js)
 const posPicker = (kind, placeholder, size = 'px-2 py-1 text-xs font-bold') =>
@@ -207,13 +208,15 @@ export const PrescriptionView = {
                             </div>
                             ${posMatrix('total', PRESC_UNITS.filter(u => u.value).map(u => ({ value: u.value, label: u.label })), 'md:col-span-12')}
                             <div id="total-sigma-panel" class="md:col-span-12" hidden></div>
-                            <div class="md:col-span-3">
-                                <label class="block text-xs font-bold text-gray-600 mb-1" title="Indicação deste medicamento">CID-10 <span id="med-cid-req" class="text-red-600 hidden">(obrigatório)</span></label>
-                                <input type="text" id="input-med-cid" maxlength="6" value="${esc(patient.cid)}" autocomplete="off"
-                                       class="w-full border p-2 rounded text-sm uppercase font-bold focus:ring-2 ring-blue-200 outline-none" placeholder="Ex.: E29.1">
+                            <div class="md:col-span-9 relative">
+                                <label class="block text-xs font-bold text-gray-600 mb-1" title="Indicação deste medicamento">CID-10 <span class="font-normal text-gray-400">(indicação deste medicamento)</span> <span id="med-cid-req" class="text-red-600 hidden">(obrigatório)</span></label>
+                                <input type="text" id="input-med-cid" autocomplete="off" placeholder="Buscar CID-10 (ex.: hipogonadismo, E29.1...)"
+                                       class="w-full border p-2 rounded text-sm focus:ring-2 ring-blue-200 outline-none">
+                                <div id="med-cid-chip" class="hidden"></div>
+                                <div id="med-cid-suggest" class="hidden flex flex-wrap items-center gap-1 mt-1"></div>
+                                <div id="med-cid-dropdown" class="hidden absolute z-50 w-full left-0 bg-white border border-gray-200 rounded-lg shadow-xl max-h-60 overflow-y-auto text-sm mt-0.5"></div>
                             </div>
-                            <div class="md:col-span-9 text-[11px] text-gray-500 self-end pb-2">Indicação deste medicamento (sai impressa abaixo do nome dele). Obrigatório para anabolizantes.</div>
-                                                        
+                            <div class="md:col-span-3 text-[11px] text-gray-500 self-end pb-2">Sai impresso abaixo do medicamento. Obrigatório para anabolizantes.</div>
                             <div class="md:col-span-12 relative mt-2">
                                 <div class="flex justify-between items-center mb-1">
                                     <label class="text-xs font-bold text-gray-600">Posologia / Texto Livre / Observação</label>
@@ -341,7 +344,7 @@ export const PrescriptionView = {
                         <div class="min-w-0">${itemNameHtml(item, `font-bold text-gray-800 ${isObs ? 'text-sm uppercase tracking-wide text-yellow-800' : 'text-lg'}`)}${isObs ? '' : itemBadgesHtml(item)}</div>
                         ${item.total ? `<span class="shrink-0 bg-blue-100 text-blue-800 text-xs px-2 py-1 rounded font-bold border border-blue-200">Qtd: ${esc(item.total)}</span>` : ''}
                     </div>` : ''}
-                    ${!isObs && item.cid ? `<span class="inline-block mt-1 text-[10px] font-bold px-1.5 py-0.5 rounded bg-purple-50 text-purple-700 border border-purple-200" title="Indicação (CID-10)">CID-10 ${esc(String(item.cid).toUpperCase())}</span>` : ''}
+                    ${!isObs && item.cid ? `<span class="inline-block mt-1 text-[10px] font-bold px-1.5 py-0.5 rounded bg-purple-50 text-purple-700 border border-purple-200" title="Indicação (CID-10)">CID-10 ${esc(formatCid({ code: String(item.cid).toUpperCase(), name: item.cid_name }))}</span>` : ''}
                     <div class="text-gray-600 mt-1 font-medium whitespace-pre-wrap ${isObs ? 'text-sm leading-relaxed' : 'leading-relaxed'}">${esc(item.usage)}</div>
                     ${item.case_result ? `<div class="text-[11px] mt-1 px-2 py-0.5 rounded bg-blue-50 border border-blue-200 text-blue-800" title="${esc(item.case_result.reason)}">🔀 ${esc(item.case_result.name)}: ${esc(item.case_result.reason)}</div>` : ''}
                 </div>
@@ -456,7 +459,6 @@ export const PrescriptionView = {
                     .med-subst { display: block; font-weight: normal; font-size: 8pt; line-height: 1.2; }
                     .med-dots { flex-grow: 1; border-bottom: 1px dotted #000; margin: 0 4px; position: relative; bottom: 4px; }
                     .med-qty { flex-shrink: 0; white-space: nowrap; }
-                    .med-cid { display: block; font-size: 8pt; font-style: italic; margin-left: 25px; color: #333; }
                     .med-instruction { display: block; font-size: 9pt; margin-top: 2px; color: #000; margin-left: 25px; font-weight: normal; text-align: justify; white-space: pre-wrap; line-height: 1.3; }
                     
                     /* ITEM OBSERVAÇÃO */
@@ -522,8 +524,8 @@ export const PrescriptionView = {
                             <div class="med-dots"></div>
                             <span class="med-qty">${esc(item.total) || '---'}</span>
                         </div>
-                        ${item.cid ? `<span class="med-cid">CID-10: ${esc(String(item.cid).toUpperCase())}</span>` : ''}
                         <span class="med-instruction">${esc(item.usage)}</span>
+                        ${item.cid ? `<span class="med-instruction"><strong>CID-10:</strong> ${esc(formatCid({ code: String(item.cid).toUpperCase(), name: item.cid_name }))}</span>` : ''}
                     </div>
                 `;
                 currentCounter++; // O incremento deve ocorrer ANTES do return
