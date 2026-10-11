@@ -49,6 +49,8 @@ import { PrescriptionView } from './PrescriptionView.js';
 import { Toast } from './toast.js';
 import { getPrescriptionItemBadgeHtml, getSourceBadgeHtml } from '../modules/prescriptionModule.js';
 import { formatMedicalName } from '../modules/catalogModule.js';
+import { bodySurfaceArea } from '../utils/bodySurface.js';
+import { parseAllergies } from '../utils/caseLogic.js';
 
 /** Extrai só o nome da classe terapêutica, removendo o código numérico */
 function getTherapeuticClassShort(therapeuticClass) {
@@ -147,6 +149,41 @@ export class PrescriptionModal {
                 Toast.info("Rascunho anterior recuperado!");
             } catch (e) { /* draft corrompido — ignora */ }
         }
+        this.bindBodyMetrics();
+    }
+
+    /** Superfície corporal (SC) mostrada no cabeçalho; recalcula ao mudar peso, altura ou fórmula. */
+    bindBodyMetrics() {
+        const ids = ['presc-weight', 'presc-height', 'presc-bsa-formula'];
+        const update = () => {
+            const out = document.getElementById('presc-bsa');
+            if (!out) return;
+            const w = parseFloat(String(document.getElementById('presc-weight')?.value || '').replace(',', '.'));
+            const h = parseFloat(String(document.getElementById('presc-height')?.value || '').replace(',', '.'));
+            const f = document.getElementById('presc-bsa-formula')?.value || 'mosteller';
+            const sc = bodySurfaceArea(w, h, f);
+            out.textContent = sc ? `${String(sc).replace('.', ',')} m²` : 'informe peso e altura';
+        };
+        ids.forEach(id => {
+            const el = document.getElementById(id);
+            if (el) { el.addEventListener('input', update); el.addEventListener('change', update); }
+        });
+        update();
+    }
+
+    /** Dados do paciente usados pelos casos (idade em anos, peso, altura, SC, alergias). */
+    readPatientForCases() {
+        const ctx = this.prepareContext(document.getElementById('presc-weight')?.value || '', document.getElementById('presc-dob')?.value || '');
+        const h = parseFloat(String(document.getElementById('presc-height')?.value || '').replace(',', '.'));
+        const f = document.getElementById('presc-bsa-formula')?.value || 'mosteller';
+        const peso = ctx.peso > 0 ? ctx.peso : null;
+        return {
+            idade: document.getElementById('presc-dob')?.value ? ctx.anos + ctx.meses % 12 / 12 : null,
+            peso,
+            altura: h > 0 ? h : null,
+            sc: bodySurfaceArea(peso, h > 0 ? h : null, f),
+            alergias: parseAllergies(document.getElementById('presc-allergies')?.value || ''),
+        };
     }
 
     render(p) {
@@ -1711,6 +1748,7 @@ export class PrescriptionModal {
     }
 
     prepareContext(weightString, birthDateString) {
+        const altura = parseFloat(String(document.getElementById('presc-height')?.value || '').replace(',', '.')) || 0;
         const safeWeight = weightString ? weightString.toString().replace(',', '.') : '0';
         const weight = parseFloat(safeWeight) || 0;
         let anos = 0; let meses = 0;
@@ -1724,7 +1762,7 @@ export class PrescriptionModal {
             if (today.getDate() < birth.getDate()) meses--;
             meses = Math.max(0, meses); anos = Math.max(0, anos);
         }
-        return formulaEngine.buildPatientContext({ peso: weight, anos, meses });
+        return formulaEngine.buildPatientContext({ peso: weight, anos, meses, altura, sc: bodySurfaceArea(weight, altura, document.getElementById('presc-bsa-formula')?.value || 'mosteller') || 0 });
     }
 
     calculateDisplayAge(dateString) {

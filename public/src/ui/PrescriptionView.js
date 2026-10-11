@@ -113,6 +113,18 @@ export const PrescriptionView = {
                                 <input type="hidden" id="presc-dob" value="${esc(patient.birthdate)}">
                             </div>
                         </div>
+                        <div class="md:col-span-2">
+                            <label class="text-xs text-gray-500">Altura (cm)</label>
+                            <input type="number" id="presc-height" class="w-full border-b border-gray-300 focus:border-blue-500 outline-none py-1 font-bold text-blue-700" value="${esc(patient.height)}" step="0.1" placeholder="000">
+                        </div>
+                        <div class="md:col-span-3">
+                            <label class="text-xs text-gray-500">Superfície corporal <select id="presc-bsa-formula" class="text-xs bg-white border-0 text-gray-500"><option value="mosteller">Mosteller</option><option value="dubois">DuBois</option></select></label>
+                            <div id="presc-bsa" class="text-sm text-gray-700 py-1 font-semibold">—</div>
+                        </div>
+                        <div class="md:col-span-7">
+                            <label class="text-xs text-gray-500">Alergias <span class="text-gray-400">(escreva "Nega" se não houver)</span></label>
+                            <input type="text" id="presc-allergies" class="w-full border-b border-gray-300 focus:border-red-500 outline-none py-1 text-sm text-red-700 font-medium" value="${esc(patient.allergies)}" placeholder="Ex.: dipirona, penicilina">
+                        </div>
                         <div class="md:col-span-12">
                             <label class="text-xs text-gray-500">Endereço</label>
                             <input type="text" id="presc-address" class="w-full border-b border-gray-300 focus:border-blue-500 outline-none py-1 text-sm" placeholder="Rua, Número..." value="${esc(patient.address)}">

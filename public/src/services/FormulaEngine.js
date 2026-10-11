@@ -117,10 +117,10 @@ export class FormulaEngine {
     /**
      * Contexto único de variáveis do paciente (com sinônimos pt/en), usado pela
      * receita, pelos modelos e pelo teste do Diretor.
-     * @param {{ peso?: number, anos?: number, meses?: number }} dados
+     * @param {{ peso?: number, anos?: number, meses?: number, altura?: number (cm), sc?: number (m²) }} dados
      */
-    buildPatientContext({ peso = 0, anos = 0, meses = 0 } = {}) {
-        return { peso, weight: peso, anos, years: anos, meses, months: meses };
+    buildPatientContext({ peso = 0, anos = 0, meses = 0, altura = 0, sc = 0 } = {}) {
+        return { peso, weight: peso, anos, years: anos, meses, months: meses, altura, height: altura, sc, bsa: sc };
     }
 
     /**

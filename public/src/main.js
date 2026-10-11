@@ -7828,7 +7828,9 @@ window.abrirPrescricao = function (btn) {
         weight: btn.dataset.peso || '',
         cpf: btn.dataset.cpf || '',
         address: btn.dataset.endereco || '',
-        gender: btn.dataset.gender || ''
+        gender: btn.dataset.gender || '',
+        height: btn.dataset.altura || '',
+        allergies: btn.dataset.alergias || ''
     };
 
     state.prescModal.onSave = async (prescriptionData) => {
@@ -8036,7 +8038,9 @@ window.openCertificate = async function (btn) {
         weight: btn.dataset.peso || '',
         cpf: btn.dataset.cpf || '',
         address: btn.dataset.endereco || '',
-        gender: btn.dataset.gender || ''
+        gender: btn.dataset.gender || '',
+        height: btn.dataset.altura || '',
+        allergies: btn.dataset.alergias || ''
     };
 
     state.certModal.onSave = async (certData) => {
