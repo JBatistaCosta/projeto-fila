@@ -5,7 +5,7 @@
 // Só mexe no DOM (sem Firebase), para poder ser testado no navegador.
 
 import {
-    DOSE_UNITS, ROUTES, CONDITIONS, TIMINGS, WEEKDAYS,
+    DOSE_UNITS, ROUTES, MAX_ROUTE_TEXT, CONDITIONS, TIMINGS, WEEKDAYS,
     FREQUENCY_CHIPS, SPACED_FREQUENCY_CHIPS, TIMES_CHIPS, TIMES_PERIODS, DURATION_CHIPS, DOSE_CHIPS,
     normalizePosology, normalizeOrder, validatePosology, composePosology, suggestTotal,
     parseFrequencyInput, parseDurationInput, parseWeekdays, frequencyText, durationText,
@@ -464,7 +464,7 @@ export function bindPosologyBlocks(root, options = {}) {
             ? chip(kind === 'route' ? 'route' : 'unit', `Usar ${labelOf(values[0])}`, { v: values[0], sugg: '1' }, 'Confirma a sugestão')
             : '';
         const text = values.length > 1
-            ? `★ Vias possíveis para ${esc(suggestions.label)}: ${values.map(v => esc(labelOf(v))).join(', ')}. Escolha a correta.`
+            ? `★ Vias possíveis para ${esc(suggestions.label)}: ${values.map(v => esc(labelOf(v))).join(', ')}. Escolha a sua indicação.`
             : `★ Sugerido para ${esc(suggestions.label)}: <b>${esc(labelOf(values[0]))}</b>${current === values[0] ? ' (já escolhido)' : ' — confirme abaixo.'}`;
         return `<div class="pb-sugg-hint" data-pb-sugg-hint="${kind}">${text}${buttons}</div>`;
     }
@@ -481,7 +481,9 @@ export function bindPosologyBlocks(root, options = {}) {
                 <div class="pb-row"><span class="pb-rl">Unidade</span>${grid(DOSE_UNITS.map(u => chip('unit', u.value, { v: u.value })))}</div>`;
         }
         if (t === 'route') {
-            return `${suggestHint('route')}<div class="pb-row"><span class="pb-rl">Via</span>${grid(ROUTES.map(r => chip('route', r.label, { v: r.value })))}</div>`;
+            const customRoute = ROUTES.some(r => r.value === data.route) ? '' : data.route;
+            return `${suggestHint('route')}<div class="pb-row"><span class="pb-rl">Via</span>${grid(ROUTES.map(r => chip('route', r.label, { v: r.value })))}</div>
+                <div class="pb-row"><span class="pb-rl">Outra</span><input type="text" class="pb-in wide" data-pb-input="route" maxlength="${MAX_ROUTE_TEXT}" value="${esc(customRoute)}" placeholder="Escreva a via como deve sair no texto. Ex.: por gastrostomia"></div>`;
         }
         if (t === 'frequency') {
             return `<div class="pb-row"><span class="pb-rl">A cada</span>
@@ -904,6 +906,8 @@ export function bindPosologyBlocks(root, options = {}) {
         if (kind === 'qty') {
             data.dose.qty = text;
             data.dose.meta = null;
+        } else if (kind === 'route') {
+            data.route = text.trim();
         } else if (kind === 'freq') {
             const parsed = parseFrequencyInput(text);
             resetPeriod();

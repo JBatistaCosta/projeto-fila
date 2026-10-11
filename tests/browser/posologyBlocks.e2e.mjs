@@ -416,13 +416,34 @@ assert.equal((await read()).route, 'topica');
 // várias vias possíveis (injetável): todas marcadas, sem botão "Usar"
 await pg.evaluate(() => window.panel.setSuggestions({ routes: ['intravenosa', 'intramuscular', 'subcutanea'], unit: 'ampola', label: 'injetável' }));
 await block('route').click(); await block('route').click();
-assert.ok((await menu.locator('[data-pb-sugg-hint="route"]').textContent()).includes('Vias possíveis'));
+assert.ok((await menu.locator('[data-pb-sugg-hint="route"]').textContent()).includes('Escolha a sua indicação'));
 assert.equal(await menu.locator('[data-pb-sugg-hint="route"] [data-pb-act]').count(), 0);
 assert.equal(await menu.locator('.pb-chip.pb-sugg').count(), 3);
 await shot('11-sugestoes');
 await pg.evaluate(() => window.panel.setSuggestions(null));
 assert.equal(await menu.locator('.pb-chip.pb-sugg').count(), 0, 'limpar a sugestão remove as marcas');
 console.log('20) sugestões de via/unidade OK');
+
+// 21) Mais vias (sondas, inalatória oral/nasal, retal) e via "Outra" com o texto exatamente como digitado
+await pg.evaluate(() => window.panel.setSuggestions(null));
+await pg.evaluate(() => window.panel.fill({ dose: { qty: '10', unit: 'mL' }, frequency: { kind: 'daily', value: '2' } }));
+await pg.fill('#input-med-usage', '');
+await add('route');
+const routeLabels = await menu.locator('[data-pb-act="route"]').allTextContents();
+for (const l of ['Sonda nasogástrica (SNG)', 'Sonda nasoentérica (SNE)', 'Inalatória oral', 'Inalatória nasal', 'Retal']) assert.ok(routeLabels.includes(l), l);
+await chip('route', 'Sonda nasogástrica (SNG)').click();
+assert.equal(await usage(), 'Administrar 10 mL, 2 vezes ao dia, por sonda nasogástrica.');
+await menu.locator('[data-pb-input="route"]').fill('por gastrostomia');
+assert.deepEqual(await onChips(), []);
+assert.equal(await usage(), 'Usar 10 mL, 2 vezes ao dia, por gastrostomia.');
+assert.equal(await block('route').locator('.pb-val').textContent(), 'por gastrostomia');
+await chip('route', 'Retal').click();                                    // botão limpa a caixa "Outra"
+assert.equal(await menu.locator('[data-pb-input="route"]').inputValue(), '');
+assert.equal((await read()).route, 'retal');
+await menu.locator('[data-pb-input="route"]').fill('x'.repeat(80));
+assert.equal((await read()).route.length, 80);
+await shot('13-vias-outra');
+console.log('21) mais vias e via "Outra" OK');
 
 // 16) Cores distintas por tipo de bloco
 await pg.evaluate(() => window.panel.fill({ dose: { qty: '1', unit: 'comprimido' }, route: 'oral', frequency: { kind: 'interval', value: '8' }, duration: { unit: 'dias', value: '7' }, condition: 'dor', timing: 'jejum', notes: ['x'] }));

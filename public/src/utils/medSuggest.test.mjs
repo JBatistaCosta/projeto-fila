@@ -20,8 +20,8 @@ test('oftálmico, otológico, nasal e inalatório', () => {
     assert.deepEqual(S('Solução Otológica'), { routes: ['otologica'], unit: 'gota' });
     assert.deepEqual(S('Spray Nasal'), { routes: ['nasal'], unit: 'jato' });
     assert.deepEqual(S('Solução Nasal Gotas'), { routes: ['nasal'], unit: 'gota' });
-    assert.deepEqual(S('Aerossol'), { routes: ['inalatoria'], unit: 'jato' });
-    assert.deepEqual(S('Solução para Nebulização'), { routes: ['inalatoria'], unit: 'mL' });
+    assert.deepEqual(S('Aerossol'), { routes: ['inalatoria_oral'], unit: 'jato' });
+    assert.deepEqual(S('Solução para Nebulização'), { routes: ['inalatoria_oral'], unit: 'mL' });
 });
 
 test('orais', () => {

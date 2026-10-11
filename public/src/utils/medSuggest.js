@@ -16,7 +16,7 @@ const RULES = [
     { re: /oftalm|colirio/, routes: ['oftalmica'], unit: 'gota', label: 'colírio / solução oftálmica' },
     { re: /otolog|\botic/, routes: ['otologica'], unit: 'gota', label: 'solução otológica' },
     { re: /nasal/, routes: ['nasal'], unit: 'jato', label: 'nasal', unitIf: [{ re: /gota/, unit: 'gota' }] },
-    { re: /aerossol|aerosol|inalat|inalacao|nebuliz|po para inal/, routes: ['inalatoria'], unit: 'jato', label: 'inalatório', unitIf: [{ re: /capsula/, unit: 'cápsula' }, { re: /nebuliz|solucao para inal/, unit: 'mL' }] },
+    { re: /aerossol|aerosol|inalat|inalacao|nebuliz|po para inal/, routes: ['inalatoria_oral'], unit: 'jato', label: 'inalatório', unitIf: [{ re: /capsula/, unit: 'cápsula' }, { re: /nebuliz|solucao para inal/, unit: 'mL' }] },
     { re: /transderm|adesivo/, routes: ['transdermica'], unit: 'adesivo', label: 'adesivo transdérmico' },
     { re: /supositorio/, routes: ['retal'], unit: 'supositório', label: 'supositório' },
     { re: /ovulo|vaginal/, routes: ['vaginal'], unit: 'aplicação', label: 'vaginal' },

@@ -81,7 +81,8 @@ const joinSubstances = (list) => list.map(s => (s.dosage ? `${s.name} ${s.dosage
 
 /**
  * Os três textos de nome da medicação, prontos para a tela e a impressão.
- *   title: "Tobradex 3 mg/g + 1 mg/g" (ou, sem nome comercial, a substância com a concentração)
+ *   title: "Tobradex" (a concentração só fica no título quando não há linha de substâncias com concentração;
+ *          sem nome comercial, é a substância com a concentração)
  *   presentation: "Pomada Oftálmica, Bisnaga 3,5 g" (vai em itálico, menor)
  *   substances: "Tobramicina 3 mg/g + Dexametasona 1 mg/g" (só quando há nome comercial)
  * Sem `display` (item digitado à mão ou antigo), usa o nome salvo.
@@ -91,7 +92,9 @@ export function medDisplayLines(display, fallbackName = '') {
     const subs = display.substances || [];
     let title;
     if (display.brand) {
-        title = [display.brand, display.concentration].filter(Boolean).join(' ');
+        // Com linha de formulação (todas as substâncias com concentração), a concentração sai do título: mais limpo
+        const formulationShown = subs.length > 0 && subs.every(s => s.dosage);
+        title = formulationShown ? display.brand : [display.brand, display.concentration].filter(Boolean).join(' ');
     } else if (subs.length >= 2 && subs.every(s => s.dosage)) {
         title = joinSubstances(subs);   // genérico composto: cada substância com a sua concentração
     } else {

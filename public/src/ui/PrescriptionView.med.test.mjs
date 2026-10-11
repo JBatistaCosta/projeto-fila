@@ -20,10 +20,11 @@ const item = (extra = {}) => ({
 
 test('lista da tela: marca + concentração, apresentação em itálico, substâncias abaixo e posologia', () => {
     const html = PrescriptionView.getListHTML([item()]);
-    assert.ok(html.includes('Tobradex 3 mg/g + 1 mg/g'));
+    assert.ok(html.includes('>Tobradex<'), 'título só com a marca (a concentração está na linha de substâncias)');
+    assert.ok(!html.includes('Tobradex 3 mg/g'));
     assert.ok(html.includes('italic') && html.includes('Pomada Oftálmica, Bisnaga 3,5 g'));
     assert.ok(html.includes('Tobramicina 3 mg/g + Dexametasona 1 mg/g'));
-    assert.ok(html.indexOf('Tobradex 3 mg/g') < html.indexOf('Tobramicina 3 mg/g') && html.indexOf('Tobramicina 3 mg/g') < html.indexOf('Aplicar 1 aplicação'));
+    assert.ok(html.indexOf('Tobradex') < html.indexOf('Tobramicina 3 mg/g') && html.indexOf('Tobramicina 3 mg/g') < html.indexOf('Aplicar 1 aplicação'));
     assert.ok(!html.includes('3.0mg/g'), 'concentração em pt-BR, sem 3.0mg/g');
 });
 
@@ -48,7 +49,7 @@ test('selos do item: tipo de receita (nome ou código da lista), alto risco e us
 
 test('impressão: três níveis com classes próprias; não imprime tarja nem registro', () => {
     const html = PrescriptionView.getPrintHTML({ name: 'Maria', birthdate: '', items: [item()] }, { nomeInstituicao: 'UPA' }, { displayName: 'Dr. X' }, 'SIMPLES');
-    assert.ok(html.includes('Tobradex 3 mg/g + 1 mg/g'));
+    assert.ok(html.includes('Tobradex') && !html.includes('Tobradex 3 mg/g'));
     assert.ok(html.includes('class="med-pres"') && html.includes('Pomada Oftálmica, Bisnaga 3,5 g'));
     assert.ok(html.includes('class="med-subst"') && html.includes('Tobramicina 3 mg/g + Dexametasona 1 mg/g'));
     assert.ok(!html.includes('Tarja Vermelha') && !html.includes('123'), 'tarja e registro não saem na impressão');

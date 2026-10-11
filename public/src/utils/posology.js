@@ -34,7 +34,17 @@ export const ROUTES = [
     { value: 'retal',        label: 'Retal',        verb: 'Inserir',    phrase: 'por via retal' },
     { value: 'vaginal',      label: 'Vaginal',      verb: 'Inserir',    phrase: 'por via vaginal' },
     { value: 'transdermica', label: 'Transdérmica', verb: 'Aplicar',    phrase: 'por via transdérmica' },
+    { value: 'inalatoria_oral',  label: 'Inalatória oral',  verb: 'Inalar', phrase: 'por via inalatória oral' },
+    { value: 'inalatoria_nasal', label: 'Inalatória nasal', verb: 'Inalar', phrase: 'por via inalatória nasal' },
+    { value: 'sonda_nasogastrica', label: 'Sonda nasogástrica (SNG)', verb: 'Administrar', phrase: 'por sonda nasogástrica' },
+    { value: 'sonda_nasoenterica', label: 'Sonda nasoentérica (SNE)', verb: 'Administrar', phrase: 'por sonda nasoentérica' },
 ];
+
+/**
+ * Via fora da lista ("Outra"): o texto digitado vira o valor de `route` e entra na frase exatamente como escrito
+ * (ex.: "por gastrostomia"). Até este limite de caracteres.
+ */
+export const MAX_ROUTE_TEXT = 80;
 
 export const FREQUENCY_KINDS = [
     { value: 'interval', label: 'De X em X horas' },
@@ -229,6 +239,7 @@ export function validatePosology(p) {
         if (n === null || !Number.isInteger(n) || n < 1 || n > 3650)
             errors.push('A duração deve ser um número inteiro maior que zero.');
     }
+    if (p.route && !ROUTES.some(r => r.value === p.route) && p.route.length > MAX_ROUTE_TEXT) errors.push(`A via de administração deve ter no máximo ${MAX_ROUTE_TEXT} caracteres.`);
     if (p.condition && p.condition.length > MAX_FREE_TEXT) errors.push(`A condição deve ter no máximo ${MAX_FREE_TEXT} caracteres.`);
     if (p.timing && p.timing.length > MAX_FREE_TEXT) errors.push(`O momento da dose deve ter no máximo ${MAX_FREE_TEXT} caracteres.`);
     if ((p.notes || []).some(n => n.length > MAX_NOTE)) errors.push(`Cada observação deve ter no máximo ${MAX_NOTE} caracteres.`);

@@ -33,7 +33,7 @@ test('marca + concentração, apresentação e substâncias (caso Tobradex)', ()
     const d = build(TOBRADEX);
     assert.equal(d.brand, 'Tobradex');
     assert.deepEqual(lines(d), {
-        title: 'Tobradex 3 mg/g + 1 mg/g',
+        title: 'Tobradex',
         presentation: 'Pomada Oftálmica, Bisnaga 3,5 g',
         substances: 'Tobramicina 3 mg/g + Dexametasona 1 mg/g',
     });
@@ -57,7 +57,7 @@ test('genérico composto usa cada substância com a sua concentração', () => {
 
 test('catálogo local: marca, ingredientes e apresentação', () => {
     const d = build({ name: 'Amoxicilina', brandName: 'Amoxil', concentration: '500 mg', presentation: 'Cápsula', ingredients: [{ name: 'Amoxicilina', conc: '500', unit: 'mg' }] });
-    assert.deepEqual(lines(d), { title: 'Amoxil 500 mg', presentation: 'Cápsula', substances: 'Amoxicilina 500 mg' });
+    assert.deepEqual(lines(d), { title: 'Amoxil', presentation: 'Cápsula', substances: 'Amoxicilina 500 mg' });
 });
 
 test('uma substância sem concentração própria herda a do produto', () => {
@@ -81,4 +81,12 @@ test('princípio ativo repetido: acha itens com a mesma substância mesmo com no
     assert.deepEqual(shared(build({ name: 'Dipirona', concentration: '500 mg' }), items), []);
     assert.deepEqual(keys(build(TOBRADEX)), ['tobramicina', 'dexametasona']);
     assert.equal(normalizeKey('  Ácido  Acetilsalicílico '), 'acido acetilsalicilico');
+});
+
+test('marca sem substâncias com concentração: a concentração fica no título', () => {
+    const d = build({ name: 'Ibuprofeno', trade_name: 'Alivium', concentration: '50 mg/mL', substances_detailed: [{ name: 'Ibuprofeno', dosage: null }, { name: 'Cafeína', dosage: '30 mg' }] });
+    const l = lines(d);
+    assert.equal(l.title, 'Alivium 50 mg/mL');
+    assert.equal(l.substances, 'Ibuprofeno + Cafeína 30 mg');
+    assert.equal(lines({ brand: 'Marca', generic: 'X', concentration: '5 mg', presentation: '', substances: [] }).title, 'Marca 5 mg');
 });
