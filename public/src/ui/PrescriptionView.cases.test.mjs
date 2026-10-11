@@ -41,3 +41,12 @@ test('lista da tela mostra qual caso valeu e por quê', () => {
     assert.ok(html.includes('Caso 2') && html.includes('peso 18 kg'));
     assert.ok(!html.includes('TEXTO-CASO-UM'));
 });
+
+test('impressão: CPF do prescritor no emitente e CID-10 no paciente (quando informados)', () => {
+    const it = { name: 'Oxandrolona 2,5 mg', usage: '1 comprimido ao dia', total: '30 comprimidos', catalog: { control_type: 'C5' } };
+    const html = PrescriptionView.getPrintHTML({ name: 'Maria', items: [it], prescriberCpf: '529.982.247-25', cid: 'e29.1' }, {}, { displayName: 'Dr. Teste' }, 'ESPECIAL');
+    assert.ok(html.includes('529.982.247-25'));
+    assert.ok(html.includes('CID-10:</strong> E29.1'));
+    const sem = PrescriptionView.getPrintHTML({ name: 'Maria', items: [it] }, {}, { displayName: 'Dr. Teste' }, 'ESPECIAL');
+    assert.ok(!sem.includes('CID-10'));
+});

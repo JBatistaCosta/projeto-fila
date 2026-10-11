@@ -6405,6 +6405,7 @@ window.saveDoctorLocalSettings = function () {
         room: document.getElementById('local-room-select')?.value || '',
         name: document.getElementById('local-doc-name')?.value || '',
         crm: document.getElementById('local-doc-crm')?.value || '',
+        cpf: document.getElementById('local-doc-cpf')?.value || '',
         uf: document.getElementById('local-doc-uf')?.value || '',
         cns: document.getElementById('local-doc-cns')?.value || '',
         councilCustomAcronym: document.getElementById('local-doc-council-custom')?.value?.trim() || ''
@@ -6415,7 +6416,7 @@ window.saveDoctorLocalSettings = function () {
 };
 
 window.clearDoctorLocalSettings = function () {
-    ['local-doc-name', 'local-doc-crm', 'local-doc-cns', 'local-doc-council-custom'].forEach(id => {
+    ['local-doc-name', 'local-doc-crm', 'local-doc-cpf', 'local-doc-cns', 'local-doc-council-custom'].forEach(id => {
         const e = document.getElementById(id);
         if (e) { e.value = ''; e.dispatchEvent(new Event('input', { bubbles: true })); }
     });

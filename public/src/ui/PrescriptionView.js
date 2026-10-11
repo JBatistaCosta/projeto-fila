@@ -125,6 +125,11 @@ export const PrescriptionView = {
                             <label class="text-xs text-gray-500">Alergias <span class="text-gray-400">(escreva "Nega" se não houver)</span></label>
                             <input type="text" id="presc-allergies" class="w-full border-b border-gray-300 focus:border-red-500 outline-none py-1 text-sm text-red-700 font-medium" value="${esc(patient.allergies)}" placeholder="Ex.: dipirona, penicilina">
                         </div>
+                        <div class="md:col-span-3">
+                            <label class="text-xs text-gray-500">CID-10 <span id="presc-cid-req" class="text-red-600 font-bold hidden">(obrigatório)</span></label>
+                            <input type="text" id="presc-cid" maxlength="6" class="w-full border-b border-gray-300 focus:border-blue-500 outline-none py-1 font-bold text-sm uppercase" value="${esc(patient.cid)}" placeholder="Ex.: E29.1">
+                        </div>
+                        <div class="md:col-span-9 flex items-end"><div id="presc-req-note" class="hidden w-full text-[11px] rounded border border-red-200 bg-red-50 text-red-800 px-2 py-1"></div></div>
                         <div class="md:col-span-12">
                             <label class="text-xs text-gray-500">Endereço</label>
                             <input type="text" id="presc-address" class="w-full border-b border-gray-300 focus:border-blue-500 outline-none py-1 text-sm" placeholder="Rua, Número..." value="${esc(patient.address)}">
@@ -536,7 +541,7 @@ export const PrescriptionView = {
                 <div class="rx-title">${title}<span class="rx-subtitle">${viaLabel}</span></div>
                 <div class="section-label">EMITENTE</div>
                 <div class="data-box">
-                    <div><strong>Dr(a). ${esc(docName)}</strong> (${esc(councilDisplay)} ${esc(docCRM)})</div>
+                    <div><strong>Dr(a). ${esc(docName)}</strong> (${esc(councilDisplay)} ${esc(docCRM)})${data.prescriberCpf ? ` &nbsp;|&nbsp; <strong>CPF:</strong> ${esc(data.prescriberCpf)}` : ''}</div>
                     <div style="font-size: 8pt; margin-top: 2px; color:#444;">${emitenteLinha2}</div>
                 </div>
                 <div class="section-label">PACIENTE</div>
@@ -548,6 +553,7 @@ export const PrescriptionView = {
                         ${data.cpf ? ` &nbsp;|&nbsp; <strong>CPF:</strong> ${esc(data.cpf)}` : ''}
                         ${data.cns ? ` &nbsp;|&nbsp; <strong>CNS:</strong> ${esc(data.cns)}` : ''}
                     </div>
+                    ${data.cid ? `<div style="margin-bottom: 3px;"><strong>CID-10:</strong> ${esc(String(data.cid).toUpperCase())}</div>` : ''}
                     ${data.address ? `<div><strong>Endereço:</strong> ${esc(data.address)}</div>` : ''}
                 </div>
                 <div class="prescription-wrapper">

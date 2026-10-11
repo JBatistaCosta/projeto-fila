@@ -128,6 +128,11 @@ export const doctor = (patients, userUid, state) => {
                     </div>
                 </div>
                 <div>
+                    <label class="block text-xs font-bold text-gray-600 mb-1" title="Obrigatório na receita de anabolizantes (lista C5)">CPF do prescritor</label>
+                    <input type="text" id="local-doc-cpf" value="${_v('cpf')}" onchange="window.saveDoctorLocalSettings()"
+                        class="w-full border rounded p-2 text-sm doctor-local-setting" placeholder="000.000.000-00">
+                </div>
+                <div>
                     <label class="block text-xs font-bold text-gray-600 mb-1">UF CRM</label>
                     <select id="local-doc-uf" onchange="window.saveDoctorLocalSettings()" class="w-full border rounded p-2 text-sm doctor-local-setting">
                         <option value="">UF</option>

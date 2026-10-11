@@ -53,6 +53,7 @@ import { formatMedicalName } from '../modules/catalogModule.js';
 import { bodySurfaceArea } from '../utils/bodySurface.js';
 import { parseAllergies, describeCondition, ASPECTS } from '../utils/caseLogic.js';
 import { applyCasesToItem, buildCaseResult } from '../utils/caseItem.js';
+import { checkReceitaRequirements } from '../utils/receitaRules.js';
 
 /** Extrai só o nome da classe terapêutica, removendo o código numérico */
 function getTherapeuticClassShort(therapeuticClass) {
@@ -152,6 +153,44 @@ export class PrescriptionModal {
             } catch (e) { /* draft corrompido — ignora */ }
         }
         this.bindBodyMetrics();
+        ['presc-cpf', 'presc-cid'].forEach(id => document.getElementById(id)?.addEventListener('input', () => this.updateRequirementsNote()));
+        this.updateRequirementsNote();
+    }
+
+    /** CPF do profissional prescritor, guardado em "Dados do profissional" (doctorSettings, neste computador). */
+    getPrescriberCpf() {
+        try { return JSON.parse(localStorage.getItem('doctorSettings') || '{}').cpf || ''; } catch { return ''; }
+    }
+
+    /** Dados obrigatórios conforme os medicamentos da receita (CPF do paciente, CPF do prescritor e CID-10). */
+    checkRequirements() {
+        return checkReceitaRequirements({
+            items: this.items,
+            patientCpf: document.getElementById('presc-cpf')?.value || '',
+            prescriberCpf: this.getPrescriberCpf(),
+            cid: document.getElementById('presc-cid')?.value || '',
+        });
+    }
+
+    /** Mostra, sob o cabeçalho, o que falta preencher e marca os campos obrigatórios. */
+    updateRequirementsNote() {
+        const note = document.getElementById('presc-req-note');
+        if (!note) return;
+        const r = this.checkRequirements();
+        note.classList.toggle('hidden', r.problems.length === 0);
+        note.innerHTML = r.problems.map(p => `⚠ ${esc(p)}`).join('<br>');
+        document.getElementById('presc-cid-req')?.classList.toggle('hidden', !r.needs.cid);
+        const mark = (id, bad) => document.getElementById(id)?.classList.toggle('border-red-400', !!bad);
+        mark('presc-cpf', r.needs.patientCpf && r.problems.some(p => p.includes('do paciente')));
+        mark('presc-cid', r.needs.cid && r.problems.some(p => p.includes('CID-10')));
+    }
+
+    /** Bloqueia salvar/imprimir enquanto faltar dado obrigatório. */
+    ensureRequirements() {
+        this.updateRequirementsNote();
+        const r = this.checkRequirements();
+        if (!r.ok) { Toast.error(r.problems[0]); return false; }
+        return true;
     }
 
     /** Superfície corporal (SC) mostrada no cabeçalho; recalcula ao mudar peso, altura ou fórmula. */
@@ -397,6 +436,7 @@ export class PrescriptionModal {
         // Salvar prescrição
         this.container.querySelector('#btn-save-presc').onclick = () => {
             if (this.items.length === 0) return Toast.error("A receita está vazia!");
+            if (!this.ensureRequirements()) return;
 
             if (typeof this.onSave === 'function') {
                 const summary = this.items.filter(i => !i.isObs).map(i => i.name).join(', ');
@@ -408,7 +448,8 @@ export class PrescriptionModal {
                     cpf: document.getElementById('presc-cpf')?.value || '',
                     weight: document.getElementById('presc-weight')?.value || '',
                     address: document.getElementById('presc-address')?.value || '',
-                    birthdate: document.getElementById('presc-dob')?.value || ''
+                    birthdate: document.getElementById('presc-dob')?.value || '',
+                    cid: (document.getElementById('presc-cid')?.value || '').trim().toUpperCase()
                 };
 
                 const receitaId = this.patientData?.receitaId || ('rx_' + Date.now() + '_' + Math.random().toString(36).substr(2, 9));
@@ -1759,6 +1800,7 @@ export class PrescriptionModal {
     }
 
     async printPrescription(tipoReceitaPreDefinido = null) {
+        if (!this.ensureRequirements()) return;
         let type = tipoReceitaPreDefinido || await this.askPrescriptionType();
         if (!type) return;
 
@@ -1795,6 +1837,8 @@ export class PrescriptionModal {
                 ? this.calculateDisplayAge(document.getElementById('presc-dob').value)
                 : '',
             items: this.items,
+            cid: (document.getElementById('presc-cid')?.value || '').trim().toUpperCase(),
+            prescriberCpf: this.getPrescriberCpf(),
             institution: this.institutionData
         };
 
@@ -1863,6 +1907,7 @@ export class PrescriptionModal {
     }
 
     refreshList() {
+        this.updateRequirementsNote?.();
         const listEl = document.getElementById('medication-list');
         if (!listEl) return;
 
