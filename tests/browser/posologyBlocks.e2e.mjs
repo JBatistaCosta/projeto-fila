@@ -299,6 +299,36 @@ assert.equal(await block('note:1').locator('.pb-tag').textContent(), 'Observaç�
 await shot('7-observacoes-na-posicao');
 console.log('17) observação na posição do bloco OK ->', await usage());
 
+// 18) "N vezes" (1× a 5×) por dia, semana ou mês (o bloco A cada entra depois de Durante, então a frase segue essa ordem)
+await pg.evaluate(() => window.panel.fill({ dose: { qty: '1', unit: 'comprimido' }, duration: { unit: 'dias', value: '30' } }));
+await pg.fill('#input-med-usage', ''); await pg.fill('#input-med-qty', ''); await pg.evaluate(() => { document.getElementById('input-med-unit').value = ''; });
+await add('frequency');
+assert.deepEqual(await menu.locator('[data-pb-act="times"]').allTextContents(), ['1×', '2×', '3×', '4×', '5×']);
+assert.deepEqual(await menu.locator('[data-pb-act="tperiod"]').allTextContents(), ['ao dia', 'por semana', 'ao mês']);
+assert.deepEqual(await onChips(), [], 'sem frequência, nenhum botão aparece marcado');
+await chip('times', '3×').click();
+assert.equal(await usage(), 'Tomar 1 comprimido, por 30 dias, 3 vezes ao dia.');
+assert.equal(await total(), '90|comprimido');
+assert.deepEqual(await onChips(), ['3×', 'ao dia']);
+await chip('tperiod', 'por semana').click();            // troca só o período, mantém o 3
+assert.equal(await usage(), 'Tomar 1 comprimido, por 30 dias, 3 vezes por semana.');
+assert.deepEqual((await read()).frequency, { kind: 'weekly', value: '3' });
+await chip('tperiod', 'ao mês').click();
+assert.equal(await usage(), 'Tomar 1 comprimido, por 30 dias, 3 vezes ao mês.');
+assert.equal(await total(), '3|comprimido', 'total de 3 por mês em 30 dias');
+await chip('times', '5×').click();
+assert.deepEqual((await read()).frequency, { kind: 'monthly', value: '5' });
+assert.equal(await block('frequency').locator('.pb-val').textContent(), '5 vezes ao mês');
+await chip('times', '5×').click();                         // clicar de novo desmarca
+assert.equal((await read()).frequency, null);
+await chip('tperiod', 'por semana').click();            // sem frequência: só guarda o período para o próximo 1×..5×
+await chip('times', '2×').click();
+assert.deepEqual((await read()).frequency, { kind: 'weekly', value: '2' });
+await chip('tperiod', 'ao dia').click(); await chip('times', '1×').click();
+assert.equal(await usage(), 'Tomar 1 comprimido, por 30 dias, 1 vez ao dia.');
+await shot('8-vezes-por-periodo');
+console.log('18) N vezes por dia/semana/mês OK ->', await usage());
+
 // 16) Cores distintas por tipo de bloco
 await pg.evaluate(() => window.panel.fill({ dose: { qty: '1', unit: 'comprimido' }, route: 'oral', frequency: { kind: 'interval', value: '8' }, duration: { unit: 'dias', value: '7' }, condition: 'dor', timing: 'jejum', notes: ['x'] }));
 const colors = await pg.$$eval('[data-pb-key]', els => els.map(e => getComputedStyle(e).backgroundColor));

@@ -1,7 +1,7 @@
 // Rodar com: node --test public/src/utils/posology.test.mjs
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { normalizePosology as norm, validatePosology as val, composePosology as comp, suggestTotal as total, parseFrequencyInput as pf, parseDurationInput as pd, FREQUENCY_CHIPS, DURATION_CHIPS, DOSE_CHIPS, SPACED_FREQUENCY_CHIPS, parseWeekdays, WEEKDAYS, normalizeOrder, CONDITIONS, TIMINGS } from './posology.js';
+import { normalizePosology as norm, validatePosology as val, composePosology as comp, suggestTotal as total, parseFrequencyInput as pf, parseDurationInput as pd, FREQUENCY_CHIPS, DURATION_CHIPS, DOSE_CHIPS, SPACED_FREQUENCY_CHIPS, parseWeekdays, WEEKDAYS, normalizeOrder, CONDITIONS, TIMINGS, TIMES_CHIPS, TIMES_PERIODS } from './posology.js';
 
 const P = (o) => norm(o);
 
@@ -292,4 +292,41 @@ test('note_modes acompanha as observações que sobram depois de limpar as vazia
     const p = P({ ...IV, notes: ['', 'b', '  ', 'c'], note_modes: ['inline', 'sentence', 'inline', 'inline'] });
     assert.deepEqual(p.notes, ['b', 'c']);
     assert.deepEqual(p.note_modes, ['sentence', 'inline']);
+});
+
+// ── "N vezes ao dia / por semana / ao mês" ─────────────────────────────────
+
+const F = (kind, value) => P({ dose: { qty: '1', unit: 'comprimido' }, frequency: { kind, value }, duration: { unit: 'dias', value: '30' } });
+
+test('N vezes: texto para dia, semana e mês', () => {
+    assert.equal(comp(F('daily', '1')), 'Tomar 1 comprimido, 1 vez ao dia, por 30 dias.');
+    assert.equal(comp(F('daily', '4')), 'Tomar 1 comprimido, 4 vezes ao dia, por 30 dias.');
+    assert.equal(comp(F('weekly', '5')), 'Tomar 1 comprimido, 5 vezes por semana, por 30 dias.');
+    assert.equal(comp(F('monthly', '1')), 'Tomar 1 comprimido, 1 vez ao mês, por 30 dias.');
+    assert.equal(comp(F('monthly', '3')), 'Tomar 1 comprimido, 3 vezes ao mês, por 30 dias.');
+});
+
+test('N vezes ao mês: limites e total (mês = 30 dias)', () => {
+    assert.deepEqual(val(F('monthly', '31')), []);
+    assert.equal(val(F('monthly', '0')).length, 1);
+    assert.equal(val(F('monthly', '32')).length, 1);
+    assert.equal(val(F('monthly', '1,5')).length, 1);
+    assert.equal(val(F('weekly', '8')).length, 1);
+    assert.deepEqual(total(F('monthly', '2')), { qty: '2', unit: 'comprimido' });                 // 2 por mês, 30 dias
+    assert.deepEqual(total(P({ dose: { qty: '1', unit: 'comprimido' }, frequency: { kind: 'monthly', value: '3' }, duration: { unit: 'meses', value: '3' } })), { qty: '9', unit: 'comprimido' });
+    assert.deepEqual(total(P({ dose: { qty: '1', unit: 'comprimido' }, frequency: { kind: 'monthly', value: '1' }, duration: { unit: 'dias', value: '10' } })), { qty: '1', unit: 'comprimido' });   // 10/30 → arredonda para cima
+});
+
+test('N vezes: caixa "outro" aceita mês', () => {
+    assert.deepEqual(pf('2x/mes'), { kind: 'monthly', value: '2' });
+    assert.deepEqual(pf('3 x mês'), { kind: 'monthly', value: '3' });
+    assert.deepEqual(pf('mensal'), { kind: 'monthly', value: '1' });
+    assert.equal(pf('32x/mes'), null);
+    assert.equal(pf('0x/mes'), null);
+});
+
+test('TIMES_CHIPS e TIMES_PERIODS: 1 a 5 e tipos de frequência válidos', () => {
+    assert.deepEqual(TIMES_CHIPS, [1, 2, 3, 4, 5]);
+    assert.deepEqual(TIMES_PERIODS.map(p => p.value), ['daily', 'weekly', 'monthly']);
+    for (const p of TIMES_PERIODS) for (const n of TIMES_CHIPS) assert.deepEqual(val(F(p.value, String(n))), []);
 });

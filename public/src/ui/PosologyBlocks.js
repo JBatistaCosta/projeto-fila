@@ -6,7 +6,7 @@
 
 import {
     DOSE_UNITS, ROUTES, CONDITIONS, TIMINGS, WEEKDAYS,
-    FREQUENCY_CHIPS, SPACED_FREQUENCY_CHIPS, DURATION_CHIPS, DOSE_CHIPS,
+    FREQUENCY_CHIPS, SPACED_FREQUENCY_CHIPS, TIMES_CHIPS, TIMES_PERIODS, DURATION_CHIPS, DOSE_CHIPS,
     normalizePosology, normalizeOrder, validatePosology, composePosology, suggestTotal,
     parseFrequencyInput, parseDurationInput, parseWeekdays, frequencyText, durationText,
 } from '../utils/posology.js';
@@ -229,6 +229,7 @@ export function bindPosologyBlocks(root, options = {}) {
         }
         openKey = null;
         view = 'main';
+        resetPeriod();
         render();
         const box = root.querySelector('#posology-structured');
         if (box && p && 'open' in box) box.open = true;
@@ -417,8 +418,17 @@ export function bindPosologyBlocks(root, options = {}) {
         if (!kind || ['prn', 'once', 'weekdays'].includes(kind)) return '';
         if (kind === 'interval' && FREQUENCY_CHIPS.includes(Number(value))) return '';
         if (kind === 'days' && [2, 3].includes(Number(value))) return '';
-        if (kind === 'weekly' && [1, 2, 3].includes(Number(value))) return '';
-        return { interval: value, daily: `${value}x`, days: `${value}d`, weekly: `${value}x/sem` }[kind] ?? value;
+        if (['daily', 'weekly', 'monthly'].includes(kind) && TIMES_CHIPS.includes(Number(value))) return '';
+        return { interval: value, daily: `${value}x`, days: `${value}d`, weekly: `${value}x/sem`, monthly: `${value}x/mes` }[kind] ?? value;
+    }
+
+    // período escolhido nos botões "N vezes ao dia / por semana / ao mês" (acompanha a frequência atual quando ela é desse tipo)
+    let timesPeriod = 'daily';
+    let periodChosen = false;   // o médico clicou num período sem ter "N vezes" ainda: só então ele aparece marcado
+    const resetPeriod = () => { timesPeriod = 'daily'; periodChosen = false; };
+    function currentPeriod() {
+        if (['daily', 'weekly', 'monthly'].includes(data.frequency.kind)) timesPeriod = data.frequency.kind;
+        return timesPeriod;
     }
 
     function customDurText() {
@@ -444,10 +454,15 @@ export function bindPosologyBlocks(root, options = {}) {
         if (t === 'frequency') {
             return `<div class="pb-row"><span class="pb-rl">A cada</span>
                     ${FREQUENCY_CHIPS.map(h => chip('freq', h + 'h', { k: 'interval', v: h }, `De ${h} em ${h} horas`)).join('')}
-                    <input type="text" class="pb-in" data-pb-input="freq" value="${esc(customFreqText())}" placeholder="outro" title="Horas (5), vezes ao dia (3x), a cada N dias (3d), vezes por semana (2x/sem) ou dias da semana (seg qua sex)">
+                    <input type="text" class="pb-in" data-pb-input="freq" value="${esc(customFreqText())}" placeholder="outro" title="Horas (5), vezes ao dia (3x), a cada N dias (3d), vezes por semana (2x/sem), vezes ao mês (2x/mes) ou dias da semana (seg qua sex)">
                     ${chip('freq', 'Se necessário', { k: 'prn', v: '' })}${chip('freq', 'Dose única', { k: 'once', v: '' })}
                 </div>
-                <div class="pb-row"><span class="pb-rl">Ou</span>${SPACED_FREQUENCY_CHIPS.map(c => chip('freq', c.label, { k: c.kind, v: c.value })).join('')}</div>
+                <div class="pb-row"><span class="pb-rl">Vezes</span>
+                    ${TIMES_CHIPS.map(n => chip('times', n + '×', { v: n }, n === 1 ? '1 vez' : `${n} vezes`)).join('')}
+                    <span class="pb-hint" style="margin:0 2px">por</span>
+                    ${TIMES_PERIODS.map(p => chip('tperiod', p.label, { v: p.value })).join('')}
+                </div>
+                <div class="pb-row"><span class="pb-rl">Ou</span>${SPACED_FREQUENCY_CHIPS.filter(c => c.kind === 'days').map(c => chip('freq', c.label, { k: c.kind, v: c.value })).join('')}</div>
                 <div class="pb-row"><span class="pb-rl">Dias</span>${WEEKDAYS.map(w => chip('wday', w.short, { v: w.n }, w.plural)).join('')}<span class="pb-hint">marque os dias da semana</span></div>`;
         }
         if (t === 'duration') {
@@ -543,6 +558,8 @@ export function bindPosologyBlocks(root, options = {}) {
             case 'unit': return data.dose.unit === v;
             case 'route': return data.route === v;
             case 'freq': return !!data.frequency.kind && data.frequency.kind === k && (data.frequency.value || '') === v;
+            case 'times': return data.frequency.kind === currentPeriod() && (data.frequency.value || '') === v;
+            case 'tperiod': return ['daily', 'weekly', 'monthly'].includes(data.frequency.kind) ? data.frequency.kind === v : (periodChosen && currentPeriod() === v);
             case 'wday': return data.frequency.kind === 'weekdays' && (parseWeekdays(data.frequency.value) || []).includes(Number(v));
             case 'dur': return !!data.duration.unit && data.duration.unit === k && (data.duration.value || '') === v;
             case 'cond': return data.condition === v;
@@ -556,7 +573,7 @@ export function bindPosologyBlocks(root, options = {}) {
     /** Destaca os botões coerentes com os valores guardados (sem refazer o menu, para não perder o foco ao digitar). */
     function syncMenu() {
         menuEl.querySelectorAll('.pb-chip[data-pb-act]').forEach((el) => {
-            if (['qty', 'unit', 'route', 'freq', 'wday', 'dur', 'cond', 'timing', 'nmode', 'tpl'].includes(el.dataset.pbAct)) {
+            if (['qty', 'unit', 'route', 'freq', 'times', 'tperiod', 'wday', 'dur', 'cond', 'timing', 'nmode', 'tpl'].includes(el.dataset.pbAct)) {
                 const on = chipOn(el);
                 el.classList.toggle('on', on);
                 el.setAttribute('aria-pressed', on ? 'true' : 'false');
@@ -766,8 +783,20 @@ export function bindPosologyBlocks(root, options = {}) {
             case 'qty': data.dose.qty = on ? '' : v; data.dose.meta = null; break;
             case 'unit': data.dose.unit = on ? '' : v; break;
             case 'route': data.route = on ? '' : v; break;
-            case 'freq': data.frequency = on ? { kind: '', value: '' } : { kind: k, value: v }; break;
+            case 'freq': resetPeriod(); data.frequency = on ? { kind: '', value: '' } : { kind: k, value: v }; break;
+            case 'times': data.frequency = on ? { kind: '', value: '' } : { kind: currentPeriod(), value: v }; break;
+            case 'tperiod': {
+                timesPeriod = v;
+                periodChosen = true;
+                // se já há "N vezes", troca só o período (respeitando o limite: 7 por semana)
+                if (['daily', 'weekly', 'monthly'].includes(data.frequency.kind)) {
+                    const n = Math.min(Number(data.frequency.value) || 1, v === 'weekly' ? 7 : 31);
+                    data.frequency = { kind: v, value: String(n) };
+                }
+                break;
+            }
             case 'wday': {
+                resetPeriod();
                 const cur = data.frequency.kind === 'weekdays' ? (parseWeekdays(data.frequency.value) || []) : [];
                 const day = Number(v);
                 const next = cur.includes(day) ? cur.filter(d => d !== day) : [...cur, day].sort((x, y) => x - y);
@@ -820,6 +849,7 @@ export function bindPosologyBlocks(root, options = {}) {
             data.dose.meta = null;
         } else if (kind === 'freq') {
             const parsed = parseFrequencyInput(text);
+            resetPeriod();
             data.frequency = parsed ? { kind: parsed.kind, value: parsed.value } : { kind: '', value: '' };
             inp.classList.toggle('bad', !!text.trim() && !parsed);
         } else if (kind === 'dur') {
