@@ -6,6 +6,8 @@
 // O item da receita guarda uma cópia (`display`) feita na hora da prescrição, para que receitas antigas
 // não mudem se o catálogo for atualizado. Funções puras, sem DOM.
 
+import { humanizePresentation } from './presentationText.js';
+
 const clean = (s) => String(s ?? '').replace(/\s+/g, ' ').trim();
 
 /** Chave para comparar nomes: minúsculas, sem acento, sem espaços duplicados. */
@@ -104,7 +106,7 @@ export function medDisplayLines(display, fallbackName = '') {
         title = [display.generic, display.concentration].filter(Boolean).join(' ');
     }
     const substances = display.brand && subs.length ? joinSubstances(subs) : '';
-    return { title, presentation: clean(display.presentation), substances };
+    return { title, presentation: humanizePresentation(display.presentation), substances };
 }
 
 /** Princípios ativos (chaves normalizadas, sem repetição), para avisar duplicidade na receita. */

@@ -90,3 +90,12 @@ test('marca sem substâncias com concentração: a concentração fica no títul
     assert.equal(l.substances, 'Ibuprofeno + Cafeína 30 mg');
     assert.equal(lines({ brand: 'Marca', generic: 'X', concentration: '5 mg', presentation: '', substances: [] }).title, 'Marca 5 mg');
 });
+
+test('apresentação bruta da CMED sai legível (receitas antigas também)', () => {
+    const d = { brand: 'Desalex', generic: 'Desloratadina', concentration: '0,5 mg/mL', presentation: '0,5 Mg/ml Xpe CT FR Vd Amb X 60 mL + Ser Dos',
+        substances: [{ name: 'Desloratadina', dosage: '0,5 mg/mL' }] };
+    const l = lines(d);
+    assert.equal(l.presentation, 'Xarope, frasco de vidro âmbar de 60 mL, com seringa dosadora');
+    assert.equal(l.title, 'Desalex');
+    assert.equal(l.substances, 'Desloratadina 0,5 mg/mL');
+});

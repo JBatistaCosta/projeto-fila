@@ -394,6 +394,11 @@ Aplicar 1 aplicação por via tópica, de 12/12 horas, por 7 dias.   ← posolog
   Sem nome comercial (genérico), o título é a substância com a concentração (genérico composto: cada substância com a sua) e não há linha de substâncias.
 - **Concentração em pt-BR** (`formatConcentration`): vírgula decimal, sem zeros à direita, espaço entre número e unidade (`3.0mg/g + 1.0mg/g` → `3 mg/g + 1 mg/g`; `0.125mg/mL` → `0,125 mg/mL`);
   `1.000`, `10.000` e `1.000.000` ficam como milhar. O nome salvo do item (`item.name`) também usa a concentração formatada.
+- **Apresentação legível** (`utils/presentationText.js`, `humanizePresentation`): o catálogo (tabela CMED) guarda abreviações ("0,5 Mg/ml Xpe CT FR Vd Amb X 60 mL + Ser Dos"). Na tela e na impressão
+  o texto sai legível: "Xarope, frasco de vidro âmbar de 60 mL, com seringa dosadora"; comprimido: "Comprimido revestido, cartela com 20". Usa o parser de `presentationParser.js`; se ele não reconhece a forma,
+  o texto original é mantido (nada é inventado). O texto bruto continua guardado em `display.presentation` (o cálculo do Total usa ele) e vale também para receitas antigas.
+- **Total automático ao adicionar** (`PrescriptionModal.handleAddMedication` + `utils/totalCalc.js`): se o Total está vazio e há posologia em blocos com dose numérica, o Total é calculado
+  (ex.: 5 mL × 10 doses = 50 mL ÷ 60 mL por frasco → 1 frasco) e um aviso mostra a conta. Se não der (uso contínuo, sem dose/duração), um aviso diz o motivo e o item entra sem Total. Total digitado nunca é sobrescrito.
 - **Via e unidade sugeridas** (`utils/medSuggest.js`, `suggestAdministration`, a partir da forma + apresentação): pomada/creme/gel → tópica + aplicação; pomada oftálmica → oftálmica + aplicação; colírio → oftálmica + gota;
   solução otológica → otológica + gota; spray nasal → nasal + jato; aerossol → inalatória + jato; adesivo → transdérmica + adesivo; supositório → retal; óvulo/creme vaginal → vaginal; comprimido/cápsula → oral;
   xarope/suspensão (inclusive pó para suspensão) → oral + mL; gotas orais → oral + gota; injetável/ampola → **várias vias possíveis** (IV, IM, SC) + ampola. A caixa de blocos **marca com ★** a opção sugerida
