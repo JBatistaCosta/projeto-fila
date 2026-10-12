@@ -117,3 +117,36 @@ test('visão pública inclui o estado da assinatura (sem campos extras da assina
     assert.equal(v.assinatura.digital, true);
     assert.equal(JSON.stringify(v).includes('segredo-123'), false);
 });
+
+// ── Fase 4: substituir e cancelar ──
+test('substituir: só o mesmo grupo da mesma prescrição, só os válidos, nunca o próprio novo', () => {
+    const existentes = [
+        { id: 'a', grupo: 'notifB', status: 'valida' },
+        { id: 'b', grupo: 'simples', status: 'valida' },        // outro grupo: não toca
+        { id: 'c', grupo: 'notifB', status: 'cancelada' },      // já cancelado: não vira substituído
+        { id: 'd', grupo: 'notifB', status: 'substituida' },
+        { id: 'novo', grupo: 'notifB', status: 'valida' },       // o próprio
+    ];
+    assert.deepEqual(r.planSupersede(existentes, { id: 'novo', grupo: 'notifB' }), ['a']);
+    assert.deepEqual(r.planSupersede([], { id: 'x', grupo: 'simples' }), []);
+    assert.deepEqual(r.planSupersede(undefined, { id: 'x', grupo: 'simples' }), []);
+});
+test('cancelar: pedido exige motivo entre 5 e 300 caracteres', () => {
+    const ok = { institutionId: 'i', prescricaoId: 'p', motivo: 'Erro de dose' };
+    assert.deepEqual(r.validateCancelRequest(ok), []);
+    assert.ok(r.validateCancelRequest({ ...ok, motivo: '  ab ' }).length === 1);
+    assert.ok(r.validateCancelRequest({ ...ok, motivo: 'x'.repeat(301) }).length === 1);
+    assert.ok(r.validateCancelRequest({}).length >= 3);
+});
+test('cancelar: só o médico que emitiu; idempotente; substituído não é cancelado', () => {
+    const docs = [
+        { id: '1', emitidoPor: 'u1', status: 'valida' },
+        { id: '2', emitidoPor: 'u1', status: 'cancelada' },
+        { id: '3', emitidoPor: 'u1', status: 'substituida' },
+        { id: '4', emitidoPor: 'u2', status: 'valida' },        // de outro médico
+        { id: '5', emitidoPor: 'u1' },                          // sem status: tratado como válido
+    ];
+    assert.deepEqual(r.planCancel(docs, 'u1'), { cancelar: ['1', '5'], jaCancelados: ['2'], ignorados: ['3'], negados: ['4'] });
+    assert.deepEqual(r.planCancel(docs, 'u9').cancelar, []);
+    assert.deepEqual(r.planCancel([], 'u1'), { cancelar: [], jaCancelados: [], ignorados: [], negados: [] });
+});

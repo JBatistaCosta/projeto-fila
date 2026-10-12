@@ -118,7 +118,7 @@ Pesquisa feita com fontes secundárias (RDC Anvisa 1.000/2025; conselhos e vigil
 | F1 ✅ | Agrupamento por tipo + tela "Documentos desta prescrição" (revisar/mover itens) | feito: `utils/receitaGroups.js`, `ui/PrintDocumentsDialog.js`, `getPrintDocumentsHTML` (ver `modulo-receitas-medicas.md` 11.10) |
 | F2 ✅ | Emissão no servidor + QR e código na impressão | feito: `functions/receitaDocs.js`, `emitirDocumentosReceita`, regras, `services/receitaEmissionService.js` (ver seção 11) |
 | F3 ✅ | Página e função de verificação | feito: `public/verificar.html`, `src/verificar.js`, função `verificarReceita` (ver seção 12) |
-| F4 | Cancelar, substituir, expirar | ligação com editar/excluir receita |
+| F4 ✅ | Cancelar, substituir, expirar | feito: função `cancelarDocumentosReceita`, substituição na emissão, botão "Cancelar QR" e exclusão (ver seção 14) |
 | F5 | Baixa pela farmácia | futuro; exige perfil de farmácia |
 
 ## 10. Perguntas abertas
@@ -159,3 +159,12 @@ O endereço impresso e codificado no QR usa o **domínio do sistema**: `https://
 - **No papel:** a linha "Assinatura digital: NÃO — válida somente com assinatura manuscrita do médico" (ou "SIM — <signatário>") entra no bloco do QR; no aviso de impressão sem conexão também.
 - **QR opcional:** a tela "Documentos desta prescrição" tem a caixa **Imprimir com QR de verificação** (padrão ligada; lembra a última escolha neste navegador). Desligada, o sistema não registra o documento no servidor e a folha sai só para assinar à mão, sem faixa de verificação.
 - **Fase futura:** assinar de fato (certificado ICP-Brasil, provedor em nuvem ou PDF assinado externamente) e integração com o SNCR para controlados; só então `assinatura.verificada` passa a `true`. Requisitos legais a confirmar (seção 8).
+
+## 14. Fase 4 — ciclo de vida (cancelar, substituir, expirar)
+
+- **Ligação receita ↔ documentos:** a receita salva guarda `documentos` (`doc_id`, grupo, código curto, hash, validade). O id da prescrição usado na emissão do QR passou a ser o **mesmo** id da receita salva (antes eram ids diferentes). Receitas antigas, sem `documentos`, funcionam como antes (sem botão de QR).
+- **Substituir:** ao emitir um documento novo (receita editada e reimpressa com conteúdo diferente), os documentos **do mesmo grupo da mesma prescrição** que ainda estavam válidos viram `substituida` (`substituidoPor`, `substituidoEm`). Documentos de outros grupos, ou que não foram impressos agora, não são tocados. Documento cancelado, substituído ou expirado **não é reaproveitado**: reimprimir gera um documento novo. Reimprimir pela lista usa o mesmo id da receita, então reaproveita os mesmos códigos quando o conteúdo não mudou e o documento ainda é válido.
+- **Cancelar** (`cancelarDocumentosReceita`, só o **médico que emitiu**, com **motivo** de 5 a 300 caracteres): marca `cancelada` (`canceladoEm`, `canceladoPor`, `motivoCancelamento`). Idempotente. Documento de outro médico ⇒ "só o médico que emitiu pode cancelar". O **motivo não aparece** na página pública; ela mostra "Receita CANCELADA — não dispense".
+- **Na lista de receitas:** selo **QR** (ou **QR cancelado**) e botão **🚫 Cancelar QR** (pede o motivo, mantém a receita no histórico e grava `qr_cancelado: { em, motivo }`).
+- **Ao excluir uma receita com QR ativo:** o sistema cancela o QR antes. Se não conseguir (sem internet, outro médico, servidor), pergunta: **Tentar de novo / Excluir mesmo assim** (avisando que o QR continuará válido até a data de validade) / Voltar.
+- **Expirar:** calculado na leitura pela data de validade (`effectiveStatus`); não há tarefa agendada. Limpeza de registros antigos depende da decisão de retenção (pergunta aberta 4).

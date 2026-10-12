@@ -8,6 +8,7 @@ import {
 } from '../../utils/helpers.js';
 import { renderQueueTable, renderReturnTable, riskColors } from './queueTable.js';
 import { ExamView } from '../ExamView.js';
+import { qrBadgeHtml } from '../CancelQrDialog.js';
 import { HospitalPrescriptionView } from '../HospitalPrescriptionView.js';
 
 export const doctor = (patients, userUid, state) => {
@@ -282,12 +283,12 @@ export const doctor = (patients, userUid, state) => {
 
         // Render prescriptions
         const receitasList = activePatient.receitas || [];
-        const receitasHtml = receitasList.length > 0 ? receitasList.map((receita, index) => `
+        const receitasHtml = receitasList.length > 0 ? receitasList.map((receita, index) => { const qr = qrBadgeHtml(receita, index, { compact: true }); return `
             <div class="flex justify-between items-center bg-white p-3 border border-slate-200 rounded-xl shadow-sm hover:shadow-md transition mb-2 border-l-4 border-l-blue-500">
                 <div class="flex items-center gap-3">
                     <span class="text-xl bg-blue-100 p-2 rounded-xl text-blue-600">📄</span>
                     <div>
-                        <div class="text-[10px] text-slate-400 font-bold">${receita.date} às ${receita.time}</div>
+                        <div class="text-[10px] text-slate-400 font-bold">${receita.date} às ${receita.time} ${qr.badge}</div>
                         <div class="font-bold text-sm text-slate-800 line-clamp-1">${receita.summary || 'Receita Médica'}</div>
                     </div>
                 </div>
@@ -295,10 +296,11 @@ export const doctor = (patients, userUid, state) => {
                     <button onclick="window.printSavedPrescription(${index})" class="text-purple-600 hover:text-purple-800 p-1.5 bg-purple-100 hover:bg-purple-200 rounded-lg transition text-xs" title="Imprimir">🖨️</button>
                     <button onclick="window.viewPrescription(${index})" class="text-blue-500 hover:text-blue-700 p-1.5 bg-blue-100 rounded-lg text-xs" title="Visualizar">👁️</button>
                     <button onclick="window.editPrescription(${index})" class="text-yellow-600 hover:text-yellow-700 p-1.5 bg-yellow-100 rounded-lg text-xs" title="Editar">✏️</button>
+                    ${qr.btn}
                     <button onclick="window.deletePrescription(${index})" class="text-red-500 hover:text-red-700 p-1.5 bg-red-100 rounded-lg text-xs" title="Excluir">🗑️</button>
                 </div>
             </div>
-        `).join('') : '<p class="text-sm text-slate-500 italic">Nenhuma receita gerada ainda.</p>';
+        `; }).join('') : '<p class="text-sm text-slate-500 italic">Nenhuma receita gerada ainda.</p>';
 
         // Render certificates
         const atestadosList = activePatient.atestados || [];
