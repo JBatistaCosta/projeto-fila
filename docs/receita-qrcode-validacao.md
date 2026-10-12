@@ -116,7 +116,7 @@ Pesquisa feita com fontes secundárias (RDC Anvisa 1.000/2025; conselhos e vigil
 | Fase | Entrega | Observação |
 |---|---|---|
 | F1 ✅ | Agrupamento por tipo + tela "Documentos desta prescrição" (revisar/mover itens) | feito: `utils/receitaGroups.js`, `ui/PrintDocumentsDialog.js`, `getPrintDocumentsHTML` (ver `modulo-receitas-medicas.md` 11.10) |
-| F2 | Emissão no servidor + QR e código na impressão | função `emitirDocumentosReceita`, regras |
+| F2 ✅ | Emissão no servidor + QR e código na impressão | feito: `functions/receitaDocs.js`, `emitirDocumentosReceita`, regras, `services/receitaEmissionService.js` (ver seção 11) |
 | F3 | Página e função de verificação | `verificar.html`, `verificarReceita`, limite de consultas |
 | F4 | Cancelar, substituir, expirar | ligação com editar/excluir receita |
 | F5 | Baixa pela farmácia | futuro; exige perfil de farmácia |
@@ -128,3 +128,12 @@ Pesquisa feita com fontes secundárias (RDC Anvisa 1.000/2025; conselhos e vigil
 3. **Quem pode cancelar:** só o médico emitente, ou também administrador da unidade?
 4. **Retenção dos registros:** por quanto tempo manter `receita_documentos` e o log de consultas?
 5. **Pacientes sem CPF ou estrangeiros** nos controlados: como identificar no documento?
+
+## 11. Fase 2 — como ficou (emissão + QR na impressão)
+
+Decisões tomadas: **offline** = imprime sem QR com a faixa "Documento sem verificação eletrônica"; **validade** = padrão por tipo, configurável por instituição (`institutions/{id}.receita_validade = { simples: 90, ... }`; padrões: antimicrobiano 10 dias, simples 180, demais 30 — notificações a confirmar); **cancelar** (fase 4) = só o médico emitente (`emitidoPor` já é gravado); **sem CPF** = passaporte (estrangeiro) ou justificativa da ausência do documento (mín. 5 caracteres), ambos aceitos pela regra de CPF dos controlados e impressos na identificação do paciente.
+
+- **Servidor** (`functions/index.js`, `emitirDocumentosReceita`, onCall): exige login e vínculo com a instituição; valida grupos (lista fechada); grava `receita_documentos/{doc_id}` (só Admin SDK; regras negam o cliente) com status, hash, código curto, nº sequencial por instituição/ano (`receita_contadores`), validade, resumo mínimo (nome e quantidade, iniciais do paciente) e `identificacao`. **Idempotente**: mesma prescrição + mesmo conteúdo = mesmos códigos (só incrementa `impressoes`).
+- **Hash**: SHA-256 do conteúdo canônico (grupo, itens e quantidades, emitente, iniciais), sem data, para a reimpressão manter o mesmo documento.
+- **Cliente**: `PrescriptionModal.emitDocuments` chama o serviço, gera o QR (biblioteca `qrcode` do app) e anexa `verification` a cada documento; `PrescriptionView.renderVia` imprime QR (20 mm), URL, código, hash de 8 caracteres e validade acima do rodapé do sistema.
+- **Ainda não existe**: a página `/v/{doc_id}` e a função de verificação (Fase 3) — o QR já aponta para elas. Para testar ponta a ponta é preciso publicar Functions + regras (`targets=functions,firestore:rules,hosting`).

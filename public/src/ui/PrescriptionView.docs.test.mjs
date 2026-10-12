@@ -64,3 +64,22 @@ test('receitas do mesmo tipo: cada receita vira uma folha com a numeração reco
     assert.ok(sheets[1].includes('B simples') && !sheets[1].includes('A simples'));
     assert.ok(/med-num">1\./.test(sheets[1]));
 });
+
+test('verificação eletrônica: QR, código e hash quando emitido; faixa "sem verificação" quando offline', () => {
+    const base = { name: 'Maria', birthdate: '', items: [{ name: 'Diazepam', usage: 'u', total: '1 caixa' }] };
+    const doc = (verification) => [{ items: base.items, printType: 'ESPECIAL', title: 'T', note: '', verification }];
+    const v = { url: 'https://site/v/abc', codigoCurto: 'K7M4-2QXP-9TZB', hash8: 'deadbeef', validoAte: '2026-11-11T12:00:00Z', qr: 'data:image/png;base64,AAA' };
+    const ok = PrescriptionView.getPrintDocumentsHTML(base, {}, {}, doc(v));
+    assert.ok(ok.includes('K7M4-2QXP-9TZB') && ok.includes('deadbeef') && ok.includes('https://site/v/abc') && ok.includes('class="verify-qr"'));
+    const off = PrescriptionView.getPrintDocumentsHTML(base, {}, {}, doc(null));
+    assert.ok(off.includes('sem verificação eletrônica') && !off.includes('verify-qr"'));
+    const legacy = PrescriptionView.getPrintDocumentsHTML(base, {}, {}, doc(undefined));
+    assert.ok(!legacy.includes('verificação eletrônica') && !legacy.includes('class="verify-box"'));
+});
+
+test('paciente sem CPF: passaporte ou justificativa saem na identificação', () => {
+    const mk = (extra) => PrescriptionView.getPrintHTML({ name: 'M', birthdate: '', items: [{ name: 'n', usage: 'u' }], ...extra }, {}, {}, 'SIMPLES');
+    assert.ok(mk({ passaporte: 'AB123', passaportePais: 'Peru' }).includes('Passaporte:</strong> AB123 (Peru)'));
+    assert.ok(mk({ justificativaSemCpf: 'criança sem CPF' }).includes('CPF não informado:</strong> criança sem CPF'));
+    assert.ok(mk({ cpf: '123', passaporte: 'AB123' }).includes('CPF:</strong> 123'));
+});

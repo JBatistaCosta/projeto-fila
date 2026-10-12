@@ -126,6 +126,24 @@ export const PrescriptionView = {
                             <label class="text-xs text-gray-500">Alergias <span class="text-gray-400">("Nega" se não houver)</span></label>
                             <input type="text" id="presc-allergies" class="w-full border-b border-gray-300 focus:border-red-500 outline-none py-1 text-sm text-red-700 font-medium" value="${esc(patient.allergies)}" placeholder="Ex.: dipirona, penicilina">
                         </div>
+                        <div class="md:col-span-12" id="presc-nocpf-row" style="display:none">
+                            <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:flex-end;font-size:12px">
+                                <label style="color:#6b7280">Sem CPF:
+                                    <select id="presc-nocpf-mode" class="border-b border-gray-300 outline-none py-1 text-sm">
+                                        <option value="">—</option>
+                                        <option value="passaporte" ${patient.passaporte ? 'selected' : ''}>Estrangeiro (passaporte)</option>
+                                        <option value="justificativa" ${patient.justificativaSemCpf ? 'selected' : ''}>Justificar a ausência do documento</option>
+                                    </select>
+                                </label>
+                                <span id="presc-passaporte-wrap" style="display:${patient.passaporte ? 'inline-flex' : 'none'};gap:6px">
+                                    <input type="text" id="presc-passaporte" class="border-b border-gray-300 outline-none py-1 text-sm" style="width:130px" placeholder="Nº do passaporte" value="${esc(patient.passaporte)}">
+                                    <input type="text" id="presc-passaporte-pais" class="border-b border-gray-300 outline-none py-1 text-sm" style="width:100px" placeholder="País" value="${esc(patient.passaportePais)}">
+                                </span>
+                                <span id="presc-just-wrap" style="display:${patient.justificativaSemCpf ? 'inline-flex' : 'none'};flex:1;min-width:200px">
+                                    <input type="text" id="presc-justificativa" class="w-full border-b border-gray-300 outline-none py-1 text-sm" maxlength="300" placeholder="Ex.: criança sem CPF; paciente sem documento" value="${esc(patient.justificativaSemCpf)}">
+                                </span>
+                            </div>
+                        </div>
                         <div class="md:col-span-12"><div id="presc-req-note" class="hidden w-full text-[11px] rounded border border-red-200 bg-red-50 text-red-800 px-2 py-1"></div></div>
                         <div class="md:col-span-12">
                             <label class="text-xs text-gray-500">Endereço</label>
@@ -416,9 +434,9 @@ export const PrescriptionView = {
                 globalCounter += pageItems.filter(i => !i.isObs).length;
                 return `
                 <div class="sheet">
-                    ${this.renderVia(data, pageItems, inst, doctorName, doctorCRM, doctorUF, doctorRoom, dateString, timeString, isSpecial, 1, pageIndex + 1, pages.length, startCount, councilDisplay, doc.title, doc.note)}
+                    ${this.renderVia(data, pageItems, inst, doctorName, doctorCRM, doctorUF, doctorRoom, dateString, timeString, isSpecial, 1, pageIndex + 1, pages.length, startCount, councilDisplay, doc.title, doc.note, doc.verification)}
                     <div class="cut-line"></div>
-                    ${this.renderVia(data, pageItems, inst, doctorName, doctorCRM, doctorUF, doctorRoom, dateString, timeString, isSpecial, 2, pageIndex + 1, pages.length, startCount, councilDisplay, doc.title, doc.note)}
+                    ${this.renderVia(data, pageItems, inst, doctorName, doctorCRM, doctorUF, doctorRoom, dateString, timeString, isSpecial, 2, pageIndex + 1, pages.length, startCount, councilDisplay, doc.title, doc.note, doc.verification)}
                 </div>
             `;
             }).join('');
@@ -479,6 +497,10 @@ export const PrescriptionView = {
                     .signature-line { border-top: 1px solid #000; width: 60%; margin: 0 auto 4px auto; }
                     .location-date { margin-top: 4px; font-size: 9pt; }
                     
+                    .verify-box { display: flex; align-items: center; gap: 6px; margin-top: 4px; font-size: 7pt; color: #333; }
+                    .verify-qr { width: 20mm; height: 20mm; }
+                    .verify-text { word-break: break-all; line-height: 1.35; }
+                    .verify-none { margin-top: 4px; font-size: 7pt; color: #666; text-align: center; border: 1px dashed #bbb; padding: 2px; }
                     .system-footer { margin-top: 5px; padding-top: 3px; border-top: 1px dashed #999; font-size: 7pt; color: #555; display: flex; justify-content: space-between; }
                     
                     .special-footer { display: flex; border: 1px solid #000; margin-top: auto; margin-bottom: 10px; font-size: 8pt; height: 120px; }
@@ -496,7 +518,7 @@ export const PrescriptionView = {
         `;
     },
 
-    renderVia(data, items, inst, docName, docCRM, docUF, docRoom, dateString, timeString, isSpecial, viaNumber, pageNum, totalPages, startIndex, councilDisplay, docTitle = null, docNote = '') {
+    renderVia(data, items, inst, docName, docCRM, docUF, docRoom, dateString, timeString, isSpecial, viaNumber, pageNum, totalPages, startIndex, councilDisplay, docTitle = null, docNote = '', verification = undefined) {
         const title = docTitle || (isSpecial ? "RECEITA DE CONTROLE ESPECIAL" : "RECEITUÁRIO MÉDICO");
         const viaLabel = viaNumber === 1 ? "1ª VIA (FARMÁCIA)" : "2ª VIA (PACIENTE)";
         let ageStr = '';
@@ -541,6 +563,24 @@ export const PrescriptionView = {
             }
         }).join('');
 
+        // Verificação eletrônica (Fase 2): QR + código curto + hash; `null` = emissão indisponível (sem conexão);
+        // `undefined` = documento sem esse recurso (impressão antiga/programática).
+        let verificationHtml = '';
+        if (verification) {
+            const v = verification;
+            const validade = v.validoAte ? new Date(v.validoAte).toLocaleDateString('pt-BR', { timeZone: 'America/Sao_Paulo' }) : '';
+            verificationHtml = `
+                <div class="verify-box">
+                    ${v.qr ? `<img class="verify-qr" src="${esc(v.qr)}" alt="QR de verificação">` : ''}
+                    <div class="verify-text">
+                        <div><strong>Verificação:</strong> ${esc(v.url)}</div>
+                        <div><strong>Código:</strong> ${esc(v.codigoCurto)} &nbsp;|&nbsp; <strong>Hash:</strong> ${esc(v.hash8)}${validade ? ` &nbsp;|&nbsp; <strong>Válida até:</strong> ${esc(validade)}` : ''}</div>
+                    </div>
+                </div>`;
+        } else if (verification === null) {
+            verificationHtml = '<div class="verify-none">Documento sem verificação eletrônica (emissão sem conexão).</div>';
+        }
+
         return `
             <div class="via">
                 <div class="header-container">
@@ -566,7 +606,7 @@ export const PrescriptionView = {
                     <div style="margin-bottom: 3px;">
                         <strong>Nascimento:</strong> ${esc(PrintUtils.formatBirthdate(data.birthdate))} ${data.age ? `(${esc(data.age)})` : ''}
                         ${data.gender ? ` &nbsp;|&nbsp; <strong>Sexo:</strong> ${esc(data.gender)}` : ''}
-                        ${data.cpf ? ` &nbsp;|&nbsp; <strong>CPF:</strong> ${esc(data.cpf)}` : ''}
+                        ${data.cpf ? ` &nbsp;|&nbsp; <strong>CPF:</strong> ${esc(data.cpf)}` : (data.passaporte ? ` &nbsp;|&nbsp; <strong>Passaporte:</strong> ${esc(data.passaporte)}${data.passaportePais ? ` (${esc(data.passaportePais)})` : ''}` : (data.justificativaSemCpf ? ` &nbsp;|&nbsp; <strong>CPF não informado:</strong> ${esc(data.justificativaSemCpf)}` : ''))}
                         ${data.cns ? ` &nbsp;|&nbsp; <strong>CNS:</strong> ${esc(data.cns)}` : ''}
                     </div>
                     ${data.cid ? `<div style="margin-bottom: 3px;"><strong>CID-10:</strong> ${esc(String(data.cid).toUpperCase())}</div>` : ''}
@@ -612,6 +652,7 @@ export const PrescriptionView = {
                         </div>
                     </div>
                 ` : ''}
+                ${verificationHtml}
                 <div class="system-footer">
                     <div>Impresso em ${dateString} às ${timeString} por ${esc(docName)} ${docRoom ? `(${esc(docRoom)})` : ''}</div>
                     <div>Pág. ${pageNum}/${totalPages}</div>
