@@ -22,6 +22,7 @@ import {
 import { escapeHtml as esc } from '../utils/escapeHtml.js';
 import { isStandardizedForInstitution } from '../utils/standardization.js';
 import { inferPrescUnit, composeTotalString, parseTotalString } from '../utils/prescUnits.js';
+import { computeTotal } from '../utils/totalCalc.js';
 import { getTarjaInfo, getTipoReceita, getReceitaBadge, exigeReceitaEspecial } from '../utils/controlType.js';
 import { buildMedDisplay, medDisplayLines, findSharedIngredients, formatConcentration } from '../utils/medDisplay.js';
 import { suggestAdministration } from '../utils/medSuggest.js';
@@ -1575,6 +1576,7 @@ export class PrescriptionModal {
             if (!cid && this.updateCidRequirement()) { this._cidSearch?.markInvalid(); return Toast.error('Informe o CID-10 deste medicamento (obrigatório para anabolizante).'); }
             let processedUsage = usage;
             let processedTotal = total;
+            const pickedDisplayForTotal = this._pickedMed?.display || null;
 
             // Posologia estruturada (opcional): lida antes para as fórmulas poderem usar `doses_dia`
             let posology = casesTree ? casePosology : this.readStructuredPosology();
@@ -1604,6 +1606,21 @@ export class PrescriptionModal {
                     posology = { ...posology, dose: { ...posology.dose, qty: r.text } };
                 }
                 posology = { ...posology, in_sync: inSync };
+            }
+
+            // Total vazio: calcula a partir da posologia estruturada e da embalagem (sugestão com a conta à mostra)
+            if (!String(processedTotal || '').trim() && posology) {
+                const doseValue = parseFloat(String(posology.dose?.qty ?? '').replace(',', '.'));
+                const t = computeTotal({ posology, doseValue, display: pickedDisplayForTotal });
+                if (t.ok) {
+                    processedTotal = composeTotalString(String(t.qty), t.unit);
+                    total = processedTotal;
+                    Toast.info(`Total calculado: ${processedTotal} (${t.memory})`, 9000);
+                } else {
+                    Toast.warning(`Total não calculado: ${t.message}`, 6000);
+                }
+            } else if (!String(processedTotal || '').trim()) {
+                Toast.warning('Total não calculado: monte a posologia em blocos (dose, frequência e duração) ou digite o total.', 6000);
             }
 
             // Aviso de duplicata (não bloqueia), só após a validação e antes de inserir o item
