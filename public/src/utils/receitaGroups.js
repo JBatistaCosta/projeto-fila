@@ -67,31 +67,102 @@ export function allowedTargets(item) {
 }
 
 /**
- * Agrupa os itens da receita em documentos.
- * - Observações (`isObs`) acompanham o medicamento anterior (e mudam de documento junto); observação no início vai para o primeiro documento.
- * - `overrides`: { [índice do item]: grupo } — escolha manual; destino não permitido é ignorado.
- * @returns {Array<{ key, label, title, printType, note, items: object[] }>} só os grupos com itens, na ordem de GROUPS
+ * Resolve, para cada medicamento, o grupo (tipo de receituário) e o número da receita DENTRO do grupo.
+ * `sheets`: { [índice do item]: nº da receita } (padrão 1). Os números usados em cada grupo viram 1..k SEM buracos
+ * (mantendo a ordem). `moved` = índices de medicamentos que mudaram de tipo (o nº deles volta a 1).
+ * @returns {{ keyOf: Object<number,string>, sheetOf: Object<number,number>, sheetCount: Object<string,number> }}
  */
-export function buildDocuments(items = [], overrides = {}) {
-    const placed = [];                       // { item, key }
-    let owner = null;                        // último medicamento (para as observações)
+function resolveSheets(items, overrides = {}, sheets = {}) {
+    const keyOf = {};
+    items.forEach((item, idx) => {
+        if (item.isObs) return;
+        const want = overrides[idx];
+        keyOf[idx] = want && canMove(item, want) ? want : naturalGroup(item);
+    });
+    const sheetOf = {}, sheetCount = {};
+    for (const g of GROUPS) {
+        const idxs = Object.keys(keyOf).map(Number).filter(i => keyOf[i] === g.key);
+        if (!idxs.length) continue;
+        const raw = (i) => { const n = Math.floor(Number(sheets[i])); return n >= 1 ? n : 1; };
+        const used = [...new Set(idxs.map(raw))].sort((a, b) => a - b);
+        idxs.forEach(i => { sheetOf[i] = used.indexOf(raw(i)) + 1; });
+        sheetCount[g.key] = used.length;
+    }
+    return { keyOf, sheetOf, sheetCount };
+}
+
+/** Mapa de folhas já normalizado (1..k sem buracos por grupo), só com o que foge do padrão. */
+export function normalizeSheets(items, overrides = {}, sheets = {}) {
+    const { sheetOf } = resolveSheets(items, overrides, sheets);
+    return Object.fromEntries(Object.entries(sheetOf).filter(([, n]) => n > 1).map(([i, n]) => [i, n]));
+}
+
+/**
+ * Põe o medicamento `idx` na receita `target` do seu grupo: um número (1..k) ou 'new' (próxima receita do grupo).
+ * Devolve o novo mapa já normalizado.
+ */
+export function assignSheet(items, overrides, sheets, idx, target) {
+    const { keyOf, sheetOf, sheetCount } = resolveSheets(items, overrides, sheets);
+    const key = keyOf[idx];
+    if (!key) return normalizeSheets(items, overrides, sheets);
+    const current = {};
+    Object.keys(sheetOf).forEach(i => { current[i] = sheetOf[i]; });
+    current[idx] = target === 'new' ? sheetCount[key] + 1 : Math.max(1, Math.min(Math.floor(Number(target)) || 1, sheetCount[key] + 1));
+    return normalizeSheets(items, overrides, current);
+}
+
+/** Cada medicamento do grupo `key` na sua própria receita. */
+export function splitAll(items, overrides, sheets, key) {
+    const { keyOf, sheetOf } = resolveSheets(items, overrides, sheets);
+    const next = { ...sheetOf };
+    let n = 0;
+    Object.keys(keyOf).map(Number).filter(i => keyOf[i] === key).forEach(i => { next[i] = ++n; });
+    return normalizeSheets(items, overrides, next);
+}
+
+/** Todos os medicamentos do grupo `key` juntos na receita 1. */
+export function mergeAll(items, overrides, sheets, key) {
+    const { keyOf, sheetOf } = resolveSheets(items, overrides, sheets);
+    const next = { ...sheetOf };
+    Object.keys(keyOf).map(Number).filter(i => keyOf[i] === key).forEach(i => { next[i] = 1; });
+    return normalizeSheets(items, overrides, next);
+}
+
+/**
+ * Agrupa os itens da receita em documentos.
+ * - Observações (`isObs`) acompanham o medicamento anterior (e mudam de documento/receita junto); observação no início vai para o primeiro documento.
+ * - `overrides`: { [índice do item]: grupo } — escolha manual de tipo; destino não permitido é ignorado.
+ * - `sheets`: { [índice do item]: nº da receita dentro do tipo } — vários documentos do MESMO tipo (ver `assignSheet`).
+ * @returns {Array<{ id, key, label, title, printType, note, sheet: number, sheetCount: number, separate: boolean, items: object[] }>}
+ *   só documentos com itens, na ordem de GROUPS e, dentro do grupo, pelo nº da receita. `id`: `notifB` (receita 1) ou `notifB#2`...
+ */
+export function buildDocuments(items = [], overrides = {}, sheets = {}) {
+    const { keyOf, sheetOf, sheetCount } = resolveSheets(items, overrides, sheets);
+    const placed = [];                       // { item, key, sheet }
+    let owner = null;
     const pending = [];                      // observações antes de qualquer medicamento
     items.forEach((item, idx) => {
         if (item.isObs) {
-            if (owner) placed.push({ item, key: owner.key });
+            if (owner) placed.push({ item, key: owner.key, sheet: owner.sheet });
             else pending.push(item);
             return;
         }
-        const want = overrides[idx];
-        const key = want && canMove(item, want) ? want : naturalGroup(item);
-        owner = { key };
-        placed.push({ item, key });
+        owner = { key: keyOf[idx], sheet: sheetOf[idx] };
+        placed.push({ item, key: owner.key, sheet: owner.sheet });
     });
     // observações do início: primeiro documento (na ordem de impressão), mantendo a ordem em que foram escritas
     const firstKey = GROUPS.find(g => placed.some(p => !p.item.isObs && p.key === g.key))?.key || 'simples';
-    placed.unshift(...pending.map(item => ({ item, key: firstKey })));
+    placed.unshift(...pending.map(item => ({ item, key: firstKey, sheet: 1 })));
 
-    return GROUPS
-        .map(g => ({ key: g.key, label: g.label, title: g.title, printType: g.printType, note: g.note, items: placed.filter(p => p.key === g.key).map(p => p.item) }))
-        .filter(d => d.items.some(i => !i.isObs));
+    const docs = [];
+    for (const g of GROUPS) {
+        const inGroup = placed.filter(p => p.key === g.key);
+        const count = sheetCount[g.key] || 1;
+        for (let n = 1; n <= count; n++) {
+            const its = inGroup.filter(p => p.sheet === n).map(p => p.item);
+            if (!its.some(i => !i.isObs)) continue;
+            docs.push({ key: g.key, label: g.label, title: g.title, printType: g.printType, note: g.note, id: n === 1 ? g.key : `${g.key}#${n}`, sheet: n, sheetCount: count, separate: n > 1, items: its });
+        }
+    }
+    return docs;
 }
