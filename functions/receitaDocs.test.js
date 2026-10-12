@@ -77,7 +77,7 @@ test('situação efetiva: expirada pela data; cancelada e substituída prevalece
 });
 test('visão pública: só os campos permitidos, nada sensível', () => {
     const v = r.toPublicView(doc(), new Date('2026-10-12T00:00:00Z'));
-    assert.deepEqual(Object.keys(v).sort(), ['emitidoEm', 'found', 'hash', 'hash8', 'itens', 'medico', 'numero', 'pacienteIniciais', 'situacao', 'tipo', 'unidade', 'validoAte'].sort());
+    assert.deepEqual(Object.keys(v).sort(), ['assinatura', 'emitidoEm', 'found', 'hash', 'hash8', 'itens', 'medico', 'numero', 'pacienteIniciais', 'situacao', 'tipo', 'unidade', 'validoAte'].sort());
     assert.equal(v.tipo, 'Prescrição para Notificação de Receita B');
     assert.equal(v.hash8, 'aaaaaaaa');
     assert.deepEqual(v.itens, [{ nome: 'Diazepam 10 mg', quantidade: '30 comprimidos' }]);
@@ -89,4 +89,31 @@ test('limite por IP: balde por minuto e primeiro IP do X-Forwarded-For', () => {
     assert.equal(r.clientIp({ headers: { 'x-forwarded-for': '1.2.3.4, 10.0.0.1' } }), '1.2.3.4');
     assert.equal(r.clientIp({ headers: {}, ip: '9.9.9.9' }), '9.9.9.9');
     assert.equal(r.clientIp({}), 'desconhecido');
+});
+
+test('URL do QR usa o domínio do sistema, com uma única barra', () => {
+    const id = r.makeDocId();
+    assert.equal(r.verificationUrl(id), `https://sistema.regexmed.com.br/v/${id}`);
+    assert.equal(r.verificationUrl(id, 'https://exemplo.com/v'), `https://exemplo.com/v/${id}`);
+    assert.equal(r.verificationUrl(id, 'https://exemplo.com/v//'), `https://exemplo.com/v/${id}`);
+    assert.equal(r.verificationUrl('curto'), null);
+    assert.ok(!r.VERIFICATION_BASE_URL.includes('web.app'));
+});
+
+test('assinatura digital: só conta quando ICP-Brasil e verificada (falha segura)', () => {
+    const naoDigital = { digital: false, tipo: 'nenhuma', signatario: '', assinadoEm: null };
+    assert.deepEqual(r.signatureInfo(doc()), naoDigital);                                   // documento antigo, sem o campo
+    assert.deepEqual(r.signatureInfo(doc({ assinatura: r.SIGNATURE_NONE })), naoDigital);
+    assert.deepEqual(r.signatureInfo(doc({ assinatura: { tipo: 'icp-brasil' } })), naoDigital);                      // sem verificação
+    assert.deepEqual(r.signatureInfo(doc({ assinatura: { tipo: 'icp-brasil', verificada: 'true' } })), naoDigital);  // não é o booleano true
+    assert.deepEqual(r.signatureInfo(doc({ assinatura: { tipo: 'declarada', verificada: true } })), naoDigital);     // autodeclaração não vale
+    assert.deepEqual(r.signatureInfo(null), naoDigital);
+    const ok = r.signatureInfo(doc({ assinatura: { tipo: 'icp-brasil', verificada: true, signatario: ' Dr. X ', assinadoEm: new Date('2026-10-12T12:00:00Z'), serial: 'segredo' } }));
+    assert.deepEqual(ok, { digital: true, tipo: 'icp-brasil', signatario: 'Dr. X', assinadoEm: '2026-10-12T12:00:00.000Z' });
+});
+test('visão pública inclui o estado da assinatura (sem campos extras da assinatura)', () => {
+    assert.equal(r.toPublicView(doc()).assinatura.digital, false);
+    const v = r.toPublicView(doc({ assinatura: { tipo: 'icp-brasil', verificada: true, signatario: 'Dr. X', assinadoEm: new Date('2026-10-12T12:00:00Z'), serial: 'segredo-123' } }));
+    assert.equal(v.assinatura.digital, true);
+    assert.equal(JSON.stringify(v).includes('segredo-123'), false);
 });

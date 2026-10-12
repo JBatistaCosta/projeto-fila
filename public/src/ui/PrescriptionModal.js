@@ -1879,9 +1879,12 @@ export class PrescriptionModal {
         // Uma prescrição, vários documentos: a tela agrupa os itens por tipo de receita (e deixa ajustar) antes de imprimir.
         // `tipoReceitaPreDefinido` ('comum'/'especial'): imprime tudo num documento só, sem a tela (uso programático).
         let documents = null;
+        let withQr = false;
         if (!tipoReceitaPreDefinido) {
-            documents = await openPrintDocumentsDialog(this.items);
-            if (!documents || !documents.length) return;
+            const choice = await openPrintDocumentsDialog(this.items);
+            if (!choice || !choice.documents.length) return;
+            documents = choice.documents;
+            withQr = choice.withQr;
         }
 
         const globalConfig = (window.state && window.state.config) ? window.state.config : {};
@@ -1913,7 +1916,8 @@ export class PrescriptionModal {
         };
 
         // Fase 2 do QR: registra os documentos no servidor e imprime com QR/código; sem conexão, imprime "sem verificação"
-        if (documents) documents = await this.emitDocuments(documents, pData);
+        // Sem QR por escolha do médico: não consulta o servidor e a folha sai só para assinar à mão
+        if (documents && withQr) documents = await this.emitDocuments(documents, pData);
 
         if (typeof PrescriptionView !== 'undefined' && typeof PrescriptionView.getPrintHTML === 'function') {
             const html = documents

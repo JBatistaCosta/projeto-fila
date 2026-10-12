@@ -93,3 +93,19 @@ test('CPF do prescritor só sai no documento com anabolizante (C5)', () => {
     const html2 = PrescriptionView.getPrintDocumentsHTML(data, {}, {}, [simple, ana]);
     assert.equal((html2.match(/111\.444\.777-35/g) || []).length, 2); // 2 vias do documento C5, nenhuma do simples
 });
+
+test('aviso de assinatura digital na impressão: NÃO por padrão, SIM só quando verificada; sem QR não imprime o aviso', () => {
+    const base = { name: 'Maria', birthdate: '', items: [{ name: 'Diazepam', usage: 'u', total: '1 caixa' }] };
+    const doc = (verification) => [{ items: base.items, printType: 'ESPECIAL', title: 'T', note: '', verification }];
+    const v = { url: 'https://site/v/abc', codigoCurto: 'K7M4-2QXP-9TZB', hash8: 'deadbeef', validoAte: '2026-11-11T12:00:00Z', qr: 'data:image/png;base64,AAA' };
+    const nao = PrescriptionView.getPrintDocumentsHTML(base, {}, {}, doc({ ...v, assinatura: { digital: false } }));
+    assert.ok(nao.includes('Assinatura digital: NÃO') && nao.includes('válida somente com assinatura manuscrita do médico'));
+    const semCampo = PrescriptionView.getPrintDocumentsHTML(base, {}, {}, doc(v));
+    assert.ok(semCampo.includes('Assinatura digital: NÃO'));
+    const sim = PrescriptionView.getPrintDocumentsHTML(base, {}, {}, doc({ ...v, assinatura: { digital: true, signatario: 'Dr. <b>X</b>' } }));
+    assert.ok(sim.includes('Assinatura digital: SIM') && sim.includes('Dr. &lt;b&gt;X&lt;/b&gt;') && !sim.includes('Assinatura digital: NÃO'));
+    const offline = PrescriptionView.getPrintDocumentsHTML(base, {}, {}, doc(null));
+    assert.ok(offline.includes('válido somente com assinatura manuscrita do médico'));
+    const semQr = PrescriptionView.getPrintDocumentsHTML(base, {}, {}, doc(undefined));
+    assert.ok(!semQr.includes('Assinatura digital') && !semQr.includes('verify-box"'));
+});

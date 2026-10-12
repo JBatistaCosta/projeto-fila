@@ -504,6 +504,7 @@ export const PrescriptionView = {
                     .verify-box { display: flex; align-items: center; gap: 6px; margin-top: 4px; font-size: 7pt; color: #333; }
                     .verify-qr { width: 20mm; height: 20mm; }
                     .verify-text { word-break: break-all; line-height: 1.35; }
+                    .verify-sign { color: #000; }
                     .verify-none { margin-top: 4px; font-size: 7pt; color: #666; text-align: center; border: 1px dashed #bbb; padding: 2px; }
                     .system-footer { margin-top: 5px; padding-top: 3px; border-top: 1px dashed #999; font-size: 7pt; color: #555; display: flex; justify-content: space-between; }
                     
@@ -578,11 +579,14 @@ export const PrescriptionView = {
                     ${v.qr ? `<img class="verify-qr" src="${esc(v.qr)}" alt="QR de verificação">` : ''}
                     <div class="verify-text">
                         <div><strong>Verificação:</strong> ${esc(v.url)}</div>
+                        <div class="verify-sign">${v.assinatura?.digital
+                            ? `<strong>Assinatura digital: SIM</strong>${v.assinatura.signatario ? ` — ${esc(v.assinatura.signatario)}` : ''}`
+                            : '<strong>Assinatura digital: NÃO</strong> — válida somente com assinatura manuscrita do médico'}</div>
                         <div><strong>Código:</strong> ${esc(v.codigoCurto)} &nbsp;|&nbsp; <strong>Hash:</strong> ${esc(v.hash8)}${validade ? ` &nbsp;|&nbsp; <strong>Válida até:</strong> ${esc(validade)}` : ''}</div>
                     </div>
                 </div>`;
         } else if (verification === null) {
-            verificationHtml = '<div class="verify-none">Documento sem verificação eletrônica (emissão sem conexão).</div>';
+            verificationHtml = '<div class="verify-none">Documento sem verificação eletrônica (emissão sem conexão). Sem assinatura digital: válido somente com assinatura manuscrita do médico.</div>';
         }
 
         return `

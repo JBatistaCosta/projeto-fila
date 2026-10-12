@@ -607,3 +607,7 @@ Sem CPF do paciente em medicamento controlado, a receita aceita **passaporte** (
 ### 11.12 Página de verificação do QR (Fase 3)
 
 O QR da receita abre `/v/{código}`: a página pública mostra se a receita é válida, expirada, cancelada ou substituída, com tipo, emissão, validade, médico, unidade, iniciais do paciente, medicamentos com quantidades e hash (detalhes em `docs/receita-qrcode-validacao.md`, seção 12). Não mostra CPF, endereço, CID nem posologia.
+
+### 11.13 Aviso de assinatura digital e QR opcional
+
+A receita impressa e a página de verificação informam se há **assinatura digital** do médico. Hoje nenhuma receita é assinada digitalmente: o aviso diz "NÃO — válida somente com assinatura manuscrita do médico". A tela "Documentos desta prescrição" tem a caixa "Imprimir com QR de verificação" (padrão ligada); desligada, sai só o papel para assinar à mão. Detalhes em `docs/receita-qrcode-validacao.md`, seção 13.

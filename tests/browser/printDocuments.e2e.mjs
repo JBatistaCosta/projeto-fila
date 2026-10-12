@@ -67,10 +67,28 @@ step('mover Dipirona para Controle Especial leva a observação e some o documen
 await doc('antimicrobiano').locator('[data-pd="toggle"]').uncheck();
 assert.match(await pg.locator('.pd-foot').textContent(), /3 documento\(s\) · 2 selecionado\(s\)/);
 await pg.locator('[data-pd="print"]').click();
-const r = await pg.evaluate(() => window.p.then(x => x.map(d => ({ key: d.key, items: d.items.map(i => i.name || i.usage) }))));
+const r = await pg.evaluate(() => window.p.then(x => x.documents.map(d => ({ key: d.key, items: d.items.map(i => i.name || i.usage) }))));
 assert.deepEqual(r.map(d => d.key), ['notifB', 'controleEsp']);
 assert.ok(r[1].items.includes('Dipirona 500 mg comprimido') && !JSON.stringify(r).includes('Amoxicilina'));
-step('desmarcar um documento o tira da impressão; o resultado traz só os escolhidos');
+assert.equal(await pg.evaluate(() => window.result.withQr), true);
+step('desmarcar um documento o tira da impressão; o resultado traz só os escolhidos (QR ligado por padrão)');
+
+// caixa do QR: desligar ⇒ withQr false e o aviso muda; a escolha é lembrada na próxima vez
+await pg.evaluate(() => { localStorage.removeItem('receitaImprimirComQr'); window.open(); });
+await pg.locator('.pd-card').waitFor();
+assert.equal(await pg.locator('[data-pd="qr"]').isChecked(), true);
+assert.match(await pg.locator('.pd-qr').textContent(), /só vale com a assinatura manuscrita/);
+await shot('docs-qr-ligado');
+await pg.locator('[data-pd="qr"]').uncheck();
+assert.match(await pg.locator('.pd-qr').textContent(), /só o papel, para assinar de próprio punho/);
+await pg.locator('[data-pd="print"]').click();
+assert.equal(await pg.evaluate(() => window.p.then(x => x.withQr)), false);
+await pg.evaluate(() => window.open());
+await pg.locator('.pd-card').waitFor();
+assert.equal(await pg.locator('[data-pd="qr"]').isChecked(), false);
+await pg.locator('[data-pd="cancel"]').click();
+await pg.evaluate(() => localStorage.removeItem('receitaImprimirComQr'));
+step('caixa "Imprimir com QR": padrão ligada, desligar vira withQr=false e a escolha é lembrada');
 
 await pg.evaluate(() => window.open());
 await pg.locator('.pd-card').waitFor();
