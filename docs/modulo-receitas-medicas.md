@@ -603,3 +603,7 @@ Ao imprimir, o modal registra os documentos no servidor e a folha sai com QR + c
 Sem CPF do paciente em medicamento controlado, a receita aceita **passaporte** (estrangeiro) ou **justificativa da ausência do documento**; o campo aparece sob o cabeçalho quando o CPF é exigido e não foi informado.
 
 **CPF do prescritor na impressão:** sai só no documento que o exige (anabolizante, lista C5); nos demais documentos da prescrição não é impresso.
+
+### 11.12 Página de verificação do QR (Fase 3)
+
+O QR da receita abre `/v/{código}`: a página pública mostra se a receita é válida, expirada, cancelada ou substituída, com tipo, emissão, validade, médico, unidade, iniciais do paciente, medicamentos com quantidades e hash (detalhes em `docs/receita-qrcode-validacao.md`, seção 12). Não mostra CPF, endereço, CID nem posologia.

@@ -19,6 +19,10 @@
     ],
     "redirects": [
       { "source": "/favicon.ico", "destination": "/assets/favicon.ico", "type": 301 }
+    ],
+    "rewrites": [
+      { "source": "/api/verificarReceita", "function": { "functionId": "verificarReceita", "region": "southamerica-east1" } },
+      { "source": "/v/**", "destination": "/verificar.html" }
     ]
   },
   "firestore": {

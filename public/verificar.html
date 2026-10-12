@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="robots" content="noindex, nofollow">
+    <meta name="referrer" content="no-referrer">
+    <title>Verificação de receita</title>
+    <style>
+        :root {
+            --bg: #f4f6f8; --card: #ffffff; --text: #17202a; --muted: #5d6b79; --line: #d9e0e6;
+            --ok-bg: #e3f6ea; --ok: #14663a; --warn-bg: #fff3d6; --warn: #8a5a00; --bad-bg: #fde6e6; --bad: #a11d1d; --info-bg: #e6eefb; --info: #1d4f91;
+        }
+        @media (prefers-color-scheme: dark) {
+            :root {
+                --bg: #12181e; --card: #1b232b; --text: #e8edf2; --muted: #9aa8b5; --line: #2e3b47;
+                --ok-bg: #123524; --ok: #7be0a5; --warn-bg: #3a2c0b; --warn: #f0c36a; --bad-bg: #3d1717; --bad: #ff9b9b; --info-bg: #14283f; --info: #8db8f0;
+            }
+        }
+        * { box-sizing: border-box; }
+        body { margin: 0; background: var(--bg); color: var(--text); font-family: system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif; line-height: 1.45; }
+        main { max-width: 640px; margin: 0 auto; padding: 20px 16px 40px; }
+        h1 { font-size: 1.05rem; margin: 0 0 14px; color: var(--muted); font-weight: 600; letter-spacing: .02em; }
+        .card { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 18px; margin-bottom: 14px; }
+        .badge { display: flex; align-items: center; gap: 12px; border-radius: 12px; padding: 14px 16px; font-weight: 700; font-size: 1.25rem; }
+        .badge .icon { font-size: 1.6rem; line-height: 1; }
+        .badge small { display: block; font-weight: 500; font-size: .85rem; opacity: .9; }
+        .st-valida { background: var(--ok-bg); color: var(--ok); }
+        .st-expirada { background: var(--warn-bg); color: var(--warn); }
+        .st-cancelada, .st-substituida, .st-erro { background: var(--bad-bg); color: var(--bad); }
+        .st-info { background: var(--info-bg); color: var(--info); }
+        dl { margin: 14px 0 0; display: grid; grid-template-columns: max-content 1fr; gap: 6px 14px; font-size: .95rem; }
+        dt { color: var(--muted); }
+        dd { margin: 0; word-break: break-word; }
+        h2 { font-size: .8rem; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); margin: 0 0 8px; }
+        ul.meds { list-style: none; margin: 0; padding: 0; }
+        ul.meds li { display: flex; justify-content: space-between; gap: 12px; padding: 9px 0; border-top: 1px solid var(--line); }
+        ul.meds li:first-child { border-top: 0; }
+        .qty { font-weight: 700; white-space: nowrap; }
+        .hash { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: .85rem; word-break: break-all; }
+        .alert { border-left: 4px solid var(--warn); background: var(--warn-bg); color: var(--warn); border-radius: 8px; padding: 10px 12px; font-size: .92rem; margin-bottom: 14px; }
+        form { display: flex; gap: 8px; flex-wrap: wrap; }
+        input[type=text] { flex: 1 1 200px; min-width: 0; font-size: 1.1rem; padding: 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--card); color: var(--text); text-transform: uppercase; letter-spacing: .08em; }
+        button { font-size: 1rem; padding: 12px 18px; border: 0; border-radius: 10px; background: var(--info); color: var(--bg); font-weight: 700; cursor: pointer; }
+        .hidden { display: none; }
+        .muted { color: var(--muted); font-size: .9rem; }
+    </style>
+</head>
+<body>
+<main>
+    <h1>Verificação de receita</h1>
+    <div id="result" aria-live="polite"></div>
+    <section id="manual" class="card hidden">
+        <h2>Digite o código da receita</h2>
+        <form id="code-form" autocomplete="off">
+            <input type="text" id="code-input" inputmode="text" maxlength="14" placeholder="XXXX-XXXX-XXXX" aria-label="Código da receita">
+            <button type="submit">Verificar</button>
+        </form>
+        <p class="muted">O código está impresso na receita, ao lado do QR.</p>
+    </section>
+</main>
+<script type="module" src="/src/verificar.js"></script>
+</body>
+</html>

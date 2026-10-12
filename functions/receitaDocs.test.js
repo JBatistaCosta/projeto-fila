@@ -45,3 +45,48 @@ test('pedido de emissão: valida grupos e itens', () => {
     assert.ok(r.validateEmissionRequest({ ...ok, documentos: [{ grupo: 'xyz', itens: [] }] }).length >= 2);
     assert.ok(r.validateEmissionRequest({}).length >= 3);
 });
+
+// ── Fase 3: verificação pública ──
+const doc = (extra = {}) => ({
+    status: 'valida', grupo: 'notifB', numero: 7, hash: 'a'.repeat(64),
+    emitidoEm: new Date('2026-10-01T10:00:00Z'), validoAte: new Date('2026-10-31T10:00:00Z'),
+    resumo: { itens: [{ nome: 'Diazepam 10 mg', quantidade: '30 comprimidos' }], emitente: { nome: 'Dr X', conselho: 'CRM', numero: '123', uf: 'SP' }, unidade: 'UPA Centro', pacienteIniciais: 'N.L.A.' },
+    // campos internos/sensíveis que NUNCA podem aparecer
+    pacienteId: 'pac-1', identificacao: { tipo: 'cpf', numero: '12345678909' }, prescricaoId: 'rx_1', emitidoPor: 'uid1', chave: 'k', codigoCurto: 'AAAA-BBBB-CCCC',
+    ...extra,
+});
+
+test('doc_id válido: 22 caracteres base64url', () => {
+    assert.equal(r.isValidDocId(r.makeDocId()), true);
+    for (const bad of ['', 'abc', 'a'.repeat(21), 'a'.repeat(23), 'a'.repeat(21) + '!', null, 123]) assert.equal(r.isValidDocId(bad), false);
+});
+test('código curto: normaliza e recusa inválidos', () => {
+    assert.equal(r.normalizeShortCode('k7m4-2qxp-9tzb'), 'K7M4-2QXP-9TZB');
+    assert.equal(r.normalizeShortCode('K7M42QXP9TZB'), 'K7M4-2QXP-9TZB');
+    assert.equal(r.normalizeShortCode(' K7M4 2QXP 9TZB '), 'K7M4-2QXP-9TZB');
+    for (const bad of ['', 'K7M4', 'K7M4-2QXP-9TZ0', 'K7M4-2QXP-9TZO', 'K7M4-2QXP-9TZ1', null]) assert.equal(r.normalizeShortCode(bad), null);
+    for (let i = 0; i < 50; i++) assert.notEqual(r.normalizeShortCode(r.makeShortCode()), null);
+});
+test('situação efetiva: expirada pela data; cancelada e substituída prevalecem', () => {
+    const now = new Date('2026-10-12T00:00:00Z');
+    assert.equal(r.effectiveStatus(doc(), now), 'valida');
+    assert.equal(r.effectiveStatus(doc(), new Date('2026-11-01T00:00:00Z')), 'expirada');
+    assert.equal(r.effectiveStatus(doc({ status: 'cancelada' }), now), 'cancelada');
+    assert.equal(r.effectiveStatus(doc({ status: 'substituida' }), new Date('2027-01-01T00:00:00Z')), 'substituida');
+    assert.equal(r.effectiveStatus(doc({ validoAte: { toDate: () => new Date('2026-10-01T00:00:00Z') } }), now), 'expirada');
+});
+test('visão pública: só os campos permitidos, nada sensível', () => {
+    const v = r.toPublicView(doc(), new Date('2026-10-12T00:00:00Z'));
+    assert.deepEqual(Object.keys(v).sort(), ['emitidoEm', 'found', 'hash', 'hash8', 'itens', 'medico', 'numero', 'pacienteIniciais', 'situacao', 'tipo', 'unidade', 'validoAte'].sort());
+    assert.equal(v.tipo, 'Prescrição para Notificação de Receita B');
+    assert.equal(v.hash8, 'aaaaaaaa');
+    assert.deepEqual(v.itens, [{ nome: 'Diazepam 10 mg', quantidade: '30 comprimidos' }]);
+    const text = JSON.stringify(v);
+    for (const secret of ['12345678909', 'pac-1', 'rx_1', 'uid1', 'AAAA-BBBB-CCCC', 'cpf']) assert.equal(text.includes(secret), false, secret);
+});
+test('limite por IP: balde por minuto e primeiro IP do X-Forwarded-For', () => {
+    assert.equal(r.minuteBucket(new Date(60000 * 5 + 1)), 5);
+    assert.equal(r.clientIp({ headers: { 'x-forwarded-for': '1.2.3.4, 10.0.0.1' } }), '1.2.3.4');
+    assert.equal(r.clientIp({ headers: {}, ip: '9.9.9.9' }), '9.9.9.9');
+    assert.equal(r.clientIp({}), 'desconhecido');
+});

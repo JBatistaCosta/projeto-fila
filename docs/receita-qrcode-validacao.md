@@ -117,7 +117,7 @@ Pesquisa feita com fontes secundárias (RDC Anvisa 1.000/2025; conselhos e vigil
 |---|---|---|
 | F1 ✅ | Agrupamento por tipo + tela "Documentos desta prescrição" (revisar/mover itens) | feito: `utils/receitaGroups.js`, `ui/PrintDocumentsDialog.js`, `getPrintDocumentsHTML` (ver `modulo-receitas-medicas.md` 11.10) |
 | F2 ✅ | Emissão no servidor + QR e código na impressão | feito: `functions/receitaDocs.js`, `emitirDocumentosReceita`, regras, `services/receitaEmissionService.js` (ver seção 11) |
-| F3 | Página e função de verificação | `verificar.html`, `verificarReceita`, limite de consultas |
+| F3 ✅ | Página e função de verificação | feito: `public/verificar.html`, `src/verificar.js`, função `verificarReceita` (ver seção 12) |
 | F4 | Cancelar, substituir, expirar | ligação com editar/excluir receita |
 | F5 | Baixa pela farmácia | futuro; exige perfil de farmácia |
 
@@ -137,3 +137,11 @@ Decisões tomadas: **offline** = imprime sem QR com a faixa "Documento sem verif
 - **Hash**: SHA-256 do conteúdo canônico (grupo, itens e quantidades, emitente, iniciais), sem data, para a reimpressão manter o mesmo documento.
 - **Cliente**: `PrescriptionModal.emitDocuments` chama o serviço, gera o QR (biblioteca `qrcode` do app) e anexa `verification` a cada documento; `PrescriptionView.renderVia` imprime QR (20 mm), URL, código, hash de 8 caracteres e validade acima do rodapé do sistema.
 - **Ainda não existe**: a página `/v/{doc_id}` e a função de verificação (Fase 3) — o QR já aponta para elas. Para testar ponta a ponta é preciso publicar Functions + regras (`targets=functions,firestore:rules,hosting`).
+
+## 12. Fase 3 — como ficou (página pública de verificação)
+
+- **Rota:** o QR abre `/v/{doc_id}` (rewrite do Hosting para `verificar.html`); sem código na URL, a página pede o **código curto** impresso na receita. A página chama `/api/verificarReceita` (rewrite para a função, mesma origem, sem CORS).
+- **Função `verificarReceita`** (`functions/index.js`, GET público): aceita `?id=` (22 caracteres) ou `?codigo=` (12 caracteres, maiúsculas/minúsculas e hífen opcionais). Resposta com **lista fechada de campos** (`receitaDocs.toPublicView`): situação, tipo, nº, emissão, validade, médico (nome, conselho, número, UF), unidade, **iniciais** do paciente, medicamentos com quantidades, hash completo e hash de 8 caracteres. **Nunca** devolve CPF, passaporte/justificativa, endereço, CID, posologia nem ids internos.
+- **Situação:** `valida` passa a `expirada` depois de `validoAte`; `cancelada` e `substituida` (Fase 4) prevalecem. A página mostra selo com cor, texto e ícone e, para qualquer situação diferente de válida, "Não dispense".
+- **Proteções:** documento inexistente ou id inválido devolvem sempre a mesma resposta (404 `{found:false}`), para não permitir enumeração; limite de **30 consultas por minuto por IP** (contador em `receita_consultas_ip`, coleção fechada ao cliente; usa o primeiro IP de `X-Forwarded-For`, proteção básica que não impede abuso distribuído); `Cache-Control: no-store`; página `noindex` e sem referrer; texto do servidor inserido com `textContent`. Cada consulta incrementa `consultas` e grava `ultimaConsultaEm` no documento (auditoria).
+- **Deploy:** `hosting` + `functions:verificarReceita` (+ `firestore:rules` para a coleção nova). Teste manual: imprimir uma receita e abrir o QR no celular.
