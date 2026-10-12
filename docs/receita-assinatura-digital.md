@@ -11,6 +11,9 @@
 2. **Provedor em nuvem (IntegraICP v3: VIDaaS/Valid, BirdID/Soluti…)**: `iniciarAssinaturaNuvem` (lista provedores, PKCE S256) → médico autoriza no app do provedor → retorno com `?code=<credentialId>` → `concluirAssinaturaNuvem` (assina o SHA-256 do PDF, embute o CMS, **verifica** e grava).
 3. (Pendente) Certificado A1 (.pfx) assinado no navegador.
 
+## Interface
+Na lista de receitas salvas que têm QR, o botão ✍️ (✅ quando todos os documentos já estão assinados) abre "Assinar digitalmente": por documento, *Baixar PDF*, *Enviar PDF assinado* e *Assinar com certificado em nuvem* (escolhe o provedor, autoriza no app dele e volta para `/?sessao=…&code=…`, onde o app conclui a assinatura). Exige o CPF em "Dados do profissional". Código: `ui/SignDocumentsDialog.js`, `services/receitaAssinaturaService.js`, `main.js` (`signPrescription`). A marca "assinado" fica em `receitas[].documentos[]` apenas como atalho visual; a verdade é `receita_documentos/{id}.assinatura` (servidor).
+
 ## O que NÃO foi testado
 - Chamadas reais ao IntegraICP (exigem o *channel* contratado e homologação). O cliente foi escrito conforme a documentação v3 e testado com respostas simuladas. A política `CMS` do provedor pode não gerar um CMS aceitável para PAdES; o verificador é o árbitro (se reprovar, nada é gravado) e o plano prevê o caminho `RAW` se necessário.
 - Verificação com certificados ICP-Brasil reais (os testes usam uma AC de teste gerada em memória).

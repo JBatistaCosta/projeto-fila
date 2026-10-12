@@ -74,6 +74,9 @@ import { initRegulationModule } from './modules/regulationModule.js';
 import { initSecurityModule, validateSessionOnRefresh, globalLogout } from './modules/securityModule.js';
 import { askCancelQrReason, askDeleteWithoutCancel, qrBadgeHtml } from './ui/CancelQrDialog.js';
 import { cancelarDocumentos, temQrAtivo } from './services/receitaEmissionService.js';
+import { openSignDocumentsDialog } from './ui/SignDocumentsDialog.js';
+import * as assinatura from './services/receitaAssinaturaService.js';
+import { GROUP_BY_KEY } from './utils/receitaGroups.js';
 
 // Expor módulos para escopo global (handlers HTML baseados em strings)
 window.initPharmacyModule = initPharmacyModule;
@@ -7925,6 +7928,88 @@ window.editPrescription = function (index) {
     state.prescModal.items = [...p.items];
     state.prescModal.refreshList();
 };
+
+// ── Assinatura digital ICP-Brasil da receita (Fase 6) ─────────────────────────────────────────────
+// O retorno do provedor em nuvem chega como /?sessao=…&code=<credentialId>: guarda e limpa a URL logo no início
+try {
+    const ret = assinatura.parseCloudReturn(window.location.search);
+    if (ret) {
+        sessionStorage.setItem('receitaAssinaturaRetorno', JSON.stringify(ret));
+        const clean = new URLSearchParams(window.location.search);
+        ['sessao', 'code'].forEach(k => clean.delete(k));
+        history.replaceState(null, '', window.location.pathname + (clean.toString() ? `?${clean}` : '') + window.location.hash);
+    }
+} catch { /* sem sessionStorage: o médico refaz a assinatura */ }
+
+// Grava a marca "assinado" na receita do paciente (histórico) depois que o servidor confirmou
+async function marcarReceitaAssinada(institutionId, patientId, receitaId, docId) {
+    try {
+        const ref = doc(db, `institutions/${institutionId}/patients`, patientId);
+        const snap = await getDoc(ref);
+        const receitas = (snap.data()?.receitas || []).map(r => (r.id === receitaId ? { ...r, documentos: assinatura.markSigned(r.documentos, docId) } : r));
+        await updateDoc(ref, { receitas: JSON.parse(JSON.stringify(receitas)) });
+        const local = (window.savedPrescriptions || []).find(r => r.id === receitaId);
+        if (local) { local.documentos = assinatura.markSigned(local.documentos, docId); window.renderPrescriptions?.(); }
+    } catch (error) { console.error(error); Toast.warning('Assinada no servidor, mas o histórico não foi atualizado. Recarregue a tela.'); }
+}
+
+window.signPrescription = async function (index) {
+    const rx = window.savedPrescriptions[index];
+    if (!rx || !temQrAtivo(rx)) return;
+    const institutionId = state.establishmentId;
+    const cpf = assinatura.prescriberCpf();
+    const signed = await openSignDocumentsDialog(rx.documentos, {
+        baixarPdf: async (docId) => {
+            const r = await assinatura.baixarPdf(institutionId, docId);
+            if (r.ok) assinatura.downloadBase64Pdf(r.data.pdfBase64, r.data.nome);
+            return r;
+        },
+        baixarAssinado: async (docId) => {
+            const r = await assinatura.baixarAssinado(institutionId, docId);
+            if (r.ok) assinatura.downloadBase64Pdf(r.data.pdfBase64, r.data.nome);
+            return r;
+        },
+        enviarPdf: async (docId, file) => {
+            if (cpf.length !== 11) return { ok: false, message: 'Informe o seu CPF em "Dados do profissional" antes de assinar.' };
+            let b64;
+            try { b64 = await assinatura.fileToBase64(file); } catch (e) { return { ok: false, message: e.message }; }
+            return assinatura.enviarPdfAssinado(institutionId, docId, b64, cpf);
+        },
+        iniciarNuvem: async (docId) => {
+            if (cpf.length !== 11) return { ok: false, message: 'Informe o seu CPF em "Dados do profissional" antes de assinar.' };
+            return assinatura.iniciarNuvem(institutionId, docId, cpf, assinatura.callbackUriFor(window.location.origin));
+        },
+        abrirProvedor: ({ docId, sessao, endpoint }) => {
+            try {
+                sessionStorage.setItem(assinatura.PENDING_KEY, JSON.stringify({ institutionId, docId, sessao, receitaId: rx.id, patientId: rx.patient.id }));
+            } catch { return Toast.error('O navegador bloqueou o armazenamento: não foi possível continuar.'); }
+            window.location.href = endpoint; // o provedor devolve o médico para esta página
+        },
+    }, { rotulo: (g) => GROUP_BY_KEY[g]?.label || 'Documento' });
+    for (const docId of signed) await marcarReceitaAssinada(institutionId, rx.patient.id, rx.id, docId);
+};
+
+// Ao voltar do provedor: conclui a assinatura (espera o app carregar a unidade)
+(function retomarAssinaturaNuvem() {
+    let pend; let ret;
+    try {
+        ret = JSON.parse(sessionStorage.getItem('receitaAssinaturaRetorno') || 'null');
+        pend = JSON.parse(sessionStorage.getItem(assinatura.PENDING_KEY) || 'null');
+    } catch { return; }
+    if (!ret || !pend) return;
+    let tentativas = 0;
+    const timer = setInterval(async () => {
+        if (++tentativas > 120) { clearInterval(timer); return; }
+        if (state.establishmentId !== pend.institutionId) return;
+        clearInterval(timer);
+        try { sessionStorage.removeItem('receitaAssinaturaRetorno'); sessionStorage.removeItem(assinatura.PENDING_KEY); } catch { /* ok */ }
+        Toast.info('Concluindo a assinatura digital...');
+        const r = await assinatura.concluirNuvem(pend.institutionId, pend.docId, ret.sessao, ret.credentialId);
+        if (!r.ok) return Toast.error(r.message);
+        Toast.success(`Receita assinada digitalmente${r.data?.signatario ? ` (${r.data.signatario})` : ''}.`);
+        await marcarReceitaAssinada(pend.institutionId, pend.patientId, pend.receitaId, pend.docId);
+    }, 500);
+})();
 
 // Cancelar o QR (documentos verificáveis) de uma receita salva, com motivo; a receita fica no histórico
 window.cancelPrescriptionQr = async function (index) {

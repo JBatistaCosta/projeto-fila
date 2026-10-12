@@ -41,14 +41,14 @@ let n = 0; const step = (t) => console.log(`ok ${++n} - ${t}`);
 
 const items = pg.locator('.item');
 assert.match(await items.nth(0).innerText(), /QR/);
-assert.equal(await items.nth(0).locator('button').count(), 1);
+assert.equal(await items.nth(0).locator('button').count(), 2); // assinar + cancelar QR
 assert.match(await items.nth(1).innerText(), /QR cancelado/);
 assert.equal(await items.nth(1).locator('button').count(), 0);
 assert.equal(await items.nth(2).locator('button').count(), 0);
 assert.ok(!(await items.nth(2).innerText()).includes('QR'));
 assert.equal(await items.nth(1).locator('span').first().getAttribute('title'), 'QR cancelado: Erro &lt;b&gt;de dose&lt;/b&gt;'.replace(/&lt;/g, '<').replace(/&gt;/g, '>'));
 await shot('qr-lista');
-await items.nth(0).locator('button').click();
+await items.nth(0).locator('button[title^="Cancelar QR"]').click();
 assert.deepEqual(await pg.evaluate(() => window.cliques), [0]);
 step('lista: selo QR com botão de cancelar; "QR cancelado" sem botão; receita antiga sem selo; motivo escapado');
 
