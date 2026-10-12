@@ -1,0 +1,56 @@
+// Rodar com: node --test public/src/ui/PrescriptionView.docs.test.mjs
+// Uma prescrição, vários documentos: cada um com título, itens e numeração próprios, num só trabalho de impressão.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+
+globalThis.localStorage = { getItem: () => null };
+globalThis.window = {};
+const { PrescriptionView } = await import('./PrescriptionView.js');
+const { buildDocuments } = await import('../utils/receitaGroups.js');
+
+const med = (name, ct, usage = 'usar conforme orientação') => ({ name, usage, total: '1 caixa', catalog: ct ? { control_type: ct, therapeutic_class: '' } : null });
+const items = [med('Dipirona 500 mg', 'Tarja Vermelha'), med('Diazepam 10 mg', 'B1'), med('Oxandrolona 2,5 mg', 'C5'), med('Vitamina D', null), { name: '', usage: 'Beber bastante água', isObs: true }];
+const data = { name: 'Maria da Silva', items };
+const html = (docs) => PrescriptionView.getPrintDocumentsHTML(data, {}, { displayName: 'Dr. Teste' }, docs);
+
+test('três documentos: título de cada grupo, nota do talonário só nas notificações', () => {
+    const docs = buildDocuments(items);
+    assert.deepEqual(docs.map(d => d.key), ['notifB', 'controleEsp', 'simples']);
+    const h = html(docs);
+    assert.ok(h.includes('PRESCRIÇÃO PARA NOTIFICAÇÃO DE RECEITA B'));
+    assert.ok(h.includes('Transcrever no talonário oficial de Notificação de Receita B'));
+    assert.ok(h.includes('RECEITA DE CONTROLE ESPECIAL'));
+    assert.ok(h.includes('RECEITUÁRIO MÉDICO'));
+    assert.equal((h.match(/rx-note">/g) || []).length, 2, 'nota só na notificação (2 vias)');
+    assert.equal((h.match(/class="sheet"/g) || []).length, 3, 'uma folha por documento (cada uma com as 2 vias)');
+});
+
+test('cada documento leva só os seus itens e a numeração recomeça em 1', () => {
+    const docs = buildDocuments(items);
+    const h = html(docs);
+    const sheets = h.split('<div class="sheet">').slice(1);
+    assert.ok(sheets[0].includes('Diazepam 10 mg') && !sheets[0].includes('Dipirona') && !sheets[0].includes('Oxandrolona'));
+    assert.ok(sheets[1].includes('Oxandrolona 2,5 mg') && !sheets[1].includes('Diazepam'));
+    assert.ok(sheets[2].includes('Dipirona 500 mg') && sheets[2].includes('Vitamina D') && sheets[2].includes('Beber bastante água'));
+    for (const s of sheets) assert.ok(/med-num">1\./.test(s), 'recomeça em 1.');
+    assert.ok(/med-num">2\./.test(sheets[2]), 'o simples tem 2 medicamentos numerados');
+});
+
+test('rodapé de comprador só nos documentos especiais; título padrão preservado em getPrintHTML', () => {
+    const docs = buildDocuments(items);
+    const sheets = html(docs).split('<div class="sheet">').slice(1);
+    assert.ok(sheets[0].includes('IDENTIFICAÇÃO DO COMPRADOR'));
+    assert.ok(sheets[1].includes('IDENTIFICAÇÃO DO COMPRADOR'));
+    assert.ok(!sheets[2].includes('IDENTIFICAÇÃO DO COMPRADOR'));
+    const antigo = PrescriptionView.getPrintHTML(data, {}, { displayName: 'Dr. Teste' }, 'SIMPLES');
+    assert.ok(antigo.includes('RECEITUÁRIO MÉDICO') && antigo.includes('Dipirona') && antigo.includes('Diazepam'), 'getPrintHTML continua imprimindo tudo num documento');
+    assert.ok(PrescriptionView.getPrintHTML(data, {}, { displayName: 'Dr. Teste' }, 'ESPECIAL').includes('RECEITA DE CONTROLE ESPECIAL'));
+});
+
+test('documento com mais itens que cabem numa página continua a numeração', () => {
+    const muitos = Array.from({ length: 8 }, (_, i) => med('Item ' + (i + 1), null));
+    const h = PrescriptionView.getPrintDocumentsHTML({ name: 'X', items: muitos }, {}, { displayName: 'Dr' }, [{ items: muitos, printType: 'SIMPLES', title: null, note: '' }]);
+    const sheets = h.split('<div class="sheet">').slice(1);
+    assert.equal(sheets.length, 2);
+    assert.ok(/med-num">7\./.test(sheets[1]));
+});

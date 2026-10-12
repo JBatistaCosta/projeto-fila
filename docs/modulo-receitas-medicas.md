@@ -463,6 +463,18 @@ O selo da tela mostra o código (A2, B1, C3...) e o `title` diz o tipo e a reten
 - As duas vias da Receita de Controle Especial permanecem.
 - Pendente: paciente estrangeiro (passaporte no lugar do CPF).
 
+### 11.10 Uma prescrição, vários documentos (Fase 1 do QR/validação)
+
+Ao imprimir, a receita não sai mais "tudo junto com o tipo escolhido": abre a tela **Documentos desta prescrição** (`ui/PrintDocumentsDialog.js`) e o sistema gera **um documento por tipo de receituário** num só trabalho de impressão (`PrescriptionView.getPrintDocumentsHTML`; cada documento tem folha com 2 vias, título, itens e numeração próprios). Lógica em `utils/receitaGroups.js`.
+
+- **Grupos (ordem de risco):** Notificação A (A1–A3), Notificação B (B1–B2), Notificação Especial (C2, C3), Controle Especial (C1, C4, C5, tarja preta), Antimicrobiano, Retenção, Simples. Item sem catálogo (digitado à mão) é simples.
+- **Títulos:** as notificações saem como "PRESCRIÇÃO PARA NOTIFICAÇÃO DE RECEITA A/B/ESPECIAL" com a linha "Transcrever no talonário oficial": não se passam pelo documento oficial.
+- **Observações** acompanham o medicamento anterior (e mudam de documento junto).
+- **Modo manual** ("Agrupamento manual"): cada medicamento ganha um seletor com os destinos permitidos. Regra de segurança (suposição a validar com a vigilância sanitária): notificações e controle especial só levam os próprios itens; itens simples podem ir para antimicrobiano, retenção ou controle especial; **controlado nunca vai para o documento simples**. Desligar o modo manual volta ao automático.
+- Cada documento tem a caixa "Imprimir" (dá para imprimir só um). Cancelar ou Esc não imprimem.
+- `printPrescription('comum'|'especial')` continua imprimindo tudo num documento só, sem a tela (uso programático). `getPrintHTML` mantém a assinatura antiga.
+- Ainda **não** há QR, registro no servidor nem validação (Fases 2 e 3, ver `docs/receita-qrcode-validacao.md`); o agrupamento escolhido não é gravado na receita salva.
+
 ## 12. Modelos de receita por tipo (planejamento)
 
 Decisão registrada com o responsável pelo projeto: **"Com retenção" será um terceiro modelo de impressão**. Conforme a classe

@@ -115,7 +115,7 @@ Pesquisa feita com fontes secundárias (RDC Anvisa 1.000/2025; conselhos e vigil
 
 | Fase | Entrega | Observação |
 |---|---|---|
-| F1 | Agrupamento por tipo + tela "Documentos desta prescrição" (revisar/mover itens) | lógica pura e testável; já útil sem QR |
+| F1 ✅ | Agrupamento por tipo + tela "Documentos desta prescrição" (revisar/mover itens) | feito: `utils/receitaGroups.js`, `ui/PrintDocumentsDialog.js`, `getPrintDocumentsHTML` (ver `modulo-receitas-medicas.md` 11.10) |
 | F2 | Emissão no servidor + QR e código na impressão | função `emitirDocumentosReceita`, regras |
 | F3 | Página e função de verificação | `verificar.html`, `verificarReceita`, limite de consultas |
 | F4 | Cancelar, substituir, expirar | ligação com editar/excluir receita |
