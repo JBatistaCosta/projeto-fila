@@ -58,6 +58,7 @@ import { checkReceitaRequirements, isAnabolizante, isValidCid10 } from '../utils
 import { bindCidSearch } from './CidSearch.js';
 import { searchCid10 } from '../services/cid10SearchService.js';
 import { openPrintDocumentsDialog } from './PrintDocumentsDialog.js';
+import { buildEmissionPayload, attachCodes, emitirDocumentos, qrDataUrl } from '../services/receitaEmissionService.js';
 
 /** Extrai só o nome da classe terapêutica, removendo o código numérico */
 function getTherapeuticClassShort(therapeuticClass) {
@@ -158,6 +159,7 @@ export class PrescriptionModal {
         }
         this.bindBodyMetrics();
         document.getElementById('presc-cpf')?.addEventListener('input', () => this.updateRequirementsNote());
+        this.bindNoCpfFields();
         // CID-10 do item: pesquisa no catálogo oficial, com atalhos dos diagnósticos do atendimento
         this._cidSearch = bindCidSearch(this.container, {
             search: (term) => searchCid10(term),
@@ -171,12 +173,40 @@ export class PrescriptionModal {
         try { return JSON.parse(localStorage.getItem('doctorSettings') || '{}').cpf || ''; } catch { return ''; }
     }
 
+    /** Sem CPF: passaporte (estrangeiro) ou justificativa da ausência do documento, conforme o modo escolhido. */
+    readNoCpfFields() {
+        const mode = document.getElementById('presc-nocpf-mode')?.value || '';
+        const v = (id) => (document.getElementById(id)?.value || '').trim();
+        return {
+            passaporte: mode === 'passaporte' ? v('presc-passaporte') : '',
+            passaportePais: mode === 'passaporte' ? v('presc-passaporte-pais') : '',
+            justificativaSemCpf: mode === 'justificativa' ? v('presc-justificativa') : '',
+        };
+    }
+
+    /** Mostra os campos "Sem CPF" quando a receita exige CPF e ele não foi informado (ou já há passaporte/justificativa). */
+    bindNoCpfFields() {
+        const mode = document.getElementById('presc-nocpf-mode');
+        const show = () => {
+            const m = mode?.value || '';
+            const pass = document.getElementById('presc-passaporte-wrap');
+            const just = document.getElementById('presc-just-wrap');
+            if (pass) pass.style.display = m === 'passaporte' ? 'inline-flex' : 'none';
+            if (just) just.style.display = m === 'justificativa' ? 'inline-flex' : 'none';
+            this.updateRequirementsNote();
+        };
+        mode?.addEventListener('change', show);
+        ['presc-passaporte', 'presc-passaporte-pais', 'presc-justificativa'].forEach(id =>
+            document.getElementById(id)?.addEventListener('input', () => this.updateRequirementsNote()));
+    }
+
     /** Dados obrigatórios conforme os medicamentos da receita (CPF do paciente e do prescritor, e o CID-10 de cada anabolizante). */
     checkRequirements() {
         return checkReceitaRequirements({
             items: this.items,
             patientCpf: document.getElementById('presc-cpf')?.value || '',
             prescriberCpf: this.getPrescriberCpf(),
+            ...this.readNoCpfFields(),
         });
     }
 
@@ -186,6 +216,10 @@ export class PrescriptionModal {
         if (!note) return;
         const r = this.checkRequirements();
         note.classList.toggle('hidden', r.problems.length === 0);
+        const nc = this.readNoCpfFields();
+        const hasCpf = !!(document.getElementById('presc-cpf')?.value || '').replace(/\D/g, '');
+        const row = document.getElementById('presc-nocpf-row');
+        if (row) row.style.display = (r.needs.patientCpf && !hasCpf) || nc.passaporte || nc.justificativaSemCpf ? '' : 'none';
         note.innerHTML = r.problems.map(p => `⚠ ${esc(p)}`).join('<br>');
         const mark = (id, bad) => document.getElementById(id)?.classList.toggle('border-red-400', !!bad);
         mark('presc-cpf', r.needs.patientCpf && r.problems.some(p => p.includes('do paciente')));
@@ -462,7 +496,8 @@ export class PrescriptionModal {
                     cpf: document.getElementById('presc-cpf')?.value || '',
                     weight: document.getElementById('presc-weight')?.value || '',
                     address: document.getElementById('presc-address')?.value || '',
-                    birthdate: document.getElementById('presc-dob')?.value || ''
+                    birthdate: document.getElementById('presc-dob')?.value || '',
+                    ...this.readNoCpfFields()
                 };
 
                 const receitaId = this.patientData?.receitaId || ('rx_' + Date.now() + '_' + Math.random().toString(36).substr(2, 9));
@@ -1873,8 +1908,12 @@ export class PrescriptionModal {
                 : '',
             items: this.items,
             prescriberCpf: this.getPrescriberCpf(),
-            institution: this.institutionData
+            institution: this.institutionData,
+            ...this.readNoCpfFields()
         };
+
+        // Fase 2 do QR: registra os documentos no servidor e imprime com QR/código; sem conexão, imprime "sem verificação"
+        if (documents) documents = await this.emitDocuments(documents, pData);
 
         if (typeof PrescriptionView !== 'undefined' && typeof PrescriptionView.getPrintHTML === 'function') {
             const html = documents
@@ -1885,6 +1924,40 @@ export class PrescriptionModal {
             console.error("Classe PrescriptionView não encontrada!");
             alert("Erro interno: Visualizador de impressão não configurado.");
         }
+    }
+
+    /** Id estável da prescrição durante a edição (reimprimir não gera documentos novos se nada mudou). */
+    getPrescricaoId() {
+        const saved = this.patientData?.receitaId;
+        if (saved) return saved;
+        if (!this._prescricaoId) this._prescricaoId = 'rx_' + Date.now() + '_' + Math.random().toString(36).slice(2, 9);
+        return this._prescricaoId;
+    }
+
+    /** Pede ao servidor os códigos de cada documento e anexa `verification` (QR, código curto, hash). */
+    async emitDocuments(documents, pData) {
+        const institutionId = window.state?.establishmentId ?? null;
+        let codes = null;
+        if (institutionId) {
+            let ds = {};
+            try { ds = JSON.parse(localStorage.getItem('doctorSettings') || '{}'); } catch { /* sem dados do profissional */ }
+            const payload = buildEmissionPayload({
+                institutionId,
+                prescricaoId: this.getPrescricaoId(),
+                documents,
+                patient: { id: this.patientData?.id, name: pData.name, cpf: pData.cpf, passaporte: pData.passaporte, passaportePais: pData.passaportePais, justificativaSemCpf: pData.justificativaSemCpf },
+                emitente: { nome: ds.name || window.state?.userDisplayName || '', conselho: ds.councilCustomAcronym || 'CRM', numero: ds.crm || '', uf: ds.uf || '' },
+            });
+            const res = await emitirDocumentos(payload);
+            if (res.ok) codes = res.documentos;
+            else console.warn('[Receita] emissão indisponível:', res.error || 'offline');
+        }
+        if (!codes) Toast.warning('Sem conexão com o servidor: a receita será impressa sem QR (não verificável).', 6000);
+        const qrs = codes ? await Promise.all(documents.map(d => {
+            const c = codes.find(x => x.ref === (d.id || d.key));
+            return c ? qrDataUrl(c.url) : '';
+        })) : [];
+        return attachCodes(documents, codes, qrs);
     }
 
     /**

@@ -596,3 +596,8 @@ Ver seção 12 (terceiro modelo "com retenção" e demais tipos; depende da tabe
 | `DoctorTemplateEngine.resolveUrgencyItem` só detecta `"[Erro]"` | seção 10 |
 | Fluxo hospitalar, `medication_profiles` e demais partes do `MedicationManager` não analisados | seção 11.6 |
 | Teste em navegador do modal, da posologia estruturada e da impressão | descrições dos PRs da série (teste em navegador não feito) |
+
+### 11.11 QR de verificação e identificação sem CPF (Fase 2)
+
+Ao imprimir, o modal registra os documentos no servidor e a folha sai com QR + código curto + hash (detalhes em `docs/receita-qrcode-validacao.md`, seção 11). Sem conexão, imprime sem QR (faixa "sem verificação eletrônica").
+Sem CPF do paciente em medicamento controlado, a receita aceita **passaporte** (estrangeiro) ou **justificativa da ausência do documento**; o campo aparece sob o cabeçalho quando o CPF é exigido e não foi informado.

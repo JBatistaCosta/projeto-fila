@@ -375,6 +375,15 @@ service cloud.firestore {
       allow read, write: if false;
     }
 
+    // --- RECEITAS COM QR (documentos emitidos e contadores) ---
+    // Acesso exclusivo via Admin SDK (função emitirDocumentosReceita / verificarReceita). Cliente nunca lê nem escreve.
+    match /receita_documentos/{docId} {
+      allow read, write: if false;
+    }
+    match /receita_contadores/{id} {
+      allow read, write: if false;
+    }
+
     // --- 16. SEGREDOS DE UNIDADE (QR/AES-256) ---
     // Contém as chaves de criptografia por instituição.
     // NENHUM cliente pode ler ou escrever — acesso exclusivo do Admin SDK via Cloud Function.

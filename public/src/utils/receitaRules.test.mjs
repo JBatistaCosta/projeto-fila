@@ -72,3 +72,14 @@ test('só um C5 na receita já exige; outros controlados exigem só o CPF do pac
     assert.deepEqual(r.anabolic, ['Oxandrolona']);
     assert.deepEqual(r.controlled, ['Diazepam', 'Oxandrolona']);
 });
+
+test('sem CPF: passaporte (estrangeiro) ou justificativa da ausência do documento', () => {
+    const items = [{ name: 'Diazepam', catalog: { control_type: 'B1' } }];
+    assert.equal(check({ items }).ok, false);
+    assert.equal(check({ items, passaporte: 'AB123456' }).ok, true);
+    assert.equal(check({ items, justificativaSemCpf: 'criança sem CPF' }).ok, true);
+    assert.equal(check({ items, justificativaSemCpf: 'x' }).ok, false);
+    // CPF digitado e inválido continua bloqueando, mesmo com passaporte preenchido
+    assert.equal(check({ items, patientCpf: '111.111.111-11', passaporte: 'AB1' }).ok, false);
+    assert.match(check({ items }).problems[0], /passaporte/);
+});

@@ -2937,3 +2937,90 @@ exports.updateDcbData = onCall(
         return { processed, created, updated, skipped };
     }
 );
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Receita com QR — Fase 2: emissão dos documentos de uma prescrição
+// Registra cada documento (um por receituário) em `receita_documentos/{doc_id}` (coleção só do servidor)
+// e devolve doc_id, código curto, hash e validade para o cliente imprimir o QR. Ver docs/receita-qrcode-validacao.md.
+// Idempotente: reimprimir a mesma prescrição com o mesmo conteúdo devolve os mesmos códigos.
+// ─────────────────────────────────────────────────────────────────────────────
+const receitaDocs = require("./receitaDocs.js");
+
+exports.emitirDocumentosReceita = onCall({ region: 'southamerica-east1', cors: ALLOWED_CORS_ORIGINS }, async (request) => {
+    if (!request.auth) throw new HttpsError('unauthenticated', 'Autenticação obrigatória. Faça login novamente.');
+    const data = request.data || {};
+    const problems = receitaDocs.validateEmissionRequest(data);
+    if (problems.length) throw new HttpsError('invalid-argument', problems[0]);
+
+    const db = getFirestore();
+    const uid = request.auth.uid;
+    const institutionId = String(data.institutionId);
+
+    // Vínculo com a instituição (Super Admin dispensa), como em getUnitSecret
+    if (request.auth.token.isSuperAdmin !== true) {
+        const member = await db.collection(`institutions/${institutionId}/users`).doc(uid).get();
+        if (!member.exists) {
+            logger.warn('emitir_receita_denied', { uid, institutionId });
+            throw new HttpsError('permission-denied', 'Acesso negado: o utilizador não pertence à unidade.');
+        }
+    }
+
+    const instSnap = await db.collection('institutions').doc(institutionId).get();
+    const validityConfig = instSnap.exists ? (instSnap.data().receita_validade || {}) : {};
+    const emitente = {
+        nome: String(data.emitente?.nome || '').slice(0, 120),
+        conselho: String(data.emitente?.conselho || '').slice(0, 20),
+        numero: String(data.emitente?.numero || '').slice(0, 20),
+        uf: String(data.emitente?.uf || '').slice(0, 2),
+    };
+    const iniciais = receitaDocs.patientInitials(data.paciente?.nome);
+    const identificacao = receitaDocs.normalizeIdentification(data.paciente || {});
+    const prescricaoId = String(data.prescricaoId).slice(0, 80);
+    const baseUrl = 'https://fila-atendimento-472912.web.app/v/';
+    const year = new Date().getFullYear();
+    const out = [];
+
+    for (const d of data.documentos) {
+        const itens = d.itens.map(receitaDocs.sanitizeSummary);
+        const content = receitaDocs.canonicalContent({ grupo: d.grupo, itens, emitente, iniciais });
+        const hash = receitaDocs.sha256Hex(content);
+        const chave = receitaDocs.sha256Hex(`${institutionId}|${prescricaoId}|${d.grupo}|${hash}`);
+
+        const existing = await db.collection('receita_documentos').where('chave', '==', chave).limit(1).get();
+        if (!existing.empty) {
+            const doc = existing.docs[0];
+            const x = doc.data();
+            await doc.ref.update({ impressoes: FieldValue.increment(1) });
+            out.push({ ref: d.ref || d.grupo, grupo: d.grupo, doc_id: doc.id, codigoCurto: x.codigoCurto, hash8: x.hash.slice(0, 8), url: baseUrl + doc.id, validoAte: x.validoAte.toDate().toISOString(), numero: x.numero });
+            continue;
+        }
+
+        const now = new Date();
+        const validoAte = receitaDocs.computeValidoAte(now, d.grupo, validityConfig);
+        const docId = receitaDocs.makeDocId();
+        const codigoCurto = receitaDocs.makeShortCode();
+        const counterRef = db.collection('receita_contadores').doc(`${institutionId}_${year}`);
+        const numero = await db.runTransaction(async (tx) => {
+            const snap = await tx.get(counterRef);
+            const next = (snap.exists ? snap.data().ultimo : 0) + 1;
+            tx.set(counterRef, { ultimo: next, institutionId, year }, { merge: true });
+            return next;
+        });
+
+        await db.collection('receita_documentos').doc(docId).set({
+            status: 'valida',
+            grupo: d.grupo,
+            chave, hash, codigoCurto, numero,
+            emitidoEm: FieldValue.serverTimestamp(),
+            validoAte,
+            prescricaoId, instituicaoId: institutionId, emitidoPor: uid,
+            pacienteId: String(data.paciente?.id || '').slice(0, 80),
+            identificacao,
+            resumo: { itens, emitente, unidade: instSnap.exists ? String(instSnap.data().name || instSnap.data().nome || '') : '', pacienteIniciais: iniciais },
+            impressoes: 1,
+            dispensacoes: [],
+        });
+        out.push({ ref: d.ref || d.grupo, grupo: d.grupo, doc_id: docId, codigoCurto, hash8: hash.slice(0, 8), url: baseUrl + docId, validoAte: validoAte.toISOString(), numero });
+    }
+    return { documentos: out };
+});

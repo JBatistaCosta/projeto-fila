@@ -32,10 +32,10 @@ export const exigeCpfPaciente = (controlType) => exigeReceitaEspecial(controlTyp
 
 /**
  * Confere os dados obrigatórios da receita.
- * @param {{ items: object[], patientCpf?: string, prescriberCpf?: string }} r   (o CID-10 é de cada item: `item.cid`)
+ * @param {{ items: object[], patientCpf?: string, prescriberCpf?: string, passaporte?: string, justificativaSemCpf?: string }} r   (o CID-10 é de cada item: `item.cid`)
  * @returns {{ ok: boolean, problems: string[], needs: { patientCpf: boolean, prescriberCpf: boolean, cid: boolean }, controlled: string[], anabolic: string[] }}
  */
-export function checkReceitaRequirements({ items = [], patientCpf = '', prescriberCpf = '' } = {}) {
+export function checkReceitaRequirements({ items = [], patientCpf = '', prescriberCpf = '', passaporte = '', justificativaSemCpf = '' } = {}) {
     const meds = items.filter(i => !i.isObs && i.catalog?.control_type);
     const controlled = meds.filter(i => exigeCpfPaciente(i.catalog.control_type)).map(i => i.name);
     const anabolic = meds.filter(i => isAnabolizante(i.catalog.control_type)).map(i => i.name);
@@ -43,8 +43,15 @@ export function checkReceitaRequirements({ items = [], patientCpf = '', prescrib
     const problems = [];
 
     if (needs.patientCpf) {
-        if (!onlyDigits(patientCpf)) problems.push(`Informe o CPF do paciente (obrigatório para medicamento controlado: ${controlled.join(', ')}).`);
-        else if (!isValidCpf(patientCpf)) problems.push('O CPF do paciente é inválido. Confira os números.');
+        if (onlyDigits(patientCpf)) {
+            if (!isValidCpf(patientCpf)) problems.push('O CPF do paciente é inválido. Confira os números.');
+        } else if (String(passaporte ?? '').trim()) {
+            // estrangeiro: o passaporte substitui o CPF
+        } else if (String(justificativaSemCpf ?? '').trim().length >= 5) {
+            // sem documento: a justificativa da ausência fica registrada na receita
+        } else {
+            problems.push(`Informe o CPF do paciente (obrigatório para medicamento controlado: ${controlled.join(', ')}) ou, se não houver, o passaporte (estrangeiro) ou a justificativa da ausência do documento.`);
+        }
     }
     if (needs.prescriberCpf) {
         if (!onlyDigits(prescriberCpf)) problems.push(`Cadastre o seu CPF em "Dados do profissional" (obrigatório para anabolizante: ${anabolic.join(', ')}).`);
