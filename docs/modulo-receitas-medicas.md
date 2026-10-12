@@ -601,3 +601,5 @@ Ver seção 12 (terceiro modelo "com retenção" e demais tipos; depende da tabe
 
 Ao imprimir, o modal registra os documentos no servidor e a folha sai com QR + código curto + hash (detalhes em `docs/receita-qrcode-validacao.md`, seção 11). Sem conexão, imprime sem QR (faixa "sem verificação eletrônica").
 Sem CPF do paciente em medicamento controlado, a receita aceita **passaporte** (estrangeiro) ou **justificativa da ausência do documento**; o campo aparece sob o cabeçalho quando o CPF é exigido e não foi informado.
+
+**CPF do prescritor na impressão:** sai só no documento que o exige (anabolizante, lista C5); nos demais documentos da prescrição não é impresso.
