@@ -1,0 +1,26 @@
+# Assinatura digital ICP-Brasil das receitas (Fase 6, Etapa A)
+
+## Princípios
+- **A assinatura é ato do médico**: o sistema nunca guarda certificado nem senha, e não assina "por" ele. A chave fica no aparelho/token do médico ou no provedor em nuvem, autorizada por ele.
+- `assinatura.verificada = true` só é gravado **no servidor**, depois do verificador (`functions/signing/verify.js`) aprovar: conteúdo íntegro, assinatura criptográfica válida, certificado dentro da validade, cadeia até uma **AC-Raiz ICP-Brasil**, CPF do certificado = CPF informado em "Dados do profissional" e PDF ligado ao documento (marca `RegexmedDoc` no PDF).
+- **Sem raízes em `functions/signing/icp-roots/`, nada é verificado** (falha segura). As raízes oficiais devem ser baixadas do ITI (acraiz.icpbrasil.gov.br) e conferidas pela impressão digital; este ambiente não conseguiu baixá-las. O workflow manual **"Atualizar AC-Raiz da ICP-Brasil"** (`.github/workflows/update-icp-roots.yml`) baixa do ITI, seleciona só as raízes (autoassinadas, CA, não vencidas) e mostra o SHA-256 de cada uma no resumo do run; com `gravar = true` cria a branch `chore/icp-roots` e um PR em rascunho. **Confira as impressões digitais no site do ITI antes de mesclar.** O workflow não foi executado ainda (os endereços do ITI não puderam ser testados daqui).
+- Tudo atrás da flag `institutions/{id}.receita_assinatura_habilitada = true` (desligada = nada muda).
+
+## Vias
+1. **Enviar PDF assinado por outro programa** (qualquer certificado ICP-Brasil): `baixarPdfReceita` → médico assina (A3, nuvem, Assinador ITI, Adobe) → `enviarPdfAssinadoReceita`.
+2. **Provedor em nuvem (IntegraICP v3: VIDaaS/Valid, BirdID/Soluti…)**: `iniciarAssinaturaNuvem` (lista provedores, PKCE S256) → médico autoriza no app do provedor → retorno com `?code=<credentialId>` → `concluirAssinaturaNuvem` (assina o SHA-256 do PDF, embute o CMS, **verifica** e grava).
+3. (Pendente) Certificado A1 (.pfx) assinado no navegador.
+
+## Interface
+Na lista de receitas salvas que têm QR, o botão ✍️ (✅ quando todos os documentos já estão assinados) abre "Assinar digitalmente": por documento, *Baixar PDF*, *Enviar PDF assinado* e *Assinar com certificado em nuvem* (escolhe o provedor, autoriza no app dele e volta para `/?sessao=…&code=…`, onde o app conclui a assinatura). Exige o CPF em "Dados do profissional". Código: `ui/SignDocumentsDialog.js`, `services/receitaAssinaturaService.js`, `main.js` (`signPrescription`). A marca "assinado" fica em `receitas[].documentos[]` apenas como atalho visual; a verdade é `receita_documentos/{id}.assinatura` (servidor).
+
+## O que NÃO foi testado
+- Chamadas reais ao IntegraICP (exigem o *channel* contratado e homologação). O cliente foi escrito conforme a documentação v3 e testado com respostas simuladas. A política `CMS` do provedor pode não gerar um CMS aceitável para PAdES; o verificador é o árbitro (se reprovar, nada é gravado) e o plano prevê o caminho `RAW` se necessário.
+- Verificação com certificados ICP-Brasil reais (os testes usam uma AC de teste gerada em memória).
+- Validação independente no ITI (validar.iti.gov.br) de um PDF gerado por aqui.
+
+## Configuração do provedor
+Documento Firestore `config_servidor/integraicp` (coleção fechada ao cliente): `{ channelId: "<channel>", baseUrl?: "https://services.integraicp.com.br" }`. Acesso à API: formulário "Solicitar Acesso para API de Integração" da Valid (0800-725-4565).
+
+## Limitação conhecida
+O CPF do médico só existe hoje em "Dados do profissional" (neste computador); o servidor compara o certificado com o CPF **enviado pelo cliente**. O vínculo forte é: só o `emitidoPor` assina e o certificado precisa ser ICP-Brasil válido. Guardar o CPF no perfil do servidor é uma melhoria futura.

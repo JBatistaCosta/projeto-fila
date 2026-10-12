@@ -88,6 +88,8 @@ export function qrBadgeHtml(receita, index, { compact = false } = {}) {
     const badge = cancelado
         ? `<span class="inline-block text-[10px] font-bold bg-red-100 text-red-700 border border-red-300 px-1.5 py-0.5 rounded-full" title="QR cancelado${receita.qr_cancelado.motivo ? ': ' + esc(receita.qr_cancelado.motivo) : ''}">QR cancelado</span>`
         : `<span class="inline-block text-[10px] font-bold bg-emerald-100 text-emerald-700 border border-emerald-300 px-1.5 py-0.5 rounded-full" title="Receita com QR de verificação">QR</span>`;
-    const btn = cancelado ? '' : `<button onclick="window.cancelPrescriptionQr(${index})" class="text-red-600 hover:text-red-800 ${compact ? 'p-1.5 rounded-lg text-xs' : 'p-2 rounded'} bg-red-50 hover:bg-red-100 transition" title="Cancelar QR (mantém a receita no histórico)">🚫</button>`;
+    const assinada = !cancelado && receita.documentos.every(d => d.assinado);
+    const sign = cancelado ? '' : `<button onclick="window.signPrescription(${index})" class="text-blue-700 hover:text-blue-900 ${compact ? 'p-1.5 rounded-lg text-xs' : 'p-2 rounded'} bg-blue-50 hover:bg-blue-100 transition" title="${assinada ? 'Documentos já assinados digitalmente' : 'Assinar digitalmente (ICP-Brasil)'}">${assinada ? '✅' : '✍️'}</button>`;
+    const btn = cancelado ? '' : sign + `<button onclick="window.cancelPrescriptionQr(${index})" class="text-red-600 hover:text-red-800 ${compact ? 'p-1.5 rounded-lg text-xs' : 'p-2 rounded'} bg-red-50 hover:bg-red-100 transition" title="Cancelar QR (mantém a receita no histórico)">🚫</button>`;
     return { badge, btn };
 }

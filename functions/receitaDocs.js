@@ -160,9 +160,14 @@ const SIGNATURE_NONE = { tipo: 'nenhuma', verificada: false };
 
 function signatureInfo(doc) {
     const a = doc?.assinatura;
-    if (a && a.tipo === 'icp-brasil' && a.verificada === true) {
+    // Só conta como assinada: tipo icp-brasil + verificada (booleano true, gravado só pelo verificador do servidor)
+    // + impressão digital do PDF assinado (permite conferir o arquivo).
+    if (a && a.tipo === 'icp-brasil' && a.verificada === true && typeof a.hashPdf === 'string' && a.hashPdf) {
         const quando = toDate(a.assinadoEm);
-        return { digital: true, tipo: 'icp-brasil', signatario: clean(a.signatario), assinadoEm: quando ? quando.toISOString() : null };
+        return {
+            digital: true, tipo: 'icp-brasil', nivel: 'qualificada',
+            signatario: clean(a.signatario), assinadoEm: quando ? quando.toISOString() : null,
+        };
     }
     return { digital: false, tipo: 'nenhuma', signatario: '', assinadoEm: null };
 }

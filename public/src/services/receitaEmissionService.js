@@ -87,6 +87,10 @@ export const temQrAtivo = (receita) => Array.isArray(receita?.documentos) && rec
 /** Une os documentos emitidos agora aos já guardados na receita (sem repetir o mesmo doc_id). */
 export function mergeDocumentos(atuais = [], novos = []) {
     const map = new Map();
-    for (const d of [...(atuais || []), ...(novos || [])]) if (d?.doc_id) map.set(d.doc_id, { doc_id: d.doc_id, grupo: d.grupo, codigoCurto: d.codigoCurto, hash8: d.hash8, validoAte: d.validoAte });
+    for (const d of [...(atuais || []), ...(novos || [])]) {
+        if (!d?.doc_id) continue;
+        const assinado = d.assinado || map.get(d.doc_id)?.assinado; // reimprimir não apaga a marca de assinada
+        map.set(d.doc_id, { doc_id: d.doc_id, grupo: d.grupo, codigoCurto: d.codigoCurto, hash8: d.hash8, validoAte: d.validoAte, ...(assinado ? { assinado: true } : {}) });
+    }
     return [...map.values()];
 }
