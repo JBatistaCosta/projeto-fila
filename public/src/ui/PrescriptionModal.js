@@ -58,7 +58,7 @@ import { checkReceitaRequirements, isAnabolizante, isValidCid10 } from '../utils
 import { bindCidSearch } from './CidSearch.js';
 import { searchCid10 } from '../services/cid10SearchService.js';
 import { openPrintDocumentsDialog } from './PrintDocumentsDialog.js';
-import { buildEmissionPayload, attachCodes, emitirDocumentos, qrDataUrl } from '../services/receitaEmissionService.js';
+import { buildEmissionPayload, attachCodes, emitirDocumentos, qrDataUrl, mergeDocumentos } from '../services/receitaEmissionService.js';
 
 /** Extrai só o nome da classe terapêutica, removendo o código numérico */
 function getTherapeuticClassShort(therapeuticClass) {
@@ -120,6 +120,8 @@ export class PrescriptionModal {
         this.patientData = patientData;
         this.items = [];
         this._isViewOnly = isViewOnly;
+        this._prescricaoId = null;   // id estável da receita nesta abertura (emissão de QR e Salvar usam o mesmo)
+        this._emitted = [];          // documentos (QR) emitidos nesta abertura
 
         this.render(patientData);
 
@@ -500,10 +502,16 @@ export class PrescriptionModal {
                     ...this.readNoCpfFields()
                 };
 
-                const receitaId = this.patientData?.receitaId || ('rx_' + Date.now() + '_' + Math.random().toString(36).substr(2, 9));
+                // Mesmo id da emissão do QR: é o que liga a receita salva aos documentos verificáveis (cancelar/substituir)
+                const receitaId = this.getPrescricaoId();
+                const documentos = mergeDocumentos(this.patientData?.documentos, this._emitted);
+                const emitiuNovos = documentos.length > (this.patientData?.documentos?.length || 0);
 
                 this.onSave({
                     id: receitaId,
+                    ...(documentos.length ? { documentos } : {}),
+                    // QR cancelado antes: se este salvamento trouxe documentos novos, deixa de estar cancelado
+                    ...(this.patientData?.qr_cancelado && !emitiuNovos ? { qr_cancelado: this.patientData.qr_cancelado } : {}),
                     items: [...this.items],
                     summary: summary,
                     date: new Date().toLocaleDateString('pt-BR'),
@@ -1957,6 +1965,7 @@ export class PrescriptionModal {
             else console.warn('[Receita] emissão indisponível:', res.error || 'offline');
         }
         if (!codes) Toast.warning('Sem conexão com o servidor: a receita será impressa sem QR (não verificável).', 6000);
+        else this._emitted = mergeDocumentos(this._emitted, codes);
         const qrs = codes ? await Promise.all(documents.map(d => {
             const c = codes.find(x => x.ref === (d.id || d.key));
             return c ? qrDataUrl(c.url) : '';

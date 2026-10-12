@@ -61,3 +61,32 @@ export async function qrDataUrl(url, size = 160) {
         return await window.QRCode.toDataURL(url, { width: size, margin: 1, errorCorrectionLevel: 'M' });
     } catch { return ''; }
 }
+
+/** Cancela os documentos (QR) de uma receita no servidor. Nunca lança: `{ ok:true, ...contagens }` ou `{ ok:false, offline, error, negado }`. */
+export async function cancelarDocumentos({ institutionId, prescricaoId, motivo }, { timeoutMs = 10000 } = {}, deps = {}) {
+    try {
+        if (typeof navigator !== 'undefined' && navigator.onLine === false) return { ok: false, offline: true };
+        const call = deps.call || (async (payload) => {
+            const [{ functions }, { httpsCallable }] = await Promise.all([
+                import('../config/firebase.js'),
+                import('https://www.gstatic.com/firebasejs/11.6.1/firebase-functions.js'),
+            ]);
+            return (await httpsCallable(functions, 'cancelarDocumentosReceita', { timeout: timeoutMs })(payload)).data;
+        });
+        const r = await call({ institutionId, prescricaoId, motivo });
+        return { ok: true, cancelados: r?.cancelados ?? 0, jaCancelados: r?.jaCancelados ?? 0, ignorados: r?.ignorados ?? 0, negados: r?.negados ?? 0 };
+    } catch (error) {
+        const code = String(error?.code || '');
+        return { ok: false, offline: false, negado: code.includes('permission-denied'), naoEncontrado: code.includes('not-found'), error: error?.message || String(error) };
+    }
+}
+
+/** Documentos (QR) de uma receita salva ainda sem cancelamento registrado? (receitas antigas não têm `documentos`) */
+export const temQrAtivo = (receita) => Array.isArray(receita?.documentos) && receita.documentos.length > 0 && !receita.qr_cancelado;
+
+/** Une os documentos emitidos agora aos já guardados na receita (sem repetir o mesmo doc_id). */
+export function mergeDocumentos(atuais = [], novos = []) {
+    const map = new Map();
+    for (const d of [...(atuais || []), ...(novos || [])]) if (d?.doc_id) map.set(d.doc_id, { doc_id: d.doc_id, grupo: d.grupo, codigoCurto: d.codigoCurto, hash8: d.hash8, validoAte: d.validoAte });
+    return [...map.values()];
+}

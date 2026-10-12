@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { buildEmissionPayload, attachCodes, emitirDocumentos, qrDataUrl } from './receitaEmissionService.js';
+import { buildEmissionPayload, attachCodes, emitirDocumentos, qrDataUrl, cancelarDocumentos, temQrAtivo, mergeDocumentos } from './receitaEmissionService.js';
 
 const docs = [
     { id: 'notifB', key: 'notifB', items: [{ name: 'Diazepam', total: '30 comprimidos', cid: 'F41' }, { name: 'obs', isObs: true }] },
@@ -32,4 +32,30 @@ test('offline: não lança e avisa', async () => {
 });
 test('qrDataUrl sem biblioteca devolve vazio', async () => {
     assert.equal(await qrDataUrl('https://x'), '');
+});
+
+test('cancelarDocumentos: sucesso, negado e erro nunca lançam', async () => {
+    const ok = await cancelarDocumentos({ institutionId: 'i', prescricaoId: 'p', motivo: 'Erro de dose' }, {}, { call: async () => ({ cancelados: 2, jaCancelados: 0, ignorados: 1, negados: 0 }) });
+    assert.deepEqual(ok, { ok: true, cancelados: 2, jaCancelados: 0, ignorados: 1, negados: 0 });
+    const neg = await cancelarDocumentos({}, {}, { call: async () => { const e = new Error('x'); e.code = 'functions/permission-denied'; throw e; } });
+    assert.equal(neg.ok, false); assert.equal(neg.negado, true);
+    const nf = await cancelarDocumentos({}, {}, { call: async () => { const e = new Error('x'); e.code = 'functions/not-found'; throw e; } });
+    assert.equal(nf.naoEncontrado, true);
+    const rede = await cancelarDocumentos({}, {}, { call: async () => { throw new Error('rede'); } });
+    assert.deepEqual([rede.ok, rede.negado], [false, false]);
+});
+test('cancelarDocumentos: sem internet avisa offline', async () => {
+    const orig = Object.getOwnPropertyDescriptor(globalThis, 'navigator');
+    Object.defineProperty(globalThis, 'navigator', { value: { onLine: false }, configurable: true });
+    assert.deepEqual(await cancelarDocumentos({}), { ok: false, offline: true });
+    if (orig) Object.defineProperty(globalThis, 'navigator', orig); else delete globalThis.navigator;
+});
+test('temQrAtivo e mergeDocumentos', () => {
+    assert.equal(temQrAtivo({}), false);
+    assert.equal(temQrAtivo({ documentos: [] }), false);
+    assert.equal(temQrAtivo({ documentos: [{ doc_id: 'a' }] }), true);
+    assert.equal(temQrAtivo({ documentos: [{ doc_id: 'a' }], qr_cancelado: { em: 'x' } }), false);
+    const m = mergeDocumentos([{ doc_id: 'a', grupo: 'simples', extra: 'x' }], [{ doc_id: 'a', grupo: 'simples' }, { doc_id: 'b', grupo: 'notifB', codigoCurto: 'K', hash8: 'h', validoAte: 'v' }]);
+    assert.deepEqual(m.map(d => d.doc_id), ['a', 'b']);
+    assert.equal('extra' in m[0], false);
 });

@@ -2985,9 +2985,11 @@ exports.emitirDocumentosReceita = onCall({ region: 'southamerica-east1', cors: A
         const hash = receitaDocs.sha256Hex(content);
         const chave = receitaDocs.sha256Hex(`${institutionId}|${prescricaoId}|${d.grupo}|${hash}`);
 
-        const existing = await db.collection('receita_documentos').where('chave', '==', chave).limit(1).get();
-        if (!existing.empty) {
-            const doc = existing.docs[0];
+        // Reaproveita só documento ainda válido: cancelado, substituído ou expirado ⇒ emite um novo
+        const existing = await db.collection('receita_documentos').where('chave', '==', chave).limit(10).get();
+        const reusable = existing.docs.find(x => receitaDocs.effectiveStatus(x.data()) === 'valida');
+        if (reusable) {
+            const doc = reusable;
             const x = doc.data();
             await doc.ref.update({ impressoes: FieldValue.increment(1) });
             out.push({ ref: d.ref || d.grupo, grupo: d.grupo, doc_id: doc.id, codigoCurto: x.codigoCurto, hash8: x.hash.slice(0, 8), url: receitaDocs.verificationUrl(doc.id), assinatura: receitaDocs.signatureInfo(x), validoAte: x.validoAte.toDate().toISOString(), numero: x.numero });
@@ -3020,9 +3022,60 @@ exports.emitirDocumentosReceita = onCall({ region: 'southamerica-east1', cors: A
             impressoes: 1,
             dispensacoes: [],
         });
-        out.push({ ref: d.ref || d.grupo, grupo: d.grupo, doc_id: docId, codigoCurto, hash8: hash.slice(0, 8), url: receitaDocs.verificationUrl(docId), assinatura: receitaDocs.signatureInfo({}), validoAte: validoAte.toISOString(), numero });
+        // Fase 4: versões anteriores do mesmo grupo desta prescrição passam a "substituída" (outros grupos não são tocados)
+        const previous = await db.collection('receita_documentos')
+            .where('prescricaoId', '==', prescricaoId).where('grupo', '==', d.grupo).where('status', '==', 'valida').get();
+        const toReplace = receitaDocs.planSupersede(
+            previous.docs.filter(x => x.data().instituicaoId === institutionId).map(x => ({ id: x.id, grupo: x.data().grupo, status: x.data().status })),
+            { id: docId, grupo: d.grupo });
+        if (toReplace.length) {
+            const batch = db.batch();
+            toReplace.forEach(id => batch.update(db.collection('receita_documentos').doc(id), { status: 'substituida', substituidoPor: docId, substituidoEm: FieldValue.serverTimestamp() }));
+            await batch.commit();
+        }
+        out.push({ ref: d.ref || d.grupo, grupo: d.grupo, doc_id: docId, codigoCurto, hash8: hash.slice(0, 8), url: receitaDocs.verificationUrl(docId), assinatura: receitaDocs.signatureInfo({}), validoAte: validoAte.toISOString(), numero, substituidos: toReplace.length });
     }
     return { documentos: out };
+});
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Receita com QR — Fase 4: cancelar os documentos de uma prescrição (só o médico que emitiu, com motivo)
+// O motivo fica no registro (auditoria) e NÃO aparece na página pública. Idempotente.
+// ─────────────────────────────────────────────────────────────────────────────
+exports.cancelarDocumentosReceita = onCall({ region: 'southamerica-east1', cors: ALLOWED_CORS_ORIGINS }, async (request) => {
+    if (!request.auth) throw new HttpsError('unauthenticated', 'Autenticação obrigatória. Faça login novamente.');
+    const data = request.data || {};
+    const problems = receitaDocs.validateCancelRequest(data);
+    if (problems.length) throw new HttpsError('invalid-argument', problems[0]);
+
+    const db = getFirestore();
+    const uid = request.auth.uid;
+    const institutionId = String(data.institutionId);
+    const prescricaoId = String(data.prescricaoId).slice(0, 80);
+    const motivo = String(data.motivo).replace(/\s+/g, ' ').trim().slice(0, receitaDocs.CANCEL_REASON_MAX);
+
+    if (request.auth.token.isSuperAdmin !== true) {
+        const member = await db.collection(`institutions/${institutionId}/users`).doc(uid).get();
+        if (!member.exists) throw new HttpsError('permission-denied', 'Acesso negado: o utilizador não pertence à unidade.');
+    }
+
+    const snap = await db.collection('receita_documentos').where('prescricaoId', '==', prescricaoId).get();
+    const mine = snap.docs.filter(x => x.data().instituicaoId === institutionId);
+    if (!mine.length) throw new HttpsError('not-found', 'Nenhum documento com QR foi encontrado para esta receita.');
+
+    const plan = receitaDocs.planCancel(mine.map(x => ({ id: x.id, emitidoPor: x.data().emitidoPor, status: x.data().status })), uid);
+    if (!plan.cancelar.length && !plan.jaCancelados.length && plan.negados.length) {
+        logger.warn('cancelar_receita_negado', { uid, institutionId, prescricaoId });
+        throw new HttpsError('permission-denied', 'Só o médico que emitiu o documento pode cancelá-lo.');
+    }
+    if (plan.cancelar.length) {
+        const batch = db.batch();
+        plan.cancelar.forEach(id => batch.update(db.collection('receita_documentos').doc(id), {
+            status: 'cancelada', canceladoEm: FieldValue.serverTimestamp(), canceladoPor: uid, motivoCancelamento: motivo,
+        }));
+        await batch.commit();
+    }
+    return { cancelados: plan.cancelar.length, jaCancelados: plan.jaCancelados.length, ignorados: plan.ignorados.length, negados: plan.negados.length };
 });
 
 // ─────────────────────────────────────────────────────────────────────────────

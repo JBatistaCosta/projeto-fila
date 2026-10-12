@@ -611,3 +611,7 @@ O QR da receita abre `/v/{código}`: a página pública mostra se a receita é v
 ### 11.13 Aviso de assinatura digital e QR opcional
 
 A receita impressa e a página de verificação informam se há **assinatura digital** do médico. Hoje nenhuma receita é assinada digitalmente: o aviso diz "NÃO — válida somente com assinatura manuscrita do médico". A tela "Documentos desta prescrição" tem a caixa "Imprimir com QR de verificação" (padrão ligada); desligada, sai só o papel para assinar à mão. Detalhes em `docs/receita-qrcode-validacao.md`, seção 13.
+
+### 11.14 Cancelar, substituir e expirar o QR (Fase 4)
+
+Na lista de receitas com QR aparece o selo **QR** e o botão **🚫 Cancelar QR** (motivo obrigatório; só o médico que emitiu). Excluir uma receita cancela o QR antes; se não for possível, o sistema pergunta se deve excluir mesmo assim. Editar e reimprimir com conteúdo diferente substitui o documento anterior do mesmo tipo (a página mostra "SUBSTITUÍDA"). A validade vence sozinha (EXPIRADA). Detalhes em `docs/receita-qrcode-validacao.md`, seção 14.

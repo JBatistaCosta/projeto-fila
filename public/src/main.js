@@ -72,6 +72,8 @@ import { nursingModule, initNursingModule, batchCloseAttendances } from './modul
 import { doctorTemplateEngine } from './services/DoctorTemplateEngine.js';
 import { initRegulationModule } from './modules/regulationModule.js';
 import { initSecurityModule, validateSessionOnRefresh, globalLogout } from './modules/securityModule.js';
+import { askCancelQrReason, askDeleteWithoutCancel, qrBadgeHtml } from './ui/CancelQrDialog.js';
+import { cancelarDocumentos, temQrAtivo } from './services/receitaEmissionService.js';
 
 // Expor módulos para escopo global (handlers HTML baseados em strings)
 window.initPharmacyModule = initPharmacyModule;
@@ -7765,12 +7767,12 @@ window.renderPrescriptions = function () {
         return;
     }
 
-    list.innerHTML = window.savedPrescriptions.map((p, index) => `
+    list.innerHTML = window.savedPrescriptions.map((p, index) => { const qr = qrBadgeHtml(p, index); return `
         <div class="flex justify-between items-center bg-gray-50 p-3 border rounded shadow-sm hover:shadow transition mb-2">
             <div class="flex items-center gap-3">
                 <span class="text-2xl bg-blue-100 p-2 rounded-lg text-blue-600">📄</span>
                 <div>
-                    <div class="text-xs text-gray-400">${p.date} às ${p.time}</div>
+                    <div class="text-xs text-gray-400">${p.date} às ${p.time} ${qr.badge}</div>
                     <div class="font-bold text-sm text-gray-800 line-clamp-1">${p.summary || 'Receita Médica'}</div>
                 </div>
             </div>
@@ -7779,10 +7781,11 @@ window.renderPrescriptions = function () {
                 
                 <button onclick="window.viewPrescription(${index})" class="text-blue-500 hover:text-blue-700 p-2 bg-blue-100 rounded" title="Visualizar">👁️</button>
                 <button onclick="window.editPrescription(${index})" class="text-yellow-600 hover:text-yellow-700 p-2 bg-yellow-100 rounded" title="Editar">✏️</button>
+                ${qr.btn}
                 <button onclick="window.deletePrescription(${index})" class="text-red-500 hover:text-red-700 p-2 bg-red-100 rounded" title="Excluir">🗑️</button>
             </div>
         </div>
-    `).join('');
+    `; }).join('');
 };
 
 // 25/02/2026 17:39 - Função para desenhar a lista de receitas na tela do médico
@@ -7917,15 +7920,52 @@ window.editPrescription = function (index) {
         }
     };
 
-    const patientDataParaEdicao = { ...p.patient, receitaId: p.id };
+    const patientDataParaEdicao = { ...p.patient, receitaId: p.id, documentos: p.documentos, qr_cancelado: p.qr_cancelado };
     state.prescModal.open(patientDataParaEdicao, false); // false = modo edição
     state.prescModal.items = [...p.items];
     state.prescModal.refreshList();
 };
 
+// Cancelar o QR (documentos verificáveis) de uma receita salva, com motivo; a receita fica no histórico
+window.cancelPrescriptionQr = async function (index) {
+    const rx = window.savedPrescriptions[index];
+    if (!rx || !temQrAtivo(rx)) return;
+    const motivo = await askCancelQrReason();
+    if (!motivo) return;
+    const r = await cancelarDocumentos({ institutionId: state.establishmentId, prescricaoId: rx.id, motivo });
+    if (!r.ok) {
+        if (r.negado) return Toast.error('Só o médico que emitiu este QR pode cancelá-lo.');
+        if (r.offline) return Toast.error('Sem conexão com a internet: o QR não foi cancelado. Tente de novo quando voltar.');
+        return Toast.error('Não foi possível cancelar o QR agora. Tente novamente.');
+    }
+    rx.qr_cancelado = { em: new Date().toISOString(), motivo };
+    window.renderPrescriptions();
+    try {
+        await updateDoc(doc(db, `institutions/${state.establishmentId}/patients`, rx.patient.id), { receitas: JSON.parse(JSON.stringify(window.savedPrescriptions)) });
+        Toast.success('QR cancelado. A receita continua no histórico.');
+    } catch (error) {
+        console.error(error);
+        Toast.warning('QR cancelado no servidor, mas não foi possível atualizar o histórico. Recarregue a tela.');
+    }
+};
+
 window.deletePrescription = function (index) {
-    const patientId = window.savedPrescriptions[index].patient.id;
+    const rx = window.savedPrescriptions[index];
+    const patientId = rx.patient.id;
     showConfirmationModal("Tem certeza que deseja excluir esta receita?", async () => {
+        // Receita com QR ativo: cancela os documentos antes de excluir; se não der, o médico decide
+        if (temQrAtivo(rx)) {
+            for (;;) {
+                const r = await cancelarDocumentos({ institutionId: state.establishmentId, prescricaoId: rx.id, motivo: 'Receita excluída pelo médico' });
+                if (r.ok || r.naoEncontrado) break;
+                const motivoFalha = r.negado ? 'Este QR foi emitido por outro médico e só ele pode cancelá-lo.' : (r.offline ? 'Sem conexão com a internet.' : 'O servidor não respondeu.');
+                const escolha = await askDeleteWithoutCancel(motivoFalha);
+                if (escolha === 'retry') continue;
+                if (escolha === 'delete') break;
+                hideModal();
+                return;
+            }
+        }
         window.savedPrescriptions.splice(index, 1);
         window.renderPrescriptions();
 
@@ -7966,7 +8006,7 @@ window.printSavedPrescription = function (index) {
     const p = window.savedPrescriptions[index];
 
     // 2. Abrimos o modal com os dados do paciente (como se fôssemos visualizar)
-    state.prescModal.open(p.patient);
+    state.prescModal.open({ ...p.patient, receitaId: p.id, documentos: p.documentos, qr_cancelado: p.qr_cancelado });   // mesmo id: reimprimir reaproveita os códigos do QR
     state.prescModal.items = [...p.items];
     state.prescModal.refreshList();
 

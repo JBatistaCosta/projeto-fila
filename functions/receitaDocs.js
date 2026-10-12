@@ -176,6 +176,52 @@ function verificationUrl(docId, base = VERIFICATION_BASE_URL) {
     return `${String(base).replace(/\/+$/, '')}/${docId}`;
 }
 
+// ── Ciclo de vida: substituir e cancelar (Fase 4) ──────────────────────────────────────────────────
+/**
+ * Ao emitir um documento novo, os documentos do MESMO grupo da MESMA prescrição que ainda estão válidos viram "substituída".
+ * Documentos de outro grupo (ou que não foram impressos agora) não são tocados.
+ * @param {Array<{id:string, status?:string, grupo?:string}>} existentes  documentos já registrados para a prescrição
+ * @param {{ id: string, grupo: string }} novo
+ * @returns {string[]} ids a marcar como substituídos
+ */
+function planSupersede(existentes = [], novo = {}) {
+    return existentes
+        .filter(d => d && d.id !== novo.id && d.grupo === novo.grupo && (d.status === 'valida' || d.status === undefined))
+        .map(d => d.id);
+}
+
+const CANCEL_REASON_MIN = 5;
+const CANCEL_REASON_MAX = 300;
+
+/** Valida o pedido de cancelamento; devolve a lista de problemas. */
+function validateCancelRequest(data = {}) {
+    const problems = [];
+    if (!clean(data.institutionId)) problems.push('institutionId é obrigatório.');
+    if (!clean(data.prescricaoId)) problems.push('prescricaoId é obrigatório.');
+    const motivo = clean(data.motivo);
+    if (motivo.length < CANCEL_REASON_MIN) problems.push(`Informe o motivo do cancelamento (mínimo ${CANCEL_REASON_MIN} caracteres).`);
+    if (motivo.length > CANCEL_REASON_MAX) problems.push(`O motivo é longo demais (máximo ${CANCEL_REASON_MAX} caracteres).`);
+    return problems;
+}
+
+/**
+ * Decide o que fazer com cada documento de uma prescrição ao cancelar. Só o médico que emitiu cancela.
+ * @returns {{ cancelar: string[], jaCancelados: string[], ignorados: string[], negados: string[] }}
+ *   cancelar: válidos do próprio emitente; jaCancelados: já estavam cancelados; ignorados: substituídos (não há o que cancelar);
+ *   negados: emitidos por outro médico.
+ */
+function planCancel(docs = [], uid) {
+    const out = { cancelar: [], jaCancelados: [], ignorados: [], negados: [] };
+    for (const d of docs) {
+        if (!d) continue;
+        if (d.emitidoPor !== uid) { out.negados.push(d.id); continue; }
+        if (d.status === 'cancelada') out.jaCancelados.push(d.id);
+        else if (d.status === 'substituida') out.ignorados.push(d.id);
+        else out.cancelar.push(d.id);
+    }
+    return out;
+}
+
 /** Limite de consultas: janela de 1 minuto por IP. */
 const RATE_LIMIT_PER_MINUTE = 30;
 const minuteBucket = (now = new Date()) => Math.floor(now.getTime() / 60000);
@@ -189,4 +235,5 @@ module.exports = {
     GRUPOS, DEFAULT_VALIDITY_DAYS, makeDocId, makeShortCode, patientInitials, sanitizeSummary,
     canonicalContent, sha256Hex, validityDays, computeValidoAte, normalizeIdentification, validateEmissionRequest,
     GRUPO_LABEL, SIGNATURE_NONE, signatureInfo, VERIFICATION_BASE_URL, verificationUrl, isValidDocId, normalizeShortCode, effectiveStatus, toPublicView, RATE_LIMIT_PER_MINUTE, minuteBucket, clientIp,
+    planSupersede, validateCancelRequest, planCancel, CANCEL_REASON_MIN, CANCEL_REASON_MAX,
 };
