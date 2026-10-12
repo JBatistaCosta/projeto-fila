@@ -1,0 +1,93 @@
+// Teste de navegador da tela "Documentos desta prescrição" (ui/PrintDocumentsDialog.js): agrupamento automático,
+// modo manual (destinos permitidos), escolha de documentos e cancelamento. Sem Firebase.
+// Como rodar: ver posologyBlocks.e2e.mjs (PW_CHROMIUM=... node tests/browser/printDocuments.e2e.mjs; SHOTS=<pasta> grava imagens).
+import http from 'node:http';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import assert from 'node:assert/strict';
+
+const root = fileURLToPath(new URL('../../public', import.meta.url));
+const types = { '.js': 'text/javascript', '.css': 'text/css', '.html': 'text/html' };
+const PORT = 8769;
+const html = `<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"></head><body style="font-family:sans-serif;background:#e5e7eb">
+<script type="module">
+ import { openPrintDocumentsDialog } from '/src/ui/PrintDocumentsDialog.js';
+ const med = (name, ct, tc = '', total = '1 caixa') => ({ name, usage: 'u', total, catalog: ct ? { control_type: ct, therapeutic_class: tc } : null });
+ window.items = [med('Dipirona 500 mg comprimido', 'Tarja Vermelha', '', '20 comprimidos'), { name: '', usage: 'Tomar com água', isObs: true },
+   med('Diazepam 10 mg comprimido', 'B1', '', '30 comprimidos'), med('Oxandrolona 2,5 mg comprimido', 'C5', '', '60 comprimidos'),
+   med('Amoxicilina 500 mg cápsula', 'Tarja Vermelha', 'J01C1 - Penicilinas', '21 cápsulas')];
+ window.open = () => { window.result = undefined; window.p = openPrintDocumentsDialog(window.items).then(r => { window.result = r; return r; }); };
+ window.ready = true;
+</script></body></html>`;
+const srv = http.createServer((req, res) => {
+  if (req.url === '/test.html') { res.setHeader('content-type', 'text/html'); return res.end(html); }
+  const f = path.join(root, decodeURIComponent(req.url.split('?')[0]));
+  if (!f.startsWith(root) || !fs.existsSync(f) || fs.statSync(f).isDirectory()) { res.statusCode = 404; return res.end('nf'); }
+  res.setHeader('content-type', types[path.extname(f)] || 'application/octet-stream'); res.end(fs.readFileSync(f));
+});
+await new Promise(r => srv.listen(PORT, r));
+const { chromium } = await import('playwright-core');
+const browser = await chromium.launch({ executablePath: process.env.PW_CHROMIUM || undefined, args: ['--no-sandbox'] });
+const pg = await (await browser.newContext({ viewport: { width: 1000, height: 900 } })).newPage();
+const errors = []; pg.on('pageerror', e => errors.push(e.message));
+pg.on('response', r => { if (r.status() >= 400 && !r.url().endsWith('/favicon.ico')) errors.push(r.status() + ' ' + r.url()); });
+await pg.goto(`http://localhost:${PORT}/test.html`); await pg.waitForFunction(() => window.ready);
+const shot = async (name) => { if (process.env.SHOTS) { await pg.waitForTimeout(250); await pg.screenshot({ path: path.join(process.env.SHOTS, name + '.png') }); } };
+const docKeys = () => pg.$$eval('.pd-doc', els => els.map(e => e.dataset.doc));
+const doc = (k) => pg.locator(`.pd-doc[data-doc="${k}"]`);
+const optionsOf = (k, name) => doc(k).locator('.pd-it', { hasText: name }).locator('select option').allTextContents();
+let n = 0; const step = (t) => console.log(`ok ${++n} - ${t}`);
+
+await pg.evaluate(() => window.open());
+await pg.locator('.pd-card').waitFor();
+assert.deepEqual(await docKeys(), ['notifB', 'controleEsp', 'antimicrobiano', 'simples']);
+assert.equal(await pg.locator('select.pd-sel').count(), 0);
+assert.match(await doc('simples').textContent(), /Dipirona[\s\S]*obs\.: Tomar com água/);
+assert.match(await doc('notifB').textContent(), /Transcrever no talonário oficial/);
+await shot('docs-automatico');
+step('automático: 4 documentos em ordem de risco, observação junto do medicamento, nota do talonário');
+
+await pg.locator('[data-pd="manual"]').check();
+assert.equal(await pg.locator('select.pd-sel').count(), 4);
+assert.deepEqual(await optionsOf('notifB', 'Diazepam'), ['Notificação de Receita B']);
+assert.deepEqual(await optionsOf('controleEsp', 'Oxandrolona'), ['Receita de Controle Especial']);
+const dip = await optionsOf('simples', 'Dipirona');
+assert.ok(dip.includes('Receita de Controle Especial') && dip.includes('Receituário Simples') && !dip.some(o => o.includes('Notificação')));
+step('manual: controlado só tem o próprio documento; simples pode subir de rigor, nunca para notificação');
+
+await doc('simples').locator('.pd-it', { hasText: 'Dipirona' }).locator('select').selectOption('controleEsp');
+assert.deepEqual(await docKeys(), ['notifB', 'controleEsp', 'antimicrobiano']);
+assert.match(await doc('controleEsp').textContent(), /Dipirona[\s\S]*obs\.: Tomar com água/);
+assert.match(await pg.locator('.pd-warn').textContent(), /1 medicamento\(s\) movido/);
+await shot('docs-manual');
+step('mover Dipirona para Controle Especial leva a observação e some o documento simples vazio');
+
+await doc('antimicrobiano').locator('[data-pd="toggle"]').uncheck();
+assert.match(await pg.locator('.pd-foot').textContent(), /3 documento\(s\) · 2 selecionado\(s\)/);
+await pg.locator('[data-pd="print"]').click();
+const r = await pg.evaluate(() => window.p.then(x => x.map(d => ({ key: d.key, items: d.items.map(i => i.name || i.usage) }))));
+assert.deepEqual(r.map(d => d.key), ['notifB', 'controleEsp']);
+assert.ok(r[1].items.includes('Dipirona 500 mg comprimido') && !JSON.stringify(r).includes('Amoxicilina'));
+step('desmarcar um documento o tira da impressão; o resultado traz só os escolhidos');
+
+await pg.evaluate(() => window.open());
+await pg.locator('.pd-card').waitFor();
+await pg.locator('[data-pd="manual"]').check();
+await doc('simples').locator('.pd-it', { hasText: 'Dipirona' }).locator('select').selectOption('controleEsp');
+await pg.locator('[data-pd="manual"]').uncheck();
+assert.deepEqual(await docKeys(), ['notifB', 'controleEsp', 'antimicrobiano', 'simples']);
+step('desligar o modo manual volta ao agrupamento automático');
+
+await pg.locator('[data-pd="cancel"]').click();
+assert.equal(await pg.evaluate(() => window.p), null);
+await pg.evaluate(() => window.open());
+await pg.locator('.pd-card').waitFor();
+await pg.keyboard.press('Escape');
+assert.equal(await pg.evaluate(() => window.p), null);
+assert.equal(await pg.locator('.pd-overlay').count(), 0);
+step('Cancelar e Esc fecham sem imprimir');
+
+assert.deepEqual(errors, [], 'erros no navegador: ' + errors.join('; '));
+await browser.close(); srv.close();
+console.log(`\n${n} passos ok`);

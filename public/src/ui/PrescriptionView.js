@@ -360,7 +360,17 @@ export const PrescriptionView = {
     /**
      * Gera o HTML completo para impressão
      */
+    /** Um documento só, com todos os itens (compatibilidade): `type` 'SIMPLES' ou 'ESPECIAL'. */
     getPrintHTML(data, config, authUser, type = 'SIMPLES') {
+        const printType = String(type || '').toUpperCase() === 'ESPECIAL' ? 'ESPECIAL' : 'SIMPLES';
+        return this.getPrintDocumentsHTML(data, config, authUser, [{ items: data.items, printType, title: null, note: '' }]);
+    },
+
+    /**
+     * Vários documentos num só trabalho de impressão (uma prescrição, um documento por tipo de receituário).
+     * @param {Array<{ items: object[], printType: 'SIMPLES'|'ESPECIAL', title?: string|null, note?: string }>} documents
+     */
+    getPrintDocumentsHTML(data, config, authUser, documents) {
         const now = new Date();
         const TZ = 'America/Sao_Paulo';
         const dateString = now.toLocaleDateString('pt-BR', { timeZone: TZ, day: '2-digit', month: 'long', year: 'numeric' });
@@ -386,35 +396,32 @@ export const PrescriptionView = {
             uf: config?.uf || ''
         };
 
-        const isSpecial = type && type.toUpperCase() === 'ESPECIAL';
-        // Ajuste dinâmico: Observações ocupam menos espaço visual, mas vamos manter fixo por segurança
-        const itemsPerPage = isSpecial ? 3 : 6;
+        // Um documento = um receituário (grupo); cada um tem as suas folhas (2 vias), título, nota e numeração própria
+        const pagesHTML = documents.map((doc) => {
+            const isSpecial = String(doc.printType || '').toUpperCase() === 'ESPECIAL';
+            // Ajuste dinâmico: Observações ocupam menos espaço visual, mas vamos manter fixo por segurança
+            const itemsPerPage = isSpecial ? 3 : 6;
+            const docItems = doc.items || [];
 
-        const pages = [];
-        for (let i = 0; i < data.items.length; i += itemsPerPage) {
-            pages.push(data.items.slice(i, i + itemsPerPage));
-        }
-        if (pages.length === 0) pages.push([]);
+            const pages = [];
+            for (let i = 0; i < docItems.length; i += itemsPerPage) {
+                pages.push(docItems.slice(i, i + itemsPerPage));
+            }
+            if (pages.length === 0) pages.push([]);
 
-        // Lógica de numeração global (para continuar a numeração entre páginas)
-        // No entanto, como passamos o startIndex, vamos calcular isso dentro do renderVia
-        let globalCounter = 1;
-
-        const pagesHTML = pages.map((pageItems, pageIndex) => {
-            // Salva o contador atual para esta página
-            const startCount = globalCounter;
-
-            // Avança o contador global baseado em quantos itens numerados existem nesta página
-            const numberedItemsInPage = pageItems.filter(i => !i.isObs).length;
-            globalCounter += numberedItemsInPage;
-
-            return `
+            // Numeração dos itens: continua entre as páginas do documento e recomeça em cada documento
+            let globalCounter = 1;
+            return pages.map((pageItems, pageIndex) => {
+                const startCount = globalCounter;
+                globalCounter += pageItems.filter(i => !i.isObs).length;
+                return `
                 <div class="sheet">
-                    ${this.renderVia(data, pageItems, inst, doctorName, doctorCRM, doctorUF, doctorRoom, dateString, timeString, isSpecial, 1, pageIndex + 1, pages.length, startCount, councilDisplay)}
+                    ${this.renderVia(data, pageItems, inst, doctorName, doctorCRM, doctorUF, doctorRoom, dateString, timeString, isSpecial, 1, pageIndex + 1, pages.length, startCount, councilDisplay, doc.title, doc.note)}
                     <div class="cut-line"></div>
-                    ${this.renderVia(data, pageItems, inst, doctorName, doctorCRM, doctorUF, doctorRoom, dateString, timeString, isSpecial, 2, pageIndex + 1, pages.length, startCount, councilDisplay)}
+                    ${this.renderVia(data, pageItems, inst, doctorName, doctorCRM, doctorUF, doctorRoom, dateString, timeString, isSpecial, 2, pageIndex + 1, pages.length, startCount, councilDisplay, doc.title, doc.note)}
                 </div>
             `;
+            }).join('');
         }).join('');
 
         return `
@@ -440,6 +447,7 @@ export const PrescriptionView = {
                     .header-mantenedora { font-size: 8pt; text-transform: uppercase; color: #444; margin-bottom: 2px; }
                     .header-hospital { font-size: 10pt; font-weight: 900; text-transform: uppercase; color: #000; text-align: center; margin-top: 4px; }
                     .rx-title { font-size: 11pt; font-weight: bold; text-transform: uppercase; border-left: 4px solid #000; padding-left: 6px; margin-bottom: 10px; color: #000; display: flex; justify-content: space-between; align-items: baseline; }
+                    .rx-note { font-size: 7.5pt; font-style: italic; color: #444; margin: -6px 0 8px 10px; }
                     .rx-subtitle { font-size: 7pt; font-weight: normal; color: #555; text-transform: none; }
                     .section-label { font-size: 7.5pt; font-weight: bold; color: #36454F; text-transform: uppercase; margin-bottom: 2px; letter-spacing: 0.5px; }
                     .data-box { border: 1px solid #000; border-radius: 4px; padding: 5px 6px; margin-bottom: 8px; font-size: 9pt; background-color: #fff; line-height: 1.3; }
@@ -488,8 +496,8 @@ export const PrescriptionView = {
         `;
     },
 
-    renderVia(data, items, inst, docName, docCRM, docUF, docRoom, dateString, timeString, isSpecial, viaNumber, pageNum, totalPages, startIndex, councilDisplay) {
-        const title = isSpecial ? "RECEITA DE CONTROLE ESPECIAL" : "RECEITUÁRIO MÉDICO";
+    renderVia(data, items, inst, docName, docCRM, docUF, docRoom, dateString, timeString, isSpecial, viaNumber, pageNum, totalPages, startIndex, councilDisplay, docTitle = null, docNote = '') {
+        const title = docTitle || (isSpecial ? "RECEITA DE CONTROLE ESPECIAL" : "RECEITUÁRIO MÉDICO");
         const viaLabel = viaNumber === 1 ? "1ª VIA (FARMÁCIA)" : "2ª VIA (PACIENTE)";
         let ageStr = '';
         if (data.birthdate) ageStr = `(${data.age || ''})`;
@@ -546,6 +554,7 @@ export const PrescriptionView = {
                     <div class="header-hospital">${esc(inst.nome)}</div>
                 </div>
                 <div class="rx-title">${title}<span class="rx-subtitle">${viaLabel}</span></div>
+                ${docNote ? `<div class="rx-note">${esc(docNote)}</div>` : ''}
                 <div class="section-label">EMITENTE</div>
                 <div class="data-box">
                     <div><strong>Dr(a). ${esc(docName)}</strong> (${esc(councilDisplay)} ${esc(docCRM)})${data.prescriberCpf ? ` &nbsp;|&nbsp; <strong>CPF:</strong> ${esc(data.prescriberCpf)}` : ''}</div>

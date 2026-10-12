@@ -56,6 +56,7 @@ import { applyCasesToItem, buildCaseResult } from '../utils/caseItem.js';
 import { checkReceitaRequirements, isAnabolizante, isValidCid10 } from '../utils/receitaRules.js';
 import { bindCidSearch } from './CidSearch.js';
 import { searchCid10 } from '../services/cid10SearchService.js';
+import { openPrintDocumentsDialog } from './PrintDocumentsDialog.js';
 
 /** Extrai só o nome da classe terapêutica, removendo o código numérico */
 function getTherapeuticClassShort(therapeuticClass) {
@@ -1823,17 +1824,12 @@ export class PrescriptionModal {
 
     async printPrescription(tipoReceitaPreDefinido = null) {
         if (!this.ensureRequirements()) return;
-        let type = tipoReceitaPreDefinido || await this.askPrescriptionType();
-        if (!type) return;
-
-        // Aviso (não bloqueia): medicamento de controle especial (tarja preta, C1/C2) em receita Simples.
-        // Só controle especial: a impressão só oferece Simples/Especial, e "tarja vermelha" comum não exige receita especial.
-        if (String(type).toLowerCase() === 'comum') {
-            const exigem = this.items.filter(i =>
-                !i.isObs && i.catalog?.control_type && exigeReceitaEspecial(i.catalog.control_type));
-            if (exigem.length) {
-                Toast.warning(`Atenção: receita Simples com item de controle especial (${exigem.map(i => i.name).join(', ')}). Confira o tipo de receita.`);
-            }
+        // Uma prescrição, vários documentos: a tela agrupa os itens por tipo de receita (e deixa ajustar) antes de imprimir.
+        // `tipoReceitaPreDefinido` ('comum'/'especial'): imprime tudo num documento só, sem a tela (uso programático).
+        let documents = null;
+        if (!tipoReceitaPreDefinido) {
+            documents = await openPrintDocumentsDialog(this.items);
+            if (!documents || !documents.length) return;
         }
 
         const globalConfig = (window.state && window.state.config) ? window.state.config : {};
@@ -1864,7 +1860,9 @@ export class PrescriptionModal {
         };
 
         if (typeof PrescriptionView !== 'undefined' && typeof PrescriptionView.getPrintHTML === 'function') {
-            const html = PrescriptionView.getPrintHTML(pData, globalConfig, globalUser, type);
+            const html = documents
+                ? PrescriptionView.getPrintDocumentsHTML(pData, globalConfig, globalUser, documents)
+                : PrescriptionView.getPrintHTML(pData, globalConfig, globalUser, tipoReceitaPreDefinido);
             import('./PrintUtils.js').then(({ PrintUtils }) => PrintUtils.openPrintWindow(html));
         } else {
             console.error("Classe PrescriptionView não encontrada!");

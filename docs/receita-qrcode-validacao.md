@@ -1,0 +1,130 @@
+# QR code e validação da receita — desenho
+
+Estado: **proposta para revisão** (nenhum código implementado). Complementa `docs/modulo-receitas-medicas.md`.
+
+## 1. Decisão principal: uma prescrição, vários documentos
+
+**Recomendação:** o médico prescreve tudo numa lista só (como hoje). Ao imprimir, o sistema **agrupa os itens por tipo de receituário** e gera **um documento separado para cada grupo**, todos ligados à mesma prescrição. Cada documento tem o seu QR, o seu código e o seu registro.
+
+Por que não "uma receita só, extraindo os controlados":
+- Cada tipo é um **papel diferente** (cor, modelo, numeração e retenção próprios). Uma notificação de receita não pode carregar itens de outro tipo.
+- A validade e a retenção variam por tipo; o QR/validação precisa dizer "esta é a Notificação B de tal data", não "uma receita com um pouco de tudo".
+- A farmácia confere um documento por vez; misturar obriga a conferir item a item contra tipos diferentes.
+
+O **modo manual** continua como opção: na tela de revisão o médico pode mover itens entre documentos. Regra de segurança: item controlado **não** pode ir para documento "Simples".
+
+```
+Prescrição P-123 (atendimento)
+ ├─ Documento 1  Notificação B           QR → /v/9f3a…   (Diazepam)
+ ├─ Documento 2  Controle Especial       QR → /v/c71b…   (Oxandrolona)
+ ├─ Documento 3  Antimicrobiano          QR → /v/2e08…   (Amoxicilina)
+ └─ Documento 4  Simples                 QR → /v/a5d4…   (Dipirona, Vitamina D)
+```
+
+### Grupos (receituários)
+
+| Grupo | Listas / critério | Base no código atual |
+|---|---|---|
+| Notificação de Receita A | A1, A2, A3 | `getListaCode` |
+| Notificação de Receita B | B1, B2 | `getListaCode` |
+| Notificação de Receita Especial | C2, C3 | `getListaCode` |
+| Receita de Controle Especial | C1, C4, C5 e tarja preta sem lista | `getTipoReceita` |
+| Receita de Antimicrobiano | antimicrobiano sistêmico | `isSystemicAntimicrobial` |
+| Receituário Simples | demais (inclui D1/D2 como hoje) | `getTipoReceita` |
+
+Observações de texto livre ("Observação") acompanham o item anterior. Limite de itens por documento: hoje a impressão usa 6 (simples) e 3 (especial) por página; o limite oficial por notificação **não foi confirmado** (ver seção 8).
+
+## 2. Identificação de cada documento
+
+- `doc_id`: aleatório, 128 bits (não dá para adivinhar nem enumerar). É o que vai no QR.
+- `codigo_curto`: 12 caracteres legíveis (ex.: `K7M4-2QXP-9TZB`), para digitar se o QR falhar.
+- `numero`: sequencial por instituição e ano, **só para auditoria interna**. Não é a numeração oficial das notificações.
+- `hash`: SHA-256 do conteúdo canônico (itens e quantidades, emitente, data de emissão, tipo, iniciais do paciente). Os 8 primeiros caracteres vão impressos.
+
+## 3. Registro no servidor (emissão)
+
+Cloud Function `emitirDocumentosReceita` (callable, exige login e vínculo com a instituição). Recebe a prescrição já agrupada, **recalcula o tipo de cada item** a partir do catálogo quando possível (evita adulteração do cliente), grava e devolve os códigos para imprimir.
+
+`receita_documentos/{doc_id}` (coleção acessível **só pelo servidor**; as regras negam leitura e escrita ao cliente):
+
+```
+status: 'valida' | 'cancelada' | 'substituida'     (expirada é calculada por validoAte)
+grupo, emitidoEm (servidor), validoAte, hash, codigoCurto, numero
+prescricaoId, instituicaoId, pacienteId (interno), emitidoPor (uid)
+resumo: { itens:[{nome, quantidade}], emitente:{nome, crm, uf}, unidade, pacienteIniciais }
+impressoes: n, substituidoPor?, canceladoEm?, motivoCancelamento?
+dispensacoes: []   (reservado para a fase futura)
+```
+
+No paciente (`patients/{id}.receitas[]`) ficam só os `doc_id`/códigos de cada documento, para rastrear.
+
+## 4. QR code
+
+- Conteúdo: **apenas a URL** `https://<site>/v/{doc_id}`. Nenhum dado pessoal no QR (diferente do QR de identificação do paciente, que é criptografado).
+- Gerado no momento de imprimir com `public/assets/qrcode.min.js` (já no projeto).
+- Cada via impressa leva: QR, código curto, hash de 8 caracteres e o endereço de verificação.
+
+## 5. Página pública de validação
+
+Rota `/v/{doc_id}` (rewrite do Hosting para `verificar.html`) que chama a função HTTP `verificarReceita`.
+
+Mostra (decisão do usuário: autenticidade + resumo conferível):
+- situação: **válida**, **expirada**, **cancelada** ou **substituída**;
+- tipo do documento, emissão, validade;
+- médico (nome, CRM, UF) e unidade;
+- iniciais do paciente;
+- medicamentos com quantidades e o hash;
+- aviso: "Confira se o conteúdo bate com o papel. Se diferir, não dispense."
+
+Não mostra: CPF, endereço, diagnóstico/CID, data de nascimento completa.
+Proteções: limite de consultas por IP, sem listagem nem busca, resposta mínima, registro de cada consulta (contagem e data) para auditoria.
+
+## 6. Ciclo de vida
+
+```
+        emitir
+          │
+        VÁLIDA ──(passou validoAte)──► expirada
+          │ \
+          │  └─(médico cancela, com motivo)──► CANCELADA
+          └─(receita editada depois de emitida)──► SUBSTITUÍDA  (novos documentos gerados)
+```
+
+- Reimpressão mantém o mesmo `doc_id` e incrementa `impressoes`.
+- Editar uma receita já emitida cria novos documentos e marca os antigos como substituídos (a página mostra "substituída" e aponta que há versão nova, sem expor conteúdo).
+- A baixa pela farmácia (dispensação, uso único, parcial em antimicrobianos) fica para uma fase futura; o registro já reserva `dispensacoes[]`.
+
+## 7. Segurança e LGPD
+
+- QR sem dado pessoal; identificador não enumerável; nenhuma consulta por paciente.
+- Resposta pública com o mínimo para conferência; iniciais em vez do nome completo.
+- Coleção sem acesso do cliente; leitura só pela função (Admin SDK).
+- Emissão exige conexão: sem internet, não se imprime documento com QR (ver pergunta aberta 1).
+
+## 8. Pontos regulatórios a confirmar
+
+Pesquisa feita com fontes secundárias (RDC Anvisa 1.000/2025; conselhos e vigilâncias). **Confirmar no texto oficial / com a vigilância sanitária antes de usar em Notificações (A, B, C2, C3):**
+
+1. A receita **eletrônica** de controlados exige integração ao **SNCR** e assinatura qualificada **ICP-Brasil**; isso está **fora** deste desenho. Prazo de implantação divergente entre fontes (a alteração RDC 1.028/2026 mudou datas).
+2. O QR/validação deste desenho **não substitui** a numeração oficial das Notificações de Receita nem o registro no SNCR; é um mecanismo de **autenticidade da nossa emissão**.
+3. O **papel** segue os modelos da Anvisa (novos modelos desde 2026): conferir se há área permitida para QR e se o layout aceita o acréscimo.
+4. **Limite de itens por notificação** e **validade por tipo**: uma fonte indica 30 dias para controle especial (C1/C5); antimicrobianos 10 dias (RDC 471/2021); receituário simples sem prazo federal (tornar configurável). Não confirmado no texto oficial.
+5. As duas vias permanecem no papel (esclarecimento da Anvisa sobre a RDC 1.000/2025).
+
+## 9. Fases sugeridas
+
+| Fase | Entrega | Observação |
+|---|---|---|
+| F1 ✅ | Agrupamento por tipo + tela "Documentos desta prescrição" (revisar/mover itens) | feito: `utils/receitaGroups.js`, `ui/PrintDocumentsDialog.js`, `getPrintDocumentsHTML` (ver `modulo-receitas-medicas.md` 11.10) |
+| F2 | Emissão no servidor + QR e código na impressão | função `emitirDocumentosReceita`, regras |
+| F3 | Página e função de verificação | `verificar.html`, `verificarReceita`, limite de consultas |
+| F4 | Cancelar, substituir, expirar | ligação com editar/excluir receita |
+| F5 | Baixa pela farmácia | futuro; exige perfil de farmácia |
+
+## 10. Perguntas abertas
+
+1. **Offline:** bloquear a impressão com QR sem conexão, ou permitir "imprimir sem QR" marcado como não verificável?
+2. **Validade por tipo:** valores fixos ou configuráveis pela instituição?
+3. **Quem pode cancelar:** só o médico emitente, ou também administrador da unidade?
+4. **Retenção dos registros:** por quanto tempo manter `receita_documentos` e o log de consultas?
+5. **Pacientes sem CPF ou estrangeiros** nos controlados: como identificar no documento?
