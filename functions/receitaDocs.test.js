@@ -90,3 +90,12 @@ test('limite por IP: balde por minuto e primeiro IP do X-Forwarded-For', () => {
     assert.equal(r.clientIp({ headers: {}, ip: '9.9.9.9' }), '9.9.9.9');
     assert.equal(r.clientIp({}), 'desconhecido');
 });
+
+test('URL do QR usa o domínio do sistema, com uma única barra', () => {
+    const id = r.makeDocId();
+    assert.equal(r.verificationUrl(id), `https://sistema.regexmed.com.br/v/${id}`);
+    assert.equal(r.verificationUrl(id, 'https://exemplo.com/v'), `https://exemplo.com/v/${id}`);
+    assert.equal(r.verificationUrl(id, 'https://exemplo.com/v//'), `https://exemplo.com/v/${id}`);
+    assert.equal(r.verificationUrl('curto'), null);
+    assert.ok(!r.VERIFICATION_BASE_URL.includes('web.app'));
+});

@@ -152,6 +152,15 @@ function toPublicView(doc, now = new Date()) {
     };
 }
 
+/** Endereço público de verificação (domínio do sistema). QRs antigos em `...web.app/v/` continuam funcionando: o Hosting serve a mesma página. */
+const VERIFICATION_BASE_URL = 'https://sistema.regexmed.com.br/v/';
+
+/** URL do QR de um documento: `<base>/<doc_id>` com uma única barra; null se o id for inválido. */
+function verificationUrl(docId, base = VERIFICATION_BASE_URL) {
+    if (!isValidDocId(docId)) return null;
+    return `${String(base).replace(/\/+$/, '')}/${docId}`;
+}
+
 /** Limite de consultas: janela de 1 minuto por IP. */
 const RATE_LIMIT_PER_MINUTE = 30;
 const minuteBucket = (now = new Date()) => Math.floor(now.getTime() / 60000);
@@ -164,5 +173,5 @@ function clientIp(req) {
 module.exports = {
     GRUPOS, DEFAULT_VALIDITY_DAYS, makeDocId, makeShortCode, patientInitials, sanitizeSummary,
     canonicalContent, sha256Hex, validityDays, computeValidoAte, normalizeIdentification, validateEmissionRequest,
-    GRUPO_LABEL, isValidDocId, normalizeShortCode, effectiveStatus, toPublicView, RATE_LIMIT_PER_MINUTE, minuteBucket, clientIp,
+    GRUPO_LABEL, VERIFICATION_BASE_URL, verificationUrl, isValidDocId, normalizeShortCode, effectiveStatus, toPublicView, RATE_LIMIT_PER_MINUTE, minuteBucket, clientIp,
 };

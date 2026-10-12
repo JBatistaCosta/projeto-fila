@@ -60,7 +60,7 @@ No paciente (`patients/{id}.receitas[]`) ficam só os `doc_id`/códigos de cada 
 
 ## 4. QR code
 
-- Conteúdo: **apenas a URL** `https://<site>/v/{doc_id}`. Nenhum dado pessoal no QR (diferente do QR de identificação do paciente, que é criptografado).
+- Conteúdo: **apenas a URL** `https://sistema.regexmed.com.br/v/{doc_id}`. Nenhum dado pessoal no QR (diferente do QR de identificação do paciente, que é criptografado).
 - Gerado no momento de imprimir com `public/assets/qrcode.min.js` (já no projeto).
 - Cada via impressa leva: QR, código curto, hash de 8 caracteres e o endereço de verificação.
 
@@ -145,3 +145,7 @@ Decisões tomadas: **offline** = imprime sem QR com a faixa "Documento sem verif
 - **Situação:** `valida` passa a `expirada` depois de `validoAte`; `cancelada` e `substituida` (Fase 4) prevalecem. A página mostra selo com cor, texto e ícone e, para qualquer situação diferente de válida, "Não dispense".
 - **Proteções:** documento inexistente ou id inválido devolvem sempre a mesma resposta (404 `{found:false}`), para não permitir enumeração; limite de **30 consultas por minuto por IP** (contador em `receita_consultas_ip`, coleção fechada ao cliente; usa o primeiro IP de `X-Forwarded-For`, proteção básica que não impede abuso distribuído); `Cache-Control: no-store`; página `noindex` e sem referrer; texto do servidor inserido com `textContent`. Cada consulta incrementa `consultas` e grava `ultimaConsultaEm` no documento (auditoria).
 - **Deploy:** `hosting` + `functions:verificarReceita` (+ `firestore:rules` para a coleção nova). Teste manual: imprimir uma receita e abrir o QR no celular.
+
+### Domínio do QR
+
+O endereço impresso e codificado no QR usa o **domínio do sistema**: `https://sistema.regexmed.com.br/v/{doc_id}` (constante `VERIFICATION_BASE_URL` em `functions/receitaDocs.js`, montada no servidor por `verificationUrl`). Os dois domínios (`sistema.regexmed.com.br` e `regexmed.com.br`) servem o mesmo Hosting, e o endereço antigo `fila-atendimento-472912.web.app` também continua respondendo, então QRs já impressos seguem válidos. Reimpressões de documentos já emitidos passam a trazer o endereço novo.
