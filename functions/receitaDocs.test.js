@@ -106,14 +106,15 @@ test('assinatura digital: só conta quando ICP-Brasil e verificada (falha segura
     assert.deepEqual(r.signatureInfo(doc({ assinatura: r.SIGNATURE_NONE })), naoDigital);
     assert.deepEqual(r.signatureInfo(doc({ assinatura: { tipo: 'icp-brasil' } })), naoDigital);                      // sem verificação
     assert.deepEqual(r.signatureInfo(doc({ assinatura: { tipo: 'icp-brasil', verificada: 'true' } })), naoDigital);  // não é o booleano true
+    assert.deepEqual(r.signatureInfo(doc({ assinatura: { tipo: 'icp-brasil', verificada: true } })), naoDigital);    // sem hash do PDF assinado
     assert.deepEqual(r.signatureInfo(doc({ assinatura: { tipo: 'declarada', verificada: true } })), naoDigital);     // autodeclaração não vale
     assert.deepEqual(r.signatureInfo(null), naoDigital);
-    const ok = r.signatureInfo(doc({ assinatura: { tipo: 'icp-brasil', verificada: true, signatario: ' Dr. X ', assinadoEm: new Date('2026-10-12T12:00:00Z'), serial: 'segredo' } }));
-    assert.deepEqual(ok, { digital: true, tipo: 'icp-brasil', signatario: 'Dr. X', assinadoEm: '2026-10-12T12:00:00.000Z' });
+    const ok = r.signatureInfo(doc({ assinatura: { tipo: 'icp-brasil', verificada: true, hashPdf: 'abc', signatario: ' Dr. X ', assinadoEm: new Date('2026-10-12T12:00:00Z'), serial: 'segredo' } }));
+    assert.deepEqual(ok, { digital: true, tipo: 'icp-brasil', nivel: 'qualificada', signatario: 'Dr. X', assinadoEm: '2026-10-12T12:00:00.000Z' });
 });
 test('visão pública inclui o estado da assinatura (sem campos extras da assinatura)', () => {
     assert.equal(r.toPublicView(doc()).assinatura.digital, false);
-    const v = r.toPublicView(doc({ assinatura: { tipo: 'icp-brasil', verificada: true, signatario: 'Dr. X', assinadoEm: new Date('2026-10-12T12:00:00Z'), serial: 'segredo-123' } }));
+    const v = r.toPublicView(doc({ assinatura: { tipo: 'icp-brasil', verificada: true, hashPdf: 'abc', signatario: 'Dr. X', assinadoEm: new Date('2026-10-12T12:00:00Z'), serial: 'segredo-123' } }));
     assert.equal(v.assinatura.digital, true);
     assert.equal(JSON.stringify(v).includes('segredo-123'), false);
 });

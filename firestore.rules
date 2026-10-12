@@ -380,6 +380,13 @@ service cloud.firestore {
     match /receita_documentos/{docId} {
       allow read, write: if false;
     }
+    // Assinatura digital: sessões PKCE e configuração do provedor (só servidor)
+    match /receita_assinaturas/{id} {
+      allow read, write: if false;
+    }
+    match /config_servidor/{id} {
+      allow read, write: if false;
+    }
     match /receita_consultas_ip/{id} {
       allow read, write: if false;
     }

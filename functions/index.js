@@ -3122,3 +3122,147 @@ exports.verificarReceita = onRequest({ region: 'southamerica-east1', invoker: 'p
         res.status(500).json({ error: 'Não foi possível verificar agora. Tente novamente.' });
     }
 });
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Receita — assinatura digital ICP-Brasil (Fase 6, Etapa A). Tudo atrás da flag da instituição
+// `receita_assinatura_habilitada`. A chave privada NUNCA passa pelo servidor: o médico assina em outro
+// programa (via 1) ou autoriza no provedor em nuvem (via 3). `assinatura.verificada=true` só é gravado
+// depois do verificador (signing/verify.js) aprovar contra as raízes ICP-Brasil (signing/icp-roots/).
+// ─────────────────────────────────────────────────────────────────────────────
+const signingSvc = require('./signing/service');
+const signingPkce = require('./signing/pkce');
+const { IntegraIcpClient, IntegraIcpError } = require('./signing/integraicp');
+const { loadRoots: loadIcpRoots } = require('./signing/trustStore');
+
+/** Valida login, vínculo, flag da instituição, e que o chamador é o emitente de um documento ainda válido. */
+async function loadSignableDoc(request, data) {
+    if (!request.auth) throw new HttpsError('unauthenticated', 'Autenticação obrigatória. Faça login novamente.');
+    const db = getFirestore();
+    const uid = request.auth.uid;
+    const institutionId = String(data.institutionId || '');
+    const docId = String(data.docId || '');
+    if (!institutionId || !receitaDocs.isValidDocId(docId)) throw new HttpsError('invalid-argument', 'Documento inválido.');
+    if (request.auth.token.isSuperAdmin !== true) {
+        const member = await db.collection(`institutions/${institutionId}/users`).doc(uid).get();
+        if (!member.exists) throw new HttpsError('permission-denied', 'Acesso negado: o utilizador não pertence à unidade.');
+    }
+    const inst = await db.collection('institutions').doc(institutionId).get();
+    if (!inst.exists || inst.data().receita_assinatura_habilitada !== true) {
+        throw new HttpsError('failed-precondition', 'A assinatura digital não está habilitada nesta unidade.');
+    }
+    const ref = db.collection('receita_documentos').doc(docId);
+    const snap = await ref.get();
+    if (!snap.exists || snap.data().instituicaoId !== institutionId) throw new HttpsError('not-found', 'Documento não encontrado.');
+    const d = snap.data();
+    if (d.emitidoPor !== uid) throw new HttpsError('permission-denied', 'Só o médico que emitiu o documento pode assiná-lo.');
+    if (receitaDocs.effectiveStatus(d, new Date()) !== 'valida') throw new HttpsError('failed-precondition', 'Só documentos válidos podem ser assinados.');
+    return { db, ref, d, docId, institutionId, uid };
+}
+
+const signedPdfPath = (institutionId, docId) => `receitas_assinadas/${institutionId}/${docId}.pdf`;
+
+async function saveSignedResult({ ref, d, docId, institutionId, pdf, verification }) {
+    const pdfPath = signedPdfPath(institutionId, docId);
+    await getStorage().bucket().file(pdfPath).save(pdf, { contentType: 'application/pdf', resumable: false });
+    await ref.update({ assinatura: signingSvc.signatureRecord(verification, { pdfPath, assinadoEm: FieldValue.serverTimestamp() }) });
+    return { assinado: true, signatario: verification.info.signatario };
+}
+
+// Via 1a — o PDF a ser assinado em outro programa (token A3, nuvem, Assinador do ITI, Adobe...)
+exports.baixarPdfReceita = onCall({ region: 'southamerica-east1', cors: ALLOWED_CORS_ORIGINS }, async (request) => {
+    const { docId, d } = await loadSignableDoc(request, request.data || {});
+    const pdf = await signingSvc.buildReceitaPdf(docId, d, receitaDocs.verificationUrl(docId));
+    return { pdfBase64: pdf.toString('base64'), nome: `receita-${d.codigoCurto || docId}.pdf` };
+});
+
+// Via 1b — o médico envia o PDF assinado; só vale se o verificador aprovar
+exports.enviarPdfAssinadoReceita = onCall({ region: 'southamerica-east1', cors: ALLOWED_CORS_ORIGINS, memory: '512MiB' }, async (request) => {
+    const data = request.data || {};
+    const ctx = await loadSignableDoc(request, data);
+    const pdf = Buffer.from(String(data.pdfBase64 || ''), 'base64');
+    const v = await signingSvc.checkUploadedPdf({
+        pdf, docId: ctx.docId, hash: ctx.d.hash, expectedCpf: data.cpfMedico, trustRoots: loadIcpRoots(), now: new Date(),
+    });
+    if (!v.verified) {
+        logger.warn('assinatura_recusada', { uid: ctx.uid, docId: ctx.docId, motivo: v.reason });
+        throw new HttpsError('failed-precondition', v.reason || 'Assinatura não verificada.');
+    }
+    return saveSignedResult({ ...ctx, pdf, verification: v });
+});
+
+// Baixar o PDF assinado (só quem emitiu)
+exports.baixarReceitaAssinada = onCall({ region: 'southamerica-east1', cors: ALLOWED_CORS_ORIGINS }, async (request) => {
+    const { d, docId, institutionId } = await loadSignableDoc(request, request.data || {});
+    if (!d.assinatura || d.assinatura.verificada !== true) throw new HttpsError('failed-precondition', 'Este documento não está assinado.');
+    const [buf] = await getStorage().bucket().file(signedPdfPath(institutionId, docId)).download();
+    return { pdfBase64: buf.toString('base64'), nome: `receita-${d.codigoCurto || docId}-assinada.pdf` };
+});
+
+async function integraIcpClient(db) {
+    const cfg = await db.collection('config_servidor').doc('integraicp').get();
+    const c = cfg.exists ? cfg.data() : {};
+    try { return new IntegraIcpClient({ channelId: c.channelId, baseUrl: c.baseUrl || undefined }); } catch (e) {
+        throw new HttpsError('failed-precondition', 'Assinatura em nuvem ainda não configurada.');
+    }
+}
+
+// Via 3a — lista os provedores em nuvem do médico e abre a sessão PKCE
+exports.iniciarAssinaturaNuvem = onCall({ region: 'southamerica-east1', cors: ALLOWED_CORS_ORIGINS }, async (request) => {
+    const data = request.data || {};
+    const ctx = await loadSignableDoc(request, data);
+    const cpf = signingSvc.onlyDigits(data.cpfMedico);
+    if (cpf.length !== 11) throw new HttpsError('invalid-argument', 'Informe o CPF do médico em "Dados do profissional".');
+    const callback = String(data.callbackUri || '');
+    if (!ALLOWED_CORS_ORIGINS.some(o => typeof o === 'string' && callback.startsWith(`${o}/`))) {
+        throw new HttpsError('invalid-argument', 'Endereço de retorno não permitido.');
+    }
+    const client = await integraIcpClient(ctx.db);
+    const pkce = signingPkce.newPkce();
+    const sessRef = ctx.db.collection('receita_assinaturas').doc();
+    const sep = callback.includes('?') ? '&' : '?';
+    let res;
+    try {
+        res = await client.authentications({
+            cpf, challenge: pkce.challenge, callbackUri: `${callback}${sep}sessao=${sessRef.id}`, credentialLifetime: 1800, clearanceLifetime: 900,
+        });
+    } catch (e) {
+        if (e instanceof IntegraIcpError) throw new HttpsError('unavailable', e.message);
+        throw e;
+    }
+    if (res.unavailable) throw new HttpsError('failed-precondition', 'Nenhum provedor de certificado em nuvem foi encontrado para este CPF.');
+    await sessRef.set({
+        docId: ctx.docId, institutionId: ctx.institutionId, uid: ctx.uid, cpf, verifier: pkce.verifier,
+        criadoEm: FieldValue.serverTimestamp(), expiraEm: new Date(Date.now() + 30 * 60 * 1000),
+    });
+    return { sessao: sessRef.id, provedores: res.clearances };
+});
+
+// Via 3b — depois do retorno (?code=<credentialId>), assina o hash, embute, verifica e grava
+exports.concluirAssinaturaNuvem = onCall({ region: 'southamerica-east1', cors: ALLOWED_CORS_ORIGINS, memory: '512MiB' }, async (request) => {
+    const data = request.data || {};
+    const ctx = await loadSignableDoc(request, data);
+    const sessRef = ctx.db.collection('receita_assinaturas').doc(String(data.sessao || '_'));
+    const sess = await sessRef.get();
+    const s = sess.exists ? sess.data() : null;
+    if (!s || s.uid !== ctx.uid || s.docId !== ctx.docId) throw new HttpsError('not-found', 'Sessão de assinatura não encontrada. Comece de novo.');
+    if (s.expiraEm.toDate() < new Date()) { await sessRef.delete(); throw new HttpsError('deadline-exceeded', 'A sessão de assinatura expirou. Comece de novo.'); }
+    await sessRef.delete(); // uso único: o verifier não fica guardado
+    const credentialId = String(data.credentialId || '');
+    if (!credentialId) throw new HttpsError('invalid-argument', 'Retorno do provedor sem credencial.');
+    const client = await integraIcpClient(ctx.db);
+    const basePdf = await signingSvc.buildReceitaPdf(ctx.docId, ctx.d, receitaDocs.verificationUrl(ctx.docId));
+    let r;
+    try {
+        r = await signingSvc.signWithCloud({
+            basePdf, client, credentialId, verifier: s.verifier, expectedCpf: s.cpf, trustRoots: loadIcpRoots(), now: new Date(), docId: ctx.docId, hash: ctx.d.hash,
+        });
+    } catch (e) {
+        if (e instanceof IntegraIcpError) throw new HttpsError('unavailable', e.message);
+        throw e;
+    }
+    if (!r.verified) {
+        logger.warn('assinatura_nuvem_recusada', { uid: ctx.uid, docId: ctx.docId, motivo: r.reason });
+        throw new HttpsError('failed-precondition', r.reason || 'Assinatura não verificada.');
+    }
+    return saveSignedResult({ ...ctx, pdf: r.pdf, verification: r });
+});
