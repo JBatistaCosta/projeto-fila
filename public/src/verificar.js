@@ -38,6 +38,20 @@ export function render(root, data) {
         el('span', { class: 'icon', 'aria-hidden': 'true', text: st.icon }),
         el('div', {}, el('div', { text: st.title }), el('small', { text: st.sub }))));
 
+    // Assinatura digital do médico: sem ela, só vale com assinatura manuscrita no papel (o QR confirma apenas o conteúdo)
+    const ass = data.assinatura || {};
+    if (ass.digital === true) {
+        const quem = [ass.signatario, ass.assinadoEm ? fmtDate(ass.assinadoEm, true) : ''].filter(Boolean).join(' em ');
+        root.append(el('div', { class: 'sign sign-ok', role: 'note' },
+            el('span', { class: 'icon', 'aria-hidden': 'true', text: '✔' }),
+            el('div', {}, el('strong', { text: 'Assinada digitalmente (ICP-Brasil)' }), quem ? el('div', { text: `Por ${quem}` }) : null)));
+    } else {
+        root.append(el('div', { class: 'sign sign-no', role: 'note' },
+            el('span', { class: 'icon', 'aria-hidden': 'true', text: '✎' }),
+            el('div', {}, el('strong', { text: 'SEM assinatura digital do médico' }),
+                el('div', { text: 'Esta receita só tem validade se estiver assinada de próprio punho no papel. O QR confirma apenas que os itens e quantidades conferem com o registro do sistema.' }))));
+    }
+
     const med = data.medico || {};
     const medico = [med.nome, [med.conselho, med.numero, med.uf].filter(Boolean).join(' ')].filter(Boolean).join(' — ');
     const dl = el('dl', {},

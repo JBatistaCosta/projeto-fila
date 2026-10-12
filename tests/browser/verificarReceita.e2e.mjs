@@ -17,6 +17,7 @@ const base = {
   medico: { nome: 'Dr. Exemplo', conselho: 'CRM', numero: '12345', uf: 'SP' }, unidade: 'UPA Centro', pacienteIniciais: 'N.L.A.',
   itens: [{ nome: 'Diazepam 10 mg', quantidade: '30 comprimidos' }, { nome: '<img src=x onerror="window.pwned=1">', quantidade: '1 caixa' }],
   hash: '9f3a1c7e' + 'b'.repeat(56), hash8: '9f3a1c7e',
+  assinatura: { digital: false, tipo: 'nenhuma', signatario: '', assinadoEm: null },
 };
 const calls = [];
 const srv = http.createServer((req, res) => {
@@ -29,6 +30,7 @@ const srv = http.createServer((req, res) => {
     if (id === 'EXPIRADA00000000000000') return res.end(JSON.stringify({ ...base, situacao: 'expirada' }));
     if (id === 'CANCELADA0000000000000') return res.end(JSON.stringify({ ...base, situacao: 'cancelada' }));
     if (id === 'SUBSTITUIDA00000000000') return res.end(JSON.stringify({ ...base, situacao: 'substituida' }));
+    if (id === 'ASSINADA0000000000000') return res.end(JSON.stringify({ ...base, assinatura: { digital: true, tipo: 'icp-brasil', signatario: 'Dr. Exemplo', assinadoEm: '2026-10-12T15:00:00.000Z' } }));
     if (id === 'LIMITE0000000000000000') { res.statusCode = 429; return res.end('{}'); }
     if (id === 'ERRO00000000000000000') { res.statusCode = 500; return res.end('{}'); }
     res.statusCode = 404; return res.end('{"found":false}');
@@ -83,6 +85,29 @@ await pg.locator('#result .badge', { hasText: 'VÁLIDA' }).waitFor();
 assert.equal(calls.at(-1).codigo, 'k7m4-2qxp-9tzb');
 step('sem código na URL, o código curto digitado é verificado');
 
+await pg.goto(`http://localhost:${PORT}/v/${ID_OK}`);
+await pg.locator('.sign-no').waitFor();
+const semAss = await pg.locator('.sign-no').innerText();
+assert.ok(semAss.includes('SEM assinatura digital do médico') && semAss.includes('assinada de próprio punho'));
+assert.equal(await pg.locator('.sign-ok').count(), 0);
+await shot('verificar-sem-assinatura');
+await pg.goto(`http://localhost:${PORT}/v/ASSINADA0000000000000`);
+await pg.locator('.sign-ok').waitFor();
+const comAss = await pg.locator('.sign-ok').innerText();
+assert.ok(comAss.includes('Assinada digitalmente (ICP-Brasil)') && comAss.includes('Dr. Exemplo'));
+assert.equal(await pg.locator('.sign-no').count(), 0);
+await shot('verificar-assinada');
+step('sem assinatura digital: aviso "só vale com assinatura manuscrita"; com assinatura verificada: selo verde com o signatário');
+
+// resposta sem o campo (documento antigo): trata como sem assinatura digital
+await pg.route('**/api/verificarReceita*', (route) => { const { assinatura, ...resto } = base; route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(resto) }); });
+await pg.goto(`http://localhost:${PORT}/v/${ID_OK}`);
+await pg.locator('.sign-no').waitFor();
+await pg.unroute('**/api/verificarReceita*');
+step('resposta sem o campo de assinatura é tratada como sem assinatura digital');
+
+await pg.goto(`http://localhost:${PORT}/v/${ID_OK}`);
+await pg.locator('#result .badge', { hasText: 'VÁLIDA' }).waitFor();
 const html = await pg.content();
 assert.ok(!/CPF|123\.456|endereço|CID/i.test(await pg.locator('main').innerText()));
 assert.ok(html.includes('noindex'));

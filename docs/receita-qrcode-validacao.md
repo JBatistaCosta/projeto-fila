@@ -149,3 +149,13 @@ Decisões tomadas: **offline** = imprime sem QR com a faixa "Documento sem verif
 ### Domínio do QR
 
 O endereço impresso e codificado no QR usa o **domínio do sistema**: `https://sistema.regexmed.com.br/v/{doc_id}` (constante `VERIFICATION_BASE_URL` em `functions/receitaDocs.js`, montada no servidor por `verificationUrl`). Os dois domínios (`sistema.regexmed.com.br` e `regexmed.com.br`) servem o mesmo Hosting, e o endereço antigo `fila-atendimento-472912.web.app` também continua respondendo, então QRs já impressos seguem válidos. Reimpressões de documentos já emitidos passam a trazer o endereço novo.
+
+## 13. Assinatura digital do médico (aviso) e QR opcional
+
+- **Situação atual:** nenhuma receita é assinada digitalmente (não há integração ICP-Brasil/SNCR). Todo documento é registrado com `assinatura: { tipo: 'nenhuma', verificada: false }`.
+- **Regra de falha segura** (`receitaDocs.signatureInfo`): só conta como assinada digitalmente quando `assinatura.tipo === 'icp-brasil'` **e** `verificada === true`. Documento antigo (sem o campo), autodeclaração ou verificação pendente ⇒ **sem assinatura digital**. Não existe "marcar à mão" que a farmácia possa confundir com assinatura verdadeira.
+- **O que o QR significa:** sem assinatura digital, o QR **não dá validade legal**; a receita só vale com a assinatura manuscrita do médico no papel. O QR continua útil como **conferência de integridade** (itens, quantidades, emitente e validade batem com o registro do sistema), o que ajuda a detectar papel adulterado ou falsificado.
+- **Na página** (`/v/{código}`): logo abaixo do selo de situação aparece "SEM assinatura digital do médico" (âmbar), com o texto "só tem validade se estiver assinada de próprio punho no papel; o QR confirma apenas que itens e quantidades conferem com o registro", ou "Assinada digitalmente (ICP-Brasil) por <nome> em <data>" (verde) quando houver assinatura verificada.
+- **No papel:** a linha "Assinatura digital: NÃO — válida somente com assinatura manuscrita do médico" (ou "SIM — <signatário>") entra no bloco do QR; no aviso de impressão sem conexão também.
+- **QR opcional:** a tela "Documentos desta prescrição" tem a caixa **Imprimir com QR de verificação** (padrão ligada; lembra a última escolha neste navegador). Desligada, o sistema não registra o documento no servidor e a folha sai só para assinar à mão, sem faixa de verificação.
+- **Fase futura:** assinar de fato (certificado ICP-Brasil, provedor em nuvem ou PDF assinado externamente) e integração com o SNCR para controlados; só então `assinatura.verificada` passa a `true`. Requisitos legais a confirmar (seção 8).

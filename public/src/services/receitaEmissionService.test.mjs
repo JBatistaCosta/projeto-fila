@@ -20,6 +20,7 @@ test('attachCodes: casa por grupo; sem código vira verification = null', () => 
     assert.equal(out[0].verification, null);
     assert.equal(out[1].verification.codigoCurto, 'AAAA-BBBB-CCCC');
     assert.equal(out[1].verification.qr, 'qr1');
+    assert.deepEqual(out[1].verification.assinatura, { digital: false });   // sem o campo: nunca vira "assinada"
     assert.ok(attachCodes(docs, null).every(d => d.verification === null));
 });
 test('offline: não lança e avisa', async () => {

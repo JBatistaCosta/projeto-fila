@@ -2990,7 +2990,7 @@ exports.emitirDocumentosReceita = onCall({ region: 'southamerica-east1', cors: A
             const doc = existing.docs[0];
             const x = doc.data();
             await doc.ref.update({ impressoes: FieldValue.increment(1) });
-            out.push({ ref: d.ref || d.grupo, grupo: d.grupo, doc_id: doc.id, codigoCurto: x.codigoCurto, hash8: x.hash.slice(0, 8), url: receitaDocs.verificationUrl(doc.id), validoAte: x.validoAte.toDate().toISOString(), numero: x.numero });
+            out.push({ ref: d.ref || d.grupo, grupo: d.grupo, doc_id: doc.id, codigoCurto: x.codigoCurto, hash8: x.hash.slice(0, 8), url: receitaDocs.verificationUrl(doc.id), assinatura: receitaDocs.signatureInfo(x), validoAte: x.validoAte.toDate().toISOString(), numero: x.numero });
             continue;
         }
 
@@ -3008,6 +3008,7 @@ exports.emitirDocumentosReceita = onCall({ region: 'southamerica-east1', cors: A
 
         await db.collection('receita_documentos').doc(docId).set({
             status: 'valida',
+            assinatura: receitaDocs.SIGNATURE_NONE,
             grupo: d.grupo,
             chave, hash, codigoCurto, numero,
             emitidoEm: FieldValue.serverTimestamp(),
@@ -3019,7 +3020,7 @@ exports.emitirDocumentosReceita = onCall({ region: 'southamerica-east1', cors: A
             impressoes: 1,
             dispensacoes: [],
         });
-        out.push({ ref: d.ref || d.grupo, grupo: d.grupo, doc_id: docId, codigoCurto, hash8: hash.slice(0, 8), url: receitaDocs.verificationUrl(docId), validoAte: validoAte.toISOString(), numero });
+        out.push({ ref: d.ref || d.grupo, grupo: d.grupo, doc_id: docId, codigoCurto, hash8: hash.slice(0, 8), url: receitaDocs.verificationUrl(docId), assinatura: receitaDocs.signatureInfo({}), validoAte: validoAte.toISOString(), numero });
     }
     return { documentos: out };
 });

@@ -147,9 +147,24 @@ function toPublicView(doc, now = new Date()) {
         unidade: clean(r.unidade),
         pacienteIniciais: clean(r.pacienteIniciais),
         itens: (Array.isArray(r.itens) ? r.itens : []).map(i => ({ nome: clean(i?.nome), quantidade: clean(i?.quantidade) })),
+        assinatura: signatureInfo(doc),
         hash: String(doc?.hash || ''),
         hash8: String(doc?.hash || '').slice(0, 8),
     };
+}
+
+// ── Assinatura digital do médico ────────────────────────────────────────────────────────────────────
+// Hoje nenhuma receita é assinada digitalmente (sem integração ICP-Brasil/SNCR): todo documento nasce "sem assinatura digital".
+// Só conta como digital quando houver assinatura ICP-Brasil VERIFICADA (fase futura). Qualquer outra coisa é "não" (falha segura).
+const SIGNATURE_NONE = { tipo: 'nenhuma', verificada: false };
+
+function signatureInfo(doc) {
+    const a = doc?.assinatura;
+    if (a && a.tipo === 'icp-brasil' && a.verificada === true) {
+        const quando = toDate(a.assinadoEm);
+        return { digital: true, tipo: 'icp-brasil', signatario: clean(a.signatario), assinadoEm: quando ? quando.toISOString() : null };
+    }
+    return { digital: false, tipo: 'nenhuma', signatario: '', assinadoEm: null };
 }
 
 /** Endereço público de verificação (domínio do sistema). QRs antigos em `...web.app/v/` continuam funcionando: o Hosting serve a mesma página. */
@@ -173,5 +188,5 @@ function clientIp(req) {
 module.exports = {
     GRUPOS, DEFAULT_VALIDITY_DAYS, makeDocId, makeShortCode, patientInitials, sanitizeSummary,
     canonicalContent, sha256Hex, validityDays, computeValidoAte, normalizeIdentification, validateEmissionRequest,
-    GRUPO_LABEL, VERIFICATION_BASE_URL, verificationUrl, isValidDocId, normalizeShortCode, effectiveStatus, toPublicView, RATE_LIMIT_PER_MINUTE, minuteBucket, clientIp,
+    GRUPO_LABEL, SIGNATURE_NONE, signatureInfo, VERIFICATION_BASE_URL, verificationUrl, isValidDocId, normalizeShortCode, effectiveStatus, toPublicView, RATE_LIMIT_PER_MINUTE, minuteBucket, clientIp,
 };

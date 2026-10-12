@@ -32,7 +32,7 @@ export function attachCodes(documents, codes, qrs = []) {
     return documents.map((d, i) => {
         const c = Array.isArray(codes) ? codes.find(x => x.ref === (d.id || d.key)) : null;
         if (!c) return { ...d, verification: null };
-        return { ...d, verification: { url: c.url, codigoCurto: c.codigoCurto, hash8: c.hash8, validoAte: c.validoAte, numero: c.numero, qr: qrs[i] || '' } };
+        return { ...d, verification: { url: c.url, codigoCurto: c.codigoCurto, hash8: c.hash8, validoAte: c.validoAte, numero: c.numero, assinatura: c.assinatura || { digital: false }, qr: qrs[i] || '' } };
     });
 }
 

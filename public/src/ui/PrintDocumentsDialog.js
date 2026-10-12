@@ -14,6 +14,9 @@ const STYLES = `
 .pd-head{padding:14px 18px;border-bottom:1px solid #e2e8f0}
 .pd-head h3{margin:0;font-size:17px;font-weight:700}
 .pd-head p{margin:2px 0 0;color:#64748b;font-size:12px}
+.pd-qr{padding:8px 18px;border-top:1px solid #e2e8f0;background:#f8fafc;display:flex;flex-direction:column;gap:2px}
+.pd-qr label{font-weight:700;cursor:pointer;display:flex;align-items:center;gap:6px}
+.pd-qr span{color:#64748b;font-size:11.5px;margin-left:22px}
 .pd-tools{display:flex;align-items:center;gap:10px;margin-top:8px}
 .pd-tools label{font-weight:700;cursor:pointer;display:flex;align-items:center;gap:6px}
 .pd-body{padding:12px 18px;overflow-y:auto;display:flex;flex-direction:column;gap:10px}
@@ -68,10 +71,15 @@ const reducedMotion = () => typeof matchMedia === 'function' && matchMedia('(pre
  * @param {object[]} items  itens da receita (medicamentos e observações)
  * @returns {Promise<Array|null>} documentos escolhidos para imprimir (formato de buildDocuments) ou null se cancelou
  */
+const QR_KEY = 'receitaImprimirComQr';
+function readWithQr() { try { return localStorage.getItem(QR_KEY) !== '0'; } catch { return true; } }
+function saveWithQr(v) { try { localStorage.setItem(QR_KEY, v ? '1' : '0'); } catch { /* sem armazenamento: só vale nesta tela */ } }
+
 export function openPrintDocumentsDialog(items) {
     ensureStyles();
     return new Promise((resolve) => {
         let manual = false;
+        let withQr = readWithQr();             // imprimir com QR de verificação (lembra a última escolha)
         let overrides = {};
         let sheets = {};                       // { índice do medicamento: nº da receita dentro do tipo }
         const splitOpen = new Set();           // tipos com os números 1 | 2 | ... visíveis
@@ -110,6 +118,10 @@ export function openPrintDocumentsDialog(items) {
                     ${moved ? `<div class="pd-warn">Agrupamento manual: ${moved} medicamento(s) movido(s) para um tipo diferente do automático.</div>` : ''}
                     ${bodyHtml(docs) || '<div style="color:#64748b">Nenhum medicamento na receita.</div>'}
                 </div>
+                <div class="pd-qr"><label><input type="checkbox" data-pd="qr" ${withQr ? 'checked' : ''}> Imprimir com QR de verificação</label>
+                    <span>${withQr
+                        ? 'O sistema registra o documento e imprime QR e código. Sem assinatura digital, a receita só vale com a assinatura manuscrita do médico.'
+                        : 'Sai só o papel, para assinar de próprio punho (sem QR e sem registro de verificação).'}</span></div>
                 <div class="pd-foot">
                     <span class="sum">${docs.length} documento(s) · ${sel.length} selecionado(s)</span>
                     <button type="button" class="pd-btn" data-pd="cancel">Cancelar</button>
@@ -208,7 +220,7 @@ export function openPrintDocumentsDialog(items) {
             if (!b) return;
             const act = b.dataset.pd;
             if (act === 'cancel') close(null);
-            else if (act === 'print' && !b.disabled) close(chosen());
+            else if (act === 'print' && !b.disabled) close({ documents: chosen(), withQr });
             else if (act === 'split') { const k = b.dataset.key; if (splitOpen.has(k)) splitOpen.delete(k); else splitOpen.add(k); render(); }
             else if (act === 'splitall') { setSheets(splitAll(items, overrides, sheets, b.dataset.key)); splitOpen.add(b.dataset.key); render(); }
             else if (act === 'mergeall') { setSheets(mergeAll(items, overrides, sheets, b.dataset.key)); render(); }
@@ -222,6 +234,7 @@ export function openPrintDocumentsDialog(items) {
         root.addEventListener('change', (e) => {
             const el = e.target.closest('[data-pd]');
             if (!el) return;
+            if (el.dataset.pd === 'qr') { withQr = el.checked; saveWithQr(withQr); render(); return; }
             if (el.dataset.pd === 'manual') {
                 manual = el.checked;
                 if (!manual) { overrides = {}; setSheets(normalizeSheets(items, overrides, sheets)); }       // voltar ao automático desfaz as mudanças de tipo
