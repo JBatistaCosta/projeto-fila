@@ -32,6 +32,7 @@ const browser = await chromium.launch({ executablePath: process.env.PW_CHROMIUM 
 const pg = await (await browser.newContext({ viewport: { width: 1000, height: 900 } })).newPage();
 const errors = []; pg.on('pageerror', e => errors.push(e.message));
 pg.on('response', r => { if (r.status() >= 400 && !r.url().endsWith('/favicon.ico')) errors.push(r.status() + ' ' + r.url()); });
+pg.setDefaultTimeout(6000);
 await pg.goto(`http://localhost:${PORT}/test.html`); await pg.waitForFunction(() => window.ready);
 const shot = async (name) => { if (process.env.SHOTS) { await pg.waitForTimeout(250); await pg.screenshot({ path: path.join(process.env.SHOTS, name + '.png') }); } };
 const docKeys = () => pg.$$eval('.pd-doc', els => els.map(e => e.dataset.doc));
@@ -79,38 +80,80 @@ await pg.locator('[data-pd="manual"]').uncheck();
 assert.deepEqual(await docKeys(), ['notifB', 'controleEsp', 'antimicrobiano', 'simples']);
 step('desligar o modo manual volta ao agrupamento automático');
 
-// folha própria (desagrupar / agrupar)
+// escolher a receita de cada medicamento (Separar + números) e arrastar
 await pg.locator('[data-pd="cancel"]').click();
 await pg.evaluate(() => { window.items = [
   { name: 'Dipirona 500 mg', usage: 'u', total: '20 comprimidos', catalog: null }, { name: '', usage: 'Tomar com água', isObs: true },
   { name: 'Vitamina D', usage: 'u', total: '4 cápsulas', catalog: null }, { name: 'Soro fisiológico', usage: 'u', total: '2 frascos', catalog: null },
   { name: 'Diazepam 10 mg', usage: 'u', total: '30 comprimidos', catalog: { control_type: 'B1', therapeutic_class: '' } }]; window.open(); });
 await pg.locator('.pd-card').waitFor();
+const row = (name) => pg.locator('.pd-it', { hasText: name });
+const nums = (name) => row(name).locator('[data-pd="num"]').allTextContents();
+const bold = (name) => row(name).locator('[data-pd="num"].on').allTextContents();
 assert.deepEqual(await docKeys(), ['notifB', 'simples']);
-assert.equal(await pg.locator('[data-pd="sheet"]').count(), 3, 'só o documento com 2+ medicamentos oferece folha própria');
-await doc('simples').locator('.pd-it', { hasText: 'Dipirona' }).locator('[data-pd="sheet"]').click();
-assert.deepEqual(await docKeys(), ['notifB', 'simples', 'simples#2']);
-assert.match(await doc('simples#2').textContent(), /folha própria[\s\S]*Dipirona[\s\S]*obs\.: Tomar com água/);
-assert.ok(!(await doc('simples').textContent()).includes('Dipirona'));
-await shot('docs-folha-propria');
-step('"Folha própria" tira o medicamento (com a observação) para um documento à parte do mesmo tipo');
+assert.equal(await pg.locator('[data-pd="split"]').count(), 1, 'só o tipo com 2+ medicamentos oferece Separar');
+assert.equal(await pg.locator('[data-pd="num"]').count(), 0, 'números só depois de clicar em Separar');
+await pg.locator('[data-pd="split"]').click();
+assert.deepEqual(await nums('Vitamina D'), ['1', '+']);
+assert.deepEqual(await bold('Vitamina D'), ['1']);
+assert.equal(await row('Diazepam').locator('[data-pd="num"]').count(), 0, 'tipo com 1 medicamento não tem números');
+await shot('docs-separar-numeros');
+step('Separar mostra 1 | + em cada medicamento do tipo, com a receita atual em destaque');
 
-await doc('simples#2').locator('[data-pd="sheet"]').click();
+await row('Dipirona').locator('[data-pd="num"][data-n="new"]').click();
+assert.deepEqual(await docKeys(), ['notifB', 'simples', 'simples#2']);
+assert.match(await doc('simples#2').textContent(), /receita 2 de 2[\s\S]*Dipirona[\s\S]*obs\.: Tomar com água/);
+assert.deepEqual(await bold('Dipirona'), ['2']);
+assert.deepEqual(await nums('Dipirona'), ['1', '2'], 'sozinho na receita: sem +');
+assert.deepEqual(await nums('Vitamina D'), ['1', '2', '+']);
+assert.equal(await pg.evaluate(() => document.getAnimations().length > 0), true, 'animação da nova receita');
+await shot('docs-nova-receita');
+step('"+" cria a receita 2 só com o medicamento (e a observação); o número atual fica em negrito');
+
+await row('Dipirona').locator('[data-pd="num"][data-n="1"]').click();
 assert.deepEqual(await docKeys(), ['notifB', 'simples']);
 assert.match(await doc('simples').textContent(), /Dipirona[\s\S]*Vitamina D[\s\S]*Soro/);
-step('clicar de novo junta de volta');
+step('clicar no 1 junta de volta e a receita 2 desaparece (sem buracos)');
 
-await doc('simples').locator('[data-pd="sepall"]').click();
-assert.deepEqual(await docKeys(), ['notifB', 'simples#2', 'simples#3', 'simples#4']);
-assert.match(await pg.locator('.pd-foot').textContent(), /4 documento\(s\) · 4 selecionado\(s\)/);
-await doc('simples#3').locator('[data-pd="toggle"]').uncheck();
-await pg.locator('[data-pd="print"]').click();
-const r2 = await pg.evaluate(() => window.p.then(x => x.map(d => d.id + ':' + d.items.map(i => i.name || '(obs)').join('+'))));
-assert.deepEqual(r2, ['notifB:Diazepam 10 mg', 'simples#2:Dipirona 500 mg+(obs)', 'simples#4:Soro fisiológico']);
-step('"Separar todos" cria uma folha por medicamento; dá para imprimir só algumas');
+await pg.locator('[data-pd="splitall"]').click();
+assert.deepEqual(await docKeys(), ['notifB', 'simples', 'simples#2', 'simples#3']);
+await row('Soro').dragTo(doc('simples#2'));
+assert.deepEqual(await docKeys(), ['notifB', 'simples', 'simples#2']);
+assert.match(await doc('simples#2').textContent(), /Vitamina D[\s\S]*Soro/);
+step('arrastar para outra receita do mesmo tipo move o medicamento (e a receita vazia some)');
 
-await pg.evaluate(() => window.open());
-await pg.locator('.pd-card').waitFor();
+await row('Vitamina D').dragTo(doc('notifB'));
+assert.deepEqual(await docKeys(), ['notifB', 'simples', 'simples#2']);
+assert.match(await doc('simples#2').textContent(), /Vitamina D/);
+assert.ok(!(await doc('notifB').textContent()).includes('Vitamina'));
+step('soltar em receita de outro tipo é recusado');
+
+await row('Vitamina D').dragTo(pg.locator('.pd-head h3'));
+assert.deepEqual(await docKeys(), ['notifB', 'simples', 'simples#2', 'simples#3']);
+assert.match(await doc('simples#3').textContent(), /Vitamina D/);
+assert.ok(!(await doc('simples#2').textContent()).includes('Vitamina'));
+step('arrastar para fora das receitas cria uma nova com o medicamento arrastado');
+
+// área tracejada "Solte aqui para criar uma nova receita" (com o tipo todo junto de novo)
+await pg.locator('[data-pd="mergeall"]').click();
+assert.deepEqual(await docKeys(), ['notifB', 'simples']);
+await pg.locator('[data-pd="split"]').click();
+const box = await row('Soro').locator('.grip').boundingBox();
+await pg.mouse.move(box.x + 4, box.y + 4); await pg.mouse.down(); await pg.mouse.move(box.x + 30, box.y + 30);
+await pg.locator('.pd-zone.show').waitFor();
+assert.match(await pg.locator('.pd-zone.show').textContent(), /Solte aqui para criar uma nova receita/);
+await shot('docs-arrastando');
+const zb = await pg.locator('.pd-zone.show').boundingBox();
+await pg.mouse.move(zb.x + zb.width / 2, zb.y + zb.height / 2, { steps: 5 }); await pg.mouse.up();
+assert.deepEqual(await docKeys(), ['notifB', 'simples', 'simples#2']);
+assert.match(await doc('simples#2').textContent(), /Soro/);
+assert.ok(!(await doc('simples').textContent()).includes('Soro'));
+step('a área tracejada aparece enquanto arrasta e cria a nova receita ao soltar');
+
+await pg.locator('[data-pd="mergeall"]').click();
+assert.deepEqual(await docKeys(), ['notifB', 'simples']);
+step('Juntar tudo volta a uma receita só do tipo');
+
 await pg.locator('[data-pd="cancel"]').click();
 assert.equal(await pg.evaluate(() => window.p), null);
 await pg.evaluate(() => window.open());
