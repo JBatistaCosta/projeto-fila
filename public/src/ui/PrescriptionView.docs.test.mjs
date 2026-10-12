@@ -54,3 +54,13 @@ test('documento com mais itens que cabem numa página continua a numeração', (
     assert.equal(sheets.length, 2);
     assert.ok(/med-num">7\./.test(sheets[1]));
 });
+
+test('folha própria: cada medicamento separado vira uma folha com a numeração recomeçando em 1', () => {
+    const itens = [med('A simples', null), med('B simples', null), med('C simples', null)];
+    const docs = buildDocuments(itens, {}, [1]);
+    const sheets = PrescriptionView.getPrintDocumentsHTML({ name: 'X', items: itens }, {}, { displayName: 'Dr' }, docs).split('<div class="sheet">').slice(1);
+    assert.equal(sheets.length, 2);
+    assert.ok(sheets[0].includes('A simples') && sheets[0].includes('C simples') && !sheets[0].includes('B simples'));
+    assert.ok(sheets[1].includes('B simples') && !sheets[1].includes('A simples'));
+    assert.ok(/med-num">1\./.test(sheets[1]));
+});

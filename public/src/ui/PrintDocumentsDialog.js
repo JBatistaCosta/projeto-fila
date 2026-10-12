@@ -34,6 +34,9 @@ const STYLES = `
 .pd-btn{padding:8px 16px;border-radius:8px;border:1px solid #cbd5e1;background:#fff;font-weight:700;cursor:pointer}
 .pd-btn.primary{background:#2563eb;border-color:#2563eb;color:#fff}
 .pd-btn:disabled{opacity:.45;cursor:default}
+.pd-act{border:1px solid currentColor;background:#fff;color:inherit;border-radius:6px;padding:1px 8px;font-size:11px;font-weight:700;cursor:pointer}
+.pd-sheet{border:1px solid #cbd5e1;background:#fff;color:#475569;border-radius:6px;padding:1px 8px;font-size:11px;font-weight:700;cursor:pointer;white-space:nowrap}
+.pd-sheet.on{background:#2563eb;border-color:#2563eb;color:#fff}
 .pd-warn{background:#eff6ff;color:#1e40af;border:1px solid #bfdbfe;border-radius:8px;padding:6px 10px;font-size:12px}
 `;
 
@@ -54,7 +57,8 @@ export function openPrintDocumentsDialog(items) {
     return new Promise((resolve) => {
         let manual = false;
         let overrides = {};
-        const off = new Set();                 // documentos desmarcados (chave do grupo)
+        let separate = new Set();              // medicamentos (índice) em folha própria
+        const off = new Set();                 // documentos desmarcados (id do documento)
 
         const root = document.createElement('div');
         root.className = 'pd-overlay';
@@ -66,12 +70,12 @@ export function openPrintDocumentsDialog(items) {
         const onKey = (e) => { if (e.key === 'Escape') close(null); };
         document.addEventListener('keydown', onKey);
 
-        const chosen = () => buildDocuments(items, overrides).filter(d => !off.has(d.key));
+        const chosen = () => buildDocuments(items, overrides, separate).filter(d => !off.has(d.id));
 
         function render() {
-            const docs = buildDocuments(items, overrides);
+            const docs = buildDocuments(items, overrides, separate);
             const moved = Object.keys(overrides).length;
-            const sel = docs.filter(d => !off.has(d.key));
+            const sel = docs.filter(d => !off.has(d.id));
             root.innerHTML = `<div class="pd-card">
                 <div class="pd-head">
                     <h3>Documentos desta prescrição</h3>
@@ -96,15 +100,23 @@ export function openPrintDocumentsDialog(items) {
             const rows = d.items.map((it) => {
                 if (it.isObs) return `<div class="pd-it" style="padding-left:24px"><span class="nm"><i>obs.: ${esc(it.usage)}</i></span></div>`;
                 const idx = items.indexOf(it);
+                const on = separate.has(idx);
+                // "Folha própria" só faz sentido com 2+ medicamentos no mesmo documento (ou para juntar de volta)
+                const sheetBtn = (meds.length > 1 || d.separate)
+                    ? `<button type="button" class="pd-sheet ${on ? 'on' : ''}" data-pd="sheet" data-idx="${idx}" aria-pressed="${on}" title="${on ? 'Juntar de volta com os outros medicamentos deste tipo' : 'Imprimir este medicamento em uma folha separada'}">${on ? '✓ Folha própria' : 'Folha própria'}</button>`
+                    : '';
                 const select = manual
                     ? `<select class="pd-sel" data-pd="move" data-idx="${idx}" aria-label="Mover ${esc(it.name)} para outro documento">${allowedTargets(it).map(t => `<option value="${t.key}" ${t.key === d.key ? 'selected' : ''}>${esc(t.label)}</option>`).join('')}</select>`
                     : '';
-                return `<div class="pd-it"><span class="nm"><b>${esc(it.name)}</b></span><span class="qt">${esc(it.total || '')}</span>${select}</div>`;
+                return `<div class="pd-it"><span class="nm"><b>${esc(it.name)}</b></span><span class="qt">${esc(it.total || '')}</span>${select}${sheetBtn}</div>`;
             }).join('');
-            return `<div class="pd-doc ${off.has(d.key) ? 'off' : ''}" data-doc="${d.key}">
+            const allSep = !d.separate && meds.length > 1
+                ? `<button type="button" class="pd-act" data-pd="sepall" data-id="${d.id}" title="Cada medicamento deste tipo em uma folha separada">Separar todos</button>` : '';
+            return `<div class="pd-doc ${off.has(d.id) ? 'off' : ''}" data-doc="${d.id}">
                 <div class="pd-dh" style="background:${g.bg};color:${g.color}">
-                    <span>${esc(g.label)}</span><span class="meta">${meds.length} medicamento(s) · 2 vias</span><span class="sp"></span>
-                    <label><input type="checkbox" data-pd="toggle" data-key="${d.key}" ${off.has(d.key) ? '' : 'checked'}> Imprimir</label>
+                    <span>${esc(g.label)}</span><span class="meta">${d.separate ? 'folha própria · ' : ''}${meds.length} medicamento(s) · 2 vias</span><span class="sp"></span>
+                    ${allSep}
+                    <label><input type="checkbox" data-pd="toggle" data-key="${d.id}" ${off.has(d.id) ? '' : 'checked'}> Imprimir</label>
                 </div>
                 ${g.note ? `<div class="pd-note">${esc(g.note)}</div>` : ''}
                 ${rows}</div>`;
@@ -116,6 +128,16 @@ export function openPrintDocumentsDialog(items) {
             if (!b) return;
             if (b.dataset.pd === 'cancel') close(null);
             if (b.dataset.pd === 'print' && !b.disabled) close(chosen());
+            if (b.dataset.pd === 'sheet') {
+                const idx = Number(b.dataset.idx);
+                const next = new Set(separate);
+                if (next.has(idx)) next.delete(idx); else next.add(idx);
+                separate = next; off.clear(); render();
+            }
+            if (b.dataset.pd === 'sepall') {
+                const d = buildDocuments(items, overrides, separate).find(x => x.id === b.dataset.id);
+                if (d) { const next = new Set(separate); d.items.filter(i => !i.isObs).forEach(i => next.add(items.indexOf(i))); separate = next; off.clear(); render(); }
+            }
         });
         root.addEventListener('change', (e) => {
             const el = e.target.closest('[data-pd]');

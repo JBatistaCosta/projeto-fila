@@ -80,3 +80,35 @@ test('overrides: válidos movem (com a observação); inválidos são ignorados'
     const bad = buildDocuments(items, { 2: 'simples', 0: 'notifA' });
     assert.deepEqual(keys(bad), ['notifB', 'simples']);              // Diazepam segue em B; Dipirona segue em simples
 });
+
+test('folha própria: o medicamento sai em documento à parte, do mesmo tipo, com a observação', () => {
+    const items = [med('Dipirona', 'Tarja Vermelha'), obs('obs da dipirona'), med('Vitamina D'), med('Soro'), med('Diazepam', 'B1')];
+    const docs = buildDocuments(items, {}, [0]);
+    assert.deepEqual(docs.map(d => d.id), ['notifB', 'simples', 'simples#2']);
+    assert.deepEqual(docs.map(d => d.separate), [false, false, true]);
+    assert.deepEqual(names(docs[1]), ['Vitamina D', 'Soro']);
+    assert.deepEqual(names(docs[2]), ['Dipirona', 'obs da dipirona']);
+    assert.equal(docs[2].title, docs[1].title, 'mesmo tipo de receituário');
+});
+
+test('folha própria: todos separados = um documento por medicamento, ids únicos, na ordem escrita', () => {
+    const items = [med('A', null), med('B', null), med('C', null)];
+    const docs = buildDocuments(items, {}, new Set([0, 1, 2]));
+    assert.deepEqual(docs.map(d => d.id), ['simples#2', 'simples#3', 'simples#4']);
+    assert.deepEqual(docs.map(d => names(d)[0]), ['A', 'B', 'C']);
+    assert.equal(new Set(docs.map(d => d.id)).size, 3);
+});
+
+test('folha própria combina com mover: vale no grupo de destino; sem separate tudo igual a antes', () => {
+    const items = [med('Dipirona', 'Tarja Vermelha'), med('Oxandrolona', 'C5')];
+    const docs = buildDocuments(items, { 0: 'controleEsp' }, [0]);
+    assert.deepEqual(docs.map(d => d.id), ['controleEsp', 'controleEsp#2']);
+    assert.deepEqual(names(docs[1]), ['Dipirona']);
+    assert.deepEqual(buildDocuments(items, {}, []).map(d => d.id), ['controleEsp', 'simples']);
+});
+
+test('observação inicial vai para o primeiro documento que não seja folha própria', () => {
+    const docs = buildDocuments([obs('o1'), med('A', null), med('B', null)], {}, [0 + 1]);
+    assert.deepEqual(docs.map(d => d.id), ['simples', 'simples#2']);
+    assert.deepEqual(names(docs[0]), ['o1', 'B']);
+});

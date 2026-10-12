@@ -79,6 +79,38 @@ await pg.locator('[data-pd="manual"]').uncheck();
 assert.deepEqual(await docKeys(), ['notifB', 'controleEsp', 'antimicrobiano', 'simples']);
 step('desligar o modo manual volta ao agrupamento automático');
 
+// folha própria (desagrupar / agrupar)
+await pg.locator('[data-pd="cancel"]').click();
+await pg.evaluate(() => { window.items = [
+  { name: 'Dipirona 500 mg', usage: 'u', total: '20 comprimidos', catalog: null }, { name: '', usage: 'Tomar com água', isObs: true },
+  { name: 'Vitamina D', usage: 'u', total: '4 cápsulas', catalog: null }, { name: 'Soro fisiológico', usage: 'u', total: '2 frascos', catalog: null },
+  { name: 'Diazepam 10 mg', usage: 'u', total: '30 comprimidos', catalog: { control_type: 'B1', therapeutic_class: '' } }]; window.open(); });
+await pg.locator('.pd-card').waitFor();
+assert.deepEqual(await docKeys(), ['notifB', 'simples']);
+assert.equal(await pg.locator('[data-pd="sheet"]').count(), 3, 'só o documento com 2+ medicamentos oferece folha própria');
+await doc('simples').locator('.pd-it', { hasText: 'Dipirona' }).locator('[data-pd="sheet"]').click();
+assert.deepEqual(await docKeys(), ['notifB', 'simples', 'simples#2']);
+assert.match(await doc('simples#2').textContent(), /folha própria[\s\S]*Dipirona[\s\S]*obs\.: Tomar com água/);
+assert.ok(!(await doc('simples').textContent()).includes('Dipirona'));
+await shot('docs-folha-propria');
+step('"Folha própria" tira o medicamento (com a observação) para um documento à parte do mesmo tipo');
+
+await doc('simples#2').locator('[data-pd="sheet"]').click();
+assert.deepEqual(await docKeys(), ['notifB', 'simples']);
+assert.match(await doc('simples').textContent(), /Dipirona[\s\S]*Vitamina D[\s\S]*Soro/);
+step('clicar de novo junta de volta');
+
+await doc('simples').locator('[data-pd="sepall"]').click();
+assert.deepEqual(await docKeys(), ['notifB', 'simples#2', 'simples#3', 'simples#4']);
+assert.match(await pg.locator('.pd-foot').textContent(), /4 documento\(s\) · 4 selecionado\(s\)/);
+await doc('simples#3').locator('[data-pd="toggle"]').uncheck();
+await pg.locator('[data-pd="print"]').click();
+const r2 = await pg.evaluate(() => window.p.then(x => x.map(d => d.id + ':' + d.items.map(i => i.name || '(obs)').join('+'))));
+assert.deepEqual(r2, ['notifB:Diazepam 10 mg', 'simples#2:Dipirona 500 mg+(obs)', 'simples#4:Soro fisiológico']);
+step('"Separar todos" cria uma folha por medicamento; dá para imprimir só algumas');
+
+await pg.evaluate(() => window.open());
+await pg.locator('.pd-card').waitFor();
 await pg.locator('[data-pd="cancel"]').click();
 assert.equal(await pg.evaluate(() => window.p), null);
 await pg.evaluate(() => window.open());

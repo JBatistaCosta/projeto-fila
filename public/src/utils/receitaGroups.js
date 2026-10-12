@@ -68,30 +68,43 @@ export function allowedTargets(item) {
 
 /**
  * Agrupa os itens da receita em documentos.
- * - Observações (`isObs`) acompanham o medicamento anterior (e mudam de documento junto); observação no início vai para o primeiro documento.
+ * - Observações (`isObs`) acompanham o medicamento anterior (e mudam de documento/folha junto); observação no início vai para o primeiro documento.
  * - `overrides`: { [índice do item]: grupo } — escolha manual; destino não permitido é ignorado.
- * @returns {Array<{ key, label, title, printType, note, items: object[] }>} só os grupos com itens, na ordem de GROUPS
+ * - `separate`: índices (Set ou lista) de medicamentos que devem sair em FOLHA PRÓPRIA (mesmo tipo de receituário, documento à parte).
+ * @returns {Array<{ id, key, label, title, printType, note, separate: boolean, items: object[] }>}
+ *   só documentos com itens, na ordem de GROUPS; dentro de cada grupo, primeiro o documento com os itens juntos e depois as folhas próprias
+ *   (na ordem em que os medicamentos foram escritos). `id` é único por documento (`notifB`, `notifB#2`).
  */
-export function buildDocuments(items = [], overrides = {}) {
-    const placed = [];                       // { item, key }
+export function buildDocuments(items = [], overrides = {}, separate = []) {
+    const sep = new Set(separate);
+    const placed = [];                       // { item, key, owner (índice do medicamento), alone }
     let owner = null;                        // último medicamento (para as observações)
     const pending = [];                      // observações antes de qualquer medicamento
     items.forEach((item, idx) => {
         if (item.isObs) {
-            if (owner) placed.push({ item, key: owner.key });
+            if (owner) placed.push({ item, key: owner.key, owner: owner.idx, alone: owner.alone });
             else pending.push(item);
             return;
         }
         const want = overrides[idx];
         const key = want && canMove(item, want) ? want : naturalGroup(item);
-        owner = { key };
-        placed.push({ item, key });
+        owner = { key, idx, alone: sep.has(idx) };
+        placed.push({ item, key, owner: idx, alone: owner.alone });
     });
     // observações do início: primeiro documento (na ordem de impressão), mantendo a ordem em que foram escritas
-    const firstKey = GROUPS.find(g => placed.some(p => !p.item.isObs && p.key === g.key))?.key || 'simples';
-    placed.unshift(...pending.map(item => ({ item, key: firstKey })));
+    const firstKey = GROUPS.find(g => placed.some(p => !p.item.isObs && p.key === g.key && !p.alone))?.key
+        || GROUPS.find(g => placed.some(p => !p.item.isObs && p.key === g.key))?.key || 'simples';
+    const lead = pending.map(item => ({ item, key: firstKey, owner: -1, alone: false }));
+    placed.unshift(...lead);
 
-    return GROUPS
-        .map(g => ({ key: g.key, label: g.label, title: g.title, printType: g.printType, note: g.note, items: placed.filter(p => p.key === g.key).map(p => p.item) }))
-        .filter(d => d.items.some(i => !i.isObs));
+    const docs = [];
+    for (const g of GROUPS) {
+        const inGroup = placed.filter(p => p.key === g.key);
+        const base = { key: g.key, label: g.label, title: g.title, printType: g.printType, note: g.note };
+        const together = inGroup.filter(p => !p.alone).map(p => p.item);
+        if (together.some(i => !i.isObs)) docs.push({ ...base, id: g.key, separate: false, items: together });
+        const owners = [...new Set(inGroup.filter(p => p.alone).map(p => p.owner))];
+        owners.forEach((o, n) => docs.push({ ...base, id: `${g.key}#${n + 2}`, separate: true, items: inGroup.filter(p => p.alone && p.owner === o).map(p => p.item) }));
+    }
+    return docs;
 }
