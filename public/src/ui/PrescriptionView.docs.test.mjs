@@ -83,3 +83,13 @@ test('paciente sem CPF: passaporte ou justificativa saem na identificação', ()
     assert.ok(mk({ justificativaSemCpf: 'criança sem CPF' }).includes('CPF não informado:</strong> criança sem CPF'));
     assert.ok(mk({ cpf: '123', passaporte: 'AB123' }).includes('CPF:</strong> 123'));
 });
+
+test('CPF do prescritor só sai no documento com anabolizante (C5)', () => {
+    const data = { name: 'M', birthdate: '', prescriberCpf: '111.444.777-35', items: [] };
+    const simple = { items: [{ name: 'Dipirona', usage: 'u', total: '1' }], printType: 'SIMPLES', title: null, note: '' };
+    const ana = { items: [{ name: 'Oxandrolona', usage: 'u', total: '1', catalog: { control_type: 'C5' } }], printType: 'ESPECIAL', title: null, note: '' };
+    const html = PrescriptionView.getPrintDocumentsHTML(data, {}, {}, [simple]);
+    assert.ok(!html.includes('111.444.777-35'));
+    const html2 = PrescriptionView.getPrintDocumentsHTML(data, {}, {}, [simple, ana]);
+    assert.equal((html2.match(/111\.444\.777-35/g) || []).length, 2); // 2 vias do documento C5, nenhuma do simples
+});

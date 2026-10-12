@@ -1,0 +1,49 @@
+name: Check Firebase deploy permissions (read-only)
+
+# Disparo manual. Só LÊ: mostra qual conta de serviço o deploy usa e quais permissões dela estão concedidas ou faltando.
+# Não publica nada e não imprime a chave.
+on:
+  workflow_dispatch:
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    env:
+      PROJECT: fila-atendimento-472912
+    steps:
+      - name: Autenticar no Google Cloud
+        uses: google-github-actions/auth@v2
+        with:
+          credentials_json: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+
+      - name: Conta em uso e permissões
+        run: |
+          set -u
+          TOKEN="$(gcloud auth print-access-token)"
+          echo "Conta em uso:"
+          curl -s "https://oauth2.googleapis.com/tokeninfo?access_token=${TOKEN}" | python3 -c 'import sys,json; d=json.load(sys.stdin); print("  e-mail:", d.get("email","(não informado)"))'
+
+          PERMS='["firebaserules.rulesets.test","firebaserules.rulesets.create","firebaserules.releases.create","firebaserules.releases.update","cloudfunctions.functions.create","cloudfunctions.functions.update","iam.serviceAccounts.actAs","cloudbuild.builds.create","firebasehosting.sites.update","datastore.indexes.update","serviceusage.services.use"]'
+          RESP="$(curl -s -X POST \
+            -H "Authorization: Bearer ${TOKEN}" -H "Content-Type: application/json" \
+            -d "{\"permissions\": ${PERMS}}" \
+            "https://cloudresourcemanager.googleapis.com/v1/projects/${PROJECT}:testIamPermissions")"
+          echo "$RESP" | PERMS="$PERMS" python3 -c '
+          import sys, json, os
+          wanted = json.loads(os.environ["PERMS"])
+          r = json.load(sys.stdin)
+          if "error" in r:
+              print("Erro ao consultar:", r["error"].get("message")); sys.exit(2)
+          ok = set(r.get("permissions", []))
+          print("\nPermissões no projeto:")
+          for p in wanted:
+              print(("  ✔ concedida  " if p in ok else "  ✘ FALTANDO   ") + p)
+          missing = [p for p in wanted if p not in ok]
+          print("\nFaltam %d de %d." % (len(missing), len(wanted)))
+          sys.exit(1 if any(p.startswith("firebaserules.") for p in missing) else 0)
+          '
+
+      - name: API Firebase Rules habilitada?
+        if: always()
+        run: |
+          gcloud services list --enabled --project "$PROJECT" --filter="config.name=firebaserules.googleapis.com" --format="value(config.name)" 2>&1 | head -3 || true

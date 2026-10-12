@@ -6,6 +6,7 @@ import { PRESC_UNITS } from '../utils/prescUnits.js';
 import { medDisplayLines } from '../utils/medDisplay.js';
 import { getReceitaBadge } from '../utils/controlType.js';
 import { formatCid } from '../utils/cid10.js';
+import { isAnabolizante } from '../utils/receitaRules.js';
 
 // Botão que abre a matriz de seleção (unidade do Total) e opção dentro da matriz (comportamento em MatrixPicker.js)
 const posPicker = (kind, placeholder, size = 'px-2 py-1 text-xs font-bold') =>
@@ -420,6 +421,9 @@ export const PrescriptionView = {
             // Ajuste dinâmico: Observações ocupam menos espaço visual, mas vamos manter fixo por segurança
             const itemsPerPage = isSpecial ? 3 : 6;
             const docItems = doc.items || [];
+            // CPF do prescritor só no documento que o exige (anabolizante, lista C5); nos demais não é impresso
+            const docData = (data.prescriberCpf && !docItems.some(i => !i.isObs && isAnabolizante(i.catalog?.control_type)))
+                ? { ...data, prescriberCpf: '' } : data;
 
             const pages = [];
             for (let i = 0; i < docItems.length; i += itemsPerPage) {
@@ -434,9 +438,9 @@ export const PrescriptionView = {
                 globalCounter += pageItems.filter(i => !i.isObs).length;
                 return `
                 <div class="sheet">
-                    ${this.renderVia(data, pageItems, inst, doctorName, doctorCRM, doctorUF, doctorRoom, dateString, timeString, isSpecial, 1, pageIndex + 1, pages.length, startCount, councilDisplay, doc.title, doc.note, doc.verification)}
+                    ${this.renderVia(docData, pageItems, inst, doctorName, doctorCRM, doctorUF, doctorRoom, dateString, timeString, isSpecial, 1, pageIndex + 1, pages.length, startCount, councilDisplay, doc.title, doc.note, doc.verification)}
                     <div class="cut-line"></div>
-                    ${this.renderVia(data, pageItems, inst, doctorName, doctorCRM, doctorUF, doctorRoom, dateString, timeString, isSpecial, 2, pageIndex + 1, pages.length, startCount, councilDisplay, doc.title, doc.note, doc.verification)}
+                    ${this.renderVia(docData, pageItems, inst, doctorName, doctorCRM, doctorUF, doctorRoom, dateString, timeString, isSpecial, 2, pageIndex + 1, pages.length, startCount, councilDisplay, doc.title, doc.note, doc.verification)}
                 </div>
             `;
             }).join('');
