@@ -3024,3 +3024,48 @@ exports.emitirDocumentosReceita = onCall({ region: 'southamerica-east1', cors: A
     }
     return { documentos: out };
 });
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Receita com QR — Fase 3: verificação pública (GET /api/verificarReceita?id=... | ?codigo=...)
+// Resposta mínima (autenticidade + resumo conferível); inexistente/inválido devolve sempre a mesma resposta (sem
+// permitir enumeração); limite de consultas por IP; cada consulta é contada no documento (auditoria).
+// Nunca devolve CPF, endereço, CID, posologia nem ids internos (lista fechada em receitaDocs.toPublicView).
+// ─────────────────────────────────────────────────────────────────────────────
+exports.verificarReceita = onRequest({ region: 'southamerica-east1', invoker: 'public', cors: false }, async (req, res) => {
+    res.set('Cache-Control', 'no-store');
+    res.set('X-Content-Type-Options', 'nosniff');
+    res.set('Referrer-Policy', 'no-referrer');
+    if (req.method !== 'GET') { res.status(405).json({ error: 'Método não permitido.' }); return; }
+
+    const db = getFirestore();
+    try {
+        // Limite por IP (janela de 1 minuto), em transação
+        const ipHash = receitaDocs.sha256Hex(receitaDocs.clientIp(req)).slice(0, 24);
+        const bucketRef = db.collection('receita_consultas_ip').doc(`${ipHash}_${receitaDocs.minuteBucket()}`);
+        const allowed = await db.runTransaction(async (tx) => {
+            const snap = await tx.get(bucketRef);
+            const n = (snap.exists ? snap.data().n : 0) + 1;
+            tx.set(bucketRef, { n, ate: new Date(Date.now() + 10 * 60 * 1000) });
+            return n <= receitaDocs.RATE_LIMIT_PER_MINUTE;
+        });
+        if (!allowed) { res.status(429).json({ error: 'Muitas consultas. Aguarde um minuto e tente de novo.' }); return; }
+
+        let snapDoc = null;
+        const id = String(req.query.id || '');
+        const codigo = receitaDocs.normalizeShortCode(req.query.codigo);
+        if (receitaDocs.isValidDocId(id)) {
+            const s = await db.collection('receita_documentos').doc(id).get();
+            if (s.exists) snapDoc = s;
+        } else if (codigo) {
+            const q = await db.collection('receita_documentos').where('codigoCurto', '==', codigo).limit(1).get();
+            if (!q.empty) snapDoc = q.docs[0];
+        }
+        if (!snapDoc) { res.status(404).json({ found: false }); return; }
+
+        await snapDoc.ref.update({ consultas: FieldValue.increment(1), ultimaConsultaEm: FieldValue.serverTimestamp() }).catch(() => {});
+        res.status(200).json(receitaDocs.toPublicView(snapDoc.data()));
+    } catch (err) {
+        logger.error('verificarReceita falhou', { message: err.message });
+        res.status(500).json({ error: 'Não foi possível verificar agora. Tente novamente.' });
+    }
+});

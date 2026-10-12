@@ -94,7 +94,75 @@ function validateEmissionRequest(data = {}) {
     return problems;
 }
 
+// ── Verificação pública (Fase 3) ────────────────────────────────────────────────────────────────────
+const GRUPO_LABEL = {
+    notifA: 'Prescrição para Notificação de Receita A',
+    notifB: 'Prescrição para Notificação de Receita B',
+    notifEsp: 'Prescrição para Notificação de Receita Especial',
+    controleEsp: 'Receita de Controle Especial',
+    antimicrobiano: 'Receita de Antimicrobiano',
+    retencao: 'Receita com retenção',
+    simples: 'Receituário Simples',
+};
+
+/** doc_id: 22 caracteres base64url (128 bits). */
+const isValidDocId = (id) => typeof id === 'string' && /^[A-Za-z0-9_-]{22}$/.test(id);
+
+/** Código curto digitado pelo usuário: aceita minúsculas e sem hífen; devolve `XXXX-XXXX-XXXX` ou null. */
+function normalizeShortCode(input) {
+    const raw = String(input ?? '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+    if (raw.length !== 12) return null;
+    for (const ch of raw) if (!SHORT_ALPHABET.includes(ch)) return null;
+    return `${raw.slice(0, 4)}-${raw.slice(4, 8)}-${raw.slice(8, 12)}`;
+}
+
+const toDate = (v) => (v && typeof v.toDate === 'function' ? v.toDate() : (v ? new Date(v) : null));
+
+/** Situação exibida: cancelada e substituída prevalecem; válida passa a expirada depois de `validoAte`. */
+function effectiveStatus(doc, now = new Date()) {
+    const st = doc?.status;
+    if (st === 'cancelada' || st === 'substituida') return st;
+    const ate = toDate(doc?.validoAte);
+    if (ate && now > ate) return 'expirada';
+    return 'valida';
+}
+
+/**
+ * Visão pública do documento: lista FECHADA de campos (nada de CPF, endereço, CID, posologia, ids internos).
+ * Campos novos do documento nunca vazam por acidente, porque nada é copiado por espalhamento.
+ */
+function toPublicView(doc, now = new Date()) {
+    const r = doc?.resumo || {};
+    const e = r.emitente || {};
+    const emitidoEm = toDate(doc?.emitidoEm);
+    const validoAte = toDate(doc?.validoAte);
+    return {
+        found: true,
+        situacao: effectiveStatus(doc, now),
+        tipo: GRUPO_LABEL[doc?.grupo] || 'Receita',
+        numero: Number.isFinite(doc?.numero) ? doc.numero : null,
+        emitidoEm: emitidoEm ? emitidoEm.toISOString() : null,
+        validoAte: validoAte ? validoAte.toISOString() : null,
+        medico: { nome: clean(e.nome), conselho: clean(e.conselho), numero: clean(e.numero), uf: clean(e.uf) },
+        unidade: clean(r.unidade),
+        pacienteIniciais: clean(r.pacienteIniciais),
+        itens: (Array.isArray(r.itens) ? r.itens : []).map(i => ({ nome: clean(i?.nome), quantidade: clean(i?.quantidade) })),
+        hash: String(doc?.hash || ''),
+        hash8: String(doc?.hash || '').slice(0, 8),
+    };
+}
+
+/** Limite de consultas: janela de 1 minuto por IP. */
+const RATE_LIMIT_PER_MINUTE = 30;
+const minuteBucket = (now = new Date()) => Math.floor(now.getTime() / 60000);
+/** Primeiro IP de X-Forwarded-For (atrás do proxy do Google); ajuda a limitar, não impede abuso distribuído. */
+function clientIp(req) {
+    const xff = String(req?.headers?.['x-forwarded-for'] || '').split(',')[0].trim();
+    return xff || req?.ip || 'desconhecido';
+}
+
 module.exports = {
     GRUPOS, DEFAULT_VALIDITY_DAYS, makeDocId, makeShortCode, patientInitials, sanitizeSummary,
     canonicalContent, sha256Hex, validityDays, computeValidoAte, normalizeIdentification, validateEmissionRequest,
+    GRUPO_LABEL, isValidDocId, normalizeShortCode, effectiveStatus, toPublicView, RATE_LIMIT_PER_MINUTE, minuteBucket, clientIp,
 };
