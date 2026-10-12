@@ -1,0 +1,71 @@
+name: Atualizar AC-Raiz da ICP-Brasil
+
+# Disparo manual. Baixa os certificados do repositório oficial do ITI (acraiz.icpbrasil.gov.br), seleciona só as
+# AC-Raiz (autoassinadas, CA:TRUE, não vencidas) e mostra a impressão digital SHA-256 de cada uma NO RESUMO DO RUN.
+# Confira as impressões digitais no site do ITI antes de aceitar. Só grava no repositório se "gravar" = true
+# (cria/atualiza a branch chore/icp-roots; depois abra o PR). Nada é publicado no Firebase.
+on:
+  workflow_dispatch:
+    inputs:
+      gravar:
+        description: "Gravar as raízes na branch chore/icp-roots (false = só mostrar as impressões digitais)"
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+  pull-requests: write
+
+jobs:
+  roots:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Baixar certificados do ITI
+        run: |
+          set -u
+          mkdir -p /tmp/icp/src && cd /tmp/icp
+          ok=0
+          # Pacote com a cadeia pública (raízes e intermediárias)
+          if curl -fsSL --retry 3 -m 120 -o ac.zip "https://acraiz.icpbrasil.gov.br/credenciadas/CertificadosAC-ICP-Brasil/ACcompactado.zip"; then
+            unzip -q -o ac.zip -d src/zip && ok=1
+          else
+            echo "::warning::Não consegui baixar ACcompactado.zip"
+          fi
+          # Raízes individuais (se existirem; falha aqui não é fatal)
+          for v in v5 v6 v7 v10 v11; do
+            curl -fsSL -m 60 -o "src/ICP-Brasil${v}.crt" "https://acraiz.icpbrasil.gov.br/credenciadas/RAIZ/ICP-Brasil${v}.crt" && ok=1 || rm -f "src/ICP-Brasil${v}.crt"
+          done
+          [ "$ok" = 1 ] || { echo "::error::Nenhum download funcionou (endereços do ITI mudaram ou bloqueio de rede)."; exit 1; }
+
+      - name: Selecionar AC-Raiz e mostrar impressões digitais
+        run: |
+          set -eu
+          {
+            echo "## AC-Raiz encontradas"
+            echo
+            echo "Confira cada SHA-256 em https://acraiz.icpbrasil.gov.br/ antes de aceitar."
+            echo
+            echo "| arquivo | assunto | vence em | SHA-256 |"
+            echo "|---|---|---|---|"
+            scripts/select-icp-roots.sh /tmp/icp/src functions/signing/icp-roots
+          } | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - name: Gravar na branch chore/icp-roots
+        if: ${{ inputs.gravar }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -eu
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git checkout -B chore/icp-roots
+          git add functions/signing/icp-roots
+          git diff --cached --quiet && { echo "Sem mudanças."; exit 0; }
+          git commit -m "Atualiza AC-Raiz da ICP-Brasil (conferir impressões digitais no ITI)"
+          git push -f origin chore/icp-roots
+          gh pr create --draft --base main --head chore/icp-roots \
+            --title "AC-Raiz da ICP-Brasil" \
+            --body "Raízes baixadas de acraiz.icpbrasil.gov.br pelo workflow. Antes de mesclar, confira as impressões digitais SHA-256 (resumo do run) no site do ITI." \
+            || echo "::warning::Não foi possível abrir o PR automaticamente; abra pela branch chore/icp-roots."

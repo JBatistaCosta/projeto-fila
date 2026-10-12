@@ -3,7 +3,7 @@
 ## Princípios
 - **A assinatura é ato do médico**: o sistema nunca guarda certificado nem senha, e não assina "por" ele. A chave fica no aparelho/token do médico ou no provedor em nuvem, autorizada por ele.
 - `assinatura.verificada = true` só é gravado **no servidor**, depois do verificador (`functions/signing/verify.js`) aprovar: conteúdo íntegro, assinatura criptográfica válida, certificado dentro da validade, cadeia até uma **AC-Raiz ICP-Brasil**, CPF do certificado = CPF informado em "Dados do profissional" e PDF ligado ao documento (marca `RegexmedDoc` no PDF).
-- **Sem raízes em `functions/signing/icp-roots/`, nada é verificado** (falha segura). As raízes oficiais devem ser baixadas do ITI (acraiz.icpbrasil.gov.br) e conferidas pela impressão digital; este ambiente não conseguiu baixá-las.
+- **Sem raízes em `functions/signing/icp-roots/`, nada é verificado** (falha segura). As raízes oficiais devem ser baixadas do ITI (acraiz.icpbrasil.gov.br) e conferidas pela impressão digital; este ambiente não conseguiu baixá-las. O workflow manual **"Atualizar AC-Raiz da ICP-Brasil"** (`.github/workflows/update-icp-roots.yml`) baixa do ITI, seleciona só as raízes (autoassinadas, CA, não vencidas) e mostra o SHA-256 de cada uma no resumo do run; com `gravar = true` cria a branch `chore/icp-roots` e um PR em rascunho. **Confira as impressões digitais no site do ITI antes de mesclar.** O workflow não foi executado ainda (os endereços do ITI não puderam ser testados daqui).
 - Tudo atrás da flag `institutions/{id}.receita_assinatura_habilitada = true` (desligada = nada muda).
 
 ## Vias
