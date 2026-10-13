@@ -3178,6 +3178,7 @@ const signingSvc = require('./signing/service');
 const pades = require('./signing/pades');
 const signingPkce = require('./signing/pkce');
 const { IntegraIcpClient, IntegraIcpError } = require('./signing/integraicp');
+const { CertillionClient, CertillionError } = require('./signing/certillion');
 const { loadRoots: loadIcpRoots } = require('./signing/trustStore');
 
 /** Valida login, vínculo, flag da instituição, e que o chamador é o emitente de um documento ainda válido. */
@@ -3297,6 +3298,18 @@ exports.concluirAssinaturaA1 = onCall({ region: 'southamerica-east1', cors: ALLO
     return saveSignedResult({ ...ctx, pdf: signed, verification: v });
 });
 
+/** Certillion configurada? Credenciais por variável de ambiente (R11) ou pelo documento `config_servidor/certillion` (fechado ao cliente). */
+async function certillionClient(db) {
+    let c = { clientId: process.env.CERTILLION_CLIENT_ID, clientSecret: process.env.CERTILLION_CLIENT_SECRET };
+    if (!c.clientId || !c.clientSecret) {
+        const cfg = await db.collection('config_servidor').doc('certillion').get();
+        const d = cfg.exists ? cfg.data() : {};
+        c = { clientId: d.clientId, clientSecret: d.clientSecret, baseUrl: d.baseUrl };
+    }
+    if (!c.clientId || !c.clientSecret) return null;
+    return new CertillionClient(c);
+}
+
 async function integraIcpClient(db) {
     const cfg = await db.collection('config_servidor').doc('integraicp').get();
     const c = cfg.exists ? cfg.data() : {};
@@ -3314,6 +3327,30 @@ exports.iniciarAssinaturaNuvem = onCall({ region: 'southamerica-east1', cors: AL
     const callback = String(data.callbackUri || '');
     if (!ALLOWED_CORS_ORIGINS.some(o => typeof o === 'string' && callback.startsWith(`${o}/`))) {
         throw new HttpsError('invalid-argument', 'Endereço de retorno não permitido.');
+    }
+    const cert = await certillionClient(ctx.db);
+    if (cert) {
+        // Certillion: lista os provedores em que o CPF tem certificado e devolve uma URL de autorização por provedor
+        const pkce = signingPkce.newPkce();
+        const sessRef = ctx.db.collection('receita_assinaturas').doc();
+        const sep = callback.includes('?') ? '&' : '?';
+        let pscs;
+        try { pscs = await cert.findPscAccounts(cpf); } catch (e) {
+            if (e instanceof CertillionError) { logger.warn('certillion_iniciar_falhou', { passo: e.passo, http: e.http, certillion: e.certillion }); throw new HttpsError('unavailable', e.message); }
+            throw e;
+        }
+        if (!pscs.length) throw new HttpsError('failed-precondition', 'Nenhum certificado em nuvem foi encontrado para este CPF.');
+        await sessRef.set({
+            provider: 'certillion', docId: ctx.docId, institutionId: ctx.institutionId, uid: ctx.uid, cpf, verifier: pkce.verifier, callback,
+            criadoEm: FieldValue.serverTimestamp(), expiraEm: new Date(Date.now() + 30 * 60 * 1000),
+        });
+        return {
+            sessao: sessRef.id,
+            provedores: pscs.map((psc) => ({
+                produto: psc, provedor: 'Certillion',
+                endpoint: cert.authorizeUrl({ challenge: pkce.challenge, psc, redirectUri: `${callback}${sep}sessao=${sessRef.id}&psc=${encodeURIComponent(psc)}`, state: sessRef.id, cpf }),
+            })),
+        };
     }
     const client = await integraIcpClient(ctx.db);
     const pkce = signingPkce.newPkce();
@@ -3348,6 +3385,29 @@ exports.concluirAssinaturaNuvem = onCall({ region: 'southamerica-east1', cors: A
     await sessRef.delete(); // uso único: o verifier não fica guardado
     const credentialId = String(data.credentialId || '');
     if (!credentialId) throw new HttpsError('invalid-argument', 'Retorno do provedor sem credencial.');
+    if (s.provider === 'certillion') {
+        const psc = String(data.psc || '');
+        if (!/^[A-Z0-9_]{2,30}$/.test(psc)) throw new HttpsError('invalid-argument', 'Provedor inválido.');
+        const cert = await certillionClient(ctx.db);
+        if (!cert) throw new HttpsError('failed-precondition', 'Assinatura em nuvem ainda não configurada.');
+        const sep = s.callback.includes('?') ? '&' : '?';
+        const basePdfC = await signingSvc.buildReceitaPdf(ctx.docId, ctx.d, receitaDocs.verificationUrl(ctx.docId));
+        let rc;
+        try {
+            rc = await signingSvc.signWithCertillion({
+                client: cert, code: credentialId, verifier: s.verifier, psc, redirectUri: `${s.callback}${sep}sessao=${data.sessao}&psc=${encodeURIComponent(psc)}`,
+                basePdf: basePdfC, expectedCpf: s.cpf, trustRoots: loadIcpRoots(), now: new Date(), docId: ctx.docId, hash: ctx.d.hash,
+            });
+        } catch (e) {
+            if (e instanceof CertillionError) { logger.warn('certillion_concluir_falhou', { uid: ctx.uid, docId: ctx.docId, passo: e.passo, http: e.http, certillion: e.certillion }); throw new HttpsError('unavailable', e.message); }
+            throw e;
+        }
+        if (!rc.verified) {
+            logger.warn('assinatura_certillion_recusada', { uid: ctx.uid, docId: ctx.docId, motivo: rc.reason });
+            throw new HttpsError('failed-precondition', rc.reason || 'Assinatura não verificada.');
+        }
+        return saveSignedResult({ ...ctx, pdf: rc.pdf, verification: rc });
+    }
     const client = await integraIcpClient(ctx.db);
     const basePdf = await signingSvc.buildReceitaPdf(ctx.docId, ctx.d, receitaDocs.verificationUrl(ctx.docId));
     let r;

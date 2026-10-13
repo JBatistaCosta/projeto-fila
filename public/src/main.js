@@ -8010,7 +8010,7 @@ window.signPrescription = async function (index) {
         clearInterval(timer);
         try { sessionStorage.removeItem('receitaAssinaturaRetorno'); sessionStorage.removeItem(assinatura.PENDING_KEY); } catch { /* ok */ }
         Toast.info('Concluindo a assinatura digital...');
-        const r = await assinatura.concluirNuvem(pend.institutionId, pend.docId, ret.sessao, ret.credentialId);
+        const r = await assinatura.concluirNuvem(pend.institutionId, pend.docId, ret.sessao, ret.credentialId, ret.psc);
         if (!r.ok) return Toast.error(r.message);
         Toast.success(`Receita assinada digitalmente${r.data?.signatario ? ` (${r.data.signatario})` : ''}.`);
         await marcarReceitaAssinada(pend.institutionId, pend.patientId, pend.receitaId, pend.docId);

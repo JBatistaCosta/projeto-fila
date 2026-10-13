@@ -73,4 +73,38 @@ async function signWithCloud({ basePdf, client, credentialId, verifier, expected
     return { ...v, pdf: signed };
 }
 
-module.exports = { MAX_PDF_BYTES, receitaLines, buildReceitaPdf, signatureRecord, checkUploadedPdf, signWithCloud, onlyDigits };
+/** O PDF assinado devolvido pelo provedor é o nosso? (atualização incremental preserva os bytes originais; senão, vale a marca interna) */
+function belongsToBase(base, signed) {
+    const b = Buffer.from(base); const sg = Buffer.from(signed);
+    return sg.length > b.length && sg.subarray(0, b.length).equals(b);
+}
+
+async function comRetentativa(fn, vezes = 2) {
+    let ultimo;
+    for (let i = 0; i <= vezes; i++) {
+        try { return await fn(); } catch (e) { ultimo = e; if (e && e.http && e.http < 500 && e.http !== 429) throw e; }
+    }
+    throw ultimo;
+}
+
+/**
+ * Via Certillion (agregador): troca o code, CONFERE o CPF de quem autorizou ANTES de qualquer cobrança, envia o PDF,
+ * assina (PAdES AD_RB, 1 chamada: R2) e baixa; depois VERIFICA com o mesmo verificador (cadeia ICP-Brasil, CPF, integridade).
+ * Retentativa só em upload e download (nunca na assinatura, que é cobrada).
+ */
+async function signWithCertillion({ client, code, verifier, psc, redirectUri, basePdf, expectedCpf, trustRoots, now, docId, hash }) {
+    const tk = await client.token({ code, verifier, psc, redirectUri });
+    if (expectedCpf && tk.cpf && onlyDigits(tk.cpf) !== onlyDigits(expectedCpf)) {
+        return { verified: false, reason: 'O certificado escolhido não pertence ao médico emitente.' };
+    }
+    const clientToken = await client.clientToken();
+    const documentHash = await comRetentativa(() => client.upload(basePdf, clientToken, `receita-${docId}.pdf`));
+    const sig = await client.sign({ documentHash, signingToken: tk.accessToken });
+    const signed = await comRetentativa(() => client.download(sig.transaction, clientToken));
+    const marker = belongsToBase(basePdf, signed) ? undefined : pades.docMarker(docId, hash);
+    const v = await verifySignedPdf(signed, { trustRoots, now, expectedCpf: onlyDigits(expectedCpf) || undefined, marker });
+    if (!Buffer.from(signed).subarray(0, 5).equals(Buffer.from('%PDF-'))) return { verified: false, reason: 'O serviço de assinatura não devolveu um PDF.' };
+    return { ...v, pdf: Buffer.from(signed) };
+}
+
+module.exports = { belongsToBase, signWithCertillion, MAX_PDF_BYTES, receitaLines, buildReceitaPdf, signatureRecord, checkUploadedPdf, signWithCloud, onlyDigits };

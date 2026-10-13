@@ -46,6 +46,17 @@ jobs:
           done
           [ "$ok" = 1 ] || { echo "::error::Nenhum download funcionou (endereços do ITI mudaram ou bloqueio de rede)."; exit 1; }
 
+      - name: Baixar AC subordinadas de OUTRO site (conferência cruzada)
+        run: |
+          set -u
+          mkdir -p /tmp/icp/cross && cd /tmp/icp/cross
+          # repositorio.serpro.gov.br tem TLS válido (sem -k): só entra a raiz que ASSINOU alguma dessas subordinadas.
+          for n in acprv5 acprv6; do
+            curl -fsSL --retry 3 -m 60 -o "$n.crt" "https://repositorio.serpro.gov.br/docs/$n.crt" || { echo "::warning::Não consegui baixar $n.crt do Serpro"; rm -f "$n.crt"; }
+          done
+          ls -la
+          [ -n "$(ls /tmp/icp/cross)" ] || { echo "::error::Sem certificados do Serpro: não há como confirmar as raízes."; exit 1; }
+
       - name: Selecionar AC-Raiz e mostrar impressões digitais
         run: |
           set -eu
@@ -57,9 +68,11 @@ jobs:
             echo "2. Abra o arquivo ⇒ Detalhes ⇒ impressão digital (SHA-1 e SHA-256), ou \`certutil -hashfile arquivo.crt SHA256\` (arquivo DER)."
             echo "3. Compare com a tabela. Aceitas só v5, v6 e v12 (v10 é SSL e v11 é assinatura de código)."
             echo
-            echo "| arquivo | assunto | vence em | SHA-256 | SHA-1 |"
-            echo "|---|---|---|---|---|"
-            ESPERADOS="${{ inputs.esperados }}" scripts/select-icp-roots.sh /tmp/icp/src functions/signing/icp-roots
+            echo "**Conferência cruzada automática:** só entram raízes que assinaram uma AC subordinada baixada de outro site (repositorio.serpro.gov.br, TLS válido). A coluna final mostra qual."
+            echo
+            echo "| arquivo | assunto | vence em | SHA-256 | SHA-1 | confirmada por |"
+            echo "|---|---|---|---|---|---|"
+            CROSS_DIR=/tmp/icp/cross ESPERADOS="${{ inputs.esperados }}" scripts/select-icp-roots.sh /tmp/icp/src functions/signing/icp-roots
           } | tee -a "$GITHUB_STEP_SUMMARY"
 
       - name: Gravar na branch chore/icp-roots
