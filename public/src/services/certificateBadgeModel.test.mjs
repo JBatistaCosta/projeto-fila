@@ -39,3 +39,15 @@ test('nomeProvedor e opcoesAtivacao (um item por provedor; por certificado quand
     ]);
     assert.deepEqual(o.map(x => [x.rotulo, x.alias]), [['VIDaaS — Ana A3', 'a1'], ['VIDaaS — Ana A1', 'a2'], ['SafeID', null], ['RemoteID', 'x']]);
 });
+
+test('chave de teste: o modelo marca teste e acrescenta o aviso ao balão (ativo e inativo); sem o campo, nada muda', () => {
+    const aviso = 'Chave de TESTE da Certillion ativa. Restrições: …';
+    const a = badgeModel({ ...ativo(), ambienteTeste: true, avisoTeste: aviso }, NOW);
+    assert.equal(a.teste, true);
+    assert.ok(a.titulo.includes(aviso));
+    const i = badgeModel({ habilitada: true, nuvem: true, certificado: { ativo: false }, ambienteTeste: true }, NOW);
+    assert.equal(i.teste, true);
+    assert.match(i.avisoTeste, /TESTE/);
+    assert.equal(badgeModel(ativo(), NOW).teste, false);
+    assert.equal(badgeModel(ativo(), NOW).titulo.includes('TESTE'), false);
+});

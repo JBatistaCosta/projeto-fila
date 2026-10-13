@@ -39,7 +39,7 @@ function ensureStyles() {
  * @param {object} actions
  * @returns {Promise<string[]>} ids dos documentos assinados neste diálogo
  */
-export function openSignDocumentsDialog(documentos, actions, { rotulo = (g) => g || 'Documento', a1 = false, ativo = null } = {}) {
+export function openSignDocumentsDialog(documentos, actions, { rotulo = (g) => g || 'Documento', a1 = false, ativo = null, avisoTeste = '' } = {}) {
     ensureStyles();
     return new Promise((resolve) => {
         const signedNow = [];
@@ -73,6 +73,7 @@ export function openSignDocumentsDialog(documentos, actions, { rotulo = (g) => g
                 Use o certificado que você já tem (token, nuvem ou arquivo) em outro programa e envie o PDF assinado,
                 ou autorize no aplicativo do provedor em nuvem. A receita só aparece como "assinada digitalmente"
                 depois que o servidor conferir a assinatura.</div>
+            ${avisoTeste ? `<div class="sd-note" style="background:#fef3c7;border-color:#d97706;color:#92400e" data-sd="aviso-teste">⚠ ${esc(avisoTeste)}</div>` : ''}
             ${docsHtml}
             <div class="sd-actions">${ativo && documentos.length > 1 ? '<button type="button" class="sd-btn primary" data-sd="todos" style="margin-right:auto">Assinar todos com o certificado ativo</button>' : ''}<button type="button" class="sd-btn" data-sd="fechar">Fechar</button></div></div>`;
         document.body.appendChild(root);

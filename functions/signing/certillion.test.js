@@ -161,3 +161,13 @@ test('sessão ativa de outro CPF é recusada antes de qualquer cobrança', async
     assert.equal(r.verified, false);
     assert.deepEqual([estado.uploads, estado.assinaturas], [0, 0]);
 });
+
+test('ambiente: só "production" (exato) tira o aviso de chave de teste; na dúvida é teste (R1)', () => {
+    const { ambienteDe, AVISO_CHAVE_TESTE } = require('./certillion');
+    assert.equal(ambienteDe('production'), 'production');
+    assert.equal(ambienteDe(' Production '), 'production');
+    for (const v of [undefined, null, '', 'test', 'prod', 'produção', 'staging']) assert.equal(ambienteDe(v), 'test');
+    assert.equal(cli(fake(() => resp(200, {}))).ambienteTeste, true);
+    assert.equal(new CertillionClient({ clientId: 'a', clientSecret: 'b', ambiente: 'production' }).ambienteTeste, false);
+    assert.match(AVISO_CHAVE_TESTE, /90 dias.*100 KB.*200 assinaturas/);
+});

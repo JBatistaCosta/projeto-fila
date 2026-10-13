@@ -27,17 +27,19 @@ export function badgeModel(status, now = new Date()) {
         return { estado: 'indisponivel', texto: 'Certificado digital', titulo: 'Assinatura em nuvem ainda não configurada nesta instalação. Você pode assinar enviando o PDF assinado.' };
     }
     const c = status.certificado || {};
+    const teste = status.ambienteTeste === true;
+    const avisoTeste = teste ? (status.avisoTeste || 'Chave de TESTE da Certillion ativa: as assinaturas são reais e contam na cota.') : '';
     if (c.ativo === true && c.expiraEm) {
         const restante = (new Date(c.expiraEm).getTime() - now.getTime()) / 1000;
         if (restante > 0) {
             return {
-                estado: 'ativo', provedor: nomeProvedor(c.provedor), certificado: c.certificado || null,
+                estado: 'ativo', provedor: nomeProvedor(c.provedor), certificado: c.certificado || null, teste, avisoTeste,
                 texto: `Certificado ativo · ${nomeProvedor(c.provedor)}`,
-                titulo: `Certificado digital ativo (${nomeProvedor(c.provedor)}${c.certificado ? `, ${c.certificado}` : ''}) até ${horaLocal(c.expiraEm)} — restam ${formatRestante(restante)}.`,
+                titulo: `Certificado digital ativo (${nomeProvedor(c.provedor)}${c.certificado ? `, ${c.certificado}` : ''}) até ${horaLocal(c.expiraEm)} — restam ${formatRestante(restante)}.${teste ? ` ${avisoTeste}` : ''}`,
             };
         }
     }
-    return { estado: 'inativo', texto: 'Certificado inativo', titulo: 'Nenhum certificado digital ativo. Clique para ativar e assinar receitas sem pedir autorização a cada uma.' };
+    return { estado: 'inativo', teste, avisoTeste, texto: 'Certificado inativo', titulo: `Nenhum certificado digital ativo. Clique para ativar e assinar receitas sem pedir autorização a cada uma.${teste ? ` ${avisoTeste}` : ''}` };
 }
 
 /** Lista plana de opções de ativação: um item por provedor, ou por certificado quando o provedor tem mais de um. */

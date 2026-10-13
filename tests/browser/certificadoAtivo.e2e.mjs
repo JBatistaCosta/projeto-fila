@@ -26,10 +26,10 @@ const html = `<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"></he
    encerrar: async () => { window.log.push('encerrar'); window.estado.certificado = { ativo: false }; return { ok: true }; },
  };
  window.handle = mountCertificateBadge(document.getElementById('host'), actions, { now: () => window.fakeNow, tickMs: 100, pollMs: 3600000 });
- window.abrirDialogo = (ativo) => { window.resultado = null; openSignDocumentsDialog([{ doc_id: 'd1', grupo: 'simples', codigoCurto: 'AAAA-BBBB-CCCC' }, { doc_id: 'd2', grupo: 'notifB', codigoCurto: 'DDDD-EEEE-FFFF' }], {
+ window.abrirDialogo = (ativo, avisoTeste = '') => { window.resultado = null; openSignDocumentsDialog([{ doc_id: 'd1', grupo: 'simples', codigoCurto: 'AAAA-BBBB-CCCC' }, { doc_id: 'd2', grupo: 'notifB', codigoCurto: 'DDDD-EEEE-FFFF' }], {
      baixarPdf: async () => ({ ok: true }), baixarAssinado: async () => ({ ok: true }), enviarPdf: async () => ({ ok: false, message: 'x' }), iniciarNuvem: async () => ({ ok: false, message: 'x' }), abrirProvedor() {},
      assinarAtivo: async (id) => { window.log.push('ativo:' + id); return id === 'd2' && window.falhaD2 ? { ok: false, message: 'Sua sessão do certificado expirou. Ative o certificado novamente.' } : { ok: true, data: { signatario: 'DRA ANA' } }; },
-   }, { rotulo: (g) => g, ativo }).then(r => { window.resultado = r; }); };
+   }, { rotulo: (g) => g, ativo, avisoTeste }).then(r => { window.resultado = r; }); };
  window.ready = true;
 </script></body></html>`;
 const srv = http.createServer((req, res) => {
@@ -105,6 +105,19 @@ assert.equal(await pg.locator('.cb-wrap').isVisible(), true);
 assert.match(await pg.locator('.cb-chip').getAttribute('title'), /ainda não configurada/);
 step('unidade sem assinatura: selo oculto; sem nuvem configurada: selo informativo');
 
+// chave de teste: tag TESTE no selo, aviso no painel e no diálogo
+await pg.evaluate(() => { window.estado = { habilitada: true, nuvem: true, ambienteTeste: true, avisoTeste: 'Chave de TESTE da Certillion ativa. Restrições: validade de 90 dias, arquivos de até 100 KB, até 200 assinaturas por mês.', certificado: { ativo: false } }; });
+await refresh();
+assert.equal(await pg.locator('.cb-test').isVisible(), true);
+await abrirPainel();
+assert.match(await pg.locator('[data-cb="aviso"]').innerText(), /100 KB.*200 assinaturas/);
+assert.match(await pg.locator('.cb-chip').getAttribute('title'), /Chave de TESTE/);
+await shot('cert-teste');
+await pg.evaluate(() => { window.estado = { habilitada: true, nuvem: true, certificado: { ativo: false } }; });
+await refresh();
+assert.equal(await pg.locator('.cb-test').isVisible(), false);
+step('chave de teste: selo com "TESTE" e aviso das restrições; em produção some');
+
 // diálogo: botão do certificado ativo
 await pg.evaluate(() => window.abrirDialogo({ rotulo: 'VIDaaS' }));
 const d1 = pg.locator('[data-doc="d1"]');
@@ -122,6 +135,10 @@ await pg.evaluate(() => window.abrirDialogo(null));
 assert.equal(await pg.locator('[data-sd="ativo"]').count(), 0);
 assert.equal(await pg.locator('[data-sd="todos"]').count(), 0);
 step('sem certificado ativo o botão não aparece');
+await pg.locator('[data-sd="fechar"]').click();
+await pg.evaluate(() => window.abrirDialogo(null, 'Chave de TESTE da Certillion ativa.'));
+assert.match(await pg.locator('[data-sd="aviso-teste"]').innerText(), /Chave de TESTE/);
+step('diálogo de assinar mostra o aviso quando a chave é de teste');
 
 assert.deepEqual(errors, []);
 await browser.close(); srv.close();
