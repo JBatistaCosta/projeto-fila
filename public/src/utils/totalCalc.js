@@ -5,16 +5,24 @@
 
 import { DOSE_UNITS, countDoses, dosesPerDayOf } from './posology.js';
 import { PRESC_UNITS, inferPrescUnit } from './prescUnits.js';
-import { exigeReceitaEspecial } from './controlType.js';
+import { getListaCode } from './controlType.js';
 
-// Uso contínuo não tem duração; o total sugerido cobre o prazo máximo de tratamento da receita.
-// Fácil de ajustar: mude os números abaixo.
-export const MAX_DAYS_SPECIAL = 60;   // receita especial / controlada (listas A, B, C, tarja preta)
-export const MAX_DAYS_COMMON = 30;    // demais receitas
+// Uso contínuo não tem duração: o total sugerido cobre o tratamento máximo que a receita pode prescrever
+// (Portaria SVS/MS 344/98, conforme resumo do CRF-SP; conferir a versão vigente da norma). Fácil de ajustar: mude os números abaixo.
+export const MAX_DAYS_BY_LISTA = { A1: 30, A2: 30, A3: 30, B1: 60, B2: 30, C1: 60, C2: 30, C5: 60 };
+export const MAX_DAYS_SIBUTRAMINA = 60;        // exceção da lista B2
+export const MAX_DAYS_LONG_TERM_C1 = 180;      // antiparkinsonianos e anticonvulsivantes (C1)
+export const MAX_DAYS_OTHER = 30;              // C3, C4, demais controlados e receita comum (a norma não fixa limite: 30 por cautela)
 
-/** Dias de tratamento que o Total cobre em uso contínuo, conforme o tipo de receita do medicamento. */
-export function maxTreatmentDays(controlType) {
-    return exigeReceitaEspecial(controlType) ? MAX_DAYS_SPECIAL : MAX_DAYS_COMMON;
+/**
+ * Dias de tratamento que o Total cobre em uso contínuo, conforme a lista do medicamento.
+ * @param {{ control_type?: string, therapeutic_class?: string, name?: string, display?: object }} med
+ */
+export function maxTreatmentDays(med) {
+    const lista = getListaCode(med?.control_type);
+    if (lista === 'B2' && /sibutramina/i.test(`${med?.name || ''} ${JSON.stringify(med?.display || '')}`)) return MAX_DAYS_SIBUTRAMINA;
+    if (lista === 'C1' && /anticonvuls|antiparkinson/i.test(med?.therapeutic_class || '')) return MAX_DAYS_LONG_TERM_C1;
+    return MAX_DAYS_BY_LISTA[lista] ?? MAX_DAYS_OTHER;
 }
 
 const fmt = (n) => new Intl.NumberFormat('pt-BR', { maximumFractionDigits: 2, useGrouping: false }).format(n);
@@ -45,16 +53,16 @@ export function parsePackVolume(display) {
 
 /**
  * Calcula o Total sugerido.
- * @param {{ posology: object, doseValue: number, display?: object|null, controlType?: string }} input
+ * @param {{ posology: object, doseValue: number, display?: object|null, med?: object }} input
  *   posology: estrutura validada; doseValue: dose numérica (já resolvida se era fórmula);
- *   controlType: tipo do medicamento, define os dias cobertos em uso contínuo
+ *   med: medicamento escolhido (tarja/lista, classe), define os dias cobertos em uso contínuo
  * @returns {{ ok: boolean, qty: number|null, unit: string, memory: string, message: string,
  *             vars: { dose: number, doses_dia: number|null, dias: number|null, doses_total: number|null, volume_embalagem: number|null } }}
  */
-export function computeTotal({ posology, doseValue, display = null, controlType = '' } = {}) {
+export function computeTotal({ posology, doseValue, display = null, med = null } = {}) {
     const dose = Number(doseValue);
     const continuous = posology?.duration?.unit === 'continuo';
-    const contDays = continuous ? maxTreatmentDays(controlType) : null;
+    const contDays = continuous ? maxTreatmentDays(med) : null;
     const cd = countDoses(continuous
         ? { ...posology, duration: { unit: 'dias', value: String(contDays) } }
         : posology);
@@ -69,7 +77,7 @@ export function computeTotal({ posology, doseValue, display = null, controlType 
     const fail = (message) => ({ ok: false, qty: null, unit: '', memory: '', message, vars });
 
     if (!posology?.dose?.unit || !(dose > 0)) return fail('Preencha a dose (quantidade e unidade) para calcular o total.');
-    if (!cd) return fail('Defina a frequência e a duração (ou dose única) para calcular o total. Em uso contínuo, o total cobre o prazo máximo da receita (60 dias na especial, 30 nas demais).');
+    if (!cd) return fail('Defina a frequência e a duração (ou dose única) para calcular o total. Em uso contínuo, o total cobre o prazo máximo da receita (conforme a lista do medicamento).');
 
     const unit = posology.dose.unit;
     const totalDose = Number((dose * cd.doses).toFixed(6));

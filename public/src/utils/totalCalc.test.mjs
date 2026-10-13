@@ -68,18 +68,33 @@ test('o que não dá para calcular explica o motivo', () => {
 
 test('uso contínuo: total cobre o prazo máximo (60 dias especial, 30 dias comum)', () => {
     const p = pos({ qty: '1', unit: 'comprimido' }, { kind: 'daily', value: '2' }, { unit: 'continuo', value: '' });
-    const esp = computeTotal({ posology: p, doseValue: 1, controlType: 'C1' });
+    const esp = computeTotal({ posology: p, doseValue: 1, med: { control_type: 'C1' } });
     assert.equal(esp.ok, true);
     assert.deepEqual([esp.qty, esp.unit], [120, 'comprimido']);
     assert.match(esp.memory, /uso contínuo: 60 dias/);
-    const com = computeTotal({ posology: p, doseValue: 1, controlType: 'ISENTO' });
+    const com = computeTotal({ posology: p, doseValue: 1, med: { control_type: 'ISENTO' } });
     assert.equal(com.qty, 60);
     assert.equal(computeTotal({ posology: p, doseValue: 1 }).qty, 60);
 });
 
 test('uso contínuo: duração definida continua mandando e sem frequência numérica falha', () => {
-    const fixed = computeTotal({ posology: pos({ qty: '1', unit: 'comprimido' }, { kind: 'daily', value: '1' }, { unit: 'dias', value: '10' }), doseValue: 1, controlType: 'C1' });
+    const fixed = computeTotal({ posology: pos({ qty: '1', unit: 'comprimido' }, { kind: 'daily', value: '1' }, { unit: 'dias', value: '10' }), doseValue: 1, med: { control_type: 'C1' } });
     assert.equal(fixed.qty, 10);
-    const prn = computeTotal({ posology: pos({ qty: '1', unit: 'comprimido' }, { kind: 'prn' }, { unit: 'continuo', value: '' }), doseValue: 1, controlType: 'C1' });
+    const prn = computeTotal({ posology: pos({ qty: '1', unit: 'comprimido' }, { kind: 'prn' }, { unit: 'continuo', value: '' }), doseValue: 1, med: { control_type: 'C1' } });
     assert.equal(prn.ok, false);
+});
+
+test('uso contínuo: dias máximos por lista da Portaria 344', () => {
+    const p = pos({ qty: '1', unit: 'comprimido' }, { kind: 'daily', value: '1' }, { unit: 'continuo', value: '' });
+    const q = (med) => computeTotal({ posology: p, doseValue: 1, med }).qty;
+    assert.equal(q({ control_type: 'A2' }), 30);
+    assert.equal(q({ control_type: 'B1' }), 60);
+    assert.equal(q({ control_type: 'Tarja Vermelha · B2', name: 'Femproporex' }), 30);
+    assert.equal(q({ control_type: 'Tarja Vermelha · B2', name: 'Sibutramina 15 mg' }), 60);
+    assert.equal(q({ control_type: 'C1' }), 60);
+    assert.equal(q({ control_type: 'C1', therapeutic_class: 'Anticonvulsivantes' }), 180);
+    assert.equal(q({ control_type: 'C2' }), 30);
+    assert.equal(q({ control_type: 'C5' }), 60);
+    assert.equal(q({ control_type: 'C4' }), 30);
+    assert.equal(q(null), 30);
 });
