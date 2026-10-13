@@ -12,14 +12,16 @@ Objetivo: assinar uma receita de verdade pelo sistema (certificado ativo + botã
 2. Aproveite para perguntar: **preço por assinatura** (PAdES custa ~30% mais que CAdES), plano/mínimo mensal, como migrar para produção, e se há **política AD_RB** no PAdES (o sistema pede `PADES` + `AD_RB`).
 3. Você receberá `client_id` e `client_secret`. **Não envie o segredo por chat nem o coloque no repositório.**
 
-## 2. Guardar as credenciais (só no servidor)
-No Console do Firebase → Firestore, crie o documento **`config_servidor/certillion`** com os campos de texto:
-- `clientId` = o client_id recebido
-- `clientSecret` = o client_secret recebido
+## 2. Guardar as credenciais
+O `client_secret` fica **só no Secret Manager** (nunca no Firestore, no repositório ou no chat). O `client_id` e o ambiente não são segredos.
 
-- `ambiente` = `test` (**padrão**: na dúvida o sistema trata como teste). Troque para `production` **só** quando tiver a chave de produção. Enquanto for teste, o selo mostra **TESTE**, o painel e o diálogo de assinar avisam das restrições (90 dias, 100 KB, 200 assinaturas/mês, assinaturas reais) e o servidor registra `certillion_chave_de_teste` no log.
+1. **client_secret**: no GitHub, em *Settings → Secrets and variables → Actions → New repository secret*, crie **`CERTILLION_CLIENT_SECRET`** com o valor recebido. Depois rode, na aba Actions, o workflow **Guardar client_secret da Certillion (Secret Manager)**. Ele copia o valor para o Secret Manager sem imprimi-lo (você pode apagar o segredo do GitHub depois). Para trocar de chave (teste → produção), atualize o segredo do GitHub e rode o workflow de novo (cria nova versão).
+2. **Publicar as funções** que usam o segredo (o deploy falha se ele não existir): `functions:statusAssinatura,functions:iniciarAtivacaoCertificado,functions:concluirAtivacaoCertificado,functions:assinarComCertificadoAtivo,functions:iniciarAssinaturaNuvem,functions:concluirAssinaturaNuvem`.
+3. **client_id e ambiente**: no Console do Firebase → Firestore, documento **`config_servidor/certillion`** com os campos de texto:
+   - `clientId` = o client_id recebido
+   - `ambiente` = `test` (**padrão**: na dúvida o sistema trata como teste). Troque para `production` **só** quando tiver a chave de produção. Enquanto for teste, o selo mostra **TESTE**, o painel e o diálogo de assinar avisam das restrições (90 dias, 100 KB, 200 assinaturas/mês, assinaturas reais) e o servidor registra `certillion_chave_de_teste` no log.
 
-(Alternativa: variáveis de ambiente `CERTILLION_CLIENT_ID`, `CERTILLION_CLIENT_SECRET` e `CERTILLION_ENV` nas funções; exigem novo deploy. O documento é mais simples. A coleção é fechada ao navegador.)
+Um campo `clientSecret` que ainda esteja nesse documento é **ignorado** (e o log avisa `certillion_config`): apague-o. (Alternativa para `client_id`/ambiente: variáveis `CERTILLION_CLIENT_ID` e `CERTILLION_ENV` nas funções.)
 
 ## 3. Ligar a assinatura na unidade
 No Firestore, documento **`institutions/{id da unidade}`**: campo `receita_assinatura_habilitada` = `true` (booleano). O A1 (`receita_assinatura_a1_habilitada`) **deixe desligado**.
@@ -68,7 +70,7 @@ Console do Firebase → **Functions → Registros (Logs)**. Procure por: `certil
 1. A mensagem que apareceu na tela (texto exato). 2. A linha do log com `certillion` (sem o segredo e sem tokens). 3. Em que passo parou (ativar / assinar / conferir). 4. Se foi no ITI, o texto do resultado.
 
 ## Depois que funcionar
-- Pedir a **chave de produção** à Certillion (trocar `clientId`/`clientSecret` no mesmo documento e pôr `ambiente` = `production`, o que remove os avisos) e confirmar preço e a base legal (LGPD).
+- Pedir a **chave de produção** à Certillion (trocar o `clientId` no documento, atualizar o segredo `CERTILLION_CLIENT_SECRET` como no passo 2 e pôr `ambiente` = `production`, o que remove os avisos) e confirmar preço e a base legal (LGPD).
 - Revogar/encerrar o certificado ativo ao terminar os testes.
 
 
