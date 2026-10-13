@@ -24,6 +24,7 @@ import { isStandardizedForInstitution } from '../utils/standardization.js';
 import { inferPrescUnit, composeTotalString, parseTotalString } from '../utils/prescUnits.js';
 import { computeTotal } from '../utils/totalCalc.js';
 import { getTarjaInfo, getTipoReceita, getReceitaBadge, exigeReceitaEspecial } from '../utils/controlType.js';
+import { rankByQuery, medFields } from '../utils/medFuzzy.js';
 import { buildMedDisplay, medDisplayLines, findSharedIngredients, formatConcentration } from '../utils/medDisplay.js';
 import { suggestAdministration } from '../utils/medSuggest.js';
 import { validatePosology, composePosology } from '../utils/posology.js';
@@ -588,18 +589,15 @@ export class PrescriptionModal {
 
                     // Injeta medicamentos do catálogo local (MedicationManager) que casem com o termo
                     const seenNames = new Set(results.map(r => (r.data.name || '').toLowerCase()));
-                    const catalogMatches = (this.medCatalog || [])
-                        .filter(m => {
-                            const nameLow = (m.name || '').toLowerCase();
-                            if (seenNames.has(nameLow)) return false;
-                            return (
-                                nameLow.includes(term) ||
-                                (m.brandName && m.brandName.toLowerCase().includes(term)) ||
-                                (m.concentration && m.concentration.toLowerCase().includes(term)) ||
-                                (m.ingredients && m.ingredients.some(i => (i.name || '').toLowerCase().includes(term)))
-                            );
-                        })
-                        .map(m => ({ source: 'catalog', id: m.id, data: { ...m, trade_name: m.brandName || m.name, control_type: resolveControlType(m) } }));
+                    // Tolerante a acento, ordem das palavras, erro de digitação e som parecido (utils/medFuzzy.js); mais relevantes primeiro
+                    const catalogMatches = rankByQuery(
+                        (this.medCatalog || []).filter(m => !seenNames.has((m.name || '').toLowerCase())),
+                        term,
+                        (m) => [...medFields(m), { text: (m.ingredients || []).map(i => i.name).join(' '), weight: 0.9 }],
+                        { minScore: 50 },
+                    )
+                        .map(({ item: m }) => ({ source: 'catalog', id: m.id, data: { ...m, trade_name: m.brandName || m.name, control_type: resolveControlType(m) } }));
+                    catalogMatches.reverse();   // o unshift abaixo inverte a ordem de volta
                     catalogMatches.forEach(r => results.unshift(r));
 
                     if (results.length === 0) {
