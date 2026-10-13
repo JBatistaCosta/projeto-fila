@@ -14,6 +14,7 @@ import { getAuth } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth
 import { getActiveCatalogRef } from './catalogResolver.js';
 import { resolveControlType } from '../utils/controlType.js';
 import { planTextSearch, matchesAllWords, normalizeToken } from '../utils/catalogTextSearch.js';
+import { tokenize, rankByQuery, scoreFields, medFields, queryWordVariants, prefixKeys } from '../utils/medFuzzy.js';
 
 export { resolveControlType };
 
@@ -24,6 +25,13 @@ const LIMIT_GLOBAL        = 15;
 // Busca global com várias palavras: documentos lidos por consulta e nº máximo de palavras tentadas
 const MULTI_WORD_FETCH       = 100;
 const MULTI_WORD_MAX_QUERIES = 3;
+// Busca tolerante a erro (fallback): documentos lidos por consulta e tamanho do prefixo
+const FUZZY_FETCH  = 100;
+const FUZZY_PREFIX = 3;
+// Só tenta a busca tolerante no catálogo global se a busca exata trouxe menos que isto
+const FUZZY_TRIGGER = 5;
+// Nota mínima (0-100, ver utils/medFuzzy.js) para um item aparecer na busca tolerante
+const FUZZY_MIN_SCORE = 50;
 
 // ═════════════════════════════════════════════════════════════════════════════
 // ── BUSCA MULTI-FONTE ─────────────────────────────────────────────────────────
@@ -62,13 +70,11 @@ export async function searchMedications(term, context, opts = {}) {
         const favorites = favoritesCache ?? await loadUserFavorites(userId);
         const termNorm = term.toLowerCase();
 
-        for (const [medId, fav] of favorites.entries()) {
-            if (results.filter(r => r.source === 'personal').length >= LIMIT_PERSONAL) break;
-            const displayNorm = (fav.display_name || '').toLowerCase();
-            if (displayNorm.includes(termNorm)) {
-                seen.add(medId);
-                results.push({ source: 'personal', id: medId, data: fav });
-            }
+        // Tolerante: sem acento, palavras em qualquer ordem, erro de digitação e nome comercial OU princípio ativo
+        const ranked = rankFavorites([...favorites.entries()], term, termNorm);
+        for (const [medId, fav] of ranked.slice(0, LIMIT_PERSONAL)) {
+            seen.add(medId);
+            results.push({ source: 'personal', id: medId, data: fav });
         }
     }
 
@@ -80,23 +86,31 @@ export async function searchMedications(term, context, opts = {}) {
             try {
                 let institutionalCount = 0;
                 const termNorm = term.toLowerCase();
-                
+                const queryTokens = tokenize(term);
+
+                // Pontua cada item (exato por trecho OU tolerante a erro) e mostra os mais relevantes primeiro
+                const matches = [];
                 for (const [id, data] of institutionalMeds.entries()) {
                     const isCustom = ('brandName' in data) || ('usageCount' in data) || !('trade_name' in data);
                     const sourceName = isCustom ? 'regular' : 'institutional';
-                    
+
                     if (sourceName === 'institutional' && !includeInstitutional) continue;
                     if (sourceName === 'regular' && !includeRegular) continue;
-                    
-                    // Contagem separada (opcional, mas aqui limitamos ao mix)
-                    if (institutionalCount >= LIMIT_INSTITUTIONAL) break;
-                    
+                    if (seen.has(id)) continue;
+
                     const searchableText = `${data.name || ''} ${data.trade_name || ''} ${data.brandName || ''} ${data.presentation || ''} ${data.concentration || ''} ${data.form || ''} ${data.atcCode || ''} ${data.tussCode || ''} ${data.therapeutic_class || ''} ${(data.contraindications || []).join(' ')} ${(data.interactions || []).join(' ')} ${(data.search_terms || []).join(' ')}`.toLowerCase();
-                    if (searchableText.includes(termNorm) && !seen.has(id)) {
-                        seen.add(id);
-                        results.push({ source: sourceName, id, data });
-                        institutionalCount++;
-                    }
+                    const exact = searchableText.includes(termNorm);
+                    const score = scoreFields(queryTokens, medFields(data));
+                    if (!exact && score < FUZZY_MIN_SCORE) continue;
+                    matches.push({ id, data, sourceName, score: score + (exact ? 5 : 0) });
+                }
+                matches.sort((x, y) => y.score - x.score);
+
+                for (const { id, data, sourceName } of matches) {
+                    if (institutionalCount >= LIMIT_INSTITUTIONAL) break;
+                    seen.add(id);
+                    results.push({ source: sourceName, id, data });
+                    institutionalCount++;
                 }
             } catch (err) {
                 console.warn('[MedSearch] Erro ao buscar padronizados institucionais:', err.message);
@@ -108,7 +122,19 @@ export async function searchMedications(term, context, opts = {}) {
     if (includeGlobal) {
         const globalSource = context === 'prescricao' ? 'global_exceptional' : 'global';
         try {
-            const globalResults = await _searchGlobalCatalog(term, LIMIT_GLOBAL + seen.size);
+            const exactResults = await _searchGlobalCatalog(term, LIMIT_GLOBAL + seen.size);
+            let globalResults = exactResults;
+            // Pouca coisa achada: tenta de novo tolerando erro de digitação, som parecido e acento
+            if (exactResults.length < FUZZY_TRIGGER && !/^\d+$/.test(term.trim())) {
+                try {
+                    const fuzzy = await searchGlobalCatalogFuzzy(term, LIMIT_GLOBAL + seen.size);
+                    const ids = new Set(exactResults.map(r => r.id));
+                    globalResults = [...exactResults, ...fuzzy.filter(r => !ids.has(r.id))];
+                } catch (err) {
+                    console.warn('[MedSearch] Busca tolerante indisponível:', err.message);
+                }
+            }
+            globalResults = sortByRelevance(globalResults, term);
             let globalCount = 0;
             for (const { id, data } of globalResults) {
                 if (globalCount >= LIMIT_GLOBAL) break;
@@ -124,6 +150,28 @@ export async function searchMedications(term, context, opts = {}) {
     }
 
     return results;
+}
+
+/** Favoritos que casam com a busca (trecho exato do nome OU busca tolerante), os mais relevantes primeiro. */
+function rankFavorites(entries, term, termNorm) {
+    const queryTokens = tokenize(term);
+    return entries
+        .map(([id, fav]) => {
+            const exact = (fav.display_name || '').toLowerCase().includes(termNorm);
+            return { entry: [id, fav], score: scoreFields(queryTokens, medFields(fav)) + (exact ? 5 : 0), exact };
+        })
+        .filter(r => r.exact || r.score >= FUZZY_MIN_SCORE)
+        .sort((a, b) => b.score - a.score)
+        .map(r => r.entry);
+}
+
+/** Resultados do catálogo global ordenados pela relevância (nome comercial/princípio ativo antes de apresentação). */
+function sortByRelevance(results, term) {
+    const q = tokenize(term);
+    return results
+        .map((r, i) => ({ r, i, score: scoreFields(q, medFields(r.data)) }))
+        .sort((a, b) => b.score - a.score || a.i - b.i)
+        .map(x => x.r);
 }
 
 // ═════════════════════════════════════════════════════════════════════════════
@@ -348,4 +396,54 @@ export async function searchGlobalCatalog(term, limitN = 30) {
 // Mantém alias interno para não quebrar chamadas legadas dentro deste arquivo
 async function _searchGlobalCatalog(term, limitN = 30) {
     return searchGlobalCatalog(term, limitN);
+}
+
+// ── Busca tolerante a erro no catálogo global ────────────────────────────────
+
+let _vocabularyPromise = null;
+/** Vocabulário de princípios ativos (carregado só na primeira busca tolerante). */
+function loadVocabulary() {
+    _vocabularyPromise ??= import('../data/medVocabulary.js').then(m => m.MED_VOCABULARY).catch(() => []);
+    return _vocabularyPromise;
+}
+
+/**
+ * Busca no catálogo global tolerando erro de digitação, acento e grafia que soa igual.
+ * O Firestore só acha palavra EXATA em `search_terms`, então:
+ *   1) palavras parecidas do vocabulário (sibutamina → sibutramina) entram numa consulta `array-contains-any`;
+ *   2) nomes comerciais digitados com erro depois das primeiras letras (donarem → Donaren) vêm por prefixo
+ *      em `trade_name_lower` / `name_lower`;
+ *   3) tudo é pontuado no cliente (`rankByQuery`): precisam casar todas as palavras digitadas.
+ *
+ * @param {string} term
+ * @param {number} limitN
+ * @returns {Promise<Array<{id: string, data: Object, matchType: 'fuzzy'}>>}
+ */
+export async function searchGlobalCatalogFuzzy(term, limitN = 30) {
+    const tokens = tokenize(term).filter(t => t.length >= 3 && !/^\d+$/.test(t));
+    if (!tokens.length) return [];
+    const catalogRef = await getActiveCatalogRef();
+    const vocabulary = await loadVocabulary();
+
+    // palavra mais longa = mais característica (as demais são conferidas no cliente)
+    const main = [...tokens].sort((a, b) => b.length - a.length)[0];
+    const words = queryWordVariants(main, vocabulary, 10);
+
+    const queries = [
+        getDocs(query(catalogRef, where('search_terms', 'array-contains-any', words), limit(FUZZY_FETCH))),
+    ];
+    for (const field of ['trade_name_lower', 'name_lower']) {
+        for (const key of prefixKeys(main, FUZZY_PREFIX).slice(0, 3)) {
+            queries.push(getDocs(query(catalogRef, where(field, '>=', key), where(field, '<=', key + '\uf8ff'), limit(FUZZY_FETCH))));
+        }
+    }
+    const snaps = await Promise.allSettled(queries);
+
+    const byId = new Map();
+    for (const r of snaps) {
+        if (r.status !== 'fulfilled') continue;
+        for (const d of r.value.docs) if (!byId.has(d.id)) byId.set(d.id, { id: d.id, data: d.data(), matchType: 'fuzzy' });
+    }
+    return rankByQuery([...byId.values()], term, (x) => medFields(x.data), { limit: limitN, minScore: FUZZY_MIN_SCORE })
+        .map(r => r.item);
 }

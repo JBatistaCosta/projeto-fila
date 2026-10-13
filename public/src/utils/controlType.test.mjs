@@ -137,3 +137,42 @@ test('getReceitaBadge: mostra o código quando há lista; senão o nome do tipo'
     assert.equal(getReceitaBadge('Tarja Vermelha', 'J01 - Antibacterianos Sistêmicos').text, 'Receita Antimicrobiano');
     assert.equal(getReceitaBadge('').text, 'Receituário Simples');
 });
+
+// ── resolveControlType: lista da Portaria 344 pelo princípio ativo (a CMED só informa a tarja) ──
+import { resolveControlType as _resolve, getListaCode as _lista, getTipoReceita as _tipo, getReceitaBadge as _badge, exigeReceitaEspecial as _exige } from './controlType.js';
+
+test('resolveControlType: sibutramina "Tarja Vermelha" da CMED passa a B2 → Notificação de Receita B', () => {
+    const sibus = { trade_name: 'Sibus', name: 'Cloridrato De Sibutramina Monoidratado', form: 'Cápsula Dura', control_type: 'Tarja Vermelha', therapeutic_class: 'A08A - Preparações Antiobesidade, Exceto Os Dietéticos' };
+    const ct = _resolve(sibus);
+    assert.equal(_lista(ct), 'B2');
+    assert.equal(_tipo(ct, sibus.therapeutic_class).label, 'Notificação de Receita B');
+    assert.equal(_badge(ct).text, 'B2');
+    assert.equal(_exige(ct), true);
+    assert.match(ct, /Tarja Vermelha/);       // a tarja da CMED é preservada
+});
+
+test('resolveControlType: trazodona (Donaren) é C1 → Receita de Controle Especial', () => {
+    const ct = _resolve({ trade_name: 'Donaren', name: 'Cloridrato De Trazodona', control_type: 'Tarja Vermelha' });
+    assert.equal(_lista(ct), 'C1');
+    assert.equal(_tipo(ct).label, 'Receita de Controle Especial');
+});
+
+test('resolveControlType: negativos — simples continua simples; lista do catálogo nunca é trocada', () => {
+    const dip = _resolve({ name: 'Dipirona Sódica', control_type: 'Tarja Vermelha' });
+    assert.equal(dip, 'Tarja Vermelha');
+    assert.equal(_tipo(dip).label, 'Receituário Simples');
+    assert.equal(_resolve({ name: 'Cloridrato De Sibutramina', control_type: 'B1' }), 'B1');   // o catálogo manda
+    assert.equal(_resolve({ name: 'Paracetamol' }), '');
+    assert.equal(_resolve(null), '');
+});
+
+test('resolveControlType: ISENTO/sem tarja contradiz a lista; catálogo local (tarja) também recebe a lista', () => {
+    assert.equal(_resolve({ name: 'Fluoxetina', control_type: 'ISENTO' }), 'C1');
+    assert.equal(_lista(_resolve({ name: 'Clonazepam', tarja: 'preta' })), 'B1');
+    assert.equal(_resolve({ name: 'Dipirona', tarja: 'livre' }), 'ISENTO');
+});
+
+test('resolveControlType: antimicrobiano segue por classe terapêutica (sem lista da Portaria 344)', () => {
+    const ct = _resolve({ name: 'Amoxicilina', control_type: 'Tarja Vermelha' });
+    assert.equal(_tipo(ct, 'J01C1 - Penicilinas').label, 'Receita Antimicrobiano');
+});

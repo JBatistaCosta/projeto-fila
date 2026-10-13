@@ -1,6 +1,7 @@
 // src/utils/controlType.js
 // Tarja / tipo de controle unificado entre o catálogo global (CMED) e o local.
 
+import { findControlledList } from './controlledSubstances.js';
 
 // O catálogo global (CMED) usa `control_type` com texto livre ("Tarja Vermelha", "C1"...).
 // O catálogo local (MedicationManager) usa `tarja` com códigos: livre|vermelha|preta|amarela|azul.
@@ -17,11 +18,24 @@ const LOCAL_TARJA_TO_CONTROL_TYPE = {
  * Prioriza `control_type` (global/favorito); senão converte `tarja` (catálogo local).
  * Valor local desconhecido é devolvido como está, para não perder informação.
  *
+ * Lista da Portaria 344/98: a tabela CMED só traz a tarja ("Tarja Vermelha"), nunca a lista (B2, C1...). Se o valor
+ * acima não contém um código de lista, ele é completado pelo princípio ativo (ver controlledSubstances.js):
+ * "Tarja Vermelha" + sibutramina → "Tarja Vermelha · B2". O código que o catálogo já informa nunca é trocado.
+ *
  * @param {Object} med
- * @returns {string} '' se o medicamento não informa tarja
+ * @returns {string} '' se o medicamento não informa tarja nem consta nas listas
  */
 export function resolveControlType(med) {
     if (!med) return '';
+    const base = baseControlType(med);
+    if (getListaCode(base)) return base;
+    const lista = findControlledList(med);
+    if (!lista) return base;
+    // "ISENTO"/"Sem tarja" contradiz a lista: fica só o código
+    return !base || /^(ISENTO|SEM TARJA|MIP)$/i.test(base) ? lista : `${base} · ${lista}`;
+}
+
+function baseControlType(med) {
     const control = (med.control_type || '').toString().trim();
     if (control) return control;
     const tarja = (med.tarja || '').toString().trim();

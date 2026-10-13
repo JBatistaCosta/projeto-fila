@@ -83,3 +83,14 @@ test('sem CPF: passaporte (estrangeiro) ou justificativa da ausência do documen
     assert.equal(check({ items, patientCpf: '111.111.111-11', passaporte: 'AB1' }).ok, false);
     assert.match(check({ items }).problems[0], /passaporte/);
 });
+
+// ── CPF do paciente com medicamento identificado pelo princípio ativo (sibutramina B2, trazodona C1) ──
+import { resolveControlType } from './controlType.js';
+
+test('sibutramina e trazodona (tarja vermelha na CMED) passam a exigir CPF do paciente; dipirona não', () => {
+    const item = (name, generic) => ({ name, catalog: { control_type: resolveControlType({ name: generic, control_type: 'Tarja Vermelha' }) } });
+    const r = check({ items: [item('Sibus', 'Sibutramina'), item('Donaren', 'Trazodona'), item('Novalgina', 'Dipirona')] });
+    assert.deepEqual(r.controlled, ['Sibus', 'Donaren']);
+    assert.equal(r.needs.patientCpf, true);
+    assert.equal(r.ok, false);
+});

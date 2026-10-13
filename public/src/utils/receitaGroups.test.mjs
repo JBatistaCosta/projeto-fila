@@ -139,3 +139,28 @@ test('observação inicial vai para o primeiro documento', () => {
     assert.deepEqual(docs.map(d => d.id), ['simples', 'simples#2']);
     assert.deepEqual(names(docs[0]), ['o1', 'B']);
 });
+
+// ── agrupamento de documentos com o tipo resolvido pelo princípio ativo ──
+import { resolveControlType } from './controlType.js';
+
+const comCatalogo = (name, generic, tarja, tc = '') => ({ name, catalog: { control_type: resolveControlType({ name: generic, control_type: tarja }), therapeutic_class: tc } });
+
+test('sibutramina vai para Notificação B; trazodona para Controle Especial; dipirona continua simples', () => {
+    assert.equal(naturalGroup(comCatalogo('Sibus', 'Cloridrato De Sibutramina Monoidratado', 'Tarja Vermelha')), 'notifB');
+    assert.equal(naturalGroup(comCatalogo('Donaren', 'Cloridrato De Trazodona', 'Tarja Vermelha')), 'controleEsp');
+    assert.equal(naturalGroup(comCatalogo('Novalgina', 'Dipirona Sódica', 'Tarja Vermelha')), 'simples');
+    assert.equal(naturalGroup(comCatalogo('Amoxil', 'Amoxicilina', 'Tarja Vermelha', 'J01C1 - Penicilinas')), 'antimicrobiano');
+});
+
+test('buildDocuments: receita com Sibus + Donaren + dipirona gera 3 documentos, nesta ordem', () => {
+    const docs = buildDocuments([
+        comCatalogo('Novalgina', 'Dipirona Sódica', 'Tarja Vermelha'),
+        comCatalogo('Donaren', 'Cloridrato De Trazodona', 'Tarja Vermelha'),
+        comCatalogo('Sibus', 'Cloridrato De Sibutramina Monoidratado', 'Tarja Vermelha'),
+    ]);
+    assert.deepEqual(keys(docs), ['notifB', 'controleEsp', 'simples']);
+    assert.deepEqual(names(docs[0]), ['Sibus']);
+    // controlado nunca vai para o documento simples
+    assert.equal(canMove(docs[0].items[0], 'simples'), false);
+    assert.equal(canMove(docs[1].items[0], 'simples'), false);
+});
