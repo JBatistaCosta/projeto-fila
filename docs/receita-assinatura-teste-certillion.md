@@ -17,7 +17,9 @@ No Console do Firebase → Firestore, crie o documento **`config_servidor/certil
 - `clientId` = o client_id recebido
 - `clientSecret` = o client_secret recebido
 
-(Alternativa: variáveis de ambiente `CERTILLION_CLIENT_ID` e `CERTILLION_CLIENT_SECRET` nas funções; exigem novo deploy. O documento é mais simples. A coleção é fechada ao navegador.)
+- `ambiente` = `test` (**padrão**: na dúvida o sistema trata como teste). Troque para `production` **só** quando tiver a chave de produção. Enquanto for teste, o selo mostra **TESTE**, o painel e o diálogo de assinar avisam das restrições (90 dias, 100 KB, 200 assinaturas/mês, assinaturas reais) e o servidor registra `certillion_chave_de_teste` no log.
+
+(Alternativa: variáveis de ambiente `CERTILLION_CLIENT_ID`, `CERTILLION_CLIENT_SECRET` e `CERTILLION_ENV` nas funções; exigem novo deploy. O documento é mais simples. A coleção é fechada ao navegador.)
 
 ## 3. Ligar a assinatura na unidade
 No Firestore, documento **`institutions/{id da unidade}`**: campo `receita_assinatura_habilitada` = `true` (booleano). O A1 (`receita_assinatura_a1_habilitada`) **deixe desligado**.
@@ -66,5 +68,5 @@ Console do Firebase → **Functions → Registros (Logs)**. Procure por: `certil
 1. A mensagem que apareceu na tela (texto exato). 2. A linha do log com `certillion` (sem o segredo e sem tokens). 3. Em que passo parou (ativar / assinar / conferir). 4. Se foi no ITI, o texto do resultado.
 
 ## Depois que funcionar
-- Pedir a **chave de produção** à Certillion (trocar `clientId`/`clientSecret` no mesmo documento) e confirmar preço e a base legal (LGPD).
+- Pedir a **chave de produção** à Certillion (trocar `clientId`/`clientSecret` no mesmo documento e pôr `ambiente` = `production`, o que remove os avisos) e confirmar preço e a base legal (LGPD).
 - Revogar/encerrar o certificado ativo ao terminar os testes.

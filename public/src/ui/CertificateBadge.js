@@ -23,6 +23,9 @@ const CSS = `
 .cb-msg{min-height:14px;font-size:12px;margin-top:6px}
 .cb-msg.err{color:#b91c1c}
 .cb-panel[hidden]{display:none}
+.cb-test[hidden]{display:none}
+.cb-test{display:inline-block;margin-left:2px;background:#f59e0b;color:#fff;border-radius:6px;padding:0 5px;font-size:10px;font-weight:800;letter-spacing:.04em}
+.cb-aviso{background:#fef3c7;border-left:4px solid #d97706;color:#92400e;border-radius:6px;padding:7px 9px;margin:0 0 8px;font-size:12px;line-height:1.4}
 `;
 function ensureStyles() {
     if (document.getElementById(STYLE_ID)) return;
@@ -45,7 +48,7 @@ export function mountCertificateBadge(host, actions, { now = () => new Date(), t
     ensureStyles();
     let status = null;
     const wrap = el('div', { class: 'cb-wrap' });
-    const chip = el('button', { type: 'button', class: 'cb-chip', 'aria-haspopup': 'true', 'aria-expanded': 'false' }, el('span', { class: 'cb-dot', 'aria-hidden': 'true' }), el('span', { 'data-cb': 'texto' }));
+    const chip = el('button', { type: 'button', class: 'cb-chip', 'aria-haspopup': 'true', 'aria-expanded': 'false' }, el('span', { class: 'cb-dot', 'aria-hidden': 'true' }), el('span', { 'data-cb': 'texto' }), el('span', { class: 'cb-test', 'data-cb': 'teste', text: 'TESTE', hidden: '' }));
     const panel = el('div', { class: 'cb-panel', role: 'dialog', 'aria-label': 'Certificado digital', hidden: '' });
     wrap.append(chip, panel);
     host.replaceChildren(wrap);
@@ -57,6 +60,8 @@ export function mountCertificateBadge(host, actions, { now = () => new Date(), t
         wrap.hidden = m.estado === 'oculto';
         chip.className = `cb-chip ${m.estado === 'oculto' ? '' : m.estado}`;
         chip.querySelector('[data-cb="texto"]').textContent = m.texto;
+        const tag = chip.querySelector('[data-cb="teste"]');
+        tag.hidden = !m.teste;
         chip.title = m.titulo;
         chip.setAttribute('aria-label', `${m.texto}. ${m.titulo}`);
         return m;
@@ -66,6 +71,7 @@ export function mountCertificateBadge(host, actions, { now = () => new Date(), t
         const m = badgeModel(status, now());
         panel.replaceChildren();
         const msg = el('div', { class: `cb-msg ${extra.erro ? 'err' : ''}`, role: 'status', text: extra.msg || '' });
+        if (m.teste) panel.append(el('div', { class: 'cb-aviso', role: 'note', 'data-cb': 'aviso', text: `⚠ ${m.avisoTeste}` }));
         if (m.estado === 'indisponivel') {
             panel.append(el('h4', { text: 'Certificado digital' }), el('p', { text: m.titulo }));
         } else if (m.estado === 'ativo') {

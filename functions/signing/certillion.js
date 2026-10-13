@@ -8,6 +8,11 @@
 const BASE_URL = 'https://cloud.certillion.com/css/restful/application';
 const STATUS_ASSINATURA_VALIDA = 140;
 
+// R1 do kit: a chave de TESTE tem restrições e precisa ser avisada; só 'production' (exato) tira o aviso (falha segura: na dúvida, é teste).
+const AVISO_CHAVE_TESTE = 'Chave de TESTE da Certillion ativa. Restrições: validade de 90 dias (prorrogável), arquivos de até 100 KB, até 200 assinaturas por mês. '
+    + 'As assinaturas de teste são ICP-Brasil reais e contam na cota. Troque para produção (ambiente = "production") antes de usar em atendimento.';
+function ambienteDe(valor) { return String(valor || '').trim().toLowerCase() === 'production' ? 'production' : 'test'; }
+
 // Mensagens específicas (R13) por status.code; código não mapeado => mensagem neutra (e o detalhe fica em error.certillion)
 const MENSAGENS = {
     218: 'Não há créditos disponíveis no seu provedor de certificado. Verifique sua conta no provedor.',
@@ -54,12 +59,14 @@ function mensagemPara(c, passo) {
 const b64url = (buf) => Buffer.from(buf).toString('base64').replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 
 class CertillionClient {
-    constructor({ clientId, clientSecret, baseUrl = BASE_URL, fetchImpl = globalThis.fetch } = {}) {
+    constructor({ clientId, clientSecret, baseUrl = BASE_URL, fetchImpl = globalThis.fetch, ambiente } = {}) {
         if (!clientId || !clientSecret) throw new CertillionError('Assinatura Certillion não configurada (credenciais ausentes).', { passo: 'config' });
         this.clientId = clientId;
         this.clientSecret = clientSecret;
         this.baseUrl = String(baseUrl).replace(/\/+$/, '');
         this.fetch = fetchImpl;
+        this.ambiente = ambienteDe(ambiente);
+        this.ambienteTeste = this.ambiente === 'test';
     }
 
     async req(passo, method, path, { query, form, json, bearer, accept, multipart, binary } = {}) {
@@ -160,4 +167,4 @@ class CertillionClient {
     }
 }
 
-module.exports = { CertillionClient, CertillionError, BASE_URL, STATUS_ASSINATURA_VALIDA, b64url, parseErro };
+module.exports = { AVISO_CHAVE_TESTE, ambienteDe, CertillionClient, CertillionError, BASE_URL, STATUS_ASSINATURA_VALIDA, b64url, parseErro };

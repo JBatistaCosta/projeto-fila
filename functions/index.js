@@ -3178,7 +3178,7 @@ const signingSvc = require('./signing/service');
 const pades = require('./signing/pades');
 const signingPkce = require('./signing/pkce');
 const { IntegraIcpClient, IntegraIcpError } = require('./signing/integraicp');
-const { CertillionClient, CertillionError } = require('./signing/certillion');
+const { CertillionClient, CertillionError, AVISO_CHAVE_TESTE } = require('./signing/certillion');
 const certSession = require('./signing/certSession');
 const { loadRoots: loadIcpRoots } = require('./signing/trustStore');
 
@@ -3274,12 +3274,15 @@ exports.statusAssinatura = onCall({ region: 'southamerica-east1', cors: ALLOWED_
     const habilitada = d.receita_assinatura_habilitada === true;
     let certificado = { ativo: false };
     let nuvem = false;
+    let ambienteTeste = false;
     if (habilitada) {
-        nuvem = !!(await certillionClient(db));
+        const cc = await certillionClient(db);
+        nuvem = !!cc;
+        ambienteTeste = !!(cc && cc.ambienteTeste);
         const cs = await db.collection('receita_certificados').doc(request.auth.uid).get();
         if (cs.exists && cs.data().institutionId === institutionId) certificado = certSession.publicView(cs.data(), new Date());
     }
-    return { habilitada, a1: habilitada && d.receita_assinatura_a1_habilitada === true, nuvem, certificado };
+    return { habilitada, a1: habilitada && d.receita_assinatura_a1_habilitada === true, nuvem, certificado, ambienteTeste, ...(ambienteTeste ? { avisoTeste: AVISO_CHAVE_TESTE } : {}) };
 });
 
 exports.prepararAssinaturaA1 = onCall({ region: 'southamerica-east1', cors: ALLOWED_CORS_ORIGINS, memory: '512MiB' }, async (request) => {
@@ -3307,15 +3310,18 @@ exports.concluirAssinaturaA1 = onCall({ region: 'southamerica-east1', cors: ALLO
 });
 
 /** Certillion configurada? Credenciais por variável de ambiente (R11) ou pelo documento `config_servidor/certillion` (fechado ao cliente). */
+let certillionAvisouTeste = false;
 async function certillionClient(db) {
-    let c = { clientId: process.env.CERTILLION_CLIENT_ID, clientSecret: process.env.CERTILLION_CLIENT_SECRET };
+    let c = { clientId: process.env.CERTILLION_CLIENT_ID, clientSecret: process.env.CERTILLION_CLIENT_SECRET, ambiente: process.env.CERTILLION_ENV };
     if (!c.clientId || !c.clientSecret) {
         const cfg = await db.collection('config_servidor').doc('certillion').get();
         const d = cfg.exists ? cfg.data() : {};
-        c = { clientId: d.clientId, clientSecret: d.clientSecret, baseUrl: d.baseUrl };
+        c = { clientId: d.clientId, clientSecret: d.clientSecret, baseUrl: d.baseUrl, ambiente: d.ambiente };
     }
     if (!c.clientId || !c.clientSecret) return null;
-    return new CertillionClient(c);
+    const client = new CertillionClient(c);
+    if (client.ambienteTeste && !certillionAvisouTeste) { certillionAvisouTeste = true; logger.warn('certillion_chave_de_teste', { aviso: AVISO_CHAVE_TESTE }); } // R1 do kit (uma vez por instância)
+    return client;
 }
 
 // ── Certificado ATIVO (sessão do provedor, Certillion): o médico autoriza uma vez e assina várias receitas sem reautenticar.

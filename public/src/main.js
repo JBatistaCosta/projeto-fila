@@ -8001,7 +8001,7 @@ window.signPrescription = async function (index) {
             } catch { return Toast.error('O navegador bloqueou o armazenamento: não foi possível continuar.'); }
             window.location.href = endpoint; // o provedor devolve o médico para esta página
         },
-    }, { rotulo: (g) => GROUP_BY_KEY[g]?.label || 'Documento', a1: a1Habilitado, ativo: ativoInfo });
+    }, { rotulo: (g) => GROUP_BY_KEY[g]?.label || 'Documento', a1: a1Habilitado, ativo: ativoInfo, avisoTeste: bm.teste ? bm.avisoTeste : '' });
     window.certBadge?.refresh();
     for (const docId of signed) await marcarReceitaAssinada(institutionId, rx.patient.id, rx.id, docId);
 };
