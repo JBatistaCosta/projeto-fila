@@ -381,6 +381,10 @@ service cloud.firestore {
       allow read, write: if false;
     }
     // Assinatura digital: sessões PKCE e configuração do provedor (só servidor)
+    // Certificado ativo (token de sessão do provedor): só servidor
+    match /receita_certificados/{id} {
+      allow read, write: if false;
+    }
     match /receita_assinaturas/{id} {
       allow read, write: if false;
     }

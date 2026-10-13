@@ -94,12 +94,20 @@ async function comRetentativa(fn, vezes = 2) {
  */
 async function signWithCertillion({ client, code, verifier, psc, redirectUri, basePdf, expectedCpf, trustRoots, now, docId, hash }) {
     const tk = await client.token({ code, verifier, psc, redirectUri });
-    if (expectedCpf && tk.cpf && onlyDigits(tk.cpf) !== onlyDigits(expectedCpf)) {
+    return signWithCertillionToken({ client, signingToken: tk.accessToken, authorizedCpf: tk.cpf, basePdf, expectedCpf, trustRoots, now, docId, hash });
+}
+
+/**
+ * Mesmo fluxo a partir de um token de assinatura JÁ obtido (sessão de certificado ativo): não pede nova autorização ao médico.
+ * `authorizedCpf` (quando conhecido) é conferido antes de qualquer cobrança; `certificateAlias` escolhe o certificado do provedor.
+ */
+async function signWithCertillionToken({ client, signingToken, authorizedCpf, basePdf, expectedCpf, trustRoots, now, docId, hash, certificateAlias }) {
+    if (expectedCpf && authorizedCpf && onlyDigits(authorizedCpf) !== onlyDigits(expectedCpf)) {
         return { verified: false, reason: 'O certificado escolhido não pertence ao médico emitente.' };
     }
     const clientToken = await client.clientToken();
     const documentHash = await comRetentativa(() => client.upload(basePdf, clientToken, `receita-${docId}.pdf`));
-    const sig = await client.sign({ documentHash, signingToken: tk.accessToken });
+    const sig = await client.sign({ documentHash, signingToken, certificateAlias });
     const signed = await comRetentativa(() => client.download(sig.transaction, clientToken));
     const marker = belongsToBase(basePdf, signed) ? undefined : pades.docMarker(docId, hash);
     const v = await verifySignedPdf(signed, { trustRoots, now, expectedCpf: onlyDigits(expectedCpf) || undefined, marker });
@@ -107,4 +115,4 @@ async function signWithCertillion({ client, code, verifier, psc, redirectUri, ba
     return { ...v, pdf: Buffer.from(signed) };
 }
 
-module.exports = { belongsToBase, signWithCertillion, MAX_PDF_BYTES, receitaLines, buildReceitaPdf, signatureRecord, checkUploadedPdf, signWithCloud, onlyDigits };
+module.exports = { belongsToBase, signWithCertillion, signWithCertillionToken, MAX_PDF_BYTES, receitaLines, buildReceitaPdf, signatureRecord, checkUploadedPdf, signWithCloud, onlyDigits };

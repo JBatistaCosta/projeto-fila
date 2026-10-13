@@ -400,6 +400,7 @@ export const Layout = {
                         </div>
                     </div>
                     <div class="flex items-center gap-4">
+                        <div id="cert-badge-host"></div>
                         <div id="header-clock" class="text-sm font-mono font-bold text-slate-600 bg-slate-100 px-3 py-1.5 rounded-lg"></div>
                         <div class="flex items-center gap-2 bg-slate-50 rounded-xl px-3 py-1.5 border border-slate-100">
                             <div class="w-7 h-7 bg-blue-100 text-blue-600 rounded-full flex items-center justify-center text-xs font-black">
