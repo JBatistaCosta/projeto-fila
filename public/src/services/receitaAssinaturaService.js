@@ -78,3 +78,42 @@ export const enviarPdfAssinado = (institutionId, docId, pdfBase64, cpfMedico) =>
 export const baixarAssinado = (institutionId, docId) => callSigning('baixarReceitaAssinada', { institutionId, docId });
 export const iniciarNuvem = (institutionId, docId, cpfMedico, callbackUri) => callSigning('iniciarAssinaturaNuvem', { institutionId, docId, cpfMedico, callbackUri });
 export const concluirNuvem = (institutionId, docId, sessao, credentialId) => callSigning('concluirAssinaturaNuvem', { institutionId, docId, sessao, credentialId });
+export const statusAssinatura = (institutionId) => callSigning('statusAssinatura', { institutionId });
+export const prepararA1 = (institutionId, docId) => callSigning('prepararAssinaturaA1', { institutionId, docId });
+export const concluirA1 = (institutionId, docId, cmsBase64, cpfMedico) => callSigning('concluirAssinaturaA1', { institutionId, docId, cmsBase64, cpfMedico });
+
+/** Carrega o node-forge (vendor local) só quando o médico escolhe assinar com A1. */
+export function loadForge() {
+    if (typeof window !== 'undefined' && window.forge) return Promise.resolve(window.forge);
+    return new Promise((resolve, reject) => {
+        const sc = document.createElement('script');
+        sc.src = '/assets/forge.min.js';
+        sc.onload = () => (window.forge ? resolve(window.forge) : reject(new Error('Biblioteca de assinatura indisponível.')));
+        sc.onerror = () => reject(new Error('Não foi possível carregar a biblioteca de assinatura.'));
+        document.head.appendChild(sc);
+    });
+}
+
+/**
+ * Assina com o A1 neste aparelho: pede o PDF preparado ao servidor, assina localmente e envia só o CMS.
+ * `deps` permite testar sem rede. A senha e o arquivo não são guardados em lugar nenhum.
+ */
+export async function assinarComA1({ institutionId, docId, file, senha, cpf }, deps = {}) {
+    try {
+        const forge = await (deps.loadForge || loadForge)();
+        const a1 = deps.a1 || await import('./a1Signer.js');
+        if (!file) return { ok: false, message: 'Escolha o arquivo do certificado (.pfx ou .p12).' };
+        if (!senha) return { ok: false, message: 'Digite a senha do certificado.' };
+        const prep = await (deps.preparar || prepararA1)(institutionId, docId);
+        if (!prep.ok) return prep;
+        const pdfBytes = Uint8Array.from(atob(prep.data.pdfBase64), (c) => c.charCodeAt(0));
+        const p12Bytes = new Uint8Array(await file.arrayBuffer());
+        let sig;
+        try { sig = a1.signPreparedPdf(forge, pdfBytes, p12Bytes, senha, { expectedCpf: cpf }); } catch (e) {
+            return { ok: false, message: e && e.name === 'A1Error' ? e.message : 'Não foi possível assinar com este certificado.' };
+        }
+        return await (deps.concluir || concluirA1)(institutionId, docId, sig.cmsBase64, cpf);
+    } catch (e) {
+        return { ok: false, message: e && e.message ? e.message : 'Não foi possível assinar agora.' };
+    }
+}
