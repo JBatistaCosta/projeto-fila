@@ -4,7 +4,7 @@ const assert = require('node:assert/strict');
 const cs = require('./certSession');
 
 const NOW = new Date('2026-10-13T12:00:00Z');
-const sess = (extra = {}) => ({ accessToken: 'TOKEN-SECRETO', psc: 'VIDAAS', cpf: '12345678909', institutionId: 'i1', expiraEm: new Date(NOW.getTime() + 3600e3), ...extra });
+const sess = (extra = {}) => ({ tokenCifrado: 'v1.x.y.z', psc: 'VIDAAS', cpf: '12345678909', institutionId: 'i1', expiraEm: new Date(NOW.getTime() + 3600e3), ...extra });
 
 test('computeExpiry usa o expires_in do provedor, com teto de 24 h e sem valores inválidos', () => {
     assert.equal(cs.computeExpiry(900, NOW).toISOString(), '2026-10-13T12:15:00.000Z');
@@ -19,7 +19,7 @@ test('isActive: token presente, não expirado, mesma unidade e CPF', () => {
     assert.equal(cs.isActive(sess(), NOW, { cpf: '11144477735' }), false);
     assert.equal(cs.isActive(sess({ expiraEm: new Date(NOW.getTime() - 1) }), NOW), false);
     assert.equal(cs.isActive(sess({ expiraEm: NOW }), NOW), false);
-    assert.equal(cs.isActive(sess({ accessToken: '' }), NOW), false);
+    assert.equal(cs.isActive(sess({ tokenCifrado: '' }), NOW), false);
     assert.equal(cs.isActive(null, NOW), false);
     assert.equal(cs.isActive(sess({ expiraEm: { toDate: () => new Date(NOW.getTime() + 1000) } }), NOW), true);   // Timestamp do Firestore
 });
@@ -31,7 +31,7 @@ test('publicView nunca expõe o token e mostra provedor, validade e tempo restan
     assert.equal(v.certificado, 'Certificado A3 Nuvem');
     assert.equal(v.cpfMascarado, '***.456.789-**');
     assert.equal(v.segundosRestantes, 3600);
-    assert.equal(JSON.stringify(v).includes('TOKEN-SECRETO'), false);
+    assert.equal(JSON.stringify(v).includes('v1.x.y.z'), false);
     assert.deepEqual(cs.publicView(sess({ expiraEm: new Date(NOW.getTime() - 1) }), NOW), { ativo: false });
     assert.deepEqual(cs.publicView(null, NOW), { ativo: false });
 });
@@ -46,4 +46,9 @@ test('summarizeAccounts lista só provedores com certificado e seus certificados
         { psc: 'VIDAAS', certificados: [{ alias: 'a1', rotulo: 'Dra Ana A3' }, { alias: 'a2', rotulo: 'a2' }] },
         { psc: 'REMOTEID', certificados: [] },
     ]);
+});
+
+test('documento legado com accessToken em texto é inativo', () => {
+    const { tokenCifrado, ...legado } = sess();
+    assert.equal(cs.isActive({ ...legado, accessToken: 'TEXTO' }, NOW), false);
 });

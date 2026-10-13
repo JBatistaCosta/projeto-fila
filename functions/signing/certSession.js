@@ -1,6 +1,6 @@
 'use strict';
 // Sessão de certificado ATIVO do médico (token de assinatura do provedor, escopo signature_session).
-// Guardada só no servidor (coleção fechada ao cliente), um documento por médico; nada de certificado nem senha.
+// O token fica CIFRADO (tokenCifrado, AES-GCM; chave no Secret Manager). Guardada só no servidor (coleção fechada ao cliente), um documento por médico; nada de certificado nem senha.
 // A duração REAL é a que o provedor devolve (expires_in), limitada a 24 h por nós (R6/R15 do kit Certillion).
 
 const MAX_SESSION_SECONDS = 24 * 3600;
@@ -17,7 +17,7 @@ const toDate = (v) => (v && typeof v.toDate === 'function' ? v.toDate() : (v ins
 
 /** Há sessão utilizável agora? (token presente, não expirado, mesma unidade e CPF) */
 function isActive(session, now = new Date(), { institutionId, cpf } = {}) {
-    if (!session || typeof session.accessToken !== 'string' || !session.accessToken) return false;
+    if (!session || typeof session.tokenCifrado !== 'string' || !session.tokenCifrado) return false;
     const exp = toDate(session.expiraEm);
     if (!exp || Number.isNaN(exp.getTime()) || exp.getTime() <= now.getTime()) return false;
     if (institutionId && session.institutionId !== institutionId) return false;

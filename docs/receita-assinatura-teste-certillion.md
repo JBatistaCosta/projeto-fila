@@ -70,3 +70,8 @@ Console do Firebase → **Functions → Registros (Logs)**. Procure por: `certil
 ## Depois que funcionar
 - Pedir a **chave de produção** à Certillion (trocar `clientId`/`clientSecret` no mesmo documento e pôr `ambiente` = `production`, o que remove os avisos) e confirmar preço e a base legal (LGPD).
 - Revogar/encerrar o certificado ativo ao terminar os testes.
+
+
+## Pré-requisito: chave de proteção da sessão
+
+Antes de ativar o certificado, rode uma vez o workflow **Criar chave de proteção da sessão** (Actions) e publique as funções `concluirAtivacaoCertificado` e `assinarComCertificadoAtivo`. Sem o segredo `CERT_SESSION_KEY`, a ativação responde "Proteção da sessão do certificado não configurada".
