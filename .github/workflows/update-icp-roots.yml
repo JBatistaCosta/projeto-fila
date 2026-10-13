@@ -7,6 +7,10 @@ name: Atualizar AC-Raiz da ICP-Brasil
 on:
   workflow_dispatch:
     inputs:
+      esperados:
+        description: "SHA-256 conferidos por você (separados por vírgula, com ou sem ':'). Se informado, o workflow FALHA quando uma raiz selecionada não estiver na lista."
+        type: string
+        default: ""
       gravar:
         description: "Gravar as raízes na branch chore/icp-roots (false = só mostrar as impressões digitais)"
         type: boolean
@@ -48,11 +52,14 @@ jobs:
           {
             echo "## AC-Raiz encontradas"
             echo
-            echo "Confira cada SHA-256 em https://acraiz.icpbrasil.gov.br/ antes de aceitar."
+            echo "O ITI **não publica** o SHA-256 das raízes. Confira por um segundo canal, independente deste download:"
+            echo "1. No SEU navegador, baixe de https://www.gov.br/iti/pt-br/assuntos/repositorio/repositorio-ac-raiz (links ICP-Brasilv5/v6/v12.crt)."
+            echo "2. Abra o arquivo ⇒ Detalhes ⇒ impressão digital (SHA-1 e SHA-256), ou \`certutil -hashfile arquivo.crt SHA256\` (arquivo DER)."
+            echo "3. Compare com a tabela. Aceitas só v5, v6 e v12 (v10 é SSL e v11 é assinatura de código)."
             echo
-            echo "| arquivo | assunto | vence em | SHA-256 |"
-            echo "|---|---|---|---|"
-            scripts/select-icp-roots.sh /tmp/icp/src functions/signing/icp-roots
+            echo "| arquivo | assunto | vence em | SHA-256 | SHA-1 |"
+            echo "|---|---|---|---|---|"
+            ESPERADOS="${{ inputs.esperados }}" scripts/select-icp-roots.sh /tmp/icp/src functions/signing/icp-roots
           } | tee -a "$GITHUB_STEP_SUMMARY"
 
       - name: Gravar na branch chore/icp-roots
