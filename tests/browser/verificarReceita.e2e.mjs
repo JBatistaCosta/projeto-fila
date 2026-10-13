@@ -19,7 +19,7 @@ const base = {
   hash: '9f3a1c7e' + 'b'.repeat(56), hash8: '9f3a1c7e',
   assinatura: { digital: false, tipo: 'nenhuma', signatario: '', assinadoEm: null },
 };
-const calls = [];
+const calls = []; const confCalls = [];
 const srv = http.createServer((req, res) => {
   const url = req.url.split('?')[0];
   if (url === '/api/verificarReceita') {
@@ -34,6 +34,19 @@ const srv = http.createServer((req, res) => {
     if (id === 'LIMITE0000000000000000') { res.statusCode = 429; return res.end('{}'); }
     if (id === 'ERRO00000000000000000') { res.statusCode = 500; return res.end('{}'); }
     res.statusCode = 404; return res.end('{"found":false}');
+  }
+  if (url === '/api/conferirPdfReceita') {
+    const q = new URLSearchParams(req.url.split('?')[1] || '');
+    const chunks = []; req.on('data', c => chunks.push(c));
+    return req.on('end', () => {
+      const body = Buffer.concat(chunks).toString('latin1'); confCalls.push({ q: Object.fromEntries(q), method: req.method, ct: req.headers['content-type'], body });
+      res.setHeader('content-type', 'application/json');
+      if (body.includes('ORIGINAL')) return res.end(JSON.stringify({ resultado: 'confere', situacao: 'valida', signatario: 'Dr. Exemplo', assinadoEm: '2026-10-12T15:00:00.000Z' }));
+      if (body.includes('LIMITE')) { res.statusCode = 429; return res.end('{}'); }
+      if (body.includes('SUMIU')) { res.statusCode = 404; return res.end('{"found":false}'); }
+      if (body.includes('CANCELADO')) return res.end(JSON.stringify({ resultado: 'confere', situacao: 'cancelada', signatario: 'Dr. Exemplo', assinadoEm: null }));
+      return res.end(JSON.stringify({ resultado: 'nao-confere', situacao: 'valida' }));
+    });
   }
   const rel = url.startsWith('/v/') || url === '/v' ? '/verificar.html' : url;
   const f = path.join(root, decodeURIComponent(rel));
@@ -108,6 +121,41 @@ step('resposta sem o campo de assinatura é tratada como sem assinatura digital'
 
 await pg.goto(`http://localhost:${PORT}/v/${ID_OK}`);
 await pg.locator('#result .badge', { hasText: 'VÁLIDA' }).waitFor();
+// ── Conferir o PDF recebido ──
+await pg.goto(`http://localhost:${PORT}/v/${ID_OK}`);
+await pg.locator('#result .badge', { hasText: 'VÁLIDA' }).waitFor();
+assert.equal(await pg.locator('#conferir-pdf').count(), 0);          // sem assinatura digital: sem conferência
+await pg.goto(`http://localhost:${PORT}/v/ASSINADA0000000000000`);
+await pg.locator('#conferir-pdf').waitFor();
+assert.ok((await pg.locator('#conferir-pdf').innerText()).includes('O arquivo não é guardado'));
+assert.equal(await pg.locator('#conferir-pdf a').getAttribute('href'), 'https://validar.iti.gov.br');
+const pdfFile = (name, txt) => ({ name, mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.4 ' + txt) });
+const conferir = async (file) => { await pg.locator('#conferir-pdf input[type=file]').setInputFiles(file); await pg.locator('#conferir-pdf button').click(); };
+await conferir(pdfFile('a.pdf', 'ORIGINAL'));
+await pg.locator('#conferir-pdf .sign-ok', { hasText: 'ESTE ARQUIVO É O ORIGINAL' }).waitFor();
+assert.ok((await pg.locator('#conferir-pdf').innerText()).includes('Dr. Exemplo'));
+assert.equal(confCalls.at(-1).method, 'POST'); assert.equal(confCalls.at(-1).ct, 'application/pdf'); assert.equal(confCalls.at(-1).q.id, 'ASSINADA0000000000000');
+await shot('verificar-pdf-confere');
+await conferir(pdfFile('b.pdf', 'adulterado'));
+await pg.locator('#conferir-pdf .sign-no', { hasText: 'NÃO CONFERE' }).waitFor();
+assert.equal(await pg.locator('#conferir-pdf .sign-ok').count(), 0);
+await shot('verificar-pdf-nao-confere');
+await conferir(pdfFile('c.pdf', 'CANCELADO'));
+await pg.locator('#conferir-pdf', { hasText: 'Não dispense' }).waitFor();
+await conferir(pdfFile('d.pdf', 'LIMITE'));
+await pg.locator('#conferir-pdf', { hasText: 'Muitas consultas' }).waitFor();
+await conferir(pdfFile('e.pdf', 'SUMIU'));
+await pg.locator('#conferir-pdf', { hasText: 'não encontrada' }).waitFor();
+const before = confCalls.length;
+await pg.locator('#conferir-pdf input[type=file]').setInputFiles({ name: 'x.txt', mimeType: 'text/plain', buffer: Buffer.from('oi') });
+await pg.locator('#conferir-pdf button').click();
+await pg.locator('#conferir-pdf', { hasText: 'Escolha um arquivo PDF' }).waitFor();
+await pg.locator('#conferir-pdf input[type=file]').setInputFiles({ name: 'g.pdf', mimeType: 'application/pdf', buffer: Buffer.alloc(5 * 1024 * 1024 + 1, 0x20) });
+await pg.locator('#conferir-pdf button').click();
+await pg.locator('#conferir-pdf', { hasText: 'maior que 5 MB' }).waitFor();
+assert.equal(confCalls.length, before); // arquivo inválido/grande nem é enviado
+step('conferir PDF: confere, não confere, cancelada, limite, não encontrada, não-PDF e arquivo grande (sem enviar); só aparece com assinatura digital');
+
 const html = await pg.content();
 assert.ok(!/CPF|123\.456|endereço|CID/i.test(await pg.locator('main').innerText()));
 assert.ok(html.includes('noindex'));

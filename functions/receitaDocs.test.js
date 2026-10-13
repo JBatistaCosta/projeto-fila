@@ -151,3 +151,20 @@ test('cancelar: só o médico que emitiu; idempotente; substituído não é canc
     assert.deepEqual(r.planCancel(docs, 'u9').cancelar, []);
     assert.deepEqual(r.planCancel([], 'u1'), { cancelar: [], jaCancelados: [], ignorados: [], negados: [] });
 });
+
+// ── Conferir o PDF recebido ──
+test('checkPdfAgainstDoc: confere, não confere, sem pdf, cancelada', () => {
+    const h = 'a'.repeat(64);
+    const assinada = { status: 'valida', validoAte: new Date(Date.now() + 86400e3), assinatura: { tipo: 'icp-brasil', verificada: true, hashPdf: h, signatario: 'DRA ANA', assinadoEm: new Date('2026-10-12T12:00:00Z') } };
+    assert.deepEqual(r.checkPdfAgainstDoc(assinada, h), { resultado: 'confere', situacao: 'valida', signatario: 'DRA ANA', assinadoEm: '2026-10-12T12:00:00.000Z' });
+    assert.equal(r.checkPdfAgainstDoc(assinada, h.toUpperCase()).resultado, 'confere');
+    assert.deepEqual(r.checkPdfAgainstDoc(assinada, 'b'.repeat(64)), { resultado: 'nao-confere', situacao: 'valida' });
+    assert.equal(r.checkPdfAgainstDoc(assinada, '').resultado, 'nao-confere');
+    assert.equal(r.checkPdfAgainstDoc(assinada, 'xyz').resultado, 'nao-confere');
+    assert.equal(r.checkPdfAgainstDoc({ status: 'valida', assinatura: { tipo: 'nenhuma' } }, h).resultado, 'sem-pdf');
+    assert.equal(r.checkPdfAgainstDoc({ status: 'valida', assinatura: { tipo: 'icp-brasil', verificada: false, hashPdf: h } }, h).resultado, 'sem-pdf');
+    assert.equal(r.checkPdfAgainstDoc({ status: 'valida' }, h).resultado, 'sem-pdf');
+    const cancelada = { ...assinada, status: 'cancelada' };
+    assert.equal(r.checkPdfAgainstDoc(cancelada, h).situacao, 'cancelada');
+    assert.equal(JSON.stringify(r.checkPdfAgainstDoc(assinada, h)).includes(h), false); // nunca devolve o hash
+});

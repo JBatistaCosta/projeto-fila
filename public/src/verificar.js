@@ -31,7 +31,57 @@ const fmtDate = (iso, withTime = false) => {
         : { timeZone: 'America/Sao_Paulo', day: '2-digit', month: '2-digit', year: 'numeric' });
 };
 
-export function render(root, data) {
+export const MAX_PDF_BYTES = 5 * 1024 * 1024;
+
+/** Envia o PDF recebido para conferência (o servidor compara o hash; nada é guardado). */
+export async function conferirPdf(query, file, fetchFn = fetch) {
+    if (!file) return { kind: 'erro', msg: 'Escolha um arquivo.' };
+    if (file.size > MAX_PDF_BYTES) return { kind: 'erro', msg: 'O arquivo é maior que 5 MB.' };
+    if (file.type && file.type !== 'application/pdf' && !/\.pdf$/i.test(file.name || '')) return { kind: 'erro', msg: 'Escolha um arquivo PDF.' };
+    const res = await fetchFn(`/api/conferirPdfReceita?${query}`, { method: 'POST', headers: { 'Content-Type': 'application/pdf', Accept: 'application/json' }, body: file });
+    if (res.status === 404) return { kind: 'nao-encontrada' };
+    if (res.status === 429) return { kind: 'limite' };
+    if (res.status === 413) return { kind: 'erro', msg: 'O arquivo é maior que 5 MB.' };
+    if (res.status === 400) return { kind: 'erro', msg: 'O arquivo não é um PDF.' };
+    if (!res.ok) return { kind: 'erro', msg: 'Não foi possível conferir agora. Tente novamente.' };
+    return { kind: 'ok', data: await res.json() };
+}
+
+export function renderConferencia(box, r) {
+    box.replaceChildren();
+    if (r.kind === 'limite') return box.append(el('div', { class: 'alert', text: 'Muitas consultas. Aguarde um minuto e tente de novo.' }));
+    if (r.kind === 'nao-encontrada') return box.append(el('div', { class: 'sign sign-no', role: 'status' }, el('span', { class: 'icon', 'aria-hidden': 'true', text: '✖' }), el('div', {}, el('strong', { text: 'Receita não encontrada' }))));
+    if (r.kind === 'erro') return box.append(el('div', { class: 'alert', role: 'status', text: r.msg || 'Não foi possível conferir agora.' }));
+    const d = r.data || {};
+    if (d.resultado === 'confere') {
+        const quem = [d.signatario, d.assinadoEm ? fmtDate(d.assinadoEm, true) : ''].filter(Boolean).join(' em ');
+        box.append(el('div', { class: 'sign sign-ok', role: 'status' }, el('span', { class: 'icon', 'aria-hidden': 'true', text: '✔' }),
+            el('div', {}, el('strong', { text: 'ESTE ARQUIVO É O ORIGINAL assinado digitalmente' }), quem ? el('div', { text: `Por ${quem}` }) : null,
+                d.situacao && d.situacao !== 'valida' ? el('div', { text: `Atenção: a receita está ${(STATUS[d.situacao] || STATUS.expirada).title.replace('Receita ', '')}. Não dispense.` }) : null)));
+    } else if (d.resultado === 'nao-confere') {
+        box.append(el('div', { class: 'sign sign-no', role: 'status' }, el('span', { class: 'icon', 'aria-hidden': 'true', text: '✖' }),
+            el('div', {}, el('strong', { text: 'ESTE ARQUIVO NÃO CONFERE' }), el('div', { text: 'Não é o PDF assinado emitido pelo sistema (pode ter sido alterado). Não dispense.' }))));
+    } else {
+        box.append(el('div', { class: 'alert', role: 'status', text: 'Este documento não tem PDF assinado registrado no sistema.' }));
+    }
+}
+
+function conferenciaCard(query) {
+    const input = el('input', { type: 'file', accept: 'application/pdf,.pdf', 'aria-label': 'PDF recebido' });
+    const out = el('div', { 'aria-live': 'polite' });
+    const btn = el('button', { type: 'button', text: 'Conferir PDF' });
+    btn.addEventListener('click', async () => {
+        btn.disabled = true; out.replaceChildren(el('div', { class: 'muted', text: 'Conferindo…' }));
+        try { renderConferencia(out, await conferirPdf(query, input.files && input.files[0])); } catch { renderConferencia(out, { kind: 'erro', msg: 'Sem conexão. Verifique a internet.' }); }
+        btn.disabled = false;
+    });
+    return el('div', { class: 'card', id: 'conferir-pdf' }, el('h2', { text: 'Conferir o PDF recebido' }),
+        el('div', { class: 'muted', text: 'Recebeu a receita em PDF? Escolha o arquivo para saber se é exatamente o original assinado. O arquivo não é guardado.' }),
+        el('div', { style: 'margin:10px 0;display:flex;gap:8px;flex-wrap:wrap;align-items:center' }, input, btn), out,
+        el('div', { class: 'muted' }, 'Para validade legal, confira também a assinatura em ', el('a', { href: 'https://validar.iti.gov.br', target: '_blank', rel: 'noopener noreferrer', text: 'validar.iti.gov.br' }), '.'));
+}
+
+export function render(root, data, query = '') {
     root.replaceChildren();
     const st = STATUS[data.situacao] || STATUS.expirada;
     root.append(el('div', { class: `badge ${st.cls}`, role: 'status' },
@@ -71,6 +121,7 @@ export function render(root, data) {
         el('div', { class: 'muted', text: `Hash impresso na receita: ${data.hash8 || '—'}` }),
         el('div', { class: 'hash', text: data.hash || '' })));
     root.append(el('div', { class: 'alert', role: 'note', text: 'Confira se o conteúdo bate com o papel. Se diferir, não dispense.' }));
+    if (ass.digital === true && query) root.append(conferenciaCard(query));
 }
 
 export function renderMessage(root, cls, title, sub) {
@@ -90,7 +141,7 @@ async function run(query) {
     renderMessage(root, 'st-info', 'Verificando…');
     try {
         const r = await consultar(query);
-        if (r.kind === 'ok') render(root, r.data);
+        if (r.kind === 'ok') render(root, r.data, query);
         else if (r.kind === 'nao-encontrada') renderMessage(root, 'st-erro', 'Receita NÃO encontrada', 'Confira o código. Se o papel traz um QR que não funciona, não dispense.');
         else if (r.kind === 'limite') renderMessage(root, 'st-expirada', 'Muitas consultas', 'Aguarde um minuto e tente de novo.');
         else renderMessage(root, 'st-erro', 'Não foi possível verificar agora', 'Tente novamente em instantes.');

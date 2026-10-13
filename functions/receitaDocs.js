@@ -236,8 +236,27 @@ function clientIp(req) {
     return xff || req?.ip || 'desconhecido';
 }
 
+// ── Conferir o PDF recebido (página /v) ───────────────────────────────────────────────────────────
+/**
+ * Compara o SHA-256 de um arquivo recebido com o do PDF assinado e VERIFICADO guardado no documento.
+ * Hash igual ⇒ é exatamente o arquivo que o verificador aprovou. Nunca expõe o hash esperado.
+ * @returns {{resultado:'confere'|'nao-confere'|'sem-pdf', situacao:string, signatario?:string, assinadoEm?:string|null}}
+ */
+function checkPdfAgainstDoc(doc, sha256hex, now = new Date()) {
+    const situacao = effectiveStatus(doc, now);
+    const a = doc?.assinatura;
+    const esperado = a && a.tipo === 'icp-brasil' && a.verificada === true && typeof a.hashPdf === 'string' ? a.hashPdf.toLowerCase() : '';
+    if (!/^[0-9a-f]{64}$/.test(esperado)) return { resultado: 'sem-pdf', situacao };
+    const recebido = String(sha256hex || '').toLowerCase();
+    const ok = /^[0-9a-f]{64}$/.test(recebido)
+        && require('node:crypto').timingSafeEqual(Buffer.from(esperado, 'hex'), Buffer.from(recebido, 'hex'));
+    if (!ok) return { resultado: 'nao-confere', situacao };
+    const info = signatureInfo(doc);
+    return { resultado: 'confere', situacao, signatario: info.signatario, assinadoEm: info.assinadoEm };
+}
+
 module.exports = {
-    GRUPOS, DEFAULT_VALIDITY_DAYS, makeDocId, makeShortCode, patientInitials, sanitizeSummary,
+    checkPdfAgainstDoc, GRUPOS, DEFAULT_VALIDITY_DAYS, makeDocId, makeShortCode, patientInitials, sanitizeSummary,
     canonicalContent, sha256Hex, validityDays, computeValidoAte, normalizeIdentification, validateEmissionRequest,
     GRUPO_LABEL, SIGNATURE_NONE, signatureInfo, VERIFICATION_BASE_URL, verificationUrl, isValidDocId, normalizeShortCode, effectiveStatus, toPublicView, RATE_LIMIT_PER_MINUTE, minuteBucket, clientIp,
     planSupersede, validateCancelRequest, planCancel, CANCEL_REASON_MIN, CANCEL_REASON_MAX,

@@ -3123,6 +3123,51 @@ exports.verificarReceita = onRequest({ region: 'southamerica-east1', invoker: 'p
     }
 });
 
+// Conferir o PDF recebido (página /v): POST ?id=|?codigo= com o PDF no corpo. Compara o SHA-256 com o do PDF assinado e
+// verificado guardado no documento; o arquivo é processado em memória e descartado. Resposta mínima, sem hash esperado.
+exports.conferirPdfReceita = onRequest({ region: 'southamerica-east1', invoker: 'public', cors: false, memory: '256MiB' }, async (req, res) => {
+    res.set('Cache-Control', 'no-store');
+    res.set('X-Content-Type-Options', 'nosniff');
+    res.set('Referrer-Policy', 'no-referrer');
+    if (req.method !== 'POST') { res.status(405).json({ error: 'Método não permitido.' }); return; }
+    const body = req.rawBody;
+    if (!body || !body.length) { res.status(400).json({ error: 'Envie o arquivo PDF.' }); return; }
+    if (body.length > 5 * 1024 * 1024) { res.status(413).json({ error: 'Arquivo maior que 5 MB.' }); return; }
+    if (body.subarray(0, 5).toString('latin1') !== '%PDF-') { res.status(400).json({ error: 'O arquivo não é um PDF.' }); return; }
+
+    const db = getFirestore();
+    try {
+        const ipHash = receitaDocs.sha256Hex(receitaDocs.clientIp(req)).slice(0, 24);
+        const bucketRef = db.collection('receita_consultas_ip').doc(`conf_${ipHash}_${receitaDocs.minuteBucket()}`);
+        const allowed = await db.runTransaction(async (tx) => {
+            const snap = await tx.get(bucketRef);
+            const n = (snap.exists ? snap.data().n : 0) + 1;
+            tx.set(bucketRef, { n, ate: new Date(Date.now() + 10 * 60 * 1000) });
+            return n <= receitaDocs.RATE_LIMIT_PER_MINUTE;
+        });
+        if (!allowed) { res.status(429).json({ error: 'Muitas consultas. Aguarde um minuto e tente de novo.' }); return; }
+
+        let snapDoc = null;
+        const id = String(req.query.id || '');
+        const codigo = receitaDocs.normalizeShortCode(req.query.codigo);
+        if (receitaDocs.isValidDocId(id)) {
+            const sn = await db.collection('receita_documentos').doc(id).get();
+            if (sn.exists) snapDoc = sn;
+        } else if (codigo) {
+            const q = await db.collection('receita_documentos').where('codigoCurto', '==', codigo).limit(1).get();
+            if (!q.empty) snapDoc = q.docs[0];
+        }
+        if (!snapDoc) { res.status(404).json({ found: false }); return; }
+
+        const out = receitaDocs.checkPdfAgainstDoc(snapDoc.data(), receitaDocs.sha256Hex(body));
+        await snapDoc.ref.update({ conferenciasPdf: FieldValue.increment(1), ultimaConferenciaPdfEm: FieldValue.serverTimestamp() }).catch(() => {});
+        res.status(200).json(out);
+    } catch (err) {
+        logger.error('conferirPdfReceita falhou', { message: err.message });
+        res.status(500).json({ error: 'Não foi possível conferir agora. Tente novamente.' });
+    }
+});
+
 // ─────────────────────────────────────────────────────────────────────────────
 // Receita — assinatura digital ICP-Brasil (Fase 6, Etapa A). Tudo atrás da flag da instituição
 // `receita_assinatura_habilitada`. A chave privada NUNCA passa pelo servidor: o médico assina em outro
