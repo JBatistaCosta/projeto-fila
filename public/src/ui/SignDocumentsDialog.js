@@ -39,7 +39,7 @@ function ensureStyles() {
  * @param {object} actions
  * @returns {Promise<string[]>} ids dos documentos assinados neste diálogo
  */
-export function openSignDocumentsDialog(documentos, actions, { rotulo = (g) => g || 'Documento', a1 = false } = {}) {
+export function openSignDocumentsDialog(documentos, actions, { rotulo = (g) => g || 'Documento', a1 = false, ativo = null } = {}) {
     ensureStyles();
     return new Promise((resolve) => {
         const signedNow = [];
@@ -50,6 +50,7 @@ export function openSignDocumentsDialog(documentos, actions, { rotulo = (g) => g
                 <h4>${esc(rotulo(d.grupo))} <span style="font-weight:400;color:#64748b">${esc(d.codigoCurto || '')}</span>
                     <span class="sd-tag ok" data-sd="tag" ${d.assinado ? '' : 'hidden'}>Assinado digitalmente</span></h4>
                 <div class="sd-row" data-sd="acoes">
+                    ${ativo ? `<button type="button" class="sd-btn primary" data-sd="ativo">Assinar com certificado ativo (${esc(ativo.rotulo)})</button>` : ''}
                     <button type="button" class="sd-btn" data-sd="baixar">1. Baixar PDF</button>
                     <button type="button" class="sd-btn" data-sd="enviar">2. Enviar PDF assinado</button>
                     <input type="file" accept="application/pdf,.pdf" data-sd="arquivo" hidden>
@@ -73,7 +74,7 @@ export function openSignDocumentsDialog(documentos, actions, { rotulo = (g) => g
                 ou autorize no aplicativo do provedor em nuvem. A receita só aparece como "assinada digitalmente"
                 depois que o servidor conferir a assinatura.</div>
             ${docsHtml}
-            <div class="sd-actions"><button type="button" class="sd-btn" data-sd="fechar">Fechar</button></div></div>`;
+            <div class="sd-actions">${ativo && documentos.length > 1 ? '<button type="button" class="sd-btn primary" data-sd="todos" style="margin-right:auto">Assinar todos com o certificado ativo</button>' : ''}<button type="button" class="sd-btn" data-sd="fechar">Fechar</button></div></div>`;
         document.body.appendChild(root);
 
         const close = () => { root.remove(); document.removeEventListener('keydown', onKey); resolve(signedNow); };
@@ -104,8 +105,26 @@ export function openSignDocumentsDialog(documentos, actions, { rotulo = (g) => g
             const b = e.target.closest('[data-sd]'); if (!b) return;
             const act = b.dataset.sd;
             if (act === 'fechar') return close();
+            if (act === 'todos') {
+                for (const bx of root.querySelectorAll('.sd-doc')) {
+                    if (!bx.querySelector('[data-sd="tag"]').hidden) continue; // já assinado
+                    const bid = bx.dataset.doc;
+                    busy(bx, true); setMsg(bx, 'Assinando com o certificado ativo...');
+                    const r = await actions.assinarAtivo(bid);
+                    busy(bx, false);
+                    if (r.ok) { markSigned(bx, bid); setMsg(bx, 'Assinatura conferida.', 'ok'); } else { setMsg(bx, r.message, 'err'); break; }
+                }
+                return;
+            }
             const box = b.closest('.sd-doc'); if (!box) return;
             const id = box.dataset.doc;
+            if (act === 'ativo') {
+                busy(box, true); setMsg(box, 'Assinando com o certificado ativo e conferindo no servidor...');
+                const r = await actions.assinarAtivo(id);
+                busy(box, false);
+                if (r.ok) { markSigned(box, id); return setMsg(box, `Assinatura conferida${r.data?.signatario ? ` (${r.data.signatario})` : ''}.`, 'ok'); }
+                return setMsg(box, r.message, 'err');
+            }
             if (act === 'a1') { const f = box.querySelector('[data-sd="a1form"]'); f.hidden = !f.hidden; return; }
             if (act === 'a1-assinar') {
                 const file = box.querySelector('[data-sd="p12"]').files?.[0];

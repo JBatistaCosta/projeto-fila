@@ -102,6 +102,14 @@ class CertillionClient {
         return ((d && d.pscs) || []).filter((p) => p && p.status === 'S' && p.psc).map((p) => String(p.psc));
     }
 
+    /** Igual a findPscAccounts, mas com os certificados (slots) de cada provedor: [{ psc, status, slots }] só com status S. */
+    async findPscAccountsDetailed(cpf) {
+        const d = await this.req('find-psc-accounts', 'POST', '/oauth/find-psc-accounts', {
+            json: { client_id: this.clientId, client_secret: this.clientSecret, user_cpf_cnpj: 'CPF', val_cpf_cnpj: String(cpf).replace(/\D/g, '') },
+        });
+        return ((d && d.pscs) || []).filter((p) => p && p.status === 'S' && p.psc);
+    }
+
     /** URL de autorização (abrir no NAVEGADOR do médico). `scope` single_signature: 1 assinatura. */
     authorizeUrl({ challenge, psc, redirectUri, state, cpf, lifetime = 900, scope = 'single_signature' }) {
         const u = new URL(`${this.baseUrl}/oauth/authorize`);
@@ -133,10 +141,10 @@ class CertillionClient {
     }
 
     /** Passo 5: assina (cobrado por chamada bem-sucedida: NUNCA repetir sem necessidade). Verifica status 140 (R4). */
-    async sign({ documentHash, signingToken, standard = 'PADES', policy = 'AD_RB' }) {
+    async sign({ documentHash, signingToken, standard = 'PADES', policy = 'AD_RB', certificateAlias }) {
         const d = await this.req('signature', 'POST', '/oauth/signature', {
             bearer: signingToken,
-            json: { signature_standard: standard, signature_policy: policy, pki_name: 'ICP_BR', detached: false, hashes: [{ id: '1', alias: 'documento', hash: documentHash }] },
+            json: { signature_standard: standard, signature_policy: policy, pki_name: 'ICP_BR', detached: false, hashes: [{ id: '1', alias: 'documento', hash: documentHash }], ...(certificateAlias ? { certificate_alias: certificateAlias } : {}) },
         });
         const sig = d && d.signatures && d.signatures[0];
         if (!sig || !sig.status || sig.status.code !== STATUS_ASSINATURA_VALIDA || sig.transaction == null) {

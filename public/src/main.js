@@ -77,6 +77,8 @@ import { cancelarDocumentos, temQrAtivo } from './services/receitaEmissionServic
 import { openSignDocumentsDialog } from './ui/SignDocumentsDialog.js';
 import * as assinatura from './services/receitaAssinaturaService.js';
 import { GROUP_BY_KEY } from './utils/receitaGroups.js';
+import { mountCertificateBadge } from './ui/CertificateBadge.js';
+import { badgeModel as certBadgeModel } from './services/certificateBadgeModel.js';
 
 // Expor módulos para escopo global (handlers HTML baseados em strings)
 window.initPharmacyModule = initPharmacyModule;
@@ -7960,7 +7962,15 @@ window.signPrescription = async function (index) {
     const cpf = assinatura.prescriberCpf();
     const st = await assinatura.statusAssinatura(institutionId);
     const a1Habilitado = st.ok && st.data?.a1 === true;
+    if (st.ok && window.certBadge) window.certBadge.setStatus?.(st.data);
+    const bm = st.ok ? certBadgeModel(st.data, new Date()) : { estado: 'oculto' };
+    const ativoInfo = bm.estado === 'ativo' ? { rotulo: bm.provedor + (bm.certificado ? ` — ${bm.certificado}` : '') } : null;
     const signed = await openSignDocumentsDialog(rx.documentos, {
+        assinarAtivo: async (docId) => {
+            const r = await assinatura.assinarComAtivo(institutionId, docId);
+            if (!r.ok && /Ative o certificado novamente|Nenhum certificado ativo/.test(r.message || '')) window.certBadge?.refresh();
+            return r;
+        },
         assinarA1: async (docId, file, senha) => {
             if (cpf.length !== 11) return { ok: false, message: 'Informe o seu CPF em "Dados do profissional" antes de assinar.' };
             return assinatura.assinarComA1({ institutionId, docId, file, senha, cpf });
@@ -7991,9 +8001,59 @@ window.signPrescription = async function (index) {
             } catch { return Toast.error('O navegador bloqueou o armazenamento: não foi possível continuar.'); }
             window.location.href = endpoint; // o provedor devolve o médico para esta página
         },
-    }, { rotulo: (g) => GROUP_BY_KEY[g]?.label || 'Documento', a1: a1Habilitado });
+    }, { rotulo: (g) => GROUP_BY_KEY[g]?.label || 'Documento', a1: a1Habilitado, ativo: ativoInfo });
+    window.certBadge?.refresh();
     for (const docId of signed) await marcarReceitaAssinada(institutionId, rx.patient.id, rx.id, docId);
 };
+
+// ── Certificado ativo: selo no cabeçalho (ativar uma vez, assinar várias receitas) ──
+(function iniciarSeloCertificado() {
+    let montado = false;
+    const medico = () => /m[eé]dic|doctor|prescri/i.test(String(state.userRoleName || '')) || assinatura.prescriberCpf().length === 11;
+    const timer = setInterval(() => {
+        const host = document.getElementById('cert-badge-host');
+        if (montado || !host || !state.establishmentId || !medico()) return;
+        montado = true; clearInterval(timer);
+        const institutionId = state.establishmentId;
+        const handle = mountCertificateBadge(host, {
+            obterStatus: async () => { const r = await assinatura.statusAssinatura(institutionId); return r.ok ? r.data : null; },
+            listarOpcoes: async () => {
+                const cpf = assinatura.prescriberCpf();
+                if (cpf.length !== 11) return { ok: false, message: 'Informe o seu CPF em "Dados do profissional" antes de ativar.' };
+                return assinatura.iniciarAtivacao(institutionId, cpf, assinatura.callbackUriFor(window.location.origin));
+            },
+            iniciar: (op, sessao) => {
+                try { sessionStorage.setItem(assinatura.ATIVACAO_KEY, JSON.stringify({ institutionId, sessao, psc: op.psc, alias: op.alias || null })); } catch { return Toast.error('O navegador bloqueou o armazenamento: não foi possível continuar.'); }
+                window.location.href = op.endpoint; // o provedor devolve o médico para esta página
+            },
+            encerrar: () => assinatura.encerrarCertificado(institutionId),
+        });
+        window.certBadge = { refresh: () => handle.refresh(), setStatus: () => {} };
+        handle.refresh();
+    }, 2500);
+})();
+
+// Ao voltar do provedor depois de "Ativar certificado": conclui a ativação
+(function retomarAtivacaoCertificado() {
+    let pend; let ret;
+    try {
+        ret = JSON.parse(sessionStorage.getItem('receitaAssinaturaRetorno') || 'null');
+        pend = JSON.parse(sessionStorage.getItem(assinatura.ATIVACAO_KEY) || 'null');
+    } catch { return; }
+    if (!ret || !pend) return;
+    let tentativas = 0;
+    const timer = setInterval(async () => {
+        if (++tentativas > 120) { clearInterval(timer); return; }
+        if (state.establishmentId !== pend.institutionId) return;
+        clearInterval(timer);
+        try { sessionStorage.removeItem('receitaAssinaturaRetorno'); sessionStorage.removeItem(assinatura.ATIVACAO_KEY); } catch { /* ok */ }
+        Toast.info('Ativando o certificado digital...');
+        const r = await assinatura.concluirAtivacao(pend.institutionId, ret.sessao, ret.credentialId, ret.psc || pend.psc, pend.alias);
+        if (!r.ok) return Toast.error(r.message);
+        Toast.success('Certificado digital ativo.');
+        window.certBadge?.refresh();
+    }, 500);
+})();
 
 // Ao voltar do provedor: conclui a assinatura (espera o app carregar a unidade)
 (function retomarAssinaturaNuvem() {

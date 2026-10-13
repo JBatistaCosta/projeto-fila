@@ -3179,6 +3179,7 @@ const pades = require('./signing/pades');
 const signingPkce = require('./signing/pkce');
 const { IntegraIcpClient, IntegraIcpError } = require('./signing/integraicp');
 const { CertillionClient, CertillionError } = require('./signing/certillion');
+const certSession = require('./signing/certSession');
 const { loadRoots: loadIcpRoots } = require('./signing/trustStore');
 
 /** Valida login, vínculo, flag da instituição, e que o chamador é o emitente de um documento ainda válido. */
@@ -3271,7 +3272,14 @@ exports.statusAssinatura = onCall({ region: 'southamerica-east1', cors: ALLOWED_
     const inst = await db.collection('institutions').doc(institutionId).get();
     const d = inst.exists ? inst.data() : {};
     const habilitada = d.receita_assinatura_habilitada === true;
-    return { habilitada, a1: habilitada && d.receita_assinatura_a1_habilitada === true };
+    let certificado = { ativo: false };
+    let nuvem = false;
+    if (habilitada) {
+        nuvem = !!(await certillionClient(db));
+        const cs = await db.collection('receita_certificados').doc(request.auth.uid).get();
+        if (cs.exists && cs.data().institutionId === institutionId) certificado = certSession.publicView(cs.data(), new Date());
+    }
+    return { habilitada, a1: habilitada && d.receita_assinatura_a1_habilitada === true, nuvem, certificado };
 });
 
 exports.prepararAssinaturaA1 = onCall({ region: 'southamerica-east1', cors: ALLOWED_CORS_ORIGINS, memory: '512MiB' }, async (request) => {
@@ -3309,6 +3317,137 @@ async function certillionClient(db) {
     if (!c.clientId || !c.clientSecret) return null;
     return new CertillionClient(c);
 }
+
+// ── Certificado ATIVO (sessão do provedor, Certillion): o médico autoriza uma vez e assina várias receitas sem reautenticar.
+// Fica só no servidor (receita_certificados/{uid}, fechada ao cliente); a duração real é a do provedor (expires_in, máx. 24 h).
+async function requireSigningUser(request, data) {
+    if (!request.auth) throw new HttpsError('unauthenticated', 'Autenticação obrigatória. Faça login novamente.');
+    const db = getFirestore();
+    const uid = request.auth.uid;
+    const institutionId = String(data.institutionId || '');
+    if (!institutionId) throw new HttpsError('invalid-argument', 'Unidade inválida.');
+    if (request.auth.token.isSuperAdmin !== true) {
+        const member = await db.collection(`institutions/${institutionId}/users`).doc(uid).get();
+        if (!member.exists) throw new HttpsError('permission-denied', 'Acesso negado: o utilizador não pertence à unidade.');
+    }
+    const inst = await db.collection('institutions').doc(institutionId).get();
+    if (!inst.exists || inst.data().receita_assinatura_habilitada !== true) {
+        throw new HttpsError('failed-precondition', 'A assinatura digital não está habilitada nesta unidade.');
+    }
+    return { db, uid, institutionId };
+}
+
+exports.iniciarAtivacaoCertificado = onCall({ region: 'southamerica-east1', cors: ALLOWED_CORS_ORIGINS }, async (request) => {
+    const data = request.data || {};
+    const { db, uid, institutionId } = await requireSigningUser(request, data);
+    const cpf = signingSvc.onlyDigits(data.cpfMedico);
+    if (cpf.length !== 11) throw new HttpsError('invalid-argument', 'Informe o CPF do médico em "Dados do profissional".');
+    const callback = String(data.callbackUri || '');
+    if (!ALLOWED_CORS_ORIGINS.some(o => typeof o === 'string' && callback.startsWith(`${o}/`))) throw new HttpsError('invalid-argument', 'Endereço de retorno não permitido.');
+    const cert = await certillionClient(db);
+    if (!cert) throw new HttpsError('failed-precondition', 'O certificado ativo ainda não está disponível (assinatura em nuvem não configurada).');
+    let contas;
+    try { contas = certSession.summarizeAccounts(await cert.findPscAccountsDetailed(cpf)); } catch (e) {
+        if (e instanceof CertillionError) { logger.warn('certificado_ativar_falhou', { passo: e.passo, http: e.http, certillion: e.certillion }); throw new HttpsError('unavailable', e.message); }
+        throw e;
+    }
+    if (!contas.length) throw new HttpsError('failed-precondition', 'Nenhum certificado em nuvem foi encontrado para este CPF.');
+    const pkce = signingPkce.newPkce();
+    const sessRef = db.collection('receita_assinaturas').doc();
+    const sep = callback.includes('?') ? '&' : '?';
+    await sessRef.set({
+        provider: 'certillion', tipo: 'ativacao', institutionId, uid, cpf, verifier: pkce.verifier, callback, contas,
+        criadoEm: FieldValue.serverTimestamp(), expiraEm: new Date(Date.now() + 30 * 60 * 1000),
+    });
+    return {
+        sessao: sessRef.id,
+        provedores: contas.map((c) => ({
+            psc: c.psc, certificados: c.certificados,
+            endpoint: cert.authorizeUrl({
+                challenge: pkce.challenge, psc: c.psc, state: sessRef.id, cpf, scope: 'signature_session', lifetime: certSession.REQUESTED_LIFETIME_SECONDS,
+                redirectUri: `${callback}${sep}sessao=${sessRef.id}&psc=${encodeURIComponent(c.psc)}`,
+            }),
+        })),
+    };
+});
+
+exports.concluirAtivacaoCertificado = onCall({ region: 'southamerica-east1', cors: ALLOWED_CORS_ORIGINS }, async (request) => {
+    const data = request.data || {};
+    const { db, uid, institutionId } = await requireSigningUser(request, data);
+    const sessRef = db.collection('receita_assinaturas').doc(String(data.sessao || '_'));
+    const sess = await sessRef.get();
+    const s = sess.exists ? sess.data() : null;
+    if (!s || s.tipo !== 'ativacao' || s.uid !== uid || s.institutionId !== institutionId) throw new HttpsError('not-found', 'Sessão de ativação não encontrada. Comece de novo.');
+    if (s.expiraEm.toDate() < new Date()) { await sessRef.delete(); throw new HttpsError('deadline-exceeded', 'A ativação expirou. Comece de novo.'); }
+    await sessRef.delete(); // uso único
+    const psc = String(data.psc || '');
+    const conta = (s.contas || []).find(c => c.psc === psc);
+    if (!conta) throw new HttpsError('invalid-argument', 'Provedor inválido.');
+    const alias = data.alias ? String(data.alias) : null;
+    const slot = alias ? conta.certificados.find(c => c.alias === alias) : null;
+    if (alias && !slot) throw new HttpsError('invalid-argument', 'Certificado inválido.');
+    const code = String(data.credentialId || '');
+    if (!code) throw new HttpsError('invalid-argument', 'Retorno do provedor sem código.');
+    const cert = await certillionClient(db);
+    if (!cert) throw new HttpsError('failed-precondition', 'Assinatura em nuvem ainda não configurada.');
+    const sep = s.callback.includes('?') ? '&' : '?';
+    let tk;
+    try { tk = await cert.token({ code, verifier: s.verifier, psc, redirectUri: `${s.callback}${sep}sessao=${data.sessao}&psc=${encodeURIComponent(psc)}` }); } catch (e) {
+        if (e instanceof CertillionError) { logger.warn('certificado_ativar_token_falhou', { uid, passo: e.passo, http: e.http, certillion: e.certillion }); throw new HttpsError('unavailable', e.message); }
+        throw e;
+    }
+    if (tk.cpf && signingSvc.onlyDigits(tk.cpf) !== s.cpf) throw new HttpsError('failed-precondition', 'O certificado autorizado não pertence ao médico (CPF diferente do cadastrado).');
+    const record = {
+        provider: 'certillion', psc, alias: alias || null, aliasLabel: slot ? slot.rotulo : null, accessToken: tk.accessToken, cpf: s.cpf,
+        institutionId, uid, expiraEm: certSession.computeExpiry(tk.expiresIn, new Date()), ativadoEm: FieldValue.serverTimestamp(),
+    };
+    if (record.expiraEm.getTime() <= Date.now()) throw new HttpsError('failed-precondition', 'O provedor devolveu uma sessão já expirada. Tente de novo.');
+    await db.collection('receita_certificados').doc(uid).set(record);
+    return certSession.publicView(record, new Date());
+});
+
+exports.encerrarCertificado = onCall({ region: 'southamerica-east1', cors: ALLOWED_CORS_ORIGINS }, async (request) => {
+    const { db, uid } = await requireSigningUser(request, request.data || {});
+    await db.collection('receita_certificados').doc(uid).delete();
+    return { ativo: false };
+});
+
+// Assina com o certificado ativo (sem nova autorização no app do provedor)
+exports.assinarComCertificadoAtivo = onCall({ region: 'southamerica-east1', cors: ALLOWED_CORS_ORIGINS, memory: '512MiB' }, async (request) => {
+    const ctx = await loadSignableDoc(request, request.data || {});
+    const ref = ctx.db.collection('receita_certificados').doc(ctx.uid);
+    const snap = await ref.get();
+    const sess = snap.exists ? snap.data() : null;
+    if (!certSession.isActive(sess, new Date(), { institutionId: ctx.institutionId })) {
+        throw new HttpsError('failed-precondition', 'Nenhum certificado ativo. Ative o certificado no topo da tela.');
+    }
+    const cert = await certillionClient(ctx.db);
+    if (!cert) throw new HttpsError('failed-precondition', 'Assinatura em nuvem ainda não configurada.');
+    const basePdf = await signingSvc.buildReceitaPdf(ctx.docId, ctx.d, receitaDocs.verificationUrl(ctx.docId));
+    let r;
+    try {
+        r = await signingSvc.signWithCertillionToken({
+            client: cert, signingToken: sess.accessToken, authorizedCpf: sess.cpf, certificateAlias: sess.alias || undefined, basePdf,
+            expectedCpf: sess.cpf, trustRoots: loadIcpRoots(), now: new Date(), docId: ctx.docId, hash: ctx.d.hash,
+        });
+    } catch (e) {
+        if (e instanceof CertillionError) {
+            logger.warn('assinar_certificado_ativo_falhou', { uid: ctx.uid, docId: ctx.docId, passo: e.passo, http: e.http, certillion: e.certillion });
+            const c = e.certillion && e.certillion.code;
+            if (c === 249 || c === 250 || (e.http === 401 && e.passo === 'signature')) {
+                await ref.delete(); // o provedor encerrou a sessão antes do prazo (R5): volta a inativo
+                throw new HttpsError('failed-precondition', 'Sua sessão do certificado expirou. Ative o certificado novamente.');
+            }
+            throw new HttpsError('unavailable', e.message);
+        }
+        throw e;
+    }
+    if (!r.verified) {
+        logger.warn('assinatura_ativa_recusada', { uid: ctx.uid, docId: ctx.docId, motivo: r.reason });
+        throw new HttpsError('failed-precondition', r.reason || 'Assinatura não verificada.');
+    }
+    return saveSignedResult({ ...ctx, pdf: r.pdf, verification: r });
+});
 
 async function integraIcpClient(db) {
     const cfg = await db.collection('config_servidor').doc('integraicp').get();

@@ -118,3 +118,10 @@ export async function assinarComA1({ institutionId, docId, file, senha, cpf }, d
         return { ok: false, message: e && e.message ? e.message : 'Não foi possível assinar agora.' };
     }
 }
+
+// ── Certificado ativo (sessão do provedor) ──
+export const iniciarAtivacao = (institutionId, cpfMedico, callbackUri) => callSigning('iniciarAtivacaoCertificado', { institutionId, cpfMedico, callbackUri });
+export const concluirAtivacao = (institutionId, sessao, code, psc, alias) => callSigning('concluirAtivacaoCertificado', { institutionId, sessao, credentialId: code, psc, ...(alias ? { alias } : {}) });
+export const encerrarCertificado = (institutionId) => callSigning('encerrarCertificado', { institutionId });
+export const assinarComAtivo = (institutionId, docId) => callSigning('assinarComCertificadoAtivo', { institutionId, docId });
+export const ATIVACAO_KEY = 'receitaAtivacaoPendente';

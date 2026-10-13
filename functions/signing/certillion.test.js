@@ -138,3 +138,26 @@ test('belongsToBase: atualização incremental preserva os bytes originais', () 
     assert.equal(svc.belongsToBase(Buffer.from('%PDF-abc'), Buffer.from('%PDF-xyz\nextra')), false);
     assert.equal(svc.belongsToBase(Buffer.from('%PDF-abc'), Buffer.from('%PDF-abc')), false);
 });
+
+test('sessão ativa: assina com o token existente, SEM nova troca de code, e envia certificate_alias', async () => {
+    const pki = await makePki({ cpf: '12345678909' });
+    const { f, estado } = servidor(pki);
+    const r = await svc.signWithCertillionToken({
+        client: cli(f), signingToken: 'ST-SESSAO', authorizedCpf: '12345678909', certificateAlias: 'a1', basePdf: await svc.buildReceitaPdf(ID, DOC),
+        expectedCpf: '12345678909', trustRoots: [pki.root], docId: ID, hash: DOC.hash,
+    });
+    assert.equal(r.verified, true, r.reason);
+    assert.equal(f.calls.some((c) => c.path.endsWith('/oauth/token')), false);
+    const sign = f.calls.find((c) => c.path.endsWith('/oauth/signature'));
+    assert.equal(sign.init.headers.Authorization, 'Bearer ST-SESSAO');
+    assert.equal(JSON.parse(sign.init.body).certificate_alias, 'a1');
+    assert.deepEqual([estado.uploads, estado.assinaturas, estado.downloads], [1, 1, 1]);
+});
+
+test('sessão ativa de outro CPF é recusada antes de qualquer cobrança', async () => {
+    const pki = await makePki();
+    const { f, estado } = servidor(pki);
+    const r = await svc.signWithCertillionToken({ client: cli(f), signingToken: 'ST', authorizedCpf: '11144477735', basePdf: await svc.buildReceitaPdf(ID, DOC), expectedCpf: '12345678909', trustRoots: [pki.root], docId: ID, hash: DOC.hash });
+    assert.equal(r.verified, false);
+    assert.deepEqual([estado.uploads, estado.assinaturas], [0, 0]);
+});
