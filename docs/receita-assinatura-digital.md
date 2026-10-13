@@ -24,3 +24,6 @@ Documento Firestore `config_servidor/integraicp` (coleção fechada ao cliente):
 
 ## Limitação conhecida
 O CPF do médico só existe hoje em "Dados do profissional" (neste computador); o servidor compara o certificado com o CPF **enviado pelo cliente**. O vínculo forte é: só o `emitidoPor` assina e o certificado precisa ser ICP-Brasil válido. Guardar o CPF no perfil do servidor é uma melhoria futura.
+
+## Conferir o PDF recebido (página `/v/{código}`)
+Quando o documento está assinado digitalmente, a página mostra "Conferir o PDF recebido": o farmacêutico escolhe o PDF que recebeu (até 5 MB) e o navegador o envia por POST a `/api/conferirPdfReceita` (função `conferirPdfReceita`, pública, 30 consultas/min/IP). O servidor calcula o SHA-256 e compara com `assinatura.hashPdf` — o hash do PDF que o verificador já aprovou. Resultados: **confere** (é o original; mostra signatário e data, e avisa se a receita está cancelada/expirada), **não confere** (não dispense) ou **sem PDF assinado registrado**. O arquivo é processado em memória e descartado; a resposta nunca traz o hash esperado nem o conteúdo. A página também remete a validar.iti.gov.br para a validade legal. Não reverifica a assinatura criptográfica na hora: identidade por hash com o arquivo já verificado basta.
