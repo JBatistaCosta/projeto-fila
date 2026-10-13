@@ -22,6 +22,10 @@ const CSS = `
 .sd-msg{min-height:16px;margin-top:6px;font-size:12px}
 .sd-msg.err{color:#b91c1c}.sd-msg.ok{color:#047857}
 .sd-prov{margin-top:6px;display:flex;flex-direction:column;gap:4px}
+.sd-a1{margin-top:8px;border:1px dashed #cbd5e1;border-radius:8px;padding:8px;display:flex;flex-direction:column;gap:6px}
+.sd-a1[hidden]{display:none}
+.sd-a1 input{font:inherit;padding:6px;border:1px solid #cbd5e1;border-radius:6px}
+.sd-a1 small{color:#475569;line-height:1.4}
 .sd-actions{display:flex;justify-content:flex-end;margin-top:12px}
 `;
 
@@ -35,7 +39,7 @@ function ensureStyles() {
  * @param {object} actions
  * @returns {Promise<string[]>} ids dos documentos assinados neste diálogo
  */
-export function openSignDocumentsDialog(documentos, actions, { rotulo = (g) => g || 'Documento' } = {}) {
+export function openSignDocumentsDialog(documentos, actions, { rotulo = (g) => g || 'Documento', a1 = false } = {}) {
     ensureStyles();
     return new Promise((resolve) => {
         const signedNow = [];
@@ -50,7 +54,14 @@ export function openSignDocumentsDialog(documentos, actions, { rotulo = (g) => g
                     <button type="button" class="sd-btn" data-sd="enviar">2. Enviar PDF assinado</button>
                     <input type="file" accept="application/pdf,.pdf" data-sd="arquivo" hidden>
                     <button type="button" class="sd-btn primary" data-sd="nuvem">Assinar com certificado em nuvem</button>
+                    ${a1 ? '<button type="button" class="sd-btn" data-sd="a1">Assinar com certificado A1 (arquivo)</button>' : ''}
                     <button type="button" class="sd-btn" data-sd="baixar-assinado" ${d.assinado ? '' : 'hidden'}>Baixar assinado</button>
+                </div>
+                <div class="sd-a1" data-sd="a1form" hidden>
+                    <small>O arquivo do certificado e a senha ficam <b>só neste aparelho</b>: nada disso é enviado nem guardado. Só a assinatura gerada é enviada ao servidor.</small>
+                    <input type="file" accept=".pfx,.p12,application/x-pkcs12" data-sd="p12" aria-label="Arquivo do certificado A1 (.pfx ou .p12)">
+                    <input type="password" autocomplete="off" data-sd="senha" placeholder="Senha do certificado" aria-label="Senha do certificado">
+                    <div class="sd-row"><button type="button" class="sd-btn primary" data-sd="a1-assinar">Assinar</button></div>
                 </div>
                 <div class="sd-prov" data-sd="provedores"></div>
                 <div class="sd-msg" data-sd="msg" role="status"></div>
@@ -95,6 +106,16 @@ export function openSignDocumentsDialog(documentos, actions, { rotulo = (g) => g
             if (act === 'fechar') return close();
             const box = b.closest('.sd-doc'); if (!box) return;
             const id = box.dataset.doc;
+            if (act === 'a1') { const f = box.querySelector('[data-sd="a1form"]'); f.hidden = !f.hidden; return; }
+            if (act === 'a1-assinar') {
+                const file = box.querySelector('[data-sd="p12"]').files?.[0];
+                const senhaEl = box.querySelector('[data-sd="senha"]');
+                busy(box, true); setMsg(box, 'Assinando neste aparelho e conferindo no servidor...');
+                const r = await actions.assinarA1(id, file, senhaEl.value);
+                senhaEl.value = ''; busy(box, false); // a senha sempre é apagada do campo
+                if (r.ok) { box.querySelector('[data-sd="p12"]').value = ''; box.querySelector('[data-sd="a1form"]').hidden = true; markSigned(box, id); return setMsg(box, `Assinatura conferida${r.data?.signatario ? ` (${r.data.signatario})` : ''}.`, 'ok'); }
+                return setMsg(box, r.message, 'err');
+            }
             if (act === 'enviar') return box.querySelector('[data-sd="arquivo"]').click();
             if (act === 'baixar' || act === 'baixar-assinado') {
                 busy(box, true); setMsg(box, 'Preparando o PDF...');

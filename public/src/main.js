@@ -7958,7 +7958,13 @@ window.signPrescription = async function (index) {
     if (!rx || !temQrAtivo(rx)) return;
     const institutionId = state.establishmentId;
     const cpf = assinatura.prescriberCpf();
+    const st = await assinatura.statusAssinatura(institutionId);
+    const a1Habilitado = st.ok && st.data?.a1 === true;
     const signed = await openSignDocumentsDialog(rx.documentos, {
+        assinarA1: async (docId, file, senha) => {
+            if (cpf.length !== 11) return { ok: false, message: 'Informe o seu CPF em "Dados do profissional" antes de assinar.' };
+            return assinatura.assinarComA1({ institutionId, docId, file, senha, cpf });
+        },
         baixarPdf: async (docId) => {
             const r = await assinatura.baixarPdf(institutionId, docId);
             if (r.ok) assinatura.downloadBase64Pdf(r.data.pdfBase64, r.data.nome);
@@ -7985,7 +7991,7 @@ window.signPrescription = async function (index) {
             } catch { return Toast.error('O navegador bloqueou o armazenamento: não foi possível continuar.'); }
             window.location.href = endpoint; // o provedor devolve o médico para esta página
         },
-    }, { rotulo: (g) => GROUP_BY_KEY[g]?.label || 'Documento' });
+    }, { rotulo: (g) => GROUP_BY_KEY[g]?.label || 'Documento', a1: a1Habilitado });
     for (const docId of signed) await marcarReceitaAssinada(institutionId, rx.patient.id, rx.id, docId);
 };
 

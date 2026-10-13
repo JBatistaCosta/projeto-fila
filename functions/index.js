@@ -3175,6 +3175,7 @@ exports.conferirPdfReceita = onRequest({ region: 'southamerica-east1', invoker: 
 // depois do verificador (signing/verify.js) aprovar contra as raízes ICP-Brasil (signing/icp-roots/).
 // ─────────────────────────────────────────────────────────────────────────────
 const signingSvc = require('./signing/service');
+const pades = require('./signing/pades');
 const signingPkce = require('./signing/pkce');
 const { IntegraIcpClient, IntegraIcpError } = require('./signing/integraicp');
 const { loadRoots: loadIcpRoots } = require('./signing/trustStore');
@@ -3241,6 +3242,59 @@ exports.baixarReceitaAssinada = onCall({ region: 'southamerica-east1', cors: ALL
     if (!d.assinatura || d.assinatura.verificada !== true) throw new HttpsError('failed-precondition', 'Este documento não está assinado.');
     const [buf] = await getStorage().bucket().file(signedPdfPath(institutionId, docId)).download();
     return { pdfBase64: buf.toString('base64'), nome: `receita-${d.codigoCurto || docId}-assinada.pdf` };
+});
+
+// Via A1 (navegador): a unidade precisa ter também `receita_assinatura_a1_habilitada`. O servidor só entrega o PDF
+// preparado e recebe o CMS; a chave do médico não passa por aqui.
+async function requireA1(ctx) {
+    const inst = await ctx.db.collection('institutions').doc(ctx.institutionId).get();
+    if (inst.data()?.receita_assinatura_a1_habilitada !== true) {
+        throw new HttpsError('failed-precondition', 'A assinatura com certificado A1 não está habilitada nesta unidade.');
+    }
+}
+async function preparedPdfFor(ctx) {
+    const base = await signingSvc.buildReceitaPdf(ctx.docId, ctx.d, receitaDocs.verificationUrl(ctx.docId));
+    return pades.prepareForSigning(await pades.addSignaturePlaceholder(base)).pdf;
+}
+
+// Diz à tela quais vias de assinatura a unidade habilitou (não exige documento)
+exports.statusAssinatura = onCall({ region: 'southamerica-east1', cors: ALLOWED_CORS_ORIGINS }, async (request) => {
+    if (!request.auth) throw new HttpsError('unauthenticated', 'Autenticação obrigatória. Faça login novamente.');
+    const db = getFirestore();
+    const institutionId = String(request.data?.institutionId || '');
+    if (!institutionId) throw new HttpsError('invalid-argument', 'Unidade inválida.');
+    if (request.auth.token.isSuperAdmin !== true) {
+        const member = await db.collection(`institutions/${institutionId}/users`).doc(request.auth.uid).get();
+        if (!member.exists) throw new HttpsError('permission-denied', 'Acesso negado: o utilizador não pertence à unidade.');
+    }
+    const inst = await db.collection('institutions').doc(institutionId).get();
+    const d = inst.exists ? inst.data() : {};
+    const habilitada = d.receita_assinatura_habilitada === true;
+    return { habilitada, a1: habilitada && d.receita_assinatura_a1_habilitada === true };
+});
+
+exports.prepararAssinaturaA1 = onCall({ region: 'southamerica-east1', cors: ALLOWED_CORS_ORIGINS, memory: '512MiB' }, async (request) => {
+    const ctx = await loadSignableDoc(request, request.data || {});
+    await requireA1(ctx);
+    return { pdfBase64: (await preparedPdfFor(ctx)).toString('base64') };
+});
+
+exports.concluirAssinaturaA1 = onCall({ region: 'southamerica-east1', cors: ALLOWED_CORS_ORIGINS, memory: '512MiB' }, async (request) => {
+    const data = request.data || {};
+    const ctx = await loadSignableDoc(request, data);
+    await requireA1(ctx);
+    const cms = Buffer.from(String(data.cmsBase64 || ''), 'base64');
+    if (!cms.length || cms.length > 64 * 1024) throw new HttpsError('invalid-argument', 'Assinatura inválida.');
+    let signed;
+    try { signed = pades.embedCms(await preparedPdfFor(ctx), cms); } catch (e) { throw new HttpsError('failed-precondition', e.message); }
+    const v = await signingSvc.checkUploadedPdf({
+        pdf: signed, docId: ctx.docId, hash: ctx.d.hash, expectedCpf: data.cpfMedico, trustRoots: loadIcpRoots(), now: new Date(),
+    });
+    if (!v.verified) {
+        logger.warn('assinatura_a1_recusada', { uid: ctx.uid, docId: ctx.docId, motivo: v.reason });
+        throw new HttpsError('failed-precondition', v.reason || 'Assinatura não verificada.');
+    }
+    return saveSignedResult({ ...ctx, pdf: signed, verification: v });
 });
 
 async function integraIcpClient(db) {
