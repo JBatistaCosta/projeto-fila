@@ -57,11 +57,29 @@ test('dose única, dose por fórmula já resolvida', () => {
 
 test('o que não dá para calcular explica o motivo', () => {
     const base = pos({ qty: '1', unit: 'comprimido' }, { kind: 'interval', value: '8' }, { unit: 'continuo' });
-    assert.match(computeTotal({ posology: base, doseValue: 1 }).message, /Uso contínuo não tem total fixo/);
+    assert.equal(computeTotal({ posology: base, doseValue: 1 }).ok, true); // uso contínuo agora usa o prazo máximo
     assert.match(computeTotal({ posology: pos({ qty: '1', unit: 'comprimido' }, null, null), doseValue: 1 }).message, /frequência e a duração/);
     assert.match(computeTotal({ posology: pos({ qty: '', unit: '' }, { kind: 'once' }, null), doseValue: 0 }).message, /Preencha a dose/);
     const gotas = computeTotal({ posology: pos({ qty: '10', unit: 'gota' }, { kind: 'daily', value: '3' }, { unit: 'dias', value: '5' }), doseValue: 10 });
     assert.equal(gotas.ok, false);
     assert.match(gotas.message, /Ajustar fórmula/);
     assert.equal(gotas.vars.doses_total, 15);
+});
+
+test('uso contínuo: total cobre o prazo máximo (60 dias especial, 30 dias comum)', () => {
+    const p = pos({ qty: '1', unit: 'comprimido' }, { kind: 'daily', value: '2' }, { unit: 'continuo', value: '' });
+    const esp = computeTotal({ posology: p, doseValue: 1, controlType: 'C1' });
+    assert.equal(esp.ok, true);
+    assert.deepEqual([esp.qty, esp.unit], [120, 'comprimido']);
+    assert.match(esp.memory, /uso contínuo: 60 dias/);
+    const com = computeTotal({ posology: p, doseValue: 1, controlType: 'ISENTO' });
+    assert.equal(com.qty, 60);
+    assert.equal(computeTotal({ posology: p, doseValue: 1 }).qty, 60);
+});
+
+test('uso contínuo: duração definida continua mandando e sem frequência numérica falha', () => {
+    const fixed = computeTotal({ posology: pos({ qty: '1', unit: 'comprimido' }, { kind: 'daily', value: '1' }, { unit: 'dias', value: '10' }), doseValue: 1, controlType: 'C1' });
+    assert.equal(fixed.qty, 10);
+    const prn = computeTotal({ posology: pos({ qty: '1', unit: 'comprimido' }, { kind: 'prn' }, { unit: 'continuo', value: '' }), doseValue: 1, controlType: 'C1' });
+    assert.equal(prn.ok, false);
 });
