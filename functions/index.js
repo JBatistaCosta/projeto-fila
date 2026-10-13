@@ -51,6 +51,7 @@ initializeApp();
 
 const resendKey    = defineSecret("RESEND_API_KEY");
 const geminiKey    = defineSecret("GEMINI_API_KEY");
+const certKey      = defineSecret("CERT_SESSION_KEY"); // chave AES-256 (base64) que cifra o token da sessão do certificado ativo
 const getResendKey = () => process.env.RESEND_API_KEY || resendKey.value();
 const getGeminiKey = () => process.env.GEMINI_API_KEY || process.env.GOOGLE_AI_API_KEY || geminiKey.value();
 /**
@@ -3180,6 +3181,15 @@ const signingPkce = require('./signing/pkce');
 const { IntegraIcpClient, IntegraIcpError } = require('./signing/integraicp');
 const { CertillionClient, CertillionError, AVISO_CHAVE_TESTE } = require('./signing/certillion');
 const certSession = require('./signing/certSession');
+const tokenCrypto = require('./signing/tokenCrypto');
+const sessionAad = (uid, institutionId) => `${uid}|${institutionId}`;
+/** Chave de proteção da sessão (Secret Manager). Sem ela o token NÃO é gravado: nada de fallback em texto. */
+function chaveSessao() {
+    try { const v = certKey.value(); tokenCrypto.parseKey(v); return v; } catch (e) {
+        logger.error('cert_session_key_indisponivel', { motivo: e.code || e.message });
+        throw new HttpsError('failed-precondition', 'Proteção da sessão do certificado não configurada. Avise o administrador do sistema.');
+    }
+}
 const { loadRoots: loadIcpRoots } = require('./signing/trustStore');
 
 /** Valida login, vínculo, flag da instituição, e que o chamador é o emitente de um documento ainda válido. */
@@ -3377,9 +3387,10 @@ exports.iniciarAtivacaoCertificado = onCall({ region: 'southamerica-east1', cors
     };
 });
 
-exports.concluirAtivacaoCertificado = onCall({ region: 'southamerica-east1', cors: ALLOWED_CORS_ORIGINS }, async (request) => {
+exports.concluirAtivacaoCertificado = onCall({ region: 'southamerica-east1', cors: ALLOWED_CORS_ORIGINS, secrets: [certKey] }, async (request) => {
     const data = request.data || {};
     const { db, uid, institutionId } = await requireSigningUser(request, data);
+    const chave = chaveSessao(); // antes de consumir a sessão de uso único
     const sessRef = db.collection('receita_assinaturas').doc(String(data.sessao || '_'));
     const sess = await sessRef.get();
     const s = sess.exists ? sess.data() : null;
@@ -3404,7 +3415,7 @@ exports.concluirAtivacaoCertificado = onCall({ region: 'southamerica-east1', cor
     }
     if (tk.cpf && signingSvc.onlyDigits(tk.cpf) !== s.cpf) throw new HttpsError('failed-precondition', 'O certificado autorizado não pertence ao médico (CPF diferente do cadastrado).');
     const record = {
-        provider: 'certillion', psc, alias: alias || null, aliasLabel: slot ? slot.rotulo : null, accessToken: tk.accessToken, cpf: s.cpf,
+        provider: 'certillion', psc, alias: alias || null, aliasLabel: slot ? slot.rotulo : null, tokenCifrado: tokenCrypto.encryptToken(tk.accessToken, chave, sessionAad(uid, institutionId)), cpf: s.cpf,
         institutionId, uid, expiraEm: certSession.computeExpiry(tk.expiresIn, new Date()), ativadoEm: FieldValue.serverTimestamp(),
     };
     if (record.expiraEm.getTime() <= Date.now()) throw new HttpsError('failed-precondition', 'O provedor devolveu uma sessão já expirada. Tente de novo.');
@@ -3419,13 +3430,21 @@ exports.encerrarCertificado = onCall({ region: 'southamerica-east1', cors: ALLOW
 });
 
 // Assina com o certificado ativo (sem nova autorização no app do provedor)
-exports.assinarComCertificadoAtivo = onCall({ region: 'southamerica-east1', cors: ALLOWED_CORS_ORIGINS, memory: '512MiB' }, async (request) => {
+exports.assinarComCertificadoAtivo = onCall({ region: 'southamerica-east1', cors: ALLOWED_CORS_ORIGINS, memory: '512MiB', secrets: [certKey] }, async (request) => {
     const ctx = await loadSignableDoc(request, request.data || {});
     const ref = ctx.db.collection('receita_certificados').doc(ctx.uid);
     const snap = await ref.get();
     const sess = snap.exists ? snap.data() : null;
     if (!certSession.isActive(sess, new Date(), { institutionId: ctx.institutionId })) {
+        if (sess && !sess.tokenCifrado && snap.exists) await ref.delete(); // sessão antiga com token em texto: descartada
         throw new HttpsError('failed-precondition', 'Nenhum certificado ativo. Ative o certificado no topo da tela.');
+    }
+    let signingToken;
+    try { signingToken = tokenCrypto.decryptToken(sess.tokenCifrado, chaveSessao(), sessionAad(ctx.uid, ctx.institutionId)); } catch (e) {
+        if (e instanceof HttpsError) throw e;
+        logger.warn('cert_session_decifrar_falhou', { uid: ctx.uid, motivo: e.code });
+        await ref.delete();
+        throw new HttpsError('failed-precondition', 'Sua sessão do certificado não pôde ser aberta. Ative o certificado novamente.');
     }
     const cert = await certillionClient(ctx.db);
     if (!cert) throw new HttpsError('failed-precondition', 'Assinatura em nuvem ainda não configurada.');
@@ -3433,7 +3452,7 @@ exports.assinarComCertificadoAtivo = onCall({ region: 'southamerica-east1', cors
     let r;
     try {
         r = await signingSvc.signWithCertillionToken({
-            client: cert, signingToken: sess.accessToken, authorizedCpf: sess.cpf, certificateAlias: sess.alias || undefined, basePdf,
+            client: cert, signingToken, authorizedCpf: sess.cpf, certificateAlias: sess.alias || undefined, basePdf,
             expectedCpf: sess.cpf, trustRoots: loadIcpRoots(), now: new Date(), docId: ctx.docId, hash: ctx.d.hash,
         });
     } catch (e) {
