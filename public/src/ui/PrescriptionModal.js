@@ -27,6 +27,7 @@ import { getTarjaInfo, getTipoReceita, getReceitaBadge, exigeReceitaEspecial } f
 import { rankByQuery, medFields } from '../utils/medFuzzy.js';
 import { buildMedDisplay, medDisplayLines, findSharedIngredients, formatConcentration } from '../utils/medDisplay.js';
 import { suggestAdministration } from '../utils/medSuggest.js';
+import { pickedMedFromDataset, restorePickedMed, pickedCardModel } from '../utils/pickedMed.js';
 import { validatePosology, composePosology } from '../utils/posology.js';
 import { bindPosologyBlocks } from './PosologyBlocks.js';
 import { bindCasesPanel } from './CasesPanel.js';
@@ -60,13 +61,6 @@ import { bindCidSearch } from './CidSearch.js';
 import { searchCid10 } from '../services/cid10SearchService.js';
 import { openPrintDocumentsDialog } from './PrintDocumentsDialog.js';
 import { buildEmissionPayload, attachCodes, emitirDocumentos, qrDataUrl, mergeDocumentos } from '../services/receitaEmissionService.js';
-
-/** Extrai só o nome da classe terapêutica, removendo o código numérico */
-function getTherapeuticClassShort(therapeuticClass) {
-    if (!therapeuticClass) return '';
-    const m = (therapeuticClass + '').match(/[-–]\s*(.+)$/);
-    return m ? m[1].trim() : therapeuticClass.trim();
-}
 
 export class PrescriptionModal {
     constructor(firebaseUserId) {
@@ -336,6 +330,42 @@ export class PrescriptionModal {
         if (this._pickedMed) { this._posology?.setSuggestions(null); this._totalSigma?.hide(); }
         this._pickedMed = null;
         this.updateCidRequirement();
+    }
+
+    /**
+     * Mostra (ou esconde) o card do medicamento vinculado no lugar do campo de nome.
+     * Usado ao escolher na busca e ao editar um item que já tem o código do medicamento.
+     */
+    _showPickedCard(name) {
+        const card       = document.getElementById('med-selected-card');
+        const cardName   = document.getElementById('med-selected-card-name');
+        const cardDet    = document.getElementById('med-selected-card-detail');
+        const cardBadges = document.getElementById('med-selected-card-badges');
+        const wrapper    = document.getElementById('med-name-input-wrapper');
+        if (!card || !cardName) return;
+
+        if (!this._pickedMed) {
+            card.classList.add('hidden');
+            wrapper?.classList.remove('hidden');
+            return;
+        }
+
+        // Três níveis: marca + concentração (pt-BR), apresentação em itálico e, abaixo, as substâncias
+        const model = pickedCardModel(this._pickedMed, name);
+        cardName.innerHTML = `${esc(model.title)}`
+            + (model.presentation ? ` <span class="text-xs italic font-normal text-blue-500">${esc(model.presentation)}</span>` : '');
+        if (cardDet) {
+            cardDet.textContent = model.substances || (model.favorite ? '★ Favorito pessoal' : '');
+            cardDet.classList.toggle('text-xs', !!model.substances);
+        }
+        if (cardBadges) {
+            const badgeCls = 'inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold border';
+            cardBadges.innerHTML = model.badges.map(b =>
+                `<span class="${badgeCls} ${b.cls}"${b.title ? ` title="${esc(b.title)}"` : ''}>${esc(b.text)}</span>`
+            ).join('');
+        }
+        wrapper?.classList.add('hidden');
+        card.classList.remove('hidden');
     }
 
     /** O medicamento escolhido é anabolizante (C5)? Então o CID-10 do item é obrigatório (asterisco no campo). */
@@ -695,17 +725,7 @@ export class PrescriptionModal {
                             const isSpecial    = el.dataset.special === "true";
 
                             // Guarda dados do catálogo para o item da receita
-                            this._pickedMed = {
-                                id:                el.dataset.id || null,
-                                source:            el.dataset.source || null,
-                                registro_anvisa:   (el.dataset.registro || '').trim() || null,
-                                control_type:      (el.dataset.controlType || '').trim() || null,
-                                therapeutic_class: (el.dataset.therapeuticClass || '').trim() || null,
-                                is_high_alert:     el.dataset.isHighAlert === 'true',
-                                hospital_only:     el.dataset.hospitalOnly === 'true',
-                                // Cópia dos dados de exibição (marca, concentração, apresentação, substâncias) para a receita
-                                display:           (() => { try { return JSON.parse(el.dataset.display || 'null'); } catch (_) { return null; } })(),
-                            };
+                            this._pickedMed = pickedMedFromDataset(el.dataset);
                             this.updateCidRequirement();
 
                             // Compõe: Nome + Concentração + Forma farmacêutica
@@ -735,51 +755,7 @@ export class PrescriptionModal {
                             if (isSpecial) Toast.info("Insumo Não-padronizado. Marcado como Pedido Especial.", 3000);
 
                             // Mostrar card de confirmação (substitui o textarea)
-                            const selCard     = document.getElementById('med-selected-card');
-                            const selCardName = document.getElementById('med-selected-card-name');
-                            const selCardDet  = document.getElementById('med-selected-card-detail');
-                            const selCardBadges = document.getElementById('med-selected-card-badges');
-                            const inputWrapper = document.getElementById('med-name-input-wrapper');
-                            if (selCard && selCardName) {
-                                // Três níveis: marca + concentração (pt-BR), apresentação em itálico e, abaixo, as substâncias
-                                const lines = medDisplayLines(this._pickedMed.display, nameInput.value);
-                                selCardName.innerHTML = `${esc(lines.title)}`
-                                    + (lines.presentation ? ` <span class="text-xs italic font-normal text-blue-500">${esc(lines.presentation)}</span>` : '');
-                                if (selCardDet) {
-                                    selCardDet.textContent = lines.substances ||
-                                        (el.dataset.source === 'personal' ? '★ Favorito pessoal' : '');
-                                    selCardDet.classList.toggle('text-xs', !!lines.substances);
-                                }
-
-                                // Badges: classe terapêutica + tarja + tipo de receita
-                                if (selCardBadges) {
-                                    const badgeCls = 'inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold border';
-                                    const badges = [];
-
-                                    const classShort = getTherapeuticClassShort(el.dataset.therapeuticClass);
-                                    if (classShort) badges.push(`<span class="${badgeCls} bg-indigo-50 text-indigo-700 border-indigo-200">${esc(classShort)}</span>`);
-
-                                    const rawCode = (el.dataset.controlType || '').trim();
-                                    if (rawCode) {
-                                        const tarja = getTarjaInfo(rawCode);
-                                        badges.push(`<span class="${badgeCls} ${tarja.cls}">${esc(tarja.label)}</span>`);
-                                        const receita = getReceitaBadge(rawCode, el.dataset.therapeuticClass);
-                                        const receitaText = receita.code && receita.label ? `${receita.code} · ${receita.label}` : receita.text;
-                                        badges.push(`<span class="${badgeCls} ${receita.cls}" title="${esc(receita.title)}">${esc(receitaText)}</span>`);
-                                    }
-
-                                    if (el.dataset.hospitalOnly === 'true')
-                                        badges.push(`<span class="${badgeCls} bg-amber-100 text-amber-800 border-amber-300" title="Uso restrito a ambiente hospitalar">&#127973; Uso hospitalar</span>`);
-
-                                    if (el.dataset.isHighAlert === 'true')
-                                        badges.push(`<span class="${badgeCls} bg-rose-100 text-rose-700 border-rose-300">⚠ Alto Risco</span>`);
-
-                                    selCardBadges.innerHTML = badges.join('');
-                                }
-
-                                if (inputWrapper) inputWrapper.classList.add('hidden');
-                                selCard.classList.remove('hidden');
-                            }
+                            this._showPickedCard(nameInput.value);
 
                             resultsContainer.classList.add('hidden');
 
@@ -2084,10 +2060,21 @@ export class PrescriptionModal {
 
         window.editMedItem = (idx) => {
             const item = this.items[idx];
-            document.getElementById('input-med-name').value = item.name;
-            this._pickedMed = item.catalog ? { ...item.catalog, display: item.display || null } : null;
+            const medNameInput = document.getElementById('input-med-name');
+            medNameInput.value = item.name;
+            // Item vinculado (com código do medicamento): mantém o vínculo e mostra o card, como na hora de escolher.
+            // Item sem código (texto livre ou receita antiga): continua texto livre.
+            this._clearPicked();
+            this._pickedMed = restorePickedMed(item);
+            medNameInput.dataset.fromCatalog = this._pickedMed ? 'true' : '';
+            this._showPickedCard(item.name);
+            document.getElementById('btn-clear-med-name')?.classList.toggle('hidden', !item.name?.trim());
             this.fillStructuredPosology(item.posology || null, item.posology?.in_sync ? (item.originalUsage || item.usage || '').trim() : '');
             document.getElementById('input-med-usage').value = item.originalUsage || item.usage;
+            if (this._pickedMed) { // via/unidade sugeridas pela apresentação, como ao escolher na busca
+                const d = this._pickedMed.display;
+                this._posology?.setSuggestions(suggestAdministration({ form: d?.form || '', presentation: d?.presentation || '' }));
+            }
             // Restaura total nos dois campos separados
             const { qty: editQty, unit: editUnit } = parseTotalString(item.originalTotal || item.total || '');
             const editQtyEl  = document.getElementById('input-med-qty');
