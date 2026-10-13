@@ -18,6 +18,7 @@ test('friendlyError: erro técnico não vaza; erro esperado do servidor passa', 
 
 test('parseCloudReturn: exige sessao e code', () => {
     assert.deepEqual(parseCloudReturn('?sessao=S1&code=C1&x=2'), { sessao: 'S1', credentialId: 'C1' });
+    assert.deepEqual(parseCloudReturn('?sessao=S1&psc=VIDAAS&code=C1&state=S1'), { sessao: 'S1', credentialId: 'C1', psc: 'VIDAAS' });
     assert.equal(parseCloudReturn('?sessao=S1'), null);
     assert.equal(parseCloudReturn(''), null);
 });

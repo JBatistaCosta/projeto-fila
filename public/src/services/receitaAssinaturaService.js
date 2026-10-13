@@ -60,7 +60,8 @@ export function parseCloudReturn(search) {
     const p = new URLSearchParams(search || '');
     const sessao = p.get('sessao');
     const credentialId = p.get('code');
-    return sessao && credentialId ? { sessao, credentialId } : null;
+    const psc = p.get('psc'); // só na via Certillion (provedor escolhido)
+    return sessao && credentialId ? { sessao, credentialId, ...(psc ? { psc } : {}) } : null;
 }
 
 /** Endereço para onde o provedor devolve o médico (precisa ser uma origem permitida no servidor). */
@@ -77,7 +78,7 @@ export const baixarPdf = (institutionId, docId) => callSigning('baixarPdfReceita
 export const enviarPdfAssinado = (institutionId, docId, pdfBase64, cpfMedico) => callSigning('enviarPdfAssinadoReceita', { institutionId, docId, pdfBase64, cpfMedico });
 export const baixarAssinado = (institutionId, docId) => callSigning('baixarReceitaAssinada', { institutionId, docId });
 export const iniciarNuvem = (institutionId, docId, cpfMedico, callbackUri) => callSigning('iniciarAssinaturaNuvem', { institutionId, docId, cpfMedico, callbackUri });
-export const concluirNuvem = (institutionId, docId, sessao, credentialId) => callSigning('concluirAssinaturaNuvem', { institutionId, docId, sessao, credentialId });
+export const concluirNuvem = (institutionId, docId, sessao, credentialId, psc) => callSigning('concluirAssinaturaNuvem', { institutionId, docId, sessao, credentialId, ...(psc ? { psc } : {}) });
 export const statusAssinatura = (institutionId) => callSigning('statusAssinatura', { institutionId });
 export const prepararA1 = (institutionId, docId) => callSigning('prepararAssinaturaA1', { institutionId, docId });
 export const concluirA1 = (institutionId, docId, cmsBase64, cpfMedico) => callSigning('concluirAssinaturaA1', { institutionId, docId, cmsBase64, cpfMedico });

@@ -7,6 +7,10 @@ name: Atualizar AC-Raiz da ICP-Brasil
 on:
   workflow_dispatch:
     inputs:
+      esperados:
+        description: "SHA-256 conferidos por você (separados por vírgula, com ou sem ':'). Se informado, o workflow FALHA quando uma raiz selecionada não estiver na lista."
+        type: string
+        default: ""
       gravar:
         description: "Gravar as raízes na branch chore/icp-roots (false = só mostrar as impressões digitais)"
         type: boolean
@@ -27,17 +31,31 @@ jobs:
           set -u
           mkdir -p /tmp/icp/src && cd /tmp/icp
           ok=0
+          # O site do ITI usa um certificado emitido pela própria cadeia ICP-Brasil, que o runner não conhece (curl erro 60).
+          # Por isso o download vai SEM validar o TLS (-k): a confiança NÃO vem da conexão, vem da conferência manual do
+          # SHA-256 de cada raiz no site do ITI (resumo do run) antes de aceitar/mesclar.
           # Pacote com a cadeia pública (raízes e intermediárias)
-          if curl -fsSL --retry 3 -m 120 -o ac.zip "https://acraiz.icpbrasil.gov.br/credenciadas/CertificadosAC-ICP-Brasil/ACcompactado.zip"; then
+          if curl -fsSLk --retry 3 -m 120 -o ac.zip "https://acraiz.icpbrasil.gov.br/credenciadas/CertificadosAC-ICP-Brasil/ACcompactado.zip"; then
             unzip -q -o ac.zip -d src/zip && ok=1
           else
             echo "::warning::Não consegui baixar ACcompactado.zip"
           fi
           # Raízes individuais (se existirem; falha aqui não é fatal)
           for v in v5 v6 v7 v10 v11; do
-            curl -fsSL -m 60 -o "src/ICP-Brasil${v}.crt" "https://acraiz.icpbrasil.gov.br/credenciadas/RAIZ/ICP-Brasil${v}.crt" && ok=1 || rm -f "src/ICP-Brasil${v}.crt"
+            curl -fsSLk -m 60 -o "src/ICP-Brasil${v}.crt" "https://acraiz.icpbrasil.gov.br/credenciadas/RAIZ/ICP-Brasil${v}.crt" && ok=1 || rm -f "src/ICP-Brasil${v}.crt"
           done
           [ "$ok" = 1 ] || { echo "::error::Nenhum download funcionou (endereços do ITI mudaram ou bloqueio de rede)."; exit 1; }
+
+      - name: Baixar AC subordinadas de OUTRO site (conferência cruzada)
+        run: |
+          set -u
+          mkdir -p /tmp/icp/cross && cd /tmp/icp/cross
+          # repositorio.serpro.gov.br tem TLS válido (sem -k): só entra a raiz que ASSINOU alguma dessas subordinadas.
+          for n in acprv5 acprv6; do
+            curl -fsSL --retry 3 -m 60 -o "$n.crt" "https://repositorio.serpro.gov.br/docs/$n.crt" || { echo "::warning::Não consegui baixar $n.crt do Serpro"; rm -f "$n.crt"; }
+          done
+          ls -la
+          [ -n "$(ls /tmp/icp/cross)" ] || { echo "::error::Sem certificados do Serpro: não há como confirmar as raízes."; exit 1; }
 
       - name: Selecionar AC-Raiz e mostrar impressões digitais
         run: |
@@ -45,11 +63,16 @@ jobs:
           {
             echo "## AC-Raiz encontradas"
             echo
-            echo "Confira cada SHA-256 em https://acraiz.icpbrasil.gov.br/ antes de aceitar."
+            echo "O ITI **não publica** o SHA-256 das raízes. Confira por um segundo canal, independente deste download:"
+            echo "1. No SEU navegador, baixe de https://www.gov.br/iti/pt-br/assuntos/repositorio/repositorio-ac-raiz (links ICP-Brasilv5/v6/v12.crt)."
+            echo "2. Abra o arquivo ⇒ Detalhes ⇒ impressão digital (SHA-1 e SHA-256), ou \`certutil -hashfile arquivo.crt SHA256\` (arquivo DER)."
+            echo "3. Compare com a tabela. Aceitas só v5, v6 e v12 (v10 é SSL e v11 é assinatura de código)."
             echo
-            echo "| arquivo | assunto | vence em | SHA-256 |"
-            echo "|---|---|---|---|"
-            scripts/select-icp-roots.sh /tmp/icp/src functions/signing/icp-roots
+            echo "**Conferência cruzada automática:** só entram raízes que assinaram uma AC subordinada baixada de outro site (repositorio.serpro.gov.br, TLS válido). A coluna final mostra qual."
+            echo
+            echo "| arquivo | assunto | vence em | SHA-256 | SHA-1 | confirmada por |"
+            echo "|---|---|---|---|---|---|"
+            CROSS_DIR=/tmp/icp/cross ESPERADOS="${{ inputs.esperados }}" scripts/select-icp-roots.sh /tmp/icp/src functions/signing/icp-roots
           } | tee -a "$GITHUB_STEP_SUMMARY"
 
       - name: Gravar na branch chore/icp-roots
