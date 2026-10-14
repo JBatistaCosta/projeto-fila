@@ -7,6 +7,7 @@ import { medDisplayLines } from '../utils/medDisplay.js';
 import { getReceitaBadge } from '../utils/controlType.js';
 import { formatCid } from '../utils/cid10.js';
 import { isAnabolizante } from '../utils/receitaRules.js';
+import { paginateItems, maxMedsPorFolha } from '../utils/printPagination.js';
 
 // Botão que abre a matriz de seleção (unidade do Total) e opção dentro da matriz (comportamento em MatrixPicker.js)
 const posPicker = (kind, placeholder, size = 'px-2 py-1 text-xs font-bold') =>
@@ -17,6 +18,124 @@ const posMatrix = (kind, options, extra = '') =>
     `<div data-pos-matrix="${kind}" class="hidden ${extra} gap-1 p-1 bg-white border border-gray-200 rounded" style="grid-template-columns:repeat(7,minmax(0,1fr))">${options.map(o => posOption(kind, o.value, o.label)).join('')}</div>`;
 
 /** Nome na receita impressa: título, apresentação em itálico (menor) e, em linha abaixo, as substâncias (menor). */
+/**
+ * CSS da folha impressa (2 vias lado a lado, A4 paisagem). Fica numa constante porque a paginação mede a altura real das
+ * folhas num iframe escondido com este mesmo CSS (ver `createHeightMeasurer`).
+ */
+const PRINT_CSS = `
+                    @page { size: A4 landscape; margin: 0; }
+                    * { box-sizing: border-box; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+                    body { margin: 0; padding: 0; background-color: #eee; font-family: "Helvetica Neue", Helvetica, Arial, sans-serif; font-size: 10pt; color: #000; }
+                    .sheet { background: white; width: 297mm; height: 210mm; display: flex; position: relative; margin: 0 auto 20px auto; box-shadow: 0 0 10px rgba(0,0,0,0.1); }
+                    @media print { body { background: none; margin: 0; } .sheet { margin: 0; box-shadow: none; page-break-after: always; } .sheet:last-child { page-break-after: auto; } }
+                    .via { width: 50%; height: 100%; padding: 8mm 10mm; display: flex; flex-direction: column; position: relative; }
+                    .cut-line { position: absolute; left: 50%; top: 0; bottom: 0; border-left: 1px dashed #ccc; }
+                    
+                    /* Header & Footer */
+                    .header-container { display: flex; flex-direction: column; border-bottom: 2px solid #000; padding-bottom: 5px; margin-bottom: 8px; }
+                    .header-top { display: flex; justify-content: space-between; align-items: center; width: 100%; }
+                    .header-logo { height: 40px; width: auto; max-width: 100px; object-fit: contain; }
+                    .header-text { text-align: center; line-height: 1.1; flex: 1; padding: 0 5px; }
+                    .header-mantenedora { font-size: 8pt; text-transform: uppercase; color: #444; margin-bottom: 2px; }
+                    .header-hospital { font-size: 10pt; font-weight: 900; text-transform: uppercase; color: #000; text-align: center; margin-top: 4px; }
+                    .rx-title { font-size: 11pt; font-weight: bold; text-transform: uppercase; border-left: 4px solid #000; padding-left: 6px; margin-bottom: 10px; color: #000; display: flex; justify-content: space-between; align-items: baseline; }
+                    .rx-note { font-size: 7.5pt; font-style: italic; color: #444; margin: -6px 0 8px 10px; }
+                    .rx-subtitle { font-size: 7pt; font-weight: normal; color: #555; text-transform: none; }
+                    .section-label { font-size: 7.5pt; font-weight: bold; color: #36454F; text-transform: uppercase; margin-bottom: 2px; letter-spacing: 0.5px; }
+                    .data-box { border: 1px solid #000; border-radius: 4px; padding: 5px 6px; margin-bottom: 8px; font-size: 9pt; background-color: #fff; line-height: 1.3; }
+                    
+                    /* PRESCRIÇÃO */
+                    .prescription-wrapper { flex: 1; display: flex; flex-direction: column; }
+                    .prescription-border { border: 1px solid #000; border-radius: 4px; padding: 10px; flex: 1; display: flex; flex-direction: column; justify-content: space-between; }
+                    
+                    /* ITENS DA LISTA */
+                    .med-item-container { margin-bottom: 14px; page-break-inside: avoid; }
+                    
+                    /* ITEM NUMERADO */
+                    .med-line { display: flex; align-items: flex-end; font-weight: bold; font-size: 10pt; width: 100%; }
+                    .med-num { margin-right: 5px; min-width: 20px; }
+                    .med-name { flex-shrink: 0; white-space: pre-wrap; max-width: 85%; line-height: 1.2; } /* Suporte Multilinha */
+                    .med-pres { font-style: italic; font-weight: normal; font-size: 8pt; }
+                    .med-subst { display: block; font-weight: normal; font-size: 8pt; line-height: 1.2; }
+                    .med-dots { flex-grow: 1; border-bottom: 1px dotted #000; margin: 0 4px; position: relative; bottom: 4px; }
+                    .med-qty { flex-shrink: 0; white-space: nowrap; }
+                    .med-instruction { display: block; font-size: 9pt; margin-top: 2px; color: #000; margin-left: 25px; font-weight: normal; text-align: justify; white-space: pre-wrap; line-height: 1.3; }
+                    
+                    /* ITEM OBSERVAÇÃO */
+                    /* .obs-line { margin-top: 0px; margin-bottom: 0px; font-size: 9pt; color: #000; padding-left: 0px; border-left: 0px solid #ccc; white-space: pre-wrap; line-height: 1.3; } */
+                    .obs-line { display: flex; align-items: flex-end; font-weight: bold; font-size: 9pt; margin-top: 0px; color: #000; margin-left: 25px; font-weight: normal; text-align: justify; white-space: pre-wrap; line-height: 1.3; }
+                    .obs-title { font-weight: bold; font-size: 8pt; text-transform: uppercase; margin-bottom: 0px; display:block; color: #444; white-space: pre-wrap; }
+
+                    /* ASSINATURA */
+                    .signature-area { margin-top: 20px; text-align: center; }
+                    .signature-line { border-top: 1px solid #000; width: 60%; margin: 0 auto 4px auto; }
+                    .location-date { margin-top: 4px; font-size: 9pt; }
+                    
+                    .verify-box { display: flex; align-items: center; gap: 6px; margin-top: 4px; font-size: 7pt; color: #333; }
+                    .verify-qr { width: 20mm; height: 20mm; }
+                    .verify-text { word-break: break-all; line-height: 1.35; }
+                    .verify-sign { color: #000; }
+                    .verify-none { margin-top: 4px; font-size: 7pt; color: #666; text-align: center; border: 1px dashed #bbb; padding: 2px; }
+                    .system-footer { margin-top: 5px; padding-top: 3px; border-top: 1px dashed #999; font-size: 7pt; color: #555; display: flex; justify-content: space-between; }
+                    
+                    .special-footer { display: flex; border: 1px solid #000; margin-top: auto; margin-bottom: 10px; font-size: 8pt; height: 120px; }
+                    .sf-col { width: 50%; padding: 5px; display: flex; flex-direction: column; justify-content: space-between; }
+                    .sf-col:first-child { border-right: 1px solid #000; }
+                    .sf-title { font-weight: bold; text-align: center; margin-bottom: 5px; display: block; background: #ddd; font-size: 7pt; }
+                    .sf-line { border-bottom: 1px solid #ccc; height: 14px; margin-bottom: 4px; display: flex; align-items: flex-end; }
+                    .sf-label { margin-right: 5px; font-weight: bold; font-size: 7pt; }
+
+                    /* Modo compacto: usado só quando reduz o nº de folhas (muitos medicamentos). Mesmo conteúdo, espaçamento menor. */
+                    .sheet.compact .via { padding: 6mm 9mm; }
+                    .sheet.compact .header-container { padding-bottom: 3px; margin-bottom: 5px; }
+                    .sheet.compact .header-logo { height: 28px; }
+                    .sheet.compact .header-hospital { margin-top: 2px; }
+                    .sheet.compact .rx-title { margin-bottom: 6px; }
+                    .sheet.compact .data-box { padding: 3px 5px; margin-bottom: 4px; line-height: 1.2; }
+                    .sheet.compact .prescription-border { padding: 6px 8px; }
+                    .sheet.compact .med-item-container { margin-bottom: 5px; }
+                    .sheet.compact .med-instruction { margin-top: 1px; line-height: 1.2; }
+                    .sheet.compact .signature-area { margin-top: 6px; }
+                    .sheet.compact .signature-area > div:first-child { height: 8px !important; }
+                    .sheet.compact .location-date { margin-top: 2px; }
+                    .sheet.compact .verify-qr { width: 15mm; height: 15mm; }
+                    .sheet.compact .verify-box { margin-top: 2px; }
+                    .sheet.compact .system-footer { margin-top: 3px; }
+`;
+
+/**
+ * Medidor de altura: devolve `{ fits(viaHtml), dispose() }`, ou `null` sem DOM (testes em Node): nesse caso só vale o
+ * limite de medicamentos por folha. `fits` diz se uma via cabe na folha, com 3 mm de folga para diferenças entre a tela
+ * e o motor de impressão.
+ */
+function createHeightMeasurer(css) {
+    if (typeof document === 'undefined' || typeof document.createElement !== 'function' || !document.body) return null;
+    let iframe = null;
+    try {
+        iframe = document.createElement('iframe');
+        iframe.setAttribute('aria-hidden', 'true');
+        iframe.tabIndex = -1;
+        iframe.style.cssText = 'position:fixed;left:-10000px;top:0;width:297mm;height:210mm;border:0;visibility:hidden;pointer-events:none';
+        document.body.appendChild(iframe);
+        const d = iframe.contentDocument;
+        if (!d) { iframe.remove(); return null; }
+        d.open();
+        d.write(`<!DOCTYPE html><html><head><meta charset="UTF-8"><style>${css}\n.sheet{height:calc(210mm - 3mm) !important;margin:0 !important;box-shadow:none !important}</style></head><body></body></html>`);
+        d.close();
+        return {
+            fits(viaHtml, compact = false) {
+                d.body.innerHTML = `<div class="sheet${compact ? ' compact' : ''}">${viaHtml}</div>`;
+                const via = d.querySelector('.via');
+                return !via || via.scrollHeight <= via.clientHeight + 1;
+            },
+            dispose() { iframe.remove(); },
+        };
+    } catch (_) {
+        iframe?.remove?.();
+        return null;
+    }
+}
+
 function printNameHtml(item) {
     const l = medDisplayLines(item.display, item.name);
     return esc(l.title)
@@ -416,20 +535,31 @@ export const PrescriptionView = {
         };
 
         // Um documento = um receituário (grupo); cada um tem as suas folhas (2 vias), título, nota e numeração própria
-        const pagesHTML = documents.map((doc) => {
+        const measurer = createHeightMeasurer(PRINT_CSS);
+        let pagesHTML;
+        try {
+        pagesHTML = documents.map((doc) => {
             const isSpecial = String(doc.printType || '').toUpperCase() === 'ESPECIAL';
-            // Ajuste dinâmico: Observações ocupam menos espaço visual, mas vamos manter fixo por segurança
-            const itemsPerPage = isSpecial ? 3 : 6;
+            // Máximo de medicamentos por folha (comum: 9; especial: 3) E altura real: a folha quebra também quando o conteúdo
+            // não cabe (posologia longa, CID...). Observações acompanham o medicamento anterior.
             const docItems = doc.items || [];
             // CPF do prescritor só no documento que o exige (anabolizante, lista C5); nos demais não é impresso
             const docData = (data.prescriberCpf && !docItems.some(i => !i.isObs && isAnabolizante(i.catalog?.control_type)))
                 ? { ...data, prescriberCpf: '' } : data;
 
-            const pages = [];
-            for (let i = 0; i < docItems.length; i += itemsPerPage) {
-                pages.push(docItems.slice(i, i + itemsPerPage));
+            // Máximo de medicamentos por folha E altura real; o modo compacto só entra quando reduz o nº de folhas
+            const pagesFor = (compact) => paginateItems(docItems, {
+                maxMeds: maxMedsPorFolha(isSpecial),
+                fits: measurer
+                    ? (pageItems) => measurer.fits(this.renderVia(docData, pageItems, inst, doctorName, doctorCRM, doctorUF, doctorRoom, dateString, timeString, isSpecial, 1, 1, 1, 1, councilDisplay, doc.title, doc.note, doc.verification), compact)
+                    : null,
+            });
+            let pages = pagesFor(false);
+            let compact = false;
+            if (measurer && pages.length > 1) {
+                const dense = pagesFor(true);
+                if (dense.length < pages.length) { pages = dense; compact = true; }
             }
-            if (pages.length === 0) pages.push([]);
 
             // Numeração dos itens: continua entre as páginas do documento e recomeça em cada documento
             let globalCounter = 1;
@@ -437,7 +567,7 @@ export const PrescriptionView = {
                 const startCount = globalCounter;
                 globalCounter += pageItems.filter(i => !i.isObs).length;
                 return `
-                <div class="sheet">
+                <div class="sheet${compact ? ' compact' : ''}">
                     ${this.renderVia(docData, pageItems, inst, doctorName, doctorCRM, doctorUF, doctorRoom, dateString, timeString, isSpecial, 1, pageIndex + 1, pages.length, startCount, councilDisplay, doc.title, doc.note, doc.verification)}
                     <div class="cut-line"></div>
                     ${this.renderVia(docData, pageItems, inst, doctorName, doctorCRM, doctorUF, doctorRoom, dateString, timeString, isSpecial, 2, pageIndex + 1, pages.length, startCount, councilDisplay, doc.title, doc.note, doc.verification)}
@@ -445,6 +575,7 @@ export const PrescriptionView = {
             `;
             }).join('');
         }).join('');
+        } finally { measurer?.dispose(); }
 
         return `
             <!DOCTYPE html>
@@ -453,67 +584,7 @@ export const PrescriptionView = {
                 <meta charset="UTF-8">
                 <title>Receita - ${esc(data.name)}</title>
                 <style>
-                    @page { size: A4 landscape; margin: 0; }
-                    * { box-sizing: border-box; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
-                    body { margin: 0; padding: 0; background-color: #eee; font-family: "Helvetica Neue", Helvetica, Arial, sans-serif; font-size: 10pt; color: #000; }
-                    .sheet { background: white; width: 297mm; height: 210mm; display: flex; position: relative; margin: 0 auto 20px auto; box-shadow: 0 0 10px rgba(0,0,0,0.1); }
-                    @media print { body { background: none; margin: 0; } .sheet { margin: 0; box-shadow: none; page-break-after: always; } .sheet:last-child { page-break-after: auto; } }
-                    .via { width: 50%; height: 100%; padding: 8mm 10mm; display: flex; flex-direction: column; position: relative; }
-                    .cut-line { position: absolute; left: 50%; top: 0; bottom: 0; border-left: 1px dashed #ccc; }
-                    
-                    /* Header & Footer */
-                    .header-container { display: flex; flex-direction: column; border-bottom: 2px solid #000; padding-bottom: 5px; margin-bottom: 8px; }
-                    .header-top { display: flex; justify-content: space-between; align-items: center; width: 100%; }
-                    .header-logo { height: 40px; width: auto; max-width: 100px; object-fit: contain; }
-                    .header-text { text-align: center; line-height: 1.1; flex: 1; padding: 0 5px; }
-                    .header-mantenedora { font-size: 8pt; text-transform: uppercase; color: #444; margin-bottom: 2px; }
-                    .header-hospital { font-size: 10pt; font-weight: 900; text-transform: uppercase; color: #000; text-align: center; margin-top: 4px; }
-                    .rx-title { font-size: 11pt; font-weight: bold; text-transform: uppercase; border-left: 4px solid #000; padding-left: 6px; margin-bottom: 10px; color: #000; display: flex; justify-content: space-between; align-items: baseline; }
-                    .rx-note { font-size: 7.5pt; font-style: italic; color: #444; margin: -6px 0 8px 10px; }
-                    .rx-subtitle { font-size: 7pt; font-weight: normal; color: #555; text-transform: none; }
-                    .section-label { font-size: 7.5pt; font-weight: bold; color: #36454F; text-transform: uppercase; margin-bottom: 2px; letter-spacing: 0.5px; }
-                    .data-box { border: 1px solid #000; border-radius: 4px; padding: 5px 6px; margin-bottom: 8px; font-size: 9pt; background-color: #fff; line-height: 1.3; }
-                    
-                    /* PRESCRIÇÃO */
-                    .prescription-wrapper { flex: 1; display: flex; flex-direction: column; }
-                    .prescription-border { border: 1px solid #000; border-radius: 4px; padding: 10px; flex: 1; display: flex; flex-direction: column; justify-content: space-between; }
-                    
-                    /* ITENS DA LISTA */
-                    .med-item-container { margin-bottom: 14px; page-break-inside: avoid; }
-                    
-                    /* ITEM NUMERADO */
-                    .med-line { display: flex; align-items: flex-end; font-weight: bold; font-size: 10pt; width: 100%; }
-                    .med-num { margin-right: 5px; min-width: 20px; }
-                    .med-name { flex-shrink: 0; white-space: pre-wrap; max-width: 85%; line-height: 1.2; } /* Suporte Multilinha */
-                    .med-pres { font-style: italic; font-weight: normal; font-size: 8pt; }
-                    .med-subst { display: block; font-weight: normal; font-size: 8pt; line-height: 1.2; }
-                    .med-dots { flex-grow: 1; border-bottom: 1px dotted #000; margin: 0 4px; position: relative; bottom: 4px; }
-                    .med-qty { flex-shrink: 0; white-space: nowrap; }
-                    .med-instruction { display: block; font-size: 9pt; margin-top: 2px; color: #000; margin-left: 25px; font-weight: normal; text-align: justify; white-space: pre-wrap; line-height: 1.3; }
-                    
-                    /* ITEM OBSERVAÇÃO */
-                    /* .obs-line { margin-top: 0px; margin-bottom: 0px; font-size: 9pt; color: #000; padding-left: 0px; border-left: 0px solid #ccc; white-space: pre-wrap; line-height: 1.3; } */
-                    .obs-line { display: flex; align-items: flex-end; font-weight: bold; font-size: 9pt; margin-top: 0px; color: #000; margin-left: 25px; font-weight: normal; text-align: justify; white-space: pre-wrap; line-height: 1.3; }
-                    .obs-title { font-weight: bold; font-size: 8pt; text-transform: uppercase; margin-bottom: 0px; display:block; color: #444; white-space: pre-wrap; }
-
-                    /* ASSINATURA */
-                    .signature-area { margin-top: 20px; text-align: center; }
-                    .signature-line { border-top: 1px solid #000; width: 60%; margin: 0 auto 4px auto; }
-                    .location-date { margin-top: 4px; font-size: 9pt; }
-                    
-                    .verify-box { display: flex; align-items: center; gap: 6px; margin-top: 4px; font-size: 7pt; color: #333; }
-                    .verify-qr { width: 20mm; height: 20mm; }
-                    .verify-text { word-break: break-all; line-height: 1.35; }
-                    .verify-sign { color: #000; }
-                    .verify-none { margin-top: 4px; font-size: 7pt; color: #666; text-align: center; border: 1px dashed #bbb; padding: 2px; }
-                    .system-footer { margin-top: 5px; padding-top: 3px; border-top: 1px dashed #999; font-size: 7pt; color: #555; display: flex; justify-content: space-between; }
-                    
-                    .special-footer { display: flex; border: 1px solid #000; margin-top: auto; margin-bottom: 10px; font-size: 8pt; height: 120px; }
-                    .sf-col { width: 50%; padding: 5px; display: flex; flex-direction: column; justify-content: space-between; }
-                    .sf-col:first-child { border-right: 1px solid #000; }
-                    .sf-title { font-weight: bold; text-align: center; margin-bottom: 5px; display: block; background: #ddd; font-size: 7pt; }
-                    .sf-line { border-bottom: 1px solid #ccc; height: 14px; margin-bottom: 4px; display: flex; align-items: flex-end; }
-                    .sf-label { margin-right: 5px; font-weight: bold; font-size: 7pt; }
+${PRINT_CSS}
                 </style>
             </head>
             <body>

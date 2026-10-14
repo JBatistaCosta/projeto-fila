@@ -47,12 +47,13 @@ test('rodapé de comprador só nos documentos especiais; título padrão preserv
     assert.ok(PrescriptionView.getPrintHTML(data, {}, { displayName: 'Dr. Teste' }, 'ESPECIAL').includes('RECEITA DE CONTROLE ESPECIAL'));
 });
 
-test('documento com mais itens que cabem numa página continua a numeração', () => {
-    const muitos = Array.from({ length: 8 }, (_, i) => med('Item ' + (i + 1), null));
+test('documento com mais itens que o máximo por folha (9 no comum) continua a numeração', () => {
+    const muitos = Array.from({ length: 12 }, (_, i) => med('Item ' + (i + 1), null));
     const h = PrescriptionView.getPrintDocumentsHTML({ name: 'X', items: muitos }, {}, { displayName: 'Dr' }, [{ items: muitos, printType: 'SIMPLES', title: null, note: '' }]);
     const sheets = h.split('<div class="sheet">').slice(1);
     assert.equal(sheets.length, 2);
-    assert.ok(/med-num">7\./.test(sheets[1]));
+    assert.ok(/med-num">10\./.test(sheets[1]), 'a 2ª folha começa no item 10 (máximo de 9 por folha)');
+    assert.ok(!/med-num">10\./.test(sheets[0]));
 });
 
 test('receitas do mesmo tipo: cada receita vira uma folha com a numeração recomeçando em 1', () => {
