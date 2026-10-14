@@ -51,8 +51,9 @@ const PRINT_CSS = `
                     /* ITENS DA LISTA */
                     .med-item-container { margin-bottom: 14px; page-break-inside: avoid; }
                     
-                    /* ITEM NUMERADO */
-                    .med-line { display: flex; align-items: flex-end; font-weight: bold; font-size: 10pt; width: 100%; }
+                    /* ITEM NUMERADO: número, nome da medicação (1ª linha), pontilhado e total ficam na MESMA linha (baseline da 1ª linha);
+                       o princípio ativo e a apresentação continuam abaixo, dentro de .med-name */
+                    .med-line { display: flex; align-items: baseline; font-weight: bold; font-size: 10pt; width: 100%; }
                     .med-num { margin-right: 5px; min-width: 20px; }
                     .med-name { flex-shrink: 0; white-space: pre-wrap; max-width: 85%; line-height: 1.2; } /* Suporte Multilinha */
                     .med-pres { font-style: italic; font-weight: normal; font-size: 8pt; }
@@ -460,7 +461,7 @@ export const PrescriptionView = {
             // Estilos diferentes para Med vs Obs
             const containerClass = isObs
                 ? "flex items-start gap-3 bg-yellow-50 p-3 rounded border border-yellow-100 shadow-sm transition group"
-                : "flex items-center gap-3 bg-white p-3 rounded border shadow-sm hover:shadow-md transition group";
+                : "flex items-start gap-3 bg-white p-3 rounded border shadow-sm hover:shadow-md transition group";
 
             const numberDisplay = isObs
                 ? `<span class="text-xl opacity-50 w-6 text-center">📝</span>`

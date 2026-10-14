@@ -641,3 +641,5 @@ Na lista de receitas com QR aparece o selo **QR** e o botão **🚫 Cancelar QR*
 - Um medicamento maior que uma folha inteira fica sozinho na sua folha.
 - Sem DOM (testes em Node) só vale o teto. Testes: `node --test public/src/utils/printPagination.test.mjs` e, no navegador, `tests/browser/printPagination.e2e.mjs`.
 - **Efeito prático:** o teto é um limite máximo; na maioria dos casos a altura é que decide. Imagem: `docs/impressao-paginacao-9-itens.png`.
+
+**Alinhamento do item na impressão:** o número do item, a 1ª linha do nome da medicação (marca + apresentação), o pontilhado e o total ficam na mesma linha (`.med-line { align-items: baseline }`); o princípio ativo vem abaixo, dentro do nome. Antes, número e total desciam para a linha do princípio ativo. Na lista da tela o número também fica na altura do nome. Imagem: `docs/impressao-alinhamento-item.png`; teste: `tests/browser/printPagination.e2e.mjs`.
