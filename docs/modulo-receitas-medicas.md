@@ -370,7 +370,7 @@ O catálogo **não** alimenta a impressão diretamente. O item gravado na receit
 `PrescriptionView.getPrintHTML` usa apenas `item.name` (nome composto), `item.usage`, `item.total` (ou `---`) e `item.isObs`,
 mais dados do paciente (`name`, `birthdate`, `age`, `gender`, `cpf`, `cns`, `address`), do médico (`doctorSettings` no
 `localStorage`, senão `authUser`: nome, CRM, UF, sala, `councilCustomAcronym`) e da unidade (`config`: logos, mantenedora,
-secundária, nome, CNES, endereço, cidade, UF, contatos). Itens por página: 6 (simples) ou 3 (controle especial), em 2 vias.
+secundária, nome, CNES, endereço, cidade, UF, contatos). Máximo de medicamentos por folha: 9 (comum) ou 3 (controle especial), em 2 vias, e a folha também quebra pela altura real (ver "Paginação da impressão pela altura real").
 O tipo de receita vem do diálogo `askPrescriptionType`, não da tarja do medicamento. Todos os textos interpolados passam por `escapeHtml`.
 No cartão do item selecionado, o selo de tipo de receita mostra o nome do tipo (ex.: "Receita com Retenção") em vez do código bruto da tarja.
 
@@ -493,7 +493,7 @@ Depois serão implementados modelos de receita para cada tipo. Esta seção é s
 | Ponto | Hoje |
 |---|---|
 | `askPrescriptionType` (`PrescriptionModal.js`) | oferece 2 opções: `comum` e `especial` |
-| `PrescriptionView.getPrintHTML(data, config, authUser, type)` | só distingue `ESPECIAL` (3 itens/página, rodapé de comprador e fornecedor) de qualquer outro valor (6 itens/página) |
+| `PrescriptionView.getPrintHTML(data, config, authUser, type)` | só distingue `ESPECIAL` (máx. 3 medicamentos/folha, rodapé de comprador e fornecedor) de qualquer outro valor (máx. 9 medicamentos/folha) |
 | `getTipoReceita(controlType, therapeuticClass)` (`utils/controlType.js`) | já devolve 4 rótulos: Simples, Controle Especial, **Com Retenção** (C3 a C5 ou texto "retenção") e **Antimicrobiano** (tarja vermelha + antibacteriano sistêmico) |
 | Item da receita | guarda `catalog` (`control_type`, `therapeutic_class`, `registro_anvisa`...) quando escolhido na busca: base para decidir o modelo |
 | Escolha do tipo | manual; só há aviso (não bloqueia) para controle especial em receita Simples |
@@ -630,3 +630,16 @@ Na lista de receitas com QR aparece o selo **QR** e o botão **🚫 Cancelar QR*
 - **As listas mudam por RDC da Anvisa.** Ao sair nova atualização do Anexo I: baixar o texto, rodar `scripts/gerar-listas-portaria344.py` e `scripts/gerar-vocabulario-medicamentos.mjs`, rodar os testes e atualizar a norma/data acima.
 
 **Busca tolerante** (`utils/medFuzzy.js`, usada por `medicationSearchService.js` e pelo catálogo local do `PrescriptionModal`): sem acento, palavras em qualquer ordem, prefixo, erro de digitação (distância de edição com troca de letras vizinhas), grafia que soa igual (ph/f, c/s, z/s, y/i), nome comercial antes de princípio ativo. Favoritos, padronizados e catálogo local são ranqueados localmente. No **catálogo global** o Firestore só acha palavra *exata* em `search_terms`; quando a busca exata traz menos de 5 resultados, `searchGlobalCatalogFuzzy` consulta (a) palavras parecidas de um vocabulário de princípios ativos (`data/medVocabulary.js`, DCB + Portaria 344 + corpus; `array-contains-any`) e (b) prefixos de `trade_name_lower`/`name_lower` (marca digitada com erro), e ranqueia no cliente. **Limite conhecido:** marca com erro nas primeiras letras e fora do vocabulário só é achada se a grafia errada soar igual (ver `prefixKeys`); uma solução completa exigiria o ETL gravar um vocabulário de marcas no Firestore.
+
+## Paginação da impressão pela altura real
+
+`PrescriptionView.getPrintDocumentsHTML` divide os itens de cada documento em folhas (`utils/printPagination.js`):
+
+- **Teto de medicamentos por folha**, sempre respeitado: **9 no receituário comum** (era 6) e **3 nos especiais** (os que têm o rodapé do comprador). Observações não contam e acompanham o medicamento anterior (nunca ficam sozinhas em outra folha).
+- **Altura real**: além do teto, a folha quebra quando o conteúdo não cabe (posologia longa, linha de CID, várias linhas por item). A medição é feita pelo navegador, renderizando cada via num iframe escondido com o mesmo CSS (`createHeightMeasurer`, com 3 mm de folga), então assinatura, QR, rodapé e bloco do comprador ficam sempre dentro da folha. Antes, só se contavam itens e a folha podia estourar (3 controlados com posologia longa perdiam assinatura, QR e rodapé).
+- **Modo compacto** (`.sheet.compact`: espaçamentos e QR menores, mesmo conteúdo): usado só quando reduz o número de folhas, porque o teto de 9 não cabe em altura com o layout normal (cabem ~5 itens curtos). Com itens de 3 linhas (marca, princípio ativo, posologia) cabem ~7 no modo compacto.
+- Um medicamento maior que uma folha inteira fica sozinho na sua folha.
+- Sem DOM (testes em Node) só vale o teto. Testes: `node --test public/src/utils/printPagination.test.mjs` e, no navegador, `tests/browser/printPagination.e2e.mjs`.
+- **Efeito prático:** o teto é um limite máximo; na maioria dos casos a altura é que decide. Imagem: `docs/impressao-paginacao-9-itens.png`.
+
+**Alinhamento do item na impressão:** o número do item, a 1ª linha do nome da medicação (marca + apresentação), o pontilhado e o total ficam na mesma linha (`.med-line { align-items: baseline }`); o princípio ativo vem abaixo, dentro do nome. Antes, número e total desciam para a linha do princípio ativo. Na lista da tela o número também fica na altura do nome. Imagem: `docs/impressao-alinhamento-item.png`; teste: `tests/browser/printPagination.e2e.mjs`.

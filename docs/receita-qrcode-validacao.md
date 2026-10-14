@@ -32,7 +32,7 @@ Prescrição P-123 (atendimento)
 | Receita de Antimicrobiano | antimicrobiano sistêmico | `isSystemicAntimicrobial` |
 | Receituário Simples | demais (inclui D1/D2 como hoje) | `getTipoReceita` |
 
-Observações de texto livre ("Observação") acompanham o item anterior. Limite de itens por documento: hoje a impressão usa 6 (simples) e 3 (especial) por página; o limite oficial por notificação **não foi confirmado** (ver seção 8).
+Observações de texto livre ("Observação") acompanham o item anterior. Limite de itens por documento: hoje a impressão usa no máximo 9 (comum) e 3 (especial) medicamentos por folha, e quebra antes se o conteúdo não couber na altura; o limite oficial por notificação **não foi confirmado** (ver seção 8).
 
 ## 2. Identificação de cada documento
 
