@@ -38,6 +38,10 @@ const page = `<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"></he
    const r = (el) => el.getBoundingClientRect();
    const nameFirstLine = r(line.querySelector('.med-name'));
    const probe = { numTop: r(line.querySelector('.med-num')).top, qtyTop: r(line.querySelector('.med-qty')).top, nameTop: nameFirstLine.top, nameH: nameFirstLine.height, subTop: line.querySelector('.med-subst') ? r(line.querySelector('.med-subst')).top : null };
+   // pontilhado: a borda inferior fica na linha de base do texto da 1ª linha do nome
+   const sp = document.createElement('span'); sp.style.cssText = 'display:inline-block;width:0;height:0'; line.querySelector('.med-name').prepend(sp);
+   probe.baseline = r(sp).bottom; sp.remove();
+   probe.dotsBottom = r(line.querySelector('.med-dots')).bottom;
    sheets.probe = probe;
    return { sheets: [...sheets], probe };
  };
@@ -104,6 +108,8 @@ assert.ok(Math.abs(lastProbe.numTop - lastProbe.nameTop) <= 3, `número fora da 
 assert.ok(Math.abs(lastProbe.qtyTop - lastProbe.nameTop) <= 3, `total fora da linha do nome: ${JSON.stringify(lastProbe)}`);
 assert.ok(lastProbe.subTop > lastProbe.nameTop + 8, 'o princípio ativo continua abaixo do nome');
 step('impressão: número do item, nome da medicação e total na mesma linha (princípio ativo abaixo)');
+assert.ok(Math.abs(lastProbe.dotsBottom - lastProbe.baseline) <= 1, `pontilhado fora da base da linha: ${JSON.stringify(lastProbe)}`);
+step('impressão: a linha pontilhada fica na base (linha de base) do texto da medicação');
 
 if (process.env.SHOTS) { await pg.setViewportSize({ width: 1200, height: 900 }); }
 await browser.close(); srv.close();

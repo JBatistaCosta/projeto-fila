@@ -58,7 +58,7 @@ const PRINT_CSS = `
                     .med-name { flex-shrink: 0; white-space: pre-wrap; max-width: 85%; line-height: 1.2; } /* Suporte Multilinha */
                     .med-pres { font-style: italic; font-weight: normal; font-size: 8pt; }
                     .med-subst { display: block; font-weight: normal; font-size: 8pt; line-height: 1.2; }
-                    .med-dots { flex-grow: 1; border-bottom: 1px dotted #000; margin: 0 4px; position: relative; bottom: 4px; }
+                    .med-dots { flex-grow: 1; border-bottom: 1px dotted #000; margin: 0 4px; } /* sem deslocamento: o pontilhado fica na base (baseline) da linha do nome, como o tracejado de um sumário */
                     .med-qty { flex-shrink: 0; white-space: nowrap; }
                     .med-instruction { display: block; font-size: 9pt; margin-top: 2px; color: #000; margin-left: 25px; font-weight: normal; text-align: justify; white-space: pre-wrap; line-height: 1.3; }
                     
