@@ -91,8 +91,9 @@ const joinSubstances = (list) => list.map(s => (s.dosage ? `${s.name} ${s.dosage
  *   presentation: "Pomada Oftálmica, Bisnaga 3,5 g" (vai em itálico, menor)
  *   substances: "Tobramicina 3 mg/g + Dexametasona 1 mg/g" (só quando há nome comercial)
  * Sem `display` (item digitado à mão ou antigo), usa o nome salvo.
+ * `packaging: false` (receita impressa): a apresentação traz só a forma, sem recipiente nem quantidade por embalagem.
  */
-export function medDisplayLines(display, fallbackName = '') {
+export function medDisplayLines(display, fallbackName = '', { packaging = true } = {}) {
     if (!display || (!display.brand && !display.generic)) return { title: clean(fallbackName), presentation: '', substances: '' };
     const subs = display.substances || [];
     let title;
@@ -106,7 +107,7 @@ export function medDisplayLines(display, fallbackName = '') {
         title = [display.generic, display.concentration].filter(Boolean).join(' ');
     }
     const substances = display.brand && subs.length ? joinSubstances(subs) : '';
-    return { title, presentation: humanizePresentation(display.presentation), substances };
+    return { title, presentation: humanizePresentation(display.presentation, { packaging }), substances };
 }
 
 /** Princípios ativos (chaves normalizadas, sem repetição), para avisar duplicidade na receita. */

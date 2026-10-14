@@ -99,3 +99,20 @@ test('apresentação bruta da CMED sai legível (receitas antigas também)', () 
     assert.equal(l.title, 'Desalex');
     assert.equal(l.substances, 'Desloratadina 0,5 mg/mL');
 });
+
+test('medDisplayLines: packaging false tira a quantidade por embalagem; a concentração fica junto da substância', () => {
+    const d = build({ name: 'Cloridrato De Trazodona', trade_name: 'Donaren', concentration: '50 mg', presentation: '50 mg Com Rev CT BL AL Plas Opc X 60', substances_detailed: [{ name: 'Cloridrato De Trazodona', dosage: '50 mg' }] });
+    const tela = lines(d, 'Donaren');
+    assert.match(tela.presentation, /cartela com 60/);                      // tela: completo
+    const receita = lines(d, 'Donaren', { packaging: false });
+    assert.equal(receita.title, 'Donaren');
+    assert.equal(receita.presentation, 'Comprimido revestido');            // receita: só a forma
+    assert.equal(receita.substances, 'Cloridrato De Trazodona 50 mg');     // concentração junto da substância
+});
+
+test('medDisplayLines: sem nome comercial a concentração também fica junto da substância (título)', () => {
+    const d = build({ name: 'Dipirona Sódica', concentration: '500 mg', presentation: '500 mg Com CT BL AL X 20' });
+    const l = lines(d, 'Dipirona', { packaging: false });
+    assert.equal(l.title, 'Dipirona Sódica 500 mg');
+    assert.equal(l.presentation, 'Comprimido');
+});

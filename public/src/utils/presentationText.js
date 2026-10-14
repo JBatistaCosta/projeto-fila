@@ -8,7 +8,12 @@ import { parsePresentation } from './presentationParser.js';
 const clean = (s) => String(s ?? '').replace(/\s+/g, ' ').trim();
 const lower = (s) => clean(s).toLowerCase();
 
-export function humanizePresentation(raw) {
+/**
+ * @param {string} raw
+ * @param {{ packaging?: boolean }} [opts]  `packaging: false` devolve só a forma ("Comprimido revestido"), sem o
+ *   recipiente/quantidade por embalagem ("cartela com 60") nem acessórios: é o que vai na receita impressa.
+ */
+export function humanizePresentation(raw, { packaging = true } = {}) {
     const text = clean(raw);
     if (!text) return '';
     let p;
@@ -20,6 +25,7 @@ export function humanizePresentation(raw) {
     const route = lower(p.implicit_route);
     if (p.route_source === 'explicit' && route && route !== 'oral' && !formParts.some(f => lower(f) === route)) formParts.push(route);
     const form = formParts.join(' ');
+    if (!packaging) return form;
 
     // 2) recipiente: "frasco de vidro âmbar de 60 mL" / "cartela com 20" / "bisnaga de alumínio de 3,5 g"
     const hasSyringe = (p.packaging.acronyms || []).includes('SER') || (p.packaging.primary_stack || []).includes('Seringa');

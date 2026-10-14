@@ -22,3 +22,12 @@ test('vazio', () => { assert.equal(h(''), ''); assert.equal(h(null), ''); });
 test('não mostra códigos da CMED', () => {
     assert.doesNotMatch(h('0,5 Mg/ml Xpe CT FR Vd Amb X 60 mL + Ser Dos'), /\b(Xpe|CT|FR|Vd|Amb|Ser|Dos)\b/);
 });
+
+test('packaging: false devolve só a forma (receita impressa), sem recipiente nem quantidade por embalagem', () => {
+    assert.equal(h('500 mg Com Rev Ct Bl Al Plas Inc X 20', { packaging: false }), 'Comprimido revestido');
+    assert.equal(h('0,5 Mg/ml Xpe CT FR Vd Amb X 60 mL + Ser Dos', { packaging: false }), h('0,5 Mg/ml Xpe CT FR Vd Amb X 60 mL + Ser Dos').split(',')[0]);
+    assert.ok(!/cartela|frasco|seringa|\d/.test(h('50 mg Com Rev CT BL AL Plas Opc X 60', { packaging: false })));
+    // o padrão continua completo (tela e cartão de seleção)
+    assert.equal(h('500 mg Com Rev Ct Bl Al Plas Inc X 20'), 'Comprimido revestido, cartela com 20');
+    assert.equal(h('', { packaging: false }), '');
+});
