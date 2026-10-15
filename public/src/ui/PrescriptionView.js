@@ -138,8 +138,8 @@ function createHeightMeasurer(css) {
 }
 
 function printNameHtml(item) {
-    // Na receita impressa a apresentação traz só a forma ("Comprimido revestido"): sem quantidade por embalagem ("cartela com 60")
-    const l = medDisplayLines(item.display, item.name, { packaging: false });
+    // Receita impressa: "Donaren 50 mg" (concentração junto do nome) + só a forma ("Comprimido revestido"), sem quantidade por embalagem
+    const l = medDisplayLines(item.display, item.name, { packaging: false, concentrationInTitle: true });
     return esc(l.title)
         + (l.presentation ? ` <span class="med-pres">${esc(l.presentation)}</span>` : '')
         + (l.substances ? `<span class="med-subst">${esc(l.substances)}</span>` : '');

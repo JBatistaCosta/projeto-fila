@@ -91,12 +91,23 @@ const joinSubstances = (list) => list.map(s => (s.dosage ? `${s.name} ${s.dosage
  *   presentation: "Pomada Oftálmica, Bisnaga 3,5 g" (vai em itálico, menor)
  *   substances: "Tobramicina 3 mg/g + Dexametasona 1 mg/g" (só quando há nome comercial)
  * Sem `display` (item digitado à mão ou antigo), usa o nome salvo.
- * `packaging: false` (receita impressa): a apresentação traz só a forma, sem recipiente nem quantidade por embalagem.
+ * Opções da receita impressa: `packaging: false` (a apresentação traz só a forma, sem recipiente nem quantidade por embalagem) e
+ * `concentrationInTitle: true` (nome comercial com uma só substância: "Donaren 50 mg", e a substância sem concentração abaixo).
  */
-export function medDisplayLines(display, fallbackName = '', { packaging = true } = {}) {
+export function medDisplayLines(display, fallbackName = '', { packaging = true, concentrationInTitle = false } = {}) {
     if (!display || (!display.brand && !display.generic)) return { title: clean(fallbackName), presentation: '', substances: '' };
     const subs = display.substances || [];
     let title;
+    // Receita impressa, nome comercial com UMA substância: "Donaren 50 mg" (concentração junto do nome, mesma formatação)
+    // e a linha de baixo só com a substância, sem repetir a concentração. Associações mantêm a dose de cada substância.
+    if (concentrationInTitle && display.brand && subs.length === 1) {
+        const conc = display.concentration || subs[0].dosage;
+        return {
+            title: [display.brand, conc].filter(Boolean).join(' '),
+            presentation: humanizePresentation(display.presentation, { packaging }),
+            substances: subs[0].name,
+        };
+    }
     if (display.brand) {
         // Com linha de formulação (todas as substâncias com concentração), a concentração sai do título: mais limpo
         const formulationShown = subs.length > 0 && subs.every(s => s.dosage);

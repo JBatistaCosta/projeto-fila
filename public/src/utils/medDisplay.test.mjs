@@ -116,3 +116,38 @@ test('medDisplayLines: sem nome comercial a concentração também fica junto da
     assert.equal(l.title, 'Dipirona Sódica 500 mg');
     assert.equal(l.presentation, 'Comprimido');
 });
+
+test('medDisplayLines (receita): concentrationInTitle põe a concentração junto do nome comercial, sem repetir na substância', () => {
+    const d = build({ name: 'Cloridrato De Trazodona', trade_name: 'Donaren', concentration: '50 mg', presentation: '50 mg Com Rev CT BL AL Plas Opc X 60', substances_detailed: [{ name: 'Cloridrato De Trazodona', dosage: '50 mg' }] });
+    const l = lines(d, 'Donaren', { packaging: false, concentrationInTitle: true });
+    assert.equal(l.title, 'Donaren 50 mg');
+    assert.equal(l.presentation, 'Comprimido revestido');
+    assert.equal(l.substances, 'Cloridrato De Trazodona');
+    // sem a opção, o comportamento da tela não muda
+    const tela = lines(d, 'Donaren');
+    assert.equal(tela.title, 'Donaren');
+    assert.equal(tela.substances, 'Cloridrato De Trazodona 50 mg');
+});
+
+test('medDisplayLines (receita): líquido mantém a concentração do produto no título; sem concentração, só a marca', () => {
+    const liq = build({ name: 'Amoxicilina', trade_name: 'Amoxil', concentration: '250 mg/5 mL', presentation: '250 mg/5 ml Pó Susp Oral CT FR Vd Amb X 150 ml', substances_detailed: [{ name: 'Amoxicilina', dosage: '250 mg/5 mL' }] });
+    assert.equal(lines(liq, 'Amoxil', { concentrationInTitle: true }).title, 'Amoxil 250 mg/5 mL');
+    const sem = build({ name: 'Vitamina X', trade_name: 'Vitax', presentation: 'Cap Mole' });
+    const l = lines(sem, 'Vitax', { concentrationInTitle: true });
+    assert.equal(l.title, 'Vitax');
+    assert.equal(l.substances, 'Vitamina X');
+});
+
+test('medDisplayLines (receita): associação mantém a dose de cada substância (a concentração não vai no título)', () => {
+    const d = build({ name: 'Dipirona + Orfenadrina', trade_name: 'Dorflex', concentration: '300 mg + 35 mg', presentation: 'Com', substances_detailed: [{ name: 'Dipirona', dosage: '300 mg' }, { name: 'Orfenadrina', dosage: '35 mg' }] });
+    const l = lines(d, 'Dorflex', { packaging: false, concentrationInTitle: true });
+    assert.equal(l.title, 'Dorflex');
+    assert.equal(l.substances, 'Dipirona 300 mg + Orfenadrina 35 mg');
+});
+
+test('medDisplayLines (receita): sem nome comercial continua "Substância concentração" no título', () => {
+    const d = build({ name: 'Dipirona Sódica', concentration: '500 mg', presentation: '500 mg Com CT BL AL X 20' });
+    const l = lines(d, 'Dipirona', { packaging: false, concentrationInTitle: true });
+    assert.equal(l.title, 'Dipirona Sódica 500 mg');
+    assert.equal(l.substances, '');
+});
