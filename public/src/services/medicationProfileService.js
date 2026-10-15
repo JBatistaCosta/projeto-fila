@@ -480,6 +480,13 @@ export async function markUnknownTokenResolved(token, { resolved = true, note = 
     return result.data;
 }
 
+// Lote de links de bulas (functions-bulas, us-central1). Só SuperAdmin.
+export async function runBulaBatchLinks({ dryRun = true, limit = 10 } = {}) {
+    const fn = httpsCallable(functionsUsCentral, 'runBulaBatchLinks', { timeout: 540000 });
+    const res = await fn({ dryRun, limit });
+    return res.data;
+}
+
 /**
  * Baixa a bula profissional ANVISA, faz upload para Storage e dispara extração
  * IA automaticamente. Retorna { found, url, anvisaUrl, filename, message, ... }
