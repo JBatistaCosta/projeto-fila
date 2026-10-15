@@ -1,0 +1,35 @@
+name: Teste de raspagem do Bulário (manual)
+
+# Teste apenas: não grava nada no Firebase. Mostra se o Bulário da Anvisa abre
+# a partir dos servidores do GitHub e se dá para capturar o link dos PDFs.
+on:
+  workflow_dispatch:
+    inputs:
+      nome:
+        description: 'Nome do medicamento para buscar'
+        required: false
+        default: 'dipirona'
+
+jobs:
+  scrape-test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Instalar Playwright
+        run: |
+          mkdir -p /tmp/pw && cd /tmp/pw && npm init -y >/dev/null && npm i playwright@1.49.1
+          npx playwright install --with-deps chromium
+      - name: Rodar o teste
+        run: |
+          cp scripts/bulario-scrape-test.mjs /tmp/pw/
+          node /tmp/pw/bulario-scrape-test.mjs "${{ inputs.nome }}" | tee resultado.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: bulario-teste
+          path: |
+            resultado.json
+            bulario.png
