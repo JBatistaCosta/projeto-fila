@@ -488,6 +488,16 @@ export async function runBulaBatchLinks({ dryRun = true, limit = 10 } = {}) {
 }
 
 /**
+ * Lê UMA bula no BulasMed (a url vem do índice) e manda a IA extrair os campos clínicos.
+ * O resultado fica em bula_extraction para revisão humana; o texto da bula não é guardado.
+ */
+export async function extractBulaFromBulasMed(medId, url) {
+    const fn = httpsCallable(functions, 'extractBulaFromBulasMed', { timeout: 310000 });
+    const result = await fn({ medId, url });
+    return result.data;
+}
+
+/**
  * Baixa a bula profissional ANVISA, faz upload para Storage e dispara extração
  * IA automaticamente. Retorna { found, url, anvisaUrl, filename, message, ... }
  */

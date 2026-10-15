@@ -11,7 +11,7 @@ const { getAuth } = require("firebase-admin/auth");
 const { transformRows, loadToFirestore, applyGovPrices, reprocessRegexFields, normalizeSearch, enrichDocument, initHighAlertRules } = require("./cmedTransform.js");
 const { syncMedicationProfiles, runSync: runProfilesSync } = require("./medicationProfiles.js");
 const { enrichMedicationProfile, enrichBatch, saveAiSuggestions } = require("./aiEnrichment.js");
-const { onBulaUpload } = require("./bulaPipeline.js");
+const { onBulaUpload, extractBulaFromBulasMed } = require("./bulaPipeline.js");
 const { reparseCmedPresentations, markUnknownTokenResolved } = require("./cmedReparse.js");
 const { fetchBulaAnvisa } = require("./fetchBulaAnvisa.js");
 const crypto = require('crypto');
@@ -51,7 +51,12 @@ initializeApp();
 
 const resendKey    = defineSecret("RESEND_API_KEY");
 const geminiKey    = defineSecret("GEMINI_API_KEY");
+// Certillion DESLIGADA por enquanto (sem chave): o segredo não é vinculado às funções, então o deploy
+// não exige CERTILLION_CLIENT_SECRET e certillionClient() devolve null ("não configurada").
+// Quando houver chave: criar o segredo (firebase functions:secrets:set CERTILLION_CLIENT_SECRET) e trocar
+// CERTILLION_SECRETS por [certillionSecret] e o valor em certillionClient() por certillionSecret.value().
 const certillionSecret = defineSecret("CERTILLION_CLIENT_SECRET"); // client_secret da Certillion (nunca no Firestore)
+const CERTILLION_SECRETS = []; // = [certillionSecret] quando a chave existir
 const certKey      = defineSecret("CERT_SESSION_KEY"); // chave AES-256 (base64) que cifra o token da sessão do certificado ativo
 const getResendKey = () => process.env.RESEND_API_KEY || resendKey.value();
 const getGeminiKey = () => process.env.GEMINI_API_KEY || process.env.GOOGLE_AI_API_KEY || geminiKey.value();
@@ -2732,6 +2737,7 @@ exports.enrichMedicationProfile = enrichMedicationProfile;
 exports.enrichBatch             = enrichBatch;
 exports.saveAiSuggestions       = saveAiSuggestions;
 exports.onBulaUpload            = onBulaUpload;
+exports.extractBulaFromBulasMed = extractBulaFromBulasMed;
 exports.reparseCmedPresentations = reparseCmedPresentations;
 exports.markUnknownTokenResolved = markUnknownTokenResolved;
 exports.fetchBulaAnvisa          = fetchBulaAnvisa;
@@ -3272,7 +3278,7 @@ async function preparedPdfFor(ctx) {
 }
 
 // Diz à tela quais vias de assinatura a unidade habilitou (não exige documento)
-exports.statusAssinatura = onCall({ region: 'southamerica-east1', cors: ALLOWED_CORS_ORIGINS, secrets: [certillionSecret] }, async (request) => {
+exports.statusAssinatura = onCall({ region: 'southamerica-east1', cors: ALLOWED_CORS_ORIGINS, secrets: [...CERTILLION_SECRETS] }, async (request) => {
     if (!request.auth) throw new HttpsError('unauthenticated', 'Autenticação obrigatória. Faça login novamente.');
     const db = getFirestore();
     const institutionId = String(request.data?.institutionId || '');
@@ -3326,7 +3332,7 @@ let certillionAvisouTeste = false;
 let certillionAvisouSegredoNoFirestore = false;
 async function certillionClient(db) {
     let secret = '';
-    try { secret = certillionSecret.value(); } catch (e) { /* segredo não vinculado/ausente: tratado como não configurada */ }
+    try { secret = CERTILLION_SECRETS.length ? certillionSecret.value() : (process.env.CERTILLION_CLIENT_SECRET || ''); } catch (e) { /* segredo não vinculado/ausente: tratado como não configurada */ }
     const cfg = await db.collection('config_servidor').doc('certillion').get();
     const r = resolveCertillionCredentials({ secret, env: process.env, doc: cfg.exists ? cfg.data() : {} });
     if (r.avisos.length && !certillionAvisouSegredoNoFirestore) { certillionAvisouSegredoNoFirestore = true; r.avisos.forEach(a => logger.warn('certillion_config', { aviso: a })); }
@@ -3356,7 +3362,7 @@ async function requireSigningUser(request, data) {
     return { db, uid, institutionId };
 }
 
-exports.iniciarAtivacaoCertificado = onCall({ region: 'southamerica-east1', cors: ALLOWED_CORS_ORIGINS, secrets: [certillionSecret] }, async (request) => {
+exports.iniciarAtivacaoCertificado = onCall({ region: 'southamerica-east1', cors: ALLOWED_CORS_ORIGINS, secrets: [...CERTILLION_SECRETS] }, async (request) => {
     const data = request.data || {};
     const { db, uid, institutionId } = await requireSigningUser(request, data);
     const cpf = signingSvc.onlyDigits(data.cpfMedico);
@@ -3390,7 +3396,7 @@ exports.iniciarAtivacaoCertificado = onCall({ region: 'southamerica-east1', cors
     };
 });
 
-exports.concluirAtivacaoCertificado = onCall({ region: 'southamerica-east1', cors: ALLOWED_CORS_ORIGINS, secrets: [certKey, certillionSecret] }, async (request) => {
+exports.concluirAtivacaoCertificado = onCall({ region: 'southamerica-east1', cors: ALLOWED_CORS_ORIGINS, secrets: [certKey, ...CERTILLION_SECRETS] }, async (request) => {
     const data = request.data || {};
     const { db, uid, institutionId } = await requireSigningUser(request, data);
     const chave = chaveSessao(); // antes de consumir a sessão de uso único
@@ -3433,7 +3439,7 @@ exports.encerrarCertificado = onCall({ region: 'southamerica-east1', cors: ALLOW
 });
 
 // Assina com o certificado ativo (sem nova autorização no app do provedor)
-exports.assinarComCertificadoAtivo = onCall({ region: 'southamerica-east1', cors: ALLOWED_CORS_ORIGINS, memory: '512MiB', secrets: [certKey, certillionSecret] }, async (request) => {
+exports.assinarComCertificadoAtivo = onCall({ region: 'southamerica-east1', cors: ALLOWED_CORS_ORIGINS, memory: '512MiB', secrets: [certKey, ...CERTILLION_SECRETS] }, async (request) => {
     const ctx = await loadSignableDoc(request, request.data || {});
     const ref = ctx.db.collection('receita_certificados').doc(ctx.uid);
     const snap = await ref.get();
@@ -3486,7 +3492,7 @@ async function integraIcpClient(db) {
 }
 
 // Via 3a — lista os provedores em nuvem do médico e abre a sessão PKCE
-exports.iniciarAssinaturaNuvem = onCall({ region: 'southamerica-east1', cors: ALLOWED_CORS_ORIGINS, secrets: [certillionSecret] }, async (request) => {
+exports.iniciarAssinaturaNuvem = onCall({ region: 'southamerica-east1', cors: ALLOWED_CORS_ORIGINS, secrets: [...CERTILLION_SECRETS] }, async (request) => {
     const data = request.data || {};
     const ctx = await loadSignableDoc(request, data);
     const cpf = signingSvc.onlyDigits(data.cpfMedico);
@@ -3541,7 +3547,7 @@ exports.iniciarAssinaturaNuvem = onCall({ region: 'southamerica-east1', cors: AL
 });
 
 // Via 3b — depois do retorno (?code=<credentialId>), assina o hash, embute, verifica e grava
-exports.concluirAssinaturaNuvem = onCall({ region: 'southamerica-east1', cors: ALLOWED_CORS_ORIGINS, memory: '512MiB', secrets: [certillionSecret] }, async (request) => {
+exports.concluirAssinaturaNuvem = onCall({ region: 'southamerica-east1', cors: ALLOWED_CORS_ORIGINS, memory: '512MiB', secrets: [...CERTILLION_SECRETS] }, async (request) => {
     const data = request.data || {};
     const ctx = await loadSignableDoc(request, data);
     const sessRef = ctx.db.collection('receita_assinaturas').doc(String(data.sessao || '_'));

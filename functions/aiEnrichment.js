@@ -889,6 +889,8 @@ module.exports = {
     enrichBatch,
     saveAiSuggestions,
     FIELD_SCHEMA,
+    geminiKey,
+    ALLOWED_CORS_ORIGINS,
     DEFAULT_AI_SETTINGS,
     // utilitários reutilizados em enrichBatch:
     getAiSettings,

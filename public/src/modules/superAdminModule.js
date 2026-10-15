@@ -30,7 +30,7 @@ const NAV_GROUPS = [
             { key: 'groups',           label: 'Grupos (PA)',         icon: 'layers' },
             { key: 'substances',       label: 'Substâncias',         icon: 'beaker' },
             { key: 'dcb_update',       label: 'Atualizar DCB',       icon: 'clipboard-list' },
-            { key: 'bula_links',       label: 'Links de bulas',      icon: 'file-text' },
+            { key: 'bula_links',       label: 'Bulas em lote',        icon: 'file-text' },
             { key: 'unknown_tokens',   label: 'Tokens parser',       icon: 'help-circle' },
         ],
     },
