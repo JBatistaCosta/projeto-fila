@@ -287,6 +287,7 @@ export class MedicationProfileModal {
                                             🔍 Bulário ANVISA ↗
                                         </a>` : '';
                                 })()}
+                                <span id="mp-bulasmed-slot"></span>
                                 ${!ps.bula_url && !ps.bula_anvisa_url
                                     ? '<span class="text-slate-500 text-xs">Nenhuma bula vinculada.</span>'
                                     : ''
@@ -382,6 +383,26 @@ export class MedicationProfileModal {
                 this.close();
                 window.dispatchEvent(new CustomEvent('sa:filter-class', { detail: tc }));
             });
+        }
+
+        // Link para a bula no BulasMed (referência secundária). Índice grande: carregado só aqui.
+        const bulasmedSlot = modal.querySelector('#mp-bulasmed-slot');
+        if (bulasmedSlot) {
+            const cmed = this.profile.cmed || {};
+            const nomes = cmed.product_type === 'generico'
+                ? [cmed.name, cmed.trade_name] : [cmed.trade_name, cmed.name];
+            Promise.all([import('../data/bulasmedIndex.js'), import('../utils/bulasmed.js')])
+                .then(([{ BULASMED_INDEX, BULASMED_PREFIXO }, { bulasmedUrl }]) => {
+                    const url = bulasmedUrl(BULASMED_INDEX, BULASMED_PREFIXO, nomes);
+                    if (!url) return;
+                    bulasmedSlot.innerHTML = `
+                        <a href="${escape(url)}" target="_blank" rel="noopener"
+                           class="block text-slate-400 hover:text-slate-200 underline text-xs"
+                           title="Site de terceiros. O próprio site avisa que é um registro histórico, que pode estar desatualizado e que não substitui a bula oficial.">
+                            📄 Bula (referência secundária, BulasMed) ↗
+                        </a>`;
+                })
+                .catch(() => { /* sem o índice, só não mostra o link */ });
         }
 
         // Bula upload manual
