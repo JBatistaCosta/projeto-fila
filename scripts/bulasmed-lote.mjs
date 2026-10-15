@@ -19,6 +19,10 @@ process.env.GCLOUD_PROJECT ??= 'fila-atendimento-472912';
 const { values: a } = parseArgs({ options: { limit: { type: 'string', default: '10' }, cap: { type: 'string', default: '1' }, dry: { type: 'boolean', default: false } }, strict: false });
 const limit = Math.max(1, Math.min(200, Number(a.limit) || 10));
 const cap = Math.max(0.1, Number(a.cap) || 1);
+// BULA_PROVIDER=gemini|anthropic força a IA do lote; vazio = roteamento da configuração
+// BULA_PROVIDER=sem-ia: só baixa e recorta as bulas e mostra o relatório (nada de IA, nada gravado)
+const SEM_IA = process.env.BULA_PROVIDER === 'sem-ia';
+const FORCE_PROVIDER = ['gemini', 'anthropic'].includes(process.env.BULA_PROVIDER) ? process.env.BULA_PROVIDER : undefined;
 
 const admin = require('../functions/node_modules/firebase-admin');
 if (!admin.apps.length) admin.initializeApp({ projectId: 'fila-atendimento-472912', credential: admin.credential.applicationDefault() });
@@ -51,18 +55,26 @@ if (a.dry) {
 }
 
 // ── extração de uma bula (mesma lógica da função do app) ──
+const relatorio = [];
 async function extract(medId, url) {
+    if (SEM_IA) {
+        const page = await fetchBulasmed(url);
+        const t = selectSensitiveSections(page.text);
+        relatorio.push({ url: page.url, chars_full: t.fullChars, chars_sent: t.keptChars });
+        console.log(`   ${page.name || url} · ${page.audience} · atualizada ${page.bulaDate || '?'} · seções ${t.sections.length} · ${t.fullChars} → ${t.keptChars} caracteres`);
+        return { cost_brl: 0, bula_date: page.bulaDate };
+    }
     const profileRef = db.collection('medication_profiles').doc(medId);
     const profileSnap = await profileRef.get();
     if (!profileSnap.exists) throw new Error('Medicamento não encontrado.');
     const page = await fetchBulasmed(url);
     if (page.text.length < 200) throw new Error(`Texto muito curto (${page.text.length}).`);
     const triage = selectSensitiveSections(page.text);
-    await profileRef.set({ bula_extraction: { status: 'processing', started_at: admin.firestore.FieldValue.serverTimestamp(), source_path: url } }, { merge: true });
+    await profileRef.set({ bula_extraction: { status: 'processing', started_at: admin.firestore.FieldValue.serverTimestamp(), source_path: page.url } }, { merge: true });
     try {
-        const source = { type: 'bulasmed', url, bula_date: page.bulaDate, audience: page.audience, name: page.name, manufacturer: page.manufacturer,
+        const source = { type: 'bulasmed', url: page.url, bula_date: page.bulaDate, audience: page.audience, name: page.name, manufacturer: page.manufacturer,
             sections_sent: triage.sections, chars_full: triage.fullChars, chars_sent: triage.keptChars, run: 'github-actions' };
-        const out = await runExtraction({ db, profileRef, profileSnap, medId, text: triage.text, taskType: 'bula_bulasmed', source });
+        const out = await runExtraction({ db, profileRef, profileSnap, medId, text: triage.text, taskType: 'bula_bulasmed', source, forceProvider: FORCE_PROVIDER });
         return { ...out, bula_date: page.bulaDate };
     } catch (err) {
         await profileRef.set({ bula_extraction: { status: 'error', error_message: String(err.message).slice(0, 500), failed_at: admin.firestore.FieldValue.serverTimestamp() } }, { merge: true }).catch(() => {});
@@ -74,6 +86,10 @@ const sum = await runBatch({
     candidates: fila, limit, maxCostBrl: cap, pauseMs: 5000, extract,
     onProgress: (s, c) => console.log(`[${s.done} ok / ${s.errors} erro] R$ ${s.costBrl.toFixed(4)} · ${c.nome}`),
 });
+if (SEM_IA && relatorio.length) {
+    const medio = relatorio.reduce((n, r) => n + r.chars_sent, 0) / relatorio.length;
+    console.log(`\nSem IA: ${relatorio.length} bulas lidas, em média ${Math.round(medio)} caracteres enviados à IA (≈ ${Math.round(medio / 3.5)} tokens).`);
+}
 console.log(`\nTerminou (${sum.stoppedBecause}): ${sum.done} extraídas, ${sum.errors} com erro, R$ ${sum.costBrl.toFixed(4)}.`);
 sum.items.filter((i) => !i.ok).forEach((i) => console.log(`ERRO ${i.nome}: ${i.error}`));
 process.exit(sum.done === 0 && sum.errors > 0 ? 1 : 0);

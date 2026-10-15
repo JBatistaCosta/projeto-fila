@@ -13,6 +13,10 @@ on:
         description: 'Parar se o custo passar de R$'
         required: false
         default: '1'
+      ia:
+        description: 'IA do lote: gemini, anthropic, auto (roteamento da configuração) ou sem-ia (só baixa e mede as bulas; não grava nada)'
+        required: false
+        default: 'gemini'
       simular:
         description: 'Só listar a fila, sem ler nem gravar nada (true/false)'
         required: false
@@ -48,6 +52,8 @@ jobs:
           [ -n "$A" ] && echo "::add-mask::$A" && echo "ANTHROPIC_API_KEY=$A" >> "$GITHUB_ENV"
           echo "Gemini: $([ -n "$G" ] && echo ok || echo AUSENTE) · Claude: $([ -n "$A" ] && echo ok || echo AUSENTE)"
       - name: Rodar o lote
+        env:
+          BULA_PROVIDER: ${{ inputs.ia }}
         run: |
           ARGS="--limit ${{ inputs.limite }} --cap ${{ inputs.teto_reais }}"
           if [ "${{ inputs.simular }}" = "true" ]; then ARGS="$ARGS --dry"; fi

@@ -52,9 +52,35 @@ test('triagem: recorta só as seções clínicas e cai para o texto inteiro se n
     assert.equal(r.filtered, true);
     assert.match(r.text, /Dor e febre/);
     assert.match(r.text, /6\/6h/);
-    assert.doesNotMatch(r.text, /estudo longo|Guardar fresco|MS 1\.234/);
+    assert.match(r.text, /Guardar fresco/);   // armazenamento alimenta product_specific.storage
+    assert.doesNotMatch(r.text, /estudo longo|MS 1\.234/);
     const paciente = 'PARA QUE ESTE MEDICAMENTO É INDICADO?\nDor.\nCOMO DEVO USAR ESTE MEDICAMENTO?\n1 comprimido.';
     const r2 = selectSensitiveSections(paciente);
     assert.equal(r2.filtered, false);
     assert.equal(r2.text, paciente);
+});
+
+test('na bula do paciente segue para a do profissional (mais um pedido) e cai para o paciente se falhar', async () => {
+    const PAC = 'https://www.bulas.med.br/p/bulas-de-medicamentos/bula/1347108/toragesic-sublingual.htm';
+    const pagina = (aba, texto) => `<html><body>${aba}<div class="date">Atualizado em 01/02/2024</div>
+<article itemprop="articleBody"><h2>INDICAÇÕES</h2><p>${texto}</p></article></body></html>`;
+    const htmlPac = pagina(`<span class="tab active tabPat">Bula do paciente</span><a href="${URL_OK}" class="tab tabProf">Bula do profissional</a>`, 'texto do paciente');
+    const htmlPro = pagina('<span class="tab active tabProf">Bula do profissional</span>', 'texto do profissional');
+    const resp = (html) => ({ ok: true, status: 200, headers: { get: () => 'text/html; charset=utf-8' }, arrayBuffer: async () => Buffer.from(html) });
+    const chamadas = [];
+    const fake = async (u) => { chamadas.push(u); return resp(u === PAC ? htmlPac : htmlPro); };
+    let r = await fetchBulasmed(PAC, fake);
+    assert.equal(r.audience, 'profissional');
+    assert.equal(r.url, URL_OK);
+    assert.equal(chamadas.length, 2);
+    r = await fetchBulasmed(PAC, async (u) => { if (u === URL_OK) throw new Error('fora do ar'); return resp(htmlPac); });
+    assert.equal(r.audience, 'paciente');
+    assert.equal(r.url, PAC);
+    r = await fetchBulasmed(PAC, fake, { preferProfessional: false });
+    assert.equal(r.audience, 'paciente');
+});
+
+test('o link da aba do profissional só vale se for endereço de bula do BulasMed', () => {
+    const html = `<a href="https://evil.test/x.htm" class="tab tabProf">Prof</a><article itemprop="articleBody"><p>texto</p></article>`;
+    assert.equal(parseBulasmedHtml(html).professionalUrl, null);
 });
