@@ -16,6 +16,39 @@
 
 // ─── Forma galênica base (form_base) ──────────────────────────────────────────
 const FORM_BASE = {
+    // v4 — formas que faltavam (abreviações reais da CMED, ver presentationParser.test.mjs)
+    PAS:      'Pastilha',
+    COMP:     'Comprimido',
+    COLUT:    'Colutório',
+    SHAMP:    'Xampu',
+    SHAMPOO:  'Xampu',
+    XAMP:     'Xampu',
+    XAMPU:    'Xampu',
+    GOMA:     'Goma',
+    SUP:      'Supositório',
+    ANEL:     'Anel',
+    CREME:    'Creme',
+    CR:       'Creme',
+    OVL:      'Óvulo',
+    FIL:      'Filme',
+    IMPLANTE: 'Implante',
+    ESM:      'Esmalte',
+    ESMALTE:  'Esmalte',
+    SAB:      'Sabonete',
+    DIU:      'Dispositivo intrauterino',
+    EMPL:     'Emplastro',
+    STT:      'Sistema transdérmico',
+    EMUL:     'Emulsão',
+    ELIXIR:   'Elixir',
+    TINT:     'Tintura',
+    'LOÇÃO':  'Loção',
+    LOCAO:    'Loção',
+    'LOÇ':    'Loção',
+    ESPONJA:  'Esponja',
+    CUR:      'Curativo',
+    LIQ:      'Líquido',
+    GELEIA:   'Geleia',
+    GELE:     'Geleia',
     COM:     'Comprimido',
     CP:      'Comprimido',
     COMPR:   'Comprimido',
@@ -87,6 +120,13 @@ const FORM_MODIFIER_COMPOUND = {
 // Match GREEDY: `Sol Or` consome dois tokens, evita capturar `Sol` + `Or`
 // como tokens isolados ambíguos.
 const FORM_ROUTE_COMPOUND = {
+    // v4
+    'CREME DERM':  { form_base: 'Creme',     implicit_route: 'cutânea' },
+    'CR DERM':     { form_base: 'Creme',     implicit_route: 'cutânea' },
+    'CREME VAG':   { form_base: 'Creme',     implicit_route: 'vaginal' },
+    'ESM DERM':    { form_base: 'Esmalte',   implicit_route: 'cutânea' },
+    'LOÇÃO DERM':  { form_base: 'Loção',     implicit_route: 'cutânea' },
+    'LOÇ DERM':    { form_base: 'Loção',     implicit_route: 'cutânea' },
     'SOL OR':      { form_base: 'Solução',   implicit_route: 'oral' },
     'SOL INJ':     { form_base: 'Solução',   implicit_route: 'injetável' },
     'SOL OFT':     { form_base: 'Solução',   implicit_route: 'oftálmica' },
@@ -121,6 +161,32 @@ const FORM_ROUTE_COMPOUND = {
 
 // ─── Forma+modificador composto (Cap Dura, Cap Mole, Com Rev) ────────────────
 const FORM_MOD_COMPOUND = {
+    // v4
+    'PAS DURA':       { form_base: 'Pastilha',    form_modifiers: ['Dura'] },
+    'COMP REV':       { form_base: 'Comprimido',  form_modifiers: ['Revestido'] },
+    'COMP MAST':      { form_base: 'Comprimido',  form_modifiers: ['Mastigável'] },
+    'FIL OR':         { form_base: 'Filme',       form_modifiers: ['Oral'] },
+    'ANEL VAG':       { form_base: 'Anel',        implicit_route: 'vaginal' },
+    'OVL VAG':        { form_base: 'Óvulo',       implicit_route: 'vaginal' },
+    'SUP RET':        { form_base: 'Supositório', implicit_route: 'retal' },
+    'LIQ INAL NAS':   { form_base: 'Líquido',     implicit_route: 'nasal' },
+    'LIQ INAL':       { form_base: 'Líquido',     implicit_route: 'inalatória' },
+    'GL TOP':         { form_base: 'Gel',         implicit_route: 'tópica' },
+    'GELE VAG':       { form_base: 'Geleia',      implicit_route: 'vaginal' },
+    'EMUL OCU':       { form_base: 'Emulsão',     implicit_route: 'oftálmica' },
+    // Pó para suspensão (CMED: "Po SUS Or", "Po P/ Sus Or"): sem isto virava só "Pó"
+    'PO SUS OR':      { form_base: 'Pó', form_modifiers: ['Para Suspensão Oral'], implicit_route: 'oral' },
+    'PÓ SUS OR':      { form_base: 'Pó', form_modifiers: ['Para Suspensão Oral'], implicit_route: 'oral' },
+    'PO P/ SUS OR':   { form_base: 'Pó', form_modifiers: ['Para Suspensão Oral'], implicit_route: 'oral' },
+    'PÓ P/ SUS OR':   { form_base: 'Pó', form_modifiers: ['Para Suspensão Oral'], implicit_route: 'oral' },
+    'PO SUS INJ':     { form_base: 'Pó', form_modifiers: ['Para Suspensão'], implicit_route: 'injetável' },
+    'PÓ SUS INJ':     { form_base: 'Pó', form_modifiers: ['Para Suspensão'], implicit_route: 'injetável' },
+    'PO P/ SUS INJ':  { form_base: 'Pó', form_modifiers: ['Para Suspensão'], implicit_route: 'injetável' },
+    'PÓ P/ SUS INJ':  { form_base: 'Pó', form_modifiers: ['Para Suspensão'], implicit_route: 'injetável' },
+    'PO SUS':         { form_base: 'Pó', form_modifiers: ['Para Suspensão'] },
+    'PÓ SUS':         { form_base: 'Pó', form_modifiers: ['Para Suspensão'] },
+    'PO P/ SUS':      { form_base: 'Pó', form_modifiers: ['Para Suspensão'] },
+    'PÓ P/ SUS':      { form_base: 'Pó', form_modifiers: ['Para Suspensão'] },
     'CAP DURA':       { form_base: 'Cápsula',   form_modifiers: ['Dura'] },
     'CAP MOLE':       { form_base: 'Cápsula',   form_modifiers: ['Mole'] },
     'COM REV':        { form_base: 'Comprimido', form_modifiers: ['Revestido'] },
@@ -151,6 +217,7 @@ const FORM_MOD_COMPOUND = {
 
 // ─── Via de administração coarse (implicit_route) ─────────────────────────────
 const ROUTE_COARSE = {
+    OCU:    'oftálmica',
     INJ:    'injetável',
     OR:     'oral',
     OFT:    'oftálmica',
@@ -297,6 +364,11 @@ const IGNORE_TOKENS = new Set([
 
 // ─── Defaults de via por forma ───────────────────────────────────────────────
 const ROUTE_DEFAULTS_BY_FORM = {
+    'Xampu':        'cutânea',
+    'Sabonete':     'cutânea',
+    'Esmalte':      'cutânea',
+    'Emplastro':    'cutânea',
+    'Colutório':    'bucal',
     'Comprimido':   'oral',
     'Cápsula':      'oral',
     'Drágea':       'oral',
@@ -327,7 +399,7 @@ const PREPARATION_MODIFIERS = new Set([
     'Liofilizado', 'Concentrada', 'Diluível',
 ]);
 
-const DICT_VERSION = 'v3';
+const DICT_VERSION = 'v4';
 
 module.exports = {
     DICT_VERSION,

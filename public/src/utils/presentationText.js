@@ -4,9 +4,20 @@
 // Usa o parser da CMED que já existe no front. Nada é inventado: se o parser não reconhece a forma
 // farmacêutica, o texto original é devolvido (só com espaços limpos). Função pura, sem DOM.
 import { parsePresentation } from './presentationParser.js';
+import { ROUTE_DEFAULTS_BY_FORM } from './cmedDictionaries.js';
 
 const clean = (s) => String(s ?? '').replace(/\s+/g, ' ').trim();
 const lower = (s) => clean(s).toLowerCase();
+
+
+// Formas femininas (a via concorda: "Pomada oftálmica", mas "Creme cutâneo", "Spray inalatório")
+const FEMININE = new Set(['Solução', 'Suspensão', 'Emulsão', 'Pomada', 'Loção', 'Espuma', 'Pastilha', 'Cápsula', 'Drágea', 'Goma', 'Pasta', 'Tintura', 'Esponja', 'Geleia']);
+const MASCULINE_ROUTE = { 'cutânea': 'cutâneo', 'oftálmica': 'oftálmico', 'otológica': 'otológico', 'tópica': 'tópico', 'inalatória': 'inalatório', 'subcutânea': 'subcutâneo' };
+// Nestas formas a via não acrescenta nada (o próprio nome já diz: xampu, esmalte, adesivo...)
+const NO_ROUTE_TEXT = new Set(['Colutório', 'Xampu', 'Sabonete', 'Esmalte', 'Adesivo', 'Implante', 'Dispositivo intrauterino', 'Emplastro', 'Sistema transdérmico', 'Curativo', 'Esponja', 'Goma', 'Filme', 'Pastilha']);
+// Cara de abreviação crua da CMED (embalagem/quantidade): CT, BL, FR, AMB, "X 30"...
+const CMED_CRU = /\b(?:CT|CX|BL|FR|FA|BG|ENV|STR|AMB|OPC|TRANS|INC|PLAS|VD|AL)\b|\bX\s*\d/i;
+const agreeRoute = (route, form) => (FEMININE.has(form) ? route : (MASCULINE_ROUTE[route] || route));
 
 /**
  * @param {string} raw
@@ -19,12 +30,24 @@ export function humanizePresentation(raw, { packaging = true } = {}) {
     if (!text) return '';
     let p;
     try { p = parsePresentation(text); } catch { return text; }
-    if (!p || !p.form_base) return text;
+    if (!p || !p.form_base) {
+        // Texto já legível (catálogo local, favoritos: "Pomada Oftálmica, Bisnaga 3,5 g") vale como veio.
+        // Na receita, abreviação crua da CMED sem forma reconhecida ("Cx FR Vd Amb X 5 mL") não aparece:
+        // só o que dá para afirmar (injetável).
+        if (!packaging && CMED_CRU.test(text)) return p && lower(p.implicit_route) === 'injetável' ? 'Injetável' : '';
+        return text;
+    }
 
-    // 1) forma: "Comprimido revestido", "Pomada oftálmica", "Solução injetável"
+    // 1) forma: "Comprimido revestido", "Pomada oftálmica", "Creme", "Spray inalatório"
     const formParts = [p.form_base, ...(p.form_modifiers || []).map(lower)];
     const route = lower(p.implicit_route);
-    if (p.route_source === 'explicit' && route && route !== 'oral' && !formParts.some(f => lower(f) === route)) formParts.push(route);
+    const defaultRoute = lower(ROUTE_DEFAULTS_BY_FORM[p.form_base]);
+    // a via só entra quando acrescenta: não é oral, não é a via natural da forma ("Creme" já é cutâneo) nem está
+    // implícita no nome da forma
+    if (p.route_source === 'explicit' && route && route !== 'oral' && route !== defaultRoute
+        && !NO_ROUTE_TEXT.has(p.form_base) && !formParts.some(f => lower(f) === route)) {
+        formParts.push(agreeRoute(route, p.form_base));
+    }
     const form = formParts.join(' ');
 
     // 2) recipiente: "frasco de vidro âmbar de 60 mL" / "cartela com 20" / "bisnaga de alumínio de 3,5 g"
