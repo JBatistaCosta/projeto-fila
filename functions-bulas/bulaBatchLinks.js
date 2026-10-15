@@ -2,7 +2,7 @@
 //
 // Rotina em lote que guarda SÓ O LINK da bula profissional da Anvisa em
 // medication_profiles/{id}.product_specific.bula_anvisa_url (sem baixar PDF,
-// sem Storage, sem IA). Reaproveita _findDoc de fetchBulaAnvisa.js.
+// sem Storage, sem IA). Usa a busca de anvisaBulario.js.
 //
 // Cuidados com a Anvisa (API pública, não documentada):
 //   - poucos perfis por execução (BATCH_LIMIT) e pausa entre chamadas;
@@ -16,7 +16,7 @@ const { onSchedule } = require("firebase-functions/v2/scheduler");
 const { onCall, HttpsError } = require("firebase-functions/v2/https");
 const { getFirestore, FieldValue, Timestamp } = require("firebase-admin/firestore");
 const logger = require("firebase-functions/logger");
-const { _findDoc } = require("./fetchBulaAnvisa.js");
+const { _findDoc } = require("./anvisaBulario.js");
 
 const BATCH_LIMIT = 50;
 const DELAY_MS = 1500;

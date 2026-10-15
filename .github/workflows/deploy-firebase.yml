@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
     inputs:
       targets:
-        description: 'Alvo do "firebase deploy --only" (ex.: hosting | hosting,firestore,storage | hosting,firestore,functions,storage)'
+        description: 'Alvo do "firebase deploy --only" (ex.: hosting | hosting,firestore,storage | hosting,firestore,functions,storage | functions:bulas)'
         required: false
         default: 'hosting'
 
@@ -24,6 +24,10 @@ jobs:
 
       - name: Instalar dependências das Functions
         working-directory: functions
+        run: npm ci
+
+      - name: Instalar dependências das Functions de bulas
+        working-directory: functions-bulas
         run: npm ci
 
       - name: Autenticar no Google Cloud

@@ -30,9 +30,10 @@
     "rules": "firestore.rules",
     "indexes": "firestore.indexes.json"
   },
-  "functions": {
-    "source": "functions"
-  },
+  "functions": [
+    { "source": "functions", "codebase": "default" },
+    { "source": "functions-bulas", "codebase": "bulas" }
+  ],
   "storage": {
     "rules": "storage.rules"
   }
