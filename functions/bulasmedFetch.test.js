@@ -52,7 +52,8 @@ test('triagem: recorta só as seções clínicas e cai para o texto inteiro se n
     assert.equal(r.filtered, true);
     assert.match(r.text, /Dor e febre/);
     assert.match(r.text, /6\/6h/);
-    assert.doesNotMatch(r.text, /estudo longo|Guardar fresco|MS 1\.234/);
+    assert.match(r.text, /Guardar fresco/);   // armazenamento alimenta product_specific.storage
+    assert.doesNotMatch(r.text, /estudo longo|MS 1\.234/);
     const paciente = 'PARA QUE ESTE MEDICAMENTO É INDICADO?\nDor.\nCOMO DEVO USAR ESTE MEDICAMENTO?\n1 comprimido.';
     const r2 = selectSensitiveSections(paciente);
     assert.equal(r2.filtered, false);
