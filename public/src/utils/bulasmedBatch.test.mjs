@@ -14,7 +14,7 @@ test('pickCandidates: um por grupo, pula já extraídos e sem bula no índice', 
         prof('d', 'Substancia Rara'),
         prof('e', 'Ibuprofeno', { bula_extraction: { status: 'error' } }),
     ], INDEX, P);
-    assert.deepEqual(c.map((x) => x.medId), ['a', 'e']);   // 'e' falhou antes: tenta de novo
+    assert.deepEqual(c.map((x) => x.medId), ['a']);   // 'e' tem a mesma bula do 'c', que já foi extraída
     assert.equal(c[0].url, 'https://x/1/dipirona.htm');
 });
 
