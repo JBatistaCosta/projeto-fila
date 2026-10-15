@@ -20,6 +20,8 @@ const { values: a } = parseArgs({ options: { limit: { type: 'string', default: '
 const limit = Math.max(1, Math.min(200, Number(a.limit) || 10));
 const cap = Math.max(0.1, Number(a.cap) || 1);
 // BULA_PROVIDER=gemini|anthropic força a IA do lote; vazio = roteamento da configuração
+// BULA_PROVIDER=sem-ia: só baixa e recorta as bulas e mostra o relatório (nada de IA, nada gravado)
+const SEM_IA = process.env.BULA_PROVIDER === 'sem-ia';
 const FORCE_PROVIDER = ['gemini', 'anthropic'].includes(process.env.BULA_PROVIDER) ? process.env.BULA_PROVIDER : undefined;
 
 const admin = require('../functions/node_modules/firebase-admin');
@@ -53,7 +55,15 @@ if (a.dry) {
 }
 
 // ── extração de uma bula (mesma lógica da função do app) ──
+const relatorio = [];
 async function extract(medId, url) {
+    if (SEM_IA) {
+        const page = await fetchBulasmed(url);
+        const t = selectSensitiveSections(page.text);
+        relatorio.push({ url, chars_full: t.fullChars, chars_sent: t.keptChars });
+        console.log(`   ${page.name || url} · ${page.audience} · atualizada ${page.bulaDate || '?'} · seções ${t.sections.length} · ${t.fullChars} → ${t.keptChars} caracteres`);
+        return { cost_brl: 0, bula_date: page.bulaDate };
+    }
     const profileRef = db.collection('medication_profiles').doc(medId);
     const profileSnap = await profileRef.get();
     if (!profileSnap.exists) throw new Error('Medicamento não encontrado.');
@@ -76,6 +86,10 @@ const sum = await runBatch({
     candidates: fila, limit, maxCostBrl: cap, pauseMs: 5000, extract,
     onProgress: (s, c) => console.log(`[${s.done} ok / ${s.errors} erro] R$ ${s.costBrl.toFixed(4)} · ${c.nome}`),
 });
+if (SEM_IA && relatorio.length) {
+    const medio = relatorio.reduce((n, r) => n + r.chars_sent, 0) / relatorio.length;
+    console.log(`\nSem IA: ${relatorio.length} bulas lidas, em média ${Math.round(medio)} caracteres enviados à IA (≈ ${Math.round(medio / 3.5)} tokens).`);
+}
 console.log(`\nTerminou (${sum.stoppedBecause}): ${sum.done} extraídas, ${sum.errors} com erro, R$ ${sum.costBrl.toFixed(4)}.`);
 sum.items.filter((i) => !i.ok).forEach((i) => console.log(`ERRO ${i.nome}: ${i.error}`));
 process.exit(sum.done === 0 && sum.errors > 0 ? 1 : 0);

@@ -14,7 +14,7 @@ on:
         required: false
         default: '1'
       ia:
-        description: 'IA do lote: gemini, anthropic ou auto (roteamento da configuração)'
+        description: 'IA do lote: gemini, anthropic, auto (roteamento da configuração) ou sem-ia (só baixa e mede as bulas; não grava nada)'
         required: false
         default: 'gemini'
       simular:
