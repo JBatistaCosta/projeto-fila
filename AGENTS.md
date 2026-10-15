@@ -11,3 +11,10 @@ A skill define as regras; o schema é a fonte de verdade para campos e tipos. Ma
 
 ## Assinatura digital das receitas (visão geral do projeto)
 Ver docs/receita-assinatura-digital.md. O servidor nunca guarda certificado nem senha de médico; `assinatura.verificada=true` só é gravado depois do verificador (`functions/signing/verify.js`) aprovar.
+
+## Receita médica: tipo de receita, busca e impressão
+Visão geral e decisões de outubro/2026: docs/receita-melhorias-2026-10.md (detalhes técnicos em docs/modulo-receitas-medicas.md).
+- Tipo de receita vem da **lista da Portaria 344/98 pelo princípio ativo** (`public/src/utils/controlledSubstances.js`, dados de `public/src/data/portaria344.js`, gerados da RDC da Anvisa); a CMED só traz a tarja. Listas mudam por RDC: regenerar com `scripts/gerar-listas-portaria344.py` e rodar os testes. Nunca trocar o código de lista que o catálogo já informa.
+- Dicionários da CMED existem em **duas cópias idênticas** (`public/src/utils/cmedDictionaries.js` e `functions/cmedDictionaries.js`, mais os analisadores `presentationParser.js` e `functions/cmedParser.js`): alterar as duas e subir `DICT_VERSION`; `presentationParser.test.mjs` confere a paridade.
+- Impressão: teto de itens por folha (9 comum, 3 especial) + paginação pela altura real (`printPagination.js`); nome da medicação em `NOME_RECEITA` (`medDisplay.js`).
+- Testes: `node --test public/src/utils/*.test.mjs public/src/ui/*.test.mjs`; navegador: `tests/browser/printPagination.e2e.mjs`.
