@@ -107,7 +107,7 @@ test('medDisplayLines: packaging false tira a quantidade por embalagem; a concen
     const receita = lines(d, 'Donaren', { packaging: false });
     assert.equal(receita.title, 'Donaren');
     assert.equal(receita.presentation, 'Comprimido revestido');            // receita: só a forma
-    assert.equal(receita.substances, 'Cloridrato De Trazodona 50 mg');     // concentração junto da substância
+    assert.equal(receita.substances, 'Cloridrato de Trazodona 50 mg');     // concentração junto da substância
 });
 
 test('medDisplayLines: sem nome comercial a concentração também fica junto da substância (título)', () => {
@@ -122,11 +122,11 @@ test('medDisplayLines (receita): concentrationInTitle põe a concentração junt
     const l = lines(d, 'Donaren', { packaging: false, concentrationInTitle: true });
     assert.equal(l.title, 'Donaren 50 mg');
     assert.equal(l.presentation, 'Comprimido revestido');
-    assert.equal(l.substances, 'Cloridrato De Trazodona');
+    assert.equal(l.substances, 'Cloridrato de Trazodona');
     // sem a opção, o comportamento da tela não muda
     const tela = lines(d, 'Donaren');
     assert.equal(tela.title, 'Donaren');
-    assert.equal(tela.substances, 'Cloridrato De Trazodona 50 mg');
+    assert.equal(tela.substances, 'Cloridrato de Trazodona 50 mg');
 });
 
 test('medDisplayLines (receita): líquido mantém a concentração do produto no título; sem concentração, só a marca', () => {

@@ -7,6 +7,7 @@
 // não mudem se o catálogo for atualizado. Funções puras, sem DOM.
 
 import { humanizePresentation } from './presentationText.js';
+import { formatMedicalName, formatBrandName } from './medicalName.js';
 
 const clean = (s) => String(s ?? '').replace(/\s+/g, ' ').trim();
 
@@ -103,28 +104,32 @@ export const NOME_RECEITA = { packaging: false, concentrationInTitle: true };
  */
 export function medDisplayLines(display, fallbackName = '', { packaging = true, concentrationInTitle = false } = {}) {
     if (!display || (!display.brand && !display.generic)) return { title: clean(fallbackName), presentation: '', substances: '' };
-    const subs = display.substances || [];
+    // Nomes gravados no catálogo vêm com "De", "Xr"...: padroniza na exibição (só nomes; concentrações ficam como estão)
+    const nome = formatMedicalName;
+    const brandName = display.brand ? formatBrandName(display.brand) : display.brand;   // marca: conservador (respeita grafia gravada)
+    const genericName = display.generic ? nome(display.generic) : display.generic;
+    const subs = (display.substances || []).map(s => ({ ...s, name: nome(s.name) }));
     let title;
     // Receita impressa, nome comercial com UMA substância: "Donaren 50 mg" (concentração junto do nome, mesma formatação)
     // e a linha de baixo só com a substância, sem repetir a concentração. Associações mantêm a dose de cada substância.
-    if (concentrationInTitle && display.brand && subs.length === 1) {
+    if (concentrationInTitle && brandName && subs.length === 1) {
         const conc = display.concentration || subs[0].dosage;
         return {
-            title: [display.brand, conc].filter(Boolean).join(' '),
+            title: [brandName, conc].filter(Boolean).join(' '),
             presentation: humanizePresentation(display.presentation, { packaging }),
             substances: subs[0].name,
         };
     }
-    if (display.brand) {
+    if (brandName) {
         // Com linha de formulação (todas as substâncias com concentração), a concentração sai do título: mais limpo
         const formulationShown = subs.length > 0 && subs.every(s => s.dosage);
-        title = formulationShown ? display.brand : [display.brand, display.concentration].filter(Boolean).join(' ');
+        title = formulationShown ? brandName : [brandName, display.concentration].filter(Boolean).join(' ');
     } else if (subs.length >= 2 && subs.every(s => s.dosage)) {
         title = joinSubstances(subs);   // genérico composto: cada substância com a sua concentração
     } else {
-        title = [display.generic, display.concentration].filter(Boolean).join(' ');
+        title = [genericName, display.concentration].filter(Boolean).join(' ');
     }
-    const substances = display.brand && subs.length ? joinSubstances(subs) : '';
+    const substances = brandName && subs.length ? joinSubstances(subs) : '';
     return { title, presentation: humanizePresentation(display.presentation, { packaging }), substances };
 }
 

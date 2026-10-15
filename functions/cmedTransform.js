@@ -83,14 +83,20 @@ const MEDICAL_UPPERCASE = new Set([
     'BCG', 'MMR', 'HPV', 'DTP',
     // Marcadores infecciosos / biologia molecular
     'DNA', 'RNA', 'PCR', 'HIV', 'HCV', 'HBV', 'CMV',
+    // Liberação modificada / forma (XR = extended release, MR = modified release, SR = sustained release...)
+    'XR', 'XL', 'SR', 'MR', 'ER', 'CR', 'LA', 'LP', 'AP', 'CD', 'ODT', 'HFA',
+    // Associações / siglas de uso comum em nomes
+    'HCT', 'AAS', 'DC', 'FURP', 'CPHD', 'BD',
 ]);
 
 // Preposições / conectivos PT-BR — minúsculas exceto quando primeira palavra
 const PT_BR_LOWERCASE = new Set([
     'DE', 'DO', 'DA', 'DOS', 'DAS',
-    'E', 'COM', 'SEM', 'EM', 'NO', 'NA', 'NOS', 'NAS',
-    'PARA', 'POR', 'A', 'O', 'AS', 'OS',
+    'E', 'OU', 'COM', 'SEM', 'EM', 'NO', 'NA', 'NOS', 'NAS',
+    'PARA', 'POR', 'AO', 'AOS', 'A', 'O', 'AS', 'OS',
 ]);
+// "A" e "O" também são letras de nomes ("Vitamina A", "Hepatite A"): só viram artigo no MEIO do nome
+const ARTIGOS_SO_NO_MEIO = new Set(['A', 'O']);
 
 // Modificadores de forma farmacêutica — sempre minúsculas
 const PHARMA_FORM_LOWERCASE = new Set([
@@ -127,8 +133,10 @@ function formatMedicalName(str) {
     if (!str || typeof str !== 'string') return str ?? '';
     const words = str.trim().toLowerCase().split(/\s+/);
     return words.map((word, idx) => {
-        const clean = word.replace(/[^a-z0-9]/gi, '').toUpperCase();
+        // mantém letras acentuadas: "injetável", "mastigável", "tópico" precisam casar com a lista de formas
+        const clean = word.replace(/[^a-z0-9à-ÿ]/gi, '').toUpperCase();
         const isFirst = idx === 0;
+        const isLast = idx === words.length - 1;
 
         // Siglas com casing misto especial (exceções antes das regras gerais)
         if (clean === 'HCG')  return 'hCG';
@@ -146,11 +154,43 @@ function formatMedicalName(str) {
         if (UNIT_LOWERCASE.has(clean)) return word.toLowerCase();
         if (UNIT_VOLUME_CASE[clean]) return UNIT_VOLUME_CASE[clean];
 
-        // 4. Preposições PT-BR — minúsculas, exceto quando primeira palavra
-        if (!isFirst && PT_BR_LOWERCASE.has(clean)) return word.toLowerCase();
+        // 4. Preposições PT-BR — minúsculas, exceto quando primeira palavra ("A"/"O" também não valem no fim)
+        if (!isFirst && PT_BR_LOWERCASE.has(clean) && !(isLast && ARTIGOS_SO_NO_MEIO.has(clean))) return word.toLowerCase();
 
-        // 5. Padrão: Title Case
+        // 5. "A"/"O" no fim do nome são letras ("Vitamina A")
+        if (isLast && !isFirst && ARTIGOS_SO_NO_MEIO.has(clean)) return word.toUpperCase();
+
+        // 6. Padrão: Title Case
         return word.charAt(0).toUpperCase() + word.slice(1);
+    }).join(' ');
+}
+
+// Siglas que valem também em NOME COMERCIAL (fora daqui ficam as ambíguas em marcas: LA, AP, CD, CR)
+const MARCA_UPPERCASE = new Set([
+    'XR', 'XL', 'SR', 'MR', 'ER', 'LP', 'ODT', 'HFA', 'HCT', 'BD', 'DC', 'AAS', 'FURP', 'CPHD',
+    'NPH', 'LH', 'FSH', 'TSH', 'HIV', 'HPV', 'BCG', 'DNA', 'RNA', 'PCR', 'IV', 'IM', 'UI',
+]);
+
+// Nome comercial: texto cru em CAIXA ALTA vira Title Case; texto já com minúsculas é respeitado e só recebe
+// preposições em minúsculas e siglas conhecidas. ⚠️ Em sync com formatBrandName de public/src/utils/medicalName.js.
+function formatTradeName(str) {
+    if (!str || typeof str !== 'string') return str ?? '';
+    const trimmed = str.trim();
+    const cru = !/[a-zà-ÿ]/.test(trimmed);
+    const words = trimmed.split(/\s+/);
+    return words.map((word, idx) => {
+        const clean = word.replace(/[^a-z0-9à-ÿ]/gi, '').toUpperCase();
+        const isFirst = idx === 0;
+        const isLast = idx === words.length - 1;
+
+        if (clean === 'HCG')  return 'hCG';
+        if (clean === 'GNRH') return 'GnRH';
+        if (MARCA_UPPERCASE.has(clean)) return word.toUpperCase();
+        if (UNIT_LOWERCASE.has(clean)) return word.toLowerCase();
+        if (UNIT_VOLUME_CASE[clean]) return UNIT_VOLUME_CASE[clean];
+        if (!isFirst && PT_BR_LOWERCASE.has(clean) && !(isLast && ARTIGOS_SO_NO_MEIO.has(clean))) return word.toLowerCase();
+        if (isLast && !isFirst && ARTIGOS_SO_NO_MEIO.has(clean)) return cru ? word.toUpperCase() : word;
+        return cru ? word.charAt(0).toUpperCase() + word.slice(1).toLowerCase() : word;
     }).join(' ');
 }
 
@@ -731,7 +771,7 @@ function transformRows(rawJson) {
         const tipoRaw = findCol(row, ['TIPO DE PRODUTO (STATUS DO PRODUTO)', 'TIPO DO PRODUTO', 'TIPO PRODUTO', 'TIPO', 'PRODUCT TYPE', 'CATEGORIA', 'CLASSIFICACAO', 'TIPO DE MEDICAMENTO']);
 
         const substance = formatMedicalName(substanceRaw);
-        const tradeName = tradeRaw ? formatMedicalName(tradeRaw) : substance;
+        const tradeName = tradeRaw ? formatTradeName(tradeRaw) : substance;
         const manufacturer = manufacturerRaw ? formatMedicalName(manufacturerRaw) : null;
         const tClass = tClassRaw ? formatTherapeuticClass(tClassRaw) : null;
 
@@ -1023,7 +1063,7 @@ function reprocessRegexFields(medData) {
 
     // Reformata nomes com casing farmacêutico
     const nameFormatted = formatMedicalName(substanceRaw);
-    const tradeNameFormatted = formatMedicalName(tradeName);
+    const tradeNameFormatted = formatTradeName(tradeName);
     const manufacturerFormatted = medData.default_manufacturer
         ? formatMedicalName(medData.default_manufacturer)
         : null;
@@ -1295,6 +1335,7 @@ module.exports = {
     parseAtcCode,
     normalizeFormName,
     formatMedicalName,
+    formatTradeName,
     parseUnitVolume,
     checkIsmpHighAlert,
     initHighAlertRules,

@@ -11,6 +11,7 @@ import { getActiveCatalogRef } from '../services/catalogResolver.js';
 import { getPrescriptionItemBadgeHtml, createStandardizedAlertHtml, getSourceBadgeHtml, createJustificationModalHtml } from '../modules/prescriptionModule.js';
 import { searchMedications, loadInstitutionalStandardizedIds } from '../services/medicationSearchService.js';
 import { formatMedicalName } from '../modules/catalogModule.js';
+import { formatBrandName } from '../utils/medicalName.js';
 export class HospitalPrescriptionModal {
     constructor(firebaseUserId) {
         this.userId = firebaseUserId;
@@ -373,7 +374,7 @@ export class HospitalPrescriptionModal {
                             const highAlert = v.is_high_alert
                                 ? `<span class="bg-rose-100 text-rose-700 px-1 py-0.5 rounded text-[9px] font-bold ml-1">ALTO RISCO</span>`
                                 : '';
-                            const tradeDisplay = formatMedicalName(v.trade_name || v.name || '');
+                            const tradeDisplay = v.trade_name ? formatBrandName(v.trade_name) : formatMedicalName(v.name || '');
                             const isExceptional = source === 'global_exceptional';
 
                             html += `
