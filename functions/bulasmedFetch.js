@@ -65,6 +65,51 @@ function parseBulasmedHtml(html) {
     };
 }
 
+
+// ── Triagem: só as seções clínicas sensíveis vão para a IA ───────────────────────────────────
+// A bula profissional segue o modelo da Anvisa, com títulos fixos em maiúsculas. O código recorta
+// essas seções (barato e previsível); o que é conteúdo clínico crítico (doses, interações,
+// contraindicações...) é lido e estruturado pela IA, depois revisado por uma pessoa.
+const norm = (t) => t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase().replace(/\s+/g, ' ').trim();
+
+const SECOES_SENSIVEIS = [
+    'IDENTIFICACAO DO MEDICAMENTO', 'INDICACOES', 'CARACTERISTICAS FARMACOLOGICAS', 'CONTRAINDICACOES',
+    'ADVERTENCIAS E PRECAUCOES', 'INTERACOES MEDICAMENTOSAS', 'POSOLOGIA E MODO DE USAR',
+    'REACOES ADVERSAS', 'SUPERDOSE',
+];
+// Títulos de nível 1 conhecidos, para saber onde cada seção termina.
+const FIM_DE_SECAO = [
+    ...SECOES_SENSIVEIS, 'INFORMACOES TECNICAS AOS PROFISSIONAIS DE SAUDE', 'RESULTADOS DE EFICACIA',
+    'CUIDADOS DE ARMAZENAMENTO DO MEDICAMENTO', 'DIZERES LEGAIS',
+];
+
+/**
+ * Devolve { text, sections, fullChars, keptChars }. Se menos de 3 seções forem reconhecidas
+ * (ex.: bula do paciente, que tem outros títulos), devolve o texto inteiro: nada se perde.
+ */
+function selectSensitiveSections(fullText) {
+    const lines = fullText.split('\n');
+    const marcas = [];                      // { i, titulo }
+    lines.forEach((l, i) => {
+        const t = norm(l);
+        if (FIM_DE_SECAO.includes(t)) marcas.push({ i, titulo: t });
+    });
+    const achadas = marcas.filter(m => SECOES_SENSIVEIS.includes(m.titulo));
+    if (achadas.length < 3) {
+        return { text: fullText, sections: [], fullChars: fullText.length, keptChars: fullText.length, filtered: false };
+    }
+    const partes = [];
+    const nomes = [];
+    marcas.forEach((m, k) => {
+        if (!SECOES_SENSIVEIS.includes(m.titulo) || nomes.includes(m.titulo)) return;
+        const fim = k + 1 < marcas.length ? marcas[k + 1].i : lines.length;
+        partes.push(lines.slice(m.i, fim).join('\n').trim());
+        nomes.push(m.titulo);
+    });
+    const text = partes.join('\n\n');
+    return { text, sections: nomes, fullChars: fullText.length, keptChars: text.length, filtered: true };
+}
+
 /** Baixa e interpreta a página (ISO-8859-1). Lança erro com mensagem clara em português. */
 async function fetchBulasmed(url, fetchImpl = fetch) {
     if (!isBulasmedUrl(url)) throw new Error('Endereço não é de uma bula do BulasMed.');
@@ -81,4 +126,4 @@ async function fetchBulasmed(url, fetchImpl = fetch) {
     return { ...parsed, url };
 }
 
-module.exports = { PREFIXO, isBulasmedUrl, htmlToText, parseBulasmedHtml, fetchBulasmed };
+module.exports = { PREFIXO, isBulasmedUrl, htmlToText, parseBulasmedHtml, selectSensitiveSections, fetchBulasmed };

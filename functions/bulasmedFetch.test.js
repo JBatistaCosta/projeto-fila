@@ -42,3 +42,19 @@ test('fetch decodifica ISO-8859-1 e recusa url estranha sem tocar a rede', async
     assert.match(r.text, /Indicação/);
     await assert.rejects(() => fetchBulasmed('https://evil.test/a.htm', () => { throw new Error('rede'); }), /não é de uma bula/);
 });
+
+test('triagem: recorta só as seções clínicas e cai para o texto inteiro se não reconhecer o modelo', () => {
+    const { selectSensitiveSections } = require('./bulasmedFetch.js');
+    const bula = ['IDENTIFICAÇÃO DO MEDICAMENTO', 'Dipirona 500 mg', 'RESULTADOS DE EFICÁCIA', 'estudo longo...',
+        'INDICAÇÕES', 'Dor e febre', 'CONTRAINDICAÇÕES', 'Alergia', 'POSOLOGIA E MODO DE USAR', '1 comprimido 6/6h',
+        'CUIDADOS DE ARMAZENAMENTO DO MEDICAMENTO', 'Guardar fresco', 'DIZERES LEGAIS', 'MS 1.234'].join('\n');
+    const r = selectSensitiveSections(bula);
+    assert.equal(r.filtered, true);
+    assert.match(r.text, /Dor e febre/);
+    assert.match(r.text, /6\/6h/);
+    assert.doesNotMatch(r.text, /estudo longo|Guardar fresco|MS 1\.234/);
+    const paciente = 'PARA QUE ESTE MEDICAMENTO É INDICADO?\nDor.\nCOMO DEVO USAR ESTE MEDICAMENTO?\n1 comprimido.';
+    const r2 = selectSensitiveSections(paciente);
+    assert.equal(r2.filtered, false);
+    assert.equal(r2.text, paciente);
+});

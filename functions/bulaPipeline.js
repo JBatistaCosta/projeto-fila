@@ -12,7 +12,7 @@ const {
     loadTargetContext, buildPrompt, callGemini,
     FIELD_SCHEMA, geminiKey, ALLOWED_CORS_ORIGINS,
 } = require("./aiEnrichment.js");
-const { fetchBulasmed } = require("./bulasmedFetch.js");
+const { fetchBulasmed, selectSensitiveSections } = require("./bulasmedFetch.js");
 
 
 /** Núcleo comum: monta o prompt, chama a IA e grava o resultado em bula_extraction (para revisão). */
@@ -167,6 +167,8 @@ const extractBulaFromBulasMed = onCall(
         if (page.text.length < 200) {
             throw new HttpsError('failed-precondition', `Texto da bula muito curto (${page.text.length} caracteres).`);
         }
+        // Triagem: a IA só lê as seções clínicas sensíveis (menos custo e mais foco).
+        const triage = selectSensitiveSections(page.text);
 
         await profileRef.set({
             bula_extraction: { status: 'processing', started_at: FieldValue.serverTimestamp(), source_path: url },
@@ -176,11 +178,12 @@ const extractBulaFromBulasMed = onCall(
                 type: 'bulasmed', url,
                 bula_date: page.bulaDate, audience: page.audience,
                 name: page.name, manufacturer: page.manufacturer,
+                sections_sent: triage.sections, chars_full: triage.fullChars, chars_sent: triage.keptChars,
             };
             const out = await runExtraction({
-                db, profileRef, profileSnap, medId, text: page.text, taskType: 'bula_bulasmed', source,
+                db, profileRef, profileSnap, medId, text: triage.text, taskType: 'bula_bulasmed', source,
             });
-            return { success: true, ...out, bula_date: page.bulaDate, audience: page.audience };
+            return { success: true, ...out, chars_full: triage.fullChars, chars_sent: triage.keptChars, bula_date: page.bulaDate, audience: page.audience };
         } catch (err) {
             logger.error(`[BulaPipeline] BulasMed ${medId}:`, err);
             await profileRef.set({
