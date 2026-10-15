@@ -26,7 +26,7 @@ if (!admin.apps.length) {
 }
 
 const db = admin.firestore();
-const { formatMedicalName, normalizeFormName } = require('./cmedTransform.js');
+const { formatMedicalName, formatTradeName, normalizeFormName } = require('./cmedTransform.js');
 
 const DRY_RUN = process.argv.includes('--dryRun');
 const RUN_ID  = `reformat_${new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19)}`;
@@ -66,7 +66,7 @@ async function reformatProfiles() {
             const cmed = data.cmed || {};
 
             const newName       = cmed.name       ? formatMedicalName(cmed.name)       : null;
-            const newTrade      = cmed.trade_name  ? formatMedicalName(cmed.trade_name)  : null;
+            const newTrade      = cmed.trade_name  ? formatTradeName(cmed.trade_name)  : null;
             const newManuf      = cmed.manufacturer? formatMedicalName(cmed.manufacturer): null;
             const newFormNorm   = cmed.form        ? normalizeFormName(cmed.form)        : null;
             const newNameLower  = newName  ? newName.toLowerCase()  : null;

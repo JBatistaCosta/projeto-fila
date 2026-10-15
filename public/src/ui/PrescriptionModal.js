@@ -53,6 +53,7 @@ import { PrescriptionView } from './PrescriptionView.js';
 import { Toast } from './toast.js';
 import { getPrescriptionItemBadgeHtml, getSourceBadgeHtml } from '../modules/prescriptionModule.js';
 import { formatMedicalName } from '../modules/catalogModule.js';
+import { formatBrandName } from '../utils/medicalName.js';
 import { bodySurfaceArea } from '../utils/bodySurface.js';
 import { parseAllergies, describeCondition, ASPECTS } from '../utils/caseLogic.js';
 import { applyCasesToItem, buildCaseResult } from '../utils/caseItem.js';
@@ -672,7 +673,7 @@ export class PrescriptionModal {
                                 ? `<span class="text-violet-500 shrink-0" title="Nos seus favoritos">&#9733;</span>`
                                 : `<button type="button" class="btn-add-fav text-slate-300 hover:text-violet-500 transition shrink-0" data-med-id="${esc(id)}" title="Adicionar aos Favoritos">&#9734;</button>`;
 
-                            const tradeDisplay = formatMedicalName(v.trade_name || v.name || '');
+                            const tradeDisplay = v.trade_name ? formatBrandName(v.trade_name) : formatMedicalName(v.name || '');
                             const genericDisplay = v.trade_name && v.trade_name !== v.name
                                 ? formatMedicalName(v.name)
                                 : '';

@@ -22,7 +22,7 @@ const page = `<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"></he
  const config = { nomeMantenedora: 'PREFEITURA MUNICIPAL', nomeSecundaria: 'SECRETARIA DE SAÚDE', nomeInstituicao: 'UPA Dr. Fulano', endereco: 'Av. Principal, 1000', cidade: 'Exemplo', uf: 'SP', contato1: '(11) 3000-0000' };
  // monta o HTML de impressão de um documento e o abre num iframe: o teste mede cada folha do HTML real
  window.render = (n, usage, printType, withCid = printType === 'ESPECIAL', rich = false) => {
-   const items = Array.from({ length: n }, (_, i) => ({ name: 'Medicamento ' + (i + 1), display: rich ? { brand: 'Marca' + (i + 1), presentation: '500 mg · comprimido · CT BL 20', substances: [{ name: 'Princípio Ativo ' + (i + 1), dosage: '500 mg' }] } : null, usage, total: '30 comprimidos', cid: withCid ? 'F41.1' : '', cid_name: 'Ansiedade' }));
+   const items = Array.from({ length: n }, (_, i) => ({ name: 'Medicamento ' + (i + 1), display: rich ? { brand: 'Succinato de Metoprolol Genérico Marca Longa XR ' + (i + 1), concentration: '150 mg', presentation: '500 mg · comprimido · CT BL 20', substances: [{ name: 'Princípio Ativo ' + (i + 1), dosage: '500 mg' }] } : null, usage, total: '30 comprimidos', cid: withCid ? 'F41.1' : '', cid_name: 'Ansiedade' }));
    const html = PrescriptionView.getPrintDocumentsHTML(data, config, { displayName: 'x' }, [{ items, printType, title: null, note: '', verification: ver }]);
    const f = document.createElement('iframe'); f.style.cssText = 'width:297mm;height:210mm;border:0'; document.body.appendChild(f);
    f.contentDocument.open(); f.contentDocument.write(html); f.contentDocument.close();
@@ -42,6 +42,7 @@ const page = `<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"></he
    const sp = document.createElement('span'); sp.style.cssText = 'display:inline-block;width:0;height:0'; line.querySelector('.med-name').prepend(sp);
    probe.baseline = r(sp).bottom; sp.remove();
    probe.dotsBottom = r(line.querySelector('.med-dots')).bottom;
+   probe.qtyRight = r(line.querySelector('.med-qty')).right; probe.boxRight = r(line.closest('.prescription-border')).right; probe.dotsW = r(line.querySelector('.med-dots')).width;
    sheets.probe = probe;
    return { sheets: [...sheets], probe };
  };
@@ -110,6 +111,9 @@ assert.ok(lastProbe.subTop > lastProbe.nameTop + 8, 'o princípio ativo continua
 step('impressão: número do item, nome da medicação e total na mesma linha (princípio ativo abaixo)');
 assert.ok(Math.abs(lastProbe.dotsBottom - lastProbe.baseline) <= 1, `pontilhado fora da base da linha: ${JSON.stringify(lastProbe)}`);
 step('impressão: a linha pontilhada fica na base (linha de base) do texto da medicação');
+assert.ok(lastProbe.qtyRight <= lastProbe.boxRight, `o total passou da caixa: ${JSON.stringify(lastProbe)}`);
+assert.ok(lastProbe.dotsW >= 10, `pontilhado sumiu com forma longa: ${JSON.stringify(lastProbe)}`);
+step('impressão: forma longa ("liberação prolongada") quebra de linha sem empurrar o total para fora da caixa e o pontilhado continua visível');
 
 if (process.env.SHOTS) { await pg.setViewportSize({ width: 1200, height: 900 }); }
 await browser.close(); srv.close();

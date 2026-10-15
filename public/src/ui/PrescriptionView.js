@@ -55,10 +55,10 @@ const PRINT_CSS = `
                        o princípio ativo e a apresentação continuam abaixo, dentro de .med-name */
                     .med-line { display: flex; align-items: baseline; font-weight: bold; font-size: 10pt; width: 100%; }
                     .med-num { margin-right: 5px; min-width: 20px; }
-                    .med-name { flex-shrink: 0; white-space: pre-wrap; max-width: 85%; line-height: 1.2; } /* Suporte Multilinha */
+                    .med-name { flex: 0 1 auto; min-width: 0; white-space: pre-wrap; max-width: 64%; line-height: 1.2; } /* Suporte Multilinha; encolhe e quebra linha em vez de empurrar o total para fora da caixa (formas longas: "liberação prolongada") */
                     .med-pres { font-style: italic; font-weight: normal; font-size: 8pt; }
                     .med-subst { display: block; font-weight: normal; font-size: 8pt; line-height: 1.2; }
-                    .med-dots { flex-grow: 1; border-bottom: 1px dotted #000; margin: 0 4px; } /* sem deslocamento: o pontilhado fica na base (baseline) da linha do nome, como o tracejado de um sumário */
+                    .med-dots { flex-grow: 1; min-width: 12px; border-bottom: 1px dotted #000; margin: 0 4px; } /* sem deslocamento: o pontilhado fica na base (baseline) da linha do nome, como o tracejado de um sumário */
                     .med-qty { flex-shrink: 0; white-space: nowrap; }
                     .med-instruction { display: block; font-size: 9pt; margin-top: 2px; color: #000; margin-left: 25px; font-weight: normal; text-align: justify; white-space: pre-wrap; line-height: 1.3; }
                     
