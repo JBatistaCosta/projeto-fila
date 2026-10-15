@@ -18,6 +18,16 @@ test('pickCandidates: um por grupo, pula já extraídos e sem bula no índice', 
     assert.equal(c[0].url, 'https://x/1/dipirona.htm');
 });
 
+test('pickCandidates: fichas sem grupo com a mesma bula entram uma vez só', () => {
+    const c = pickCandidates([
+        prof('a', 'Dipirona'),
+        prof('b', 'Dipirona'),
+        prof('c', 'Ibuprofeno', { bula_extraction: { status: 'ready_review' } }),
+        prof('d', 'Ibuprofeno'),
+    ], INDEX, P);
+    assert.deepEqual(c.map((x) => x.medId), ['a']);
+});
+
 const lista = (n) => Array.from({ length: n }, (_, i) => ({ medId: 'm' + i, url: 'u' + i, nome: 'n' + i }));
 const sem = { sleep: async () => {} };
 
