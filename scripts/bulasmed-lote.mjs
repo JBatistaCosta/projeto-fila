@@ -19,6 +19,8 @@ process.env.GCLOUD_PROJECT ??= 'fila-atendimento-472912';
 const { values: a } = parseArgs({ options: { limit: { type: 'string', default: '10' }, cap: { type: 'string', default: '1' }, dry: { type: 'boolean', default: false } }, strict: false });
 const limit = Math.max(1, Math.min(200, Number(a.limit) || 10));
 const cap = Math.max(0.1, Number(a.cap) || 1);
+// BULA_PROVIDER=gemini|anthropic força a IA do lote; vazio = roteamento da configuração
+const FORCE_PROVIDER = ['gemini', 'anthropic'].includes(process.env.BULA_PROVIDER) ? process.env.BULA_PROVIDER : undefined;
 
 const admin = require('../functions/node_modules/firebase-admin');
 if (!admin.apps.length) admin.initializeApp({ projectId: 'fila-atendimento-472912', credential: admin.credential.applicationDefault() });
@@ -62,7 +64,7 @@ async function extract(medId, url) {
     try {
         const source = { type: 'bulasmed', url, bula_date: page.bulaDate, audience: page.audience, name: page.name, manufacturer: page.manufacturer,
             sections_sent: triage.sections, chars_full: triage.fullChars, chars_sent: triage.keptChars, run: 'github-actions' };
-        const out = await runExtraction({ db, profileRef, profileSnap, medId, text: triage.text, taskType: 'bula_bulasmed', source });
+        const out = await runExtraction({ db, profileRef, profileSnap, medId, text: triage.text, taskType: 'bula_bulasmed', source, forceProvider: FORCE_PROVIDER });
         return { ...out, bula_date: page.bulaDate };
     } catch (err) {
         await profileRef.set({ bula_extraction: { status: 'error', error_message: String(err.message).slice(0, 500), failed_at: admin.firestore.FieldValue.serverTimestamp() } }, { merge: true }).catch(() => {});

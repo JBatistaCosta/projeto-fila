@@ -16,7 +16,7 @@ const { fetchBulasmed, selectSensitiveSections } = require("./bulasmedFetch.js")
 
 
 /** Núcleo comum: monta o prompt, chama a IA e grava o resultado em bula_extraction (para revisão). */
-async function runExtraction({ db, profileRef, profileSnap, medId, text, taskType, source }) {
+async function runExtraction({ db, profileRef, profileSnap, medId, text, taskType, source, forceProvider }) {
     const profile = profileSnap.data();
     const target  = profile.substance_group_id ? 'group' : 'profile';
     const targetId = profile.substance_group_id || medId;
@@ -25,7 +25,8 @@ async function runExtraction({ db, profileRef, profileSnap, medId, text, taskTyp
     // Solicita um conjunto amplo de campos (extrair tudo da bula)
     const fields = Object.keys(FIELD_SCHEMA);
     const settings = await getAiSettings(db);
-    const provider = resolveProvider('auto', fields, settings);
+    // forceProvider (ex.: lote do GitHub) ignora o roteamento; sem ele vale o roteamento da configuração
+    const provider = forceProvider || resolveProvider('auto', fields, settings);
     const providerCfg = settings.providers?.[provider];
     if (!providerCfg || providerCfg.enabled === false) {
         throw new Error(`Provedor ${provider} não habilitado.`);
