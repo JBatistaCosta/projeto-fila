@@ -60,7 +60,7 @@ async function extract(medId, url) {
     if (SEM_IA) {
         const page = await fetchBulasmed(url);
         const t = selectSensitiveSections(page.text);
-        relatorio.push({ url, chars_full: t.fullChars, chars_sent: t.keptChars });
+        relatorio.push({ url: page.url, chars_full: t.fullChars, chars_sent: t.keptChars });
         console.log(`   ${page.name || url} · ${page.audience} · atualizada ${page.bulaDate || '?'} · seções ${t.sections.length} · ${t.fullChars} → ${t.keptChars} caracteres`);
         return { cost_brl: 0, bula_date: page.bulaDate };
     }
@@ -70,9 +70,9 @@ async function extract(medId, url) {
     const page = await fetchBulasmed(url);
     if (page.text.length < 200) throw new Error(`Texto muito curto (${page.text.length}).`);
     const triage = selectSensitiveSections(page.text);
-    await profileRef.set({ bula_extraction: { status: 'processing', started_at: admin.firestore.FieldValue.serverTimestamp(), source_path: url } }, { merge: true });
+    await profileRef.set({ bula_extraction: { status: 'processing', started_at: admin.firestore.FieldValue.serverTimestamp(), source_path: page.url } }, { merge: true });
     try {
-        const source = { type: 'bulasmed', url, bula_date: page.bulaDate, audience: page.audience, name: page.name, manufacturer: page.manufacturer,
+        const source = { type: 'bulasmed', url: page.url, bula_date: page.bulaDate, audience: page.audience, name: page.name, manufacturer: page.manufacturer,
             sections_sent: triage.sections, chars_full: triage.fullChars, chars_sent: triage.keptChars, run: 'github-actions' };
         const out = await runExtraction({ db, profileRef, profileSnap, medId, text: triage.text, taskType: 'bula_bulasmed', source, forceProvider: FORCE_PROVIDER });
         return { ...out, bula_date: page.bulaDate };

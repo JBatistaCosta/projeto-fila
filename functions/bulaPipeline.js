@@ -175,11 +175,11 @@ const extractBulaFromBulasMed = onCall(
         const triage = selectSensitiveSections(page.text);
 
         await profileRef.set({
-            bula_extraction: { status: 'processing', started_at: FieldValue.serverTimestamp(), source_path: url },
+            bula_extraction: { status: 'processing', started_at: FieldValue.serverTimestamp(), source_path: page.url },
         }, { merge: true });
         try {
             const source = {
-                type: 'bulasmed', url,
+                type: 'bulasmed', url: page.url,
                 bula_date: page.bulaDate, audience: page.audience,
                 name: page.name, manufacturer: page.manufacturer,
                 sections_sent: triage.sections, chars_full: triage.fullChars, chars_sent: triage.keptChars,

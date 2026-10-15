@@ -53,6 +53,9 @@ function parseBulasmedHtml(html) {
 
     const dataBr = (html.match(/<div class="date">\s*Atualizado em\s*(\d{2})\/(\d{2})\/(\d{4})/i) || []);
     const bulaDate = dataBr[3] ? `${dataBr[3]}-${dataBr[2]}-${dataBr[1]}` : null;
+    // A página do paciente traz uma aba "Bula do profissional" com outro endereço (outro número)
+    const aba = html.match(/<a\s[^>]*href="([^"]+)"[^>]*class="tab tabProf"|<a\s[^>]*class="tab tabProf"[^>]*href="([^"]+)"/i);
+    const proUrl = aba ? (aba[1] || aba[2]) : null;
     const titulo = html.match(/<h1[^>]*class="pHeader"[^>]*>([\s\S]*?)<div/i);
     const fab = html.match(/<h3[^>]*itemprop="manufacturer"[^>]*>([\s\S]*?)<\/h3>/i);
     return {
@@ -60,6 +63,7 @@ function parseBulasmedHtml(html) {
         bulaDate,
         name: titulo ? htmlToText(titulo[1]) : null,
         manufacturer: fab ? htmlToText(fab[1]) : null,
+        professionalUrl: isBulasmedUrl(proUrl) ? proUrl : null,
         audience: /Bula do profissional/i.test(html.slice(0, html.indexOf('<article'))) &&
             /<span class="tab active tabProf">/i.test(html) ? 'profissional' : 'paciente',
     };
@@ -110,9 +114,8 @@ function selectSensitiveSections(fullText) {
     return { text, sections: nomes, fullChars: fullText.length, keptChars: text.length, filtered: true };
 }
 
-/** Baixa e interpreta a página (ISO-8859-1). Lança erro com mensagem clara em português. */
-async function fetchBulasmed(url, fetchImpl = fetch) {
-    if (!isBulasmedUrl(url)) throw new Error('Endereço não é de uma bula do BulasMed.');
+/** Baixa e interpreta UMA página (ISO-8859-1). Lança erro com mensagem clara em português. */
+async function fetchPage(url, fetchImpl) {
     const res = await fetchImpl(url, {
         headers: { 'User-Agent': USER_AGENT, 'Accept-Language': 'pt-BR' },
         redirect: 'error',
@@ -124,6 +127,23 @@ async function fetchBulasmed(url, fetchImpl = fetch) {
     const parsed = parseBulasmedHtml(html);
     if (!parsed) throw new Error('Não consegui ler o texto da bula (a página mudou de formato?).');
     return { ...parsed, url };
+}
+
+/**
+ * Baixa a bula. Se o endereço for o da bula do PACIENTE e existir a do PROFISSIONAL (mais completa:
+ * farmacocinética, superdose, interações), segue para ela com mais UM pedido. `url` no resultado é
+ * o endereço realmente usado; se a do profissional falhar, fica com a do paciente.
+ */
+async function fetchBulasmed(url, fetchImpl = fetch, { preferProfessional = true } = {}) {
+    if (!isBulasmedUrl(url)) throw new Error('Endereço não é de uma bula do BulasMed.');
+    const page = await fetchPage(url, fetchImpl);
+    if (preferProfessional && page.audience !== 'profissional' && page.professionalUrl && page.professionalUrl !== url) {
+        try {
+            const pro = await fetchPage(page.professionalUrl, fetchImpl);
+            if (pro.audience === 'profissional') return { ...pro, requestedUrl: url };
+        } catch { /* sem a do profissional: usa a do paciente */ }
+    }
+    return page;
 }
 
 module.exports = { PREFIXO, isBulasmedUrl, htmlToText, parseBulasmedHtml, selectSensitiveSections, fetchBulasmed };
