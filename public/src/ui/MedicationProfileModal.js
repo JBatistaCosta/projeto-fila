@@ -400,7 +400,28 @@ export class MedicationProfileModal {
                            class="block text-slate-400 hover:text-slate-200 underline text-xs"
                            title="Site de terceiros. O próprio site avisa que é um registro histórico, que pode estar desatualizado e que não substitui a bula oficial.">
                             📄 Bula (referência secundária, BulasMed) ↗
-                        </a>`;
+                        </a>
+                        <button type="button" id="mp-bulasmed-extract"
+                           class="mt-1 text-xs px-2 py-1 rounded bg-violet-700 hover:bg-violet-600 text-white"
+                           title="Lê esta bula no BulasMed e pede à IA os campos clínicos (reações, doses, interações etc.). Vai para revisão; nada é publicado sozinho. Custo médio: ~R$ 0,01.">
+                            ✨ Extrair dados com IA a partir desta bula
+                        </button>
+                        <span id="mp-bulasmed-extract-status" class="block text-[10px] text-slate-400 mt-1"></span>`;
+                    bulasmedSlot.querySelector('#mp-bulasmed-extract').addEventListener('click', async (ev) => {
+                        const btn = ev.currentTarget;
+                        const st = bulasmedSlot.querySelector('#mp-bulasmed-extract-status');
+                        btn.disabled = true;
+                        st.textContent = 'Lendo a bula e consultando a IA… (até 1 minuto)';
+                        try {
+                            const { extractBulaFromBulasMed } = await import('../services/medicationProfileService.js');
+                            const r = await extractBulaFromBulasMed(this.medId, url);
+                            st.textContent = `✓ Pronto (R$ ${Number(r.cost_brl || 0).toFixed(4)}, bula de ${r.bula_date || 'data desconhecida'}). Reabrindo para revisão…`;
+                            setTimeout(() => { this.close(); new MedicationProfileModal(this.medId).open(); }, 1200);
+                        } catch (err) {
+                            btn.disabled = false;
+                            st.textContent = `✗ ${err.message}`;
+                        }
+                    });
                 })
                 .catch(() => { /* sem o índice, só não mostra o link */ });
         }
@@ -514,6 +535,10 @@ export class MedicationProfileModal {
                     <strong>${protoCount}</strong> protocolos, <strong>${refCount}</strong> referências.
                     Custo: R$ ${(bulaExtraction.cost_brl || 0).toFixed(4)} ·
                     Provedor: ${escape(bulaExtraction.provider || '?')}
+                    ${bulaExtraction.source?.type === 'bulasmed'
+                        ? `<br>Fonte: <a href="${escape(bulaExtraction.source.url)}" target="_blank" rel="noopener" class="underline text-violet-300">BulasMed</a>
+                           (bula ${escape(bulaExtraction.source.audience || '')} atualizada em ${escape(bulaExtraction.source.bula_date || 'data desconhecida')}; referência secundária, confira com a bula oficial)`
+                        : ''}
                 </p>
                 <p class="text-[10px] text-slate-500">
                     Estas sugestões aplicam-se ao <strong>grupo</strong> deste medicamento.
