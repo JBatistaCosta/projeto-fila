@@ -14,6 +14,7 @@ const { enrichMedicationProfile, enrichBatch, saveAiSuggestions } = require("./a
 const { onBulaUpload } = require("./bulaPipeline.js");
 const { reparseCmedPresentations, markUnknownTokenResolved } = require("./cmedReparse.js");
 const { fetchBulaAnvisa } = require("./fetchBulaAnvisa.js");
+const { bulaBatchLinksDaily, runBulaBatchLinks } = require("./bulaBatchLinks.js");
 const crypto = require('crypto');
 const { Resend } = require("resend");
 const { defineSecret } = require("firebase-functions/params");
@@ -2735,6 +2736,8 @@ exports.onBulaUpload            = onBulaUpload;
 exports.reparseCmedPresentations = reparseCmedPresentations;
 exports.markUnknownTokenResolved = markUnknownTokenResolved;
 exports.fetchBulaAnvisa          = fetchBulaAnvisa;
+exports.bulaBatchLinksDaily      = bulaBatchLinksDaily;
+exports.runBulaBatchLinks        = runBulaBatchLinks;
 
 // ─────────────────────────────────────────────────────────────────────────────
 // SEGURANÇA — Exceções de alto risco (medication_safety_overrides)

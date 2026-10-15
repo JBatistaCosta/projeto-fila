@@ -235,4 +235,4 @@ const fetchBulaAnvisa = onCall(
     }
 );
 
-module.exports = { fetchBulaAnvisa };
+module.exports = { fetchBulaAnvisa, _findDoc };
