@@ -85,17 +85,36 @@ export function buildMedDisplay(v) {
 const joinSubstances = (list) => list.map(s => (s.dosage ? `${s.name} ${s.dosage}` : s.name)).join(' + ');
 
 /**
+ * Layout do nome da medicação na RECEITA e na tela (lista de itens e cartão de seleção): "Donaren 50 mg" (concentração
+ * junto do nome), só a forma da apresentação ("Comprimido revestido"; em líquidos e semissólidos, com o volume) e a
+ * substância sem repetir a concentração. Uma só definição para tela e impressão ficarem iguais.
+ */
+export const NOME_RECEITA = { packaging: false, concentrationInTitle: true };
+
+/**
  * Os três textos de nome da medicação, prontos para a tela e a impressão.
  *   title: "Tobradex" (a concentração só fica no título quando não há linha de substâncias com concentração;
  *          sem nome comercial, é a substância com a concentração)
  *   presentation: "Pomada Oftálmica, Bisnaga 3,5 g" (vai em itálico, menor)
  *   substances: "Tobramicina 3 mg/g + Dexametasona 1 mg/g" (só quando há nome comercial)
  * Sem `display` (item digitado à mão ou antigo), usa o nome salvo.
+ * Opções da receita impressa: `packaging: false` (a apresentação traz só a forma, sem recipiente nem quantidade por embalagem) e
+ * `concentrationInTitle: true` (nome comercial com uma só substância: "Donaren 50 mg", e a substância sem concentração abaixo).
  */
-export function medDisplayLines(display, fallbackName = '') {
+export function medDisplayLines(display, fallbackName = '', { packaging = true, concentrationInTitle = false } = {}) {
     if (!display || (!display.brand && !display.generic)) return { title: clean(fallbackName), presentation: '', substances: '' };
     const subs = display.substances || [];
     let title;
+    // Receita impressa, nome comercial com UMA substância: "Donaren 50 mg" (concentração junto do nome, mesma formatação)
+    // e a linha de baixo só com a substância, sem repetir a concentração. Associações mantêm a dose de cada substância.
+    if (concentrationInTitle && display.brand && subs.length === 1) {
+        const conc = display.concentration || subs[0].dosage;
+        return {
+            title: [display.brand, conc].filter(Boolean).join(' '),
+            presentation: humanizePresentation(display.presentation, { packaging }),
+            substances: subs[0].name,
+        };
+    }
     if (display.brand) {
         // Com linha de formulação (todas as substâncias com concentração), a concentração sai do título: mais limpo
         const formulationShown = subs.length > 0 && subs.every(s => s.dosage);
@@ -106,7 +125,7 @@ export function medDisplayLines(display, fallbackName = '') {
         title = [display.generic, display.concentration].filter(Boolean).join(' ');
     }
     const substances = display.brand && subs.length ? joinSubstances(subs) : '';
-    return { title, presentation: humanizePresentation(display.presentation), substances };
+    return { title, presentation: humanizePresentation(display.presentation, { packaging }), substances };
 }
 
 /** Princípios ativos (chaves normalizadas, sem repetição), para avisar duplicidade na receita. */

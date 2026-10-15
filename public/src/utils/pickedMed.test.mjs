@@ -45,8 +45,8 @@ test('editar: texto livre e receitas antigas (sem código) continuam texto livre
 
 test('card do item editado traz nome, substâncias e selos (tarja, lista, alto risco)', () => {
     const m = pickedCardModel(pickedMedFromDataset(dataset), 'Assert 25 mg Comprimido Revestido');
-    assert.equal(m.title, 'Assert');
-    assert.equal(m.substances, 'Sertralina 25 mg');
+    assert.equal(m.title, 'Assert 25 mg');            // mesmo layout da receita: concentração junto do nome
+    assert.equal(m.substances, 'Sertralina');          // sem repetir a concentração
     const kinds = m.badges.map(b => b.kind);
     assert.deepEqual(kinds, ['class', 'tarja', 'receita', 'alert']);
     assert.equal(m.badges[0].text, 'Antidepressivos');

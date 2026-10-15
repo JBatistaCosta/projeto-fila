@@ -8,7 +8,13 @@ import { parsePresentation } from './presentationParser.js';
 const clean = (s) => String(s ?? '').replace(/\s+/g, ' ').trim();
 const lower = (s) => clean(s).toLowerCase();
 
-export function humanizePresentation(raw) {
+/**
+ * @param {string} raw
+ * @param {{ packaging?: boolean }} [opts]  `packaging: false` (receita): só a forma ("Comprimido revestido") e, em líquidos
+ *   e semissólidos, o volume/peso do conteúdo ("Xarope, 60 mL", "Pomada oftálmica, 3,5 g"); sem o recipiente nem a
+ *   quantidade por embalagem ("cartela com 60") e sem acessórios.
+ */
+export function humanizePresentation(raw, { packaging = true } = {}) {
     const text = clean(raw);
     if (!text) return '';
     let p;
@@ -32,6 +38,10 @@ export function humanizePresentation(raw) {
         const m = text.match(/\bX\s*(\d+(?:[.,]\d+)?)\s*(mL|ml|g|mg|L)\b/);
         if (m) vol = `${m[1]} ${m[2] === 'ml' ? 'mL' : m[2]}`;
     }
+    // Receita: só a forma e, em líquidos e semissólidos, o volume/peso do conteúdo ("Xarope, 60 mL"); sem recipiente,
+    // quantidade por embalagem ("cartela com 60") nem acessórios
+    if (!packaging) return [form, vol].filter(Boolean).join(', ');
+
     let pack = '';
     if (container) {
         pack = container;

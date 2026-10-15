@@ -1,7 +1,7 @@
 // Medicamento escolhido no catálogo para um item da receita.
 // O código do medicamento (`id`) fica guardado no item (`item.catalog.id`), invisível ao médico,
 // e é o que mantém o item "vinculado" ao banco de dados. Os dados de exibição ficam em `item.display`.
-import { medDisplayLines } from './medDisplay.js';
+import { medDisplayLines, NOME_RECEITA } from './medDisplay.js';
 import { getTarjaInfo, getReceitaBadge } from './controlType.js';
 
 /** Extrai só o nome da classe terapêutica, removendo o código numérico */
@@ -43,7 +43,7 @@ export function restorePickedMed(item) {
 
 /** O que o card do medicamento vinculado mostra: título, apresentação, substâncias e selos. */
 export function pickedCardModel(picked, name = '') {
-    const lines = medDisplayLines(picked?.display, name);
+    const lines = medDisplayLines(picked?.display, name, NOME_RECEITA);
     const badges = [];
 
     const classShort = getTherapeuticClassShort(picked?.therapeutic_class);
