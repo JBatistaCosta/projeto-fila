@@ -492,7 +492,7 @@ async function callAnthropic({ sysPrompt, userPrompt, model }) {
     const client = new Anthropic({ apiKey });
     const result = await client.messages.create({
         model: model || 'claude-haiku-4-5-20251001',
-        max_tokens: 4096,
+        max_tokens: 16384,   // bula completa gera muitos campos
         temperature: 0.2,
         system: sysPrompt,
         messages: [{ role: 'user', content: userPrompt }],
@@ -890,6 +890,7 @@ module.exports = {
     saveAiSuggestions,
     FIELD_SCHEMA,
     geminiKey,
+    anthropicKey,
     ALLOWED_CORS_ORIGINS,
     DEFAULT_AI_SETTINGS,
     // utilitários reutilizados em enrichBatch:

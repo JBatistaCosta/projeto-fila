@@ -9,8 +9,8 @@ const { getStorage } = require("firebase-admin/storage");
 const logger = require("firebase-functions/logger");
 const {
     getAiSettings, calcCost, logUsage, resolveProvider,
-    loadTargetContext, buildPrompt, callGemini,
-    FIELD_SCHEMA, geminiKey, ALLOWED_CORS_ORIGINS,
+    loadTargetContext, buildPrompt, callGemini, callAnthropic,
+    FIELD_SCHEMA, geminiKey, anthropicKey, ALLOWED_CORS_ORIGINS,
 } = require("./aiEnrichment.js");
 const { fetchBulasmed, selectSensitiveSections } = require("./bulasmedFetch.js");
 
@@ -35,8 +35,10 @@ async function runExtraction({ db, profileRef, profileSnap, medId, text, taskTyp
         target, ctx, fields, bulaText: text,
     });
 
-    // Apenas Gemini implementado por ora (Anthropic em fase posterior)
-    const aiResult = await callGemini({ sysPrompt, userPrompt, model: providerCfg.model });
+    // Chama o provedor que o roteamento escolheu (o modelo de um não existe no outro)
+    const aiResult = provider === 'anthropic'
+        ? await callAnthropic({ sysPrompt, userPrompt, model: providerCfg.model })
+        : await callGemini({ sysPrompt, userPrompt, model: providerCfg.model });
     const cost = calcCost(providerCfg, aiResult.tokens_in, aiResult.tokens_out);
 
     await profileRef.set({
@@ -76,6 +78,7 @@ const onBulaUpload = onObjectFinalized(
         timeoutSeconds: 540,
         memory:        '1GiB',
         maxInstances:  3,
+        secrets:       [geminiKey, anthropicKey],
     },
     async (event) => {
         const filePath = event.data.name || '';
@@ -141,7 +144,7 @@ const extractBulaFromBulasMed = onCall(
         cors:           ALLOWED_CORS_ORIGINS,
         timeoutSeconds: 300,
         memory:         '512MiB',
-        secrets:        [geminiKey],
+        secrets:        [geminiKey, anthropicKey],
     },
     async (request) => {
         if (!request.auth) throw new HttpsError('unauthenticated', 'Autenticação obrigatória.');

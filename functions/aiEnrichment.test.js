@@ -36,3 +36,9 @@ test('prompt da bula usa o texto inteiro até 60k e pede trechos literais', () =
     assert.ok(userPrompt.includes('FIM'));
     assert.match(sysPrompt, /trechos literais/);
 });
+
+test('a extração de bula escolhe o provedor do roteamento (não força o Gemini)', () => {
+    const src = fs.readFileSync(path.join(__dirname, 'bulaPipeline.js'), 'utf8');
+    assert.match(src, /provider === 'anthropic'\s*\?\s*await callAnthropic/);
+    assert.match(src, /secrets:\s*\[geminiKey, anthropicKey\]/);
+});
