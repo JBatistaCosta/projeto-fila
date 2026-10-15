@@ -1,0 +1,54 @@
+name: Lote de bulas do BulasMed (manual)
+
+# Lê as bulas devagar (5 s entre elas), a IA extrai os campos clínicos e tudo vai para REVISÃO HUMANA
+# na ficha do medicamento ("Sugestões da bula"). Disparo manual apenas. Comece com "Simular".
+on:
+  workflow_dispatch:
+    inputs:
+      limite:
+        description: 'Quantas bulas processar (1 a 200)'
+        required: false
+        default: '10'
+      teto_reais:
+        description: 'Parar se o custo passar de R$'
+        required: false
+        default: '1'
+      simular:
+        description: 'Só listar a fila, sem ler nem gravar nada (true/false)'
+        required: false
+        default: 'true'
+
+jobs:
+  lote:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Instalar dependências das Functions
+        working-directory: functions
+        run: npm ci
+      - name: Autenticar no Google Cloud
+        uses: google-github-actions/auth@v2
+        with:
+          credentials_json: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+      - name: Chaves de IA (Secret Manager; ou segredos do GitHub, se existirem)
+        env:
+          GH_GEMINI: ${{ secrets.GEMINI_API_KEY }}
+          GH_ANTHROPIC: ${{ secrets.ANTHROPIC_API_KEY }}
+        run: |
+          get() { # nome do segredo no Secret Manager
+            gcloud secrets versions access latest --secret="$1" --project=fila-atendimento-472912 2>/dev/null || true
+          }
+          G="${GH_GEMINI:-$(get GEMINI_API_KEY)}"
+          A="${GH_ANTHROPIC:-$(get ANTHROPIC_API_KEY)}"
+          [ -n "$G" ] && echo "::add-mask::$G" && echo "GEMINI_API_KEY=$G" >> "$GITHUB_ENV"
+          [ -n "$A" ] && echo "::add-mask::$A" && echo "ANTHROPIC_API_KEY=$A" >> "$GITHUB_ENV"
+          echo "Gemini: $([ -n "$G" ] && echo ok || echo AUSENTE) · Claude: $([ -n "$A" ] && echo ok || echo AUSENTE)"
+      - name: Rodar o lote
+        run: |
+          ARGS="--limit ${{ inputs.limite }} --cap ${{ inputs.teto_reais }}"
+          if [ "${{ inputs.simular }}" = "true" ]; then ARGS="$ARGS --dry"; fi
+          node scripts/bulasmed-lote.mjs $ARGS

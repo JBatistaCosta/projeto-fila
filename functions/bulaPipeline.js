@@ -197,4 +197,4 @@ const extractBulaFromBulasMed = onCall(
     }
 );
 
-module.exports = { onBulaUpload, extractBulaFromBulasMed };
+module.exports = { onBulaUpload, extractBulaFromBulasMed, runExtraction };

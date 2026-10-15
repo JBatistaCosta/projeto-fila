@@ -1,0 +1,79 @@
+/**
+ * scripts/bulasmed-lote.mjs
+ * Lote devagar do BulasMed rodando no GitHub Actions (sem navegador aberto).
+ * Para cada princípio ativo ainda sem extração: lê UMA bula, a IA extrai e grava em
+ * medication_profiles/{id}.bula_extraction (status ready_review) para revisão humana.
+ *
+ * Uso:  node scripts/bulasmed-lote.mjs --limit 10 --cap 1 [--dry]
+ * Credenciais: Application Default Credentials (conta de serviço do deploy).
+ * Chaves de IA: variáveis GEMINI_API_KEY / ANTHROPIC_API_KEY (o workflow tenta o Secret Manager).
+ */
+import { createRequire } from 'module';
+import { parseArgs } from 'util';
+
+const require = createRequire(import.meta.url);
+// As funções são carregadas fora do Firebase: este valor só evita o erro de "bucket" no require.
+process.env.FIREBASE_CONFIG ??= JSON.stringify({ projectId: 'fila-atendimento-472912', storageBucket: 'fila-atendimento-472912.firebasestorage.app' });
+process.env.GCLOUD_PROJECT ??= 'fila-atendimento-472912';
+
+const { values: a } = parseArgs({ options: { limit: { type: 'string', default: '10' }, cap: { type: 'string', default: '1' }, dry: { type: 'boolean', default: false } }, strict: false });
+const limit = Math.max(1, Math.min(200, Number(a.limit) || 10));
+const cap = Math.max(0.1, Number(a.cap) || 1);
+
+const admin = require('../functions/node_modules/firebase-admin');
+if (!admin.apps.length) admin.initializeApp({ projectId: 'fila-atendimento-472912', credential: admin.credential.applicationDefault() });
+const db = admin.firestore();
+
+const { BULASMED_INDEX, BULASMED_PREFIXO } = await import('../public/src/data/bulasmedIndex.js');
+const { pickCandidates, runBatch } = await import('../public/src/utils/bulasmedBatch.js');
+const { fetchBulasmed, selectSensitiveSections } = require('../functions/bulasmedFetch.js');
+const { runExtraction } = require('../functions/bulaPipeline.js');
+
+// ── fila ──
+const perfis = [];
+let last = null;
+while (perfis.length < 1500) {
+    let q = db.collection('medication_profiles').orderBy('__name__').limit(300)
+        .select('substance_group_id', 'cmed.name', 'cmed.trade_name', 'cmed.product_type', 'bula_extraction.status', 'bula_extraction.source.type');
+    if (last) q = q.startAfter(last);
+    const snap = await q.get();
+    if (snap.empty) break;
+    snap.docs.forEach((d) => perfis.push({ id: d.id, ...d.data() }));
+    last = snap.docs[snap.docs.length - 1];
+    if (snap.size < 300) break;
+}
+const fila = pickCandidates(perfis, BULASMED_INDEX, BULASMED_PREFIXO);
+console.log(`Perfis lidos: ${perfis.length} · na fila: ${fila.length} · lote: ${Math.min(limit, fila.length)} · teto R$ ${cap}`);
+if (a.dry) {
+    fila.slice(0, limit).forEach((c, i) => console.log(`${i + 1}. ${c.nome} -> ${c.url}`));
+    console.log('Simulação: nada foi lido nem gravado.');
+    process.exit(0);
+}
+
+// ── extração de uma bula (mesma lógica da função do app) ──
+async function extract(medId, url) {
+    const profileRef = db.collection('medication_profiles').doc(medId);
+    const profileSnap = await profileRef.get();
+    if (!profileSnap.exists) throw new Error('Medicamento não encontrado.');
+    const page = await fetchBulasmed(url);
+    if (page.text.length < 200) throw new Error(`Texto muito curto (${page.text.length}).`);
+    const triage = selectSensitiveSections(page.text);
+    await profileRef.set({ bula_extraction: { status: 'processing', started_at: admin.firestore.FieldValue.serverTimestamp(), source_path: url } }, { merge: true });
+    try {
+        const source = { type: 'bulasmed', url, bula_date: page.bulaDate, audience: page.audience, name: page.name, manufacturer: page.manufacturer,
+            sections_sent: triage.sections, chars_full: triage.fullChars, chars_sent: triage.keptChars, run: 'github-actions' };
+        const out = await runExtraction({ db, profileRef, profileSnap, medId, text: triage.text, taskType: 'bula_bulasmed', source });
+        return { ...out, bula_date: page.bulaDate };
+    } catch (err) {
+        await profileRef.set({ bula_extraction: { status: 'error', error_message: String(err.message).slice(0, 500), failed_at: admin.firestore.FieldValue.serverTimestamp() } }, { merge: true }).catch(() => {});
+        throw err;
+    }
+}
+
+const sum = await runBatch({
+    candidates: fila, limit, maxCostBrl: cap, pauseMs: 5000, extract,
+    onProgress: (s, c) => console.log(`[${s.done} ok / ${s.errors} erro] R$ ${s.costBrl.toFixed(4)} · ${c.nome}`),
+});
+console.log(`\nTerminou (${sum.stoppedBecause}): ${sum.done} extraídas, ${sum.errors} com erro, R$ ${sum.costBrl.toFixed(4)}.`);
+sum.items.filter((i) => !i.ok).forEach((i) => console.log(`ERRO ${i.nome}: ${i.error}`));
+process.exit(sum.done === 0 && sum.errors > 0 ? 1 : 0);
