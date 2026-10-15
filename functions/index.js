@@ -54,8 +54,9 @@ const geminiKey    = defineSecret("GEMINI_API_KEY");
 // Certillion DESLIGADA por enquanto (sem chave): o segredo não é vinculado às funções, então o deploy
 // não exige CERTILLION_CLIENT_SECRET e certillionClient() devolve null ("não configurada").
 // Quando houver chave: criar o segredo (firebase functions:secrets:set CERTILLION_CLIENT_SECRET) e trocar
-// CERTILLION_SECRETS por [certillionSecret] e o valor em certillionClient() por certillionSecret.value().
-const certillionSecret = defineSecret("CERTILLION_CLIENT_SECRET"); // client_secret da Certillion (nunca no Firestore)
+// declarar `const certillionSecret = defineSecret("CERTILLION_CLIENT_SECRET")`, usar CERTILLION_SECRETS = [certillionSecret]
+// e, em certillionClient(), certillionSecret.value().
+// (NÃO declarar defineSecret aqui enquanto não houver chave: segredo declarado, mesmo sem uso, o deploy exige.)
 const CERTILLION_SECRETS = []; // = [certillionSecret] quando a chave existir
 const certKey      = defineSecret("CERT_SESSION_KEY"); // chave AES-256 (base64) que cifra o token da sessão do certificado ativo
 const getResendKey = () => process.env.RESEND_API_KEY || resendKey.value();
@@ -3332,7 +3333,7 @@ let certillionAvisouTeste = false;
 let certillionAvisouSegredoNoFirestore = false;
 async function certillionClient(db) {
     let secret = '';
-    try { secret = CERTILLION_SECRETS.length ? certillionSecret.value() : (process.env.CERTILLION_CLIENT_SECRET || ''); } catch (e) { /* segredo não vinculado/ausente: tratado como não configurada */ }
+    try { secret = process.env.CERTILLION_CLIENT_SECRET || ''; } catch (e) { /* segredo não vinculado/ausente: tratado como não configurada */ }
     const cfg = await db.collection('config_servidor').doc('certillion').get();
     const r = resolveCertillionCredentials({ secret, env: process.env, doc: cfg.exists ? cfg.data() : {} });
     if (r.avisos.length && !certillionAvisouSegredoNoFirestore) { certillionAvisouSegredoNoFirestore = true; r.avisos.forEach(a => logger.warn('certillion_config', { aviso: a })); }
