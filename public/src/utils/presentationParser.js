@@ -18,7 +18,8 @@ const QUANTITY_RE =
 
 function normalize(s) {
     if (!s || typeof s !== 'string') return '';
-    return s.replace(/[()]/g, ' ').replace(/\s+/g, ' ').trim().toUpperCase();
+    // ponto de abreviação some ("Sol. Inj." -> "SOL INJ"); decimais ("0.8") ficam, pois o ponto vem depois de dígito
+    return s.replace(/[()]/g, ' ').replace(/(?<=[A-Za-zÀ-ÿ])\./g, '').replace(/\s+/g, ' ').trim().toUpperCase();
 }
 
 function tokenize(s) {

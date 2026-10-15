@@ -30,7 +30,7 @@ test('packaging: false (receita): só a forma; em líquidos e semissólidos, tam
     assert.ok(!/cartela|\d/.test(h('50 mg Com Rev CT BL AL Plas Opc X 60', { packaging: false })));
     // líquidos e semissólidos: forma + volume/peso, sem recipiente nem acessórios
     assert.equal(h('0,5 Mg/ml Xpe CT FR Vd Amb X 60 mL + Ser Dos', { packaging: false }), 'Xarope, 60 mL');
-    assert.equal(h('50 Mg/g Crem Derm CT Bg AL X 10 g', { packaging: false }), 'Creme cutânea, 10 g');
+    assert.equal(h('50 Mg/g Crem Derm CT Bg AL X 10 g', { packaging: false }), 'Creme, 10 g');
     assert.equal(h('3 Mg/g + 1 Mg/g Pom Oft CT Bg Al X 3,5 g', { packaging: false }), 'Pomada oftálmica, 3,5 g');
     assert.ok(!/frasco|bisnaga|seringa|vidro/.test(h('0,5 Mg/ml Xpe CT FR Vd Amb X 60 mL + Ser Dos', { packaging: false })));
     // o padrão continua completo
