@@ -1,0 +1,51 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { pickCandidates, runBatch } from './bulasmedBatch.js';
+
+const INDEX = { dipirona: '1/dipirona.htm', ibuprofeno: '2/ibuprofeno.htm' };
+const P = 'https://x/';
+const prof = (id, name, extra = {}) => ({ id, cmed: { name, product_type: 'generico' }, ...extra });
+
+test('pickCandidates: um por grupo, pula já extraídos e sem bula no índice', () => {
+    const c = pickCandidates([
+        prof('a', 'Dipirona', { substance_group_id: 'g1' }),
+        prof('b', 'Dipirona', { substance_group_id: 'g1' }),
+        prof('c', 'Ibuprofeno', { bula_extraction: { status: 'ready_review' } }),
+        prof('d', 'Substancia Rara'),
+        prof('e', 'Ibuprofeno', { bula_extraction: { status: 'error' } }),
+    ], INDEX, P);
+    assert.deepEqual(c.map((x) => x.medId), ['a', 'e']);   // 'e' falhou antes: tenta de novo
+    assert.equal(c[0].url, 'https://x/1/dipirona.htm');
+});
+
+const lista = (n) => Array.from({ length: n }, (_, i) => ({ medId: 'm' + i, url: 'u' + i, nome: 'n' + i }));
+const sem = { sleep: async () => {} };
+
+test('runBatch: respeita limite e soma o custo', async () => {
+    const r = await runBatch({ candidates: lista(5), limit: 3, extract: async () => ({ cost_brl: 0.01 }), ...sem });
+    assert.equal(r.done, 3);
+    assert.ok(Math.abs(r.costBrl - 0.03) < 1e-9);
+    assert.equal(r.stoppedBecause, 'limite do lote');
+});
+
+test('runBatch: para no teto de custo, no pedido do usuário e com erros seguidos', async () => {
+    let r = await runBatch({ candidates: lista(5), maxCostBrl: 0.02, extract: async () => ({ cost_brl: 0.01 }), ...sem });
+    assert.equal(r.done, 2);
+    assert.equal(r.stoppedBecause, 'teto de custo atingido');
+
+    let n = 0;
+    r = await runBatch({ candidates: lista(5), extract: async () => ({ cost_brl: 0 }), shouldStop: () => n++ >= 1, ...sem });
+    assert.equal(r.done, 1);
+    assert.equal(r.stoppedBecause, 'parado por você');
+
+    r = await runBatch({ candidates: lista(8), extract: async () => { throw new Error('bloqueado'); }, ...sem });
+    assert.equal(r.errors, 3);
+    assert.equal(r.stoppedBecause, '3 erros seguidos');
+});
+
+test('runBatch: um erro isolado não interrompe', async () => {
+    let i = 0;
+    const r = await runBatch({ candidates: lista(4), extract: async () => { if (i++ === 1) throw new Error('x'); return {}; }, ...sem });
+    assert.equal(r.done, 3);
+    assert.equal(r.errors, 1);
+});
