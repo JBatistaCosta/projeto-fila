@@ -3,7 +3,7 @@
 import { PrintUtils } from './PrintUtils.js';
 import { escapeHtml as esc } from '../utils/escapeHtml.js';
 import { PRESC_UNITS } from '../utils/prescUnits.js';
-import { medDisplayLines } from '../utils/medDisplay.js';
+import { medDisplayLines, NOME_RECEITA } from '../utils/medDisplay.js';
 import { getReceitaBadge } from '../utils/controlType.js';
 import { formatCid } from '../utils/cid10.js';
 import { isAnabolizante } from '../utils/receitaRules.js';
@@ -138,8 +138,8 @@ function createHeightMeasurer(css) {
 }
 
 function printNameHtml(item) {
-    // Receita impressa: "Donaren 50 mg" (concentração junto do nome) + só a forma ("Comprimido revestido"), sem quantidade por embalagem
-    const l = medDisplayLines(item.display, item.name, { packaging: false, concentrationInTitle: true });
+    // Receita impressa: mesmo layout da tela (NOME_RECEITA): "Donaren 50 mg" + forma, sem quantidade por embalagem
+    const l = medDisplayLines(item.display, item.name, NOME_RECEITA);
     return esc(l.title)
         + (l.presentation ? ` <span class="med-pres">${esc(l.presentation)}</span>` : '')
         + (l.substances ? `<span class="med-subst">${esc(l.substances)}</span>` : '');
@@ -159,11 +159,11 @@ function itemBadgesHtml(item) {
 }
 
 /**
- * Nome da medicação em três níveis (lista da tela): título em destaque, apresentação em itálico e menor,
- * substâncias com concentração abaixo. Sem `item.display`, mostra só o nome salvo.
+ * Nome da medicação em três níveis (lista da tela), igual à receita impressa: título com a concentração ("Donaren 50 mg"),
+ * forma em itálico e menor, substância abaixo. Sem `item.display`, mostra só o nome salvo.
  */
 function itemNameHtml(item, titleClass) {
-    const l = medDisplayLines(item.display, item.name);
+    const l = medDisplayLines(item.display, item.name, NOME_RECEITA);
     return `<span class="${titleClass}">${esc(l.title)}</span>`
         + (l.presentation ? ` <span class="text-xs italic font-normal text-gray-500">${esc(l.presentation)}</span>` : '')
         + (l.substances ? `<div class="text-xs font-normal text-gray-500 leading-snug">${esc(l.substances)}</div>` : '');

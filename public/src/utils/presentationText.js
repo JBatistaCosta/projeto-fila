@@ -10,8 +10,9 @@ const lower = (s) => clean(s).toLowerCase();
 
 /**
  * @param {string} raw
- * @param {{ packaging?: boolean }} [opts]  `packaging: false` devolve só a forma ("Comprimido revestido"), sem o
- *   recipiente/quantidade por embalagem ("cartela com 60") nem acessórios: é o que vai na receita impressa.
+ * @param {{ packaging?: boolean }} [opts]  `packaging: false` (receita): só a forma ("Comprimido revestido") e, em líquidos
+ *   e semissólidos, o volume/peso do conteúdo ("Xarope, 60 mL", "Pomada oftálmica, 3,5 g"); sem o recipiente nem a
+ *   quantidade por embalagem ("cartela com 60") e sem acessórios.
  */
 export function humanizePresentation(raw, { packaging = true } = {}) {
     const text = clean(raw);
@@ -25,7 +26,6 @@ export function humanizePresentation(raw, { packaging = true } = {}) {
     const route = lower(p.implicit_route);
     if (p.route_source === 'explicit' && route && route !== 'oral' && !formParts.some(f => lower(f) === route)) formParts.push(route);
     const form = formParts.join(' ');
-    if (!packaging) return form;
 
     // 2) recipiente: "frasco de vidro âmbar de 60 mL" / "cartela com 20" / "bisnaga de alumínio de 3,5 g"
     const hasSyringe = (p.packaging.acronyms || []).includes('SER') || (p.packaging.primary_stack || []).includes('Seringa');
@@ -38,6 +38,10 @@ export function humanizePresentation(raw, { packaging = true } = {}) {
         const m = text.match(/\bX\s*(\d+(?:[.,]\d+)?)\s*(mL|ml|g|mg|L)\b/);
         if (m) vol = `${m[1]} ${m[2] === 'ml' ? 'mL' : m[2]}`;
     }
+    // Receita: só a forma e, em líquidos e semissólidos, o volume/peso do conteúdo ("Xarope, 60 mL"); sem recipiente,
+    // quantidade por embalagem ("cartela com 60") nem acessórios
+    if (!packaging) return [form, vol].filter(Boolean).join(', ');
+
     let pack = '';
     if (container) {
         pack = container;

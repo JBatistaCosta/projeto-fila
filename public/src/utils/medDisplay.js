@@ -85,6 +85,13 @@ export function buildMedDisplay(v) {
 const joinSubstances = (list) => list.map(s => (s.dosage ? `${s.name} ${s.dosage}` : s.name)).join(' + ');
 
 /**
+ * Layout do nome da medicação na RECEITA e na tela (lista de itens e cartão de seleção): "Donaren 50 mg" (concentração
+ * junto do nome), só a forma da apresentação ("Comprimido revestido"; em líquidos e semissólidos, com o volume) e a
+ * substância sem repetir a concentração. Uma só definição para tela e impressão ficarem iguais.
+ */
+export const NOME_RECEITA = { packaging: false, concentrationInTitle: true };
+
+/**
  * Os três textos de nome da medicação, prontos para a tela e a impressão.
  *   title: "Tobradex" (a concentração só fica no título quando não há linha de substâncias com concentração;
  *          sem nome comercial, é a substância com a concentração)
