@@ -40,6 +40,16 @@ export const UI_FIELD_LABELS = {
     'clinical.ototoxic':             { label: 'Ototóxico',             type: 'boolean' },
     'clinical.photosensitive':       { label: 'Fotossensibilidade',    type: 'boolean' },
     'clinical.notes':                { label: 'Observações',           type: 'string' },
+    'clinical.adverse_reactions':    { label: 'Reações adversas (por frequência)', type: 'array<object>' },
+    'clinical.overdose':             { label: 'Superdose e antídoto',  type: 'object' },
+    'clinical.mechanism_of_action':  { label: 'Mecanismo de ação',     type: 'string' },
+    'clinical.pharmacokinetics':     { label: 'Farmacocinética',       type: 'object' },
+    'clinical.special_populations':  { label: 'Idosos, crianças e outras populações', type: 'object' },
+    'clinical.iv_administration':    { label: 'Preparo e administração IV', type: 'object' },
+    'clinical.lab_interference':     { label: 'Interferência em exames', type: 'array<string>' },
+    'clinical.lifestyle_restrictions': { label: 'Álcool, direção e outras restrições', type: 'object' },
+    'clinical.source_excerpts':      { label: 'Trechos da bula que sustentam os dados', type: 'array<object>' },
+    'clinical.bula_info':            { label: 'Bula usada (data/versão)', type: 'object' },
     'treatment_protocols':           { label: 'Protocolos de tratamento', type: 'array<object>' },
 };
 

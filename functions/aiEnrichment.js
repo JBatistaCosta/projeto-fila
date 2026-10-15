@@ -139,6 +139,67 @@ const FIELD_SCHEMA = {
         description: 'Observações farmacológicas adicionais relevantes (1-3 frases).',
         example: '...',
     },
+    // ── Campos extraídos principalmente da bula ──────────────────────────────
+    'clinical.adverse_reactions': {
+        type: 'array<object>',
+        complexity: 'complex',
+        description: 'Reações adversas por frequência, como descritas na bula. Cada item: { reaction: texto, frequency: "muito_comum"|"comum"|"incomum"|"rara"|"muito_rara"|"desconhecida", system: sistema/órgão (opcional) }. Máx 20 itens, priorize as mais frequentes e as graves.',
+        example: [{ reaction: 'Náusea', frequency: 'comum', system: 'Gastrointestinal' }],
+    },
+    'clinical.overdose': {
+        type: 'object',
+        complexity: 'complex',
+        description: 'Superdose: { signs: [sinais e sintomas], management: conduta, antidote: antídoto específico ou null }.',
+        example: { signs: ['Sonolência', 'Depressão respiratória'], management: 'Suporte ventilatório e carvão ativado', antidote: 'Naloxona' },
+    },
+    'clinical.mechanism_of_action': {
+        type: 'string',
+        complexity: 'simple',
+        description: 'Mecanismo de ação em 1-3 frases.',
+        example: 'Inibe a enzima ciclo-oxigenase, reduzindo a síntese de prostaglandinas.',
+    },
+    'clinical.pharmacokinetics': {
+        type: 'object',
+        complexity: 'complex',
+        description: 'Farmacocinética: { half_life_hours: número, protein_binding_pct: número, bioavailability_pct: número, metabolism: texto, excretion: texto }. Use null nos itens que a bula não informar.',
+        example: { half_life_hours: 6, protein_binding_pct: 90, bioavailability_pct: 80, metabolism: 'Hepático (CYP2C9)', excretion: 'Renal (70%)' },
+    },
+    'clinical.special_populations': {
+        type: 'object',
+        complexity: 'complex',
+        description: 'Cuidados por população: { elderly: texto (idosos), pediatric: texto (crianças/neonatos, com faixa etária e restrições), renal: texto, hepatic: texto }. null no que a bula não informar.',
+        example: { elderly: 'Iniciar com a menor dose', pediatric: 'Não recomendado abaixo de 12 anos', renal: null, hepatic: null },
+    },
+    'clinical.iv_administration': {
+        type: 'object',
+        complexity: 'complex',
+        description: 'Preparo e administração parenteral: { reconstitution: texto, dilution: texto, infusion: velocidade/tempo de infusão, stability: estabilidade após preparo, incompatibilities: [soluções/fármacos incompatíveis] }. null se não for injetável.',
+        example: { reconstitution: '10 mL de água para injetáveis', dilution: 'SF 0,9% 100 mL', infusion: 'Em 30 minutos', stability: '24 h sob refrigeração', incompatibilities: ['Soluções com cálcio'] },
+    },
+    'clinical.lab_interference': {
+        type: 'array<string>',
+        complexity: 'simple',
+        description: 'Interferência em exames laboratoriais ou alterações laboratoriais esperadas (frases curtas).',
+        example: ['Pode elevar transaminases', 'Falso-positivo em teste de glicosúria'],
+    },
+    'clinical.lifestyle_restrictions': {
+        type: 'object',
+        complexity: 'simple',
+        description: 'Restrições de uso: { alcohol: texto, driving: texto (direção/máquinas), other: texto }. null no que a bula não informar.',
+        example: { alcohol: 'Evitar bebidas alcoólicas', driving: 'Pode causar sonolência', other: null },
+    },
+    'clinical.source_excerpts': {
+        type: 'array<object>',
+        complexity: 'complex',
+        description: 'Trechos literais da bula que sustentam os dados extraídos, para a revisão humana. Cada item: { field: caminho do campo (ex.: "clinical.interactions"), excerpt: trecho copiado da bula, até 300 caracteres }. Inclua ao menos um trecho para cada campo importante preenchido (interações, doses, contraindicações, gravidez). Só texto que realmente está na bula.',
+        example: [{ field: 'clinical.contraindications', excerpt: 'Este medicamento é contraindicado para pacientes com hipersensibilidade...' }],
+    },
+    'clinical.bula_info': {
+        type: 'object',
+        complexity: 'simple',
+        description: 'Identificação da bula usada: { bula_date: data de atualização que consta no texto (AAAA-MM-DD ou texto) ou null, version: versão/código se houver, audience: "paciente"|"profissional"|null }.',
+        example: { bula_date: '2025-11-07', version: 'VP_01', audience: 'profissional' },
+    },
     'treatment_protocols': {
         type: 'array<object>',
         complexity: 'complex',
@@ -165,6 +226,9 @@ const FIELD_SCHEMA = {
         example: { temperature: '15–30°C', light: 'protect', humidity: 'normal', notes: 'Manter na embalagem original.' },
     },
 };
+
+// Bulas completas passam fácil de 12k caracteres; o Gemini aceita contexto bem maior.
+const BULA_TEXT_LIMIT = 60000;
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Settings + auditoria de gastos
@@ -384,6 +448,8 @@ REGRAS:
 - Respeite o tipo declarado no schema.
 - Para protocolos de tratamento, use CIDs válidos (formato Letra+Número).
 - NÃO sobrescreva valores existentes a menos que sejam claramente incorretos.
+- Quando houver TEXTO DA BULA, priorize o que está escrito nele e não complete com conhecimento externo; o que a bula não diz fica null.
+- Em "clinical.source_excerpts", copie trechos literais da bula (nunca parafraseie nem invente).
 - Responda APENAS um JSON válido com a chave "suggestions" (mapa fieldPath → valor) e "suggested_references" (array de { citation, source, url, year, fields_covered }).`;
 
     const userPrompt = `MEDICAMENTO: ${displayName}
@@ -396,7 +462,7 @@ ${schemaLines}
 
 VALORES ATUAIS (não sobrescrever sem motivo):
 ${JSON.stringify(currentValues, null, 2)}
-${bulaText ? `\nTEXTO DA BULA (até 12k chars):\n${String(bulaText).slice(0, 12000)}` : ''}
+${bulaText ? `\nTEXTO DA BULA (até ${BULA_TEXT_LIMIT / 1000}k chars):\n${String(bulaText).slice(0, BULA_TEXT_LIMIT)}` : ''}
 
 Responda em JSON:
 {
@@ -459,7 +525,7 @@ async function callGemini({ sysPrompt, userPrompt, model }) {
             systemInstruction: sysPrompt,
             generationConfig: {
                 temperature: 0.2,
-                maxOutputTokens: 4096,
+                maxOutputTokens: 16384,   // bula completa gera muitos campos
                 responseMimeType: 'application/json',
             },
         },

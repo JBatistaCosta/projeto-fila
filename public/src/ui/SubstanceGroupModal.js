@@ -24,6 +24,16 @@ const CLINICAL_FIELDS = [
     'clinical.ototoxic',
     'clinical.photosensitive',
     'clinical.notes',
+    'clinical.adverse_reactions',
+    'clinical.overdose',
+    'clinical.mechanism_of_action',
+    'clinical.pharmacokinetics',
+    'clinical.special_populations',
+    'clinical.iv_administration',
+    'clinical.lab_interference',
+    'clinical.lifestyle_restrictions',
+    'clinical.source_excerpts',
+    'clinical.bula_info',
 ];
 
 export class SubstanceGroupModal {
