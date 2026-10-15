@@ -509,14 +509,14 @@ export async function linkBulaAnvisa(medId) {
 }
 
 /**
- * Constrói o link estático para o Bulário Eletrônico ANVISA a partir do
- * registro_anvisa — sem nenhuma chamada de backend.
+ * Constrói o link estático para o Bulário Eletrônico ANVISA a partir do nome
+ * do produto — sem nenhuma chamada de backend. A busca por número de registro
+ * dá erro no site da Anvisa; a por nome lista as bulas (paciente e profissional).
  */
-export function anvisaBularioUrl(registro) {
-    if (!registro) return null;
-    const num = String(registro).replace(/[^0-9]/g, '');
-    return num
-        ? `https://consultas.anvisa.gov.br/#/bulario/?numRegistro=${num}`
+export function anvisaBularioUrl(nome) {
+    const termo = String(nome || '').trim();
+    return termo
+        ? `https://consultas.anvisa.gov.br/#/bulario/q/?nomeProduto=${encodeURIComponent(termo)}`
         : null;
 }
 

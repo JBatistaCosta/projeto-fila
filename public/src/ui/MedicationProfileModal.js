@@ -275,7 +275,7 @@ export class MedicationProfileModal {
                                     </div>` : ''
                                 }
                                 ${(() => {
-                                    const bulUrl = anvisaBularioUrl(cmed.registro_anvisa);
+                                    const bulUrl = anvisaBularioUrl(cmed.trade_name || cmed.name);
                                     return bulUrl ? `
                                         <a href="${escape(bulUrl)}" target="_blank" rel="noopener"
                                            class="text-slate-400 hover:text-slate-200 underline text-xs">
