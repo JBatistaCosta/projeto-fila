@@ -115,6 +115,55 @@ function selectSensitiveSections(fullText) {
     return { text, sections: nomes, fullChars: fullText.length, keptChars: text.length, filtered: true };
 }
 
+
+// ── Banco de bulas: o texto inteiro, dividido por seções, para exibir na receita ───────────────
+/** Número da bula no endereço ("…/bula/1496990/toragesic-sublingual.htm" → "1496990"); null se não for de bula. */
+function bulaIdFromUrl(url) {
+    return isBulasmedUrl(url) ? url.slice(PREFIXO.length).split('/')[0] : null;
+}
+
+/**
+ * Divide o texto inteiro nas seções de título conhecido (modelo da Anvisa). Texto antes da primeira seção
+ * fica em "Início"; se menos de 3 títulos forem reconhecidos (bula do paciente, outro modelo), devolve
+ * uma seção só ("Bula") com o texto todo. Nada do texto se perde.
+ */
+function splitSections(fullText) {
+    const lines = fullText.split('\n');
+    const marcas = [];
+    lines.forEach((l, i) => { const t = norm(l); if (FIM_DE_SECAO.includes(t)) marcas.push({ i, titulo: l.trim() }); });
+    if (marcas.length < 3) return [{ title: 'Bula', text: fullText.trim() }];
+    const out = [];
+    const inicio = lines.slice(0, marcas[0].i).join('\n').trim();
+    if (inicio) out.push({ title: 'Início', text: inicio });
+    marcas.forEach((m, k) => {
+        const fim = k + 1 < marcas.length ? marcas[k + 1].i : lines.length;
+        const corpo = lines.slice(m.i + 1, fim).join('\n').trim();
+        out.push({ title: m.titulo, text: corpo });
+    });
+    return out;
+}
+
+/** Documento do banco de bulas (coleção bula_texts), a partir do resultado de fetchBulasmed. */
+function buildBulaDocument(page, requestedUrl) {
+    const id = bulaIdFromUrl(page.url);
+    const reqId = bulaIdFromUrl(requestedUrl || page.requestedUrl || page.url);
+    const sections = splitSections(page.text);
+    return {
+        id,
+        data: {
+            source: 'bulasmed',
+            url: page.url,
+            name: page.name || null,
+            manufacturer: page.manufacturer || null,
+            audience: page.audience,
+            bula_date: page.bulaDate || null,
+            sections,
+            chars: sections.reduce((n, x) => n + x.text.length, 0),
+            aliases: reqId && reqId !== id ? [reqId] : [],
+        },
+    };
+}
+
 /** Baixa e interpreta UMA página (ISO-8859-1). Lança erro com mensagem clara em português. */
 async function fetchPage(url, fetchImpl) {
     const res = await fetchImpl(url, {
@@ -147,4 +196,4 @@ async function fetchBulasmed(url, fetchImpl = fetch, { preferProfessional = true
     return page;
 }
 
-module.exports = { PREFIXO, isBulasmedUrl, htmlToText, parseBulasmedHtml, selectSensitiveSections, fetchBulasmed };
+module.exports = { PREFIXO, isBulasmedUrl, htmlToText, parseBulasmedHtml, selectSensitiveSections, fetchBulasmed, bulaIdFromUrl, splitSections, buildBulaDocument };
