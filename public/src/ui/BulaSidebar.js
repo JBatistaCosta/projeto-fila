@@ -25,7 +25,9 @@ function ensurePanel() {
     if (panel) return panel;
     panel = document.createElement('aside');
     panel.id = PANEL_ID;
-    panel.className = 'fixed top-0 right-0 h-full w-full sm:w-[30rem] max-w-full bg-white shadow-2xl border-l z-[70] flex flex-col transform translate-x-full transition-transform duration-200';
+    panel.className = 'fixed top-0 right-0 h-full bg-white shadow-2xl border-l flex flex-col transform translate-x-full transition-transform duration-200';
+    // Largura e camada em estilo direto: o CSS do Tailwind é pré-compilado e não tem classes de valor arbitrário (w-[30rem], z-[70]).
+    panel.style.cssText = 'width:30vw;min-width:360px;max-width:100%;z-index:70';
     panel.setAttribute('aria-label', 'Bula do medicamento');
     document.body.appendChild(panel);
     document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeBulaSidebar(); });
