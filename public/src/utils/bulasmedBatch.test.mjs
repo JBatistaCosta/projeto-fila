@@ -59,3 +59,11 @@ test('runBatch: um erro isolado não interrompe', async () => {
     assert.equal(r.done, 3);
     assert.equal(r.errors, 1);
 });
+
+test('pickCandidates: com variantes, cada apresentação pega a própria bula', () => {
+    const idx = { clav: '1/clav-comprimido.htm' };
+    const vars = { clav: [['1/clav-comprimido.htm', 'Comprimido'], ['2/clav-suspensao.htm', 'Suspensão oral']] };
+    const perfis = [{ id: 'p1', cmed: { trade_name: 'Clav', presentation: 'Suspensão oral 50 mg/mL' } }];
+    assert.equal(pickCandidates(perfis, idx, 'https://x/', vars)[0].url, 'https://x/2/clav-suspensao.htm');
+    assert.equal(pickCandidates(perfis, idx, 'https://x/')[0].url, 'https://x/1/clav-comprimido.htm');
+});

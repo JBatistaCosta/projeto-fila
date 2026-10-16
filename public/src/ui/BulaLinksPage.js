@@ -50,7 +50,7 @@ export class BulaLinksPage {
         start.disabled = true; stopBtn.disabled = false;
         try {
             out.textContent = 'Montando a fila de medicamentos...';
-            const [{ BULASMED_INDEX, BULASMED_PREFIXO }] = await Promise.all([import('../data/bulasmedIndex.js')]);
+            const [{ BULASMED_INDEX, BULASMED_PREFIXO }, { BULASMED_VARIANTES }] = await Promise.all([import('../data/bulasmedIndex.js'), import('../data/bulasmedVariantes.js')]);
             const perfis = [];
             let cursor = null;
             while (perfis.length < MAX_VARRIDOS) {
@@ -59,7 +59,7 @@ export class BulaLinksPage {
                 cursor = page.cursor;
                 if (!page.hasMore || !cursor) break;
             }
-            const fila = pickCandidates(perfis, BULASMED_INDEX, BULASMED_PREFIXO);
+            const fila = pickCandidates(perfis, BULASMED_INDEX, BULASMED_PREFIXO, BULASMED_VARIANTES);
             if (!fila.length) { out.textContent = 'Nada a fazer: nenhum medicamento sem extração com bula no BulasMed.'; return; }
             const sum = await runBatch({
                 candidates: fila, limit, maxCostBrl: cap,

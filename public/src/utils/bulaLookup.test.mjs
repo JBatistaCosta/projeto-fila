@@ -33,3 +33,16 @@ test('filterSections: acha por título ou texto, sem acento nem maiúsculas', ()
     assert.deepEqual(filterSections(secoes, 'DIARIA').map((s) => s.title), ['POSOLOGIA']);
     assert.deepEqual(filterSections(null, 'x'), []);
 });
+
+import { bulaAlternativas, presentationHint } from './bulaLookup.js';
+
+test('bulaUrlForItem com variantes: escolhe a bula pela apresentação do item', () => {
+    const idx = { clav: '1/clav-comprimido.htm' };
+    const vars = { clav: [['1/clav-comprimido.htm', 'Comprimido'], ['2/clav-po-para-suspensao-oral.htm', 'Pó para suspensão oral']] };
+    const item = { display: { brand: 'Clav', presentation: 'Pó para suspensão oral, Frasco 100 mL' } };
+    assert.equal(bulaUrlForItem(item, idx, P, vars), P + '2/clav-po-para-suspensao-oral.htm');
+    assert.equal(bulaUrlForItem({ display: { brand: 'Clav' } }, idx, P, vars), P + '1/clav-comprimido.htm');
+    assert.deepEqual(bulaAlternativas(item, vars, P).map((a) => a.label), ['Comprimido', 'Pó para suspensão oral']);
+    assert.deepEqual(bulaAlternativas({ display: { brand: 'Outro' } }, vars, P), []);
+    assert.match(presentationHint(item), /suspensão/);
+});

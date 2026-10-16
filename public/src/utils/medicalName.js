@@ -106,6 +106,8 @@ export function formatMedicalName(str) {
 const MARCA_UPPERCASE = new Set([
     'XR', 'XL', 'SR', 'MR', 'ER', 'LP', 'ODT', 'HFA', 'HCT', 'BD', 'DC', 'AAS', 'FURP', 'CPHD',
     'NPH', 'LH', 'FSH', 'TSH', 'HIV', 'HPV', 'BCG', 'DNA', 'RNA', 'PCR', 'IV', 'IM', 'UI',
+    // Siglas de marca confirmadas pelo BulasMed e aprovadas em 16/10/2026 (sufixos de apresentação e linhas: LA, AP, CD, CR seguem de fora por serem ambíguas)
+    'SL', 'BC', 'CS', 'MD', 'SC', 'IBP', 'SM', 'IBL', 'XT', 'MMX', 'NF', 'AT', 'UD', 'OD', 'LS', 'RD', 'ES', 'DT', 'HP', 'XM', 'MM', 'DVI', 'EV', 'EZE', 'RTM', 'FPS', 'ED', 'DH', 'EFE', 'HT', 'MT', 'MX', 'SDU', 'TSS', 'PFS', 'SV', 'FUNED', 'CDM', 'DL',
 ]);
 
 /**
