@@ -626,6 +626,7 @@ function parsePresentation(presentationStr) {
     }
 
     const NUM = '\\d+(?:[,.]\\d+)?';
+    const GROUP_UNIT = '(?:MCG|MG|G|UI|U|MEQ|MMOL)(?:\\s*\\/\\s*(?:ML|G|DOSE|DISP|PULV|PUFF|KG|DIA|H|L))?';
     const concPatterns = [
         new RegExp(`(${NUM}\\s*%)`, 'g'),
         new RegExp(`(${NUM}\\s*(?:MCG|MG|G|UI|U|MEQ|MMOL)\\/(?:ML|G|DOSE|DISP|PULV|PUFF|KG|DIA|H|L))`, 'g'),
@@ -633,11 +634,24 @@ function parsePresentation(presentationStr) {
         new RegExp(`(${NUM}\\s*(?:MCG|MG|G|UI|U|MEQ|MMOL))(?![/\\w])`, 'g'),
     ];
 
+    // Associação com unidade compartilhada: "(100 + 25) mg Com Rev ..." = 100 mg + 25 mg.
+    // Mantém a ordem e os valores repetidos ("(10 + 10) mg"), pois cada dose pertence a uma substância
+    // (a posição na lista é o que liga a dose à substância em parseSubstances).
     const concentrationList = [];
+    let restante = raw;
+    const grouped = raw.match(new RegExp(`^\\s*\\(\\s*(${NUM}(?:\\s*\\+\\s*${NUM})+)\\s*\\)\\s*(${GROUP_UNIT})(?![A-Z])`));
+    if (grouped) {
+        const unit = grouped[2].replace(/\s/g, '');
+        for (const n of grouped[1].split('+')) {
+            concentrationList.push(standardizeUnit(`${n.trim().replace(',', '.')}${unit}`));
+        }
+        restante = raw.slice(grouped[0].length);
+    }
+
     const seen = new Set();
     for (const pat of concPatterns) {
         let m;
-        while ((m = pat.exec(raw)) !== null) {
+        while ((m = pat.exec(restante)) !== null) {
             const val = standardizeUnit(m[1].replace(',', '.').replace(/\s/g, ''));
             if (!seen.has(val)) { seen.add(val); concentrationList.push(val); }
         }
@@ -1358,6 +1372,7 @@ module.exports = {
     loadToFirestore,
     applyGovPrices,
     reprocessRegexFields,
+    parsePresentation,
     normalizeSearch,
     enrichDocument,
     parseAtcCode,
