@@ -8,6 +8,10 @@
 // de cmed.parsed. Importa com alias para não colidir com a função local
 // parsePresentation que tem propósito diferente (extrai concentração/form).
 const { parsePresentation: parseStructured } = require('./cmedParser.js');
+const { BRAND_SPELLING } = require('./brandSpelling.js');
+
+/** Chave da lista de grafias: minúsculas, sem acento, espaços simples (igual ao front). */
+const chaveMarca = (t) => t.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/\s+/g, ' ').trim();
 
 // ── Tabelas estáticas de enriquecimento ──────────────────────────────────────
 // Carregadas uma vez e usadas em enrichDocument(). Tolerante a falha (fallback {}).
@@ -178,6 +182,8 @@ const MARCA_UPPERCASE = new Set([
 function formatTradeName(str) {
     if (!str || typeof str !== 'string') return str ?? '';
     const trimmed = str.trim();
+    const exata = BRAND_SPELLING[chaveMarca(trimmed)];   // grafia aprovada (BulasMed): vale para o nome inteiro
+    if (exata) return exata;
     const cru = !/[a-zà-ÿ]/.test(trimmed);
     const words = trimmed.split(/\s+/);
     return words.map((word, idx) => {

@@ -11,6 +11,11 @@
 // ⚠️ MANTER EM SYNC com formatMedicalName de functions/cmedTransform.js (ETL do catálogo). O teste
 //    medicalName.test.mjs compara as duas implementações.
 
+import { BRAND_SPELLING } from '../data/brandSpelling.js';
+
+/** Chave da lista de grafias: minúsculas, sem acento, espaços simples. */
+const chaveMarca = (t) => t.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/\s+/g, ' ').trim();
+
 // Unidades de medida → minúsculas (mg, mcg, g, etc.)
 const UNIT_LOWERCASE = new Set(['MG', 'MCG', 'MMOL', 'MOL', 'G', 'KG']);
 // Unidades de volume → casing especial (mL, L) + mEq (mili-equivalente molar)
@@ -121,6 +126,8 @@ const MARCA_UPPERCASE = new Set([
 export function formatBrandName(str) {
     if (!str || typeof str !== 'string') return str ?? '';
     const trimmed = str.trim();
+    const exata = BRAND_SPELLING[chaveMarca(trimmed)];   // grafia aprovada (BulasMed): vale para o nome inteiro
+    if (exata) return exata;
     const cru = !/[a-zà-ÿ]/.test(trimmed);                         // nenhuma minúscula: texto cru em CAIXA ALTA
     const words = trimmed.split(/\s+/);
     return words.map((word, idx) => {
