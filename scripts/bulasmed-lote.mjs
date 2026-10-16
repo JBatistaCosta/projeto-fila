@@ -17,11 +17,13 @@ process.env.FIREBASE_CONFIG ??= JSON.stringify({ projectId: 'fila-atendimento-47
 process.env.GCLOUD_PROJECT ??= 'fila-atendimento-472912';
 
 const { values: a } = parseArgs({ options: { limit: { type: 'string', default: '10' }, cap: { type: 'string', default: '1' }, dry: { type: 'boolean', default: false } }, strict: false });
-const limit = Math.max(1, Math.min(200, Number(a.limit) || 10));
+const limit = Math.max(1, Math.min(process.env.BULA_PROVIDER === 'coletar' ? 500 : 200, Number(a.limit) || 10));
 const cap = Math.max(0.1, Number(a.cap) || 1);
 // BULA_PROVIDER=gemini|anthropic força a IA do lote; vazio = roteamento da configuração
 // BULA_PROVIDER=sem-ia: só baixa e recorta as bulas e mostra o relatório (nada de IA, nada gravado)
 const SEM_IA = process.env.BULA_PROVIDER === 'sem-ia';
+// BULA_PROVIDER=coletar: baixa a bula inteira (sem IA) e guarda em bula_texts, o banco que a barra lateral da receita mostra
+const COLETAR = process.env.BULA_PROVIDER === 'coletar';
 const FORCE_PROVIDER = ['gemini', 'anthropic'].includes(process.env.BULA_PROVIDER) ? process.env.BULA_PROVIDER : undefined;
 
 const admin = require('../functions/node_modules/firebase-admin');
@@ -30,13 +32,14 @@ const db = admin.firestore();
 
 const { BULASMED_INDEX, BULASMED_PREFIXO } = await import('../public/src/data/bulasmedIndex.js');
 const { pickCandidates, runBatch } = await import('../public/src/utils/bulasmedBatch.js');
-const { fetchBulasmed, selectSensitiveSections } = require('../functions/bulasmedFetch.js');
+const { fetchBulasmed, selectSensitiveSections, buildBulaDocument, bulaIdFromUrl } = require('../functions/bulasmedFetch.js');
 const { runExtraction } = require('../functions/bulaPipeline.js');
 
 // ── fila ──
 const perfis = [];
 let last = null;
-while (perfis.length < 1500) {
+const LIMITE_PERFIS = COLETAR ? 20000 : 1500;
+while (perfis.length < LIMITE_PERFIS) {
     let q = db.collection('medication_profiles').orderBy('__name__').limit(300)
         .select('substance_group_id', 'cmed.name', 'cmed.trade_name', 'cmed.product_type', 'bula_extraction.status', 'bula_extraction.source.type');
     if (last) q = q.startAfter(last);
@@ -46,7 +49,14 @@ while (perfis.length < 1500) {
     last = snap.docs[snap.docs.length - 1];
     if (snap.size < 300) break;
 }
-const fila = pickCandidates(perfis, BULASMED_INDEX, BULASMED_PREFIXO);
+// Na coleta, o que já passou pela IA não conta: o banco de bulas é outro. Pula só as bulas já coletadas.
+const jaColetadas = new Set();
+if (COLETAR) {
+    const snap = await db.collection('bula_texts').select('aliases').get();
+    snap.docs.forEach((d) => { jaColetadas.add(d.id); (d.get('aliases') || []).forEach((x) => jaColetadas.add(x)); });
+}
+const fila = pickCandidates(COLETAR ? perfis.map(({ bula_extraction, ...p }) => p) : perfis, BULASMED_INDEX, BULASMED_PREFIXO)
+    .filter((c) => !COLETAR || !jaColetadas.has(bulaIdFromUrl(c.url)));
 console.log(`Perfis lidos: ${perfis.length} · na fila: ${fila.length} · lote: ${Math.min(limit, fila.length)} · teto R$ ${cap}`);
 if (a.dry) {
     fila.slice(0, limit).forEach((c, i) => console.log(`${i + 1}. ${c.nome} -> ${c.url}`));
@@ -57,6 +67,14 @@ if (a.dry) {
 // ── extração de uma bula (mesma lógica da função do app) ──
 const relatorio = [];
 async function extract(medId, url) {
+    if (COLETAR) {
+        const page = await fetchBulasmed(url);
+        if (page.text.length < 200) throw new Error(`Texto muito curto (${page.text.length}).`);
+        const { id, data } = buildBulaDocument(page, url);
+        await db.collection('bula_texts').doc(id).set({ ...data, collected_at: admin.firestore.FieldValue.serverTimestamp(), run: 'github-actions' });
+        console.log(`   ${page.name || id} · ${page.audience} · ${data.sections.length} seções · ${data.chars} caracteres`);
+        return { cost_brl: 0, bula_date: page.bulaDate };
+    }
     if (SEM_IA) {
         const page = await fetchBulasmed(url);
         const t = selectSensitiveSections(page.text);

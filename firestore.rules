@@ -301,6 +301,14 @@ service cloud.firestore {
       allow write: if isSuperAdmin();
     }
 
+    // --- 10e2. BULA TEXTS (banco de bulas do BulasMed, texto por seções) ---
+    // Mostrado na barra lateral do card da medicação na receita. Referência SECUNDÁRIA (não substitui a bula oficial).
+    // Escrito só pelo lote do servidor (Admin SDK, bypass); SuperAdmin pode corrigir/remover.
+    match /bula_texts/{bulaId} {
+      allow read: if isAuthenticated();
+      allow write: if isSuperAdmin();
+    }
+
     // --- 10f. SUBSTANCE GROUPS (clínico por princípio ativo + concentração + forma) ---
     // Agrupa marcas com mesma farmacologia para edição em lote.
     match /substance_groups/{groupId} {

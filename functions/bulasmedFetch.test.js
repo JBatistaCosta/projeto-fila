@@ -84,3 +84,21 @@ test('o link da aba do profissional só vale se for endereço de bula do BulasMe
     const html = `<a href="https://evil.test/x.htm" class="tab tabProf">Prof</a><article itemprop="articleBody"><p>texto</p></article>`;
     assert.equal(parseBulasmedHtml(html).professionalUrl, null);
 });
+
+test('banco de bulas: divide por seções sem perder texto e monta o documento com apelido do link do paciente', () => {
+    const { splitSections, buildBulaDocument, bulaIdFromUrl } = require('./bulasmedFetch.js');
+    const bula = ['Toragesic', 'IDENTIFICAÇÃO DO MEDICAMENTO', 'cetorolaco 10 mg', 'INDICAÇÕES', 'Dor aguda',
+        'CONTRAINDICAÇÕES', 'Alergia', 'DIZERES LEGAIS', 'MS 1.234'].join('\n');
+    const sec = splitSections(bula);
+    assert.deepEqual(sec.map((x) => x.title), ['Início', 'IDENTIFICAÇÃO DO MEDICAMENTO', 'INDICAÇÕES', 'CONTRAINDICAÇÕES', 'DIZERES LEGAIS']);
+    assert.equal(sec.find((x) => x.title === 'INDICAÇÕES').text, 'Dor aguda');
+    assert.deepEqual(splitSections('texto simples do paciente'), [{ title: 'Bula', text: 'texto simples do paciente' }]);
+    assert.equal(bulaIdFromUrl(URL_OK), '1496990');
+    assert.equal(bulaIdFromUrl('https://evil.test/1/a.htm'), null);
+    const PAC = 'https://www.bulas.med.br/p/bulas-de-medicamentos/bula/1347108/toragesic-sublingual.htm';
+    const { id, data } = buildBulaDocument({ url: URL_OK, requestedUrl: PAC, text: bula, name: 'Toragesic', audience: 'profissional', bulaDate: '2025-11-07', manufacturer: 'EMS' });
+    assert.equal(id, '1496990');
+    assert.deepEqual(data.aliases, ['1347108']);
+    assert.equal(data.source, 'bulasmed');
+    assert.equal(data.sections.length, 5);
+});
