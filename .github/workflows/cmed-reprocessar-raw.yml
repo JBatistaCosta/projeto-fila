@@ -32,5 +32,8 @@ jobs:
         run: |
           P="gs://${BUCKET}/official_data/cmed/raw/${{ github.event.inputs.run_id }}.json"
           gcloud storage ls -L "$P" | grep -iE "metadata|catalog_type|source_file|publication" || true
-          gcloud storage cp "$P" "$P"
+          T="gs://${BUCKET}/tmp_reprocess/${{ github.event.inputs.run_id }}.json"
+          gcloud storage cp "$P" "$T"
+          gcloud storage cp "$T" "$P"
+          gcloud storage rm "$T"
           echo "Regravado: a função onCmedFileUpload deve iniciar agora."
