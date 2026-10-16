@@ -437,27 +437,35 @@ async function extractFile(file, btnElement) {
             reader.onload = (e) => {
                 try {
                     const wb = XLSX.read(new Uint8Array(e.target.result), { type: 'array' });
-                    const ws = wb.Sheets[wb.SheetNames[0]];
-                    const rawData = XLSX.utils.sheet_to_json(ws, { header: 1 });
-
-                    if (!rawData?.length) return reject(new Error('Planilha vazia.'));
-
                     // Identifica o cabeçalho real (pode existir bloco de metadados antes)
                     const norm = s => String(s ?? '').normalize('NFD')
                         .replace(/[\u0300-\u036f]/g, '').toUpperCase().trim();
                     const HEADER_TOKENS = ['SUBSTANCIA', 'PRINCIPIO ATIVO'];
-                    let headerIndex = -1;
-                    for (let i = 0; i < Math.min(120, rawData.length); i++) {
-                        const row = rawData[i];
-                        if (Array.isArray(row) && row.some(c => HEADER_TOKENS.includes(norm(c)))) {
-                            headerIndex = i;
-                            break;
+                    const findHeader = (data) => {
+                        for (let i = 0; i < Math.min(120, data.length); i++) {
+                            const row = data[i];
+                            if (Array.isArray(row) && row.some(c => HEADER_TOKENS.includes(norm(c)))) return i;
                         }
-                    }
-                    if (headerIndex === -1) return reject(new Error(
-                        "Coluna 'SUBSTÂNCIA' não encontrada nas primeiras 120 linhas. " +
-                        "Verifique se a aba correta está ativa."
+                        return -1;
+                    };
+
+                    // A planilha da CMED pode ter os medicamentos em outra aba (ex.: a 2ª, com a 1ª só de
+                    // apresentação). Procura em todas e usa a aba com cabeçalho e mais linhas de dados.
+                    const sheets = wb.SheetNames.map((name) => {
+                        const data = XLSX.utils.sheet_to_json(wb.Sheets[name], { header: 1 });
+                        return { name, data, headerIndex: findHeader(data) };
+                    });
+                    if (!sheets.some(s => s.data?.length)) return reject(new Error('Planilha vazia.'));
+                    const candidatas = sheets.filter(s => s.headerIndex !== -1);
+                    if (!candidatas.length) return reject(new Error(
+                        "Coluna 'SUBSTÂNCIA' não encontrada nas primeiras 120 linhas de nenhuma aba (" +
+                        wb.SheetNames.join(', ') + ")."
                     ));
+                    const escolhida = candidatas.reduce((a, b) =>
+                        (b.data.length - b.headerIndex) > (a.data.length - a.headerIndex) ? b : a);
+                    const rawData = escolhida.data;
+                    const headerIndex = escolhida.headerIndex;
+                    console.info(`[CMED] Aba usada: "${escolhida.name}" (${rawData.length - headerIndex - 1} linhas)`);
 
                     const headers = rawData[headerIndex].map(h => String(h ?? '').trim());
 
@@ -469,8 +477,12 @@ async function extractFile(file, btnElement) {
                         publication_datetime_iso:  null,   // ISO 8601 — chave canônica de versão
                         raw_header_block:          [],     // todas as linhas pré-header (auditoria)
                     };
-                    for (let i = 0; i < Math.min(10, headerIndex); i++) {
-                        const row = rawData[i];
+                    // Cabeçalho de metadados: primeiro o da aba usada; se a data estiver só em outra aba, usa as demais.
+                    const blocosMeta = [
+                        rawData.slice(0, Math.min(10, headerIndex)),
+                        ...sheets.filter(s => s !== escolhida).map(s => s.data.slice(0, Math.min(10, s.headerIndex === -1 ? 10 : s.headerIndex))),
+                    ];
+                    for (const bloco of blocosMeta) for (const row of bloco) {
                         if (!row?.length) continue;
                         const joined = row.filter(c => c !== undefined && c !== null && c !== '').join(' ').trim();
                         if (!joined) continue;
