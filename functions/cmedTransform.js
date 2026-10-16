@@ -950,39 +950,59 @@ function transformRows(rawJson) {
 
 async function loadToFirestore(validRows, versionId, db, targetCollection = 'catalog_versions', onProgress = null) {
     const CHUNK = 450;
-    let totalSaved = 0;
+    // Vários lotes em paralelo: um por vez levava ~1.400 docs/min (os docs têm muitos search_terms indexados),
+    // e a função (limite de 540 s) era encerrada no meio, deixando a versão com só uma parte dos itens.
+    const CONCURRENCY = 8;
+    // Para de iniciar lotes um pouco antes do limite da função, para falhar com mensagem clara em vez de ser cortada.
+    const MAX_LOAD_MS = 450 * 1000;
     const totalChunks = Math.ceil(validRows.length / CHUNK);
+    const medsCol = db.collection(targetCollection).doc(versionId).collection('medications');
+    const startedAt = Date.now();
 
-    for (let i = 0; i < validRows.length; i += CHUNK) {
-        const chunk = validRows.slice(i, i + CHUNK);
-        const batch = db.batch();
-        const medsCol = db.collection(targetCollection).doc(versionId).collection('medications');
+    let totalSaved = 0;
+    let completedChunks = 0;
+    let nextChunk = 0;
+    let timedOut = false;
 
-        chunk.forEach(({ id, data }) => {
-            // merge:true preserva campos gerenciados pelo operador (is_archived, archived_*)
-            // que não devem ser destruídos numa reimportação do catálogo CMED.
-            // version_source identifica qual importação gerou/atualizou o doc.
-            batch.set(medsCol.doc(id), { ...data, version_source: versionId }, { merge: true });
-        });
-        await batch.commit();
+    const worker = async () => {
+        while (true) {
+            if (Date.now() - startedAt > MAX_LOAD_MS) { timedOut = true; return; }
+            const chunkIdx = nextChunk++;
+            if (chunkIdx >= totalChunks) return;
 
-        totalSaved += chunk.length;
-        const chunkNum = Math.floor(i / CHUNK) + 1;
-        console.log(`[ETL:Load] Lote ${chunkNum}/${totalChunks} — ${totalSaved}/${validRows.length}`);
+            const chunk = validRows.slice(chunkIdx * CHUNK, (chunkIdx + 1) * CHUNK);
+            const batch = db.batch();
+            chunk.forEach(({ id, data }) => {
+                // merge:true preserva campos gerenciados pelo operador (is_archived, archived_*)
+                // que não devem ser destruídos numa reimportação do catálogo CMED.
+                // version_source identifica qual importação gerou/atualizou o doc.
+                batch.set(medsCol.doc(id), { ...data, version_source: versionId }, { merge: true });
+            });
+            await batch.commit();
 
-        // Reporta progresso (best-effort, não bloqueia em falha)
-        if (typeof onProgress === 'function') {
-            try {
-                await onProgress({
-                    loaded_chunks: chunkNum,
-                    total_chunks:  totalChunks,
-                    loaded_count:  totalSaved,
-                    total_count:   validRows.length,
-                });
-            } catch (_) { /* ignora erros de progress */ }
+            totalSaved += chunk.length;
+            completedChunks += 1;
+            console.log(`[ETL:Load] Lote ${completedChunks}/${totalChunks} — ${totalSaved}/${validRows.length}`);
+
+            // Reporta progresso (best-effort, não bloqueia em falha)
+            if (typeof onProgress === 'function') {
+                try {
+                    await onProgress({
+                        loaded_chunks: completedChunks,
+                        total_chunks:  totalChunks,
+                        loaded_count:  totalSaved,
+                        total_count:   validRows.length,
+                    });
+                } catch (_) { /* ignora erros de progress */ }
+            }
         }
-    }
+    };
 
+    await Promise.all(Array.from({ length: Math.min(CONCURRENCY, totalChunks) }, worker));
+
+    if (timedOut && totalSaved < validRows.length) {
+        throw new Error(`Tempo esgotado ao gravar o catálogo: ${totalSaved} de ${validRows.length} itens. A versão ${versionId} está incompleta e não deve ser ativada.`);
+    }
     return totalSaved;
 }
 
