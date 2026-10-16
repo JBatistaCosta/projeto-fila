@@ -11,6 +11,7 @@ import { buildMedDisplay, medDisplayLines } from './medDisplay.js';
 const require = createRequire(import.meta.url);
 const root = fileURLToPath(new URL('../../../', import.meta.url));
 const back = require(root + 'functions/cmedTransform.js');
+const backSpelling = require(root + 'functions/brandSpelling.js');
 
 test('preposições e conectivos em minúsculas (exceto na 1ª palavra)', () => {
     assert.equal(f('Cloridrato De Trazodona'), 'Cloridrato de Trazodona');
@@ -171,6 +172,25 @@ test('marca: siglas confirmadas pelo BulasMed ficam em maiúsculas (e as ambígu
     assert.equal(b('Deocil Sl'), 'Deocil SL');
     assert.equal(b('Cetrolac Md'), 'Cetrolac MD');
     assert.equal(b('Esogastro Ibp'), 'Esogastro IBP');
-    assert.equal(b('Paxil Cr'), 'Paxil Cr');      // CR segue ambígua: não é mexida
-    assert.equal(b('Novorapid'), 'Novorapid');     // grafia com maiúscula no meio não é recuperável por regra
+    assert.equal(b('Marca Nova Cr'), 'Marca Nova Cr');   // CR segue ambígua: só as marcas da lista de grafias são ajustadas
+    assert.equal(b('Marca Nova'), 'Marca Nova');         // maiúscula no meio só vale para marcas da lista de grafias
+});
+
+import { BRAND_SPELLING } from '../data/brandSpelling.js';
+
+test('marca: grafia aprovada do BulasMed vale para o nome inteiro, em qualquer caixa, e bate com o backend', () => {
+    assert.equal(b('NOVORAPID'), 'NovoRapid');
+    assert.equal(b('Novorapid'), 'NovoRapid');
+    assert.equal(b('smofkabiven'), 'SmofKabiven');
+    assert.equal(b('Paxil Cr'), 'Paxil CR');
+    assert.equal(b('Coristina D Pro'), 'Coristina d PRO');
+    assert.equal(b('Novorapid Flexpen'), 'Novorapid Flexpen');   // só o nome inteiro; o resto segue a regra normal
+    assert.equal(b(b('Foritus')), 'ForITUs');
+    for (const [k, v] of Object.entries(BRAND_SPELLING)) {
+        assert.equal(b(k), v, k);
+        assert.equal(back.formatTradeName(k.toUpperCase()), v, `backend: ${k}`);
+        assert.equal(back.formatTradeName(v), v, `backend idempotente: ${v}`);
+    }
+    assert.deepEqual(Object.keys(BRAND_SPELLING), Object.keys(backSpelling.BRAND_SPELLING));
+    assert.deepEqual(BRAND_SPELLING, backSpelling.BRAND_SPELLING);
 });
