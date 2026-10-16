@@ -21,7 +21,10 @@ export { resolveControlType };
 // ── Constante de limites por fonte ────────────────────────────────────────────
 const LIMIT_PERSONAL     = 10;
 const LIMIT_INSTITUTIONAL = 10;
-const LIMIT_GLOBAL        = 15;
+const LIMIT_GLOBAL        = 40;
+// Documentos lidos do catálogo por busca (ex.: "gentamicina"): o Firestore devolve em ordem de código, sem relevância;
+// lê bastante e ordena no cliente, senão os primeiros por código escondem os mais relevantes.
+const SINGLE_WORD_FETCH   = 300;
 // Busca global com várias palavras: documentos lidos por consulta e nº máximo de palavras tentadas
 const MULTI_WORD_FETCH       = 100;
 const MULTI_WORD_MAX_QUERIES = 3;
@@ -122,7 +125,8 @@ export async function searchMedications(term, context, opts = {}) {
     if (includeGlobal) {
         const globalSource = context === 'prescricao' ? 'global_exceptional' : 'global';
         try {
-            const exactResults = await _searchGlobalCatalog(term, LIMIT_GLOBAL + seen.size);
+            // lê mais que o limite exibido: a relevância é decidida aqui no cliente (sortByRelevance) e só então se corta em LIMIT_GLOBAL
+            const exactResults = await _searchGlobalCatalog(term, Math.max(LIMIT_GLOBAL + seen.size, SINGLE_WORD_FETCH));
             let globalResults = exactResults;
             // Pouca coisa achada: tenta de novo tolerando erro de digitação, som parecido e acento
             if (exactResults.length < FUZZY_TRIGGER && !/^\d+$/.test(term.trim())) {
@@ -170,7 +174,8 @@ function sortByRelevance(results, term) {
     const q = tokenize(term);
     return results
         .map((r, i) => ({ r, i, score: scoreFields(q, medFields(r.data)) }))
-        .sort((a, b) => b.score - a.score || a.i - b.i)
+        // empate de nota: nome mais curto primeiro (medicamento de um princípio ativo antes das combinações)
+        .sort((a, b) => b.score - a.score || String(a.r.data?.name || '').length - String(b.r.data?.name || '').length || a.i - b.i)
         .map(x => x.r);
 }
 
