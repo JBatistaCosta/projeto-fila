@@ -479,7 +479,7 @@ export const PrescriptionView = {
                     ${numberDisplay}
                 </div>
 
-                <div class="flex-grow border-l pl-3 ${isObs ? 'border-yellow-200' : ''}">
+                <div class="flex-grow border-l pl-3 ${isObs ? 'border-yellow-200' : 'cursor-pointer'}" ${isObs ? '' : 'title="Clique para ver a bula"'}>
                     ${item.name ? `<div class="flex justify-between items-start gap-2">
                         <div class="min-w-0">${itemNameHtml(item, `font-bold text-gray-800 ${isObs ? 'text-sm uppercase tracking-wide text-yellow-800' : 'text-lg'}`)}${isObs ? '' : itemBadgesHtml(item)}</div>
                         ${item.total ? `<span class="shrink-0 bg-blue-100 text-blue-800 text-xs px-2 py-1 rounded font-bold border border-blue-200">Qtd: ${esc(item.total)}</span>` : ''}

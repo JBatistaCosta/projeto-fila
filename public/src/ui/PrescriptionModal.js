@@ -2051,6 +2051,15 @@ export class PrescriptionModal {
             });
         });
 
+        // Clique no card do medicamento (fora dos botões e campos): abre a barra lateral com a bula (banco de bulas, BulasMed)
+        listEl.onclick = (e) => {
+            if (e.target.closest('button, a, input, textarea, select, .cursor-grab')) return;
+            const card = e.target.closest('.med-item-draggable');
+            const item = card ? this.items[parseInt(card.dataset.index, 10)] : null;
+            if (!item || item.isObs) return;
+            import('./BulaSidebar.js').then(({ openBulaSidebar }) => openBulaSidebar(item)).catch(console.error);
+        };
+
         window.removeMedItem = (idx) => { this.items.splice(idx, 1); this.refreshList(); };
         window.moveMedItem = (idx, direction) => {
             const newIdx = idx + direction;
