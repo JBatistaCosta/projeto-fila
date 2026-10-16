@@ -26,6 +26,11 @@ for (;;) {
         if (!bm) continue;
         const nosso = formatBrandName(marca);
         if (nosso === bm || nosso.toLowerCase() !== bm.toLowerCase()) continue;   // só diferenças de caixa
+        // Só o que o BulasMed sabe e a regra não: sigla (2 a 5 letras em caixa alta) ou maiúscula no meio da palavra.
+        // Title Case do BulasMed ("De", "Hidratado") é ruído e fica de fora.
+        const a = nosso.split(/\s+/), b = bm.split(/\s+/);
+        const util = a.length === b.length && b.some((w, i) => w !== a[i] && (/[a-z][A-Z]/.test(w) || /^[A-Z]{2,5}$/.test(w.replace(/[^A-Za-z]/g, ''))));
+        if (!util) continue;
         const l = linhas.get(marca) || { bulasmed: bm, perfis: 0 };
         l.perfis += 1;
         linhas.set(marca, l);
