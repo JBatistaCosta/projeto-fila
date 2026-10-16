@@ -1,0 +1,36 @@
+name: CMED - reprocessar arquivo já enviado
+
+# Lista os arquivos CMED já enviados ao Storage e, se 'executar' for true, regrava o arquivo escolhido
+# em cima dele mesmo. Isso dispara de novo a função onCmedFileUpload (versão fica inativa; ativar é manual no app).
+on:
+  workflow_dispatch:
+    inputs:
+      run_id:
+        description: 'runId do arquivo (ex.: cmed_site_v_20261009_0000). Vazio = só listar'
+        required: false
+        default: ''
+      executar:
+        description: 'true = reprocessar de fato'
+        required: false
+        default: 'false'
+
+jobs:
+  reprocessar:
+    runs-on: ubuntu-latest
+    env:
+      BUCKET: fila-atendimento-472912.firebasestorage.app
+    steps:
+      - name: Autenticar no Google Cloud
+        uses: google-github-actions/auth@v2
+        with:
+          credentials_json: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+      - uses: google-github-actions/setup-gcloud@v2
+      - name: Listar arquivos enviados
+        run: gcloud storage ls -l "gs://${BUCKET}/official_data/cmed/raw/" | tail -20
+      - name: Reprocessar
+        if: ${{ github.event.inputs.executar == 'true' && github.event.inputs.run_id != '' }}
+        run: |
+          P="gs://${BUCKET}/official_data/cmed/raw/${{ github.event.inputs.run_id }}.json"
+          gcloud storage ls -L "$P" | grep -iE "metadata|catalog_type|source_file|publication" || true
+          gcloud storage cp "$P" "$P"
+          echo "Regravado: a função onCmedFileUpload deve iniciar agora."
