@@ -1,0 +1,38 @@
+# Bulas do BulasMed: banco de bulas, pareamento e lotes
+
+O BulasMed é **referência secundária**: o próprio site diz que a bula é um registro histórico e que não substitui a bula oficial (Anvisa). O texto é mostrado com esse aviso e a IA, quando usada, só gera sugestões para revisão humana.
+
+## Peças
+
+| Peça | Onde | Para que serve |
+|---|---|---|
+| Índice de nomes | `public/src/data/bulasmedIndex.js` | nome normalizado → final do endereço da bula (a do paciente é a preferida) |
+| Variantes por apresentação | `public/src/data/bulasmedVariantes.js` | nomes com mais de uma bula (comprimido x suspensão, 10 mg x 20 mg…): nome → `[[final do endereço, apresentação], …]` (708 nomes) |
+| Gerador | `scripts/gerar-bulasmed-modulo.py` | gera os dois arquivos acima a partir de `scripts/bulasmed-indice.py` (só lista nome e link, 1 pedido a cada 3 s) |
+| Banco de bulas | coleção `bula_texts` (leitura: logado; escrita: SuperAdmin) | texto completo por seções, `audience`, `bula_date`, `manufacturer`, `aliases`, `collected_at` |
+| Lote | `.github/workflows/bulasmed-lote.yml` + `scripts/bulasmed-lote.mjs` | modo `coletar` copia bulas sem IA (até 500 por rodada e pula as já copiadas); `sem-ia` só mede; `gemini`/`anthropic` extraem sugestões |
+| Barra lateral | `public/src/ui/BulaSidebar.js` | abre ao clicar no card do item na receita |
+
+## Como o pareamento funciona
+
+1. **Nome**: tenta marca, depois substância (`namesForItem`), normalizado sem acento, caixa e parênteses (`bulasmedKey`).
+2. **Apresentação**: se o nome tem várias bulas (`BULASMED_VARIANTES`), `escolherVariante` pontua as palavras da apresentação do BulasMed contra o texto do cadastro (forma, concentração, nome). Palavra de forma igual vale 1, dose igual vale 2 e dose que a bula tem e o cadastro não tem desconta 1,5. Se nada combinar, vale a bula padrão do índice.
+3. **Troca manual**: quando o nome tem mais de uma bula, a barra lateral mostra uma lista para escolher outra. A escolha vale só para aquela abertura da barra; ainda não é gravada no cadastro.
+4. **Lote**: `pickCandidates` usa a mesma escolha com `cmed.presentation/concentration/form`, não repete a mesma bula (dedupe por endereço) e `coletar` ainda pula o que já está em `bula_texts` (inclusive pelos apelidos).
+
+Exemplo: "Atak Clav" tem duas bulas no BulasMed, "(Comprimido)" e "(Pó para suspensão oral)". Um cadastro em suspensão passa a abrir a segunda.
+
+## Limites conhecidos
+
+- O pareamento é por texto; não há checagem rigorosa de dose ou forma, e nomes sem apresentação parecida caem na bula padrão.
+- Uma ficha por grupo de substância é processada no lote; apresentações diferentes do mesmo grupo abrem a bula certa na barra lateral, mas só a primeira é buscada pelo lote.
+- Bula do paciente costuma ter poucas seções (1 a 4); a do profissional tem 12 a 13. O lote prefere a do profissional quando existe.
+- Relatório de grafia (somente leitura): workflow `grafia-bulasmed.yml`, usa `data/bulasmed_nomes.json` (gerado junto com o índice).
+- Regerar o índice: `python3 scripts/bulasmed-indice.py saida.json` e depois `python3 scripts/gerar-bulasmed-modulo.py saida.json`; rodar os testes.
+
+## Grafia de marcas pelo BulasMed (feito em 16/10/2026)
+
+O BulasMed traz siglas e maiúsculas de marca (ex.: "Duomo HP", "Deocil SL", "ForITUs"). Varremos os 9.139 nomes dele atrás de siglas repetidas e o João aprovou as listadas em `MARCA_UPPERCASE` (`public/src/utils/medicalName.js` e cópia em `functions/cmedTransform.js`, sempre alterar as duas; `medicalName.test.mjs` confere).
+
+- Ficam de fora, por serem ambíguas ou palavras comuns: LA, AP, CD, CR, PRO, SIC, AZ, PI, ADE, SPRAY, DEPOT.
+- Maiúscula no meio da marca (NovoRapid, CellCept, PantoCal, ForITUs) não se recupera por regra: a CMED grava em caixa alta. Lista para revisão manual em `/mnt/project-files/bulasmed/sugestoes-grafia.csv`; aplicar exige gravar a grafia no cadastro da marca.

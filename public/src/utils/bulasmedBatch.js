@@ -1,10 +1,10 @@
 // src/utils/bulasmedBatch.js
 // Lote "devagar" do BulasMed: escolhe quais medicamentos processar e roda um por vez, com pausa,
 // teto de custo e parada em caso de erros seguidos. Módulo puro (a tela injeta as funções).
-import { bulasmedUrl } from './bulasmed.js';
+import { bulasmedUrlPorApresentacao } from './bulasmed.js';
 
 /** Um medicamento por grupo de princípio ativo (a extração vale para o grupo todo), ainda sem extração do BulasMed. */
-export function pickCandidates(profiles, index, prefixo) {
+export function pickCandidates(profiles, index, prefixo, variantes = {}) {
     const vistos = new Set();
     const urlsVistas = new Set();   // fichas sem grupo (Singulair x3) apontam para a mesma bula: paga-se uma vez só
     const out = [];
@@ -13,7 +13,8 @@ export function pickCandidates(profiles, index, prefixo) {
         if (vistos.has(chave)) continue;
         const cmed = p.cmed || {};
         const nomes = cmed.product_type === 'generico' ? [cmed.name, cmed.trade_name] : [cmed.trade_name, cmed.name];
-        const url = bulasmedUrl(index, prefixo, nomes);
+        const dica = [cmed.presentation, cmed.concentration, cmed.form, cmed.name].filter(Boolean).join(' ');
+        const url = bulasmedUrlPorApresentacao(index, variantes, prefixo, nomes, dica);
         const ext = p.bula_extraction;
         if (ext && (ext.status === 'processing' || ext.status === 'ready_review' || ext.source?.type === 'bulasmed')) {
             vistos.add(chave);

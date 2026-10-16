@@ -164,3 +164,13 @@ test('receita e tela: marca com "Xr"/"Bd" corrigida; marca com grafia própria p
     const m = buildMedDisplay({ name: 'Dexametasona', trade_name: 'dexaMETA', concentration: '4 mg' });
     assert.equal(medDisplayLines(m, 'x', { concentrationInTitle: true }).title, 'dexaMETA 4 mg');
 });
+
+test('marca: siglas confirmadas pelo BulasMed ficam em maiúsculas (e as ambíguas não)', () => {
+    assert.equal(b('Duomo Hp'), 'Duomo HP');
+    assert.equal(b('PIETRA ED'), 'Pietra ED');
+    assert.equal(b('Deocil Sl'), 'Deocil SL');
+    assert.equal(b('Cetrolac Md'), 'Cetrolac MD');
+    assert.equal(b('Esogastro Ibp'), 'Esogastro IBP');
+    assert.equal(b('Paxil Cr'), 'Paxil Cr');      // CR segue ambígua: não é mexida
+    assert.equal(b('Novorapid'), 'Novorapid');     // grafia com maiúscula no meio não é recuperável por regra
+});

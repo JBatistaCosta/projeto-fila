@@ -31,6 +31,7 @@ if (!admin.apps.length) admin.initializeApp({ projectId: 'fila-atendimento-47291
 const db = admin.firestore();
 
 const { BULASMED_INDEX, BULASMED_PREFIXO } = await import('../public/src/data/bulasmedIndex.js');
+const { BULASMED_VARIANTES } = await import('../public/src/data/bulasmedVariantes.js');
 const { pickCandidates, runBatch } = await import('../public/src/utils/bulasmedBatch.js');
 const { fetchBulasmed, selectSensitiveSections, buildBulaDocument, bulaIdFromUrl } = require('../functions/bulasmedFetch.js');
 const { runExtraction } = require('../functions/bulaPipeline.js');
@@ -55,7 +56,7 @@ if (COLETAR) {
     const snap = await db.collection('bula_texts').select('aliases').get();
     snap.docs.forEach((d) => { jaColetadas.add(d.id); (d.get('aliases') || []).forEach((x) => jaColetadas.add(x)); });
 }
-const fila = pickCandidates(COLETAR ? perfis.map(({ bula_extraction, ...p }) => p) : perfis, BULASMED_INDEX, BULASMED_PREFIXO)
+const fila = pickCandidates(COLETAR ? perfis.map(({ bula_extraction, ...p }) => p) : perfis, BULASMED_INDEX, BULASMED_PREFIXO, BULASMED_VARIANTES)
     .filter((c) => !COLETAR || !jaColetadas.has(bulaIdFromUrl(c.url)));
 console.log(`Perfis lidos: ${perfis.length} · na fila: ${fila.length} · lote: ${Math.min(limit, fila.length)} · teto R$ ${cap}`);
 if (a.dry) {

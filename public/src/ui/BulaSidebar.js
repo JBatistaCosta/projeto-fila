@@ -8,7 +8,7 @@ import {
     doc, getDoc, collection, query, where, limit, getDocs,
 } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
 import { escapeHtml as esc } from '../utils/escapeHtml.js';
-import { bulaUrlForItem, bulaIdFromUrl, formatBulaDate, filterSections, namesForItem } from '../utils/bulaLookup.js';
+import { bulaUrlForItem, bulaIdFromUrl, formatBulaDate, filterSections, namesForItem, bulaAlternativas } from '../utils/bulaLookup.js';
 
 const PANEL_ID = 'bula-sidebar';
 
@@ -65,7 +65,7 @@ function renderSections(panel, bula) {
 }
 
 /** Abre a barra lateral com a bula do item da receita (objeto do item: name, display, catalog...). */
-export async function openBulaSidebar(item) {
+export async function openBulaSidebar(item, urlEscolhida) {
     const panel = ensurePanel();
     const titulo = item?.display?.brand || item?.display?.generic || item?.name || 'Medicamento';
     panel.innerHTML = header(titulo, '') + '<div class="p-6 text-sm text-slate-400 text-center">Procurando a bula…</div>';
@@ -73,19 +73,33 @@ export async function openBulaSidebar(item) {
     requestAnimationFrame(() => panel.classList.remove('translate-x-full'));
 
     try {
-        const [{ BULASMED_INDEX, BULASMED_PREFIXO }] = await Promise.all([import('../data/bulasmedIndex.js')]);
-        const url = bulaUrlForItem(item, BULASMED_INDEX, BULASMED_PREFIXO);
+        const [{ BULASMED_INDEX, BULASMED_PREFIXO }, { BULASMED_VARIANTES }] = await Promise.all([
+            import('../data/bulasmedIndex.js'), import('../data/bulasmedVariantes.js'),
+        ]);
+        const url = urlEscolhida || bulaUrlForItem(item, BULASMED_INDEX, BULASMED_PREFIXO, BULASMED_VARIANTES);
+        const alternativas = bulaAlternativas(item, BULASMED_VARIANTES, BULASMED_PREFIXO);
+        const seletor = alternativas.length > 1 ? `
+            <div class="px-4 pt-3">
+                <label class="block text-[11px] text-slate-500 mb-0.5" for="bula-sidebar-apres">Este nome tem mais de uma bula no BulasMed. Se não for a certa, troque:</label>
+                <select id="bula-sidebar-apres" class="w-full border rounded px-2 py-1.5 text-sm bg-white">
+                    ${alternativas.map((a) => `<option value="${esc(a.url)}" ${a.url === url ? 'selected' : ''}>${esc(a.label)}</option>`).join('')}
+                </select>
+            </div>` : '';
+        const ligarSeletor = () => {
+            panel.querySelector('#bula-sidebar-apres')?.addEventListener('change', (e) => openBulaSidebar(item, e.target.value));
+        };
         const id = bulaIdFromUrl(url, BULASMED_PREFIXO);
         const bula = id ? await loadBulaDoc(id) : null;
 
         if (!bula) {
             const link = url ? `<a href="${esc(url)}" target="_blank" rel="noopener" class="underline text-blue-600">Abrir no BulasMed ↗</a>` : '';
-            panel.innerHTML = header(titulo, '') + AVISO + `
+            panel.innerHTML = header(titulo, '') + AVISO + seletor + `
                 <div class="p-4 text-sm text-slate-600">
                     ${url ? 'Esta bula ainda não foi copiada para o banco de bulas.' : `Não encontrei bula no BulasMed para “${esc(namesForItem(item)[0] || titulo)}”.`}
                     <div class="mt-2">${link}</div>
                 </div>`;
             panel.querySelector('#bula-sidebar-close').onclick = closeBulaSidebar;
+            ligarSeletor();
             return;
         }
 
@@ -94,7 +108,7 @@ export async function openBulaSidebar(item) {
             bula.bula_date ? `atualizada em ${formatBulaDate(bula.bula_date)}` : null,
             bula.manufacturer || null,
         ].filter(Boolean).map(esc).join(' · ');
-        panel.innerHTML = header(bula.name || titulo, selos) + AVISO + `
+        panel.innerHTML = header(bula.name || titulo, selos) + AVISO + seletor + `
             <div class="px-4 pt-3 flex items-center gap-2">
                 <input id="bula-sidebar-busca" type="search" placeholder="Buscar na bula (ex.: gravidez, dose, interação)"
                     class="flex-1 min-w-0 border rounded px-2 py-1.5 text-sm" autocomplete="off">
@@ -102,6 +116,7 @@ export async function openBulaSidebar(item) {
             </div>
             <div id="bula-sidebar-body" class="flex-1 overflow-y-auto p-4"></div>`;
         panel.querySelector('#bula-sidebar-close').onclick = closeBulaSidebar;
+        ligarSeletor();
         panel.querySelector('#bula-sidebar-busca').addEventListener('input', () => renderSections(panel, bula));
         renderSections(panel, bula);
     } catch (err) {

@@ -1,6 +1,6 @@
 // src/utils/bulaLookup.js
 // Ligação entre o item da receita e o banco de bulas (coleção bula_texts, fonte BulasMed). Funções puras.
-import { bulasmedUrl } from './bulasmed.js';
+import { bulasmedUrl, bulasmedUrlPorApresentacao, bulasmedCandidatas } from './bulasmed.js';
 
 /** Nomes do item para procurar a bula: marca primeiro, depois a substância e, por último, o nome gravado. */
 export function namesForItem(item) {
@@ -12,9 +12,26 @@ export function namesForItem(item) {
     return [...new Set(lista.map((n) => String(n ?? '').trim()).filter(Boolean))];
 }
 
-/** Endereço da bula no BulasMed para o item, pelo índice público; null se não houver. */
-export function bulaUrlForItem(item, index, prefixo) {
-    return bulasmedUrl(index, prefixo, namesForItem(item));
+/** Texto da apresentação do item (forma, concentração, embalagem), usado para escolher entre bulas do mesmo nome. */
+export function presentationHint(item) {
+    const d = item?.display || {};
+    const c = item?.catalog || {};
+    return [d.presentation, d.concentration, d.form, c.presentation, c.concentration, c.form, item?.name]
+        .map((t) => String(t ?? '').trim()).filter(Boolean).join(' ');
+}
+
+/**
+ * Endereço da bula no BulasMed para o item, pelo índice público; null se não houver.
+ * Com `variantes`, nomes que têm uma bula por apresentação (comprimido, suspensão, dose) escolhem a que combina com o item.
+ */
+export function bulaUrlForItem(item, index, prefixo, variantes) {
+    if (!variantes) return bulasmedUrl(index, prefixo, namesForItem(item));
+    return bulasmedUrlPorApresentacao(index, variantes, prefixo, namesForItem(item), presentationHint(item));
+}
+
+/** Outras bulas do mesmo nome, para o usuário trocar à mão: [{ url, label }]; vazio se só há uma. */
+export function bulaAlternativas(item, variantes, prefixo) {
+    return bulasmedCandidatas(variantes, namesForItem(item)).map(([resto, label]) => ({ url: prefixo + resto, label: label || 'Bula' }));
 }
 
 /** "…/bula/1496990/toragesic-sublingual.htm" → "1496990". */

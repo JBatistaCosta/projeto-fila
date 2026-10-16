@@ -391,9 +391,10 @@ export class MedicationProfileModal {
             const cmed = this.profile.cmed || {};
             const nomes = cmed.product_type === 'generico'
                 ? [cmed.name, cmed.trade_name] : [cmed.trade_name, cmed.name];
-            Promise.all([import('../data/bulasmedIndex.js'), import('../utils/bulasmed.js')])
-                .then(([{ BULASMED_INDEX, BULASMED_PREFIXO }, { bulasmedUrl }]) => {
-                    const url = bulasmedUrl(BULASMED_INDEX, BULASMED_PREFIXO, nomes);
+            Promise.all([import('../data/bulasmedIndex.js'), import('../data/bulasmedVariantes.js'), import('../utils/bulasmed.js')])
+                .then(([{ BULASMED_INDEX, BULASMED_PREFIXO }, { BULASMED_VARIANTES }, { bulasmedUrlPorApresentacao }]) => {
+                    const dica = [cmed.presentation, cmed.concentration, cmed.form, cmed.name].filter(Boolean).join(' ');
+                    const url = bulasmedUrlPorApresentacao(BULASMED_INDEX, BULASMED_VARIANTES, BULASMED_PREFIXO, nomes, dica);
                     if (!url) return;
                     bulasmedSlot.innerHTML = `
                         <a href="${escape(url)}" target="_blank" rel="noopener"
