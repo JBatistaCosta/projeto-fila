@@ -219,7 +219,7 @@ function nameKey(name) {
 }
 
 /** Confianças da regra de ativos que o Sync grava sozinho; as demais esperam revisão. */
-const ATIVOS_CONFIANCA_GRAVADA = ['alta'];
+const ATIVOS_CONFIANCA_GRAVADA = ['alta', 'media'];
 
 /** Lista de ativos a gravar (sem campos undefined, que o Firestore recusa) ou null se a regra não tem certeza. */
 function planAtivos(systemName) {
