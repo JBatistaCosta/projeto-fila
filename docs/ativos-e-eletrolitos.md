@@ -45,7 +45,10 @@ Rótulos que fixam a base do cálculo (bulas de outros países; as bulas brasile
 - Acetato de sódio concentrado, Pfizer/Hospira: [rótulo](https://labeling.pfizer.com/ShowLabeling.aspx?id=4598) (164 mg/mL anidro = 2 mEq/mL de sódio e acetato); a bula australiana DBL traz o equivalente tri-hidratado (272,16 mg/mL).
 - Cloreto de cálcio 10%, Medsafe (Nova Zelândia): [datasheet](https://www.medsafe.govt.nz/Profs/Datasheet/c/Calciumchlorideinj.pdf) (1 g do di-hidratado/10 mL; 1,36 mEq/mL).
 
+## Diluições e concentração (proposta, não implementada)
+A concentração ("0,9%", "9 mg/mL") é da **apresentação**, não do ativo, então não entra no nome nem em `ativos`. Ela vem dos campos de concentração que o catálogo já tem (`concentration_list`, `substances_detailed`). Com ela e o mEq/g do ativo calcula-se o mEq por mL: NaCl 0,9% = 9 mg/mL × 17,11 mEq/g ≈ 0,154 mEq/mL (154 mEq/L de Na⁺). Sinônimos como "soro fisiológico" (= cloreto de sódio 0,9%) e "soro glicosado" (= glicose 5%) entrariam numa tabela de apelidos usada só na busca.
+
 ## Pendências
 - Conferir com as bulas brasileiras (Anvisa/Bulário) os produtos efetivamente dispensados, principalmente gluconato de cálcio, acetato de sódio, cloreto de magnésio e citratos.
-- Decidir se lítio, bário, alumínio e zinco saem da classe `eletrolito` (aguardando o João). "Alendronato de Sódio" segue como "Alendronato" até decisão.
+- Lítio, bário, alumínio e zinco saíram da classe `eletrolito` (seguindo a sugestão; o composto inteiro é o ativo, sem mEq). "Alendronato de Sódio" segue como "Alendronato" até decisão.
 - Ligar a gravação de `regexmed.ativos` no Sync depois da revisão do CSV (`simulacao-ativos.csv`), sem sobrescrever decisões manuais.

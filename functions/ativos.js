@@ -46,6 +46,9 @@ const ANIONS_MINERAIS = new Set([
     'brometo', 'iodeto', 'fluoreto', 'nitrato', 'glicerofosfato', 'hidroxido', 'oxido', 'peroxido',
 ]);
 
+/** Íons que contam como eletrólito para mEq (lítio, bário, alumínio, zinco etc. são fármacos/minerais, não eletrólitos de reposição). */
+const IONS_ELETROLITO = new Set(['sodio', 'potassio', 'calcio', 'magnesio']);
+
 /** Hidratação: mono=1 … hemi=0,5 moléculas de água (para a massa molar). */
 const AGUA = { mono: 1, di: 2, tri: 3, tetra: 4, penta: 5, hexa: 6, hepta: 7, octa: 8, hemi: 0.5, sesqui: 1.5 };
 const HIDRATACAO = /^(?:(mono|di|tri|tetra|penta|hexa|hepta|octa|hemi|sesqui)-?)?h?idratad[oa]s?$|^anidr[oa]s?$/;
@@ -126,8 +129,13 @@ function ativoDaParte(parte, { conhecidos = null } = {}) {
         const resto = ws.slice(2);
         const composto = semAcento(ws.join(' '));
         const soContraion = resto.length === 1 && CONTRAIONS.has(semAcento(resto[0]));
-        if (ELETROLITOS[composto] || (soContraion && ANIONS_MINERAIS.has(k0))) {
+        const ehEletrolito = soContraion && IONS_ELETROLITO.has(semAcento(resto[0]));
+        if (ELETROLITOS[composto] || (ehEletrolito && ANIONS_MINERAIS.has(k0))) {
             return eletrolito(original, ws.join(' '), hidratacao, [...regras, 'composto_mineral'], conhecidos);
+        }
+        if (soContraion && ANIONS_MINERAIS.has(k0)) {
+            // "Carbonato de Lítio", "Sulfato de Bário", "Hidróxido de Alumínio": o composto inteiro é o ativo, sem mEq
+            return { ...base, nome: ws.join(' '), hidratacao, regra: [...regras, 'composto_inorganico'].join('+'), confianca: 'media' };
         }
         if (soContraion) {
             // "Picossulfato de Sódio": o fármaco é a palavra da frente e o contra-íon é o sal

@@ -90,6 +90,16 @@ test('o nome manda: hidratação escrita vence a forma padrão', () => {
     assert.equal(ativoDaParte('Sulfato de Magnésio Anidro').massa_molar, 120.37);
 });
 
+test('lítio, bário, alumínio e zinco não são eletrólitos de reposição', () => {
+    for (const n of ['Carbonato de Lítio', 'Sulfato de Bário', 'Hidróxido de Alumínio', 'Sulfato de Zinco']) {
+        const a = ativoDaParte(n);
+        assert.equal(a.tipo, 'ativo', n);
+        assert.equal(a.nome, n);
+        assert.equal(a.ion, undefined);
+    }
+    assert.equal(ativoDaParte('Cloreto de Sódio').tipo, 'eletrolito');
+});
+
 test('biológicos e extratos ficam sem ativo simples', () => {
     assert.equal(ativosDoNome('Vacina Influenza').confianca, 'sem_ativo');
     assert.deepEqual(nomes('Polissacarídeo de Pneumococo'), []);
