@@ -3,7 +3,7 @@
 Decisões de 17/10/2026. Código: `functions/ativos.js` (testes em `functions/ativos.test.js`). Simulação somente leitura: `scripts/simular-ativos.mjs` (workflow `simular-ativos.yml`). Nada disso altera o nome da medicação.
 
 ## O que é
-Para cada nome do sistema (`regexmed.name`) o módulo deriva uma lista de **ativos**, um por componente da composição. Cada item guarda `nome` (ativo base, ex.: Metformina), `sal` (ex.: Cloridrato), `forma_salina` (texto original), `hidratacao`, `tipo` (`ativo`, `eletrolito` ou `biologico`), `regra` e `confianca`. A gravação em `regexmed.ativos` pelo Sync ainda NÃO está ligada: depende da revisão dos CSVs.
+Para cada nome do sistema (`regexmed.name`) o módulo deriva uma lista de **ativos**, um por componente da composição. Cada item guarda `nome` (ativo base, ex.: Metformina), `sal` (ex.: Cloridrato), `forma_salina` (texto original), `hidratacao`, `tipo` (`ativo`, `eletrolito` ou `biologico`), `regra` e `confianca`. O Sync grava `regexmed.ativos` (e `ativos_confianca`, `ativos_origem: 'regra'`) **só quando a confiança é alta** (`ATIVOS_CONFIANCA_GRAVADA` em `medicationProfiles.js`); os demais esperam revisão. Perfis com `ativos_origem: 'manual'` nunca são sobrescritos, e se o nome mudar e a regra perder a certeza, o que a própria regra gravou é removido.
 
 Por que guardar o sal: a fração de base do fármaco depende do sal (ex.: cloridrato de metformina tem menos base por grama que a base livre), então o cálculo de dose por base precisa do sal. Para eletrólitos o sal é o próprio composto.
 
@@ -53,4 +53,5 @@ A concentração ("0,9%", "9 mg/mL") é da **apresentação**, não do ativo, en
 ## Pendências
 - Conferir com as bulas brasileiras (Anvisa/Bulário) os produtos efetivamente dispensados, principalmente gluconato de cálcio, acetato de sódio, cloreto de magnésio e citratos.
 - Lítio, bário, alumínio e zinco saíram da classe `eletrolito` (seguindo a sugestão; o composto inteiro é o ativo, sem mEq). "Alendronato de Sódio" segue como "Alendronato" até decisão.
-- Ligar a gravação de `regexmed.ativos` no Sync depois da revisão do CSV (`simulacao-ativos.csv`), sem sobrescrever decisões manuais.
+- Revisar os de confiança média/revisar (`simulacao-ativos.csv`) e, depois, ampliar `ATIVOS_CONFIANCA_GRAVADA`.
+- Tela para o João corrigir um ativo à mão (grava `ativos_origem: 'manual'`).

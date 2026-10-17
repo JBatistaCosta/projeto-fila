@@ -15,6 +15,7 @@ const { onCall, HttpsError } = require("firebase-functions/v2/https");
 const { getFirestore, FieldValue } = require("firebase-admin/firestore");
 const logger = require("firebase-functions/logger");
 const { stripBrandNoise, applyBrandWords } = require("./brandNames.js");
+const { ativosDoNome } = require("./ativos.js");
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Helpers de normalização
@@ -128,7 +129,10 @@ function buildCmedMirror(cmedDoc, sourceVersionId, sourceVersionNumber) {
 //   regexmed.status             → 'active' | 'inactive' (inativo = saiu da planilha mais nova; nunca é apagado);
 //   regexmed.name_review        → nome novo que a CMED passou a usar, para revisão humana;
 //   regexmed.name_review_dismissed → nome da CMED que a pessoa já decidiu ignorar (mantendo o do sistema);
-//   regexmed.first_seen_version → primeira versão CMED em que o item apareceu.
+//   regexmed.first_seen_version → primeira versão CMED em que o item apareceu;
+//   regexmed.ativos             → lista de ativos por componente (nome, sal, eletrólito...), derivada do nome do sistema por
+//                                 functions/ativos.js. Só grava quando a regra tem confiança em ATIVOS_CONFIANCA_GRAVADA;
+//                                 `ativos_origem: 'manual'` nunca é sobrescrito pelo sync.
 // Os campos `cmed.*` seguem sendo sobrescritos pelo CMED (fonte regulatória).
 // ─────────────────────────────────────────────────────────────────────────────
 
@@ -214,6 +218,39 @@ function nameKey(name) {
         .join('|');
 }
 
+/** Confianças da regra de ativos que o Sync grava sozinho; as demais esperam revisão. */
+const ATIVOS_CONFIANCA_GRAVADA = ['alta'];
+
+/** Lista de ativos a gravar (sem campos undefined, que o Firestore recusa) ou null se a regra não tem certeza. */
+function planAtivos(systemName) {
+    const r = ativosDoNome(systemName);
+    if (!ATIVOS_CONFIANCA_GRAVADA.includes(r.confianca) || !r.ativos.length) return null;
+    const ativos = r.ativos.map(a => {
+        const o = { nome: a.nome, sal: a.sal ?? null, forma_salina: a.forma_salina, hidratacao: a.hidratacao ?? null, tipo: a.tipo };
+        if (a.ion !== undefined) { o.ion = a.ion; o.valencia = a.valencia; o.massa_molar = a.massa_molar ?? null; }
+        return o;
+    });
+    return { ativos, confianca: r.confianca };
+}
+
+/** Preenche em `regexmed` o que mudou nos ativos; decisões manuais ficam intactas. */
+function applyAtivosPlan(regexmed, had, systemName) {
+    if (had.ativos_origem === 'manual') return;
+    const plan = planAtivos(systemName);
+    if (plan) {
+        if (JSON.stringify(plan.ativos) !== JSON.stringify(had.ativos) || had.ativos_origem !== 'regra') {
+            regexmed.ativos = plan.ativos;
+            regexmed.ativos_confianca = plan.confianca;
+            regexmed.ativos_origem = 'regra';
+        }
+    } else if (had.ativos !== undefined) {
+        // o nome mudou e a regra deixou de ter certeza: tira o que a própria regra tinha gravado
+        regexmed.ativos = FieldValue.delete();
+        regexmed.ativos_confianca = FieldValue.delete();
+        regexmed.ativos_origem = FieldValue.delete();
+    }
+}
+
 /**
  * Decide o que gravar no perfil de um item do CMED. Pura (não lê nem grava nada).
  *
@@ -229,6 +266,7 @@ function planProfileRegexmed(cmedDoc, existing, versionId) {
         regexmed.name = presentableName(cmedDoc.name);
         regexmed.trade_name = presentableTradeName(cmedDoc.trade_name);
         regexmed.first_seen_version = versionId;
+        applyAtivosPlan(regexmed, {}, regexmed.name);
         return { kind: 'added', regexmed, nameReview: false };
     }
 
@@ -242,6 +280,7 @@ function planProfileRegexmed(cmedDoc, existing, versionId) {
     if (had.name === undefined || systemName !== had.name) regexmed.name = systemName;
     if (had.trade_name === undefined || systemTrade !== had.trade_name) regexmed.trade_name = systemTrade;
     if (had.first_seen_version === undefined) regexmed.first_seen_version = old.source_version_id ?? versionId;
+    applyAtivosPlan(regexmed, had, regexmed.name ?? systemName);
 
     // A CMED passou a usar outro nome? Fica para revisão; o nome do sistema não muda.
     // Só mudança de maiúscula, acento, separador ou ordem das substâncias não conta.
@@ -599,6 +638,7 @@ module.exports = {
     buildGroupId,
     buildCmedMirror,
     planProfileRegexmed,
+    planAtivos,
     presentableName,
     presentableTradeName,
     nameKey,
