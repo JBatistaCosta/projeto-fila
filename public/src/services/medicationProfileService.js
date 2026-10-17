@@ -5,7 +5,7 @@
 import { app, db, auth, storage, functions } from '../config/firebase.js';
 import {
     doc, getDoc, getDocs, setDoc, updateDoc, collection, query, where,
-    orderBy, limit, startAfter, startAt, endAt, serverTimestamp, arrayUnion,
+    orderBy, limit, startAfter, startAt, endAt, serverTimestamp, arrayUnion, deleteField,
 } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
 import { httpsCallable, getFunctions } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-functions.js";
 
@@ -139,6 +139,23 @@ export async function updateProfile(medId, patch, { fieldsChanged = [], note = n
         note: note || null,
     });
     await setDoc(doc(profilesCol(), medId), cleaned, { merge: true });
+}
+
+/**
+ * Ativos por componente (regexmed.ativos) editados à mão. `ativos_origem: 'manual'` impede o Sync de sobrescrever.
+ * `ativos` já vem validado por montarAtivos (utils/ativosManual.js).
+ */
+export async function salvarAtivosManual(medId, ativos) {
+    await updateProfile(medId, {
+        regexmed: { ativos, ativos_origem: 'manual', ativos_confianca: 'manual' },
+    }, { fieldsChanged: ['regexmed.ativos'], note: 'ativos editados manualmente' });
+}
+
+/** Devolve os ativos ao automático: apaga o que está gravado e o próximo Sync recalcula pela regra. */
+export async function voltarAtivosAutomatico(medId) {
+    await updateProfile(medId, {
+        regexmed: { ativos: deleteField(), ativos_origem: deleteField(), ativos_confianca: deleteField() },
+    }, { fieldsChanged: ['regexmed.ativos'], note: 'ativos devolvidos ao automático' });
 }
 
 /** Faz upload da bula PDF para Cloud Storage e atualiza o profile. */
