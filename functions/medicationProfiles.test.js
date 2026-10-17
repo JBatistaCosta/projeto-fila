@@ -1,6 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { planProfileRegexmed } = require('./medicationProfiles.js');
+const { planProfileRegexmed, presentableName, nameKey } = require('./medicationProfiles.js');
 
 const cmed = (over = {}) => ({
     name: 'Losartana Potássica', trade_name: 'Cozaar', registro_anvisa: '1000000010011', ean_list: ['789'],
@@ -43,4 +43,31 @@ test('alterado, igual e reativado', () => {
     const r = planProfileRegexmed(cmed(), inativo, 'v9');
     assert.equal(r.kind, 'reactivated');
     assert.equal(r.regexmed.status, 'active');
+});
+
+test('nome só com a fórmula: ";" vira " – " no perfil novo e no perfil antigo', () => {
+    assert.equal(presentableName('Levonorgestrel;etinilestradiol'), 'Levonorgestrel – etinilestradiol');
+    assert.equal(presentableName('Losartana Potássica'), 'Losartana Potássica');
+    const novo = planProfileRegexmed(cmed({ name: 'Levonorgestrel;etinilestradiol', trade_name: 'Neovlar' }), null, 'v9');
+    assert.equal(novo.regexmed.name, 'Levonorgestrel – etinilestradiol');
+    const c = cmed({ name: 'Levonorgestrel;etinilestradiol', trade_name: 'Neovlar' });
+    const antigo = planProfileRegexmed(c, profile(c, { name: 'Levonorgestrel;etinilestradiol', trade_name: 'Neovlar', status: 'active', first_seen_version: 'v5' }), 'v9');
+    assert.equal(antigo.regexmed.name, 'Levonorgestrel – etinilestradiol');
+    assert.equal('trade_name' in antigo.regexmed, false);
+});
+
+test('revisão de nome ignora ordem das substâncias, maiúscula, acento e separador; limpa marcação antiga', () => {
+    assert.equal(nameKey('Levonorgestrel;etinilestradiol'), nameKey('Etinilestradiol – levonorgestrel'));
+    assert.equal(nameKey('Cloridrato de Bupivacaína;glicose'), nameKey('GLICOSE + cloridrato de bupivacaina'));
+    assert.notEqual(nameKey('Beta-long'), nameKey('Beta long'));
+    const c = cmed({ name: 'Etinilestradiol;levonorgestrel', trade_name: 'Neovlar' });
+    const p = profile(cmed({ name: 'Levonorgestrel;etinilestradiol', trade_name: 'Neovlar' }),
+        { name: 'Levonorgestrel – etinilestradiol', trade_name: 'Neovlar', status: 'active', first_seen_version: 'v5', name_review: { cmed_name: 'x', seen_in_version: 'v8' } });
+    const r = planProfileRegexmed(c, p, 'v9');
+    assert.equal(r.nameReview, false);
+    assert.equal('name_review' in r.regexmed, true);
+    assert.notEqual(r.regexmed.name_review?.cmed_name, 'x');
+    const novo = planProfileRegexmed(cmed({ name: 'Losartana Potássica', trade_name: 'Cozaar Novo' }),
+        profile(cmed(), { name: 'Losartana Potássica', trade_name: 'Cozaar', status: 'active', first_seen_version: 'v5' }), 'v9');
+    assert.equal(novo.nameReview, true);
 });
