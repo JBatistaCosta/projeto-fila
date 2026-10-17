@@ -1,0 +1,30 @@
+name: Simular lista de ativos (somente leitura)
+
+# Lê os nomes do catálogo RegexMed, aplica as regras de functions/ativos.js e gera CSVs para revisão. Não grava nada no banco.
+on:
+  workflow_dispatch:
+
+jobs:
+  simular:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Instalar dependências das Functions
+        working-directory: functions
+        run: npm ci
+      - name: Autenticar no Google Cloud
+        uses: google-github-actions/auth@v2
+        with:
+          credentials_json: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+      - name: Rodar a simulação
+        run: node scripts/simular-ativos.mjs
+      - uses: actions/upload-artifact@v4
+        with:
+          name: simulacao-ativos
+          path: |
+            simulacao-ativos.csv
+            eletrolitos.csv
