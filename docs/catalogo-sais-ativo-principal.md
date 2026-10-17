@@ -28,3 +28,6 @@ Prefixos de sal mais frequentes: cloridrato 224, acetato 62, sulfato 49, fosfato
 - Lista de prefixos e contra-íons revisada pelo João; o que a regra não resolver vai para tela de revisão, como os 86 nomes.
 - Etapa 2, depois: fração de base por sal (ex.: metformina cloridrato ≈ 78% de base) para cálculos de dose; exige fatores por sal.
 - Primeiro passo seguro: simulação que só conta quantos nomes a regra resolve, sem gravar.
+
+## 4. Resultado do Sync da v8 (conferido em 17/10/2026)
+Após publicar as functions e rodar o Sync: 26.634 perfis ativos, **0** nomes com parte em minúscula e **0** marcas em minúscula (antes: 3.939 nomes). Restam só 7 palavras com e sem acento, todas de propósito fora do dicionário: hidroxiureia, cassia, neocaina, labrea, india, zoster, cronobe.
