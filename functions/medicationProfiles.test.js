@@ -71,3 +71,15 @@ test('revisão de nome ignora ordem das substâncias, maiúscula, acento e separ
         profile(cmed(), { name: 'Losartana Potássica', trade_name: 'Cozaar', status: 'active', first_seen_version: 'v5' }), 'v9');
     assert.equal(novo.nameReview, true);
 });
+
+test('nome da CMED já dispensado na revisão não é marcado de novo; um nome diferente volta a ser', () => {
+    const c = cmed();
+    const base = { name: 'Losartana Potássica', trade_name: 'Cozaar', status: 'active', first_seen_version: 'v5',
+        name_review_dismissed: { cmed_name: 'Losartana Potássica', cmed_trade_name: 'Cozaar Novo' },
+        name_review: { cmed_name: 'Losartana Potássica', cmed_trade_name: 'Cozaar Novo', seen_in_version: 'v8' } };
+    const r1 = planProfileRegexmed(cmed({ trade_name: 'COZAAR novo' }), profile(c, base), 'v9');
+    assert.equal(r1.nameReview, false);
+    assert.equal('name_review' in r1.regexmed, true);   // marca antiga é apagada (FieldValue.delete)
+    const r2 = planProfileRegexmed(cmed({ trade_name: 'Cozaar Outro' }), profile(c, base), 'v9');
+    assert.equal(r2.nameReview, true);
+});

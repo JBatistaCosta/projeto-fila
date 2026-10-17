@@ -1758,6 +1758,14 @@ window.loadCmedStatus = async function loadCmedStatus() {
                     </button>`
                 : '';
 
+            const namesBtn = !isGov
+                ? `<button onclick="window.openNameReview('${v.id}', ${v.version})"
+                        class="text-[9px] font-bold text-amber-400 hover:text-white bg-amber-500/10 hover:bg-amber-600 px-2 py-1 rounded border border-amber-500/20 hover:border-amber-500 transition-all flex items-center gap-1"
+                        title="Nomes que a CMED mudou e o sistema manteve: decidir qual vale">
+                        <i data-lucide="spell-check" class="w-3 h-3"></i> Nomes
+                    </button>`
+                : '';
+
             const reviewBtn = (!isGov && aiStatus === 'completed')
                 ? `<button onclick="window.openAiReview('${v.id}', ${v.version})"
                             class="text-[9px] font-bold text-sky-400 hover:text-white bg-sky-500/10 hover:bg-sky-600 px-2 py-1 rounded border border-sky-500/20 hover:border-sky-500 transition-all flex items-center gap-1">
@@ -1791,6 +1799,7 @@ window.loadCmedStatus = async function loadCmedStatus() {
                     </div>
                     <div class="flex items-center gap-1.5 ml-2 flex-shrink-0">
                         ${reviewBtn}
+                        ${namesBtn}
                         ${syncBtn}
                         ${regexBtn}
                         ${aiBtn}
@@ -2041,6 +2050,70 @@ window.runProfilesSync = async function runProfilesSync(versionId, versionNumber
     } catch (err) {
         console.error('[ProfileSync]', err);
         showToast(`Erro ao iniciar sync: ${err.message}`, 'error');
+    }
+};
+
+// Revisão de nomes: perfis em que a CMED passou a usar outro nome (regexmed.name_review).
+// "Manter o do sistema" guarda a decisão em name_review_dismissed (o sync não marca de novo esse mesmo nome);
+// "Usar o da CMED" troca o nome do sistema pelo da CMED (com " – " no lugar de ";").
+window.openNameReview = async function openNameReview(versionId, versionNumber) {
+    const esc = (t) => String(t ?? '—').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+    const pretty = (t) => (typeof t === 'string' && t.includes(';')) ? t.split(';').map(x => x.trim()).filter(Boolean).join(' – ') : t;
+    try {
+        const snap = await getDocs(query(collection(db, 'medication_profiles'),
+            where('regexmed.name_review.seen_in_version', '==', versionId)));
+        const items = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+        if (!items.length) {
+            await Swal.fire({ title: `Nomes — v${versionNumber}`, text: 'Nenhum nome para revisar nesta versão.', icon: 'success' });
+            return;
+        }
+        window._nameReviewItems = new Map(items.map(i => [i.id, i]));
+        const row = (i) => {
+            const rx = i.regexmed || {}, nr = rx.name_review || {};
+            const diff = (label, sys, cm) => (sys ?? '') === (pretty(cm) ?? '') ? '' : `
+                <div class="grid grid-cols-2 gap-2 text-xs">
+                    <div><span class="text-gray-400">${label} (sistema)</span><br><b>${esc(sys)}</b></div>
+                    <div><span class="text-gray-400">${label} (CMED)</span><br><b>${esc(pretty(cm))}</b></div>
+                </div>`;
+            return `<div id="nr-${esc(i.id)}" class="border rounded p-2 mb-2 text-left">
+                ${diff('Nome', rx.name, nr.cmed_name)}${diff('Marca', rx.trade_name, nr.cmed_trade_name)}
+                <div class="mt-2 flex gap-2">
+                    <button class="swal2-styled" style="margin:0;padding:4px 10px;font-size:12px;background:#64748b" onclick="window.resolveNameReview('${esc(i.id)}','keep')">Manter o do sistema</button>
+                    <button class="swal2-styled" style="margin:0;padding:4px 10px;font-size:12px;background:#10b981" onclick="window.resolveNameReview('${esc(i.id)}','cmed')">Usar o da CMED</button>
+                </div></div>`;
+        };
+        await Swal.fire({
+            title: `Nomes para revisar — v${versionNumber} (${items.length})`,
+            html: `<div style="max-height:60vh;overflow:auto">${items.map(row).join('')}</div>`,
+            width: 720, showConfirmButton: true, confirmButtonText: 'Fechar',
+        });
+    } catch (err) {
+        console.error('[NameReview]', err);
+        showToast(`Erro ao carregar nomes: ${err.message}`, 'error');
+    }
+};
+
+window.resolveNameReview = async function resolveNameReview(medId, action) {
+    const item = window._nameReviewItems?.get(medId);
+    if (!item) return;
+    const { deleteField } = await import('https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js');
+    const nr = item.regexmed?.name_review || {};
+    const pretty = (t) => (typeof t === 'string' && t.includes(';')) ? t.split(';').map(x => x.trim()).filter(Boolean).join(' – ') : (t ?? null);
+    const patch = { 'regexmed.name_review': deleteField() };
+    if (action === 'cmed') {
+        patch['regexmed.name'] = pretty(nr.cmed_name);
+        patch['regexmed.trade_name'] = pretty(nr.cmed_trade_name);
+        patch['regexmed.name_review_dismissed'] = deleteField();
+    } else {
+        patch['regexmed.name_review_dismissed'] = { cmed_name: nr.cmed_name ?? null, cmed_trade_name: nr.cmed_trade_name ?? null };
+    }
+    try {
+        await updateDoc(doc(db, 'medication_profiles', medId), patch);
+        document.getElementById(`nr-${medId}`)?.remove();
+        window._nameReviewItems.delete(medId);
+    } catch (err) {
+        console.error('[NameReview]', err);
+        showToast(`Não consegui salvar: ${err.message}`, 'error');
     }
 };
 

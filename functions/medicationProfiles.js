@@ -126,6 +126,7 @@ function buildCmedMirror(cmedDoc, sourceVersionId, sourceVersionNumber) {
 //   regexmed.name / trade_name  → o nome que o sistema usa. Gravado na criação e NUNCA sobrescrito pelo sync;
 //   regexmed.status             → 'active' | 'inactive' (inativo = saiu da planilha mais nova; nunca é apagado);
 //   regexmed.name_review        → nome novo que a CMED passou a usar, para revisão humana;
+//   regexmed.name_review_dismissed → nome da CMED que a pessoa já decidiu ignorar (mantendo o do sistema);
 //   regexmed.first_seen_version → primeira versão CMED em que o item apareceu.
 // Os campos `cmed.*` seguem sendo sobrescritos pelo CMED (fonte regulatória).
 // ─────────────────────────────────────────────────────────────────────────────
@@ -186,7 +187,13 @@ function planProfileRegexmed(cmedDoc, existing, versionId) {
 
     // A CMED passou a usar outro nome? Fica para revisão; o nome do sistema não muda.
     // Só mudança de maiúscula, acento, separador ou ordem das substâncias não conta.
-    const nameReview = nameKey(cmedDoc.name) !== nameKey(systemName) || nameKey(cmedDoc.trade_name) !== nameKey(systemTrade);
+    // Se a pessoa já decidiu manter o nome do sistema para este nome da CMED (name_review_dismissed), não volta a marcar.
+    const dismissed = had.name_review_dismissed || null;
+    const alreadyDismissed = !!dismissed
+        && nameKey(dismissed.cmed_name) === nameKey(cmedDoc.name)
+        && nameKey(dismissed.cmed_trade_name) === nameKey(cmedDoc.trade_name);
+    const nameReview = !alreadyDismissed
+        && (nameKey(cmedDoc.name) !== nameKey(systemName) || nameKey(cmedDoc.trade_name) !== nameKey(systemTrade));
     if (nameReview) {
         regexmed.name_review = { cmed_name: cmedDoc.name ?? null, cmed_trade_name: cmedDoc.trade_name ?? null, seen_in_version: versionId };
     } else if (had.name_review !== undefined) {
