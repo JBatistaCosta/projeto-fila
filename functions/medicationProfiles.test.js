@@ -94,3 +94,36 @@ test('padronização: cada parte com maiúscula inicial, acento corrigido, idemp
     assert.equal(presentableName(uma), uma);
     assert.equal(nameKey('Cloreto de Sodio'), nameKey('Cloreto de Sódio'));
 });
+
+test('marca: siglas, grafias próprias, "+" colado, ® e texto de portaria; idempotente', () => {
+    const { presentableTradeName } = require('./medicationProfiles.js');
+    assert.equal(presentableTradeName('Alenthus Xr'), 'Alenthus XR');
+    assert.equal(presentableTradeName('Lamitor Cd'), 'Lamitor CD');
+    assert.equal(presentableTradeName('Zomig/zomig Od'), 'Zomig/zomig OD');
+    assert.equal(presentableTradeName('Bextra Im/iv'), 'Bextra IM/IV');
+    assert.equal(presentableTradeName('Aas'), 'AAS');
+    assert.equal(presentableTradeName('Furp-metronidazol'), 'FURP-metronidazol');
+    assert.equal(presentableTradeName('Novorapid'), 'NovoRapid');
+    assert.equal(presentableTradeName('Xr'), 'Xr');          // sigla só depois da primeira palavra
+    assert.equal(presentableTradeName('Latuda®'), 'Latuda');
+    assert.equal(presentableTradeName('Cloridrato de Tramadol (port. 344/98, L-a2)'), 'Cloridrato de Tramadol');
+    assert.equal(presentableTradeName('Olmesartana Medoxomila+hidroclorotiazida'), 'Olmesartana Medoxomila + Hidroclorotiazida');
+    assert.equal(presentableTradeName('Cetoconazol+dipropionato de Betametasona+sulfato de Neomicina'),
+        'Cetoconazol + Dipropionato de Betametasona + Sulfato de Neomicina');
+    for (const n of ['Alenthus Xr', 'Latuda®', 'Losartana+hidroclorotiazida', 'Tylenol Dc', 'Cataflampro']) {
+        const um = presentableTradeName(n);
+        assert.equal(presentableTradeName(um), um);
+    }
+    assert.equal(nameKey('Latuda®'), nameKey('Latuda'));
+    assert.equal(nameKey('Lorazepam (port.344/98, Lista B1)'), nameKey('Lorazepam'));
+});
+
+test('marca no Sync: perfil antigo com "Teld Hct" é corrigido sem abrir revisão de nome', () => {
+    const c = cmed({ name: 'Telmisartana', trade_name: 'Teld Hct' });
+    const p = profile(c, { name: 'Telmisartana', trade_name: 'Teld Hct', status: 'active', first_seen_version: 'v5' });
+    const r = planProfileRegexmed(c, p, 'v9');
+    assert.equal(r.regexmed.trade_name, 'Teld HCT');
+    assert.equal(r.nameReview, false);
+    const novo = planProfileRegexmed(cmed({ trade_name: 'Latuda®' }), null, 'v9');
+    assert.equal(novo.regexmed.trade_name, 'Latuda');
+});
