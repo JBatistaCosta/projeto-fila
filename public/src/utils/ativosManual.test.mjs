@@ -53,3 +53,10 @@ test('o que o Sync grava volta para o formulário sem perder nada', () => {
     assert.equal(r.ativos[0].massa_molar, sync[0].massa_molar);
     assert.equal(r.ativos[0].hidratacao, 'Heptaidratado');
 });
+
+test('anionDoComposto: cloreto de sódio mostra Cl⁻; fármaco comum não tem ânion', async () => {
+    const { anionDoComposto } = await import('./ativosManual.js');
+    assert.equal(anionDoComposto('Cloreto de Sódio'), 'Cl⁻');
+    assert.equal(anionDoComposto('Sulfato de Magnésio'), 'SO₄²⁻');
+    assert.equal(anionDoComposto('Dipirona'), null);
+});
