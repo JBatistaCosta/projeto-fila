@@ -118,6 +118,109 @@ function buildCmedMirror(cmedDoc, sourceVersionId, sourceVersionNumber) {
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
+// Catálogo RegexMed (medication_profiles) dependente do CMED
+//
+// O CMED (catalog_versions) é a fonte oficial e fica como veio da planilha. O perfil é o catálogo do
+// sistema: cada perfil aponta para um código CMED (med_id = registro CMED), mas tem identidade própria
+// em `regexmed`:
+//   regexmed.name / trade_name  → o nome que o sistema usa. Gravado na criação e NUNCA sobrescrito pelo sync;
+//   regexmed.status             → 'active' | 'inactive' (inativo = saiu da planilha mais nova; nunca é apagado);
+//   regexmed.name_review        → nome novo que a CMED passou a usar, para revisão humana;
+//   regexmed.first_seen_version → primeira versão CMED em que o item apareceu.
+// Os campos `cmed.*` seguem sendo sobrescritos pelo CMED (fonte regulatória).
+// ─────────────────────────────────────────────────────────────────────────────
+
+/** Campos do espelho `cmed` que a CMED atualiza e que contam como "alterado" quando mudam. */
+const MIRROR_CHANGE_KEYS = [
+    'form', 'concentration', 'presentation', 'control_type', 'product_type',
+    'base_cost', 'govt_max_price', 'manufacturer', 'ean_list', 'therapeutic_class',
+];
+
+const sameValue = (a, b) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
+
+/**
+ * Decide o que gravar no perfil de um item do CMED. Pura (não lê nem grava nada).
+ *
+ * @param {object} cmedDoc   documento do item na versão CMED
+ * @param {object|null} existing  perfil já existente (data()) ou null
+ * @param {string} versionId
+ * @returns {{kind:'added'|'changed'|'unchanged'|'reactivated', regexmed:object, nameReview:boolean}}
+ */
+function planProfileRegexmed(cmedDoc, existing, versionId) {
+    const regexmed = { status: 'active', inactivated_at: null, inactivated_in_version: null };
+
+    if (!existing) {
+        regexmed.name = cmedDoc.name ?? null;
+        regexmed.trade_name = cmedDoc.trade_name ?? null;
+        regexmed.first_seen_version = versionId;
+        return { kind: 'added', regexmed, nameReview: false };
+    }
+
+    const had = existing.regexmed || {};
+    const old = existing.cmed || {};
+
+    // Perfis anteriores a esta regra: o nome que o sistema já mostrava (espelho atual) vira o nome do sistema.
+    if (had.name === undefined) regexmed.name = old.name ?? cmedDoc.name ?? null;
+    if (had.trade_name === undefined) regexmed.trade_name = old.trade_name ?? cmedDoc.trade_name ?? null;
+    if (had.first_seen_version === undefined) regexmed.first_seen_version = old.source_version_id ?? versionId;
+
+    // A CMED trocou o nome? Fica para revisão; o nome do sistema não muda.
+    const nameReview = old.name !== undefined && (!sameValue(old.name, cmedDoc.name) || !sameValue(old.trade_name, cmedDoc.trade_name));
+    if (nameReview) {
+        regexmed.name_review = { cmed_name: cmedDoc.name ?? null, cmed_trade_name: cmedDoc.trade_name ?? null, seen_in_version: versionId };
+    }
+
+    const incoming = buildCmedMirror(cmedDoc, versionId, null);
+    const changed = MIRROR_CHANGE_KEYS.some(k => !sameValue(old[k], incoming[k]));
+    const kind = had.status === 'inactive' ? 'reactivated' : changed ? 'changed' : 'unchanged';
+    return { kind, regexmed, nameReview };
+}
+
+/** Planilha com menos que esta fração do que já existe não inativa ninguém (planilha cortada ou errada). */
+const INACTIVATE_MAX_FRACTION = 0.2;
+
+/**
+ * Marca como inativos os perfis cujo espelho veio de outra versão (o item saiu da planilha mais nova).
+ * Só roda se `versionId` for a versão CMED mais nova, para um sync manual de versão antiga não inativar nada.
+ */
+async function inactivateStaleProfiles(db, versionId, processed) {
+    const top = await db.collection('catalog_versions').orderBy('version', 'desc').limit(1).get();
+    if (top.empty || top.docs[0].id !== versionId) return { inactivated: 0, skipped: 'versão não é a mais nova' };
+
+    const stale = [];
+    let last = null;
+    for (;;) {
+        let q = db.collection('medication_profiles')
+            .where('cmed.source_version_id', '!=', versionId)
+            .orderBy('cmed.source_version_id')
+            .select('regexmed.status')
+            .limit(2000);
+        if (last) q = q.startAfter(last);
+        const snap = await q.get();
+        if (snap.empty) break;
+        for (const d of snap.docs) if (d.get('regexmed.status') !== 'inactive') stale.push(d.ref);
+        last = snap.docs[snap.docs.length - 1];
+        if (snap.size < 2000) break;
+    }
+    if (stale.length === 0) return { inactivated: 0, skipped: null };
+    if (stale.length > INACTIVATE_MAX_FRACTION * (processed + stale.length)) {
+        return { inactivated: 0, skipped: `a planilha cobre só ${processed} itens e ${stale.length} sairiam; ninguém foi inativado` };
+    }
+    for (let i = 0; i < stale.length; i += 400) {
+        const batch = db.batch();
+        for (const ref of stale.slice(i, i + 400)) {
+            batch.update(ref, {
+                'regexmed.status': 'inactive',
+                'regexmed.inactivated_at': FieldValue.serverTimestamp(),
+                'regexmed.inactivated_in_version': versionId,
+            });
+        }
+        await batch.commit();
+    }
+    return { inactivated: stale.length, skipped: null };
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
 // Resolução da versão ativa
 // ─────────────────────────────────────────────────────────────────────────────
 
@@ -204,6 +307,7 @@ async function runSync({ versionId, runId, triggeredBy } = {}) {
     let lastDoc = null;
     let processed = 0;
     let errors = 0;
+    const summary = { added: 0, changed: 0, unchanged: 0, reactivated: 0, inactivated: 0, name_review: 0, removal_skipped: null };
     const seenGroups = new Set();        // groupIds tocados nesta corrida
     const groupCounters = new Map();     // groupId → quantos profiles desta corrida apontam pra ele
 
@@ -226,6 +330,11 @@ async function runSync({ versionId, runId, triggeredBy } = {}) {
         let batchOps = 0;
         let groupOps = 0;
 
+        // Perfis que já existem para esta página (uma leitura só): servem para decidir novo/alterado/nome estável.
+        const profileRefs = snap.docs.map(d => db.collection('medication_profiles').doc(d.id));
+        const existingSnaps = await db.getAll(...profileRefs);
+        const existingById = new Map(existingSnaps.map(x => [x.id, x.exists ? x.data() : null]));
+
         for (const docSnap of snap.docs) {
             try {
                 const cmed = docSnap.data();
@@ -234,15 +343,19 @@ async function runSync({ versionId, runId, triggeredBy } = {}) {
 
                 // Profile (sempre escrito; merge preserva enriquecidos)
                 const profileRef = db.collection('medication_profiles').doc(medId);
+                const existing = existingById.get(medId) || null;
+                const plan = planProfileRegexmed(cmed, existing, versionId);
+                summary[plan.kind]++;
+                if (plan.nameReview) summary.name_review++;
                 const profilePatch = {
                     med_id: medId,
                     cmed: buildCmedMirror(cmed, versionId, resolvedVersionNumber),
+                    regexmed: plan.regexmed,
                     substance_group_id: groupId,
                     updated_at: FieldValue.serverTimestamp(),
                 };
-                // created_at só na primeira gravação (Firestore não tem 'set if not exists' direto;
-                // usamos serverTimestamp via merge, que se não existir vira created_at)
-                profilePatch.created_at_first_seen = FieldValue.serverTimestamp();
+                // created_at_first_seen só quando o perfil é novo (antes era regravado a cada sync)
+                if (!existing || existing.created_at_first_seen === undefined) profilePatch.created_at_first_seen = FieldValue.serverTimestamp();
                 batch.set(profileRef, profilePatch, { merge: true });
                 batchOps++;
 
@@ -313,17 +426,36 @@ async function runSync({ versionId, runId, triggeredBy } = {}) {
         groupsCommitted += slice.length;
     }
 
+    // Itens que saíram da planilha mais nova ficam inativos (só se esta for a versão CMED mais nova e sem erros)
+    if (errors === 0) {
+        try {
+            const r = await inactivateStaleProfiles(db, versionId, processed);
+            summary.inactivated = r.inactivated;
+            summary.removal_skipped = r.skipped;
+        } catch (err) {
+            summary.removal_skipped = `falhou: ${err.message}`;
+            logger.warn('[ProfilesSync] Não inativei itens que saíram da planilha:', err.message);
+        }
+    } else {
+        summary.removal_skipped = 'houve erros no sync; nada foi inativado';
+    }
+
     await runRef.update({
         status:        'completed',
         processed,
         groups_seen:   seenGroups.size,
         groups_created: groupsCommitted,
         errors,
+        diff_summary:  summary,
         completed_at:  FieldValue.serverTimestamp(),
     });
+    // Resumo também na versão CMED, para aparecer junto dela.
+    try {
+        await db.collection('catalog_versions').doc(versionId).update({ diff_summary: summary });
+    } catch (_) { /* versão gov ou removida: sem resumo */ }
 
     logger.info(`[ProfilesSync] Concluído — ${processed} profiles, ${seenGroups.size} grupos, ${errors} erros.`);
-    return { runId, versionId, processed, groups: seenGroups.size, errors };
+    return { runId, versionId, processed, groups: seenGroups.size, errors, diff_summary: summary };
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -378,5 +510,6 @@ module.exports = {
     runSync,           // exportado para uso interno (auto-sync após onCmedFileUpload)
     buildGroupId,
     buildCmedMirror,
+    planProfileRegexmed,
     normalizeKey,
 };
