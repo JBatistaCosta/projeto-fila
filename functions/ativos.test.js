@@ -1,0 +1,117 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const { ativoDaParte, ativosDoNome, mEqPorGrama } = require('./ativos.js');
+
+const nomes = (n) => ativosDoNome(n).ativos.map(a => a.nome);
+
+test('o nome já é o ativo', () => {
+    assert.deepEqual(nomes('Estradiol'), ['Estradiol']);
+    assert.equal(ativosDoNome('Losartana').confianca, 'alta');
+    assert.deepEqual(nomes('Ácido Acetilsalicílico'), ['Ácido Acetilsalicílico']);
+});
+
+test('sal na frente: o ativo sai e o sal fica guardado', () => {
+    const a = ativoDaParte('Cloridrato de Fluoxetina');
+    assert.equal(a.nome, 'Fluoxetina');
+    assert.equal(a.sal, 'Cloridrato');
+    assert.equal(a.forma_salina, 'Cloridrato de Fluoxetina');
+    assert.equal(ativoDaParte('Besilato de Anlodipino').nome, 'Anlodipino');
+    assert.equal(ativoDaParte('Valerato de Estradiol').sal, 'Valerato');
+});
+
+test('hidratação sai do nome e fica registrada', () => {
+    const a = ativoDaParte('Cloridrato de Ciprofloxacino Monoidratado');
+    assert.equal(a.nome, 'Ciprofloxacino');
+    assert.equal(a.sal, 'Cloridrato');
+    assert.equal(a.hidratacao, 'Monoidratado');
+    assert.equal(ativoDaParte('Amoxicilina Tri-hidratada').nome, 'Amoxicilina');
+});
+
+test('base de contra-íon e adjetivo no fim', () => {
+    const a = ativoDaParte('Alendronato de Sódio');
+    assert.equal(a.nome, 'Alendronato');
+    assert.equal(a.sal, 'Sódio');
+    const l = ativoDaParte('Losartana Potássica');
+    assert.equal(l.nome, 'Losartana');
+    assert.equal(l.sal, 'Potássica');
+    assert.equal(ativoDaParte('Clorpromazina Cloridrato').sal, 'Cloridrato');
+});
+
+test('Picossulfato de Sódio: fármaco + contra-íon, não eletrólito', () => {
+    const a = ativoDaParte('Picossulfato de Sódio');
+    assert.equal(a.tipo, 'ativo');
+    assert.equal(a.nome, 'Picossulfato');
+    assert.equal(a.sal, 'Sódio');
+});
+
+test('associações: um ativo por parte, cada um com seu sal', () => {
+    const r = ativosDoNome('Cloridrato de Metformina – Glibenclamida');
+    assert.deepEqual(r.ativos.map(a => a.nome), ['Metformina', 'Glibenclamida']);
+    assert.deepEqual(r.ativos.map(a => a.sal), ['Cloridrato', null]);
+    assert.deepEqual(nomes('Levonorgestrel – Etinilestradiol'), ['Levonorgestrel', 'Etinilestradiol']);
+});
+
+test('eletrólitos: composto inteiro, íon, valência e mEq por grama', () => {
+    const nacl = ativoDaParte('Cloreto de Sódio');
+    assert.equal(nacl.tipo, 'eletrolito');
+    assert.equal(nacl.nome, 'Cloreto de Sódio');
+    assert.equal(nacl.ion, 'Na');
+    assert.equal(nacl.massa_molar, 58.44);
+    assert.equal(mEqPorGrama(nacl), 17.11);
+    assert.equal(mEqPorGrama(ativoDaParte('Cloreto de Potássio')), 13.41);
+    assert.equal(mEqPorGrama(ativoDaParte('Bicarbonato de Sódio')), 11.9);
+});
+
+test('eletrólito hidratado: a massa molar inclui a água do nome', () => {
+    const mg = ativoDaParte('Sulfato de Magnésio Heptaidratado');
+    assert.equal(mg.ion, 'Mg');
+    assert.equal(mg.valencia, 2);
+    assert.equal(mg.massa_molar, 246.48);
+    assert.equal(mg.hidratacao, 'Heptaidratado');
+    assert.equal(mEqPorGrama(mg), 8.11);
+    assert.equal(ativoDaParte('Cloreto de Cálcio Di-hidratado').massa_molar, 147.01);
+});
+
+test('eletrólito sem hidratação no nome: usa a forma comercial padrão', () => {
+    const mg = ativoDaParte('Sulfato de Magnésio');
+    assert.equal(mg.massa_molar, 246.48);      // heptaidratado (ampola 50%: 500 mg/mL = 4,06 mEq/mL)
+    assert.equal(mEqPorGrama(mg), 8.11);
+    assert.equal(mEqPorGrama(ativoDaParte('Cloreto de Cálcio')), 13.6);   // dihidratado (10%: 1,36 mEq/mL)
+    assert.equal(mEqPorGrama(ativoDaParte('Gluconato de Cálcio')), 4.65); // rótulo: 100 mg/mL = 0,465 mEq/mL
+    assert.equal(mEqPorGrama(ativoDaParte('Acetato de Sódio')), 12.19);   // rótulo: 164 mg/mL = 2 mEq/mL
+    assert.equal(mEqPorGrama(ativoDaParte('Cloreto de Magnésio')), 9.84);
+    assert.equal(mEqPorGrama(ativoDaParte('Citrato de Sódio')), 10.2);
+    assert.equal(mEqPorGrama(ativoDaParte('Citrato de Potássio')), 9.25);
+    assert.equal(ativoDaParte('Sulfato de Magnésio').confianca, 'alta');
+});
+
+test('o nome manda: hidratação escrita vence a forma padrão', () => {
+    assert.equal(ativoDaParte('Gluconato de Cálcio Monoidratado').massa_molar, 448.39);
+    assert.equal(ativoDaParte('Sulfato de Magnésio Anidro').massa_molar, 120.37);
+});
+
+test('lítio, bário, alumínio e zinco não são eletrólitos de reposição', () => {
+    for (const n of ['Carbonato de Lítio', 'Sulfato de Bário', 'Hidróxido de Alumínio', 'Sulfato de Zinco']) {
+        const a = ativoDaParte(n);
+        assert.equal(a.tipo, 'ativo', n);
+        assert.equal(a.nome, n);
+        assert.equal(a.ion, undefined);
+    }
+    assert.equal(ativoDaParte('Cloreto de Sódio').tipo, 'eletrolito');
+});
+
+test('biológicos e extratos ficam sem ativo simples', () => {
+    assert.equal(ativosDoNome('Vacina Influenza').confianca, 'sem_ativo');
+    assert.deepEqual(nomes('Polissacarídeo de Pneumococo'), []);
+});
+
+test('sem "de" ou nomes longos vão para revisão', () => {
+    assert.equal(ativosDoNome('Sulfato Ferroso').confianca, 'revisar');
+    assert.equal(ativosDoNome('Heparina de Baixo Peso Molecular').confianca, 'revisar');
+});
+
+test('conhecidos (DCB) elevam a confiança', () => {
+    const c = new Set(['fluoxetina']);
+    assert.equal(ativosDoNome('Cloridrato de Fluoxetina', { conhecidos: c }).confianca, 'alta');
+    assert.equal(ativosDoNome('Cloridrato de Zzzzina', { conhecidos: c }).confianca, 'media');
+});

@@ -14,6 +14,8 @@ test('perfil novo: nome do sistema vem do CMED e fica ativo', () => {
     assert.deepEqual(r.regexmed, {
         status: 'active', inactivated_at: null, inactivated_in_version: null,
         name: 'Losartana Potássica', trade_name: 'Cozaar', first_seen_version: 'v9',
+        ativos: [{ nome: 'Losartana', sal: 'Potássica', forma_salina: 'Losartana Potássica', hidratacao: null, tipo: 'ativo' }],
+        ativos_confianca: 'alta', ativos_origem: 'regra',
     });
 });
 
@@ -141,4 +143,34 @@ test('marca no Sync: perfil antigo com "Teld Hct" é corrigido sem abrir revisã
     assert.equal(r.nameReview, false);
     const novo = planProfileRegexmed(cmed({ trade_name: 'Latuda®' }), null, 'v9');
     assert.equal(novo.regexmed.trade_name, 'Latuda');
+});
+
+test('ativos no Sync: grava só com confiança alta, não mexe no nome e respeita o manual', () => {
+    const c = cmed({ name: 'Cloridrato de Metformina; Glibenclamida', trade_name: 'Glucovance' });
+    const novo = planProfileRegexmed(c, null, 'v8');
+    assert.equal(novo.regexmed.name, 'Cloridrato de Metformina – Glibenclamida');
+    assert.deepEqual(novo.regexmed.ativos.map(a => a.nome), ['Metformina', 'Glibenclamida']);
+    assert.equal(novo.regexmed.ativos[0].sal, 'Cloridrato');
+    assert.equal(novo.regexmed.ativos_origem, 'regra');
+    assert.ok(!JSON.stringify(novo.regexmed).includes('undefined'));
+
+    // perfil já com os mesmos ativos: nada a regravar
+    const igual = planProfileRegexmed(c, profile(c, { ...novo.regexmed, status: 'active' }), 'v9');
+    assert.equal(igual.regexmed.ativos, undefined);
+
+    // decisão manual nunca é sobrescrita
+    const manual = planProfileRegexmed(c, profile(c, { name: 'Cloridrato de Metformina – Glibenclamida', trade_name: 'Glucovance', status: 'active', first_seen_version: 'v5', ativos: [{ nome: 'X' }], ativos_origem: 'manual' }), 'v9');
+    assert.equal(manual.regexmed.ativos, undefined);
+
+    // confiança baixa: não grava
+    const incerto = planProfileRegexmed(cmed({ name: 'Sulfato Ferroso', trade_name: 'Ferro' }), null, 'v8');
+    assert.equal(incerto.regexmed.ativos, undefined);
+});
+
+test('ativos no Sync: eletrólito grava íon, valência e massa molar', () => {
+    const p = planProfileRegexmed(cmed({ name: 'Sulfato de Magnésio Heptaidratado', trade_name: 'Sulfato de Magnésio' }), null, 'v8');
+    const a = p.regexmed.ativos[0];
+    assert.equal(a.tipo, 'eletrolito');
+    assert.equal(a.ion, 'Mg');
+    assert.equal(a.massa_molar, 246.48);
 });

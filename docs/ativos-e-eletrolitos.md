@@ -1,0 +1,57 @@
+# Ativos por componente, sais e eletrólitos (mEq)
+
+Decisões de 17/10/2026. Código: `functions/ativos.js` (testes em `functions/ativos.test.js`). Simulação somente leitura: `scripts/simular-ativos.mjs` (workflow `simular-ativos.yml`). Nada disso altera o nome da medicação.
+
+## O que é
+Para cada nome do sistema (`regexmed.name`) o módulo deriva uma lista de **ativos**, um por componente da composição. Cada item guarda `nome` (ativo base, ex.: Metformina), `sal` (ex.: Cloridrato), `forma_salina` (texto original), `hidratacao`, `tipo` (`ativo`, `eletrolito` ou `biologico`), `regra` e `confianca`. O Sync grava `regexmed.ativos` (e `ativos_confianca`, `ativos_origem: 'regra'`) **só quando a confiança é alta** (`ATIVOS_CONFIANCA_GRAVADA` em `medicationProfiles.js`); os demais esperam revisão. Perfis com `ativos_origem: 'manual'` nunca são sobrescritos, e se o nome mudar e a regra perder a certeza, o que a própria regra gravou é removido.
+
+Por que guardar o sal: a fração de base do fármaco depende do sal (ex.: cloridrato de metformina tem menos base por grama que a base livre), então o cálculo de dose por base precisa do sal. Para eletrólitos o sal é o próprio composto.
+
+## Eletrólitos: g → mEq
+`mEq/g = valência × 1000 ÷ massa molar`. A massa molar **inclui a água de cristalização**, por isso:
+1. Se o nome do catálogo diz a hidratação ("Heptaidratado", "Anidro"), vale o nome.
+2. Se não diz, vale a **forma comercial padrão** da tabela `ELETROLITOS` (campo `hidratado_padrao`).
+3. Sem padrão conhecido, a massa fica em branco e o item vai para revisão (nunca chutar).
+
+| Composto | Forma padrão | Massa molar (g/mol) | mEq/g | Base da escolha |
+|---|---|---|---|---|
+| Cloreto de sódio | anidro | 58,44 | 17,11 | sal anidro |
+| Cloreto de potássio | anidro | 74,55 | 13,41 | sal anidro |
+| Bicarbonato de sódio | anidro | 84,01 | 11,90 | sal anidro |
+| Acetato de sódio | **anidro** | 82,03 | 12,19 | rótulo: 164 mg/mL = 2 mEq/mL (base anidra) |
+| Acetato de potássio | anidro | 98,14 | 10,19 | sal anidro |
+| Lactato de sódio | anidro | 112,06 | 8,92 | sal anidro |
+| Carbonato de cálcio | anidro | 100,09 | 19,98 | sal anidro |
+| Cloreto de cálcio | di-hidratado | 147,01 | 13,60 | ampola 10%: 100 mg/mL = 1,36 mEq/mL |
+| Gluconato de cálcio | **anidro** | 430,37 | 4,65 | rótulo: 100 mg/mL = 0,465 mEq/mL (9,3 mg de Ca) |
+| Sulfato de magnésio | heptaidratado | 246,48 | 8,11 | ampola 50%: 500 mg/mL = 4,06 mEq/mL |
+| Cloreto de magnésio | hexaidratado | 203,30 | 9,84 | forma comum (sem rótulo conferido) |
+| Citrato de sódio | di-hidratado | 294,10 | 10,20 | forma comum (sem rótulo conferido) |
+| Citrato de potássio | monoidratado | 324,41 | 9,25 | forma comum (sem rótulo conferido) |
+
+**Atenção ao gluconato de cálcio e ao acetato de sódio.** Os rótulos declaram o teor na base anidra; se o produto da sua farmácia declarar a forma hidratada, o nome do catálogo deve trazer a hidratação para valer sobre o padrão. Eletrólitos com duas formas no mercado são o principal risco de erro por um fator de ~1,04 a 1,7.
+
+## Referências (consultadas em 17/10/2026)
+Massas molares (PubChem, National Library of Medicine; conferidas uma a uma e iguais às da tabela):
+- Cloreto de sódio [CID 5234](https://pubchem.ncbi.nlm.nih.gov/compound/5234) · Cloreto de potássio [CID 4873](https://pubchem.ncbi.nlm.nih.gov/compound/4873) · Bicarbonato de sódio [CID 516892](https://pubchem.ncbi.nlm.nih.gov/compound/516892) · Carbonato de cálcio [CID 10112](https://pubchem.ncbi.nlm.nih.gov/compound/10112)
+- Acetato de potássio [CID 517044](https://pubchem.ncbi.nlm.nih.gov/compound/517044) · Lactato de sódio [CID 23666456](https://pubchem.ncbi.nlm.nih.gov/compound/23666456) · Acetato de sódio [CID 31372](https://pubchem.ncbi.nlm.nih.gov/compound/31372) (tri-hidratado [CID 23665404](https://pubchem.ncbi.nlm.nih.gov/compound/23665404), 136,08)
+- Sulfato de magnésio [CID 24083](https://pubchem.ncbi.nlm.nih.gov/compound/24083) (heptaidratado [CID 24843](https://pubchem.ncbi.nlm.nih.gov/compound/24843), 246,48) · Cloreto de magnésio [CID 5360315](https://pubchem.ncbi.nlm.nih.gov/compound/5360315) (hexaidratado [CID 24644](https://pubchem.ncbi.nlm.nih.gov/compound/24644), 203,30)
+- Cloreto de cálcio [CID 5284359](https://pubchem.ncbi.nlm.nih.gov/compound/5284359) (di-hidratado [CID 6093260](https://pubchem.ncbi.nlm.nih.gov/compound/6093260), 147,01) · Gluconato de cálcio [CID 9290](https://pubchem.ncbi.nlm.nih.gov/compound/9290) (monoidratado [CID 23724989](https://pubchem.ncbi.nlm.nih.gov/compound/23724989), 448,39)
+- Citrato de sódio [CID 6224](https://pubchem.ncbi.nlm.nih.gov/compound/6224) (di-hidratado [CID 71474](https://pubchem.ncbi.nlm.nih.gov/compound/71474), 294,10) · Citrato de potássio [CID 13344](https://pubchem.ncbi.nlm.nih.gov/compound/13344) (monoidratado [CID 2735208](https://pubchem.ncbi.nlm.nih.gov/compound/2735208), 324,41)
+
+Rótulos que fixam a base do cálculo (bulas de outros países; as bulas brasileiras dos produtos usados aqui ainda precisam ser conferidas):
+- Sulfato de magnésio 50%, Pfizer/Hospira: [rótulo](https://labeling.pfizer.com/ShowLabeling.aspx?id=4511) (500 mg/mL do heptaidratado; 4,06 mEq/mL).
+- Gluconato de cálcio 10%, Fresenius Kabi: [bula](https://www.Fresenius-Kabi.com/en-ca/documents/Calcium-Gluconate-ENG-v6-022720.pdf) (100 mg/mL; 9,3 mg ou 0,465 mEq de cálcio/mL).
+- Acetato de sódio concentrado, Pfizer/Hospira: [rótulo](https://labeling.pfizer.com/ShowLabeling.aspx?id=4598) (164 mg/mL anidro = 2 mEq/mL de sódio e acetato); a bula australiana DBL traz o equivalente tri-hidratado (272,16 mg/mL).
+- Cloreto de cálcio 10%, Medsafe (Nova Zelândia): [datasheet](https://www.medsafe.govt.nz/Profs/Datasheet/c/Calciumchlorideinj.pdf) (1 g do di-hidratado/10 mL; 1,36 mEq/mL).
+
+## Diluições e concentração (`functions/solucoes.js`)
+A concentração ("0,9%", "9 mg/mL") é da **apresentação**, não do ativo, então não entra no nome nem em `ativos`. `mgPorMl` lê "0,9%", "9 mg/mL", "6 g/L" e "10 g/100 mL" (devolve vazio se não entender, sem chutar). `mEqPorMl(composto, mg/mL)` usa o mEq/g do ativo: NaCl 0,9% = 9 mg/mL → 0,154 mEq/mL (154 mEq/L de Na⁺); ampola NaCl 20% = 3,42 mEq/mL; sulfato de magnésio 50% = 4,06 mEq/mL (igual ao rótulo); cloreto de cálcio 10% = 1,36 mEq/mL (igual ao rótulo).
+
+**Apelidos de soros** (`APELIDOS_SOROS`, só para busca e rótulo, sem alterar nome): soro fisiológico = cloreto de sódio 0,9%; soro glicosado = glicose 5%; Ringer lactato = NaCl 6 g/L + KCl 0,3 g/L + CaCl₂·2H₂O 0,2 g/L + lactato de sódio 3,1 g/L (composição USP; o cálculo dá Na ≈ 130, K ≈ 4, Ca ≈ 2,7 mEq/L, como no rótulo). A lista é editável.
+
+## Pendências
+- Conferir com as bulas brasileiras (Anvisa/Bulário) os produtos efetivamente dispensados, principalmente gluconato de cálcio, acetato de sódio, cloreto de magnésio e citratos.
+- Lítio, bário, alumínio e zinco saíram da classe `eletrolito` (seguindo a sugestão; o composto inteiro é o ativo, sem mEq). "Alendronato de Sódio" segue como "Alendronato" até decisão.
+- Revisar os de confiança média/revisar (`simulacao-ativos.csv`) e, depois, ampliar `ATIVOS_CONFIANCA_GRAVADA`.
+- Tela para o João corrigir um ativo à mão (grava `ativos_origem: 'manual'`).
