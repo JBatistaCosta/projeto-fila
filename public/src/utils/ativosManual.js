@@ -57,3 +57,14 @@ export function montarAtivos(linhas) {
     if (!ativos.length && !erros.length) erros.push('Informe pelo menos um ativo.');
     return { ok: erros.length === 0, erros, ativos };
 }
+
+const ANIONS = {
+    cloreto: 'Cl⁻', bicarbonato: 'HCO₃⁻', acetato: 'acetato⁻', lactato: 'lactato⁻', gluconato: 'gluconato⁻', gliconato: 'gluconato⁻',
+    sulfato: 'SO₄²⁻', carbonato: 'CO₃²⁻', citrato: 'citrato³⁻', iodeto: 'I⁻', fosfato: 'fosfato',
+};
+
+/** Ânion de um eletrólito, lido da 1ª palavra do composto ("Cloreto de Sódio" → "Cl⁻"); null se não houver. Só para exibir. */
+export function anionDoComposto(nome) {
+    const k = String(nome ?? '').trim().split(/\s+/)[0].normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+    return ANIONS[k] || null;
+}
