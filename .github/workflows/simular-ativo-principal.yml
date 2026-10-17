@@ -3,6 +3,9 @@ name: Simular ativo principal das substâncias (somente leitura)
 # Lê os nomes do catálogo RegexMed, aplica as regras de ativo principal e gera CSVs para revisão. Não grava nada no banco.
 on:
   workflow_dispatch:
+  push:
+    branches: [claude/project-thread-eifl33]   # temporário: rodar a simulação (só leitura) antes de juntar o PR
+    paths: ['scripts/simular-ativo-principal.mjs', 'public/src/utils/ativoPrincipal.js', '.github/workflows/simular-ativo-principal.yml']
 
 jobs:
   simular:
