@@ -45,8 +45,10 @@ Rótulos que fixam a base do cálculo (bulas de outros países; as bulas brasile
 - Acetato de sódio concentrado, Pfizer/Hospira: [rótulo](https://labeling.pfizer.com/ShowLabeling.aspx?id=4598) (164 mg/mL anidro = 2 mEq/mL de sódio e acetato); a bula australiana DBL traz o equivalente tri-hidratado (272,16 mg/mL).
 - Cloreto de cálcio 10%, Medsafe (Nova Zelândia): [datasheet](https://www.medsafe.govt.nz/Profs/Datasheet/c/Calciumchlorideinj.pdf) (1 g do di-hidratado/10 mL; 1,36 mEq/mL).
 
-## Diluições e concentração (proposta, não implementada)
-A concentração ("0,9%", "9 mg/mL") é da **apresentação**, não do ativo, então não entra no nome nem em `ativos`. Ela vem dos campos de concentração que o catálogo já tem (`concentration_list`, `substances_detailed`). Com ela e o mEq/g do ativo calcula-se o mEq por mL: NaCl 0,9% = 9 mg/mL × 17,11 mEq/g ≈ 0,154 mEq/mL (154 mEq/L de Na⁺). Sinônimos como "soro fisiológico" (= cloreto de sódio 0,9%) e "soro glicosado" (= glicose 5%) entrariam numa tabela de apelidos usada só na busca.
+## Diluições e concentração (`functions/solucoes.js`)
+A concentração ("0,9%", "9 mg/mL") é da **apresentação**, não do ativo, então não entra no nome nem em `ativos`. `mgPorMl` lê "0,9%", "9 mg/mL", "6 g/L" e "10 g/100 mL" (devolve vazio se não entender, sem chutar). `mEqPorMl(composto, mg/mL)` usa o mEq/g do ativo: NaCl 0,9% = 9 mg/mL → 0,154 mEq/mL (154 mEq/L de Na⁺); ampola NaCl 20% = 3,42 mEq/mL; sulfato de magnésio 50% = 4,06 mEq/mL (igual ao rótulo); cloreto de cálcio 10% = 1,36 mEq/mL (igual ao rótulo).
+
+**Apelidos de soros** (`APELIDOS_SOROS`, só para busca e rótulo, sem alterar nome): soro fisiológico = cloreto de sódio 0,9%; soro glicosado = glicose 5%; Ringer lactato = NaCl 6 g/L + KCl 0,3 g/L + CaCl₂·2H₂O 0,2 g/L + lactato de sódio 3,1 g/L (composição USP; o cálculo dá Na ≈ 130, K ≈ 4, Ca ≈ 2,7 mEq/L, como no rótulo). A lista é editável.
 
 ## Pendências
 - Conferir com as bulas brasileiras (Anvisa/Bulário) os produtos efetivamente dispensados, principalmente gluconato de cálcio, acetato de sódio, cloreto de magnésio e citratos.
