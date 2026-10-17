@@ -1,0 +1,36 @@
+name: Aplicar decisões de revisão de nomes (manual)
+
+# Aplica nos perfis (medication_profiles) as decisões tomadas na revisão de nomes.
+# Padrão: simulação (não grava). Para gravar, marque "aplicar" = true.
+on:
+  workflow_dispatch:
+    inputs:
+      versionId:
+        description: 'Versão CMED (ex.: cmed_site_v_20261009_0000)'
+        required: true
+        default: 'cmed_site_v_20261009_0000'
+      aplicar:
+        description: 'Gravar de verdade? (false = só simula)'
+        required: false
+        default: 'false'
+
+jobs:
+  aplicar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Instalar dependências das Functions
+        working-directory: functions
+        run: npm ci
+      - name: Autenticar no Google Cloud
+        uses: google-github-actions/auth@v2
+        with:
+          credentials_json: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+      - name: Aplicar decisões
+        run: |
+          if [ "${{ inputs.aplicar }}" = "true" ]; then FLAG="--aplicar"; else FLAG=""; fi
+          node scripts/aplicar-decisoes-nomes.mjs "${{ inputs.versionId }}" $FLAG
