@@ -115,3 +115,24 @@ test('conhecidos (DCB) elevam a confiança', () => {
     assert.equal(ativosDoNome('Cloridrato de Fluoxetina', { conhecidos: c }).confianca, 'alta');
     assert.equal(ativosDoNome('Cloridrato de Zzzzina', { conhecidos: c }).confianca, 'media');
 });
+
+test('"Gliconato" do catálogo vale como gluconato (mEq do cálcio)', () => {
+    const a = ativoDaParte('Gliconato de Cálcio');
+    assert.equal(a.tipo, 'eletrolito');
+    assert.equal(a.ion, 'Ca');
+    assert.equal(a.massa_molar, 430.37);
+    assert.equal(ativoDaParte('Gliconato de Zinco').tipo, 'ativo');
+});
+
+test('adjetivo dissódico sai do nome mesmo com hidratação', () => {
+    const a = ativoDaParte('Pemetrexede Dissódico Heptaidratado');
+    assert.equal(a.nome, 'Pemetrexede');
+    assert.equal(a.sal, 'Dissódico');
+    assert.equal(a.hidratacao, 'Heptaidratado');
+});
+
+test('micronizado não faz parte do nome do ativo', () => {
+    const a = ativoDaParte('Valerato de Estradiol Micronizado');
+    assert.equal(a.nome, 'Estradiol');
+    assert.equal(a.sal, 'Valerato');
+});

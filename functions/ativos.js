@@ -18,7 +18,7 @@ const PREFIXOS_SAL = new Set([
     'cloridrato', 'dicloridrato', 'tricloridrato', 'hidrocloreto', 'bromidrato', 'iodidrato',
     'sulfato', 'bissulfato', 'hemissulfato', 'fosfato', 'difosfato', 'cloreto', 'brometo', 'iodeto', 'fluoreto',
     'citrato', 'maleato', 'mesilato', 'metanossulfonato', 'besilato', 'tosilato', 'esilato', 'tartarato', 'bitartarato',
-    'hemitartarato', 'succinato', 'fumarato', 'hemifumarato', 'nitrato', 'lactato', 'gluconato', 'glicerofosfato',
+    'hemitartarato', 'succinato', 'fumarato', 'hemifumarato', 'nitrato', 'lactato', 'gluconato', 'gliconato', 'glicerofosfato',
     'carbonato', 'bicarbonato', 'oxalato', 'benzoato', 'salicilato', 'acetato', 'diacetato', 'trifluoroacetato',
     'propionato', 'dipropionato', 'butirato', 'valerato', 'enantato', 'cipionato', 'decanoato', 'undecilato',
     'palmitato', 'estearato', 'furoato', 'pamoato', 'aspartato', 'glutamato', 'hidrogenossulfato', 'xinafoato',
@@ -37,12 +37,12 @@ const CONTRAIONS = new Set([
 /** Adjetivos de sal no fim: "Losartana Potássica", "Diclofenaco Sódico". */
 const ADJETIVOS_SAL = new Set([
     'sodico', 'sodica', 'potassico', 'potassica', 'calcico', 'calcica', 'magnesico', 'magnesica', 'ferroso', 'ferrico',
-    'zincico', 'litico', 'amonico', 'meglumina',
+    'zincico', 'litico', 'amonico', 'meglumina', 'dissodico', 'dissodica', 'dipotassico', 'dipotassica', 'dicalcico', 'dicalcica',
 ]);
 
 /** Ânions que, com um íon metálico, formam um eletrólito/mineral ("Cloreto de Sódio"); os demais ("Picossulfato de Sódio") são fármaco + contra-íon. */
 const ANIONS_MINERAIS = new Set([
-    'cloreto', 'bicarbonato', 'carbonato', 'sulfato', 'fosfato', 'acetato', 'lactato', 'gluconato', 'citrato',
+    'cloreto', 'bicarbonato', 'carbonato', 'sulfato', 'fosfato', 'acetato', 'lactato', 'gluconato', 'gliconato', 'citrato',
     'brometo', 'iodeto', 'fluoreto', 'nitrato', 'glicerofosfato', 'hidroxido', 'oxido', 'peroxido',
 ]);
 
@@ -53,6 +53,10 @@ const IONS_ELETROLITO = new Set(['sodio', 'potassio', 'calcio', 'magnesio']);
 const AGUA = { mono: 1, di: 2, tri: 3, tetra: 4, penta: 5, hexa: 6, hepta: 7, octa: 8, hemi: 0.5, sesqui: 1.5 };
 const HIDRATACAO = /^(?:(mono|di|tri|tetra|penta|hexa|hepta|octa|hemi|sesqui)-?)?h?idratad[oa]s?$|^anidr[oa]s?$/;
 const MASSA_AGUA = 18.015;
+/** Forma farmacotécnica que não faz parte do nome do ativo: "Salbutamol Micronizado". */
+const FORMA_FISICA = /^micronizad[oa]s?$/;
+/** O catálogo escreve "Gliconato" em vez de "Gluconato": a tabela de eletrólitos usa a grafia correta. */
+const chaveEletrolito = (composto) => semAcento(composto).replace(/^gliconato/, 'gluconato');
 
 /** Sem ativo químico simples: vacinas, extratos, hemoderivados, óleos etc. */
 const BIOLOGICO = /\b(vacina|virus|vírus|polissacarideo|polissacarídeo|antigeno|antígeno|toxina|toxoide|extrato|imunoglobulina|soro|antiveneno|fator|plasma|albumina|hemoderivado|bacteria|bactéria|cepa|alergeno|alérgeno|polen|ácaro|acaro|pele|tecido|celulas|células|lisado|oleo|óleo|essencia|essência|tintura|cultura|lactobacilo|bacillus|saccharomyces|enzima)\b/i;
@@ -123,6 +127,12 @@ function ativoDaParte(parte, { conhecidos = null } = {}) {
         regras.push('hidratacao');
     }
 
+    const semForma = ws.filter((w) => !FORMA_FISICA.test(semAcento(w)));
+    if (semForma.length !== ws.length) {
+        ws = semForma;
+        regras.push('forma_fisica');
+    }
+
     // 2) sal na frente: "Prefixo de Base"
     const k0 = semAcento(ws[0]);
     if (ws.length >= 3 && PREFIXOS_SAL.has(k0) && ['de', 'da', 'do'].includes(semAcento(ws[1]))) {
@@ -130,7 +140,7 @@ function ativoDaParte(parte, { conhecidos = null } = {}) {
         const composto = semAcento(ws.join(' '));
         const soContraion = resto.length === 1 && CONTRAIONS.has(semAcento(resto[0]));
         const ehEletrolito = soContraion && IONS_ELETROLITO.has(semAcento(resto[0]));
-        if (ELETROLITOS[composto] || (ehEletrolito && ANIONS_MINERAIS.has(k0))) {
+        if (ELETROLITOS[chaveEletrolito(composto)] || (ehEletrolito && ANIONS_MINERAIS.has(k0))) {
             return eletrolito(original, ws.join(' '), hidratacao, [...regras, 'composto_mineral'], conhecidos);
         }
         if (soContraion && ANIONS_MINERAIS.has(k0)) {
@@ -174,7 +184,7 @@ function ativoDaParte(parte, { conhecidos = null } = {}) {
 
 /** Eletrólito: o composto inteiro é o ativo; guarda íon, valência e massa molar (com a água, se o nome disser). */
 function eletrolito(original, composto, hidratacao, regras, conhecidos) {
-    const t = ELETROLITOS[semAcento(composto)];
+    const t = ELETROLITOS[chaveEletrolito(composto)];
     const item = { nome: composto, sal: null, forma_salina: original, hidratacao: hidratacao || null, tipo: 'eletrolito' };
     if (!t) {
         const { confianca } = fecha(composto, regras, conhecidos);
