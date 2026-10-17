@@ -53,5 +53,5 @@ A concentração ("0,9%", "9 mg/mL") é da **apresentação**, não do ativo, en
 ## Pendências
 - Conferir com as bulas brasileiras (Anvisa/Bulário) os produtos efetivamente dispensados, principalmente gluconato de cálcio, acetato de sódio, cloreto de magnésio e citratos.
 - Lítio, bário, alumínio e zinco saíram da classe `eletrolito` (seguindo a sugestão; o composto inteiro é o ativo, sem mEq). "Alendronato de Sódio" segue como "Alendronato" até decisão.
-- Revisar os de confiança `revisar` (`simulacao-ativos.csv`); a média já é gravada. O catálogo escreve "Gliconato" (com i); `chaveEletrolito` trata como gluconato.
+- Os de confiança `revisar` que sobraram (plantas, vacinas, interferons, extratos, água, antiácidos longos) esperam a tela de edição manual; a média já é gravada. Ésteres de sal ("Fosfato Dissódico de X"), "Maleato Ácido de X", sais de ferro e o aviso "(port. 344/98 ...)" já são tratados pela regra. O catálogo escreve "Gliconato" (com i); `chaveEletrolito` trata como gluconato.
 - Tela para o João corrigir um ativo à mão (grava `ativos_origem: 'manual'`).

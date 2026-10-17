@@ -25,7 +25,7 @@ const PREFIXOS_SAL = new Set([
     'napsilato', 'edisilato', 'estolato', 'etilsuccinato', 'laurilsulfato', 'oleato', 'hidroxido', 'oxido', 'peroxido',
     'nicotinato', 'ascorbato', 'adipato', 'malato', 'formiato', 'caprilato', 'hexanoato', 'acexamato', 'embonato',
     'mandelato', 'metilsulfato', 'sulfonato', 'pantotenato', 'butilbrometo', 'metilbrometo', 'mononitrato',
-    'picossulfato', 'glicinato', 'lisinato', 'mucato',
+    'picossulfato', 'glicinato', 'lisinato', 'mucato', 'hidrobrometo',
 ]);
 
 /** Contra-íons: "Alendronato de Sódio" (a base vem antes do "de" e o contra-íon sai). */
@@ -54,7 +54,7 @@ const AGUA = { mono: 1, di: 2, tri: 3, tetra: 4, penta: 5, hexa: 6, hepta: 7, oc
 const HIDRATACAO = /^(?:(mono|di|tri|tetra|penta|hexa|hepta|octa|hemi|sesqui)-?)?h?idratad[oa]s?$|^anidr[oa]s?$/;
 const MASSA_AGUA = 18.015;
 /** Forma farmacotécnica que não faz parte do nome do ativo: "Salbutamol Micronizado". */
-const FORMA_FISICA = /^micronizad[oa]s?$/;
+const FORMA_FISICA = /^(?:micronizad|dessecad)[oa]s?$/;
 /** O catálogo escreve "Gliconato" em vez de "Gluconato": a tabela de eletrólitos usa a grafia correta. */
 const chaveEletrolito = (composto) => semAcento(composto).replace(/^gliconato/, 'gluconato');
 
@@ -106,7 +106,8 @@ function fecha(nome, regras, conhecidos) {
  *   ion?:string, valencia?:number, massa_molar?:number|null, regra:string, confianca:string}}
  */
 function ativoDaParte(parte, { conhecidos = null } = {}) {
-    const original = String(parte ?? '').trim();
+    // "(port. 344/98 Lista C 1)" é aviso regulatório, não faz parte do nome do ativo
+    const original = String(parte ?? '').replace(/\s*\(port\.[^)]*\)/gi, '').trim();
     const base = { nome: null, sal: null, forma_salina: original, hidratacao: null, tipo: 'ativo' };
     if (!original) return { ...base, regra: 'vazio', confianca: 'revisar' };
     if (BIOLOGICO.test(original) || BIOLOGICO.test(semAcento(original))) {
@@ -131,6 +132,22 @@ function ativoDaParte(parte, { conhecidos = null } = {}) {
     if (semForma.length !== ws.length) {
         ws = semForma;
         regras.push('forma_fisica');
+    }
+
+    // 1c) ferro: "Sulfato Ferroso", "Glicinato Férrico" → Ferro [Sulfato]
+    if (ws.length === 2 && PREFIXOS_SAL.has(semAcento(ws[0])) && ['ferroso', 'ferrico'].includes(semAcento(ws[1]))) {
+        return { ...base, nome: 'Ferro', sal: ws[0], hidratacao, regra: [...regras, 'sal_de_ferro'].join('+'), confianca: 'media' };
+    }
+
+    // 1d) sal com adjetivo na frente: "Fosfato Dissódico de Dexametasona", "Maleato Ácido de Timolol" → Dexametasona [Fosfato Dissódico]
+    if (ws.length >= 4 && PREFIXOS_SAL.has(semAcento(ws[0])) && (ADJETIVOS_SAL.has(semAcento(ws[1])) || ['acido', 'acida'].includes(semAcento(ws[1])))
+        && ['de', 'da', 'do'].includes(semAcento(ws[2]))) {
+        sal = `${ws[0]} ${ws[1]}`;
+        ws = ws.slice(3);
+        regras.push('sal_composto_na_frente');
+        const nomeComposto = ws.join(' ');
+        const { regra, confianca } = fecha(nomeComposto, regras, conhecidos);
+        return { ...base, nome: nomeComposto, sal, hidratacao, regra, confianca };
     }
 
     // 2) sal na frente: "Prefixo de Base"

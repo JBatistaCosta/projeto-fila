@@ -106,7 +106,7 @@ test('biológicos e extratos ficam sem ativo simples', () => {
 });
 
 test('sem "de" ou nomes longos vão para revisão', () => {
-    assert.equal(ativosDoNome('Sulfato Ferroso').confianca, 'revisar');
+    assert.equal(ativosDoNome('Succinato Sódico').confianca, 'revisar');
     assert.equal(ativosDoNome('Heparina de Baixo Peso Molecular').confianca, 'revisar');
 });
 
@@ -135,4 +135,34 @@ test('micronizado não faz parte do nome do ativo', () => {
     const a = ativoDaParte('Valerato de Estradiol Micronizado');
     assert.equal(a.nome, 'Estradiol');
     assert.equal(a.sal, 'Valerato');
+});
+
+test('éster de sal com adjetivo na frente vira ativo + sal', () => {
+    const d = ativoDaParte('Fosfato Dissódico de Dexametasona');
+    assert.equal(d.nome, 'Dexametasona');
+    assert.equal(d.sal, 'Fosfato Dissódico');
+    const t = ativoDaParte('Maleato Ácido de Timolol');
+    assert.equal(t.nome, 'Timolol');
+    assert.equal(t.sal, 'Maleato Ácido');
+    assert.equal(ativoDaParte('Succinato Sódico de Hidrocortisona').nome, 'Hidrocortisona');
+});
+
+test('sais de ferro viram Ferro + sal', () => {
+    for (const n of ['Sulfato Ferroso', 'Sulfato Ferroso Heptaidratado', 'Sulfato Ferroso Dessecado']) assert.equal(ativoDaParte(n).nome, 'Ferro', n);
+    assert.equal(ativoDaParte('Sulfato Ferroso').sal, 'Sulfato');
+    const g = ativoDaParte('Glicinato Férrico');
+    assert.equal(g.nome, 'Ferro');
+    assert.equal(g.sal, 'Glicinato');
+});
+
+test('aviso "(port. 344/98 ...)" não entra no nome do ativo', () => {
+    const r = ativosDoNome('Levodopa – Carbidopa (port. 344/98 Lista C 1)');
+    assert.deepEqual(r.ativos.map((a) => a.nome), ['Levodopa', 'Carbidopa']);
+    assert.equal(ativoDaParte('Ribavirina (port. 344/98 Lista C 1)').nome, 'Ribavirina');
+});
+
+test('hidrobrometo na frente vira sal', () => {
+    const c = ativoDaParte('Hidrobrometo de Citalopram (port. 344/98 Lista C 1)');
+    assert.equal(c.nome, 'Citalopram');
+    assert.equal(c.sal, 'Hidrobrometo');
 });
