@@ -64,14 +64,16 @@ const ELETROLITOS = {
     'cloreto de sodio':     { ion: 'Na', valencia: 1, massa_molar: 58.44, hidratado_padrao: 0 },
     'cloreto de potassio':  { ion: 'K',  valencia: 1, massa_molar: 74.55, hidratado_padrao: 0 },
     'bicarbonato de sodio': { ion: 'Na', valencia: 1, massa_molar: 84.01, hidratado_padrao: 0 },
-    'acetato de sodio':     { ion: 'Na', valencia: 1, massa_molar: 82.03 },
+    'acetato de sodio':     { ion: 'Na', valencia: 1, massa_molar: 82.03, hidratado_padrao: 0 },   // rótulo 2 mEq/mL = 164 mg/mL anidro
     'acetato de potassio':  { ion: 'K',  valencia: 1, massa_molar: 98.14, hidratado_padrao: 0 },
     'lactato de sodio':     { ion: 'Na', valencia: 1, massa_molar: 112.06, hidratado_padrao: 0 },
     'carbonato de calcio':  { ion: 'Ca', valencia: 2, massa_molar: 100.09, hidratado_padrao: 0 },
-    'cloreto de calcio':    { ion: 'Ca', valencia: 2, massa_molar: 110.98 },
-    'gluconato de calcio':  { ion: 'Ca', valencia: 2, massa_molar: 430.37 },
-    'sulfato de magnesio':  { ion: 'Mg', valencia: 2, massa_molar: 120.37 },
-    'cloreto de magnesio':  { ion: 'Mg', valencia: 2, massa_molar: 95.21 },
+    'cloreto de calcio':    { ion: 'Ca', valencia: 2, massa_molar: 110.98, hidratado_padrao: 2 },  // ampola 10% = dihidratado
+    'gluconato de calcio':  { ion: 'Ca', valencia: 2, massa_molar: 430.37, hidratado_padrao: 0 },  // rótulo 100 mg/mL = 0,465 mEq/mL (base anidra)
+    'sulfato de magnesio':  { ion: 'Mg', valencia: 2, massa_molar: 120.37, hidratado_padrao: 7 },  // ampola 50% = heptaidratado
+    'cloreto de magnesio':  { ion: 'Mg', valencia: 2, massa_molar: 95.21, hidratado_padrao: 6 },
+    'citrato de sodio':     { ion: 'Na', valencia: 3, massa_molar: 258.07, hidratado_padrao: 2 },
+    'citrato de potassio':  { ion: 'K',  valencia: 3, massa_molar: 306.39, hidratado_padrao: 1 },
 };
 
 /** mEq por grama do composto (valência × 1000 / massa molar); null se faltar dado. */

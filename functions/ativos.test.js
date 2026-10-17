@@ -72,12 +72,22 @@ test('eletrólito hidratado: a massa molar inclui a água do nome', () => {
     assert.equal(ativoDaParte('Cloreto de Cálcio Di-hidratado').massa_molar, 147.01);
 });
 
-test('eletrólito sem hidratação no nome e sem forma padrão: massa em branco e revisão', () => {
+test('eletrólito sem hidratação no nome: usa a forma comercial padrão', () => {
     const mg = ativoDaParte('Sulfato de Magnésio');
-    assert.equal(mg.massa_molar, null);
-    assert.equal(mg.confianca, 'revisar');
-    assert.equal(mEqPorGrama(mg), null);
-    assert.equal(ativoDaParte('Gluconato de Cálcio').massa_molar, null);
+    assert.equal(mg.massa_molar, 246.48);      // heptaidratado (ampola 50%: 500 mg/mL = 4,06 mEq/mL)
+    assert.equal(mEqPorGrama(mg), 8.11);
+    assert.equal(mEqPorGrama(ativoDaParte('Cloreto de Cálcio')), 13.6);   // dihidratado (10%: 1,36 mEq/mL)
+    assert.equal(mEqPorGrama(ativoDaParte('Gluconato de Cálcio')), 4.65); // rótulo: 100 mg/mL = 0,465 mEq/mL
+    assert.equal(mEqPorGrama(ativoDaParte('Acetato de Sódio')), 12.19);   // rótulo: 164 mg/mL = 2 mEq/mL
+    assert.equal(mEqPorGrama(ativoDaParte('Cloreto de Magnésio')), 9.84);
+    assert.equal(mEqPorGrama(ativoDaParte('Citrato de Sódio')), 10.2);
+    assert.equal(mEqPorGrama(ativoDaParte('Citrato de Potássio')), 9.25);
+    assert.equal(ativoDaParte('Sulfato de Magnésio').confianca, 'alta');
+});
+
+test('o nome manda: hidratação escrita vence a forma padrão', () => {
+    assert.equal(ativoDaParte('Gluconato de Cálcio Monoidratado').massa_molar, 448.39);
+    assert.equal(ativoDaParte('Sulfato de Magnésio Anidro').massa_molar, 120.37);
 });
 
 test('biológicos e extratos ficam sem ativo simples', () => {
