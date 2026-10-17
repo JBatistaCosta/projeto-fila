@@ -138,6 +138,23 @@ const MIRROR_CHANGE_KEYS = [
 
 const sameValue = (a, b) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
 
+/** Nome só com a fórmula vem da CMED como "A;b;C". No sistema as substâncias aparecem separadas por " – ". */
+function presentableName(name) {
+    if (typeof name !== 'string' || !name.includes(';')) return name ?? null;
+    return name.split(';').map(p => p.trim()).filter(Boolean).join(' – ');
+}
+
+/** Chave para comparar nomes: ignora maiúscula, acento, separador (; + –) e a ordem das substâncias. */
+function nameKey(name) {
+    return String(name ?? '')
+        .normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
+        .split(/\s*;\s*|\s+[–-]\s+|\s*\+\s*/)
+        .map(p => p.replace(/\s+/g, ' ').trim())
+        .filter(Boolean)
+        .sort()
+        .join('|');
+}
+
 /**
  * Decide o que gravar no perfil de um item do CMED. Pura (não lê nem grava nada).
  *
@@ -150,8 +167,8 @@ function planProfileRegexmed(cmedDoc, existing, versionId) {
     const regexmed = { status: 'active', inactivated_at: null, inactivated_in_version: null };
 
     if (!existing) {
-        regexmed.name = cmedDoc.name ?? null;
-        regexmed.trade_name = cmedDoc.trade_name ?? null;
+        regexmed.name = presentableName(cmedDoc.name);
+        regexmed.trade_name = presentableName(cmedDoc.trade_name);
         regexmed.first_seen_version = versionId;
         return { kind: 'added', regexmed, nameReview: false };
     }
@@ -160,14 +177,20 @@ function planProfileRegexmed(cmedDoc, existing, versionId) {
     const old = existing.cmed || {};
 
     // Perfis anteriores a esta regra: o nome que o sistema já mostrava (espelho atual) vira o nome do sistema.
-    if (had.name === undefined) regexmed.name = old.name ?? cmedDoc.name ?? null;
-    if (had.trade_name === undefined) regexmed.trade_name = old.trade_name ?? cmedDoc.trade_name ?? null;
+    // Se o nome gravado ainda tem ";", só o separador muda para " – " (as substâncias e a ordem ficam).
+    const systemName = had.name === undefined ? presentableName(old.name ?? cmedDoc.name) : presentableName(had.name);
+    const systemTrade = had.trade_name === undefined ? presentableName(old.trade_name ?? cmedDoc.trade_name) : presentableName(had.trade_name);
+    if (had.name === undefined || systemName !== had.name) regexmed.name = systemName;
+    if (had.trade_name === undefined || systemTrade !== had.trade_name) regexmed.trade_name = systemTrade;
     if (had.first_seen_version === undefined) regexmed.first_seen_version = old.source_version_id ?? versionId;
 
-    // A CMED trocou o nome? Fica para revisão; o nome do sistema não muda.
-    const nameReview = old.name !== undefined && (!sameValue(old.name, cmedDoc.name) || !sameValue(old.trade_name, cmedDoc.trade_name));
+    // A CMED passou a usar outro nome? Fica para revisão; o nome do sistema não muda.
+    // Só mudança de maiúscula, acento, separador ou ordem das substâncias não conta.
+    const nameReview = nameKey(cmedDoc.name) !== nameKey(systemName) || nameKey(cmedDoc.trade_name) !== nameKey(systemTrade);
     if (nameReview) {
         regexmed.name_review = { cmed_name: cmedDoc.name ?? null, cmed_trade_name: cmedDoc.trade_name ?? null, seen_in_version: versionId };
+    } else if (had.name_review !== undefined) {
+        regexmed.name_review = FieldValue.delete();
     }
 
     const incoming = buildCmedMirror(cmedDoc, versionId, null);
@@ -511,5 +534,7 @@ module.exports = {
     buildGroupId,
     buildCmedMirror,
     planProfileRegexmed,
+    presentableName,
+    nameKey,
     normalizeKey,
 };
