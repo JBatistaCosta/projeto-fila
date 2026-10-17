@@ -20,6 +20,20 @@ const PALAVRAS_DE_MARCA = {
     ativb: 'AtivB', hederaflux: 'HederaFlux', sonozzz: 'SonoZzz', foq: 'FoQ',
 };
 
+/**
+ * Marcas inteiras conferidas por João contra o BulasMed (17/10/2026): nome em minúsculas → grafia aprovada.
+ * Vale só para o nome exato; serve para siglas pouco comuns que não cabem nas listas acima.
+ */
+const GRAFIAS_CONFIRMADAS = {
+    'diosmin sdu': 'Diosmin SDU', 'notuss tss': 'Notuss TSS', 'rifamicina sv sódica': 'Rifamicina SV Sódica',
+    'funed - talidomida': 'FUNED - Talidomida', 'tericin at': 'Tericin AT', 'pielus mx': 'Pielus MX',
+    'coristina d pro': 'Coristina D PRO', 'dorilax dt': 'Dorilax DT', 'dioplex dh': 'Dioplex DH',
+    'apetiviton bc': 'Apetiviton BC', 'flexive cdm': 'Flexive CDM', 'dramin b6 dl': 'Dramin B6 DL',
+    'glyquin xm': 'Glyquin XM', 'apetivan bc': 'Apetivan BC', 'dexa-citoneurin nff': 'Dexa-Citoneurin NFF',
+    'ambisome': 'AmBisome', 'somaflex ap': 'Somaflex AP', 'bebex ade': 'Bebex ADE', 'colpist mt': 'Colpist MT',
+    'rinosoro sic': 'Rinosoro SIC', 'cremefenergan': 'CremeFenergan', 'depura': 'DePURA',
+};
+
 const SIGLAS_QUALQUER = new Set(SIGLAS_EM_QUALQUER_POSICAO);
 const SIGLAS_APOS = new Set(SIGLAS_APOS_A_PRIMEIRA_PALAVRA);
 
@@ -34,6 +48,8 @@ function stripBrandNoise(text) {
 
 /** Sigla em maiúsculas e grafias de marca (tabelas acima). */
 function applyBrandWords(text) {
+    const confirmada = GRAFIAS_CONFIRMADAS[text.toLowerCase()];
+    if (confirmada) return confirmada;
     let first = true;
     return text.replace(/\p{L}+/gu, (w) => {
         const isFirst = first;
@@ -49,6 +65,6 @@ function applyBrandWords(text) {
 }
 
 module.exports = {
-    SIGLAS_EM_QUALQUER_POSICAO, SIGLAS_APOS_A_PRIMEIRA_PALAVRA, PALAVRAS_DE_MARCA,
+    SIGLAS_EM_QUALQUER_POSICAO, SIGLAS_APOS_A_PRIMEIRA_PALAVRA, PALAVRAS_DE_MARCA, GRAFIAS_CONFIRMADAS,
     stripBrandNoise, applyBrandWords,
 };

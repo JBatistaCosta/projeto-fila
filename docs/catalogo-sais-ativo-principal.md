@@ -48,3 +48,7 @@ Após publicar as functions e rodar o Sync: 26.634 perfis ativos, **0** nomes co
 - Não copiamos do BulasMed: acento (ele erra, ex. "Lípitor") nem "De/Dos" em maiúscula.
 - Para incluir uma sigla ou grafia: acrescentar na tabela de `functions/brandNames.js`, nesta tabela, e rodar `node --test` em `functions/`.
 - Entra nos perfis no próximo Sync depois de publicar as functions. Relatório de conferência: workflow `grafia-bulasmed.yml` (somente leitura).
+
+### Grafias confirmadas (17/10/2026)
+
+Depois do Sync v8, a comparação com o BulasMed deixou 22 marcas com sigla pouco comum (45 perfis). João confirmou a lista e ela entrou em `GRAFIAS_CONFIRMADAS` (`functions/brandNames.js`), valendo só para o nome exato: Diosmin SDU, Notuss TSS, Rifamicina SV Sódica, FUNED - Talidomida, Tericin AT, Pielus MX, Coristina D PRO, Dorilax DT, Dioplex DH, Apetiviton BC, Flexive CDM, Dramin B6 DL, Glyquin XM, Apetivan BC, Dexa-Citoneurin NFF, AmBisome, Somaflex AP, Bebex ADE, Colpist MT, Rinosoro SIC, CremeFenergan e DePURA. Passam a valer no próximo Sync. Acentos e hífens do BulasMed continuam sem ser copiados.

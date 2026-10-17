@@ -118,6 +118,21 @@ test('marca: siglas, grafias próprias, "+" colado, ® e texto de portaria; idem
     assert.equal(nameKey('Lorazepam (port.344/98, Lista B1)'), nameKey('Lorazepam'));
 });
 
+test('marca: grafias confirmadas por João (siglas pouco comuns) e idempotência', () => {
+    const { presentableTradeName } = require('./medicationProfiles.js');
+    const { GRAFIAS_CONFIRMADAS } = require('./brandNames.js');
+    assert.equal(Object.keys(GRAFIAS_CONFIRMADAS).length, 22);
+    assert.equal(presentableTradeName('Diosmin Sdu'), 'Diosmin SDU');
+    assert.equal(presentableTradeName('DIOSMIN SDU'), 'Diosmin SDU');
+    assert.equal(presentableTradeName('Coristina D Pro'), 'Coristina D PRO');
+    assert.equal(presentableTradeName('Depura'), 'DePURA');
+    assert.equal(presentableTradeName('Ambisome'), 'AmBisome');
+    assert.equal(presentableTradeName('Funed - Talidomida'), 'FUNED - Talidomida');
+    assert.equal(presentableTradeName('Rifamicina Sv Sódica'), 'Rifamicina SV Sódica');
+    for (const v of Object.values(GRAFIAS_CONFIRMADAS)) assert.equal(presentableTradeName(v), v);
+    assert.equal(presentableTradeName('Diosmin Sdu 500'), 'Diosmin Sdu 500');   // só o nome exato
+});
+
 test('marca no Sync: perfil antigo com "Teld Hct" é corrigido sem abrir revisão de nome', () => {
     const c = cmed({ name: 'Telmisartana', trade_name: 'Teld Hct' });
     const p = profile(c, { name: 'Telmisartana', trade_name: 'Teld Hct', status: 'active', first_seen_version: 'v5' });
