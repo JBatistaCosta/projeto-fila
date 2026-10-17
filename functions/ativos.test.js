@@ -166,3 +166,26 @@ test('hidrobrometo na frente vira sal', () => {
     assert.equal(c.nome, 'Citalopram');
     assert.equal(c.sal, 'Hidrobrometo');
 });
+
+test('grafias longas e compostos conhecidos da revisão', () => {
+    assert.deepEqual(ativosDoNome('Diosmina – Flavonóides Expressos em Hesperidina').ativos.map((a) => a.nome), ['Diosmina', 'Hesperidina']);
+    const d = ativoDaParte('Mesilato de Etexilato de Dabigatrana');
+    assert.equal(d.nome, 'Dabigatrana');
+    assert.equal(d.sal, 'Mesilato de Etexilato');
+    const f = ativoDaParte('Sacarato de Hidróxido Férrico');
+    assert.equal(f.nome, 'Ferro');
+    assert.equal(f.sal, 'Sacarato de Hidróxido');
+    assert.equal(ativoDaParte('Butil Brometo de Escopolamina').nome, 'Escopolamina');
+    assert.equal(ativoDaParte('Monofosfato de Riboflavina Sódica').sal, 'Monofosfato Sódica');
+    assert.equal(ativoDaParte('Cloreto de Cálcio 2h2o').massa_molar, 147.01);
+    assert.equal(ativoDaParte('Carbonato de Sódio').massa_molar, 105.99);
+    assert.equal(ativoDaParte('Glicerofosfato de Sódio').confianca, 'media');
+});
+
+test('água como veículo não é ativo e não derruba a associação', () => {
+    for (const n of ['Água Estéril para Injeção', 'Água para Injeção Q.s.p.', 'Água para Injetáveis Qsp']) {
+        assert.equal(ativosDoNome(n).confianca, 'sem_ativo', n);
+        assert.deepEqual(ativosDoNome(n).ativos, [], n);
+    }
+    assert.equal(ativosDoNome('Cloreto de Sódio – Água para Injeção').confianca, 'alta');
+});
