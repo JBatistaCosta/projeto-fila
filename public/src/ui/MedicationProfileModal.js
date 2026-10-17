@@ -15,6 +15,7 @@ import {
 import { EnrichmentField } from './EnrichmentField.js';
 import { SubstanceGroupModal } from './SubstanceGroupModal.js';
 import { getTarjaInfo } from './PrescriptionModal.js';
+import { AtivosEditor } from './AtivosEditor.js';
 
 const PRODUCT_FIELDS = [
     'product_specific.manufacturer_warnings',
@@ -152,6 +153,14 @@ export class MedicationProfileModal {
                     <div class="px-6 pb-4 text-xs text-slate-300">
                         ${renderCompositionSection(cmed, this.group, parsed)}
                     </div>
+                </details>
+
+                <!-- Ativos principais (regexmed.ativos; editável) -->
+                <details class="border-b border-slate-800" open>
+                    <summary class="px-6 py-3 cursor-pointer text-sm font-semibold text-emerald-400 uppercase tracking-wider">
+                        Ativos principais
+                    </summary>
+                    <div id="mp-ativos-slot" class="px-6 pb-4 text-xs text-slate-300"></div>
                 </details>
 
                 <!-- CMED (read-only) -->
@@ -364,6 +373,7 @@ export class MedicationProfileModal {
         this.element = overlay;
 
         // Bind general
+        modal.querySelector('#mp-ativos-slot')?.appendChild(new AtivosEditor(this.medId, this.profile).el);
         modal.querySelector('.mp-close').addEventListener('click', () => this.close());
         modal.querySelector('.mp-cancel').addEventListener('click', () => this.close());
         modal.querySelector('.mp-save').addEventListener('click', () => this._handleSave());
