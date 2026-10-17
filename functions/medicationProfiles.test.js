@@ -46,13 +46,13 @@ test('alterado, igual e reativado', () => {
 });
 
 test('nome só com a fórmula: ";" vira " – " no perfil novo e no perfil antigo', () => {
-    assert.equal(presentableName('Levonorgestrel;etinilestradiol'), 'Levonorgestrel – etinilestradiol');
+    assert.equal(presentableName('Levonorgestrel;etinilestradiol'), 'Levonorgestrel – Etinilestradiol');
     assert.equal(presentableName('Losartana Potássica'), 'Losartana Potássica');
     const novo = planProfileRegexmed(cmed({ name: 'Levonorgestrel;etinilestradiol', trade_name: 'Neovlar' }), null, 'v9');
-    assert.equal(novo.regexmed.name, 'Levonorgestrel – etinilestradiol');
+    assert.equal(novo.regexmed.name, 'Levonorgestrel – Etinilestradiol');
     const c = cmed({ name: 'Levonorgestrel;etinilestradiol', trade_name: 'Neovlar' });
     const antigo = planProfileRegexmed(c, profile(c, { name: 'Levonorgestrel;etinilestradiol', trade_name: 'Neovlar', status: 'active', first_seen_version: 'v5' }), 'v9');
-    assert.equal(antigo.regexmed.name, 'Levonorgestrel – etinilestradiol');
+    assert.equal(antigo.regexmed.name, 'Levonorgestrel – Etinilestradiol');
     assert.equal('trade_name' in antigo.regexmed, false);
 });
 
@@ -62,7 +62,7 @@ test('revisão de nome ignora ordem das substâncias, maiúscula, acento e separ
     assert.notEqual(nameKey('Beta-long'), nameKey('Beta long'));
     const c = cmed({ name: 'Etinilestradiol;levonorgestrel', trade_name: 'Neovlar' });
     const p = profile(cmed({ name: 'Levonorgestrel;etinilestradiol', trade_name: 'Neovlar' }),
-        { name: 'Levonorgestrel – etinilestradiol', trade_name: 'Neovlar', status: 'active', first_seen_version: 'v5', name_review: { cmed_name: 'x', seen_in_version: 'v8' } });
+        { name: 'Levonorgestrel – Etinilestradiol', trade_name: 'Neovlar', status: 'active', first_seen_version: 'v5', name_review: { cmed_name: 'x', seen_in_version: 'v8' } });
     const r = planProfileRegexmed(c, p, 'v9');
     assert.equal(r.nameReview, false);
     assert.equal('name_review' in r.regexmed, true);
@@ -82,4 +82,15 @@ test('nome da CMED já dispensado na revisão não é marcado de novo; um nome d
     assert.equal('name_review' in r1.regexmed, true);   // marca antiga é apagada (FieldValue.delete)
     const r2 = planProfileRegexmed(cmed({ trade_name: 'Cozaar Outro' }), profile(c, base), 'v9');
     assert.equal(r2.nameReview, true);
+});
+
+test('padronização: cada parte com maiúscula inicial, acento corrigido, idempotente', () => {
+    assert.equal(presentableName('Cloreto de Sodio'), 'Cloreto de Sódio');
+    assert.equal(presentableName('SODIO'), 'SÓDIO');
+    assert.equal(presentableName('acido acetilsalicilico;cafeina'), 'Ácido acetilsalicílico – Cafeína');
+    assert.equal(presentableName('Cassia angustifolia'), 'Cassia angustifolia');
+    assert.equal(presentableName('Hidroxiureia'), 'Hidroxiureia');
+    const uma = presentableName('cloreto de sodio;glicose');
+    assert.equal(presentableName(uma), uma);
+    assert.equal(nameKey('Cloreto de Sodio'), nameKey('Cloreto de Sódio'));
 });
