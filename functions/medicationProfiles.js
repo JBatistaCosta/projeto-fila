@@ -139,10 +139,49 @@ const MIRROR_CHANGE_KEYS = [
 
 const sameValue = (a, b) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
 
-/** Nome só com a fórmula vem da CMED como "A;b;C". No sistema as substâncias aparecem separadas por " – ". */
+// Palavras que aparecem sem acento nos nomes (acento correto = grafia da DCB/dicionário). Só vale para a palavra inteira.
+// Fora desta lista: nomes de planta e lugar (Cassia, Lábrea, Índia, Zoster...) e "hidroxiureia", que não levam acento.
+const ACENTOS = {
+    sodio: 'sódio', sodico: 'sódico', sodica: 'sódica', dissodico: 'dissódico', dissodica: 'dissódica',
+    acido: 'ácido', calcio: 'cálcio', calcico: 'cálcico', calcica: 'cálcica',
+    potassio: 'potássio', potassico: 'potássico', potassica: 'potássica',
+    magnesio: 'magnésio', magnesico: 'magnésico', magnesica: 'magnésica',
+    polissacarideo: 'polissacarídeo', cafeina: 'cafeína', agua: 'água', meropenem: 'meropeném', imipenem: 'imipeném',
+    solucao: 'solução', 'solucão': 'solução', codeina: 'codeína', hidroxido: 'hidróxido', lidocaina: 'lidocaína',
+    virus: 'vírus', acetilcisteina: 'acetilcisteína', acetilsalicilico: 'acetilsalicílico', zincica: 'zíncica',
+    oxido: 'óxido', toxoide: 'toxóide', dietilamonio: 'dietilamônio', carbocisteina: 'carbocisteína',
+    zoledronico: 'zoledrônico', citrico: 'cítrico', ferrica: 'férrica', ipratropio: 'ipratrópio',
+    tretinoina: 'tretinoína', salicilico: 'salicílico', fenitoina: 'fenitoína', peroxido: 'peróxido',
+    fisiologica: 'fisiológica', benzoila: 'benzoíla', rocuronio: 'rocurônio', mefenamico: 'mefenâmico',
+    procaina: 'procaína', rubeola: 'rubéola', nitrofurantoina: 'nitrofurantoína', tetano: 'tétano',
+    sevelamer: 'sevelâmer', antibotulinico: 'antibotulínico', pilulas: 'pílulas', sintetica: 'sintética',
+};
+
+/** Devolve a palavra com acento, mantendo a maiúscula do original (SODIO → SÓDIO, Sodio → Sódio). */
+function fixAccents(text) {
+    return text.replace(/\p{L}+/gu, (w) => {
+        const fixed = ACENTOS[w.toLowerCase()];
+        if (!fixed) return w;
+        if (w === w.toUpperCase() && w.length > 1) return fixed.toUpperCase();
+        return w[0] === w[0].toUpperCase() ? fixed[0].toUpperCase() + fixed.slice(1) : fixed;
+    });
+}
+
+/**
+ * Nome do sistema a partir do nome da CMED ou de um nome já gravado:
+ *  - fórmula "A;b;C" vira "A – B – C" (substâncias separadas por " – ");
+ *  - cada substância começa com maiúscula (antes: "Losartana Potássica – hidroclorotiazida");
+ *  - palavras da lista ACENTOS recebem o acento ("Cloreto de Sodio" → "Cloreto de Sódio").
+ * Idempotente: rodar de novo sobre o resultado não muda nada.
+ */
 function presentableName(name) {
-    if (typeof name !== 'string' || !name.includes(';')) return name ?? null;
-    return name.split(';').map(p => p.trim()).filter(Boolean).join(' – ');
+    if (typeof name !== 'string') return name ?? null;
+    const parts = name.split(/\s*;\s*|\s+–\s+/).map(p => p.trim()).filter(Boolean);
+    if (!parts.length) return name;
+    return parts
+        .map(p => fixAccents(p))
+        .map(p => p[0].toUpperCase() + p.slice(1))
+        .join(' – ');
 }
 
 /** Chave para comparar nomes: ignora maiúscula, acento, separador (; + –) e a ordem das substâncias. */
