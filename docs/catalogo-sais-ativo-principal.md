@@ -31,3 +31,20 @@ Prefixos de sal mais frequentes: cloridrato 224, acetato 62, sulfato 49, fosfato
 
 ## 4. Resultado do Sync da v8 (conferido em 17/10/2026)
 Após publicar as functions e rodar o Sync: 26.634 perfis ativos, **0** nomes com parte em minúscula e **0** marcas em minúscula (antes: 3.939 nomes). Restam só 7 palavras com e sem acento, todas de propósito fora do dicionário: hidroxiureia, cassia, neocaina, labrea, india, zoster, cronobe.
+
+## 5. Padronização da marca no Sync (implementada)
+`presentableTradeName` (`functions/medicationProfiles.js`) roda no Sync de perfis em `regexmed.trade_name`, para perfis novos e antigos. As tabelas editáveis ficam em `functions/brandNames.js`.
+
+| Regra | Exemplo | Observação |
+|---|---|---|
+| Tirar ® ™ | `Latuda®` → `Latuda` | |
+| Tirar texto de portaria entre parênteses | `Cloridrato de Tramadol (port. 344/98, L-a2)` → `Cloridrato de Tramadol` | |
+| Associação com "+" colado | `Losartana+hidroclorotiazida` → `Losartana + Hidroclorotiazida` | cada parte com maiúscula; só se todas as partes tiverem 3+ letras |
+| Siglas em qualquer posição | `Aas` → `AAS`, `Furp-metronidazol` → `FURP-metronidazol` | AAS, FURP |
+| Siglas depois da 1ª palavra | `Alenthus Xr` → `Alenthus XR` | XR, XL, SR, MR, ER, LP, ODT, OD, HCT, BD, DC, CD, CR, CPHD, IV, IM (CD, CR e OD confirmadas no BulasMed) |
+| Grafias próprias | `Novorapid` → `NovoRapid` | NovoRapid, BeneFix, FluQuadri, CataflamPRO, AtivB, HederaFlux, SonoZzz, FoQ |
+
+- `nameKey` agora ignora ® ™ e o texto de portaria, então a mudança não gera novas pendências de revisão de nome.
+- Não copiamos do BulasMed: acento (ele erra, ex. "Lípitor") nem "De/Dos" em maiúscula.
+- Para incluir uma sigla ou grafia: acrescentar na tabela de `functions/brandNames.js`, nesta tabela, e rodar `node --test` em `functions/`.
+- Entra nos perfis no próximo Sync depois de publicar as functions. Relatório de conferência: workflow `grafia-bulasmed.yml` (somente leitura).

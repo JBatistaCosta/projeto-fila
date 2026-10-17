@@ -14,6 +14,7 @@
 const { onCall, HttpsError } = require("firebase-functions/v2/https");
 const { getFirestore, FieldValue } = require("firebase-admin/firestore");
 const logger = require("firebase-functions/logger");
+const { stripBrandNoise, applyBrandWords } = require("./brandNames.js");
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Helpers de normalização
@@ -184,9 +185,27 @@ function presentableName(name) {
         .join(' – ');
 }
 
+/**
+ * Marca do sistema (regexmed.trade_name). Além do que presentableName faz:
+ *  - tira ® ™ e o texto de portaria entre parênteses ("Latuda®" → "Latuda");
+ *  - marca que é associação com "+" colado ("Losartana+hidroclorotiazida") vira "Losartana + Hidroclorotiazida";
+ *  - siglas e grafias de marca das tabelas de brandNames.js ("Alenthus Xr" → "Alenthus XR", "Novorapid" → "NovoRapid").
+ * Idempotente.
+ */
+function presentableTradeName(name) {
+    if (typeof name !== 'string') return name ?? null;
+    let t = stripBrandNoise(name);
+    if (!t) return name;
+    const combo = t.split(/\s*\+\s*/).map(p => p.trim());
+    if (combo.length >= 2 && combo.every(p => p.length >= 3)) {
+        t = combo.map(p => fixAccents(p)).map(p => p[0].toUpperCase() + p.slice(1)).join(' + ');
+    }
+    return applyBrandWords(presentableName(t));
+}
+
 /** Chave para comparar nomes: ignora maiúscula, acento, separador (; + –) e a ordem das substâncias. */
 function nameKey(name) {
-    return String(name ?? '')
+    return stripBrandNoise(String(name ?? ''))
         .normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
         .split(/\s*;\s*|\s+[–-]\s+|\s*\+\s*/)
         .map(p => p.replace(/\s+/g, ' ').trim())
@@ -208,7 +227,7 @@ function planProfileRegexmed(cmedDoc, existing, versionId) {
 
     if (!existing) {
         regexmed.name = presentableName(cmedDoc.name);
-        regexmed.trade_name = presentableName(cmedDoc.trade_name);
+        regexmed.trade_name = presentableTradeName(cmedDoc.trade_name);
         regexmed.first_seen_version = versionId;
         return { kind: 'added', regexmed, nameReview: false };
     }
@@ -219,7 +238,7 @@ function planProfileRegexmed(cmedDoc, existing, versionId) {
     // Perfis anteriores a esta regra: o nome que o sistema já mostrava (espelho atual) vira o nome do sistema.
     // Se o nome gravado ainda tem ";", só o separador muda para " – " (as substâncias e a ordem ficam).
     const systemName = had.name === undefined ? presentableName(old.name ?? cmedDoc.name) : presentableName(had.name);
-    const systemTrade = had.trade_name === undefined ? presentableName(old.trade_name ?? cmedDoc.trade_name) : presentableName(had.trade_name);
+    const systemTrade = had.trade_name === undefined ? presentableTradeName(old.trade_name ?? cmedDoc.trade_name) : presentableTradeName(had.trade_name);
     if (had.name === undefined || systemName !== had.name) regexmed.name = systemName;
     if (had.trade_name === undefined || systemTrade !== had.trade_name) regexmed.trade_name = systemTrade;
     if (had.first_seen_version === undefined) regexmed.first_seen_version = old.source_version_id ?? versionId;
@@ -581,6 +600,7 @@ module.exports = {
     buildCmedMirror,
     planProfileRegexmed,
     presentableName,
+    presentableTradeName,
     nameKey,
     normalizeKey,
 };
