@@ -12,6 +12,7 @@ import {
 } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
 import { getAuth } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
 import { getActiveCatalogRef } from './catalogResolver.js';
+import { profileToMedData, PROFILE_FIELD_PREFIX } from '../utils/profileAdapter.js';
 import { resolveControlType } from '../utils/controlType.js';
 import { planTextSearch, matchesAllWords, normalizeToken } from '../utils/catalogTextSearch.js';
 import { tokenize, rankByQuery, scoreFields, medFields, queryWordVariants, prefixKeys } from '../utils/medFuzzy.js';
@@ -298,6 +299,60 @@ export async function isInstitutionalStandardized(institutionId, medId) {
 // ── BUSCA NO CATÁLOGO GLOBAL ──────────────────────────────────────────────────
 // ═════════════════════════════════════════════════════════════════════════════
 
+// ── Fonte da busca: catálogo RegexMed (perfis) com plano B na CMED ───────────
+// A busca lê `medication_profiles` (nome do sistema, só itens ativos). Se a coleção estiver vazia, der erro
+// ou a busca não achar nada, usa a versão CMED ativa como antes.
+const PROFILES_COLLECTION = 'medication_profiles';
+const SOURCE_TTL = 5 * 60 * 1000;
+let _profilesAvailable = null;   // null = ainda não checou
+let _profilesCheckedAt = 0;
+
+async function profilesAvailable() {
+    if (_profilesAvailable !== null && Date.now() - _profilesCheckedAt < SOURCE_TTL) return _profilesAvailable;
+    try {
+        const snap = await getDocs(query(collection(db, PROFILES_COLLECTION), limit(1)));
+        _profilesAvailable = !snap.empty;
+    } catch (err) {
+        console.warn('[MedSearch] Catálogo RegexMed indisponível, usando CMED:', err.message);
+        _profilesAvailable = false;
+    }
+    _profilesCheckedAt = Date.now();
+    return _profilesAvailable;
+}
+
+async function getSearchSources() {
+    const cmed = { ref: await getActiveCatalogRef(), prefix: '', adapt: (data) => data };
+    if (!(await profilesAvailable())) return [cmed];
+    const profiles = { ref: collection(db, PROFILES_COLLECTION), prefix: PROFILE_FIELD_PREFIX, adapt: profileToMedData };
+    return [profiles, cmed];
+}
+
+/** Roda a busca na primeira fonte que achar algo; erro ou resultado vazio passa para a próxima. */
+async function searchWithFallback(run) {
+    const sources = await getSearchSources();
+    let last = [];
+    for (let i = 0; i < sources.length; i++) {
+        try {
+            last = await run(sources[i]);
+            if (last.length > 0) return last;
+        } catch (err) {
+            if (i === sources.length - 1) throw err;
+            console.warn('[MedSearch] Falha no catálogo RegexMed, usando CMED:', err.message);
+        }
+    }
+    return last;
+}
+
+/** Lê os documentos de uma consulta já no formato plano; perfis inativos ficam de fora. */
+function readDocs(snap, src, matchType) {
+    const out = [];
+    for (const d of snap.docs) {
+        const data = src.adapt(d.data());
+        if (data) out.push({ id: d.id, data, matchType });
+    }
+    return out;
+}
+
 /**
  * Detecta o tipo de pesquisa com base no termo digitado.
  * @param {string} term
@@ -318,8 +373,13 @@ export function detectSearchType(term) {
  * @param {number} limitN  Limite de resultados Firestore
  * @returns {Promise<Array<{id: string, data: Object, matchType: 'ean'|'anvisa'|'text'}>>}
  */
-export async function searchGlobalCatalog(term, limitN = 30) {
-    const catalogRef = await getActiveCatalogRef();
+export function searchGlobalCatalog(term, limitN = 30) {
+    return searchWithFallback((src) => searchGlobalCatalogIn(src, term, limitN));
+}
+
+async function searchGlobalCatalogIn(src, term, limitN) {
+    const catalogRef = src.ref;
+    const f = (name) => src.prefix + name;
     const termTrimmed = term.trim();
     const searchType = detectSearchType(termTrimmed);
 
@@ -330,8 +390,8 @@ export async function searchGlobalCatalog(term, limitN = 30) {
         if (searchType === 'ean') {
             // EAN-13: busca exata no array ean_list
             queries.push(
-                getDocs(query(catalogRef, where('ean_list', 'array-contains', termTrimmed), limit(limitN)))
-                    .then(snap => snap.docs.map(d => ({ id: d.id, data: d.data(), matchType: 'ean' })))
+                getDocs(query(catalogRef, where(f('ean_list'), 'array-contains', termTrimmed), limit(limitN)))
+                    .then(snap => readDocs(snap, src, 'ean'))
                     .catch(() => [])
             );
         }
@@ -340,11 +400,11 @@ export async function searchGlobalCatalog(term, limitN = 30) {
         queries.push(
             getDocs(query(
                 catalogRef,
-                where('registro_anvisa', '>=', termTrimmed),
-                where('registro_anvisa', '<=', termTrimmed + ''),
+                where(f('registro_anvisa'), '>=', termTrimmed),
+                where(f('registro_anvisa'), '<=', termTrimmed + ''),
                 limit(limitN)
             ))
-                .then(snap => snap.docs.map(d => ({ id: d.id, data: d.data(), matchType: 'anvisa' })))
+                .then(snap => readDocs(snap, src, 'anvisa'))
                 .catch(() => [])
         );
 
@@ -369,8 +429,8 @@ export async function searchGlobalCatalog(term, limitN = 30) {
     if (candidates.length === 0) {
         const fallback = normalizeToken(termTrimmed);   // termos curtos (<3 letras)
         if (!fallback) return [];
-        const snap = await getDocs(query(catalogRef, where('search_terms', 'array-contains', fallback), limit(limitN)));
-        return snap.docs.map(d => ({ id: d.id, data: d.data(), matchType: 'text' }));
+        const snap = await getDocs(query(catalogRef, where(f('search_terms'), 'array-contains', fallback), limit(limitN)));
+        return readDocs(snap, src, 'text');
     }
 
     // Uma só palavra: sem filtro extra. Várias: busca mais documentos que o limite, pois o filtro descarta parte deles.
@@ -380,11 +440,12 @@ export async function searchGlobalCatalog(term, limitN = 30) {
     const results = [];
     const seen = new Set();
     for (const word of candidates.slice(0, multiWord ? MULTI_WORD_MAX_QUERIES : 1)) {
-        const snap = await getDocs(query(catalogRef, where('search_terms', 'array-contains', word), limit(fetchN)));
+        const snap = await getDocs(query(catalogRef, where(f('search_terms'), 'array-contains', word), limit(fetchN)));
 
         for (const d of snap.docs) {
             if (seen.has(d.id)) continue;
-            const data = d.data();
+            const data = src.adapt(d.data());
+            if (!data) continue;
             if (multiWord && !matchesAllWords(data, words)) continue;
             seen.add(d.id);
             results.push({ id: d.id, data, matchType: 'text' });
@@ -424,10 +485,14 @@ function loadVocabulary() {
  * @param {number} limitN
  * @returns {Promise<Array<{id: string, data: Object, matchType: 'fuzzy'}>>}
  */
-export async function searchGlobalCatalogFuzzy(term, limitN = 30) {
+export function searchGlobalCatalogFuzzy(term, limitN = 30) {
+    return searchWithFallback((src) => searchGlobalCatalogFuzzyIn(src, term, limitN));
+}
+
+async function searchGlobalCatalogFuzzyIn(src, term, limitN) {
     const tokens = tokenize(term).filter(t => t.length >= 3 && !/^\d+$/.test(t));
     if (!tokens.length) return [];
-    const catalogRef = await getActiveCatalogRef();
+    const catalogRef = src.ref;
     const vocabulary = await loadVocabulary();
 
     // palavra mais longa = mais característica (as demais são conferidas no cliente)
@@ -435,9 +500,9 @@ export async function searchGlobalCatalogFuzzy(term, limitN = 30) {
     const words = queryWordVariants(main, vocabulary, 10);
 
     const queries = [
-        getDocs(query(catalogRef, where('search_terms', 'array-contains-any', words), limit(FUZZY_FETCH))),
+        getDocs(query(catalogRef, where(src.prefix + 'search_terms', 'array-contains-any', words), limit(FUZZY_FETCH))),
     ];
-    for (const field of ['trade_name_lower', 'name_lower']) {
+    for (const field of [src.prefix + 'trade_name_lower', src.prefix + 'name_lower']) {
         for (const key of prefixKeys(main, FUZZY_PREFIX).slice(0, 3)) {
             queries.push(getDocs(query(catalogRef, where(field, '>=', key), where(field, '<=', key + '\uf8ff'), limit(FUZZY_FETCH))));
         }
@@ -447,7 +512,7 @@ export async function searchGlobalCatalogFuzzy(term, limitN = 30) {
     const byId = new Map();
     for (const r of snaps) {
         if (r.status !== 'fulfilled') continue;
-        for (const d of r.value.docs) if (!byId.has(d.id)) byId.set(d.id, { id: d.id, data: d.data(), matchType: 'fuzzy' });
+        for (const it of readDocs(r.value, src, 'fuzzy')) if (!byId.has(it.id)) byId.set(it.id, it);
     }
     return rankByQuery([...byId.values()], term, (x) => medFields(x.data), { limit: limitN, minScore: FUZZY_MIN_SCORE })
         .map(r => r.item);
