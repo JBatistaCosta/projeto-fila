@@ -5,7 +5,7 @@
 // Regras de validação em utils/ativosManual.js (testadas).
 
 import { salvarAtivosManual, voltarAtivosAutomatico } from '../services/medicationProfileService.js';
-import { TIPOS_ATIVO, IONS_ELETROLITO, linhaVazia, linhasDoPerfil, montarAtivos, mEqPorGrama, anionDoComposto } from '../utils/ativosManual.js';
+import { TIPOS_ATIVO, IONS_ELETROLITO, linhaVazia, linhasDoPerfil, montarAtivos, mEqPorGrama, ionsDoEletrolito } from '../utils/ativosManual.js';
 
 const ROTULO_TIPO = { ativo: 'Ativo', eletrolito: 'Eletrólito', biologico: 'Biológico / extrato' };
 const ROTULO_CONFIANCA = { alta: 'alta', media: 'média', manual: 'manual' };
@@ -43,12 +43,12 @@ export class AtivosEditor {
     _renderLeitura() {
         this.editando = false;
         const itens = this.ativos.map((a) => {
-            const mEq = a.tipo === 'eletrolito' ? mEqPorGrama(a) : null;
+            const ions = a.tipo === 'eletrolito' ? (a.ions || ionsDoEletrolito(a)) : null;
             const extra = [
                 a.sal ? `sal: ${esc(a.sal)}` : '',
                 a.hidratacao ? esc(a.hidratacao) : '',
                 a.tipo && a.tipo !== 'ativo' ? esc(ROTULO_TIPO[a.tipo] || a.tipo) : '',
-                mEq != null ? `${esc(a.ion)}${anionDoComposto(a.nome) ? ` + ${esc(anionDoComposto(a.nome))}` : ''} · ${mEq} mEq/g de cada` : '',
+                ...(ions ? ions.map((i) => `${esc(i.simbolo)}${i.carga > 0 ? '⁺' : '⁻'} ${i.mEq_por_g} mEq/g`) : []),
             ].filter(Boolean).join(' · ');
             return `<li><strong>${esc(a.nome)}</strong>${extra ? ` <span class="text-slate-400">${extra}</span>` : ''}</li>`;
         }).join('');

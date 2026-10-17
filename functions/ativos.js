@@ -92,6 +92,20 @@ function mEqPorGrama(item) {
     return item && item.massa_molar && item.valencia ? Math.round((item.valencia * 1000 / item.massa_molar) * 100) / 100 : null;
 }
 
+/** Ânion do eletrólito pela 1ª palavra do composto (já sem acento); a carga do ânion é a valência total do composto. */
+const ANIONS = {
+    cloreto: 'Cl', bicarbonato: 'HCO3', acetato: 'acetato', lactato: 'lactato', gluconato: 'gluconato',
+    sulfato: 'SO4', carbonato: 'CO3', citrato: 'citrato', iodeto: 'I',
+};
+
+/** Cátion e ânion separados, cada um com seus mEq por grama do composto (cargas se equilibram, então os dois valem o mesmo). */
+function ionsDoEletrolito(composto, item) {
+    const mEq = mEqPorGrama(item);
+    const anion = ANIONS[chaveEletrolito(composto).split(' ')[0]];
+    if (mEq === null || !anion) return null;
+    return [{ simbolo: item.ion, carga: item.valencia, mEq_por_g: mEq }, { simbolo: anion, carga: -item.valencia, mEq_por_g: mEq }];
+}
+
 function fecha(nome, regras, conhecidos) {
     const regra = regras.length ? regras.join('+') : 'ja_e_o_ativo';
     const n = palavras(nome).length;
@@ -231,8 +245,10 @@ function eletrolito(original, composto, hidratacao, regras, conhecidos) {
         aguas = t.hidratado_padrao;
     }
     const massa = aguas === null ? null : Math.round((t.massa_molar + aguas * MASSA_AGUA) * 100) / 100;
+    const completo = { ...item, ion: t.ion, valencia: t.valencia, massa_molar: massa };
+    const ions = ionsDoEletrolito(composto, completo);
     return {
-        ...item, ion: t.ion, valencia: t.valencia, massa_molar: massa,
+        ...completo, ...(ions ? { ions } : {}),
         regra: regras.join('+'), confianca: massa === null ? 'revisar' : 'alta',
     };
 }

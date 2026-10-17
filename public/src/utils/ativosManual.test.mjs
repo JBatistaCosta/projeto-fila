@@ -56,7 +56,14 @@ test('o que o Sync grava volta para o formulário sem perder nada', () => {
 
 test('anionDoComposto: cloreto de sódio mostra Cl⁻; fármaco comum não tem ânion', async () => {
     const { anionDoComposto } = await import('./ativosManual.js');
-    assert.equal(anionDoComposto('Cloreto de Sódio'), 'Cl⁻');
-    assert.equal(anionDoComposto('Sulfato de Magnésio'), 'SO₄²⁻');
+    assert.equal(anionDoComposto('Cloreto de Sódio'), 'Cl');
+    assert.equal(anionDoComposto('Sulfato de Magnésio'), 'SO4');
     assert.equal(anionDoComposto('Dipirona'), null);
+});
+
+test('montarAtivos grava cátion e ânion separados para eletrólito', async () => {
+    const { montarAtivos } = await import('./ativosManual.js');
+    const r = montarAtivos([{ nome: 'Cloreto de Sódio', tipo: 'eletrolito', ion: 'Na', valencia: '1', massa_molar: '58,44' }]);
+    assert.equal(r.ok, true);
+    assert.deepEqual(r.ativos[0].ions.map((i) => [i.simbolo, i.carga, i.mEq_por_g]), [['Na', 1, 17.11], ['Cl', -1, 17.11]]);
 });
