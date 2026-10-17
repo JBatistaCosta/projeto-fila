@@ -163,7 +163,7 @@ test('ativos no Sync: grava só com confiança alta, não mexe no nome e respeit
     assert.equal(manual.regexmed.ativos, undefined);
 
     // confiança baixa: não grava
-    const incerto = planProfileRegexmed(cmed({ name: 'Sulfato Ferroso', trade_name: 'Ferro' }), null, 'v8');
+    const incerto = planProfileRegexmed(cmed({ name: 'Succinato Sódico', trade_name: 'Teste' }), null, 'v8');
     assert.equal(incerto.regexmed.ativos, undefined);
 });
 

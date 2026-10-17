@@ -25,7 +25,7 @@ const PREFIXOS_SAL = new Set([
     'napsilato', 'edisilato', 'estolato', 'etilsuccinato', 'laurilsulfato', 'oleato', 'hidroxido', 'oxido', 'peroxido',
     'nicotinato', 'ascorbato', 'adipato', 'malato', 'formiato', 'caprilato', 'hexanoato', 'acexamato', 'embonato',
     'mandelato', 'metilsulfato', 'sulfonato', 'pantotenato', 'butilbrometo', 'metilbrometo', 'mononitrato',
-    'picossulfato', 'glicinato', 'lisinato', 'mucato',
+    'picossulfato', 'glicinato', 'lisinato', 'mucato', 'hidrobrometo', 'etexilato', 'sacarato', 'monofosfato', 'butilbrometo',
 ]);
 
 /** Contra-íons: "Alendronato de Sódio" (a base vem antes do "de" e o contra-íon sai). */
@@ -53,8 +53,10 @@ const IONS_ELETROLITO = new Set(['sodio', 'potassio', 'calcio', 'magnesio']);
 const AGUA = { mono: 1, di: 2, tri: 3, tetra: 4, penta: 5, hexa: 6, hepta: 7, octa: 8, hemi: 0.5, sesqui: 1.5 };
 const HIDRATACAO = /^(?:(mono|di|tri|tetra|penta|hexa|hepta|octa|hemi|sesqui)-?)?h?idratad[oa]s?$|^anidr[oa]s?$/;
 const MASSA_AGUA = 18.015;
+/** Água como veículo ("Água para Injeção Qsp"): não é ativo. */
+const AGUA_VEICULO = /^agua (?:esteril |purificada |destilada |bidestilada )?(?:para|p\/|esteril|purificada)/;
 /** Forma farmacotécnica que não faz parte do nome do ativo: "Salbutamol Micronizado". */
-const FORMA_FISICA = /^micronizad[oa]s?$/;
+const FORMA_FISICA = /^(?:micronizad|dessecad)[oa]s?$/;
 /** O catálogo escreve "Gliconato" em vez de "Gluconato": a tabela de eletrólitos usa a grafia correta. */
 const chaveEletrolito = (composto) => semAcento(composto).replace(/^gliconato/, 'gluconato');
 
@@ -69,6 +71,8 @@ const BIOLOGICO = /\b(vacina|virus|vírus|polissacarideo|polissacarídeo|antigen
  */
 const ELETROLITOS = {
     'cloreto de sodio':     { ion: 'Na', valencia: 1, massa_molar: 58.44, hidratado_padrao: 0 },
+    'carbonato de sodio':   { ion: 'Na', valencia: 2, massa_molar: 105.99, hidratado_padrao: 0 },
+    'iodeto de potassio':   { ion: 'K',  valencia: 1, massa_molar: 166.0, hidratado_padrao: 0 },
     'cloreto de potassio':  { ion: 'K',  valencia: 1, massa_molar: 74.55, hidratado_padrao: 0 },
     'bicarbonato de sodio': { ion: 'Na', valencia: 1, massa_molar: 84.01, hidratado_padrao: 0 },
     'acetato de sodio':     { ion: 'Na', valencia: 1, massa_molar: 82.03, hidratado_padrao: 0 },   // rótulo 2 mEq/mL = 164 mg/mL anidro
@@ -106,11 +110,19 @@ function fecha(nome, regras, conhecidos) {
  *   ion?:string, valencia?:number, massa_molar?:number|null, regra:string, confianca:string}}
  */
 function ativoDaParte(parte, { conhecidos = null } = {}) {
-    const original = String(parte ?? '').trim();
+    // "(port. 344/98 Lista C 1)" é aviso regulatório, não faz parte do nome do ativo; as demais grafias abaixo só padronizam o texto
+    const original = String(parte ?? '').replace(/\s*\(port\.[^)]*\)/gi, '')
+        .replace(/^Butil\s+Brometo\b/i, 'Butilbrometo')
+        .replace(/\s+2\s*h2o\b/i, ' Dihidratado')
+        .replace(/Flavon[óo]ides Expressos em Hesperidina/i, 'Hesperidina')
+        .trim();
     const base = { nome: null, sal: null, forma_salina: original, hidratacao: null, tipo: 'ativo' };
     if (!original) return { ...base, regra: 'vazio', confianca: 'revisar' };
     if (BIOLOGICO.test(original) || BIOLOGICO.test(semAcento(original))) {
         return { ...base, tipo: 'biologico', regra: 'biologico_ou_extrato', confianca: 'sem_ativo' };
+    }
+    if (AGUA_VEICULO.test(semAcento(original).replace(/\s+/g, ' '))) {
+        return { ...base, tipo: 'veiculo', regra: 'veiculo_agua', confianca: 'sem_ativo' };
     }
     if (/[()\d/]/.test(original)) return { ...base, nome: original, regra: 'tem_numero_ou_simbolo', confianca: 'revisar' };
 
@@ -133,6 +145,22 @@ function ativoDaParte(parte, { conhecidos = null } = {}) {
         regras.push('forma_fisica');
     }
 
+    // 1c) ferro: "Sulfato Ferroso", "Glicinato Férrico", "Sacarato de Hidróxido Férrico" → Ferro [Sulfato]
+    if (ws.length >= 2 && PREFIXOS_SAL.has(semAcento(ws[0])) && ['ferroso', 'ferrico'].includes(semAcento(ws[ws.length - 1]))) {
+        return { ...base, nome: 'Ferro', sal: ws.slice(0, -1).join(' '), hidratacao, regra: [...regras, 'sal_de_ferro'].join('+'), confianca: 'media' };
+    }
+
+    // 1d) sal com adjetivo na frente: "Fosfato Dissódico de Dexametasona", "Maleato Ácido de Timolol" → Dexametasona [Fosfato Dissódico]
+    if (ws.length >= 4 && PREFIXOS_SAL.has(semAcento(ws[0])) && (ADJETIVOS_SAL.has(semAcento(ws[1])) || ['acido', 'acida'].includes(semAcento(ws[1])))
+        && ['de', 'da', 'do'].includes(semAcento(ws[2]))) {
+        sal = `${ws[0]} ${ws[1]}`;
+        ws = ws.slice(3);
+        regras.push('sal_composto_na_frente');
+        const nomeComposto = ws.join(' ');
+        const { regra, confianca } = fecha(nomeComposto, regras, conhecidos);
+        return { ...base, nome: nomeComposto, sal, hidratacao, regra, confianca };
+    }
+
     // 2) sal na frente: "Prefixo de Base"
     const k0 = semAcento(ws[0]);
     if (ws.length >= 3 && PREFIXOS_SAL.has(k0) && ['de', 'da', 'do'].includes(semAcento(ws[1]))) {
@@ -153,6 +181,11 @@ function ativoDaParte(parte, { conhecidos = null } = {}) {
         }
         sal = ws[0];
         ws = resto;
+        // "Mesilato de Etexilato de Dabigatrana": dois sais/ésteres em sequência
+        if (ws.length >= 3 && PREFIXOS_SAL.has(semAcento(ws[0])) && ['de', 'da', 'do'].includes(semAcento(ws[1]))) {
+            sal = `${sal} de ${ws[0]}`;
+            ws = ws.slice(2);
+        }
         regras.push('sal_na_frente');
     } else if (ws.length >= 2 && PREFIXOS_SAL.has(k0) && !['de', 'da', 'do'].includes(semAcento(ws[1]))) {
         // "Sulfato Ferroso" e afins: prefixo sem "de"
@@ -170,7 +203,7 @@ function ativoDaParte(parte, { conhecidos = null } = {}) {
     if (ws.length >= 2) {
         const kf = semAcento(ws[ws.length - 1]);
         if (ADJETIVOS_SAL.has(kf) || PREFIXOS_SAL.has(kf)) {
-            sal = ws[ws.length - 1];
+            sal = sal && regras.includes('sal_na_frente') && !regras.includes('base_de_contraion') ? `${sal} ${ws[ws.length - 1]}` : ws[ws.length - 1];
             ws = ws.slice(0, -1);
             regras.push('adjetivo_no_fim');
         }
@@ -187,8 +220,8 @@ function eletrolito(original, composto, hidratacao, regras, conhecidos) {
     const t = ELETROLITOS[chaveEletrolito(composto)];
     const item = { nome: composto, sal: null, forma_salina: original, hidratacao: hidratacao || null, tipo: 'eletrolito' };
     if (!t) {
-        const { confianca } = fecha(composto, regras, conhecidos);
-        return { ...item, regra: regras.join('+'), confianca: confianca === 'alta' ? 'media' : confianca };
+        // composto mineral conhecido, mas sem massa molar na tabela: o ativo está certo, só não calcula mEq
+        return { ...item, regra: regras.join('+'), confianca: 'media' };
     }
     let aguas = null;
     if (hidratacao) {
@@ -217,6 +250,7 @@ function ativosDoNome(nome, opts = {}) {
     if (!ativos.length) confianca = 'sem_ativo';
     else {
         for (const p of partes) {
+            if (p.tipo === 'veiculo') continue;
             const c = p.confianca === 'sem_ativo' ? 'revisar' : p.confianca;
             if (ordem.indexOf(c) > ordem.indexOf(confianca)) confianca = c;
         }
