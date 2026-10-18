@@ -77,3 +77,4 @@ O Sync grava `regexmed.calculo` (volume, kcal/L, kcal por embalagem, osmolaridad
 - **Uma substância** reconhecida (glicose, NaCl, KCl, lactato/bicarbonato/acetato de Na, acetato de K) com concentração em %, mg/mL, g/mL ou g/L e volume na apresentação.
 - **Mistura**: só se coincide (±2%) com uma solução padrão; assim a ordem trocada das concentrações na CMED é corrigida pela composição conhecida.
 - Fora disso (UI, mEq, mcg, sem volume, nutrição parenteral, fármacos): em branco. Glicose sem hidratação = monoidratada (3,4 kcal/g).
+Na tela do medicamento (bloco "Ativos principais") o `calculo` aparece em "Composição calculada", marcado como teórico (`public/src/utils/calculoSolucao.js`). Editar os ativos à mão não apaga nem muda esse bloco.
