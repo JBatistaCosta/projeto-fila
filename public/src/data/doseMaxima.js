@@ -1,0 +1,85 @@
+// public/src/data/doseMaxima.js
+// Doses máximas de referência por princípio ativo, via e público (adulto/pediátrico), para AVISAR na prescrição hospitalar.
+// Cada linha vem de uma bula (texto copiado em `trecho`) e fica `status: 'a_conferir'` até alguém revisar com a bula da Anvisa.
+// Nunca bloqueia: só avisa. Campos de limite: { valor, unidade } (mg, g, mcg, mL, UI…).
+//   por_dose        máximo de uma administração
+//   por_dia         máximo em 24 h (soma das doses)
+//   por_kg_dia      máximo por kg em 24 h (público pediátrico)
+// `ativo` = slug do nome do ativo no catálogo (`active_catalog`, ex.: "cloreto_de_sodio"). `via`: lista de vias ou null (qualquer).
+// Para incluir/ajustar: edite aqui, rode `node --test public/src/utils/*.test.mjs` e documente em docs/dose-maxima-hospitalar.md.
+
+export const DOSE_MAXIMA = [
+    {
+        ativo: 'meropenem', via: ['EV'], publico: 'adulto',
+        por_dia: { valor: 6, unidade: 'g' },
+        fonte: 'BulasMed · Meropeném (Injetável 1 g), bula do paciente',
+        trecho: 'recomenda-se doses de pelo menos 1 g a cada 8 horas para adultos (a dose máxima não deve ultrapassar 6 g por dia, divididos em 3 doses)',
+        status: 'a_conferir',
+    },
+    {
+        ativo: 'meropenem', via: ['EV'], publico: 'pediatrico',
+        por_kg_dia: { valor: 120, unidade: 'mg' },
+        fonte: 'BulasMed · Meropeném (Injetável 1 g), bula do paciente',
+        trecho: 'doses de pelo menos 20 mg/kg a cada 8 horas para crianças (a dose máxima não deve ultrapassar 120 mg/kg por dia, divididos em 3 doses)',
+        status: 'a_conferir',
+    },
+    {
+        ativo: 'dipirona', via: ['EV', 'IM'], publico: 'adulto',
+        por_dose: { valor: 2.5, unidade: 'g' }, por_dia: { valor: 5, unidade: 'g' },
+        fonte: 'BulasMed · Dipirona (Injetável 500 mg/mL), bula do paciente (2 a 5 mL por dose; máximo diário 10 mL de 500 mg/mL)',
+        trecho: 'Adultos e adolescentes acima de 15 anos: em dose única de 2 a 5 mL (intravenosa e intramuscular); dose máxima diária de 10 mL',
+        status: 'a_conferir',
+    },
+    {
+        ativo: 'paracetamol', via: ['VO', 'Sonda'], publico: 'adulto',
+        por_dose: { valor: 1000, unidade: 'mg' }, por_dia: { valor: 4000, unidade: 'mg' },
+        fonte: 'BulasMed · Paracetamol (Comprimido 500 mg), bula do paciente',
+        trecho: 'A dose diária máxima recomendada de paracetamol é de 4000 mg (8 comprimidos de paracetamol 500 mg) administrada em doses fracionadas, não excedendo 1000 mg/dose',
+        status: 'a_conferir',
+    },
+    {
+        ativo: 'tramadol', via: ['VO', 'Sonda'], publico: 'adulto',
+        por_dia: { valor: 400, unidade: 'mg' },
+        fonte: 'BulasMed · Cloridrato de Tramadol (Cápsula 50 mg), bula do paciente',
+        trecho: 'o risco aumenta quando as doses são superiores à dose máxima indicada (400mg/dia)',
+        status: 'a_conferir',
+    },
+    {
+        ativo: 'fenitoina', via: ['VO', 'Sonda'], publico: 'adulto',
+        por_dia: { valor: 600, unidade: 'mg' },
+        fonte: 'BulasMed · Fenitoína (Comprimido 100 mg), bula do paciente (manutenção)',
+        trecho: 'Dose usual de manutenção de 300 a 400mg/dia (dose máxima de 600mg/dia)',
+        status: 'a_conferir',
+    },
+    {
+        ativo: 'omeprazol', via: ['VO', 'Sonda'], publico: 'adulto',
+        por_dia: { valor: 40, unidade: 'mg' },
+        fonte: 'BulasMed · Omeprazol (Cápsula 20 mg), bula do paciente',
+        trecho: 'a dose poderá ser aumentada, a critério médico, até, no máximo, 40mg ao dia',
+        status: 'a_conferir',
+    },
+    {
+        ativo: 'cetoprofeno', via: ['VO'], publico: 'adulto',
+        por_dia: { valor: 300, unidade: 'mg' },
+        fonte: 'BulasMed · Cetoprofeno (Cápsula 50 mg), bula do paciente',
+        trecho: 'Dose máxima diária recomendada: 300 mg',
+        status: 'a_conferir',
+    },
+    {
+        ativo: 'furosemida', via: ['VO', 'Sonda'], publico: 'pediatrico',
+        por_dia: { valor: 40, unidade: 'mg' },
+        fonte: 'BulasMed · Furosemida (Comprimido 40 mg), bula do paciente (2 mg/kg, máximo 40 mg/dia)',
+        trecho: 'A posologia recomendada é de 2 mg/kg de peso corporal, até um máximo de 40 mg por dia',
+        status: 'a_conferir',
+    },
+    {
+        ativo: 'ondansetrona', via: ['VO'], publico: 'adulto',
+        por_dose: { valor: 24, unidade: 'mg' },
+        fonte: 'BulasMed · Cloridrato de Ondansetrona (Comprimidos 4 mg e 8 mg), bula do paciente (quimioterapia de alto potencial emético)',
+        trecho: 'Para quimioterapia com alto potencial de levar a enjoos pode ser administrada uma dose oral única de até 24 mg',
+        status: 'a_conferir',
+    },
+];
+
+/** Idade (anos) abaixo da qual vale a linha pediátrica. */
+export const IDADE_PEDIATRICA = 12;

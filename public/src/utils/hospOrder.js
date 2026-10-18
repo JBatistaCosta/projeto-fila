@@ -5,6 +5,7 @@
 // Uma solução também pode ser a medicação (ex.: Soro Fisiológico 500 mL): aí a quantidade é um volume e o diluente é opcional.
 
 import { normalizeText } from './medFuzzy.js';
+import { DOSE_MAXIMA, IDADE_PEDIATRICA } from '../data/doseMaxima.js';
 
 /** Modos da quantidade. `base` é o que multiplica o valor digitado. */
 export const QTY_MODES = {
@@ -96,6 +97,13 @@ export function dosesPerDayFromLabel(freq) {
     return h ? 24 / h : null;
 }
 
+const MASS = { mcg: 1, mg: 1000, g: 1e6 };
+/** Fator para converter `from` em `to` (massa: mcg/mg/g; mesma unidade = 1); null se não dá. */
+function unitFactor(from, to) {
+    if (from === to) return 1;
+    return MASS[from] && MASS[to] ? MASS[from] / MASS[to] : null;
+}
+
 /**
  * Dose máxima: compara o total calculado com o limite digitado pelo prescritor (por dose ou por dia).
  * @param {{ok:boolean,value?:number,unit?:string}} computed
@@ -106,7 +114,9 @@ export function checkMaxDose(computed, max, frequency) {
     if (!computed?.ok || !max) return null;
     const limit = num(max.value);
     if (limit === null || limit <= 0) return null;
-    if (max.unit !== computed.unit) return { level: 'info', message: `Dose máxima em ${max.unit}; a quantidade está em ${computed.unit}. Não comparei.` };
+    const f = unitFactor(computed.unit, max.unit);
+    if (f === null) return { level: 'info', message: `Dose máxima em ${max.unit}; a quantidade está em ${computed.unit}. Não comparei.` };
+    computed = { ...computed, value: computed.value * f, unit: max.unit };
     if (max.per === 'dia') {
         const n = dosesPerDayFromLabel(frequency);
         if (!n) return { level: 'info', message: 'Dose máxima diária: informe uma frequência em horas (ex.: 8/8h) para eu conferir.' };
@@ -157,6 +167,9 @@ export function validateOrder(order, patient = {}) {
     if (!order?.via) errors.push('Informe a via.');
     if (!order?.frequency) errors.push('Informe a frequência.');
     for (const w of checkDiluent(d.name, order?.via)) (w.level === 'danger' ? errors : warnings).push(w.message);
+    comps.forEach((c) => {
+        for (const w of checkTableMaxDose(computeQuantity(c.qty, patient), c.name, order?.via, patient, order?.frequency)) warnings.push(w.message);
+    });
     if (order?.max_dose && order.kind === 'simple' && comps[0]) {
         const w = checkMaxDose(computeQuantity(comps[0].qty, patient), order.max_dose, order.frequency);
         if (w) (w.level === 'danger' ? warnings : warnings).push(w.message);
@@ -206,4 +219,58 @@ export function orderToItemFields(order, patient = {}) {
         observation: order.observation || '',
         order,
     };
+}
+
+/**
+ * Linhas da tabela de dose máxima que valem para este ativo, via e público.
+ * @param {string} ativoName  nome do ativo (como no catálogo)
+ * @param {string} via
+ * @param {number|null} ageYears  idade em anos (null = desconhecida: só adulto)
+ */
+export function lookupMaxDose(ativoName, via, ageYears) {
+    const key = normalizeText(ativoName).replace(/ /g, '_');
+    const ped = ageYears !== null && ageYears !== undefined && ageYears < IDADE_PEDIATRICA;
+    return DOSE_MAXIMA.filter((r) => r.ativo === key
+        && (!r.via || r.via.includes(via))
+        && (r.publico === 'pediatrico') === ped);
+}
+
+/**
+ * Avisos de dose máxima da tabela para um componente (nunca bloqueia).
+ * @returns {Array<{level:string, message:string, fonte:string}>}
+ */
+export function checkTableMaxDose(computed, ativoName, via, patient = {}, frequency = '') {
+    if (!computed?.ok) return [];
+    const out = [];
+    const w = num(patient.weightKg);
+    for (const r of lookupMaxDose(ativoName, via, patient.ageYears ?? null)) {
+        const tag = (m) => ({ level: 'danger', message: `${m} (referência: ${r.fonte}; a conferir com a bula oficial)`, fonte: r.fonte });
+        if (r.por_dose) {
+            const x = checkMaxDose(computed, { value: r.por_dose.valor, unit: r.por_dose.unidade, per: 'dose' }, frequency);
+            if (x?.level === 'danger') out.push(tag(x.message));
+        }
+        if (r.por_dia) {
+            const x = checkMaxDose(computed, { value: r.por_dia.valor, unit: r.por_dia.unidade, per: 'dia' }, frequency);
+            if (x?.level === 'danger') out.push(tag(x.message));
+        }
+        if (r.por_kg_dia && w) {
+            const n = dosesPerDayFromLabel(frequency);
+            const f = unitFactor(computed.unit, r.por_kg_dia.unidade);
+            if (n && f !== null) {
+                const perKg = (computed.value * f * n) / w;
+                if (perKg > r.por_kg_dia.valor) out.push(tag(`Acima da dose máxima: ${fmt(perKg)} ${r.por_kg_dia.unidade}/kg/dia (limite ${fmt(r.por_kg_dia.valor)})`));
+            }
+        }
+    }
+    return out;
+}
+
+/** Texto curto dos limites conhecidos, para mostrar sob a caixa de quantidade. */
+export function maxDoseHint(ativoName, via, ageYears) {
+    const parts = lookupMaxDose(ativoName, via, ageYears).flatMap((r) => [
+        r.por_dose && `${fmt(r.por_dose.valor)} ${r.por_dose.unidade}/dose`,
+        r.por_dia && `${fmt(r.por_dia.valor)} ${r.por_dia.unidade}/dia`,
+        r.por_kg_dia && `${fmt(r.por_kg_dia.valor)} ${r.por_kg_dia.unidade}/kg/dia`,
+    ].filter(Boolean));
+    return parts.length ? `Máx. (bula, a conferir): ${parts.join(' · ')}` : '';
 }

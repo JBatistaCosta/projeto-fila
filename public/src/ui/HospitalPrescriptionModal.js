@@ -227,6 +227,14 @@ export class HospitalPrescriptionModal {
         };
     }
 
+    _ageYears() {
+        const b = this.patientData?.birthdate;
+        if (!b) return null;
+        const d = new Date(b);
+        if (Number.isNaN(d.getTime())) return null;
+        return (Date.now() - d.getTime()) / (365.25 * 24 * 3600 * 1000);
+    }
+
     // ── Formulário linear em caixas (medicamentos e hidratação) ───────
     _isOrderCategory(categoryId) {
         return HospitalPrescriptionView.CATEGORIES.find(c => c.id === categoryId)?.simple === false;
@@ -240,6 +248,7 @@ export class HospitalPrescriptionModal {
             getPatient: () => ({
                 weightKg: this.container.querySelector('#hosp-presc-weight')?.value,
                 heightCm: this.container.querySelector('#hosp-presc-height')?.value,
+                ageYears: this._ageYears(),
             }),
             attachAutocomplete: (inputEl, resultsEl, onPick) => this._setupMedicationAutocomplete(categoryId, inputEl, resultsEl, onPick),
             onCancel: () => window.__hospHideForm(categoryId),

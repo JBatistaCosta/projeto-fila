@@ -6,7 +6,7 @@
 
 import { escapeHtml as esc } from '../utils/escapeHtml.js';
 import {
-    QTY_MODES, QTY_UNITS, validateOrder, composeOrderText, orderToItemFields, looksLikeSolution, computeQuantity,
+    QTY_MODES, QTY_UNITS, validateOrder, composeOrderText, orderToItemFields, looksLikeSolution, computeQuantity, maxDoseHint,
 } from '../utils/hospOrder.js';
 
 const VIAS = ['EV', 'IM', 'VO', 'SC', 'SL', 'Inalatória', 'Tópica', 'Retal', 'Nasal', 'Ocular', 'Sonda'];
@@ -174,7 +174,7 @@ export class HospOrderForm {
 
     _patient() {
         const p = this.getPatient() || {};
-        return { weightKg: p.weightKg, heightCm: p.heightCm };
+        return { weightKg: p.weightKg, heightCm: p.heightCm, ageYears: p.ageYears ?? null };
     }
 
     _refresh() {
@@ -185,7 +185,9 @@ export class HospOrderForm {
             const el = this.root.querySelector(`[data-calc="${i}"]`);
             if (!el) return;
             const r = computeQuantity(c.qty, patient);
-            el.textContent = r.ok ? (r.basis ? `= ${r.text} (${r.basis})` : '') : (c.qty.value ? r.error : '');
+            const calc = r.ok ? (r.basis ? `= ${r.text} (${r.basis})` : '') : (c.qty.value ? r.error : '');
+            const hint = maxDoseHint(c.name, order.via, patient.ageYears);
+            el.textContent = [calc, hint].filter(Boolean).join(' · ');
         });
         const { errors, warnings } = validateOrder(order, patient);
         const msgs = this.root.querySelector('#hosp-order-msgs');
