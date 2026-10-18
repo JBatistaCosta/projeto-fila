@@ -301,6 +301,13 @@ service cloud.firestore {
       allow write: if isSuperAdmin();
     }
 
+    // --- 10e1. ACTIVE CATALOG (catálogo interno de princípios ativos e associações) ---
+    // O Sync só cria fichas novas (Admin SDK); nunca altera as existentes. Edição manual: SuperAdmin.
+    match /active_catalog/{id} {
+      allow read: if isAuthenticated();
+      allow write: if isSuperAdmin();
+    }
+
     // --- 10e2. BULA TEXTS (banco de bulas do BulasMed, texto por seções) ---
     // Mostrado na barra lateral do card da medicação na receita. Referência SECUNDÁRIA (não substitui a bula oficial).
     // Escrito só pelo lote do servidor (Admin SDK, bypass); SuperAdmin pode corrigir/remover.

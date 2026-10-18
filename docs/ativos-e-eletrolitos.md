@@ -85,3 +85,6 @@ Só injetáveis (apresentação com "Inj", "Pó Liof" ou "Pó p/ Sol"); comprimi
 - Tabela (17): ceftriaxona 3,61 · ampicilina 2,86 · sulbactam 4,29 · amoxicilina 2,74 · ác. clavulânico (K) 5,02 · piperacilina 1,93 · tazobactam 3,33 · cefazolina 2,20 · cefalotina 2,52 · cefoxitina 2,34 · benzilpenicilina (K) 2,99 · oxacilina 2,49 · pantoprazol 2,61 · esomeprazol 2,90 · fenitoína 3,96 · aciclovir 4,44 · ganciclovir 3,92.
 - Associações aceitas: ampicilina+sulbactam, amoxicilina+clavulanato, piperacilina+tazobactam (a CMED pode trocar a ordem das doses: o antibiótico fica com a maior).
 - Fica em branco: dose em UI (ex.: benzilpenicilina 5.000.000 UI), nome com forma que não é o sal (benzatina, procaína), outras associações, comprimidos.
+
+## Catálogo interno de ativos e associações (`active_catalog`)
+Coleção própria do sistema, uma ficha por princípio ativo (`a_<nome>`) e por associação (`x_<ativo1>__<ativo2>`, ordem alfabética). O Sync **só cria** fichas que faltam (ativos novos da CMED); **nunca altera nem apaga** uma ficha existente, então classe, observações e correções manuais ficam protegidas. Contagem de perfis não é gravada (mudaria a cada Sync). Escrita manual: SuperAdmin (`firestore.rules`). Código: `functions/catalogoAtivos.js`; resumo no `diff_summary.catalogo_ativos_criados`. Água/veículo fica de fora.
