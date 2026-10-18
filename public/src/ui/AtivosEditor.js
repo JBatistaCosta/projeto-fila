@@ -5,7 +5,7 @@
 // Regras de validação em utils/ativosManual.js (testadas).
 
 import { salvarAtivosManual, voltarAtivosAutomatico } from '../services/medicationProfileService.js';
-import { linhasDoCalculo, origemDoCalculo } from '../utils/calculoSolucao.js';
+import { linhasDoCalculo, origemDoCalculo, linhasDosSais } from '../utils/calculoSolucao.js';
 import { TIPOS_ATIVO, IONS_ELETROLITO, linhaVazia, linhasDoPerfil, montarAtivos, mEqPorGrama, ionsDoEletrolito } from '../utils/ativosManual.js';
 
 const ROTULO_TIPO = { ativo: 'Ativo', eletrolito: 'Eletrólito', biologico: 'Biológico / extrato' };
@@ -67,12 +67,16 @@ export class AtivosEditor {
     /** Calorias, osmolaridade e mEq/L (regexmed.calculo, gravado pelo Sync só quando os dados da CMED são seguros). */
     _blocoCalculo() {
         const linhas = linhasDoCalculo(this.regexmed.calculo);
-        if (!linhas.length) return '';
+        const sais = linhasDosSais(this.regexmed.sais_ions);
+        const lista = (ls) => `<ul class="space-y-0.5 text-slate-200">${ls.map((t) => `<li>${esc(t)}</li>`).join('')}</ul>`;
         const origem = origemDoCalculo(this.regexmed.calculo);
-        return `<div class="mt-3 pt-2 border-t border-slate-800">
+        return `${linhas.length ? `<div class="mt-3 pt-2 border-t border-slate-800">
             <div class="text-[11px] text-slate-500 mb-1">Composição calculada (teórica${origem ? `, ${esc(origem)}` : ''}; não substitui o rótulo)</div>
-            <ul class="space-y-0.5 text-slate-200">${linhas.map((t) => `<li>${esc(t)}</li>`).join('')}</ul>
-        </div>`;
+            ${lista(linhas)}
+        </div>` : ''}${sais.length ? `<div class="mt-3 pt-2 border-t border-slate-800">
+            <div class="text-[11px] text-slate-500 mb-1">Sódio/potássio do sal do fármaco (injetável; por grama da base; confira na bula)</div>
+            ${lista(sais)}
+        </div>` : ''}`;
     }
 
     _abrirEdicao() {
