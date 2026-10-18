@@ -7,40 +7,34 @@ const require = createRequire(import.meta.url);
 const admin = require('../functions/node_modules/firebase-admin');
 if (!admin.apps.length) admin.initializeApp({ projectId: 'fila-atendimento-472912', credential: admin.credential.applicationDefault() });
 const db = admin.firestore();
-const { bulasmedKey } = await import('../public/src/utils/bulasmed.js');
-const { formatBrandName } = await import('../public/src/utils/medicalName.js');
-const nomes = JSON.parse(fs.readFileSync(new URL('../data/bulasmed_nomes.json', import.meta.url), 'utf8'));
 
-const linhas = new Map();   // marca no cadastro -> { bulasmed, perfis }
-let lidos = 0, last = null;
+let last = null, total = 0, eletro = 0, comIons = 0, semIons = 0, manual = 0, nomesMudaram = 0;
+const semEx = [], amostras = {}, porSimbolo = {};
 for (;;) {
-    let q = db.collection('medication_profiles').orderBy('__name__').limit(500).select('cmed.trade_name');
+    let q = db.collection('medication_profiles').orderBy('__name__').limit(1000).select('regexmed.name', 'regexmed.ativos', 'regexmed.ativos_origem');
     if (last) q = q.startAfter(last);
     const snap = await q.get();
     if (snap.empty) break;
     for (const d of snap.docs) {
-        lidos += 1;
-        const marca = String(d.get('cmed.trade_name') ?? '').trim();
-        if (!marca) continue;
-        const bm = nomes[bulasmedKey(marca)];
-        if (!bm) continue;
-        const nosso = formatBrandName(marca);
-        if (nosso === bm || nosso.toLowerCase() !== bm.toLowerCase()) continue;   // só diferenças de caixa
-        // Só o que o BulasMed sabe e a regra não: sigla (2 a 5 letras em caixa alta) ou maiúscula no meio da palavra.
-        // Title Case do BulasMed ("De", "Hidratado") é ruído e fica de fora.
-        const a = nosso.split(/\s+/), b = bm.split(/\s+/);
-        const util = a.length === b.length && b.some((w, i) => w !== a[i] && (/[a-z][A-Z]/.test(w) || /^[A-Z]{2,5}$/.test(w.replace(/[^A-Za-z]/g, ''))));
-        if (!util) continue;
-        const l = linhas.get(marca) || { bulasmed: bm, perfis: 0 };
-        l.perfis += 1;
-        linhas.set(marca, l);
+        total += 1;
+        const at = d.get('regexmed.ativos');
+        if (!Array.isArray(at)) continue;
+        for (const a of at) {
+            if (a.tipo !== 'eletrolito') continue;
+            eletro += 1;
+            if (d.get('regexmed.ativos_origem') === 'manual') manual += 1;
+            if (Array.isArray(a.ions) && a.ions.length === 2) {
+                comIons += 1;
+                const k = a.ions.map((i) => i.simbolo + (i.carga > 0 ? '+' : '-')).join('/');
+                porSimbolo[k] = (porSimbolo[k] || 0) + 1;
+                if (/^(Cloreto de S[óo]dio|Sulfato de Magn)/i.test(a.nome) && !amostras[a.nome]) amostras[a.nome] = a;
+            } else { semIons += 1; if (semEx.length < 25) semEx.push([a.nome, a.massa_molar ?? null, a.ion ?? null]); }
+        }
     }
     last = snap.docs[snap.docs.length - 1];
-    if (snap.size < 500) break;
+    if (snap.size < 1000) break;
 }
-const aspas = (t) => `"${String(t).replace(/"/g, '""')}"`;
-const csv = ['marca_no_cadastro,marca_formatada_pelo_app,nome_no_bulasmed,perfis,aprovar'].concat(
-    [...linhas].sort((a, b) => a[0].localeCompare(b[0])).map(([m, l]) => [aspas(m), aspas(formatBrandName(m)), aspas(l.bulasmed), l.perfis, ''].join(','))).join('\n');
-fs.writeFileSync('relatorio-grafia-bulasmed.csv', '﻿' + csv + '\n');
-console.log(`Perfis lidos: ${lidos} · marcas com grafia diferente do BulasMed: ${linhas.size}`);
-for (const [m, l] of [...linhas].slice(0, 60)) console.log(`${formatBrandName(m)}  ->  ${l.bulasmed}  (${l.perfis})`);
+console.log(JSON.stringify({ total, eletrolitos: eletro, com_ions: comIons, sem_ions: semIons, manual, porSimbolo }));
+console.log('Sem ions ex:', JSON.stringify(semEx));
+console.log('Amostras:', JSON.stringify(amostras, null, 1));
+fs.writeFileSync('relatorio-grafia-bulasmed.csv', 'ok\n');
