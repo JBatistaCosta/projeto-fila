@@ -12,15 +12,15 @@ export const DOSE_MAXIMA = [
     {
         ativo: 'meropenem', via: ['EV'], publico: 'adulto',
         por_dia: { valor: 6, unidade: 'g' },
-        fonte: 'BulasMed · Meropeném (Injetável 1 g), bula do paciente',
-        trecho: 'recomenda-se doses de pelo menos 1 g a cada 8 horas para adultos (a dose máxima não deve ultrapassar 6 g por dia, divididos em 3 doses)',
+        fonte: 'Bula para o profissional de saúde · Meronem IV, Pfizer (item 8, Posologia; baixada de pfizer.com.br em 18/10/2026)',
+        trecho: 'recomenda-se doses de pelo menos 1 g a cada 8 horas para adultos (dose máxima aprovada é de 6 g por dia, divididos em 3 doses)',
         status: 'a_conferir',
     },
     {
         ativo: 'meropenem', via: ['EV'], publico: 'pediatrico',
         por_kg_dia: { valor: 120, unidade: 'mg' },
-        fonte: 'BulasMed · Meropeném (Injetável 1 g), bula do paciente',
-        trecho: 'doses de pelo menos 20 mg/kg a cada 8 horas para crianças (a dose máxima não deve ultrapassar 120 mg/kg por dia, divididos em 3 doses)',
+        fonte: 'Bula para o profissional de saúde · Meronem IV, Pfizer (item 8, Posologia; baixada de pfizer.com.br em 18/10/2026)',
+        trecho: 'doses de pelo menos 20 mg/kg a cada 8 horas para crianças (a dose máxima aprovada é de 120 mg/kg por dia, divididos em 3 doses)',
         status: 'a_conferir',
     },
     {

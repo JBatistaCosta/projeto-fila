@@ -49,3 +49,6 @@ Resumo completo das bulas (indicações, esquemas, rim, duração): `/mnt/projec
 ## Limites conhecidos
 - Algumas linhas vêm de bulas orais; por isso `via` restringe (ex.: paracetamol só VO/sonda; a dose EV não está na tabela).
 - Dose de ataque, ajuste por função renal e velocidade máxima de infusão não estão modelados.
+
+## Bulas profissionais da Pfizer (18/10/2026)
+Baixadas do site da Pfizer (robots.txt permite): Meronem, Tazocin, Precedex, Depo-Medrol. O script achou: **meropeném** (6 g/dia adulto; 120 mg/kg/dia criança), agora com fonte "bula profissional" no lugar do BulasMed. **Tazocin** (piperacilina/tazobactam): 12 g/1,5 g por dia, até 18 g/2,25 g em infecção grave; hemodiálise máx. 8 g/1 g por dia; ainda **não entrou** na tabela (associação, falta definir a chave). **Precedex** e **Depo-Medrol**: nenhuma dose máxima utilizável (só dados de animais / sem limite).
