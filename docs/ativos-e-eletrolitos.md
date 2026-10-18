@@ -64,3 +64,40 @@ No modal do medicamento (MedicationProfileModal), o bloco **Ativos principais** 
 Cada eletrólito grava também `ions`: lista com o cátion (ex.: Na, carga +1) e o ânion (ex.: Cl, carga −1), cada um com `mEq_por_g`. Como as cargas se equilibram, os dois valores são iguais; ficam separados para somar cada íon sozinho nos cálculos. Os campos antigos (`ion`, `valencia`, `massa_molar`) continuam. Vale para cloreto, bicarbonato, acetato, lactato, gluconato, sulfato, carbonato, citrato e iodeto. O motor está em `functions/ativos.js` (`ionsDoEletrolito`) e a cópia da edição manual em `public/src/utils/ativosManual.js`; alterar os dois lados.
 
 Compostos adicionados à tabela (valores por soma de massas atômicas, a conferir com as bulas): hidróxido de sódio (40,00), de potássio (56,11) e de magnésio (58,32), óxido de magnésio (40,30), gluconato de sódio (218,14), acetato de magnésio (142,39) e glicerofosfato de sódio (216,04). Os dois últimos não têm hidratação padrão: o mEq só sai quando o nome diz a hidratação. Eletrólito sem massa molar fica com confiança "média" (o ativo é gravado, sem mEq).
+
+## Calorias, osmolaridade e soluções padrão (`functions/solucoes.js`)
+Primeira etapa (só o motor de cálculo, ainda **não** grava nada no Sync): `calcularSolucao` recebe `[substância, g/L]` e devolve kcal/L, osmolaridade teórica (mOsm/L) e mEq/L por íon.
+- Energia: glicose monoidratada 3,4 kcal/g; anidra 4,0 kcal/g (a conferir com João antes de ligar ao Sync).
+- Osmolaridade: ideal (cada partícula conta 1; NaCl = 2, CaCl₂ = 3). Valor teórico, não substitui o rótulo.
+- Soluções padrão (composição em g/L, com apelidos só para busca): soro fisiológico 0,9%, glicosado 5% e 10%, glicofisiológico, Ringer com lactato.
+- Conferência: glicofisiológico dá 170 kcal/L, ~560 mOsm/L e Na⁺/Cl⁻ ~154 mEq/L (igual à tabela do blog Dr. Consulta).
+
+### Etapa A no Sync: `regexmed.calculo`
+O Sync grava `regexmed.calculo` (volume, kcal/L, kcal por embalagem, osmolaridade teórica, mEq/L por íon, `base`) só quando os dados da CMED são seguros; senão o campo é apagado/fica em branco.
+- **Uma substância** reconhecida (glicose, NaCl, KCl, lactato/bicarbonato/acetato de Na, acetato de K) com concentração em %, mg/mL, g/mL ou g/L e volume na apresentação.
+- **Mistura**: só se coincide (±2%) com uma solução padrão; assim a ordem trocada das concentrações na CMED é corrigida pela composição conhecida.
+- Fora disso (UI, mEq, mcg, sem volume, nutrição parenteral, fármacos): em branco. Glicose sem hidratação = monoidratada (3,4 kcal/g).
+Na tela do medicamento (bloco "Ativos principais") o `calculo` aparece em "Composição calculada", marcado como teórico (`public/src/utils/calculoSolucao.js`). Editar os ativos à mão não apaga nem muda esse bloco.
+
+## Na⁺/K⁺ do sal de fármacos injetáveis (`regexmed.sais_ions`, `functions/saisFarmacos.js`)
+Só injetáveis (apresentação com "Inj", "Pó Liof" ou "Pó p/ Sol"); comprimidos não têm impacto clínico por sódio do sal.
+- Valor **por grama da base** (a dose da receita é da base): mEq/g = nº de Na/K no sal × 1000 ÷ massa da base. Massas da base do PubChem; ceftriaxona confere com a bula (3,6 mEq/g). Demais: conferir com as bulas.
+- Tabela (17): ceftriaxona 3,61 · ampicilina 2,86 · sulbactam 4,29 · amoxicilina 2,74 · ác. clavulânico (K) 5,02 · piperacilina 1,93 · tazobactam 3,33 · cefazolina 2,20 · cefalotina 2,52 · cefoxitina 2,34 · benzilpenicilina (K) 2,99 · oxacilina 2,49 · pantoprazol 2,61 · esomeprazol 2,90 · fenitoína 3,96 · aciclovir 4,44 · ganciclovir 3,92.
+- Associações aceitas: ampicilina+sulbactam, amoxicilina+clavulanato, piperacilina+tazobactam (a CMED pode trocar a ordem das doses: o antibiótico fica com a maior).
+- Fica em branco: dose em UI (ex.: benzilpenicilina 5.000.000 UI), nome com forma que não é o sal (benzatina, procaína), outras associações, comprimidos.
+
+## Catálogo interno de ativos e associações (`active_catalog`)
+Coleção própria do sistema, uma ficha por princípio ativo (`a_<nome>`) e por associação (`x_<ativo1>__<ativo2>`, ordem alfabética). O Sync **só cria** fichas que faltam (ativos novos da CMED); **nunca altera nem apaga** uma ficha existente, então classe, observações e correções manuais ficam protegidas. Contagem de perfis não é gravada (mudaria a cada Sync). Escrita manual: SuperAdmin (`firestore.rules`). Código: `functions/catalogoAtivos.js`; resumo no `diff_summary.catalogo_ativos_criados`. Água/veículo fica de fora.
+
+### Busca por genérico na receita
+Na receita (`PrescriptionModal`), se o texto digitado casa com uma ficha do `active_catalog` (cada palavra começa uma palavra do nome), aparece no topo o grupo **Por princípio ativo (genérico)**: uma linha por apresentação distinta (concentração + forma + volume) com o número de produtos, sem nome de marca. Regras em `public/src/utils/genericSearch.js`: só entram produtos cujos ativos (`regexmed.ativos`) são exatamente os da ficha, em qualquer ordem. Limite: as apresentações vêm dos primeiros 300 produtos achados pela busca do ativo, então ativos com muitos produtos podem mostrar menos apresentações que o total. Só na receita; as telas hospitalares não mudaram.
+
+## Prescrição hospitalar: o ativo/associação é o item prescrito
+Na prescrição hospitalar (`HospitalPrescriptionModal.js`) e nas buscas de pedido da farmácia (`PharmacyDashboard.js`), `genericizeResults` (`public/src/utils/genericSearch.js`) troca cada produto achado (por marca, nome comercial, EAN etc.) por uma linha por apresentação distinta (concentração + forma + volume) com o nome da ficha de `active_catalog`. A marca só serve para chegar ao ativo. O `id` é o do primeiro produto da apresentação (padronização e flags de alto risco/lista 344 vêm dele). Produtos sem ficha correspondente aparecem como antes. Padronizados e catálogo global (modo excepcional) nunca se misturam na mesma linha.
+
+## Prescrição hospitalar em caixas (etapa 1)
+Medicamentos e hidratação usam `HospOrderForm.js` (caixas coloridas) com a lógica em `public/src/utils/hospOrder.js` (testada):
+- Lógica 1 `[Medicação][Quantidade][Diluente + volume][Via][Frequência][Velocidade/tempo][Observação]`; Lógica 2 (mistura) começa em "+ medicação": `[Diluente + volume]{[Med 1][Qtd 1], …}[Via]…`.
+- Quantidade: total, por kg, por m² (Mosteller; precisa de peso e altura do cabeçalho), mL por kg. A conta aparece abaixo da caixa.
+- Volume do diluente obrigatório nas duas lógicas (exceto quando a solução é a própria medicação). Regras: lidocaína só IM; água potável só VO/sondas.
+- Dose máxima opcional (por dose ou por dia), digitada pelo prescritor, e dose máxima automática de uma tabela com fonte (ver docs/dose-maxima-hospitalar.md); só avisa. O item guarda `order` e os campos antigos (`name`, `dose`, `diluent`, `speed`…), então lista, impressão e farmácia continuam funcionando.

@@ -16,6 +16,9 @@ const { getFirestore, FieldValue } = require("firebase-admin/firestore");
 const logger = require("firebase-functions/logger");
 const { stripBrandNoise, applyBrandWords } = require("./brandNames.js");
 const { ativosDoNome } = require("./ativos.js");
+const { calcularApresentacao } = require("./solucoes.js");
+const { calcularSaisFarmaco } = require("./saisFarmacos.js");
+const { coletarFichas, semearCatalogo } = require("./catalogoAtivos.js");
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Helpers de normalização
@@ -252,6 +255,26 @@ function applyAtivosPlan(regexmed, had, systemName) {
     }
 }
 
+/** Calorias, osmolaridade e mEq por litro (regexmed.calculo): só quando os dados da CMED são seguros (ver solucoes.js). */
+function applyCalculoPlan(regexmed, had, cmedDoc) {
+    const calc = calcularApresentacao(cmedDoc);
+    if (calc) {
+        if (JSON.stringify(calc) !== JSON.stringify(had.calculo)) regexmed.calculo = calc;
+    } else if (had.calculo !== undefined) {
+        regexmed.calculo = FieldValue.delete();
+    }
+}
+
+/** Na⁺/K⁺ do sal de fármacos injetáveis (regexmed.sais_ions): só quando a dose da apresentação é segura (ver saisFarmacos.js). */
+function applySaisPlan(regexmed, had, cmedDoc) {
+    const sais = calcularSaisFarmaco(cmedDoc);
+    if (sais) {
+        if (JSON.stringify(sais) !== JSON.stringify(had.sais_ions)) regexmed.sais_ions = sais;
+    } else if (had.sais_ions !== undefined) {
+        regexmed.sais_ions = FieldValue.delete();
+    }
+}
+
 /**
  * Decide o que gravar no perfil de um item do CMED. Pura (não lê nem grava nada).
  *
@@ -268,6 +291,8 @@ function planProfileRegexmed(cmedDoc, existing, versionId) {
         regexmed.trade_name = presentableTradeName(cmedDoc.trade_name);
         regexmed.first_seen_version = versionId;
         applyAtivosPlan(regexmed, {}, regexmed.name);
+        applyCalculoPlan(regexmed, {}, cmedDoc);
+        applySaisPlan(regexmed, {}, cmedDoc);
         return { kind: 'added', regexmed, nameReview: false };
     }
 
@@ -282,6 +307,8 @@ function planProfileRegexmed(cmedDoc, existing, versionId) {
     if (had.trade_name === undefined || systemTrade !== had.trade_name) regexmed.trade_name = systemTrade;
     if (had.first_seen_version === undefined) regexmed.first_seen_version = old.source_version_id ?? versionId;
     applyAtivosPlan(regexmed, had, regexmed.name ?? systemName);
+    applyCalculoPlan(regexmed, had, cmedDoc);
+    applySaisPlan(regexmed, had, cmedDoc);
 
     // A CMED passou a usar outro nome? Fica para revisão; o nome do sistema não muda.
     // Só mudança de maiúscula, acento, separador ou ordem das substâncias não conta.
@@ -436,6 +463,7 @@ async function runSync({ versionId, runId, triggeredBy } = {}) {
     let processed = 0;
     let errors = 0;
     const summary = { added: 0, changed: 0, unchanged: 0, reactivated: 0, inactivated: 0, name_review: 0, removal_skipped: null };
+    const fichasAtivos = new Map();      // catálogo interno de ativos/associações (só cria o que falta)
     const seenGroups = new Set();        // groupIds tocados nesta corrida
     const groupCounters = new Map();     // groupId → quantos profiles desta corrida apontam pra ele
 
@@ -474,6 +502,11 @@ async function runSync({ versionId, runId, triggeredBy } = {}) {
                 const existing = existingById.get(medId) || null;
                 const plan = planProfileRegexmed(cmed, existing, versionId);
                 summary[plan.kind]++;
+                {
+                    const manual = existing?.regexmed?.ativos_origem === 'manual';
+                    const nomeSistema = plan.regexmed.name ?? existing?.regexmed?.name;
+                    coletarFichas(manual ? existing.regexmed.ativos : planAtivos(nomeSistema)?.ativos, fichasAtivos);
+                }
                 if (plan.nameReview) summary.name_review++;
                 const profilePatch = {
                     med_id: medId,
@@ -568,6 +601,16 @@ async function runSync({ versionId, runId, triggeredBy } = {}) {
         summary.removal_skipped = 'houve erros no sync; nada foi inativado';
     }
 
+    // Catálogo interno de ativos: cria só as fichas que faltam; as existentes nunca são alteradas.
+    if (errors === 0) {
+        try {
+            summary.catalogo_ativos_criados = await semearCatalogo(db, FieldValue, fichasAtivos);
+        } catch (err) {
+            summary.catalogo_ativos_criados = `falhou: ${err.message}`;
+            logger.warn('[ProfilesSync] Catálogo de ativos não gravado:', err.message);
+        }
+    }
+
     await runRef.update({
         status:        'completed',
         processed,
@@ -640,6 +683,8 @@ module.exports = {
     buildCmedMirror,
     planProfileRegexmed,
     planAtivos,
+    applyCalculoPlan,
+    applySaisPlan,
     presentableName,
     presentableTradeName,
     nameKey,

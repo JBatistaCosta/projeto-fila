@@ -73,6 +73,9 @@ export const HospitalPrescriptionView = {
                             <span class="text-slate-400 font-semibold">Peso:</span>
                             <input type="number" id="hosp-presc-weight" value="${patient.weight || ''}" step="0.1" class="w-16 text-right font-bold text-slate-700 bg-transparent border-b border-dashed border-slate-300 focus:border-emerald-500 outline-none text-sm" placeholder="--">
                             <span class="text-slate-400">kg</span>
+                            <span class="text-slate-400 font-semibold">Altura:</span>
+                            <input type="number" id="hosp-presc-height" value="${patient.height || ''}" step="1" class="w-14 text-right font-bold text-slate-700 bg-transparent border-b border-dashed border-slate-300 focus:border-emerald-500 outline-none text-sm" placeholder="--">
+                            <span class="text-slate-400">cm</span>
                             <span class="text-slate-200">|</span>
                             <span id="hosp-presc-total-count" class="bg-emerald-100 text-emerald-700 px-3 py-1 rounded-full font-black text-[11px]">0 itens</span>
                         </div>
@@ -340,7 +343,7 @@ export const HospitalPrescriptionView = {
         const itemsHtml = items.map((it, i) => `
             <tr class="${i % 2 === 0 ? '' : 'stripe'}">
                 <td class="td-num">${i + 1}</td>
-                <td class="td-med"><strong>${it.name}</strong></td>
+                <td class="td-med"><strong>${it.name}</strong>${it.diluent ? `<div style="font-size:7.5pt;color:#6b7280">${it.diluent}${it.speed ? ' · ' + it.speed : ''}</div>` : ''}</td>
                 <td class="td-dose">${it.dose || ''}</td>
                 <td class="td-via"><span class="via-badge">${it.via || ''}</span></td>
                 <td class="td-freq">${it.frequency || ''}</td>

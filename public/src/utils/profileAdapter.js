@@ -26,6 +26,8 @@ export function profileToMedData(profile) {
         trade_name: rx.trade_name ?? cmed.trade_name ?? null,
         unit_volume: cmed.unit_volume ?? unitVolume,
         package_factor: cmed.package_factor ?? packageFactor,
+        // nomes dos princípios ativos (regexmed.ativos): base da busca por genérico (utils/genericSearch.js)
+        ativos_nomes: Array.isArray(rx.ativos) ? rx.ativos.filter(a => a?.nome && a.tipo !== 'veiculo').map(a => a.nome) : [],
         is_compound: Array.isArray(cmed.substances_detailed) ? cmed.substances_detailed.length >= 2 : false,
     };
 }
