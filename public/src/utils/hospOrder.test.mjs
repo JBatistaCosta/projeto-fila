@@ -76,3 +76,47 @@ test('frase e campos compatíveis com o item antigo', () => {
     assert.equal(f.diluent, 'SF 0,9% 100 mL');
     assert.equal(f.speed, 'em 30 min');
 });
+
+import { lookupMaxDose, checkTableMaxDose, maxDoseHint, checkMaxDose as cmd } from './hospOrder.js';
+import { DOSE_MAXIMA } from '../data/doseMaxima.js';
+
+test('tabela: linhas bem formadas e com fonte', () => {
+    for (const r of DOSE_MAXIMA) {
+        assert.ok(r.ativo && r.fonte && r.trecho && r.status === 'a_conferir', r.ativo);
+        assert.ok(r.por_dose || r.por_dia || r.por_kg_dia, r.ativo);
+        assert.ok(['adulto', 'pediatrico'].includes(r.publico), r.ativo);
+    }
+});
+
+test('dose máxima converte g ↔ mg', () => {
+    const c = computeQuantity({ mode: 'total', value: '1500', unit: 'mg' }, P);
+    assert.equal(cmd(c, { value: 1, unit: 'g', per: 'dose' }, '8/8h').level, 'danger');
+    assert.equal(cmd(c, { value: 2, unit: 'g', per: 'dose' }, '8/8h'), null);
+});
+
+test('tabela: busca por ativo, via e idade', () => {
+    assert.equal(lookupMaxDose('Meropenem', 'EV', 40).length, 1);
+    assert.equal(lookupMaxDose('Meropenem', 'EV', 40)[0].publico, 'adulto');
+    assert.equal(lookupMaxDose('Meropenem', 'EV', 5)[0].publico, 'pediatrico');
+    assert.equal(lookupMaxDose('Meropenem', 'EV', null)[0].publico, 'adulto');
+    assert.equal(lookupMaxDose('Meropenem', 'VO', 40).length, 0);
+    assert.equal(lookupMaxDose('Ceftriaxona', 'EV', 40).length, 0);
+    assert.match(maxDoseHint('Paracetamol', 'VO', 30), /1000 mg\/dose · 4000 mg\/dia/);
+});
+
+test('tabela: aviso quando passa do limite diário ou por kg', () => {
+    // meropenem 2 g 8/8h = 6 g/dia: no limite, sem aviso; 3 g 8/8h = 9 g/dia: aviso
+    const ok = computeQuantity({ mode: 'total', value: '2', unit: 'g' }, P);
+    assert.equal(checkTableMaxDose(ok, 'Meropenem', 'EV', { ...P, ageYears: 40 }, '8/8h').length, 0);
+    const alto = computeQuantity({ mode: 'total', value: '3', unit: 'g' }, P);
+    const w = checkTableMaxDose(alto, 'Meropenem', 'EV', { ...P, ageYears: 40 }, '8/8h');
+    assert.equal(w.length, 1);
+    assert.match(w[0].message, /9 g\/dia/);
+    // criança 20 kg, 50 mg/kg 8/8h = 150 mg/kg/dia > 120
+    const kid = { weightKg: 20, ageYears: 5 };
+    const dose = computeQuantity({ mode: 'kg', value: '50', unit: 'mg' }, kid);
+    assert.match(checkTableMaxDose(dose, 'Meropenem', 'EV', kid, '8/8h')[0].message, /150 mg\/kg\/dia/);
+    // paracetamol VO 1,5 g por dose passa de 1000 mg/dose
+    const par = computeQuantity({ mode: 'total', value: '1,5', unit: 'g' }, P);
+    assert.equal(checkTableMaxDose(par, 'Paracetamol', 'VO', { ...P, ageYears: 30 }, '6/6h').length >= 1, true);
+});

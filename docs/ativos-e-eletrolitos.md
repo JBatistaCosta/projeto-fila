@@ -100,4 +100,4 @@ Medicamentos e hidratação usam `HospOrderForm.js` (caixas coloridas) com a ló
 - Lógica 1 `[Medicação][Quantidade][Diluente + volume][Via][Frequência][Velocidade/tempo][Observação]`; Lógica 2 (mistura) começa em "+ medicação": `[Diluente + volume]{[Med 1][Qtd 1], …}[Via]…`.
 - Quantidade: total, por kg, por m² (Mosteller; precisa de peso e altura do cabeçalho), mL por kg. A conta aparece abaixo da caixa.
 - Volume do diluente obrigatório nas duas lógicas (exceto quando a solução é a própria medicação). Regras: lidocaína só IM; água potável só VO/sondas.
-- Dose máxima opcional (por dose ou por dia), digitada pelo prescritor; só avisa. O item guarda `order` e os campos antigos (`name`, `dose`, `diluent`, `speed`…), então lista, impressão e farmácia continuam funcionando.
+- Dose máxima opcional (por dose ou por dia), digitada pelo prescritor, e dose máxima automática de uma tabela com fonte (ver docs/dose-maxima-hospitalar.md); só avisa. O item guarda `order` e os campos antigos (`name`, `dose`, `diluent`, `speed`…), então lista, impressão e farmácia continuam funcionando.
