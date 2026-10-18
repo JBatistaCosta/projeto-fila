@@ -76,3 +76,39 @@ export function genericPresentations(entry, products, max = 12) {
             data: { ...p.data, name: entry.nome, trade_name: null, registro_anvisa: null, ean_list: null, generic_count: count },
         }));
 }
+
+/** Ficha do catálogo que corresponde exatamente aos ativos de um produto (ou null). */
+function entryForProduct(ativosNomes, byId) {
+    const keys = [...new Set((ativosNomes || []).map(slug))].filter(Boolean).sort();
+    if (!keys.length) return null;
+    return byId.get(keys.length === 1 ? `a_${keys[0]}` : `x_${keys.join('__')}`) || null;
+}
+
+/**
+ * Prescrição hospitalar: o item prescrito é o princípio ativo/associação. Troca os produtos achados (por marca,
+ * nome comercial, EAN etc.) por uma linha por apresentação distinta (concentração + forma + volume) do ativo,
+ * com o nome da ficha do catálogo. Produtos sem ficha correspondente ficam como estão. Fontes diferentes
+ * (padronizado × catálogo global excepcional) nunca se misturam.
+ * @param {Array<{source:string, id:string, data:object}>} results  resultados de searchMedications
+ * @param {Array<object>} catalog  fichas de `active_catalog`
+ */
+export function genericizeResults(results, catalog) {
+    const byId = new Map((catalog || []).map((e) => [e.id, e]));
+    const out = [];
+    const groups = new Map();
+    for (const r of results || []) {
+        const entry = entryForProduct(r.data?.ativos_nomes, byId);
+        if (!entry) { out.push(r); continue; }
+        const key = [entry.id, r.source, normalizeText(r.data.concentration), normalizeText(r.data.form), normalizeText(r.data.unit_volume)].join('|');
+        const g = groups.get(key);
+        if (g) { g.count += 1; continue; }
+        const item = {
+            ...r,
+            data: { ...r.data, name: entry.nome, trade_name: null, registro_anvisa: null, ean_list: null, generic_count: 1 },
+        };
+        groups.set(key, { item, count: 1 });
+        out.push(item);
+    }
+    for (const g of groups.values()) g.item.data.generic_count = g.count;
+    return out;
+}

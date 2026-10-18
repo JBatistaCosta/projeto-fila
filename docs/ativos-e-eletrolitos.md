@@ -91,3 +91,13 @@ Coleção própria do sistema, uma ficha por princípio ativo (`a_<nome>`) e por
 
 ### Busca por genérico na receita
 Na receita (`PrescriptionModal`), se o texto digitado casa com uma ficha do `active_catalog` (cada palavra começa uma palavra do nome), aparece no topo o grupo **Por princípio ativo (genérico)**: uma linha por apresentação distinta (concentração + forma + volume) com o número de produtos, sem nome de marca. Regras em `public/src/utils/genericSearch.js`: só entram produtos cujos ativos (`regexmed.ativos`) são exatamente os da ficha, em qualquer ordem. Limite: as apresentações vêm dos primeiros 300 produtos achados pela busca do ativo, então ativos com muitos produtos podem mostrar menos apresentações que o total. Só na receita; as telas hospitalares não mudaram.
+
+## Prescrição hospitalar: o ativo/associação é o item prescrito
+Na prescrição hospitalar (`HospitalPrescriptionModal.js`) e nas buscas de pedido da farmácia (`PharmacyDashboard.js`), `genericizeResults` (`public/src/utils/genericSearch.js`) troca cada produto achado (por marca, nome comercial, EAN etc.) por uma linha por apresentação distinta (concentração + forma + volume) com o nome da ficha de `active_catalog`. A marca só serve para chegar ao ativo. O `id` é o do primeiro produto da apresentação (padronização e flags de alto risco/lista 344 vêm dele). Produtos sem ficha correspondente aparecem como antes. Padronizados e catálogo global (modo excepcional) nunca se misturam na mesma linha.
+
+## Prescrição hospitalar em caixas (etapa 1)
+Medicamentos e hidratação usam `HospOrderForm.js` (caixas coloridas) com a lógica em `public/src/utils/hospOrder.js` (testada):
+- Lógica 1 `[Medicação][Quantidade][Diluente + volume][Via][Frequência][Velocidade/tempo][Observação]`; Lógica 2 (mistura) começa em "+ medicação": `[Diluente + volume]{[Med 1][Qtd 1], …}[Via]…`.
+- Quantidade: total, por kg, por m² (Mosteller; precisa de peso e altura do cabeçalho), mL por kg. A conta aparece abaixo da caixa.
+- Volume do diluente obrigatório nas duas lógicas (exceto quando a solução é a própria medicação). Regras: lidocaína só IM; água potável só VO/sondas.
+- Dose máxima opcional (por dose ou por dia), digitada pelo prescritor; só avisa. O item guarda `order` e os campos antigos (`name`, `dose`, `diluent`, `speed`…), então lista, impressão e farmácia continuam funcionando.

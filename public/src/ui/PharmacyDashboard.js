@@ -17,7 +17,8 @@ import {
     createPurchaseOrder, fetchPurchaseOrders, attendPurchaseOrder,
     fetchPharmacySectors,
 } from '../services/pharmacyStockService.js';
-import { searchMedications, detectSearchType, searchGlobalCatalog } from '../services/medicationSearchService.js';
+import { searchMedications, detectSearchType, searchGlobalCatalog, loadActiveCatalog } from '../services/medicationSearchService.js';
+import { genericizeResults } from '../utils/genericSearch.js';
 
 // ── Definição dos módulos disponíveis por sub-permissão ───────────────────────
 const PHARMACY_MODULES = [
@@ -1028,10 +1029,10 @@ export class PharmacyDashboard {
             medResults.classList.remove('hidden');
             _searchTimer = setTimeout(async () => {
                 try {
-                    const results = await searchMedications(term, 'prescricao', {
+                    const results = genericizeResults(await searchMedications(term, 'prescricao', {
                         institutionId: state.establishmentId,
                         includeGlobal: true,
-                    });
+                    }), await loadActiveCatalog());
                     if (!results.length) {
                         medResults.innerHTML = `<div class="px-3 py-2 text-slate-400 text-xs">
                             Nenhum resultado para "<strong>${term}</strong>".
@@ -1322,10 +1323,10 @@ export class PharmacyDashboard {
             ordResults.classList.remove('hidden');
             _ordTimer = setTimeout(async () => {
                 try {
-                    const results = await searchMedications(term, 'prescricao', {
+                    const results = genericizeResults(await searchMedications(term, 'prescricao', {
                         institutionId: state.establishmentId,
                         includeGlobal: true,
-                    });
+                    }), await loadActiveCatalog());
                     if (!results.length) {
                         ordResults.innerHTML = `<div class="px-3 py-2 text-slate-400 text-xs">Nenhum resultado. Continue digitando o nome.</div>`;
                         return;
