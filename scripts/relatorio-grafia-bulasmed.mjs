@@ -1,6 +1,4 @@
-// Relatório (SOMENTE LEITURA) de grafia de marcas: compara cmed.trade_name dos perfis com o nome do BulasMed
-// (data/bulasmed_nomes.json, gerado por scripts/gerar-bulasmed-modulo.py) e lista onde só mudam maiúsculas
-// (siglas e maiúscula no meio da marca). Não grava nada no banco. Saída: CSV em relatorio-grafia-bulasmed.csv.
+// DIAGNÓSTICO (SOMENTE LEITURA): conta regexmed.calculo (Etapa A) e mostra exemplos. Não grava nada.
 import { createRequire } from 'module';
 import fs from 'fs';
 const require = createRequire(import.meta.url);
@@ -8,33 +6,33 @@ const admin = require('../functions/node_modules/firebase-admin');
 if (!admin.apps.length) admin.initializeApp({ projectId: 'fila-atendimento-472912', credential: admin.credential.applicationDefault() });
 const db = admin.firestore();
 
-let last = null, total = 0, eletro = 0, comIons = 0, semIons = 0, manual = 0, nomesMudaram = 0;
-const semEx = [], amostras = {}, porSimbolo = {};
+let last = null, total = 0, comCalc = 0, comAtivos = 0, comKcal = 0;
+const porBase = {}, ex = [], porNome = {};
 for (;;) {
-    let q = db.collection('medication_profiles').orderBy('__name__').limit(1000).select('regexmed.name', 'regexmed.ativos', 'regexmed.ativos_origem');
+    let q = db.collection('medication_profiles').orderBy('__name__').limit(1000).select('regexmed.name', 'regexmed.ativos', 'regexmed.calculo', 'cmed.presentation');
     if (last) q = q.startAfter(last);
     const snap = await q.get();
     if (snap.empty) break;
     for (const d of snap.docs) {
         total += 1;
-        const at = d.get('regexmed.ativos');
-        if (!Array.isArray(at)) continue;
-        for (const a of at) {
-            if (a.tipo !== 'eletrolito') continue;
-            eletro += 1;
-            if (d.get('regexmed.ativos_origem') === 'manual') manual += 1;
-            if (Array.isArray(a.ions) && a.ions.length === 2) {
-                comIons += 1;
-                const k = a.ions.map((i) => i.simbolo + (i.carga > 0 ? '+' : '-')).join('/');
-                porSimbolo[k] = (porSimbolo[k] || 0) + 1;
-                if (/^(Cloreto de S[óo]dio|Sulfato de Magn)/i.test(a.nome) && !amostras[a.nome]) amostras[a.nome] = a;
-            } else { semIons += 1; if (semEx.length < 25) semEx.push([a.nome, a.massa_molar ?? null, a.ion ?? null]); }
-        }
+        if (Array.isArray(d.get('regexmed.ativos'))) comAtivos += 1;
+        const c = d.get('regexmed.calculo');
+        if (!c) continue;
+        comCalc += 1;
+        if (c.kcal_por_L !== null) comKcal += 1;
+        porBase[c.base] = (porBase[c.base] || 0) + 1;
+        const nome = d.get('regexmed.name');
+        porNome[nome] = (porNome[nome] || 0) + 1;
+        if (ex.length < 400) ex.push([nome, d.get('cmed.presentation'), c.volume_mL, c.kcal_por_L, c.kcal_por_embalagem, c.osmolaridade_mOsm_L, JSON.stringify(c.mEq_por_L), c.base]);
     }
     last = snap.docs[snap.docs.length - 1];
     if (snap.size < 1000) break;
 }
-console.log(JSON.stringify({ total, eletrolitos: eletro, com_ions: comIons, sem_ions: semIons, manual, porSimbolo }));
-console.log('Sem ions ex:', JSON.stringify(semEx));
-console.log('Amostras:', JSON.stringify(amostras, null, 1));
+console.log(JSON.stringify({ total, com_ativos: comAtivos, com_calculo: comCalc, com_kcal: comKcal, porBase }));
+console.log('Por nome (top):', JSON.stringify(Object.entries(porNome).sort((a, b) => b[1] - a[1]).slice(0, 25)));
+const pick = (re, n) => ex.filter((e) => re.test(e[0])).slice(0, n);
+console.log('Glicose:', JSON.stringify(pick(/^Glicose$/i, 4)));
+console.log('Fisiológico:', JSON.stringify(pick(/^Cloreto De S[óo]dio$/i, 4)));
+console.log('Glicofisiológico:', JSON.stringify(ex.filter((e) => /solucao_padrao/.test(e[7])).slice(0, 6)));
+console.log('Extremos osm:', JSON.stringify(ex.slice().sort((a, b) => b[5] - a[5]).slice(0, 5)));
 fs.writeFileSync('relatorio-grafia-bulasmed.csv', 'ok\n');
