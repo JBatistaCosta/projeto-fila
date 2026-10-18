@@ -65,6 +65,7 @@ export function montarAtivos(linhas) {
 const ANIONS = {
     cloreto: 'Cl', bicarbonato: 'HCO3', acetato: 'acetato', lactato: 'lactato', gluconato: 'gluconato', gliconato: 'gluconato',
     sulfato: 'SO4', carbonato: 'CO3', citrato: 'citrato', iodeto: 'I',
+    hidroxido: 'OH', oxido: 'O', glicerofosfato: 'glicerofosfato',
 };
 
 /** Ânion de um eletrólito, lido da 1ª palavra do composto ("Cloreto de Sódio" → "Cl"); null se não houver. */

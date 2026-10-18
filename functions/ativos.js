@@ -85,6 +85,14 @@ const ELETROLITOS = {
     'cloreto de magnesio':  { ion: 'Mg', valencia: 2, massa_molar: 95.21, hidratado_padrao: 6 },
     'citrato de sodio':     { ion: 'Na', valencia: 3, massa_molar: 258.07, hidratado_padrao: 2 },
     'citrato de potassio':  { ion: 'K',  valencia: 3, massa_molar: 306.39, hidratado_padrao: 1 },
+    'hidroxido de sodio':   { ion: 'Na', valencia: 1, massa_molar: 40.0, hidratado_padrao: 0 },
+    'hidroxido de potassio': { ion: 'K', valencia: 1, massa_molar: 56.11, hidratado_padrao: 0 },
+    'hidroxido de magnesio': { ion: 'Mg', valencia: 2, massa_molar: 58.32, hidratado_padrao: 0 },
+    'oxido de magnesio':    { ion: 'Mg', valencia: 2, massa_molar: 40.3, hidratado_padrao: 0 },
+    'gluconato de sodio':   { ion: 'Na', valencia: 1, massa_molar: 218.14, hidratado_padrao: 0 },
+    // sem hidratado_padrao: a forma comercial varia; só calcula mEq se o nome disser a hidratação
+    'acetato de magnesio':  { ion: 'Mg', valencia: 2, massa_molar: 142.39 },
+    'glicerofosfato de sodio': { ion: 'Na', valencia: 2, massa_molar: 216.04 },
 };
 
 /** mEq por grama do composto (valência × 1000 / massa molar); null se faltar dado. */
@@ -96,6 +104,7 @@ function mEqPorGrama(item) {
 const ANIONS = {
     cloreto: 'Cl', bicarbonato: 'HCO3', acetato: 'acetato', lactato: 'lactato', gluconato: 'gluconato',
     sulfato: 'SO4', carbonato: 'CO3', citrato: 'citrato', iodeto: 'I',
+    hidroxido: 'OH', oxido: 'O', glicerofosfato: 'glicerofosfato',
 };
 
 /** Cátion e ânion separados, cada um com seus mEq por grama do composto (cargas se equilibram, então os dois valem o mesmo). */
@@ -249,7 +258,7 @@ function eletrolito(original, composto, hidratacao, regras, conhecidos) {
     const ions = ionsDoEletrolito(composto, completo);
     return {
         ...completo, ...(ions ? { ions } : {}),
-        regra: regras.join('+'), confianca: massa === null ? 'revisar' : 'alta',
+        regra: regras.join('+'), confianca: massa === null ? 'media' : 'alta',
     };
 }
 
