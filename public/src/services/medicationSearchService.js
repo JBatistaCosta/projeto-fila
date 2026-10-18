@@ -15,6 +15,7 @@ import { getActiveCatalogRef } from './catalogResolver.js';
 import { profileToMedData, PROFILE_FIELD_PREFIX } from '../utils/profileAdapter.js';
 import { resolveControlType } from '../utils/controlType.js';
 import { planTextSearch, matchesAllWords, normalizeToken } from '../utils/catalogTextSearch.js';
+import { queryTermFor, genericPresentations } from '../utils/genericSearch.js';
 import { tokenize, rankByQuery, scoreFields, medFields, queryWordVariants, prefixKeys } from '../utils/medFuzzy.js';
 
 export { resolveControlType };
@@ -155,6 +156,31 @@ export async function searchMedications(term, context, opts = {}) {
     }
 
     return results;
+}
+
+// ── Catálogo interno de ativos/associações (active_catalog) ─────────────────
+const CATALOG_TTL = 10 * 60 * 1000;
+let _catalogPromise = null;
+let _catalogAt = 0;
+
+/** Fichas do catálogo interno (cerca de 2 mil, pequenas); guardadas na memória por alguns minutos. Falha = lista vazia. */
+export function loadActiveCatalog() {
+    if (_catalogPromise && Date.now() - _catalogAt < CATALOG_TTL) return _catalogPromise;
+    _catalogAt = Date.now();
+    _catalogPromise = getDocs(collection(db, 'active_catalog'))
+        .then((snap) => snap.docs.map((d) => ({ id: d.id, ...d.data() })))
+        .catch((err) => {
+            console.warn('[MedSearch] Catálogo de ativos indisponível:', err.message);
+            _catalogAt = 0;
+            return [];
+        });
+    return _catalogPromise;
+}
+
+/** Apresentações distintas (concentração + forma + volume) de um ativo ou associação do catálogo. */
+export async function searchGenericPresentations(entry, limitN = SINGLE_WORD_FETCH) {
+    const products = await searchGlobalCatalog(queryTermFor(entry), limitN);
+    return genericPresentations(entry, products);
 }
 
 /** Favoritos que casam com a busca (trecho exato do nome OU busca tolerante), os mais relevantes primeiro. */
