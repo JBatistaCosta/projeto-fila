@@ -228,6 +228,7 @@ function planAtivos(systemName) {
     const ativos = r.ativos.map(a => {
         const o = { nome: a.nome, sal: a.sal ?? null, forma_salina: a.forma_salina, hidratacao: a.hidratacao ?? null, tipo: a.tipo };
         if (a.ion !== undefined) { o.ion = a.ion; o.valencia = a.valencia; o.massa_molar = a.massa_molar ?? null; }
+        if (a.ions) o.ions = a.ions;
         return o;
     });
     return { ativos, confianca: r.confianca };

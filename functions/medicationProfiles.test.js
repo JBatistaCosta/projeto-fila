@@ -174,3 +174,9 @@ test('ativos no Sync: eletrólito grava íon, valência e massa molar', () => {
     assert.equal(a.ion, 'Mg');
     assert.equal(a.massa_molar, 246.48);
 });
+
+test('ativos no Sync: eletrólito grava cátion e ânion separados (ions)', () => {
+    const { planAtivos } = require('./medicationProfiles.js');
+    const [a] = planAtivos('Cloreto de Sódio').ativos;
+    assert.deepEqual(a.ions.map(i => [i.simbolo, i.carga]), [['Na', 1], ['Cl', -1]]);
+});
