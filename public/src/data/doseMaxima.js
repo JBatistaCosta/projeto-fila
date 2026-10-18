@@ -100,6 +100,48 @@ export const DOSE_MAXIMA = [
         trecho: 'Limite de dose para adultos: 6 g por dia, embora em raras ocasiões doses de até 12 g por dia foram utilizadas.',
         status: 'a_conferir',
     },
+    {
+        ativo: 'midazolam', via: ['EV'], publico: 'pediatrico',
+        por_dose: { valor: 10, unidade: 'mg' },
+        fonte: 'Bula para o profissional de saúde · Midazolam solução injetável 1 mg/mL e 5 mg/mL (item 8, sedação em pediatria; PDFs enviados em 18/10/2026). Teto mais alto entre as faixas; para 6 meses a 5 anos o limite é 6 mg.',
+        trecho: '6 meses a 5 anos: dose total de até 0,6 mg/kg, mas não deve exceder 6 mg. 6 a 12 anos: dose total até 0,4 mg/kg e até um máximo de 10 mg.',
+        status: 'a_conferir',
+    },
+    {
+        ativo: 'cefepima', via: ['EV', 'IM'], publico: 'adulto',
+        por_dose: { valor: 2, unidade: 'g' },
+        fonte: 'Bula para o profissional de saúde · Cefepima, ABL Brasil (item 8, Posologia; baixada de ablbrasil.com.br em 18/10/2026)',
+        trecho: 'A dose recomendada para pacientes pediátricos não deve exceder a dose máxima recomendada para adultos (2 g a cada 8 horas).',
+        status: 'a_conferir',
+    },
+    {
+        ativo: 'cefepima', via: ['EV', 'IM'], publico: 'pediatrico',
+        por_dose: { valor: 2, unidade: 'g' },
+        fonte: 'Bula para o profissional de saúde · Cefepima, ABL Brasil (item 8, Posologia; baixada de ablbrasil.com.br em 18/10/2026)',
+        trecho: 'A dose recomendada para pacientes pediátricos não deve exceder a dose máxima recomendada para adultos (2 g a cada 8 horas).',
+        status: 'a_conferir',
+    },
+    {
+        ativo: 'colistimetato', via: ['EV'], publico: 'adulto',
+        por_dia: { valor: 480, unidade: 'mg' },
+        fonte: 'Bula para o profissional de saúde · Colistimetato de sódio, ABL Brasil (item 8, Posologia; baixada de ablbrasil.com.br em 18/10/2026)',
+        trecho: 'Acima de 60 kg (incluindo idosos): 1.000.000 - 2.000.000 UI a cada 8 horas. A dose máxima é 6.000.000 UI (480 mg) em 24 horas.',
+        status: 'a_conferir',
+    },
+    {
+        ativo: 'polimixina_b', via: ['EV'], publico: 'pediatrico',
+        por_kg_dia: { valor: 25000, unidade: 'UI' },
+        fonte: 'Bula para o profissional de saúde · Sulfato de polimixina B, ABL Brasil (item 8, Posologia; baixada de ablbrasil.com.br em 18/10/2026)',
+        trecho: 'Infusões podem ser dadas a cada 12 horas; entretanto, a dose total diária não deve exceder 25.000 UI/kg/dia.',
+        status: 'a_conferir',
+    },
+    {
+        ativo: 'ertapenem', via: ['EV', 'IM'], publico: 'pediatrico',
+        por_dia: { valor: 1, unidade: 'g' },
+        fonte: 'Bula para o profissional de saúde · Ertapeném sódico, ABL Brasil (item 8, Posologia; baixada de ablbrasil.com.br em 18/10/2026)',
+        trecho: 'A dose usual de ertapeném sódico para pacientes entre 3 meses e 12 anos de idade é de 15 mg/kg duas vezes ao dia (não exceder 1g/dia).',
+        status: 'a_conferir',
+    },
 ];
 
 /** Idade (anos) abaixo da qual vale a linha pediátrica. */
