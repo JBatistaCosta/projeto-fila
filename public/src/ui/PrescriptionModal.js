@@ -18,7 +18,10 @@ import {
     loadUserFavorites,
     loadInstitutionalStandardizedIds,
     resolveControlType,
+    loadActiveCatalog,
+    searchGenericPresentations,
 } from '../services/medicationSearchService.js';
+import { matchCatalog } from '../utils/genericSearch.js';
 import { escapeHtml as esc } from '../utils/escapeHtml.js';
 import { isStandardizedForInstitution } from '../utils/standardization.js';
 import { inferPrescUnit, composeTotalString, parseTotalString } from '../utils/prescUnits.js';
@@ -631,6 +634,20 @@ export class PrescriptionModal {
                     catalogMatches.reverse();   // o unshift abaixo inverte a ordem de volta
                     catalogMatches.forEach(r => results.unshift(r));
 
+                    // Busca por genérico: se o texto casa com um princípio ativo/associação do catálogo interno,
+                    // lista no topo as apresentações distintas (concentração + forma + volume) dele
+                    try {
+                        const entries = matchCatalog(term, await loadActiveCatalog(), 2);
+                        const generic = [];
+                        for (const entry of entries) {
+                            const rows = await searchGenericPresentations(entry);
+                            rows.forEach(r => generic.push({ source: 'generic', id: r.id, data: r.data }));
+                        }
+                        for (let i = generic.length - 1; i >= 0; i--) results.unshift(generic[i]);
+                    } catch (err) {
+                        console.warn('[Receita] Busca por genérico indisponível:', err.message);
+                    }
+
                     if (results.length === 0) {
                         resultsContainer.innerHTML = `
                             <div class="p-3">
@@ -649,6 +666,7 @@ export class PrescriptionModal {
 
                     // Agrupa resultados por fonte para headers separadores
                     const groups = [
+                        { key: 'generic',       label: 'Por princípio ativo (genérico)', color: 'text-amber-700 bg-amber-50 border-amber-100' },
                         { key: 'personal',      label: 'Favoritos Pessoais',        color: 'text-violet-700 bg-violet-50 border-violet-100' },
                         { key: 'catalog',       label: 'Catálogo de Medicamentos',  color: 'text-emerald-700 bg-emerald-50 border-emerald-100' },
                         { key: 'regular',       label: 'Personalizadas',            color: 'text-pink-700 bg-pink-50 border-pink-100' },
@@ -701,7 +719,7 @@ export class PrescriptionModal {
                                         ${favBtn}
                                         <strong class="text-sm text-blue-800 truncate">${esc(tradeDisplay)}</strong>
                                     </div>
-                                    <div class="flex items-center gap-1 shrink-0">${highAlert}${sourceBadge}</div>
+                                    <div class="flex items-center gap-1 shrink-0">${highAlert}${source === 'generic' && v.generic_count ? `<span class="text-[9px] text-slate-500" title="Produtos com esta apresentação no catálogo">${v.generic_count} ${v.generic_count === 1 ? 'produto' : 'produtos'}</span>` : ''}${sourceBadge}</div>
                                 </div>
                                 <div class="text-xs text-gray-500 flex justify-between items-center">
                                     <span>${esc(v.concentration)} ${esc(v.form)} ${v.unit_volume ? '(' + esc(v.unit_volume) + ')' : ''}</span>

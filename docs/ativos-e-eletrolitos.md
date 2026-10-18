@@ -88,3 +88,6 @@ Só injetáveis (apresentação com "Inj", "Pó Liof" ou "Pó p/ Sol"); comprimi
 
 ## Catálogo interno de ativos e associações (`active_catalog`)
 Coleção própria do sistema, uma ficha por princípio ativo (`a_<nome>`) e por associação (`x_<ativo1>__<ativo2>`, ordem alfabética). O Sync **só cria** fichas que faltam (ativos novos da CMED); **nunca altera nem apaga** uma ficha existente, então classe, observações e correções manuais ficam protegidas. Contagem de perfis não é gravada (mudaria a cada Sync). Escrita manual: SuperAdmin (`firestore.rules`). Código: `functions/catalogoAtivos.js`; resumo no `diff_summary.catalogo_ativos_criados`. Água/veículo fica de fora.
+
+### Busca por genérico na receita
+Na receita (`PrescriptionModal`), se o texto digitado casa com uma ficha do `active_catalog` (cada palavra começa uma palavra do nome), aparece no topo o grupo **Por princípio ativo (genérico)**: uma linha por apresentação distinta (concentração + forma + volume) com o número de produtos, sem nome de marca. Regras em `public/src/utils/genericSearch.js`: só entram produtos cujos ativos (`regexmed.ativos`) são exatamente os da ficha, em qualquer ordem. Limite: as apresentações vêm dos primeiros 300 produtos achados pela busca do ativo, então ativos com muitos produtos podem mostrar menos apresentações que o total. Só na receita; as telas hospitalares não mudaram.
