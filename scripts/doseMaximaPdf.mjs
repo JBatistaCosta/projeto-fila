@@ -4,7 +4,7 @@
 import { execFileSync } from 'node:child_process';
 import { basename } from 'node:path';
 
-const GATILHOS = /\b(dose m[aá]xima|dose di[aá]ria m[aá]xima|dose m[aá]xima di[aá]ria|m[aá]ximo de|m[aá]xima de|n[aã]o (?:deve|devem|deveria) exceder|n[aã]o exceder|n[aã]o ultrapassar|limite m[aá]ximo|at[eé] um m[aá]ximo)\b/i;
+const GATILHOS = /\b(dose m[aá]xima|dose di[aá]ria m[aá]xima|dose m[aá]xima di[aá]ria|m[aá]ximo de|m[aá]xima de|n[aã]o (?:deve|devem|deveria) exceder|n[aã]o exceder|n[aã]o ultrapassar|limite m[aá]ximo|limite de dose|at[eé] um m[aá]ximo)\b/i;
 // Excluídos: concentração máxima no sangue e velocidade de infusão não são dose.
 const RUIDO = /(concentra[cç][aã]o plasm[aá]tica m[aá]xima|concentra[cç][oõ]es? m[aá]xim|pico|Cmax|tempo para|efeito m[aá]ximo|estabilidade|dilui[cç][aã]o|temperatura)/i;
 const VALOR = /(\d{1,3}(?:\.\d{3})*(?:,\d+)?|\d+(?:[.,]\d+)?)\s*(mg|g|mcg|µg|ug|mL|ml|UI|U|mEq)(?:\s*\/\s*(kg|m2|m²))?(?:\s*(?:\/|por|ao|a cada)\s*(dia|dose|hora|h|semana|\d+\s*(?:h|horas)))?/gi;
@@ -52,7 +52,7 @@ export function extrairDoseMaxima(texto) {
     let secao = '';
     let buf = '';
     const fechar = () => {
-        const frases = buf.replace(/\s+/g, ' ').split(/(?<=[.;:])\s+(?=[A-ZÀ-Ú0-9•-])/);
+        const frases = buf.replace(/\s+/g, ' ').split(/(?<=[.;])\s+(?=[A-ZÀ-Ú0-9•-])/);
         for (const f of frases) {
             if (!GATILHOS.test(f) || RUIDO.test(f)) continue;
             const valores = valoresDe(f);

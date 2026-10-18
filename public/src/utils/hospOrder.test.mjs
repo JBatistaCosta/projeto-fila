@@ -100,7 +100,8 @@ test('tabela: busca por ativo, via e idade', () => {
     assert.equal(lookupMaxDose('Meropenem', 'EV', 5)[0].publico, 'pediatrico');
     assert.equal(lookupMaxDose('Meropenem', 'EV', null)[0].publico, 'adulto');
     assert.equal(lookupMaxDose('Meropenem', 'VO', 40).length, 0);
-    assert.equal(lookupMaxDose('Ceftriaxona', 'EV', 40).length, 0);
+    assert.equal(lookupMaxDose('Ceftriaxona', 'EV', 40).length, 1);
+    assert.equal(lookupMaxDose('Gentamicina', 'EV', 40).length, 0);
     assert.match(maxDoseHint('Paracetamol', 'VO', 30), /1000 mg\/dose · 4000 mg\/dia/);
 });
 

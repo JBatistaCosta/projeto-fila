@@ -34,6 +34,11 @@ Decisão de 18/10/2026: o Bulário da Anvisa e vários fabricantes (Merck, EMS, 
 - PDF escaneado (sem texto) não funciona; o script avisa "POUCO TEXTO".
 - Exemplo (Meronem, Pfizer): achou "6 g por dia" (adulto) e "120 mg/kg por dia" (criança), iguais à tabela.
 
+### Linhas vindas de PDF baixado à mão (18/10/2026)
+Bulas profissionais enviadas por João (Bulário da Anvisa), lidas com `scripts/doseMaximaPdf.mjs` e conferidas no texto:
+- **Ceftriaxona** (Triaxin e genérico, pó IM 500 mg/1 g): adulto até 4 g/dia ("pode ser elevada para 4 g, uma vez ao dia"); criança com meningite: 100 mg/kg/dia, dose máxima de 4 g; recém-nascido até 14 dias: não ultrapassar 50 mg/kg (só na fonte da linha, ainda sem regra própria). A bula enviada é da apresentação IM; a posologia geral vale também para EV, mas conferir a bula EV.
+- **Cefazolina** (dois genéricos 1 g): adulto 6 g/dia ("Limite de dose para adultos"; já usaram até 12 g/dia em raras ocasiões).
+
 ## Limites conhecidos
 - Algumas linhas vêm de bulas orais; por isso `via` restringe (ex.: paracetamol só VO/sonda; a dose EV não está na tabela).
 - Dose de ataque, ajuste por função renal e velocidade máxima de infusão não estão modelados.

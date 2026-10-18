@@ -34,3 +34,10 @@ test('valores com milhar e vírgula', () => {
     assert.equal(v[0].numero, '2,5');
     assert.equal(v[1].numero, '5.000');
 });
+
+test('reconhece "Limite de dose para adultos" (cefazolina)', () => {
+    const r = extrairDoseMaxima('8. POSOLOGIA E MODO DE USAR\nLimite de dose para adultos: 6 g por dia, embora em raras ocasiões doses de até 12 g por dia foram utilizadas.');
+    assert.equal(r.length, 1);
+    assert.equal(r[0].publico, 'adulto');
+    assert.equal(r[0].valores[0].texto, '6 g por dia');
+});
