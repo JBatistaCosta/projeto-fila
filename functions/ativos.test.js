@@ -189,3 +189,12 @@ test('água como veículo não é ativo e não derruba a associação', () => {
     }
     assert.equal(ativosDoNome('Cloreto de Sódio – Água para Injeção').confianca, 'alta');
 });
+
+test('eletrólito separa cátion e ânion com mEq/g de cada', () => {
+    const [a] = ativosDoNome('Cloreto de Sódio').ativos;
+    assert.deepEqual(a.ions.map((i) => [i.simbolo, i.carga]), [['Na', 1], ['Cl', -1]]);
+    assert.equal(a.ions[0].mEq_por_g, 17.11);
+    assert.equal(a.ions[1].mEq_por_g, 17.11);
+    const [c] = ativosDoNome('Sulfato de Magnésio').ativos;
+    assert.deepEqual(c.ions.map((i) => [i.simbolo, i.carga]), [['Mg', 2], ['SO4', -2]]);
+});

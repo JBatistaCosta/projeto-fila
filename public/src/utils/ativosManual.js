@@ -50,7 +50,11 @@ export function montarAtivos(linhas) {
             if (!IONS_ELETROLITO.includes(ion)) erros.push(`${rotulo}: escolha o íon (Na, K, Ca ou Mg).`);
             else if (!(Number.isInteger(valencia) && valencia >= 1 && valencia <= 4)) erros.push(`${rotulo}: a valência deve ser um número de 1 a 4.`);
             else if (!(massa > 0)) erros.push(`${rotulo}: informe a massa molar (g/mol), maior que zero.`);
-            else Object.assign(item, { ion, valencia, massa_molar: massa });
+            else {
+                Object.assign(item, { ion, valencia, massa_molar: massa });
+                const ions = ionsDoEletrolito(item);
+                if (ions) item.ions = ions;
+            }
         }
         ativos.push(item);
     });
@@ -59,12 +63,20 @@ export function montarAtivos(linhas) {
 }
 
 const ANIONS = {
-    cloreto: 'Cl⁻', bicarbonato: 'HCO₃⁻', acetato: 'acetato⁻', lactato: 'lactato⁻', gluconato: 'gluconato⁻', gliconato: 'gluconato⁻',
-    sulfato: 'SO₄²⁻', carbonato: 'CO₃²⁻', citrato: 'citrato³⁻', iodeto: 'I⁻', fosfato: 'fosfato',
+    cloreto: 'Cl', bicarbonato: 'HCO3', acetato: 'acetato', lactato: 'lactato', gluconato: 'gluconato', gliconato: 'gluconato',
+    sulfato: 'SO4', carbonato: 'CO3', citrato: 'citrato', iodeto: 'I',
 };
 
-/** Ânion de um eletrólito, lido da 1ª palavra do composto ("Cloreto de Sódio" → "Cl⁻"); null se não houver. Só para exibir. */
+/** Ânion de um eletrólito, lido da 1ª palavra do composto ("Cloreto de Sódio" → "Cl"); null se não houver. */
 export function anionDoComposto(nome) {
     const k = String(nome ?? '').trim().split(/\s+/)[0].normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
     return ANIONS[k] || null;
+}
+
+/** Cátion e ânion separados, como o Sync grava (functions/ativos.js); null se faltar dado. */
+export function ionsDoEletrolito(item) {
+    const mEq = mEqPorGrama(item);
+    const anion = anionDoComposto(item.nome);
+    if (mEq === null || !anion) return null;
+    return [{ simbolo: item.ion, carga: item.valencia, mEq_por_g: mEq }, { simbolo: anion, carga: -item.valencia, mEq_por_g: mEq }];
 }
