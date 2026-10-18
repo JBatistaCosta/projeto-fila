@@ -1,0 +1,21 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { linhasDoCalculo, origemDoCalculo } from './calculoSolucao.js';
+
+test('glicofisiológico: calorias, osmolaridade e íons em português', () => {
+    const l = linhasDoCalculo({ volume_mL: 500, kcal_por_L: 170, kcal_por_embalagem: 85, osmolaridade_mOsm_L: 560, mEq_por_L: { 'Na+': 154, 'Cl-': 154 }, base: 'solucao_padrao:soro_glicofisiologico' });
+    assert.deepEqual(l, ['Calorias: 170 kcal/L · 85 kcal na embalagem de 500 mL', 'Osmolaridade teórica: 560 mOsm/L', 'Íons: Na⁺ 154 mEq/L · Cl⁻ 154 mEq/L']);
+});
+
+test('sem calorias: só osmolaridade e íons; 1000 mL vira 1 L', () => {
+    const l = linhasDoCalculo({ volume_mL: 1000, kcal_por_L: null, kcal_por_embalagem: null, osmolaridade_mOsm_L: 308, mEq_por_L: { 'Na+': 154, 'Cl-': 154 } });
+    assert.equal(l.length, 2);
+    assert.match(l[0], /^Osmolaridade teórica: 308/);
+    assert.equal(linhasDoCalculo({ volume_mL: 1000, kcal_por_L: 170, kcal_por_embalagem: 170, osmolaridade_mOsm_L: 252, mEq_por_L: {} })[0], 'Calorias: 170 kcal/L · 170 kcal na embalagem de 1 L');
+});
+
+test('vazio quando não há cálculo; origem legível', () => {
+    assert.deepEqual(linhasDoCalculo(null), []);
+    assert.equal(origemDoCalculo({ base: 'uma_substancia' }), 'uma substância');
+    assert.equal(origemDoCalculo({ base: 'solucao_padrao:ringer_lactato' }), 'solução padrão conhecida');
+});
