@@ -180,3 +180,12 @@ test('ativos no Sync: eletrólito grava cátion e ânion separados (ions)', () =
     const [a] = planAtivos('Cloreto de Sódio').ativos;
     assert.deepEqual(a.ions.map(i => [i.simbolo, i.carga]), [['Na', 1], ['Cl', -1]]);
 });
+
+test('Sync: grava regexmed.calculo para glicose 5% e apaga quando a apresentação deixa de qualificar', () => {
+    const { planProfileRegexmed } = require('./medicationProfiles');
+    const cmed = { name: 'Glicose', trade_name: 'Glicose', substances_detailed: [{ name: 'Glicose' }], concentration_list: ['5%'], unit_volume: '500mL' };
+    const novo = planProfileRegexmed(cmed, null, 'v1');
+    assert.strictEqual(novo.regexmed.calculo.kcal_por_embalagem, 85);
+    const semDado = planProfileRegexmed({ ...cmed, unit_volume: null }, { regexmed: { name: 'Glicose', trade_name: 'Glicose', first_seen_version: 'v1', calculo: novo.regexmed.calculo }, cmed: {} }, 'v2');
+    assert.ok(semDado.regexmed.calculo && semDado.regexmed.calculo.constructor.name !== 'Object');
+});
