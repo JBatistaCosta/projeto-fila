@@ -1,0 +1,209 @@
+// src/utils/hospOrder.js
+// Prescrição hospitalar linear (caixas): cálculo da quantidade, regras do diluente e frase final. Funções puras, sem DOM.
+//   Lógica 1: [Medicação][Quantidade][Diluente + volume][Via][Frequência][Velocidade/tempo][Observação]
+//   Lógica 2: [Diluente + volume]{[Med 1][Qtd 1], [Med 2][Qtd 2], …}[Via][Frequência][Velocidade/tempo][Observação]
+// Uma solução também pode ser a medicação (ex.: Soro Fisiológico 500 mL): aí a quantidade é um volume e o diluente é opcional.
+
+import { normalizeText } from './medFuzzy.js';
+
+/** Modos da quantidade. `base` é o que multiplica o valor digitado. */
+export const QTY_MODES = {
+    total: { label: 'Total', suffix: '' },
+    kg: { label: 'Por kg', suffix: '/kg' },
+    m2: { label: 'Por m² (superfície corporal)', suffix: '/m²' },
+    ml_kg: { label: 'mL por kg', suffix: '' },
+};
+
+export const QTY_UNITS = ['mg', 'g', 'mcg', 'UI', 'mEq', 'mmol', 'mL', 'gotas', 'comprimido(s)', 'ampola(s)'];
+
+/** Natureza do diluente, pelo nome. */
+export const DILUENT_KINDS = {
+    agua_inj: 'Água (destilada, bidestilada ou para injetáveis)',
+    solucao: 'Solução (fisiológico, glicofisiológico, glicose…)',
+    lidocaina: 'Lidocaína (só IM)',
+    agua_potavel: 'Água potável (VO e sondas)',
+};
+
+/** Vias que contam como oral/sonda de alimentação. */
+const ORAL_VIAS = ['VO', 'Sonda', 'SNG', 'SOG', 'GTT'];
+
+export function num(v) {
+    const n = parseFloat(String(v ?? '').trim().replace(/\./g, (m, i, s) => (/^\d{1,3}(\.\d{3})+(,\d+)?$/.test(s) ? '' : m)).replace(',', '.'));
+    return Number.isFinite(n) ? n : null;
+}
+
+const fmt = (n) => {
+    const r = Math.round(n * 100) / 100;
+    return String(r).replace('.', ',');
+};
+
+/** Superfície corporal (Mosteller), m². */
+export function bsaMosteller(weightKg, heightCm) {
+    const w = num(weightKg), h = num(heightCm);
+    if (!w || !h || w <= 0 || h <= 0) return null;
+    return Math.sqrt((h * w) / 3600);
+}
+
+/** Natureza do diluente pelo nome digitado/escolhido (null se não reconhecido). */
+export function diluentKind(name) {
+    const n = normalizeText(name);
+    if (!n) return null;
+    if (/lidocaina/.test(n)) return 'lidocaina';
+    if (/agua/.test(n) && /potavel|filtrada|mineral/.test(n)) return 'agua_potavel';
+    if (/agua/.test(n) && /destilada|bidestilada|injet|esteril|\bai\b|\bapi\b/.test(n)) return 'agua_inj';
+    if (/(soro|solucao|fisiologico|glicofisiologico|glicosado|glicose|ringer|\bsf\b|\bsg\b|nacl|cloreto de sodio|manitol)/.test(n)) return 'solucao';
+    return null;
+}
+
+/** Heurística: o nome da medicação é uma solução (soro, Ringer…)? */
+export function looksLikeSolution(name) {
+    return /(soro|solucao|ringer|fisiologico|glicosado|glicofisiologico|\bsf\b|\bsg\b)/.test(normalizeText(name));
+}
+
+/**
+ * Quantidade → total a administrar.
+ * @param {{mode:'total'|'kg'|'m2'|'ml_kg', value:string|number, unit:string}} qty
+ * @param {{weightKg?:number|string, heightCm?:number|string}} patient
+ * @returns {{ok:boolean, value?:number, unit?:string, text?:string, basis?:string, error?:string}}
+ */
+export function computeQuantity(qty, patient = {}) {
+    const v = num(qty?.value);
+    const unit = qty?.unit || '';
+    const mode = qty?.mode || 'total';
+    if (v === null || v <= 0) return { ok: false, error: 'Informe a quantidade.' };
+    if (!unit && mode !== 'ml_kg') return { ok: false, error: 'Informe a unidade.' };
+    if (mode === 'total') return { ok: true, value: v, unit, text: `${fmt(v)} ${unit}` };
+    if (mode === 'kg' || mode === 'ml_kg') {
+        const w = num(patient.weightKg);
+        if (!w || w <= 0) return { ok: false, error: 'Informe o peso do paciente para calcular por kg.' };
+        const u = mode === 'ml_kg' ? 'mL' : unit;
+        const total = v * w;
+        return { ok: true, value: total, unit: u, text: `${fmt(total)} ${u}`, basis: `${fmt(v)} ${u}/kg × ${fmt(w)} kg` };
+    }
+    if (mode === 'm2') {
+        const bsa = bsaMosteller(patient.weightKg, patient.heightCm);
+        if (!bsa) return { ok: false, error: 'Informe peso e altura do paciente para calcular por m².' };
+        const total = v * bsa;
+        return { ok: true, value: total, unit, text: `${fmt(total)} ${unit}`, basis: `${fmt(v)} ${unit}/m² × ${fmt(bsa)} m²` };
+    }
+    return { ok: false, error: 'Modo de quantidade desconhecido.' };
+}
+
+/** Doses por dia a partir do rótulo ("8/8h", "12/12h"…). null se não numérica (contínua, SOS, dose única). */
+export function dosesPerDayFromLabel(freq) {
+    const m = String(freq || '').match(/^(\d+(?:[.,]\d+)?)\s*\/\s*\d+\s*h$/i);
+    const h = m ? num(m[1]) : null;
+    return h ? 24 / h : null;
+}
+
+/**
+ * Dose máxima: compara o total calculado com o limite digitado pelo prescritor (por dose ou por dia).
+ * @param {{ok:boolean,value?:number,unit?:string}} computed
+ * @param {{value:string|number, unit:string, per:'dose'|'dia'}|null} max
+ * @param {string} frequency  rótulo da frequência (para o limite diário)
+ */
+export function checkMaxDose(computed, max, frequency) {
+    if (!computed?.ok || !max) return null;
+    const limit = num(max.value);
+    if (limit === null || limit <= 0) return null;
+    if (max.unit !== computed.unit) return { level: 'info', message: `Dose máxima em ${max.unit}; a quantidade está em ${computed.unit}. Não comparei.` };
+    if (max.per === 'dia') {
+        const n = dosesPerDayFromLabel(frequency);
+        if (!n) return { level: 'info', message: 'Dose máxima diária: informe uma frequência em horas (ex.: 8/8h) para eu conferir.' };
+        const day = computed.value * n;
+        return day > limit
+            ? { level: 'danger', message: `Acima da dose máxima diária: ${fmt(day)} ${max.unit}/dia (limite ${fmt(limit)}).` }
+            : null;
+    }
+    return computed.value > limit
+        ? { level: 'danger', message: `Acima da dose máxima: ${fmt(computed.value)} ${max.unit} por dose (limite ${fmt(limit)}).` }
+        : null;
+}
+
+/** Regras do diluente × via. Devolve avisos (`danger` impede salvar). */
+export function checkDiluent(diluentName, via) {
+    const out = [];
+    const kind = diluentKind(diluentName);
+    if (!diluentName) return out;
+    if (kind === 'lidocaina' && via !== 'IM') out.push({ level: 'danger', message: 'Lidocaína só pode ser diluente na via IM.' });
+    if (kind === 'agua_potavel' && !ORAL_VIAS.includes(via)) out.push({ level: 'danger', message: 'Água potável só para via oral ou sondas (SNG, SOG, GTT).' });
+    if (!kind) out.push({ level: 'info', message: 'Diluente não reconhecido; confira o nome.' });
+    return out;
+}
+
+/**
+ * Valida a ordem inteira e devolve erros (impedem salvar) e avisos.
+ * @param {object} order
+ *   { kind:'simple'|'mix', components:[{name, qty}], med_is_solution?, diluent:{name, volume_ml}, via, frequency,
+ *     speed:{mode:'time'|'rate', value, unit}|null, observation, max_dose? }
+ */
+export function validateOrder(order, patient = {}) {
+    const errors = [], warnings = [];
+    const comps = order?.components || [];
+    if (!comps.length || comps.some((c) => !String(c?.name || '').trim())) errors.push('Informe a medicação.');
+    if (order?.kind === 'simple' && comps.length > 1) errors.push('Lógica 1 aceita uma medicação só.');
+    if (order?.kind === 'mix' && comps.length < 2) errors.push('Mistura precisa de pelo menos 2 medicações.');
+    const solutionAlone = order?.kind === 'simple' && order?.med_is_solution;
+    comps.forEach((c) => {
+        const r = computeQuantity(c.qty, patient);
+        if (!r.ok) errors.push(`${c.name || 'Medicação'}: ${r.error}`);
+    });
+    const d = order?.diluent || {};
+    if (!solutionAlone) {
+        if (!String(d.name || '').trim()) errors.push('Informe o diluente.');
+        const vol = num(d.volume_ml);
+        if (vol === null || vol <= 0) errors.push('Informe o volume do diluente (mL).');
+    }
+    if (!order?.via) errors.push('Informe a via.');
+    if (!order?.frequency) errors.push('Informe a frequência.');
+    for (const w of checkDiluent(d.name, order?.via)) (w.level === 'danger' ? errors : warnings).push(w.message);
+    if (order?.max_dose && order.kind === 'simple' && comps[0]) {
+        const w = checkMaxDose(computeQuantity(comps[0].qty, patient), order.max_dose, order.frequency);
+        if (w) (w.level === 'danger' ? warnings : warnings).push(w.message);
+    }
+    return { errors, warnings };
+}
+
+const speedText = (s) => {
+    if (!s || num(s.value) === null) return '';
+    return s.mode === 'rate' ? `${fmt(num(s.value))} ${s.unit || 'mL/h'}` : `em ${fmt(num(s.value))} ${s.unit || 'min'}`;
+};
+
+/** Frase final da ordem (usada em lista, impressão e farmácia). */
+export function composeOrderText(order, patient = {}) {
+    const comps = (order?.components || []).filter((c) => c?.name);
+    const qtyOf = (c) => {
+        const r = computeQuantity(c.qty, patient);
+        if (!r.ok) return '';
+        const per = c.qty.mode === 'kg' || c.qty.mode === 'm2' ? ` (${c.qty.value} ${c.qty.unit}${QTY_MODES[c.qty.mode].suffix})` : c.qty.mode === 'ml_kg' ? ` (${c.qty.value} mL/kg)` : '';
+        return `${r.text}${per}`;
+    };
+    const d = order?.diluent || {};
+    const dil = d.name ? `${d.name}${num(d.volume_ml) ? ` ${fmt(num(d.volume_ml))} mL` : ''}` : '';
+    let head;
+    if (order?.kind === 'mix') {
+        head = `${dil} { ${comps.map((c) => `${c.name} ${qtyOf(c)}`.trim()).join(', ')} }`;
+    } else {
+        const c = comps[0];
+        head = c ? `${c.name} ${qtyOf(c)}`.trim() + (dil ? ` em ${dil}` : '') : dil;
+    }
+    return [head, order?.via, order?.frequency, speedText(order?.speed), order?.observation].filter(Boolean).join(', ');
+}
+
+/**
+ * Campos compatíveis com o item hospitalar antigo (lista, impressão e farmácia continuam funcionando).
+ */
+export function orderToItemFields(order, patient = {}) {
+    const comps = (order.components || []).filter((c) => c?.name);
+    const d = order.diluent || {};
+    return {
+        name: order.kind === 'mix' ? comps.map((c) => c.name).join(' + ') : comps[0]?.name || '',
+        dose: comps.map((c) => computeQuantity(c.qty, patient).text || '').filter(Boolean).join(' + '),
+        via: order.via || '',
+        frequency: order.frequency || '',
+        diluent: d.name ? `${d.name}${num(d.volume_ml) ? ` ${fmt(num(d.volume_ml))} mL` : ''}` : '',
+        speed: speedText(order.speed),
+        observation: order.observation || '',
+        order,
+    };
+}

@@ -13,6 +13,7 @@ import { searchMedications, loadInstitutionalStandardizedIds, loadActiveCatalog 
 import { formatMedicalName } from '../modules/catalogModule.js';
 import { formatBrandName } from '../utils/medicalName.js';
 import { genericizeResults } from '../utils/genericSearch.js';
+import { HospOrderForm, newOrder, orderFromItem } from './HospOrderForm.js';
 export class HospitalPrescriptionModal {
     constructor(firebaseUserId) {
         this.userId = firebaseUserId;
@@ -80,6 +81,8 @@ export class HospitalPrescriptionModal {
             const ins = this.container.querySelector('#hosp-presc-instructions');
             if (w && editPrescription.weight) w.value = editPrescription.weight;
             if (b && editPrescription.bed) b.value = editPrescription.bed;
+            const h = this.container.querySelector('#hosp-presc-height');
+            if (h && editPrescription.height) h.value = editPrescription.height;
             if (ins && editPrescription.instructions) ins.value = editPrescription.instructions;
         }
 
@@ -98,16 +101,13 @@ export class HospitalPrescriptionModal {
             if (!trigger || !formArea) return;
 
             trigger.classList.add('hidden');
-            formArea.innerHTML = HospitalPrescriptionView.getInsertFormHTML(categoryId);
             formArea.classList.remove('hidden');
+            if (this._isOrderCategory(categoryId)) { this._openOrderForm(categoryId, formArea, newOrder(), false); return; }
+            formArea.innerHTML = HospitalPrescriptionView.getInsertFormHTML(categoryId);
 
             setTimeout(() => {
                 const inputEl = this.container.querySelector(`#field-name-${categoryId}`);
-                if (inputEl) {
-                    inputEl.focus();
-                    const cat = HospitalPrescriptionView.CATEGORIES.find(c => c.id === categoryId);
-                    if (cat && !cat.simple) this._setupMedicationAutocomplete(categoryId, inputEl);
-                }
+                if (inputEl) inputEl.focus();
             }, 100);
         };
 
@@ -143,15 +143,13 @@ export class HospitalPrescriptionModal {
             if (!trigger || !formArea) return;
 
             trigger.classList.add('hidden');
-            formArea.innerHTML = HospitalPrescriptionView.getInsertFormHTML(categoryId, item);
             formArea.classList.remove('hidden');
+            if (this._isOrderCategory(categoryId)) { this._openOrderForm(categoryId, formArea, orderFromItem(item), true, item); return; }
+            formArea.innerHTML = HospitalPrescriptionView.getInsertFormHTML(categoryId, item);
 
             setTimeout(() => {
                 const inputEl = this.container.querySelector(`#field-name-${categoryId}`);
-                if (inputEl) {
-                    inputEl.focus();
-                    if (!this.CATEGORIES?.find(c => c.id === categoryId)?.simple) this._setupMedicationAutocomplete(categoryId, inputEl);
-                }
+                if (inputEl) inputEl.focus();
             }, 100);
         };
 
@@ -229,6 +227,44 @@ export class HospitalPrescriptionModal {
         };
     }
 
+    // ── Formulário linear em caixas (medicamentos e hidratação) ───────
+    _isOrderCategory(categoryId) {
+        return HospitalPrescriptionView.CATEGORIES.find(c => c.id === categoryId)?.simple === false;
+    }
+
+    _openOrderForm(categoryId, formArea, order, isEdit, original = null) {
+        const form = new HospOrderForm({
+            root: formArea,
+            order,
+            isEdit,
+            getPatient: () => ({
+                weightKg: this.container.querySelector('#hosp-presc-weight')?.value,
+                heightCm: this.container.querySelector('#hosp-presc-height')?.value,
+            }),
+            attachAutocomplete: (inputEl, resultsEl, onPick) => this._setupMedicationAutocomplete(categoryId, inputEl, resultsEl, onPick),
+            onCancel: () => window.__hospHideForm(categoryId),
+            onSubmit: ({ fields, meta }) => {
+                const item = {
+                    category: categoryId,
+                    ...fields,
+                    is_special_request: meta.special,
+                    is_high_alert: meta.highAlert,
+                    lista_344: meta.lista,
+                    justification: meta.justification || original?.justification || null,
+                    schedule: original?.schedule || [],
+                    administered: original?.administered || false,
+                };
+                if (isEdit && this._editingItemIndex >= 0) this.items[this._editingItemIndex] = item;
+                else this.items.push(item);
+                this._editingItemIndex = -1;
+                window.__hospHideForm(categoryId);
+                this.refreshList();
+                Toast.success(`${item.name} ${isEdit ? 'atualizado' : 'adicionado'}.`);
+            },
+        });
+        form.render();
+    }
+
     // ── Collect form data from inline fields ──────────────────────────
     _collectFormData(categoryId) {
         const cat = HospitalPrescriptionView.CATEGORIES.find(c => c.id === categoryId);
@@ -287,8 +323,7 @@ export class HospitalPrescriptionModal {
     // ── Contextual Medication Autocomplete (Hospitalar) ─────────────────
     // Por defeito: apenas padronizados da instituição.
     // Modo excepcional: inclui catálogo global com justificativa obrigatória.
-    _setupMedicationAutocomplete(categoryId, inputEl) {
-        const resultsContainer = this.container.querySelector(`#search-results-${categoryId}`);
+    _setupMedicationAutocomplete(categoryId, inputEl, resultsContainer, onPick) {
         let timeout = null;
         let exceptionalMode = false; // activado por botão quando não há padronizados
 
@@ -413,9 +448,9 @@ export class HospitalPrescriptionModal {
                         el.onclick = () => {
                             if (el.dataset.source === 'global_exceptional') {
                                 // Requer justificativa clínica antes de aceitar
-                                this._showJustificationModal(el, categoryId, inputEl, resultsContainer);
+                                this._showJustificationModal(el, categoryId, inputEl, resultsContainer, onPick);
                             } else {
-                                this._selectMedOption(el, categoryId, inputEl, resultsContainer);
+                                this._selectMedOption(el, categoryId, inputEl, resultsContainer, onPick);
                             }
                         };
                     });
@@ -448,7 +483,16 @@ export class HospitalPrescriptionModal {
     }
 
     // ── Seleciona opção padronizada diretamente ──────────────────────────
-    _selectMedOption(el, categoryId, inputEl, resultsContainer) {
+    _pickPayload(el, justification = null) {
+        return {
+            name: el.dataset.name, dose: el.dataset.dose,
+            special: el.dataset.special === 'true', highAlert: el.dataset.highAlert === 'true',
+            lista: el.dataset.lista344 || null, justification,
+        };
+    }
+
+    _selectMedOption(el, categoryId, inputEl, resultsContainer, onPick) {
+        if (onPick) { onPick(this._pickPayload(el)); resultsContainer.classList.add('hidden'); return; }
         inputEl.value = el.dataset.name;
         const doseInput = this.container.querySelector(`#field-dose-${categoryId}`);
         if (doseInput && !doseInput.value) doseInput.value = el.dataset.dose;
@@ -477,7 +521,7 @@ export class HospitalPrescriptionModal {
     }
 
     // ── Modal de justificativa clínica para prescrição excepcional ───────
-    _showJustificationModal(el, categoryId, inputEl, resultsContainer) {
+    _showJustificationModal(el, categoryId, inputEl, resultsContainer, onPick) {
         const itemName = el.dataset.name;
 
         // Remove justificativa anterior se existir
@@ -508,6 +552,12 @@ export class HospitalPrescriptionModal {
                 return;
             }
 
+            if (onPick) {
+                onPick(this._pickPayload(el, justText));
+                justBlock.remove();
+                Toast.info('Prescrição excepcional confirmada com justificativa.', 4000);
+                return;
+            }
             // Preenche campo e marca como especial
             inputEl.value = itemName;
             const doseInput = this.container.querySelector(`#field-dose-${categoryId}`);
@@ -600,12 +650,13 @@ export class HospitalPrescriptionModal {
         }
 
         const weight = this.container.querySelector('#hosp-presc-weight')?.value || '';
+        const height = this.container.querySelector('#hosp-presc-height')?.value || '';
         const bed = this.container.querySelector('#hosp-presc-bed')?.value?.trim() || '';
         const instructions = this.container.querySelector('#hosp-presc-instructions')?.value?.trim() || '';
 
         const prescription = {
             items: this.items.map(it => ({ ...it })),
-            weight, bed, instructions,
+            weight, height, bed, instructions,
             createdAt: new Date().toISOString(),
             patient: {
                 name: this.patientData?.name || '',

@@ -1,0 +1,78 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { computeQuantity, bsaMosteller, diluentKind, checkDiluent, checkMaxDose, validateOrder, composeOrderText, orderToItemFields, dosesPerDayFromLabel, num } from './hospOrder.js';
+
+const P = { weightKg: 70, heightCm: 170 };
+
+test('num aceita vírgula e milhar', () => {
+    assert.equal(num('0,5'), 0.5);
+    assert.equal(num('1.000'), 1000);
+    assert.equal(num(''), null);
+});
+
+test('quantidade: total, por kg, mL/kg, por m²', () => {
+    assert.equal(computeQuantity({ mode: 'total', value: '1', unit: 'g' }, P).text, '1 g');
+    assert.equal(computeQuantity({ mode: 'kg', value: '15', unit: 'mg' }, P).text, '1050 mg');
+    assert.equal(computeQuantity({ mode: 'ml_kg', value: '10' }, P).text, '700 mL');
+    const bsa = bsaMosteller(70, 170);
+    assert.ok(Math.abs(bsa - 1.8181) < 0.001);
+    assert.equal(computeQuantity({ mode: 'm2', value: '100', unit: 'mg' }, P).text, '181,81 mg');
+    assert.equal(computeQuantity({ mode: 'kg', value: '15', unit: 'mg' }, {}).ok, false);
+    assert.equal(computeQuantity({ mode: 'm2', value: '100', unit: 'mg' }, { weightKg: 70 }).ok, false);
+    assert.equal(computeQuantity({ mode: 'total', value: '0', unit: 'g' }, P).ok, false);
+});
+
+test('natureza do diluente e regras por via', () => {
+    assert.equal(diluentKind('Água para injetáveis'), 'agua_inj');
+    assert.equal(diluentKind('Água bidestilada'), 'agua_inj');
+    assert.equal(diluentKind('Água potável'), 'agua_potavel');
+    assert.equal(diluentKind('SF 0,9%'), 'solucao');
+    assert.equal(diluentKind('Soro glicofisiológico'), 'solucao');
+    assert.equal(diluentKind('Glicose 5%'), 'solucao');
+    assert.equal(diluentKind('Lidocaína 1%'), 'lidocaina');
+    assert.equal(checkDiluent('Lidocaína 1%', 'EV')[0].level, 'danger');
+    assert.deepEqual(checkDiluent('Lidocaína 1%', 'IM'), []);
+    assert.equal(checkDiluent('Água potável', 'EV')[0].level, 'danger');
+    assert.deepEqual(checkDiluent('Água potável', 'Sonda'), []);
+});
+
+test('dose máxima por dose e por dia', () => {
+    const c = computeQuantity({ mode: 'total', value: '2', unit: 'g' }, P);
+    assert.equal(checkMaxDose(c, { value: 1, unit: 'g', per: 'dose' }, '8/8h').level, 'danger');
+    assert.equal(checkMaxDose(c, { value: 4, unit: 'g', per: 'dose' }, '8/8h'), null);
+    assert.equal(checkMaxDose(c, { value: 4, unit: 'g', per: 'dia' }, '8/8h').level, 'danger'); // 6 g/dia
+    assert.equal(checkMaxDose(c, { value: 8, unit: 'g', per: 'dia' }, '8/8h'), null);
+    assert.equal(checkMaxDose(c, { value: 4, unit: 'g', per: 'dia' }, 'Contínua').level, 'info');
+    assert.equal(dosesPerDayFromLabel('6/6h'), 4);
+});
+
+const simple = () => ({
+    kind: 'simple', components: [{ name: 'Ceftriaxona', qty: { mode: 'total', value: '1', unit: 'g' } }],
+    diluent: { name: 'SF 0,9%', volume_ml: '100' }, via: 'EV', frequency: '12/12h', speed: { mode: 'time', value: '30', unit: 'min' }, observation: '',
+});
+
+test('validação: volume do diluente obrigatório nas duas lógicas', () => {
+    assert.deepEqual(validateOrder(simple(), P).errors, []);
+    const s = simple(); s.diluent.volume_ml = '';
+    assert.ok(validateOrder(s, P).errors.some((e) => /volume/i.test(e)));
+    const m = { ...simple(), kind: 'mix', components: [simple().components[0], { name: 'Gentamicina', qty: { mode: 'kg', value: '5', unit: 'mg' } }] };
+    assert.deepEqual(validateOrder(m, P).errors, []);
+    m.diluent.volume_ml = '0';
+    assert.ok(validateOrder(m, P).errors.some((e) => /volume/i.test(e)));
+});
+
+test('solução como medicação: diluente opcional', () => {
+    const o = { kind: 'simple', med_is_solution: true, components: [{ name: 'Soro Fisiológico 0,9%', qty: { mode: 'total', value: '500', unit: 'mL' } }], diluent: {}, via: 'EV', frequency: '8/8h' };
+    assert.deepEqual(validateOrder(o, P).errors, []);
+});
+
+test('frase e campos compatíveis com o item antigo', () => {
+    assert.equal(composeOrderText(simple(), P), 'Ceftriaxona 1 g em SF 0,9% 100 mL, EV, 12/12h, em 30 min');
+    const m = { ...simple(), kind: 'mix', components: [simple().components[0], { name: 'Gentamicina', qty: { mode: 'kg', value: '5', unit: 'mg' } }] };
+    assert.equal(composeOrderText(m, P), 'SF 0,9% 100 mL { Ceftriaxona 1 g, Gentamicina 350 mg (5 mg/kg) }, EV, 12/12h, em 30 min');
+    const f = orderToItemFields(m, P);
+    assert.equal(f.name, 'Ceftriaxona + Gentamicina');
+    assert.equal(f.dose, '1 g + 350 mg');
+    assert.equal(f.diluent, 'SF 0,9% 100 mL');
+    assert.equal(f.speed, 'em 30 min');
+});
