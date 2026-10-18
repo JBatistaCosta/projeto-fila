@@ -79,6 +79,27 @@ export const DOSE_MAXIMA = [
         trecho: 'Para quimioterapia com alto potencial de levar a enjoos pode ser administrada uma dose oral única de até 24 mg',
         status: 'a_conferir',
     },
+    {
+        ativo: 'ceftriaxona', via: ['EV', 'IM'], publico: 'adulto',
+        por_dia: { valor: 4, unidade: 'g' },
+        fonte: 'Bula para o profissional de saúde · Ceftriaxona sódica / Triaxin, pó para solução injetável IM 500 mg e 1 g (item 8, Posologia; PDF enviado em 18/10/2026)',
+        trecho: 'Adultos e crianças acima de 12 anos: a dose usual é de 1 – 2 g de ceftriaxona sódica em dose única diária (cada 24 horas). Em casos graves ou em infecções causadas por patógenos moderadamente sensíveis, a dose pode ser elevada para 4 g, uma vez ao dia.',
+        status: 'a_conferir',
+    },
+    {
+        ativo: 'ceftriaxona', via: ['EV', 'IM'], publico: 'pediatrico',
+        por_dose: { valor: 4, unidade: 'g' },
+        fonte: 'Bula para o profissional de saúde · Ceftriaxona sódica / Triaxin, pó para solução injetável IM 500 mg e 1 g (item 8, meningite; PDF enviado em 18/10/2026). Recém-nascidos até 14 dias: não ultrapassar 50 mg/kg.',
+        trecho: 'Meningite: na meningite bacteriana de lactentes e crianças, deve-se iniciar o tratamento com 100 mg/kg em dose única diária (dose máxima de 4 g).',
+        status: 'a_conferir',
+    },
+    {
+        ativo: 'cefazolina', via: ['EV', 'IM'], publico: 'adulto',
+        por_dia: { valor: 6, unidade: 'g' },
+        fonte: 'Bula para o profissional de saúde · Cefazolina sódica, pó para solução injetável 1 g (União Química e outro fabricante; item 8, Posologia; PDFs enviados em 18/10/2026)',
+        trecho: 'Limite de dose para adultos: 6 g por dia, embora em raras ocasiões doses de até 12 g por dia foram utilizadas.',
+        status: 'a_conferir',
+    },
 ];
 
 /** Idade (anos) abaixo da qual vale a linha pediátrica. */
