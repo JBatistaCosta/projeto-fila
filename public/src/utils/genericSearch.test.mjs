@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
-import { slug, matchCatalog, genericPresentations, queryTermFor } from './genericSearch.js';
+import { slug, matchCatalog, genericPresentations, queryTermFor, genericizeResults } from './genericSearch.js';
 import { profileToMedData } from './profileAdapter.js';
 
 const require = createRequire(import.meta.url);
@@ -64,4 +64,22 @@ test('adapter leva os nomes dos ativos e ignora veículo', () => {
     const d = profileToMedData({ cmed: { name: 'X' }, regexmed: { ativos: [{ nome: 'Dipirona', tipo: 'ativo' }, { nome: 'Água', tipo: 'veiculo' }] } });
     assert.deepEqual(d.ativos_nomes, ['Dipirona']);
     assert.deepEqual(profileToMedData({ cmed: { name: 'X' } }).ativos_nomes, []);
+});
+
+test('genericizeResults: marca vira o ativo, apresentações iguais se juntam, sem ficha fica como está', () => {
+    const r = (id, source, ativos, c, f, v, trade) => ({ source, id, data: { name: trade, trade_name: trade, concentration: c, form: f, unit_volume: v, ativos_nomes: ativos } });
+    const out = genericizeResults([
+        r('1', 'institutional', ['Dipirona'], '500 mg/mL', 'Solução injetável', '2 mL', 'Novalgina'),
+        r('2', 'institutional', ['Dipirona'], '500 mg/mL', 'Solução injetável', '2 mL', 'Anador'),
+        r('3', 'institutional', ['Dipirona'], '500 mg', 'Comprimido', '', 'Dorflex'),
+        r('4', 'global_exceptional', ['Dipirona'], '500 mg/mL', 'Solução injetável', '2 mL', 'Outra'),
+        r('5', 'institutional', ['Clavulanato', 'Amoxicilina'], '500 mg + 125 mg', 'Comprimido', '', 'Clavulin'),
+        r('6', 'institutional', ['Planta X'], '', 'Chá', '', 'Chá X'),
+        r('7', 'institutional', [], '', '', '', 'Sem ativo'),
+    ], CAT);
+    assert.deepEqual(out.map(o => [o.id, o.data.name, o.data.generic_count]), [
+        ['1', 'Dipirona', 2], ['3', 'Dipirona', 1], ['4', 'Dipirona', 1],
+        ['5', 'Amoxicilina + Clavulanato', 1], ['6', 'Chá X', undefined], ['7', 'Sem ativo', undefined],
+    ]);
+    assert.equal(out[0].data.trade_name, null);
 });

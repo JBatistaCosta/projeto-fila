@@ -9,9 +9,10 @@ import { db } from '../config/firebase.js';
 import { collection, query, where, getDocs, limit, doc, getDoc } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
 import { getActiveCatalogRef } from '../services/catalogResolver.js';
 import { getPrescriptionItemBadgeHtml, createStandardizedAlertHtml, getSourceBadgeHtml, createJustificationModalHtml } from '../modules/prescriptionModule.js';
-import { searchMedications, loadInstitutionalStandardizedIds } from '../services/medicationSearchService.js';
+import { searchMedications, loadInstitutionalStandardizedIds, loadActiveCatalog } from '../services/medicationSearchService.js';
 import { formatMedicalName } from '../modules/catalogModule.js';
 import { formatBrandName } from '../utils/medicalName.js';
+import { genericizeResults } from '../utils/genericSearch.js';
 export class HospitalPrescriptionModal {
     constructor(firebaseUserId) {
         this.userId = firebaseUserId;
@@ -301,12 +302,14 @@ export class HospitalPrescriptionModal {
                 const institutionId = window.state?.establishmentId ?? null;
 
                 try {
-                    const results = await searchMedications(term, 'prescricao', {
+                    let results = await searchMedications(term, 'prescricao', {
                         userId: null,
                         institutionId,
                         includeGlobal: exceptionalMode,
                         institutionalCache: this._institutionalIds,
                     });
+                    // O item prescrito é o princípio ativo/associação (apresentação distinta); a marca só serve para achá-lo
+                    results = genericizeResults(results, await loadActiveCatalog());
 
                     // Header do modo excepcional
                     let modeHeader = '';
@@ -375,6 +378,7 @@ export class HospitalPrescriptionModal {
                                 ? `<span class="bg-rose-100 text-rose-700 px-1 py-0.5 rounded text-[9px] font-bold ml-1">ALTO RISCO</span>`
                                 : '';
                             const tradeDisplay = v.trade_name ? formatBrandName(v.trade_name) : formatMedicalName(v.name || '');
+                            const nProdutos = v.generic_count > 1 ? `${v.generic_count} produtos` : '';
                             const isExceptional = source === 'global_exceptional';
 
                             html += `
@@ -389,7 +393,7 @@ export class HospitalPrescriptionModal {
                                 </div>
                                 <div class="text-[10px] text-slate-500 flex justify-between">
                                     <span>${v.concentration || ''} ${v.form || ''} ${v.unit_volume ? '(' + v.unit_volume + ')' : ''}</span>
-                                    <span>${v.default_manufacturer || ''}</span>
+                                    <span>${nProdutos || v.default_manufacturer || ''}</span>
                                 </div>
                             </div>`;
                         });
