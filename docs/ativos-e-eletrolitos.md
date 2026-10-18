@@ -78,3 +78,10 @@ O Sync grava `regexmed.calculo` (volume, kcal/L, kcal por embalagem, osmolaridad
 - **Mistura**: só se coincide (±2%) com uma solução padrão; assim a ordem trocada das concentrações na CMED é corrigida pela composição conhecida.
 - Fora disso (UI, mEq, mcg, sem volume, nutrição parenteral, fármacos): em branco. Glicose sem hidratação = monoidratada (3,4 kcal/g).
 Na tela do medicamento (bloco "Ativos principais") o `calculo` aparece em "Composição calculada", marcado como teórico (`public/src/utils/calculoSolucao.js`). Editar os ativos à mão não apaga nem muda esse bloco.
+
+## Na⁺/K⁺ do sal de fármacos injetáveis (`regexmed.sais_ions`, `functions/saisFarmacos.js`)
+Só injetáveis (apresentação com "Inj", "Pó Liof" ou "Pó p/ Sol"); comprimidos não têm impacto clínico por sódio do sal.
+- Valor **por grama da base** (a dose da receita é da base): mEq/g = nº de Na/K no sal × 1000 ÷ massa da base. Massas da base do PubChem; ceftriaxona confere com a bula (3,6 mEq/g). Demais: conferir com as bulas.
+- Tabela (17): ceftriaxona 3,61 · ampicilina 2,86 · sulbactam 4,29 · amoxicilina 2,74 · ác. clavulânico (K) 5,02 · piperacilina 1,93 · tazobactam 3,33 · cefazolina 2,20 · cefalotina 2,52 · cefoxitina 2,34 · benzilpenicilina (K) 2,99 · oxacilina 2,49 · pantoprazol 2,61 · esomeprazol 2,90 · fenitoína 3,96 · aciclovir 4,44 · ganciclovir 3,92.
+- Associações aceitas: ampicilina+sulbactam, amoxicilina+clavulanato, piperacilina+tazobactam (a CMED pode trocar a ordem das doses: o antibiótico fica com a maior).
+- Fica em branco: dose em UI (ex.: benzilpenicilina 5.000.000 UI), nome com forma que não é o sal (benzatina, procaína), outras associações, comprimidos.

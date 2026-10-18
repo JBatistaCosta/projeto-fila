@@ -17,6 +17,7 @@ const logger = require("firebase-functions/logger");
 const { stripBrandNoise, applyBrandWords } = require("./brandNames.js");
 const { ativosDoNome } = require("./ativos.js");
 const { calcularApresentacao } = require("./solucoes.js");
+const { calcularSaisFarmaco } = require("./saisFarmacos.js");
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Helpers de normalização
@@ -263,6 +264,16 @@ function applyCalculoPlan(regexmed, had, cmedDoc) {
     }
 }
 
+/** Na⁺/K⁺ do sal de fármacos injetáveis (regexmed.sais_ions): só quando a dose da apresentação é segura (ver saisFarmacos.js). */
+function applySaisPlan(regexmed, had, cmedDoc) {
+    const sais = calcularSaisFarmaco(cmedDoc);
+    if (sais) {
+        if (JSON.stringify(sais) !== JSON.stringify(had.sais_ions)) regexmed.sais_ions = sais;
+    } else if (had.sais_ions !== undefined) {
+        regexmed.sais_ions = FieldValue.delete();
+    }
+}
+
 /**
  * Decide o que gravar no perfil de um item do CMED. Pura (não lê nem grava nada).
  *
@@ -280,6 +291,7 @@ function planProfileRegexmed(cmedDoc, existing, versionId) {
         regexmed.first_seen_version = versionId;
         applyAtivosPlan(regexmed, {}, regexmed.name);
         applyCalculoPlan(regexmed, {}, cmedDoc);
+        applySaisPlan(regexmed, {}, cmedDoc);
         return { kind: 'added', regexmed, nameReview: false };
     }
 
@@ -295,6 +307,7 @@ function planProfileRegexmed(cmedDoc, existing, versionId) {
     if (had.first_seen_version === undefined) regexmed.first_seen_version = old.source_version_id ?? versionId;
     applyAtivosPlan(regexmed, had, regexmed.name ?? systemName);
     applyCalculoPlan(regexmed, had, cmedDoc);
+    applySaisPlan(regexmed, had, cmedDoc);
 
     // A CMED passou a usar outro nome? Fica para revisão; o nome do sistema não muda.
     // Só mudança de maiúscula, acento, separador ou ordem das substâncias não conta.
@@ -654,6 +667,7 @@ module.exports = {
     planProfileRegexmed,
     planAtivos,
     applyCalculoPlan,
+    applySaisPlan,
     presentableName,
     presentableTradeName,
     nameKey,
