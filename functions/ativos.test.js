@@ -198,3 +198,17 @@ test('eletrólito separa cátion e ânion com mEq/g de cada', () => {
     const [c] = ativosDoNome('Sulfato de Magnésio').ativos;
     assert.deepEqual(c.ions.map((i) => [i.simbolo, i.carga]), [['Mg', 2], ['SO4', -2]]);
 });
+
+test('eletrólitos novos: hidróxidos, óxido, gluconato, acetato de Mg e glicerofosfato', () => {
+    const mEq = (n) => ativosDoNome(n).ativos[0].ions?.[0].mEq_por_g;
+    assert.equal(mEq('Hidróxido de Sódio'), 25);
+    assert.equal(mEq('Hidróxido de Magnésio'), 34.29);
+    assert.equal(mEq('Óxido de Magnésio'), 49.63);
+    assert.equal(mEq('Gliconato de Sódio'), 4.58);
+    assert.equal(ativosDoNome('Hidróxido de Magnésio').ativos[0].ions[1].simbolo, 'OH');
+    // forma comercial varia: sem hidratação no nome não calcula mEq, mas o ativo continua gravável (média)
+    const g = ativosDoNome('Glicerofosfato de Sódio');
+    assert.equal(g.confianca, 'media');
+    assert.equal(g.ativos[0].ions, undefined);
+    assert.equal(ativosDoNome('Acetato de Magnésio Tetraidratado').ativos[0].massa_molar, 214.45);
+});
