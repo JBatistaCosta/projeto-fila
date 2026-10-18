@@ -39,6 +39,13 @@ Bulas profissionais enviadas por João (Bulário da Anvisa), lidas com `scripts/
 - **Ceftriaxona** (Triaxin e genérico, pó IM 500 mg/1 g): adulto até 4 g/dia ("pode ser elevada para 4 g, uma vez ao dia"); criança com meningite: 100 mg/kg/dia, dose máxima de 4 g; recém-nascido até 14 dias: não ultrapassar 50 mg/kg (só na fonte da linha, ainda sem regra própria). A bula enviada é da apresentação IM; a posologia geral vale também para EV, mas conferir a bula EV.
 - **Cefazolina** (dois genéricos 1 g): adulto 6 g/dia ("Limite de dose para adultos"; já usaram até 12 g/dia em raras ocasiões).
 
+## Regras clínicas além da dose máxima (18/10/2026)
+`public/src/data/regrasClinicas.js` (cada regra com fonte, trecho e `status: 'a_conferir'`) + `checkClinicalRules` em `hospOrder.js`, chamada por `validateOrder`. Só aparece como aviso amarelo (nunca bloqueia). Tipos:
+- `incompativel`: ativos que não devem ir na mesma mistura (Lógica 2). Ceftriaxona × gentamicina, amicacina, tobramicina, estreptomicina, vancomicina, fluconazol, ansacrina.
+- `neonato_calcio`: ceftriaxona em recém-nascido (até 28 dias) com diluente ou componente com cálcio/Ringer. Precisa da idade do paciente.
+- `idoso_limite`: cefazolina acima de 75 anos, limite de 500 mg por dose e no máximo a cada 8 h.
+Resumo completo das bulas (indicações, esquemas, rim, duração): `/mnt/project-files/dose-maxima/ceftriaxona-cefazolina-esquemas.md`. Ajuste por função renal, duração e profilaxia cirúrgica ainda não são modelados (pedem creatinina/depuração no cabeçalho).
+
 ## Limites conhecidos
 - Algumas linhas vêm de bulas orais; por isso `via` restringe (ex.: paracetamol só VO/sonda; a dose EV não está na tabela).
 - Dose de ataque, ajuste por função renal e velocidade máxima de infusão não estão modelados.

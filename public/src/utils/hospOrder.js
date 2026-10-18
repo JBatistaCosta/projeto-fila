@@ -6,6 +6,7 @@
 
 import { normalizeText } from './medFuzzy.js';
 import { DOSE_MAXIMA, IDADE_PEDIATRICA } from '../data/doseMaxima.js';
+import { REGRAS_CLINICAS } from '../data/regrasClinicas.js';
 
 /** Modos da quantidade. `base` é o que multiplica o valor digitado. */
 export const QTY_MODES = {
@@ -170,6 +171,7 @@ export function validateOrder(order, patient = {}) {
     comps.forEach((c) => {
         for (const w of checkTableMaxDose(computeQuantity(c.qty, patient), c.name, order?.via, patient, order?.frequency)) warnings.push(w.message);
     });
+    for (const m of checkClinicalRules(order, patient)) warnings.push(m);
     if (order?.max_dose && order.kind === 'simple' && comps[0]) {
         const w = checkMaxDose(computeQuantity(comps[0].qty, patient), order.max_dose, order.frequency);
         if (w) (w.level === 'danger' ? warnings : warnings).push(w.message);
@@ -260,6 +262,40 @@ export function checkTableMaxDose(computed, ativoName, via, patient = {}, freque
                 const perKg = (computed.value * f * n) / w;
                 if (perKg > r.por_kg_dia.valor) out.push(tag(`Acima da dose máxima: ${fmt(perKg)} ${r.por_kg_dia.unidade}/kg/dia (limite ${fmt(r.por_kg_dia.valor)})`));
             }
+        }
+    }
+    return out;
+}
+
+const slugAtivo = (name) => normalizeText(name).replace(/ /g, '_');
+
+/**
+ * Avisos de regras clínicas da tabela (incompatibilidade na mistura, recém-nascido com cálcio, limite de idoso). Nunca bloqueia.
+ * @returns {string[]} mensagens
+ */
+export function checkClinicalRules(order, patient = {}) {
+    const comps = order?.components || [];
+    const slugs = comps.map((c) => slugAtivo(c?.name));
+    const out = [];
+    const tag = (r, m) => `${m} (referência: ${r.fonte}; a conferir com a bula oficial)`;
+    const age = patient.ageYears;
+    const hasAge = age !== null && age !== undefined && age !== '';
+    for (const r of REGRAS_CLINICAS) {
+        const idx = slugs.indexOf(r.ativo);
+        if (idx < 0) continue;
+        if (r.tipo === 'incompativel') {
+            const achados = r.com.filter((s) => slugs.includes(s));
+            if (achados.length) out.push(tag(r, r.mensagem.replace('{com}', achados.map((s) => s.replace(/_/g, ' ')).join(', '))));
+        } else if (r.tipo === 'neonato_calcio') {
+            const recemNascido = hasAge && Number(age) * 365 <= r.ate_dias;
+            const textos = [order?.diluent?.name, ...comps.map((c) => c?.name)].map((x) => normalizeText(x || ''));
+            if (recemNascido && textos.some((x) => /calcio|ringer/.test(x))) out.push(tag(r, r.mensagem));
+        } else if (r.tipo === 'idoso_limite') {
+            if (!hasAge || Number(age) <= r.anos) continue;
+            const q = computeQuantity(comps[idx].qty, patient);
+            const n = dosesPerDayFromLabel(order?.frequency);
+            const x = q.ok ? checkMaxDose(q, { value: r.por_dose.valor, unit: r.por_dose.unidade, per: 'dose' }, order?.frequency) : null;
+            if (x?.level === 'danger' || (n && n > r.max_doses_dia)) out.push(tag(r, r.mensagem));
         }
     }
     return out;

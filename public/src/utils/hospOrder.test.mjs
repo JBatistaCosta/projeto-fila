@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { computeQuantity, bsaMosteller, diluentKind, checkDiluent, checkMaxDose, validateOrder, composeOrderText, orderToItemFields, dosesPerDayFromLabel, num } from './hospOrder.js';
+import { REGRAS_CLINICAS } from '../data/regrasClinicas.js';
+import { checkClinicalRules, computeQuantity, bsaMosteller, diluentKind, checkDiluent, checkMaxDose, validateOrder, composeOrderText, orderToItemFields, dosesPerDayFromLabel, num } from './hospOrder.js';
 
 const P = { weightKg: 70, heightCm: 170 };
 
@@ -120,4 +121,45 @@ test('tabela: aviso quando passa do limite diário ou por kg', () => {
     // paracetamol VO 1,5 g por dose passa de 1000 mg/dose
     const par = computeQuantity({ mode: 'total', value: '1,5', unit: 'g' }, P);
     assert.equal(checkTableMaxDose(par, 'Paracetamol', 'VO', { ...P, ageYears: 30 }, '6/6h').length >= 1, true);
+});
+
+const mixOf = (names, extra = {}) => ({
+    kind: 'mix', via: 'EV', frequency: '8/8h', diluent: { name: 'Soro Fisiológico 0,9%', volume_ml: '100' },
+    components: names.map((n) => ({ name: n, qty: { mode: 'total', value: '1', unit: 'g' } })), ...extra,
+});
+
+test('regras clínicas: toda regra tem fonte, trecho e status a_conferir', () => {
+    for (const r of REGRAS_CLINICAS) {
+        assert.ok(r.fonte && r.trecho && r.mensagem, r.ativo);
+        assert.equal(r.status, 'a_conferir');
+    }
+});
+
+test('regras clínicas: ceftriaxona com aminoglicosídeo ou vancomicina na mesma mistura avisa', () => {
+    const w = checkClinicalRules(mixOf(['Ceftriaxona', 'Gentamicina']), P);
+    assert.equal(w.length, 1);
+    assert.match(w[0], /incompatível com gentamicina/);
+    assert.equal(checkClinicalRules(mixOf(['Ceftriaxona', 'Dipirona']), P).length, 0);
+});
+
+test('regras clínicas: recém-nascido com ceftriaxona e solução com cálcio', () => {
+    const ord = { ...mixOf(['Ceftriaxona']), kind: 'simple', diluent: { name: 'Ringer Lactato', volume_ml: '100' } };
+    assert.equal(checkClinicalRules(ord, { ...P, ageYears: 10 / 365 }).length, 1);
+    assert.equal(checkClinicalRules(ord, { ...P, ageYears: 2 }).length, 0);
+    assert.equal(checkClinicalRules(ord, P).length, 0);
+});
+
+test('regras clínicas: cefazolina em idoso acima de 75 anos', () => {
+    const base = { ...mixOf(['Cefazolina']), kind: 'simple' };
+    const alto = { ...base, components: [{ name: 'Cefazolina', qty: { mode: 'total', value: '1', unit: 'g' } }] };
+    assert.equal(checkClinicalRules(alto, { ...P, ageYears: 80 }).length, 1);
+    assert.equal(checkClinicalRules(alto, { ...P, ageYears: 60 }).length, 0);
+    const ok = { ...base, components: [{ name: 'Cefazolina', qty: { mode: 'total', value: '500', unit: 'mg' } }] };
+    assert.equal(checkClinicalRules(ok, { ...P, ageYears: 80 }).length, 0);
+});
+
+test('validateOrder inclui os avisos das regras clínicas, sem virar erro', () => {
+    const r = validateOrder(mixOf(['Ceftriaxona', 'Vancomicina']), P);
+    assert.equal(r.errors.length, 0);
+    assert.ok(r.warnings.some((m) => /incompatível com vancomicina/.test(m)));
 });
