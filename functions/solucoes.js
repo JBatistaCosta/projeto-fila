@@ -15,6 +15,9 @@ const SUBSTANCIAS = {
     'cloreto de potassio': { massa_molar: 74.55, particulas: 2 },
     'cloreto de calcio diidratado': { massa_molar: 147.01, particulas: 3 },
     'lactato de sodio': { massa_molar: 112.06, particulas: 2 },
+    'bicarbonato de sodio': { massa_molar: 84.01, particulas: 2 },
+    'acetato de sodio': { massa_molar: 82.03, particulas: 2 },
+    'acetato de potassio': { massa_molar: 98.14, particulas: 2 },
 };
 
 /** Soluções padrão: composição em g por litro. `aliases` servem só para busca e rótulo. */
@@ -53,4 +56,102 @@ function calcularSolucao(componentes) {
     return { kcal_por_L: temKcal ? arredonda(kcal, 0) : null, osmolaridade_mOsm_L: arredonda(osm, 0), mEq_por_L: mEq };
 }
 
-module.exports = { SUBSTANCIAS, SOLUCOES_PADRAO, calcularSolucao };
+const semAcento = (t) => String(t ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/\s+/g, ' ').trim();
+
+/** Nome da substância na CMED (sem acento) → chave de SUBSTANCIAS. Glicose sem hidratação = monoidratada (como nos rótulos de soro). */
+const NOME_PARA_CHAVE = {
+    'glicose': 'glicose monoidratada', 'dextrose': 'glicose monoidratada', 'glicose monoidratada': 'glicose monoidratada',
+    'glicose anidra': 'glicose anidra',
+    'cloreto de sodio': 'cloreto de sodio', 'cloreto de potassio': 'cloreto de potassio',
+    'lactato de sodio': 'lactato de sodio', 'bicarbonato de sodio': 'bicarbonato de sodio',
+    'acetato de sodio': 'acetato de sodio', 'acetato de potassio': 'acetato de potassio',
+};
+/** Só entram em misturas que coincidem com uma solução padrão (a hidratação não vem na CMED). */
+const NOME_SO_EM_SOLUCAO_PADRAO = { 'cloreto de calcio': 'cloreto de calcio diidratado' };
+
+/** "5%" → 50 g/L; "50mg/mL" → 50 g/L; "0.1g/mL" → 100 g/L. Outras unidades (UI, mEq, mcg...) → null. */
+function concentracaoGPorL(texto) {
+    const m = /^(\d+(?:[.,]\d+)?)\s*(%|mg\/mL|g\/mL|g\/L)$/i.exec(String(texto ?? '').trim());
+    if (!m) return null;
+    const n = parseFloat(m[1].replace(',', '.'));
+    const u = m[2].toLowerCase();
+    if (!(n > 0)) return null;
+    if (u === '%') return n * 10;
+    if (u === 'mg/ml' || u === 'g/l') return n;
+    return n * 1000;
+}
+
+/** "500mL" → 500; "1L" → 1000. */
+function volumeEmMl(texto) {
+    const m = /^(\d+(?:[.,]\d+)?)\s*(mL|L)$/i.exec(String(texto ?? '').trim());
+    if (!m) return null;
+    const n = parseFloat(m[1].replace(',', '.'));
+    return n > 0 ? (m[2].toLowerCase() === 'l' ? n * 1000 : n) : null;
+}
+
+function permutacoes(a) {
+    if (a.length <= 1) return [a];
+    return a.flatMap((x, i) => permutacoes([...a.slice(0, i), ...a.slice(i + 1)]).map((r) => [x, ...r]));
+}
+
+/** Acha a única solução padrão cuja composição coincide (±2%) com alguma ordem dos valores; resolve a ordem trocada da CMED. */
+function acharSolucaoPadrao(chaves, valores) {
+    const achados = [];
+    for (const [id, sol] of Object.entries(SOLUCOES_PADRAO)) {
+        if (sol.componentes.length !== chaves.length) continue;
+        const alvo = new Map(sol.componentes);
+        if (!chaves.every((c) => alvo.has(c))) continue;
+        for (const perm of permutacoes(valores)) {
+            if (chaves.every((c, i) => Math.abs(perm[i] - alvo.get(c)) <= alvo.get(c) * 0.02)) achados.push({ id, valores: perm });
+        }
+    }
+    const ids = new Set(achados.map((a) => a.id));
+    // mais de uma ordem possível (ex.: valores iguais) só vale se der na mesma solução e na mesma atribuição
+    if (ids.size !== 1) return null;
+    const distintas = new Set(achados.map((a) => a.valores.join('|')));
+    return distintas.size === 1 ? achados[0] : null;
+}
+
+/**
+ * Cálculo para uma apresentação da CMED. Só devolve valor quando os dados são seguros:
+ * - uma substância reconhecida, com concentração em %, mg/mL, g/mL ou g/L e volume na apresentação; ou
+ * - uma mistura que coincide com uma solução padrão (a ordem das concentrações na CMED pode estar trocada).
+ * Caso contrário devolve null (fica em branco).
+ * @returns {null|{volume_mL:number, kcal_por_L:number|null, kcal_por_embalagem:number|null, osmolaridade_mOsm_L:number, mEq_por_L:object, base:string}}
+ */
+function calcularApresentacao(cmed) {
+    const subs = Array.isArray(cmed?.substances_detailed) ? cmed.substances_detailed : [];
+    const lista = Array.isArray(cmed?.concentration_list) ? cmed.concentration_list : [];
+    const volume = volumeEmMl(cmed?.unit_volume);
+    if (!subs.length || subs.length !== lista.length || !volume) return null;
+    const valores = lista.map(concentracaoGPorL);
+    if (valores.some((v) => v === null)) return null;
+    const nomes = subs.map((x) => semAcento(x?.name));
+
+    let componentes;
+    let base;
+    if (subs.length === 1) {
+        const chave = NOME_PARA_CHAVE[nomes[0]];
+        if (!chave) return null;
+        componentes = [[chave, valores[0]]];
+        base = 'uma_substancia';
+    } else {
+        const chaves = nomes.map((n) => NOME_PARA_CHAVE[n] || NOME_SO_EM_SOLUCAO_PADRAO[n]);
+        if (chaves.some((c) => !c) || new Set(chaves).size !== chaves.length) return null;
+        const sol = acharSolucaoPadrao(chaves, valores);
+        if (!sol) return null;
+        componentes = chaves.map((c, i) => [c, sol.valores[i]]);
+        base = `solucao_padrao:${sol.id}`;
+    }
+    const r = calcularSolucao(componentes);
+    return {
+        volume_mL: volume,
+        kcal_por_L: r.kcal_por_L,
+        kcal_por_embalagem: r.kcal_por_L === null ? null : arredonda((r.kcal_por_L * volume) / 1000, 1),
+        osmolaridade_mOsm_L: r.osmolaridade_mOsm_L,
+        mEq_por_L: r.mEq_por_L,
+        base,
+    };
+}
+
+module.exports = { SUBSTANCIAS, SOLUCOES_PADRAO, calcularSolucao, calcularApresentacao, concentracaoGPorL, volumeEmMl };

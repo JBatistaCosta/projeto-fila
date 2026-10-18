@@ -71,3 +71,9 @@ Primeira etapa (só o motor de cálculo, ainda **não** grava nada no Sync): `ca
 - Osmolaridade: ideal (cada partícula conta 1; NaCl = 2, CaCl₂ = 3). Valor teórico, não substitui o rótulo.
 - Soluções padrão (composição em g/L, com apelidos só para busca): soro fisiológico 0,9%, glicosado 5% e 10%, glicofisiológico, Ringer com lactato.
 - Conferência: glicofisiológico dá 170 kcal/L, ~560 mOsm/L e Na⁺/Cl⁻ ~154 mEq/L (igual à tabela do blog Dr. Consulta).
+
+### Etapa A no Sync: `regexmed.calculo`
+O Sync grava `regexmed.calculo` (volume, kcal/L, kcal por embalagem, osmolaridade teórica, mEq/L por íon, `base`) só quando os dados da CMED são seguros; senão o campo é apagado/fica em branco.
+- **Uma substância** reconhecida (glicose, NaCl, KCl, lactato/bicarbonato/acetato de Na, acetato de K) com concentração em %, mg/mL, g/mL ou g/L e volume na apresentação.
+- **Mistura**: só se coincide (±2%) com uma solução padrão; assim a ordem trocada das concentrações na CMED é corrigida pela composição conhecida.
+- Fora disso (UI, mEq, mcg, sem volume, nutrição parenteral, fármacos): em branco. Glicose sem hidratação = monoidratada (3,4 kcal/g).

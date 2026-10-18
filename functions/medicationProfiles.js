@@ -16,6 +16,7 @@ const { getFirestore, FieldValue } = require("firebase-admin/firestore");
 const logger = require("firebase-functions/logger");
 const { stripBrandNoise, applyBrandWords } = require("./brandNames.js");
 const { ativosDoNome } = require("./ativos.js");
+const { calcularApresentacao } = require("./solucoes.js");
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Helpers de normalização
@@ -252,6 +253,16 @@ function applyAtivosPlan(regexmed, had, systemName) {
     }
 }
 
+/** Calorias, osmolaridade e mEq por litro (regexmed.calculo): só quando os dados da CMED são seguros (ver solucoes.js). */
+function applyCalculoPlan(regexmed, had, cmedDoc) {
+    const calc = calcularApresentacao(cmedDoc);
+    if (calc) {
+        if (JSON.stringify(calc) !== JSON.stringify(had.calculo)) regexmed.calculo = calc;
+    } else if (had.calculo !== undefined) {
+        regexmed.calculo = FieldValue.delete();
+    }
+}
+
 /**
  * Decide o que gravar no perfil de um item do CMED. Pura (não lê nem grava nada).
  *
@@ -268,6 +279,7 @@ function planProfileRegexmed(cmedDoc, existing, versionId) {
         regexmed.trade_name = presentableTradeName(cmedDoc.trade_name);
         regexmed.first_seen_version = versionId;
         applyAtivosPlan(regexmed, {}, regexmed.name);
+        applyCalculoPlan(regexmed, {}, cmedDoc);
         return { kind: 'added', regexmed, nameReview: false };
     }
 
@@ -282,6 +294,7 @@ function planProfileRegexmed(cmedDoc, existing, versionId) {
     if (had.trade_name === undefined || systemTrade !== had.trade_name) regexmed.trade_name = systemTrade;
     if (had.first_seen_version === undefined) regexmed.first_seen_version = old.source_version_id ?? versionId;
     applyAtivosPlan(regexmed, had, regexmed.name ?? systemName);
+    applyCalculoPlan(regexmed, had, cmedDoc);
 
     // A CMED passou a usar outro nome? Fica para revisão; o nome do sistema não muda.
     // Só mudança de maiúscula, acento, separador ou ordem das substâncias não conta.
@@ -640,6 +653,7 @@ module.exports = {
     buildCmedMirror,
     planProfileRegexmed,
     planAtivos,
+    applyCalculoPlan,
     presentableName,
     presentableTradeName,
     nameKey,
