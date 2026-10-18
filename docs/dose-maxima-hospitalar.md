@@ -21,10 +21,18 @@ Decisão de 18/10/2026 (João): o **prescritor pode preencher** a dose máxima (
 Levantamento somente leitura em `bula_texts` (banco de bulas do BulasMed) para 30 ativos hospitalares comuns. O banco ainda é pequeno e quase só tem bula do **paciente** de formas orais, então a primeira tabela tem 10 linhas: meropenem (adulto e pediátrico), dipirona inj., paracetamol, tramadol, fenitoína, omeprazol, cetoprofeno, furosemida pediátrica e ondansetrona. Sem texto de dose máxima nas bulas coletadas: dexametasona, haloperidol, midazolam, metoclopramida, cefepima, pantoprazol (inj.), morfina, ceftazidima (sem bula).
 
 ## Para crescer
-1. Coletar bulas profissionais dos injetáveis (workflow `bulasmed-lote.yml`, modo `coletar`, sem IA).
-2. Reexaminar os trechos "dose máxima" (script de diagnóstico somente leitura, como o usado em 18/10).
+1. Obter bulas profissionais dos injetáveis: BulasMed (`bulasmed-lote.yml`, poucas), Pfizer ou PDFs baixados à mão (ver "Extrair de bulas em PDF").
+2. Rodar `scripts/doseMaximaPdf.mjs` e revisar os trechos listados.
 3. Acrescentar a linha em `doseMaxima.js` com `fonte` e `trecho`, rodar os testes e atualizar esta página.
 4. Revisão humana contra a bula oficial da Anvisa antes de tirar o `a_conferir`.
+
+## Extrair de bulas em PDF (sem IA)
+Decisão de 18/10/2026: o Bulário da Anvisa e vários fabricantes (Merck, EMS, Eurofarma) bloqueiam acesso automático; **não se contorna bloqueio**. A Pfizer permite (robots.txt livre; PDF "Profissional de Saúde" em `/files/<Produto>_Profissional_de_Saude_*.pdf`). Para o resto, a pessoa baixa o PDF profissional no navegador (Bulário: https://consultas.anvisa.gov.br/#/bulario/).
+
+`node scripts/doseMaximaPdf.mjs bula1.pdf [bula2.pdf ...]` (precisa do `pdftotext`) lista, por bula, as frases com "dose máxima / máximo de / não exceder…", com seção, público (adulto/pediátrico), via e valores. Ignora concentração plasmática máxima. Testes: `node --test scripts/doseMaximaPdf.test.mjs`.
+- Só **lista candidatos**; quem decide o valor é a revisão humana, que copia o `trecho` e a `fonte` para `doseMaxima.js` com `status: 'a_conferir'`.
+- PDF escaneado (sem texto) não funciona; o script avisa "POUCO TEXTO".
+- Exemplo (Meronem, Pfizer): achou "6 g por dia" (adulto) e "120 mg/kg por dia" (criança), iguais à tabela.
 
 ## Limites conhecidos
 - Algumas linhas vêm de bulas orais; por isso `via` restringe (ex.: paracetamol só VO/sonda; a dose EV não está na tabela).
