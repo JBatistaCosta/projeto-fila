@@ -1,28 +1,11 @@
 name: Relatório de grafia de marcas (BulasMed, somente leitura)
-
-# Compara as marcas dos perfis com o nome do BulasMed e gera um CSV para revisão. Não grava nada no banco.
 on:
   workflow_dispatch:
-
 jobs:
   relatorio:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 5
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-      - name: Instalar dependências das Functions
-        working-directory: functions
-        run: npm ci
-      - name: Autenticar no Google Cloud
-        uses: google-github-actions/auth@v2
-        with:
-          credentials_json: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
-      - name: Gerar o relatório
-        run: node scripts/relatorio-grafia-bulasmed.mjs
-      - uses: actions/upload-artifact@v4
-        with:
-          name: relatorio-grafia-bulasmed
-          path: relatorio-grafia-bulasmed.csv
+      - name: Consultar API
+        run: |
+          curl -sS -m 30 -i "https://consultas.anvisa.gov.br/api/consulta/bulario?count=3&filter%5BnomeProduto%5D=meropenem&page=1" -H "Authorization: Guest" -H "User-Agent: Mozilla/5.0" | head -c 2500
