@@ -18,6 +18,7 @@ const { stripBrandNoise, applyBrandWords } = require("./brandNames.js");
 const { ativosDoNome } = require("./ativos.js");
 const { calcularApresentacao } = require("./solucoes.js");
 const { calcularSaisFarmaco } = require("./saisFarmacos.js");
+const { coletarFichas, semearCatalogo } = require("./catalogoAtivos.js");
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Helpers de normalização
@@ -462,6 +463,7 @@ async function runSync({ versionId, runId, triggeredBy } = {}) {
     let processed = 0;
     let errors = 0;
     const summary = { added: 0, changed: 0, unchanged: 0, reactivated: 0, inactivated: 0, name_review: 0, removal_skipped: null };
+    const fichasAtivos = new Map();      // catálogo interno de ativos/associações (só cria o que falta)
     const seenGroups = new Set();        // groupIds tocados nesta corrida
     const groupCounters = new Map();     // groupId → quantos profiles desta corrida apontam pra ele
 
@@ -500,6 +502,11 @@ async function runSync({ versionId, runId, triggeredBy } = {}) {
                 const existing = existingById.get(medId) || null;
                 const plan = planProfileRegexmed(cmed, existing, versionId);
                 summary[plan.kind]++;
+                {
+                    const manual = existing?.regexmed?.ativos_origem === 'manual';
+                    const nomeSistema = plan.regexmed.name ?? existing?.regexmed?.name;
+                    coletarFichas(manual ? existing.regexmed.ativos : planAtivos(nomeSistema)?.ativos, fichasAtivos);
+                }
                 if (plan.nameReview) summary.name_review++;
                 const profilePatch = {
                     med_id: medId,
@@ -592,6 +599,16 @@ async function runSync({ versionId, runId, triggeredBy } = {}) {
         }
     } else {
         summary.removal_skipped = 'houve erros no sync; nada foi inativado';
+    }
+
+    // Catálogo interno de ativos: cria só as fichas que faltam; as existentes nunca são alteradas.
+    if (errors === 0) {
+        try {
+            summary.catalogo_ativos_criados = await semearCatalogo(db, FieldValue, fichasAtivos);
+        } catch (err) {
+            summary.catalogo_ativos_criados = `falhou: ${err.message}`;
+            logger.warn('[ProfilesSync] Catálogo de ativos não gravado:', err.message);
+        }
     }
 
     await runRef.update({
