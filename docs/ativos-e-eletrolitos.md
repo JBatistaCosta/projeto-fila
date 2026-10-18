@@ -64,3 +64,10 @@ No modal do medicamento (MedicationProfileModal), o bloco **Ativos principais** 
 Cada eletrólito grava também `ions`: lista com o cátion (ex.: Na, carga +1) e o ânion (ex.: Cl, carga −1), cada um com `mEq_por_g`. Como as cargas se equilibram, os dois valores são iguais; ficam separados para somar cada íon sozinho nos cálculos. Os campos antigos (`ion`, `valencia`, `massa_molar`) continuam. Vale para cloreto, bicarbonato, acetato, lactato, gluconato, sulfato, carbonato, citrato e iodeto. O motor está em `functions/ativos.js` (`ionsDoEletrolito`) e a cópia da edição manual em `public/src/utils/ativosManual.js`; alterar os dois lados.
 
 Compostos adicionados à tabela (valores por soma de massas atômicas, a conferir com as bulas): hidróxido de sódio (40,00), de potássio (56,11) e de magnésio (58,32), óxido de magnésio (40,30), gluconato de sódio (218,14), acetato de magnésio (142,39) e glicerofosfato de sódio (216,04). Os dois últimos não têm hidratação padrão: o mEq só sai quando o nome diz a hidratação. Eletrólito sem massa molar fica com confiança "média" (o ativo é gravado, sem mEq).
+
+## Calorias, osmolaridade e soluções padrão (`functions/solucoes.js`)
+Primeira etapa (só o motor de cálculo, ainda **não** grava nada no Sync): `calcularSolucao` recebe `[substância, g/L]` e devolve kcal/L, osmolaridade teórica (mOsm/L) e mEq/L por íon.
+- Energia: glicose monoidratada 3,4 kcal/g; anidra 4,0 kcal/g (a conferir com João antes de ligar ao Sync).
+- Osmolaridade: ideal (cada partícula conta 1; NaCl = 2, CaCl₂ = 3). Valor teórico, não substitui o rótulo.
+- Soluções padrão (composição em g/L, com apelidos só para busca): soro fisiológico 0,9%, glicosado 5% e 10%, glicofisiológico, Ringer com lactato.
+- Conferência: glicofisiológico dá 170 kcal/L, ~560 mOsm/L e Na⁺/Cl⁻ ~154 mEq/L (igual à tabela do blog Dr. Consulta).
