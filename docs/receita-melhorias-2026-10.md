@@ -66,3 +66,14 @@ Resumo, decisões, fontes e manutenção do conjunto de mudanças feito em 13–
 - **Dados já gravados:** a correção vale na exibição, sem reprocessar o catálogo. Para corrigir o dado em si, depois de publicar as Functions, rodar `runReformatNames`.
 - **Manutenção:** novas siglas entram em `MEDICAL_UPPERCASE` (e em `MARCA_UPPERCASE` se valerem para marca) **nos dois lados** (`medicalName.js` e `cmedTransform.js`); `medicalName.test.mjs` confere a paridade.
 - **Defeito de layout corrigido junto:** formas longas ("Comprimido revestido liberação prolongada", 680 apresentações) empurravam o total para fora da caixa na impressão. `.med-name` agora encolhe e quebra linha (máx. 64% da largura) e o pontilhado mantém largura mínima; teste de navegador cobre. Imagem: `docs/impressao-capitalizacao-nomes.png`.
+
+## Copiar receita em texto para o prontuário (19/10/2026)
+Botão **COPIAR TEXTO** no rodapé da tela de prescrição (`PrescriptionModal.copyPrescriptionText`). Copia para a área de transferência, uma medicação por bloco:
+
+```
+1. Dipirona 500 mg ............................... 20 comprimidos
+   Tomar 1 comprimido a cada 6 horas se dor.
+```
+- Nome e concentração iguais aos da receita impressa (`NOME_RECEITA`); quantidade = campo Total (`item.total`); posologia = `item.usage`, com ponto final.
+- Observações saem sem número (`Título: texto.`) e não quebram a numeração.
+- Lógica em `public/src/utils/receitaTexto.js` (testes `receitaTexto.test.mjs`). Não grava nada e não conta como emissão da receita.

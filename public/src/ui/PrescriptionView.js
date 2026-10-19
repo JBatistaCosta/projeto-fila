@@ -414,6 +414,7 @@ export const PrescriptionView = {
                         <button id="btn-cancel" class="flex-1 md:flex-none px-4 py-2 text-gray-600 hover:bg-gray-200 rounded font-medium">Cancelar</button>
                         <button id="btn-save-presc" class="flex-1 md:flex-none px-4 py-2 bg-green-600 text-white font-bold rounded shadow hover:bg-green-700 flex items-center justify-center gap-2"><span>💾</span> SALVAR NO ATEND.</button>
                         <button id="btn-print" class="flex-1 md:flex-none px-6 py-2 bg-blue-700 text-white font-bold rounded shadow hover:bg-blue-800 flex items-center justify-center gap-2"><span>🖨️</span> IMPRIMIR</button>
+                        <button id="btn-copy-text" type="button" title="Copia a receita em texto simples para colar no prontuário" class="flex-1 md:flex-none px-4 py-2 bg-white text-blue-700 border border-blue-300 font-bold rounded shadow hover:bg-blue-50 flex items-center justify-center gap-2"><span>📋</span> COPIAR TEXTO</button>
                      </div>
                   </div>
                 </div>
