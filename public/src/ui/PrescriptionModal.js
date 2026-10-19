@@ -91,7 +91,8 @@ export class PrescriptionModal {
         const [catalogData, _, instData] = await Promise.all([
             getMedicationCatalog().catch(() => []),
             this.loadTemplates(), // Chama os templates sem travar o resto
-            getInstitutionData(this.userId).catch(() => null)
+            // Módulo Prescrição do médico (sem unidade): o cabeçalho vem do local escolhido, não de uma instituição
+            this.institutionOverride ? Promise.resolve(this.institutionOverride) : getInstitutionData(this.userId).catch(() => null)
         ]);
 
         this.medCatalog = catalogData || [];
@@ -124,6 +125,8 @@ export class PrescriptionModal {
         this._emitted = [];          // documentos (QR) emitidos nesta abertura
 
         this.render(patientData);
+        // Sem unidade não há atendimento para anexar a receita: some o "Salvar no atend."
+        if (this.soloMode) this.container.querySelector('#btn-save-presc')?.classList.add('hidden');
 
         if (isViewOnly) {
             // 1. Badge no título
@@ -1095,7 +1098,7 @@ export class PrescriptionModal {
             // Cria as promessas de busca sem usar 'await' ainda
             const promises = [
                 getDocs(collection(db, 'system_templates')).catch(() => null),
-                getDocs(collection(db, `institutions/${state.establishmentId}/establishment_templates`)).catch(() => null),
+                state.establishmentId ? getDocs(collection(db, `institutions/${state.establishmentId}/establishment_templates`)).catch(() => null) : Promise.resolve(null),
                 getDocs(collection(db, `institutions/${this.userId}/user_templates`)).catch(() => null),
                 getUserTemplates(this.userId).catch(() => null) // Modelos legados
             ];

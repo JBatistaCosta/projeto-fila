@@ -41,6 +41,11 @@ service cloud.firestore {
       match /medication_favorites/{favId} {
         allow read, write: if request.auth != null && request.auth.uid == userId;
       }
+
+      // Locais de atendimento do médico (módulo Prescrição, sem unidade): só o próprio médico
+      match /locais_atendimento/{localId} {
+        allow read, write: if request.auth != null && request.auth.uid == userId;
+      }
     }
 
     // --- 1b. PREFERÊNCIAS DO USUÁRIO ---

@@ -527,9 +527,10 @@ export const PrescriptionView = {
         const inst = {
             logoLeft: config?.logo2_url || '',
             logoRight: config?.logo1_url || '',
-            mantenedora: config?.nomeMantenedora || 'PREFEITURA MUNICIPAL',
-            secundaria: config?.nomeSecundaria || 'SECRETARIA DE SAÚDE',
-            nome: config?.nomeInstituicao || 'UNIDADE DE SAÚDE',
+            // `semPadroes` (módulo Prescrição do médico, sem unidade): não inventa "Prefeitura/Secretaria" quando o local não informa
+            mantenedora: config?.semPadroes ? (config?.nomeMantenedora || '') : (config?.nomeMantenedora || 'PREFEITURA MUNICIPAL'),
+            secundaria: config?.semPadroes ? (config?.nomeSecundaria || '') : (config?.nomeSecundaria || 'SECRETARIA DE SAÚDE'),
+            nome: config?.semPadroes ? (config?.nomeInstituicao || '') : (config?.nomeInstituicao || 'UNIDADE DE SAÚDE'),
             cnes: config?.cnes || '',
             endereco: `${config?.endereco || ''} ${config?.cidade ? '- ' + config?.cidade : ''} ${config?.uf ? '- ' + config?.uf : ''}`,
             contato: config?.contato1 || config?.contato2 || '',
