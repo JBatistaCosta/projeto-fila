@@ -17,7 +17,7 @@ export const PARAMETROS = {
     metabolismo: /metaboliz|metabolismo|metab[oó]lit/i,
 };
 
-const POPULACAO = /(idosos?|crian[cç]as?|pedi[aá]tric|neonat|recém-nascid|lactentes?|insufici[eê]ncia (?:renal|hep[aá]tica)|disfun[cç][aã]o (?:renal|hep[aá]tica)|hemodi[aá]lise|di[aá]lise|gestantes?)/i;
+const POPULACAO = /(idosos?|crian[cç]as?|pedi[aá]tric\w*|neonat\w*|recém-nascid\w*|lactentes?|insufici[eê]ncia (?:renal|hep[aá]tica)|disfun[cç][aã]o (?:renal|hep[aá]tica)|hemodi[aá]lise|di[aá]lise|gestantes?)/i;
 
 /** Texto da seção "3. CARACTERÍSTICAS FARMACOLÓGICAS" (até o título numerado seguinte). */
 export function secaoFarmacologica(texto) {
