@@ -205,6 +205,13 @@ export const DOSE_MAXIMA = [
         trecho: 'Bloqueio nervoso maior (ex.: plexo braquial) 7,5 mg/mL (0,75%): 10-40 mL, 75-300 mg. Se for utilizada quantidade adicional de ropivacaína por outras técnicas no mesmo paciente, não exceder a dose limite de 225 mg.',
         status: 'a_conferir',
     },
+    {
+        ativo: 'lidocaina', via: null, publico: 'adulto',
+        por_dose: { valor: 300, unidade: 'mg' },
+        fonte: 'Bula para o profissional de saúde · Cloridrato de lidocaína solução injetável sem vasoconstritor, Hypofarma (Dosagens máximas recomendadas; baixada de hypofarma.com.br em 19/10/2026). Também 4,5 mg/kg por dose. Atenção: com epinefrina a bula permite mais; o aviso pode ser exagerado nesse caso. Bloqueio paracervical: 200 mg em 90 minutos.',
+        trecho: 'Adultos: lidocaína usada sem epinefrina, a dose máxima individual não deve exceder 4,5 mg/Kg do peso corporal e em geral recomenda-se que a dose máxima total não exceda 300 mg.',
+        status: 'a_conferir',
+    },
 ];
 
 /** Idade (anos) abaixo da qual vale a linha pediátrica. */

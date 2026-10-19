@@ -72,3 +72,13 @@ Ficaram de fora desta versão: piperacilina+tazobactam e imipeném+cilastatina (
 
 ## Hypofarma (hypofarma.com.br), 19/10/2026
 O `robots.txt` só bloqueia `/wp-admin/`; as bulas profissionais estão como arquivos públicos de mídia do site e foram listadas pela API pública do WordPress (`/wp-json/wp/v2/media`, sem login). Baixadas 87 bulas profissionais (23 medicamentos distintos usados no relatório). Entraram na tabela de dose máxima: **ciprofloxacino EV** (400 mg/dose, 800 mg/dia), **ondansetrona EV** (16 mg/dose), **granisetrona** (9 mg/dia), **furosemida EV/IM pediátrica** (20 mg/dia), **bupivacaína** (150 mg em 4 h), **butilbrometo de escopolamina** (100 mg/dia adulto; 1,5 mg/kg/dia criança), **diclofenaco** (150 mg/dia). **Ropivacaína** entrou com o teto da tabela de doses (300 mg por dose, bloqueio nervoso maior); a bula também traz 225 mg quando se usa outra técnica no mesmo paciente e cita 800 mg acumulados em mais de 24 h como bem tolerados (ficam na fonte). Não entraram por serem velocidade de infusão ou limite por situação (nitroprussiato, ajuste renal do ciprofloxacino). Os nomes `ciprofloxacino`, `granisetrona`, `bupivacaina`, `butilbrometo_de_escopolamina`, `diclofenaco` e `ropivacaina` precisam bater com o catálogo.
+
+## Links das bulas profissionais e como importar de novo
+Todos os PDFs usados estão em `docs/bulas-profissionais-links.json` (fonte, medicamento, link): 4 da Pfizer, 17 da ABL Brasil e 87 da Hypofarma (lista pública da API do WordPress: `https://hypofarma.com.br/wp-json/wp/v2/media?per_page=100&page=N&mime_type=application/pdf`).
+
+Passo a passo:
+1. `node scripts/baixarBulasProfissionais.mjs <pasta> [Pfizer|"ABL Brasil"|Hypofarma]` baixa com pausa de 0,5 s entre pedidos.
+2. Se o site mostrar página de verificação (Hypofarma) ou erro (ABL), o script **para** e avisa. Nesse caso baixe os PDFs pelo navegador, usando os links do JSON. Nunca trocar identidade do programa nem resolver captcha.
+3. `node scripts/doseMaximaPdf.mjs <pasta>/*.pdf` e `node scripts/farmacologiaPdf.mjs <pasta>/*.pdf` listam candidatos com o trecho exato; a pessoa confere antes de entrar nas tabelas (`status: 'a_conferir'`).
+
+Hypofarma, em 19/10/2026: acrescentadas ciprofloxacino, ondansetrona, granisetrona, furosemida pediátrica, bupivacaína, butilbrometo de escopolamina, diclofenaco, ropivacaína e lidocaína (sem epinefrina: 4,5 mg/kg e 300 mg; com epinefrina a bula permite mais, então o aviso pode ser exagerado nesse caso).
