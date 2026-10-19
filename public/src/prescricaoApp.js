@@ -346,6 +346,10 @@ async function novaReceita(paciente = null) {
     modal.soloMode = true;
     modal.institutionOverride = config;
     modal.onIssued = aoEmitir;
+    modal.patientSearch = (termo) => buscarPacientes(app.pacientes, termo).slice(0, 8).map(p => ({
+        paciente: p,
+        detalhe: [idadeTexto(p.birthdate), p.gender, p.cpf ? 'CPF ' + p.cpf : ''].filter(Boolean).join(' · '),
+    }));
     app.modal = modal;   // guardado para o teste de navegador (tests/browser/prescricaoMedico.e2e.mjs)
     try {
         await modal.init();

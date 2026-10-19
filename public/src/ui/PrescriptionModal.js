@@ -127,6 +127,7 @@ export class PrescriptionModal {
         this.render(patientData);
         // Sem unidade não há atendimento para anexar a receita: some o "Salvar no atend."
         if (this.soloMode) this.container.querySelector('#btn-save-presc')?.classList.add('hidden');
+        if (!isViewOnly) this.bindPatientLookup();
 
         if (isViewOnly) {
             // 1. Badge no título
@@ -236,6 +237,89 @@ export class PrescriptionModal {
         const r = this.checkRequirements();
         if (!r.ok) { Toast.error(r.problems[0]); return false; }
         return true;
+    }
+
+    /**
+     * Campo Nome também é de busca: se quem abriu a receita definiu `patientSearch(termo)` (devolve [{ paciente, detalhe }]),
+     * digitar mostra os pacientes cadastrados e escolher um preenche os dados. Digitar outro nome depois solta o vínculo.
+     */
+    bindPatientLookup() {
+        if (typeof this.patientSearch !== 'function') return;
+        const input = this.container.querySelector('#presc-name');
+        if (!input) return;
+        const holder = input.parentElement;
+        holder.style.position = 'relative';
+        const idAtual = this.patientData?.id;
+        this._lookupName = idAtual && idAtual !== 'novo' ? input.value.trim() : null;   // receita aberta já com paciente escolhido
+        const list = document.createElement('div');
+        list.id = 'presc-patient-lookup';
+        list.className = 'hidden';
+        list.style.cssText = 'position:absolute;left:0;right:0;top:100%;z-index:50;background:#fff;border:1px solid #cbd5e1;border-radius:8px;box-shadow:0 6px 18px rgba(0,0,0,.15);max-height:240px;overflow:auto';
+        holder.appendChild(list);
+
+        const hide = () => { list.classList.add('hidden'); list.innerHTML = ''; };
+        const show = () => {
+            const term = input.value.trim();
+            if (term.length < 2) return hide();
+            const found = this.patientSearch(term) || [];
+            if (!found.length) return hide();
+            list.innerHTML = found.map((f, i) => `<div data-i="${i}" style="padding:7px 10px;cursor:pointer;font-size:13px;border-bottom:1px solid #f1f5f9">
+                <b>${esc(f.paciente.name)}</b><span style="display:block;font-size:11px;color:#64748b">${esc(f.detalhe || '')}</span></div>`).join('');
+            list.classList.remove('hidden');
+            list.querySelectorAll('[data-i]').forEach(row => {
+                row.addEventListener('mousedown', (ev) => { ev.preventDefault(); this.applyPatient(found[Number(row.dataset.i)].paciente); hide(); });
+                row.addEventListener('mouseover', () => { row.style.background = '#eff6ff'; });
+                row.addEventListener('mouseout', () => { row.style.background = ''; });
+            });
+        };
+        input.addEventListener('input', () => {
+            if (this._lookupName && input.value.trim() !== this._lookupName) {   // mudou o nome: já não é o paciente escolhido
+                this._lookupName = null;
+                this.patientData = { ...this.patientData, id: 'novo' };
+                this.clearPatientFields();   // não deixa dados do paciente escolhido sob outro nome
+            }
+            show();
+        });
+        input.addEventListener('blur', () => setTimeout(hide, 150));
+        input.addEventListener('keydown', (ev) => { if (ev.key === 'Escape') hide(); });
+    }
+
+    /** Limpa os campos do paciente (menos o nome) ao trocar de paciente. */
+    clearPatientFields() {
+        ['presc-gender', 'presc-cpf', 'presc-weight', 'presc-height', 'presc-allergies', 'presc-address', 'presc-passaporte', 'presc-passaporte-pais', 'presc-nocpf-mode'].forEach(id => {
+            const el = document.getElementById(id);
+            if (el && el.value) { el.value = ''; el.dispatchEvent(new Event('input', { bubbles: true })); el.dispatchEvent(new Event('change', { bubbles: true })); }
+        });
+        const dob = document.getElementById('presc-dob');
+        if (dob) { dob.value = ''; if (dob.previousElementSibling) dob.previousElementSibling.textContent = ''; }
+        this.updateRequirementsNote?.();
+    }
+
+    /** Coloca os dados de um paciente cadastrado nos campos da receita e liga a receita a ele. */
+    applyPatient(p) {
+        const set = (id, v) => { const el = document.getElementById(id); if (el) { el.value = v ?? ''; el.dispatchEvent(new Event('input', { bubbles: true })); el.dispatchEvent(new Event('change', { bubbles: true })); } };
+        set('presc-name', p.name);
+        set('presc-gender', p.gender);
+        set('presc-cpf', p.cpf);
+        set('presc-weight', p.weight);
+        set('presc-height', p.height);
+        set('presc-allergies', p.allergies);
+        set('presc-address', p.address);
+        const dob = document.getElementById('presc-dob');
+        if (dob) {
+            dob.value = p.birthdate || '';
+            const idade = dob.previousElementSibling;   // o texto da idade fica ao lado do campo escondido
+            if (idade) idade.textContent = p.birthdate ? this.calculateDisplayAge(p.birthdate) : '';
+        }
+        if (p.passaporte) {
+            set('presc-nocpf-mode', 'passaporte');
+            set('presc-passaporte', p.passaporte);
+            set('presc-passaporte-pais', p.passaportePais);
+        }
+        this.patientData = { ...this.patientData, id: p.id };
+        this._lookupName = String(p.name || '').trim();
+        this.updateRequirementsNote?.();
+        Toast.success(`Dados de ${p.name} carregados.`);
     }
 
     /** Superfície corporal (SC) mostrada no cabeçalho; recalcula ao mudar peso, altura ou fórmula. */
