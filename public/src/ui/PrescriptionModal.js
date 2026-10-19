@@ -57,6 +57,7 @@ import { Toast } from './toast.js';
 import { getPrescriptionItemBadgeHtml, getSourceBadgeHtml } from '../modules/prescriptionModule.js';
 import { formatMedicalName } from '../modules/catalogModule.js';
 import { formatBrandName } from '../utils/medicalName.js';
+import { receitaParaTexto } from '../utils/receitaTexto.js';
 import { bodySurfaceArea } from '../utils/bodySurface.js';
 import { parseAllergies, describeCondition, ASPECTS } from '../utils/caseLogic.js';
 import { applyCasesToItem, buildCaseResult } from '../utils/caseItem.js';
@@ -458,6 +459,8 @@ export class PrescriptionModal {
         this.container.querySelector('#btn-print').onclick = async () => {
             await this.printPrescription();
         };
+
+        this.container.querySelector('#btn-copy-text').onclick = () => this.copyPrescriptionText();
 
         this.container.querySelector('#btn-save-template').onclick = () => this.handleSaveTemplate();
 
@@ -1743,6 +1746,25 @@ export class PrescriptionModal {
         return `<div class="text-[11px] text-blue-800 mt-1">🔀 Casos por ${esc(ASPECTS[cases.aspect]?.label?.toLowerCase() || '')}:
             ${cases.cases.map((c, i) => line(`Caso ${i + 1} (${describeCondition(c.when)})`, c.then)).join('')}
             ${cases.otherwise ? line('Caso contrário', cases.otherwise) : ''}</div>`;
+    }
+
+    /** Copia a receita em texto simples (para o prontuário). */
+    async copyPrescriptionText() {
+        if (this.items.length === 0) return Toast.error("A receita está vazia!");
+        const texto = receitaParaTexto(this.items);
+        try {
+            await navigator.clipboard.writeText(texto);
+        } catch (_) {
+            const ta = document.createElement('textarea');   // plano B quando o navegador bloqueia a área de transferência
+            ta.value = texto;
+            ta.style.cssText = 'position:fixed;opacity:0';
+            document.body.appendChild(ta);
+            ta.select();
+            const ok = document.execCommand('copy');
+            ta.remove();
+            if (!ok) return Toast.error("Não foi possível copiar. Tente de novo.");
+        }
+        Toast.success("Receita copiada em texto. Cole no prontuário.");
     }
 
     async handleSaveTemplate() {
