@@ -1,0 +1,559 @@
+[
+ {
+  "fonte": "Pfizer",
+  "medicamento": "Meronem IV (meropeném)",
+  "url": "https://www.pfizer.com.br/files/Meronem_Profissional_de_Saude_MERPOI_24.pdf"
+ },
+ {
+  "fonte": "Pfizer",
+  "medicamento": "Tazocin (piperacilina + tazobactam)",
+  "url": "https://www.pfizer.com.br/files/Tazocin_Profissional_de_Saude_TZCPOI_38.pdf"
+ },
+ {
+  "fonte": "Pfizer",
+  "medicamento": "Precedex (dexmedetomidina)",
+  "url": "https://www.pfizer.com.br/files/Precedex_Profissional_de_Saude_20.pdf"
+ },
+ {
+  "fonte": "Pfizer",
+  "medicamento": "Depo-Medrol (metilprednisolona)",
+  "url": "https://www.pfizer.com.br/files/Depo_Medrol_Profissional_de_Saude_29.pdf"
+ },
+ {
+  "fonte": "ABL Brasil",
+  "medicamento": "fentanil",
+  "url": "https://www.ablbrasil.com.br/wp-content/uploads/2026/08/Fentanil-Bula-Profissional_IB010626.pdf",
+  "pagina": "https://www.ablbrasil.com.br/fentanil/"
+ },
+ {
+  "fonte": "ABL Brasil",
+  "medicamento": "teicoplanina",
+  "url": "https://www.ablbrasil.com.br/wp-content/uploads/2026/07/Teicoplanina-Bula-Profissional_IB161225.pdf",
+  "pagina": "https://www.ablbrasil.com.br/teicoplanina/"
+ },
+ {
+  "fonte": "ABL Brasil",
+  "medicamento": "daptomicina abl brasil",
+  "url": "https://www.ablbrasil.com.br/wp-content/uploads/2026/08/Daptomicina-Bula-Profissional_IB111125.pdf",
+  "pagina": "https://www.ablbrasil.com.br/daptomicina-abl-brasil/"
+ },
+ {
+  "fonte": "ABL Brasil",
+  "medicamento": "cloridrato de vancomicina",
+  "url": "https://www.ablbrasil.com.br/wp-content/uploads/2026/01/Cloridrato-Vancomicina-Bula-Profissional-_IB151225.pdf",
+  "pagina": "https://www.ablbrasil.com.br/cloridrato-de-vancomicina/"
+ },
+ {
+  "fonte": "ABL Brasil",
+  "medicamento": "cloridrato de cefepima",
+  "url": "https://www.ablbrasil.com.br/wp-content/uploads/2026/07/Cefepima-Bula-Profissional_IB231225.pdf",
+  "pagina": "https://www.ablbrasil.com.br/cloridrato-de-cefepima/"
+ },
+ {
+  "fonte": "ABL Brasil",
+  "medicamento": "piperacilina sodica tazobactam sodico",
+  "url": "https://www.ablbrasil.com.br/wp-content/uploads/2026/08/Piperacilina-e-Tazobactam-Bula-do-Profissional_IB060325.pdf",
+  "pagina": "https://www.ablbrasil.com.br/piperacilina-sodica-tazobactam-sodico/"
+ },
+ {
+  "fonte": "ABL Brasil",
+  "medicamento": "meropenem tri hidratado",
+  "url": "https://www.ablbrasil.com.br/wp-content/uploads/2026/08/Meropenem-Bula-Profissional-vial_IB281125.pdf",
+  "pagina": "https://www.ablbrasil.com.br/meropenem-tri-hidratado/"
+ },
+ {
+  "fonte": "ABL Brasil",
+  "medicamento": "hypnomidate",
+  "url": "https://www.ablbrasil.com.br/wp-content/uploads/2026/08/Hypnomidate-Bula-Profissional_IB010626.pdf",
+  "pagina": "https://www.ablbrasil.com.br/hypnomidate/"
+ },
+ {
+  "fonte": "ABL Brasil",
+  "medicamento": "sulfato de polimixina b",
+  "url": "https://www.ablbrasil.com.br/wp-content/uploads/2026/08/Sulfato-Polimixina-B-Bula-do-Profissional_IB190626.pdf",
+  "pagina": "https://www.ablbrasil.com.br/sulfato-de-polimixina-b/"
+ },
+ {
+  "fonte": "ABL Brasil",
+  "medicamento": "colistimetato",
+  "url": "https://www.ablbrasil.com.br/wp-content/uploads/2026/07/Colistimetato-de-sodio-Bula-Profissional_IB180326_IB180520b.pdf",
+  "pagina": "https://www.ablbrasil.com.br/colistimetato/"
+ },
+ {
+  "fonte": "ABL Brasil",
+  "medicamento": "azitromicina",
+  "url": "https://www.ablbrasil.com.br/wp-content/uploads/2026/07/Azitromicina-Bula-Profissional_IB201025.pdf",
+  "pagina": "https://www.ablbrasil.com.br/azitromicina/"
+ },
+ {
+  "fonte": "ABL Brasil",
+  "medicamento": "brometo de rocuronio",
+  "url": "https://www.ablbrasil.com.br/wp-content/uploads/2026/07/Brometo-de-rocuronio-Bula-Profissional_IB010825.pdf",
+  "pagina": "https://www.ablbrasil.com.br/brometo-de-rocuronio/"
+ },
+ {
+  "fonte": "ABL Brasil",
+  "medicamento": "metronidazol",
+  "url": "https://www.ablbrasil.com.br/wp-content/uploads/2026/08/Metronidazol-Bula-Profissional_IB010726.pdf",
+  "pagina": "https://www.ablbrasil.com.br/metronidazol/"
+ },
+ {
+  "fonte": "ABL Brasil",
+  "medicamento": "ertapenem sodico",
+  "url": "https://www.ablbrasil.com.br/wp-content/uploads/2026/08/Ertapenem-Bula-Profissional-_IB130426.pdf",
+  "pagina": "https://www.ablbrasil.com.br/ertapenem-sodico/"
+ },
+ {
+  "fonte": "ABL Brasil",
+  "medicamento": "linezolida",
+  "url": "https://www.ablbrasil.com.br/wp-content/uploads/2025/10/Linezolida-Bula-Profissional_IB200125.pdf",
+  "pagina": "https://www.ablbrasil.com.br/linezolida/"
+ },
+ {
+  "fonte": "ABL Brasil",
+  "medicamento": "imipenem monoidratado cilastatina sodica",
+  "url": "https://www.ablbrasil.com.br/wp-content/uploads/2026/08/ImipenemCilastatina-Bula-Profissional_IB080422a.pdf",
+  "pagina": "https://www.ablbrasil.com.br/imipenem-monoidratado-cilastatina-sodica/"
+ },
+ {
+  "fonte": "ABL Brasil",
+  "medicamento": "cloridrato de dexmedetomidina",
+  "url": "https://www.ablbrasil.com.br/wp-content/uploads/2026/08/Cloridrato-de-dexmedetomidina-Bula-Profissional_IB210126-1.pdf",
+  "pagina": "https://www.ablbrasil.com.br/cloridrato-de-dexmedetomidina/"
+ },
+ {
+  "fonte": "Hypofarma",
+  "medicamento": "Nitrop® nitroprusseto de sódio di-hidratado",
+  "url": "https://hypofarma.com.br/wp-content/uploads/2022/07/1-0387-0012.pdf"
+ },
+ {
+  "fonte": "Hypofarma",
+  "medicamento": "HYNALGIN® dipirona monoidratada",
+  "url": "https://hypofarma.com.br/wp-content/uploads/2022/07/1-0387-0018.pdf"
+ },
+ {
+  "fonte": "Hypofarma",
+  "medicamento": "HYPOCINA® COMPOSTA butilbrometo de escopolamina + dipirona",
+  "url": "https://hypofarma.com.br/wp-content/uploads/2022/07/1-0387-0023.pdf"
+ },
+ {
+  "fonte": "Hypofarma",
+  "medicamento": "HYCIMET® cimetidina",
+  "url": "https://hypofarma.com.br/wp-content/uploads/2022/07/1-0387-0025.pdf"
+ },
+ {
+  "fonte": "Hypofarma",
+  "medicamento": "HYPLEX® B vitaminas do complexo B",
+  "url": "https://hypofarma.com.br/wp-content/uploads/2022/07/1-0387-0029.pdf"
+ },
+ {
+  "fonte": "Hypofarma",
+  "medicamento": "Hyponor® hemitartarato de norepinefrina",
+  "url": "https://hypofarma.com.br/wp-content/uploads/2022/07/1-0387-0030.pdf"
+ },
+ {
+  "fonte": "Hypofarma",
+  "medicamento": "HYPOVERIN® cloridrato de papaverina",
+  "url": "https://hypofarma.com.br/wp-content/uploads/2022/07/1-0387-0032.pdf"
+ },
+ {
+  "fonte": "Hypofarma",
+  "medicamento": "Hyclin® fosfato de clindamicina",
+  "url": "https://hypofarma.com.br/wp-content/uploads/2022/07/1-0387-0036.pdf"
+ },
+ {
+  "fonte": "Hypofarma",
+  "medicamento": "furosemida Solução injetável",
+  "url": "https://hypofarma.com.br/wp-content/uploads/2022/07/1-0387-0038.pdf"
+ },
+ {
+  "fonte": "Hypofarma",
+  "medicamento": "Hypocaína® cloridrato de lidocaína + epinefrina",
+  "url": "https://hypofarma.com.br/wp-content/uploads/2022/07/1-0387-0039.pdf"
+ },
+ {
+  "fonte": "Hypofarma",
+  "medicamento": "cloridrato de lidocaína sem vasoconstritor",
+  "url": "https://hypofarma.com.br/wp-content/uploads/2022/07/1-0387-0041.pdf"
+ },
+ {
+  "fonte": "Hypofarma",
+  "medicamento": "HYPOFLOX ciprofloxacino",
+  "url": "https://hypofarma.com.br/wp-content/uploads/2022/07/1-0387-0042.pdf"
+ },
+ {
+  "fonte": "Hypofarma",
+  "medicamento": "® HYTAMICINA",
+  "url": "https://hypofarma.com.br/wp-content/uploads/2022/07/1-0387-0045.pdf"
+ },
+ {
+  "fonte": "Hypofarma",
+  "medicamento": "fosfato dissódico de dexametasona Solução injetável",
+  "url": "https://hypofarma.com.br/wp-content/uploads/2022/07/1-0387-0047.pdf"
+ },
+ {
+  "fonte": "Hypofarma",
+  "medicamento": "diclofenaco sódico 25 mg/mL",
+  "url": "https://hypofarma.com.br/wp-content/uploads/2022/07/1-0387-0052.pdf"
+ },
+ {
+  "fonte": "Hypofarma",
+  "medicamento": "cloridrato de bupivacaína Solução injetável",
+  "url": "https://hypofarma.com.br/wp-content/uploads/2022/07/1-0387-0053.pdf"
+ },
+ {
+  "fonte": "Hypofarma",
+  "medicamento": "cloridrato de bupivacaína + glicose Solução Injetável",
+  "url": "https://hypofarma.com.br/wp-content/uploads/2022/07/1-0387-0055.pdf"
+ },
+ {
+  "fonte": "Hypofarma",
+  "medicamento": "BICARBONATO DE SÓDIO",
+  "url": "https://hypofarma.com.br/wp-content/uploads/2022/07/1-0387-0056.pdf"
+ },
+ {
+  "fonte": "Hypofarma",
+  "medicamento": "cloridrato de dobutamina Solução injetável",
+  "url": "https://hypofarma.com.br/wp-content/uploads/2022/07/1-0387-0057.pdf"
+ },
+ {
+  "fonte": "Hypofarma",
+  "medicamento": "cloridrato de ondansetrona Solução injetável",
+  "url": "https://hypofarma.com.br/wp-content/uploads/2022/07/1-0387-0058.pdf"
+ },
+ {
+  "fonte": "Hypofarma",
+  "medicamento": "A i m ag e m n ã o p o de s er exi bi d a. Tal ve z o c o mp u t ad o ",
+  "url": "https://hypofarma.com.br/wp-content/uploads/2022/07/1-0387-0060.pdf"
+ },
+ {
+  "fonte": "Hypofarma",
+  "medicamento": "Solução injetável 100 mg/mL",
+  "url": "https://hypofarma.com.br/wp-content/uploads/2022/07/1-0387-0065.pdf"
+ },
+ {
+  "fonte": "Hypofarma",
+  "medicamento": "cloridrato de moxifloxacino Solução para infusão",
+  "url": "https://hypofarma.com.br/wp-content/uploads/2022/07/1-0387-0066.pdf"
+ },
+ {
+  "fonte": "Hypofarma",
+  "medicamento": "cloridrato de granisetrona Solução injetável",
+  "url": "https://hypofarma.com.br/wp-content/uploads/2022/07/1-0387-0068.pdf"
+ },
+ {
+  "fonte": "Hypofarma",
+  "medicamento": "cloridrato de ropivacaína Solução Injetável",
+  "url": "https://hypofarma.com.br/wp-content/uploads/2022/07/1-0387-0072.pdf"
+ },
+ {
+  "fonte": "Hypofarma",
+  "medicamento": "Hyvit K fitomenadiona",
+  "url": "https://hypofarma.com.br/wp-content/uploads/2022/07/1-0387-0075.pdf"
+ },
+ {
+  "fonte": "Hypofarma",
+  "medicamento": "butilbrometo de escopolamina Solução Injetável",
+  "url": "https://hypofarma.com.br/wp-content/uploads/2022/07/1-0387-0080.pdf"
+ },
+ {
+  "fonte": "Hypofarma",
+  "medicamento": "linezolida Solução para infusão",
+  "url": "https://hypofarma.com.br/wp-content/uploads/2022/07/1-0387-0081.pdf"
+ },
+ {
+  "fonte": "Hypofarma",
+  "medicamento": "Hyfren® solução injetável 1 mg/mL",
+  "url": "https://hypofarma.com.br/wp-content/uploads/2022/07/1-0387-0082.pdf"
+ },
+ {
+  "fonte": "Hypofarma",
+  "medicamento": "cloridrato de bupivacaína + glicose Solução Injetável",
+  "url": "https://hypofarma.com.br/wp-content/uploads/2022/08/Medicamento_Bula_Profissional.pdf"
+ },
+ {
+  "fonte": "Hypofarma",
+  "medicamento": "dipirona monoidratada 500 mg/mL",
+  "url": "https://hypofarma.com.br/wp-content/uploads/2022/11/Medicamento_Bula_Profissional.pdf"
+ },
+ {
+  "fonte": "Hypofarma",
+  "medicamento": "HYPOCINA® COMPOSTA butilbrometo de escopolamina + dipirona",
+  "url": "https://hypofarma.com.br/wp-content/uploads/2022/12/2.-Medicamento_Bula_Profissional.pdf"
+ },
+ {
+  "fonte": "Hypofarma",
+  "medicamento": "diclofenaco sódico 25 mg/mL",
+  "url": "https://hypofarma.com.br/wp-content/uploads/2022/12/Bula_Medicamento_Profissional.pdf"
+ },
+ {
+  "fonte": "Hypofarma",
+  "medicamento": "HYPOFLOX ciprofloxacino",
+  "url": "https://hypofarma.com.br/wp-content/uploads/2023/01/Medicamento_Bula_Profissional.pdf"
+ },
+ {
+  "fonte": "Hypofarma",
+  "medicamento": "cloridrato de bupivacaína Solução injetável",
+  "url": "https://hypofarma.com.br/wp-content/uploads/2023/06/Medicamento_Bula_Profissional_Bupivacaina.pdf"
+ },
+ {
+  "fonte": "Hypofarma",
+  "medicamento": "~ YPOFAR A",
+  "url": "https://hypofarma.com.br/wp-content/uploads/2023/06/Medicamento_Bula_Profissional_Dexametasona.pdf"
+ },
+ {
+  "fonte": "Hypofarma",
+  "medicamento": "Hypocaína® cloridrato de lidocaína + epinefrina",
+  "url": "https://hypofarma.com.br/wp-content/uploads/2023/06/Medicamento_Bula_Profissional_Hypocaina.pdf"
+ },
+ {
+  "fonte": "Hypofarma",
+  "medicamento": "cloridrato de lidocaína sem vasoconstritor",
+  "url": "https://hypofarma.com.br/wp-content/uploads/2023/06/Medicamento_Bula_Profissional_Lidocaina.pdf"
+ },
+ {
+  "fonte": "Hypofarma",
+  "medicamento": "linezolida Solução para infusão",
+  "url": "https://hypofarma.com.br/wp-content/uploads/2023/06/Medicamento_Bula_Profissional_Linezolida.pdf"
+ },
+ {
+  "fonte": "Hypofarma",
+  "medicamento": "® HYTAMICINA",
+  "url": "https://hypofarma.com.br/wp-content/uploads/2023/07/Medicamento_Bula_Profissional-Gentamicina.pdf"
+ },
+ {
+  "fonte": "Hypofarma",
+  "medicamento": "linezolida Solução para infusão",
+  "url": "https://hypofarma.com.br/wp-content/uploads/2023/07/Medicamento_Bula_Profissional-Linezolida.pdf"
+ },
+ {
+  "fonte": "Hypofarma",
+  "medicamento": "cloridrato de ropivacaína Solução Injetável",
+  "url": "https://hypofarma.com.br/wp-content/uploads/2023/07/Medicamento_Bula_Profissional-Ropivacaina.pdf"
+ },
+ {
+  "fonte": "Hypofarma",
+  "medicamento": "cloridrato de lidocaína sem vasoconstritor",
+  "url": "https://hypofarma.com.br/wp-content/uploads/2023/07/Medicamento_Bula_Profissional.pdf"
+ },
+ {
+  "fonte": "Hypofarma",
+  "medicamento": "Hypocaína® cloridrato de lidocaína + epinefrina",
+  "url": "https://hypofarma.com.br/wp-content/uploads/2023/08/Hypocaina-com-vaso-Bula-profissional.pdf"
+ },
+ {
+  "fonte": "Hypofarma",
+  "medicamento": "Hypocaína® cloridrato de lidocaína sem vasoconstritor",
+  "url": "https://hypofarma.com.br/wp-content/uploads/2023/08/Hypocaina-sem-vaso-Bula-profissional.pdf"
+ },
+ {
+  "fonte": "Hypofarma",
+  "medicamento": "Hyfren® solução injetável 1 mg/mL",
+  "url": "https://hypofarma.com.br/wp-content/uploads/2023/08/Medicamento_Bula_Profissional-Hyfren-1mL.pdf"
+ },
+ {
+  "fonte": "Hypofarma",
+  "medicamento": "(cabeçalho ilegível)",
+  "url": "https://hypofarma.com.br/wp-content/uploads/2023/08/Medicamento_Bula_Profissional-Lidocaina-CV-20mg-20mL.pdf"
+ },
+ {
+  "fonte": "Hypofarma",
+  "medicamento": "cloridrato de lidocaína sem vasoconstritor",
+  "url": "https://hypofarma.com.br/wp-content/uploads/2023/08/Medicamento_Bula_Profissional-Lidocaina-SV-10mg-20mL-e-20mg-5mL.pdf"
+ },
+ {
+  "fonte": "Hypofarma",
+  "medicamento": "cloridrato de ondansetrona Solução injetável",
+  "url": "https://hypofarma.com.br/wp-content/uploads/2024/02/1-0387-0058.pdf"
+ },
+ {
+  "fonte": "Hypofarma",
+  "medicamento": "fosfato dissódico de dexametasona Solução injetável",
+  "url": "https://hypofarma.com.br/wp-content/uploads/2024/07/Medicamento_Bula_Profissional.pdf"
+ },
+ {
+  "fonte": "Hypofarma",
+  "medicamento": "dipirona monoidratada 500 mg/mL",
+  "url": "https://hypofarma.com.br/wp-content/uploads/2025/04/2.-Medicamentodipirona_Bula_Profissional1.pdf"
+ },
+ {
+  "fonte": "Hypofarma",
+  "medicamento": "HYNALGIN® dipirona monoidratada",
+  "url": "https://hypofarma.com.br/wp-content/uploads/2025/04/2.-Medicamentohynalgin_Bula_Profissional.pdf"
+ },
+ {
+  "fonte": "Hypofarma",
+  "medicamento": "dipirona monoidratada 500 mg/mL",
+  "url": "https://hypofarma.com.br/wp-content/uploads/2025/04/dipirona_Bula_Profissional1.pdf"
+ },
+ {
+  "fonte": "Hypofarma",
+  "medicamento": "HYNALGIN® dipirona monoidratada",
+  "url": "https://hypofarma.com.br/wp-content/uploads/2025/04/hynalgin_Bula_Profissional.pdf"
+ },
+ {
+  "fonte": "Hypofarma",
+  "medicamento": "diclofenaco sódico 25 mg/mL",
+  "url": "https://hypofarma.com.br/wp-content/uploads/2025/05/2.-Bula_Medicamento_Profissional.pdf"
+ },
+ {
+  "fonte": "Hypofarma",
+  "medicamento": "Hyfren® solução injetável 1 mg/mL",
+  "url": "https://hypofarma.com.br/wp-content/uploads/2025/05/2.-Medicamento_Bula_Profissional-Hyfren-.pdf"
+ },
+ {
+  "fonte": "Hypofarma",
+  "medicamento": "A i m a gem nã o pode s er ex i bi da. T al v ez o c om p ut ador não ",
+  "url": "https://hypofarma.com.br/wp-content/uploads/2025/05/Hemit.-de-Norepinefrina_-Bula_Profissional.pdf"
+ },
+ {
+  "fonte": "Hypofarma",
+  "medicamento": "Hyponor® hemitartarato de norepinefrina",
+  "url": "https://hypofarma.com.br/wp-content/uploads/2025/05/Hyponor_Bula_Profissional.pdf"
+ },
+ {
+  "fonte": "Hypofarma",
+  "medicamento": "linezolida Solução para infusão",
+  "url": "https://hypofarma.com.br/wp-content/uploads/2025/05/Medicamento_Bula_Profissional-Linezolida.pdf"
+ },
+ {
+  "fonte": "Hypofarma",
+  "medicamento": "HYPONIBE® Comprimido Revestido",
+  "url": "https://hypofarma.com.br/wp-content/uploads/2025/05/Medicamento_bula_profissional-Hyponibe.pdf"
+ },
+ {
+  "fonte": "Hypofarma",
+  "medicamento": "furosemida Solução injetável",
+  "url": "https://hypofarma.com.br/wp-content/uploads/2025/05/bula_furosemida_PS.pdf"
+ },
+ {
+  "fonte": "Hypofarma",
+  "medicamento": "cloridrato de bupivacaína + glicose Solução Injetável",
+  "url": "https://hypofarma.com.br/wp-content/uploads/2025/07/Medicamento_Bula_Profissional.pdf"
+ },
+ {
+  "fonte": "Hypofarma",
+  "medicamento": "HYNALGIN® dipirona monoidratada",
+  "url": "https://hypofarma.com.br/wp-content/uploads/2025/08/Medicamento_Bula_Profissional-Hynalgin.pdf"
+ },
+ {
+  "fonte": "Hypofarma",
+  "medicamento": "dipirona monoidratada 500 mg/mL",
+  "url": "https://hypofarma.com.br/wp-content/uploads/2025/08/dipirona_Bula_Profissional1.pdf"
+ },
+ {
+  "fonte": "Hypofarma",
+  "medicamento": "diclofenaco sódico 25 mg/mL",
+  "url": "https://hypofarma.com.br/wp-content/uploads/2025/10/2.-Bula_Medicamento_Profissional-Diclofenaco.pdf"
+ },
+ {
+  "fonte": "Hypofarma",
+  "medicamento": "cloridrato de ropivacaína Solução Injetável",
+  "url": "https://hypofarma.com.br/wp-content/uploads/2026/02/2.-Cloridrato-de-Ropivacaina-Medicamento_Bula_Profissional.pdf"
+ },
+ {
+  "fonte": "Hypofarma",
+  "medicamento": "Hypocaína® cloridrato de lidocaína + epinefrina",
+  "url": "https://hypofarma.com.br/wp-content/uploads/2026/02/2.-Medicamento_Bula_Profissional-Hypocaina-2-com.pdf"
+ },
+ {
+  "fonte": "Hypofarma",
+  "medicamento": "cloridrato de lidocaína sem vasoconstritor",
+  "url": "https://hypofarma.com.br/wp-content/uploads/2026/02/a2.-Medicamento_Bula_Profissional-lido-2-sem.pdf"
+ },
+ {
+  "fonte": "Hypofarma",
+  "medicamento": "Hypocaína® cloridrato de lidocaína sem vasoconstritor",
+  "url": "https://hypofarma.com.br/wp-content/uploads/2026/02/b2.-Medicamento_Bula_Profissional-Hypocaina-1-sem.pdf"
+ },
+ {
+  "fonte": "Hypofarma",
+  "medicamento": "diclofenaco sódico 25 mg/mL",
+  "url": "https://hypofarma.com.br/wp-content/uploads/2026/03/2.-DIC-Bula_Medicamento_Profissional.pdf"
+ },
+ {
+  "fonte": "Hypofarma",
+  "medicamento": "cloridrato de bupivacaína + glicose Solução Injetável",
+  "url": "https://hypofarma.com.br/wp-content/uploads/2026/04/Bupivacaina-Hiperbarica-Medicamento_Bula_Profissional.pdf"
+ },
+ {
+  "fonte": "Hypofarma",
+  "medicamento": "cloridrato de granisetrona Solução injetável",
+  "url": "https://hypofarma.com.br/wp-content/uploads/2026/04/Granisetrona-Profissional.pdf"
+ },
+ {
+  "fonte": "Hypofarma",
+  "medicamento": "Hyclin® fosfato de clindamicina",
+  "url": "https://hypofarma.com.br/wp-content/uploads/2026/04/Hyclin-Profissional.pdf"
+ },
+ {
+  "fonte": "Hypofarma",
+  "medicamento": "HYPOCINA® COMPOSTA butilbrometo de escopolamina + dipirona",
+  "url": "https://hypofarma.com.br/wp-content/uploads/2026/04/Hypocina-Profissional.pdf"
+ },
+ {
+  "fonte": "Hypofarma",
+  "medicamento": "cloridrato de bupivacaína + glicose Solução Injetável",
+  "url": "https://hypofarma.com.br/wp-content/uploads/2026/06/2.-Bupi-Hiperbarica-Medicamento_Bula_Profissional.pdf"
+ },
+ {
+  "fonte": "Hypofarma",
+  "medicamento": "® HYTAMICINA",
+  "url": "https://hypofarma.com.br/wp-content/uploads/2026/06/2.-Medicamento_Bula_Profissional.pdf"
+ },
+ {
+  "fonte": "Hypofarma",
+  "medicamento": "fosfato dissódico de dexametasona Solução injetável",
+  "url": "https://hypofarma.com.br/wp-content/uploads/2026/07/2.-Medicamento_Bula_Profissional.pdf"
+ },
+ {
+  "fonte": "Hypofarma",
+  "medicamento": "cloridrato de granisetrona Solução injetável",
+  "url": "https://hypofarma.com.br/wp-content/uploads/2026/07/Granisetrona-Profissional.pdf"
+ },
+ {
+  "fonte": "Hypofarma",
+  "medicamento": "Hyclin® fosfato de clindamicina",
+  "url": "https://hypofarma.com.br/wp-content/uploads/2026/07/Hyclin-Profissional.pdf"
+ },
+ {
+  "fonte": "Hypofarma",
+  "medicamento": "cloridrato de ropivacaína Solução Injetável",
+  "url": "https://hypofarma.com.br/wp-content/uploads/2026/09/2.-Cloridrato-de-Ropivacaina_Bula_Profissional.pdf"
+ },
+ {
+  "fonte": "Hypofarma",
+  "medicamento": "dipirona monoidratada Solução injetável",
+  "url": "https://hypofarma.com.br/wp-content/uploads/2026/09/2.-Dipirona_Bula_Profissional.pdf"
+ },
+ {
+  "fonte": "Hypofarma",
+  "medicamento": "HYTAMICINA® (sulfato de gentamicina)",
+  "url": "https://hypofarma.com.br/wp-content/uploads/2026/09/2.-Hytamicina_Bula_Profissional.pdf"
+ },
+ {
+  "fonte": "Hypofarma",
+  "medicamento": "linezolida Solução para infusão",
+  "url": "https://hypofarma.com.br/wp-content/uploads/2026/09/2.-Linezolida_Bula_Profissional.pdf"
+ },
+ {
+  "fonte": "Hypofarma",
+  "medicamento": "HYNALGIN® (dipirona monoidratada)",
+  "url": "https://hypofarma.com.br/wp-content/uploads/2026/09/Hynalgin_bula_profissional.pdf"
+ },
+ {
+  "fonte": "Hypofarma",
+  "medicamento": "HYTGÊ tigeciclina",
+  "url": "https://hypofarma.com.br/wp-content/uploads/2026/09/Hytge-Medicamento_Bula_Profissional.pdf"
+ },
+ {
+  "fonte": "Hypofarma",
+  "medicamento": "diclofenaco sódico Solução Injetável",
+  "url": "https://hypofarma.com.br/wp-content/uploads/2026/10/2.-Bula_Medicamento_Profissional-Diclofenaco.pdf"
+ },
+ {
+  "fonte": "Hypofarma",
+  "medicamento": "cloridrato de dobutamina Solução injetável",
+  "url": "https://hypofarma.com.br/wp-content/uploads/2026/10/2.-Dobutamina_bula_profissional.pdf"
+ }
+]
