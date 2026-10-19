@@ -21,6 +21,9 @@ Visão geral e decisões de outubro/2026: docs/receita-melhorias-2026-10.md (det
 - Testes: `node --test public/src/utils/*.test.mjs public/src/ui/*.test.mjs`; navegador: `tests/browser/printPagination.e2e.mjs`.
 - Capitalização de nomes: substância com `formatMedicalName`, **marca com `formatBrandName`** (conservador; não forçar Title Case em marca) em `public/src/utils/medicalName.js`; o backend tem a cópia em `functions/cmedTransform.js` (`formatMedicalName`, `formatTradeName`). Alterar os dois lados; `medicalName.test.mjs` confere a paridade.
 
+## Prescrição do médico (sem unidade)
+Ver docs/prescricao-medico.md. Página `public/prescricao.html` + `prescricaoApp.js`; locais e cadastro do médico em `locaisMedico.js`/`medicoSoloService.js`. E-mail e telefone próprio do médico nunca vão para a receita. Aba Pacientes (cadastro, busca, histórico de receitas): `pacientesMedico.js`; teste de navegador `tests/browser/prescricaoMedico.e2e.mjs`.
+
 ## Bulas do BulasMed (banco de bulas, pareamento, lotes)
 Ver docs/bulasmed-bulas.md. Referência secundária (nunca substitui a bula da Anvisa). Índice e variantes por apresentação são **gerados** (`scripts/gerar-bulasmed-modulo.py`); não editar à mão. Testes: `node --test public/src/utils/*.test.mjs public/src/ui/*.test.mjs`.
 

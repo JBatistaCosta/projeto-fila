@@ -91,7 +91,8 @@ export class PrescriptionModal {
         const [catalogData, _, instData] = await Promise.all([
             getMedicationCatalog().catch(() => []),
             this.loadTemplates(), // Chama os templates sem travar o resto
-            getInstitutionData(this.userId).catch(() => null)
+            // Módulo Prescrição do médico (sem unidade): o cabeçalho vem do local escolhido, não de uma instituição
+            this.institutionOverride ? Promise.resolve(this.institutionOverride) : getInstitutionData(this.userId).catch(() => null)
         ]);
 
         this.medCatalog = catalogData || [];
@@ -124,6 +125,8 @@ export class PrescriptionModal {
         this._emitted = [];          // documentos (QR) emitidos nesta abertura
 
         this.render(patientData);
+        // Sem unidade não há atendimento para anexar a receita: some o "Salvar no atend."
+        if (this.soloMode) this.container.querySelector('#btn-save-presc')?.classList.add('hidden');
 
         if (isViewOnly) {
             // 1. Badge no título
@@ -1095,7 +1098,7 @@ export class PrescriptionModal {
             // Cria as promessas de busca sem usar 'await' ainda
             const promises = [
                 getDocs(collection(db, 'system_templates')).catch(() => null),
-                getDocs(collection(db, `institutions/${state.establishmentId}/establishment_templates`)).catch(() => null),
+                state.establishmentId ? getDocs(collection(db, `institutions/${state.establishmentId}/establishment_templates`)).catch(() => null) : Promise.resolve(null),
                 getDocs(collection(db, `institutions/${this.userId}/user_templates`)).catch(() => null),
                 getUserTemplates(this.userId).catch(() => null) // Modelos legados
             ];
@@ -1765,6 +1768,25 @@ export class PrescriptionModal {
             if (!ok) return Toast.error("Não foi possível copiar. Tente de novo.");
         }
         Toast.success("Receita copiada em texto. Cole no prontuário.");
+        this.notifyIssued('copiada');
+    }
+
+    /** Avisa quem abriu a receita (módulo Prescrição grava o histórico do paciente). Erro do ouvinte nunca atrapalha a impressão. */
+    notifyIssued(acao, extra = {}) {
+        if (typeof this.onIssued !== 'function') return;
+        try {
+            Promise.resolve(this.onIssued({
+                acao, prescricaoId: this.getPrescricaoId(), items: this.items,
+                paciente: {
+                    id: this.patientData?.id,
+                    name: document.getElementById('presc-name')?.value || '',
+                    weight: document.getElementById('presc-weight')?.value || '',
+                    height: document.getElementById('presc-height')?.value || '',
+                    allergies: document.getElementById('presc-allergies')?.value || '',
+                },
+                ...extra,
+            })).catch(e => console.warn('[Receita] histórico não gravado:', e));
+        } catch (e) { console.warn('[Receita] histórico não gravado:', e); }
     }
 
     async handleSaveTemplate() {
@@ -1947,6 +1969,7 @@ export class PrescriptionModal {
                 ? PrescriptionView.getPrintDocumentsHTML(pData, globalConfig, globalUser, documents)
                 : PrescriptionView.getPrintHTML(pData, globalConfig, globalUser, tipoReceitaPreDefinido);
             import('./PrintUtils.js').then(({ PrintUtils }) => PrintUtils.openPrintWindow(html));
+            this.notifyIssued('impressa', { tipos: (documents || []).map(d => d.printType) });
         } else {
             console.error("Classe PrescriptionView não encontrada!");
             alert("Erro interno: Visualizador de impressão não configurado.");

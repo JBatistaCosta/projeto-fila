@@ -1,0 +1,70 @@
+// Locais de atendimento do médico (módulo Prescrição, sem vínculo de unidade).
+// O local só personaliza o cabeçalho e os dados obrigatórios da receita (nome, endereço, telefone);
+// não dá acesso a catálogo, fila nem prontuário de nenhuma unidade.
+
+const txt = (v) => String(v ?? '').replace(/\s+/g, ' ').trim();
+
+/** Campos gravados em cada local. */
+export const CAMPOS_LOCAL = ['nome', 'mantenedora', 'secundaria', 'cnes', 'endereco', 'cidade', 'uf', 'contato1', 'contato2'];
+
+/** Local limpo: só os campos conhecidos, sem espaços sobrando, UF em maiúsculas. */
+export function normalizarLocal(raw = {}) {
+    const out = {};
+    for (const k of CAMPOS_LOCAL) out[k] = txt(raw[k]);
+    out.uf = out.uf.toUpperCase();
+    return out;
+}
+
+/** Lista de problemas (vazia quando está tudo certo). A receita exige nome, endereço e telefone do local. */
+export function validarLocal(raw = {}) {
+    const l = normalizarLocal(raw);
+    const problemas = [];
+    if (!l.nome) problemas.push('Informe o nome do local de atendimento.');
+    if (!l.endereco) problemas.push('Informe o endereço do local.');
+    if (!l.contato1) problemas.push('Informe um telefone de contato do local.');
+    if (l.uf && !/^[A-Z]{2}$/.test(l.uf)) problemas.push('A UF deve ter 2 letras (ex.: SP).');
+    return problemas;
+}
+
+/**
+ * Local no formato `config` que a receita impressa já lê (PrescriptionView). `semPadroes` desliga os textos de
+ * prefeitura/secretaria que a receita usa quando a unidade não os informa: médico autônomo não é "Prefeitura Municipal".
+ */
+export function localParaConfig(raw = {}) {
+    const l = normalizarLocal(raw);
+    return {
+        semPadroes: true,
+        nomeInstituicao: l.nome,
+        nomeMantenedora: l.mantenedora,
+        nomeSecundaria: l.secundaria,
+        cnes: l.cnes,
+        endereco: l.endereco,
+        cidade: l.cidade,
+        uf: l.uf,
+        contato1: l.contato1,
+        contato2: l.contato2,
+    };
+}
+
+/** Local a usar ao abrir a tela: o último escolhido, se ainda existir; senão o primeiro da lista. */
+export function escolherLocal(locais = [], ultimoId = '') {
+    return locais.find(l => l.id === ultimoId) || locais[0] || null;
+}
+
+/**
+ * Dados do profissional exigidos para prescrever: nome, número do conselho e UF. E-mail e telefone_contato são só para o
+ * sistema falar com o médico: ficam fora da receita (ver `dadosParaReceita`).
+ */
+export function validarProfissional(p = {}) {
+    const problemas = [];
+    if (!txt(p.name)) problemas.push('Informe o seu nome completo.');
+    if (!txt(p.crm)) problemas.push('Informe o número do seu CRM.');
+    if (!/^[A-Za-z]{2}$/.test(txt(p.uf))) problemas.push('Informe a UF do CRM (2 letras).');
+    if (txt(p.email) && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(txt(p.email))) problemas.push('O e-mail parece incompleto.');
+    return problemas;
+}
+
+/** Só o que pode aparecer na receita (emitente). Telefone pessoal e e-mail ficam de fora. */
+export function dadosParaReceita(p = {}) {
+    return { name: txt(p.name), crm: txt(p.crm), uf: txt(p.uf).toUpperCase(), cpf: txt(p.cpf), councilCustomAcronym: txt(p.councilCustomAcronym) };
+}

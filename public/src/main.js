@@ -168,6 +168,15 @@ const PORTAL_CONFIG = {
         sub: 'Display TV / Sala',
         svg: `<path stroke-linecap="round" stroke-linejoin="round" d="M9 17.25v1.007a3 3 0 0 1-.879 2.122L7.5 21h9l-.621-.621A3 3 0 0 1 15 18.257V17.25m6-12V15a2.25 2.25 0 0 1-2.25 2.25H5.25A2.25 2.25 0 0 1 3 15V5.25m18 0A2.25 2.25 0 0 0 18.75 3H5.25A2.25 2.25 0 0 0 3 5.25m18 0H3"/>`
     },
+    // Módulo exclusivo do médico, sem unidade: abre prescricao.html (login próprio; ver docs/prescricao-medico.md)
+    PRESCRIPTION: {
+        portalType: 'prescription',
+        roles: ['medico'],
+        color: 'violet',
+        label: 'Prescrição',
+        sub: 'Médico · sem vínculo de unidade',
+        svg: `<path stroke-linecap="round" stroke-linejoin="round" d="m16.862 4.487 1.687-1.688a1.875 1.875 0 1 1 2.652 2.652L10.582 16.07a4.5 4.5 0 0 1-1.897 1.13L6 18l.8-2.685a4.5 4.5 0 0 1 1.13-1.897l8.932-8.931Zm0 0L19.5 7.125M18 14v4.75A2.25 2.25 0 0 1 15.75 21H5.25A2.25 2.25 0 0 1 3 18.75V8.25A2.25 2.25 0 0 1 5.25 6H10"/>`
+    },
     PHARMACY: {
         portalType: 'pharmacy',
         roles: ['farmaceutico', 'farmaceutico_clinico', 'farmaceutico_logistica', 'auxiliar_farmacia', 'auxiliar'],
@@ -233,6 +242,7 @@ const PORTAL_BADGE_LOGIN_CLASSES = {
     CLINICAL: 'bg-blue-100 text-blue-700 border border-blue-200',
     BILLING: 'bg-violet-100 text-violet-700 border border-violet-200',
     TV: 'bg-amber-100 text-amber-700 border border-amber-200',
+    PRESCRIPTION: 'bg-violet-100 text-violet-700 border border-violet-200',
 };
 
 // Global function for portal card selection
@@ -240,6 +250,13 @@ window.selectPortalCard = async function (category) {
     // Redirect TV portal directly to the paired TV panel (no keyboard needed)
     if (category === 'TV') {
         window.location.href = 'tv.html';
+        return;
+    }
+
+    // Prescrição do médico: página própria, sem escolha de unidade. Já logado, vai direto; senão mostra o login
+    // abaixo e o handleUserLogin redireciona para lá assim que o login termina.
+    if (category === 'PRESCRIPTION' && state.user) {
+        window.location.href = 'prescricao.html';
         return;
     }
 
@@ -592,6 +609,11 @@ let _ctxSelectedFunction = null;
 
 // ─── handleUserLogin ───────────────────────────────────────────────────────────
 async function handleUserLogin(user) {
+    // Portal Prescrição (médico, sem unidade): não há instituição para escolher, a página própria cuida do resto
+    if (state.activePortal === 'PRESCRIPTION') {
+        window.location.href = 'prescricao.html';
+        return;
+    }
     state.user = user;
     _ctxUser = user;
 

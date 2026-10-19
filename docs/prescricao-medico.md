@@ -1,0 +1,34 @@
+# Módulo Prescrição (médico, sem vínculo de unidade)
+
+Página própria: `public/prescricao.html` (código em `public/src/prescricaoApp.js`). Card **Prescrição** no portal inicial (`PORTAL_CONFIG.PRESCRIPTION` em `public/src/main.js`). Depois do login, o app vai direto para `prescricao.html`.
+
+## O que o médico faz
+- **Nova receita**: abre a mesma tela de receita do app, sem unidade, sem atendimento e sem prontuário.
+- **Meus locais de atendimento**: o médico que trabalha em vários lugares cadastra nome, endereço, cidade/UF, CNES (opcional), telefones e logos. O local escolhido vira o cabeçalho da receita. O último usado fica lembrado neste navegador. Campos obrigatórios: nome, endereço e contato 1.
+- **Meu cadastro**: nome, conselho (CRM etc.), UF, CPF (opcional), e-mail e telefone próprio. **E-mail e telefone próprio nunca vão para a receita** (`dadosParaReceita` em `public/src/utils/locaisMedico.js` só entrega nome, conselho, UF, CPF e sigla do conselho).
+
+## Aba Pacientes (cadastro, busca e histórico)
+- A página tem 4 abas: **Receita**, **Pacientes**, **Locais**, **Meu cadastro**.
+- **Pacientes**: busca por nome (sem acento, qualquer ordem) ou por CPF/CNS/telefone (a partir de 3 dígitos). Cadastro: nome (obrigatório), nascimento, sexo, CPF (conferido), CNS (15 dígitos), peso, altura, alergias, endereço, telefone. Só o médico dono vê.
+- **Nova receita para este paciente** abre a receita já com os dados dele. Peso, altura e alergias digitados na receita voltam para o cadastro do paciente ao imprimir/copiar.
+- **Histórico**: cada receita **impressa** ou **copiada em texto** vira um registro (data, ação, tipo, local, itens e o texto de prontuário). Reimprimir/copiar a mesma receita atualiza o mesmo registro (id = id da receita + ação). Aparece no paciente e em "Últimas receitas" (aba Receita). Receita sem paciente cadastrado também entra em "Últimas receitas".
+- Excluir o paciente apaga as receitas dele do histórico.
+- Lógica testável em `public/src/utils/pacientesMedico.js` (+ `.test.mjs`); gravação em `medicoSoloService.js`; teste de navegador com Firebase simulado em `tests/browser/prescricaoMedico.e2e.mjs`.
+- Ainda não existe: repetir/duplicar uma receita antiga dentro da tela (hoje dá para copiar o texto), nem importar pacientes de outra lista.
+
+## Onde ficam os dados
+- `user_profiles/{uid}.profissional` (com `prescricao_solo: true`).
+- `user_profiles/{uid}/locais_atendimento/{id}`, `.../pacientes/{id}` e `.../receitas_emitidas/{id}`. Regras em `firestore.rules`: só o dono lê e grava. **Precisa publicar as regras** (`firestore`) além do hosting.
+
+## Como funciona por dentro
+- `localParaConfig` transforma o local em `config` com `semPadroes: true`: o cabeçalho não inventa "Prefeitura", "Secretaria" nem "Unidade de Saúde".
+- `PrescriptionModal` ganhou `institutionOverride` e `soloMode` (não busca modelos de unidade e esconde "Salvar").
+- Testes: `public/src/utils/locaisMedico.test.mjs`.
+
+## Limites conhecidos
+- Sem QR de verificação nem assinatura verificada (exige `institutionId` no servidor): a receita sai "sem QR".
+- Sem ligação com atendimento/prontuário; use "Copiar texto" para colar no prontuário.
+- Condição de médico é autodeclarada (CRM não é conferido no CFM).
+- O card aparece para todos antes do login; a página exige login.
+- Testado no navegador só com Firebase simulado (login e banco reais ainda não).
+- O histórico guarda texto e itens enxutos, não a receita completa (sem como reabrir para editar).
