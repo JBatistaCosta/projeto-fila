@@ -11,7 +11,7 @@ import {
     listarPacientes, salvarPaciente, excluirPaciente, registrarReceita, listarReceitasDoPaciente, listarReceitasRecentes,
 } from './services/medicoSoloService.js';
 import { validarLocal, validarProfissional, localParaConfig, escolherLocal, normalizarLocal, dadosParaReceita } from './utils/locaisMedico.js';
-import { validarPaciente, normalizarPaciente, buscarPacientes, idadeTexto, dataBR, registroReceita, resumoItens } from './utils/pacientesMedico.js';
+import { validarPaciente, normalizarPaciente, buscarPacientes, acharPorNome, idadeTexto, dataBR, registroReceita, resumoItens } from './utils/pacientesMedico.js';
 
 const CHAVE_LOCAL = 'prescricao_local_id';
 const el = (id) => document.getElementById(id);
@@ -205,10 +205,31 @@ function lerPaciente() {
     });
 }
 
+const vinculos = new Map();      // id da receita -> paciente cadastrado a partir dela
+const perguntados = new Set();   // receitas em que já se perguntou "cadastrar paciente?"
+
+/** Receita para nome avulso: oferece criar o cadastro só com o nome (o resto se completa na aba Pacientes). Uma vez por receita. */
+async function oferecerCadastro(prescricaoId, nome) {
+    const limpo = String(nome || '').trim();
+    if (!limpo || perguntados.has(prescricaoId) || acharPorNome(app.pacientes, limpo)) return null;
+    perguntados.add(prescricaoId);
+    await new Promise(r => setTimeout(r, 700));   // deixa a janela de impressão abrir antes da pergunta
+    if (!confirm(`Cadastrar "${limpo}" como paciente? Fica só com o nome; você completa os dados depois na aba Pacientes.`)) return null;
+    const id = await salvarPaciente(app.user.uid, { name: limpo });
+    app.pacientes = await listarPacientes(app.user.uid);
+    vinculos.set(prescricaoId, id);
+    Toast.success('Paciente cadastrado só com o nome.');
+    return id;
+}
+
 /** Cada receita impressa ou copiada vira uma linha no histórico; peso, altura e alergias da receita atualizam o paciente. */
 async function aoEmitir({ acao, prescricaoId, items, paciente, tipos }) {
     const uid = app.user.uid;
-    const cadastrado = app.pacientes.find(p => p.id === paciente.id);
+    let cadastrado = app.pacientes.find(p => p.id === (vinculos.get(prescricaoId) || paciente.id));
+    if (!cadastrado) {
+        const novoId = await oferecerCadastro(prescricaoId, paciente.name);
+        cadastrado = app.pacientes.find(p => p.id === novoId);
+    }
     const registro = registroReceita({
         paciente: { id: cadastrado ? cadastrado.id : '', name: paciente.name }, items, local: escolherLocal(app.locais, app.localId), tipos, acao,
     });

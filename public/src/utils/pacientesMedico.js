@@ -111,3 +111,10 @@ export function resumoItens(itens = []) {
     if (nomes.length <= 2) return nomes.join(' e ');
     return `${nomes[0]}, ${nomes[1]} e mais ${nomes.length - 2}`;
 }
+
+/** Paciente cadastrado com exatamente este nome (sem acento, maiúscula ou espaço a mais); `null` se não houver. */
+export function acharPorNome(lista = [], nome = '') {
+    const chave = semAcento(txt(nome)).replace(/\s+/g, ' ');
+    if (!chave) return null;
+    return lista.find((p) => semAcento(txt(p.name)).replace(/\s+/g, ' ') === chave) || null;
+}

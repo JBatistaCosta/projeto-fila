@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { cpfValido, normalizarPaciente, validarPaciente, buscarPacientes, idadeTexto, dataBR, registroReceita, resumoItens } from './pacientesMedico.js';
+import { cpfValido, normalizarPaciente, validarPaciente, buscarPacientes, idadeTexto, dataBR, registroReceita, resumoItens, acharPorNome } from './pacientesMedico.js';
 
 test('cpfValido confere os dígitos verificadores', () => {
     assert.equal(cpfValido('529.982.247-25'), true);
@@ -69,4 +69,11 @@ test('resumoItens', () => {
     assert.equal(resumoItens([{ name: 'A' }]), 'A');
     assert.equal(resumoItens([{ name: 'A' }, { name: 'B' }]), 'A e B');
     assert.equal(resumoItens([{ name: 'A' }, { name: 'B' }, { name: 'C' }, { name: 'D', isObs: true }]), 'A, B e mais 1');
+});
+
+test('acharPorNome ignora acento, maiúscula e espaços; nome vazio não casa', () => {
+    const lista = [{ id: '1', name: 'José  da Conceição' }];
+    assert.equal(acharPorNome(lista, ' jose da conceicao ')?.id, '1');
+    assert.equal(acharPorNome(lista, 'José'), null);
+    assert.equal(acharPorNome(lista, ''), null);
 });

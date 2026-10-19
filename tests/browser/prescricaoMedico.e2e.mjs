@@ -158,10 +158,32 @@ await pg.locator('details.hist').first().waitFor();
 assert.match(await pg.locator('details.hist').first().textContent(), /José da Conceição/);
 step('histórico aparece no paciente certo e em "Últimas receitas"');
 
+await aba('Receita'); await pg.click('#btn-nova-receita');
+await pg.locator('#presc-name').waitFor();
+assert.equal(await pg.inputValue('#presc-name'), '');
+await pg.fill('#presc-name', 'Paciente Avulso');
+await pg.evaluate(() => { const m = window.__prescricao.modal; m.items = [{ name: 'Dipirona 500 mg', usage: '1 cp se dor', total: '10 comprimidos' }]; return m.copyPrescriptionText(); });
+await pg.waitForFunction(() => [...globalThis.__fs.values()].some(v => v.name === 'Paciente Avulso'));
+const novoPac = await pg.evaluate(() => [...globalThis.__fs.entries()].find(([, v]) => v.name === 'Paciente Avulso'));
+assert.equal(novoPac[1].cpf, ''); assert.equal(novoPac[1].birthdate, '');
+await pg.waitForFunction((id) => [...globalThis.__fs.values()].some(v => v.pacienteNome === 'Paciente Avulso' && v.pacienteId === id), novoPac[0].split('/').pop());
+step('receita com nome avulso: ao confirmar, cadastra o paciente só com o nome e liga o histórico a ele');
+await pg.evaluate(() => window.__prescricao.modal.copyPrescriptionText());
+await pg.waitForTimeout(1200);
+assert.equal((await fs_('user_profiles/u1/pacientes/')).length, 3);
+step('mesma receita de novo não pergunta nem cadastra outra vez');
+await pg.click('#btn-close-modal');
+await aba('Pacientes'); await pg.locator('#lista-pac .local', { hasText: 'Paciente Avulso' }).click();
+await pg.locator('details.hist').waitFor();
+await pg.fill('#pc-cpf', '529.982.247-25'); await pg.click('#btn-salvar-pac');
+await pg.locator('#btn-receita-pac').waitFor();
+step('cadastro criado só com o nome pode ser completado depois');
+
 await aba('Pacientes'); await pg.locator('#lista-pac .local', { hasText: 'José' }).click();
 await pg.click('#btn-excluir-pac');
-await pg.waitForFunction(() => ![...globalThis.__fs.keys()].some(k => k.includes('receitas_emitidas')));
-assert.equal((await fs_('user_profiles/u1/pacientes/')).length, 1);
+await pg.waitForFunction(() => ![...globalThis.__fs.values()].some(v => v.pacienteNome === 'José da Conceição'));
+assert.ok((await fs_('user_profiles/u1/receitas_emitidas/')).length >= 1);   // a receita do outro paciente fica
+assert.equal((await fs_('user_profiles/u1/pacientes/')).length, 2);
 step('excluir paciente apaga também as receitas dele');
 
 assert.deepEqual(errors, []);
