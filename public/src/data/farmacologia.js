@@ -3,7 +3,7 @@
 // scripts/farmacologiaPdf.mjs e selecionados à mão. Cada linha traz o trecho copiado da bula em `trecho` e fica
 // `status: 'a_conferir'` até alguém conferir com a bula oficial da Anvisa. Não altera nenhuma conta nem bloqueia nada.
 // `ativo` = slug do nome do ativo (mesmo formato de doseMaxima.js). `populacao`: 'geral' ou o subgrupo da bula.
-// `parametro`: meia_vida | clearance | volume_distribuicao | biodisponibilidade | ligacao_proteica | excrecao | metabolismo.
+// `parametro`: meia_vida | clearance | volume_distribuicao | biodisponibilidade | ligacao_proteica | excrecao.
 // `valor` é texto (pode ser faixa ou limite, ex.: '1,5–2,5', '>90'); `unidade` descreve o que o valor mede.
 
 export const FARMACOLOGIA = [
@@ -138,6 +138,146 @@ export const FARMACOLOGIA = [
         valor: '6–12 (pré-termo e neonatos)', unidade: 'h',
         fonte: 'Bula para o profissional de saúde · Midazolam solução injetável 5 mg/mL, União Química (item 3, Características farmacológicas; PDF enviado em 18/10/2026)',
         trecho: 'Em crianças pré-termo e neonatos: a meia-vida de eliminação é, em média, de 6 a 12 horas, e o clearance é reduzido provavelmente por causa da imaturidade hepática.',
+        status: 'a_conferir',
+    },
+    {
+        ativo: 'dexmedetomidina', parametro: 'meia_vida', populacao: 'geral',
+        valor: '≈2', unidade: 'h',
+        fonte: 'Bula para o profissional de saúde · Cloridrato de dexmedetomidina, ABL Brasil (item 3, Características farmacológicas; baixada de ablbrasil.com.br em 18/10/2026)',
+        trecho: 'Excreção A meia-vida de eliminação terminal (t1/2) da dexmedetomidina é de aproximadamente 2 horas e a depuração é estimada em aproximadamente 39 L/h.',
+        status: 'a_conferir',
+    },
+    {
+        ativo: 'dexmedetomidina', parametro: 'clearance', populacao: 'geral',
+        valor: '≈39', unidade: 'L/h',
+        fonte: 'Bula para o profissional de saúde · Cloridrato de dexmedetomidina, ABL Brasil (item 3, Características farmacológicas; baixada de ablbrasil.com.br em 18/10/2026)',
+        trecho: 'Excreção A meia-vida de eliminação terminal (t1/2) da dexmedetomidina é de aproximadamente 2 horas e a depuração é estimada em aproximadamente 39 L/h.',
+        status: 'a_conferir',
+    },
+    {
+        ativo: 'fentanil', parametro: 'meia_vida', populacao: 'geral',
+        valor: '475 (eliminação terminal; distribuição 1 e 18)', unidade: 'min',
+        fonte: 'Bula para o profissional de saúde · Fentanil, ABL Brasil (item 3, Características farmacológicas; baixada de ablbrasil.com.br em 18/10/2026)',
+        trecho: 'Distribuição Após injeção intravenosa, as concentrações plasmáticas de Fentanil® diminuem rapidamente, com meias-vidas de distribuição sequencial de cerca de 1 minuto e 18 minutos e uma meia-vida de eliminação terminal de 475 minutos.',
+        status: 'a_conferir',
+    },
+    {
+        ativo: 'fentanil', parametro: 'clearance', populacao: 'geral',
+        valor: '574', unidade: 'mL/min',
+        fonte: 'Bula para o profissional de saúde · Fentanil, ABL Brasil (item 3, Características farmacológicas; baixada de ablbrasil.com.br em 18/10/2026)',
+        trecho: 'A depuração de Fentanil® é de 574 mL/min.',
+        status: 'a_conferir',
+    },
+    {
+        ativo: 'fentanil', parametro: 'excrecao', populacao: 'geral',
+        valor: '75 (10 inalterado)', unidade: '% na urina em 24 h',
+        fonte: 'Bula para o profissional de saúde · Fentanil, ABL Brasil (item 3, Características farmacológicas; baixada de ablbrasil.com.br em 18/10/2026)',
+        trecho: 'Eliminação Aproximadamente 75% da dose administrada é excretada na urina em 24 horas e apenas 10% da dose eliminada na urina está presente como fármaco inalterado.',
+        status: 'a_conferir',
+    },
+    {
+        ativo: 'etomidato', parametro: 'ligacao_proteica', populacao: 'geral',
+        valor: '76,5', unidade: '%',
+        fonte: 'Bula para o profissional de saúde · Hypnomidate (etomidato), ABL Brasil (item 3, Características farmacológicas; baixada de ablbrasil.com.br em 18/10/2026)',
+        trecho: 'Distribuição Aproximadamente 76,5% do etomidato encontra-se ligado a proteínas plasmáticas.',
+        status: 'a_conferir',
+    },
+    {
+        ativo: 'etomidato', parametro: 'volume_distribuicao', populacao: 'geral',
+        valor: '4,5', unidade: 'L/kg',
+        fonte: 'Bula para o profissional de saúde · Hypnomidate (etomidato), ABL Brasil (item 3, Características farmacológicas; baixada de ablbrasil.com.br em 18/10/2026)',
+        trecho: 'Seu volume de distribuição é de aproximadamente 4,5 L/kg.',
+        status: 'a_conferir',
+    },
+    {
+        ativo: 'etomidato', parametro: 'meia_vida', populacao: 'geral',
+        valor: '3–5', unidade: 'h',
+        fonte: 'Bula para o profissional de saúde · Hypnomidate (etomidato), ABL Brasil (item 3, Características farmacológicas; baixada de ablbrasil.com.br em 18/10/2026)',
+        trecho: 'A meia-vida terminal do etomidato é de 3 a 5 horas e reflete sua lenta distribuição a partir do compartimento periférico profundo.',
+        status: 'a_conferir',
+    },
+    {
+        ativo: 'rocuronio', parametro: 'meia_vida', populacao: 'geral',
+        valor: '73 (66–80)', unidade: 'min',
+        fonte: 'Bula para o profissional de saúde · Brometo de rocurônio, ABL Brasil (item 3, Características farmacológicas; baixada de ablbrasil.com.br em 18/10/2026)',
+        trecho: 'Em adultos normais, a média da meia-vida de eliminação (IC95%) é de 73 (66 a 80) minutos, o volume aparente de distribuição em condições de equilíbrio dinâmico é de 203 (193 a 214) mL.kg-1 e a depuração plasmática é de 3,7 (3,5 a 3,9) mL.kg-1.min-1.',
+        status: 'a_conferir',
+    },
+    {
+        ativo: 'rocuronio', parametro: 'excrecao', populacao: 'geral',
+        valor: '40', unidade: '% na urina em 12–24 h',
+        fonte: 'Bula para o profissional de saúde · Brometo de rocurônio, ABL Brasil (item 3, Características farmacológicas; baixada de ablbrasil.com.br em 18/10/2026)',
+        trecho: 'A excreção na urina se aproxima de 40% dentro de 12-24 horas.',
+        status: 'a_conferir',
+    },
+    {
+        ativo: 'teicoplanina', parametro: 'biodisponibilidade', populacao: 'geral',
+        valor: '>90', unidade: '% (IM)',
+        fonte: 'Bula para o profissional de saúde · Teicoplanina, ABL Brasil (item 3, Características farmacológicas; baixada de ablbrasil.com.br em 18/10/2026)',
+        trecho: 'Absorção A biodisponibilidade de uma única injeção intramuscular de 3 a 6 mg/kg é de mais de 90%.',
+        status: 'a_conferir',
+    },
+    {
+        ativo: 'teicoplanina', parametro: 'ligacao_proteica', populacao: 'geral',
+        valor: '90–95', unidade: '%',
+        fonte: 'Bula para o profissional de saúde · Teicoplanina, ABL Brasil (item 3, Características farmacológicas; baixada de ablbrasil.com.br em 18/10/2026)',
+        trecho: 'A teicoplanina apresenta ligação às proteínas plasmáticas de 90 a 95%, sendo a ligação de fraca afinidade.',
+        status: 'a_conferir',
+    },
+    {
+        ativo: 'teicoplanina', parametro: 'meia_vida', populacao: 'geral',
+        valor: '150 (terminal)', unidade: 'h',
+        fonte: 'Bula para o profissional de saúde · Teicoplanina, ABL Brasil (item 3, Características farmacológicas; baixada de ablbrasil.com.br em 18/10/2026)',
+        trecho: 'Eliminação Após a administração intravenosa de 3 a 6 mg/kg, a concentração plasmática declina com meia-vida terminal de eliminação de 150 horas com depuração plasmática de 11,9 a 14,7 mL/h/kg, o que permite uma única administração diária.',
+        status: 'a_conferir',
+    },
+    {
+        ativo: 'daptomicina', parametro: 'volume_distribuicao', populacao: 'geral',
+        valor: '0,1', unidade: 'L/kg',
+        fonte: 'Bula para o profissional de saúde · Daptomicina, ABL Brasil (item 3, Características farmacológicas; baixada de ablbrasil.com.br em 18/10/2026)',
+        trecho: '• Distribuição O volume de distribuição no estado de equilíbrio da daptomicina em voluntários adultos sadios foi de aproximadamente 0,1 L/kg e independente da dose.',
+        status: 'a_conferir',
+    },
+    {
+        ativo: 'daptomicina', parametro: 'meia_vida', populacao: 'geral',
+        valor: '7–9', unidade: 'h',
+        fonte: 'Bula para o profissional de saúde · Daptomicina, ABL Brasil (item 3, Características farmacológicas; baixada de ablbrasil.com.br em 18/10/2026)',
+        trecho: 'A meia-vida plasmática terminal em voluntários adultos sadios é de 7-9 horas.',
+        status: 'a_conferir',
+    },
+    {
+        ativo: 'ertapenem', parametro: 'biodisponibilidade', populacao: 'geral',
+        valor: '92', unidade: '% (IM)',
+        fonte: 'Bula para o profissional de saúde · Ertapeném sódico, ABL Brasil (item 3, Características farmacológicas; baixada de ablbrasil.com.br em 18/10/2026)',
+        trecho: 'A biodisponibilidade média é de cerca de 92%.',
+        status: 'a_conferir',
+    },
+    {
+        ativo: 'ertapenem', parametro: 'meia_vida', populacao: 'pediátricos',
+        valor: '4 (adultos e 13–17 anos); 2,5 (3 meses a 12 anos)', unidade: 'h',
+        fonte: 'Bula para o profissional de saúde · Ertapeném sódico, ABL Brasil (item 3, Características farmacológicas; baixada de ablbrasil.com.br em 18/10/2026)',
+        trecho: 'A meia-vida plasmática média em adultos jovens saudáveis e pacientes de 13 a 17 anos de idade é de cerca de 4 horas e aproximadamente 2,5 horas em pacientes pediátricos de 3 meses a 12 anos de idade.',
+        status: 'a_conferir',
+    },
+    {
+        ativo: 'colistimetato', parametro: 'meia_vida', populacao: 'geral',
+        valor: '1,5', unidade: 'h (IV, adultos sadios)',
+        fonte: 'Bula para o profissional de saúde · Colistimetato de sódio, ABL Brasil (item 3, Características farmacológicas; baixada de ablbrasil.com.br em 18/10/2026)',
+        trecho: 'A meia-vida de eliminação é de aproximadamente 1,5 horas após administração IV para adultos sadios.',
+        status: 'a_conferir',
+    },
+    {
+        ativo: 'colistimetato', parametro: 'excrecao', populacao: 'geral',
+        valor: '40 em 8 h; 80 em 24 h', unidade: '% na urina',
+        fonte: 'Bula para o profissional de saúde · Colistimetato de sódio, ABL Brasil (item 3, Características farmacológicas; baixada de ablbrasil.com.br em 18/10/2026)',
+        trecho: 'Eliminação: após administração IV, a excreção é primariamente renal com 40% de uma dose parenteral recuperada na urina em 8 horas e cerca de 80% em 24 horas.',
+        status: 'a_conferir',
+    },
+    {
+        ativo: 'colistimetato', parametro: 'volume_distribuicao', populacao: 'geral',
+        valor: '0,09 (fibrose cística)', unidade: 'L/kg',
+        fonte: 'Bula para o profissional de saúde · Colistimetato de sódio, ABL Brasil (item 3, Características farmacológicas; baixada de ablbrasil.com.br em 18/10/2026)',
+        trecho: 'O volume de distribuição foi calculado a 0,09 L/kg em um único estudo em pacientes com fibrose cística.',
         status: 'a_conferir',
     },
 ];
