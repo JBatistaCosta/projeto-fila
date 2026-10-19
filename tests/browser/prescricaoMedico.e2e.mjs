@@ -1,0 +1,169 @@
+// Teste de navegador do módulo Prescrição (prescricao.html): cadastro, locais, pacientes, busca e histórico de receitas.
+// Firebase é trocado por um banco em memória (sem rede). Como rodar: ver posologyBlocks.e2e.mjs
+// (PW_CHROMIUM=... node tests/browser/prescricaoMedico.e2e.mjs).
+import http from 'node:http';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import assert from 'node:assert/strict';
+
+const root = fileURLToPath(new URL('../../public', import.meta.url));
+const types = { '.js': 'text/javascript', '.css': 'text/css', '.html': 'text/html', '.json': 'application/json' };
+const PORT = 8771;
+
+const FIRESTORE = `
+const db = (globalThis.__fs ||= new Map());
+let n = 0;
+const noop = () => ({});
+export const getFirestore = noop;
+export const serverTimestamp = () => ({ __ts: true });
+export const collection = (_d, ...seg) => ({ kind: 'col', path: seg.join('/') });
+export const doc = (a, ...seg) => (a.kind === 'col' ? { kind: 'doc', path: a.path + '/' + (seg[0] || 'auto' + (++n)) } : { kind: 'doc', path: seg.join('/') });
+const snap = (path) => ({ id: path.split('/').pop(), ref: { kind: 'doc', path }, exists: () => db.has(path), data: () => ({ ...db.get(path) }) });
+export const getDoc = async (r) => snap(r.path);
+export const setDoc = async (r, data, o) => { db.set(r.path, o && o.merge ? { ...(db.get(r.path) || {}), ...data } : { ...data }); };
+export const addDoc = async (c, data) => { const p = c.path + '/auto' + (++n); db.set(p, { ...data }); return { id: p.split('/').pop(), path: p }; };
+export const deleteDoc = async (r) => { db.delete(r.path); };
+export const where = (f, op, v) => ({ k: 'where', f, op, v });
+export const orderBy = (f, d) => ({ k: 'order', f, d });
+export const limit = (v) => ({ k: 'limit', v });
+export const query = (c, ...cons) => ({ kind: 'q', col: c, cons });
+export const getDocs = async (q) => {
+  const col = q.kind === 'q' ? q.col : q; const cons = q.kind === 'q' ? q.cons : [];
+  let rows = [...db.keys()].filter(p => p.startsWith(col.path + '/') && !p.slice(col.path.length + 1).includes('/')).map(snap);
+  for (const c of cons) if (c.k === 'where') rows = rows.filter(r => r.data()[c.f] === c.v);
+  const o = cons.find(c => c.k === 'order'); if (o) rows.sort((a, b) => (a.data()[o.f] - b.data()[o.f]) * (o.d === 'desc' ? -1 : 1));
+  const l = cons.find(c => c.k === 'limit'); if (l) rows = rows.slice(0, l.v);
+  return { docs: rows, empty: !rows.length, size: rows.length, forEach: (f) => rows.forEach(f) };
+};
+export const writeBatch = () => { const ops = []; return { delete: (r) => ops.push(r.path), commit: async () => ops.forEach(p => db.delete(p)) }; };
+export const Timestamp = { now: () => ({}), fromDate: () => ({}) };
+export const [addDocX, arrayRemove, arrayUnion, collectionGroup, deleteField, endAt, endBefore, getCountFromServer, increment, limitToLast, onSnapshot, runTransaction, startAfter, startAt, updateDoc] = Array(15).fill(noop);
+`;
+const AUTH = `
+export const getAuth = () => ({});
+export const onAuthStateChanged = (_a, cb) => { setTimeout(() => cb({ uid: 'u1', displayName: 'Dr. Teste', email: 't@exemplo.com' }), 0); return () => {}; };
+export const signOut = async () => {};
+export const [GoogleAuthProvider, browserLocalPersistence, confirmPasswordReset, createUserWithEmailAndPassword, deleteUser, sendPasswordResetEmail, setPersistence, signInAnonymously, signInWithCustomToken, signInWithEmailAndPassword, signInWithPopup, updatePassword, verifyPasswordResetCode] = Array(13).fill(() => ({}));
+`;
+const STUBS = {
+  'firebase-firestore': FIRESTORE,
+  'firebase-auth': AUTH,
+  'firebase-app': 'export const initializeApp = () => ({});',
+  'firebase-storage': 'export const [getDownloadURL, getStorage, ref, uploadBytes, uploadString] = Array(5).fill(() => ({}));',
+  'firebase-functions': 'export const getFunctions = () => ({}); export const httpsCallable = () => async () => ({ data: {} });',
+};
+
+const srv = http.createServer((req, res) => {
+  const f = path.join(root, decodeURIComponent(req.url.split('?')[0]));
+  if (!f.startsWith(root) || !fs.existsSync(f) || fs.statSync(f).isDirectory()) { res.statusCode = 404; return res.end('nf'); }
+  res.setHeader('content-type', types[path.extname(f)] || 'application/octet-stream'); res.end(fs.readFileSync(f));
+});
+await new Promise(r => srv.listen(PORT, r));
+const { chromium } = await import('playwright-core');
+const browser = await chromium.launch({ executablePath: process.env.PW_CHROMIUM || undefined, args: ['--no-sandbox'] });
+const ctx = await browser.newContext({ viewport: { width: 1100, height: 900 } });
+const pg = await ctx.newPage();
+await pg.route('https://www.gstatic.com/firebasejs/**', (route) => {
+  const nome = route.request().url().match(/(firebase-[a-z]+)\.js/)[1];
+  route.fulfill({ contentType: 'text/javascript', body: STUBS[nome] || '' });
+});
+// mathjs (fórmulas da posologia) vem de CDN: aqui entra um substituto mínimo, que não calcula nada
+await pg.route(/mathjs/, (route) => route.fulfill({ contentType: 'text/javascript', body: 'export const create = () => ({ evaluate: () => 0, import() {}, parse: () => ({ compile: () => ({ evaluate: () => 0 }) }) }); export const all = {};' }));
+await pg.route(/^https:\/\/(cdn\.jsdelivr\.net\/npm\/(?!mathjs)|cdnjs\.cloudflare\.com|fonts\.)/, (route) => route.abort());
+const errors = []; pg.on('pageerror', e => errors.push(e.message));
+pg.on('dialog', d => d.accept());
+pg.setDefaultTimeout(6000);
+let n = 0; const step = (t) => console.log(`ok ${++n} - ${t}`);
+const aba = (nome) => pg.locator('button.aba', { hasText: nome }).click();
+const fs_ = (p) => pg.evaluate((p) => [...globalThis.__fs.keys()].filter(k => k.startsWith(p)), p);
+
+await pg.goto(`http://localhost:${PORT}/prescricao.html`);
+await pg.locator('nav.abas').waitFor();
+assert.deepEqual(await pg.locator('button.aba').allTextContents(), ['Receita', 'Pacientes', 'Locais', 'Meu cadastro']);
+assert.ok(await pg.locator('#btn-nova-receita').isDisabled());
+step('abre sem cadastro: 4 abas e "Nova receita" bloqueada');
+
+await aba('Meu cadastro');
+await pg.fill('#p-name', 'Dr. Teste'); await pg.fill('#p-crm', '12345'); await pg.fill('#p-uf', 'sp');
+await pg.fill('#p-email', 'medico@exemplo.com'); await pg.fill('#p-tel', '11 90000-0000');
+await pg.click('#btn-salvar-prof');
+await pg.waitForFunction(() => globalThis.__fs.has('user_profiles/u1'));
+const ds = await pg.evaluate(() => localStorage.getItem('doctorSettings'));
+assert.ok(!ds.includes('medico@exemplo.com') && !ds.includes('90000'));
+step('cadastro do médico salvo; e-mail e telefone pessoal não vão para os dados da receita');
+
+await aba('Locais'); await pg.click('#btn-novo-local');
+await pg.fill('#l-nome', 'Consultório Centro'); await pg.fill('#l-endereco', 'Rua A, 10'); await pg.fill('#l-contato1', '(11) 3000-0000');
+await pg.click('#btn-salvar-local');
+await pg.locator('.local', { hasText: 'Consultório Centro' }).waitFor();
+step('local de atendimento cadastrado');
+
+await aba('Pacientes'); await pg.click('#btn-novo-pac');
+await pg.fill('#pc-name', 'José da Conceição'); await pg.fill('#pc-cpf', '123.456.789-00');
+await pg.click('#btn-salvar-pac');
+assert.equal((await fs_('user_profiles/u1/pacientes/')).length, 0);
+step('CPF inválido não salva o paciente');
+await pg.fill('#pc-cpf', '529.982.247-25'); await pg.fill('#pc-birth', '2020-02-10'); await pg.selectOption('#pc-gender', 'Masculino');
+await pg.fill('#pc-weight', '18'); await pg.fill('#pc-allergies', 'dipirona');
+await pg.click('#btn-salvar-pac');
+await pg.locator('#btn-receita-pac').waitFor();
+assert.equal((await fs_('user_profiles/u1/pacientes/')).length, 1);
+step('paciente salvo; aparece o botão de nova receita e o histórico vazio');
+
+await pg.click('#btn-novo-pac'); await pg.fill('#pc-name', 'Maria Aparecida'); await pg.click('#btn-salvar-pac');
+await pg.locator('#btn-receita-pac').waitFor();
+await pg.fill('#busca-pac', 'jose conceicao');
+assert.deepEqual(await pg.locator('#lista-pac .local b').allTextContents(), ['José da Conceição']);
+await pg.fill('#busca-pac', '52998224');
+assert.deepEqual(await pg.locator('#lista-pac .local b').allTextContents(), ['José da Conceição']);
+await pg.fill('#busca-pac', 'zzz');
+assert.match(await pg.locator('#lista-pac').textContent(), /Nenhum paciente encontrado/);
+await pg.fill('#busca-pac', '');
+step('busca por nome sem acento, por CPF e sem resultado');
+
+await pg.locator('#lista-pac .local', { hasText: 'José' }).click();
+await pg.click('#btn-receita-pac');
+await pg.locator('#presc-name').waitFor();
+assert.equal(await pg.inputValue('#presc-name'), 'José da Conceição');
+assert.equal(await pg.inputValue('#presc-weight'), '18');
+assert.equal(await pg.inputValue('#presc-allergies'), 'dipirona');
+step('nova receita abre com os dados do paciente já preenchidos');
+
+await pg.fill('#presc-weight', '19');
+await pg.evaluate(() => { const m = window.__prescricao.modal; m.items = [{ name: 'Amoxicilina 500 mg cápsula', usage: 'Tomar 1 cápsula de 8/8 h por 7 dias', total: '21 cápsulas' }]; return m.copyPrescriptionText(); });
+await pg.waitForFunction(() => [...globalThis.__fs.keys()].some(k => k.startsWith('user_profiles/u1/receitas_emitidas/')));
+const rec = await pg.evaluate(() => [...globalThis.__fs.entries()].filter(([k]) => k.includes('receitas_emitidas'))[0][1]);
+assert.equal(rec.pacienteNome, 'José da Conceição');
+assert.equal(rec.acao, 'copiada');
+assert.match(rec.texto, /1\. Amoxicilina 500 mg cápsula/);
+assert.equal(rec.localNome, 'Consultório Centro');
+await pg.waitForFunction(() => [...globalThis.__fs.values()].some(v => v.name === 'José da Conceição' && v.weight === '19'));
+step('copiar texto grava a receita no histórico e atualiza o peso do paciente');
+
+await pg.evaluate(() => window.__prescricao.modal.copyPrescriptionText());
+await pg.waitForTimeout(300);
+assert.equal((await fs_('user_profiles/u1/receitas_emitidas/')).length, 1);
+step('repetir a ação na mesma receita não duplica o histórico');
+
+await pg.click('#btn-close-modal');
+await aba('Receita');   // o banco em memória não sobrevive a recarregar a página; trocar de aba já busca tudo de novo
+await aba('Pacientes'); await pg.locator('#lista-pac .local', { hasText: 'José' }).click();
+await pg.locator('details.hist').waitFor();
+assert.match(await pg.locator('details.hist').textContent(), /Copiada em texto[\s\S]*Amoxicilina 500 mg cápsula/);
+await pg.locator('#lista-pac .local', { hasText: 'Maria' }).click();
+assert.match(await pg.locator('section.card').last().textContent(), /Nenhuma receita emitida ainda/);
+await aba('Receita');
+await pg.locator('details.hist').first().waitFor();
+assert.match(await pg.locator('details.hist').first().textContent(), /José da Conceição/);
+step('histórico aparece no paciente certo e em "Últimas receitas"');
+
+await aba('Pacientes'); await pg.locator('#lista-pac .local', { hasText: 'José' }).click();
+await pg.click('#btn-excluir-pac');
+await pg.waitForFunction(() => ![...globalThis.__fs.keys()].some(k => k.includes('receitas_emitidas')));
+assert.equal((await fs_('user_profiles/u1/pacientes/')).length, 1);
+step('excluir paciente apaga também as receitas dele');
+
+assert.deepEqual(errors, []);
+await browser.close(); srv.close();
+console.log(`${n} verificações ok`);

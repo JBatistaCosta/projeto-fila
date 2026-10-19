@@ -1768,6 +1768,25 @@ export class PrescriptionModal {
             if (!ok) return Toast.error("Não foi possível copiar. Tente de novo.");
         }
         Toast.success("Receita copiada em texto. Cole no prontuário.");
+        this.notifyIssued('copiada');
+    }
+
+    /** Avisa quem abriu a receita (módulo Prescrição grava o histórico do paciente). Erro do ouvinte nunca atrapalha a impressão. */
+    notifyIssued(acao, extra = {}) {
+        if (typeof this.onIssued !== 'function') return;
+        try {
+            Promise.resolve(this.onIssued({
+                acao, prescricaoId: this.getPrescricaoId(), items: this.items,
+                paciente: {
+                    id: this.patientData?.id,
+                    name: document.getElementById('presc-name')?.value || '',
+                    weight: document.getElementById('presc-weight')?.value || '',
+                    height: document.getElementById('presc-height')?.value || '',
+                    allergies: document.getElementById('presc-allergies')?.value || '',
+                },
+                ...extra,
+            })).catch(e => console.warn('[Receita] histórico não gravado:', e));
+        } catch (e) { console.warn('[Receita] histórico não gravado:', e); }
     }
 
     async handleSaveTemplate() {
@@ -1950,6 +1969,7 @@ export class PrescriptionModal {
                 ? PrescriptionView.getPrintDocumentsHTML(pData, globalConfig, globalUser, documents)
                 : PrescriptionView.getPrintHTML(pData, globalConfig, globalUser, tipoReceitaPreDefinido);
             import('./PrintUtils.js').then(({ PrintUtils }) => PrintUtils.openPrintWindow(html));
+            this.notifyIssued('impressa', { tipos: (documents || []).map(d => d.printType) });
         } else {
             console.error("Classe PrescriptionView não encontrada!");
             alert("Erro interno: Visualizador de impressão não configurado.");

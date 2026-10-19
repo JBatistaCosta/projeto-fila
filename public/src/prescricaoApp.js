@@ -6,15 +6,24 @@ import { state } from './core/firebaseConfig.js';
 import { escapeHtml as esc } from './utils/escapeHtml.js';
 import { Toast } from './ui/toast.js';
 import { PrescriptionModal } from './ui/PrescriptionModal.js';
-import { carregarProfissional, salvarProfissional, listarLocais, salvarLocal, excluirLocal } from './services/medicoSoloService.js';
+import {
+    carregarProfissional, salvarProfissional, listarLocais, salvarLocal, excluirLocal,
+    listarPacientes, salvarPaciente, excluirPaciente, registrarReceita, listarReceitasDoPaciente, listarReceitasRecentes,
+} from './services/medicoSoloService.js';
 import { validarLocal, validarProfissional, localParaConfig, escolherLocal, normalizarLocal, dadosParaReceita } from './utils/locaisMedico.js';
+import { validarPaciente, normalizarPaciente, buscarPacientes, idadeTexto, dataBR, registroReceita, resumoItens } from './utils/pacientesMedico.js';
 
 const CHAVE_LOCAL = 'prescricao_local_id';
 const el = (id) => document.getElementById(id);
 const lerStorage = (k) => { try { return localStorage.getItem(k) || ''; } catch { return ''; } };
 const gravarStorage = (k, v) => { try { localStorage.setItem(k, v); } catch { /* sem armazenamento: segue sem lembrar */ } };
 
-const app = { user: null, profissional: {}, locais: [], localId: '', editandoId: null };
+const app = {
+    user: null, profissional: {}, locais: [], localId: '', editandoId: null,
+    aba: 'receita', pacientes: [], busca: '', pacienteSel: null, historico: [], recentes: [],
+};
+window.__prescricao = app;   // alça de depuração e de teste; não é usada pela página
+const ABAS = [['receita', 'Receita'], ['pacientes', 'Pacientes'], ['locais', 'Locais'], ['cadastro', 'Meu cadastro']];
 
 /** O motor de receita lê o profissional de "doctorSettings"; aqui ele vem do perfil do médico (vale em qualquer computador). */
 function sincronizarDoctorSettings(p) {
@@ -88,16 +97,171 @@ function htmlReceita() {
         <div class="linhas"><button class="btn prim" id="btn-nova-receita" ${pronto ? '' : 'disabled'}>Nova receita</button></div>
         ${pronto ? '' : '<div class="aviso">Para prescrever, preencha seus dados profissionais e cadastre ao menos um local de atendimento.</div>'}
         <div class="aviso">Sem unidade não há QR de verificação nem vínculo com prontuário: a receita sai para assinatura manuscrita.</div>
+        <h2 style="margin-top:18px">Últimas receitas</h2>
+        ${htmlHistorico(app.recentes, true)}
     </section>`;
 }
 
+const dataHora = (ms) => (ms ? new Date(ms).toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo', dateStyle: 'short', timeStyle: 'short' }) : '');
+const rotuloAcao = (a) => (a === 'copiada' ? 'Copiada em texto' : 'Impressa');
+
+/** Lista de receitas emitidas (histórico do paciente ou últimas de todos). */
+function htmlHistorico(lista, mostrarPaciente) {
+    if (!lista.length) return '<p class="ajuda">Nenhuma receita emitida ainda.</p>';
+    return lista.map(r => `
+        <details class="hist">
+            <summary><b>${esc(dataHora(r.emitida_em_ms))}</b> · ${esc(rotuloAcao(r.acao))}${mostrarPaciente ? ' · ' + esc(r.pacienteNome || 'Sem paciente') : ''}${r.tipos?.length ? ' · ' + esc(r.tipos.join(', ')) : ''}
+                <span>${esc(resumoItens(r.itens))}${r.localNome ? ' — ' + esc(r.localNome) : ''}</span></summary>
+            <pre>${esc(r.texto || '')}</pre>
+            <div class="linhas" style="margin:6px 0 0"><button class="btn" data-copiar-hist="${esc(r.id)}">Copiar texto</button></div>
+        </details>`).join('');
+}
+
+function htmlAbas() {
+    return `<nav class="abas">${ABAS.map(([k, n]) => `<button class="aba ${app.aba === k ? 'ativa' : ''}" data-aba="${k}">${n}</button>`).join('')}</nav>`;
+}
+
+function htmlListaPacientes() {
+    const achados = buscarPacientes(app.pacientes, app.busca);
+    if (!app.pacientes.length) return '<p class="ajuda">Nenhum paciente cadastrado ainda.</p>';
+    if (!achados.length) return '<p class="ajuda">Nenhum paciente encontrado para essa busca.</p>';
+    return achados.slice(0, 100).map(p => `
+        <div class="local ${p.id === app.pacienteSel ? 'ativo' : ''}" data-abrir-pac="${esc(p.id)}" style="cursor:pointer">
+            <div><b>${esc(p.name)}</b>
+                <span>${[idadeTexto(p.birthdate), p.gender, p.cpf ? 'CPF ' + p.cpf : ''].filter(Boolean).map(esc).join(' · ')}</span></div>
+        </div>`).join('') + (achados.length > 100 ? '<p class="ajuda">Mostrando 100. Refine a busca.</p>' : '');
+}
+
+function htmlPacientes() {
+    const sel = app.pacienteSel === 'novo' ? {} : app.pacientes.find(p => p.id === app.pacienteSel);
+    const form = sel ? `<section class="card">
+        <h2>${app.pacienteSel === 'novo' ? 'Novo paciente' : esc(sel.name)}</h2>
+        ${app.pacienteSel === 'novo' ? '' : `<p class="ajuda">${[idadeTexto(sel.birthdate), dataBR(sel.birthdate) && 'nasc. ' + dataBR(sel.birthdate)].filter(Boolean).map(esc).join(' · ')}</p>`}
+        <div class="grade">
+            <div class="largo">${campo('pc-name', 'Nome completo *', sel.name)}</div>
+            <label class="campo">Nascimento<input id="pc-birth" type="date" value="${esc(sel.birthdate || '')}"></label>
+            <label class="campo">Sexo<select id="pc-gender">${['', 'Masculino', 'Feminino', 'Indeterminado'].map(g => `<option value="${g}" ${sel.gender === g ? 'selected' : ''}>${g || 'Selecione'}</option>`).join('')}</select></label>
+            ${campo('pc-cpf', 'CPF', sel.cpf)}
+            ${campo('pc-cns', 'CNS (cartão SUS)', sel.cns)}
+            ${campo('pc-weight', 'Peso (kg)', sel.weight)}
+            ${campo('pc-height', 'Altura (cm)', sel.height)}
+            <div class="largo">${campo('pc-allergies', 'Alergias', sel.allergies, 'placeholder="Ex.: dipirona, penicilina"')}</div>
+            <div class="largo">${campo('pc-address', 'Endereço', sel.address)}</div>
+            ${campo('pc-tel', 'Telefone', sel.telefone, 'type="tel"')}
+        </div>
+        <div class="linhas">
+            <button class="btn prim" id="btn-salvar-pac">Salvar paciente</button>
+            ${app.pacienteSel === 'novo' ? '' : `<button class="btn prim" id="btn-receita-pac" ${prontoParaReceita() ? '' : 'disabled'}>Nova receita para este paciente</button>`}
+            <button class="btn" id="btn-fechar-pac">Fechar</button>
+            ${app.pacienteSel === 'novo' ? '' : '<button class="btn perigo" id="btn-excluir-pac">Excluir</button>'}
+        </div>
+        ${app.pacienteSel === 'novo' ? '' : `<h2 style="margin-top:18px">Receitas emitidas</h2>${htmlHistorico(app.historico, false)}`}
+    </section>` : '';
+    return `<section class="card">
+        <h2>Pacientes</h2>
+        <p class="ajuda">Só você vê estes pacientes. Eles não estão ligados a nenhuma unidade.</p>
+        <div class="linhas" style="margin:0 0 8px"><input id="busca-pac" class="busca" placeholder="Buscar por nome, CPF, CNS ou telefone" value="${esc(app.busca)}"><button class="btn" id="btn-novo-pac">+ Novo paciente</button></div>
+        <div id="lista-pac">${htmlListaPacientes()}</div>
+    </section>${form}`;
+}
+
+const prontoParaReceita = () => validarProfissional(app.profissional).length === 0 && !!escolherLocal(app.locais, app.localId);
+
 function desenhar() {
-    el('conteudo').innerHTML = htmlReceita() + htmlLocais() + htmlProfissional();
+    const corpo = {
+        receita: htmlReceita,
+        pacientes: htmlPacientes,
+        locais: htmlLocais,
+        cadastro: htmlProfissional,
+    }[app.aba]();
+    el('conteudo').innerHTML = htmlAbas() + corpo;
     ligar();
 }
 
+async function abrirAba(aba) {
+    app.aba = aba;
+    desenhar();
+    try {
+        if (aba === 'receita') { app.recentes = await listarReceitasRecentes(app.user.uid, 10); if (app.aba === 'receita') desenhar(); }
+    } catch (e) { console.warn('[Prescrição] histórico não carregado:', e); }
+}
+
+async function abrirPaciente(id) {
+    app.pacienteSel = id;
+    app.historico = [];
+    desenhar();
+    if (id === 'novo') return;
+    try {
+        app.historico = await listarReceitasDoPaciente(app.user.uid, id);
+        if (app.pacienteSel === id) desenhar();
+    } catch (e) { console.warn('[Prescrição] histórico não carregado:', e); Toast.error('Não foi possível carregar as receitas deste paciente.'); }
+}
+
+function lerPaciente() {
+    return normalizarPaciente({
+        name: el('pc-name').value, birthdate: el('pc-birth').value, gender: el('pc-gender').value, cpf: el('pc-cpf').value,
+        cns: el('pc-cns').value, weight: el('pc-weight').value, height: el('pc-height').value, allergies: el('pc-allergies').value,
+        address: el('pc-address').value, telefone: el('pc-tel').value,
+    });
+}
+
+/** Cada receita impressa ou copiada vira uma linha no histórico; peso, altura e alergias da receita atualizam o paciente. */
+async function aoEmitir({ acao, prescricaoId, items, paciente, tipos }) {
+    const uid = app.user.uid;
+    const cadastrado = app.pacientes.find(p => p.id === paciente.id);
+    const registro = registroReceita({
+        paciente: { id: cadastrado ? cadastrado.id : '', name: paciente.name }, items, local: escolherLocal(app.locais, app.localId), tipos, acao,
+    });
+    await registrarReceita(uid, registro, `${prescricaoId}_${registro.acao}`);
+    if (cadastrado) {
+        const novo = { ...cadastrado, weight: paciente.weight, height: paciente.height, allergies: paciente.allergies };
+        if (['weight', 'height', 'allergies'].some(k => novo[k] !== cadastrado[k])) {
+            const dados = normalizarPaciente(novo);
+            await salvarPaciente(uid, dados, cadastrado.id);
+            Object.assign(cadastrado, dados);
+        }
+    }
+}
+
 function ligar() {
-    el('btn-nova-receita')?.addEventListener('click', novaReceita);
+    document.querySelectorAll('[data-aba]').forEach(b => b.addEventListener('click', () => abrirAba(b.dataset.aba)));
+    document.querySelectorAll('[data-copiar-hist]').forEach(b => b.addEventListener('click', async () => {
+        const r = [...app.recentes, ...app.historico].find(x => x.id === b.dataset.copiarHist);
+        try { await navigator.clipboard.writeText(r?.texto || ''); Toast.success('Receita copiada em texto.'); }
+        catch { Toast.error('Não foi possível copiar. Selecione o texto e copie à mão.'); }
+    }));
+    // Pacientes
+    el('busca-pac')?.addEventListener('input', (ev) => { app.busca = ev.target.value; el('lista-pac').innerHTML = htmlListaPacientes(); ligarListaPacientes(); });
+    ligarListaPacientes();
+    el('btn-novo-pac')?.addEventListener('click', () => abrirPaciente('novo'));
+    el('btn-fechar-pac')?.addEventListener('click', () => { app.pacienteSel = null; desenhar(); });
+    el('btn-salvar-pac')?.addEventListener('click', async () => {
+        const dados = lerPaciente();
+        const problemas = validarPaciente(dados);
+        if (problemas.length) return Toast.error(problemas[0]);
+        try {
+            const novo = app.pacienteSel === 'novo';
+            const id = await salvarPaciente(app.user.uid, dados, novo ? null : app.pacienteSel);
+            app.pacientes = await listarPacientes(app.user.uid);
+            Toast.success('Paciente salvo.');
+            await abrirPaciente(id);
+        } catch (e) { console.error(e); Toast.error('Não foi possível salvar o paciente.'); }
+    });
+    el('btn-excluir-pac')?.addEventListener('click', async () => {
+        const p = app.pacientes.find(x => x.id === app.pacienteSel);
+        if (!p || !confirm(`Excluir "${p.name}" e todas as receitas dele do histórico? Não dá para desfazer.`)) return;
+        try {
+            await excluirPaciente(app.user.uid, p.id);
+            app.pacientes = await listarPacientes(app.user.uid);
+            app.pacienteSel = null;
+            desenhar();
+        } catch (e) { console.error(e); Toast.error('Não foi possível excluir.'); }
+    });
+    el('btn-receita-pac')?.addEventListener('click', () => {
+        const p = app.pacientes.find(x => x.id === app.pacienteSel);
+        if (p) novaReceita(p);
+    });
+    el('btn-nova-receita')?.addEventListener('click', () => novaReceita());
     el('btn-salvar-prof')?.addEventListener('click', async () => {
         const dados = { name: el('p-name').value, crm: el('p-crm').value, uf: el('p-uf').value, councilCustomAcronym: el('p-council').value, cpf: el('p-cpf').value, email: el('p-email').value, telefone_contato: el('p-tel').value };
         const problemas = validarProfissional(dados);
@@ -142,8 +306,12 @@ function ligar() {
     }));
 }
 
+function ligarListaPacientes() {
+    document.querySelectorAll('[data-abrir-pac]').forEach(d => d.addEventListener('click', () => abrirPaciente(d.dataset.abrirPac)));
+}
+
 /** Abre a receita com o cabeçalho do local escolhido, sem unidade (state.establishmentId = null). */
-async function novaReceita() {
+async function novaReceita(paciente = null) {
     const local = escolherLocal(app.locais, app.localId);
     if (!local || validarProfissional(app.profissional).length) return;
     const config = localParaConfig(local);
@@ -156,9 +324,13 @@ async function novaReceita() {
     const modal = new PrescriptionModal(app.user.uid);
     modal.soloMode = true;
     modal.institutionOverride = config;
+    modal.onIssued = aoEmitir;
+    app.modal = modal;   // guardado para o teste de navegador (tests/browser/prescricaoMedico.e2e.mjs)
     try {
         await modal.init();
-        modal.open({ id: 'novo', name: '', gender: '', cpf: '', weight: '', height: '', allergies: '', birthdate: '' });
+        modal.open(paciente
+            ? { ...paciente, id: paciente.id }
+            : { id: 'novo', name: '', gender: '', cpf: '', weight: '', height: '', allergies: '', birthdate: '' });
     } catch (e) { console.error(e); Toast.error('Não foi possível abrir a receita.'); }
 }
 
@@ -169,9 +341,14 @@ onAuthStateChanged(auth, async (user) => {
     app.user = user;
     el('usuario').textContent = user.displayName || user.email || '';
     try {
-        const [prof, locais] = await Promise.all([carregarProfissional(user.uid), listarLocais(user.uid)]);
+        const [prof, locais, pacientes, recentes] = await Promise.all([
+            carregarProfissional(user.uid), listarLocais(user.uid), listarPacientes(user.uid),
+            listarReceitasRecentes(user.uid, 10).catch(() => []),   // histórico é complemento: não impede abrir a página
+        ]);
         app.profissional = prof;
         app.locais = locais;
+        app.pacientes = pacientes;
+        app.recentes = recentes;
         app.localId = escolherLocal(locais, lerStorage(CHAVE_LOCAL))?.id || '';
         if (validarProfissional(prof).length === 0) sincronizarDoctorSettings(prof);
         desenhar();

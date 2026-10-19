@@ -1,0 +1,113 @@
+// Pacientes do médico (módulo Prescrição, sem unidade): cadastro, busca e registro do histórico de receitas.
+// Tudo que não depende do Firebase fica aqui para ter teste (pacientesMedico.test.mjs).
+import { receitaParaTexto } from './receitaTexto.js';
+
+const txt = (v) => String(v ?? '').trim();
+const digitos = (v) => String(v ?? '').replace(/\D/g, '');
+const semAcento = (s) => String(s ?? '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
+
+export const GENEROS = ['Masculino', 'Feminino', 'Indeterminado'];
+
+/** CPF com 11 dígitos e dígitos verificadores corretos (vazio = não informado, tratado por quem chama). */
+export function cpfValido(cpf) {
+    const d = digitos(cpf);
+    if (d.length !== 11 || /^(\d)\1{10}$/.test(d)) return false;
+    const dv = (n) => {
+        let soma = 0;
+        for (let i = 0; i < n; i++) soma += Number(d[i]) * (n + 1 - i);
+        const r = (soma * 10) % 11;
+        return r === 10 ? 0 : r;
+    };
+    return dv(9) === Number(d[9]) && dv(10) === Number(d[10]);
+}
+
+/** Campos guardados do paciente (nascimento no formato AAAA-MM-DD, o mesmo da tela de receita). */
+export function normalizarPaciente(p = {}) {
+    return {
+        name: txt(p.name),
+        birthdate: txt(p.birthdate),
+        gender: GENEROS.includes(p.gender) ? p.gender : '',
+        cpf: txt(p.cpf),
+        cns: digitos(p.cns),
+        passaporte: txt(p.passaporte),
+        passaportePais: txt(p.passaportePais),
+        weight: txt(p.weight),
+        height: txt(p.height),
+        allergies: txt(p.allergies),
+        address: txt(p.address),
+        telefone: txt(p.telefone),
+    };
+}
+
+/** Lista de problemas (vazia = pode salvar). Só o nome é obrigatório; CPF e CNS, se informados, precisam estar certos. */
+export function validarPaciente(p) {
+    const n = normalizarPaciente(p);
+    const erros = [];
+    if (!n.name) erros.push('Informe o nome do paciente.');
+    if (n.cpf && !cpfValido(n.cpf)) erros.push('CPF inválido. Confira os números ou deixe em branco.');
+    if (n.cns && n.cns.length !== 15) erros.push('CNS deve ter 15 dígitos.');
+    if (n.birthdate && !/^\d{4}-\d{2}-\d{2}$/.test(n.birthdate)) erros.push('Data de nascimento inválida.');
+    return erros;
+}
+
+/** Busca por nome (sem acento, qualquer parte, todas as palavras) ou por número de CPF/CNS/telefone (dígitos, qualquer parte). */
+export function buscarPacientes(lista = [], termo = '') {
+    const t = txt(termo);
+    const ordenada = [...lista].sort((a, b) => String(a.name).localeCompare(String(b.name), 'pt-BR'));
+    if (!t) return ordenada;
+    const palavras = semAcento(t).split(/\s+/).filter(Boolean);
+    const nums = digitos(t);
+    return ordenada.filter((p) => {
+        const nome = semAcento(p.name);
+        if (palavras.every((w) => nome.includes(w))) return true;
+        return nums.length >= 3 && [p.cpf, p.cns, p.telefone, p.passaporte].some((x) => digitos(x).includes(nums));
+    });
+}
+
+/** "3 a 2 m", "8 m", "12 d" a partir do nascimento AAAA-MM-DD (vazio se não houver). */
+export function idadeTexto(nascimento, hoje = new Date()) {
+    const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(txt(nascimento));
+    if (!m) return '';
+    const [ano, mes, dia] = [Number(m[1]), Number(m[2]), Number(m[3])];
+    let anos = hoje.getFullYear() - ano;
+    let meses = hoje.getMonth() + 1 - mes;
+    let dias = hoje.getDate() - dia;
+    if (dias < 0) { meses--; dias += new Date(hoje.getFullYear(), hoje.getMonth(), 0).getDate(); }
+    if (meses < 0) { anos--; meses += 12; }
+    if (anos < 0) return '';
+    if (anos >= 2) return `${anos} anos`;
+    if (anos * 12 + meses >= 1) return `${anos * 12 + meses} ${anos * 12 + meses === 1 ? 'mês' : 'meses'}`;
+    return `${dias} ${dias === 1 ? 'dia' : 'dias'}`;
+}
+
+/** Nascimento AAAA-MM-DD para dd/mm/aaaa. */
+export const dataBR = (iso) => (/^(\d{4})-(\d{2})-(\d{2})$/.test(iso || '') ? iso.split('-').reverse().join('/') : txt(iso));
+
+/** Versão enxuta do item da receita para o histórico (sem catálogo nem dados de tela). */
+export function itemParaHistorico(item) {
+    return { name: txt(item.name), usage: txt(item.usage), total: txt(item.total), isObs: !!item.isObs };
+}
+
+/**
+ * Registro do histórico: o que foi emitido, para quem, em que local e como (impressa ou copiada em texto).
+ * `texto` é a receita já no formato do prontuário, para consultar ou copiar de novo sem remontar nada.
+ */
+export function registroReceita({ paciente = {}, items = [], local = null, tipos = [], acao = 'impressa', agora = Date.now() }) {
+    return {
+        pacienteId: txt(paciente.id),
+        pacienteNome: txt(paciente.name),
+        acao: acao === 'copiada' ? 'copiada' : 'impressa',
+        tipos: [...new Set(tipos.map((t) => txt(t).toLowerCase()).filter(Boolean))],
+        localNome: txt(local?.nome),
+        itens: items.map(itemParaHistorico),
+        texto: receitaParaTexto(items),
+        emitida_em_ms: agora,
+    };
+}
+
+/** Linha-resumo para a lista do histórico: "Amoxicilina, Dipirona e mais 2". */
+export function resumoItens(itens = []) {
+    const nomes = itens.filter((i) => !i.isObs && i.name).map((i) => i.name);
+    if (nomes.length <= 2) return nomes.join(' e ');
+    return `${nomes[0]}, ${nomes[1]} e mais ${nomes.length - 2}`;
+}

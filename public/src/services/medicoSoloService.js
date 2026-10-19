@@ -3,9 +3,10 @@
 // Tudo fica sob user_profiles/{uid}; só o próprio médico lê e escreve (ver firestore.rules).
 import { db } from '../config/firebase.js';
 import {
-    collection, doc, getDoc, getDocs, setDoc, addDoc, deleteDoc, serverTimestamp,
+    collection, doc, getDoc, getDocs, setDoc, addDoc, deleteDoc, serverTimestamp, query, where, orderBy, limit, writeBatch,
 } from 'https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js';
 import { normalizarLocal } from '../utils/locaisMedico.js';
+import { normalizarPaciente } from '../utils/pacientesMedico.js';
 
 const locaisRef = (uid) => collection(db, 'user_profiles', uid, 'locais_atendimento');
 
@@ -47,4 +48,47 @@ export async function salvarLocal(uid, local, id = null) {
 
 export async function excluirLocal(uid, id) {
     await deleteDoc(doc(locaisRef(uid), id));
+}
+
+// --- Pacientes e histórico de receitas do médico (user_profiles/{uid}/pacientes e /receitas_emitidas) ---
+const pacientesRef = (uid) => collection(db, 'user_profiles', uid, 'pacientes');
+const receitasRef = (uid) => collection(db, 'user_profiles', uid, 'receitas_emitidas');
+
+export async function listarPacientes(uid) {
+    const snap = await getDocs(pacientesRef(uid));
+    return snap.docs.map(d => ({ id: d.id, ...normalizarPaciente(d.data()) }));
+}
+
+/** Cria (sem id) ou atualiza (com id) um paciente. Devolve o id. */
+export async function salvarPaciente(uid, paciente, id = null) {
+    const dados = { ...normalizarPaciente(paciente), atualizado_em: serverTimestamp() };
+    if (id) { await setDoc(doc(pacientesRef(uid), id), dados, { merge: true }); return id; }
+    const ref = await addDoc(pacientesRef(uid), { ...dados, criado_em: serverTimestamp() });
+    return ref.id;
+}
+
+/** Apaga o paciente e o histórico de receitas dele. */
+export async function excluirPaciente(uid, id) {
+    const hist = await getDocs(query(receitasRef(uid), where('pacienteId', '==', id)));
+    const lote = writeBatch(db);
+    hist.docs.forEach(d => lote.delete(d.ref));
+    lote.delete(doc(pacientesRef(uid), id));
+    await lote.commit();
+}
+
+/** Grava (ou atualiza) um registro do histórico. O id fixo faz reimprimir a mesma receita não duplicar. */
+export async function registrarReceita(uid, registro, id) {
+    await setDoc(doc(receitasRef(uid), id), { ...registro, criado_em: serverTimestamp() }, { merge: true });
+}
+
+/** Receitas de um paciente, da mais recente para a mais antiga. */
+export async function listarReceitasDoPaciente(uid, pacienteId) {
+    const snap = await getDocs(query(receitasRef(uid), where('pacienteId', '==', pacienteId)));
+    return snap.docs.map(d => ({ id: d.id, ...d.data() })).sort((a, b) => (b.emitida_em_ms || 0) - (a.emitida_em_ms || 0));
+}
+
+/** Últimas receitas emitidas, de qualquer paciente. */
+export async function listarReceitasRecentes(uid, quantas = 10) {
+    const snap = await getDocs(query(receitasRef(uid), orderBy('emitida_em_ms', 'desc'), limit(quantas)));
+    return snap.docs.map(d => ({ id: d.id, ...d.data() }));
 }
