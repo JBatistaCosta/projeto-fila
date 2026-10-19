@@ -3,7 +3,7 @@
 // scripts/farmacologiaPdf.mjs e selecionados à mão. Cada linha traz o trecho copiado da bula em `trecho` e fica
 // `status: 'a_conferir'` até alguém conferir com a bula oficial da Anvisa. Não altera nenhuma conta nem bloqueia nada.
 // `ativo` = slug do nome do ativo (mesmo formato de doseMaxima.js). `populacao`: 'geral' ou o subgrupo da bula.
-// `parametro`: meia_vida | clearance | volume_distribuicao | biodisponibilidade | ligacao_proteica | excrecao.
+// `parametro`: meia_vida | clearance | volume_distribuicao | biodisponibilidade | ligacao_proteica | excrecao | metabolismo.
 // `valor` é texto (pode ser faixa ou limite, ex.: '1,5–2,5', '>90'); `unidade` descreve o que o valor mede.
 
 export const FARMACOLOGIA = [
@@ -278,6 +278,41 @@ export const FARMACOLOGIA = [
         valor: '0,09 (fibrose cística)', unidade: 'L/kg',
         fonte: 'Bula para o profissional de saúde · Colistimetato de sódio, ABL Brasil (item 3, Características farmacológicas; baixada de ablbrasil.com.br em 18/10/2026)',
         trecho: 'O volume de distribuição foi calculado a 0,09 L/kg em um único estudo em pacientes com fibrose cística.',
+        status: 'a_conferir',
+    },
+    {
+        ativo: 'furosemida', parametro: 'meia_vida', populacao: 'geral',
+        valor: '1–1,5', unidade: 'h (EV)',
+        fonte: 'Bula para o profissional de saúde · Furosemida solução injetável, Hypofarma (item 3, Características farmacológicas; baixada de hypofarma.com.br em 19/10/2026)',
+        trecho: 'A meia-vida terminal da furosemida após a administração intravenosa é de aproximadamente 1 a 1,5 horas.',
+        status: 'a_conferir',
+    },
+    {
+        ativo: 'clindamicina', parametro: 'meia_vida', populacao: 'geral',
+        valor: '2,4', unidade: 'h',
+        fonte: 'Bula para o profissional de saúde · Hyclin (fosfato de clindamicina), Hypofarma (item 3, Características farmacológicas; baixada de hypofarma.com.br em 19/10/2026)',
+        trecho: 'A meia-vida biológica média é de 2,4 horas.',
+        status: 'a_conferir',
+    },
+    {
+        ativo: 'tigeciclina', parametro: 'ligacao_proteica', populacao: 'geral',
+        valor: '71–89', unidade: '%',
+        fonte: 'Bula para o profissional de saúde · Hytgê (tigeciclina), Hypofarma (item 3, Características farmacológicas; baixada de hypofarma.com.br em 19/10/2026)',
+        trecho: 'Distribuição A taxa de ligação às proteínas plasmáticas in vitro da tigeciclina varia de aproximadamente 71% a 89% nas concentrações observadas em estudos clínicos (0,1 a 1,0 mcg/mL).',
+        status: 'a_conferir',
+    },
+    {
+        ativo: 'tigeciclina', parametro: 'volume_distribuicao', populacao: 'geral',
+        valor: '7–9', unidade: 'L/kg',
+        fonte: 'Bula para o profissional de saúde · Hytgê (tigeciclina), Hypofarma (item 3, Características farmacológicas; baixada de hypofarma.com.br em 19/10/2026)',
+        trecho: 'Em humanos, o volume de distribuição da tigeciclina no estado de equilíbrio foi em média de 500 a 700 litros (7 a 9 L/kg), indicando que a tigeciclina é amplamente distribuída do volume plasmático para os tecidos humanos.',
+        status: 'a_conferir',
+    },
+    {
+        ativo: 'tigeciclina', parametro: 'excrecao', populacao: 'geral',
+        valor: '59 fecal/biliar; 33 urina', unidade: '% da dose',
+        fonte: 'Bula para o profissional de saúde · Hytgê (tigeciclina), Hypofarma (item 3, Características farmacológicas; baixada de hypofarma.com.br em 19/10/2026)',
+        trecho: 'Eliminação A recuperação da radioatividade total nas fezes e na urina após a administração da 14C-tigeciclina indica que 59% da dose é eliminada por excreção biliar/fecal e 33%, na urina.',
         status: 'a_conferir',
     },
 ];

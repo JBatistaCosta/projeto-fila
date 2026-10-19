@@ -142,6 +142,62 @@ export const DOSE_MAXIMA = [
         trecho: 'A dose usual de ertapeném sódico para pacientes entre 3 meses e 12 anos de idade é de 15 mg/kg duas vezes ao dia (não exceder 1g/dia).',
         status: 'a_conferir',
     },
+    {
+        ativo: 'ciprofloxacino', via: ['EV'], publico: 'adulto',
+        por_dose: { valor: 400, unidade: 'mg' }, por_dia: { valor: 800, unidade: 'mg' },
+        fonte: 'Bula para o profissional de saúde · Hypoflox (ciprofloxacino) solução para infusão, Hypofarma (item 8, Posologia; baixada de hypofarma.com.br em 19/10/2026)',
+        trecho: 'Não se deve exceder o teto máximo de 400 mg por dose (dose diária máxima: 800 mg).',
+        status: 'a_conferir',
+    },
+    {
+        ativo: 'ondansetrona', via: ['EV'], publico: 'adulto',
+        por_dose: { valor: 16, unidade: 'mg' },
+        fonte: 'Bula para o profissional de saúde · Cloridrato de ondansetrona solução injetável, Hypofarma (item 8, Posologia; baixada de hypofarma.com.br em 19/10/2026)',
+        trecho: 'Para quimioterapia altamente emetogênica, uma dose intravenosa inicial máxima de 16 mg de ondansetrona infundida durante 15 minutos pode ser usada.',
+        status: 'a_conferir',
+    },
+    {
+        ativo: 'granisetrona', via: ['EV'], publico: 'adulto',
+        por_dia: { valor: 9, unidade: 'mg' },
+        fonte: 'Bula para o profissional de saúde · Cloridrato de granisetrona solução injetável, Hypofarma (item 8, Posologia; baixada de hypofarma.com.br em 19/10/2026)',
+        trecho: 'A dose máxima de cloridrato de granisetrona a ser administrada em um período de 24 horas não deve exceder 9 mg.',
+        status: 'a_conferir',
+    },
+    {
+        ativo: 'furosemida', via: ['EV', 'IM'], publico: 'pediatrico',
+        por_dia: { valor: 20, unidade: 'mg' },
+        fonte: 'Bula para o profissional de saúde · Furosemida solução injetável, Hypofarma (item 8, Posologia; baixada de hypofarma.com.br em 19/10/2026)',
+        trecho: 'Lactentes e crianças abaixo de 15 anos: o esquema de posologia é de 1 mg de furosemida por kg de peso corporal até um máximo diário de 20 mg (1 ampola).',
+        status: 'a_conferir',
+    },
+    {
+        ativo: 'bupivacaina', via: null, publico: 'adulto',
+        por_dose: { valor: 150, unidade: 'mg' },
+        fonte: 'Bula para o profissional de saúde · Cloridrato de bupivacaína solução injetável, Hypofarma (item 8, Posologia; baixada de hypofarma.com.br em 19/10/2026)',
+        trecho: 'A dose máxima recomendada de cloridrato de bupivacaína em um período de 4 horas é de 2 mg/kg de peso até 150 mg em adultos.',
+        status: 'a_conferir',
+    },
+    {
+        ativo: 'butilbrometo_de_escopolamina', via: ['EV', 'IM'], publico: 'adulto',
+        por_dia: { valor: 100, unidade: 'mg' },
+        fonte: 'Bula para o profissional de saúde · Butilbrometo de escopolamina solução injetável, Hypofarma (item 8, Posologia; baixada de hypofarma.com.br em 19/10/2026)',
+        trecho: 'Adultos e adolescentes acima de 12 anos: 1 a 2 ampolas (20-40 mg), que pode ser administrado várias vezes ao dia. Não exceder a dose diária máxima de 5 ampolas (100 mg).',
+        status: 'a_conferir',
+    },
+    {
+        ativo: 'butilbrometo_de_escopolamina', via: ['EV', 'IM'], publico: 'pediatrico',
+        por_kg_dia: { valor: 1.5, unidade: 'mg' },
+        fonte: 'Bula para o profissional de saúde · Butilbrometo de escopolamina solução injetável, Hypofarma (item 8, Posologia; baixada de hypofarma.com.br em 19/10/2026)',
+        trecho: 'Lactentes e crianças menores de 12 anos: em casos graves, 0,3 mg a 0,6 mg/kg de peso corpóreo, que pode ser administrado várias vezes ao dia. Não exceder a dose máxima diária de 1,5 mg/kg de peso corpóreo.',
+        status: 'a_conferir',
+    },
+    {
+        ativo: 'diclofenaco', via: ['EV', 'IM'], publico: 'adulto',
+        por_dia: { valor: 150, unidade: 'mg' },
+        fonte: 'Bula para o profissional de saúde · Diclofenaco sódico solução injetável, Hypofarma (item 8, Posologia; baixada de hypofarma.com.br em 19/10/2026)',
+        trecho: 'Alternativamente, é possível combinar uma ampola de 75 mg com outras formas de diclofenaco sódico (por exemplo, comprimidos), até a dose máxima de 150 mg por dia.',
+        status: 'a_conferir',
+    },
 ];
 
 /** Idade (anos) abaixo da qual vale a linha pediátrica. */
