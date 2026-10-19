@@ -82,3 +82,19 @@ Passo a passo:
 3. `node scripts/doseMaximaPdf.mjs <pasta>/*.pdf` e `node scripts/farmacologiaPdf.mjs <pasta>/*.pdf` listam candidatos com o trecho exato; a pessoa confere antes de entrar nas tabelas (`status: 'a_conferir'`).
 
 Hypofarma, em 19/10/2026: acrescentadas ciprofloxacino, ondansetrona, granisetrona, furosemida pediátrica, bupivacaína, butilbrometo de escopolamina, diclofenaco, ropivacaína e lidocaína (sem epinefrina: 4,5 mg/kg e 300 mg; com epinefrina a bula permite mais, então o aviso pode ser exagerado nesse caso).
+
+## Estado em 19/10/2026 e pendências
+**Pronto e publicado (PR #127 a #130):** tabela de dose máxima com ~50 linhas (Pfizer, ABL Brasil, Hypofarma e bulas enviadas), tabela de farmacologia com 44 linhas, regras clínicas (ceftriaxona, cefazolina), extratores de PDF sem IA, lista de links das bulas e script de reimportação. Tudo `a_conferir`; só avisa, nunca bloqueia.
+
+**A conferir pelo João no app:**
+- Os avisos aparecem? Testar dose acima do limite de ropivacaína, bupivacaína e lidocaína (nomes de ativo não confirmados no catálogo; os demais batem com `simulacao-ativos.csv`).
+- Lidocaína com epinefrina pode gerar aviso a mais (a bula permite dose maior).
+
+**Pendências deste módulo:**
+- Associações (piperacilina+tazobactam, imipeném+cilastatina): definir a chave da associação na tabela.
+- Azitromicina e polimixina B (farmacologia); velocidade de infusão da vancomicina.
+- Bulas profissionais que faltam: ceftazidima, imipeném, amicacina, noradrenalina, enoxaparina, heparina (o Bulário da Anvisa não pode ser raspado; baixar à mão e enviar).
+- Ajuste por função renal e duração do tratamento (exige creatinina no cabeçalho da prescrição).
+- Mostrar a farmacologia na tela de prescrição (hoje só existe como dado).
+
+**Próximo foco (decidido em 19/10/2026): voltar aos módulos de receitas e prescrições** — etapa 2 hospitalar (impressão com a frase completa, farmácia lendo a mistura, aviso para água para injetáveis EV sozinha, que é hipotônica) e testes do João na busca por genérico.
