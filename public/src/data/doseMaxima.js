@@ -198,6 +198,13 @@ export const DOSE_MAXIMA = [
         trecho: 'Alternativamente, é possível combinar uma ampola de 75 mg com outras formas de diclofenaco sódico (por exemplo, comprimidos), até a dose máxima de 150 mg por dia.',
         status: 'a_conferir',
     },
+    {
+        ativo: 'ropivacaina', via: null, publico: 'adulto',
+        por_dose: { valor: 300, unidade: 'mg' },
+        fonte: 'Bula para o profissional de saúde · Cloridrato de ropivacaína solução injetável, Hypofarma (item 8, Posologia, tabela de doses; baixada de hypofarma.com.br em 19/10/2026). Maior dose da tabela (bloqueio nervoso maior); com outras técnicas no mesmo paciente não exceder 225 mg; doses cumulativas de até 800 mg em mais de 24 h foram bem toleradas.',
+        trecho: 'Bloqueio nervoso maior (ex.: plexo braquial) 7,5 mg/mL (0,75%): 10-40 mL, 75-300 mg. Se for utilizada quantidade adicional de ropivacaína por outras técnicas no mesmo paciente, não exceder a dose limite de 225 mg.',
+        status: 'a_conferir',
+    },
 ];
 
 /** Idade (anos) abaixo da qual vale a linha pediátrica. */
