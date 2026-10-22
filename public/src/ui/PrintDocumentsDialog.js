@@ -10,7 +10,7 @@ import { escapeHtml as esc } from '../utils/escapeHtml.js';
 const STYLE_ID = 'pd-styles';
 const STYLES = `
 .pd-overlay{position:fixed;inset:0;z-index:120;background:rgba(15,23,42,.6);display:flex;align-items:center;justify-content:center;padding:16px}
-.pd-card{background:#fff;border-radius:14px;box-shadow:0 20px 50px rgba(0,0,0,.35);width:100%;max-width:760px;max-height:92vh;display:flex;flex-direction:column;font-size:13px;color:#1e293b}
+.pd-card{background:#fff;border-radius:14px;box-shadow:0 20px 50px rgba(0,0,0,.35);width:100%;max-width:760px;max-height:92vh;display:flex;flex-direction:column;overflow:hidden;font-size:13px;color:#1e293b}
 .pd-head{padding:14px 18px;border-bottom:1px solid #e2e8f0}
 .pd-head h3{margin:0;font-size:17px;font-weight:700}
 .pd-head p{margin:2px 0 0;color:#64748b;font-size:12px}
@@ -19,7 +19,8 @@ const STYLES = `
 .pd-qr span{color:#64748b;font-size:11.5px;margin-left:22px}
 .pd-tools{display:flex;align-items:center;gap:10px;margin-top:8px}
 .pd-tools label{font-weight:700;cursor:pointer;display:flex;align-items:center;gap:6px}
-.pd-body{padding:12px 18px;overflow-y:auto;display:flex;flex-direction:column;gap:10px}
+.pd-body{padding:12px 18px;overflow-y:auto;min-height:0;flex:1 1 auto;display:flex;flex-direction:column;gap:10px}
+.pd-body>*{flex-shrink:0}
 .pd-doc{border:1px solid #cbd5e1;border-radius:10px;overflow:hidden;background:#fff;transition:opacity .15s,outline-color .15s}
 .pd-doc.off{opacity:.55}
 .pd-dh{display:flex;align-items:center;gap:8px;padding:7px 10px;font-weight:700;flex-wrap:wrap}
