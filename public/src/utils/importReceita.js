@@ -47,7 +47,7 @@ export function calcularTotal({ dose, frequencia, inicio, fim }) {
     const f = semAcento(frequencia);
     let porDia = null;
     let m;
-    if ((m = f.match(/^(\d+)\s+vezes?\s+ao\s+dia/))) porDia = +m[1];
+    if ((m = f.match(/^(\d+)\s+vez(?:es)?\s+ao\s+dia/))) porDia = +m[1];
     else if ((m = f.match(/^a\s+cada\s+(\d+)\s+horas?$/)) && +m[1] > 0 && 24 % +m[1] === 0) porDia = 24 / +m[1];
     else if (/^(pela|de|a|ao)\s+(manha|noite|tarde)\b/.test(f) || /^pela\s+(manha|noite|tarde)$/.test(f)) porDia = 1;
     if (!porDia) return null;
@@ -63,6 +63,9 @@ export function calcularTotal({ dose, frequencia, inicio, fim }) {
         memoria: `${d[1]} por dose × ${porDia} por dia × ${dias} dias`,
     };
 }
+
+/** Dias de fornecimento do uso contínuo (mensal). */
+export const DIAS_USO_CONTINUO = 30;
 
 // ── PEC ───────────────────────────────────────────────────────────────────────
 const PEC_FLAG = /^(uso cont[ií]nuo|especial.*|controle especial.*|antimicrobiano.*)$/i;
@@ -102,10 +105,16 @@ export function montarItem(b) {
         partes.push('Uso contínuo.');
     }
 
-    const t = b.fim ? calcularTotal({ dose: b.dose, frequencia: b.frequencia, inicio: b.inicio, fim: b.fim }) : null;
-    if (!t) avisos.push(b.fim
+    // Uso contínuo (sem data final): total do fornecimento mensal (DIAS_USO_CONTINUO dias a partir do início)
+    const continuo = !b.fim && !!b.inicio && !!(b.uso_continuo || b.indeterminado);
+    const fimCalculo = b.fim || (continuo ? new Date(b.inicio.getTime() + (DIAS_USO_CONTINUO - 1) * 86400000) : null);
+    const t = fimCalculo ? calcularTotal({ dose: b.dose, frequencia: b.frequencia, inicio: b.inicio, fim: fimCalculo }) : null;
+    if (t && continuo) {
+        t.memoria += ' (uso contínuo: fornecimento de 1 mês)';
+        avisos.push(`Uso contínuo: total calculado para ${DIAS_USO_CONTINUO} dias; ajuste se for outro período.`);
+    } else if (!t) avisos.push(b.fim || continuo
         ? 'Quantidade total não calculada (forma ou frequência fora do padrão): informe o total.'
-        : 'Sem data final (uso contínuo): informe a quantidade total.');
+        : 'Sem data final: informe a quantidade total.');
 
     const lista = listaDaSubstancia(base);
     if (lista) avisos.push(`Substância controlada (lista ${lista} da Portaria 344/98): vincule ao catálogo para a receita sair no tipo certo.`);

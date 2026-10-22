@@ -39,3 +39,26 @@ test('com concentração e forma no texto, forma diferente não marca sozinho', 
     assert.equal(candidatosDoCatalogo({ nome: 'Omeprazol', concentracao: '20mg', forma: 'Cápsula' }, dados, deps)[0].auto, false);
     assert.equal(candidatosDoCatalogo({ nome: 'Omeprazol', concentracao: '20mg', forma: 'Comprimido' }, dados, deps)[0].auto, true);
 });
+
+test('genérico aparece primeiro, rotulado, e linhas repetidas viram uma só', () => {
+    const dados = [
+        { source: 'global', id: '1', data: { name: 'Diosmina + Hesperidina', trade_name: 'Biovarixon', concentration: '900 + 100 mg', form: 'Comprimido Revestido' } },
+        { source: 'global', id: '2', data: { name: 'Diosmina + Hesperidina', trade_name: 'Biovarixon', concentration: '900 + 100 mg', form: 'Comprimido Revestido' } },
+        { source: 'generic', id: 'g', data: { name: 'Diosmina + Hesperidina', concentration: '900 + 100 mg', form: 'Comprimido' } },
+    ];
+    const c = candidatosDoCatalogo({ nome: 'Diosmina + Hesperidina', concentracao: '900 + 100 mg', forma: 'Comprimido' }, dados, deps);
+    assert.equal(c.length, 2);
+    assert.match(c[0].label, /^Genérico: Diosmina/);
+    assert.equal(c[0].auto, true);
+});
+
+test('500 mg (comprimido) não casa com 500 mg/mL (solução); a forma certa vem antes', () => {
+    const dados = [
+        { source: 'global', id: 's', data: { name: 'Dipirona Sódica', trade_name: 'Dipirona Sódica', concentration: '500 mg/mL', form: 'Solução' } },
+        { source: 'global', id: 'c', data: { name: 'Dipirona Sódica', trade_name: 'Dipirona Sódica', concentration: '500 mg', form: 'Comprimido' } },
+    ];
+    const c = candidatosDoCatalogo({ nome: 'Dipirona Sódica', concentracao: '500 mg', forma: 'Comprimido' }, dados, deps);
+    assert.equal(c[0].vinculo.catalog.id, 'c');
+    assert.equal(c[0].auto, true);
+    assert.equal(c.find((x) => x.vinculo.catalog.id === 's').auto, false);
+});
