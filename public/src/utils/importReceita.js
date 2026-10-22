@@ -210,7 +210,7 @@ function detectarPEC(texto) {
 }
 
 // ── Memed ("Copiar para prontuário") ──────────────────────────────────────────
-const MEMED_ITEM = /^(\d+)\s*[-–]\s*(.+?)\s+[-–]\s+(\d+)\s+(embalagem|embalagens)\s*$/i;
+const MEMED_ITEM = /^(\d+)\s*[-–]\s*(.+?)\s+[-–]\s+(\d+)\s+([A-Za-zÀ-ÿ][A-Za-zÀ-ÿ-]*)\s*$/i;
 
 function interpretarMemed(texto) {
     const linhas = String(texto || '').split(/\r?\n/).map(limpa).filter(Boolean);
@@ -245,7 +245,7 @@ function interpretarMemed(texto) {
             uso_continuo: false, tipoDeclarado: '',
             dose: '', frequencia: '', via: '', forma: emb ? limpa(emb[1]) : resto, embalagem: emb ? limpa(emb[2]) : '',
             inicio: null, fim: null, recomendacao: '',
-            usage: uso, total: `${b.qtd} ${b.qtd > 1 ? 'embalagens' : 'embalagem'}`, totalMemoria: 'quantidade do Memed',
+            usage: uso, total: `${b.qtd} ${b.unidade.toLowerCase()}`, totalMemoria: 'quantidade do Memed',
             avisos: iAv,
         };
     });

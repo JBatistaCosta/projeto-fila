@@ -101,3 +101,19 @@ test('PEC continua sendo PEC e Memed não confunde texto solto', () => {
     assert.equal(interpretarReceitas(PEC).formato, 'pec');
     assert.equal(interpretarReceitas('1 - algo qualquer').formato, null);
 });
+
+const MEMED2 = readFileSync(new URL('./fixtures/memed-exemplo2.txt', import.meta.url), 'utf8');
+
+test('Memed 2: unidades variadas (comprimidos, tubo, Cápsulas) e posologia em várias linhas', () => {
+    const r = interpretarReceitas(MEMED2);
+    assert.equal(r.formato, 'memed');
+    const it = r.receitas[0].itens;
+    assert.equal(it.length, 4);
+    assert.equal(it[0].total, '30 comprimidos');
+    assert.match(it[0].usage, /^Tomar 3 {1,2}comprimido ao dia.*Depois tomar 2 .*Depois tomar 1 .*5 dias\.$/);
+    assert.equal(it[1].forma, 'Solução oftálmica');
+    assert.equal(it[1].concentracao, '5mg/mL');
+    assert.equal(it[2].nome, 'Ácido poliacrílico');
+    assert.equal(it[2].total, '1 tubo');
+    assert.equal(it[3].total, '30 cápsulas');
+});

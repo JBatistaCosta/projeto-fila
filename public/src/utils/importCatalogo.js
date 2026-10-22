@@ -24,9 +24,10 @@ export function candidatosDoCatalogo(it, resultados, { resolveControlType, forma
         const nomeConfere = palavras.length > 0 && palavras.every((p) => nomeTexto.includes(p));
         const concConfere = numerosLidos.length > 0 && mesmoConjunto(numerosLidos, numeros(v.concentration));
         // sem concentração no texto (Memed: só marca e forma): confere pela forma, e só vale se for a única
-        const formaConfere = numerosLidos.length === 0 && !!it.forma && normalizeText(forma).startsWith(normalizeText(it.forma).split(' ')[0]);
+        const formaBate = !!it.forma && normalizeText(forma).startsWith(normalizeText(it.forma).split(' ')[0]);
+        const formaConfere = numerosLidos.length === 0 && formaBate;
         return {
-            conf: nomeConfere && (concConfere || formaConfere),
+            conf: nomeConfere && (concConfere ? (!it.forma || formaBate) : formaConfere),
             semConc: numerosLidos.length === 0,
             peso: (nomeConfere ? 2 : 0) + (concConfere || formaConfere ? 1 : 0),
             label: [marca, conc, forma].filter(Boolean).join(' '),

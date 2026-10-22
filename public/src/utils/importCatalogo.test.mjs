@@ -33,3 +33,9 @@ test('sem concentração (Memed): marca só se um único candidato confere nome 
     const varios = candidatosDoCatalogo({ nome: 'Losartana Potássica', concentracao: '', forma: 'Comprimido' }, res, deps);
     assert.equal(varios.some((x) => x.auto), false);
 });
+
+test('com concentração e forma no texto, forma diferente não marca sozinho', () => {
+    const dados = [{ source: 'global', id: 'x', data: { name: 'Omeprazol', trade_name: 'Omeprazol', concentration: '20 mg', form: 'Comprimido' } }];
+    assert.equal(candidatosDoCatalogo({ nome: 'Omeprazol', concentracao: '20mg', forma: 'Cápsula' }, dados, deps)[0].auto, false);
+    assert.equal(candidatosDoCatalogo({ nome: 'Omeprazol', concentracao: '20mg', forma: 'Comprimido' }, dados, deps)[0].auto, true);
+});
