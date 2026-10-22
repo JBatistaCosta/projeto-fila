@@ -1,6 +1,7 @@
 // src/ui/PrescriptionModal.js
 
-import { db } from '../config/firebase.js';
+import { db, auth } from '../config/firebase.js';
+import { caminhoModelosPessoais, montarExportacao, lerImportacao, nomeLivre } from '../utils/modelosReceita.js';
 import {
     collection,
     getDocs,
@@ -127,6 +128,7 @@ export class PrescriptionModal {
         this.render(patientData);
         // Sem unidade não há atendimento para anexar a receita: some o "Salvar no atend."
         if (this.soloMode) this.container.querySelector('#btn-save-presc')?.classList.add('hidden');
+        if (!isViewOnly) this.bindPatientLookup();
 
         if (isViewOnly) {
             // 1. Badge no título
@@ -236,6 +238,89 @@ export class PrescriptionModal {
         const r = this.checkRequirements();
         if (!r.ok) { Toast.error(r.problems[0]); return false; }
         return true;
+    }
+
+    /**
+     * Campo Nome também é de busca: se quem abriu a receita definiu `patientSearch(termo)` (devolve [{ paciente, detalhe }]),
+     * digitar mostra os pacientes cadastrados e escolher um preenche os dados. Digitar outro nome depois solta o vínculo.
+     */
+    bindPatientLookup() {
+        if (typeof this.patientSearch !== 'function') return;
+        const input = this.container.querySelector('#presc-name');
+        if (!input) return;
+        const holder = input.parentElement;
+        holder.style.position = 'relative';
+        const idAtual = this.patientData?.id;
+        this._lookupName = idAtual && idAtual !== 'novo' ? input.value.trim() : null;   // receita aberta já com paciente escolhido
+        const list = document.createElement('div');
+        list.id = 'presc-patient-lookup';
+        list.className = 'hidden';
+        list.style.cssText = 'position:absolute;left:0;right:0;top:100%;z-index:50;background:#fff;border:1px solid #cbd5e1;border-radius:8px;box-shadow:0 6px 18px rgba(0,0,0,.15);max-height:240px;overflow:auto';
+        holder.appendChild(list);
+
+        const hide = () => { list.classList.add('hidden'); list.innerHTML = ''; };
+        const show = () => {
+            const term = input.value.trim();
+            if (term.length < 2) return hide();
+            const found = this.patientSearch(term) || [];
+            if (!found.length) return hide();
+            list.innerHTML = found.map((f, i) => `<div data-i="${i}" style="padding:7px 10px;cursor:pointer;font-size:13px;border-bottom:1px solid #f1f5f9">
+                <b>${esc(f.paciente.name)}</b><span style="display:block;font-size:11px;color:#64748b">${esc(f.detalhe || '')}</span></div>`).join('');
+            list.classList.remove('hidden');
+            list.querySelectorAll('[data-i]').forEach(row => {
+                row.addEventListener('mousedown', (ev) => { ev.preventDefault(); this.applyPatient(found[Number(row.dataset.i)].paciente); hide(); });
+                row.addEventListener('mouseover', () => { row.style.background = '#eff6ff'; });
+                row.addEventListener('mouseout', () => { row.style.background = ''; });
+            });
+        };
+        input.addEventListener('input', () => {
+            if (this._lookupName && input.value.trim() !== this._lookupName) {   // mudou o nome: já não é o paciente escolhido
+                this._lookupName = null;
+                this.patientData = { ...this.patientData, id: 'novo' };
+                this.clearPatientFields();   // não deixa dados do paciente escolhido sob outro nome
+            }
+            show();
+        });
+        input.addEventListener('blur', () => setTimeout(hide, 150));
+        input.addEventListener('keydown', (ev) => { if (ev.key === 'Escape') hide(); });
+    }
+
+    /** Limpa os campos do paciente (menos o nome) ao trocar de paciente. */
+    clearPatientFields() {
+        ['presc-gender', 'presc-cpf', 'presc-weight', 'presc-height', 'presc-allergies', 'presc-address', 'presc-passaporte', 'presc-passaporte-pais', 'presc-nocpf-mode'].forEach(id => {
+            const el = document.getElementById(id);
+            if (el && el.value) { el.value = ''; el.dispatchEvent(new Event('input', { bubbles: true })); el.dispatchEvent(new Event('change', { bubbles: true })); }
+        });
+        const dob = document.getElementById('presc-dob');
+        if (dob) { dob.value = ''; if (dob.previousElementSibling) dob.previousElementSibling.textContent = ''; }
+        this.updateRequirementsNote?.();
+    }
+
+    /** Coloca os dados de um paciente cadastrado nos campos da receita e liga a receita a ele. */
+    applyPatient(p) {
+        const set = (id, v) => { const el = document.getElementById(id); if (el) { el.value = v ?? ''; el.dispatchEvent(new Event('input', { bubbles: true })); el.dispatchEvent(new Event('change', { bubbles: true })); } };
+        set('presc-name', p.name);
+        set('presc-gender', p.gender);
+        set('presc-cpf', p.cpf);
+        set('presc-weight', p.weight);
+        set('presc-height', p.height);
+        set('presc-allergies', p.allergies);
+        set('presc-address', p.address);
+        const dob = document.getElementById('presc-dob');
+        if (dob) {
+            dob.value = p.birthdate || '';
+            const idade = dob.previousElementSibling;   // o texto da idade fica ao lado do campo escondido
+            if (idade) idade.textContent = p.birthdate ? this.calculateDisplayAge(p.birthdate) : '';
+        }
+        if (p.passaporte) {
+            set('presc-nocpf-mode', 'passaporte');
+            set('presc-passaporte', p.passaporte);
+            set('presc-passaporte-pais', p.passaportePais);
+        }
+        this.patientData = { ...this.patientData, id: p.id };
+        this._lookupName = String(p.name || '').trim();
+        this.updateRequirementsNote?.();
+        Toast.success(`Dados de ${p.name} carregados.`);
     }
 
     /** Superfície corporal (SC) mostrada no cabeçalho; recalcula ao mudar peso, altura ou fórmula. */
@@ -1091,22 +1176,28 @@ export class PrescriptionModal {
         }
     }
 
+    /** Id do usuário logado (dono dos modelos pessoais), em qualquer módulo. */
+    ownerUid() {
+        return window.state?.user?.uid || auth?.currentUser?.uid || null;
+    }
+
     async loadTemplates() {
         try {
             const templates = [];
 
-            // Cria as promessas de busca sem usar 'await' ainda
+            // Modelos pessoais pertencem ao USUÁRIO (user_profiles/{uid}/modelos_receita): valem em qualquer módulo.
+            // Os antigos (institutions/{unidade}/user_templates) ainda aparecem no hospital/clínica até serem exportados e importados.
+            const uid = this.ownerUid();
             const promises = [
                 getDocs(collection(db, 'system_templates')).catch(() => null),
                 state.establishmentId ? getDocs(collection(db, `institutions/${state.establishmentId}/establishment_templates`)).catch(() => null) : Promise.resolve(null),
-                getDocs(collection(db, `institutions/${this.userId}/user_templates`)).catch(() => null),
+                uid ? getDocs(collection(db, caminhoModelosPessoais(uid))).catch(() => null) : Promise.resolve(null),
+                state.establishmentId ? getDocs(collection(db, `institutions/${state.establishmentId}/user_templates`)).catch(() => null) : Promise.resolve(null),
                 getUserTemplates(this.userId).catch(() => null) // Modelos legados
             ];
 
-            // A MÁGICA: Executa as 4 buscas no Firebase ao mesmo tempo!
-            const [sysSnap, estSnap, userSnap, legacySnap] = await Promise.all(promises);
+            const [sysSnap, estSnap, userSnap, unitSnap, legacySnap] = await Promise.all(promises);
 
-            // Processa as respostas que chegaram com sucesso
             if (sysSnap) {
                 sysSnap.forEach(doc => templates.push({ id: doc.id, ...doc.data(), scope: 'Sistema', color: 'bg-purple-100 text-purple-700 border-purple-200', dbPath: 'system_templates' }));
             }
@@ -1114,7 +1205,10 @@ export class PrescriptionModal {
                 estSnap.forEach(doc => templates.push({ id: doc.id, ...doc.data(), scope: 'Clínica', color: 'bg-blue-100 text-blue-700 border-blue-200', dbPath: `institutions/${state.establishmentId}/establishment_templates` }));
             }
             if (userSnap) {
-                userSnap.forEach(doc => templates.push({ id: doc.id, ...doc.data(), scope: 'Pessoal', color: 'bg-green-100 text-green-700 border-green-200', dbPath: `institutions/${this.userId}/user_templates` }));
+                userSnap.forEach(doc => templates.push({ id: doc.id, ...doc.data(), scope: 'Pessoal', color: 'bg-green-100 text-green-700 border-green-200', dbPath: caminhoModelosPessoais(uid) }));
+            }
+            if (unitSnap) {
+                unitSnap.forEach(doc => templates.push({ id: doc.id, ...doc.data(), scope: 'Pessoal', unidade: true, color: 'bg-green-100 text-green-700 border-green-200', dbPath: `institutions/${state.establishmentId}/user_templates` }));
             }
             if (legacySnap) {
                 legacySnap.forEach(t => {
@@ -1191,9 +1285,14 @@ export class PrescriptionModal {
                     <div class="p-4 border-b bg-gray-50 flex justify-between items-center">
                         <div>
                             <h2 class="text-lg font-bold text-gray-800 flex items-center gap-2">⚙️ Gerenciar Protocolos</h2>
-                            <p class="text-xs text-gray-500 mt-1">Visualize, edite o nome ou exclua os protocolos cadastrados.</p>
+                            <p class="text-xs text-gray-500 mt-1">Visualize, edite o nome ou exclua os protocolos cadastrados. Os modelos pessoais são seus: valem em qualquer módulo.</p>
                         </div>
+                        <div class="flex items-center gap-2">
+                            <button id="btn-export-templates" class="text-xs font-bold bg-white border border-gray-300 text-gray-700 px-3 py-1.5 rounded-lg hover:bg-gray-100 transition" title="Baixar seus modelos pessoais em um arquivo">⬇ Exportar meus modelos</button>
+                            <button id="btn-import-templates" class="text-xs font-bold bg-white border border-gray-300 text-gray-700 px-3 py-1.5 rounded-lg hover:bg-gray-100 transition" title="Trazer modelos de um arquivo exportado">⬆ Importar</button>
+                            <input type="file" id="input-import-templates" accept="application/json,.json" class="hidden">
                         <button id="btn-close-manager" class="text-gray-400 hover:text-red-500 font-bold text-2xl p-2 rounded-full hover:bg-red-50 transition">✕</button>
+                        </div>
                     </div>
                     
                     <div class="p-0 overflow-y-auto flex-1 bg-white custom-scrollbar">
@@ -1275,6 +1374,16 @@ export class PrescriptionModal {
 
         renderTable();
 
+        document.getElementById('btn-export-templates').onclick = () => this.exportPersonalTemplates();
+        const fileInput = document.getElementById('input-import-templates');
+        document.getElementById('btn-import-templates').onclick = () => fileInput.click();
+        fileInput.onchange = async () => {
+            const file = fileInput.files?.[0];
+            fileInput.value = '';
+            if (!file) return;
+            if (await this.importPersonalTemplates(file)) { renderTable(); this.renderTemplateSidebar(); }
+        };
+
         document.getElementById('btn-close-manager').onclick = () => overlay.remove();
         overlay.onclick = (e) => { if (e.target.id === 'template-manager-overlay') overlay.remove(); };
 
@@ -1348,6 +1457,48 @@ export class PrescriptionModal {
                 }
             }
         });
+    }
+
+    /** Baixa um arquivo com os modelos pessoais do usuário (os da unidade/sistema não entram). */
+    exportPersonalTemplates() {
+        const dados = montarExportacao(this.templates);
+        if (!dados.modelos.length) return Toast.error('Você ainda não tem modelos pessoais para exportar.');
+        const blob = new Blob([JSON.stringify(dados, null, 2)], { type: 'application/json' });
+        const a = document.createElement('a');
+        a.href = URL.createObjectURL(blob);
+        a.download = `modelos-receita-${new Date().toISOString().slice(0, 10)}.json`;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+        Toast.success(`${dados.modelos.length} modelo(s) exportado(s).`);
+    }
+
+    /** Lê um arquivo exportado e grava os modelos como pessoais do usuário (nome repetido ganha "(2)"). Devolve true se importou algum. */
+    async importPersonalTemplates(file) {
+        const uid = this.ownerUid();
+        if (!uid) { Toast.error('Entre na sua conta para importar modelos.'); return false; }
+        let lido;
+        try { lido = lerImportacao(await file.text()); } catch { lido = { erro: 'Não foi possível ler o arquivo.' }; }
+        if (lido.erro) { Toast.error(lido.erro); return false; }
+        if (!lido.modelos.length) { Toast.error(lido.avisos[0] || 'O arquivo não tem modelos.'); return false; }
+        const path = caminhoModelosPessoais(uid);
+        const nomes = this.templates.filter(t => t.dbPath === path).map(t => t.name || t.templateName);
+        try {
+            for (const m of lido.modelos) {
+                const name = nomeLivre(m.name, nomes);
+                nomes.push(name);
+                await setDoc(doc(collection(db, path)), { name, templateName: name, items: m.items, usageCount: 0 });
+            }
+        } catch (e) {
+            console.error('Erro ao importar modelos:', e);
+            Toast.error('Não foi possível importar tudo. Confira a conexão e tente de novo.');
+            await this.loadTemplates();
+            return false;
+        }
+        await this.loadTemplates();
+        Toast.success(`${lido.modelos.length} modelo(s) importado(s).` + (lido.avisos.length ? ` ${lido.avisos.length} ignorado(s).` : ''));
+        return true;
     }
 
     showCatalogDropdown(matches) {
@@ -1808,7 +1959,7 @@ export class PrescriptionModal {
                 <label class="block text-xs font-bold text-gray-600 mb-1">Visibilidade (Escopo)</label>
                 <select id="inline-template-scope" class="w-full bg-white border border-blue-300 rounded p-2 text-sm text-gray-700 outline-none">
                     <option value="Pessoal">👤 Pessoal (Apenas eu)</option>
-                    <option value="Clínica">🏥 Local (Todos na clínica)</option>
+                    ${this.soloMode || !window.state?.establishmentId ? '' : '<option value="Clínica">🏥 Local (Todos na clínica)</option>'}
                 </select>
                 
                 <div class="flex justify-end gap-2 mt-4">
@@ -1832,9 +1983,13 @@ export class PrescriptionModal {
             const scope = selectScope.value;
             if (!name) return Toast.error("O nome não pode estar vazio.");
 
+            const safeUid = (window.state && window.state.establishmentId) ? window.state.establishmentId : this.userId;
+            const ownerUid = this.ownerUid();
+            if (scope !== 'Clínica' && !ownerUid) return Toast.error("Entre na sua conta para salvar modelos pessoais.");
+            const path = scope === 'Clínica' ? `institutions/${safeUid}/establishment_templates` : caminhoModelosPessoais(ownerUid);
             const existingTemplate = this.templates.find(t =>
                 ((t.name || t.templateName || '').toLowerCase() === name.toLowerCase()) &&
-                t.scope === scope
+                t.dbPath === path
             );
 
             if (existingTemplate) {
@@ -1852,9 +2007,6 @@ export class PrescriptionModal {
             document.getElementById('btn-inline-confirm').innerText = "Salvando...";
 
             try {
-                const safeUid = (window.state && window.state.establishmentId) ? window.state.establishmentId : this.userId;
-                const path = scope === 'Clínica' ? `institutions/${safeUid}/establishment_templates` : `institutions/${this.userId}/user_templates`;
-
                 if (existingTemplate) {
                     await updateDoc(doc(db, path, existingTemplate.id), { items: this.itemsForTemplate() });
                     Toast.success("Modelo atualizado com sucesso!");

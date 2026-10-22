@@ -12,13 +12,21 @@ Página própria: `public/prescricao.html` (código em `public/src/prescricaoApp
 - **Pacientes**: busca por nome (sem acento, qualquer ordem) ou por CPF/CNS/telefone (a partir de 3 dígitos). Cadastro: nome (obrigatório), nascimento, sexo, CPF (conferido), CNS (15 dígitos), peso, altura, alergias, endereço, telefone. Só o médico dono vê.
 - **Nova receita para este paciente** abre a receita já com os dados dele. Peso, altura e alergias digitados na receita voltam para o cadastro do paciente ao imprimir/copiar.
 - **Histórico**: cada receita **impressa** ou **copiada em texto** vira um registro (data, ação, tipo, local, itens e o texto de prontuário). Reimprimir/copiar a mesma receita atualiza o mesmo registro (id = id da receita + ação). Aparece no paciente e em "Últimas receitas" (aba Receita). Receita sem paciente cadastrado também entra em "Últimas receitas".
+- **Campo Nome é de busca**: ao digitar 2 letras ou mais na receita, aparecem os pacientes cadastrados (nome, idade, sexo, CPF). Escolher um preenche sexo, CPF, peso, altura, alergias, endereço e idade e liga a receita a ele. Se mudar o nome depois, o vínculo se desfaz e os dados do paciente anterior são limpos.
+- **Paciente avulso**: na aba Receita (ou em qualquer receita) dá para digitar só um nome, sem cadastro. Ao imprimir ou copiar, o sistema pergunta uma vez por receita se quer cadastrar esse paciente **só com o nome**; os dados se completam depois na aba Pacientes. Se já existe paciente com o mesmo nome, não pergunta (evita duplicar nem ligar a homônimo). As exigências da receita (CPF para controlados etc.) continuam as mesmas, cadastrado ou não.
 - Excluir o paciente apaga as receitas dele do histórico.
 - Lógica testável em `public/src/utils/pacientesMedico.js` (+ `.test.mjs`); gravação em `medicoSoloService.js`; teste de navegador com Firebase simulado em `tests/browser/prescricaoMedico.e2e.mjs`.
 - Ainda não existe: repetir/duplicar uma receita antiga dentro da tela (hoje dá para copiar o texto), nem importar pacientes de outra lista.
 
+## Modelos de receita pessoais (do usuário, em qualquer módulo)
+- Os modelos **pessoais** agora pertencem ao usuário: ficam em `user_profiles/{uid}/modelos_receita` e aparecem no hospital/clínica **e** no módulo Prescrição. Modelos "Clínica" continuam da unidade e "Sistema" são globais (ambos só no módulo da unidade, e o Sistema também aqui).
+- Antes, o "pessoal" do hospital/clínica era gravado em `institutions/{unidade}/user_templates`, ou seja, na verdade era compartilhado por quem estava na unidade, e o médico solo não conseguia ler. Esses modelos antigos continuam aparecendo no hospital/clínica; para levá-los ao seu perfil: **Gerenciar protocolos → Exportar meus modelos** e depois **Importar**.
+- **Exportar/Importar** (Gerenciar protocolos, nos dois módulos): o arquivo `.json` leva só os modelos pessoais. Importar grava como pessoal; nome repetido ganha "(2)", nunca sobrescreve; arquivo que não é do sistema é recusado. Lógica e testes em `public/src/utils/modelosReceita.js`.
+- Salvar modelo no módulo Prescrição só oferece o escopo "Pessoal" (não há unidade).
+
 ## Onde ficam os dados
 - `user_profiles/{uid}.profissional` (com `prescricao_solo: true`).
-- `user_profiles/{uid}/locais_atendimento/{id}`, `.../pacientes/{id}` e `.../receitas_emitidas/{id}`. Regras em `firestore.rules`: só o dono lê e grava. **Precisa publicar as regras** (`firestore`) além do hosting.
+- `user_profiles/{uid}/locais_atendimento/{id}`, `.../pacientes/{id}`, `.../receitas_emitidas/{id}` e `.../modelos_receita/{id}`. Regras em `firestore.rules`: só o dono lê e grava. **Precisa publicar as regras** (`firestore`) além do hosting.
 
 ## Como funciona por dentro
 - `localParaConfig` transforma o local em `config` com `semPadroes: true`: o cabeçalho não inventa "Prefeitura", "Secretaria" nem "Unidade de Saúde".
