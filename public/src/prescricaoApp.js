@@ -13,7 +13,8 @@ import {
 } from './services/medicoSoloService.js';
 import { validarLocal, validarProfissional, localParaConfig, escolherLocal, normalizarLocal, dadosParaReceita } from './utils/locaisMedico.js';
 import { validarImagem, reduzirImagem } from './utils/imagemLogo.js';
-import { validarPaciente, normalizarPaciente, buscarPacientes, acharPorNome, idadeTexto, dataBR, registroReceita, resumoItens } from './utils/pacientesMedico.js';
+import { validarPaciente, normalizarPaciente, buscarPacientes, acharPorNome, idadeTexto, dataBR, registroReceita, resumoItens, incluirUsoContinuo, resolverUsoContinuo } from './utils/pacientesMedico.js';
+import { paginar } from './utils/paginacao.js';
 
 const CHAVE_LOCAL = 'prescricao_local_id';
 const el = (id) => document.getElementById(id);
@@ -22,9 +23,10 @@ const gravarStorage = (k, v) => { try { localStorage.setItem(k, v); } catch { /*
 
 const LADOS = [['esquerda', 'logoEsquerda', 'Canto esquerdo'], ['direita', 'logoDireita', 'Canto direito']];
 const imgForm = () => ({ esquerda: { file: null, remover: false }, direita: { file: null, remover: false } });
+const LIMITE_HISTORICO = 500;   // receitas carregadas por vez; a tela mostra 10 por página
 const app = {
     user: null, profissional: {}, locais: [], localId: '', editandoId: null,
-    aba: 'receita', imgForm: imgForm(), pacientes: [], busca: '', pacienteSel: null, historico: [], recentes: [],
+    aba: 'receita', imgForm: imgForm(), pacientes: [], busca: '', pacienteSel: null, historico: [], recentes: [], pag: { recentes: 1, historico: 1 },
 };
 window.__prescricao = app;   // alça de depuração e de teste; não é usada pela página
 const ABAS = [['receita', 'Receita'], ['pacientes', 'Pacientes'], ['locais', 'Locais'], ['cadastro', 'Meu cadastro']];
@@ -115,23 +117,31 @@ function htmlReceita() {
         ${pronto ? '' : '<div class="aviso">Para prescrever, preencha seus dados profissionais e cadastre ao menos um local de atendimento.</div>'}
         <div class="aviso">Sem unidade não há QR de verificação nem vínculo com prontuário: a receita sai para assinatura manuscrita.</div>
         <h2 style="margin-top:18px">Últimas receitas</h2>
-        ${htmlHistorico(app.recentes, true)}
+        ${htmlHistorico(app.recentes, true, 'recentes')}
     </section>`;
 }
 
 const dataHora = (ms) => (ms ? new Date(ms).toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo', dateStyle: 'short', timeStyle: 'short' }) : '');
 const rotuloAcao = (a) => (a === 'copiada' ? 'Copiada em texto' : 'Impressa');
 
-/** Lista de receitas emitidas (histórico do paciente ou últimas de todos). */
-function htmlHistorico(lista, mostrarPaciente) {
+/** Lista de receitas emitidas (histórico do paciente ou todas), 10 por página. */
+function htmlHistorico(lista, mostrarPaciente, chave) {
     if (!lista.length) return '<p class="ajuda">Nenhuma receita emitida ainda.</p>';
-    return lista.map(r => `
+    const pg = paginar(lista, app.pag[chave]);
+    const itens = pg.itens.map(r => `
         <details class="hist">
             <summary><b>${esc(dataHora(r.emitida_em_ms))}</b> · ${esc(rotuloAcao(r.acao))}${mostrarPaciente ? ' · ' + esc(r.pacienteNome || 'Sem paciente') : ''}${r.tipos?.length ? ' · ' + esc(r.tipos.join(', ')) : ''}
                 <span>${esc(resumoItens(r.itens))}${r.localNome ? ' — ' + esc(r.localNome) : ''}</span></summary>
             <pre>${esc(r.texto || '')}</pre>
-            <div class="linhas" style="margin:6px 0 0"><button class="btn" data-copiar-hist="${esc(r.id)}">Copiar texto</button></div>
+            <div class="linhas" style="margin:6px 0 0"><button class="btn" data-copiar-hist="${esc(r.id)}">Copiar texto</button>
+                ${mostrarPaciente ? '' : (r.itens || []).map((i, n) => (i.isObs || !i.name ? '' : `<button class="btn" data-uso-continuo="${esc(r.id)}:${n}" title="Guardar na lista de uso contínuo do paciente">＋ Uso contínuo: ${esc(i.name)}</button>`)).join('')}</div>
         </details>`).join('');
+    const nav = pg.paginas > 1 ? `<div class="linhas" data-pager="${chave}">
+            <button class="btn" data-pag="${chave}:${pg.pagina - 1}" ${pg.pagina <= 1 ? 'disabled' : ''}>‹ Anterior</button>
+            <span style="font-size:12px;color:#475569">${pg.de}–${pg.ate} de ${pg.total} · página ${pg.pagina}/${pg.paginas}</span>
+            <button class="btn" data-pag="${chave}:${pg.pagina + 1}" ${pg.pagina >= pg.paginas ? 'disabled' : ''}>Próxima ›</button>
+        </div>` : '';
+    return itens + nav;
 }
 
 function htmlAbas() {
@@ -147,6 +157,16 @@ function htmlListaPacientes() {
             <div><b>${esc(p.name)}</b>
                 <span>${[idadeTexto(p.birthdate), p.gender, p.cpf ? 'CPF ' + p.cpf : ''].filter(Boolean).map(esc).join(' · ')}</span></div>
         </div>`).join('') + (achados.length > 100 ? '<p class="ajuda">Mostrando 100. Refine a busca.</p>' : '');
+}
+
+/** Lista de medicações de uso contínuo do paciente (alimentada pelo histórico de receitas). */
+function htmlUsoContinuo(p) {
+    const lista = p.usoContinuo || [];
+    return `<h2 style="margin-top:18px">Medicações de uso contínuo</h2>
+        <p class="ajuda">Para guardar uma, abra uma receita emitida abaixo e use "＋ Uso contínuo". Se o nome já estiver na lista, você escolhe qual posologia continua valendo.</p>
+        ${lista.length ? lista.map((i, n) => `<div class="local"><div><b>${esc(i.name)}</b><span>${esc(i.usage)}${i.total ? ' — ' + esc(i.total) : ''}</span></div>
+            <button class="btn perigo" data-remover-uc="${n}">Remover</button></div>`).join('') : '<p class="ajuda">Nenhuma medicação de uso contínuo guardada.</p>'}
+        ${lista.length ? `<div class="linhas"><button class="btn prim" id="btn-receita-uc" ${prontoParaReceita() ? '' : 'disabled'}>Nova receita com o uso contínuo</button></div>` : ''}`;
 }
 
 function htmlPacientes() {
@@ -172,7 +192,8 @@ function htmlPacientes() {
             <button class="btn" id="btn-fechar-pac">Fechar</button>
             ${app.pacienteSel === 'novo' ? '' : '<button class="btn perigo" id="btn-excluir-pac">Excluir</button>'}
         </div>
-        ${app.pacienteSel === 'novo' ? '' : `<h2 style="margin-top:18px">Receitas emitidas</h2>${htmlHistorico(app.historico, false)}`}
+        ${app.pacienteSel === 'novo' ? '' : htmlUsoContinuo(sel)}
+        ${app.pacienteSel === 'novo' ? '' : `<h2 style="margin-top:18px">Receitas emitidas</h2>${htmlHistorico(app.historico, false, 'historico')}`}
     </section>` : '';
     return `<section class="card">
         <h2>Pacientes</h2>
@@ -197,15 +218,17 @@ function desenhar() {
 
 async function abrirAba(aba) {
     app.aba = aba;
+    app.pag.recentes = 1;
     desenhar();
     try {
-        if (aba === 'receita') { app.recentes = await listarReceitasRecentes(app.user.uid, 10); if (app.aba === 'receita') desenhar(); }
+        if (aba === 'receita') { app.recentes = await listarReceitasRecentes(app.user.uid, LIMITE_HISTORICO); if (app.aba === 'receita') desenhar(); }
     } catch (e) { console.warn('[Prescrição] histórico não carregado:', e); }
 }
 
 async function abrirPaciente(id) {
     app.pacienteSel = id;
     app.historico = [];
+    app.pag.historico = 1;
     desenhar();
     if (id === 'novo') return;
     try {
@@ -219,6 +242,7 @@ function lerPaciente() {
         name: el('pc-name').value, birthdate: el('pc-birth').value, gender: el('pc-gender').value, cpf: el('pc-cpf').value,
         cns: el('pc-cns').value, weight: el('pc-weight').value, height: el('pc-height').value, allergies: el('pc-allergies').value,
         address: el('pc-address').value, telefone: el('pc-tel').value,
+        usoContinuo: app.pacientes.find(x => x.id === app.pacienteSel)?.usoContinuo,   // não vem do formulário: preserva
     });
 }
 
@@ -261,8 +285,37 @@ async function aoEmitir({ acao, prescricaoId, items, paciente, tipos }) {
     }
 }
 
+async function gravarUsoContinuo(paciente, lista) {
+    try {
+        const dados = normalizarPaciente({ ...paciente, usoContinuo: lista });
+        await salvarPaciente(app.user.uid, dados, paciente.id);
+        Object.assign(paciente, dados);
+        desenhar();
+    } catch (e) { console.error(e); Toast.error('Não foi possível salvar o uso contínuo.'); }
+}
+
+/** Guarda uma medicação do histórico como uso contínuo; com nome igual, o médico escolhe qual fica. */
+async function guardarUsoContinuo(ref) {
+    const [recId, n] = ref.split(':');
+    const paciente = app.pacientes.find(x => x.id === app.pacienteSel);
+    const item = app.historico.find(r => r.id === recId)?.itens?.[Number(n)];
+    if (!paciente || !item) return;
+    const r = incluirUsoContinuo(paciente.usoContinuo, item);
+    if (!r.conflito) { await gravarUsoContinuo(paciente, r.lista); return Toast.success('Guardado como uso contínuo.'); }
+    const iguais = r.conflito.usage === r.novo.usage && r.conflito.total === r.novo.total;
+    if (iguais) return Toast.info('Essa medicação já está no uso contínuo, com a mesma posologia.');
+    const trocar = confirm(`"${r.novo.name}" já está no uso contínuo.\n\nNA LISTA: ${r.conflito.usage || '(sem posologia)'}${r.conflito.total ? ' — ' + r.conflito.total : ''}\nNOVA: ${r.novo.usage || '(sem posologia)'}${r.novo.total ? ' — ' + r.novo.total : ''}\n\nOK = passar a valer a NOVA. Cancelar = manter a que está na lista.`);
+    await gravarUsoContinuo(paciente, resolverUsoContinuo(paciente.usoContinuo, r.novo, trocar ? 'substituir' : 'manter'));
+    Toast.success(trocar ? 'Posologia atualizada para a nova.' : 'Mantida a posologia da lista.');
+}
+
 function ligar() {
     document.querySelectorAll('[data-aba]').forEach(b => b.addEventListener('click', () => abrirAba(b.dataset.aba)));
+    document.querySelectorAll('[data-pag]').forEach(b => b.addEventListener('click', () => {
+        const [chave, n] = b.dataset.pag.split(':');
+        app.pag[chave] = Number(n);
+        desenhar();
+    }));
     document.querySelectorAll('[data-copiar-hist]').forEach(b => b.addEventListener('click', async () => {
         const r = [...app.recentes, ...app.historico].find(x => x.id === b.dataset.copiarHist);
         try { await navigator.clipboard.writeText(r?.texto || ''); Toast.success('Receita copiada em texto.'); }
@@ -294,6 +347,16 @@ function ligar() {
             app.pacienteSel = null;
             desenhar();
         } catch (e) { console.error(e); Toast.error('Não foi possível excluir.'); }
+    });
+    document.querySelectorAll('[data-uso-continuo]').forEach(b => b.addEventListener('click', () => guardarUsoContinuo(b.dataset.usoContinuo)));
+    document.querySelectorAll('[data-remover-uc]').forEach(b => b.addEventListener('click', async () => {
+        const p = app.pacientes.find(x => x.id === app.pacienteSel);
+        if (!p) return;
+        await gravarUsoContinuo(p, p.usoContinuo.filter((_, n) => n !== Number(b.dataset.removerUc)));
+    }));
+    el('btn-receita-uc')?.addEventListener('click', () => {
+        const p = app.pacientes.find(x => x.id === app.pacienteSel);
+        if (p) novaReceita(p, p.usoContinuo);
     });
     el('btn-receita-pac')?.addEventListener('click', () => {
         const p = app.pacientes.find(x => x.id === app.pacienteSel);
@@ -398,7 +461,7 @@ function ligarListaPacientes() {
 }
 
 /** Abre a receita com o cabeçalho do local escolhido, sem unidade (state.establishmentId = null). */
-async function novaReceita(paciente = null) {
+async function novaReceita(paciente = null, itensIniciais = null) {
     const local = escolherLocal(app.locais, app.localId);
     if (!local || validarProfissional(app.profissional).length) return;
     const config = localParaConfig(local);
@@ -422,6 +485,10 @@ async function novaReceita(paciente = null) {
         modal.open(paciente
             ? { ...paciente, id: paciente.id }
             : { id: 'novo', name: '', gender: '', cpf: '', weight: '', height: '', allergies: '', birthdate: '' });
+        if (itensIniciais?.length) {
+            modal.items = itensIniciais.map(i => ({ name: i.name, usage: i.usage, total: i.total }));
+            modal.refreshList();
+        }
     } catch (e) { console.error(e); Toast.error('Não foi possível abrir a receita.'); }
 }
 
@@ -434,7 +501,7 @@ onAuthStateChanged(auth, async (user) => {
     try {
         const [prof, locais, pacientes, recentes] = await Promise.all([
             carregarProfissional(user.uid), listarLocais(user.uid), listarPacientes(user.uid),
-            listarReceitasRecentes(user.uid, 10).catch(() => []),   // histórico é complemento: não impede abrir a página
+            listarReceitasRecentes(user.uid, LIMITE_HISTORICO).catch(() => []),   // histórico é complemento: não impede abrir a página
         ]);
         app.profissional = prof;
         app.locais = locais;

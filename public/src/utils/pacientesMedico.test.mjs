@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { cpfValido, normalizarPaciente, validarPaciente, buscarPacientes, idadeTexto, dataBR, registroReceita, resumoItens, acharPorNome } from './pacientesMedico.js';
+import { cpfValido, normalizarPaciente, validarPaciente, buscarPacientes, idadeTexto, dataBR, registroReceita, resumoItens, acharPorNome, incluirUsoContinuo, resolverUsoContinuo, normalizarUsoContinuo } from './pacientesMedico.js';
 
 test('cpfValido confere os dígitos verificadores', () => {
     assert.equal(cpfValido('529.982.247-25'), true);
@@ -76,4 +76,23 @@ test('acharPorNome ignora acento, maiúscula e espaços; nome vazio não casa', 
     assert.equal(acharPorNome(lista, ' jose da conceicao ')?.id, '1');
     assert.equal(acharPorNome(lista, 'José'), null);
     assert.equal(acharPorNome(lista, ''), null);
+});
+
+test('uso contínuo: inclui, detecta nome igual (sem acento/maiúscula) e deixa o médico decidir', () => {
+    const a = incluirUsoContinuo([], { name: 'Losartana 50 mg', usage: '1 cp de 12/12 h', total: '60 comprimidos' });
+    assert.equal(a.conflito, null);
+    assert.equal(a.lista.length, 1);
+    const b = incluirUsoContinuo(a.lista, { name: 'LOSARTANA 50 MG ', usage: '1 cp 1x/dia', total: '30' });
+    assert.equal(b.conflito.usage, '1 cp de 12/12 h');
+    assert.equal(b.lista.length, 1);   // não mexeu sozinho
+    assert.equal(resolverUsoContinuo(b.lista, b.novo, 'manter')[0].usage, '1 cp de 12/12 h');
+    const nova = resolverUsoContinuo(b.lista, b.novo, 'substituir');
+    assert.equal(nova.length, 1);
+    assert.equal(nova[0].usage, '1 cp 1x/dia');
+});
+
+test('uso contínuo: observação, sem nome e repetidos vindos do banco são descartados; paciente guarda a lista', () => {
+    assert.deepEqual(normalizarUsoContinuo([{ name: '', usage: 'x' }, { name: 'Obs', isObs: true }, { name: 'A', usage: '1' }, { name: 'a', usage: '2' }]).map(i => i.name), ['A']);
+    assert.deepEqual(normalizarPaciente({ name: 'Maria' }).usoContinuo, []);
+    assert.equal(normalizarPaciente({ name: 'Maria', usoContinuo: [{ name: 'Metformina', usage: '1 cp' }] }).usoContinuo[0].name, 'Metformina');
 });
