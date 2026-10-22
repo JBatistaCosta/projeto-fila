@@ -234,6 +234,11 @@ export class PrescriptionModal {
 
     /** Bloqueia salvar/imprimir enquanto faltar dado obrigatório. */
     ensureRequirements() {
+        if (!(document.getElementById('presc-name')?.value || '').trim()) {
+            document.getElementById('presc-name')?.classList.add('border-red-400');
+            Toast.error("Informe o nome do paciente.");
+            return false;
+        }
         this.updateRequirementsNote();
         const r = this.checkRequirements();
         if (!r.ok) { Toast.error(r.problems[0]); return false; }
@@ -1905,6 +1910,7 @@ export class PrescriptionModal {
     /** Copia a receita em texto simples (para o prontuário). */
     async copyPrescriptionText() {
         if (this.items.length === 0) return Toast.error("A receita está vazia!");
+        if (!this.ensureRequirements()) return;
         const texto = receitaParaTexto(this.items);
         try {
             await navigator.clipboard.writeText(texto);

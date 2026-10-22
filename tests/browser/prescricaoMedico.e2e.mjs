@@ -290,6 +290,55 @@ await pg.evaluate(() => document.getElementById('template-manager-overlay')?.rem
 await pg.click('#btn-close-templates');
 await pg.click('#btn-close-modal');
 
+// Copiar/imprimir sem nome do paciente é bloqueado
+await aba('Receita'); await pg.click('#btn-nova-receita');
+await pg.locator('#presc-name').waitFor();
+const antes = (await fs_('user_profiles/u1/receitas_emitidas/')).length;
+await pg.evaluate(() => { window.__prescricao.modal.items = [{ name: 'Dipirona 500 mg', usage: '1 cp se dor', total: '10 comprimidos' }]; window.__prescricao.modal.refreshList(); });
+await pg.evaluate(() => window.__prescricao.modal.copyPrescriptionText());
+await pg.waitForTimeout(400);
+assert.equal((await fs_('user_profiles/u1/receitas_emitidas/')).length, antes);
+assert.ok(await pg.evaluate(() => document.getElementById('presc-name').classList.contains('border-red-400')));
+step('copiar sem nome do paciente é bloqueado e não grava no histórico');
+await pg.click('#btn-close-modal');
+
+// Paginação: 12 receitas a mais para o José -> 10 por página
+await pg.evaluate(() => {
+    const jose = [...globalThis.__fs.entries()].find(([k, v]) => k.includes('/pacientes/') && v.name === 'José da Conceição')[0].split('/').pop();
+    for (let i = 0; i < 12; i++) globalThis.__fs.set(`user_profiles/u1/receitas_emitidas/fake${i}`, { pacienteId: jose, pacienteNome: 'José da Conceição', acao: 'impressa', tipos: [], localNome: '', itens: [{ name: 'Item ' + i, usage: 'u' }], texto: '1. Item ' + i, emitida_em_ms: 1000 + i });
+});
+await aba('Receita'); await aba('Pacientes'); await pg.locator('#lista-pac .local', { hasText: 'José' }).click();
+await pg.locator('[data-pager="historico"]').waitFor();
+assert.equal(await pg.locator('details.hist').count(), 10);
+assert.match(await pg.locator('[data-pager="historico"]').textContent(), /1–10 de 13/);
+await pg.click('[data-pag="historico:2"]');
+assert.equal(await pg.locator('details.hist').count(), 3);
+assert.ok(await pg.locator('[data-pag="historico:3"]').isDisabled());
+await aba('Receita');
+assert.equal(await pg.locator('details.hist').count(), 10);
+assert.ok(await pg.locator('[data-pager="recentes"]').count() === 1);
+step('histórico paginado de 10 em 10 (no paciente e em "Últimas receitas")');
+
+// Uso contínuo: nome igual -> o médico decide (o diálogo é aceito = passa a valer a nova)
+await aba('Pacientes'); await pg.locator('#lista-pac .local', { hasText: 'José' }).click();
+await pg.locator('[data-pager="historico"]').waitFor();
+await pg.locator('details.hist', { hasText: 'Amoxicilina' }).first().locator('summary').click();
+await pg.locator('[data-uso-continuo]', { hasText: 'Amoxicilina' }).first().click();
+await pg.waitForFunction(() => [...globalThis.__fs.values()].some(v => v.name === 'José da Conceição' && v.usoContinuo?.length === 1));
+assert.match(await pg.locator('section.card').last().textContent(), /Medicações de uso contínuo[\s\S]*Amoxicilina/);
+await pg.evaluate(() => {
+    const j = [...globalThis.__fs.entries()].find(([k, v]) => k.includes('/pacientes/') && v.name === 'José da Conceição');
+    const id = j[0].split('/').pop();
+    globalThis.__fs.set('user_profiles/u1/receitas_emitidas/fakeUC', { pacienteId: id, pacienteNome: 'José da Conceição', acao: 'impressa', tipos: [], localNome: '', itens: [{ name: 'AMOXICILINA 500 mg cápsula', usage: 'NOVA posologia 8/8 h', total: '' }], texto: 'NOVA posologia 8/8 h', emitida_em_ms: 9999 });
+});
+await aba('Receita'); await aba('Pacientes'); await pg.locator('#lista-pac .local', { hasText: 'José' }).click();
+await pg.locator('[data-pager="historico"]').waitFor();
+await pg.locator('details.hist', { hasText: 'NOVA posologia' }).locator('summary').click();
+await pg.locator('[data-uso-continuo^="fakeUC"]').click();
+await pg.waitForFunction(() => [...globalThis.__fs.values()].some(v => v.name === 'José da Conceição' && v.usoContinuo?.[0]?.usage === 'NOVA posologia 8/8 h'));
+assert.equal(await pg.evaluate(() => [...globalThis.__fs.values()].find(v => v.name === 'José da Conceição').usoContinuo.length), 1);
+step('uso contínuo: guarda a medicação e, com nome igual, o médico escolhe qual posologia vale');
+
 await aba('Pacientes'); await pg.locator('#lista-pac .local', { hasText: 'José' }).click();
 await pg.click('#btn-excluir-pac');
 await pg.waitForFunction(() => ![...globalThis.__fs.values()].some(v => v.pacienteNome === 'José da Conceição'));

@@ -36,7 +36,45 @@ export function normalizarPaciente(p = {}) {
         allergies: txt(p.allergies),
         address: txt(p.address),
         telefone: txt(p.telefone),
+        usoContinuo: normalizarUsoContinuo(p.usoContinuo),
     };
+}
+
+/** Chave para comparar nomes de medicação: sem acento, maiúscula e espaço a mais. */
+export const chaveMedicacao = (nome) => semAcento(txt(nome)).replace(/\s+/g, ' ');
+
+/** Medicações de uso contínuo do paciente: só nome, posologia e quantidade; nome repetido fica com a primeira. */
+export function normalizarUsoContinuo(lista) {
+    const vistos = new Set();
+    const saida = [];
+    for (const i of Array.isArray(lista) ? lista : []) {
+        const item = { name: txt(i?.name), usage: txt(i?.usage), total: txt(i?.total) };
+        const chave = chaveMedicacao(item.name);
+        if (!chave || i?.isObs || vistos.has(chave)) continue;
+        vistos.add(chave);
+        saida.push(item);
+    }
+    return saida;
+}
+
+/**
+ * Inclui uma medicação na lista de uso contínuo. Se já houver uma com o mesmo nome, NÃO decide sozinho:
+ * devolve `conflito` (a que está na lista) para o médico escolher qual continua valendo.
+ */
+export function incluirUsoContinuo(lista = [], item = {}) {
+    const novo = { name: txt(item.name), usage: txt(item.usage), total: txt(item.total) };
+    if (!novo.name) return { lista: normalizarUsoContinuo(lista), conflito: null, novo };
+    const atual = normalizarUsoContinuo(lista);
+    const existente = atual.find((x) => chaveMedicacao(x.name) === chaveMedicacao(novo.name));
+    if (!existente) return { lista: [...atual, novo], conflito: null, novo };
+    return { lista: atual, conflito: existente, novo };
+}
+
+/** Resolve o conflito: `manter` deixa a que já estava; `substituir` troca pela nova (na mesma posição). */
+export function resolverUsoContinuo(lista = [], novo = {}, escolha = 'manter') {
+    const atual = normalizarUsoContinuo(lista);
+    if (escolha !== 'substituir') return atual;
+    return atual.map((x) => (chaveMedicacao(x.name) === chaveMedicacao(novo.name) ? { name: txt(novo.name), usage: txt(novo.usage), total: txt(novo.total) } : x));
 }
 
 /** Lista de problemas (vazia = pode salvar). Só o nome é obrigatório; CPF e CNS, se informados, precisam estar certos. */

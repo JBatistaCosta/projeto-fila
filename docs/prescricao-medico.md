@@ -46,3 +46,8 @@ Página própria: `public/prescricao.html` (código em `public/src/prescricaoApp
 - O card aparece para todos antes do login; a página exige login.
 - Testado no navegador só com Firebase simulado (login e banco reais ainda não).
 - O histórico guarda texto e itens enxutos, não a receita completa (sem como reabrir para editar).
+
+## Nome obrigatório, paginação e uso contínuo (out/2026)
+- **Nome do paciente obrigatório**: copiar texto, imprimir e salvar modelo com receita exigem o campo Nome (`ensureRequirements` em `PrescriptionModal.js`). Vale também no módulo de unidade. Antes, "Copiar texto" gravava no histórico mesmo sem nome.
+- **Paginação**: histórico do paciente e "Últimas receitas" mostram 10 por página (`utils/paginacao.js`, botões Anterior/Próxima). A página carrega até 500 receitas por vez (`LIMITE_HISTORICO`); acima disso as mais antigas não aparecem.
+- **Medicações de uso contínuo** (por paciente, campo `usoContinuo` em `user_profiles/{uid}/pacientes/{id}`: nome, posologia, quantidade): guarda-se a partir de uma receita emitida (botão "＋ Uso contínuo" em cada medicação, dentro do histórico do paciente). Nome igual (sem acento/maiúscula) **não é trocado sozinho**: aparece uma pergunta com a posologia da lista e a nova, e o médico escolhe qual continua valendo (`incluirUsoContinuo`/`resolverUsoContinuo`, em `pacientesMedico.js`). "Nova receita com o uso contínuo" abre a receita já com essas medicações. Ainda não há edição da posologia na própria lista: remove e guarda de novo.
