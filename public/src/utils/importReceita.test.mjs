@@ -1,0 +1,76 @@
+// Rodar com: node --test public/src/utils/importReceita.test.mjs
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { interpretarReceitas, nomeNaOrdemDCB, separarConcentracao, itemParaApp } from './importReceita.js';
+
+const PEC = readFileSync(new URL('./fixtures/pec-exemplo.txt', import.meta.url), 'utf8');
+
+test('detecta o PEC e separa as 3 receitas', () => {
+    const r = interpretarReceitas(PEC);
+    assert.equal(r.formato, 'pec');
+    assert.deepEqual(r.receitas.map((x) => x.itens.length), [4, 2, 2]);
+});
+
+test('texto qualquer não é adivinhado', () => {
+    const r = interpretarReceitas('Tomar dipirona se dor');
+    assert.equal(r.formato, null);
+    assert.equal(r.receitas.length, 0);
+    assert.ok(r.avisos.length);
+});
+
+test('lítio: uso contínuo, recomendação própria, controlada, sem total', () => {
+    const it = interpretarReceitas(PEC).receitas[0].itens[0];
+    assert.equal(it.nome, 'Carbonato de Lítio');
+    assert.equal(it.concentracao, '300 mg');
+    assert.equal(it.uso_continuo, true);
+    assert.equal(it.usage, 'Tomar 3 comprimidos, 1 vez ao dia, via oral. 1 de manhã e 2 cps a noite. Uso contínuo.');
+    assert.equal(it.total, '');
+    assert.ok(it.avisos.some((a) => /quantidade total/.test(a)));
+});
+
+test('dipirona: total calculado e "SE DOR" em minúsculas', () => {
+    const it = interpretarReceitas(PEC).receitas[0].itens[2];
+    assert.equal(it.total, '16 comprimidos');   // 1 × 4/dia × 4 dias
+    assert.match(it.usage, /Se dor\./);
+    assert.match(it.usage, /Usar por 4 dias\./);
+});
+
+test('budesonida nasal: usa "Aplicar" e não inventa total', () => {
+    const it = interpretarReceitas(PEC).receitas[0].itens[1];
+    assert.match(it.usage, /^Aplicar 2 aplicações, a cada 12 horas, via nasal\./);
+    assert.equal(it.total, '');
+});
+
+test('levotiroxina "pela manhã" é 1 vez ao dia', () => {
+    const it = interpretarReceitas(PEC).receitas[0].itens[3];
+    assert.equal(it.frequencia, 'pela manhã');
+});
+
+test('sal na ordem da DCB e alprazolam avisa substância controlada', () => {
+    const r = interpretarReceitas(PEC).receitas;
+    assert.equal(r[1].itens[0].nome, 'Cloridrato de Propranolol');
+    const alp = r[2].itens[0];
+    assert.equal(alp.total, '30 comprimidos');
+    assert.ok(alp.avisos.some((a) => /Portaria 344/.test(a)));
+});
+
+test('insulina: posologia completa preservada', () => {
+    const it = interpretarReceitas(PEC).receitas[2].itens[1];
+    assert.equal(it.nome, 'Insulina Humana Regular');
+    assert.equal(it.concentracao, '100 ui/ml');
+    assert.match(it.usage, /30 unidades a cada 1 dia, sendo: 20 unidades pela manhã e 10 unidades pela noite/);
+});
+
+test('auxiliares', () => {
+    assert.equal(nomeNaOrdemDCB('Dipirona Sódica'), 'Dipirona Sódica');
+    assert.deepEqual(separarConcentracao('Diosmina + Hesperidina 900 + 100 mg'), { base: 'Diosmina + Hesperidina', concentracao: '900 + 100 mg' });
+});
+
+test('item do app: texto livre quando não vinculado', () => {
+    const it = interpretarReceitas(PEC).receitas[0].itens[2];
+    const app = itemParaApp(it);
+    assert.equal(app.name, 'Dipirona Sódica 500 mg');
+    assert.equal(app.is_special_request, true);
+    assert.equal(app.catalog, null);
+});
