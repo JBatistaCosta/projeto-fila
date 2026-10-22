@@ -269,9 +269,64 @@ function detectarMemed(texto) {
     return /^(nome|paciente)\s*:/i.test(linhas[0] || '') ? 0.95 : 0.7;
 }
 
+// ── Texto do próprio sistema ("Copiar texto", receitaTexto.js) ────────────────
+//   1. Nome concentração ........ 30 comprimidos
+//      Posologia.
+const RT_ITEM = /^(\d+)\.\s+(\S.*)$/;
+
+function interpretarTextoProprio(texto) {
+    const brutas = String(texto || '').split(/\r?\n/).filter((l) => l.trim());
+    const avisos = [];
+    const itens = [];
+    let atual = null;
+    for (const bruta of brutas) {
+        const recuada = /^\s/.test(bruta);
+        const l = limpa(bruta);
+        const m = !recuada && l.match(RT_ITEM);
+        if (m) {
+            if (atual) itens.push(atual);
+            const partes = m[2].split(/\s+\.{3,}\s*/);
+            atual = { nomeTxt: limpa(partes[0]), qtd: limpa(partes.slice(1).join(' ')), posologia: [] };
+        } else if (atual && recuada) atual.posologia.push(l);
+        else avisos.push(`Linha não importada (observação ou texto fora dos itens): ${l}`);
+    }
+    if (atual) itens.push(atual);
+
+    const lista = itens.map((b) => {
+        const { base, concentracao } = separarConcentracao(b.nomeTxt);
+        const uso = limpa(b.posologia.join(' '));
+        const iAv = [];
+        if (!uso) iAv.push('Posologia não encontrada: escreva a posologia.');
+        if (!b.qtd) iAv.push('Sem quantidade total no texto: informe o total.');
+        const lista344 = listaDaSubstancia(base);
+        if (lista344) iAv.push(`Substância controlada (lista ${lista344} da Portaria 344/98): vincule ao catálogo para a receita sair no tipo certo.`);
+        const un = semAcento(b.qtd).match(/^\d+\s+(comprimidos?|capsulas?)/);
+        return {
+            nomeOriginal: b.nomeTxt, nome: nomeNaOrdemDCB(base), concentracao,
+            uso_continuo: /uso cont[ií]nuo/i.test(uso), tipoDeclarado: '',
+            dose: '', frequencia: '', via: '', forma: un ? (un[1].startsWith('comp') ? 'Comprimido' : 'Cápsula') : '', embalagem: '',
+            inicio: null, fim: null, recomendacao: '',
+            usage: uso, total: b.qtd, totalMemoria: b.qtd ? 'quantidade do texto importado' : '',
+            avisos: iAv,
+        };
+    });
+    if (!lista.length) avisos.push('Nenhuma medicação reconhecida.');
+    return { paciente: '', receitas: [{ titulo: 'Receita', itens: lista }], avisos };
+}
+
+function detectarTextoProprio(texto) {
+    const linhas = String(texto || '').split(/\r?\n/).filter((l) => l.trim());
+    let itens = 0;
+    linhas.forEach((l, i) => {
+        if (/^\d+\.\s+\S/.test(l) && /^\s+\S/.test(linhas[i + 1] || '')) itens++;
+    });
+    return itens >= 2 ? 0.9 : itens === 1 ? 0.6 : 0;
+}
+
 /** Formatos conhecidos. Para um novo formato (Memed...), acrescente um registro aqui e testes com exemplo real. */
 export const FORMATOS = [
     { id: 'pec', nome: 'PEC (e-SUS)', detectar: detectarPEC, interpretar: interpretarPEC },
+    { id: 'proprio', nome: 'Copiar texto deste sistema', detectar: detectarTextoProprio, interpretar: interpretarTextoProprio },
     { id: 'memed', nome: 'Memed (copiar para prontuário)', detectar: detectarMemed, interpretar: interpretarMemed },
 ];
 
@@ -292,7 +347,7 @@ export function interpretarReceitas(texto, formatoId = '') {
     if (!f) {
         return {
             formato: null, formatoNome: '', receitas: [],
-            avisos: ['Formato não reconhecido. Hoje o app entende o texto do PEC e o "copiar para prontuário" do Memed; envie um exemplo do outro sistema para incluir.'],
+            avisos: ['Formato não reconhecido. Hoje o app entende o texto do PEC, o "copiar para prontuário" do Memed e o "Copiar texto" deste sistema; envie um exemplo do outro sistema para incluir.'],
         };
     }
     const r = f.interpretar(texto);
