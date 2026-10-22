@@ -28,5 +28,6 @@ Incluir um registro em `FORMATOS` (`id`, `nome`, `detectar(texto)` → nota 0–
 ## Limites conhecidos
 - Só PEC e Memed (texto de prontuário) por enquanto.
 - O vínculo só marca sozinho quando nome, concentração (500 mg não casa com 500 mg/mL) e forma conferem; a lista mostra o genérico primeiro e sem linhas repetidas.
+- **Apelidos de nome** (`nomesAlternativos`): o catálogo lista a insulina humana NPH como "Insulina Isofana" e a Regular como "Insulina Humana" (conferido em `simulacao-ativos.csv`). A busca também usa esses nomes, mas o vínculo achado só por apelido **nunca é marcado sozinho**: o médico escolhe. Para outro caso parecido, acrescentar em `nomesAlternativos`.
 - Vínculo com o catálogo não testado com banco real (só com resultados simulados).
 - Não importa dados do paciente (nome, CPF...), só medicações.

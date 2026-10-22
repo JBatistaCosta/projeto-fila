@@ -62,3 +62,16 @@ test('500 mg (comprimido) não casa com 500 mg/mL (solução); a forma certa vem
     assert.equal(c[0].auto, true);
     assert.equal(c.find((x) => x.vinculo.catalog.id === 's').auto, false);
 });
+
+test('insulina: NPH e Regular acham o catálogo por apelido, mas nunca marcam sozinhos', () => {
+    const dados = [
+        { source: 'generic', id: 'i', data: { name: 'Insulina Isofana', concentration: '100 UI/mL', form: 'Solução injetável' } },
+        { source: 'generic', id: 'h', data: { name: 'Insulina Humana', concentration: '100 UI/mL', form: 'Solução injetável' } },
+    ];
+    const nph = candidatosDoCatalogo({ nome: 'Insulina Humana NPH', concentracao: '100 ui/ml', forma: 'Solução injetável' }, dados, deps);
+    assert.equal(nph.length, 2);
+    assert.equal(nph.some((x) => x.auto), false);
+    const reg = candidatosDoCatalogo({ nome: 'Insulina Humana Regular', concentracao: '100 ui/ml', forma: 'Solução injetável' }, dados, deps);
+    assert.ok(reg.some((x) => /Insulina Humana/.test(x.label)));
+    assert.equal(reg.some((x) => x.auto), false);
+});

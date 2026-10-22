@@ -60,7 +60,7 @@ import { formatMedicalName } from '../modules/catalogModule.js';
 import { formatBrandName } from '../utils/medicalName.js';
 import { receitaParaTexto } from '../utils/receitaTexto.js';
 import { ImportReceitaDialog } from './ImportReceitaDialog.js';
-import { candidatosDoCatalogo } from '../utils/importCatalogo.js';
+import { candidatosDoCatalogo, nomesAlternativos } from '../utils/importCatalogo.js';
 import { bodySurfaceArea } from '../utils/bodySurface.js';
 import { parseAllergies, describeCondition, ASPECTS } from '../utils/caseLogic.js';
 import { applyCasesToItem, buildCaseResult } from '../utils/caseItem.js';
@@ -1924,19 +1924,24 @@ export class PrescriptionModal {
                 favoritesCache: this._favoritesCache,
                 institutionalCache: this._institutionalIds,
             };
-            // duas buscas: só o nome e nome + forma (para a forma certa, ex.: comprimido, não cair só em solução)
-            const results = await searchMedications(it.nome, 'receita', opcoes);
-            if (it.forma) {
-                const vistos = new Set(results.map(r => `${r.source}:${r.id}`));
-                const extra = await searchMedications(`${it.nome} ${it.forma}`, 'receita', opcoes).catch(() => []);
-                extra.forEach(r => { if (!vistos.has(`${r.source}:${r.id}`)) results.push(r); });
+            // buscas: o nome, nome + forma (para a forma certa, ex.: comprimido) e os apelidos do catálogo (ex.: NPH = Isofana)
+            const termos = [it.nome, ...nomesAlternativos(it.nome)];
+            const consultas = termos.flatMap((t) => (it.forma ? [t, `${t} ${it.forma}`] : [t]));
+            const results = [];
+            const vistos = new Set();
+            for (const c of consultas) {
+                const lote = await searchMedications(c, 'receita', opcoes).catch(() => []);
+                lote.forEach(r => { const k = `${r.source}:${r.id}`; if (!vistos.has(k)) { vistos.add(k); results.push(r); } });
             }
             // Genérico (princípio ativo/associação) primeiro, como na busca da receita
             try {
                 const generic = [];
-                for (const entry of matchCatalog(it.nome, await loadActiveCatalog(), 2)) {
-                    const rows = await searchGenericPresentations(entry);
-                    rows.forEach(r => generic.push({ source: 'generic', id: r.id, data: r.data }));
+                const catalogo = await loadActiveCatalog();
+                for (const t of termos) {
+                    for (const entry of matchCatalog(t, catalogo, 2)) {
+                        const rows = await searchGenericPresentations(entry);
+                        rows.forEach(r => generic.push({ source: 'generic', id: r.id, data: r.data }));
+                    }
                 }
                 results.unshift(...generic);
             } catch (err) {
