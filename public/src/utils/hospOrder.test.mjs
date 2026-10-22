@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { REGRAS_CLINICAS } from '../data/regrasClinicas.js';
-import { checkClinicalRules, computeQuantity, bsaMosteller, diluentKind, checkDiluent, checkMaxDose, validateOrder, composeOrderText, orderToItemFields, dosesPerDayFromLabel, num } from './hospOrder.js';
+import { checkClinicalRules, computeQuantity, bsaMosteller, diluentKind, checkDiluent, checkMaxDose, validateOrder, composeOrderText, orderToItemFields, dosesPerDayFromLabel, num, normalizeClock, suggestClockTimes, frequencyWithTimes, intervalLabel, timesPerDayLabel } from './hospOrder.js';
 
 const P = { weightKg: 70, heightCm: 170 };
 
@@ -162,4 +162,59 @@ test('validateOrder inclui os avisos das regras clínicas, sem virar erro', () =
     const r = validateOrder(mixOf(['Ceftriaxona', 'Vancomicina']), P);
     assert.equal(r.errors.length, 0);
     assert.ok(r.warnings.some((m) => /incompatível com vancomicina/.test(m)));
+});
+
+test('padrão de tomada: N vezes ao dia conta como doses por dia e dá horários sugeridos', () => {
+    assert.equal(dosesPerDayFromLabel('3x/dia'), 3);
+    assert.equal(dosesPerDayFromLabel('2 vezes ao dia'), 2);
+    assert.equal(dosesPerDayFromLabel('8/8h'), 3);
+    assert.equal(dosesPerDayFromLabel('SOS'), null);
+    assert.equal(intervalLabel(6), '6/6h');
+    assert.equal(timesPerDayLabel(2), '2x/dia');
+    assert.deepEqual(suggestClockTimes('8/8h'), ['00:00', '08:00', '16:00']);
+    assert.deepEqual(suggestClockTimes('12/12h', '06:00'), ['06:00', '18:00']);
+    assert.deepEqual(suggestClockTimes('Contínua'), []);
+});
+
+test('horários: aceita 8, 8h30, 08:00 e 24:00; recusa lixo', () => {
+    assert.equal(normalizeClock('8'), '08:00');
+    assert.equal(normalizeClock('8h30'), '08:30');
+    assert.equal(normalizeClock('24:00'), '00:00');
+    assert.equal(normalizeClock('25:00'), null);
+    assert.equal(normalizeClock('abc'), null);
+});
+
+const baseOrder = () => ({
+    kind: 'simple', components: [{ name: 'Dipirona 1 g/2 mL', qty: { mode: 'total', value: '1', unit: 'g' }, meta: {} }], med_is_solution: false,
+    diluent: { name: 'SF 0,9%', volume_ml: '100' }, via: 'EV', frequency: '8/8h', speed: { mode: 'time', value: '', unit: 'min' }, observation: '', max_dose: null,
+});
+
+test('frase com horários e rediluição', () => {
+    const o = { ...baseOrder(), horarios: ['08:00', '16:00', '00:00'], prediluicao: { name: 'Água para injetáveis', volume_ml: '10', take_ml: '5' } };
+    const t = composeOrderText(o, P);
+    assert.match(t, /Dipirona 1 g\/2 mL 1 g \(reconstituir em 10 mL de Água para injetáveis, usar 5 mL\) em SF 0,9% 100 mL/);
+    assert.match(t, /EV, 8\/8h \(às 08:00, 16:00, 00:00\)/);
+    assert.equal(frequencyWithTimes(o), '8/8h (às 08:00, 16:00, 00:00)');
+    assert.equal(orderToItemFields(o, P).frequency, '8/8h (às 08:00, 16:00, 00:00)');
+    assert.equal(validateOrder(o, P).errors.length, 0);
+});
+
+test('rediluição e horários: erros e avisos', () => {
+    const sem = { ...baseOrder(), prediluicao: { name: '', volume_ml: '10', take_ml: '' } };
+    assert.ok(validateOrder(sem, P).errors.some((e) => /Rediluição: informe o líquido/.test(e)));
+    const maior = { ...baseOrder(), prediluicao: { name: 'Água para injetáveis', volume_ml: '10', take_ml: '20' } };
+    assert.ok(validateOrder(maior, P).errors.some((e) => /maior que o volume preparado/.test(e)));
+    const lido = { ...baseOrder(), prediluicao: { name: 'Lidocaína 1%', volume_ml: '10', take_ml: '' } };
+    assert.ok(validateOrder(lido, P).errors.some((e) => /Rediluição: Lidocaína só pode/.test(e)));
+    const vazio = { ...baseOrder(), prediluicao: { name: '', volume_ml: '', take_ml: '' } };
+    assert.equal(validateOrder(vazio, P).errors.length, 0);   // rediluição em branco = não usada
+    const hs = { ...baseOrder(), horarios: ['08:00', '16:00'] };
+    assert.ok(validateOrder(hs, P).warnings.some((w) => /3 dose\(s\) por dia, mas 2 horário/.test(w)));
+    const ruim = { ...baseOrder(), horarios: ['xx'] };
+    assert.ok(validateOrder(ruim, P).errors.some((e) => /Horários: use o formato/.test(e)));
+});
+
+test('dose máxima diária usa "N vezes ao dia"', () => {
+    const w = checkMaxDose({ ok: true, value: 1000, unit: 'mg' }, { value: '2000', unit: 'mg', per: 'dia' }, '3x/dia');
+    assert.match(w.message, /Acima da dose máxima diária: 3000 mg\/dia/);
 });

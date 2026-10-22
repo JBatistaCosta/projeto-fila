@@ -14,6 +14,7 @@ import { formatMedicalName } from '../modules/catalogModule.js';
 import { formatBrandName } from '../utils/medicalName.js';
 import { genericizeResults } from '../utils/genericSearch.js';
 import { HospOrderForm, newOrder, orderFromItem } from './HospOrderForm.js';
+import { HospOrderChips } from './HospOrderChips.js';
 export class HospitalPrescriptionModal {
     constructor(firebaseUserId) {
         this.userId = firebaseUserId;
@@ -240,9 +241,18 @@ export class HospitalPrescriptionModal {
         return HospitalPrescriptionView.CATEGORIES.find(c => c.id === categoryId)?.simple === false;
     }
 
+    /** Modo da prescrição hospitalar escolhido pelo usuário: 'caixas' (padrão) ou 'chips'. */
+    _orderMode() {
+        try { return localStorage.getItem('hospOrderMode') === 'chips' ? 'chips' : 'caixas'; } catch { return 'caixas'; }
+    }
+
     _openOrderForm(categoryId, formArea, order, isEdit, original = null) {
-        const form = new HospOrderForm({
-            root: formArea,
+        const mode = this._orderMode();
+        const modeBtn = (m, label) => `<button type="button" data-hosp-mode="${m}" class="px-3 py-1 text-[11px] font-bold rounded-md ${mode === m ? 'bg-emerald-500 text-white' : 'bg-white text-slate-600 border border-slate-200'}">${label}</button>`;
+        formArea.innerHTML = `<div class="flex items-center gap-2 mt-3"><span class="text-[10px] font-black uppercase tracking-wider text-slate-400">Modo</span>${modeBtn('caixas', 'Caixas')}${modeBtn('chips', 'Chips')}</div><div data-hosp-form></div>`;
+        const Form = mode === 'chips' ? HospOrderChips : HospOrderForm;
+        const form = new Form({
+            root: formArea.querySelector('[data-hosp-form]'),
             order,
             isEdit,
             getPatient: () => ({
@@ -270,6 +280,13 @@ export class HospitalPrescriptionModal {
                 this.refreshList();
                 Toast.success(`${item.name} ${isEdit ? 'atualizado' : 'adicionado'}.`);
             },
+        });
+        // Trocar de modo mantém o que já foi preenchido (as duas telas editam a mesma ordem)
+        formArea.querySelectorAll('[data-hosp-mode]').forEach((b) => {
+            b.onclick = () => {
+                try { localStorage.setItem('hospOrderMode', b.dataset.hospMode); } catch { /* sem armazenamento: vale só agora */ }
+                if (b.dataset.hospMode !== mode) this._openOrderForm(categoryId, formArea, form.order, isEdit, original);
+            };
         });
         form.render();
     }
