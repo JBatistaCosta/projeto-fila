@@ -7,6 +7,12 @@ Página própria: `public/prescricao.html` (código em `public/src/prescricaoApp
 - **Meus locais de atendimento**: o médico que trabalha em vários lugares cadastra nome, endereço, cidade/UF, CNES (opcional), telefones e logos. O local escolhido vira o cabeçalho da receita. O último usado fica lembrado neste navegador. Campos obrigatórios: nome, endereço e contato 1.
 - **Meu cadastro**: nome, conselho (CRM etc.), UF, CPF (opcional), e-mail e telefone próprio. **E-mail e telefone próprio nunca vão para a receita** (`dadosParaReceita` em `public/src/utils/locaisMedico.js` só entrega nome, conselho, UF, CPF e sigla do conselho).
 
+## Imagens do cabeçalho por local
+- Cada local de atendimento aceita **até 2 imagens**: uma no canto esquerdo e outra no direito do cabeçalho da receita (logotipo, brasão...). Em Locais → Editar → "Imagens do cabeçalho": Escolher / Remover. Cada local tem as suas, então quem atende em vários lugares troca o cabeçalho inteiro ao trocar o local.
+- PNG, JPEG ou WEBP, até 5 MB; o navegador reduz para no máximo 480 px (PNG continua PNG, com transparência) antes de enviar. Lógica em `public/src/utils/imagemLogo.js`.
+- Ficam no Storage em `medicos/{uid}/locais/{localId}/{esquerda|direita}_{hora}.{png|jpg}`; trocar ou remover apaga o arquivo antigo; excluir o local apaga as imagens. `storage.rules`: só o próprio médico grava (imagem, menos de 2 MB); leitura aberta, porque a receita impressa abre a imagem pelo link. **Precisa publicar as regras do Storage** (alvo `storage`).
+- Na receita, o canto esquerdo vira `logo2_url` e o direito `logo1_url` do `config` (os mesmos campos que a receita da unidade já usa).
+
 ## Aba Pacientes (cadastro, busca e histórico)
 - A página tem 4 abas: **Receita**, **Pacientes**, **Locais**, **Meu cadastro**.
 - **Pacientes**: busca por nome (sem acento, qualquer ordem) ou por CPF/CNS/telefone (a partir de 3 dígitos). Cadastro: nome (obrigatório), nascimento, sexo, CPF (conferido), CNS (15 dígitos), peso, altura, alergias, endereço, telefone. Só o médico dono vê.

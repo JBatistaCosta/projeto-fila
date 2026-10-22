@@ -1,7 +1,8 @@
 // src/services/medicoSoloService.js
 // Dados do médico no módulo Prescrição (sem unidade): perfil profissional e locais de atendimento.
 // Tudo fica sob user_profiles/{uid}; só o próprio médico lê e escreve (ver firestore.rules).
-import { db } from '../config/firebase.js';
+import { db, storage } from '../config/firebase.js';
+import { ref as storageRef, uploadBytes, getDownloadURL, deleteObject } from 'https://www.gstatic.com/firebasejs/11.6.1/firebase-storage.js';
 import {
     collection, doc, getDoc, getDocs, setDoc, addDoc, deleteDoc, serverTimestamp, query, where, orderBy, limit, writeBatch,
 } from 'https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js';
@@ -46,8 +47,22 @@ export async function salvarLocal(uid, local, id = null) {
     return ref.id;
 }
 
-export async function excluirLocal(uid, id) {
+export async function excluirLocal(uid, id, caminhosImagens = []) {
     await deleteDoc(doc(locaisRef(uid), id));
+    await Promise.all(caminhosImagens.filter(Boolean).map(apagarImagem));
+}
+
+/** Envia a imagem de um canto do cabeçalho. Devolve `{ url, path }`. Só o próprio médico escreve em `medicos/{uid}` (storage.rules). */
+export async function enviarImagemLocal(uid, localId, lado, blob) {
+    const ext = blob.type === 'image/png' ? 'png' : 'jpg';
+    const path = `medicos/${uid}/locais/${localId}/${lado}_${Date.now()}.${ext}`;
+    const snap = await uploadBytes(storageRef(storage, path), blob, { contentType: blob.type });
+    return { url: await getDownloadURL(snap.ref), path };
+}
+
+/** Apaga uma imagem enviada antes; se já não existir, segue em frente. */
+export async function apagarImagem(path) {
+    try { await deleteObject(storageRef(storage, path)); } catch (e) { console.warn('[Prescrição] imagem não apagada:', e?.code || e); }
 }
 
 // --- Pacientes e histórico de receitas do médico (user_profiles/{uid}/pacientes e /receitas_emitidas) ---
