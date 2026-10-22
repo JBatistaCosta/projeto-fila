@@ -1924,6 +1924,17 @@ export class PrescriptionModal {
                 favoritesCache: this._favoritesCache,
                 institutionalCache: this._institutionalIds,
             });
+            // Genérico (princípio ativo/associação) primeiro, como na busca da receita
+            try {
+                const generic = [];
+                for (const entry of matchCatalog(it.nome, await loadActiveCatalog(), 2)) {
+                    const rows = await searchGenericPresentations(entry);
+                    rows.forEach(r => generic.push({ source: 'generic', id: r.id, data: r.data }));
+                }
+                results.unshift(...generic);
+            } catch (err) {
+                console.warn('[Importar] Busca por genérico indisponível:', err.message);
+            }
             return candidatosDoCatalogo(it, results, { resolveControlType, formatMedicalName });
         };
         new ImportReceitaDialog({

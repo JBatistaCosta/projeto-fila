@@ -39,3 +39,15 @@ test('com concentração e forma no texto, forma diferente não marca sozinho', 
     assert.equal(candidatosDoCatalogo({ nome: 'Omeprazol', concentracao: '20mg', forma: 'Cápsula' }, dados, deps)[0].auto, false);
     assert.equal(candidatosDoCatalogo({ nome: 'Omeprazol', concentracao: '20mg', forma: 'Comprimido' }, dados, deps)[0].auto, true);
 });
+
+test('genérico aparece primeiro, rotulado, e linhas repetidas viram uma só', () => {
+    const dados = [
+        { source: 'global', id: '1', data: { name: 'Diosmina + Hesperidina', trade_name: 'Biovarixon', concentration: '900 + 100 mg', form: 'Comprimido Revestido' } },
+        { source: 'global', id: '2', data: { name: 'Diosmina + Hesperidina', trade_name: 'Biovarixon', concentration: '900 + 100 mg', form: 'Comprimido Revestido' } },
+        { source: 'generic', id: 'g', data: { name: 'Diosmina + Hesperidina', concentration: '900 + 100 mg', form: 'Comprimido' } },
+    ];
+    const c = candidatosDoCatalogo({ nome: 'Diosmina + Hesperidina', concentracao: '900 + 100 mg', forma: 'Comprimido' }, dados, deps);
+    assert.equal(c.length, 2);
+    assert.match(c[0].label, /^Genérico: Diosmina/);
+    assert.equal(c[0].auto, true);
+});
