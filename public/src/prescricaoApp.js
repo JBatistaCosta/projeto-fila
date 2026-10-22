@@ -9,8 +9,10 @@ import { PrescriptionModal } from './ui/PrescriptionModal.js';
 import {
     carregarProfissional, salvarProfissional, listarLocais, salvarLocal, excluirLocal,
     listarPacientes, salvarPaciente, excluirPaciente, registrarReceita, listarReceitasDoPaciente, listarReceitasRecentes,
+    enviarImagemLocal, apagarImagem,
 } from './services/medicoSoloService.js';
 import { validarLocal, validarProfissional, localParaConfig, escolherLocal, normalizarLocal, dadosParaReceita } from './utils/locaisMedico.js';
+import { validarImagem, reduzirImagem } from './utils/imagemLogo.js';
 import { validarPaciente, normalizarPaciente, buscarPacientes, acharPorNome, idadeTexto, dataBR, registroReceita, resumoItens } from './utils/pacientesMedico.js';
 
 const CHAVE_LOCAL = 'prescricao_local_id';
@@ -18,9 +20,11 @@ const el = (id) => document.getElementById(id);
 const lerStorage = (k) => { try { return localStorage.getItem(k) || ''; } catch { return ''; } };
 const gravarStorage = (k, v) => { try { localStorage.setItem(k, v); } catch { /* sem armazenamento: segue sem lembrar */ } };
 
+const LADOS = [['esquerda', 'logoEsquerda', 'Canto esquerdo'], ['direita', 'logoDireita', 'Canto direito']];
+const imgForm = () => ({ esquerda: { file: null, remover: false }, direita: { file: null, remover: false } });
 const app = {
     user: null, profissional: {}, locais: [], localId: '', editandoId: null,
-    aba: 'receita', pacientes: [], busca: '', pacienteSel: null, historico: [], recentes: [],
+    aba: 'receita', imgForm: imgForm(), pacientes: [], busca: '', pacienteSel: null, historico: [], recentes: [],
 };
 window.__prescricao = app;   // alça de depuração e de teste; não é usada pela página
 const ABAS = [['receita', 'Receita'], ['pacientes', 'Pacientes'], ['locais', 'Locais'], ['cadastro', 'Meu cadastro']];
@@ -59,7 +63,8 @@ function htmlLocais() {
         <div class="local ${l.id === app.localId ? 'ativo' : ''}">
             <div><b>${esc(l.nome)}</b>
                 <span>${esc(l.endereco)}${l.cidade ? ' — ' + esc(l.cidade) : ''}${l.uf ? '/' + esc(l.uf) : ''}</span>
-                <span>Tel.: ${esc(l.contato1)}${l.contato2 ? ' · ' + esc(l.contato2) : ''}${l.cnes ? ' · CNES ' + esc(l.cnes) : ''}</span></div>
+                <span>Tel.: ${esc(l.contato1)}${l.contato2 ? ' · ' + esc(l.contato2) : ''}${l.cnes ? ' · CNES ' + esc(l.cnes) : ''}</span>
+                ${l.logoEsquerda || l.logoDireita ? `<span class="miniaturas">${[l.logoEsquerda, l.logoDireita].filter(Boolean).map(u => `<img src="${esc(u)}" alt="Imagem do cabeçalho">`).join('')}</span>` : ''}</div>
             <div class="linhas" style="margin:0">
                 ${l.id === app.localId ? '<b style="color:#1d4ed8;font-size:12px">Em uso</b>' : `<button class="btn" data-usar="${esc(l.id)}">Usar</button>`}
                 <button class="btn" data-editar="${esc(l.id)}">Editar</button>
@@ -78,6 +83,18 @@ function htmlLocais() {
             ${campo('l-cnes', 'CNES (se houver)', e.cnes)}
             ${campo('l-mantenedora', 'Linha superior do cabeçalho (opcional)', e.mantenedora)}
             ${campo('l-secundaria', 'Segunda linha do cabeçalho (opcional)', e.secundaria)}
+        </div>
+        <h2 style="margin:16px 0 4px">Imagens do cabeçalho</h2>
+        <p class="ajuda">Até 2 imagens por local, uma em cada canto do cabeçalho da receita (logotipo, brasão...). PNG, JPEG ou WEBP; o sistema reduz o tamanho sozinho.</p>
+        <div class="grade">${LADOS.map(([lado, campoUrl, rotulo]) => `
+            <div class="img-slot" data-lado="${lado}">
+                <b>${rotulo}</b>
+                <div class="img-prev" id="prev-${lado}">${e[campoUrl] ? `<img src="${esc(e[campoUrl])}" alt="${rotulo}">` : '<span>Sem imagem</span>'}</div>
+                <div class="linhas" style="margin-top:6px">
+                    <label class="btn" style="cursor:pointer">Escolher<input type="file" id="img-${lado}" accept="image/png,image/jpeg,image/webp" class="oculto"></label>
+                    <button class="btn perigo" type="button" data-rem-img="${lado}">Remover</button>
+                </div>
+            </div>`).join('')}
         </div>
         <div class="linhas"><button class="btn prim" id="btn-salvar-local">Salvar local</button><button class="btn" id="btn-cancelar-local">Cancelar</button></div>
     </div>` : `<div class="linhas"><button class="btn" id="btn-novo-local">+ Novo local</button></div>`;
@@ -294,37 +311,86 @@ function ligar() {
             desenhar();
         } catch (e) { console.error(e); Toast.error('Não foi possível salvar. Tente de novo.'); }
     });
-    el('btn-novo-local')?.addEventListener('click', () => { app.editandoId = 'novo'; desenhar(); });
-    el('btn-cancelar-local')?.addEventListener('click', () => { app.editandoId = null; desenhar(); });
-    el('btn-salvar-local')?.addEventListener('click', async () => {
-        const dados = normalizarLocal({
-            nome: el('l-nome').value, endereco: el('l-endereco').value, cidade: el('l-cidade').value, uf: el('l-uf').value,
-            contato1: el('l-contato1').value, contato2: el('l-contato2').value, cnes: el('l-cnes').value,
-            mantenedora: el('l-mantenedora').value, secundaria: el('l-secundaria').value,
+    el('btn-novo-local')?.addEventListener('click', () => { app.editandoId = 'novo'; app.imgForm = imgForm(); desenhar(); });
+    el('btn-cancelar-local')?.addEventListener('click', () => { app.editandoId = null; app.imgForm = imgForm(); desenhar(); });
+    LADOS.forEach(([lado]) => {
+        el(`img-${lado}`)?.addEventListener('change', (ev) => {
+            const arquivo = ev.target.files?.[0];
+            if (!arquivo) return;
+            const erro = validarImagem(arquivo);
+            if (erro) { ev.target.value = ''; return Toast.error(erro); }
+            app.imgForm[lado] = { file: arquivo, remover: false };
+            mostrarPrevia(lado, URL.createObjectURL(arquivo));
         });
-        const problemas = validarLocal(dados);
-        if (problemas.length) return Toast.error(problemas[0]);
-        try {
-            const id = await salvarLocal(app.user.uid, dados, app.editandoId === 'novo' ? null : app.editandoId);
-            app.locais = await listarLocais(app.user.uid);
-            if (!app.localId) { app.localId = id; gravarStorage(CHAVE_LOCAL, id); }
-            app.editandoId = null;
-            Toast.success('Local salvo.');
-            desenhar();
-        } catch (e) { console.error(e); Toast.error('Não foi possível salvar o local.'); }
     });
+    document.querySelectorAll('[data-rem-img]').forEach(b => b.addEventListener('click', () => {
+        const lado = b.dataset.remImg;
+        app.imgForm[lado] = { file: null, remover: true };
+        const entrada = el(`img-${lado}`); if (entrada) entrada.value = '';
+        mostrarPrevia(lado, '');
+    }));
+    el('btn-salvar-local')?.addEventListener('click', salvarLocalDoForm);
     document.querySelectorAll('[data-usar]').forEach(b => b.addEventListener('click', () => { app.localId = b.dataset.usar; gravarStorage(CHAVE_LOCAL, app.localId); desenhar(); }));
-    document.querySelectorAll('[data-editar]').forEach(b => b.addEventListener('click', () => { app.editandoId = b.dataset.editar; desenhar(); }));
+    document.querySelectorAll('[data-editar]').forEach(b => b.addEventListener('click', () => { app.editandoId = b.dataset.editar; app.imgForm = imgForm(); desenhar(); }));
     document.querySelectorAll('[data-excluir]').forEach(b => b.addEventListener('click', async () => {
         const l = app.locais.find(x => x.id === b.dataset.excluir);
         if (!l || !confirm(`Excluir o local "${l.nome}"?`)) return;
         try {
-            await excluirLocal(app.user.uid, l.id);
+            await excluirLocal(app.user.uid, l.id, [l.logoEsquerdaPath, l.logoDireitaPath]);
             app.locais = await listarLocais(app.user.uid);
             if (app.localId === l.id) { app.localId = escolherLocal(app.locais)?.id || ''; gravarStorage(CHAVE_LOCAL, app.localId); }
             desenhar();
         } catch (e) { console.error(e); Toast.error('Não foi possível excluir.'); }
     }));
+}
+
+/** Troca só a prévia da imagem (sem redesenhar a página, para não perder o que já foi digitado no formulário). */
+function mostrarPrevia(lado, url) {
+    const caixa = el(`prev-${lado}`);
+    if (caixa) caixa.innerHTML = url ? `<img src="${esc(url)}" alt="Prévia">` : '<span>Sem imagem</span>';
+}
+
+/** Salva os campos do local e, depois, envia/remove as imagens dos cantos (o id do local só existe depois do primeiro salvamento). */
+async function salvarLocalDoForm() {
+    const dados = normalizarLocal({
+        nome: el('l-nome').value, endereco: el('l-endereco').value, cidade: el('l-cidade').value, uf: el('l-uf').value,
+        contato1: el('l-contato1').value, contato2: el('l-contato2').value, cnes: el('l-cnes').value,
+        mantenedora: el('l-mantenedora').value, secundaria: el('l-secundaria').value,
+    });
+    const problemas = validarLocal(dados);
+    if (problemas.length) return Toast.error(problemas[0]);
+    const uid = app.user.uid;
+    const novo = app.editandoId === 'novo';
+    const atual = novo ? {} : (app.locais.find(l => l.id === app.editandoId) || {});
+    // As imagens já gravadas não vêm do formulário: levam-se junto para o salvamento não apagá-las
+    const imagens = { logoEsquerda: atual.logoEsquerda || '', logoEsquerdaPath: atual.logoEsquerdaPath || '', logoDireita: atual.logoDireita || '', logoDireitaPath: atual.logoDireitaPath || '' };
+    const botao = el('btn-salvar-local'); botao.disabled = true; botao.textContent = 'Salvando...';
+    try {
+        const id = await salvarLocal(uid, { ...dados, ...imagens }, novo ? null : app.editandoId);
+        let mudou = false;
+        const falhas = [];
+        for (const [lado, campoUrl] of LADOS) {
+            const estado = app.imgForm[lado];
+            const campoPath = `${campoUrl}Path`;
+            try {
+                if (estado.file) {
+                    const enviada = await enviarImagemLocal(uid, id, lado, await reduzirImagem(estado.file));
+                    if (imagens[campoPath]) await apagarImagem(imagens[campoPath]);
+                    imagens[campoUrl] = enviada.url; imagens[campoPath] = enviada.path; mudou = true;
+                } else if (estado.remover && imagens[campoUrl]) {
+                    if (imagens[campoPath]) await apagarImagem(imagens[campoPath]);
+                    imagens[campoUrl] = ''; imagens[campoPath] = ''; mudou = true;
+                }
+            } catch (e) { console.error(e); falhas.push(lado); }
+        }
+        if (mudou) await salvarLocal(uid, { ...dados, ...imagens }, id);
+        app.locais = await listarLocais(uid);
+        if (!app.localId) { app.localId = id; gravarStorage(CHAVE_LOCAL, id); }
+        app.editandoId = null; app.imgForm = imgForm();
+        if (falhas.length) Toast.warning('Local salvo, mas não foi possível enviar a imagem do canto ' + falhas.join(' e ') + '. Tente de novo.', 7000);
+        else Toast.success('Local salvo.');
+        desenhar();
+    } catch (e) { console.error(e); Toast.error('Não foi possível salvar o local.'); botao.disabled = false; botao.textContent = 'Salvar local'; }
 }
 
 function ligarListaPacientes() {

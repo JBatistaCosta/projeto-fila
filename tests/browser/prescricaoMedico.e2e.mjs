@@ -50,7 +50,15 @@ const STUBS = {
   'firebase-firestore': FIRESTORE,
   'firebase-auth': AUTH,
   'firebase-app': 'export const initializeApp = () => ({});',
-  'firebase-storage': 'export const [getDownloadURL, getStorage, ref, uploadBytes, uploadString] = Array(5).fill(() => ({}));',
+  'firebase-storage': `
+const st = (globalThis.__st ||= new Map());
+export const getStorage = () => ({});
+export const ref = (_s, path) => ({ path });
+export const uploadBytes = async (r, blob) => { st.set(r.path, blob); return { ref: r }; };
+export const getDownloadURL = async (r) => 'https://stub.local/' + r.path;
+export const deleteObject = async (r) => { st.delete(r.path); };
+export const uploadString = async () => ({});
+`,
   'firebase-functions': 'export const getFunctions = () => ({}); export const httpsCallable = () => async () => ({ data: {} });',
 };
 
@@ -98,6 +106,65 @@ await pg.fill('#l-nome', 'Consultório Centro'); await pg.fill('#l-endereco', 'R
 await pg.click('#btn-salvar-local');
 await pg.locator('.local', { hasText: 'Consultório Centro' }).waitFor();
 step('local de atendimento cadastrado');
+
+// --- Imagens do cabeçalho do local (até 2, uma em cada canto) ---
+const gerarImagem = (tipo, w, h) => pg.evaluate(async ([tipo, w, h]) => {
+  const c = document.createElement('canvas'); c.width = w; c.height = h;
+  const x = c.getContext('2d'); x.fillStyle = '#c00'; x.fillRect(0, 0, w, h);
+  const b = await new Promise(r => c.toBlob(r, tipo));
+  return Array.from(new Uint8Array(await b.arrayBuffer()));
+}, [tipo, w, h]).then(a => Buffer.from(a));
+const arquivosArmazenados = () => pg.evaluate(() => [...globalThis.__st.keys()]);
+const localAtual = () => pg.evaluate(() => [...globalThis.__fs.entries()].find(([k, v]) => k.includes('/locais_atendimento/') && v.nome === 'Consultório Centro')[1]);
+
+await aba('Locais');
+await pg.locator('.local', { hasText: 'Consultório Centro' }).locator('[data-editar]').click();
+await pg.setInputFiles('#img-esquerda', { name: 'a.png', mimeType: 'image/png', buffer: await gerarImagem('image/png', 1200, 600) });
+await pg.setInputFiles('#img-direita', { name: 'b.jpg', mimeType: 'image/jpeg', buffer: await gerarImagem('image/jpeg', 300, 900) });
+assert.equal(await pg.locator('#prev-esquerda img').count(), 1);
+await pg.click('#btn-salvar-local');
+await pg.locator('.miniaturas img').nth(1).waitFor();
+let loc = await localAtual();
+assert.match(loc.logoEsquerda, /^https:\/\/stub\.local\/medicos\/u1\/locais\/[\w-]+\/esquerda_\d+\.png$/);
+assert.match(loc.logoDireita, /\/direita_\d+\.jpg$/);
+const dims = await pg.evaluate(async () => { const o = {}; for (const [k, b] of globalThis.__st) { const m = await createImageBitmap(b); o[k.split('/').pop().split('_')[0]] = [m.width, m.height]; } return o; });
+assert.deepEqual(dims, { esquerda: [480, 240], direita: [160, 480] });
+step('até 2 imagens por local, uma em cada canto, reduzidas antes de enviar');
+
+await pg.locator('.local', { hasText: 'Consultório Centro' }).locator('[data-editar]').click();
+await pg.fill('#l-cidade', 'São Paulo'); await pg.click('#btn-salvar-local');
+await pg.locator('.local', { hasText: 'São Paulo' }).waitFor();
+const loc2 = await localAtual();
+assert.equal(loc2.logoEsquerda, loc.logoEsquerda); assert.equal(loc2.logoDireita, loc.logoDireita);
+assert.equal((await arquivosArmazenados()).length, 2);
+step('editar o local sem mexer nas imagens mantém as imagens');
+
+await pg.locator('.local', { hasText: 'Consultório Centro' }).locator('[data-editar]').click();
+await pg.setInputFiles('#img-esquerda', { name: 'n.png', mimeType: 'image/png', buffer: await gerarImagem('image/png', 100, 100) });
+await pg.click('[data-rem-img="direita"]');
+await pg.click('#btn-salvar-local');
+await pg.waitForFunction(() => [...globalThis.__fs.values()].some(v => v.nome === 'Consultório Centro' && v.logoDireita === ''));
+loc = await localAtual();
+assert.notEqual(loc.logoEsquerda, loc2.logoEsquerda);
+const guardados = await arquivosArmazenados();
+assert.equal(guardados.length, 1);
+assert.ok(guardados[0].includes('esquerda_'));
+step('trocar uma imagem apaga a antiga; remover limpa o canto e apaga o arquivo');
+
+await pg.locator('.local', { hasText: 'Consultório Centro' }).locator('[data-editar]').click();
+await pg.setInputFiles('#img-direita', { name: 'g.gif', mimeType: 'image/gif', buffer: Buffer.from('GIF89a') });
+assert.equal(await pg.locator('#prev-direita img').count(), 0);
+await pg.click('#btn-cancelar-local');
+step('arquivo que não é PNG/JPEG/WEBP é recusado');
+
+await aba('Receita'); await pg.click('#btn-nova-receita');
+await pg.locator('#presc-name').waitFor();
+const cfg = await pg.evaluate(() => ({ e: window.state.config.logo2_url, d: window.state.config.logo1_url }));
+assert.equal(cfg.e, loc.logoEsquerda); assert.equal(cfg.d, '');
+const html = await pg.evaluate(async () => { const { PrescriptionView } = await import('/src/ui/PrescriptionView.js'); return PrescriptionView.getPrintDocumentsHTML({ name: 'X', items: [] }, window.state.config, { uid: 'u1' }, [{ items: [], printType: 'comum' }]); });
+assert.ok(html.includes(loc.logoEsquerda));
+await pg.click('#btn-close-modal');
+step('a imagem do canto esquerdo vai para o cabeçalho da receita impressa');
 
 await aba('Pacientes'); await pg.click('#btn-novo-pac');
 await pg.fill('#pc-name', 'José da Conceição'); await pg.fill('#pc-cpf', '123.456.789-00');

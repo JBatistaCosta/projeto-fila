@@ -50,3 +50,19 @@ test('dadosParaReceita não leva e-mail nem telefone pessoal', () => {
     assert.deepEqual(Object.keys(r).sort(), ['councilCustomAcronym', 'cpf', 'crm', 'name', 'uf']);
     assert.equal(r.uf, 'SP');
 });
+
+test('imagens do cabeçalho: só https, caminho só do próprio padrão, e vão para os cantos certos da receita', () => {
+    const l = normalizarLocal({
+        nome: 'C', endereco: 'R', contato1: '1',
+        logoEsquerda: 'https://x.test/e.png', logoEsquerdaPath: 'medicos/u1/locais/L1/esquerda_1.png',
+        logoDireita: 'javascript:alert(1)', logoDireitaPath: 'medicos/u1/locais/L1/direita_1.png',
+    });
+    assert.equal(l.logoEsquerda, 'https://x.test/e.png');
+    assert.equal(l.logoEsquerdaPath, 'medicos/u1/locais/L1/esquerda_1.png');
+    assert.equal(l.logoDireita, '');
+    assert.equal(l.logoDireitaPath, '');   // sem URL válida, o caminho também se perde
+    assert.equal(normalizarLocal({ logoEsquerda: 'https://x.test/e.png', logoEsquerdaPath: '../../outro' }).logoEsquerdaPath, '');
+    const c = localParaConfig({ nome: 'C', logoEsquerda: 'https://x.test/e.png', logoDireita: 'https://x.test/d.png' });
+    assert.equal(c.logo2_url, 'https://x.test/e.png');   // esquerda
+    assert.equal(c.logo1_url, 'https://x.test/d.png');   // direita
+});
