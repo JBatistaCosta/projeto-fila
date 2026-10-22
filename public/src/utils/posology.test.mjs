@@ -351,3 +351,8 @@ test('via "Outra": o texto digitado entra exatamente como escrito', () => {
     assert.equal(val(P({ dose: { qty: '1', unit: 'mL' }, route: 'x'.repeat(81) })).length, 1);
     assert.deepEqual(val(P({ dose: { qty: '1', unit: 'mL' }, route: 'x'.repeat(80) })), []);
 });
+
+test('durações rápidas incluem 30 e 60 dias', () => {
+    assert.ok(DURATION_CHIPS.includes(30) && DURATION_CHIPS.includes(60));
+    assert.deepEqual(pd('60'), { value: '60', unit: 'dias' });
+});
