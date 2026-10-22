@@ -164,7 +164,7 @@ posology: {
 | Dose | ½, 1, 2; matriz de unidades (7 por linha) | quantidade livre (aceita fórmula, ex.: `${teto(peso)}`) |
 | Via | matriz com 17 vias (inclui sonda nasogástrica/nasoentérica, inalatória oral/nasal, retal) | **Outra**: texto livre (até 80 caracteres) que entra na frase **exatamente como digitado** (ex.: "por gastrostomia"); o valor de `route` passa a ser o próprio texto |
 | A cada | 4h, 6h, 8h, 12h, 24h; "Se necessário"; "Dose única"; **Vezes: 1× a 5× + caixa para outro número + período (ao dia / por semana / ao mês)**; A cada 2/3 dias + caixa "a cada [N] dias"; Seg a Dom (seleção múltipla) | `5` ou `5h` ou `8/8` = de 5 em 5 horas; `3x` = 3 vezes ao dia; `3d` = a cada 3 dias; `2x/sem`; `semanal`; `2x/mes`; `mensal`; `seg qua sex` (limites: 1 a 72 h; 1 a 24 vezes ao dia; 2 a 60 dias; 1 a 7 vezes por semana; 1 a 31 vezes ao mês) |
-| Durante | 3, 5, 7, 10, 14 dias; "Uso contínuo" | `21` ou `21d` = dias; `2s` = semanas; `1m` = meses |
+| Durante | 3, 5, 7, 10, 14, 30, 60 dias; "Uso contínuo" | `21` ou `21d` = dias; `2s` = semanas; `1m` = meses |
 | Condição | dor, febre, náusea, cólica, coceira, falta de ar | texto livre (até 80 caracteres) |
 | Momento | em jejum, antes/após as refeições, manhã, noite, ao deitar | texto livre (até 80 caracteres) |
 | Observação | — | texto livre (até 200 caracteres); pode haver várias |

@@ -405,7 +405,7 @@ export function countDoses(p) {
 /** Intervalos (em horas) mais comuns: viram botões; qualquer outro valor vai na caixa "outro". */
 export const FREQUENCY_CHIPS = [4, 6, 8, 12, 24];
 /** Durações (em dias) mais comuns. */
-export const DURATION_CHIPS = [3, 5, 7, 10, 14];
+export const DURATION_CHIPS = [3, 5, 7, 10, 14, 30, 60];
 /** Doses mais comuns (valor em formato pt-BR). */
 export const DOSE_CHIPS = [
     { label: '½', value: '0,5' },

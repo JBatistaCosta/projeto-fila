@@ -91,11 +91,49 @@ export function computeQuantity(qty, patient = {}) {
     return { ok: false, error: 'Modo de quantidade desconhecido.' };
 }
 
-/** Doses por dia a partir do rótulo ("8/8h", "12/12h"…). null se não numérica (contínua, SOS, dose única). */
+/** Doses por dia a partir do rótulo ("8/8h", "12/12h", "3x/dia"…). null se não numérica (contínua, SOS, dose única). */
 export function dosesPerDayFromLabel(freq) {
-    const m = String(freq || '').match(/^(\d+(?:[.,]\d+)?)\s*\/\s*\d+\s*h$/i);
+    const f = String(freq || '').trim();
+    const m = f.match(/^(\d+(?:[.,]\d+)?)\s*\/\s*\d+\s*h$/i);
     const h = m ? num(m[1]) : null;
-    return h ? 24 / h : null;
+    if (h) return 24 / h;
+    const v = f.match(/^(\d+)\s*(?:x|vezes?)\s*(?:\/|ao|por)?\s*dia$/i);
+    return v && Number(v[1]) > 0 ? Number(v[1]) : null;
+}
+
+/** Rótulos do padrão de tomada: a cada N horas ("8/8h") e N vezes ao dia ("3x/dia"). */
+export const intervalLabel = (h) => `${h}/${h}h`;
+export const timesPerDayLabel = (n) => `${n}x/dia`;
+
+const pad2 = (n) => String(n).padStart(2, '0');
+/** Horário "HH:MM" válido (00:00 a 23:59; "24:00" vira "00:00"). Devolve null se inválido. */
+export function normalizeClock(v) {
+    const m = String(v ?? '').trim().match(/^(\d{1,2})(?::|h)?(\d{2})?$/);
+    if (!m) return null;
+    let h = Number(m[1]);
+    const min = m[2] === undefined ? 0 : Number(m[2]);
+    if (h === 24 && min === 0) h = 0;
+    return h > 23 || min > 59 ? null : `${pad2(h)}:${pad2(min)}`;
+}
+
+/** Horários sugeridos para o rótulo da frequência (a partir de `inicio`, padrão 08:00); [] se não numérica. */
+export function suggestClockTimes(freq, inicio = '08:00') {
+    const n = dosesPerDayFromLabel(freq);
+    if (!n || n < 1 || n > 24 || !Number.isInteger(n)) return [];
+    const start = normalizeClock(inicio) || '08:00';
+    const base = Number(start.slice(0, 2)) * 60 + Number(start.slice(3));
+    const step = 1440 / n;
+    return Array.from({ length: n }, (_, i) => {
+        const t = Math.round(base + i * step) % 1440;
+        return `${pad2(Math.floor(t / 60))}:${pad2(t % 60)}`;
+    }).sort();
+}
+
+/** Padrão de tomada por extenso: "8/8h (às 08:00, 16:00, 00:00)" quando há horários. */
+export function frequencyWithTimes(order) {
+    const f = order?.frequency || '';
+    const hs = (order?.horarios || []).map(normalizeClock).filter(Boolean);
+    return f && hs.length ? `${f} (às ${hs.join(', ')})` : f;
 }
 
 const MASS = { mcg: 1, mg: 1000, g: 1e6 };
@@ -168,6 +206,21 @@ export function validateOrder(order, patient = {}) {
     if (!order?.via) errors.push('Informe a via.');
     if (!order?.frequency) errors.push('Informe a frequência.');
     for (const w of checkDiluent(d.name, order?.via)) (w.level === 'danger' ? errors : warnings).push(w.message);
+    const pre = order?.prediluicao;
+    if (pre && (String(pre.name || '').trim() || String(pre.volume_ml || '').trim() || String(pre.take_ml || '').trim())) {
+        const pv = num(pre.volume_ml), pt = num(pre.take_ml);
+        if (!String(pre.name || '').trim()) errors.push('Rediluição: informe o líquido (ex.: água para injetáveis).');
+        if (pv === null || pv <= 0) errors.push('Rediluição: informe o volume em mL.');
+        if (String(pre.take_ml || '').trim() && (pt === null || pt <= 0)) errors.push('Rediluição: o volume a usar precisa ser maior que zero.');
+        if (pv && pt && pt > pv) errors.push('Rediluição: o volume a usar é maior que o volume preparado.');
+        for (const w of checkDiluent(pre.name, order?.via)) (w.level === 'danger' ? errors : warnings).push(`Rediluição: ${w.message}`);
+    }
+    const hs = order?.horarios || [];
+    if (hs.length) {
+        if (hs.some((h) => !normalizeClock(h))) errors.push('Horários: use o formato HH:MM (ex.: 08:00).');
+        const n = dosesPerDayFromLabel(order?.frequency);
+        if (n && hs.length !== n) warnings.push(`Padrão de tomada: ${fmt(n)} dose(s) por dia, mas ${hs.length} horário(s) informado(s).`);
+    }
     comps.forEach((c) => {
         for (const w of checkTableMaxDose(computeQuantity(c.qty, patient), c.name, order?.via, patient, order?.frequency)) warnings.push(w.message);
     });
@@ -195,14 +248,18 @@ export function composeOrderText(order, patient = {}) {
     };
     const d = order?.diluent || {};
     const dil = d.name ? `${d.name}${num(d.volume_ml) ? ` ${fmt(num(d.volume_ml))} mL` : ''}` : '';
+    const pre = order?.prediluicao;
+    const preTxt = pre?.name && num(pre.volume_ml)
+        ? `reconstituir em ${fmt(num(pre.volume_ml))} mL de ${pre.name}${num(pre.take_ml) ? `, usar ${fmt(num(pre.take_ml))} mL` : ''}` : '';
     let head;
     if (order?.kind === 'mix') {
         head = `${dil} { ${comps.map((c) => `${c.name} ${qtyOf(c)}`.trim()).join(', ')} }`;
     } else {
         const c = comps[0];
-        head = c ? `${c.name} ${qtyOf(c)}`.trim() + (dil ? ` em ${dil}` : '') : dil;
+        head = c ? `${c.name} ${qtyOf(c)}`.trim() + (preTxt ? ` (${preTxt})` : '') + (dil ? ` em ${dil}` : '') : dil;
     }
-    return [head, order?.via, order?.frequency, speedText(order?.speed), order?.observation].filter(Boolean).join(', ');
+    if (order?.kind === 'mix' && preTxt) head += ` (${preTxt})`;
+    return [head, order?.via, frequencyWithTimes(order), speedText(order?.speed), order?.observation].filter(Boolean).join(', ');
 }
 
 /**
@@ -215,7 +272,7 @@ export function orderToItemFields(order, patient = {}) {
         name: order.kind === 'mix' ? comps.map((c) => c.name).join(' + ') : comps[0]?.name || '',
         dose: comps.map((c) => computeQuantity(c.qty, patient).text || '').filter(Boolean).join(' + '),
         via: order.via || '',
-        frequency: order.frequency || '',
+        frequency: frequencyWithTimes(order),
         diluent: d.name ? `${d.name}${num(d.volume_ml) ? ` ${fmt(num(d.volume_ml))} mL` : ''}` : '',
         speed: speedText(order.speed),
         observation: order.observation || '',
