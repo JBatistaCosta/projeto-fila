@@ -181,6 +181,22 @@ assert.equal(await pg.evaluate(() => window.p), null);
 assert.equal(await pg.locator('.pd-overlay').count(), 0);
 step('Cancelar e Esc fecham sem imprimir');
 
+// muitas medicações (teste de estresse): a lista rola, nenhum documento é cortado e os botões continuam visíveis
+await pg.evaluate(() => {
+  window.items = [window.items[2], window.items[3], ...Array.from({ length: 40 }, (_, i) => ({ name: 'Medicação ' + (i + 1) + ' 10 mg comprimido', usage: 'u', total: '30 comprimidos', catalog: null }))];
+  window.open();
+});
+await pg.locator('.pd-card').waitFor();
+const m = await pg.evaluate(() => {
+  const body = document.querySelector('[data-pd-body]'), card = document.querySelector('.pd-card');
+  const simples = document.querySelector('.pd-doc[data-doc="simples"]');
+  return { rola: body.scrollHeight > body.clientHeight, cabe: card.getBoundingClientRect().bottom <= innerHeight, docInteiro: simples.scrollHeight <= simples.clientHeight + 1, itens: simples.querySelectorAll('.pd-it').length };
+});
+assert.equal(m.rola, true); assert.equal(m.cabe, true); assert.equal(m.docInteiro, true); assert.ok(m.itens >= 40);
+await pg.locator('[data-pd="print"]').waitFor({ state: 'visible' });
+await pg.keyboard.press('Escape');
+step('com 40 medicações a janela rola, o documento não é cortado e o botão Imprimir fica visível');
+
 assert.deepEqual(errors, [], 'erros no navegador: ' + errors.join('; '));
 await browser.close(); srv.close();
 console.log(`\n${n} passos ok`);
