@@ -23,9 +23,12 @@ export function candidatosDoCatalogo(it, resultados, { resolveControlType, forma
         const nomeTexto = normalizeText([v.name, v.trade_name, ...(v.substances_detailed || []).map((s) => s?.name)].filter(Boolean).join(' '));
         const nomeConfere = palavras.length > 0 && palavras.every((p) => nomeTexto.includes(p));
         const concConfere = numerosLidos.length > 0 && mesmoConjunto(numerosLidos, numeros(v.concentration));
+        // sem concentração no texto (Memed: só marca e forma): confere pela forma, e só vale se for a única
+        const formaConfere = numerosLidos.length === 0 && !!it.forma && normalizeText(forma).startsWith(normalizeText(it.forma).split(' ')[0]);
         return {
-            conf: nomeConfere && concConfere,
-            peso: (nomeConfere ? 2 : 0) + (concConfere ? 1 : 0),
+            conf: nomeConfere && (concConfere || formaConfere),
+            semConc: numerosLidos.length === 0,
+            peso: (nomeConfere ? 2 : 0) + (concConfere || formaConfere ? 1 : 0),
             label: [marca, conc, forma].filter(Boolean).join(' '),
             vinculo: {
                 name: [marca, conc, forma].filter(Boolean).join(' '),
@@ -43,9 +46,11 @@ export function candidatosDoCatalogo(it, resultados, { resolveControlType, forma
     });
     // melhores primeiro (a ordem da busca vale como desempate)
     const ordenada = lista.map((c, i) => ({ c, i })).sort((a, b) => b.c.peso - a.c.peso || a.i - b.i).map(({ c }) => c).slice(0, max);
+    // sem concentração, só marca sozinho se houver um único candidato que confere (várias concentrações = o médico escolhe)
+    const unicoConfere = ordenada.filter((c) => c.conf).length === 1;
     let marcado = false;
-    return ordenada.map(({ conf, label, vinculo }) => {
-        const auto = conf && !marcado;
+    return ordenada.map(({ conf, semConc, label, vinculo }) => {
+        const auto = conf && !marcado && (!semConc || unicoConfere);
         if (auto) marcado = true;
         return { label, auto, vinculo };
     });

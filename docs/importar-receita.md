@@ -1,4 +1,4 @@
-# Importar receita de outros sistemas (PEC, Memed...)
+# Importar receita de outros sistemas (PEC, Memed)
 
 Botão **📥 IMPORTAR** na tela de receita (módulo da unidade e módulo Prescrição). Abre uma janela onde o médico **cola o texto** da receita de outro sistema. Só trabalha com o texto colado: não acessa nenhum site.
 
@@ -16,13 +16,16 @@ Botão **📥 IMPORTAR** na tela de receita (módulo da unidade e módulo Prescr
 - Avisos nunca silenciosos: linhas não reconhecidas, período ausente, recomendação com mais de uma linha (pode ser o nome do próximo item), substância da Portaria 344/98 (`listaDaSubstancia`), "Especial" declarado pela origem sem lista conhecida.
 - O texto do PEC **não traz "Quantidade solicitada"**, por isso o total precisa ser conferido.
 
-## Como acrescentar um formato (Memed...)
+## O que o interpretador do Memed faz
+Texto do botão **Copiar para prontuário** do Memed: `Nome: ...` e itens `N - Marca [concentração], Forma (embalagem) - 1 embalagem` com a posologia na linha seguinte. A posologia vem pronta do Memed e é mantida como está; o total é a quantidade de embalagens. O texto **não traz o princípio ativo**, então o item só vira controlado/tarja se for vinculado ao catálogo (aviso em cada item). Sem concentração no texto, o vínculo só é marcado sozinho se um único candidato do catálogo conferir nome e forma. O nome do paciente aparece como informação e não é importado.
+
+## Como acrescentar um formato
 Incluir um registro em `FORMATOS` (`id`, `nome`, `detectar(texto)` → nota 0–1, `interpretar(texto)` → `{ receitas, avisos }`) reaproveitando `montarItem`, e testes com um exemplo real em `public/src/utils/fixtures/`.
 
 ## Testes
 `node --test public/src/utils/importReceita.test.mjs public/src/utils/importCatalogo.test.mjs` e `node tests/browser/importReceita.e2e.mjs` (janela com o exemplo do PEC).
 
 ## Limites conhecidos
-- Só o PEC por enquanto; Memed aguarda exemplo.
+- Só PEC e Memed (texto de prontuário) por enquanto.
 - Vínculo com o catálogo não testado com banco real (só com resultados simulados).
 - Não importa dados do paciente (nome, CPF...), só medicações.

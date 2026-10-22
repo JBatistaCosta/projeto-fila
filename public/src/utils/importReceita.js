@@ -209,9 +209,61 @@ function detectarPEC(texto) {
     return Math.min(1, 0.5 + 0.1 * Math.min(rec, 3) + 0.1 * Math.min(linhas.filter((l) => PEC_RECEITA.test(l)).length, 2));
 }
 
+// ── Memed ("Copiar para prontuário") ──────────────────────────────────────────
+const MEMED_ITEM = /^(\d+)\s*[-–]\s*(.+?)\s+[-–]\s+(\d+)\s+(embalagem|embalagens)\s*$/i;
+
+function interpretarMemed(texto) {
+    const linhas = String(texto || '').split(/\r?\n/).map(limpa).filter(Boolean);
+    const avisos = [];
+    let paciente = '';
+    const itens = [];
+    let atual = null;
+    for (const l of linhas) {
+        const pac = l.match(/^(?:nome|paciente)\s*:\s*(.+)$/i);
+        if (pac && !itens.length) { paciente = limpa(pac[1]); continue; }
+        const m = l.match(MEMED_ITEM);
+        if (m) {
+            if (atual) itens.push(atual);
+            atual = { produto: m[2], qtd: +m[3], unidade: m[4], posologia: [] };
+        } else if (atual) atual.posologia.push(l);
+        else avisos.push(`Linha não reconhecida (não importada): ${l}`);
+    }
+    if (atual) itens.push(atual);
+
+    const lista = itens.map((b) => {
+        // "Donaren 50mg, Comprimido revestido (60un)": marca (e concentração), forma e embalagem
+        const v = b.produto.indexOf(',');
+        const nomeTxt = v >= 0 ? b.produto.slice(0, v) : b.produto;
+        const resto = v >= 0 ? limpa(b.produto.slice(v + 1)) : '';
+        const emb = resto.match(/^(.*?)\s*\(([^)]*)\)\s*$/);
+        const { base, concentracao } = separarConcentracao(nomeTxt);
+        const uso = limpa(b.posologia.join(' '));
+        const iAv = ['O Memed não informa o princípio ativo no texto: vincule ao catálogo para a receita sair no tipo certo e para conferir controlado.'];
+        if (!uso) iAv.push('Posologia não encontrada: escreva a posologia.');
+        return {
+            nomeOriginal: limpa(b.produto), nome: limpa(base), concentracao,
+            uso_continuo: false, tipoDeclarado: '',
+            dose: '', frequencia: '', via: '', forma: emb ? limpa(emb[1]) : resto, embalagem: emb ? limpa(emb[2]) : '',
+            inicio: null, fim: null, recomendacao: '',
+            usage: uso, total: `${b.qtd} ${b.qtd > 1 ? 'embalagens' : 'embalagem'}`, totalMemoria: 'quantidade do Memed',
+            avisos: iAv,
+        };
+    });
+    if (!lista.length) avisos.push('Nenhuma medicação reconhecida.');
+    return { paciente, receitas: [{ titulo: 'Receita', itens: lista }], avisos };
+}
+
+function detectarMemed(texto) {
+    const linhas = String(texto || '').split(/\r?\n/).map(limpa).filter(Boolean);
+    const itens = linhas.filter((l) => MEMED_ITEM.test(l)).length;
+    if (!itens) return 0;
+    return /^(nome|paciente)\s*:/i.test(linhas[0] || '') ? 0.95 : 0.7;
+}
+
 /** Formatos conhecidos. Para um novo formato (Memed...), acrescente um registro aqui e testes com exemplo real. */
 export const FORMATOS = [
     { id: 'pec', nome: 'PEC (e-SUS)', detectar: detectarPEC, interpretar: interpretarPEC },
+    { id: 'memed', nome: 'Memed (copiar para prontuário)', detectar: detectarMemed, interpretar: interpretarMemed },
 ];
 
 /** Descobre o formato pelo texto: o de maior nota (mínimo 0,5). */
@@ -231,7 +283,7 @@ export function interpretarReceitas(texto, formatoId = '') {
     if (!f) {
         return {
             formato: null, formatoNome: '', receitas: [],
-            avisos: ['Formato não reconhecido. Hoje o app entende o texto do PEC; envie um exemplo do outro sistema para incluir.'],
+            avisos: ['Formato não reconhecido. Hoje o app entende o texto do PEC e o "copiar para prontuário" do Memed; envie um exemplo do outro sistema para incluir.'],
         };
     }
     const r = f.interpretar(texto);

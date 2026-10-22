@@ -26,3 +26,10 @@ test('leva tarja/controle para o item vinculado', () => {
     const c = candidatosDoCatalogo({ nome: 'Carbonato de Lítio', concentracao: '300 mg' }, res, deps);
     assert.equal(c[0].vinculo.catalog.control_type, 'tarja_preta');
 });
+
+test('sem concentração (Memed): marca só se um único candidato confere nome e forma', () => {
+    const unico = candidatosDoCatalogo({ nome: 'Carbolitium', concentracao: '', forma: 'Comprimido' }, res, deps);
+    assert.equal(unico[0].auto, true);
+    const varios = candidatosDoCatalogo({ nome: 'Losartana Potássica', concentracao: '', forma: 'Comprimido' }, res, deps);
+    assert.equal(varios.some((x) => x.auto), false);
+});

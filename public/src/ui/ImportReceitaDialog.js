@@ -35,7 +35,7 @@ export class ImportReceitaDialog {
                 </div>
                 <div class="p-5 overflow-y-auto flex-1 space-y-3">
                     <div id="imp-colar">
-                        <label class="block text-xs font-semibold mb-1">Cole aqui o texto da receita (hoje: PEC)</label>
+                        <label class="block text-xs font-semibold mb-1">Cole aqui o texto da receita (PEC ou Memed)</label>
                         <textarea id="imp-texto" rows="9" class="w-full border rounded p-2 text-sm font-mono" placeholder="Receita 1&#10;Losartana Potássica 50 mg&#10;1 comprimido, a cada 12 horas | Oral | Comprimido&#10;Período: 22/10/2026 - Indeterminado&#10;…"></textarea>
                         <button type="button" id="imp-interpretar" class="mt-2 px-4 py-2 bg-blue-700 text-white font-bold rounded hover:bg-blue-800 text-sm">Interpretar</button>
                     </div>
@@ -96,6 +96,7 @@ export class ImportReceitaDialog {
         const box = this._el.querySelector('#imp-resultado');
         const res = this._res;
         const html = [`<p class="text-xs text-gray-500">Formato reconhecido: <strong>${esc(res.formatoNome)}</strong>. Confira cada medicação; marque só as que quer importar.</p>`,
+            res.paciente ? `<p class="text-xs text-gray-500">Paciente no texto de origem: <strong>${esc(res.paciente)}</strong> (não é importado; preencha o paciente na receita).</p>` : '',
             this._avisosHtml(res.avisos)];
         res.receitas.forEach((rc, ri) => {
             html.push(`<div class="border rounded"><div class="bg-gray-100 px-3 py-1.5 text-sm font-bold">${esc(rc.titulo)} <span class="font-normal text-gray-500">(${rc.itens.length} medicações)</span></div>`);
@@ -113,6 +114,7 @@ export class ImportReceitaDialog {
                         <label class="flex items-start gap-2">
                             <input type="checkbox" data-inc="${idx}" class="mt-1" ${r.incluir ? 'checked' : ''}>
                             <span class="font-semibold">${esc(it.nome)} ${esc(it.concentracao)}
+                                ${it.forma ? `<span class="font-normal text-gray-500 text-xs">${esc(it.forma)}${it.embalagem ? ` (${esc(it.embalagem)})` : ''}</span>` : ''}
                                 ${it.uso_continuo ? '<span class="text-[10px] bg-blue-100 text-blue-700 px-1 rounded ml-1">uso contínuo</span>' : ''}
                                 ${it.tipoDeclarado ? `<span class="text-[10px] bg-yellow-100 text-yellow-800 px-1 rounded ml-1">${esc(it.tipoDeclarado)}</span>` : ''}</span>
                         </label>

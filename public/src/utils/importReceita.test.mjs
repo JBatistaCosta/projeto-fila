@@ -74,3 +74,30 @@ test('item do app: texto livre quando não vinculado', () => {
     assert.equal(app.is_special_request, true);
     assert.equal(app.catalog, null);
 });
+
+const MEMED = readFileSync(new URL('./fixtures/memed-exemplo.txt', import.meta.url), 'utf8');
+
+test('detecta o Memed e lê paciente e 3 itens', () => {
+    const r = interpretarReceitas(MEMED);
+    assert.equal(r.formato, 'memed');
+    assert.equal(r.paciente, 'MARIA DE EXEMPLO DA SILVA');
+    assert.equal(r.receitas[0].itens.length, 3);
+});
+
+test('Memed: marca, concentração, forma, posologia e quantidade', () => {
+    const [a, b, c] = interpretarReceitas(MEMED).receitas[0].itens;
+    assert.equal(a.nome, 'Atak Clav');
+    assert.equal(a.concentracao, '');
+    assert.equal(a.forma, 'Comprimido revestido');
+    assert.equal(a.usage, 'Tomar 1 comprimido de 12 em 12 horas, durante 10 dias.');
+    assert.equal(a.total, '1 embalagem');
+    assert.equal(b.nome, 'Donaren');
+    assert.equal(b.concentracao, '50mg');
+    assert.equal(c.forma, 'Suspensão oral');
+    assert.equal(c.embalagem, '1un de 70mL');
+});
+
+test('PEC continua sendo PEC e Memed não confunde texto solto', () => {
+    assert.equal(interpretarReceitas(PEC).formato, 'pec');
+    assert.equal(interpretarReceitas('1 - algo qualquer').formato, null);
+});
