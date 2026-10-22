@@ -1,0 +1,28 @@
+// Rodar com: node --test public/src/utils/importCatalogo.test.mjs
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { candidatosDoCatalogo } from './importCatalogo.js';
+
+const deps = { resolveControlType: (v) => v.control_type || '' };
+const res = [
+    { source: 'global', id: 'a', data: { name: 'Losartana Potássica', trade_name: 'Cozaar', concentration: '100 mg', form: 'Comprimido' } },
+    { source: 'global', id: 'b', data: { name: 'Losartana Potássica', trade_name: 'Losartana Potássica', concentration: '50 mg', form: 'Comprimido', control_type: '' } },
+    { source: 'global', id: 'c', data: { name: 'Carbonato de Lítio', trade_name: 'Carbolitium', concentration: '300 mg', form: 'Comprimido', control_type: 'tarja_preta' } },
+];
+
+test('marca automaticamente só quem confere nome e números da concentração', () => {
+    const c = candidatosDoCatalogo({ nome: 'Losartana Potássica', concentracao: '50 mg' }, res, deps);
+    assert.equal(c[0].vinculo.catalog.id, 'b');
+    assert.equal(c[0].auto, true);
+    assert.equal(c.filter((x) => x.auto).length, 1);
+});
+
+test('concentração diferente: nada marcado, médico escolhe', () => {
+    const c = candidatosDoCatalogo({ nome: 'Losartana Potássica', concentracao: '25 mg' }, res, deps);
+    assert.equal(c.some((x) => x.auto), false);
+});
+
+test('leva tarja/controle para o item vinculado', () => {
+    const c = candidatosDoCatalogo({ nome: 'Carbonato de Lítio', concentracao: '300 mg' }, res, deps);
+    assert.equal(c[0].vinculo.catalog.control_type, 'tarja_preta');
+});

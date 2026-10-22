@@ -1,0 +1,28 @@
+# Importar receita de outros sistemas (PEC, Memed...)
+
+Botão **📥 IMPORTAR** na tela de receita (módulo da unidade e módulo Prescrição). Abre uma janela onde o médico **cola o texto** da receita de outro sistema. Só trabalha com o texto colado: não acessa nenhum site.
+
+## Fluxo
+1. Colar o texto → **Interpretar**. O formato é detectado sozinho (`detectarFormato`); se não for reconhecido, a janela avisa e **não adivinha**.
+2. Pré-visualização editável, por receita (o PEC pode trazer várias): nome, marcas (uso contínuo, tipo de receita declarado), posologia (editável), total (editável) e avisos. Só a primeira receita vem marcada; o médico marca as medicações que quer.
+3. Cada medicação procura o catálogo (mesma busca do campo de medicação). Só marca sozinho o candidato em que **todas as palavras do nome e os números da concentração** conferem (`candidatosDoCatalogo`); senão o médico escolhe numa lista ou deixa como **texto livre**. Item vinculado leva tarja/controle do catálogo, então a receita sai no tipo certo.
+4. **Importar** acrescenta os itens à receita aberta (nunca troca os que já estão). O médico confere e imprime como de costume.
+
+## O que o interpretador do PEC faz (`public/src/utils/importReceita.js`)
+- Lê blocos "Receita N", nome + concentração, marcas (`Uso contínuo`, `Especial`, `Especial - notificação azul/amarela`), a linha `dose, frequência | via | forma`, `Período: início - fim|Indeterminado` e `Recomendações`.
+- Posologia em texto: "Tomar 3 comprimidos, 1 vez ao dia, via oral. <recomendação>. Usar por N dias." / "Uso contínuo." (verbo: Tomar para oral/sublingual, Inserir para retal/vaginal, Aplicar nas demais).
+- Nome de sal na ordem da DCB: "Propranolol, Cloridrato" → "Cloridrato de Propranolol".
+- **Total calculado só quando é seguro**: comprimido/cápsula/drágea, dose numérica, frequência (N vezes ao dia, a cada N horas que divide 24, ou turno) e período com data final; início e fim contam como dias. Senão fica vazio com aviso (uso contínuo, líquidos, aplicações, fracionada). A conta aparece ao lado do campo.
+- Avisos nunca silenciosos: linhas não reconhecidas, período ausente, recomendação com mais de uma linha (pode ser o nome do próximo item), substância da Portaria 344/98 (`listaDaSubstancia`), "Especial" declarado pela origem sem lista conhecida.
+- O texto do PEC **não traz "Quantidade solicitada"**, por isso o total precisa ser conferido.
+
+## Como acrescentar um formato (Memed...)
+Incluir um registro em `FORMATOS` (`id`, `nome`, `detectar(texto)` → nota 0–1, `interpretar(texto)` → `{ receitas, avisos }`) reaproveitando `montarItem`, e testes com um exemplo real em `public/src/utils/fixtures/`.
+
+## Testes
+`node --test public/src/utils/importReceita.test.mjs public/src/utils/importCatalogo.test.mjs` e `node tests/browser/importReceita.e2e.mjs` (janela com o exemplo do PEC).
+
+## Limites conhecidos
+- Só o PEC por enquanto; Memed aguarda exemplo.
+- Vínculo com o catálogo não testado com banco real (só com resultados simulados).
+- Não importa dados do paciente (nome, CPF...), só medicações.

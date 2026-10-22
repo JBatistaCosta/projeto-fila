@@ -1,0 +1,52 @@
+// Candidatos do catálogo para uma medicação lida de outro sistema (puro, sem Firestore: recebe os resultados da busca).
+import { normalizeText } from './medFuzzy.js';
+import { buildMedDisplay, formatConcentration } from './medDisplay.js';
+import { formatBrandName } from './medicalName.js';
+
+const numeros = (s) => (String(s ?? '').match(/\d+(?:[.,]\d+)?/g) || []).map((n) => String(parseFloat(n.replace(',', '.'))));
+const mesmoConjunto = (a, b) => a.length === b.length && a.every((n) => b.includes(n));
+
+/**
+ * @param {{ nome: string, concentracao: string }} it  medicação lida
+ * @param {Array<{source: string, id: string, data: Object}>} resultados  retorno da busca do catálogo
+ * @param {{ resolveControlType: Function, formatMedicalName?: Function, max?: number }} deps
+ * @returns {Array<{ label: string, auto: boolean, vinculo: { name, display, catalog } }>}
+ *   `auto`: nome (todas as palavras) e números da concentração conferem; só o primeiro assim vem marcado.
+ */
+export function candidatosDoCatalogo(it, resultados, { resolveControlType, formatMedicalName = (s) => s, max = 6 } = {}) {
+    const palavras = normalizeText(it.nome).split(' ').filter((w) => w.length >= 3 && !['de', 'do', 'da'].includes(w));
+    const numerosLidos = numeros(it.concentracao);
+    const lista = (resultados || []).map(({ source, id, data: v }) => {
+        const marca = v.trade_name ? formatBrandName(v.trade_name) : formatMedicalName(v.name || '');
+        const conc = formatConcentration((v.concentration || '').trim());
+        const forma = (v.form || '').trim();
+        const nomeTexto = normalizeText([v.name, v.trade_name, ...(v.substances_detailed || []).map((s) => s?.name)].filter(Boolean).join(' '));
+        const nomeConfere = palavras.length > 0 && palavras.every((p) => nomeTexto.includes(p));
+        const concConfere = numerosLidos.length > 0 && mesmoConjunto(numerosLidos, numeros(v.concentration));
+        return {
+            conf: nomeConfere && concConfere,
+            peso: (nomeConfere ? 2 : 0) + (concConfere ? 1 : 0),
+            label: [marca, conc, forma].filter(Boolean).join(' '),
+            vinculo: {
+                name: [marca, conc, forma].filter(Boolean).join(' '),
+                display: buildMedDisplay(v) || null,
+                catalog: {
+                    id: id || null, source: source || null,
+                    registro_anvisa: (v.registro_anvisa || '').trim() || null,
+                    control_type: (resolveControlType(v) || '').trim() || null,
+                    therapeutic_class: (v.therapeutic_class || '').trim() || null,
+                    is_high_alert: !!v.is_high_alert,
+                    hospital_only: !!v.hospital_only,
+                },
+            },
+        };
+    });
+    // melhores primeiro (a ordem da busca vale como desempate)
+    const ordenada = lista.map((c, i) => ({ c, i })).sort((a, b) => b.c.peso - a.c.peso || a.i - b.i).map(({ c }) => c).slice(0, max);
+    let marcado = false;
+    return ordenada.map(({ conf, label, vinculo }) => {
+        const auto = conf && !marcado;
+        if (auto) marcado = true;
+        return { label, auto, vinculo };
+    });
+}
