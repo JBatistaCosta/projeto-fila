@@ -132,3 +132,36 @@ test('"1 vez ao dia" entra na conta do total (loratadina por 10 dias = 10 compri
     const lorat = interpretarReceitas(PEC).receitas[0].itens.find((i) => i.nome === 'Loratadina') || interpretarReceitas(PEC).receitas[1].itens.find((i) => i.nome === 'Loratadina');
     assert.equal(lorat.total, '10 comprimidos');
 });
+
+const PROPRIO = readFileSync(new URL('./fixtures/proprio-exemplo.txt', import.meta.url), 'utf8');
+
+test('texto do próprio sistema (Copiar texto): detecta e lê nome, total e posologia', () => {
+    const r = interpretarReceitas(PROPRIO);
+    assert.equal(r.formato, 'proprio');
+    const it = r.receitas[0].itens;
+    assert.equal(it.length, 8);
+    assert.equal(it[0].total, '92 comprimidos');
+    assert.equal(it[0].usage, 'Tomar 1 comprimido, 1 vez ao dia, via oral. Usar por 92 dias.');
+    assert.equal(it[1].total, '');                       // sem quantidade: aviso
+    assert.ok(it[1].avisos.some((a) => /Sem quantidade/.test(a)));
+    assert.equal(it[3].nome, 'Dipirona Sódica');
+    assert.equal(it[3].forma, 'Comprimido');
+    assert.equal(it[4].uso_continuo, true);
+    assert.equal(it[6].nome, 'Cloridrato de Metilfenidato');
+    assert.equal(it[7].total, '1 frasco');
+    assert.equal(it[7].concentracao, '100 ui/ml');
+});
+
+test('ida e volta: o que receitaParaTexto gera é lido de volta', async () => {
+    const { receitaParaTexto } = await import('./receitaTexto.js');
+    const texto = receitaParaTexto([
+        { name: 'Losartana Potássica 50 mg', total: '60 comprimidos', usage: 'Tomar 1 comprimido, a cada 12 horas, via oral. Uso contínuo.' },
+        { name: 'Orientação', usage: 'Retorno em 7 dias', isObs: true },
+    ]);
+    const r = interpretarReceitas(texto);
+    assert.equal(r.formato, 'proprio');
+    assert.equal(r.receitas[0].itens.length, 1);
+    assert.equal(r.receitas[0].itens[0].nome, 'Losartana Potássica');
+    assert.equal(r.receitas[0].itens[0].total, '60 comprimidos');
+    assert.ok(r.avisos.some((a) => /Orientação/.test(a)));   // observação não é importada em silêncio
+});
