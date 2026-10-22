@@ -22,14 +22,17 @@ export function candidatosDoCatalogo(it, resultados, { resolveControlType, forma
         const forma = (v.form || '').trim();
         const nomeTexto = normalizeText([v.name, v.trade_name, ...(v.substances_detailed || []).map((s) => s?.name)].filter(Boolean).join(' '));
         const nomeConfere = palavras.length > 0 && palavras.every((p) => nomeTexto.includes(p));
-        const concConfere = numerosLidos.length > 0 && mesmoConjunto(numerosLidos, numeros(v.concentration));
+        // 500 mg (comprimido) não é 500 mg/mL (solução): precisa bater também se é "por volume"
+        const porVolume = (t) => /\//.test(String(t ?? ''));
+        const concConfere = numerosLidos.length > 0 && mesmoConjunto(numerosLidos, numeros(v.concentration))
+            && porVolume(it.concentracao) === porVolume(v.concentration);
         // sem concentração no texto (Memed: só marca e forma): confere pela forma, e só vale se for a única
         const formaBate = !!it.forma && normalizeText(forma).startsWith(normalizeText(it.forma).split(' ')[0]);
         const formaConfere = numerosLidos.length === 0 && formaBate;
         return {
             conf: nomeConfere && (concConfere ? (!it.forma || formaBate) : formaConfere),
             semConc: numerosLidos.length === 0,
-            peso: (nomeConfere ? 2 : 0) + (concConfere || formaConfere ? 1 : 0),
+            peso: (nomeConfere ? 2 : 0) + (concConfere || formaConfere ? 1 : 0) + (formaBate ? 1 : 0),
             generico: source === 'generic',
             label: [source === 'generic' ? 'Genérico: ' : '', [marca, conc, forma].filter(Boolean).join(' ')].join(''),
             vinculo: {

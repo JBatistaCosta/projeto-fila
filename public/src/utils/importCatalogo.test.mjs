@@ -51,3 +51,14 @@ test('genérico aparece primeiro, rotulado, e linhas repetidas viram uma só', (
     assert.match(c[0].label, /^Genérico: Diosmina/);
     assert.equal(c[0].auto, true);
 });
+
+test('500 mg (comprimido) não casa com 500 mg/mL (solução); a forma certa vem antes', () => {
+    const dados = [
+        { source: 'global', id: 's', data: { name: 'Dipirona Sódica', trade_name: 'Dipirona Sódica', concentration: '500 mg/mL', form: 'Solução' } },
+        { source: 'global', id: 'c', data: { name: 'Dipirona Sódica', trade_name: 'Dipirona Sódica', concentration: '500 mg', form: 'Comprimido' } },
+    ];
+    const c = candidatosDoCatalogo({ nome: 'Dipirona Sódica', concentracao: '500 mg', forma: 'Comprimido' }, dados, deps);
+    assert.equal(c[0].vinculo.catalog.id, 'c');
+    assert.equal(c[0].auto, true);
+    assert.equal(c.find((x) => x.vinculo.catalog.id === 's').auto, false);
+});

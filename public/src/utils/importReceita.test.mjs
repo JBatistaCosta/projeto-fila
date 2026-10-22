@@ -19,14 +19,15 @@ test('texto qualquer não é adivinhado', () => {
     assert.ok(r.avisos.length);
 });
 
-test('lítio: uso contínuo, recomendação própria, controlada, sem total', () => {
+test('lítio: uso contínuo, recomendação própria, total mensal', () => {
     const it = interpretarReceitas(PEC).receitas[0].itens[0];
     assert.equal(it.nome, 'Carbonato de Lítio');
     assert.equal(it.concentracao, '300 mg');
     assert.equal(it.uso_continuo, true);
     assert.equal(it.usage, 'Tomar 3 comprimidos, 1 vez ao dia, via oral. 1 de manhã e 2 cps a noite. Uso contínuo.');
-    assert.equal(it.total, '');
-    assert.ok(it.avisos.some((a) => /quantidade total/.test(a)));
+    assert.equal(it.total, '90 comprimidos');   // 3 por dia × 30 dias (uso contínuo = 1 mês)
+    assert.match(it.totalMemoria, /1 mês/);
+    assert.ok(it.avisos.some((a) => /30 dias/.test(a)));
 });
 
 test('dipirona: total calculado e "SE DOR" em minúsculas', () => {
@@ -125,4 +126,9 @@ test('Memed sem a linha "Nome:" também é reconhecido (o paciente não é neces
     assert.equal(r.paciente, '');
     assert.equal(r.receitas[0].itens.length, 3);
     assert.deepEqual(r.avisos, []);
+});
+
+test('"1 vez ao dia" entra na conta do total (loratadina por 10 dias = 10 comprimidos)', () => {
+    const lorat = interpretarReceitas(PEC).receitas[0].itens.find((i) => i.nome === 'Loratadina') || interpretarReceitas(PEC).receitas[1].itens.find((i) => i.nome === 'Loratadina');
+    assert.equal(lorat.total, '10 comprimidos');
 });

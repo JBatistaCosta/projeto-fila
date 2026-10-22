@@ -1915,7 +1915,7 @@ export class PrescriptionModal {
     openImportDialog() {
         const institutionId = window.state?.establishmentId ?? null;
         const buscarCatalogo = async (it) => {
-            const results = await searchMedications(it.nome, 'receita', {
+            const opcoes = {
                 userId: this.userId,
                 institutionId,
                 includeGlobal: true,
@@ -1923,7 +1923,14 @@ export class PrescriptionModal {
                 includeRegular: !!institutionId,
                 favoritesCache: this._favoritesCache,
                 institutionalCache: this._institutionalIds,
-            });
+            };
+            // duas buscas: só o nome e nome + forma (para a forma certa, ex.: comprimido, não cair só em solução)
+            const results = await searchMedications(it.nome, 'receita', opcoes);
+            if (it.forma) {
+                const vistos = new Set(results.map(r => `${r.source}:${r.id}`));
+                const extra = await searchMedications(`${it.nome} ${it.forma}`, 'receita', opcoes).catch(() => []);
+                extra.forEach(r => { if (!vistos.has(`${r.source}:${r.id}`)) results.push(r); });
+            }
             // Genérico (princípio ativo/associação) primeiro, como na busca da receita
             try {
                 const generic = [];

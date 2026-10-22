@@ -12,7 +12,7 @@ Botão **📥 IMPORTAR** na tela de receita (módulo da unidade e módulo Prescr
 - Lê blocos "Receita N", nome + concentração, marcas (`Uso contínuo`, `Especial`, `Especial - notificação azul/amarela`), a linha `dose, frequência | via | forma`, `Período: início - fim|Indeterminado` e `Recomendações`.
 - Posologia em texto: "Tomar 3 comprimidos, 1 vez ao dia, via oral. <recomendação>. Usar por N dias." / "Uso contínuo." (verbo: Tomar para oral/sublingual, Inserir para retal/vaginal, Aplicar nas demais).
 - Nome de sal na ordem da DCB: "Propranolol, Cloridrato" → "Cloridrato de Propranolol".
-- **Total calculado só quando é seguro**: comprimido/cápsula/drágea, dose numérica, frequência (N vezes ao dia, a cada N horas que divide 24, ou turno) e período com data final; início e fim contam como dias. Senão fica vazio com aviso (uso contínuo, líquidos, aplicações, fracionada). A conta aparece ao lado do campo.
+- **Total calculado só quando é seguro**: comprimido/cápsula/drágea, dose numérica, frequência (N vezes ao dia, a cada N horas que divide 24, ou turno) e período com data final; início e fim contam como dias. **Uso contínuo** (sem data final) sai com o fornecimento de **1 mês** (`DIAS_USO_CONTINUO` = 30 dias; aviso ao lado, ajustável no campo). Senão fica vazio com aviso (líquidos, aplicações, fracionada). A conta aparece ao lado do campo.
 - Avisos nunca silenciosos: linhas não reconhecidas, período ausente, recomendação com mais de uma linha (pode ser o nome do próximo item), substância da Portaria 344/98 (`listaDaSubstancia`), "Especial" declarado pela origem sem lista conhecida.
 - O texto do PEC **não traz "Quantidade solicitada"**, por isso o total precisa ser conferido.
 
@@ -27,5 +27,6 @@ Incluir um registro em `FORMATOS` (`id`, `nome`, `detectar(texto)` → nota 0–
 
 ## Limites conhecidos
 - Só PEC e Memed (texto de prontuário) por enquanto.
+- O vínculo só marca sozinho quando nome, concentração (500 mg não casa com 500 mg/mL) e forma conferem; a lista mostra o genérico primeiro e sem linhas repetidas.
 - Vínculo com o catálogo não testado com banco real (só com resultados simulados).
 - Não importa dados do paciente (nome, CPF...), só medicações.
