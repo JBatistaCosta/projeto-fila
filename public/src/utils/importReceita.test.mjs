@@ -117,3 +117,12 @@ test('Memed 2: unidades variadas (comprimidos, tubo, Cápsulas) e posologia em v
     assert.equal(it[2].total, '1 tubo');
     assert.equal(it[3].total, '30 cápsulas');
 });
+
+test('Memed sem a linha "Nome:" também é reconhecido (o paciente não é necessário)', () => {
+    const semNome = MEMED.split('\n').slice(2).join('\n');
+    const r = interpretarReceitas(semNome);
+    assert.equal(r.formato, 'memed');
+    assert.equal(r.paciente, '');
+    assert.equal(r.receitas[0].itens.length, 3);
+    assert.deepEqual(r.avisos, []);
+});
