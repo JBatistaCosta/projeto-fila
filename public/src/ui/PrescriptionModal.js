@@ -59,6 +59,8 @@ import { getPrescriptionItemBadgeHtml, getSourceBadgeHtml } from '../modules/pre
 import { formatMedicalName } from '../modules/catalogModule.js';
 import { formatBrandName } from '../utils/medicalName.js';
 import { receitaParaTexto } from '../utils/receitaTexto.js';
+import { ImportReceitaDialog } from './ImportReceitaDialog.js';
+import { candidatosDoCatalogo } from '../utils/importCatalogo.js';
 import { bodySurfaceArea } from '../utils/bodySurface.js';
 import { parseAllergies, describeCondition, ASPECTS } from '../utils/caseLogic.js';
 import { applyCasesToItem, buildCaseResult } from '../utils/caseItem.js';
@@ -143,7 +145,7 @@ export class PrescriptionModal {
                 el.classList.add('opacity-60', 'cursor-not-allowed');
             });
             // 3. Oculta botões de ação (salvar, adicionar)
-            const hideIds = ['btn-save-presc', 'btn-add-med', 'btn-add-obs', 'btn-save-template', 'btn-manage-meds', 'btn-open-templates', 'btn-insert-bullet', 'btn-show-help', 'btn-pos-generate'];
+            const hideIds = ['btn-save-presc', 'btn-add-med', 'btn-add-obs', 'btn-save-template', 'btn-manage-meds', 'btn-open-templates', 'btn-insert-bullet', 'btn-show-help', 'btn-pos-generate', 'btn-import-receita'];
             hideIds.forEach(id => {
                 const el = this.container.querySelector(`#${id}`);
                 if (el) el.classList.add('hidden');
@@ -554,6 +556,7 @@ export class PrescriptionModal {
         };
 
         this.container.querySelector('#btn-copy-text').onclick = () => this.copyPrescriptionText();
+        this.container.querySelector('#btn-import-receita').onclick = () => this.openImportDialog();
 
         this.container.querySelector('#btn-save-template').onclick = () => this.handleSaveTemplate();
 
@@ -1908,6 +1911,49 @@ export class PrescriptionModal {
     }
 
     /** Copia a receita em texto simples (para o prontuário). */
+    /** Janela para colar a receita de outro sistema (PEC...) e importar as medicações depois da conferência. */
+    openImportDialog() {
+        const institutionId = window.state?.establishmentId ?? null;
+        const buscarCatalogo = async (it) => {
+            const opcoes = {
+                userId: this.userId,
+                institutionId,
+                includeGlobal: true,
+                includeInstitutional: !!institutionId,
+                includeRegular: !!institutionId,
+                favoritesCache: this._favoritesCache,
+                institutionalCache: this._institutionalIds,
+            };
+            // duas buscas: só o nome e nome + forma (para a forma certa, ex.: comprimido, não cair só em solução)
+            const results = await searchMedications(it.nome, 'receita', opcoes);
+            if (it.forma) {
+                const vistos = new Set(results.map(r => `${r.source}:${r.id}`));
+                const extra = await searchMedications(`${it.nome} ${it.forma}`, 'receita', opcoes).catch(() => []);
+                extra.forEach(r => { if (!vistos.has(`${r.source}:${r.id}`)) results.push(r); });
+            }
+            // Genérico (princípio ativo/associação) primeiro, como na busca da receita
+            try {
+                const generic = [];
+                for (const entry of matchCatalog(it.nome, await loadActiveCatalog(), 2)) {
+                    const rows = await searchGenericPresentations(entry);
+                    rows.forEach(r => generic.push({ source: 'generic', id: r.id, data: r.data }));
+                }
+                results.unshift(...generic);
+            } catch (err) {
+                console.warn('[Importar] Busca por genérico indisponível:', err.message);
+            }
+            return candidatosDoCatalogo(it, results, { resolveControlType, formatMedicalName });
+        };
+        new ImportReceitaDialog({
+            buscarCatalogo,
+            onImport: (itens) => {
+                this.items = [...this.items, ...itens];
+                this.refreshList();
+                Toast.success(`${itens.length} ${itens.length === 1 ? 'medicação importada' : 'medicações importadas'}. Confira antes de imprimir.`);
+            },
+        }).open();
+    }
+
     async copyPrescriptionText() {
         if (this.items.length === 0) return Toast.error("A receita está vazia!");
         if (!this.ensureRequirements()) return;
