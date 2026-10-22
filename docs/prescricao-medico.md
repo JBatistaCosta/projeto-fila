@@ -18,9 +18,15 @@ Página própria: `public/prescricao.html` (código em `public/src/prescricaoApp
 - Lógica testável em `public/src/utils/pacientesMedico.js` (+ `.test.mjs`); gravação em `medicoSoloService.js`; teste de navegador com Firebase simulado em `tests/browser/prescricaoMedico.e2e.mjs`.
 - Ainda não existe: repetir/duplicar uma receita antiga dentro da tela (hoje dá para copiar o texto), nem importar pacientes de outra lista.
 
+## Modelos de receita pessoais (do usuário, em qualquer módulo)
+- Os modelos **pessoais** agora pertencem ao usuário: ficam em `user_profiles/{uid}/modelos_receita` e aparecem no hospital/clínica **e** no módulo Prescrição. Modelos "Clínica" continuam da unidade e "Sistema" são globais (ambos só no módulo da unidade, e o Sistema também aqui).
+- Antes, o "pessoal" do hospital/clínica era gravado em `institutions/{unidade}/user_templates`, ou seja, na verdade era compartilhado por quem estava na unidade, e o médico solo não conseguia ler. Esses modelos antigos continuam aparecendo no hospital/clínica; para levá-los ao seu perfil: **Gerenciar protocolos → Exportar meus modelos** e depois **Importar**.
+- **Exportar/Importar** (Gerenciar protocolos, nos dois módulos): o arquivo `.json` leva só os modelos pessoais. Importar grava como pessoal; nome repetido ganha "(2)", nunca sobrescreve; arquivo que não é do sistema é recusado. Lógica e testes em `public/src/utils/modelosReceita.js`.
+- Salvar modelo no módulo Prescrição só oferece o escopo "Pessoal" (não há unidade).
+
 ## Onde ficam os dados
 - `user_profiles/{uid}.profissional` (com `prescricao_solo: true`).
-- `user_profiles/{uid}/locais_atendimento/{id}`, `.../pacientes/{id}` e `.../receitas_emitidas/{id}`. Regras em `firestore.rules`: só o dono lê e grava. **Precisa publicar as regras** (`firestore`) além do hosting.
+- `user_profiles/{uid}/locais_atendimento/{id}`, `.../pacientes/{id}`, `.../receitas_emitidas/{id}` e `.../modelos_receita/{id}`. Regras em `firestore.rules`: só o dono lê e grava. **Precisa publicar as regras** (`firestore`) além do hosting.
 
 ## Como funciona por dentro
 - `localParaConfig` transforma o local em `config` com `semPadroes: true`: o cabeçalho não inventa "Prefeitura", "Secretaria" nem "Unidade de Saúde".

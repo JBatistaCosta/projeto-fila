@@ -193,6 +193,36 @@ await pg.fill('#pc-cpf', '529.982.247-25'); await pg.click('#btn-salvar-pac');
 await pg.locator('#btn-receita-pac').waitFor();
 step('cadastro criado só com o nome pode ser completado depois');
 
+// --- Modelos pessoais: do usuário, com exportação e importação ---
+await aba('Receita'); await pg.click('#btn-nova-receita');
+await pg.locator('#presc-name').waitFor();
+await pg.evaluate(() => { const m = window.__prescricao.modal; m.items = [{ name: 'Amoxicilina 500 mg cápsula', usage: 'Tomar 1 cápsula de 8/8 h por 7 dias', total: '21 cápsulas' }]; m.handleSaveTemplate(); });
+assert.equal(await pg.locator('#inline-template-scope option').count(), 1);   // sem unidade não há modelo "Clínica"
+await pg.fill('#inline-template-name', 'Infecção leve'); await pg.click('#btn-inline-confirm');
+await pg.waitForFunction(() => [...globalThis.__fs.keys()].some(k => k.startsWith('user_profiles/u1/modelos_receita/')));
+step('modelo pessoal fica no perfil do usuário (vale em qualquer módulo)');
+
+await pg.evaluate(() => window.__prescricao.modal.openTemplateManager());
+const [baixado] = await Promise.all([pg.waitForEvent('download'), pg.click('#btn-export-templates')]);
+const arquivo = JSON.parse(fs.readFileSync(await baixado.path(), 'utf8'));
+assert.equal(arquivo.formato, 'regexmed-modelos-receita');
+assert.deepEqual(arquivo.modelos.map(m => m.name), ['Infecção leve']);
+step('exportar baixa um arquivo com os modelos pessoais');
+
+await pg.setInputFiles('#input-import-templates', { name: 'm.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(arquivo)) });
+await pg.waitForFunction(() => [...globalThis.__fs.keys()].filter(k => k.startsWith('user_profiles/u1/modelos_receita/')).length === 2);
+const nomesModelos = await pg.evaluate(() => [...globalThis.__fs.entries()].filter(([k]) => k.includes('modelos_receita')).map(([, v]) => v.name).sort());
+assert.deepEqual(nomesModelos, ['Infecção leve', 'Infecção leve (2)']);
+step('importar grava como modelo pessoal e não sobrescreve nome repetido');
+
+await pg.setInputFiles('#input-import-templates', { name: 'x.json', mimeType: 'application/json', buffer: Buffer.from('{"qualquer":"coisa"}') });
+await pg.waitForTimeout(500);
+assert.equal((await fs_('user_profiles/u1/modelos_receita/')).length, 2);
+step('arquivo que não é do sistema é recusado sem gravar nada');
+await pg.evaluate(() => document.getElementById('template-manager-overlay')?.remove());
+await pg.click('#btn-close-templates');
+await pg.click('#btn-close-modal');
+
 await aba('Pacientes'); await pg.locator('#lista-pac .local', { hasText: 'José' }).click();
 await pg.click('#btn-excluir-pac');
 await pg.waitForFunction(() => ![...globalThis.__fs.values()].some(v => v.pacienteNome === 'José da Conceição'));
