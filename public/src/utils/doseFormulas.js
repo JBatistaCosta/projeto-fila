@@ -70,6 +70,12 @@ function num(v) {
 /** Número com ponto decimal (dentro de min/max a vírgula separa argumentos). */
 const lit = (n) => String(Number(n.toFixed(6)));
 
+/** Arredonda PARA BAIXO (nunca passa da dose calculada); o toFixed evita 5,699999… virar 5,6 por erro de ponto flutuante. */
+const floorTo = (v, decimals) => {
+    const k = 10 ** decimals;
+    return Math.floor(Number((v * k).toFixed(6))) / k;
+};
+
 /** Erros nos campos do modelo (lista vazia = ok). */
 export function validateTemplateParams(template, params = {}) {
     const t = FORMULA_TEMPLATES.find(x => x.value === template);
@@ -91,11 +97,11 @@ export function validateTemplateParams(template, params = {}) {
 
 /**
  * Monta a fórmula (${...}) a partir do modelo e dos números digitados; null se houver erro nos campos.
- *   mlkg_dose → ${arredondar(min(X*peso, MAX), 1)}   (sem MAX: ${arredondar(X*peso, 1)}; resultado em mL com 1 casa)
+ *   mlkg_dose → ${piso(arredondar(min(X*peso, MAX)*10, 6))/10}   (sem MAX: sem o min; mL com 1 casa, sempre PARA BAIXO)
  *   mgkg_dose → ${min(X*peso, MAX)}         (sem MAX: ${X*peso})
  *   mgkg_dia  → ${min(X*peso/doses_dia, MAX)}
- *   gotas_kg  → ${teto(X*peso)}
- *   ml_conc   → ${arredondar(min(X*peso, MAX)/CONC, 1)}
+ *   gotas_kg  → ${piso(arredondar(X*peso, 6))}   (inteiro, sempre PARA BAIXO)
+ *   ml_conc   → ${piso(arredondar(min(X*peso, MAX)/CONC*10, 6))/10}   (mL com 1 casa, PARA BAIXO)
  *   livre     → ${fórmula}
  */
 export function buildFormula(template, params = {}) {
@@ -106,11 +112,11 @@ export function buildFormula(template, params = {}) {
     const max = num(params.max);
     const capped = (expr) => max ? `min(${expr}, ${lit(max)})` : expr;
 
-    if (template === 'mlkg_dose') return '${' + `arredondar(${capped(`${x}*peso`)}, 1)` + '}';
+    if (template === 'mlkg_dose') return '${' + `piso(arredondar(${capped(`${x}*peso`)}*10, 6))/10` + '}';
     if (template === 'mgkg_dose') return '${' + capped(`${x}*peso`) + '}';
     if (template === 'mgkg_dia')  return '${' + capped(`${x}*peso/doses_dia`) + '}';
-    if (template === 'gotas_kg')  return '${' + `teto(${x}*peso)` + '}';
-    if (template === 'ml_conc')   return '${' + `arredondar(${capped(`${x}*peso`)}/${lit(num(params.conc))}, 1)` + '}';
+    if (template === 'gotas_kg')  return '${' + `piso(arredondar(${x}*peso, 6))` + '}';
+    if (template === 'ml_conc')   return '${' + `piso(arredondar(${capped(`${x}*peso`)}/${lit(num(params.conc))}*10, 6))/10` + '}';
     return null;
 }
 
@@ -142,8 +148,8 @@ export function explainTemplate(template, params = {}, ctx = {}) {
         v = x * peso;
         steps.push(`${fmt(x)} mL/kg × ${fmt(peso)} kg = ${fmt(v)} mL`);
         if (max && v > max) { v = max; steps.push(`limite ${fmt(max)} mL`); }
-        const rounded = Math.round(v * 10) / 10;
-        if (rounded !== v) steps.push(`${fmt(rounded)} mL (1 casa decimal)`);
+        const rounded = floorTo(v, 1);
+        if (rounded !== v) steps.push(`${fmt(rounded)} mL (1 casa decimal, arredondado para baixo)`);
         out.value = rounded;
         out.memory = steps.join(' → ');
         return out;
@@ -155,8 +161,8 @@ export function explainTemplate(template, params = {}, ctx = {}) {
         v = (x * peso) / dd;
         steps.push(`${fmt(x)} mg/kg/dia × ${fmt(peso)} kg ÷ ${fmt(dd)} doses = ${fmt(v)} mg`);
     } else if (template === 'gotas_kg') {
-        v = Math.ceil(Number((x * peso).toFixed(6)));
-        steps.push(`${fmt(x)} gota/kg × ${fmt(peso)} kg = ${fmt(x * peso)} → ${fmt(v)} gotas`);
+        v = floorTo(x * peso, 0);
+        steps.push(`${fmt(x)} gota/kg × ${fmt(peso)} kg = ${fmt(x * peso)} → ${fmt(v)} gotas (arredondado para baixo)`);
     }
     if (max && v > max && template !== 'gotas_kg') {
         v = max;
@@ -164,8 +170,8 @@ export function explainTemplate(template, params = {}, ctx = {}) {
     }
     if (template === 'ml_conc') {
         const conc = num(params.conc);
-        const ml = Math.round((v / conc) * 10) / 10;
-        steps.push(`${fmt(v)} mg ÷ ${fmt(conc)} mg/mL = ${fmt(ml)} mL`);
+        const ml = floorTo(v / conc, 1);
+        steps.push(`${fmt(v)} mg ÷ ${fmt(conc)} mg/mL = ${fmt(ml)} mL (1 casa decimal, arredondado para baixo)`);
         v = ml;
     }
     out.value = v;
