@@ -1,8 +1,12 @@
 name: Lote de bulas do BulasMed (manual)
 
 # Lê as bulas devagar (5 s entre elas), a IA extrai os campos clínicos e tudo vai para REVISÃO HUMANA
-# na ficha do medicamento ("Sugestões da bula"). Disparo manual apenas. Comece com "Simular".
+# na ficha do medicamento ("Sugestões da bula"). Disparo manual: comece com "Simular".
+# AGENDADO (todo dia ≈ 03:17 BRT): roda sozinho no modo "coletar" (sem IA, custo zero), 200 bulas por vez,
+# só de quem ainda não tem bula no banco (bula_texts). Para desligar: desativar o workflow na aba Actions.
 on:
+  schedule:
+    - cron: '17 6 * * *'
   workflow_dispatch:
     inputs:
       limite:
@@ -21,6 +25,10 @@ on:
         description: 'Só listar a fila, sem ler nem gravar nada (true/false)'
         required: false
         default: 'true'
+
+concurrency:
+  group: bulasmed-lote
+  cancel-in-progress: false
 
 jobs:
   lote:
@@ -53,8 +61,14 @@ jobs:
           echo "Gemini: $([ -n "$G" ] && echo ok || echo AUSENTE) · Claude: $([ -n "$A" ] && echo ok || echo AUSENTE)"
       - name: Rodar o lote
         env:
-          BULA_PROVIDER: ${{ inputs.ia }}
+          BULA_PROVIDER: ${{ inputs.ia || 'coletar' }}
         run: |
-          ARGS="--limit ${{ inputs.limite }} --cap ${{ inputs.teto_reais }}"
-          if [ "${{ inputs.simular }}" = "true" ]; then ARGS="$ARGS --dry"; fi
-          node scripts/bulasmed-lote.mjs $ARGS
+          set -o pipefail
+          # Agendado: `inputs` vem vazio ⇒ coletar, 200, sem simular (os padrões acima valem só no disparo manual).
+          LIMITE="${{ inputs.limite || '200' }}"
+          TETO="${{ inputs.teto_reais || '1' }}"
+          SIMULAR="${{ inputs.simular || 'false' }}"
+          ARGS="--limit $LIMITE --cap $TETO"
+          if [ "$SIMULAR" = "true" ]; then ARGS="$ARGS --dry"; fi
+          node scripts/bulasmed-lote.mjs $ARGS 2>&1 | tee lote.log
+          { echo "## Lote BulasMed ($BULA_PROVIDER, limite $LIMITE, simular $SIMULAR)"; echo '```'; tail -n 25 lote.log; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
