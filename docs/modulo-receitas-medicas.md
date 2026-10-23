@@ -205,12 +205,14 @@ posology: {
 
   | Modelo | Fórmula gerada |
   |---|---|
-  | `mlkg_dose` **mL/kg por dose** (máx. opcional em mL; primeiro da lista e padrão do Σ) | `${arredondar(min(X*peso, MAX), 1)}` ou `${arredondar(X*peso, 1)}` (resultado em mL, 1 casa decimal) |
+  | `mlkg_dose` **mL/kg por dose** (máx. opcional em mL; primeiro da lista e padrão do Σ) | `${piso(arredondar(min(X*peso, MAX)*10, 6))/10}` ou `${piso(arredondar(X*peso*10, 6))/10}` (resultado em mL, 1 casa decimal, **sempre para baixo**) |
   | `mgkg_dose` mg/kg por dose (máx. opcional) | `${min(X*peso, MAX)}` ou `${X*peso}` |
   | `mgkg_dia` mg/kg/dia dividido nas doses do dia | `${min(X*peso/doses_dia, MAX)}` |
-  | `gotas_kg` gotas/kg | `${teto(X*peso)}` |
-  | `ml_conc` dose em mL pela concentração (mg/mL) | `${arredondar(min(X*peso, MAX)/CONC, 1)}` |
+  | `gotas_kg` gotas/kg | `${piso(arredondar(X*peso, 6))}` (inteiro, **sempre para baixo**) |
+  | `ml_conc` dose em mL pela concentração (mg/mL) | `${piso(arredondar(min(X*peso, MAX)/CONC*10, 6))/10}` (mL, 1 casa decimal, **para baixo**) |
   | `livre` | a fórmula digitada |
+
+  **Arredondamento (decisão de 23/10/2026):** os modelos que arredondam (mL e gotas) arredondam **para baixo**, para nunca passar da dose calculada; o `arredondar(…, 6)` interno só elimina o erro de ponto flutuante (sem ele, 5,7 mL poderia virar 5,6). Os modelos em mg não arredondam. Fórmulas já gravadas em receitas/modelos antigos mantêm o texto antigo (`teto`, `arredondar`) e não são reescritas. No Σ (total de embalagens) o arredondamento continua **para cima**, porque é quantidade a dispensar.
 
   `explainTemplate` dá a memória de cálculo ("10 mg/kg × 68 kg = 680 mg → limite 500 mg") e avisa dado faltante.
   Os números entram com ponto na fórmula (dentro de `min` a vírgula separa argumentos).
