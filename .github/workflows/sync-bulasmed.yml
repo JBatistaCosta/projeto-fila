@@ -1,0 +1,51 @@
+name: Sincronizar bulas do BulasMed
+
+# Todo dia baixa do BulasMed (bulas.med.br) a bula dos medicamentos que ainda NÃO têm bula (nem upload, nem ANVISA).
+# Salva em Storage `bulas_externas/` (fora de `bulas/`: NÃO dispara a extração por IA) e grava o link no perfil.
+# Ritmo lento (1 página a cada 2 s), sem usar a busca do site (proibida no robots.txt). Detalhes: docs/bulas-bulasmed.md
+on:
+  schedule:
+    - cron: '17 6 * * *' # ≈ 03:17 no horário de Brasília
+  workflow_dispatch:
+    inputs:
+      limite:
+        description: 'Máximo de páginas do BulasMed lidas nesta execução'
+        type: string
+        default: '200'
+      dry_run:
+        description: 'Só consultar e listar o que seria gravado (não grava nada)'
+        type: boolean
+        default: false
+
+concurrency:
+  group: sync-bulasmed
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Instalar dependências das Functions (firebase-admin)
+        run: npm ci --prefix functions
+
+      - name: Testes da lógica
+        run: node --test scripts/lib/bulasmed.test.mjs
+
+      - name: Autenticar no Google Cloud
+        uses: google-github-actions/auth@v2
+        with:
+          credentials_json: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+
+      - name: Sincronizar
+        run: |
+          set -eu
+          ARGS="--limite ${{ inputs.limite || '200' }}"
+          if [ "${{ inputs.dry_run }}" = "true" ]; then ARGS="$ARGS --dry-run"; fi
+          node scripts/sync-bulasmed.mjs $ARGS

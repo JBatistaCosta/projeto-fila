@@ -274,6 +274,17 @@ export class MedicationProfileModal {
                                         </a>
                                     </div>` : ''
                                 }
+                                ${ps.bulasmed_download_url || ps.bulasmed_url ? `
+                                    <div class="flex items-center gap-2">
+                                        <a href="${escape(ps.bulasmed_download_url || ps.bulasmed_url)}" target="_blank" rel="noopener"
+                                           class="text-amber-400 underline text-xs"
+                                           title="Cópia do BulasMed (registro histórico). Não substitui a bula oficial da ANVISA.">
+                                            📰 Bula BulasMed
+                                            <span class="text-slate-500 text-[10px] ml-1">· referência secundária${ps.bulasmed_match === 'nome' ? ' · conferida só pelo nome' : ''}</span>
+                                        </a>
+                                        ${ps.bulasmed_url ? `<a href="${escape(ps.bulasmed_url)}" target="_blank" rel="noopener" class="text-slate-500 hover:text-slate-300 underline text-[10px]">origem ↗</a>` : ''}
+                                    </div>` : ''
+                                }
                                 ${(() => {
                                     const bulUrl = anvisaBularioUrl(cmed.registro_anvisa);
                                     return bulUrl ? `
@@ -282,7 +293,7 @@ export class MedicationProfileModal {
                                             🔍 Bulário ANVISA ↗
                                         </a>` : '';
                                 })()}
-                                ${!ps.bula_url && !ps.bula_anvisa_url
+                                ${!ps.bula_url && !ps.bula_anvisa_url && !ps.bulasmed_url
                                     ? '<span class="text-slate-500 text-xs">Nenhuma bula vinculada.</span>'
                                     : ''
                                 }
