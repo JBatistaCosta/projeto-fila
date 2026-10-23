@@ -13,6 +13,10 @@ O BulasMed é **referência secundária**: o próprio site diz que a bula é um 
 | Lote | `.github/workflows/bulasmed-lote.yml` + `scripts/bulasmed-lote.mjs` | modo `coletar` copia bulas sem IA (até 500 por rodada e pula as já copiadas); `sem-ia` só mede; `gemini`/`anthropic` extraem sugestões |
 | Barra lateral | `public/src/ui/BulaSidebar.js` | abre ao clicar no card do item na receita |
 
+## Agendamento diário (coletar)
+
+O workflow `bulasmed-lote.yml` roda sozinho **todo dia ≈ 03:17 (Brasília)** no modo **coletar**: sem IA (custo zero), até **200 bulas por vez**, só de quem ainda não tem bula em `bula_texts`, com pausa de 5 s entre pedidos. O resumo aparece na aba Actions (Summary). O disparo manual continua igual (comece em *Simular*). Para desligar o agendamento: Actions → *Lote de bulas do BulasMed* → "…" → *Disable workflow*.
+
 ## Como o pareamento funciona
 
 1. **Nome**: tenta marca, depois substância (`namesForItem`), normalizado sem acento, caixa e parênteses (`bulasmedKey`).
