@@ -125,4 +125,7 @@ if (SEM_IA && relatorio.length) {
 }
 console.log(`\nTerminou (${sum.stoppedBecause}): ${sum.done} extraídas, ${sum.errors} com erro, R$ ${sum.costBrl.toFixed(4)}.`);
 sum.items.filter((i) => !i.ok).forEach((i) => console.log(`ERRO ${i.nome}: ${i.error}`));
-process.exit(sum.done === 0 && sum.errors > 0 ? 1 : 0);
+// Bula com página quase vazia no BulasMed ("Texto muito curto") não é falha do lote: fica na fila e é avisada no log,
+// mas não deixa a rodada vermelha. Só os outros erros contam.
+const errosReais = sum.items.filter((i) => !i.ok && !/^Texto muito curto/.test(i.error || '')).length;
+process.exit(sum.done === 0 && errosReais > 0 ? 1 : 0);
