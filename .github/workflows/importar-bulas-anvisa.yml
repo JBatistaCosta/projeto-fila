@@ -37,7 +37,7 @@ jobs:
         run: npm ci --prefix functions
 
       - name: Testes do leitor de bulas
-        run: node --test scripts/lib/anvisaPdf.test.mjs
+        run: node --test public/src/utils/anvisaPdf.test.mjs
 
       - name: Autenticar no Google Cloud
         uses: google-github-actions/auth@v2

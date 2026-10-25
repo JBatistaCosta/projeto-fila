@@ -1,6 +1,7 @@
-// scripts/lib/anvisaPdf.mjs
+// public/src/utils/anvisaPdf.js
 // Lê o TEXTO de uma bula da Anvisa (PDF baixado à mão e passado por pdftotext) e separa registro, data, público e seções.
 // Sem IA, sem rede e sem Firebase: só regras de texto, para poder testar com node --test.
+// Usado pela tela de importação (navegador) e pelo script/workflow do GitHub (mesmo formato de documento).
 
 export const MAX_CHARS = 900_000; // o documento do Firestore tem teto de 1 MiB
 
@@ -132,4 +133,28 @@ export function mapaDePerfis(perfis) {
         mapa.get(r).push(p.id);
     }
     return mapa;
+}
+
+/**
+ * Documento de `bula_texts` (sem os campos de carimbo: collected_at/run/by, que quem grava acrescenta).
+ * `null` se a bula não tem registro legível (sem ele não há como ligar ao medicamento).
+ */
+export function montarDocumentoBula(parsed, perfisCasados = 0) {
+    if (!parsed?.registros?.length) return null;
+    return {
+        id: docIdAnvisa(parsed.registros[0], parsed.bula_date),
+        data: {
+            source: 'anvisa', url: null, file: parsed.arquivo || null, name: parsed.name || null,
+            manufacturer: parsed.manufacturer || null, audience: parsed.audience, bula_date: parsed.bula_date,
+            sections: parsed.sections, chars: parsed.chars,
+            aliases: parsed.registros.map(aliasDeRegistro), perfis_casados: perfisCasados,
+        },
+    };
+}
+
+/** Situação de um PDF na fila da tela: 'pronto' | 'ja-existe' | 'sem-registro' | 'sem-texto'. */
+export function situacaoDaFila(parsed, jaExiste) {
+    if (!parsed?.registros?.length) return 'sem-registro';
+    if ((parsed.chars || 0) < 300) return 'sem-texto';
+    return jaExiste ? 'ja-existe' : 'pronto';
 }

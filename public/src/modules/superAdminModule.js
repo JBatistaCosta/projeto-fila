@@ -17,6 +17,7 @@ import { HighAlertProfilesPage } from '../ui/HighAlertProfilesPage.js';
 import { SubstancesPage } from '../ui/SubstancesPage.js';
 import { DcbUpdatePage } from '../ui/DcbUpdatePage.js';
 import { BulaLinksPage } from '../ui/BulaLinksPage.js';
+import { BulaAnvisaImportPage } from '../ui/BulaAnvisaImportPage.js';
 import { listPendingReview } from '../services/medicationProfileService.js';
 
 // ─── Estrutura de navegação em grupos ────────────────────────────────────────
@@ -31,6 +32,7 @@ const NAV_GROUPS = [
             { key: 'substances',       label: 'Substâncias',         icon: 'beaker' },
             { key: 'dcb_update',       label: 'Atualizar DCB',       icon: 'clipboard-list' },
             { key: 'bula_links',       label: 'Bulas em lote',        icon: 'file-text' },
+            { key: 'bula_anvisa',      label: 'Bulas da Anvisa',      icon: 'file-text' },
             { key: 'unknown_tokens',   label: 'Tokens parser',       icon: 'help-circle' },
         ],
     },
@@ -257,6 +259,7 @@ function switchTab(tabKey) {
 
     const main = document.getElementById('sa-main');
     if (!main) return;
+    currentPage?.destroy?.(); // ex.: para de vigiar a pasta Downloads ao trocar de aba
 
     if (tabKey === 'medications') {
         currentPage = new MedicationProfilesPage(main, {
@@ -293,6 +296,9 @@ function switchTab(tabKey) {
         currentPage.render();
     } else if (tabKey === 'bula_links') {
         currentPage = new BulaLinksPage(main);
+        currentPage.render();
+    } else if (tabKey === 'bula_anvisa') {
+        currentPage = new BulaAnvisaImportPage(main);
         currentPage.render();
     } else if (tabKey === 'dcb_update') {
         currentPage = new DcbUpdatePage(main);

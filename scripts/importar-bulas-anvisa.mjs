@@ -12,8 +12,8 @@ import { createRequire } from 'module';
 import { parseArgs } from 'util';
 import { execFileSync } from 'node:child_process';
 import { readdirSync, existsSync, appendFileSync } from 'node:fs';
-import { join, basename } from 'node:path';
-import { parseBulaAnvisa, aliasDeRegistro, docIdAnvisa, mapaDePerfis } from './lib/anvisaPdf.mjs';
+import { join } from 'node:path';
+import { parseBulaAnvisa, docIdAnvisa, mapaDePerfis, montarDocumentoBula } from '../public/src/utils/anvisaPdf.js';
 
 const { values: a, positionals } = parseArgs({ options: { gravar: { type: 'boolean', default: false } }, allowPositionals: true, strict: false });
 const PASTA = positionals[0] || 'bulas-anvisa';
@@ -68,11 +68,9 @@ for (const arquivo of pdfs) {
         console.log(`${GRAVAR ? '✔' : '·'} ${arquivo} → bula_texts/${id} · ${r.name} · ${r.audience} · ${r.bula_date || 'sem data'} · registros ${r.registros.join(', ')} · ${r.sections.length} seções · ${r.chars} caracteres · atende ${casados.length} perfil(is)${r.avisos.length ? ' · avisos: ' + r.avisos.join('; ') : ''}`);
         linhas.push(`| ${arquivo} | ${r.name} | ${r.registros.join(', ')} | ${r.bula_date || '—'} · ${r.sections.length} seções · atende ${casados.length} perfil(is) |`);
         if (GRAVAR) {
-            await db.collection('bula_texts').doc(id).set({
-                source: 'anvisa', url: null, file: basename(arquivo), name: r.name || null, manufacturer: r.manufacturer || null,
-                audience: r.audience, bula_date: r.bula_date, sections: r.sections, chars: r.chars,
-                aliases: r.registros.map(aliasDeRegistro), perfis_casados: casados.length,
-                collected_at: admin.firestore.FieldValue.serverTimestamp(), run: 'github-actions',
+            const doc = montarDocumentoBula(r, casados.length);
+            await db.collection('bula_texts').doc(doc.id).set({
+                ...doc.data, collected_at: admin.firestore.FieldValue.serverTimestamp(), run: 'github-actions',
             });
             stats.gravados++;
         }
