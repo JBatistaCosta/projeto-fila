@@ -81,7 +81,11 @@ async function extract(medId, url) {
         const { id, data } = buildBulaDocument(page, url);
         const FV = admin.firestore.FieldValue;
         // recoletar: grava por cima mas soma os apelidos que o documento já tinha
-        const doc = RECOLETAR ? { ...data, aliases: FV.arrayUnion(...data.aliases), recollected_at: FV.serverTimestamp() } : { ...data, collected_at: FV.serverTimestamp() };
+        // (arrayUnion exige ao menos 1 item: sem apelido novo, o campo `aliases` nem entra no merge e o antigo fica)
+        const { aliases, ...resto } = data;
+        const doc = RECOLETAR
+            ? { ...resto, ...(aliases.length ? { aliases: FV.arrayUnion(...aliases) } : {}), recollected_at: FV.serverTimestamp() }
+            : { ...data, collected_at: FV.serverTimestamp() };
         await db.collection('bula_texts').doc(id).set({ ...doc, run: 'github-actions' }, { merge: RECOLETAR });
         console.log(`   ${page.name || id} · ${page.audience} · ${data.sections.length} seções · ${data.chars} caracteres`);
         return { cost_brl: 0, bula_date: page.bulaDate };
