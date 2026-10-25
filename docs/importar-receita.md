@@ -19,6 +19,9 @@ Botão **📥 IMPORTAR** na tela de receita (módulo da unidade e módulo Prescr
 ## O que o interpretador do Memed faz
 Texto do botão **Copiar para prontuário** do Memed: `Nome: ...` e itens `N - Marca [concentração], Forma (embalagem) - 1 embalagem` com a posologia na linha seguinte. A posologia vem pronta do Memed e é mantida como está; o total é a quantidade de embalagens. O texto **não traz o princípio ativo**, então o item só vira controlado/tarja se for vinculado ao catálogo (aviso em cada item). Sem concentração no texto, o vínculo só é marcado sozinho se um único candidato do catálogo conferir nome e forma. O nome do paciente aparece como informação e não é importado.
 
+## O que o interpretador do próprio sistema faz
+Lê a saída do botão **Copiar texto** (`receitaTexto.js`): `N. Nome concentração ..... quantidade` e a posologia recuada na linha seguinte. Posologia e quantidade vêm como estão no texto (incluindo "Usar por N dias" e "Uso contínuo"); item sem pontilhado fica sem total, com aviso. Observações da receita (linhas sem número) **não** são importadas: aparecem como aviso. Teste de ida e volta com `receitaParaTexto`.
+
 ## Como acrescentar um formato
 Incluir um registro em `FORMATOS` (`id`, `nome`, `detectar(texto)` → nota 0–1, `interpretar(texto)` → `{ receitas, avisos }`) reaproveitando `montarItem`, e testes com um exemplo real em `public/src/utils/fixtures/`.
 
@@ -28,5 +31,6 @@ Incluir um registro em `FORMATOS` (`id`, `nome`, `detectar(texto)` → nota 0–
 ## Limites conhecidos
 - Só PEC e Memed (texto de prontuário) por enquanto.
 - O vínculo só marca sozinho quando nome, concentração (500 mg não casa com 500 mg/mL) e forma conferem; a lista mostra o genérico primeiro e sem linhas repetidas.
+- **Apelidos de nome** (`nomesAlternativos`): o catálogo lista a insulina humana NPH como "Insulina Isofana" e a Regular como "Insulina Humana" (conferido em `simulacao-ativos.csv`). A busca também usa esses nomes, mas o vínculo achado só por apelido **nunca é marcado sozinho**: o médico escolhe. Para outro caso parecido, acrescentar em `nomesAlternativos`.
 - Vínculo com o catálogo não testado com banco real (só com resultados simulados).
 - Não importa dados do paciente (nome, CPF...), só medicações.

@@ -42,6 +42,16 @@ export function queryTermFor(entry) {
     return String(entry?.nome || '').replace(/\s*\+\s*/g, ' ').trim();
 }
 
+/**
+ * Identificadores do catálogo de ativos (`active_catalog`) a partir dos nomes dos ativos de um produto:
+ * `ativos_ids` = um `a_<slug>` por ativo; `associacao_id` = `x_<slug>__<slug>` (ordem alfabética, como em
+ * functions/catalogoAtivos.js) quando há 2 ou mais, senão null. É o que a receita e os modelos guardam no item.
+ */
+export function idsDosAtivos(ativosNomes) {
+    const keys = [...new Set((ativosNomes || []).map(slug))].filter(Boolean).sort((a, b) => a.localeCompare(b));
+    return { ativos_ids: keys.map((k) => `a_${k}`), associacao_id: keys.length > 1 ? `x_${keys.join('__')}` : null };
+}
+
 /** Chaves (slugs) dos ativos que a ficha exige. */
 function entryKeys(entry) {
     if (entry.kind === 'associacao') return (entry.membros || []).map((m) => String(m).replace(/^a_/, ''));
@@ -73,7 +83,7 @@ export function genericPresentations(entry, products, max = 12) {
         .slice(0, max)
         .map(({ p, count }) => ({
             id: p.id,
-            data: { ...p.data, name: entry.nome, trade_name: null, registro_anvisa: null, ean_list: null, generic_count: count },
+            data: { ...p.data, name: entry.nome, trade_name: null, registro_anvisa: null, ean_list: null, generic_count: count, ativo_catalogo_id: entry.id || null },
         }));
 }
 
@@ -104,7 +114,7 @@ export function genericizeResults(results, catalog) {
         if (g) { g.count += 1; continue; }
         const item = {
             ...r,
-            data: { ...r.data, name: entry.nome, trade_name: null, registro_anvisa: null, ean_list: null, generic_count: 1 },
+            data: { ...r.data, name: entry.nome, trade_name: null, registro_anvisa: null, ean_list: null, generic_count: 1, ativo_catalogo_id: entry.id || null },
         };
         groups.set(key, { item, count: 1 });
         out.push(item);

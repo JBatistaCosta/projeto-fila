@@ -205,12 +205,14 @@ posology: {
 
   | Modelo | Fórmula gerada |
   |---|---|
-  | `mlkg_dose` **mL/kg por dose** (máx. opcional em mL; primeiro da lista e padrão do Σ) | `${arredondar(min(X*peso, MAX), 1)}` ou `${arredondar(X*peso, 1)}` (resultado em mL, 1 casa decimal) |
+  | `mlkg_dose` **mL/kg por dose** (máx. opcional em mL; primeiro da lista e padrão do Σ) | `${piso(arredondar(min(X*peso, MAX)*10, 6))/10}` ou `${piso(arredondar(X*peso*10, 6))/10}` (resultado em mL, 1 casa decimal, **sempre para baixo**) |
   | `mgkg_dose` mg/kg por dose (máx. opcional) | `${min(X*peso, MAX)}` ou `${X*peso}` |
   | `mgkg_dia` mg/kg/dia dividido nas doses do dia | `${min(X*peso/doses_dia, MAX)}` |
-  | `gotas_kg` gotas/kg | `${teto(X*peso)}` |
-  | `ml_conc` dose em mL pela concentração (mg/mL) | `${arredondar(min(X*peso, MAX)/CONC, 1)}` |
+  | `gotas_kg` gotas/kg | `${piso(arredondar(X*peso, 6))}` (inteiro, **sempre para baixo**) |
+  | `ml_conc` dose em mL pela concentração (mg/mL) | `${piso(arredondar(min(X*peso, MAX)/CONC*10, 6))/10}` (mL, 1 casa decimal, **para baixo**) |
   | `livre` | a fórmula digitada |
+
+  **Arredondamento (decisão de 23/10/2026):** os modelos que arredondam (mL e gotas) arredondam **para baixo**, para nunca passar da dose calculada; o `arredondar(…, 6)` interno só elimina o erro de ponto flutuante (sem ele, 5,7 mL poderia virar 5,6). Os modelos em mg não arredondam. Fórmulas já gravadas em receitas/modelos antigos mantêm o texto antigo (`teto`, `arredondar`) e não são reescritas. No Σ (total de embalagens) o arredondamento continua **para cima**, porque é quantidade a dispensar.
 
   `explainTemplate` dá a memória de cálculo ("10 mg/kg × 68 kg = 680 mg → limite 500 mg") e avisa dado faltante.
   Os números entram com ponto na fórmula (dentro de `min` a vírgula separa argumentos).
@@ -655,3 +657,11 @@ Efeito no corpus (24.664 apresentações, pesadas pela frequência): sem forma r
 Na **receita e na tela** (`NOME_RECEITA`): forma curta; a via só aparece quando acrescenta (não é oral, não é a natural da forma: "Creme" já é cutâneo; "Supositório" já é retal) e **concorda em gênero** ("Gel tópico", "Pomada oftálmica", "Spray inalatório"; antes saía "Creme cutânea"). Abreviação crua da CMED sem forma reconhecida ("Cx FR Vd Amb X 5 mL") não é impressa; só "Injetável" quando dá para afirmar; texto já legível (catálogo local) continua como veio.
 
 **Manutenção:** ao mexer nos dicionários, alterar as duas cópias e subir `DICT_VERSION`; o teste `presentationParser.test.mjs` compara dicionários e resultados dos dois analisadores em todo o corpus. O backend só passa a gravar o `parsed` novo no próximo *reparse* (`cmedReparse`) depois de um deploy das Functions; o frontend já usa o novo analisador no deploy do hosting.
+
+## Identificadores guardados no item (receita e modelo)
+Item escolhido no catálogo guarda em `item.catalog` (invisível ao médico; modelos copiam o item inteiro):
+- `id`: código do medicamento (`medication_profiles/{med_id}`); `source`, `registro_anvisa` etc. como antes.
+- `ativos_ids`: um `a_<slug>` por ativo (de `regexmed.ativos`, sem veículo); `associacao_id`: `x_<slug>__<slug>` quando há 2+ ativos. São os ids de `active_catalog` (`functions/catalogoAtivos.js`; paridade conferida em `genericSearch.test.mjs`).
+- `ativo_catalogo_id`: ficha do catálogo de ativos quando o item foi escolhido "por princípio ativo (genérico)".
+- `primary_substance_id` e `substance_ids`: ids da coleção `substances` (`cmed.*`, preenchidos pelo backfill).
+Itens de texto livre e receitas/modelos antigos não têm esses campos (continuam válidos); não há migração automática.

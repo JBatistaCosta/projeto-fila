@@ -1,6 +1,7 @@
 // Medicamento escolhido no catálogo para um item da receita.
 // O código do medicamento (`id`) fica guardado no item (`item.catalog.id`), invisível ao médico,
-// e é o que mantém o item "vinculado" ao banco de dados. Os dados de exibição ficam em `item.display`.
+// e é o que mantém o item "vinculado" ao banco de dados. Junto vão os identificadores das substâncias
+// (`ativos_ids`, `associacao_id`, `ativo_catalogo_id`, `primary_substance_id`, `substance_ids`). Os dados de exibição ficam em `item.display`.
 import { medDisplayLines, NOME_RECEITA } from './medDisplay.js';
 import { getTarjaInfo, getReceitaBadge } from './controlType.js';
 
@@ -15,6 +16,7 @@ export function getTherapeuticClassShort(therapeuticClass) {
 export function pickedMedFromDataset(ds = {}) {
     let display = null;
     try { display = JSON.parse(ds.display || 'null'); } catch (_) { /* dado inválido: sem exibição extra */ }
+    const lista = (t) => String(t || '').split('|').map((x) => x.trim()).filter(Boolean);
     return {
         id:                ds.id || null,
         source:            ds.source || null,
@@ -23,6 +25,12 @@ export function pickedMedFromDataset(ds = {}) {
         therapeutic_class: (ds.therapeuticClass || '').trim() || null,
         is_high_alert:     ds.isHighAlert === 'true',
         hospital_only:     ds.hospitalOnly === 'true',
+        // identificadores das substâncias: ativos no catálogo de ativos (a_..., x_...) e na coleção `substances`
+        ativos_ids:           lista(ds.ativosIds),
+        associacao_id:        (ds.associacaoId || '').trim() || null,
+        ativo_catalogo_id:    (ds.ativoCatalogoId || '').trim() || null,
+        primary_substance_id: (ds.primarySubstanceId || '').trim() || null,
+        substance_ids:        lista(ds.substanceIds),
         display,
     };
 }

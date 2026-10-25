@@ -31,7 +31,7 @@ function start(port = PORT) {
  // avaliador simples só para o teste (no app quem avalia é o FormulaEngine)
  window.panel = bindPosologyBlocks(app, {
    getContext: () => window.ctx,
-   previewFormula: (f, extra) => { try { const e = f.slice(2, -1); const v = new Function('min','teto','peso','anos','doses_dia', 'return (' + e + ')')(Math.min, Math.ceil, window.ctx.peso, window.ctx.anos, extra.doses_dia); return { text: String(v).replace('.', ','), problems: [] }; } catch (err) { return { text: '', problems: ['Erro na fórmula'] }; } },
+   previewFormula: (f, extra) => { try { const e = f.slice(2, -1); const v = new Function('min','teto','piso','arredondar','peso','anos','doses_dia', 'return (' + e + ')')(Math.min, Math.ceil, Math.floor, (x, d = 0) => Math.round(x * 10 ** d) / 10 ** d, window.ctx.peso, window.ctx.anos, extra.doses_dia); return { text: String(v).replace('.', ','), problems: [] }; } catch (err) { return { text: '', problems: ['Erro na fórmula'] }; } },
    onHelp: () => { window.helpOpened = true; },
  });
  bindMatrixPicker(app, { kind: 'total', hiddenId: 'input-med-unit' });
@@ -209,16 +209,16 @@ await menu.locator('[data-pb-act="tpl"][data-v="mlkg_dose"]').click();
 await menu.locator('[data-pb-input="sp:x"]').fill('0,5');
 await menu.locator('[data-pb-input="sp:max"]').fill('15');
 let o9b = await sigmaOut();
-assert.ok(o9b.includes('${arredondar(min(0.5*peso, 15), 1)}'), o9b);
+assert.ok(o9b.includes('${piso(arredondar(min(0.5*peso, 15)*10, 6))/10}'), o9b);
 assert.ok(o9b.includes('0,5 mL/kg × 68 kg = 34 mL → limite 15 mL'), o9b);
 await menu.locator('[data-pb-input="sp:max"]').fill('');
 await pg.evaluate(() => { window.ctx = { peso: 36.5, anos: 8, meses: 96, hasAge: true }; });
 await menu.locator('[data-pb-input="sp:x"]').fill('0,5');
 o9b = await sigmaOut();
-assert.ok(o9b.includes('0,5 mL/kg × 36,5 kg = 18,25 mL → 18,3 mL (1 casa decimal)'), o9b);
+assert.ok(o9b.includes('0,5 mL/kg × 36,5 kg = 18,25 mL → 18,2 mL (1 casa decimal, arredondado para baixo)'), o9b);
 await shot('10-sigma-ml-kg');
 await menu.locator('[data-pb-act="sigma-apply"]').click();
-assert.equal((await read()).dose.qty, '${arredondar(0.5*peso, 1)}');
+assert.equal((await read()).dose.qty, '${piso(arredondar(0.5*peso*10, 6))/10}');
 assert.equal((await read()).dose.unit, 'comprimido');
 await pg.evaluate(() => { window.ctx = { peso: 68, anos: 42, meses: 504, hasAge: true }; });
 console.log('9b) mL/kg primeiro modelo OK');
