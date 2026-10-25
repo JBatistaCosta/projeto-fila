@@ -1,0 +1,52 @@
+name: Importar bulas da Anvisa (PDFs enviados à mão)
+
+# Manual. Lê os PDFs da pasta bulas-anvisa/ (baixados pelo navegador no Bulário da Anvisa), extrai o texto SEM IA
+# e grava no banco de bulas (bula_texts), pelo número de registro. NÃO acessa o site da Anvisa (ele bloqueia robôs).
+# Comece com "gravar" desligado (simulação: lista o que faria e não grava nada).
+on:
+  workflow_dispatch:
+    inputs:
+      gravar:
+        description: 'Gravar no banco de bulas (false = só simular)'
+        type: boolean
+        default: false
+      pasta:
+        description: 'Pasta com os PDFs'
+        type: string
+        default: 'bulas-anvisa'
+
+concurrency:
+  group: importar-bulas-anvisa
+  cancel-in-progress: false
+
+jobs:
+  importar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Instalar pdftotext
+        run: command -v pdftotext >/dev/null || (sudo apt-get update -qq && sudo apt-get install -y -qq poppler-utils)
+
+      - name: Instalar dependências das Functions (firebase-admin)
+        run: npm ci --prefix functions
+
+      - name: Testes do leitor de bulas
+        run: node --test scripts/lib/anvisaPdf.test.mjs
+
+      - name: Autenticar no Google Cloud
+        uses: google-github-actions/auth@v2
+        with:
+          credentials_json: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+
+      - name: Importar
+        run: |
+          set -eu
+          ARGS="${{ inputs.pasta || 'bulas-anvisa' }}"
+          if [ "${{ inputs.gravar }}" = "true" ]; then ARGS="$ARGS --gravar"; fi
+          node scripts/importar-bulas-anvisa.mjs $ARGS

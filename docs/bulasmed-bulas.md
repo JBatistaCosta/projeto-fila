@@ -17,6 +17,12 @@ O BulasMed é **referência secundária**: o próprio site diz que a bula é um 
 
 O workflow `bulasmed-lote.yml` roda sozinho **todo dia ≈ 03:17 (Brasília)** no modo **coletar**: sem IA (custo zero), até **200 bulas por vez**, só de quem ainda não tem bula em `bula_texts`, com pausa de 5 s entre pedidos. O resumo aparece na aba Actions (Summary). O disparo manual continua igual (comece em *Simular*). Para desligar o agendamento: Actions → *Lote de bulas do BulasMed* → "…" → *Disable workflow*.
 
+## Bulas da Anvisa baixadas à mão (fonte oficial)
+
+O Bulário da Anvisa bloqueia acesso automático e **não se contorna bloqueio**. Por isso a importação é manual: você baixa o PDF da bula profissional pelo navegador e o envia para `bulas-anvisa/` (passo a passo em `bulas-anvisa/README.md`); o workflow **Importar bulas da Anvisa** (`importar-bulas-anvisa.yml`) roda `scripts/importar-bulas-anvisa.mjs`, que usa `pdftotext` e as regras de `scripts/lib/anvisaPdf.mjs` (registro, data de aprovação, público, seções "1. INDICAÇÕES"…), sem IA. Cada bula vira um documento `bula_texts/anvisa_{registro9}_{aaaammdd}` (`source: 'anvisa'`, `aliases: ['anvisa_reg_{registro9}']`). Padrão do workflow é **simular** (não grava).
+
+Na receita, `BulaSidebar.js` procura primeiro a bula da Anvisa pelo registro do item (`item.catalog.registro_anvisa`, `anvisaAliasForItem` em `bulaLookup.js`); se existir, mostra "Bula · Anvisa (fonte oficial)"; se não, segue o BulasMed como antes. PDF sem número de registro legível não é importado.
+
 ## Como o pareamento funciona
 
 1. **Nome**: tenta marca, depois substância (`namesForItem`), normalizado sem acento, caixa e parênteses (`bulasmedKey`).

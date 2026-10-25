@@ -34,6 +34,15 @@ export function bulaAlternativas(item, variantes, prefixo) {
     return bulasmedCandidatas(variantes, namesForItem(item)).map(([resto, label]) => ({ url: prefixo + resto, label: label || 'Bula' }));
 }
 
+/**
+ * Apelido da bula da Anvisa importada à mão (banco de bulas, `aliases`): "anvisa_reg_" + 9 primeiros dígitos
+ * do registro do catálogo (item.catalog.registro_anvisa). null se o item não veio do catálogo ou o registro é curto.
+ */
+export function anvisaAliasForItem(item) {
+    const d = String(item?.catalog?.registro_anvisa ?? '').replace(/\D/g, '');
+    return d.length >= 9 ? `anvisa_reg_${d.slice(0, 9)}` : null;
+}
+
 /** "…/bula/1496990/toragesic-sublingual.htm" → "1496990". */
 export function bulaIdFromUrl(url, prefixo) {
     const u = String(url ?? '');
