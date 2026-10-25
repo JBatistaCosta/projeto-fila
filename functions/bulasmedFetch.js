@@ -147,6 +147,9 @@ function splitSections(fullText) {
 }
 
 /** Documento do banco de bulas (coleção bula_texts), a partir do resultado de fetchBulasmed. */
+// Versão da limpeza do texto: 2 = sem o número do glossário (25/10/2026). O lote "recoletar" refaz as menores.
+const TEXT_VERSION = 2;
+
 function buildBulaDocument(page, requestedUrl) {
     const id = bulaIdFromUrl(page.url);
     const reqId = bulaIdFromUrl(requestedUrl || page.requestedUrl || page.url);
@@ -163,6 +166,7 @@ function buildBulaDocument(page, requestedUrl) {
             sections,
             chars: sections.reduce((n, x) => n + x.text.length, 0),
             aliases: reqId && reqId !== id ? [reqId] : [],
+            text_version: TEXT_VERSION,
         },
     };
 }
@@ -199,4 +203,4 @@ async function fetchBulasmed(url, fetchImpl = fetch, { preferProfessional = true
     return page;
 }
 
-module.exports = { PREFIXO, isBulasmedUrl, htmlToText, parseBulasmedHtml, selectSensitiveSections, fetchBulasmed, bulaIdFromUrl, splitSections, buildBulaDocument };
+module.exports = { PREFIXO, TEXT_VERSION, isBulasmedUrl, htmlToText, parseBulasmedHtml, selectSensitiveSections, fetchBulasmed, bulaIdFromUrl, splitSections, buildBulaDocument };
