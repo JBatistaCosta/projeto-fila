@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
-import { slug, matchCatalog, genericPresentations, queryTermFor, genericizeResults } from './genericSearch.js';
+import { slug, matchCatalog, genericPresentations, queryTermFor, genericizeResults, idsDosAtivos } from './genericSearch.js';
 import { profileToMedData } from './profileAdapter.js';
 
 const require = createRequire(import.meta.url);
@@ -82,4 +82,22 @@ test('genericizeResults: marca vira o ativo, apresentações iguais se juntam, s
         ['5', 'Amoxicilina + Clavulanato', 1], ['6', 'Chá X', undefined], ['7', 'Sem ativo', undefined],
     ]);
     assert.equal(out[0].data.trade_name, null);
+});
+
+test('idsDosAtivos gera os mesmos ids que o Sync grava em active_catalog', () => {
+    const back = require('../../../functions/catalogoAtivos.js');
+    const ativos = [{ nome: 'Clavulanato de Potássio', tipo: 'ativo' }, { nome: 'Amoxicilina', tipo: 'ativo' }];
+    const mapa = new Map();
+    back.coletarFichas(ativos, mapa);
+    const { ativos_ids, associacao_id } = idsDosAtivos(ativos.map((a) => a.nome));
+    assert.deepEqual([...mapa.keys()].sort(), [...ativos_ids, associacao_id].sort());
+    assert.deepEqual(idsDosAtivos(['Dipirona']), { ativos_ids: ['a_dipirona'], associacao_id: null });
+    assert.deepEqual(idsDosAtivos([]), { ativos_ids: [], associacao_id: null });
+});
+
+test('apresentação genérica carrega o id da ficha do catálogo de ativos', () => {
+    const rows = genericPresentations({ id: 'a_dipirona', kind: 'ativo', nome: 'Dipirona' }, [
+        { id: 'm1', data: { concentration: '500 mg', form: 'comprimido', ativos_nomes: ['Dipirona'] } },
+    ]);
+    assert.equal(rows[0].data.ativo_catalogo_id, 'a_dipirona');
 });

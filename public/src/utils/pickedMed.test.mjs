@@ -65,3 +65,24 @@ test('getTherapeuticClassShort remove o código numérico', () => {
     assert.equal(getTherapeuticClassShort('Analgésicos'), 'Analgésicos');
     assert.equal(getTherapeuticClassShort(null), '');
 });
+
+test('guarda os identificadores das substâncias junto do código do medicamento', () => {
+    const p = pickedMedFromDataset({
+        ...dataset, ativosIds: 'a_amoxicilina|a_clavulanato_de_potassio', associacaoId: 'x_a_amoxicilina__a_clavulanato_de_potassio',
+        ativoCatalogoId: 'x_a_amoxicilina__a_clavulanato_de_potassio', primarySubstanceId: 'dcb_0040', substanceIds: 'dcb_0040|der_clavulanato',
+    });
+    assert.deepEqual(p.ativos_ids, ['a_amoxicilina', 'a_clavulanato_de_potassio']);
+    assert.equal(p.associacao_id, 'x_a_amoxicilina__a_clavulanato_de_potassio');
+    assert.equal(p.primary_substance_id, 'dcb_0040');
+    assert.deepEqual(p.substance_ids, ['dcb_0040', 'der_clavulanato']);
+    // item salvo (receita/modelo) volta com os mesmos identificadores ao editar
+    const { display: d, ...catalog } = p;
+    assert.deepEqual(restorePickedMed({ name: 'x', display: d, catalog, isObs: false }), p);
+});
+
+test('sem identificadores de substância: listas vazias e null (receitas antigas continuam válidas)', () => {
+    const p = pickedMedFromDataset(dataset);
+    assert.deepEqual(p.ativos_ids, []);
+    assert.equal(p.associacao_id, null);
+    assert.deepEqual(p.substance_ids, []);
+});
