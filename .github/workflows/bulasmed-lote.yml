@@ -10,7 +10,7 @@ on:
   workflow_dispatch:
     inputs:
       limite:
-        description: 'Quantas bulas processar (1 a 200; até 500 em coletar e 1000 em recoletar)'
+        description: 'Quantas bulas processar (1 a 200; até 1000 em coletar e recoletar)'
         required: false
         default: '10'
       teto_reais:
@@ -18,7 +18,7 @@ on:
         required: false
         default: '1'
       ia:
-        description: 'IA do lote: gemini, anthropic, auto (roteamento da configuração) sem-ia (só baixa e mede as bulas; não grava nada) coletar (baixa a bula inteira, sem IA, e guarda no banco de bulas; limite até 500) ou recoletar (baixa de novo as bulas já guardadas com limpeza antiga, ex.: número do glossário; limite até 1000)'
+        description: 'IA do lote: gemini, anthropic, auto (roteamento da configuração) sem-ia (só baixa e mede as bulas; não grava nada) coletar (baixa a bula inteira, sem IA, e guarda no banco de bulas; limite até 1000) ou recoletar (baixa de novo as bulas já guardadas com limpeza antiga, ex.: número do glossário; limite até 1000)'
         required: false
         default: 'gemini'
       simular:

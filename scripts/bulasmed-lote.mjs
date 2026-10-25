@@ -17,7 +17,7 @@ process.env.FIREBASE_CONFIG ??= JSON.stringify({ projectId: 'fila-atendimento-47
 process.env.GCLOUD_PROJECT ??= 'fila-atendimento-472912';
 
 const { values: a } = parseArgs({ options: { limit: { type: 'string', default: '10' }, cap: { type: 'string', default: '1' }, dry: { type: 'boolean', default: false } }, strict: false });
-const limit = Math.max(1, Math.min(process.env.BULA_PROVIDER === 'recoletar' ? 1000 : process.env.BULA_PROVIDER === 'coletar' ? 500 : 200, Number(a.limit) || 10));
+const limit = Math.max(1, Math.min(['coletar', 'recoletar'].includes(process.env.BULA_PROVIDER) ? 1000 : 200, Number(a.limit) || 10));
 const cap = Math.max(0.1, Number(a.cap) || 1);
 // BULA_PROVIDER=gemini|anthropic força a IA do lote; vazio = roteamento da configuração
 // BULA_PROVIDER=sem-ia: só baixa e recorta as bulas e mostra o relatório (nada de IA, nada gravado)
