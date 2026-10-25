@@ -6,6 +6,8 @@
 // Resultado: { ...cmed, name, trade_name (os do sistema), unit_volume, package_factor }
 // Perfil inativo (saiu da planilha CMED mais nova) não aparece na busca: devolve null.
 
+import { idsDosAtivos } from './genericSearch.js';
+
 export const PROFILE_FIELD_PREFIX = 'cmed.';
 
 export function profileToMedData(profile) {
@@ -20,6 +22,8 @@ export function profileToMedData(profile) {
     const unitVolume = uv && uv.value != null && uv.unit ? `${uv.value}${uv.unit}` : null;
     const packageFactor = parsed?.unit_quantity?.value ?? 1;
 
+    const ativosNomes = Array.isArray(rx.ativos) ? rx.ativos.filter(a => a?.nome && a.tipo !== 'veiculo').map(a => a.nome) : [];
+
     return {
         ...cmed,
         name: rx.name ?? cmed.name ?? null,
@@ -27,7 +31,9 @@ export function profileToMedData(profile) {
         unit_volume: cmed.unit_volume ?? unitVolume,
         package_factor: cmed.package_factor ?? packageFactor,
         // nomes dos princípios ativos (regexmed.ativos): base da busca por genérico (utils/genericSearch.js)
-        ativos_nomes: Array.isArray(rx.ativos) ? rx.ativos.filter(a => a?.nome && a.tipo !== 'veiculo').map(a => a.nome) : [],
+        ativos_nomes: ativosNomes,
+        // identificadores desses ativos no catálogo de ativos (a_..., x_...): vão para o item da receita/modelo
+        ...idsDosAtivos(ativosNomes),
         is_compound: Array.isArray(cmed.substances_detailed) ? cmed.substances_detailed.length >= 2 : false,
     };
 }

@@ -38,3 +38,15 @@ test('sem regexmed cai no nome da CMED', () => {
     const p = base(); delete p.regexmed;
     assert.equal(profileToMedData(p).name, 'DIPIRONA; CAFEINA');
 });
+
+test('perfil com ativos: devolve os identificadores do catálogo de ativos (a_..., x_... em ordem alfabética)', () => {
+    const d = profileToMedData({ cmed: { name: 'X' }, regexmed: { ativos: [
+        { nome: 'Clavulanato de Potássio', tipo: 'ativo' }, { nome: 'Amoxicilina', tipo: 'ativo' }, { nome: 'Água', tipo: 'veiculo' },
+    ] } });
+    assert.deepEqual(d.ativos_ids, ['a_amoxicilina', 'a_clavulanato_de_potassio']);
+    assert.equal(d.associacao_id, 'x_amoxicilina__clavulanato_de_potassio');
+    const um = profileToMedData({ cmed: { name: 'X' }, regexmed: { ativos: [{ nome: 'Dipirona', tipo: 'ativo' }] } });
+    assert.deepEqual(um.ativos_ids, ['a_dipirona']);
+    assert.equal(um.associacao_id, null);
+    assert.deepEqual(profileToMedData({ cmed: { name: 'X' } }).ativos_ids, []);
+});

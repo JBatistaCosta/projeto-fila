@@ -61,6 +61,11 @@ export function candidatosDoCatalogo(it, resultados, { resolveControlType, forma
                     therapeutic_class: (v.therapeutic_class || '').trim() || null,
                     is_high_alert: !!v.is_high_alert,
                     hospital_only: !!v.hospital_only,
+                    ativos_ids: Array.isArray(v.ativos_ids) ? v.ativos_ids : [],
+                    associacao_id: v.associacao_id || null,
+                    ativo_catalogo_id: v.ativo_catalogo_id || null,
+                    primary_substance_id: v.primary_substance_id || null,
+                    substance_ids: Array.isArray(v.substance_ids) ? v.substance_ids : [],
                 },
             },
         };

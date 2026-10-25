@@ -811,6 +811,9 @@ export class PrescriptionModal {
                                  data-therapeutic-class="${esc(v.therapeutic_class)}"
                                  data-is-high-alert="${v.is_high_alert ? 'true' : 'false'}"
                                  data-hospital-only="${v.hospital_only ? 'true' : 'false'}"
+                                 data-ativos-ids="${esc((v.ativos_ids || []).join('|'))}" data-associacao-id="${esc(v.associacao_id)}"
+                                 data-ativo-catalogo-id="${esc(v.ativo_catalogo_id)}" data-primary-substance-id="${esc(v.primary_substance_id)}"
+                                 data-substance-ids="${esc((v.substance_ids || []).join('|'))}"
                                  data-display="${esc(JSON.stringify(buildMedDisplay(v) || null))}"
                                  data-special="${isSpec}" data-id="${esc(id)}" data-source="${esc(source)}">
                                 <div class="flex items-center justify-between gap-2">
