@@ -102,3 +102,15 @@ test('banco de bulas: divide por seções sem perder texto e monta o documento c
     assert.equal(data.source, 'bulasmed');
     assert.equal(data.sections.length, 5);
 });
+
+test('número do glossário do BulasMed (<sup class="tip">) some; sobrescrito comum e doses ficam', () => {
+    // trecho real da bula do Venclexta (bulas.med.br/p/bulas-de-medicamentos/bula/1366288/venclexta.htm)
+    const html = '<p>Venclexta&reg; em monoterapia est&aacute; indicado para o tratamento da <span tip="" tipWidth="450" class="postTip word_cnt_8587418_41">Leucemia</span><sup class="tip" onclick="document.location.hash=\'#tooltip_leucemia\'; return false;">1</sup> Linfoc&iacute;tica Cr&ocirc;nica (LLC)</p>'
+        + '<p>inibidor de receptor de <span class="postTip word_cnt_8587418_64">c&eacute;lula</span><sup class="tip" onclick="document.location.hash=\'#tooltip_celula\'; return false;">2</sup> B (BCRi); dose de 400 mg; 1,5 m<sup>2</sup></p>';
+    const txt = htmlToText(html);
+    assert.match(txt, /tratamento da Leucemia Linfocítica Crônica/);
+    assert.match(txt, /receptor de célula B \(BCRi\)/);
+    assert.ok(!/Leucemia 1|célula 2/.test(txt));
+    assert.match(txt, /400 mg/);
+    assert.match(txt, /m 2/);
+});

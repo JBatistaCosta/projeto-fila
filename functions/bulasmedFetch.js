@@ -32,6 +32,9 @@ function htmlToText(html) {
     return decodeEntities(
         html
             .replace(/<(script|style)[\s\S]*?<\/\1>/gi, ' ')
+            // número do glossário do BulasMed (<sup class="tip">2</sup> depois da palavra explicada): sem o balão
+            // ele não tem sentido e virava "célula 2"; outros sobrescritos (m², 10⁹) ficam
+            .replace(/<sup\b[^>]*\bclass="[^"]*\btip\b[^"]*"[^>]*>[\s\S]*?<\/sup>/gi, '')
             .replace(/<\/(p|div|h[1-6]|li|tr|table|ul|ol)>|<br\s*\/?>/gi, '\n')
             .replace(/<[^>]+>/g, ' ')
     )
