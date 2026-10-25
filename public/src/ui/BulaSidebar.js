@@ -8,9 +8,17 @@ import {
     doc, getDoc, collection, query, where, limit, getDocs,
 } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
 import { escapeHtml as esc } from '../utils/escapeHtml.js';
-import { bulaUrlForItem, bulaIdFromUrl, formatBulaDate, filterSections, namesForItem, bulaAlternativas } from '../utils/bulaLookup.js';
+import { bulaUrlForItem, bulaIdFromUrl, formatBulaDate, filterSections, namesForItem, bulaAlternativas, anvisaAliasForItem } from '../utils/bulaLookup.js';
 
 const PANEL_ID = 'bula-sidebar';
+
+/** Bula da Anvisa importada à mão (PDF), pelo apelido anvisa_reg_<registro>; a mais recente se houver mais de uma. */
+async function loadAnvisaDoc(alias) {
+    const r = await getDocs(query(collection(db, 'bula_texts'), where('aliases', 'array-contains', alias), limit(5)));
+    const docs = r.docs.map((d) => ({ id: d.id, ...d.data() })).filter((d) => d.source === 'anvisa');
+    docs.sort((a, b) => String(b.bula_date || '').localeCompare(String(a.bula_date || '')));
+    return docs[0] || null;
+}
 
 /** Bula do banco pelo número do endereço; aceita também o número da versão do paciente (apelido). */
 async function loadBulaDoc(id) {
@@ -38,11 +46,12 @@ export function closeBulaSidebar() {
     document.getElementById(PANEL_ID)?.classList.add('translate-x-full');
 }
 
-function header(title, subtitle) {
+function header(title, subtitle, fonte = 'bulasmed') {
+    const rotulo = fonte === 'anvisa' ? 'Bula · Anvisa (fonte oficial)' : 'Bula · referência secundária (BulasMed)';
     return `
     <div class="flex items-start justify-between gap-3 p-4 border-b bg-slate-50">
         <div class="min-w-0">
-            <div class="text-[10px] uppercase tracking-wide text-slate-400 font-bold">Bula · referência secundária (BulasMed)</div>
+            <div class="text-[10px] uppercase tracking-wide text-slate-400 font-bold">${rotulo}</div>
             <h2 class="text-lg font-bold text-slate-800 leading-tight break-words">${esc(title)}</h2>
             ${subtitle ? `<div class="text-xs text-slate-500 mt-0.5">${subtitle}</div>` : ''}
         </div>
@@ -52,6 +61,9 @@ function header(title, subtitle) {
 
 const AVISO = `<div class="mx-4 mt-3 text-[11px] leading-snug text-amber-800 bg-amber-50 border border-amber-200 rounded p-2">
     Texto copiado do BulasMed, que o descreve como registro histórico. Não substitui a bula oficial nem a avaliação do médico: confira sempre na bula da Anvisa.</div>`;
+
+const AVISO_ANVISA = `<div class="mx-4 mt-3 text-[11px] leading-snug text-sky-800 bg-sky-50 border border-sky-200 rounded p-2">
+    Texto do PDF da bula baixado do Bulário da Anvisa e importado pela equipe. Confira sempre a versão vigente no Bulário da Anvisa; não substitui a avaliação do médico.</div>`;
 
 function renderSections(panel, bula) {
     const body = panel.querySelector('#bula-sidebar-body');
@@ -75,6 +87,27 @@ export async function openBulaSidebar(item, urlEscolhida) {
     requestAnimationFrame(() => panel.classList.remove('translate-x-full'));
 
     try {
+        // Fonte oficial primeiro: bula da Anvisa importada para o registro do item (se o usuário não escolheu outra do BulasMed).
+        const aliasAnvisa = urlEscolhida ? null : anvisaAliasForItem(item);
+        const anvisa = aliasAnvisa ? await loadAnvisaDoc(aliasAnvisa).catch(() => null) : null;
+        if (anvisa) {
+            const selos = [
+                anvisa.audience === 'profissional' ? 'Bula do profissional' : 'Bula do paciente',
+                anvisa.bula_date ? `aprovada em ${formatBulaDate(anvisa.bula_date)}` : null,
+                anvisa.manufacturer || null,
+            ].filter(Boolean).map(esc).join(' · ');
+            panel.innerHTML = header(anvisa.name || titulo, selos, 'anvisa') + AVISO_ANVISA + `
+                <div class="px-4 pt-3 flex items-center gap-2">
+                    <input id="bula-sidebar-busca" type="search" placeholder="Buscar na bula (ex.: gravidez, dose, interação)"
+                        class="flex-1 min-w-0 border rounded px-2 py-1.5 text-sm" autocomplete="off">
+                    <a href="https://consultas.anvisa.gov.br/#/bulario/" target="_blank" rel="noopener" class="shrink-0 text-xs underline text-blue-600" title="Abrir o Bulário Eletrônico da Anvisa">Bulário ↗</a>
+                </div>
+                <div id="bula-sidebar-body" class="flex-1 overflow-y-auto p-4"></div>`;
+            panel.querySelector('#bula-sidebar-close').onclick = closeBulaSidebar;
+            panel.querySelector('#bula-sidebar-busca').addEventListener('input', () => renderSections(panel, anvisa));
+            renderSections(panel, anvisa);
+            return;
+        }
         const [{ BULASMED_INDEX, BULASMED_PREFIXO }, { BULASMED_VARIANTES }] = await Promise.all([
             import('../data/bulasmedIndex.js'), import('../data/bulasmedVariantes.js'),
         ]);

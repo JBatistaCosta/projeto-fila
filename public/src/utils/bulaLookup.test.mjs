@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { namesForItem, bulaUrlForItem, bulaIdFromUrl, formatBulaDate, filterSections } from './bulaLookup.js';
+import { namesForItem, bulaUrlForItem, bulaIdFromUrl, formatBulaDate, filterSections, anvisaAliasForItem } from './bulaLookup.js';
 
 const P = 'https://x/bula/';
 const INDEX = { cozaar: '10/cozaar.htm', losartana: '11/losartana.htm' };
@@ -45,4 +45,12 @@ test('bulaUrlForItem com variantes: escolhe a bula pela apresentação do item',
     assert.deepEqual(bulaAlternativas(item, vars, P).map((a) => a.label), ['Comprimido', 'Pó para suspensão oral']);
     assert.deepEqual(bulaAlternativas({ display: { brand: 'Outro' } }, vars, P), []);
     assert.match(presentationHint(item), /suspensão/);
+});
+
+test('anvisaAliasForItem: registro do catálogo vira o apelido da bula da Anvisa', () => {
+    assert.equal(anvisaAliasForItem({ catalog: { registro_anvisa: '1211004330012' } }), 'anvisa_reg_121100433');
+    assert.equal(anvisaAliasForItem({ catalog: { registro_anvisa: '1.2110.0433' } }), 'anvisa_reg_121100433');
+    assert.equal(anvisaAliasForItem({ catalog: { registro_anvisa: '1234' } }), null);
+    assert.equal(anvisaAliasForItem({ catalog: null }), null);
+    assert.equal(anvisaAliasForItem({}), null);
 });
