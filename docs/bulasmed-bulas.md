@@ -24,6 +24,8 @@ Exemplo: "Atak Clav" tem duas bulas no BulasMed, "(Comprimido)" e "(Pó para sus
 
 ## Limites conhecidos
 
+- Glossário do BulasMed: palavras explicadas em balão trazem um número de referência (`<sup class="tip">2</sup>`). `htmlToText` (`functions/bulasmedFetch.js`) tira esse número desde 25/10/2026; bulas coletadas antes disso guardam "célula 2" e só ficam limpas se forem coletadas de novo.
+
 - O pareamento é por texto; não há checagem rigorosa de dose ou forma, e nomes sem apresentação parecida caem na bula padrão.
 - Uma ficha por grupo de substância é processada no lote; apresentações diferentes do mesmo grupo abrem a bula certa na barra lateral, mas só a primeira é buscada pelo lote.
 - Bula do paciente costuma ter poucas seções (1 a 4); a do profissional tem 12 a 13. O lote prefere a do profissional quando existe.
