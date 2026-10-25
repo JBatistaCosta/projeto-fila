@@ -114,3 +114,8 @@ test('número do glossário do BulasMed (<sup class="tip">) some; sobrescrito co
     assert.match(txt, /400 mg/);
     assert.match(txt, /m 2/);
 });
+
+test('tabela: células da linha ficam separadas por " | " e cada linha na sua linha', () => {
+    const t = htmlToText('<table><tr><th>Idade</th><th>Dose</th></tr><tr><td>Adulto</td><td>400 mg</td></tr></table>');
+    assert.equal(t, 'Idade | Dose\nAdulto | 400 mg');
+});

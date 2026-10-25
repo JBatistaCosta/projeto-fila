@@ -35,6 +35,8 @@ function htmlToText(html) {
             // número do glossário do BulasMed (<sup class="tip">2</sup> depois da palavra explicada): sem o balão
             // ele não tem sentido e virava "célula 2"; outros sobrescritos (m², 10⁹) ficam
             .replace(/<sup\b[^>]*\bclass="[^"]*\btip\b[^"]*"[^>]*>[\s\S]*?<\/sup>/gi, '')
+            // tabela: células da mesma linha separadas por " | " (sem isso "Dose 400 mg 20 mg" perde as colunas)
+            .replace(/<\/t[dh]>\s*(?=<t[dh]\b)/gi, ' | ')
             .replace(/<\/(p|div|h[1-6]|li|tr|table|ul|ol)>|<br\s*\/?>/gi, '\n')
             .replace(/<[^>]+>/g, ' ')
     )
