@@ -19,9 +19,19 @@ O workflow `bulasmed-lote.yml` roda sozinho **todo dia ≈ 03:17 (Brasília)** n
 
 ## Bulas da Anvisa baixadas à mão (fonte oficial)
 
-O Bulário da Anvisa bloqueia acesso automático e **não se contorna bloqueio**. Por isso a importação é manual: você baixa o PDF da bula profissional pelo navegador e o envia para `bulas-anvisa/` (passo a passo em `bulas-anvisa/README.md`); o workflow **Importar bulas da Anvisa** (`importar-bulas-anvisa.yml`) roda `scripts/importar-bulas-anvisa.mjs`, que usa `pdftotext` e as regras de `scripts/lib/anvisaPdf.mjs` (registro, data de aprovação, público, seções "1. INDICAÇÕES"…), sem IA. Cada bula vira um documento `bula_texts/anvisa_{registro9}_{aaaammdd}` (`source: 'anvisa'`, `aliases: ['anvisa_reg_{registro9}']`). Padrão do workflow é **simular** (não grava).
+O Bulário da Anvisa **bloqueia acesso automático** e **não pode ser embutido** em outro site (`X-Frame-Options: SAMEORIGIN`); não se contorna bloqueio. Por isso **não há navegador embutido**: você navega no Bulário numa aba ao lado, baixa a "Bula do profissional" (PDF) e o sistema importa na hora.
 
-Na receita, `BulaSidebar.js` procura primeiro a bula da Anvisa pelo registro do item (`item.catalog.registro_anvisa`, `anvisaAliasForItem` em `bulaLookup.js`); se existir, mostra "Bula · Anvisa (fonte oficial)"; se não, segue o BulasMed como antes. PDF sem número de registro legível não é importado.
+**Caminho principal — tela no sistema:** Super Admin › Catálogo › **Bulas da Anvisa** (`BulaAnvisaImportPage.js`).
+- Arraste um ou vários PDFs (ou "Escolher PDFs…"). O PDF é lido **no navegador** com pdf.js (`public/assets/pdfjs/`, carregado só nessa tela; `pdfTexto.js`), **sem IA** e sem enviar o arquivo a servidor.
+- A fila mostra nome, registro, data, público, nº de seções, quantos medicamentos do catálogo a bula atende e a situação: **Pronto** (já marcado), **Já importada** (só regrava se você marcar), **Sem registro legível** ou **PDF sem texto** (não dá para importar). Nada é salvo sem o clique em **Salvar selecionados**.
+- **Vigiar pasta Downloads** (só Chrome/Edge, File System Access): escolha a pasta uma vez; PDFs novos que caírem nela entram na fila sozinhos (os antigos são ignorados). A permissão vale só para a sessão.
+- Na ficha do medicamento, o link **"📥 Bulário ANVISA ↗ (baixar bula)"** abre o Bulário já buscando aquele medicamento (genérico pela substância, marca pelo nome) e lembra de importar o PDF.
+
+**Caminho em lote (alternativa):** PDFs na pasta `bulas-anvisa/` + workflow **Importar bulas da Anvisa** (`importar-bulas-anvisa.yml`, `scripts/importar-bulas-anvisa.mjs`, usa `pdftotext`; simula por padrão). Útil para muitos arquivos de uma vez.
+
+**Formato (os dois caminhos usam `public/src/utils/anvisaPdf.js`):** leitor de registro (9 dígitos), data de aprovação, público e seções ("1. INDICAÇÕES"…); cada bula vira `bula_texts/anvisa_{registro9}_{aaaammdd}` (`source: 'anvisa'`, `aliases: ['anvisa_reg_{registro9}']`; reimportar o mesmo PDF sobrescreve). PDF sem número de registro legível não é importado.
+
+Na receita, `BulaSidebar.js` procura primeiro a bula da Anvisa pelo registro do item (`item.catalog.registro_anvisa`, `anvisaAliasForItem` em `bulaLookup.js`); se existir, mostra "Bula · Anvisa (fonte oficial)"; senão, segue o BulasMed.
 
 ## Como o pareamento funciona
 

@@ -1,4 +1,6 @@
-# Bulas da Anvisa (PDFs baixados à mão)
+# Bulas da Anvisa (PDFs baixados à mão) — caminho em LOTE pelo GitHub
+
+> **Caminho mais prático:** no sistema, Super Admin › Catálogo › **Bulas da Anvisa** (arrastar os PDFs ou vigiar a pasta Downloads; veja `docs/bulasmed-bulas.md`). Esta pasta + workflow serve para importar **muitos** arquivos de uma vez.
 
 Esta pasta recebe os PDFs de bula que **você baixa pelo navegador** no Bulário da Anvisa. O sistema **não acessa** o site da Anvisa (ele bloqueia robôs). O workflow **Importar bulas da Anvisa** lê os PDFs daqui, extrai o texto (sem IA, sem custo) e grava no banco de bulas. Na receita, o card do medicamento passa a mostrar a bula **da Anvisa** (fonte oficial) no lugar da do BulasMed.
 

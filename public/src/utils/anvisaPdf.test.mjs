@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import * as a from './anvisaPdf.mjs';
+import * as a from './anvisaPdf.js';
 
 // Trecho no formato do pdftotext de uma bula profissional da Anvisa (modelo real, encurtado).
 const BULA = `Meronem® I.V.
@@ -91,4 +91,19 @@ test('texto gigante é cortado com aviso', () => {
     const r = a.parseBulaAnvisa(grande);
     assert.ok(r.chars <= a.MAX_CHARS);
     assert.ok(r.avisos.some((x) => /cortado/.test(x)));
+});
+
+test('montarDocumentoBula e situacaoDaFila', () => {
+    const r = a.parseBulaAnvisa(BULA, 'meronem.pdf');
+    const d = a.montarDocumentoBula(r, 3);
+    assert.equal(d.id, 'anvisa_121100433_20260930');
+    assert.equal(d.data.source, 'anvisa');
+    assert.deepEqual(d.data.aliases, ['anvisa_reg_121100433']);
+    assert.equal(d.data.perfis_casados, 3);
+    assert.equal(d.data.file, 'meronem.pdf');
+    assert.equal(a.montarDocumentoBula(a.parseBulaAnvisa('Texto sem registro. '.repeat(40))), null);
+    assert.equal(a.situacaoDaFila(r, false), 'pronto');
+    assert.equal(a.situacaoDaFila(r, true), 'ja-existe');
+    assert.equal(a.situacaoDaFila({ registros: [], chars: 999 }, false), 'sem-registro');
+    assert.equal(a.situacaoDaFila({ registros: ['121100433'], chars: 10 }, false), 'sem-texto');
 });

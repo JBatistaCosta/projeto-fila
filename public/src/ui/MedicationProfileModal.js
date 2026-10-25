@@ -291,9 +291,10 @@ export class MedicationProfileModal {
                                             : (cmed.trade_name || cmed.name)
                                     );
                                     return bulUrl ? `
-                                        <a href="${escape(bulUrl)}" target="_blank" rel="noopener"
-                                           class="text-slate-400 hover:text-slate-200 underline text-xs">
-                                            🔍 Bulário ANVISA ↗
+                                        <a id="mp-bulario-link" href="${escape(bulUrl)}" target="_blank" rel="noopener"
+                                           class="text-slate-400 hover:text-slate-200 underline text-xs"
+                                           title="Abre o Bulário da Anvisa já buscando este medicamento. Baixe a bula do profissional e importe em Catálogo › Bulas da Anvisa.">
+                                            📥 Bulário ANVISA ↗ (baixar bula)
                                         </a>` : '';
                                 })()}
                                 <span id="mp-bulasmed-slot"></span>
@@ -453,6 +454,11 @@ export class MedicationProfileModal {
             } catch (err) {
                 bulaStatus.textContent = `✗ ${err.message}`;
             }
+        });
+
+        // "Bulário ANVISA": abre o site (aba nova) e lembra de importar o PDF baixado (o site não pode ser embutido nem lido por robô)
+        modal.querySelector('#mp-bulario-link')?.addEventListener('click', () => {
+            bulaStatus.textContent = 'Baixe a "Bula do profissional" (PDF) e arraste em Catálogo › Bulas da Anvisa (ou deixe a pasta Downloads vigiada).';
         });
 
         // "Vincular PDF ANVISA" — só obtém a URL, sem download nem Storage
