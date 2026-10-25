@@ -17,13 +17,16 @@ process.env.FIREBASE_CONFIG ??= JSON.stringify({ projectId: 'fila-atendimento-47
 process.env.GCLOUD_PROJECT ??= 'fila-atendimento-472912';
 
 const { values: a } = parseArgs({ options: { limit: { type: 'string', default: '10' }, cap: { type: 'string', default: '1' }, dry: { type: 'boolean', default: false } }, strict: false });
-const limit = Math.max(1, Math.min(process.env.BULA_PROVIDER === 'coletar' ? 500 : 200, Number(a.limit) || 10));
+const limit = Math.max(1, Math.min(['coletar', 'recoletar'].includes(process.env.BULA_PROVIDER) ? 500 : 200, Number(a.limit) || 10));
 const cap = Math.max(0.1, Number(a.cap) || 1);
 // BULA_PROVIDER=gemini|anthropic força a IA do lote; vazio = roteamento da configuração
 // BULA_PROVIDER=sem-ia: só baixa e recorta as bulas e mostra o relatório (nada de IA, nada gravado)
 const SEM_IA = process.env.BULA_PROVIDER === 'sem-ia';
 // BULA_PROVIDER=coletar: baixa a bula inteira (sem IA) e guarda em bula_texts, o banco que a barra lateral da receita mostra
-const COLETAR = process.env.BULA_PROVIDER === 'coletar';
+// BULA_PROVIDER=recoletar: baixa de novo as bulas já guardadas em bula_texts com limpeza antiga (text_version menor)
+// e regrava por cima (mantém os apelidos). Mesmo ritmo lento; não lê os medicamentos.
+const RECOLETAR = process.env.BULA_PROVIDER === 'recoletar';
+const COLETAR = process.env.BULA_PROVIDER === 'coletar' || RECOLETAR;
 const FORCE_PROVIDER = ['gemini', 'anthropic'].includes(process.env.BULA_PROVIDER) ? process.env.BULA_PROVIDER : undefined;
 
 const admin = require('../functions/node_modules/firebase-admin');
@@ -33,14 +36,14 @@ const db = admin.firestore();
 const { BULASMED_INDEX, BULASMED_PREFIXO } = await import('../public/src/data/bulasmedIndex.js');
 const { BULASMED_VARIANTES } = await import('../public/src/data/bulasmedVariantes.js');
 const { pickCandidates, runBatch } = await import('../public/src/utils/bulasmedBatch.js');
-const { fetchBulasmed, selectSensitiveSections, buildBulaDocument, bulaIdFromUrl } = require('../functions/bulasmedFetch.js');
+const { fetchBulasmed, selectSensitiveSections, buildBulaDocument, bulaIdFromUrl, TEXT_VERSION } = require('../functions/bulasmedFetch.js');
 const { runExtraction } = require('../functions/bulaPipeline.js');
 
 // ── fila ──
 const perfis = [];
 let last = null;
 const LIMITE_PERFIS = COLETAR ? 20000 : 1500;
-while (perfis.length < LIMITE_PERFIS) {
+while (!RECOLETAR && perfis.length < LIMITE_PERFIS) {
     let q = db.collection('medication_profiles').orderBy('__name__').limit(300)
         .select('substance_group_id', 'cmed.name', 'cmed.trade_name', 'cmed.product_type', 'bula_extraction.status', 'bula_extraction.source.type');
     if (last) q = q.startAfter(last);
@@ -52,11 +55,15 @@ while (perfis.length < LIMITE_PERFIS) {
 }
 // Na coleta, o que já passou pela IA não conta: o banco de bulas é outro. Pula só as bulas já coletadas.
 const jaColetadas = new Set();
-if (COLETAR) {
+const antigas = [];
+if (RECOLETAR) {
+    const snap = await db.collection('bula_texts').select('url', 'name', 'text_version').get();
+    snap.docs.forEach((d) => { if ((d.get('text_version') || 1) < TEXT_VERSION && d.get('url')) antigas.push({ medId: d.id, url: d.get('url'), nome: d.get('name') || d.id }); });
+} else if (COLETAR) {
     const snap = await db.collection('bula_texts').select('aliases').get();
     snap.docs.forEach((d) => { jaColetadas.add(d.id); (d.get('aliases') || []).forEach((x) => jaColetadas.add(x)); });
 }
-const fila = pickCandidates(COLETAR ? perfis.map(({ bula_extraction, ...p }) => p) : perfis, BULASMED_INDEX, BULASMED_PREFIXO, BULASMED_VARIANTES)
+const fila = RECOLETAR ? antigas : pickCandidates(COLETAR ? perfis.map(({ bula_extraction, ...p }) => p) : perfis, BULASMED_INDEX, BULASMED_PREFIXO, BULASMED_VARIANTES)
     .filter((c) => !COLETAR || !jaColetadas.has(bulaIdFromUrl(c.url)));
 console.log(`Perfis lidos: ${perfis.length} · na fila: ${fila.length} · lote: ${Math.min(limit, fila.length)} · teto R$ ${cap}`);
 if (a.dry) {
@@ -72,7 +79,10 @@ async function extract(medId, url) {
         const page = await fetchBulasmed(url);
         if (page.text.length < 200) throw new Error(`Texto muito curto (${page.text.length}).`);
         const { id, data } = buildBulaDocument(page, url);
-        await db.collection('bula_texts').doc(id).set({ ...data, collected_at: admin.firestore.FieldValue.serverTimestamp(), run: 'github-actions' });
+        const FV = admin.firestore.FieldValue;
+        // recoletar: grava por cima mas soma os apelidos que o documento já tinha
+        const doc = RECOLETAR ? { ...data, aliases: FV.arrayUnion(...data.aliases), recollected_at: FV.serverTimestamp() } : { ...data, collected_at: FV.serverTimestamp() };
+        await db.collection('bula_texts').doc(id).set({ ...doc, run: 'github-actions' }, { merge: RECOLETAR });
         console.log(`   ${page.name || id} · ${page.audience} · ${data.sections.length} seções · ${data.chars} caracteres`);
         return { cost_brl: 0, bula_date: page.bulaDate };
     }

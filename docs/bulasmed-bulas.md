@@ -44,7 +44,7 @@ Exemplo: "Atak Clav" tem duas bulas no BulasMed, "(Comprimido)" e "(Pó para sus
 
 ## Limites conhecidos
 
-- Glossário do BulasMed: palavras explicadas em balão trazem um número de referência (`<sup class="tip">2</sup>`). `htmlToText` (`functions/bulasmedFetch.js`) tira esse número desde 25/10/2026; bulas coletadas antes disso guardam "célula 2" e só ficam limpas se forem coletadas de novo.
+- Glossário do BulasMed: palavras explicadas em balão trazem um número de referência (`<sup class="tip">2</sup>`). `htmlToText` (`functions/bulasmedFetch.js`) tira esse número desde 25/10/2026; bulas coletadas antes disso guardam "célula 2" (sem `text_version` ou com valor menor que 2). Para limpá-las: workflow "Lote de bulas do BulasMed", IA = `recoletar` (comece com Simular = true para ver quantas são); ele baixa de novo só essas, no mesmo ritmo lento (5 s entre bulas), grava por cima e mantém os apelidos. Rodar de novo até a fila zerar (até 500 por vez).
 
 - O pareamento é por texto; não há checagem rigorosa de dose ou forma, e nomes sem apresentação parecida caem na bula padrão.
 - Uma ficha por grupo de substância é processada no lote; apresentações diferentes do mesmo grupo abrem a bula certa na barra lateral, mas só a primeira é buscada pelo lote.

@@ -18,7 +18,7 @@ on:
         required: false
         default: '1'
       ia:
-        description: 'IA do lote: gemini, anthropic, auto (roteamento da configuração) sem-ia (só baixa e mede as bulas; não grava nada) ou coletar (baixa a bula inteira, sem IA, e guarda no banco de bulas; limite até 500)'
+        description: 'IA do lote: gemini, anthropic, auto (roteamento da configuração) sem-ia (só baixa e mede as bulas; não grava nada) coletar (baixa a bula inteira, sem IA, e guarda no banco de bulas; limite até 500) ou recoletar (baixa de novo as bulas já guardadas com limpeza antiga, ex.: número do glossário; limite até 500)'
         required: false
         default: 'gemini'
       simular:
