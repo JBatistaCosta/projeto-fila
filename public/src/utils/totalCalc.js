@@ -5,6 +5,25 @@
 
 import { DOSE_UNITS, countDoses, dosesPerDayOf } from './posology.js';
 import { PRESC_UNITS, inferPrescUnit } from './prescUnits.js';
+import { getListaCode } from './controlType.js';
+
+// Uso contínuo não tem duração: o total sugerido cobre o tratamento máximo que a receita pode prescrever
+// (Portaria SVS/MS 344/98, conforme resumo do CRF-SP; conferir a versão vigente da norma). Fácil de ajustar: mude os números abaixo.
+export const MAX_DAYS_BY_LISTA = { A1: 30, A2: 30, A3: 30, B1: 60, B2: 30, C1: 60, C2: 30, C5: 60 };
+export const MAX_DAYS_SIBUTRAMINA = 60;        // exceção da lista B2
+export const MAX_DAYS_LONG_TERM_C1 = 180;      // antiparkinsonianos e anticonvulsivantes (C1)
+export const MAX_DAYS_OTHER = 30;              // C3, C4, demais controlados e receita comum (a norma não fixa limite: 30 por cautela)
+
+/**
+ * Dias de tratamento que o Total cobre em uso contínuo, conforme a lista do medicamento.
+ * @param {{ control_type?: string, therapeutic_class?: string, name?: string, display?: object }} med
+ */
+export function maxTreatmentDays(med) {
+    const lista = getListaCode(med?.control_type);
+    if (lista === 'B2' && /sibutramina/i.test(`${med?.name || ''} ${JSON.stringify(med?.display || '')}`)) return MAX_DAYS_SIBUTRAMINA;
+    if (lista === 'C1' && /anticonvuls|antiparkinson/i.test(med?.therapeutic_class || '')) return MAX_DAYS_LONG_TERM_C1;
+    return MAX_DAYS_BY_LISTA[lista] ?? MAX_DAYS_OTHER;
+}
 
 const fmt = (n) => new Intl.NumberFormat('pt-BR', { maximumFractionDigits: 2, useGrouping: false }).format(n);
 const plural = (unit, qty) => {
@@ -34,14 +53,19 @@ export function parsePackVolume(display) {
 
 /**
  * Calcula o Total sugerido.
- * @param {{ posology: object, doseValue: number, display?: object|null }} input
- *   posology: estrutura validada; doseValue: dose numérica (já resolvida se era fórmula)
+ * @param {{ posology: object, doseValue: number, display?: object|null, med?: object }} input
+ *   posology: estrutura validada; doseValue: dose numérica (já resolvida se era fórmula);
+ *   med: medicamento escolhido (tarja/lista, classe), define os dias cobertos em uso contínuo
  * @returns {{ ok: boolean, qty: number|null, unit: string, memory: string, message: string,
  *             vars: { dose: number, doses_dia: number|null, dias: number|null, doses_total: number|null, volume_embalagem: number|null } }}
  */
-export function computeTotal({ posology, doseValue, display = null } = {}) {
+export function computeTotal({ posology, doseValue, display = null, med = null } = {}) {
     const dose = Number(doseValue);
-    const cd = countDoses(posology);
+    const continuous = posology?.duration?.unit === 'continuo';
+    const contDays = continuous ? maxTreatmentDays(med) : null;
+    const cd = countDoses(continuous
+        ? { ...posology, duration: { unit: 'dias', value: String(contDays) } }
+        : posology);
     const pack = parsePackVolume(display);
     const vars = {
         dose: dose > 0 ? dose : 0,
@@ -53,13 +77,14 @@ export function computeTotal({ posology, doseValue, display = null } = {}) {
     const fail = (message) => ({ ok: false, qty: null, unit: '', memory: '', message, vars });
 
     if (!posology?.dose?.unit || !(dose > 0)) return fail('Preencha a dose (quantidade e unidade) para calcular o total.');
-    if (!cd) return fail('Defina a frequência e a duração (ou dose única) para calcular o total. Uso contínuo não tem total fixo.');
+    if (!cd) return fail('Defina a frequência e a duração (ou dose única) para calcular o total. Em uso contínuo, o total cobre o prazo máximo da receita (conforme a lista do medicamento).');
 
     const unit = posology.dose.unit;
     const totalDose = Number((dose * cd.doses).toFixed(6));
     const du = DOSE_UNITS.find(u => u.value === unit);
     const doseText = `${fmt(dose)} ${dose > 1 && du ? du.plural : unit}`;
     const dosesText = `${fmt(cd.doses)} ${cd.doses === 1 ? 'dose' : 'doses'}`;
+    const contNote = continuous && cd.days ? ` (uso contínuo: ${contDays} dias, prazo máximo da receita; ajuste se o médico decidir outro)` : '';
 
     // unidades contáveis (comprimido, cápsula, ampola...): o total é o número de unidades
     if (du?.pack) {
@@ -67,7 +92,7 @@ export function computeTotal({ posology, doseValue, display = null } = {}) {
         const totalText = `${fmt(totalDose)} ${totalDose > 1 ? du.plural : du.value}`;
         return {
             ok: true, qty, unit: du.pack, vars,
-            memory: `${doseText} × ${dosesText} = ${totalText}` + (qty !== totalDose ? ` → ${qty} ${plural(du.pack, qty)} (arredondado para cima)` : ''),
+            memory: `${doseText} × ${dosesText} = ${totalText}` + (qty !== totalDose ? ` → ${qty} ${plural(du.pack, qty)} (arredondado para cima)` : '') + contNote,
             message: '',
         };
     }
@@ -80,7 +105,7 @@ export function computeTotal({ posology, doseValue, display = null } = {}) {
         const packName = packUnit === 'embalagem' || packUnit === 'comprimido' || packUnit === 'cápsula' ? (unit === 'mL' ? 'frasco' : 'bisnaga') : packUnit;
         return {
             ok: true, qty, unit: packName, vars,
-            memory: `${doseText} × ${dosesText} = ${fmt(totalDose)} ${unit} ÷ ${fmt(pack.value)} ${unit} por ${packName} = ${fmt(raw)} → ${qty} ${plural(packName, qty)} (arredondado para cima)`,
+            memory: `${doseText} × ${dosesText} = ${fmt(totalDose)} ${unit} ÷ ${fmt(pack.value)} ${unit} por ${packName} = ${fmt(raw)} → ${qty} ${plural(packName, qty)} (arredondado para cima)` + contNote,
             message: '',
         };
     }
@@ -89,7 +114,7 @@ export function computeTotal({ posology, doseValue, display = null } = {}) {
     if (unit === 'mL' || unit === 'g') {
         return {
             ok: true, qty: totalDose, unit, vars,
-            memory: `${doseText} × ${dosesText} = ${fmt(totalDose)} ${unit}. O catálogo não informa o tamanho da embalagem: ajuste a fórmula se quiser o total em frascos.`,
+            memory: `${doseText} × ${dosesText} = ${fmt(totalDose)} ${unit}. O catálogo não informa o tamanho da embalagem: ajuste a fórmula se quiser o total em frascos.` + contNote,
             message: '',
         };
     }

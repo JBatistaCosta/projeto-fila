@@ -494,7 +494,7 @@ export class PrescriptionModal {
             doseText = r.text;
         }
         const doseValue = parseFloat(doseText.replace(',', '.'));
-        return { posology, doseValue, display: this._pickedMed?.display || null, problems: [] };
+        return { posology, doseValue, display: this._pickedMed?.display || null, med: this._pickedMed, problems: [] };
     }
 
     enableFormulaPreview(input, previewId) {
@@ -1815,7 +1815,7 @@ export class PrescriptionModal {
             // Total vazio: calcula a partir da posologia estruturada e da embalagem (sugestão com a conta à mostra)
             if (!String(processedTotal || '').trim() && posology) {
                 const doseValue = parseFloat(String(posology.dose?.qty ?? '').replace(',', '.'));
-                const t = computeTotal({ posology, doseValue, display: pickedDisplayForTotal });
+                const t = computeTotal({ posology, doseValue, display: pickedDisplayForTotal, med: this._pickedMed });
                 if (t.ok) {
                     processedTotal = composeTotalString(String(t.qty), t.unit);
                     total = processedTotal;
