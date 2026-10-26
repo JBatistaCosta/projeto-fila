@@ -1,0 +1,33 @@
+name: Simular ativo principal das substâncias (somente leitura)
+
+# Lê os nomes do catálogo RegexMed, aplica as regras de ativo principal e gera CSVs para revisão. Não grava nada no banco.
+on:
+  workflow_dispatch:
+  push:
+    branches: [claude/project-thread-eifl33]   # temporário: rodar a simulação (só leitura) antes de juntar o PR
+    paths: ['scripts/simular-ativo-principal.mjs', 'public/src/utils/ativoPrincipal.js', '.github/workflows/simular-ativo-principal.yml']
+
+jobs:
+  simular:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Instalar dependências das Functions
+        working-directory: functions
+        run: npm ci
+      - name: Autenticar no Google Cloud
+        uses: google-github-actions/auth@v2
+        with:
+          credentials_json: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+      - name: Rodar a simulação
+        run: node scripts/simular-ativo-principal.mjs
+      - uses: actions/upload-artifact@v4
+        with:
+          name: simulacao-ativo-principal
+          path: |
+            simulacao-ativo-principal.csv
+            prefixos-de-sal.csv
