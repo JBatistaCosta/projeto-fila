@@ -54,3 +54,6 @@ Página própria: `public/prescricao.html` (código em `public/src/prescricaoApp
 
 ## Limpar receita (ainda não finalizada)
 Botão "🗑 LIMPAR RECEITA" na receita (`PrescriptionModal.clearPrescription`) e "🗑 Limpar prescrição" na barra do paciente da prescrição hospitalar (`HospitalPrescriptionModal.clearPrescription`). Pede confirmação, tira todos os itens e o rascunho guardado no navegador; peso, altura, alergias e demais dados do paciente continuam. Documentos já emitidos (QR) não são apagados.
+
+## Nascimento editável e botões compactos (out/2026)
+Na área do paciente da receita o campo **Nascimento** agora é um seletor de data visível (`#presc-dob`, antes era escondido) com a idade ao lado (`#presc-age`); serve para a receita avulsa e atualiza as fórmulas por idade. Os botões "Limpar" e "Recalcular" da barra inferior ficaram pequenos (texto curto; a explicação está no `title`).

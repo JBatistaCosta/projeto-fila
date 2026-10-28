@@ -300,7 +300,7 @@ export class PrescriptionModal {
             if (el && el.value) { el.value = ''; el.dispatchEvent(new Event('input', { bubbles: true })); el.dispatchEvent(new Event('change', { bubbles: true })); }
         });
         const dob = document.getElementById('presc-dob');
-        if (dob) { dob.value = ''; if (dob.previousElementSibling) dob.previousElementSibling.textContent = ''; }
+        if (dob) { dob.value = ''; const idade = document.getElementById('presc-age'); if (idade) idade.textContent = ''; }
         this.updateRequirementsNote?.();
     }
 
@@ -317,7 +317,7 @@ export class PrescriptionModal {
         const dob = document.getElementById('presc-dob');
         if (dob) {
             dob.value = p.birthdate || '';
-            const idade = dob.previousElementSibling;   // o texto da idade fica ao lado do campo escondido
+            const idade = document.getElementById('presc-age');
             if (idade) idade.textContent = p.birthdate ? this.calculateDisplayAge(p.birthdate) : '';
         }
         if (p.passaporte) {
@@ -348,6 +348,13 @@ export class PrescriptionModal {
             if (el) { el.addEventListener('input', update); el.addEventListener('change', update); }
         });
         update();
+        // Data de nascimento digitada à mão (ex.: receita avulsa): atualiza a idade mostrada
+        const dob = document.getElementById('presc-dob');
+        if (dob) {
+            const mostrarIdade = () => { const idade = document.getElementById('presc-age'); if (idade) idade.textContent = dob.value ? this.calculateDisplayAge(dob.value) : ''; this.updateRequirementsNote?.(); };
+            dob.addEventListener('input', mostrarIdade);
+            dob.addEventListener('change', mostrarIdade);
+        }
     }
 
     /** Coloca a prescrição de um caso nos campos da receita (usage, total e blocos); null limpa os campos. */

@@ -208,7 +208,7 @@ export const PrescriptionView = {
                     
                     <fieldset class="grid grid-cols-1 md:grid-cols-12 gap-3 border p-4 rounded-lg bg-white shadow-sm">
                         <legend class="text-xs font-bold text-blue-600 px-2 uppercase tracking-wide">Identificação</legend>
-                        <div class="md:col-span-5">
+                        <div class="md:col-span-4">
                             <label class="text-xs text-gray-500">Nome</label>
                             <input type="text" id="presc-name" class="w-full border-b border-gray-300 focus:border-blue-500 outline-none py-1 font-medium" value="${esc(patient.name)}">
                         </div>
@@ -229,11 +229,11 @@ export const PrescriptionView = {
                             <label class="text-xs text-gray-500">Peso(kg)</label>
                             <input type="number" id="presc-weight" class="w-full border-b border-gray-300 focus:border-blue-500 outline-none py-1 font-bold text-blue-700" value="${initialWeight}" step="0.1" placeholder="00.0">
                         </div>
-                        <div class="md:col-span-2">
-                            <label class="text-xs text-gray-500">Idade</label>
-                            <div class="text-sm text-gray-700 py-1 font-semibold flex items-center gap-2">
-                                <span>${esc(ageDisplay)}</span>
-                                <input type="hidden" id="presc-dob" value="${esc(patient.birthdate)}">
+                        <div class="md:col-span-3">
+                            <label class="text-xs text-gray-500">Nascimento <span class="text-gray-400">(idade)</span></label>
+                            <div class="flex items-center gap-2 py-0.5">
+                                <span id="presc-age" class="text-sm text-gray-700 font-semibold whitespace-nowrap">${esc(ageDisplay)}</span>
+                                <input type="date" id="presc-dob" value="${esc(patient.birthdate)}" class="min-w-0 flex-1 border-b border-gray-300 focus:border-blue-500 outline-none py-1 text-sm bg-white">
                             </div>
                         </div>
                         <div class="md:col-span-3">
@@ -415,8 +415,8 @@ export const PrescriptionView = {
                         <button id="btn-save-presc" class="flex-1 md:flex-none px-4 py-2 bg-green-600 text-white font-bold rounded shadow hover:bg-green-700 flex items-center justify-center gap-2"><span>💾</span> SALVAR NO ATEND.</button>
                         <button id="btn-print" class="flex-1 md:flex-none px-6 py-2 bg-blue-700 text-white font-bold rounded shadow hover:bg-blue-800 flex items-center justify-center gap-2"><span>🖨️</span> IMPRIMIR</button>
                         <button id="btn-import-receita" type="button" title="Cola a receita de outro sistema (PEC...) e importa as medicações" class="flex-1 md:flex-none px-4 py-2 bg-white text-gray-700 border border-gray-300 font-bold rounded shadow hover:bg-gray-50 flex items-center justify-center gap-2"><span>📥</span> IMPORTAR</button>
-                        <button id="btn-clear-presc" type="button" title="Tira todos os itens da receita que ainda não foi finalizada (mantém os dados do paciente)" class="flex-1 md:flex-none px-4 py-2 bg-white text-red-600 border border-red-300 font-bold rounded shadow hover:bg-red-50 flex items-center justify-center gap-2"><span>🗑</span> LIMPAR RECEITA</button>
-                        <button id="btn-recalc-doses" type="button" title="Refaz as doses e quantidades que dependem do peso, da altura ou da idade, depois de mudar o peso" class="flex-1 md:flex-none px-4 py-2 bg-white text-emerald-700 border border-emerald-300 font-bold rounded shadow hover:bg-emerald-50 flex items-center justify-center gap-2"><span>↻</span> RECALCULAR DOSES</button>
+                        <button id="btn-clear-presc" type="button" title="Limpar receita: tira todos os itens da receita que ainda não foi finalizada (mantém os dados do paciente)" class="md:flex-none px-2.5 py-1.5 text-xs bg-white text-red-600 border border-red-300 font-bold rounded hover:bg-red-50 flex items-center justify-center gap-1"><span>🗑</span> Limpar</button>
+                        <button id="btn-recalc-doses" type="button" title="Recalcular doses: refaz as doses e quantidades que dependem do peso, da altura ou da idade, depois de mudar o peso" class="md:flex-none px-2.5 py-1.5 text-xs bg-white text-emerald-700 border border-emerald-300 font-bold rounded hover:bg-emerald-50 flex items-center justify-center gap-1"><span>↻</span> Recalcular</button>
                         <button id="btn-copy-text" type="button" title="Copia a receita em texto simples para colar no prontuário" class="flex-1 md:flex-none px-4 py-2 bg-white text-blue-700 border border-blue-300 font-bold rounded shadow hover:bg-blue-50 flex items-center justify-center gap-2"><span>📋</span> COPIAR TEXTO</button>
                      </div>
                   </div>
