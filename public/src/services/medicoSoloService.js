@@ -96,6 +96,11 @@ export async function registrarReceita(uid, registro, id) {
     await setDoc(doc(receitasRef(uid), id), { ...registro, criado_em: serverTimestamp() }, { merge: true });
 }
 
+/** Apaga uma receita do histórico (o paciente e o uso contínuo dele não mudam). */
+export async function excluirReceita(uid, id) {
+    await deleteDoc(doc(receitasRef(uid), id));
+}
+
 /** Receitas de um paciente, da mais recente para a mais antiga. */
 export async function listarReceitasDoPaciente(uid, pacienteId) {
     const snap = await getDocs(query(receitasRef(uid), where('pacienteId', '==', pacienteId)));
