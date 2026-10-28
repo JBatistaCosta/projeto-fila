@@ -199,16 +199,22 @@ step('nova receita abre com os dados do paciente já preenchidos');
 
 await pg.fill('#presc-weight', '19');
 await pg.evaluate(() => { const m = window.__prescricao.modal; m.items = [{ name: 'Amoxicilina 500 mg cápsula', usage: 'Tomar 1 cápsula de 8/8 h por 7 dias', total: '21 cápsulas' }]; return m.copyPrescriptionText(); });
+await pg.waitForTimeout(400);
+assert.equal((await fs_('user_profiles/u1/receitas_emitidas/')).length, 0);
+step('copiar texto NÃO cria receita nova no histórico');
+
+// Só imprimir grava no histórico (o botão de imprimir chama notifyIssued('impressa'))
+await pg.evaluate(() => window.__prescricao.modal.notifyIssued('impressa', { tipos: [] }));
 await pg.waitForFunction(() => [...globalThis.__fs.keys()].some(k => k.startsWith('user_profiles/u1/receitas_emitidas/')));
 const rec = await pg.evaluate(() => [...globalThis.__fs.entries()].filter(([k]) => k.includes('receitas_emitidas'))[0][1]);
 assert.equal(rec.pacienteNome, 'José da Conceição');
-assert.equal(rec.acao, 'copiada');
+assert.equal(rec.acao, 'impressa');
 assert.match(rec.texto, /1\. Amoxicilina 500 mg cápsula/);
 assert.equal(rec.localNome, 'Consultório Centro');
 await pg.waitForFunction(() => [...globalThis.__fs.values()].some(v => v.name === 'José da Conceição' && v.weight === '19'));
-step('copiar texto grava a receita no histórico e atualiza o peso do paciente');
+step('imprimir grava a receita no histórico e atualiza o peso do paciente');
 
-await pg.evaluate(() => window.__prescricao.modal.copyPrescriptionText());
+await pg.evaluate(() => window.__prescricao.modal.notifyIssued('impressa', { tipos: [] }));
 await pg.waitForTimeout(300);
 assert.equal((await fs_('user_profiles/u1/receitas_emitidas/')).length, 1);
 step('repetir a ação na mesma receita não duplica o histórico');
@@ -217,7 +223,7 @@ await pg.click('#btn-close-modal');
 await aba('Receita');   // o banco em memória não sobrevive a recarregar a página; trocar de aba já busca tudo de novo
 await aba('Pacientes'); await pg.locator('#lista-pac .local', { hasText: 'José' }).click();
 await pg.locator('details.hist').waitFor();
-assert.match(await pg.locator('details.hist').textContent(), /Copiada em texto[\s\S]*Amoxicilina 500 mg cápsula/);
+assert.match(await pg.locator('details.hist').textContent(), /Impressa[\s\S]*Amoxicilina 500 mg cápsula/);
 await pg.locator('#lista-pac .local', { hasText: 'Maria' }).click();
 assert.match(await pg.locator('section.card').last().textContent(), /Nenhuma receita emitida ainda/);
 await aba('Receita');
@@ -243,13 +249,13 @@ await pg.fill('#presc-name', 'Paciente Avulso');
 assert.equal(await pg.evaluate(() => window.__prescricao.modal.patientData.id), 'novo');
 assert.equal(await pg.inputValue('#presc-cpf'), ''); assert.equal(await pg.inputValue('#presc-weight'), '');
 step('mudar o nome depois de escolher solta o vínculo e limpa os dados do paciente anterior');
-await pg.evaluate(() => { const m = window.__prescricao.modal; m.items = [{ name: 'Dipirona 500 mg', usage: '1 cp se dor', total: '10 comprimidos' }]; return m.copyPrescriptionText(); });
+await pg.evaluate(() => { const m = window.__prescricao.modal; m.items = [{ name: 'Dipirona 500 mg', usage: '1 cp se dor', total: '10 comprimidos' }]; return m.notifyIssued('impressa', { tipos: [] }); });
 await pg.waitForFunction(() => [...globalThis.__fs.values()].some(v => v.name === 'Paciente Avulso'));
 const novoPac = await pg.evaluate(() => [...globalThis.__fs.entries()].find(([, v]) => v.name === 'Paciente Avulso'));
 assert.equal(novoPac[1].cpf, ''); assert.equal(novoPac[1].birthdate, '');
 await pg.waitForFunction((id) => [...globalThis.__fs.values()].some(v => v.pacienteNome === 'Paciente Avulso' && v.pacienteId === id), novoPac[0].split('/').pop());
 step('receita com nome avulso: ao confirmar, cadastra o paciente só com o nome e liga o histórico a ele');
-await pg.evaluate(() => window.__prescricao.modal.copyPrescriptionText());
+await pg.evaluate(() => window.__prescricao.modal.notifyIssued('impressa', { tipos: [] }));
 await pg.waitForTimeout(1200);
 assert.equal((await fs_('user_profiles/u1/pacientes/')).length, 3);
 step('mesma receita de novo não pergunta nem cadastra outra vez');

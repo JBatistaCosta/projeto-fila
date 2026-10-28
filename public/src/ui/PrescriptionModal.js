@@ -2040,8 +2040,8 @@ export class PrescriptionModal {
             ta.remove();
             if (!ok) return Toast.error("Não foi possível copiar. Tente de novo.");
         }
+        // Copiar texto não conta como receita emitida: não grava no histórico (só imprimir grava)
         Toast.success("Receita copiada em texto. Cole no prontuário.");
-        this.notifyIssued('copiada');
     }
 
     /** Avisa quem abriu a receita (módulo Prescrição grava o histórico do paciente). Erro do ouvinte nunca atrapalha a impressão. */
