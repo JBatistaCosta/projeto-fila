@@ -54,3 +54,6 @@ Página própria: `public/prescricao.html` (código em `public/src/prescricaoApp
 
 ## Apagar receita do histórico
 Cada receita do histórico (aba Receita e aba Pacientes) tem o botão "🗑 Apagar receita" (`excluirReceita` em `medicoSoloService.js`). Pede confirmação e remove só o registro em `receitas_emitidas`; o paciente e o uso contínuo dele não mudam. As regras do Firestore já permitiam, então só o hosting precisa ser publicado. No módulo de unidade (hospital/clínica) a receita salva no atendimento não ganhou esse botão.
+
+## Limpar receita (ainda não finalizada)
+Botão "🗑 LIMPAR RECEITA" na receita (`PrescriptionModal.clearPrescription`) e "🗑 Limpar prescrição" na barra do paciente da prescrição hospitalar (`HospitalPrescriptionModal.clearPrescription`). Pede confirmação, tira todos os itens e o rascunho guardado no navegador; peso, altura, alergias e demais dados do paciente continuam. Documentos já emitidos (QR) não são apagados.

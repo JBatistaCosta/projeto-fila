@@ -631,6 +631,7 @@ export class HospitalPrescriptionModal {
         document.addEventListener('keydown', this._escHandler);
 
         this.container.querySelector('#btn-hosp-recalc').onclick = () => this.recalcDoses();
+        this.container.querySelector('#btn-hosp-clear').onclick = () => this.clearPrescription();
         this.container.querySelector('#btn-save-hosp-presc').onclick = () => this.handleSave(false);
         this.container.querySelector('#btn-save-print-hosp-presc').onclick = () => this.handleSave(true);
 
@@ -638,6 +639,16 @@ export class HospitalPrescriptionModal {
         this.container.addEventListener('dragend', (e) => {
             e.target.style.opacity = '1';
         });
+    }
+
+    /** Esvazia a prescrição em montagem; dados do paciente ficam. Pede confirmação. */
+    clearPrescription() {
+        if (!this.items.length) return Toast.info('A prescrição já está vazia.');
+        const n = this.items.length;
+        if (!confirm(`Limpar a prescrição? Os ${n} ${n === 1 ? 'item será removido' : 'itens serão removidos'}. Os dados do paciente continuam. Não dá para desfazer.`)) return;
+        this.items = [];
+        this.refreshList();
+        Toast.success('Prescrição limpa.');
     }
 
     /** Refaz as doses por kg/m² com o peso e a altura atuais; mostra o antes e depois e só aplica se a pessoa confirmar. */

@@ -146,7 +146,7 @@ export class PrescriptionModal {
                 el.classList.add('opacity-60', 'cursor-not-allowed');
             });
             // 3. Oculta botões de ação (salvar, adicionar)
-            const hideIds = ['btn-save-presc', 'btn-add-med', 'btn-add-obs', 'btn-save-template', 'btn-manage-meds', 'btn-open-templates', 'btn-insert-bullet', 'btn-show-help', 'btn-pos-generate', 'btn-import-receita', 'btn-recalc-doses'];
+            const hideIds = ['btn-save-presc', 'btn-add-med', 'btn-add-obs', 'btn-save-template', 'btn-manage-meds', 'btn-open-templates', 'btn-insert-bullet', 'btn-show-help', 'btn-pos-generate', 'btn-import-receita', 'btn-recalc-doses', 'btn-clear-presc'];
             hideIds.forEach(id => {
                 const el = this.container.querySelector(`#${id}`);
                 if (el) el.classList.add('hidden');
@@ -370,6 +370,16 @@ export class PrescriptionModal {
     }
 
     /** Dados do paciente usados pelos casos (idade em anos, peso, altura, SC, alergias). */
+    /** Esvazia a receita em montagem (itens e rascunho); dados do paciente ficam. Pede confirmação. */
+    clearPrescription() {
+        if (!this.items.length) return Toast.info('A receita já está vazia.');
+        const n = this.items.length;
+        if (!confirm(`Limpar a receita? Os ${n} ${n === 1 ? 'item será removido' : 'itens serão removidos'}. Os dados do paciente continuam. Não dá para desfazer.`)) return;
+        this.items = [];
+        this.refreshList();
+        Toast.success('Receita limpa.');
+    }
+
     /** Refaz as fórmulas e os casos dos itens da lista com o peso, altura e idade atuais; mostra antes e depois e só aplica se confirmar. */
     recalcDoses() {
         const weightVal = document.getElementById('presc-weight')?.value || '';
@@ -598,6 +608,7 @@ export class PrescriptionModal {
         this.container.querySelector('#btn-copy-text').onclick = () => this.copyPrescriptionText();
         this.container.querySelector('#btn-import-receita').onclick = () => this.openImportDialog();
         this.container.querySelector('#btn-recalc-doses').onclick = () => this.recalcDoses();
+        this.container.querySelector('#btn-clear-presc').onclick = () => this.clearPrescription();
 
         this.container.querySelector('#btn-save-template').onclick = () => this.handleSaveTemplate();
 
