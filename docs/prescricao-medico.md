@@ -17,7 +17,7 @@ Página própria: `public/prescricao.html` (código em `public/src/prescricaoApp
 - A página tem 4 abas: **Receita**, **Pacientes**, **Locais**, **Meu cadastro**.
 - **Pacientes**: busca por nome (sem acento, qualquer ordem) ou por CPF/CNS/telefone (a partir de 3 dígitos). Cadastro: nome (obrigatório), nascimento, sexo, CPF (conferido), CNS (15 dígitos), peso, altura, alergias, endereço, telefone. Só o médico dono vê.
 - **Nova receita para este paciente** abre a receita já com os dados dele. Peso, altura e alergias digitados na receita voltam para o cadastro do paciente ao imprimir/copiar.
-- **Histórico**: cada receita **impressa** ou **copiada em texto** vira um registro (data, ação, tipo, local, itens e o texto de prontuário). Reimprimir/copiar a mesma receita atualiza o mesmo registro (id = id da receita + ação). Aparece no paciente e em "Últimas receitas" (aba Receita). Receita sem paciente cadastrado também entra em "Últimas receitas".
+- **Histórico**: cada receita **impressa** vira um registro (data, ação, tipo, local, itens e o texto de prontuário). **"Copiar texto" não grava nada no histórico** (desde 28/10/2026), nem cadastra paciente avulso; só imprimir faz isso. Reimprimir a mesma receita atualiza o mesmo registro (id = id da receita + ação). Aparece no paciente e em "Últimas receitas" (aba Receita). Receita sem paciente cadastrado também entra em "Últimas receitas".
 - **Campo Nome é de busca**: ao digitar 2 letras ou mais na receita, aparecem os pacientes cadastrados (nome, idade, sexo, CPF). Escolher um preenche sexo, CPF, peso, altura, alergias, endereço e idade e liga a receita a ele. Se mudar o nome depois, o vínculo se desfaz e os dados do paciente anterior são limpos.
 - **Paciente avulso**: na aba Receita (ou em qualquer receita) dá para digitar só um nome, sem cadastro. Ao imprimir ou copiar, o sistema pergunta uma vez por receita se quer cadastrar esse paciente **só com o nome**; os dados se completam depois na aba Pacientes. Se já existe paciente com o mesmo nome, não pergunta (evita duplicar nem ligar a homônimo). As exigências da receita (CPF para controlados etc.) continuam as mesmas, cadastrado ou não.
 - Excluir o paciente apaga as receitas dele do histórico.
@@ -54,3 +54,6 @@ Página própria: `public/prescricao.html` (código em `public/src/prescricaoApp
 
 ## Limpar receita (ainda não finalizada)
 Botão "🗑 LIMPAR RECEITA" na receita (`PrescriptionModal.clearPrescription`) e "🗑 Limpar prescrição" na barra do paciente da prescrição hospitalar (`HospitalPrescriptionModal.clearPrescription`). Pede confirmação, tira todos os itens e o rascunho guardado no navegador; peso, altura, alergias e demais dados do paciente continuam. Documentos já emitidos (QR) não são apagados.
+
+## Nascimento editável e botões compactos (out/2026)
+Na área do paciente da receita o campo **Nascimento** agora é um seletor de data visível (`#presc-dob`, antes era escondido) com a idade ao lado (`#presc-age`); serve para a receita avulsa e atualiza as fórmulas por idade. Os botões "Limpar" e "Recalcular" da barra inferior ficaram pequenos (texto curto; a explicação está no `title`).
