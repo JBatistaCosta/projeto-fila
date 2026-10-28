@@ -306,6 +306,18 @@ await pg.waitForTimeout(400);
 assert.equal((await fs_('user_profiles/u1/receitas_emitidas/')).length, antes);
 assert.ok(await pg.evaluate(() => document.getElementById('presc-name').classList.contains('border-red-400')));
 step('copiar sem nome do paciente é bloqueado e não grava no histórico');
+
+// Modo teste: liberado sem nome, não grava histórico nem cadastra paciente
+const pacsAntes = (await fs_('user_profiles/u1/pacientes/')).length;
+await pg.check('#presc-test-mode');
+assert.equal(await pg.evaluate(() => window.__prescricao.modal.ensureRequirements()), true);
+await pg.evaluate(() => window.__prescricao.modal.notifyIssued('impressa', { tipos: [] }));
+await pg.waitForTimeout(500);
+assert.equal((await fs_('user_profiles/u1/receitas_emitidas/')).length, antes);
+assert.equal((await fs_('user_profiles/u1/pacientes/')).length, pacsAntes);
+await pg.uncheck('#presc-test-mode');
+assert.equal(await pg.evaluate(() => window.__prescricao.modal.ensureRequirements()), false);
+step('modo teste libera a receita sem nome do paciente e não grava nada; desligado, volta a exigir o nome');
 await pg.click('#btn-close-modal');
 
 // Paginação: 12 receitas a mais para o José -> 10 por página
