@@ -280,6 +280,36 @@ export function orderToItemFields(order, patient = {}) {
     };
 }
 
+/** A ordem tem alguma quantidade que depende do paciente (por kg, por m² ou mL/kg)? */
+export function orderDependsOnPatient(order) {
+    return (order?.components || []).some((c) => ['kg', 'm2', 'ml_kg'].includes(c?.qty?.mode));
+}
+
+/**
+ * Recalcula as doses dos itens que dependem de peso/altura (por kg, por m², mL/kg) com o paciente atual.
+ * Itens em quantidade total ou sem `order` ficam como estão. Item que não dá para calcular (sem peso, por exemplo)
+ * fica intacto e entra em `skipped`. `changes` traz só os itens cuja dose mudou; `alerts` traz avisos
+ * (dose máxima, regras clínicas) e erros da ordem recalculada, para a pessoa conferir.
+ * @returns {{items:object[], changes:{name:string, before:string, after:string}[], skipped:{name:string, reason:string}[], alerts:{name:string, message:string}[], unchanged:number}}
+ */
+export function recalcItemsForPatient(items, patient = {}) {
+    const changes = [], skipped = [], alerts = [];
+    let unchanged = 0;
+    const out = (items || []).map((item) => {
+        const order = item?.order;
+        if (!order || !orderDependsOnPatient(order)) return item;
+        const failed = (order.components || []).map((c) => computeQuantity(c.qty, patient)).find((r) => !r.ok);
+        if (failed) { skipped.push({ name: item.name, reason: failed.error }); return item; }
+        const fields = orderToItemFields(order, patient);
+        if (fields.dose === item.dose) { unchanged++; return item; }
+        changes.push({ name: item.name, before: item.dose || '', after: fields.dose });
+        const { errors, warnings } = validateOrder(order, patient);
+        [...errors, ...warnings].forEach((message) => alerts.push({ name: item.name, message }));
+        return { ...item, ...fields };
+    });
+    return { items: out, changes, skipped, alerts, unchanged };
+}
+
 /**
  * Linhas da tabela de dose máxima que valem para este ativo, via e público.
  * @param {string} ativoName  nome do ativo (como no catálogo)
