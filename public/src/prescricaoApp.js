@@ -8,7 +8,7 @@ import { Toast } from './ui/toast.js';
 import { PrescriptionModal } from './ui/PrescriptionModal.js';
 import {
     carregarProfissional, salvarProfissional, listarLocais, salvarLocal, excluirLocal,
-    listarPacientes, salvarPaciente, excluirPaciente, registrarReceita, excluirReceita, listarReceitasDoPaciente, listarReceitasRecentes,
+    listarPacientes, salvarPaciente, excluirPaciente, registrarReceita, listarReceitasDoPaciente, listarReceitasRecentes,
     enviarImagemLocal, apagarImagem,
 } from './services/medicoSoloService.js';
 import { validarLocal, validarProfissional, localParaConfig, escolherLocal, normalizarLocal, dadosParaReceita } from './utils/locaisMedico.js';
@@ -134,7 +134,6 @@ function htmlHistorico(lista, mostrarPaciente, chave) {
                 <span>${esc(resumoItens(r.itens))}${r.localNome ? ' — ' + esc(r.localNome) : ''}</span></summary>
             <pre>${esc(r.texto || '')}</pre>
             <div class="linhas" style="margin:6px 0 0"><button class="btn" data-copiar-hist="${esc(r.id)}">Copiar texto</button>
-                <button class="btn" data-apagar-hist="${esc(r.id)}" title="Apaga esta receita do histórico" style="color:#b91c1c">🗑 Apagar receita</button>
                 ${mostrarPaciente ? '' : (r.itens || []).map((i, n) => (i.isObs || !i.name ? '' : `<button class="btn" data-uso-continuo="${esc(r.id)}:${n}" title="Guardar na lista de uso contínuo do paciente">＋ Uso contínuo: ${esc(i.name)}</button>`)).join('')}</div>
         </details>`).join('');
     const nav = pg.paginas > 1 ? `<div class="linhas" data-pager="${chave}">
@@ -321,17 +320,6 @@ function ligar() {
         const r = [...app.recentes, ...app.historico].find(x => x.id === b.dataset.copiarHist);
         try { await navigator.clipboard.writeText(r?.texto || ''); Toast.success('Receita copiada em texto.'); }
         catch { Toast.error('Não foi possível copiar. Selecione o texto e copie à mão.'); }
-    }));
-    document.querySelectorAll('[data-apagar-hist]').forEach(b => b.addEventListener('click', async () => {
-        const r = [...app.recentes, ...app.historico].find(x => x.id === b.dataset.apagarHist);
-        if (!r || !confirm(`Apagar a receita de ${dataHora(r.emitida_em_ms)}${r.pacienteNome ? ' (' + r.pacienteNome + ')' : ''} do histórico? Não dá para desfazer. O paciente e o uso contínuo dele continuam.`)) return;
-        try {
-            await excluirReceita(app.user.uid, r.id);
-            app.recentes = app.recentes.filter(x => x.id !== r.id);
-            app.historico = app.historico.filter(x => x.id !== r.id);
-            Toast.success('Receita apagada do histórico.');
-            desenhar();
-        } catch (e) { console.error(e); Toast.error('Não foi possível apagar a receita.'); }
     }));
     // Pacientes
     el('busca-pac')?.addEventListener('input', (ev) => { app.busca = ev.target.value; el('lista-pac').innerHTML = htmlListaPacientes(); ligarListaPacientes(); });
