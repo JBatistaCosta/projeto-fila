@@ -168,6 +168,7 @@ export class PrescriptionModal {
             } catch (e) { /* draft corrompido — ignora */ }
         }
         this.bindBodyMetrics();
+        this.bindTestMode();
         document.getElementById('presc-cpf')?.addEventListener('input', () => this.updateRequirementsNote());
         this.bindNoCpfFields();
         // CID-10 do item: pesquisa no catálogo oficial, com atalhos dos diagnósticos do atendimento
@@ -235,9 +236,30 @@ export class PrescriptionModal {
         mark('presc-cpf', r.needs.patientCpf && r.problems.some(p => p.includes('do paciente')));
     }
 
+    /** Modo teste (interruptor no cabeçalho): deixa copiar/imprimir sem nome do paciente e não grava histórico nem cadastra paciente. */
+    isTestMode() {
+        return !!document.getElementById('presc-test-mode')?.checked;
+    }
+
+    bindTestMode() {
+        const box = document.getElementById('presc-test-mode');
+        const wrap = document.getElementById('presc-test-wrap');
+        if (!box) return;
+        box.addEventListener('change', () => {
+            wrap?.classList.toggle('bg-amber-100', box.checked);
+            wrap?.classList.toggle('border-amber-400', box.checked);
+            wrap?.classList.toggle('text-amber-700', box.checked);
+            if (box.checked) {
+                document.getElementById('presc-name')?.classList.remove('border-red-400');
+                Toast.info('Modo teste ligado: dá para copiar e imprimir sem nome do paciente. Nada é gravado no histórico.', 6000);
+            }
+            this.updateRequirementsNote?.();
+        });
+    }
+
     /** Bloqueia salvar/imprimir enquanto faltar dado obrigatório. */
     ensureRequirements() {
-        if (!(document.getElementById('presc-name')?.value || '').trim()) {
+        if (!this.isTestMode() && !(document.getElementById('presc-name')?.value || '').trim()) {
             document.getElementById('presc-name')?.classList.add('border-red-400');
             Toast.error("Informe o nome do paciente.");
             return false;
@@ -2046,7 +2068,7 @@ export class PrescriptionModal {
 
     /** Avisa quem abriu a receita (módulo Prescrição grava o histórico do paciente). Erro do ouvinte nunca atrapalha a impressão. */
     notifyIssued(acao, extra = {}) {
-        if (typeof this.onIssued !== 'function') return;
+        if (typeof this.onIssued !== 'function' || this.isTestMode()) return;   // modo teste não grava histórico nem cadastra paciente
         try {
             Promise.resolve(this.onIssued({
                 acao, prescricaoId: this.getPrescricaoId(), items: this.items,
@@ -2210,7 +2232,7 @@ export class PrescriptionModal {
         const globalUser = (window.state && window.state.user) ? window.state.user : { uid: this.userId };
 
         const pData = {
-            name: document.getElementById('presc-name')?.value || '',
+            name: document.getElementById('presc-name')?.value || (this.isTestMode() ? 'TESTE (sem paciente)' : ''),
             gender: document.getElementById('presc-gender')?.value || '',
             cpf: document.getElementById('presc-cpf')?.value || '',
             weight: document.getElementById('presc-weight')?.value || '',

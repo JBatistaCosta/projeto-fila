@@ -201,6 +201,9 @@ export const PrescriptionView = {
                   
                   <div class="flex-none flex justify-between items-center border-b p-4 bg-gray-50 rounded-t-xl">
                     <h2 class="text-xl font-bold text-gray-800 flex items-center gap-2">📄 Nova Prescrição</h2>
+                    <label id="presc-test-wrap" class="ml-auto mr-4 flex items-center gap-1.5 text-xs font-bold text-gray-500 border border-gray-300 rounded-full px-2.5 py-1 cursor-pointer select-none" title="Modo teste: permite montar, copiar e imprimir uma receita sem o nome do paciente. Nada é gravado no histórico nem cadastra paciente.">
+                        <input type="checkbox" id="presc-test-mode" class="accent-amber-500"> 🧪 Modo teste
+                    </label>
                     <button id="btn-close-modal" class="text-gray-400 hover:text-red-500 transition text-2xl font-bold">&times;</button>
                   </div>
 

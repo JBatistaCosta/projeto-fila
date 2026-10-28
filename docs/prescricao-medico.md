@@ -57,3 +57,6 @@ Botão "🗑 LIMPAR RECEITA" na receita (`PrescriptionModal.clearPrescription`) 
 
 ## Nascimento editável e botões compactos (out/2026)
 Na área do paciente da receita o campo **Nascimento** agora é um seletor de data visível (`#presc-dob`, antes era escondido) com a idade ao lado (`#presc-age`); serve para a receita avulsa e atualiza as fórmulas por idade. Os botões "Limpar" e "Recalcular" da barra inferior ficaram pequenos (texto curto; a explicação está no `title`).
+
+## Modo teste (receita sem nome do paciente)
+Interruptor "🧪 Modo teste" no cabeçalho da janela da receita (`#presc-test-mode`, `PrescriptionModal.isTestMode`). Desligado por padrão em toda abertura. Ligado: copiar, imprimir e salvar não exigem o nome do paciente (a impressão sai com "TESTE (sem paciente)"), e `notifyIssued` não grava histórico nem cadastra paciente avulso. As demais exigências (CPF de controlado, CID de anabolizante) continuam. Vale no módulo Prescrição e no de unidade.
