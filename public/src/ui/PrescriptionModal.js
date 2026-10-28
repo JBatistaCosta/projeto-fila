@@ -64,6 +64,7 @@ import { candidatosDoCatalogo, nomesAlternativos } from '../utils/importCatalogo
 import { bodySurfaceArea } from '../utils/bodySurface.js';
 import { parseAllergies, describeCondition, ASPECTS } from '../utils/caseLogic.js';
 import { applyCasesToItem, buildCaseResult } from '../utils/caseItem.js';
+import { recalcReceitaItems } from '../utils/recalcReceita.js';
 import { checkReceitaRequirements, isAnabolizante, isValidCid10 } from '../utils/receitaRules.js';
 import { bindCidSearch } from './CidSearch.js';
 import { searchCid10 } from '../services/cid10SearchService.js';
@@ -145,7 +146,7 @@ export class PrescriptionModal {
                 el.classList.add('opacity-60', 'cursor-not-allowed');
             });
             // 3. Oculta botões de ação (salvar, adicionar)
-            const hideIds = ['btn-save-presc', 'btn-add-med', 'btn-add-obs', 'btn-save-template', 'btn-manage-meds', 'btn-open-templates', 'btn-insert-bullet', 'btn-show-help', 'btn-pos-generate', 'btn-import-receita'];
+            const hideIds = ['btn-save-presc', 'btn-add-med', 'btn-add-obs', 'btn-save-template', 'btn-manage-meds', 'btn-open-templates', 'btn-insert-bullet', 'btn-show-help', 'btn-pos-generate', 'btn-import-receita', 'btn-recalc-doses', 'btn-clear-presc'];
             hideIds.forEach(id => {
                 const el = this.container.querySelector(`#${id}`);
                 if (el) el.classList.add('hidden');
@@ -369,6 +370,55 @@ export class PrescriptionModal {
     }
 
     /** Dados do paciente usados pelos casos (idade em anos, peso, altura, SC, alergias). */
+    /** Esvazia a receita em montagem (itens e rascunho); dados do paciente ficam. Pede confirmação. */
+    clearPrescription() {
+        if (!this.items.length) return Toast.info('A receita já está vazia.');
+        const n = this.items.length;
+        if (!confirm(`Limpar a receita? Os ${n} ${n === 1 ? 'item será removido' : 'itens serão removidos'}. Os dados do paciente continuam. Não dá para desfazer.`)) return;
+        this.items = [];
+        this.refreshList();
+        Toast.success('Receita limpa.');
+    }
+
+    /** Refaz as fórmulas e os casos dos itens da lista com o peso, altura e idade atuais; mostra antes e depois e só aplica se confirmar. */
+    recalcDoses() {
+        const weightVal = document.getElementById('presc-weight')?.value || '';
+        const dobVal = document.getElementById('presc-dob')?.value || '';
+        const patient = this.readPatientForCases();
+        const r = recalcReceitaItems(this.items, {
+            resolve: (text, posCtx) => this.resolveFormulas(text, weightVal, dobVal, posCtx),
+            applyCases: (item) => applyCasesToItem(item, patient),
+        });
+        if (!r.changes.length && !r.skipped.length) {
+            return Toast.info(r.unchanged ? 'As doses já estão corretas para este paciente.' : 'Nenhum item usa fórmula nem casos para recalcular.');
+        }
+        const li = (html) => `<li class="py-1 border-b border-gray-100 text-xs">${html}</li>`;
+        const overlay = document.createElement('div');
+        overlay.className = 'fixed inset-0 z-[10000] flex items-center justify-center bg-black/40 p-4';
+        overlay.innerHTML = `<div class="bg-white rounded-xl shadow-xl max-w-lg w-full max-h-[80vh] flex flex-col">
+            <div class="px-5 py-3 border-b border-gray-100 font-bold text-gray-700">Recalcular doses com peso ${esc(weightVal || '--')} kg</div>
+            <div class="px-5 py-3 overflow-y-auto text-gray-700">
+                ${r.changes.length ? `<div class="text-[11px] font-bold uppercase text-gray-400 mb-1">Vão mudar</div><ul>${r.changes.map((c) => li(`<b>${esc(c.name)}</b>: ${esc(c.before)} → <b class="text-emerald-700">${esc(c.after)}</b>`)).join('')}</ul>` : ''}
+                ${r.alerts.length ? `<div class="text-[11px] font-bold uppercase text-amber-600 mt-3 mb-1">Confira</div><ul>${r.alerts.map((a) => li(`⚠️ <b>${esc(a.name)}</b>: ${esc(a.message)}`)).join('')}</ul>` : ''}
+                ${r.skipped.length ? `<div class="text-[11px] font-bold uppercase text-red-500 mt-3 mb-1">Não recalculados</div><ul>${r.skipped.map((s) => li(`<b>${esc(s.name)}</b>: ${esc(s.reason)}`)).join('')}</ul>` : ''}
+            </div>
+            <div class="px-5 py-3 border-t border-gray-100 flex justify-end gap-2">
+                <button type="button" data-act="cancel" class="px-4 py-2 rounded-lg text-xs font-bold text-gray-500 hover:bg-gray-100">${r.changes.length ? 'Cancelar' : 'Fechar'}</button>
+                ${r.changes.length ? '<button type="button" data-act="apply" class="px-4 py-2 rounded-lg text-xs font-bold bg-emerald-600 text-white hover:bg-emerald-700">Aplicar novas doses</button>' : ''}
+            </div></div>`;
+        overlay.onclick = (e) => {
+            const act = e.target.closest('[data-act]')?.dataset.act;
+            if (e.target === overlay || act === 'cancel') return overlay.remove();
+            if (act === 'apply') {
+                this.items = r.items;
+                this.refreshList();
+                overlay.remove();
+                Toast.success(`${r.changes.length} ${r.changes.length === 1 ? 'dose recalculada' : 'doses recalculadas'}.`);
+            }
+        };
+        document.body.appendChild(overlay);
+    }
+
     readPatientForCases() {
         const ctx = this.prepareContext(document.getElementById('presc-weight')?.value || '', document.getElementById('presc-dob')?.value || '');
         const h = parseFloat(String(document.getElementById('presc-height')?.value || '').replace(',', '.'));
@@ -557,6 +607,8 @@ export class PrescriptionModal {
 
         this.container.querySelector('#btn-copy-text').onclick = () => this.copyPrescriptionText();
         this.container.querySelector('#btn-import-receita').onclick = () => this.openImportDialog();
+        this.container.querySelector('#btn-recalc-doses').onclick = () => this.recalcDoses();
+        this.container.querySelector('#btn-clear-presc').onclick = () => this.clearPrescription();
 
         this.container.querySelector('#btn-save-template').onclick = () => this.handleSaveTemplate();
 
@@ -1784,6 +1836,7 @@ export class PrescriptionModal {
 
             // Posologia estruturada (opcional): lida antes para as fórmulas poderem usar `doses_dia`
             let posology = casesTree ? casePosology : this.readStructuredPosology();
+            let originalDoseQty;
             const posCtx = { doses_dia: dosesPerDay(posology?.frequency) };
 
             if (usage.includes('${')) {
@@ -1805,6 +1858,7 @@ export class PrescriptionModal {
 
                 const inSync = composePosology(posology) === usage.trim();
                 if (posology.dose.qty.includes('${')) {
+                    originalDoseQty = posology.dose.qty;
                     const r = this.resolveFormulas(posology.dose.qty, weightVal, dobVal, posCtx);
                     if (r.problems.length) return Toast.error(`Dose: ${r.problems[0]}`);
                     posology = { ...posology, dose: { ...posology.dose, qty: r.text } };
@@ -1851,6 +1905,7 @@ export class PrescriptionModal {
                 originalUsage: usage,
                 total: processedTotal,
                 originalTotal: total,
+                ...(originalDoseQty ? { originalDoseQty } : {}),
                 is_special_request: isSpecial,
                 // Posologia estruturada (null se não usada). `in_sync`: o texto `usage` ainda corresponde a ela
                 posology,

@@ -76,6 +76,8 @@ export const HospitalPrescriptionView = {
                             <span class="text-slate-400 font-semibold">Altura:</span>
                             <input type="number" id="hosp-presc-height" value="${patient.height || ''}" step="1" class="w-14 text-right font-bold text-slate-700 bg-transparent border-b border-dashed border-slate-300 focus:border-emerald-500 outline-none text-sm" placeholder="--">
                             <span class="text-slate-400">cm</span>
+                            <button type="button" id="btn-hosp-recalc" title="Refaz as doses por kg e por m² dos itens com o peso e a altura atuais" class="px-2.5 py-1 rounded-lg border border-emerald-300 text-emerald-700 bg-white hover:bg-emerald-50 font-bold text-[11px]">↻ Recalcular doses</button>
+                            <button type="button" id="btn-hosp-clear" title="Tira todos os itens da prescrição que ainda não foi finalizada (mantém os dados do paciente)" class="px-2.5 py-1 rounded-lg border border-red-300 text-red-600 bg-white hover:bg-red-50 font-bold text-[11px]">🗑 Limpar prescrição</button>
                             <span class="text-slate-200">|</span>
                             <span id="hosp-presc-total-count" class="bg-emerald-100 text-emerald-700 px-3 py-1 rounded-full font-black text-[11px]">0 itens</span>
                         </div>

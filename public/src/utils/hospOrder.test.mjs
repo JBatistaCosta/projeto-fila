@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { REGRAS_CLINICAS } from '../data/regrasClinicas.js';
-import { checkClinicalRules, computeQuantity, bsaMosteller, diluentKind, checkDiluent, checkMaxDose, validateOrder, composeOrderText, orderToItemFields, dosesPerDayFromLabel, num, normalizeClock, suggestClockTimes, frequencyWithTimes, intervalLabel, timesPerDayLabel } from './hospOrder.js';
+import { checkClinicalRules, computeQuantity, bsaMosteller, diluentKind, checkDiluent, checkMaxDose, validateOrder, composeOrderText, orderToItemFields, dosesPerDayFromLabel, num, normalizeClock, suggestClockTimes, frequencyWithTimes, intervalLabel, timesPerDayLabel, recalcItemsForPatient, orderDependsOnPatient } from './hospOrder.js';
 
 const P = { weightKg: 70, heightCm: 170 };
 
@@ -217,4 +217,30 @@ test('rediluição e horários: erros e avisos', () => {
 test('dose máxima diária usa "N vezes ao dia"', () => {
     const w = checkMaxDose({ ok: true, value: 1000, unit: 'mg' }, { value: '2000', unit: 'mg', per: 'dia' }, '3x/dia');
     assert.match(w.message, /Acima da dose máxima diária: 3000 mg\/dia/);
+});
+
+test('recalcular pelo novo peso: só mexe em itens por kg/m²; sem peso não altera', () => {
+    const mk = (mode, value, unit) => ({ kind: 'simple', components: [{ name: 'Dipirona', qty: { mode, value, unit } }], diluent: { name: 'SF 0,9%', volume_ml: '100' }, via: 'EV', frequency: '6/6h' });
+    const porKg = { category: 'x', schedule: ['a'], ...orderToItemFields(mk('kg', '15', 'mg'), { weightKg: 20 }) };
+    const total = { category: 'x', ...orderToItemFields(mk('total', '1', 'g'), { weightKg: 20 }) };
+    const livre = { category: 'x', name: 'Dieta', dose: '1 pote' };
+    assert.equal(porKg.dose, '300 mg');
+    assert.equal(orderDependsOnPatient(porKg.order), true);
+    assert.equal(orderDependsOnPatient(total.order), false);
+
+    const r = recalcItemsForPatient([porKg, total, livre], { weightKg: 25 });
+    assert.equal(r.items[0].dose, '375 mg');
+    assert.deepEqual(r.items[0].schedule, ['a']);
+    assert.equal(r.items[0].order.components[0].qty.value, '15');
+    assert.deepEqual(r.changes, [{ name: 'Dipirona', before: '300 mg', after: '375 mg' }]);
+    assert.equal(r.items[1], total);
+    assert.equal(r.items[2], livre);
+
+    const igual = recalcItemsForPatient([porKg], { weightKg: 20 });
+    assert.equal(igual.changes.length, 0);
+    assert.equal(igual.unchanged, 1);
+
+    const semPeso = recalcItemsForPatient([porKg], {});
+    assert.equal(semPeso.items[0], porKg);
+    assert.equal(semPeso.skipped.length, 1);
 });

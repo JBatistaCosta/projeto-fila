@@ -14,6 +14,7 @@ import { formatMedicalName } from '../modules/catalogModule.js';
 import { formatBrandName } from '../utils/medicalName.js';
 import { genericizeResults } from '../utils/genericSearch.js';
 import { HospOrderForm, newOrder, orderFromItem } from './HospOrderForm.js';
+import { recalcItemsForPatient } from '../utils/hospOrder.js';
 import { HospOrderChips } from './HospOrderChips.js';
 export class HospitalPrescriptionModal {
     constructor(firebaseUserId) {
@@ -629,6 +630,8 @@ export class HospitalPrescriptionModal {
         this._escHandler = (e) => { if (e.key === 'Escape') close(); };
         document.addEventListener('keydown', this._escHandler);
 
+        this.container.querySelector('#btn-hosp-recalc').onclick = () => this.recalcDoses();
+        this.container.querySelector('#btn-hosp-clear').onclick = () => this.clearPrescription();
         this.container.querySelector('#btn-save-hosp-presc').onclick = () => this.handleSave(false);
         this.container.querySelector('#btn-save-print-hosp-presc').onclick = () => this.handleSave(true);
 
@@ -636,6 +639,55 @@ export class HospitalPrescriptionModal {
         this.container.addEventListener('dragend', (e) => {
             e.target.style.opacity = '1';
         });
+    }
+
+    /** Esvazia a prescrição em montagem; dados do paciente ficam. Pede confirmação. */
+    clearPrescription() {
+        if (!this.items.length) return Toast.info('A prescrição já está vazia.');
+        const n = this.items.length;
+        if (!confirm(`Limpar a prescrição? Os ${n} ${n === 1 ? 'item será removido' : 'itens serão removidos'}. Os dados do paciente continuam. Não dá para desfazer.`)) return;
+        this.items = [];
+        this.refreshList();
+        Toast.success('Prescrição limpa.');
+    }
+
+    /** Refaz as doses por kg/m² com o peso e a altura atuais; mostra o antes e depois e só aplica se a pessoa confirmar. */
+    recalcDoses() {
+        const patient = {
+            weightKg: this.container.querySelector('#hosp-presc-weight')?.value,
+            heightCm: this.container.querySelector('#hosp-presc-height')?.value,
+            ageYears: this._ageYears(),
+        };
+        const r = recalcItemsForPatient(this.items, patient);
+        if (!r.changes.length && !r.skipped.length) {
+            return Toast.info(r.unchanged ? 'As doses já estão corretas para este peso.' : 'Nenhum item tem dose por kg ou por m² para recalcular.');
+        }
+        const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+        const li = (html) => `<li class="py-1 border-b border-slate-100 text-xs">${html}</li>`;
+        const overlay = document.createElement('div');
+        overlay.className = 'fixed inset-0 z-[10000] flex items-center justify-center bg-black/40 p-4';
+        overlay.innerHTML = `<div class="bg-white rounded-xl shadow-xl max-w-lg w-full max-h-[80vh] flex flex-col">
+            <div class="px-5 py-3 border-b border-slate-100 font-bold text-slate-700">Recalcular doses com peso ${esc(patient.weightKg || '--')} kg</div>
+            <div class="px-5 py-3 overflow-y-auto text-slate-700">
+                ${r.changes.length ? `<div class="text-[11px] font-bold uppercase text-slate-400 mb-1">Vão mudar</div><ul>${r.changes.map((c) => li(`<b>${esc(c.name)}</b>: ${esc(c.before)} → <b class="text-emerald-700">${esc(c.after)}</b>`)).join('')}</ul>` : ''}
+                ${r.alerts.length ? `<div class="text-[11px] font-bold uppercase text-amber-600 mt-3 mb-1">Confira</div><ul>${r.alerts.map((a) => li(`⚠️ <b>${esc(a.name)}</b>: ${esc(a.message)}`)).join('')}</ul>` : ''}
+                ${r.skipped.length ? `<div class="text-[11px] font-bold uppercase text-red-500 mt-3 mb-1">Não recalculados</div><ul>${r.skipped.map((s) => li(`<b>${esc(s.name)}</b>: ${esc(s.reason)}`)).join('')}</ul>` : ''}
+            </div>
+            <div class="px-5 py-3 border-t border-slate-100 flex justify-end gap-2">
+                <button type="button" data-act="cancel" class="px-4 py-2 rounded-lg text-xs font-bold text-slate-500 hover:bg-slate-100">${r.changes.length ? 'Cancelar' : 'Fechar'}</button>
+                ${r.changes.length ? '<button type="button" data-act="apply" class="px-4 py-2 rounded-lg text-xs font-bold bg-emerald-500 text-white hover:bg-emerald-600">Aplicar novas doses</button>' : ''}
+            </div></div>`;
+        overlay.onclick = (e) => {
+            const act = e.target.closest('[data-act]')?.dataset.act;
+            if (e.target === overlay || act === 'cancel') return overlay.remove();
+            if (act === 'apply') {
+                this.items = r.items;
+                this.refreshList();
+                overlay.remove();
+                Toast.success(`${r.changes.length} ${r.changes.length === 1 ? 'dose recalculada' : 'doses recalculadas'}.`);
+            }
+        };
+        this.container.appendChild(overlay);
     }
 
     // ── Refresh all category lists ────────────────────────────────────
