@@ -60,3 +60,9 @@ Na área do paciente da receita o campo **Nascimento** agora é um seletor de da
 
 ## Modo teste (receita sem nome do paciente)
 Interruptor "🧪 Modo teste" no cabeçalho da janela da receita (`#presc-test-mode`, `PrescriptionModal.isTestMode`). Desligado por padrão em toda abertura. Ligado: copiar, imprimir e salvar não exigem o nome do paciente (a impressão sai com "TESTE (sem paciente)"), e `notifyIssued` não grava histórico nem cadastra paciente avulso. As demais exigências (CPF de controlado, CID de anabolizante) continuam. Vale no módulo Prescrição e no de unidade.
+
+## Ajustes de layout da janela da receita (out/2026)
+- Barra de baixo agora quebra de linha e não estoura a janela: ações pequenas (Importar, Limpar, Recalcular) à esquerda do grupo, depois Cancelar, Copiar texto e Imprimir à direita.
+- "Modo teste" ficou ao lado do título (longe do ×).
+- Identificação em duas linhas (Nome, Sexo, CPF, Nascimento / Peso, Altura, Sup. corporal, Alergias, Endereço); Peso ficou mais largo; Nome tem asterisco vermelho (some no modo teste) e placeholder.
+- Atenção: o CSS (`public/css/style.css`) é pré-compilado e só tem as classes já usadas; classes novas do Tailwind (ex.: `md:ml-auto`, `gap-x-3`) não existem lá. Confira antes de usar ou use `style`.

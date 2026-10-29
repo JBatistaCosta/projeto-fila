@@ -200,20 +200,22 @@ export const PrescriptionView = {
                 <div class="bg-white w-11/12 max-w-5xl h-[90vh] rounded-xl shadow-2xl flex flex-col animate-fade-in-up">
                   
                   <div class="flex-none flex justify-between items-center border-b p-4 bg-gray-50 rounded-t-xl">
-                    <h2 class="text-xl font-bold text-gray-800 flex items-center gap-2">📄 Nova Prescrição</h2>
-                    <label id="presc-test-wrap" class="ml-auto mr-4 flex items-center gap-1.5 text-xs font-bold text-gray-500 border border-gray-300 rounded-full px-2.5 py-1 cursor-pointer select-none" title="Modo teste: permite montar, copiar e imprimir uma receita sem o nome do paciente. Nada é gravado no histórico nem cadastra paciente.">
-                        <input type="checkbox" id="presc-test-mode" class="accent-amber-500"> 🧪 Modo teste
-                    </label>
+                    <div class="flex items-center gap-3 min-w-0 flex-wrap">
+                        <h2 class="text-xl font-bold text-gray-800 flex items-center gap-2">📄 Nova Prescrição</h2>
+                        <label id="presc-test-wrap" class="flex items-center gap-1.5 text-xs font-bold text-gray-500 border border-gray-300 rounded-full px-2.5 py-1 cursor-pointer select-none" title="Modo teste: permite montar, copiar e imprimir uma receita sem o nome do paciente. Nada é gravado no histórico nem cadastra paciente.">
+                            <input type="checkbox" id="presc-test-mode" class="accent-emerald-500"> 🧪 Modo teste
+                        </label>
+                    </div>
                     <button id="btn-close-modal" class="text-gray-400 hover:text-red-500 transition text-2xl font-bold">&times;</button>
                   </div>
 
-                  <div class="flex-grow overflow-y-auto p-6 space-y-6 custom-scrollbar">
+                  <div class="flex-grow overflow-y-auto p-5 space-y-4 custom-scrollbar">
                     
-                    <fieldset class="grid grid-cols-1 md:grid-cols-12 gap-3 border p-4 rounded-lg bg-white shadow-sm">
+                    <fieldset class="grid grid-cols-1 md:grid-cols-12 gap-x-4 gap-y-3 border px-4 py-3 rounded-lg bg-white shadow-sm">
                         <legend class="text-xs font-bold text-blue-600 px-2 uppercase tracking-wide">Identificação</legend>
                         <div class="md:col-span-4">
-                            <label class="text-xs text-gray-500">Nome</label>
-                            <input type="text" id="presc-name" class="w-full border-b border-gray-300 focus:border-blue-500 outline-none py-1 font-medium" value="${esc(patient.name)}">
+                            <label class="text-xs text-gray-500">Nome <span id="presc-name-req" class="text-red-500 font-bold" title="Obrigatório (menos no modo teste)">*</span></label>
+                            <input type="text" id="presc-name" class="w-full border-b border-gray-300 focus:border-blue-500 outline-none py-1 font-medium" value="${esc(patient.name)}" placeholder="Nome do paciente">
                         </div>
                         <div class="md:col-span-2">
                             <label class="text-xs text-gray-500">Sexo</label>
@@ -228,28 +230,35 @@ export const PrescriptionView = {
                             <label class="text-xs text-gray-500">CPF</label>
                             <input type="text" id="presc-cpf" class="w-full border-b border-gray-300 focus:border-blue-500 outline-none py-1 font-medium text-sm" value="${esc(patient.cpf)}" placeholder="000.000.000-00">
                         </div>
-                        <div class="md:col-span-1">
-                            <label class="text-xs text-gray-500">Peso(kg)</label>
-                            <input type="number" id="presc-weight" class="w-full border-b border-gray-300 focus:border-blue-500 outline-none py-1 font-bold text-blue-700" value="${initialWeight}" step="0.1" placeholder="00.0">
-                        </div>
-                        <div class="md:col-span-3">
+                        <div class="md:col-span-4">
                             <label class="text-xs text-gray-500">Nascimento <span class="text-gray-400">(idade)</span></label>
                             <div class="flex items-center gap-2 py-0.5">
                                 <span id="presc-age" class="text-sm text-gray-700 font-semibold whitespace-nowrap">${esc(ageDisplay)}</span>
                                 <input type="date" id="presc-dob" value="${esc(patient.birthdate)}" class="min-w-0 flex-1 border-b border-gray-300 focus:border-blue-500 outline-none py-1 text-sm bg-white">
                             </div>
                         </div>
-                        <div class="md:col-span-3">
+                        <div class="md:col-span-2">
+                            <label class="text-xs text-gray-500">Peso (kg)</label>
+                            <input type="number" id="presc-weight" class="w-full border-b border-gray-300 focus:border-blue-500 outline-none py-1 font-bold text-blue-700" value="${initialWeight}" step="0.1" placeholder="00.0">
+                        </div>
+                        <div class="md:col-span-2">
                             <label class="text-xs text-gray-500">Altura (cm)</label>
                             <input type="number" id="presc-height" class="w-full border-b border-gray-300 focus:border-blue-500 outline-none py-1 font-bold text-blue-700" value="${esc(patient.height)}" step="0.1" placeholder="000">
                         </div>
-                        <div class="md:col-span-4">
-                            <label class="text-xs text-gray-500">Superfície corporal <select id="presc-bsa-formula" class="text-xs bg-white border-0 text-gray-500"><option value="mosteller">Mosteller</option><option value="dubois">DuBois</option></select></label>
-                            <div id="presc-bsa" class="text-sm text-gray-700 py-1 font-semibold">—</div>
+                        <div class="md:col-span-2">
+                            <label class="text-xs text-gray-500">Sup. corporal</label>
+                            <div class="flex items-center gap-1 py-1">
+                                <span id="presc-bsa" class="text-sm text-gray-700 font-semibold whitespace-nowrap" title="Informe peso e altura para calcular">—</span>
+                                <select id="presc-bsa-formula" class="text-xs bg-white border-0 text-gray-500 min-w-0"><option value="mosteller">Mosteller</option><option value="dubois">DuBois</option></select>
+                            </div>
                         </div>
-                        <div class="md:col-span-5">
+                        <div class="md:col-span-3">
                             <label class="text-xs text-gray-500">Alergias <span class="text-gray-400">("Nega" se não houver)</span></label>
-                            <input type="text" id="presc-allergies" class="w-full border-b border-gray-300 focus:border-red-500 outline-none py-1 text-sm text-red-700 font-medium" value="${esc(patient.allergies)}" placeholder="Ex.: dipirona, penicilina">
+                            <input type="text" id="presc-allergies" class="w-full border-b border-gray-300 focus:border-red-500 outline-none py-1 text-sm text-red-700 font-medium" value="${esc(patient.allergies)}" placeholder="Ex.: dipirona">
+                        </div>
+                        <div class="md:col-span-3">
+                            <label class="text-xs text-gray-500">Endereço</label>
+                            <input type="text" id="presc-address" class="w-full border-b border-gray-300 focus:border-blue-500 outline-none py-1 text-sm" placeholder="Rua, número..." value="${esc(patient.address)}">
                         </div>
                         <div class="md:col-span-12" id="presc-nocpf-row" style="display:none">
                             <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:flex-end;font-size:12px">
@@ -270,10 +279,6 @@ export const PrescriptionView = {
                             </div>
                         </div>
                         <div class="md:col-span-12"><div id="presc-req-note" class="hidden w-full text-[11px] rounded border border-red-200 bg-red-50 text-red-800 px-2 py-1"></div></div>
-                        <div class="md:col-span-12">
-                            <label class="text-xs text-gray-500">Endereço</label>
-                            <input type="text" id="presc-address" class="w-full border-b border-gray-300 focus:border-blue-500 outline-none py-1 text-sm" placeholder="Rua, Número..." value="${esc(patient.address)}">
-                        </div>
                     </fieldset>
 
                     <div class="bg-blue-50 p-4 rounded-lg border border-blue-100 shadow-inner">
@@ -404,7 +409,7 @@ export const PrescriptionView = {
                     </div>
                   </div>
 
-                  <div class="flex-none bg-gray-100 p-4 rounded-b-xl border-t flex flex-col md:flex-row justify-between items-center gap-4">
+                  <div class="flex-none bg-gray-100 p-3 rounded-b-xl border-t flex flex-col md:flex-row md:flex-wrap justify-between items-center gap-3">
                      <div class="flex items-center gap-2 w-full md:w-auto bg-white p-1 rounded border shadow-sm">
                         <button id="btn-open-templates" class="bg-blue-50 hover:bg-blue-100 text-blue-700 font-bold py-1 px-3 rounded shadow-sm border border-blue-200 flex items-center gap-2 transition">
                             <span>📑</span> Abrir Protocolos
@@ -413,14 +418,15 @@ export const PrescriptionView = {
                         <div class="h-4 w-px bg-gray-300 mx-1"></div>
                         <button id="btn-save-template" class="text-green-600 hover:bg-green-50 px-2 py-1 rounded text-sm font-bold">Salvar Novo</button>
                      </div>
-                     <div class="flex gap-3 w-full md:w-auto">
-                        <button id="btn-cancel" class="flex-1 md:flex-none px-4 py-2 text-gray-600 hover:bg-gray-200 rounded font-medium">Cancelar</button>
-                        <button id="btn-save-presc" class="flex-1 md:flex-none px-4 py-2 bg-green-600 text-white font-bold rounded shadow hover:bg-green-700 flex items-center justify-center gap-2"><span>💾</span> SALVAR NO ATEND.</button>
-                        <button id="btn-print" class="flex-1 md:flex-none px-6 py-2 bg-blue-700 text-white font-bold rounded shadow hover:bg-blue-800 flex items-center justify-center gap-2"><span>🖨️</span> IMPRIMIR</button>
-                        <button id="btn-import-receita" type="button" title="Cola a receita de outro sistema (PEC...) e importa as medicações" class="flex-1 md:flex-none px-4 py-2 bg-white text-gray-700 border border-gray-300 font-bold rounded shadow hover:bg-gray-50 flex items-center justify-center gap-2"><span>📥</span> IMPORTAR</button>
-                        <button id="btn-clear-presc" type="button" title="Limpar receita: tira todos os itens da receita que ainda não foi finalizada (mantém os dados do paciente)" class="md:flex-none px-2.5 py-1.5 text-xs bg-white text-red-600 border border-red-300 font-bold rounded hover:bg-red-50 flex items-center justify-center gap-1"><span>🗑</span> Limpar</button>
-                        <button id="btn-recalc-doses" type="button" title="Recalcular doses: refaz as doses e quantidades que dependem do peso, da altura ou da idade, depois de mudar o peso" class="md:flex-none px-2.5 py-1.5 text-xs bg-white text-emerald-700 border border-emerald-300 font-bold rounded hover:bg-emerald-50 flex items-center justify-center gap-1"><span>↻</span> Recalcular</button>
-                        <button id="btn-copy-text" type="button" title="Copia a receita em texto simples para colar no prontuário" class="flex-1 md:flex-none px-4 py-2 bg-white text-blue-700 border border-blue-300 font-bold rounded shadow hover:bg-blue-50 flex items-center justify-center gap-2"><span>📋</span> COPIAR TEXTO</button>
+                     <div class="flex flex-wrap items-center justify-end gap-2 w-full md:w-auto" style="margin-left:auto">
+                        <button id="btn-import-receita" type="button" title="Importar: cola a receita de outro sistema (PEC...) e importa as medicações" class="px-2.5 py-1.5 text-xs bg-white border font-bold rounded hover:bg-gray-50 flex items-center justify-center gap-1 text-gray-700 border-gray-300"><span>📥</span> Importar</button>
+                        <button id="btn-clear-presc" type="button" title="Limpar receita: tira todos os itens da receita que ainda não foi finalizada (mantém os dados do paciente)" class="px-2.5 py-1.5 text-xs bg-white border font-bold rounded hover:bg-gray-50 flex items-center justify-center gap-1 text-red-600 border-red-300 hover:bg-red-50"><span>🗑</span> Limpar</button>
+                        <button id="btn-recalc-doses" type="button" title="Recalcular doses: refaz as doses e quantidades que dependem do peso, da altura ou da idade, depois de mudar o peso" class="px-2.5 py-1.5 text-xs bg-white border font-bold rounded hover:bg-gray-50 flex items-center justify-center gap-1 text-emerald-700 border-emerald-300 hover:bg-emerald-50"><span>↻</span> Recalcular</button>
+                        <div class="h-5 w-px bg-gray-300 mx-1 hidden md:block"></div>
+                        <button id="btn-cancel" class="px-3 py-1.5 text-sm text-gray-600 hover:bg-gray-200 rounded font-medium">Cancelar</button>
+                        <button id="btn-save-presc" class="px-3 py-1.5 text-sm bg-green-600 text-white font-bold rounded shadow hover:bg-green-700 flex items-center justify-center gap-1.5"><span>💾</span> SALVAR NO ATEND.</button>
+                        <button id="btn-copy-text" type="button" title="Copia a receita em texto simples para colar no prontuário" class="px-3 py-1.5 text-sm bg-white text-blue-700 border border-blue-300 font-bold rounded shadow hover:bg-blue-50 flex items-center justify-center gap-1.5"><span>📋</span> COPIAR TEXTO</button>
+                        <button id="btn-print" class="px-5 py-1.5 text-sm bg-blue-700 text-white font-bold rounded shadow hover:bg-blue-800 flex items-center justify-center gap-1.5"><span>🖨️</span> IMPRIMIR</button>
                      </div>
                   </div>
                 </div>

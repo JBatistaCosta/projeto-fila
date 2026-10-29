@@ -249,6 +249,7 @@ export class PrescriptionModal {
             wrap?.classList.toggle('bg-amber-100', box.checked);
             wrap?.classList.toggle('border-amber-400', box.checked);
             wrap?.classList.toggle('text-amber-700', box.checked);
+            document.getElementById('presc-name-req')?.classList.toggle('hidden', box.checked);   // sem nome é permitido no modo teste
             if (box.checked) {
                 document.getElementById('presc-name')?.classList.remove('border-red-400');
                 Toast.info('Modo teste ligado: dá para copiar e imprimir sem nome do paciente. Nada é gravado no histórico.', 6000);
@@ -363,7 +364,7 @@ export class PrescriptionModal {
             const h = parseFloat(String(document.getElementById('presc-height')?.value || '').replace(',', '.'));
             const f = document.getElementById('presc-bsa-formula')?.value || 'mosteller';
             const sc = bodySurfaceArea(w, h, f);
-            out.textContent = sc ? `${String(sc).replace('.', ',')} m²` : 'informe peso e altura';
+            out.textContent = sc ? `${String(sc).replace('.', ',')} m²` : '—';
         };
         ids.forEach(id => {
             const el = document.getElementById(id);
