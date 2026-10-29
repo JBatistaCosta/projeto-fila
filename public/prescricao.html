@@ -65,6 +65,18 @@
         #presc-thin-bar .pb-allergy { border-color: #dc2626; background: #fef2f2; color: #b91c1c; font-weight: 700; }
         #presc-thin-bar .pb-edit { margin-left: auto; border: 1px solid #cbd5e1; background: #fff; border-radius: 6px; padding: 1px 10px; font-size: 12px; font-weight: 700; color: #1d4ed8; cursor: pointer; }
         #presc-sticky-bottom { position: sticky; bottom: 0; z-index: 40; border-radius: 0 !important; box-shadow: 0 -2px 8px rgba(15, 23, 42, .1); }
+        /* Entrada guiada: só a busca até escolher o medicamento */
+        .pe-toggle { display: inline-flex; align-items: center; gap: 0; margin-left: 12px; font-size: 12px; }
+        .pe-toggle .pe-label { color: #475569; font-weight: 700; margin-right: 6px; }
+        .pe-toggle button { border: 1px solid #cbd5e1; background: #fff; color: #334155; padding: 2px 10px; font-weight: 700; cursor: pointer; }
+        .pe-toggle button:first-of-type { border-radius: 6px 0 0 6px; }
+        .pe-toggle button:last-of-type { border-radius: 0 6px 6px 0; border-left: 0; }
+        .pe-toggle button.pe-on { background: #2563eb; border-color: #2563eb; color: #fff; }
+        #presc-add-panel { scroll-margin-bottom: 90px; }
+        #presc-add-panel.pg-collapsed .pg-detail { display: none !important; }
+        #presc-add-panel.pg-collapsed #btn-add-med { display: none !important; }
+        #presc-add-panel.pg-collapsed #btn-add-obs { width: auto; padding-left: 14px; padding-right: 14px; }
+        #presc-add-panel.pg-guided { border-color: #93c5fd; }
     </style>
 </head>
 <body>

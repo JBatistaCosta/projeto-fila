@@ -453,6 +453,7 @@ export class PrescriptionModal {
         this._refreshPageBar = refresh;
         ['input', 'change'].forEach(ev => this.container.addEventListener(ev, refresh));
         refresh();
+        this.setupGuidedEntry();
 
         // Barra fina só aparece depois que a identificação saiu da tela por cima
         this._barObserver = new IntersectionObserver(([e]) => { bar.hidden = e.isIntersecting || e.boundingClientRect.top >= 0; }, { threshold: 0 });
@@ -463,7 +464,173 @@ export class PrescriptionModal {
             document.body.classList.remove('presc-page-on');
             this._teardownPage = null;
             this._refreshPageBar = null;
+            this._guided = false;
         };
+    }
+
+    // ── Entrada guiada (só na página do médico) ───────────────────────────────
+    // Guiada: só a busca aparece; ao escolher o medicamento surgem Total e Posologia; ao adicionar, o item sobe para a
+    // lista e a caixa de busca volta vazia para o fim. Clássica: painel completo acima da lista. Os campos são os mesmos.
+
+    _guidedOn() { return !!this.pageMode && this._guided === true; }
+
+    /** Insere o item novo: no lugar do item que está sendo editado (modo guiado) ou no fim da lista. */
+    _insertItem(item) {
+        if (this._editAt != null) {
+            this.items.splice(Math.min(this._editAt, this.items.length), 0, item);
+            this._editAt = null; this._editItem = null;
+        } else {
+            this.items.push(item);
+        }
+    }
+
+    /** Mostra só a busca (recolhido) ou o painel inteiro, conforme o modo e o que já foi escolhido. */
+    _guidedSync() {
+        const panel = document.getElementById('presc-add-panel');
+        if (!panel) return;
+        const guided = this._guidedOn();
+        const name = document.getElementById('input-med-name');
+        const expanded = !guided || !!this._pickedMed || name?.dataset.freeText === 'true' || this._editAt != null || this._guidedForce === true;
+        panel.classList.toggle('pg-guided', guided);
+        panel.classList.toggle('pg-collapsed', guided && !expanded);
+        const banner = document.getElementById('presc-edit-banner');
+        if (banner) banner.style.display = this._editItem ? 'flex' : 'none';
+        const toggle = document.getElementById('presc-entry-toggle');
+        toggle?.querySelectorAll('[data-m]').forEach(b => b.classList.toggle('pe-on', (b.dataset.m === 'guiada') === guided));
+    }
+
+    /** Tira a caixa de dentro da lista (antes de a lista ser redesenhada). */
+    _guidedDock() {
+        const panel = document.getElementById('presc-add-panel');
+        const list = document.getElementById('medication-list');
+        const section = document.getElementById('presc-items-section');
+        if (panel && list && section && list.contains(panel)) section.after(panel);
+    }
+
+    /** Põe a caixa de busca no lugar certo: depois da lista (guiado), no lugar do item em edição, ou acima da lista (clássico). */
+    _guidedPlace() {
+        const panel = document.getElementById('presc-add-panel');
+        const list = document.getElementById('medication-list');
+        const section = document.getElementById('presc-items-section');
+        if (!panel || !list || !section) return;
+        if (!this._guidedOn()) { if (panel.nextElementSibling !== section) section.before(panel); return; }
+        if (this._editAt != null) {
+            const rows = [...list.querySelectorAll(':scope > .med-item-draggable')];
+            const ref = rows[this._editAt];
+            if (ref) ref.before(panel); else list.appendChild(panel);
+            return;
+        }
+        if (panel.previousElementSibling !== section) section.after(panel);
+    }
+
+    /** Rola a página para a caixa de busca ficar visível (o rodapé fixo não a cobre). */
+    _guidedReveal() {
+        if (!this._guidedOn()) return;
+        const panel = document.getElementById('presc-add-panel');
+        setTimeout(() => panel?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }), 50);
+    }
+
+    /** O item que estava em edição volta para o lugar dele, sem mudanças. */
+    _restoreEditItem() {
+        if (!this._editItem) return;
+        this.items.splice(Math.min(this._editAt, this.items.length), 0, this._editItem);
+        this._editAt = null; this._editItem = null;
+    }
+
+    /** Cancela a edição no lugar: o item volta como estava e a caixa de busca é esvaziada. */
+    _cancelEdit() {
+        this._restoreEditItem();
+        this._guidedResetForm();
+        this.refreshList();
+        this._guidedSync();
+        this._guidedReveal();
+    }
+
+    _guidedResetForm() {
+        const set = (id, v) => { const el = document.getElementById(id); if (el) el.value = v; };
+        set('input-med-name', ''); set('input-med-usage', ''); set('input-med-qty', ''); set('input-med-unit', '');
+        set('input-med-special', 'false');
+        const name = document.getElementById('input-med-name');
+        if (name) { name.dataset.fromCatalog = ''; }
+        this.selectedMedication = null;
+        this._clearPicked();
+        this._totalSigma?.hide();
+        this.clearStructuredPosology();
+        this._cases?.clear();
+        this._cidSearch?.clear();
+        document.getElementById('med-selected-card')?.classList.add('hidden');
+        document.getElementById('med-name-input-wrapper')?.classList.remove('hidden');
+        document.getElementById('btn-clear-med-name')?.classList.add('hidden');
+        this._guidedForce = false;
+        this._guidedEndFreeText();
+    }
+
+    /** Guiado: cada item novo começa pela busca; o "texto livre" é desligado depois de adicionar. */
+    _guidedEndFreeText() {
+        if (!this._guidedOn()) return;
+        const name = document.getElementById('input-med-name');
+        const btn = document.getElementById('btn-free-text');
+        document.getElementById('search-results-ambulatory')?.classList.add('hidden');
+        if (name) name.dataset.freeText = '';
+        btn?.classList.remove('border-solid', 'border-blue-400', 'text-blue-600');
+        btn?.classList.add('border-dashed', 'border-gray-300', 'text-gray-400');
+    }
+
+    /** Liga o interruptor Guiada | Clássica e os atalhos de teclado (Enter escolhe/adiciona, Esc cancela). */
+    setupGuidedEntry() {
+        let saved = null;
+        try { saved = localStorage.getItem('presc_entry_mode'); } catch (_) {}
+        this._guided = saved !== 'classica';
+        this._editAt = null; this._editItem = null; this._guidedForce = false;
+
+        const wrap = this.container.querySelector('#presc-test-wrap');
+        const toggle = document.createElement('span');
+        toggle.id = 'presc-entry-toggle';
+        toggle.className = 'pe-toggle';
+        toggle.title = 'Guiada: só a busca aparece e o restante surge depois de escolher o medicamento. Clássica: painel completo.';
+        toggle.innerHTML = '<span class="pe-label">Entrada:</span><button type="button" data-m="guiada">Guiada</button><button type="button" data-m="classica">Clássica</button>';
+        (wrap?.parentElement || this.container.querySelector('#presc-sticky-top > *'))?.insertBefore(toggle, wrap?.nextSibling || null);
+        toggle.querySelectorAll('[data-m]').forEach(b => b.onclick = () => {
+            if (this._editItem) this._cancelEdit();
+            this._guided = b.dataset.m === 'guiada';
+            try { localStorage.setItem('presc_entry_mode', b.dataset.m); } catch (_) {}
+            this.refreshList();
+            this._guidedSync();
+            this._guidedReveal();
+        });
+        this.container.querySelector('#btn-cancel-edit')?.addEventListener('click', () => this._cancelEdit());
+
+        this.container.addEventListener('keydown', (e) => {
+            if (!this._guidedOn() || e.isComposing) return;
+            const panel = document.getElementById('presc-add-panel');
+            if (!panel || !panel.contains(e.target)) return;
+            const results = document.getElementById('search-results-ambulatory');
+            const resultsOpen = results && !results.classList.contains('hidden');
+            const nameEl = document.getElementById('input-med-name');
+            if (e.key === 'Escape') {
+                if (resultsOpen) { results.classList.add('hidden'); e.preventDefault(); return; }
+                if (this._editItem) { e.preventDefault(); this._cancelEdit(); return; }
+                const card = document.getElementById('med-selected-card');
+                if (card && !card.classList.contains('hidden')) { e.preventDefault(); document.getElementById('btn-clear-selected-card')?.click(); return; }
+                if (nameEl?.value) { e.preventDefault(); document.getElementById('btn-clear-med-name')?.click(); nameEl.focus(); }
+                return;
+            }
+            if (e.key !== 'Enter') return;
+            if (e.target === nameEl) {
+                e.preventDefault();
+                if (this._pickedMed) return;
+                const first = results?.querySelector('.med-option');
+                if (resultsOpen && first) { first.click(); return; }
+                if (nameEl.value.trim() && nameEl.dataset.freeText !== 'true') document.getElementById('btn-free-text')?.click();
+                return;
+            }
+            const expanded = !panel.classList.contains('pg-collapsed');
+            if (!expanded) return;
+            if (e.target.id === 'input-med-qty' || e.ctrlKey || e.metaKey) { e.preventDefault(); this.handleAddMedication(); }
+        });
+
+        this._guidedPlace();
+        this._guidedSync();
     }
 
     /** Esvazia a receita em montagem (itens e rascunho); dados do paciente ficam. Pede confirmação. */
@@ -577,6 +744,7 @@ export class PrescriptionModal {
         if (this._pickedMed) { this._posology?.setSuggestions(null); this._totalSigma?.hide(); }
         this._pickedMed = null;
         this.updateCidRequirement();
+        this._guidedSync?.();
     }
 
     /**
@@ -594,6 +762,7 @@ export class PrescriptionModal {
         if (!this._pickedMed) {
             card.classList.add('hidden');
             wrapper?.classList.remove('hidden');
+            this._guidedSync?.();
             return;
         }
 
@@ -613,6 +782,7 @@ export class PrescriptionModal {
         }
         wrapper?.classList.add('hidden');
         card.classList.remove('hidden');
+        this._guidedSync?.();
     }
 
     /** O medicamento escolhido é anabolizante (C5)? Então o CID-10 do item é obrigatório (asterisco no campo). */
@@ -978,6 +1148,7 @@ export class PrescriptionModal {
                                     <span>${esc(v.concentration)} ${esc(v.form)} ${v.unit_volume ? '(' + esc(v.unit_volume) + ')' : ''}</span>
                                     ${genericDisplay ? `<span class="italic text-[10px] bg-gray-100 px-1 rounded">Gen: ${esc(genericDisplay)}</span>` : ''}
                                 </div>
+                                ${(() => { const pr = buildMedDisplay(v)?.presentation; return pr ? `<div class="text-[11px] italic text-blue-500 truncate" title="Apresentação">${esc(pr)}</div>` : ''; })()}
                                 ${source === 'personal' && v.custom_posology ? `<div class="text-[10px] text-violet-600 bg-violet-50 px-2 py-0.5 rounded">Posologia: ${esc(v.custom_posology)}</div>` : ''}
                             </div>`;
                         });
@@ -1164,6 +1335,7 @@ export class PrescriptionModal {
                     freeTextBtn.classList.add('border-solid', 'border-blue-400', 'text-blue-600');
                     resultsContainer.classList.add('hidden');
                 }
+                this._guidedSync?.();
                 nameInput.focus();
             });
         }
@@ -1172,6 +1344,7 @@ export class PrescriptionModal {
         const clearCardBtn = this.container.querySelector('#btn-clear-selected-card');
         if (clearCardBtn) {
             clearCardBtn.addEventListener('click', () => {
+                if (this._editItem) { this._cancelEdit(); return; }
                 const card = document.getElementById('med-selected-card');
                 if (card) card.classList.add('hidden');
                 const wrapper = document.getElementById('med-name-input-wrapper');
@@ -1866,7 +2039,7 @@ export class PrescriptionModal {
         const name = nameInput.value;
 
         if (usage) {
-            this.items.push({
+            this._insertItem({
                 name: name,
                 usage: usage,
                 isObs: true
@@ -1884,9 +2057,15 @@ export class PrescriptionModal {
             if (obsWrapper) obsWrapper.classList.remove('hidden');
             const obsClearBtn = document.getElementById('btn-clear-med-name');
             if (obsClearBtn) obsClearBtn.classList.add('hidden');
+            this._guidedForce = false;
+            this._guidedEndFreeText();
+            this._guidedSync?.();
+            this._guidedReveal?.();
             usageInput.focus();
         } else {
             Toast.info("Escreva o texto da observação no campo posologia.");
+            this._guidedForce = true;   // modo guiado: mostra o campo de texto para a observação
+            this._guidedSync?.();
             usageInput.focus();
         }
     }
@@ -1997,7 +2176,7 @@ export class PrescriptionModal {
                 Toast.warning(`Princípio ativo repetido: ${dup.shared.join(', ')} já está em "${dup.name}".`, 6000);
             });
 
-            this.items.push({
+            this._insertItem({
                 name,
                 display: pickedDisplay,
                 usage: processedUsage,
@@ -2047,7 +2226,11 @@ export class PrescriptionModal {
             if (addWrapper) addWrapper.classList.remove('hidden');
             const addClearBtn = document.getElementById('btn-clear-med-name');
             if (addClearBtn) addClearBtn.classList.add('hidden');
+            this._guidedForce = false;
+            this._guidedEndFreeText();
+            this._guidedSync?.();
             nameInput.focus();
+            this._guidedReveal?.();
         } else {
             Toast.error("Preencha nome e posologia");
         }
@@ -2450,7 +2633,9 @@ export class PrescriptionModal {
             localStorage.removeItem(draftKey);
         }
 
+        this._guidedDock?.();   // a caixa de busca não pode ficar dentro da lista que vai ser redesenhada
         listEl.innerHTML = PrescriptionView.getListHTML(this.items);
+        this._guidedPlace?.();
 
         // ── Drag-and-Drop para reordenar itens ────────────────────────────────
         let dndSrc = null;
@@ -2490,7 +2675,11 @@ export class PrescriptionModal {
             import('./BulaSidebar.js').then(({ openBulaSidebar }) => openBulaSidebar(item)).catch(console.error);
         };
 
-        window.removeMedItem = (idx) => { this.items.splice(idx, 1); this.refreshList(); };
+        window.removeMedItem = (idx) => {
+            this.items.splice(idx, 1);
+            if (this._editAt != null && idx < this._editAt) this._editAt--;
+            this.refreshList();
+        };
         window.moveMedItem = (idx, direction) => {
             const newIdx = idx + direction;
             if (newIdx < 0 || newIdx >= this.items.length) return;
@@ -2499,6 +2688,12 @@ export class PrescriptionModal {
         };
 
         window.editMedItem = (idx) => {
+            // Já editando outro item: ele volta para o lugar dele antes de abrir este
+            if (this._editItem) {
+                const back = this._editAt;
+                this._restoreEditItem();
+                if (idx >= back) idx++;
+            }
             const item = this.items[idx];
             const medNameInput = document.getElementById('input-med-name');
             medNameInput.value = item.name;
@@ -2523,7 +2718,10 @@ export class PrescriptionModal {
             if (editUnitEl) editUnitEl.value = editUnit;
 
             this.items.splice(idx, 1);
+            if (this._guidedOn()) { this._editAt = idx; this._editItem = item; document.getElementById('search-results-ambulatory')?.classList.add('hidden'); }   // guiado: edita no próprio lugar
             this.refreshList();
+            this._guidedSync();
+            this._guidedReveal();
 
             this._cases?.setTree(item.cases || null);
             this._cidSearch?.setValue(item.cid ? { code: item.cid, name: item.cid_name || '' } : null);
