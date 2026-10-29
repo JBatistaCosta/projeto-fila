@@ -48,6 +48,23 @@
         .img-prev { margin-top: 4px; height: 90px; border: 1px dashed #cbd5e1; border-radius: 8px; display: flex; align-items: center; justify-content: center; background: #f8fafc; overflow: hidden; }
         .img-prev img { max-height: 100%; max-width: 100%; object-fit: contain; } .img-prev span { font-size: 12px; color: #94a3b8; }
         .oculto { display: none !important; }
+
+        /* Receita em página inteira (modo página do PrescriptionModal): esconde o resto e deixa a receita ocupar a tela.
+           CSS próprio: o css/style.css é pré-compilado e não tem as classes novas. */
+        body.presc-page-on header.top, body.presc-page-on main#conteudo { display: none !important; }
+        body.presc-page-on #presc-modal-overlay { position: static !important; display: block !important; background: none !important; backdrop-filter: none !important; padding: 0 !important; }
+        body.presc-page-on #presc-card { width: 100% !important; max-width: 1100px !important; height: auto !important; min-height: 100vh; margin: 0 auto !important; border-radius: 0 !important; box-shadow: 0 0 0 1px #e2e8f0 !important; display: flex !important; flex-direction: column; animation: none !important; }
+        body.presc-page-on #presc-modal-overlay .custom-scrollbar { overflow: visible !important; flex: 1 0 auto; }
+        #presc-sticky-top { position: sticky; top: 0; z-index: 40; background: #fff; box-shadow: 0 2px 8px rgba(15, 23, 42, .12); }
+        #presc-sticky-top > div:first-child { border-radius: 0 !important; }
+        #presc-thin-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 6px 16px; border-top: 1px solid #e2e8f0; background: #f8fafc; font-size: 12px; }
+        #presc-thin-bar[hidden] { display: none !important; }
+        #presc-thin-bar .pb-name { font-size: 13px; color: #0f172a; margin-right: 4px; }
+        #presc-thin-bar .pb-chip { border: 1px solid #cbd5e1; border-radius: 6px; padding: 1px 8px; background: #fff; color: #334155; font-weight: 600; }
+        #presc-thin-bar .pb-warn { border-color: #fcd34d; background: #fffbeb; color: #92400e; }
+        #presc-thin-bar .pb-allergy { border-color: #dc2626; background: #fef2f2; color: #b91c1c; font-weight: 700; }
+        #presc-thin-bar .pb-edit { margin-left: auto; border: 1px solid #cbd5e1; background: #fff; border-radius: 6px; padding: 1px 10px; font-size: 12px; font-weight: 700; color: #1d4ed8; cursor: pointer; }
+        #presc-sticky-bottom { position: sticky; bottom: 0; z-index: 40; border-radius: 0 !important; box-shadow: 0 -2px 8px rgba(15, 23, 42, .1); }
     </style>
 </head>
 <body>

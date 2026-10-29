@@ -197,6 +197,28 @@ assert.equal(await pg.inputValue('#presc-weight'), '18');
 assert.equal(await pg.inputValue('#presc-allergies'), 'dipirona');
 step('nova receita abre com os dados do paciente já preenchidos');
 
+// Receita em página inteira: barra fina fixa ao rolar, rodapé fixo, voltar restaura o módulo
+assert.ok(await pg.evaluate(() => document.body.classList.contains('presc-page-on')));
+assert.ok(await pg.evaluate(() => getComputedStyle(document.querySelector('main#conteudo')).display === 'none'));
+assert.ok(await pg.locator('#presc-thin-bar').isHidden());
+await pg.evaluate(() => { const m = window.__prescricao.modal; m.items = Array.from({ length: 14 }, (_, i) => ({ name: 'Medicamento ' + (i + 1), usage: 'Tomar 1 comprimido de 8/8 h', total: '21 comprimidos' })); m.refreshList(); });
+await pg.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
+await pg.locator('#presc-thin-bar').waitFor({ state: 'visible' });
+const barra = await pg.locator('#presc-thin-bar').textContent();
+assert.match(barra, /José da Conceição/); assert.match(barra, /anos/); assert.match(barra, /18 kg/); assert.match(barra, /dipirona/);
+const geo = await pg.evaluate(() => { const vh = innerHeight, t = document.getElementById('presc-thin-bar').getBoundingClientRect(), f = document.getElementById('presc-sticky-bottom').getBoundingClientRect(); return { barraNoTopo: t.top >= 0 && t.bottom < 140, rodapeVisivel: f.bottom <= vh + 1 && f.top > vh / 2, itens: document.getElementById('presc-count').textContent }; });
+assert.ok(geo.barraNoTopo && geo.rodapeVisivel, JSON.stringify(geo)); assert.match(geo.itens, /14 itens/);
+await pg.click('#presc-bar-edit');
+await pg.waitForFunction(() => scrollY < 5);
+assert.ok(await pg.locator('#presc-thin-bar').isHidden());
+await pg.fill('#presc-weight', '20.5');
+await pg.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
+await pg.locator('#presc-thin-bar').waitFor({ state: 'visible' });
+assert.match(await pg.locator('#presc-thin-bar').textContent(), /20\.5 kg/);
+await pg.fill('#presc-weight', '18');
+await pg.evaluate(() => { const m = window.__prescricao.modal; m.items = []; m.refreshList(); });
+step('receita em página inteira: barra fina ao rolar (nome, idade, peso, altura, alergia), rodapé fixo e "editar" volta ao topo');
+
 await pg.fill('#presc-weight', '19');
 await pg.evaluate(() => { const m = window.__prescricao.modal; m.items = [{ name: 'Amoxicilina 500 mg cápsula', usage: 'Tomar 1 cápsula de 8/8 h por 7 dias', total: '21 cápsulas' }]; return m.copyPrescriptionText(); });
 await pg.waitForTimeout(400);
@@ -220,6 +242,7 @@ assert.equal((await fs_('user_profiles/u1/receitas_emitidas/')).length, 1);
 step('repetir a ação na mesma receita não duplica o histórico');
 
 await pg.click('#btn-close-modal');
+assert.ok(await pg.evaluate(() => !document.body.classList.contains('presc-page-on') && getComputedStyle(document.querySelector('main#conteudo')).display !== 'none'));   // voltar restaura o módulo
 await aba('Receita');   // o banco em memória não sobrevive a recarregar a página; trocar de aba já busca tudo de novo
 await aba('Pacientes'); await pg.locator('#lista-pac .local', { hasText: 'José' }).click();
 await pg.locator('details.hist').waitFor();
