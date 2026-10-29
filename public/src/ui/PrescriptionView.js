@@ -281,7 +281,8 @@ export const PrescriptionView = {
                         <div class="md:col-span-12"><div id="presc-req-note" class="hidden w-full text-[11px] rounded border border-red-200 bg-red-50 text-red-800 px-2 py-1"></div></div>
                     </fieldset>
 
-                    <div class="bg-blue-50 p-4 rounded-lg border border-blue-100 shadow-inner">
+                    <div id="presc-add-panel" class="bg-blue-50 p-4 rounded-lg border border-blue-100 shadow-inner">
+                        <div id="presc-edit-banner" style="display:none" class="mb-2 items-center justify-between gap-2 text-xs font-bold text-amber-800 bg-amber-100 border border-amber-300 rounded px-3 py-1.5"><span>✏️ Editando este item no próprio lugar</span><button type="button" id="btn-cancel-edit" class="bg-white border border-amber-300 rounded px-2 py-0.5 hover:bg-amber-50">Cancelar edição</button></div>
                         <div class="grid grid-cols-1 md:grid-cols-12 gap-3 items-end relative">
                             <div class="md:col-span-9 relative">
                                 <div class="flex justify-between items-center mb-1">
@@ -343,7 +344,7 @@ export const PrescriptionView = {
                                 <input type="hidden" id="input-med-special" value="false">
                             </div>
                             
-                            <div class="md:col-span-3">
+                            <div class="md:col-span-3 pg-detail">
                                 <label class="block text-xs font-bold text-gray-600 mb-1">Total</label>
                                 <div class="flex gap-1">
                                     <input type="text" id="input-med-qty"
@@ -354,9 +355,9 @@ export const PrescriptionView = {
                                 </div>
                                 <div id="preview-total" class="text-[10px] text-blue-600 mt-0.5 min-h-[14px]"></div>
                             </div>
-                            ${posMatrix('total', PRESC_UNITS.filter(u => u.value).map(u => ({ value: u.value, label: u.label })), 'md:col-span-12')}
-                            <div id="total-sigma-panel" class="md:col-span-12" hidden></div>
-                            <div class="md:col-span-9 relative">
+                            ${posMatrix('total', PRESC_UNITS.filter(u => u.value).map(u => ({ value: u.value, label: u.label })), 'md:col-span-12 pg-detail')}
+                            <div id="total-sigma-panel" class="md:col-span-12 pg-detail" hidden></div>
+                            <div class="md:col-span-9 relative pg-detail">
                                 <label class="block text-xs font-bold text-gray-600 mb-1" title="Indicação deste medicamento">CID-10 <span class="font-normal text-gray-400">(indicação deste medicamento)</span> <span id="med-cid-req" class="text-red-600 hidden">(obrigatório)</span></label>
                                 <input type="text" id="input-med-cid" autocomplete="off" placeholder="Buscar CID-10 (ex.: hipogonadismo, E29.1...)"
                                        class="w-full border p-2 rounded text-sm focus:ring-2 ring-blue-200 outline-none">
@@ -364,8 +365,8 @@ export const PrescriptionView = {
                                 <div id="med-cid-suggest" class="hidden flex flex-wrap items-center gap-1 mt-1"></div>
                                 <div id="med-cid-dropdown" class="hidden absolute z-50 w-full left-0 bg-white border border-gray-200 rounded-lg shadow-xl max-h-60 overflow-y-auto text-sm mt-0.5"></div>
                             </div>
-                            <div class="md:col-span-3 text-[11px] text-gray-500 self-end pb-2">Sai impresso abaixo do medicamento. Obrigatório para anabolizantes.</div>
-                            <div class="md:col-span-12 relative mt-2">
+                            <div class="md:col-span-3 text-[11px] text-gray-500 self-end pb-2 pg-detail">Sai impresso abaixo do medicamento. Obrigatório para anabolizantes.</div>
+                            <div class="md:col-span-12 relative mt-2 pg-detail">
                                 <div class="flex justify-between items-center mb-1">
                                     <label class="text-xs font-bold text-gray-600">Posologia / Texto Livre / Observação</label>
                                     <div class="flex gap-2">
@@ -392,7 +393,7 @@ export const PrescriptionView = {
                                 </details>
                             </div>
                             
-                            <div class="md:col-span-12 mt-2 flex gap-2">
+                            <div id="presc-add-buttons" class="md:col-span-12 mt-2 flex gap-2">
                                 <button id="btn-add-med" class="flex-grow bg-blue-600 text-white font-bold py-2 rounded shadow hover:bg-blue-700 transition flex items-center justify-center gap-2">
                                     <span>💊</span> Adicionar Item
                                 </button>
@@ -403,7 +404,7 @@ export const PrescriptionView = {
                         </div>
                     </div>
 
-                    <div>
+                    <div id="presc-items-section">
                         <h3 class="font-bold text-gray-700 mb-2 border-b pb-1">Itens da Receita</h3>
                         <div id="medication-list" class="space-y-2 pb-4"></div>
                     </div>

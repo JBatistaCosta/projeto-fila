@@ -219,6 +219,44 @@ await pg.fill('#presc-weight', '18');
 await pg.evaluate(() => { const m = window.__prescricao.modal; m.items = []; m.refreshList(); });
 step('receita em página inteira: barra fina ao rolar (nome, idade, peso, altura, alergia), rodapé fixo e "editar" volta ao topo');
 
+// Entrada guiada: só a busca até escolher; item sobe e a caixa volta para o fim; editar no próprio lugar
+const itens = () => pg.evaluate(() => window.__prescricao.modal.items.map(i => i.name + '|' + i.usage));
+const caixaAbaixo = () => pg.evaluate(() => { const p = document.getElementById('presc-add-panel'), l = document.getElementById('medication-list'); return !l.contains(p) && !!(l.compareDocumentPosition(p) & Node.DOCUMENT_POSITION_FOLLOWING); });
+assert.ok(await pg.locator('#presc-entry-toggle').isVisible());
+assert.ok(await pg.locator('#input-med-name').isVisible());
+assert.ok(await pg.locator('#input-med-usage').isHidden()); assert.ok(await pg.locator('#input-med-qty').isHidden()); assert.ok(await pg.locator('#btn-add-obs').isVisible());
+assert.ok(await caixaAbaixo());
+await pg.fill('#input-med-name', 'Xarope caseiro'); await pg.press('#input-med-name', 'Enter');
+await pg.locator('#input-med-usage').waitFor();
+await pg.fill('#input-med-usage', 'Tomar 5 mL de 8/8 h'); await pg.press('#input-med-usage', 'Control+Enter');
+assert.deepEqual(await itens(), ['Xarope caseiro|Tomar 5 mL de 8/8 h']);
+assert.ok(await pg.locator('#input-med-usage').isHidden()); assert.equal(await pg.inputValue('#input-med-name'), ''); assert.ok(await caixaAbaixo());
+await pg.fill('#input-med-name', 'Segundo remédio'); await pg.press('#input-med-name', 'Enter');
+await pg.fill('#input-med-usage', 'Tomar 1 comprimido'); await pg.press('#input-med-usage', 'Control+Enter');
+assert.equal((await itens()).length, 2);
+step('modo guiado: só a busca aparece; Enter em nome livre abre a posologia; Ctrl+Enter adiciona e a caixa volta vazia para o fim');
+
+await pg.locator('#medication-list [title="Editar"]').first().click();
+assert.equal(await pg.inputValue('#input-med-name'), 'Xarope caseiro');
+assert.ok(await pg.locator('#presc-edit-banner').isVisible());
+assert.ok(!(await caixaAbaixo()));
+assert.match(await pg.evaluate(() => document.getElementById('presc-add-panel').nextElementSibling.textContent), /Segundo remédio/);
+await pg.fill('#input-med-usage', 'Tomar 10 mL de 12/12 h'); await pg.press('#input-med-usage', 'Control+Enter');
+assert.deepEqual(await itens(), ['Xarope caseiro|Tomar 10 mL de 12/12 h', 'Segundo remédio|Tomar 1 comprimido']);
+assert.ok(await caixaAbaixo());
+await pg.locator('#medication-list [title="Editar"]').nth(1).click();
+await pg.press('#input-med-usage', 'Escape');
+assert.deepEqual(await itens(), ['Xarope caseiro|Tomar 10 mL de 12/12 h', 'Segundo remédio|Tomar 1 comprimido']);
+assert.ok(await pg.locator('#presc-edit-banner').isHidden()); assert.ok(await caixaAbaixo());
+step('modo guiado: editar acontece no próprio lugar (mantém a ordem); Esc cancela e o item volta como estava');
+
+await pg.click('#presc-entry-toggle [data-m="classica"]');
+assert.ok(!(await caixaAbaixo())); assert.ok(await pg.locator('#input-med-usage').isVisible());
+await pg.click('#presc-entry-toggle [data-m="guiada"]');
+assert.ok(await caixaAbaixo()); assert.ok(await pg.locator('#input-med-usage').isHidden());
+await pg.evaluate(() => { const m = window.__prescricao.modal; m.items = []; m.refreshList(); });
+step('interruptor Entrada Guiada | Clássica alterna a posição e o painel');
+
 await pg.fill('#presc-weight', '19');
 await pg.evaluate(() => { const m = window.__prescricao.modal; m.items = [{ name: 'Amoxicilina 500 mg cápsula', usage: 'Tomar 1 cápsula de 8/8 h por 7 dias', total: '21 cápsulas' }]; return m.copyPrescriptionText(); });
 await pg.waitForTimeout(400);
