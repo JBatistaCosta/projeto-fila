@@ -66,3 +66,11 @@ Interruptor "🧪 Modo teste" no cabeçalho da janela da receita (`#presc-test-m
 - "Modo teste" ficou ao lado do título (longe do ×).
 - Identificação em duas linhas (Nome, Sexo, CPF, Nascimento / Peso, Altura, Sup. corporal, Alergias, Endereço); Peso ficou mais largo; Nome tem asterisco vermelho (some no modo teste) e placeholder.
 - Atenção: o CSS (`public/css/style.css`) é pré-compilado e só tem as classes já usadas; classes novas do Tailwind (ex.: `md:ml-auto`, `gap-x-3`) não existem lá. Confira antes de usar ou use `style`.
+
+## Receita em página inteira (módulo do médico, 1ª entrega, out/2026)
+No módulo Prescrição a receita deixou de ser uma janela e passou a ocupar a página inteira (mesma aba, botão "← Voltar", que redesenha a lista ao fechar). A unidade (hospital/clínica) continua com a janela.
+- Como: `PrescriptionModal.pageMode = true` (ligado em `novaReceita`, `prescricaoApp.js`) chama `setupPageMode`; o CSS está em `prescricao.html` (`body.presc-page-on`, `#presc-card`; CSS próprio porque o `style.css` é pré-compilado). Os campos são os mesmos da janela (mesmos ids), então fórmulas, modo teste, rascunho e importação seguem iguais.
+- Topo fixo: título, Modo teste e Voltar. Quando a **Identificação** sai da tela por cima, aparece embaixo dele uma **barra fina** com nome, idade, peso, altura e alergias (vermelho; peso/altura/idade faltando em âmbar) e "✎ editar", que sobe a página e foca no Nome. A barra é só um espelho dos campos (`#presc-thin-bar`, atualizada por `input`/`change`).
+- Rodapé fixo (`#presc-sticky-bottom`) com as ações e o contador de itens.
+- Teste: `tests/browser/prescricaoMedico.e2e.mjs` (rolar, barra fina, rodapé, editar, voltar).
+- Próximas etapas combinadas com o João: modo de entrada **guiado** (só a busca, e total/posologia aparecem depois de escolher o medicamento; a caixa de busca vai para o fim da lista e as receitas sobem; interruptor Guiada | Clássica; editar item no próprio lugar; busca com catálogo e genérico). Ainda não feito.

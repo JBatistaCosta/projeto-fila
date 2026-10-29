@@ -473,6 +473,8 @@ async function novaReceita(paciente = null, itensIniciais = null) {
 
     const modal = new PrescriptionModal(app.user.uid);
     modal.soloMode = true;
+    modal.pageMode = true;   // receita em página inteira (barra fina ao rolar), não em janela
+    modal.onClose = () => desenhar();   // ao voltar, a lista de receitas e pacientes é redesenhada
     modal.institutionOverride = config;
     modal.onIssued = aoEmitir;
     modal.patientSearch = (termo) => buscarPacientes(app.pacientes, termo).slice(0, 8).map(p => ({

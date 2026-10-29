@@ -400,6 +400,72 @@ export class PrescriptionModal {
     }
 
     /** Dados do paciente usados pelos casos (idade em anos, peso, altura, SC, alergias). */
+    /**
+     * Modo página (módulo Prescrição do médico): a receita ocupa a página inteira em vez de janela.
+     * O CSS fica em prescricao.html (`body.presc-page-on`). A identificação fica larga no topo; ao rolar, some e aparece uma
+     * barra fina fixa (nome, idade, peso, altura, alergias). A barra de ações fica fixa embaixo. Os campos são os mesmos da janela.
+     */
+    setupPageMode() {
+        const card = this.container.querySelector('#presc-modal-overlay > div');
+        const header = card?.firstElementChild;
+        const ident = this.container.querySelector('fieldset');
+        const footer = card?.lastElementChild;
+        if (!card || !header || !ident || !footer) return;
+        card.id = 'presc-card';
+        document.body.classList.add('presc-page-on');
+        window.scrollTo(0, 0);
+
+        const voltar = this.container.querySelector('#btn-close-modal');
+        if (voltar) { voltar.innerHTML = '← Voltar'; voltar.className = 'text-sm font-bold text-blue-700 hover:bg-blue-50 border border-blue-200 rounded px-3 py-1'; voltar.title = 'Voltar para o módulo Prescrição'; }
+
+        // Cabeçalho + barra fina dentro de um bloco fixo no topo
+        const sticky = document.createElement('div');
+        sticky.id = 'presc-sticky-top';
+        header.replaceWith(sticky);
+        sticky.appendChild(header);
+        const bar = document.createElement('div');
+        bar.id = 'presc-thin-bar';
+        bar.hidden = true;
+        sticky.appendChild(bar);
+        footer.id = 'presc-sticky-bottom';
+
+        const count = document.createElement('span');
+        count.id = 'presc-count';
+        count.className = 'text-xs text-gray-500 font-semibold';
+        footer.querySelector('#btn-print')?.parentElement?.prepend(count);
+
+        const val = (id) => (document.getElementById(id)?.value || '').trim();
+        const chip = (txt, cls = '') => `<span class="pb-chip ${cls}">${esc(txt)}</span>`;
+        const refresh = () => {
+            const dob = val('presc-dob');
+            const idade = dob ? this.calculateDisplayAge(dob) : '';
+            const w = val('presc-weight'), h = val('presc-height'), al = val('presc-allergies');
+            bar.innerHTML = `<b class="pb-name">${esc(val('presc-name') || 'Sem nome')}</b>`
+                + chip(idade || 'sem idade', idade ? '' : 'pb-warn')
+                + chip(w ? `${w} kg` : 'sem peso', w ? '' : 'pb-warn')
+                + chip(h ? `${h} cm` : 'sem altura', h ? '' : 'pb-warn')
+                + (al ? chip(`⚠ ${al}`, 'pb-allergy') : '')
+                + '<button type="button" id="presc-bar-edit" class="pb-edit">✎ editar</button>';
+            bar.querySelector('#presc-bar-edit').onclick = () => { window.scrollTo({ top: 0, behavior: 'smooth' }); setTimeout(() => document.getElementById('presc-name')?.focus(), 300); };
+            const n = this.items.filter(i => !i.isObs).length;
+            count.textContent = n ? `${n} ${n === 1 ? 'item' : 'itens'}` : '';
+        };
+        this._refreshPageBar = refresh;
+        ['input', 'change'].forEach(ev => this.container.addEventListener(ev, refresh));
+        refresh();
+
+        // Barra fina só aparece depois que a identificação saiu da tela por cima
+        this._barObserver = new IntersectionObserver(([e]) => { bar.hidden = e.isIntersecting || e.boundingClientRect.top >= 0; }, { threshold: 0 });
+        this._barObserver.observe(ident);
+
+        this._teardownPage = () => {
+            this._barObserver?.disconnect();
+            document.body.classList.remove('presc-page-on');
+            this._teardownPage = null;
+            this._refreshPageBar = null;
+        };
+    }
+
     /** Esvazia a receita em montagem (itens e rascunho); dados do paciente ficam. Pede confirmação. */
     clearPrescription() {
         if (!this.items.length) return Toast.info('A receita já está vazia.');
@@ -473,6 +539,7 @@ export class PrescriptionModal {
 
         this.bindEvents();
         this.refreshList();
+        if (this.pageMode) this.setupPageMode();
 
         this.renderTemplateSidebar();
 
@@ -619,7 +686,9 @@ export class PrescriptionModal {
             if (this._outsideClickListener) {
                 document.removeEventListener('click', this._outsideClickListener);
             }
+            this._teardownPage?.();
             this.container.remove();
+            if (typeof this.onClose === 'function') this.onClose();
         };
 
         this.container.querySelector('#btn-close-modal').onclick = close;
@@ -2365,6 +2434,7 @@ export class PrescriptionModal {
 
     refreshList() {
         this.updateRequirementsNote?.();
+        this._refreshPageBar?.();
         const listEl = document.getElementById('medication-list');
         if (!listEl) return;
 
