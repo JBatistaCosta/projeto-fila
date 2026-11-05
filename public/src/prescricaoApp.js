@@ -6,14 +6,15 @@ import { state } from './core/firebaseConfig.js';
 import { escapeHtml as esc } from './utils/escapeHtml.js';
 import { Toast } from './ui/toast.js';
 import { PrescriptionModal } from './ui/PrescriptionModal.js';
+import { CertificateModal } from './ui/CertificateModal.js';
 import {
     carregarProfissional, salvarProfissional, listarLocais, salvarLocal, excluirLocal,
     listarPacientes, salvarPaciente, excluirPaciente, registrarReceita, listarReceitasDoPaciente, listarReceitasRecentes,
-    enviarImagemLocal, apagarImagem,
+    enviarImagemLocal, apagarImagem, registrarAtestado, listarAtestadosDoPaciente, listarAtestadosRecentes,
 } from './services/medicoSoloService.js';
 import { validarLocal, validarProfissional, localParaConfig, escolherLocal, normalizarLocal, dadosParaReceita } from './utils/locaisMedico.js';
 import { validarImagem, reduzirImagem } from './utils/imagemLogo.js';
-import { validarPaciente, normalizarPaciente, buscarPacientes, acharPorNome, idadeTexto, dataBR, registroReceita, resumoItens, incluirUsoContinuo, resolverUsoContinuo } from './utils/pacientesMedico.js';
+import { validarPaciente, normalizarPaciente, buscarPacientes, acharPorNome, idadeTexto, dataBR, registroReceita, registroAtestado, resumoItens, incluirUsoContinuo, resolverUsoContinuo } from './utils/pacientesMedico.js';
 import { paginar } from './utils/paginacao.js';
 
 const CHAVE_LOCAL = 'prescricao_local_id';
@@ -26,10 +27,11 @@ const imgForm = () => ({ esquerda: { file: null, remover: false }, direita: { fi
 const LIMITE_HISTORICO = 500;   // receitas carregadas por vez; a tela mostra 10 por página
 const app = {
     user: null, profissional: {}, locais: [], localId: '', editandoId: null,
-    aba: 'receita', imgForm: imgForm(), pacientes: [], busca: '', pacienteSel: null, historico: [], recentes: [], pag: { recentes: 1, historico: 1 },
+    aba: 'receita', imgForm: imgForm(), pacientes: [], busca: '', pacienteSel: null, historico: [], recentes: [], pag: { recentes: 1, historico: 1, atestados: 1, atestadosPac: 1 },
+    atestados: [], atestadosPac: [],
 };
 window.__prescricao = app;   // alça de depuração e de teste; não é usada pela página
-const ABAS = [['receita', 'Receita'], ['pacientes', 'Pacientes'], ['locais', 'Locais'], ['cadastro', 'Meu cadastro']];
+const ABAS = [['receita', 'Receita'], ['atestado', 'Atestado'], ['pacientes', 'Pacientes'], ['locais', 'Locais'], ['cadastro', 'Meu cadastro']];
 
 /** O motor de receita lê o profissional de "doctorSettings"; aqui ele vem do perfil do médico (vale em qualquer computador). */
 function sincronizarDoctorSettings(p) {
@@ -145,6 +147,43 @@ function htmlHistorico(lista, mostrarPaciente, chave) {
     return itens + nav;
 }
 
+const textoSimples = (html) => String(html || '').replace(/<[^>]+>/g, ' ').replace(/&nbsp;/g, ' ').replace(/\s+/g, ' ').trim();
+
+/** Atestados emitidos (todos ou de um paciente), 10 por página. */
+function htmlHistoricoAtestados(lista, mostrarPaciente, chave) {
+    if (!lista.length) return '<p class="ajuda">Nenhum atestado emitido ainda.</p>';
+    const pg = paginar(lista, app.pag[chave]);
+    const itens = pg.itens.map(r => `
+        <details class="hist">
+            <summary><b>${esc(dataHora(r.emitida_em_ms))}</b> · ${esc(r.titulo || 'ATESTADO MÉDICO')}${mostrarPaciente ? ' · ' + esc(r.pacienteNome || 'Sem paciente') : ''}${r.dias ? ' · ' + esc(r.dias) + ' dia(s)' : ''}
+                <span>${esc(textoSimples(r.texto).slice(0, 140))}${r.localNome ? ' — ' + esc(r.localNome) : ''}</span></summary>
+            <pre>${esc(textoSimples(r.texto))}</pre>
+            <div class="linhas" style="margin:6px 0 0"><button class="btn" data-copiar-atest="${esc(r.id)}">Copiar texto</button>
+                <button class="btn prim" data-reimprimir-atest="${esc(r.id)}" title="Abre este atestado pronto para imprimir de novo (com a data de hoje)" ${prontoParaReceita() ? '' : 'disabled'}>🖨 Reimprimir</button></div>
+        </details>`).join('');
+    const nav = pg.paginas > 1 ? `<div class="linhas" data-pager="${chave}">
+            <button class="btn" data-pag="${chave}:${pg.pagina - 1}" ${pg.pagina <= 1 ? 'disabled' : ''}>‹ Anterior</button>
+            <span style="font-size:12px;color:#475569">${pg.de}–${pg.ate} de ${pg.total} · página ${pg.pagina}/${pg.paginas}</span>
+            <button class="btn" data-pag="${chave}:${pg.pagina + 1}" ${pg.pagina >= pg.paginas ? 'disabled' : ''}>Próxima ›</button>
+        </div>` : '';
+    return itens + nav;
+}
+
+function htmlAtestado() {
+    const pronto = prontoParaReceita();
+    return `<section class="card">
+        <h2>Atestado</h2>
+        <p class="ajuda">Atestado, declaração, laudo ou relatório. Use o mesmo editor de texto da unidade, com o cabeçalho do seu local de atendimento. O período sai por extenso (ex.: 2 (dois) dias).</p>
+        <div class="linhas"><input id="at-paciente" class="busca" list="at-lista-pac" autocomplete="off" placeholder="Paciente (escolha da lista ou digite o nome)">
+            <datalist id="at-lista-pac">${app.pacientes.slice(0, 300).map(p => `<option value="${esc(p.name)}"></option>`).join('')}</datalist>
+            <button class="btn prim" id="btn-novo-atestado" ${pronto ? '' : 'disabled'}>Novo atestado</button></div>
+        ${pronto ? '' : '<div class="aviso">Para emitir, preencha seus dados profissionais e cadastre ao menos um local de atendimento.</div>'}
+        <div class="aviso">Sem unidade não há QR de verificação nem vínculo com prontuário: o atestado sai para assinatura manuscrita. O CID é opcional e só deve ser incluído com autorização do paciente.</div>
+        <h2 style="margin-top:18px">Últimos atestados</h2>
+        ${htmlHistoricoAtestados(app.atestados, true, 'atestados')}
+    </section>`;
+}
+
 function htmlAbas() {
     return `<nav class="abas">${ABAS.map(([k, n]) => `<button class="aba ${app.aba === k ? 'ativa' : ''}" data-aba="${k}">${n}</button>`).join('')}</nav>`;
 }
@@ -194,7 +233,7 @@ function htmlPacientes() {
             ${app.pacienteSel === 'novo' ? '' : '<button class="btn perigo" id="btn-excluir-pac">Excluir</button>'}
         </div>
         ${app.pacienteSel === 'novo' ? '' : htmlUsoContinuo(sel)}
-        ${app.pacienteSel === 'novo' ? '' : `<h2 style="margin-top:18px">Receitas emitidas</h2>${htmlHistorico(app.historico, false, 'historico')}`}
+        ${app.pacienteSel === 'novo' ? '' : `<h2 style="margin-top:18px">Receitas emitidas</h2>${htmlHistorico(app.historico, false, 'historico')}<h2 style="margin-top:18px">Atestados emitidos</h2>${htmlHistoricoAtestados(app.atestadosPac, false, 'atestadosPac')}`}
     </section>` : '';
     return `<section class="card">
         <h2>Pacientes</h2>
@@ -209,6 +248,7 @@ const prontoParaReceita = () => validarProfissional(app.profissional).length ===
 function desenhar() {
     const corpo = {
         receita: htmlReceita,
+        atestado: htmlAtestado,
         pacientes: htmlPacientes,
         locais: htmlLocais,
         cadastro: htmlProfissional,
@@ -220,8 +260,10 @@ function desenhar() {
 async function abrirAba(aba) {
     app.aba = aba;
     app.pag.recentes = 1;
+    app.pag.atestados = 1;
     desenhar();
     try {
+        if (aba === 'atestado') { app.atestados = await listarAtestadosRecentes(app.user.uid, LIMITE_HISTORICO); if (app.aba === 'atestado') desenhar(); }
         if (aba === 'receita') { app.recentes = await listarReceitasRecentes(app.user.uid, LIMITE_HISTORICO); if (app.aba === 'receita') desenhar(); }
     } catch (e) { console.warn('[Prescrição] histórico não carregado:', e); }
 }
@@ -229,11 +271,14 @@ async function abrirAba(aba) {
 async function abrirPaciente(id) {
     app.pacienteSel = id;
     app.historico = [];
+    app.atestadosPac = [];
     app.pag.historico = 1;
+    app.pag.atestadosPac = 1;
     desenhar();
     if (id === 'novo') return;
     try {
         app.historico = await listarReceitasDoPaciente(app.user.uid, id);
+        app.atestadosPac = await listarAtestadosDoPaciente(app.user.uid, id);
         if (app.pacienteSel === id) desenhar();
     } catch (e) { console.warn('[Prescrição] histórico não carregado:', e); Toast.error('Não foi possível carregar as receitas deste paciente.'); }
 }
@@ -326,6 +371,19 @@ function ligar() {
         const r = [...app.recentes, ...app.historico].find(x => x.id === b.dataset.reimprimir);
         if (r) reimprimirReceita(r);
     }));
+    document.querySelectorAll('[data-copiar-atest]').forEach(b => b.addEventListener('click', async () => {
+        const r = [...app.atestados, ...app.atestadosPac].find(x => x.id === b.dataset.copiarAtest);
+        try { await navigator.clipboard.writeText(textoSimples(r?.texto)); Toast.success('Atestado copiado em texto.'); }
+        catch { Toast.error('Não foi possível copiar. Selecione o texto e copie à mão.'); }
+    }));
+    document.querySelectorAll('[data-reimprimir-atest]').forEach(b => b.addEventListener('click', () => {
+        const r = [...app.atestados, ...app.atestadosPac].find(x => x.id === b.dataset.reimprimirAtest);
+        if (r) reimprimirAtestado(r);
+    }));
+    el('btn-novo-atestado')?.addEventListener('click', () => {
+        const nome = el('at-paciente').value.trim();
+        novoAtestado({ cadastrado: acharPorNome(app.pacientes, nome), nome });
+    });
     // Pacientes
     el('busca-pac')?.addEventListener('input', (ev) => { app.busca = ev.target.value; el('lista-pac').innerHTML = htmlListaPacientes(); ligarListaPacientes(); });
     ligarListaPacientes();
@@ -473,16 +531,61 @@ function reimprimirReceita(r) {
     novaReceita(paciente, itens, { reimpressao: true, antiga: !(r.itens || []).some(i => i.catalog) });
 }
 
-/** Abre a receita com o cabeçalho do local escolhido, sem unidade (state.establishmentId = null). */
-async function novaReceita(paciente = null, itensIniciais = null, opcoes = {}) {
+/** Prepara o cabeçalho e o emitente (local escolhido, sem unidade) para receita ou atestado. `null` se faltar cadastro. */
+function prepararEmitente() {
     const local = escolherLocal(app.locais, app.localId);
-    if (!local || validarProfissional(app.profissional).length) return;
+    if (!local || validarProfissional(app.profissional).length) return null;
     const config = localParaConfig(local);
     state.establishmentId = null;
     state.config = config;
     state.user = { uid: app.user.uid, displayName: app.profissional.name, email: app.user.email, crm: app.profissional.crm, uf: app.profissional.uf };
     state.userDisplayName = app.profissional.name;
     sincronizarDoctorSettings(app.profissional);
+    return { local, config };
+}
+
+/** Cada atestado impresso vira uma linha no histórico (modo teste não grava). */
+async function aoEmitirAtestado({ paciente, cert }) {
+    const cadastrado = app.pacientes.find(p => p.id === paciente.id) || acharPorNome(app.pacientes, paciente.name);
+    const registro = registroAtestado({
+        paciente: { id: cadastrado ? cadastrado.id : '', name: paciente.name }, cert, local: escolherLocal(app.locais, app.localId),
+    });
+    const id = `at_${registro.emitida_em_ms}_${Math.random().toString(36).slice(2, 8)}`;
+    await registrarAtestado(app.user.uid, registro, id);
+    app.atestados = [{ id, ...registro }, ...app.atestados];
+    if (cadastrado && app.pacienteSel === cadastrado.id) app.atestadosPac = [{ id, ...registro }, ...app.atestadosPac];
+    Toast.success('Atestado gravado no histórico.');
+    if (app.aba === 'atestado' || app.aba === 'pacientes') desenhar();   // a lista aparece atrás da janela
+}
+
+/** Abre o editor de atestado com o cabeçalho do local escolhido. `initial` reabre um atestado já emitido. */
+async function novoAtestado({ cadastrado = null, nome = '', initial = null } = {}) {
+    if (!prepararEmitente()) return;
+    const modal = new CertificateModal(app.user.uid);
+    modal.soloMode = true;
+    modal.initial = initial;
+    modal.onIssued = aoEmitirAtestado;
+    app.certModal = modal;   // guardado para o teste de navegador
+    const paciente = cadastrado
+        ? { id: cadastrado.id, name: cadastrado.name, birthdate: cadastrado.birthdate || '', cpf: cadastrado.cpf || '', cns: cadastrado.cns || '' }
+        : { id: 'novo', name: nome, birthdate: '', cpf: '', cns: '' };
+    try { await modal.open(paciente); } catch (e) { console.error(e); Toast.error('Não foi possível abrir o atestado.'); }
+}
+
+/** Reimprimir atestado: reabre o texto do editor (com as variáveis) e os parâmetros; sai com a data de hoje. */
+function reimprimirAtestado(r) {
+    const cadastrado = app.pacientes.find(p => p.id === r.pacienteId) || null;
+    novoAtestado({
+        cadastrado, nome: r.pacienteNome || '',
+        initial: { html: r.html, cid: r.cid, days: r.dias, date: r.inicio, companion: r.acompanhante, title: r.titulo },
+    });
+}
+
+/** Abre a receita com o cabeçalho do local escolhido, sem unidade (state.establishmentId = null). */
+async function novaReceita(paciente = null, itensIniciais = null, opcoes = {}) {
+    const emitente = prepararEmitente();
+    if (!emitente) return;
+    const { config } = emitente;
 
     const modal = new PrescriptionModal(app.user.uid);
     modal.soloMode = true;

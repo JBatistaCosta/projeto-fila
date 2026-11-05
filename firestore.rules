@@ -55,6 +55,11 @@ service cloud.firestore {
         allow read, write: if request.auth != null && request.auth.uid == userId;
       }
 
+      // Atestados emitidos pelo médico (módulo Prescrição): só o próprio médico
+      match /atestados_emitidos/{atestadoId} {
+        allow read, write: if request.auth != null && request.auth.uid == userId;
+      }
+
       // Modelos de receita pessoais: do usuário, valem em qualquer módulo (hospital/clínica e Prescrição)
       match /modelos_receita/{modeloId} {
         allow read, write: if request.auth != null && request.auth.uid == userId;

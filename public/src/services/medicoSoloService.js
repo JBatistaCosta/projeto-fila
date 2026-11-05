@@ -82,11 +82,13 @@ export async function salvarPaciente(uid, paciente, id = null) {
     return ref.id;
 }
 
-/** Apaga o paciente e o histórico de receitas dele. */
+/** Apaga o paciente e o histórico de receitas e atestados dele. */
 export async function excluirPaciente(uid, id) {
     const hist = await getDocs(query(receitasRef(uid), where('pacienteId', '==', id)));
     const lote = writeBatch(db);
     hist.docs.forEach(d => lote.delete(d.ref));
+    const atest = await getDocs(query(atestadosRef(uid), where('pacienteId', '==', id)));
+    atest.docs.forEach(d => lote.delete(d.ref));
     lote.delete(doc(pacientesRef(uid), id));
     await lote.commit();
 }
@@ -105,5 +107,25 @@ export async function listarReceitasDoPaciente(uid, pacienteId) {
 /** Últimas receitas emitidas, de qualquer paciente. */
 export async function listarReceitasRecentes(uid, quantas = 10) {
     const snap = await getDocs(query(receitasRef(uid), orderBy('emitida_em_ms', 'desc'), limit(quantas)));
+    return snap.docs.map(d => ({ id: d.id, ...d.data() }));
+}
+
+// --- Atestados emitidos (user_profiles/{uid}/atestados_emitidos) ---
+const atestadosRef = (uid) => collection(db, 'user_profiles', uid, 'atestados_emitidos');
+
+/** Grava um atestado emitido (impresso). */
+export async function registrarAtestado(uid, registro, id) {
+    await setDoc(doc(atestadosRef(uid), id), { ...registro, criado_em: serverTimestamp() }, { merge: true });
+}
+
+/** Atestados de um paciente, do mais recente para o mais antigo. */
+export async function listarAtestadosDoPaciente(uid, pacienteId) {
+    const snap = await getDocs(query(atestadosRef(uid), where('pacienteId', '==', pacienteId)));
+    return snap.docs.map(d => ({ id: d.id, ...d.data() })).sort((a, b) => (b.emitida_em_ms || 0) - (a.emitida_em_ms || 0));
+}
+
+/** Últimos atestados emitidos, de qualquer paciente. */
+export async function listarAtestadosRecentes(uid, quantas = 10) {
+    const snap = await getDocs(query(atestadosRef(uid), orderBy('emitida_em_ms', 'desc'), limit(quantas)));
     return snap.docs.map(d => ({ id: d.id, ...d.data() }));
 }

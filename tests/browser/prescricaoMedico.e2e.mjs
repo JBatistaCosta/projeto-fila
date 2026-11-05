@@ -79,6 +79,12 @@ await pg.route('https://www.gstatic.com/firebasejs/**', (route) => {
 // mathjs (fórmulas da posologia) vem de CDN: aqui entra um substituto mínimo, que não calcula nada
 await pg.route(/mathjs/, (route) => route.fulfill({ contentType: 'text/javascript', body: 'export const create = () => ({ evaluate: () => 0, import() {}, parse: () => ({ compile: () => ({ evaluate: () => 0 }) }) }); export const all = {};' }));
 await pg.route(/^https:\/\/(cdn\.jsdelivr\.net\/npm\/(?!mathjs)|cdnjs\.cloudflare\.com|fonts\.)/, (route) => route.abort());
+// SweetAlert2 (avisos de erro) também vem de CDN: substituto que só registra a chamada
+await pg.route(/sweetalert2/, (route) => route.fulfill({ contentType: 'text/javascript', body: 'window.Swal = { fire: (o) => { (window.__swal ||= []).push(o); return Promise.resolve({}); } };' }));
+// Quill (editor do atestado) também vem de CDN: substituto mínimo, só com o que o editor usa
+await pg.route(/quill\.js/, (route) => route.fulfill({ contentType: 'text/javascript', body: `window.Quill = class { constructor(el) { this.root = document.createElement('div'); el.appendChild(this.root); }
+  on() {} getText() { return this.root.textContent + '\\n'; } setText(t) { this.root.textContent = t; } insertText(i, t) { this.root.textContent += t; } getSelection() { return null; } getModule() { return {}; } focus() {}
+  static import() { throw new Error('sem parchment'); } static register() {} };` }));
 const errors = []; pg.on('pageerror', e => errors.push(e.message));
 pg.on('dialog', d => d.accept());
 pg.setDefaultTimeout(6000);
@@ -88,7 +94,7 @@ const fs_ = (p) => pg.evaluate((p) => [...globalThis.__fs.keys()].filter(k => k.
 
 await pg.goto(`http://localhost:${PORT}/prescricao.html`);
 await pg.locator('nav.abas').waitFor();
-assert.deepEqual(await pg.locator('button.aba').allTextContents(), ['Receita', 'Pacientes', 'Locais', 'Meu cadastro']);
+assert.deepEqual(await pg.locator('button.aba').allTextContents(), ['Receita', 'Atestado', 'Pacientes', 'Locais', 'Meu cadastro']);
 assert.ok(await pg.locator('#btn-nova-receita').isDisabled());
 step('abre sem cadastro: 4 abas e "Nova receita" bloqueada');
 
@@ -409,6 +415,41 @@ assert.ok(await pg.locator('#btn-print').isVisible());
 await pg.click('#btn-close-modal');
 step('reimprimir reabre a receita emitida (paciente e itens) pronta para imprimir');
 
+// Atestado do médico: editor com nome do paciente, período por extenso, histórico ao imprimir, reimprimir e modo teste
+await pg.evaluate(() => { window.__aberturas = []; window.open = (...a) => { window.__aberturas.push(a); return { document: { open() {}, write(h) { window.__ultimoHtml = h; }, close() {} }, focus() {}, print() {}, close() {} }; }; });
+await aba('Atestado');
+await pg.fill('#at-paciente', 'José da Conceição');
+await pg.click('#btn-novo-atestado');
+await pg.locator('#cert-patient-name').waitFor();
+assert.equal(await pg.inputValue('#cert-patient-name'), 'José da Conceição');
+assert.ok(await pg.locator('#btn-open-cert-templates').isHidden());
+await pg.click('#btn-inc-days'); await pg.click('#btn-inc-days');
+await pg.click('#btn-print-cert');
+await pg.waitForFunction(() => window.__aberturas.length === 1 || !!window.__ultimoHtml);
+const atest = await fs_('user_profiles/u1/atestados_emitidos/');
+assert.equal(atest.length, 1);
+const reg = await pg.evaluate((k) => globalThis.__fs.get(k), atest[0]);
+assert.equal(reg.pacienteNome, 'José da Conceição'); assert.match(reg.texto, /3 \(TRÊS\) DIAS/); assert.match(reg.html, /@\{Dias de afastamento\}/);
+step('atestado: imprime com o período por extenso e grava no histórico com o paciente');
+
+await pg.click('#btn-cancel-cert');
+await pg.locator('[data-reimprimir-atest]').first().waitFor({ state: 'attached' });
+await pg.locator('details.hist summary').first().click();
+await pg.locator('[data-reimprimir-atest]').first().click();
+await pg.locator('#cert-patient-name').waitFor();
+assert.equal(await pg.inputValue('#cert-days'), '03');
+await pg.click('#btn-cancel-cert');
+step('reimprimir atestado reabre o texto e os parâmetros do atestado emitido');
+
+await pg.fill('#at-paciente', ''); await pg.click('#btn-novo-atestado');
+await pg.locator('#cert-patient-name').waitFor();
+await pg.click('#btn-print-cert');
+assert.equal((await fs_('user_profiles/u1/atestados_emitidos/')).length, 1);
+await pg.check('#cert-test-mode'); await pg.click('#btn-print-cert');
+assert.equal((await fs_('user_profiles/u1/atestados_emitidos/')).length, 1);
+await pg.click('#btn-cancel-cert');
+step('atestado sem nome é bloqueado; com modo teste imprime e não grava nada');
+
 // Uso contínuo: nome igual -> o médico decide (o diálogo é aceito = passa a valer a nova)
 await aba('Pacientes'); await pg.locator('#lista-pac .local', { hasText: 'José' }).click();
 await pg.locator('[data-pager="historico"]').waitFor();
@@ -434,7 +475,7 @@ await pg.click('#btn-excluir-pac');
 await pg.waitForFunction(() => ![...globalThis.__fs.values()].some(v => v.pacienteNome === 'José da Conceição'));
 assert.ok((await fs_('user_profiles/u1/receitas_emitidas/')).length >= 1);   // a receita do outro paciente fica
 assert.equal((await fs_('user_profiles/u1/pacientes/')).length, 2);
-step('excluir paciente apaga também as receitas dele');
+step('excluir paciente apaga também as receitas e os atestados dele');
 
 assert.deepEqual(errors, []);
 await browser.close(); srv.close();
