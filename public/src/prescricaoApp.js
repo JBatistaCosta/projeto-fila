@@ -134,6 +134,7 @@ function htmlHistorico(lista, mostrarPaciente, chave) {
                 <span>${esc(resumoItens(r.itens))}${r.localNome ? ' — ' + esc(r.localNome) : ''}</span></summary>
             <pre>${esc(r.texto || '')}</pre>
             <div class="linhas" style="margin:6px 0 0"><button class="btn" data-copiar-hist="${esc(r.id)}">Copiar texto</button>
+                <button class="btn prim" data-reimprimir="${esc(r.id)}" title="Abre esta receita pronta para imprimir de novo (com a data de hoje)" ${prontoParaReceita() ? '' : 'disabled'}>🖨 Reimprimir</button>
                 ${mostrarPaciente ? '' : (r.itens || []).map((i, n) => (i.isObs || !i.name ? '' : `<button class="btn" data-uso-continuo="${esc(r.id)}:${n}" title="Guardar na lista de uso contínuo do paciente">＋ Uso contínuo: ${esc(i.name)}</button>`)).join('')}</div>
         </details>`).join('');
     const nav = pg.paginas > 1 ? `<div class="linhas" data-pager="${chave}">
@@ -321,6 +322,10 @@ function ligar() {
         try { await navigator.clipboard.writeText(r?.texto || ''); Toast.success('Receita copiada em texto.'); }
         catch { Toast.error('Não foi possível copiar. Selecione o texto e copie à mão.'); }
     }));
+    document.querySelectorAll('[data-reimprimir]').forEach(b => b.addEventListener('click', () => {
+        const r = [...app.recentes, ...app.historico].find(x => x.id === b.dataset.reimprimir);
+        if (r) reimprimirReceita(r);
+    }));
     // Pacientes
     el('busca-pac')?.addEventListener('input', (ev) => { app.busca = ev.target.value; el('lista-pac').innerHTML = htmlListaPacientes(); ligarListaPacientes(); });
     ligarListaPacientes();
@@ -460,8 +465,16 @@ function ligarListaPacientes() {
     document.querySelectorAll('[data-abrir-pac]').forEach(d => d.addEventListener('click', () => abrirPaciente(d.dataset.abrirPac)));
 }
 
+/** Reimprimir: abre a receita já emitida, pronta para imprimir (e editar, se precisar), com a data de hoje. */
+function reimprimirReceita(r) {
+    const cadastrado = app.pacientes.find(p => p.id === r.pacienteId);
+    const paciente = cadastrado || { id: 'novo', name: r.pacienteNome || '', gender: '', cpf: '', weight: '', height: '', allergies: '', birthdate: '' };
+    const itens = (r.itens || []).map(i => ({ ...i, originalUsage: i.usage, originalTotal: i.total }));
+    novaReceita(paciente, itens, { reimpressao: true, antiga: !(r.itens || []).some(i => i.catalog) });
+}
+
 /** Abre a receita com o cabeçalho do local escolhido, sem unidade (state.establishmentId = null). */
-async function novaReceita(paciente = null, itensIniciais = null) {
+async function novaReceita(paciente = null, itensIniciais = null, opcoes = {}) {
     const local = escolherLocal(app.locais, app.localId);
     if (!local || validarProfissional(app.profissional).length) return;
     const config = localParaConfig(local);
@@ -488,8 +501,11 @@ async function novaReceita(paciente = null, itensIniciais = null) {
             ? { ...paciente, id: paciente.id }
             : { id: 'novo', name: '', gender: '', cpf: '', weight: '', height: '', allergies: '', birthdate: '' });
         if (itensIniciais?.length) {
-            modal.items = itensIniciais.map(i => ({ name: i.name, usage: i.usage, total: i.total }));
+            modal.items = opcoes.reimpressao ? itensIniciais : itensIniciais.map(i => ({ name: i.name, usage: i.usage, total: i.total }));
             modal.refreshList();
+            if (opcoes.reimpressao) Toast.info(opcoes.antiga
+                ? 'Receita reaberta. Esta é antiga: o tipo de receita (comum, controle especial) não foi guardado, confira na tela de impressão.'
+                : 'Receita reaberta. Confira e clique em Imprimir.', 7000);
         }
     } catch (e) { console.error(e); Toast.error('Não foi possível abrir a receita.'); }
 }

@@ -49,7 +49,7 @@ test('idadeTexto e dataBR', () => {
     assert.equal(dataBR('2020-02-10'), '10/02/2020');
 });
 
-test('registroReceita guarda itens enxutos, texto de prontuário e tipos sem repetir', () => {
+test('registroReceita guarda os itens com o necessário para reimprimir (tipo de receita, CID), sem undefined', () => {
     const items = [
         { name: 'Amoxicilina 500 mg', usage: 'Tomar 1 cápsula de 8/8 h por 7 dias', total: '21 cápsulas', catalog: { x: 1 } },
         { isObs: true, name: 'Obs', usage: 'Retornar se piorar' },
@@ -59,7 +59,10 @@ test('registroReceita guarda itens enxutos, texto de prontuário e tipos sem rep
     assert.equal(r.acao, 'copiada');
     assert.deepEqual(r.tipos, ['comum']);
     assert.equal(r.localNome, 'Consultório');
-    assert.equal(r.itens[0].catalog, undefined);
+    assert.deepEqual(r.itens[0].catalog, { x: 1 });
+    assert.equal(r.itens[0].cid, '');
+    assert.deepEqual(r.itens[1], { name: 'Obs', usage: 'Retornar se piorar', total: '', isObs: true });
+    assert.ok(!JSON.stringify(registroReceita({ items: [{ name: 'A', usage: 'b', catalog: { k: undefined, z: 1 } }] }).itens).includes('undefined'));
     assert.match(r.texto, /1\. Amoxicilina 500 mg/);
     assert.equal(r.emitida_em_ms, 5);
     assert.equal(registroReceita({ items: [], acao: 'outra' }).acao, 'impressa');

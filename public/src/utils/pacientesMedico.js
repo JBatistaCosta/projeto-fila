@@ -121,9 +121,24 @@ export function idadeTexto(nascimento, hoje = new Date()) {
 /** Nascimento AAAA-MM-DD para dd/mm/aaaa. */
 export const dataBR = (iso) => (/^(\d{4})-(\d{2})-(\d{2})$/.test(iso || '') ? iso.split('-').reverse().join('/') : txt(iso));
 
-/** Versão enxuta do item da receita para o histórico (sem catálogo nem dados de tela). */
+/**
+ * Versão do item da receita para o histórico. Guarda o texto final (nome, posologia, total) e, para poder reimprimir com o
+ * mesmo tipo de receita, a apresentação (`display`), os dados do catálogo (tarja, lista...) e o CID. Sem dados de tela.
+ */
+/** Cópia sem `undefined` (o Firestore recusa); `null` quando vazio. */
+const limpo = (v) => (v ? JSON.parse(JSON.stringify(v)) : null);
+
 export function itemParaHistorico(item) {
-    return { name: txt(item.name), usage: txt(item.usage), total: txt(item.total), isObs: !!item.isObs };
+    const base = { name: txt(item.name), usage: txt(item.usage), total: txt(item.total), isObs: !!item.isObs };
+    if (item.isObs) return base;
+    return {
+        ...base,
+        display: limpo(item.display),
+        catalog: limpo(item.catalog),
+        cid: txt(item.cid),
+        cid_name: txt(item.cid_name),
+        is_special_request: !!item.is_special_request,
+    };
 }
 
 /**
