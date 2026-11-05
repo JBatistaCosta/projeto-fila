@@ -398,6 +398,17 @@ assert.equal(await pg.locator('details.hist').count(), 10);
 assert.ok(await pg.locator('[data-pager="recentes"]').count() === 1);
 step('histórico paginado de 10 em 10 (no paciente e em "Últimas receitas")');
 
+// Reimprimir: reabre a receita emitida, com o paciente e os itens, pronta para imprimir
+await pg.locator('details.hist summary').first().click();
+await pg.locator('[data-reimprimir]').first().click();
+await pg.locator('#presc-name').waitFor();
+assert.ok((await pg.inputValue('#presc-name')).length > 0);
+const reit = await pg.evaluate(() => window.__prescricao.modal.items.map(i => i.name + '|' + i.usage));
+assert.ok(reit.length >= 1 && reit.every(x => x.includes('|')));
+assert.ok(await pg.locator('#btn-print').isVisible());
+await pg.click('#btn-close-modal');
+step('reimprimir reabre a receita emitida (paciente e itens) pronta para imprimir');
+
 // Uso contínuo: nome igual -> o médico decide (o diálogo é aceito = passa a valer a nova)
 await aba('Pacientes'); await pg.locator('#lista-pac .local', { hasText: 'José' }).click();
 await pg.locator('[data-pager="historico"]').waitFor();
