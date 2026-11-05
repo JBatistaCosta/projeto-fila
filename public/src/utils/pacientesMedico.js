@@ -158,6 +158,26 @@ export function registroReceita({ paciente = {}, items = [], local = null, tipos
     };
 }
 
+/**
+ * Registro de um atestado impresso. Guarda o texto do editor com as variáveis (`html`, para reabrir e editar), o texto já
+ * preenchido (`texto`, o que saiu impresso) e os parâmetros (dias, início, CID, acompanhante, título).
+ */
+export function registroAtestado({ paciente = {}, cert = {}, local = null, agora = Date.now() }) {
+    return {
+        pacienteId: txt(paciente.id),
+        pacienteNome: txt(paciente.name),
+        titulo: txt(cert.title) || 'ATESTADO MÉDICO',
+        html: txt(cert.html),
+        texto: txt(cert.text),
+        cid: txt(cert.cid),
+        dias: txt(cert.days),
+        inicio: txt(cert.date),
+        acompanhante: txt(cert.companion),
+        localNome: txt(local?.nome),
+        emitida_em_ms: agora,
+    };
+}
+
 /** Linha-resumo para a lista do histórico: "Amoxicilina, Dipirona e mais 2". */
 export function resumoItens(itens = []) {
     const nomes = itens.filter((i) => !i.isObs && i.name).map((i) => i.name);

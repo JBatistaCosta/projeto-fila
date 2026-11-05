@@ -6,6 +6,7 @@ import { getInstitutionData } from '../services/prescriptionService.js';
 import { CertificateView } from './CertificateView.js';
 import { Toast } from './toast.js';
 import { institutionNow } from '../utils/helpers.js';
+import { diasPorExtenso } from '../utils/numeroExtenso.js';
 
 // ── Format customizado de espaçamento entre linhas ──────────────────────────
 // Quill não tem "line-height" nativo. Registra um StyleAttributor de bloco uma
@@ -44,6 +45,12 @@ export class CertificateModal {
         this.isPreviewMode = false;
         /** @type {Quill|null} */
         this.quill = null;
+        // Módulo Prescrição do médico (sem unidade): sem modelos nem "salvar no histórico" da unidade; o histórico é gravado ao imprimir
+        this.soloMode = false;
+        /** Conteúdo inicial (reimprimir): { html, cid, days, date, companion, title } */
+        this.initial = null;
+        /** Chamado depois de imprimir (fora do modo teste) com os dados do atestado. */
+        this.onIssued = null;
     }
 
     async open(patientData, isViewOnly = false) {
@@ -62,12 +69,16 @@ export class CertificateModal {
         this.initQuill();
         this.bindEvents();
         this.generateDefaultText();
-        this._loadDraft();
-
-        try {
-            const data = await getInstitutionData(this.userId);
-            if (data) this.institutionData = data;
-        } catch (e) { console.error("Erro dados instituição:", e); }
+        if (this.soloMode) {
+            if (this.initial) this._applyDraft(this.initial);
+            this.setupSoloMode();
+        } else {
+            this._loadDraft();
+            try {
+                const data = await getInstitutionData(this.userId);
+                if (data) this.institutionData = data;
+            } catch (e) { console.error("Erro dados instituição:", e); }
+        }
 
         if (isViewOnly) {
             // 1. Badge no título
@@ -88,8 +99,24 @@ export class CertificateModal {
             return; // Não carrega templates no modo visualização
         }
 
-        this.loadTemplates();
+        if (!this.soloMode) this.loadTemplates();
     }
+
+    /** Médico sem unidade: nome do paciente editável, modo teste e sem os recursos da unidade (modelos, histórico do atendimento). */
+    setupSoloMode() {
+        ['btn-open-cert-templates', 'btn-save-cert-template', 'btn-save-cert', 'btn-import-cid-from-consult']
+            .forEach(id => this.container.querySelector('#' + id)?.classList.add('hidden'));
+        const sub = this.container.querySelector('#cert-modal-overlay h2 + p');
+        if (sub) {
+            sub.innerHTML = `Paciente: <input id="cert-patient-name" type="text" class="ml-1 w-64 max-w-full rounded px-2 py-0.5 text-sm font-bold text-gray-800 outline-none" placeholder="Nome do paciente (obrigatório)">
+                <label class="ml-3 inline-flex items-center gap-1 text-xs font-bold bg-white bg-opacity-20 rounded-full px-2 py-0.5 cursor-pointer" title="Permite imprimir sem nome de paciente. Nada vai ao histórico."><input id="cert-test-mode" type="checkbox"> 🧪 Modo teste</label>`;
+            const nameEl = sub.querySelector('#cert-patient-name');
+            nameEl.value = this.patientData?.name || '';
+            nameEl.addEventListener('input', () => { this.patientData.name = nameEl.value; this.updatePreviewIfActive(); });
+        }
+    }
+
+    isTestMode() { return !!this.container?.querySelector('#cert-test-mode')?.checked; }
 
     // ── Quill initialization ──────────────────────────────────────────
     initQuill() {
@@ -224,6 +251,8 @@ export class CertificateModal {
         if (daysInput) {
             const dInt = parseInt(daysInput, 10);
             days = dInt === 1 ? `${daysInput} DIA` : `${daysInput} DIAS`;
+            // Médico sem unidade: período por extenso ("2 (DOIS) DIAS"), que evita adulteração
+            if (this.soloMode && diasPorExtenso(dInt)) days = diasPorExtenso(dInt).toUpperCase();
         }
 
         let formattedDate = '____/____/______';
@@ -504,7 +533,7 @@ export class CertificateModal {
     _draftKey() { return `draft_cert_${this.patientData?.id || 'unknown'}`; }
 
     _saveDraft() {
-        if (this._isViewOnly) return;
+        if (this._isViewOnly || this.soloMode) return;
         const draft = {
             days: this.container?.querySelector('#cert-days')?.value || '',
             date: this.container?.querySelector('#cert-start-date')?.value || '',
@@ -521,7 +550,15 @@ export class CertificateModal {
         const raw = localStorage.getItem(this._draftKey());
         if (!raw) return false;
         try {
-            const d = JSON.parse(raw);
+            if (!this._applyDraft(JSON.parse(raw))) return false;
+            Toast.info('Rascunho anterior do atestado recuperado.');
+            return true;
+        } catch (_) { return false; }
+    }
+
+    /** Preenche os campos e o editor com { days, date, cid, title, companion, html }. */
+    _applyDraft(d) {
+        try {
             if (d.days) { const el = this.container.querySelector('#cert-days'); if (el) el.value = d.days; }
             if (d.date) { const el = this.container.querySelector('#cert-start-date'); if (el) el.value = d.date; }
             if (d.cid) {
@@ -540,7 +577,6 @@ export class CertificateModal {
                 this.quill.root.innerHTML = d.html;
                 this.isManuallyEdited = d.isManuallyEdited ?? true;
             }
-            Toast.info('Rascunho anterior do atestado recuperado.');
             return true;
         } catch (_) { return false; }
     }
@@ -626,6 +662,11 @@ export class CertificateModal {
         const plainText = this.getEditorText();
 
         if (!plainText) return Toast.error("O texto do atestado não pode estar vazio.");
+        const teste = this.soloMode && this.isTestMode();
+        if (this.soloMode && !teste && !(this.patientData.name || '').trim()) {
+            this.container.querySelector('#cert-patient-name')?.focus();
+            return Toast.error("Informe o nome do paciente (ou ligue o Modo teste).");
+        }
 
         const renderedHTML = this.getRenderedText(rawHTML);
         const cid = document.getElementById('cert-cid').value.trim();
@@ -633,7 +674,7 @@ export class CertificateModal {
         const globalUser = (window.state && window.state.user) ? window.state.user : { uid: this.userId };
         const globalConfig = (window.state && window.state.config) ? window.state.config : this.institutionData;
         const certData = {
-            patientName: this.patientData.name || 'Paciente',
+            patientName: this.patientData.name || (teste ? 'TESTE (sem paciente)' : 'Paciente'),
             text: renderedHTML,
             cid: cid,
             title: title,
@@ -643,6 +684,18 @@ export class CertificateModal {
 
         const html = CertificateView.getPrintHTML(certData, globalConfig, globalUser);
         import('./PrintUtils.js').then(({ PrintUtils }) => PrintUtils.openPrintWindow(html));
+
+        if (this.soloMode && !teste && typeof this.onIssued === 'function') {
+            const val = (id) => this.container.querySelector('#' + id)?.value || '';
+            const companionEl = this.container.querySelector('#cert-companion');
+            const companion = companionEl && !companionEl.parentElement.classList.contains('hidden') ? companionEl.value.trim() : '';
+            try {
+                Promise.resolve(this.onIssued({
+                    paciente: { id: this.patientData.id, name: this.patientData.name },
+                    cert: { text: renderedHTML, html: rawHTML, cid, title, days: val('cert-days'), date: val('cert-start-date'), companion },
+                })).catch(e => console.warn('[Atestado] histórico não gravado:', e));
+            } catch (e) { console.warn('[Atestado] histórico não gravado:', e); }
+        }
     }
 
     // ── Templates ─────────────────────────────────────────────────────
