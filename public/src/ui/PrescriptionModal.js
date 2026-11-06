@@ -435,6 +435,22 @@ export class PrescriptionModal {
         count.className = 'text-xs text-gray-500 font-semibold';
         footer.querySelector('#btn-print')?.parentElement?.prepend(count);
 
+        // Atestado do mesmo paciente (módulo do médico): a receita fica guardada por trás e volta como estava
+        const certBtn = this.container.querySelector('#btn-open-cert');
+        if (certBtn && typeof this.onOpenCertificate === 'function') {
+            certBtn.style.display = '';
+            certBtn.onclick = () => this.onOpenCertificate({
+                id: this.patientData?.id,
+                name: document.getElementById('presc-name')?.value || '',
+                birthdate: document.getElementById('presc-dob')?.value || '',
+                cpf: document.getElementById('presc-cpf')?.value || '',
+                weight: document.getElementById('presc-weight')?.value || '',
+                height: document.getElementById('presc-height')?.value || '',
+                allergies: document.getElementById('presc-allergies')?.value || '',
+                testMode: this.isTestMode(),
+            });
+        }
+
         const val = (id) => (document.getElementById(id)?.value || '').trim();
         const chip = (txt, cls = '') => `<span class="pb-chip ${cls}">${esc(txt)}</span>`;
         const refresh = () => {

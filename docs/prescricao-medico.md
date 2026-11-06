@@ -89,3 +89,8 @@ No módulo Prescrição a receita deixou de ser uma janela e passou a ocupar a p
 
 ## Idade com concordância (novembro/2026)
 - A idade na receita, no atestado (`@{Idade}`), nos exames e na prescrição hospitalar vem de `public/src/utils/idade.js` (`idadeParaTexto`, fuso de São Paulo): menos de 1 mês em dias ("5 dias"); menos de 1 ano em meses e dias ("1 mês e 5 dias", "11 meses"); até 4 anos em anos e meses ("1 ano e 6 meses"); a partir de 5 anos só anos ("6 anos"). Singular e plural corretos ("1 ano", "1 mês"). Teste: `idade.test.mjs`. A lista de pacientes (`idadeTexto` em `pacientesMedico.js`) segue como antes.
+
+## Atestado em página inteira (novembro/2026)
+- O atestado do médico agora abre em **página inteira**, como a receita (`CertificateModal.setupSoloMode`, CSS `body.cert-page-on` em `prescricao.html`): cabeçalho com **← Voltar** e 🧪 Modo teste, **Identificação** do paciente no alto (nome, nascimento com idade, CPF, CNS, peso, altura, alergias; editável e usada nas variáveis do texto), **barra fina** fixa ao rolar (nome, idade, peso, altura, alergias) e rodapé de ações fixo.
+- Botão **📄 Atestado** na barra de ações da receita (`#btn-open-cert`): abre o atestado **com o paciente atendido** (e o Modo teste, se ligado). A receita fica guardada por trás (escondida, não fechada): ao **Voltar** ela reaparece intacta, com itens e posição de rolagem. Pela aba Atestado, Voltar leva de volta à lista.
+- Teste: `tests/browser/prescricaoMedico.e2e.mjs` (atestado a partir da receita, barra fina, rodapé e voltar).
