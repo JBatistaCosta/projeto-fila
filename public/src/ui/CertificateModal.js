@@ -7,6 +7,7 @@ import { CertificateView } from './CertificateView.js';
 import { Toast } from './toast.js';
 import { institutionNow } from '../utils/helpers.js';
 import { diasPorExtenso } from '../utils/numeroExtenso.js';
+import { escapeHtml as esc } from '../utils/escapeHtml.js';
 import { idadeParaTexto } from '../utils/idade.js';
 
 // ── Format customizado de espaçamento entre linhas ──────────────────────────
@@ -52,6 +53,10 @@ export class CertificateModal {
         this.initial = null;
         /** Chamado depois de imprimir (fora do modo teste) com os dados do atestado. */
         this.onIssued = null;
+        /** Chamado ao voltar (fechar) o atestado. */
+        this.onClose = null;
+        /** Modo teste já ligado ao abrir (vem da receita). */
+        this.testModeInitial = false;
     }
 
     async open(patientData, isViewOnly = false) {
@@ -65,7 +70,7 @@ export class CertificateModal {
         this.container.innerHTML = html;
         document.body.appendChild(this.container);
 
-        document.body.classList.add('modal-open');
+        if (!this.soloMode) document.body.classList.add('modal-open');   // médico solo: página inteira, a página precisa rolar
 
         this.initQuill();
         this.bindEvents();
@@ -103,18 +108,97 @@ export class CertificateModal {
         if (!this.soloMode) this.loadTemplates();
     }
 
-    /** Médico sem unidade: nome do paciente editável, modo teste e sem os recursos da unidade (modelos, histórico do atendimento). */
+    /**
+     * Médico sem unidade: o atestado abre em PÁGINA INTEIRA (CSS `body.cert-page-on` em prescricao.html), com o botão Voltar,
+     * a identificação do paciente no alto (editável), a barra fina fixa ao rolar (nome, idade, peso, altura, alergias) e o
+     * rodapé de ações fixo. Sem modelos nem "salvar no histórico" da unidade.
+     */
     setupSoloMode() {
         ['btn-open-cert-templates', 'btn-save-cert-template', 'btn-save-cert', 'btn-import-cid-from-consult']
             .forEach(id => this.container.querySelector('#' + id)?.classList.add('hidden'));
-        const sub = this.container.querySelector('#cert-modal-overlay h2 + p');
-        if (sub) {
-            sub.innerHTML = `Paciente: <input id="cert-patient-name" type="text" class="ml-1 w-64 max-w-full rounded px-2 py-0.5 text-sm font-bold text-gray-800 outline-none" placeholder="Nome do paciente (obrigatório)">
-                <label class="ml-3 inline-flex items-center gap-1 text-xs font-bold bg-white bg-opacity-20 rounded-full px-2 py-0.5 cursor-pointer" title="Permite imprimir sem nome de paciente. Nada vai ao histórico."><input id="cert-test-mode" type="checkbox"> 🧪 Modo teste</label>`;
-            const nameEl = sub.querySelector('#cert-patient-name');
-            nameEl.value = this.patientData?.name || '';
-            nameEl.addEventListener('input', () => { this.patientData.name = nameEl.value; this.updatePreviewIfActive(); });
+        const card = this.container.querySelector('#cert-modal-overlay > div');
+        const header = card?.firstElementChild;
+        const footer = card?.lastElementChild;
+        const body = header?.nextElementSibling;
+        if (!card || !header || !footer || !body) return;
+        card.id = 'cert-card';
+        document.body.classList.add('cert-page-on');
+        this._scrollAntes = window.scrollY;
+        window.scrollTo(0, 0);
+
+        header.querySelector('h2 + p')?.remove();   // "Paciente: ..." sai do cabeçalho: o nome fica na identificação
+        const voltar = this.container.querySelector('#btn-close-cert-modal');
+        if (voltar) { voltar.innerHTML = '← Voltar'; voltar.className = 'text-sm font-bold text-blue-700 bg-white hover:bg-blue-50 rounded px-3 py-1'; voltar.title = 'Voltar'; }
+        const titulo = header.querySelector('h2');
+        if (titulo) {
+            const lbl = document.createElement('label');
+            lbl.style.cssText = 'display:inline-flex;align-items:center;gap:4px;margin-left:12px;font-size:12px;font-weight:700;background:rgba(255,255,255,.2);border-radius:999px;padding:2px 10px;cursor:pointer;vertical-align:middle';
+            lbl.title = 'Permite imprimir sem nome de paciente. Nada vai ao histórico.';
+            lbl.innerHTML = '<input id="cert-test-mode" type="checkbox"> 🧪 Modo teste';
+            lbl.querySelector('input').checked = !!this.testModeInitial;
+            titulo.appendChild(lbl);
         }
+
+        // Cabeçalho + barra fina num bloco fixo no topo
+        const sticky = document.createElement('div');
+        sticky.id = 'cert-sticky-top';
+        header.replaceWith(sticky);
+        sticky.appendChild(header);
+        const bar = document.createElement('div');
+        bar.id = 'cert-thin-bar';
+        bar.hidden = true;
+        sticky.appendChild(bar);
+        footer.id = 'cert-sticky-bottom';
+
+        // Identificação do paciente (vem da receita ou do cadastro; editável aqui)
+        const p = this.patientData;
+        const campo = (id, rotulo, valor, extra = '', span = 1) =>
+            `<label class="ci-campo" style="grid-column:span ${span}"><span>${rotulo}</span><input id="${id}" value="${String(valor ?? '').replace(/"/g, '&quot;')}" ${extra}></label>`;
+        const ident = document.createElement('fieldset');
+        ident.id = 'cert-ident';
+        ident.innerHTML = `<legend>IDENTIFICAÇÃO</legend>
+            ${campo('cert-patient-name', 'Nome <span style="color:#dc2626">*</span>', p.name, 'placeholder="Nome do paciente" autocomplete="off"', 2)}
+            ${campo('cert-patient-dob', 'Nascimento <span id="cert-patient-age" style="color:#475569"></span>', p.birthdate, 'type="date"')}
+            ${campo('cert-patient-cpf', 'CPF', p.cpf, 'placeholder="000.000.000-00"')}
+            ${campo('cert-patient-cns', 'CNS', p.cns)}
+            ${campo('cert-patient-weight', 'Peso (kg)', p.weight)}
+            ${campo('cert-patient-height', 'Altura (cm)', p.height)}
+            ${campo('cert-patient-allergies', 'Alergias', p.allergies, 'placeholder="Ex.: dipirona"', 2)}`;
+        sticky.after(ident);
+
+        const val = (id) => (this.container.querySelector('#' + id)?.value || '').trim();
+        const chip = (txt, cls = '') => `<span class="pb-chip ${cls}">${esc(txt)}</span>`;
+        const atualizar = () => {
+            p.name = this.container.querySelector('#cert-patient-name').value;
+            p.birthdate = val('cert-patient-dob');
+            p.cpf = val('cert-patient-cpf'); p.cns = val('cert-patient-cns');
+            p.weight = val('cert-patient-weight'); p.height = val('cert-patient-height'); p.allergies = val('cert-patient-allergies');
+            const idade = p.birthdate ? this.calculateDisplayAge(p.birthdate) : '';
+            const ageEl = this.container.querySelector('#cert-patient-age');
+            if (ageEl) ageEl.textContent = idade ? `(${idade})` : '';
+            bar.innerHTML = `<b class="pb-name">${esc(p.name.trim() || 'Sem nome')}</b>`
+                + chip(idade || 'sem idade', idade ? '' : 'pb-warn')
+                + chip(p.weight ? `${p.weight} kg` : 'sem peso', p.weight ? '' : 'pb-warn')
+                + chip(p.height ? `${p.height} cm` : 'sem altura', p.height ? '' : 'pb-warn')
+                + (p.allergies ? chip(`⚠ ${p.allergies}`, 'pb-allergy') : '')
+                + '<button type="button" id="cert-bar-edit" class="pb-edit">✎ editar</button>';
+            bar.querySelector('#cert-bar-edit').onclick = () => { window.scrollTo({ top: 0, behavior: 'smooth' }); setTimeout(() => this.container.querySelector('#cert-patient-name')?.focus(), 300); };
+            this.updatePreviewIfActive();
+        };
+        ident.addEventListener('input', atualizar);
+        atualizar();
+
+        this._barObserver = new IntersectionObserver(([e]) => { bar.hidden = e.isIntersecting || e.boundingClientRect.top >= 0; }, { threshold: 0 });
+        this._barObserver.observe(ident);
+    }
+
+    /** Fecha o atestado (Voltar): a receita ou o módulo por trás reaparece onde estava. */
+    close() {
+        this._barObserver?.disconnect();
+        document.body.classList.remove('modal-open', 'cert-page-on');
+        this.container?.remove();
+        if (this.soloMode && this._scrollAntes != null) window.scrollTo(0, this._scrollAntes);
+        if (typeof this.onClose === 'function') this.onClose();
     }
 
     isTestMode() { return !!this.container?.querySelector('#cert-test-mode')?.checked; }
@@ -282,12 +366,12 @@ export class CertificateModal {
 
     // ── Event binding ─────────────────────────────────────────────────
     bindEvents() {
-        const close = () => { document.body.classList.remove('modal-open'); this.container.remove(); };
+        const close = () => this.close();
         this.container.querySelector('#btn-close-cert-modal').onclick = close;
         this.container.querySelector('#btn-cancel-cert').onclick = close;
 
         const overlay = this.container.querySelector('#cert-modal-overlay');
-        overlay.onclick = (e) => { if (e.target === overlay) close(); };
+        overlay.onclick = (e) => { if (e.target === overlay && !this.soloMode) close(); };
 
         this.container.querySelector('#btn-print-cert').onclick = () => this.printCertificate();
 

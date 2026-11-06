@@ -263,6 +263,28 @@ assert.ok(await caixaAbaixo()); assert.ok(await pg.locator('#input-med-usage').i
 await pg.evaluate(() => { const m = window.__prescricao.modal; m.items = []; m.refreshList(); });
 step('interruptor Entrada Guiada | Clássica alterna a posição e o painel');
 
+// Atestado a partir da receita: mesma identificação do paciente, página inteira, voltar devolve a receita como estava
+await pg.evaluate(() => { const m = window.__prescricao.modal; m.items = [{ name: 'Dipirona 500 mg', usage: '1 cp se dor', total: '10 comprimidos' }]; m.refreshList(); });
+await pg.click('#btn-open-cert');
+await pg.locator('#cert-patient-name').waitFor();
+assert.equal(await pg.inputValue('#cert-patient-name'), 'José da Conceição');
+assert.equal(await pg.inputValue('#cert-patient-weight'), '18');
+assert.equal(await pg.inputValue('#cert-patient-allergies'), 'dipirona');
+assert.ok(await pg.evaluate(() => document.body.classList.contains('cert-page-on') && getComputedStyle(document.getElementById('presc-modal-overlay')).display === 'none'));
+assert.ok(await pg.locator('#cert-thin-bar').isHidden());
+await pg.setViewportSize({ width: 1100, height: 520 });   // janela baixa: a página rola e a identificação sai de vista
+await pg.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
+await pg.locator('#cert-thin-bar').waitFor({ state: 'visible' });
+assert.match(await pg.locator('#cert-thin-bar').textContent(), /José da Conceição.*18 kg.*dipirona/);
+assert.ok(await pg.evaluate(() => { const f = document.getElementById('cert-sticky-bottom').getBoundingClientRect(); return f.bottom <= innerHeight + 1 && f.top > innerHeight / 2; }));
+await pg.click('#btn-close-cert-modal');
+await pg.setViewportSize({ width: 1100, height: 900 });
+await pg.locator('#presc-name').waitFor({ state: 'visible' });
+assert.ok(await pg.evaluate(() => !document.body.classList.contains('cert-page-on') && window.__prescricao.modal.items.length === 1));
+assert.equal(await pg.inputValue('#presc-name'), 'José da Conceição');
+await pg.evaluate(() => { const m = window.__prescricao.modal; m.items = []; m.refreshList(); });
+step('atestado a partir da receita: página inteira com o paciente atendido e a barra fina; Voltar devolve a receita intacta');
+
 await pg.fill('#presc-weight', '19');
 await pg.evaluate(() => { const m = window.__prescricao.modal; m.items = [{ name: 'Amoxicilina 500 mg cápsula', usage: 'Tomar 1 cápsula de 8/8 h por 7 dias', total: '21 cápsulas' }]; return m.copyPrescriptionText(); });
 await pg.waitForTimeout(400);

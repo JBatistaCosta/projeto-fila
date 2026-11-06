@@ -558,17 +558,31 @@ async function aoEmitirAtestado({ paciente, cert }) {
     if (app.aba === 'atestado' || app.aba === 'pacientes') desenhar();   // a lista aparece atrás da janela
 }
 
-/** Abre o editor de atestado com o cabeçalho do local escolhido. `initial` reabre um atestado já emitido. */
-async function novoAtestado({ cadastrado = null, nome = '', initial = null } = {}) {
+/**
+ * Abre o atestado em página inteira, com o cabeçalho do local escolhido. `initial` reabre um atestado já emitido.
+ * `snapshot` vem da receita aberta (paciente atendido, modo teste): a receita fica guardada por trás e volta ao fechar.
+ */
+async function novoAtestado({ cadastrado = null, nome = '', initial = null, snapshot = null } = {}) {
     if (!prepararEmitente()) return;
     const modal = new CertificateModal(app.user.uid);
     modal.soloMode = true;
     modal.initial = initial;
     modal.onIssued = aoEmitirAtestado;
+    modal.onClose = () => { if (!document.body.classList.contains('presc-page-on')) desenhar(); };   // volta à lista; com receita por trás, só ela reaparece
     app.certModal = modal;   // guardado para o teste de navegador
-    const paciente = cadastrado
-        ? { id: cadastrado.id, name: cadastrado.name, birthdate: cadastrado.birthdate || '', cpf: cadastrado.cpf || '', cns: cadastrado.cns || '' }
-        : { id: 'novo', name: nome, birthdate: '', cpf: '', cns: '' };
+    const c = snapshot ? (app.pacientes.find(p => p.id === snapshot.id) || acharPorNome(app.pacientes, snapshot.name)) : cadastrado;
+    const s = snapshot || {};
+    const paciente = {
+        id: c ? c.id : 'novo',
+        name: snapshot ? s.name : (c ? c.name : nome),
+        birthdate: s.birthdate || c?.birthdate || '',
+        cpf: s.cpf || c?.cpf || '',
+        cns: c?.cns || '',
+        weight: s.weight || c?.weight || '',
+        height: s.height || c?.height || '',
+        allergies: s.allergies || c?.allergies || '',
+    };
+    modal.testModeInitial = !!s.testMode;
     try { await modal.open(paciente); } catch (e) { console.error(e); Toast.error('Não foi possível abrir o atestado.'); }
 }
 
@@ -593,6 +607,7 @@ async function novaReceita(paciente = null, itensIniciais = null, opcoes = {}) {
     modal.onClose = () => desenhar();   // ao voltar, a lista de receitas e pacientes é redesenhada
     modal.institutionOverride = config;
     modal.onIssued = aoEmitir;
+    modal.onOpenCertificate = (snapshot) => novoAtestado({ snapshot });   // botão Atestado da receita
     modal.patientSearch = (termo) => buscarPacientes(app.pacientes, termo).slice(0, 8).map(p => ({
         paciente: p,
         detalhe: [idadeTexto(p.birthdate), p.gender, p.cpf ? 'CPF ' + p.cpf : ''].filter(Boolean).join(' · '),
