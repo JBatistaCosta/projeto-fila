@@ -3,6 +3,7 @@
 // Features: Drag & drop, edit inline, reorder, delete with confirmation, global function cleanup
 
 import { getInstitutionData } from '../services/prescriptionService.js';
+import { idadeParaTexto } from '../utils/idade.js';
 import { HospitalPrescriptionView } from './HospitalPrescriptionView.js';
 import { Toast } from './toast.js';
 import { db } from '../config/firebase.js';
@@ -46,18 +47,7 @@ export class HospitalPrescriptionModal {
     }
 
     calculateDisplayAge(dateString) {
-        if (!dateString) return '';
-        const birth = new Date(dateString);
-        const today = new Date();
-        let years = today.getFullYear() - birth.getFullYear();
-        const monthDiff = today.getMonth() - birth.getMonth();
-        if (monthDiff < 0 || (monthDiff === 0 && today.getDate() < birth.getDate())) years--;
-        if (years < 1) {
-            let months = (today.getFullYear() - birth.getFullYear()) * 12 + today.getMonth() - birth.getMonth();
-            if (today.getDate() < birth.getDate()) months--;
-            return months <= 0 ? 'RN' : `${months} meses`;
-        }
-        return `${years} anos`;
+        return idadeParaTexto(dateString);
     }
 
     // ── Open Modal ────────────────────────────────────────────────────

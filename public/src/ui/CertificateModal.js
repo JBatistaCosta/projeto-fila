@@ -7,6 +7,7 @@ import { CertificateView } from './CertificateView.js';
 import { Toast } from './toast.js';
 import { institutionNow } from '../utils/helpers.js';
 import { diasPorExtenso } from '../utils/numeroExtenso.js';
+import { idadeParaTexto } from '../utils/idade.js';
 
 // ── Format customizado de espaçamento entre linhas ──────────────────────────
 // Quill não tem "line-height" nativo. Registra um StyleAttributor de bloco uma
@@ -224,13 +225,8 @@ export class CertificateModal {
 
     // ── Cálculos de idade / data ──────────────────────────────────────
     calculateDisplayAge(dateString) {
-        if (!dateString) return '___';
-        const [by, bm, bd] = dateString.split('-').map(Number);
-        if (!by || !bm || !bd) return '___';
         const now = institutionNow();
-        let age = now.year - by;
-        if (now.month < bm || (now.month === bm && now.day < bd)) age--;
-        return age + " anos";
+        return idadeParaTexto(dateString, { year: now.year, month: now.month, day: now.day }) || '___';
     }
 
     // ── Rendering de variáveis ────────────────────────────────────────
