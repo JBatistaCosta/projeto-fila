@@ -30,6 +30,7 @@ import { computeTotal } from '../utils/totalCalc.js';
 import { getTarjaInfo, getTipoReceita, getReceitaBadge, exigeReceitaEspecial } from '../utils/controlType.js';
 import { rankByQuery, medFields } from '../utils/medFuzzy.js';
 import { buildMedDisplay, medDisplayLines, findSharedIngredients, formatConcentration } from '../utils/medDisplay.js';
+import { idadeParaTexto } from '../utils/idade.js';
 import { suggestAdministration } from '../utils/medSuggest.js';
 import { pickedMedFromDataset, restorePickedMed, pickedCardModel } from '../utils/pickedMed.js';
 import { validatePosology, composePosology } from '../utils/posology.js';
@@ -2604,15 +2605,8 @@ export class PrescriptionModal {
     }
 
     calculateDisplayAge(dateString) {
-        // Usa string split para evitar UTC rollover (new Date('YYYY-MM-DD') = meia-noite UTC)
-        const [by, bm, bd] = dateString.split('-').map(Number);
-        if (!by || !bm || !bd) return '---';
-        const now = new Date();
-        const nowTZ = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo', year: 'numeric', month: '2-digit', day: '2-digit' }).format(now);
-        const [ny, nm, nd] = nowTZ.split('-').map(Number);
-        let age = ny - by;
-        if (nm < bm || (nm === bm && nd < bd)) age--;
-        return age + " anos";
+        // Idade com concordância e meses/dias para crianças (utils/idade.js), no fuso de São Paulo
+        return idadeParaTexto(dateString) || '---';
     }
 
     refreshList() {
