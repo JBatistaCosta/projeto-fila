@@ -151,7 +151,7 @@ export class LabExamModal {
 
     async init() {
         this.institutionData = window.state?.config || {};
-        await this.loadTemplates();
+        if (!this.soloMode) await this.loadTemplates();   // médico sem unidade: sem modelos da unidade (por enquanto)
     }
 
     // ─────────────────────────────────────────────────────────────────
@@ -446,7 +446,7 @@ export class LabExamModal {
 
             // Restore saved draft (fields persist across saves without close)
             const draftKey = `draft_lab_${this.patientData?.id || 'novo'}`;
-            const draft = JSON.parse(localStorage.getItem(draftKey) || 'null');
+            const draft = this.soloMode ? null : JSON.parse(localStorage.getItem(draftKey) || 'null');   // médico sem unidade: sem rascunho
             if (draft) {
                 if (Array.isArray(draft.selectedExams) && draft.selectedExams.length > 0) {
                     this.selectedExams = draft.selectedExams;
@@ -617,7 +617,14 @@ export class LabExamModal {
 
         this._bindGlobals();
         this._bindEvents();
-        this._renderTemplateSidebar();
+        if (this.soloMode) {
+            ['lab-btn-open-templates', 'lab-btn-save-template'].forEach(id => this.container.querySelector('#' + id)?.classList.add('hidden'));
+            // Sem unidade não há laboratório "interno": o pedido sai sempre como externo (o bloco Destino some)
+            const ext = this.container.querySelector('input[name="lab-destination"][value="externo"]');
+            if (ext) { ext.checked = true; ext.closest('label')?.parentElement?.parentElement?.classList.add('hidden'); }
+        } else {
+            this._renderTemplateSidebar();
+        }
     }
 
     // ─────────────────────────────────────────────────────────────────
@@ -888,7 +895,7 @@ export class LabExamModal {
 
         // Persist draft so fields survive save without close
         const draftKey = `draft_lab_${this.patientData?.id || 'novo'}`;
-        localStorage.setItem(draftKey, JSON.stringify({ selectedExams: this.selectedExams, justification, obs, destination }));
+        if (!this.soloMode) localStorage.setItem(draftKey, JSON.stringify({ selectedExams: this.selectedExams, justification, obs, destination }));
         Toast.success('Exames laboratoriais salvos! ✅');
 
         if (andPrint) {

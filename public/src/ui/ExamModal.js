@@ -7,6 +7,7 @@ import { idadeParaTexto } from '../utils/idade.js';
 import { ExamView } from './ExamView.js';
 import { BODY_PARTS, SIDES, RX_INCIDENCES, CONTRAST_TYPES, collectSingleExam } from './ExamRequestForm.js';
 import { Toast } from './toast.js';
+import './examFormGlobals.js';   // funções globais do formulário (botões inline), as mesmas do main.js
 
 export class ExamModal {
     constructor(firebaseUserId) {
@@ -59,7 +60,7 @@ export class ExamModal {
         }
 
         // Restore draft when opening a new request (not editing an existing one)
-        if (!editRequest) {
+        if (!editRequest && !this.soloMode) {   // médico sem unidade: sem rascunho (não misturar pacientes sem cadastro)
             const draftKey = `draft_exam_${this.patientData?.id || 'novo'}`;
             const draft = JSON.parse(localStorage.getItem(draftKey) || 'null');
             if (draft) {
@@ -178,7 +179,7 @@ export class ExamModal {
 
         // Persist draft so fields survive save without close
         const draftKey = `draft_exam_${this.patientData?.id || 'novo'}`;
-        localStorage.setItem(draftKey, JSON.stringify({ pendingExams: this.pendingExams, cid, justification, type }));
+        if (!this.soloMode) localStorage.setItem(draftKey, JSON.stringify({ pendingExams: this.pendingExams, cid, justification, type }));
         Toast.success('Solicitação de imagem salva! ✅');
 
         if (andPrint) {

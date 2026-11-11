@@ -89,6 +89,8 @@ export async function excluirPaciente(uid, id) {
     hist.docs.forEach(d => lote.delete(d.ref));
     const atest = await getDocs(query(atestadosRef(uid), where('pacienteId', '==', id)));
     atest.docs.forEach(d => lote.delete(d.ref));
+    const exames = await getDocs(query(examesRef(uid), where('pacienteId', '==', id)));
+    exames.docs.forEach(d => lote.delete(d.ref));
     lote.delete(doc(pacientesRef(uid), id));
     await lote.commit();
 }
@@ -112,6 +114,7 @@ export async function listarReceitasRecentes(uid, quantas = 10) {
 
 // --- Atestados emitidos (user_profiles/{uid}/atestados_emitidos) ---
 const atestadosRef = (uid) => collection(db, 'user_profiles', uid, 'atestados_emitidos');
+const examesRef = (uid) => collection(db, 'user_profiles', uid, 'exames_emitidos');
 
 /** Grava um atestado emitido (impresso). */
 export async function registrarAtestado(uid, registro, id) {
@@ -127,5 +130,22 @@ export async function listarAtestadosDoPaciente(uid, pacienteId) {
 /** Últimos atestados emitidos, de qualquer paciente. */
 export async function listarAtestadosRecentes(uid, quantas = 10) {
     const snap = await getDocs(query(atestadosRef(uid), orderBy('emitida_em_ms', 'desc'), limit(quantas)));
+    return snap.docs.map(d => ({ id: d.id, ...d.data() }));
+}
+
+/** Grava (ou atualiza) um pedido de exames. O id fixo por abertura da janela evita linhas repetidas ao salvar duas vezes. */
+export async function registrarExame(uid, registro, id) {
+    await setDoc(doc(examesRef(uid), id), { ...registro, criado_em: serverTimestamp() }, { merge: true });
+}
+
+/** Pedidos de exames de um paciente, do mais recente para o mais antigo. */
+export async function listarExamesDoPaciente(uid, pacienteId) {
+    const snap = await getDocs(query(examesRef(uid), where('pacienteId', '==', pacienteId)));
+    return snap.docs.map(d => ({ id: d.id, ...d.data() })).sort((a, b) => (b.emitida_em_ms || 0) - (a.emitida_em_ms || 0));
+}
+
+/** Últimos pedidos de exames, de qualquer paciente. */
+export async function listarExamesRecentes(uid, quantas = 10) {
+    const snap = await getDocs(query(examesRef(uid), orderBy('emitida_em_ms', 'desc'), limit(quantas)));
     return snap.docs.map(d => ({ id: d.id, ...d.data() }));
 }

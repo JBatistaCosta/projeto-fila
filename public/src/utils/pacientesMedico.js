@@ -191,3 +191,30 @@ export function acharPorNome(lista = [], nome = '') {
     if (!chave) return null;
     return lista.find((p) => semAcento(txt(p.name)).replace(/\s+/g, ' ') === chave) || null;
 }
+
+/** Nomes dos exames de um pedido (laboratório: `name`; imagem: modalidade + região). */
+export function nomesDosExames(tipo, request = {}) {
+    return (request.exams || []).map((e) => {
+        if (tipo === 'imagem') {
+            const lado = e.side && e.side !== 'N/A' ? ` (${e.side})` : '';
+            return [e.modality, e.bodyPart].filter(Boolean).join(' ') + lado;
+        }
+        return txt(e.name);
+    }).filter(Boolean);
+}
+
+/** Linha do histórico de pedidos de exames (tipo 'lab' ou 'imagem'). O pedido inteiro fica guardado para reabrir/reimprimir. */
+export function registroExame({ tipo = 'lab', request = {}, paciente = {}, local = null, agora = Date.now() }) {
+    const pedido = JSON.parse(JSON.stringify(request || {}));
+    const nomes = nomesDosExames(tipo, pedido);
+    return {
+        tipo: tipo === 'imagem' ? 'imagem' : 'lab',
+        pacienteId: txt(paciente.id),
+        pacienteNome: txt(paciente.name),
+        pedido,
+        resumo: nomes.slice(0, 40).join(', '),
+        quantidade: nomes.length,
+        localNome: txt(local?.nome),
+        emitida_em_ms: agora,
+    };
+}

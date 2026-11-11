@@ -100,3 +100,11 @@ No módulo Prescrição a receita deixou de ser uma janela e passou a ocupar a p
 - ⚙️ **Gerenciar** (renomear, ver, excluir) ganhou **⬇ Exportar** e **⬆ Importar** (arquivo JSON `regexmed-modelos-atestado`; nome repetido ganha "(2)"; arquivo de outro tipo é recusado). Código: `utils/modelosAtestado.js` (`modelosAtestado.test.mjs`) e `CertificateModal` (`exportPersonalTemplates`, `importPersonalTemplates`).
 - **Busca de CID-10 (opcional)**: em "Incluir CID-10" há um campo de busca por código ou nome (mesmo catálogo `official_cid10_catalog` da receita); clicar no resultado soma o código ao campo (vários separados por " / "). O campo continua livre para digitar. O CID segue em branco por padrão.
 - A unidade (hospital/clínica) não mudou.
+
+## Pedido de exames do médico (novembro/2026)
+- Aba **Exames** no módulo Prescrição: escolhe o paciente (da lista ou nome digitado; o nome é obrigatório) e abre **🧪 Exames de laboratório** (`LabExamModal`, catálogo com código TUSS, exames personalizados, observação por exame) ou **🩻 Exames de imagem** (`ExamModal`: RX, TC, RNM, USG, ECG; justificativa obrigatória). São os mesmos editores da unidade, em `soloMode`: sem modelos da unidade e sem rascunho guardado no navegador; o destino do laboratório é sempre "externo".
+- O cabeçalho vem do local de atendimento (`prepararEmitente`). Sem QR nem vínculo com prontuário: o pedido sai para assinatura manuscrita.
+- Cada pedido **salvo** (Salvar ou Salvar e imprimir) grava uma linha em `user_profiles/{uid}/exames_emitidos` (`registroExame`: tipo `lab`/`imagem`, o pedido inteiro, resumo, local). Salvar de novo na mesma janela atualiza a mesma linha. Aparece em "Últimos pedidos" (aba Exames) e em "Pedidos de exames" do paciente; **🖨 Reimprimir** reabre o pedido para conferir/editar e **Copiar texto**. Excluir o paciente apaga os pedidos dele. Regra nova no `firestore.rules` (publicar as regras).
+- As funções globais do formulário de imagem (`setExamModality`, `addExamToPending`, `addIncidenceChip`...) saíram do `main.js` para `ui/examFormGlobals.js` (o main.js importa o mesmo arquivo; comportamento igual).
+- Pendente: modelos pessoais de exames (protocolos) e pedido de exames dentro da receita.
+- Teste: `tests/browser/prescricaoMedico.e2e.mjs`; unitário `pacientesMedico.test.mjs` (`registroExame`).
