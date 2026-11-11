@@ -99,3 +99,18 @@ test('uso contínuo: observação, sem nome e repetidos vindos do banco são des
     assert.deepEqual(normalizarPaciente({ name: 'Maria' }).usoContinuo, []);
     assert.equal(normalizarPaciente({ name: 'Maria', usoContinuo: [{ name: 'Metformina', usage: '1 cp' }] }).usoContinuo[0].name, 'Metformina');
 });
+
+test('registroExame guarda o pedido inteiro e um resumo legível', async () => {
+    const { registroExame, nomesDosExames } = await import('./pacientesMedico.js');
+    const lab = registroExame({ tipo: 'lab', request: { exams: [{ name: 'Hemograma Completo' }, { name: 'Glicemia de Jejum' }], justification: 'rotina' }, paciente: { id: 'p1', name: 'Ana' }, local: { nome: 'Consultório' }, agora: 5 });
+    assert.equal(lab.tipo, 'lab');
+    assert.equal(lab.resumo, 'Hemograma Completo, Glicemia de Jejum');
+    assert.equal(lab.quantidade, 2);
+    assert.equal(lab.pedido.justification, 'rotina');
+    assert.equal(lab.localNome, 'Consultório');
+    assert.equal(lab.emitida_em_ms, 5);
+    const img = registroExame({ tipo: 'imagem', request: { exams: [{ modality: 'RX', bodyPart: 'Tórax', side: 'N/A' }, { modality: 'USG', bodyPart: 'Joelho', side: 'Direito' }] }, paciente: { name: 'Ana' } });
+    assert.equal(img.tipo, 'imagem');
+    assert.equal(img.resumo, 'RX Tórax, USG Joelho (Direito)');
+    assert.deepEqual(nomesDosExames('imagem', {}), []);
+});

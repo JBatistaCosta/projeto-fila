@@ -94,7 +94,7 @@ const fs_ = (p) => pg.evaluate((p) => [...globalThis.__fs.keys()].filter(k => k.
 
 await pg.goto(`http://localhost:${PORT}/prescricao.html`);
 await pg.locator('nav.abas').waitFor();
-assert.deepEqual(await pg.locator('button.aba').allTextContents(), ['Receita', 'Atestado', 'Pacientes', 'Locais', 'Meu cadastro']);
+assert.deepEqual(await pg.locator('button.aba').allTextContents(), ['Receita', 'Atestado', 'Exames', 'Pacientes', 'Locais', 'Meu cadastro']);
 assert.ok(await pg.locator('#btn-nova-receita').isDisabled());
 step('abre sem cadastro: 4 abas e "Nova receita" bloqueada');
 
@@ -274,8 +274,7 @@ assert.ok(await pg.evaluate(() => document.body.classList.contains('cert-page-on
 assert.ok(await pg.locator('#cert-thin-bar').isHidden());
 await pg.setViewportSize({ width: 1100, height: 520 });   // janela baixa: a página rola e a identificação sai de vista
 await pg.waitForTimeout(150);
-await pg.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
-await pg.locator('#cert-thin-bar').waitFor({ state: 'visible' });
+await pg.waitForFunction(() => { window.scrollTo(0, document.body.scrollHeight); return !document.getElementById('cert-thin-bar').hidden; });
 assert.match(await pg.locator('#cert-thin-bar').textContent(), /José da Conceição.*18 kg.*dipirona/);
 await pg.waitForFunction(() => { const f = document.getElementById('cert-sticky-bottom').getBoundingClientRect(); return f.bottom <= innerHeight + 1 && f.top > innerHeight / 2; });
 await pg.click('#btn-close-cert-modal');
@@ -499,6 +498,52 @@ await pg.check('#cert-test-mode'); await pg.click('#btn-print-cert');
 assert.equal((await fs_('user_profiles/u1/atestados_emitidos/')).length, 1);
 await pg.click('#btn-cancel-cert');
 step('atestado sem nome é bloqueado; com modo teste imprime e não grava nada');
+
+// Pedido de exames do médico: laboratório e imagem, histórico, reimprimir; nome obrigatório
+await aba('Exames');
+await pg.fill('#ex-paciente', '');
+await pg.click('#btn-novo-exame-lab');
+assert.equal(await pg.locator('#lab-exam-modal-overlay').count(), 0);
+step('exames: sem nome do paciente a janela não abre');
+await pg.fill('#ex-paciente', 'José da Conceição');
+await pg.click('#btn-novo-exame-lab');
+await pg.locator('#lab-exam-modal-overlay').waitFor();
+assert.ok(await pg.locator('#lab-btn-open-templates').isHidden() && await pg.locator('#lab-btn-save-template').isHidden());
+await pg.evaluate(() => { const m = window.__prescricao.examModal; m.selectedExams.push({ name: 'Hemograma Completo', tuss: '40304361', category: 'Hematologia', observation: '', isCustom: false }); m._refreshSelectedList(); });
+await pg.click('#btn-save-lab');
+await pg.waitForFunction(() => [...globalThis.__fs.keys()].some(k => k.startsWith('user_profiles/u1/exames_emitidos/')));
+await pg.click('#btn-save-lab');   // salvar de novo na mesma janela atualiza a mesma linha
+await pg.waitForTimeout(200);
+const exLab = await fs_('user_profiles/u1/exames_emitidos/');
+assert.equal(exLab.length, 1);
+const regLab = await pg.evaluate((k) => globalThis.__fs.get(k), exLab[0]);
+assert.equal(regLab.tipo, 'lab'); assert.equal(regLab.pacienteNome, 'José da Conceição'); assert.equal(regLab.resumo, 'Hemograma Completo');
+assert.equal(regLab.pedido.exams[0].tuss, '40304361'); assert.equal(regLab.pedido.destination, 'externo');
+await pg.click('#btn-cancel-lab');
+step('exames de laboratório: salva com o paciente, sem modelos da unidade; salvar duas vezes não duplica');
+
+await pg.fill('#ex-paciente', 'José da Conceição');   // a lista foi redesenhada ao salvar: o campo voltou vazio
+await pg.click('#btn-novo-exame-img');
+await pg.locator('#exam-modal-overlay').waitFor();
+await pg.evaluate(() => { const m = window.__prescricao.examModal; m.pendingExams.push({ modality: 'RX', bodyPart: 'Tórax', side: 'N/A', incidences: ['PA', 'Perfil'], contrast: '', obs: '' }); m.refreshPendingList(); });
+await pg.click('#btn-save-exam-request');   // sem justificativa não grava
+await pg.waitForTimeout(200);
+assert.equal((await fs_('user_profiles/u1/exames_emitidos/')).length, 1);
+await pg.fill('#exam-modal-justification', 'Tosse persistente');
+await pg.click('#btn-save-exam-request');
+await pg.waitForFunction(() => [...globalThis.__fs.keys()].filter(k => k.startsWith('user_profiles/u1/exames_emitidos/')).length === 2);
+const regImg = await pg.evaluate(() => [...globalThis.__fs.values()].find(v => v.tipo === 'imagem'));
+assert.equal(regImg.resumo, 'RX Tórax'); assert.equal(regImg.pedido.justification, 'Tosse persistente');
+await pg.click('#btn-cancel-exam');
+step('exames de imagem: justificativa obrigatória; grava o pedido no histórico');
+
+await pg.locator('details.hist', { hasText: 'Laboratório' }).first().locator('summary').click();
+assert.match(await pg.locator('details.hist[open] pre').first().textContent(), /1\. Hemograma Completo/);
+await pg.locator('[data-reimprimir-exame]').last().click();
+await pg.locator('#lab-exam-modal-overlay').waitFor();
+assert.equal(await pg.evaluate(() => window.__prescricao.examModal.selectedExams.length), 1);
+await pg.click('#btn-cancel-lab');
+step('exames: histórico mostra a lista e Reimprimir reabre o pedido para conferir');
 
 // Uso contínuo: nome igual -> o médico decide (o diálogo é aceito = passa a valer a nova)
 await aba('Pacientes'); await pg.locator('#lista-pac .local', { hasText: 'José' }).click();
