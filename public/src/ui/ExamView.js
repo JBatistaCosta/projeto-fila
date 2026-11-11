@@ -82,6 +82,14 @@ export const ExamView = {
                             <p class="text-xs text-gray-400 italic" id="exam-modal-pending-empty">Adicione exames abaixo.</p>
                         </div>
 
+                        <!-- Busca no catálogo TUSS / SUS -->
+                        <div class="bg-white rounded-lg p-3 border border-gray-200 shadow-sm">
+                            <label class="text-[10px] font-bold text-gray-500 block mb-0.5">Buscar no catálogo TUSS / SUS (imagem e métodos diagnósticos)</label>
+                            <input type="text" id="modal-tuss-search" autocomplete="off" placeholder="Ex: tórax, tomografia crânio, 40805026, 0204030153..." class="w-full text-sm border border-gray-300 rounded-lg px-2 py-1.5 focus:ring-2 focus:ring-purple-300 outline-none">
+                            <div id="modal-tuss-results" class="hidden mt-1 max-h-52 overflow-y-auto border border-gray-200 rounded-lg bg-white"></div>
+                            <p class="text-[10px] text-gray-400 mt-1">Cada exame sai com o código TUSS (ANS) e, quando há correspondência segura, o código SUS (SIGTAP).</p>
+                        </div>
+
                         <!-- Exam adder -->
                         <div class="bg-white rounded-lg p-3 border border-gray-200 shadow-sm">
                             <!-- Modality tabs -->
@@ -276,6 +284,7 @@ export const ExamView = {
                         <span class="exam-modality">${ex.modality}</span>
                         <span class="exam-desc">${ex.bodyPart}${side}</span>
                     </div>
+                    ${ex.tuss ? `<div style="font-size:8pt;font-weight:normal;color:#555;margin-left:25px;font-family:monospace;">TUSS ${ex.tuss}${ex.sus ? ` &nbsp;|&nbsp; SUS ${ex.sus}` : ''}</div>` : ''}
                     ${inc}${contrast}${obs}
                 </div>
             `;
