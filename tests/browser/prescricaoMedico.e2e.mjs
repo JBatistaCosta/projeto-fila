@@ -510,6 +510,14 @@ await pg.click('#btn-novo-exame-lab');
 await pg.locator('#lab-exam-modal-overlay').waitFor();
 assert.ok(await pg.locator('#lab-btn-open-templates').isHidden() && await pg.locator('#lab-btn-save-template').isHidden());
 await pg.evaluate(() => { const m = window.__prescricao.examModal; m.selectedExams.push({ name: 'Hemograma Completo', tuss: '40304361', category: 'Hematologia', observation: '', isCustom: false }); m._refreshSelectedList(); });
+// busca no catálogo grande: por nome e por código TUSS; mostra o SUS e guarda os dois códigos
+await pg.fill('#lab-exam-search', 'tireoestimulante');
+await pg.locator('#lab-search-results label', { hasText: '40316521' }).first().waitFor();
+await pg.fill('#lab-exam-search', '40302580');
+await pg.locator('#lab-search-results label', { hasText: 'SUS 0202010694' }).first().locator('input').check();
+assert.equal(await pg.evaluate(() => window.__prescricao.examModal.selectedExams.at(-1).sus), '0202010694');
+await pg.fill('#lab-exam-search', 'vitamina d 25');
+await pg.locator('#lab-search-results label', { hasText: '40302830' }).first().waitFor();   // nome com aspas no TUSS não quebra o HTML
 await pg.click('#btn-save-lab');
 await pg.waitForFunction(() => [...globalThis.__fs.keys()].some(k => k.startsWith('user_profiles/u1/exames_emitidos/')));
 await pg.click('#btn-save-lab');   // salvar de novo na mesma janela atualiza a mesma linha
@@ -517,15 +525,25 @@ await pg.waitForTimeout(200);
 const exLab = await fs_('user_profiles/u1/exames_emitidos/');
 assert.equal(exLab.length, 1);
 const regLab = await pg.evaluate((k) => globalThis.__fs.get(k), exLab[0]);
-assert.equal(regLab.tipo, 'lab'); assert.equal(regLab.pacienteNome, 'José da Conceição'); assert.equal(regLab.resumo, 'Hemograma Completo');
+assert.equal(regLab.tipo, 'lab'); assert.equal(regLab.pacienteNome, 'José da Conceição'); assert.match(regLab.resumo, /^Hemograma Completo, /);
+assert.ok(regLab.pedido.exams.some(x => x.tuss === '40302580' && x.sus === '0202010694'));
 assert.equal(regLab.pedido.exams[0].tuss, '40304361'); assert.equal(regLab.pedido.destination, 'externo');
+await pg.evaluate(() => { window.__ultimoHtml = ''; });
+await pg.click('#btn-save-print-lab');
+await pg.waitForFunction(() => /SUS 0202010694/.test(window.__ultimoHtml || ''));
+assert.match(await pg.evaluate(() => window.__ultimoHtml), /TUSS \/ SUS/);
 await pg.click('#btn-cancel-lab');
 step('exames de laboratório: salva com o paciente, sem modelos da unidade; salvar duas vezes não duplica');
 
 await pg.fill('#ex-paciente', 'José da Conceição');   // a lista foi redesenhada ao salvar: o campo voltou vazio
 await pg.click('#btn-novo-exame-img');
 await pg.locator('#exam-modal-overlay').waitFor();
-await pg.evaluate(() => { const m = window.__prescricao.examModal; m.pendingExams.push({ modality: 'RX', bodyPart: 'Tórax', side: 'N/A', incidences: ['PA', 'Perfil'], contrast: '', obs: '' }); m.refreshPendingList(); });
+await pg.fill('#modal-tuss-search', 'torax 2 incid');
+await pg.locator('#modal-tuss-results [data-i]', { hasText: '40805026' }).click();
+assert.equal(await pg.evaluate(() => window.__prescricao.examModal.pendingExams[0].sus), '0204030153');   // RX de tórax: único SIGTAP mapeado pela ANS
+await pg.fill('#modal-tuss-search', 'tc cranio');
+await pg.locator('#modal-tuss-results [data-i]').first().click();
+assert.equal(await pg.evaluate(() => window.__prescricao.examModal.pendingExams.length), 2);
 await pg.click('#btn-save-exam-request');   // sem justificativa não grava
 await pg.waitForTimeout(200);
 assert.equal((await fs_('user_profiles/u1/exames_emitidos/')).length, 1);
@@ -533,7 +551,7 @@ await pg.fill('#exam-modal-justification', 'Tosse persistente');
 await pg.click('#btn-save-exam-request');
 await pg.waitForFunction(() => [...globalThis.__fs.keys()].filter(k => k.startsWith('user_profiles/u1/exames_emitidos/')).length === 2);
 const regImg = await pg.evaluate(() => [...globalThis.__fs.values()].find(v => v.tipo === 'imagem'));
-assert.equal(regImg.resumo, 'RX Tórax'); assert.equal(regImg.pedido.justification, 'Tosse persistente');
+assert.match(regImg.resumo, /^RX Tórax - 2 incidências, TC /); assert.equal(regImg.pedido.justification, 'Tosse persistente');
 await pg.click('#btn-cancel-exam');
 step('exames de imagem: justificativa obrigatória; grava o pedido no histórico');
 
@@ -541,7 +559,7 @@ await pg.locator('details.hist', { hasText: 'Laboratório' }).first().locator('s
 assert.match(await pg.locator('details.hist[open] pre').first().textContent(), /1\. Hemograma Completo/);
 await pg.locator('[data-reimprimir-exame]').last().click();
 await pg.locator('#lab-exam-modal-overlay').waitFor();
-assert.equal(await pg.evaluate(() => window.__prescricao.examModal.selectedExams.length), 1);
+assert.equal(await pg.evaluate(() => window.__prescricao.examModal.selectedExams.length), 2);
 await pg.click('#btn-cancel-lab');
 step('exames: histórico mostra a lista e Reimprimir reabre o pedido para conferir');
 

@@ -7,6 +7,8 @@ import { idadeParaTexto } from '../utils/idade.js';
 import { ExamView } from './ExamView.js';
 import { BODY_PARTS, SIDES, RX_INCIDENCES, CONTRAST_TYPES, collectSingleExam } from './ExamRequestForm.js';
 import { Toast } from './toast.js';
+import { escapeHtml as esc } from '../utils/escapeHtml.js';
+import { IMAGEM_CATALOGO } from '../data/examesImagemTuss.js';
 import './examFormGlobals.js';   // funções globais do formulário (botões inline), as mesmas do main.js
 
 export class ExamModal {
@@ -126,6 +128,8 @@ export class ExamModal {
             if (e.target.id === 'exam-modal-overlay') close();
         };
 
+        this.setupCatalogSearch();
+
         // Add exam to pending
         this.container.querySelector('#btn-add-exam-to-pending').onclick = () => {
             const result = collectSingleExam('modal');
@@ -145,6 +149,44 @@ export class ExamModal {
         this.container.querySelector('#btn-save-print-exam').onclick = () => {
             this.handleSave(true);
         };
+    }
+
+    /** Busca no catálogo TUSS (ANS) de imagem e métodos diagnósticos: nome, código TUSS ou código SUS (SIGTAP). */
+    setupCatalogSearch() {
+        const input = this.container.querySelector('#modal-tuss-search');
+        const list = this.container.querySelector('#modal-tuss-results');
+        if (!input || !list) return;
+        const norm = (t) => String(t || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+        if (!ExamModal._indice) ExamModal._indice = IMAGEM_CATALOGO.map(e => ({ e, k: norm(e[1]) + ' ' + e[0] + ' ' + e[2] }));
+        const fechar = () => list.classList.add('hidden');
+        input.addEventListener('input', () => {
+            const palavras = norm(input.value).split(/\s+/).filter(Boolean);
+            if (!palavras.length || norm(input.value).length < 2) return fechar();
+            const todos = ExamModal._indice.filter(x => palavras.every(p => x.k.includes(p)));
+            const achados = todos.slice(0, 60);
+            list.innerHTML = achados.length
+                ? achados.map((x, i) => `<div class="px-3 py-1.5 hover:bg-purple-50 cursor-pointer border-b border-gray-100 text-xs" data-i="${i}">
+                        <span class="text-[10px] font-black px-1 rounded bg-purple-100 text-purple-800">${esc(x.e[4])}</span> ${esc(x.e[1])}
+                        <span class="block text-[10px] text-gray-400 font-mono">TUSS ${x.e[0]}${x.e[2] ? ' · SUS ' + x.e[2] : ' · sem código SUS no mapeamento'}</span></div>`).join('')
+                    + (todos.length > achados.length ? `<p class="px-3 py-1 text-[10px] text-gray-400 italic">Mostrando ${achados.length} de ${todos.length}. Digite mais para refinar.</p>` : '')
+                : '<p class="px-3 py-2 text-xs text-gray-400 italic">Nenhum exame no catálogo. Use o formulário abaixo.</p>';
+            list.classList.remove('hidden');
+            list._achados = achados;
+        });
+        list.addEventListener('mousedown', (ev) => {
+            const row = ev.target.closest('[data-i]');
+            if (!row) return;
+            ev.preventDefault();
+            const [tuss, nome, sus, susNome, modalidade] = list._achados[Number(row.dataset.i)].e;
+            if (this.pendingExams.some(x => x.tuss === tuss)) { Toast.info('Esse exame já está na lista.'); return; }
+            const regiao = nome.replace(/^(RX|US|TC|RM)\s*-\s*/, '');   // a modalidade já aparece na etiqueta
+            this.pendingExams.push({ modality: modalidade, bodyPart: regiao, side: 'N/A', status: 'pendente', tuss, sus, susNome });
+            this.refreshPendingList();
+            input.value = '';
+            fechar();
+            Toast.success(`${nome} adicionado.`);
+        });
+        input.addEventListener('blur', () => setTimeout(fechar, 150));
     }
 
     handleSave(andPrint) {
@@ -220,7 +262,8 @@ export class ExamModal {
                     <div class="flex items-center gap-2 min-w-0">
                         <span class="w-5 h-5 bg-blue-200 text-blue-800 rounded-full text-[10px] font-bold flex items-center justify-center shrink-0">${i + 1}</span>
                         <span class="text-[10px] font-black px-1.5 py-0.5 rounded ${modColors[ex.modality] || 'bg-gray-200 text-gray-800'}">${ex.modality}</span>
-                        <span class="text-sm font-medium text-gray-800 truncate">${ex.bodyPart}${side}</span>
+                        <span class="text-sm font-medium text-gray-800 truncate" title="${esc(ex.bodyPart)}">${esc(ex.bodyPart)}${side}</span>
+                        ${ex.tuss ? `<span class="text-[9px] font-mono text-gray-400">TUSS ${esc(ex.tuss)}${ex.sus ? ' · SUS ' + esc(ex.sus) : ''}</span>` : ''}
                         ${inc ? `<span class="text-[10px] text-purple-500">📐 ${inc}</span>` : ''}
                         ${contrast ? `<span class="text-[10px] text-blue-500">${contrast}</span>` : ''}
                     </div>

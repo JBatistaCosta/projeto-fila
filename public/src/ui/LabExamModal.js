@@ -8,129 +8,20 @@ import {
     increment, serverTimestamp
 } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
 import { Toast } from './toast.js';
+import { escapeHtml as esc } from '../utils/escapeHtml.js';
+import { LAB_FREQUENTES, LAB_CATALOGO } from '../data/examesLabTuss.js';
 
-// ─── TUSS-Coded Lab Exam Catalog ───────────────────────────────────────────
-// Each item: { name, tuss }
-const LAB_EXAM_CATEGORIES = {
-    'Hematologia': [
-        { name: 'Hemograma Completo', tuss: '40304361' },
-        { name: 'Coagulograma (TP/TTPA)', tuss: '40304400' },
-        { name: 'Plaquetas (Contagem)', tuss: '40304329' },
-        { name: 'Reticulócitos', tuss: '40304442' },
-        { name: 'VHS (Velocidade de hemossedimentação)', tuss: '40304507' },
-        { name: 'Tempo de Sangramento (TS)', tuss: '40304485' },
-        { name: 'Tempo de Coagulação (TC)', tuss: '40304477' },
-        { name: 'INR', tuss: '40304400' },
-        { name: 'Fibrinogênio', tuss: '40304272' },
-        { name: 'D-Dímero', tuss: '40304230' },
-    ],
-    'Bioquímica': [
-        { name: 'Glicemia de Jejum', tuss: '40302040' },
-        { name: 'Glicemia Casual', tuss: '40302040' },
-        { name: 'Hemoglobina Glicada (HbA1c)', tuss: '40302105' },
-        { name: 'Creatinina', tuss: '40301630' },
-        { name: 'Ureia', tuss: '40302083' },
-        { name: 'TGO (AST)', tuss: '40302580' },
-        { name: 'TGP (ALT)', tuss: '40302580' },
-        { name: 'GGT (Gama GT)', tuss: '40302300' },
-        { name: 'Fosfatase Alcalina', tuss: '40302270' },
-        { name: 'Bilirrubinas (Total e Frações)', tuss: '40301150' },
-        { name: 'Proteínas Totais e Frações', tuss: '40301508' },
-        { name: 'Amilase', tuss: '40301087' },
-        { name: 'Lipase', tuss: '40301400' },
-        { name: 'LDH (Desidrogenase Láctica)', tuss: '40301389' },
-        { name: 'CK Total (Creatinofosfoquinase)', tuss: '40301222' },
-        { name: 'CK-MB', tuss: '40301230' },
-        { name: 'Troponina I ou T', tuss: '40302580' },
-        { name: 'PCR Quantitativo (Proteína C Reativa)', tuss: '40301508' },
-        { name: 'Ferritina', tuss: '40301265' },
-        { name: 'Ferro Sérico', tuss: '40301273' },
-        { name: 'TIBC (Capacidade de Ligação do Ferro)', tuss: '40301176' },
-        { name: 'Ácido Úrico', tuss: '40301010' },
-        { name: 'Colesterol Total e Frações (HDL/LDL)', tuss: '40301206' },
-        { name: 'Triglicérides', tuss: '40302571' },
-        { name: 'Albumina', tuss: '40301036' },
-    ],
-    'Eletrólitos': [
-        { name: 'Sódio (Na)', tuss: '40301567' },
-        { name: 'Potássio (K)', tuss: '40301494' },
-        { name: 'Cloro (Cl)', tuss: '40301192' },
-        { name: 'Magnésio (Mg)', tuss: '40301427' },
-        { name: 'Cálcio Total', tuss: '40301168' },
-        { name: 'Cálcio Iônico', tuss: '40301176' },
-        { name: 'Fósforo', tuss: '40301290' },
-    ],
-    'Função Renal / Urinálise': [
-        { name: 'Sumário de Urina (EAS)', tuss: '40311023' },
-        { name: 'Urinocultura', tuss: '40310060' },
-        { name: 'Creatinina Urinária 24h', tuss: '40301630' },
-        { name: 'Proteinúria 24h', tuss: '40301524' },
-        { name: 'Microalbuminúria', tuss: '40301443' },
-        { name: 'Clearance de Creatinina', tuss: '40301630' },
-    ],
-    'Hormonal / Tireóide': [
-        { name: 'TSH', tuss: '40316130' },
-        { name: 'T4 Livre', tuss: '40316122' },
-        { name: 'T3 Total', tuss: '40316114' },
-        { name: 'Prolactina', tuss: '40316084' },
-        { name: 'LH', tuss: '40316050' },
-        { name: 'FSH', tuss: '40316041' },
-        { name: 'Estradiol', tuss: '40316025' },
-        { name: 'Testosterona Total', tuss: '40316106' },
-        { name: 'Progesterona', tuss: '40316076' },
-        { name: 'Beta-hCG Quantitativo', tuss: '40302423' },
-        { name: 'PSA Total', tuss: '40316092' },
-        { name: 'PSA Livre', tuss: '40316092' },
-        { name: 'Insulina Basal', tuss: '40316033' },
-        { name: 'Cortisol', tuss: '40316017' },
-        { name: 'PTH (Paratormônio)', tuss: '40316068' },
-        { name: 'Vitamina D (25-OH)', tuss: '40302610' },
-        { name: 'Vitamina B12', tuss: '40302601' },
-    ],
-    'Infecção / Inflamatório': [
-        { name: 'Hemocultura (2 amostras)', tuss: '40310019' },
-        { name: 'Urocultura', tuss: '40310060' },
-        { name: 'VHS', tuss: '40304507' },
-        { name: 'PCR', tuss: '40301508' },
-        { name: 'Procalcitonina', tuss: '40301508' },
-        { name: 'Sorologia HIV (Anti-HIV 1 e 2)', tuss: '40307050' },
-        { name: 'VDRL', tuss: '40307204' },
-        { name: 'FTA-ABS (IgG/IgM)', tuss: '40307182' },
-        { name: 'Hepatite B — HBsAg', tuss: '40307077' },
-        { name: 'Hepatite B — Anti-HBs', tuss: '40307069' },
-        { name: 'Hepatite B — Anti-HBc Total', tuss: '40307042' },
-        { name: 'Hepatite C — Anti-HCV', tuss: '40307093' },
-        { name: 'Dengue NS1 + IgM/IgG', tuss: '40307298' },
-        { name: 'Toxoplasmose IgG', tuss: '40307220' },
-        { name: 'Toxoplasmose IgM', tuss: '40307239' },
-        { name: 'Rubéola IgG', tuss: '40307166' },
-        { name: 'Rubéola IgM', tuss: '40307174' },
-        { name: 'CMV IgG', tuss: '40307263' },
-        { name: 'CMV IgM', tuss: '40307271' },
-        { name: 'Anti-Streptolisina O (ASLO)', tuss: '40306062' },
-        { name: 'Chagas (Sorologia — IgG)', tuss: '40307018' },
-    ],
-    'Gasometria': [
-        { name: 'Gasometria Arterial', tuss: '40302016' },
-        { name: 'Gasometria Venosa', tuss: '40302016' },
-        { name: 'Lactato Arterial', tuss: '40301397' },
-    ],
-    'Coprológico': [
-        { name: 'Protoparasitológico de Fezes (3 amostras)', tuss: '40311040' },
-        { name: 'Coprocultura', tuss: '40310035' },
-        { name: 'Sangue Oculto nas Fezes', tuss: '40311058' },
-        { name: 'Gordura Fecal', tuss: '40311031' },
-    ],
-};
+// ─── Catálogo de exames com código TUSS (ANS) e SUS (SIGTAP) ────────────────
+// Dados gerados da tabela oficial por scripts/gerarExamesTuss.py (public/src/data/examesLabTuss.js).
+// "Mais pedidos" aparecem em categorias; o restante do TUSS (laboratório e genética) aparece na busca.
+const _mk = (category) => ([tuss, name, sus, susNome, nomeTuss]) => ({ name, tuss, sus, susNome, nomeTuss: nomeTuss || '', category });
+const LAB_EXAM_CATEGORIES = Object.fromEntries(LAB_FREQUENTES.map(([cat, lista]) => [cat, lista.map(_mk(cat))]));
 
-// Pre-compute flat list with normalized search terms
-const ALL_EXAMS_FLAT = Object.entries(LAB_EXAM_CATEGORIES).flatMap(([cat, exams]) =>
-    exams.map(e => ({
-        ...e,
-        category: cat,
-        _search: _normalize(e.name) + ' ' + (e.tuss || ''),
-    }))
-);
+// Lista plana (frequentes primeiro) com termos de busca normalizados: nome, código TUSS e código SUS
+const ALL_EXAMS_FLAT = [
+    ...Object.values(LAB_EXAM_CATEGORIES).flat(),
+    ...LAB_CATALOGO.map(_mk('Catálogo TUSS')),
+].map(e => ({ ...e, _search: _normalize(e.name + ' ' + e.nomeTuss) + ' ' + e.tuss + ' ' + (e.sus || '') }));
 
 /** Normalize string for accent-insensitive search */
 function _normalize(str) {
@@ -290,7 +181,7 @@ export class LabExamModal {
                     : `institutions/${this.userId}/user_lab_templates`;
 
                 const itemsToSave = this.selectedExams.map(e => ({
-                    name: e.name, tuss: e.tuss || '', category: e.category || 'Personalizado',
+                    name: e.name, tuss: e.tuss || '', sus: e.sus || '', susNome: e.susNome || '', category: e.category || 'Personalizado',
                     observation: e.observation || '', isCustom: !!e.isCustom
                 }));
 
@@ -474,9 +365,9 @@ export class LabExamModal {
                 <div class="hidden mt-1 grid grid-cols-1 gap-0.5 pl-2">
                     ${exams.map(ex => `
                         <label class="flex items-center gap-2 cursor-pointer text-xs text-gray-700 py-1 px-2 hover:bg-gray-50 rounded group">
-                            <input type="checkbox" class="lab-exam-check" value="${ex.name}" data-cat="${cat}" data-tuss="${ex.tuss || ''}" onchange="window._labModalToggle(this)">
-                            <span class="flex-1">${ex.name}</span>
-                            <span class="text-[9px] text-gray-300 font-mono group-hover:text-teal-500 transition">${ex.tuss || ''}</span>
+                            <input type="checkbox" class="lab-exam-check" value="${esc(ex.name)}" data-cat="${esc(cat)}" data-tuss="${ex.tuss || ''}" data-sus="${ex.sus || ''}" data-susnome="${esc(ex.susNome || '')}" onchange="window._labModalToggle(this)">
+                            <span class="flex-1">${esc(ex.name)}</span>
+                            <span class="text-[9px] text-gray-300 font-mono group-hover:text-teal-500 transition" title="${ex.sus ? 'SUS (SIGTAP): ' + esc(ex.susNome) : 'Sem código SUS no mapeamento'}">${ex.tuss || ''}${ex.sus ? ' · ' + ex.sus : ''}</span>
                         </label>`).join('')}
                 </div>
             </div>`).join('');
@@ -502,11 +393,12 @@ export class LabExamModal {
                     <div class="flex flex-col gap-3">
                         <!-- Search by name or TUSS code -->
                         <div class="bg-white rounded-lg border border-gray-200 p-3">
-                            <h3 class="text-xs font-bold text-gray-600 uppercase mb-2">Busca por Nome ou Código TUSS</h3>
+                            <h3 class="text-xs font-bold text-gray-600 uppercase mb-2">Busca por Nome, Código TUSS ou SUS</h3>
                             <input type="text" id="lab-exam-search" oninput="window._labModalSearch(this.value)"
-                                placeholder="Ex: hemograma, 40304361, PCR..."
+                                placeholder="Ex: hemograma, 40304361, 0202020380, tireoide..."
                                 class="w-full border border-gray-300 rounded-lg p-2 text-sm focus:ring-2 focus:ring-teal-500 outline-none">
-                            <div id="lab-search-results" class="mt-2 max-h-40 overflow-y-auto space-y-1"></div>
+                            <p class="text-[10px] text-gray-400 mt-1">Catálogo TUSS (ANS) com ${LAB_CATALOGO.length + Object.values(LAB_EXAM_CATEGORIES).flat().length} exames e código SUS (SIGTAP) quando há correspondência segura.</p>
+                            <div id="lab-search-results" class="mt-2 max-h-56 overflow-y-auto space-y-1"></div>
                         </div>
 
                         <!-- Custom exam -->
@@ -636,12 +528,15 @@ export class LabExamModal {
             const name = checkbox.value;
             const cat  = checkbox.dataset.cat;
             const tuss = checkbox.dataset.tuss || '';
+            const sus = checkbox.dataset.sus || '';
+            const susNome = checkbox.dataset.susnome || '';
+            const mesmo = (e) => e.name === name && (e.tuss || '') === tuss;
             if (checkbox.checked) {
-                if (!this.selectedExams.some(e => e.name === name)) {
-                    this.selectedExams.push({ name, tuss, category: cat, observation: '', isCustom: false });
+                if (!this.selectedExams.some(mesmo)) {
+                    this.selectedExams.push({ name, tuss, sus, susNome, category: cat, observation: '', isCustom: false });
                 }
             } else {
-                this.selectedExams = this.selectedExams.filter(e => e.name !== name);
+                this.selectedExams = this.selectedExams.filter(e => !mesmo(e));
             }
             this._refreshSelectedList();
         };
@@ -652,7 +547,9 @@ export class LabExamModal {
             if (!term.trim()) { container.innerHTML = ''; return; }
 
             const normalizedTerm = _normalize(term);
-            const results = ALL_EXAMS_FLAT.filter(e => e._search.includes(normalizedTerm)).slice(0, 12);
+            const palavras = normalizedTerm.split(/\s+/).filter(Boolean);
+            const todos = ALL_EXAMS_FLAT.filter(e => palavras.every(p => e._search.includes(p)));
+            const results = todos.slice(0, 60);
 
             if (!results.length) {
                 container.innerHTML = '<p class="text-xs text-gray-400 italic">Nenhum resultado no catálogo.</p>';
@@ -660,18 +557,19 @@ export class LabExamModal {
             }
             container.innerHTML = results.map(e => `
                 <label class="flex items-center gap-2 cursor-pointer text-xs text-gray-700 py-1.5 px-2 hover:bg-teal-50 rounded group">
-                    <input type="checkbox" value="${e.name}" data-cat="${e.category}" data-tuss="${e.tuss || ''}" onchange="window._labModalToggle(this)" ${this.selectedExams.some(s => s.name === e.name) ? 'checked' : ''}>
-                    <span class="flex-1">${e.name}</span>
-                    <span class="text-[9px] text-gray-300 font-mono group-hover:text-teal-500">${e.tuss || ''}</span>
-                    <span class="text-[9px] text-gray-300">(${e.category})</span>
-                </label>`).join('');
+                    <input type="checkbox" value="${esc(e.name)}" data-cat="${esc(e.category)}" data-tuss="${e.tuss || ''}" data-sus="${e.sus || ''}" data-susnome="${esc(e.susNome || '')}" onchange="window._labModalToggle(this)" ${this.selectedExams.some(s => s.name === e.name && (s.tuss || '') === e.tuss) ? 'checked' : ''}>
+                    <span class="flex-1" title="${esc(e.nomeTuss || '')}">${esc(e.name)}</span>
+                    <span class="text-[9px] text-gray-400 font-mono group-hover:text-teal-600" title="${e.sus ? 'SUS (SIGTAP): ' + esc(e.susNome) : 'Sem código SUS no mapeamento'}">${e.tuss || ''}${e.sus ? ' · SUS ' + e.sus : ''}</span>
+                </label>`).join('') + (todos.length > results.length ? `<p class="text-[10px] text-gray-400 italic px-2 py-1">Mostrando ${results.length} de ${todos.length}. Digite mais para refinar.</p>` : '');
         };
 
         window._labRemoveSelected = (idx) => {
-            const removedName = this.selectedExams[idx]?.name;
+            const removido = this.selectedExams[idx];
             this.selectedExams.splice(idx, 1);
-            if (removedName) {
-                this.container?.querySelectorAll(`input[value="${removedName}"]`).forEach(cb => { cb.checked = false; });
+            if (removido) {
+                this.container?.querySelectorAll('input[data-tuss]').forEach(cb => {
+                    if (cb.value === removido.name && (cb.dataset.tuss || '') === (removido.tuss || '')) cb.checked = false;
+                });
             }
             this._refreshSelectedList();
         };
@@ -714,7 +612,8 @@ export class LabExamModal {
             const catLabel = e.isCustom
                 ? '<span class="text-amber-500 text-[10px] font-bold">✏️ Personalizado</span>'
                 : `<span class="text-gray-400 text-[10px]">${e.category}</span>`;
-            const tussLabel = e.tuss ? `<span class="text-[9px] font-mono text-teal-500 bg-teal-50 border border-teal-200 px-1 rounded ml-1">${e.tuss}</span>` : '';
+            const tussLabel = (e.tuss ? `<span class="text-[9px] font-mono text-teal-500 bg-teal-50 border border-teal-200 px-1 rounded ml-1">${esc(e.tuss)}</span>` : '')
+                + (e.sus ? `<span class="text-[9px] font-mono text-blue-600 bg-blue-50 border border-blue-200 px-1 rounded ml-1" title="${esc(e.susNome || '')}">SUS ${esc(e.sus)}</span>` : '');
             const obsDisplay = e.observation ? `<div class="text-[10px] text-gray-500 italic mt-0.5 truncate max-w-[200px]">📝 ${e.observation}</div>` : '';
 
             return `
@@ -725,7 +624,7 @@ export class LabExamModal {
                     <button type="button" onclick="window._labMoveItem(${i}, 1)" class="text-[10px] text-gray-400 hover:text-teal-600 leading-none"${i === this.selectedExams.length - 1 ? ' disabled' : ''}>▼</button>
                 </div>
                 <div class="flex-1 min-w-0">
-                    <div class="text-gray-800 font-medium truncate">${e.name}${tussLabel}</div>
+                    <div class="text-gray-800 font-medium truncate" title="${esc(e.name)}">${esc(e.name)}${tussLabel}</div>
                     ${catLabel}${obsDisplay}
                 </div>
                 <div class="flex items-center gap-0.5 opacity-0 group-hover:opacity-100 transition">
@@ -839,7 +738,7 @@ export class LabExamModal {
                     for (const item of t.items) {
                         if (!this.selectedExams.some(e => e.name.toLowerCase() === item.name.toLowerCase())) {
                             this.selectedExams.push({
-                                name: item.name, tuss: item.tuss || '',
+                                name: item.name, tuss: item.tuss || '', sus: item.sus || '', susNome: item.susNome || '',
                                 category: item.category || 'Modelo',
                                 observation: item.observation || '',
                                 isCustom: !!item.isCustom
@@ -875,6 +774,8 @@ export class LabExamModal {
             exams: this.selectedExams.map(e => ({
                 name: e.name,
                 tuss: e.tuss || '',
+                sus: e.sus || '',
+                susNome: e.susNome || '',
                 category: e.category || 'Personalizado',
                 observation: e.observation || '',
                 isCustom: !!e.isCustom
