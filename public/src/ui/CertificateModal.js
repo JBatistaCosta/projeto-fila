@@ -9,6 +9,9 @@ import { institutionNow } from '../utils/helpers.js';
 import { diasPorExtenso } from '../utils/numeroExtenso.js';
 import { escapeHtml as esc } from '../utils/escapeHtml.js';
 import { idadeParaTexto } from '../utils/idade.js';
+import { caminhoModelosAtestado, montarExportacaoAtestado, lerImportacaoAtestado, juntarCid } from '../utils/modelosAtestado.js';
+import { nomeLivre } from '../utils/modelosReceita.js';
+import { searchCid10 } from '../services/cid10SearchService.js';
 
 // ── Format customizado de espaçamento entre linhas ──────────────────────────
 // Quill não tem "line-height" nativo. Registra um StyleAttributor de bloco uma
@@ -105,7 +108,7 @@ export class CertificateModal {
             return; // Não carrega templates no modo visualização
         }
 
-        if (!this.soloMode) this.loadTemplates();
+        this.loadTemplates();   // médico sem unidade: só os modelos pessoais dele
     }
 
     /**
@@ -114,7 +117,7 @@ export class CertificateModal {
      * rodapé de ações fixo. Sem modelos nem "salvar no histórico" da unidade.
      */
     setupSoloMode() {
-        ['btn-open-cert-templates', 'btn-save-cert-template', 'btn-save-cert', 'btn-import-cid-from-consult']
+        ['btn-save-cert', 'btn-import-cid-from-consult']
             .forEach(id => this.container.querySelector('#' + id)?.classList.add('hidden'));
         const card = this.container.querySelector('#cert-modal-overlay > div');
         const header = card?.firstElementChild;
@@ -190,6 +193,57 @@ export class CertificateModal {
 
         this._barObserver = new IntersectionObserver(([e]) => { bar.hidden = e.isIntersecting || e.boundingClientRect.top >= 0; }, { threshold: 0 });
         this._barObserver.observe(ident);
+    }
+
+    /**
+     * Busca de CID-10 (opcional) para o médico sem unidade: um campo de pesquisa por código ou palavras (pneumonia, J18)
+     * logo abaixo do campo do CID; clicar no resultado soma o código ao campo (vários separados por " / ").
+     * O campo do CID continua livre para digitar à mão.
+     */
+    setupCidSearch(cidEl) {
+        const box = cidEl.parentElement;
+        const wrap = document.createElement('div');
+        wrap.style.cssText = 'position:relative;margin-top:6px';
+        wrap.innerHTML = `<input type="text" id="cert-cid-search" autocomplete="off" class="w-full border border-gray-300 rounded-lg p-2 text-sm focus:ring-2 focus:ring-blue-500 outline-none" placeholder="🔍 Buscar CID-10 (código ou nome)">
+            <div id="cert-cid-results" class="hidden bg-white border border-gray-200 rounded-lg shadow-lg" style="position:absolute;left:0;right:0;top:100%;z-index:60;max-height:240px;overflow:auto"></div>`;
+        box.appendChild(wrap);
+        const input = wrap.querySelector('#cert-cid-search');
+        const list = wrap.querySelector('#cert-cid-results');
+        let timer = null; let seq = 0;
+        const fechar = () => list.classList.add('hidden');
+        input.addEventListener('input', () => {
+            clearTimeout(timer);
+            const termo = input.value.trim();
+            if (termo.length < 3) return fechar();
+            timer = setTimeout(async () => {
+                const mine = ++seq;
+                try {
+                    const rows = await searchCid10(termo);
+                    if (mine !== seq) return;
+                    list.innerHTML = rows.length ? '' : '<div class="px-3 py-2 text-gray-400 text-xs">Nenhum resultado. Você pode digitar o código no campo acima.</div>';
+                    rows.forEach((r) => {
+                        const el = document.createElement('div');
+                        el.className = 'px-3 py-2 hover:bg-blue-50 cursor-pointer border-b border-gray-100 text-xs';
+                        el.innerHTML = `<span class="font-mono font-bold text-blue-600">${esc(r.code)}</span> <span class="ml-1 text-gray-700">${esc(r.name)}</span>`;
+                        el.onmousedown = (e) => {
+                            e.preventDefault();
+                            cidEl.value = juntarCid(cidEl.value, r.code);
+                            input.value = '';
+                            fechar();
+                            this.updatePreviewIfActive();
+                        };
+                        list.appendChild(el);
+                    });
+                    list.classList.remove('hidden');
+                } catch (err) {
+                    console.error('[CID-10] Erro na busca:', err);
+                    list.innerHTML = '<div class="px-3 py-2 text-red-500 text-xs">Não foi possível buscar agora. Digite o código no campo acima.</div>';
+                    list.classList.remove('hidden');
+                }
+            }, 300);
+        });
+        input.addEventListener('blur', () => setTimeout(fechar, 150));
+        input.addEventListener('keydown', (e) => { if (e.key === 'Escape') fechar(); });
     }
 
     /** Fecha o atestado (Voltar): a receita ou o módulo por trás reaparece onde estava. */
@@ -525,6 +579,7 @@ export class CertificateModal {
             this.updatePreviewIfActive();
         };
         cidEl.addEventListener('input', () => this.updatePreviewIfActive());
+        if (this.soloMode) this.setupCidSearch(cidEl);
 
         // Importar CID-10 da consulta (apenas códigos, separados por /)
         const btnImportCid = this.container.querySelector('#btn-import-cid-from-consult');
@@ -782,6 +837,15 @@ export class CertificateModal {
     async loadTemplates() {
         try {
             const templates = [];
+            if (this.soloMode) {
+                // Médico sem unidade: só os modelos pessoais, guardados no perfil dele (valem em qualquer aparelho).
+                const path = caminhoModelosAtestado(this.userId);
+                const snap = await getDocs(collection(db, path)).catch(() => null);
+                if (snap) snap.forEach(d => templates.push({ id: d.id, ...d.data(), scope: 'Pessoal', dbPath: path }));
+                this.templates = templates.sort((a, b) => (a.name || '').localeCompare(b.name || ''));
+                this.renderTemplateSidebar();
+                return;
+            }
             const safeUid = (window.state && window.state.establishmentId) ? window.state.establishmentId : this.userId;
 
             const promises = [
@@ -852,7 +916,7 @@ export class CertificateModal {
                 <label class="block text-xs font-bold text-gray-600 mb-1">Visibilidade (Escopo)</label>
                 <select id="inline-cert-scope" class="w-full bg-white border border-blue-300 rounded p-2 text-sm text-gray-700 outline-none">
                     <option value="Pessoal">👤 Pessoal (Apenas eu)</option>
-                    <option value="Clínica">🏥 Local (Todos na clínica)</option>
+                    ${this.soloMode ? '' : '<option value="Clínica">🏥 Local (Todos na clínica)</option>'}
                 </select>
 
                 <div class="flex justify-end gap-2 mt-4">
@@ -893,7 +957,8 @@ export class CertificateModal {
 
             try {
                 const safeUid = (window.state && window.state.establishmentId) ? window.state.establishmentId : this.userId;
-                const path = scope === 'Clínica' ? `institutions/${safeUid}/establishment_cert_templates` : `institutions/${this.userId}/user_cert_templates`;
+                const path = this.soloMode ? caminhoModelosAtestado(this.userId)
+                    : scope === 'Clínica' ? `institutions/${safeUid}/establishment_cert_templates` : `institutions/${this.userId}/user_cert_templates`;
 
                 const templateData = { name, text: plainText, html: rawHTML, title };
 
@@ -918,6 +983,46 @@ export class CertificateModal {
         document.getElementById('btn-inline-cert-cancel').onclick = () => document.getElementById('inline-save-cert-box').remove();
     }
 
+    /** Baixa um arquivo com os modelos de atestado pessoais do médico. */
+    exportPersonalTemplates() {
+        const dados = montarExportacaoAtestado(this.templates);
+        if (!dados.modelos.length) return Toast.error('Você ainda não tem modelos de atestado para exportar.');
+        const blob = new Blob([JSON.stringify(dados, null, 2)], { type: 'application/json' });
+        const a = document.createElement('a');
+        a.href = URL.createObjectURL(blob);
+        a.download = `modelos-atestado-${new Date().toISOString().slice(0, 10)}.json`;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+        Toast.success(`${dados.modelos.length} modelo(s) exportado(s).`);
+    }
+
+    /** Lê um arquivo exportado e grava os modelos como pessoais (nome repetido ganha "(2)"). Devolve true se importou algum. */
+    async importPersonalTemplates(file) {
+        let lido;
+        try { lido = lerImportacaoAtestado(await file.text()); } catch { lido = { erro: 'Não foi possível ler o arquivo.' }; }
+        if (lido.erro) { Toast.error(lido.erro); return false; }
+        if (!lido.modelos.length) { Toast.error(lido.avisos[0] || 'O arquivo não tem modelos.'); return false; }
+        const path = caminhoModelosAtestado(this.userId);
+        const nomes = this.templates.map(t => t.name);
+        try {
+            for (const m of lido.modelos) {
+                const name = nomeLivre(m.name, nomes);
+                nomes.push(name);
+                await setDoc(doc(collection(db, path)), { name, title: m.title, text: m.text, html: m.html });
+            }
+        } catch (e) {
+            console.error('Erro ao importar modelos de atestado:', e);
+            Toast.error('Não foi possível importar tudo. Confira a conexão e tente de novo.');
+            await this.loadTemplates();
+            return false;
+        }
+        await this.loadTemplates();
+        Toast.success(`${lido.modelos.length} modelo(s) importado(s).` + (lido.avisos.length ? ` ${lido.avisos.length} ignorado(s).` : ''));
+        return true;
+    }
+
     openTemplateManager() {
         const managerHtml = `
             <div id="cert-manager-overlay" class="fixed inset-0 bg-black bg-opacity-60 flex justify-center items-center z-[95] backdrop-blur-sm animate-fade-in">
@@ -927,6 +1032,11 @@ export class CertificateModal {
                             <h2 class="text-lg font-bold text-gray-800 flex items-center gap-2">⚙️ Gerenciar Atestados</h2>
                             <p class="text-xs text-gray-500 mt-1">Visualize, renomeie ou exclua os modelos cadastrados.</p>
                         </div>
+                        ${this.soloMode ? `<div class="flex items-center gap-2 mr-auto ml-6">
+                            <button id="btn-export-cert-templates" class="text-xs font-bold text-blue-700 border border-blue-300 rounded px-3 py-1.5 hover:bg-blue-50">⬇ Exportar</button>
+                            <button id="btn-import-cert-templates" class="text-xs font-bold text-blue-700 border border-blue-300 rounded px-3 py-1.5 hover:bg-blue-50">⬆ Importar</button>
+                            <input type="file" id="file-import-cert-templates" accept="application/json,.json" class="hidden">
+                        </div>` : ''}
                         <button id="btn-close-cert-manager" class="text-gray-400 hover:text-red-500 font-bold text-2xl p-2 rounded-full hover:bg-red-50 transition">✕</button>
                     </div>
 
@@ -992,6 +1102,16 @@ export class CertificateModal {
         renderTable();
 
         document.getElementById('btn-close-cert-manager').onclick = () => overlay.remove();
+        if (this.soloMode) {
+            const fileEl = document.getElementById('file-import-cert-templates');
+            document.getElementById('btn-export-cert-templates').onclick = () => this.exportPersonalTemplates();
+            document.getElementById('btn-import-cert-templates').onclick = () => fileEl.click();
+            fileEl.onchange = async () => {
+                const f = fileEl.files?.[0];
+                fileEl.value = '';
+                if (f && await this.importPersonalTemplates(f)) renderTable();
+            };
+        }
         overlay.onclick = (e) => { if (e.target.id === 'cert-manager-overlay') overlay.remove(); };
 
         tbody.addEventListener('click', async (e) => {
