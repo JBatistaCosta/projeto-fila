@@ -17,7 +17,7 @@ import {
 } from './services/medicoSoloService.js';
 import { validarLocal, validarProfissional, localParaConfig, escolherLocal, normalizarLocal, dadosParaReceita } from './utils/locaisMedico.js';
 import { validarImagem, reduzirImagem } from './utils/imagemLogo.js';
-import { validarPaciente, normalizarPaciente, buscarPacientes, acharPorNome, idadeTexto, dataBR, registroReceita, registroAtestado, registroExame, nomesDosExames, resumoItens, incluirUsoContinuo, resolverUsoContinuo } from './utils/pacientesMedico.js';
+import { validarPaciente, normalizarPaciente, buscarPacientes, buscaPacienteValida, acharPorNome, idadeTexto, dataBR, registroReceita, registroAtestado, registroExame, nomesDosExames, resumoItens, incluirUsoContinuo, resolverUsoContinuo } from './utils/pacientesMedico.js';
 import { paginar } from './utils/paginacao.js';
 
 const CHAVE_LOCAL = 'prescricao_local_id';
@@ -177,8 +177,7 @@ function htmlAtestado() {
     return `<section class="card">
         <h2>Atestado</h2>
         <p class="ajuda">Atestado, declaração, laudo ou relatório. Use o mesmo editor de texto da unidade, com o cabeçalho do seu local de atendimento. O período sai por extenso (ex.: 2 (dois) dias).</p>
-        <div class="linhas"><input id="at-paciente" class="busca" list="at-lista-pac" autocomplete="off" placeholder="Paciente (escolha da lista ou digite o nome)">
-            <datalist id="at-lista-pac">${app.pacientes.slice(0, 300).map(p => `<option value="${esc(p.name)}"></option>`).join('')}</datalist>
+        <div class="linhas"><div class="ac-wrap"><input id="at-paciente" class="busca" autocomplete="off" placeholder="Paciente (digite o nome; aparecem os parecidos)"></div>
             <button class="btn prim" id="btn-novo-atestado" ${pronto ? '' : 'disabled'}>Novo atestado</button></div>
         ${pronto ? '' : '<div class="aviso">Para emitir, preencha seus dados profissionais e cadastre ao menos um local de atendimento.</div>'}
         <div class="aviso">Sem unidade não há QR de verificação nem vínculo com prontuário: o atestado sai para assinatura manuscrita. O CID é opcional e só deve ser incluído com autorização do paciente.</div>
@@ -212,8 +211,7 @@ function htmlExames() {
     return `<section class="card">
         <h2>Pedido de exames</h2>
         <p class="ajuda">Exames de laboratório (catálogo com código TUSS) ou de imagem (RX, tomografia, ressonância, USG, ECG), com o cabeçalho do seu local de atendimento.</p>
-        <div class="linhas"><input id="ex-paciente" class="busca" list="ex-lista-pac" autocomplete="off" placeholder="Paciente (escolha da lista ou digite o nome)">
-            <datalist id="ex-lista-pac">${app.pacientes.slice(0, 300).map(p => `<option value="${esc(p.name)}"></option>`).join('')}</datalist>
+        <div class="linhas"><div class="ac-wrap"><input id="ex-paciente" class="busca" autocomplete="off" placeholder="Paciente (digite o nome; aparecem os parecidos)"></div>
             <button class="btn prim" id="btn-novo-exame-lab" ${pronto ? '' : 'disabled'}>🧪 Exames de laboratório</button>
             <button class="btn prim" id="btn-novo-exame-img" ${pronto ? '' : 'disabled'}>🩻 Exames de imagem</button></div>
         ${pronto ? '' : '<div class="aviso">Para emitir, preencha seus dados profissionais e cadastre ao menos um local de atendimento.</div>'}
@@ -227,9 +225,32 @@ function htmlAbas() {
     return `<nav class="abas">${ABAS.map(([k, n]) => `<button class="aba ${app.aba === k ? 'ativa' : ''}" data-aba="${k}">${n}</button>`).join('')}</nav>`;
 }
 
+/** Campo de paciente com sugestões: só lista depois de digitar o mínimo, e acha nomes parecidos (erro de digitação). */
+function ligarBuscaPaciente(idCampo) {
+    const input = el(idCampo);
+    if (!input) return;
+    const caixa = document.createElement('div');
+    caixa.className = 'ac-lista';
+    caixa.hidden = true;
+    input.parentElement.appendChild(caixa);
+    const fechar = () => { caixa.hidden = true; caixa.innerHTML = ''; };
+    const mostrar = () => {
+        const achados = buscarPacientes(app.pacientes, input.value).slice(0, 8);
+        if (!achados.length) return fechar();
+        caixa.innerHTML = achados.map(p => `<div class="ac-item" data-nome="${esc(p.name)}"><b>${esc(p.name)}</b>
+            <span>${[idadeTexto(p.birthdate), p.gender, p.cpf ? 'CPF ' + p.cpf : ''].filter(Boolean).map(esc).join(' · ')}</span></div>`).join('');
+        caixa.hidden = false;
+        caixa.querySelectorAll('.ac-item').forEach(it => it.addEventListener('mousedown', (ev) => { ev.preventDefault(); input.value = it.dataset.nome; fechar(); }));
+    };
+    input.addEventListener('input', mostrar);
+    input.addEventListener('blur', () => setTimeout(fechar, 150));
+    input.addEventListener('keydown', (ev) => { if (ev.key === 'Escape') fechar(); });
+}
+
 function htmlListaPacientes() {
-    const achados = buscarPacientes(app.pacientes, app.busca);
     if (!app.pacientes.length) return '<p class="ajuda">Nenhum paciente cadastrado ainda.</p>';
+    if (!buscaPacienteValida(app.busca)) return '<p class="ajuda">Digite ao menos 2 letras do nome (ou 3 números de CPF, CNS ou telefone) para listar pacientes. A busca encontra nomes parecidos.</p>';
+    const achados = buscarPacientes(app.pacientes, app.busca);
     if (!achados.length) return '<p class="ajuda">Nenhum paciente encontrado para essa busca.</p>';
     return achados.slice(0, 100).map(p => `
         <div class="local ${p.id === app.pacienteSel ? 'ativo' : ''}" data-abrir-pac="${esc(p.id)}" style="cursor:pointer">
@@ -440,6 +461,8 @@ function ligar() {
         const nome = el('ex-paciente').value.trim();
         novoExame({ tipo: t === 'img' ? 'imagem' : 'lab', cadastrado: acharPorNome(app.pacientes, nome), nome });
     }));
+    ligarBuscaPaciente('ex-paciente');
+    ligarBuscaPaciente('at-paciente');
     el('btn-novo-atestado')?.addEventListener('click', () => {
         const nome = el('at-paciente').value.trim();
         novoAtestado({ cadastrado: acharPorNome(app.pacientes, nome), nome });

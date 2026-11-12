@@ -89,6 +89,7 @@ const errors = []; pg.on('pageerror', e => errors.push(e.message));
 pg.on('dialog', d => d.accept());
 pg.setDefaultTimeout(6000);
 let n = 0; const step = (t) => console.log(`ok ${++n} - ${t}`);
+const abrirPac = async (nome) => { await pg.fill('#busca-pac', nome); await pg.locator('#lista-pac .local', { hasText: nome }).click(); };   // a lista só aparece depois de digitar
 const aba = (nome) => pg.locator('button.aba', { hasText: nome }).click();
 const fs_ = (p) => pg.evaluate((p) => [...globalThis.__fs.keys()].filter(k => k.startsWith(p)), p);
 
@@ -193,9 +194,15 @@ assert.deepEqual(await pg.locator('#lista-pac .local b').allTextContents(), ['Jo
 await pg.fill('#busca-pac', 'zzz');
 assert.match(await pg.locator('#lista-pac').textContent(), /Nenhum paciente encontrado/);
 await pg.fill('#busca-pac', '');
+assert.equal(await pg.locator('#lista-pac .local').count(), 0);   // sem digitar, nenhum paciente aparece
+assert.match(await pg.locator('#lista-pac').textContent(), /Digite ao menos 2 letras/);
+await pg.fill('#busca-pac', 'j');
+assert.equal(await pg.locator('#lista-pac .local').count(), 0);
+await pg.fill('#busca-pac', 'jose conceisao');   // erro de digitação: acha mesmo assim
+assert.deepEqual(await pg.locator('#lista-pac .local b').allTextContents(), ['José da Conceição']);
 step('busca por nome sem acento, por CPF e sem resultado');
 
-await pg.locator('#lista-pac .local', { hasText: 'José' }).click();
+await abrirPac('José');
 await pg.click('#btn-receita-pac');
 await pg.locator('#presc-name').waitFor();
 assert.equal(await pg.inputValue('#presc-name'), 'José da Conceição');
@@ -310,10 +317,10 @@ step('repetir a ação na mesma receita não duplica o histórico');
 await pg.click('#btn-close-modal');
 assert.ok(await pg.evaluate(() => !document.body.classList.contains('presc-page-on') && getComputedStyle(document.querySelector('main#conteudo')).display !== 'none'));   // voltar restaura o módulo
 await aba('Receita');   // o banco em memória não sobrevive a recarregar a página; trocar de aba já busca tudo de novo
-await aba('Pacientes'); await pg.locator('#lista-pac .local', { hasText: 'José' }).click();
+await aba('Pacientes'); await abrirPac('José');
 await pg.locator('details.hist').waitFor();
 assert.match(await pg.locator('details.hist').textContent(), /Impressa[\s\S]*Amoxicilina 500 mg cápsula/);
-await pg.locator('#lista-pac .local', { hasText: 'Maria' }).click();
+await abrirPac('Maria');
 assert.match(await pg.locator('section.card').last().textContent(), /Nenhuma receita emitida ainda/);
 await aba('Receita');
 await pg.locator('details.hist').first().waitFor();
@@ -349,7 +356,7 @@ await pg.waitForTimeout(1200);
 assert.equal((await fs_('user_profiles/u1/pacientes/')).length, 3);
 step('mesma receita de novo não pergunta nem cadastra outra vez');
 await pg.click('#btn-close-modal');
-await aba('Pacientes'); await pg.locator('#lista-pac .local', { hasText: 'Paciente Avulso' }).click();
+await aba('Pacientes'); await abrirPac('Paciente Avulso');
 await pg.locator('details.hist').waitFor();
 await pg.fill('#pc-cpf', '529.982.247-25'); await pg.click('#btn-salvar-pac');
 await pg.locator('#btn-receita-pac').waitFor();
@@ -414,7 +421,7 @@ await pg.evaluate(() => {
     const jose = [...globalThis.__fs.entries()].find(([k, v]) => k.includes('/pacientes/') && v.name === 'José da Conceição')[0].split('/').pop();
     for (let i = 0; i < 12; i++) globalThis.__fs.set(`user_profiles/u1/receitas_emitidas/fake${i}`, { pacienteId: jose, pacienteNome: 'José da Conceição', acao: 'impressa', tipos: [], localNome: '', itens: [{ name: 'Item ' + i, usage: 'u' }], texto: '1. Item ' + i, emitida_em_ms: 1000 + i });
 });
-await aba('Receita'); await aba('Pacientes'); await pg.locator('#lista-pac .local', { hasText: 'José' }).click();
+await aba('Receita'); await aba('Pacientes'); await abrirPac('José');
 await pg.locator('[data-pager="historico"]').waitFor();
 assert.equal(await pg.locator('details.hist').count(), 10);
 assert.match(await pg.locator('[data-pager="historico"]').textContent(), /1–10 de 13/);
@@ -501,6 +508,15 @@ step('atestado sem nome é bloqueado; com modo teste imprime e não grava nada')
 
 // Pedido de exames do médico: laboratório e imagem, histórico, reimprimir; nome obrigatório
 await aba('Exames');
+await pg.focus('#ex-paciente');
+assert.equal(await pg.locator('.ac-lista .ac-item').count(), 0);   // só focar não lista ninguém
+await pg.fill('#ex-paciente', 'j');
+assert.equal(await pg.locator('.ac-lista .ac-item').count(), 0);   // 1 letra é pouco
+await pg.fill('#ex-paciente', 'jose conceisao');                   // erro de digitação: sugere o nome parecido
+await pg.locator('.ac-lista .ac-item', { hasText: 'José da Conceição' }).waitFor();
+await pg.locator('.ac-lista .ac-item', { hasText: 'José da Conceição' }).dispatchEvent('mousedown');
+assert.equal(await pg.inputValue('#ex-paciente'), 'José da Conceição');
+step('paciente nos exames: só sugere depois de digitar e acha nome parecido');
 await pg.fill('#ex-paciente', '');
 await pg.click('#btn-novo-exame-lab');
 assert.equal(await pg.locator('#lab-exam-modal-overlay').count(), 0);
@@ -564,7 +580,7 @@ await pg.click('#btn-cancel-lab');
 step('exames: histórico mostra a lista e Reimprimir reabre o pedido para conferir');
 
 // Uso contínuo: nome igual -> o médico decide (o diálogo é aceito = passa a valer a nova)
-await aba('Pacientes'); await pg.locator('#lista-pac .local', { hasText: 'José' }).click();
+await aba('Pacientes'); await abrirPac('José');
 await pg.locator('[data-pager="historico"]').waitFor();
 await pg.locator('details.hist', { hasText: 'Amoxicilina' }).first().locator('summary').click();
 await pg.locator('[data-uso-continuo]', { hasText: 'Amoxicilina' }).first().click();
@@ -575,7 +591,7 @@ await pg.evaluate(() => {
     const id = j[0].split('/').pop();
     globalThis.__fs.set('user_profiles/u1/receitas_emitidas/fakeUC', { pacienteId: id, pacienteNome: 'José da Conceição', acao: 'impressa', tipos: [], localNome: '', itens: [{ name: 'AMOXICILINA 500 mg cápsula', usage: 'NOVA posologia 8/8 h', total: '' }], texto: 'NOVA posologia 8/8 h', emitida_em_ms: 9999 });
 });
-await aba('Receita'); await aba('Pacientes'); await pg.locator('#lista-pac .local', { hasText: 'José' }).click();
+await aba('Receita'); await aba('Pacientes'); await abrirPac('José');
 await pg.locator('[data-pager="historico"]').waitFor();
 await pg.locator('details.hist', { hasText: 'NOVA posologia' }).locator('summary').click();
 await pg.locator('[data-uso-continuo^="fakeUC"]').click();
@@ -583,7 +599,7 @@ await pg.waitForFunction(() => [...globalThis.__fs.values()].some(v => v.name ==
 assert.equal(await pg.evaluate(() => [...globalThis.__fs.values()].find(v => v.name === 'José da Conceição').usoContinuo.length), 1);
 step('uso contínuo: guarda a medicação e, com nome igual, o médico escolhe qual posologia vale');
 
-await aba('Pacientes'); await pg.locator('#lista-pac .local', { hasText: 'José' }).click();
+await aba('Pacientes'); await abrirPac('José');
 await pg.click('#btn-excluir-pac');
 await pg.waitForFunction(() => ![...globalThis.__fs.values()].some(v => v.pacienteNome === 'José da Conceição'));
 assert.ok((await fs_('user_profiles/u1/receitas_emitidas/')).length >= 1);   // a receita do outro paciente fica

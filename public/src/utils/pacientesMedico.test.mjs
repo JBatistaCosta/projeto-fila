@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { cpfValido, normalizarPaciente, validarPaciente, buscarPacientes, idadeTexto, dataBR, registroReceita, resumoItens, acharPorNome, incluirUsoContinuo, resolverUsoContinuo, normalizarUsoContinuo } from './pacientesMedico.js';
+import { buscaPacienteValida, cpfValido, normalizarPaciente, validarPaciente, buscarPacientes, idadeTexto, dataBR, registroReceita, resumoItens, acharPorNome, incluirUsoContinuo, resolverUsoContinuo, normalizarUsoContinuo } from './pacientesMedico.js';
 
 test('cpfValido confere os dígitos verificadores', () => {
     assert.equal(cpfValido('529.982.247-25'), true);
@@ -31,7 +31,8 @@ test('buscarPacientes: nome sem acento e em qualquer ordem; CPF/CNS/telefone por
         { id: '2', name: 'Maria Aparecida' },
         { id: '3', name: 'Ana Júlia' },
     ];
-    assert.deepEqual(buscarPacientes(lista, '').map((p) => p.id), ['3', '1', '2']);
+    assert.deepEqual(buscarPacientes(lista, ''), []);          // sem digitar, a lista não aparece
+    assert.deepEqual(buscarPacientes(lista, 'a'), []);         // 1 letra ainda é pouco
     assert.deepEqual(buscarPacientes(lista, 'jose conceicao').map((p) => p.id), ['1']);
     assert.deepEqual(buscarPacientes(lista, 'JÚLIA').map((p) => p.id), ['3']);
     assert.deepEqual(buscarPacientes(lista, '52998224').map((p) => p.id), ['1']);
@@ -113,4 +114,26 @@ test('registroExame guarda o pedido inteiro e um resumo legível', async () => {
     assert.equal(img.tipo, 'imagem');
     assert.equal(img.resumo, 'RX Tórax, USG Joelho (Direito)');
     assert.deepEqual(nomesDosExames('imagem', {}), []);
+});
+
+test('buscarPacientes: tolera erro de digitação e grafia parecida; começo de palavra vem antes de trecho', () => {
+    const lista = ['REBECA ARAGAO MATIAS VASCONCELOS', 'Danielle Lima da Cruz', 'João Batista Lopes Costa', 'ROSIANE SILVA DE MORAES', 'Maria Aparecida']
+        .map((name, i) => ({ id: String(i), name }));
+    const nomes = (t) => buscarPacientes(lista, t).map((p) => p.name);
+    assert.deepEqual(nomes('rebeka'), ['REBECA ARAGAO MATIAS VASCONCELOS']);
+    assert.deepEqual(nomes('dainele lima'), ['Danielle Lima da Cruz']);
+    assert.deepEqual(nomes('joao bat'), ['João Batista Lopes Costa']);
+    assert.deepEqual(nomes('rozyane'), ['ROSIANE SILVA DE MORAES']);
+    assert.deepEqual(nomes('batista joao'), ['João Batista Lopes Costa']);   // qualquer ordem
+    assert.equal(nomes('re')[0], 'REBECA ARAGAO MATIAS VASCONCELOS');       // "re" no começo de palavra, não em "Aparecida"
+    assert.ok(!nomes('re').includes('Maria Aparecida'));
+    assert.deepEqual(nomes('xyzw'), []);
+});
+
+test('buscaPacienteValida: 2 letras ou 3 dígitos', () => {
+    assert.equal(buscaPacienteValida(''), false);
+    assert.equal(buscaPacienteValida(' a '), false);
+    assert.equal(buscaPacienteValida('jo'), true);
+    assert.equal(buscaPacienteValida('12'), false);
+    assert.equal(buscaPacienteValida('123'), true);
 });

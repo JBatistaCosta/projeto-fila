@@ -1,6 +1,7 @@
 // Pacientes do médico (módulo Prescrição, sem unidade): cadastro, busca e registro do histórico de receitas.
 // Tudo que não depende do Firebase fica aqui para ter teste (pacientesMedico.test.mjs).
 import { receitaParaTexto } from './receitaTexto.js';
+import { tokenize, scoreFields } from './medFuzzy.js';
 
 const txt = (v) => String(v ?? '').trim();
 const digitos = (v) => String(v ?? '').replace(/\D/g, '');
@@ -88,18 +89,41 @@ export function validarPaciente(p) {
     return erros;
 }
 
-/** Busca por nome (sem acento, qualquer parte, todas as palavras) ou por número de CPF/CNS/telefone (dígitos, qualquer parte). */
+/** Mínimo digitado para a lista de pacientes aparecer: 2 letras do nome ou 3 números de CPF/CNS/telefone. */
+export const MIN_LETRAS_BUSCA = 2;
+export const MIN_DIGITOS_BUSCA = 3;
+
+/** O termo já é suficiente para mostrar pacientes? (A lista nunca aparece sem que o nome seja minimamente digitado.) */
+export function buscaPacienteValida(termo = '') {
+    const t = txt(termo);
+    return semAcento(t).replace(/[^a-z]/g, '').length >= MIN_LETRAS_BUSCA || digitos(t).length >= MIN_DIGITOS_BUSCA;
+}
+
+/**
+ * Busca de pacientes. Sem o mínimo digitado devolve lista VAZIA.
+ * Nome: sem acento, várias palavras em qualquer ordem, e TOLERANTE a erro de digitação e grafia parecida (Rebeka/Rebeca, Joao/João,
+ * Mara/Maria; mesma lógica da busca de medicações, medFuzzy.js). Quem começa com as palavras digitadas vem primeiro, depois quem as contém, depois os parecidos.
+ * CPF/CNS/telefone/passaporte: por dígitos (3 ou mais, em qualquer parte).
+ */
 export function buscarPacientes(lista = [], termo = '') {
     const t = txt(termo);
-    const ordenada = [...lista].sort((a, b) => String(a.name).localeCompare(String(b.name), 'pt-BR'));
-    if (!t) return ordenada;
+    if (!buscaPacienteValida(t)) return [];
     const palavras = semAcento(t).split(/\s+/).filter(Boolean);
+    const consulta = tokenize(t);
     const nums = digitos(t);
-    return ordenada.filter((p) => {
+    const achados = [];
+    for (const p of lista) {
         const nome = semAcento(p.name);
-        if (palavras.every((w) => nome.includes(w))) return true;
-        return nums.length >= 3 && [p.cpf, p.cns, p.telefone, p.passaporte].some((x) => digitos(x).includes(nums));
-    });
+        const inicios = nome.split(/\s+/);
+        let nota = 0;
+        if (palavras.every((w) => inicios.some((n) => n.startsWith(w)))) nota = 100;       // começa a palavra do nome
+        else if (palavras.every((w) => (w.length >= 3 ? nome.includes(w) : inicios.some((n) => n.startsWith(w))))) nota = 95;   // trecho no meio
+        else if (nums.length >= MIN_DIGITOS_BUSCA && [p.cpf, p.cns, p.telefone, p.passaporte].some((x) => digitos(x).includes(nums))) nota = 100;
+        else if (consulta.length) nota = scoreFields(consulta, [{ text: p.name, weight: 1 }]);
+        if (nota >= 50) achados.push({ p, nota });
+    }
+    achados.sort((a, b) => b.nota - a.nota || String(a.p.name).localeCompare(String(b.p.name), 'pt-BR'));
+    return achados.map((x) => x.p);
 }
 
 /** "3 a 2 m", "8 m", "12 d" a partir do nascimento AAAA-MM-DD (vazio se não houver). */
