@@ -125,3 +125,8 @@ No módulo Prescrição a receita deixou de ser uma janela e passou a ocupar a p
 - Onde fica: `exam_catalog/lab` e `exam_catalog/imagem` (lista `itens` de objetos `{t, n, s, sn, m, man}`); regras: leitura para logados, escrita só SuperAdmin (publicar as **regras do Firestore**). Sem documento, ou se algo falhar, as telas usam o catálogo embutido. As telas leem ao abrir o pedido de exames (`catalogoExamesService.js`).
 - Os "mais pedidos" (categorias) e as escolhas de SUS manuais do código ficam em `data/examesConfig.js` (cópia em `scripts/gerarExamesTuss.py`; alterar os dois). Pedidos já emitidos não mudam.
 - Testes: `utils/examesCatalogo.test.mjs`; navegador: `tests/browser/prescricaoMedico.e2e.mjs` (importar, publicar, editar SUS, telas usando o publicado).
+
+## Busca de pacientes: só depois de digitar, com nomes parecidos (novembro/2026)
+- Nenhuma lista de pacientes aparece sem o mínimo digitado: **2 letras** do nome ou **3 números** de CPF/CNS/telefone (`buscaPacienteValida` em `utils/pacientesMedico.js`). Vale para a aba Pacientes, para os campos de paciente de **Exames** e **Atestado** (sugestões `ligarBuscaPaciente`, no lugar do antigo datalist que listava todos ao focar) e para o campo Nome da receita.
+- **Busca fuzzy** (`buscarPacientes`): sem acento, várias palavras em qualquer ordem, e tolerante a erro de digitação e grafia parecida (Rebeka/Rebeca, Dainele/Danielle, Rozyane/Rosiane), com a mesma lógica da busca de medicações (`medFuzzy.js`). Ordem: começa a palavra do nome, depois contém, depois parecidos.
+- Testes: `pacientesMedico.test.mjs`; navegador: `tests/browser/prescricaoMedico.e2e.mjs`.
