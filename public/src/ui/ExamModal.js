@@ -9,6 +9,7 @@ import { BODY_PARTS, SIDES, RX_INCIDENCES, CONTRAST_TYPES, collectSingleExam } f
 import { Toast } from './toast.js';
 import { escapeHtml as esc } from '../utils/escapeHtml.js';
 import { IMAGEM_CATALOGO } from '../data/examesImagemTuss.js';
+import { catalogoParaTelas } from '../services/catalogoExamesService.js';
 import './examFormGlobals.js';   // funções globais do formulário (botões inline), as mesmas do main.js
 
 export class ExamModal {
@@ -22,6 +23,11 @@ export class ExamModal {
     }
 
     async init() {
+        try {   // catálogo publicado pelo Super Admin (se não houver ou falhar, fica o embutido)
+            const c = await catalogoParaTelas();
+            ExamModal._catalogo = c.imagem || null;
+            ExamModal._indice = null;
+        } catch (e) { console.warn('Catálogo de imagem embutido em uso:', e?.message); }
         try {
             const instData = await getInstitutionData(this.userId).catch(() => null);
             if (instData) this.institutionData = instData;
@@ -157,7 +163,7 @@ export class ExamModal {
         const list = this.container.querySelector('#modal-tuss-results');
         if (!input || !list) return;
         const norm = (t) => String(t || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
-        if (!ExamModal._indice) ExamModal._indice = IMAGEM_CATALOGO.map(e => ({ e, k: norm(e[1]) + ' ' + e[0] + ' ' + e[2] }));
+        if (!ExamModal._indice) ExamModal._indice = (ExamModal._catalogo || IMAGEM_CATALOGO).map(e => ({ e, k: norm(e[1]) + ' ' + e[0] + ' ' + e[2] }));
         const fechar = () => list.classList.add('hidden');
         input.addEventListener('input', () => {
             const palavras = norm(input.value).split(/\s+/).filter(Boolean);

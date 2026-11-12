@@ -590,6 +590,60 @@ assert.ok((await fs_('user_profiles/u1/receitas_emitidas/')).length >= 1);   // 
 assert.equal((await fs_('user_profiles/u1/pacientes/')).length, 2);
 step('excluir paciente apaga também as receitas e os atestados dele');
 
+
+// Super Admin > Exames TUSS/SUS: importar planilha (leitor de xlsx de mentira), publicar, editar SUS; e as telas passam a usar o publicado
+await pg.evaluate(async () => {
+    const mod = await import('/src/ui/ExamesCatalogoPage.js');
+    const svc = await import('/src/services/catalogoExamesService.js');
+    const div = document.createElement('div'); div.id = 'sa-teste'; document.body.appendChild(div);
+    const tuss = [['Código', '', 'Termo']];
+    for (let i = 1; i <= 1100; i++) tuss.push([String(40300000 + i), '', 'Exame de teste ' + i]);
+    tuss.push(['40805026', '', 'RX - Tórax']);
+    const mapa = [['TUSS', '', 'SIGTAP', 'Nome', 'Situação'], ['40300001', '', 202010090, 'DOSAGEM X', 'Mapeado']];
+    const xlsx = { read: () => ({ SheetNames: ['Mapeamento ativos', 'TUSS 22 201606'], Sheets: { m: mapa, t: tuss } }),
+        utils: { sheet_to_json: (ws) => ws } };
+    const wb = { SheetNames: ['Mapeamento ativos', 'TUSS 22 201606'], Sheets: { 'Mapeamento ativos': mapa, 'TUSS 22 201606': tuss } };
+    xlsx.read = () => wb;
+    window.__sa = new mod.ExamesCatalogoPage(div, { xlsx });
+    window.__saSvc = svc;
+    await window.__sa.render();
+});
+assert.match(await pg.locator('[data-cartao="lab"]').textContent(), /Embutido[\s\S]*1558 exames/);
+assert.match(await pg.locator('[data-cartao="imagem"]').textContent(), /689 exames/);
+await pg.evaluate(() => window.__sa.importar({ name: 'planilha-teste.xlsx', arrayBuffer: async () => new ArrayBuffer(1) }));
+await pg.locator('[data-previa]').waitFor();
+assert.match(await pg.locator('[data-previa]').textContent(), /planilha-teste[\s\S]*Laboratório[\s\S]*1100/);
+await pg.click('#ec-publicar');
+await pg.waitForFunction(() => globalThis.__fs.has('exam_catalog/lab') && globalThis.__fs.has('exam_catalog/imagem'));
+const pubLab = await pg.evaluate(() => globalThis.__fs.get('exam_catalog/lab'));
+assert.equal(pubLab.total, 1100); assert.equal(pubLab.versao, 'planilha-teste');
+assert.ok(pubLab.itens.every(x => !Array.isArray(x)));
+assert.equal(pubLab.itens.find(x => x.t === '40300001').s, '0202010090');
+step('super admin: importa a planilha da ANS, mostra a pré-visualização e publica');
+
+await pg.selectOption('#ec-tipo', 'lab');
+await pg.fill('#ec-busca', '40300002');
+await pg.locator('[data-sus="40300002"]').fill('123');
+await pg.click('[data-salvar-sus="40300002"]');
+assert.match(await pg.locator('[data-erro]').textContent(), /10 dígitos/);
+await pg.fill('#ec-busca', '40300002');
+await pg.locator('[data-sus="40300002"]').fill('0202019999');
+await pg.click('[data-salvar-sus="40300002"]');
+await pg.waitForFunction(() => globalThis.__fs.get('exam_catalog/lab').itens.find(x => x.t === '40300002').s === '0202019999');
+assert.equal(await pg.evaluate(() => globalThis.__fs.get('exam_catalog/lab').itens.find(x => x.t === '40300002').man), true);
+step('super admin: edita o SUS de um exame (10 dígitos) e marca como feito à mão');
+
+await pg.evaluate(async () => { await window.__saSvc.carregarCatalogoExames({ recarregar: true }); });
+await aba('Exames');
+await pg.fill('#ex-paciente', 'José da Conceição');
+await pg.click('#btn-novo-exame-lab');
+await pg.locator('#lab-exam-modal-overlay').waitFor();
+await pg.fill('#lab-exam-search', 'exame de teste 2');
+await pg.locator('#lab-search-results label', { hasText: 'SUS 0202019999' }).first().waitFor();
+await pg.click('#btn-cancel-lab');
+step('o pedido de exames passa a usar o catálogo publicado pelo Super Admin');
+await pg.evaluate(async () => { globalThis.__fs.delete('exam_catalog/lab'); globalThis.__fs.delete('exam_catalog/imagem'); await window.__saSvc.carregarCatalogoExames({ recarregar: true }); document.getElementById('sa-teste').remove(); });
+
 assert.deepEqual(errors, []);
 await browser.close(); srv.close();
 console.log(`${n} verificações ok`);

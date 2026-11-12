@@ -10,23 +10,32 @@ import {
 import { Toast } from './toast.js';
 import { escapeHtml as esc } from '../utils/escapeHtml.js';
 import { LAB_FREQUENTES, LAB_CATALOGO } from '../data/examesLabTuss.js';
+import { catalogoParaTelas } from '../services/catalogoExamesService.js';
 
 // ─── Catálogo de exames com código TUSS (ANS) e SUS (SIGTAP) ────────────────
 // Dados gerados da tabela oficial por scripts/gerarExamesTuss.py (public/src/data/examesLabTuss.js).
 // "Mais pedidos" aparecem em categorias; o restante do TUSS (laboratório e genética) aparece na busca.
 const _mk = (category) => ([tuss, name, sus, susNome, nomeTuss]) => ({ name, tuss, sus, susNome, nomeTuss: nomeTuss || '', category });
-const LAB_EXAM_CATEGORIES = Object.fromEntries(LAB_FREQUENTES.map(([cat, lista]) => [cat, lista.map(_mk(cat))]));
+let LAB_EXAM_CATEGORIES = {};
+let LAB_RESTO = [];
+let ALL_EXAMS_FLAT = [];   // lista plana (frequentes primeiro) com termos de busca normalizados: nome, código TUSS e código SUS
 
-// Lista plana (frequentes primeiro) com termos de busca normalizados: nome, código TUSS e código SUS
-const ALL_EXAMS_FLAT = [
-    ...Object.values(LAB_EXAM_CATEGORIES).flat(),
-    ...LAB_CATALOGO.map(_mk('Catálogo TUSS')),
-].map(e => ({ ...e, _search: _normalize(e.name + ' ' + e.nomeTuss) + ' ' + e.tuss + ' ' + (e.sus || '') }));
+/** Troca o catálogo em uso (embutido ou o publicado pelo Super Admin em exam_catalog/lab). */
+function aplicarCatalogoLab(frequentes, resto) {
+    LAB_EXAM_CATEGORIES = Object.fromEntries(frequentes.map(([cat, lista]) => [cat, lista.map(_mk(cat))]));
+    LAB_RESTO = resto;
+    ALL_EXAMS_FLAT = [
+        ...Object.values(LAB_EXAM_CATEGORIES).flat(),
+        ...resto.map(_mk('Catálogo TUSS')),
+    ].map(e => ({ ...e, _search: _normalize(e.name + ' ' + e.nomeTuss) + ' ' + e.tuss + ' ' + (e.sus || '') }));
+}
 
 /** Normalize string for accent-insensitive search */
 function _normalize(str) {
     return (str || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
 }
+
+aplicarCatalogoLab(LAB_FREQUENTES, LAB_CATALOGO);
 
 export class LabExamModal {
     constructor(firebaseUserId) {
@@ -42,6 +51,10 @@ export class LabExamModal {
 
     async init() {
         this.institutionData = window.state?.config || {};
+        try {   // catálogo publicado pelo Super Admin (se não houver ou falhar, fica o embutido)
+            const c = await catalogoParaTelas();
+            if (c.lab) aplicarCatalogoLab(c.lab.frequentes, c.lab.resto);
+        } catch (e) { console.warn('Catálogo de laboratório embutido em uso:', e?.message); }
         if (!this.soloMode) await this.loadTemplates();   // médico sem unidade: sem modelos da unidade (por enquanto)
     }
 
@@ -397,7 +410,7 @@ export class LabExamModal {
                             <input type="text" id="lab-exam-search" oninput="window._labModalSearch(this.value)"
                                 placeholder="Ex: hemograma, 40304361, 0202020380, tireoide..."
                                 class="w-full border border-gray-300 rounded-lg p-2 text-sm focus:ring-2 focus:ring-teal-500 outline-none">
-                            <p class="text-[10px] text-gray-400 mt-1">Catálogo TUSS (ANS) com ${LAB_CATALOGO.length + Object.values(LAB_EXAM_CATEGORIES).flat().length} exames e código SUS (SIGTAP) quando há correspondência segura.</p>
+                            <p class="text-[10px] text-gray-400 mt-1">Catálogo TUSS (ANS) com ${LAB_RESTO.length + Object.values(LAB_EXAM_CATEGORIES).flat().length} exames e código SUS (SIGTAP) quando há correspondência segura.</p>
                             <div id="lab-search-results" class="mt-2 max-h-56 overflow-y-auto space-y-1"></div>
                         </div>
 

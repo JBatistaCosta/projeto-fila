@@ -341,6 +341,13 @@ service cloud.firestore {
       allow write: if isSuperAdmin();
     }
 
+    // --- 10e1b. EXAM CATALOG (catálogo de exames TUSS/SUS publicado pelo Super Admin: docs lab e imagem) ---
+    // Sem documento, as telas usam o catálogo embutido no aplicativo.
+    match /exam_catalog/{tipo} {
+      allow read: if isAuthenticated();
+      allow write: if isSuperAdmin();
+    }
+
     // --- 10e2. BULA TEXTS (banco de bulas do BulasMed, texto por seções) ---
     // Mostrado na barra lateral do card da medicação na receita. Referência SECUNDÁRIA (não substitui a bula oficial).
     // Escrito só pelo lote do servidor (Admin SDK, bypass); SuperAdmin pode corrigir/remover.
