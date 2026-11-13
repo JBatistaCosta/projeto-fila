@@ -1,12 +1,15 @@
 // src/ui/ExamesCatalogoPage.js
-// Super Admin > Catálogo > Exames TUSS/SUS. Atualiza o catálogo de exames (laboratório e imagem) usado nos pedidos de exame:
+// Super Admin > Catálogo > Exames TUSS/SUS. Atualiza o catálogo de exames (laboratório e imagem) usado nos pedidos de exame.
+// Cada exame tem 3 colunas: 1) COMO O MÉDICO PEDE (nome do pedido + apelidos de busca), 2) TUSS (oficial, só leitura), 3) SIGTAP/SUS.
+// "Pacotes" juntam vários exames sob um nome (ex.: Perfil lipídico): escolher o pacote no pedido adiciona todos.
 //  - importa a planilha OFICIAL da ANS "Mapeamento TUSS x SIGTAP" (.xlsx baixado à mão), com pré-visualização das diferenças;
-//  - edita à mão o código SUS de um exame (a edição manual NÃO é apagada nas importações seguintes);
+//  - edita à mão nome do pedido, apelidos e código SUS de um exame (a edição manual NÃO é apagada nas importações seguintes);
 //  - exporta CSV e permite voltar ao catálogo embutido.
 // Nada vai ao banco sem o clique em Publicar. Documento: docs/prescricao-medico.md (Catálogo de exames).
 
 import {
     construirCatalogos, comparar, resumo, buscar, preservarManuais, susValido, paraCsv,
+    nomeDoPedido, normalizarApelidos, validarPacote, novoIdPacote,
 } from '../utils/examesCatalogo.js';
 
 const esc = (s) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
@@ -23,7 +26,9 @@ export class ExamesCatalogoPage {
         this.novo = null;                            // resultado da importação aguardando Publicar
         this.mensagem = '';
         this.erro = '';
-        this.busca = { tipo: 'lab', texto: '' };
+        this.busca = { tipo: 'lab', texto: '', filtro: 'todos' };
+        this.pacotes = [];
+        this.pacForm = null;   // pacote em edição: { id, n, a, tp, t: [] }
     }
 
     async servicos() {
@@ -31,7 +36,7 @@ export class ExamesCatalogoPage {
             const s = await import('../services/catalogoExamesService.js');
             this.servicosInjetados = {
                 carregar: () => s.carregarCatalogoExames({ recarregar: true }),
-                publicar: s.publicarCatalogo, restaurar: s.restaurarEmbutido, embutido: s.embutido,
+                publicar: s.publicarCatalogo, publicarPacotes: s.publicarPacotes, restaurar: s.restaurarEmbutido, embutido: s.embutido,
             };
         }
         return this.servicosInjetados;
@@ -42,6 +47,7 @@ export class ExamesCatalogoPage {
         try {
             const sv = await this.servicos();
             const c = await sv.carregar();
+            this.pacotes = c.pacotes || [];
             for (const tipo of ['lab', 'imagem']) {
                 const pub = c[tipo]?.itens;
                 this.estado[tipo] = { itens: pub || sv.embutido(tipo), meta: c[tipo]?.meta || null, publicado: !!pub };
@@ -60,7 +66,7 @@ export class ExamesCatalogoPage {
         return `<div class="rounded-xl border border-slate-700 bg-slate-800/60 p-4" data-cartao="${tipo}">
             <div class="font-bold text-white">${NOME[tipo]}</div>
             <div class="text-xs text-slate-400 mt-1">${fonte}</div>
-            <div class="text-sm text-slate-200 mt-2"><span data-total>${r.total}</span> exames · <span data-com-sus>${r.comSus}</span> com código SUS · <span data-manuais>${r.manuais}</span> SUS editados à mão</div>
+            <div class="text-sm text-slate-200 mt-2"><span data-total>${r.total}</span> exames · <span data-com-sus>${r.comSus}</span> com código SUS · <span data-manuais>${r.manuais}</span> SUS editados à mão · ${r.apelidos} com nome/apelidos próprios</div>
             <div class="flex gap-2 mt-3 text-xs">
                 <button data-csv="${tipo}" class="px-3 py-1.5 rounded bg-slate-700 hover:bg-slate-600 text-white">Exportar CSV</button>
                 ${e.publicado ? `<button data-restaurar="${tipo}" class="px-3 py-1.5 rounded bg-rose-700 hover:bg-rose-600 text-white">Voltar ao embutido</button>` : ''}
@@ -94,17 +100,127 @@ export class ExamesCatalogoPage {
 
     tabelaBusca() {
         const e = this.estado[this.busca.tipo];
-        if (!e || this.busca.texto.trim().length < 2) return '<div class="text-xs text-slate-500">Digite ao menos 2 letras (nome), um código TUSS ou um código SUS.</div>';
-        const achados = buscar(e.itens, this.busca.texto, 30);
+        const filtro = this.busca.filtro;
+        if (!e) return '';
+        if (this.busca.texto.trim().length < 2 && filtro === 'todos') return '<div class="text-xs text-slate-500">Digite ao menos 2 letras (nome, apelido), um código TUSS ou um código SUS. Ou use o filtro "sem SUS".</div>';
+        let base = e.itens;
+        if (filtro === 'sem-sus') base = base.filter((i) => !i.s);
+        if (filtro === 'editados') base = base.filter((i) => i.p || i.a?.length || i.man);
+        const achados = this.busca.texto.trim().length >= 2 ? buscar(base, this.busca.texto, 30) : base.slice(0, 30);
         if (!achados.length) return '<div class="text-xs text-slate-500">Nada encontrado.</div>';
         return `<table class="w-full text-xs text-slate-200"><thead class="text-slate-400"><tr>
-            <th class="text-left">TUSS</th><th class="text-left">Exame</th><th class="text-left">SUS (SIGTAP, 10 dígitos)</th><th class="text-left">Procedimento SIGTAP</th><th></th></tr></thead><tbody>
-            ${achados.map((i) => `<tr class="border-t border-slate-700" data-linha="${i.t}">
-                <td class="py-1 pr-2 font-mono">${i.t}</td><td class="pr-2">${esc(i.n)}</td>
-                <td class="pr-2"><input data-sus="${i.t}" value="${esc(i.s || '')}" maxlength="10" inputmode="numeric" class="w-28 px-1 py-0.5 rounded bg-slate-900 border border-slate-600 font-mono"></td>
-                <td class="pr-2 text-slate-400">${esc(i.sn || '')}${i.man ? ' <span class="text-amber-300">(à mão)</span>' : ''}</td>
-                <td><button data-salvar-sus="${i.t}" class="px-2 py-0.5 rounded bg-sky-600 hover:bg-sky-500 text-white">Salvar</button></td></tr>`).join('')}
+            <th class="text-left w-2/5">1. Como o médico pede (nome e apelidos)</th><th class="text-left w-1/4">2. TUSS (oficial)</th><th class="text-left">3. SIGTAP / SUS (10 dígitos)</th><th></th></tr></thead><tbody>
+            ${achados.map((i) => `<tr class="border-t border-slate-700 align-top" data-linha="${i.t}">
+                <td class="py-1 pr-2"><input data-nome="${i.t}" value="${esc(nomeDoPedido(i))}" class="w-full px-1 py-0.5 rounded bg-slate-900 border border-slate-600">
+                    <input data-apel="${i.t}" value="${esc((i.a || []).join(', '))}" placeholder="apelidos de busca, separados por vírgula" class="w-full mt-1 px-1 py-0.5 rounded bg-slate-900 border border-slate-700 text-slate-300"></td>
+                <td class="pr-2"><span class="font-mono">${i.t}</span><div class="text-slate-400">${esc(i.n)}</div></td>
+                <td class="pr-2"><input data-sus="${i.t}" value="${esc(i.s || '')}" maxlength="10" inputmode="numeric" class="w-28 px-1 py-0.5 rounded bg-slate-900 border border-slate-600 font-mono">
+                    <div class="text-slate-400">${esc(i.sn || '')}${i.man ? ' <span class="text-amber-300">(à mão)</span>' : ''}</div></td>
+                <td><button data-salvar="${i.t}" class="px-2 py-0.5 rounded bg-sky-600 hover:bg-sky-500 text-white">Salvar</button></td></tr>`).join('')}
             </tbody></table>`;
+    }
+
+    // ── Pacotes ────────────────────────────────────────────────────────────────────────────────
+    htmlPacotes() {
+        const lista = this.pacotes.length
+            ? this.pacotes.map((p) => `<div class="flex items-center gap-2 text-xs py-1 border-t border-slate-700" data-pacote="${esc(p.id)}">
+                <span class="flex-1"><b class="text-white">📦 ${esc(p.n)}</b> <span class="text-slate-400">${p.tp === 'lab' ? 'laboratório' : 'imagem'} · ${p.t.length} exames${p.a.length ? ' · apelidos: ' + esc(p.a.join(', ')) : ''}</span></span>
+                <button data-pk-editar="${esc(p.id)}" class="px-2 py-0.5 rounded bg-slate-700 hover:bg-slate-600 text-white">Editar</button>
+                <button data-pk-excluir="${esc(p.id)}" class="px-2 py-0.5 rounded bg-rose-700 hover:bg-rose-600 text-white">Excluir</button></div>`).join('')
+            : '<div class="text-xs text-slate-500">Nenhum pacote ainda.</div>';
+        const f = this.pacForm;
+        const form = f ? `<div class="mt-2 p-3 rounded-lg bg-slate-900/60 border border-slate-600 space-y-2" data-pk-form>
+                <div class="flex flex-wrap gap-2 text-sm">
+                    <input id="pk-nome" value="${esc(f.n)}" placeholder="Nome do pedido (ex.: Perfil lipídico)" class="flex-1 min-w-[200px] px-2 py-1 rounded bg-slate-900 border border-slate-600 text-white">
+                    <select id="pk-tipo" ${f.t.length ? 'disabled' : ''} class="px-2 py-1 rounded bg-slate-900 border border-slate-600 text-white">
+                        <option value="lab"${f.tp === 'lab' ? ' selected' : ''}>Laboratório</option><option value="imagem"${f.tp === 'imagem' ? ' selected' : ''}>Imagem</option></select></div>
+                <input id="pk-apel" value="${esc(f.a)}" placeholder="apelidos de busca, separados por vírgula" class="w-full px-2 py-1 rounded bg-slate-900 border border-slate-600 text-slate-200 text-sm">
+                <input id="pk-busca" placeholder="Buscar exame para incluir (nome, apelido, TUSS ou SUS)" class="w-full px-2 py-1 rounded bg-slate-900 border border-slate-600 text-white text-sm">
+                <div id="pk-resultados"></div>
+                <div id="pk-incluidos">${this.htmlIncluidos()}</div>
+                <div class="flex gap-2 text-sm"><button id="pk-salvar" class="px-3 py-1.5 rounded bg-emerald-600 hover:bg-emerald-500 text-white">Salvar pacote</button>
+                    <button id="pk-cancelar" class="px-3 py-1.5 rounded bg-slate-700 hover:bg-slate-600 text-white">Cancelar</button></div></div>`
+            : '<button id="pk-novo" class="mt-2 px-3 py-1.5 rounded bg-sky-600 hover:bg-sky-500 text-white text-sm">+ Novo pacote</button>';
+        return `<div class="rounded-xl border border-slate-700 bg-slate-800/60 p-4 space-y-1" data-pacotes>
+            <div class="font-bold text-white">Pacotes de pedido</div>
+            <div class="text-xs text-slate-500">Um nome que adiciona vários exames de uma vez (ex.: Perfil lipídico, Coagulograma completo). O médico pode tirar o que não quiser depois.</div>
+            ${lista}${form}</div>`;
+    }
+
+    htmlIncluidos() {
+        const f = this.pacForm;
+        if (!f.t.length) return '<div class="text-xs text-slate-500">Nenhum exame incluído.</div>';
+        const base = this.estado[f.tp]?.itens || [];
+        return f.t.map((c) => { const i = base.find((x) => x.t === c); return `<div class="flex items-center gap-2 text-xs"><span class="font-mono">${esc(c)}</span><span class="flex-1">${esc(i ? nomeDoPedido(i) : '(não está no catálogo)')}</span>
+            <button data-pk-tirar="${esc(c)}" class="px-1.5 rounded bg-slate-700 hover:bg-slate-600 text-white">×</button></div>`; }).join('');
+    }
+
+    lerFormPacote() {
+        const f = this.pacForm;
+        if (!f) return;
+        const v = (id) => this.el.querySelector(id)?.value;
+        if (v('#pk-nome') != null) f.n = v('#pk-nome');
+        if (v('#pk-apel') != null) f.a = v('#pk-apel');
+        if (v('#pk-tipo') != null) f.tp = v('#pk-tipo');
+    }
+
+    ligarPacotes() {
+        const q = (s) => this.el.querySelector(s);
+        q('#pk-novo')?.addEventListener('click', () => { this.pacForm = { id: novoIdPacote(), n: '', a: '', tp: 'lab', t: [] }; this.desenhar(); });
+        q('#pk-cancelar')?.addEventListener('click', () => { this.pacForm = null; this.desenhar(); });
+        q('#pk-salvar')?.addEventListener('click', () => this.salvarPacote());
+        this.el.querySelectorAll('[data-pk-editar]').forEach((b) => b.addEventListener('click', () => {
+            const p = this.pacotes.find((x) => x.id === b.dataset.pkEditar);
+            if (p) { this.pacForm = { id: p.id, n: p.n, a: p.a.join(', '), tp: p.tp, t: [...p.t] }; this.desenhar(); }
+        }));
+        this.el.querySelectorAll('[data-pk-excluir]').forEach((b) => b.addEventListener('click', () => this.excluirPacote(b.dataset.pkExcluir)));
+        q('#pk-busca')?.addEventListener('input', (ev) => {
+            this.lerFormPacote();
+            const base = this.estado[this.pacForm.tp]?.itens || [];
+            const achados = buscar(base, ev.target.value, 12).filter((i) => !this.pacForm.t.includes(i.t));
+            q('#pk-resultados').innerHTML = achados.map((i) => `<div data-pk-add="${i.t}" class="px-2 py-1 text-xs cursor-pointer hover:bg-slate-700 border-b border-slate-700">
+                <span class="font-mono">${i.t}</span> ${esc(nomeDoPedido(i))}</div>`).join('');
+            q('#pk-resultados').querySelectorAll('[data-pk-add]').forEach((r) => r.addEventListener('click', () => {
+                this.lerFormPacote(); this.pacForm.t.push(r.dataset.pkAdd);
+                q('#pk-resultados').innerHTML = ''; q('#pk-busca').value = '';
+                q('#pk-incluidos').innerHTML = this.htmlIncluidos(); this.ligarTirar();
+                q('#pk-tipo').disabled = true;
+            }));
+        });
+        this.ligarTirar();
+    }
+
+    ligarTirar() {
+        this.el.querySelectorAll('[data-pk-tirar]').forEach((b) => b.addEventListener('click', () => {
+            this.lerFormPacote(); this.pacForm.t = this.pacForm.t.filter((c) => c !== b.dataset.pkTirar);
+            this.el.querySelector('#pk-incluidos').innerHTML = this.htmlIncluidos(); this.ligarTirar();
+            this.el.querySelector('#pk-tipo').disabled = this.pacForm.t.length > 0;
+        }));
+    }
+
+    async salvarPacote() {
+        this.lerFormPacote();
+        const f = this.pacForm;
+        const pacote = { id: f.id, n: f.n.trim(), tp: f.tp, t: f.t, a: normalizarApelidos(f.a) };
+        const erros = validarPacote(pacote, { lab: this.estado.lab.itens, imagem: this.estado.imagem.itens });
+        if (erros.length) { this.erro = erros.join(' '); return this.desenhar(); }
+        const lista = this.pacotes.some((p) => p.id === pacote.id) ? this.pacotes.map((p) => (p.id === pacote.id ? pacote : p)) : [...this.pacotes, pacote];
+        await this.gravarPacotes(lista, `Pacote "${pacote.n}" salvo.`);
+    }
+
+    async excluirPacote(id) {
+        const p = this.pacotes.find((x) => x.id === id);
+        if (!p || !window.confirm(`Excluir o pacote "${p.n}"?`)) return;
+        await this.gravarPacotes(this.pacotes.filter((x) => x.id !== id), `Pacote "${p.n}" excluído.`);
+    }
+
+    async gravarPacotes(lista, msg) {
+        try {
+            await (await this.servicos()).publicarPacotes(lista);
+            this.pacForm = null; this.erro = '';
+            await this.render();
+            this.mensagem = msg; this.desenhar(); this.mensagem = '';
+        } catch (e) { this.erro = 'Não consegui salvar os pacotes: ' + (e?.message || e); this.desenhar(); }
     }
 
     desenhar() {
@@ -122,15 +238,20 @@ export class ExamesCatalogoPage {
                     <input id="ec-arquivo" type="file" accept=".xlsx" style="display:none"></label>
             </div>
             ${this.previa()}
+            ${this.htmlPacotes()}
             <div class="rounded-xl border border-slate-700 bg-slate-800/60 p-4 space-y-2">
-                <div class="font-bold text-white">Editar o SUS de um exame</div>
+                <div class="font-bold text-white">Editar exames: como o médico pede, apelidos e SUS</div>
                 <div class="flex gap-2 text-sm">
                     <select id="ec-tipo" class="px-2 py-1 rounded bg-slate-900 border border-slate-600 text-white">
                         <option value="lab"${this.busca.tipo === 'lab' ? ' selected' : ''}>Laboratório</option>
                         <option value="imagem"${this.busca.tipo === 'imagem' ? ' selected' : ''}>Imagem</option></select>
-                    <input id="ec-busca" value="${esc(this.busca.texto)}" placeholder="Buscar por nome, TUSS ou SUS" class="flex-1 px-2 py-1 rounded bg-slate-900 border border-slate-600 text-white"></div>
+                    <select id="ec-filtro" class="px-2 py-1 rounded bg-slate-900 border border-slate-600 text-white">
+                        <option value="todos"${this.busca.filtro === 'todos' ? ' selected' : ''}>Todos</option>
+                        <option value="sem-sus"${this.busca.filtro === 'sem-sus' ? ' selected' : ''}>Sem SUS</option>
+                        <option value="editados"${this.busca.filtro === 'editados' ? ' selected' : ''}>Editados à mão</option></select>
+                    <input id="ec-busca" value="${esc(this.busca.texto)}" placeholder="Buscar por nome, apelido, TUSS ou SUS" class="flex-1 px-2 py-1 rounded bg-slate-900 border border-slate-600 text-white"></div>
                 <div id="ec-resultados">${this.tabelaBusca()}</div>
-                <div class="text-xs text-slate-500">Vazio = sem código SUS. A edição vale para todos e é mantida nas próximas importações.</div>
+                <div class="text-xs text-slate-500">Nome em branco volta ao nome padrão; SUS vazio = sem código SUS. A edição vale para todos e é mantida nas próximas importações.</div>
             </div></div>`;
         this.ligar();
     }
@@ -143,6 +264,8 @@ export class ExamesCatalogoPage {
         this.el.querySelectorAll('[data-csv]').forEach((b) => b.addEventListener('click', () => this.exportar(b.dataset.csv)));
         this.el.querySelectorAll('[data-restaurar]').forEach((b) => b.addEventListener('click', () => this.restaurar(b.dataset.restaurar)));
         q('#ec-tipo')?.addEventListener('change', (ev) => { this.busca.tipo = ev.target.value; this.atualizarBusca(); });
+        q('#ec-filtro')?.addEventListener('change', (ev) => { this.busca.filtro = ev.target.value; this.atualizarBusca(); });
+        this.ligarPacotes();
         q('#ec-busca')?.addEventListener('input', (ev) => { this.busca.texto = ev.target.value; this.atualizarBusca(); });
         this.ligarLinhas();
     }
@@ -150,7 +273,7 @@ export class ExamesCatalogoPage {
     atualizarBusca() { this.el.querySelector('#ec-resultados').innerHTML = this.tabelaBusca(); this.ligarLinhas(); }
 
     ligarLinhas() {
-        this.el.querySelectorAll('[data-salvar-sus]').forEach((b) => b.addEventListener('click', () => this.salvarSus(b.dataset.salvarSus)));
+        this.el.querySelectorAll('[data-salvar]').forEach((b) => b.addEventListener('click', () => this.salvarSus(b.dataset.salvar)));
     }
 
     async lerXlsx(arquivo) {
@@ -198,17 +321,27 @@ export class ExamesCatalogoPage {
 
     async salvarSus(tuss) {
         const e = this.estado[this.busca.tipo];
-        const campo = this.el.querySelector(`[data-sus="${tuss}"]`);
-        const sus = (campo?.value || '').replace(/\D/g, '');
+        const val = (nome) => this.el.querySelector(`[data-${nome}="${tuss}"]`)?.value ?? '';
+        const sus = val('sus').replace(/\D/g, '');
         if (!susValido(sus)) { this.erro = 'O código SUS (SIGTAP) tem 10 dígitos, ou fica vazio.'; return this.desenhar(); }
-        const itens = e.itens.map((i) => (i.t === tuss ? { ...i, s: sus, sn: sus === i.s ? i.sn : '', man: true } : i));
+        const nome = val('nome').trim().replace(/\s+/g, ' ');
+        const apelidos = normalizarApelidos(val('apel'));
+        const itens = e.itens.map((i) => {
+            if (i.t !== tuss) return i;
+            const o = { ...i, s: sus, sn: sus === i.s ? i.sn : '' };
+            if (sus !== (i.s || '')) o.man = true;
+            const padrao = nomeDoPedido({ ...i, p: '' });
+            if (nome && nome !== padrao) o.p = nome; else delete o.p;
+            if (apelidos.length) o.a = apelidos; else delete o.a;
+            return o;
+        });
         try {
             const sv = await this.servicos();
-            await sv.publicar(this.busca.tipo, itens, { fonte: e.meta?.fonte || 'Catálogo embutido + edição manual do SUS', versao: e.meta?.versao || 'edição manual' });
-            this.erro = ''; this.mensagem = `SUS do TUSS ${tuss} salvo.`;
-            const tipo = this.busca.tipo, texto = this.busca.texto;
+            await sv.publicar(this.busca.tipo, itens, { fonte: e.meta?.fonte || 'Catálogo embutido + edição manual', versao: e.meta?.versao || 'edição manual' });
+            this.erro = ''; this.mensagem = `Exame ${tuss} salvo.`;
+            const busca = { ...this.busca };
             await this.render();
-            this.busca = { tipo, texto };
+            this.busca = busca;
             this.desenhar();
         } catch (er) { this.erro = 'Não consegui salvar: ' + (er?.message || er); this.desenhar(); }
     }

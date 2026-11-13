@@ -640,14 +640,39 @@ step('super admin: importa a planilha da ANS, mostra a pré-visualização e pub
 await pg.selectOption('#ec-tipo', 'lab');
 await pg.fill('#ec-busca', '40300002');
 await pg.locator('[data-sus="40300002"]').fill('123');
-await pg.click('[data-salvar-sus="40300002"]');
+await pg.click('[data-salvar="40300002"]');
 assert.match(await pg.locator('[data-erro]').textContent(), /10 dígitos/);
 await pg.fill('#ec-busca', '40300002');
 await pg.locator('[data-sus="40300002"]').fill('0202019999');
-await pg.click('[data-salvar-sus="40300002"]');
+await pg.click('[data-salvar="40300002"]');
 await pg.waitForFunction(() => globalThis.__fs.get('exam_catalog/lab').itens.find(x => x.t === '40300002').s === '0202019999');
 assert.equal(await pg.evaluate(() => globalThis.__fs.get('exam_catalog/lab').itens.find(x => x.t === '40300002').man), true);
 step('super admin: edita o SUS de um exame (10 dígitos) e marca como feito à mão');
+
+// nome do pedido + apelidos (colunas 1) e pacote que junta vários exames
+await pg.fill('#ec-busca', '40300002');
+await pg.locator('[data-nome="40300002"]').fill('Exame dois');
+await pg.locator('[data-apel="40300002"]').fill('segundo, 2o exame, segundo');
+await pg.click('[data-salvar="40300002"]');
+await pg.waitForFunction(() => globalThis.__fs.get('exam_catalog/lab').itens.find(x => x.t === '40300002').p === 'Exame dois');
+assert.deepEqual(await pg.evaluate(() => globalThis.__fs.get('exam_catalog/lab').itens.find(x => x.t === '40300002').a), ['segundo', '2o exame']);
+assert.equal(await pg.evaluate(() => globalThis.__fs.get('exam_catalog/lab').itens.find(x => x.t === '40300002').s), '0202019999');   // o SUS não se perde
+step('super admin: nome do pedido e apelidos (sem repetir) ficam guardados no item');
+await pg.click('#pk-novo');
+await pg.fill('#pk-nome', 'Pacote teste');
+await pg.fill('#pk-apel', 'combo');
+await pg.click('#pk-salvar');
+assert.match(await pg.locator('[data-erro]').textContent(), /2 exames/);   // pacote precisa de ao menos 2 (o formulário continua aberto)
+await pg.fill('#pk-nome', 'Pacote teste');
+await pg.fill('#pk-apel', 'combo');
+await pg.fill('#pk-busca', '40300001');
+await pg.locator('[data-pk-add="40300001"]').click();
+await pg.fill('#pk-busca', 'Exame dois');
+await pg.locator('[data-pk-add="40300002"]').click();
+await pg.click('#pk-salvar');
+await pg.waitForFunction(() => globalThis.__fs.get('exam_catalog/pacotes')?.itens?.length === 1);
+assert.deepEqual(await pg.evaluate(() => { const x = globalThis.__fs.get('exam_catalog/pacotes').itens[0]; return [x.n, x.tp, x.t, x.a]; }), ['Pacote teste', 'lab', ['40300001', '40300002'], ['combo']]);
+step('super admin: cria pacote com vários exames (mínimo 2) e apelido');
 
 await pg.evaluate(async () => { await window.__saSvc.carregarCatalogoExames({ recarregar: true }); });
 await aba('Exames');
@@ -656,9 +681,33 @@ await pg.click('#btn-novo-exame-lab');
 await pg.locator('#lab-exam-modal-overlay').waitFor();
 await pg.fill('#lab-exam-search', 'exame de teste 2');
 await pg.locator('#lab-search-results label', { hasText: 'SUS 0202019999' }).first().waitFor();
+await pg.fill('#lab-exam-search', 'segundo');   // apelido acha o exame
+await pg.locator('#lab-search-results label', { hasText: 'Exame dois' }).first().waitFor();
+await pg.fill('#lab-exam-search', 'combo');       // apelido do pacote: adiciona todos de uma vez
+await pg.locator('#lab-search-results [data-pacote]').first().waitFor();
+await pg.locator('#lab-search-results [data-pacote] button').click();
+assert.deepEqual(await pg.evaluate(() => window.__prescricao.examModal.selectedExams.map(x => x.tuss).filter(t => t.startsWith('4030000'))), ['40300001', '40300002']);
+await pg.locator('#lab-search-results [data-pacote] button').click();   // de novo não duplica
+assert.equal(await pg.evaluate(() => window.__prescricao.examModal.selectedExams.filter(x => x.tuss.startsWith('4030000')).length), 2);
 await pg.click('#btn-cancel-lab');
-step('o pedido de exames passa a usar o catálogo publicado pelo Super Admin');
-await pg.evaluate(async () => { globalThis.__fs.delete('exam_catalog/lab'); globalThis.__fs.delete('exam_catalog/imagem'); await window.__saSvc.carregarCatalogoExames({ recarregar: true }); document.getElementById('sa-teste').remove(); });
+step('o pedido de exames passa a usar o catálogo publicado pelo Super Admin (nome, apelido e pacote)');
+// pacote de imagem (catálogo embutido): escolher o pacote adiciona todos os exames dele
+await pg.evaluate(async () => {
+    globalThis.__fs.delete('exam_catalog/lab'); globalThis.__fs.delete('exam_catalog/imagem');
+    globalThis.__fs.set('exam_catalog/pacotes', { itens: [{ id: 'pk_img', n: 'RX de crânio e tórax', tp: 'imagem', t: ['40801012', '40805026'], a: ['raio x cabeca'] }] });
+    await window.__saSvc.carregarCatalogoExames({ recarregar: true });
+    document.getElementById('sa-teste').remove();
+});
+await aba('Exames');
+await pg.fill('#ex-paciente', 'José da Conceição');
+await pg.click('#btn-novo-exame-img');
+await pg.locator('#exam-modal-overlay').waitFor();
+await pg.fill('#modal-tuss-search', 'raio x cabeca');
+await pg.locator('#modal-tuss-results [data-pk]').click();
+assert.deepEqual(await pg.evaluate(() => window.__prescricao.examModal.pendingExams.map(x => x.tuss)), ['40801012', '40805026']);
+await pg.click('#btn-cancel-exam');
+step('pacote de imagem adiciona todos os exames de uma vez');
+await pg.evaluate(async () => { globalThis.__fs.delete('exam_catalog/pacotes'); await window.__saSvc.carregarCatalogoExames({ recarregar: true }); });
 
 assert.deepEqual(errors, []);
 await browser.close(); srv.close();

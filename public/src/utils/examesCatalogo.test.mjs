@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {
     construirCatalogos, tuplasParaItens, montarLab, montarImagem, preservarManuais, comparar, resumo, buscar,
     paraDocumento, deDocumento, paraCsv, susValido,
+    nomeDoPedido, normalizarApelidos, validarPacote, pacotesParaDocumento, deDocumentoPacotes, buscarPacotes,
 } from './examesCatalogo.js';
 import { LAB_FREQUENTES, LAB_CATALOGO } from '../data/examesLabTuss.js';
 import { IMAGEM_CATALOGO } from '../data/examesImagemTuss.js';
@@ -73,7 +74,7 @@ test('edição manual do SUS é preservada na importação e aparece na compara�
     assert.equal(mant[1].s, '');
     const d = comparar(atuais, mant);
     assert.deepEqual([d.adicionados.length, d.removidos.length, d.susMudou.length], [1, 1, 0]);
-    assert.deepEqual(resumo(mant), { total: 2, comSus: 1, manuais: 1 });
+    assert.deepEqual(resumo(mant), { total: 2, comSus: 1, manuais: 1, apelidos: 0 });
 });
 
 test('busca por nome sem acento, TUSS e SUS', () => {
@@ -100,6 +101,61 @@ test('susValido e CSV', () => {
     assert.ok(susValido('') && susValido('0202020380'));
     assert.ok(!susValido('123') && !susValido('02020203801') && !susValido('abcdefghij'));
     const csv = paraCsv([{ t: '40300001', n: 'Exame "1"', s: '0202010090', sn: 'X', man: true }]);
-    assert.ok(csv.startsWith('﻿"tuss";"nome"'));
+    assert.ok(csv.startsWith('﻿"tuss";"nome_oficial";"nome_do_pedido";"apelidos"'));
     assert.ok(csv.includes('"Exame ""1"""') && csv.includes('"sim"'));
+});
+
+test('nome do pedido: editado > "mais pedidos" > nome oficial; apelidos entram na busca e na tela', () => {
+    const it = labItens();
+    const hemo = it.find((i) => i.t === '40304361');
+    assert.equal(nomeDoPedido(hemo), 'Hemograma completo');             // nome de balcão dos mais pedidos
+    assert.match(hemo.n, /contagem de plaquetas/);                       // oficial é outro
+    assert.equal(nomeDoPedido({ ...hemo, p: 'Hemograma' }), 'Hemograma');
+    const novo = it.map((i) => (i.t === '40304361' ? { ...i, p: 'Hemograma', a: ['HMG', 'sangue completo'] } : i));
+    assert.ok(buscar(novo, 'hmg').some((i) => i.t === '40304361'));
+    assert.ok(buscar(novo, 'sangue completo').some((i) => i.t === '40304361'));
+    const { frequentes } = montarLab(novo);
+    const tupla = frequentes[0][1].find((x) => x[0] === '40304361');
+    assert.equal(tupla[1], 'Hemograma');
+    assert.equal(tupla[4], hemo.n);                                      // oficial fica como dica
+    assert.equal(tupla[5], 'HMG ; sangue completo');
+    const img = montarImagem([{ t: '40805026', n: 'RX - Tórax', s: '', sn: '', m: 'RX', p: 'RX de tórax', a: ['raio x'] }]);
+    assert.deepEqual(img[0], ['40805026', 'RX de tórax', '', '', 'RX', 'raio x']);
+});
+
+test('apelidos: separa por vírgula/ponto e vírgula, sem repetir', () => {
+    assert.deepEqual(normalizarApelidos(' TSH, tsh ;  glicemia\n'), ['TSH', 'glicemia']);
+    assert.deepEqual(normalizarApelidos(['a', ' a ', 'b']), ['a', 'b']);
+    assert.deepEqual(normalizarApelidos(''), []);
+});
+
+test('nome e apelidos editados vão e voltam pelo documento e sobrevivem à importação', () => {
+    const atuais = [{ t: '40300001', n: 'Exame 1', s: '', sn: '', p: 'Meu nome', a: ['x', 'y'] }];
+    const doc = paraDocumento(atuais, { agoraMs: 1 });
+    const volta = deDocumento(doc);
+    assert.equal(volta[0].p, 'Meu nome');
+    assert.deepEqual(volta[0].a, ['x', 'y']);
+    const novos = [{ t: '40300001', n: 'Exame 1 (novo nome oficial)', s: '0202010090', sn: 'X' }];
+    const mant = preservarManuais(novos, volta);
+    assert.equal(mant[0].p, 'Meu nome');
+    assert.deepEqual(mant[0].a, ['x', 'y']);
+    assert.equal(mant[0].s, '0202010090');   // SUS não era manual: vem da planilha nova
+});
+
+test('pacotes: validação, documento e busca por nome/apelido', () => {
+    const base = { lab: [{ t: '40302547' }, { t: '40301605' }, { t: '40301583' }], imagem: [{ t: '40805026' }] };
+    const ok = { id: 'pk_1', n: 'Perfil lipídico', tp: 'lab', t: ['40301605', '40301583', '40302547'], a: ['lipidograma'] };
+    assert.deepEqual(validarPacote(ok, base), []);
+    assert.match(validarPacote({ ...ok, n: '' }, base).join(' '), /nome/);
+    assert.match(validarPacote({ ...ok, t: ['40301605'] }, base).join(' '), /2 exames/);
+    assert.match(validarPacote({ ...ok, t: ['40301605', '40301605'] }, base).join(' '), /repetido/);
+    assert.match(validarPacote({ ...ok, t: ['40301605', '40805026'] }, base).join(' '), /40805026/);   // código de imagem em pacote de lab
+    const doc = pacotesParaDocumento([ok], { agoraMs: 5 });
+    assert.ok(doc.itens.every((x) => !Array.isArray(x)));
+    assert.deepEqual(deDocumentoPacotes(doc), [ok]);
+    assert.deepEqual(deDocumentoPacotes(null), []);
+    assert.equal(buscarPacotes([ok], 'perfil lip').length, 1);
+    assert.equal(buscarPacotes([ok], 'lipidograma').length, 1);
+    assert.equal(buscarPacotes([ok], 'perfil', 'imagem').length, 0);
+    assert.equal(buscarPacotes([ok], '').length, 0);
 });

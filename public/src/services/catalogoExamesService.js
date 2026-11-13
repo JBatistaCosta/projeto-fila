@@ -6,7 +6,7 @@ import { db, auth } from '../config/firebase.js';
 import { doc, getDoc, setDoc, deleteDoc } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
 import { LAB_FREQUENTES, LAB_CATALOGO } from '../data/examesLabTuss.js';
 import { IMAGEM_CATALOGO } from '../data/examesImagemTuss.js';
-import { deDocumento, paraDocumento, tuplasParaItens, montarLab, montarImagem } from '../utils/examesCatalogo.js';
+import { deDocumento, paraDocumento, tuplasParaItens, montarLab, montarImagem, deDocumentoPacotes, pacotesParaDocumento } from '../utils/examesCatalogo.js';
 
 const TIPOS = ['lab', 'imagem'];
 let cache = null;   // { lab: {itens|null, meta}, imagem: {...} } — uma leitura por abertura da página
@@ -32,11 +32,18 @@ async function lerUm(tipo) {
     }
 }
 
-/** Lê os dois catálogos (com cache). Sempre devolve algo utilizável. */
+async function lerPacotes() {
+    try {
+        const snap = await getDoc(doc(db, 'exam_catalog', 'pacotes'));
+        return snap.exists() ? deDocumentoPacotes(snap.data()) : [];
+    } catch (e) { return []; }
+}
+
+/** Lê os catálogos e os pacotes (com cache). Sempre devolve algo utilizável. */
 export async function carregarCatalogoExames({ recarregar = false } = {}) {
     if (cache && !recarregar) return cache;
-    const [lab, imagem] = await Promise.all(TIPOS.map(lerUm));
-    cache = { lab, imagem };
+    const [lab, imagem, pacotes] = await Promise.all([...TIPOS.map(lerUm), lerPacotes()]);
+    cache = { lab, imagem, pacotes };
     return cache;
 }
 
@@ -46,6 +53,7 @@ export async function catalogoParaTelas() {
     return {
         lab: c.lab.itens ? montarLab(c.lab.itens) : null,
         imagem: c.imagem.itens ? montarImagem(c.imagem.itens) : null,
+        pacotes: c.pacotes || [],
     };
 }
 
@@ -58,5 +66,11 @@ export async function publicarCatalogo(tipo, itens, { fonte, versao } = {}) {
 /** Volta ao catálogo embutido apagando o publicado. */
 export async function restaurarEmbutido(tipo) {
     await deleteDoc(doc(db, 'exam_catalog', tipo));
+    cache = null;
+}
+
+/** Publica (substitui) a lista de pacotes. */
+export async function publicarPacotes(pacotes) {
+    await setDoc(doc(db, 'exam_catalog', 'pacotes'), pacotesParaDocumento(pacotes, { por: auth.currentUser?.uid || null }));
     cache = null;
 }
