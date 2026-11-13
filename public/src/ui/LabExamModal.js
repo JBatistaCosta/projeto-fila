@@ -11,23 +11,26 @@ import { Toast } from './toast.js';
 import { escapeHtml as esc } from '../utils/escapeHtml.js';
 import { LAB_FREQUENTES, LAB_CATALOGO } from '../data/examesLabTuss.js';
 import { catalogoParaTelas } from '../services/catalogoExamesService.js';
+import { buscarPacotes } from '../utils/examesCatalogo.js';
 
 // ─── Catálogo de exames com código TUSS (ANS) e SUS (SIGTAP) ────────────────
 // Dados gerados da tabela oficial por scripts/gerarExamesTuss.py (public/src/data/examesLabTuss.js).
 // "Mais pedidos" aparecem em categorias; o restante do TUSS (laboratório e genética) aparece na busca.
-const _mk = (category) => ([tuss, name, sus, susNome, nomeTuss]) => ({ name, tuss, sus, susNome, nomeTuss: nomeTuss || '', category });
+const _mk = (category) => ([tuss, name, sus, susNome, nomeTuss, apelidos]) => ({ name, tuss, sus, susNome, nomeTuss: nomeTuss || '', apelidos: apelidos || '', category });
 let LAB_EXAM_CATEGORIES = {};
 let LAB_RESTO = [];
+let LAB_PACOTES = [];      // pacotes do Super Admin (um nome que adiciona vários exames)
 let ALL_EXAMS_FLAT = [];   // lista plana (frequentes primeiro) com termos de busca normalizados: nome, código TUSS e código SUS
 
 /** Troca o catálogo em uso (embutido ou o publicado pelo Super Admin em exam_catalog/lab). */
-function aplicarCatalogoLab(frequentes, resto) {
+function aplicarCatalogoLab(frequentes, resto, pacotes = []) {
+    LAB_PACOTES = pacotes.filter(p => p.tp === 'lab');
     LAB_EXAM_CATEGORIES = Object.fromEntries(frequentes.map(([cat, lista]) => [cat, lista.map(_mk(cat))]));
     LAB_RESTO = resto;
     ALL_EXAMS_FLAT = [
         ...Object.values(LAB_EXAM_CATEGORIES).flat(),
         ...resto.map(_mk('Catálogo TUSS')),
-    ].map(e => ({ ...e, _search: _normalize(e.name + ' ' + e.nomeTuss) + ' ' + e.tuss + ' ' + (e.sus || '') }));
+    ].map(e => ({ ...e, _search: _normalize(e.name + ' ' + e.nomeTuss + ' ' + e.apelidos) + ' ' + e.tuss + ' ' + (e.sus || '') }));
 }
 
 /** Normalize string for accent-insensitive search */
@@ -53,7 +56,8 @@ export class LabExamModal {
         this.institutionData = window.state?.config || {};
         try {   // catálogo publicado pelo Super Admin (se não houver ou falhar, fica o embutido)
             const c = await catalogoParaTelas();
-            if (c.lab) aplicarCatalogoLab(c.lab.frequentes, c.lab.resto);
+            if (c.lab) aplicarCatalogoLab(c.lab.frequentes, c.lab.resto, c.pacotes);
+            else LAB_PACOTES = (c.pacotes || []).filter(p => p.tp === 'lab');
         } catch (e) { console.warn('Catálogo de laboratório embutido em uso:', e?.message); }
         if (!this.soloMode) await this.loadTemplates();   // médico sem unidade: sem modelos da unidade (por enquanto)
     }
@@ -564,16 +568,39 @@ export class LabExamModal {
             const todos = ALL_EXAMS_FLAT.filter(e => palavras.every(p => e._search.includes(p)));
             const results = todos.slice(0, 60);
 
-            if (!results.length) {
+            const pacotes = buscarPacotes(LAB_PACOTES, term);
+            const porTuss = new Map(ALL_EXAMS_FLAT.map(e => [e.tuss, e]));
+            const htmlPacotes = pacotes.map(pk => `
+                <div class="flex items-center gap-2 text-xs py-1.5 px-2 bg-amber-50 border border-amber-200 rounded mb-1" data-pacote="${esc(pk.id)}">
+                    <span class="flex-1"><b>📦 ${esc(pk.n)}</b> <span class="text-gray-500">(${pk.t.length} exames: ${esc(pk.t.map(c => porTuss.get(c)?.name || c).join(', '))})</span></span>
+                    <button type="button" class="px-2 py-0.5 rounded bg-amber-500 hover:bg-amber-600 text-white font-bold" onclick="window._labAddPacote('${esc(pk.id)}')">Adicionar todos</button>
+                </div>`).join('');
+            if (!results.length && !pacotes.length) {
                 container.innerHTML = '<p class="text-xs text-gray-400 italic">Nenhum resultado no catálogo.</p>';
                 return;
             }
-            container.innerHTML = results.map(e => `
+            container.innerHTML = htmlPacotes + results.map(e => `
                 <label class="flex items-center gap-2 cursor-pointer text-xs text-gray-700 py-1.5 px-2 hover:bg-teal-50 rounded group">
                     <input type="checkbox" value="${esc(e.name)}" data-cat="${esc(e.category)}" data-tuss="${e.tuss || ''}" data-sus="${e.sus || ''}" data-susnome="${esc(e.susNome || '')}" onchange="window._labModalToggle(this)" ${this.selectedExams.some(s => s.name === e.name && (s.tuss || '') === e.tuss) ? 'checked' : ''}>
                     <span class="flex-1" title="${esc(e.nomeTuss || '')}">${esc(e.name)}</span>
                     <span class="text-[9px] text-gray-400 font-mono group-hover:text-teal-600" title="${e.sus ? 'SUS (SIGTAP): ' + esc(e.susNome) : 'Sem código SUS no mapeamento'}">${e.tuss || ''}${e.sus ? ' · SUS ' + e.sus : ''}</span>
                 </label>`).join('') + (todos.length > results.length ? `<p class="text-[10px] text-gray-400 italic px-2 py-1">Mostrando ${results.length} de ${todos.length}. Digite mais para refinar.</p>` : '');
+        };
+
+        // Pacote: adiciona de uma vez todos os exames dele que existem no catálogo (sem repetir o que já está na lista)
+        window._labAddPacote = (id) => {
+            const pk = LAB_PACOTES.find(p => p.id === id);
+            if (!pk) return;
+            const porTuss = new Map(ALL_EXAMS_FLAT.map(e => [e.tuss, e]));
+            let novos = 0;
+            for (const c of pk.t) {
+                const e = porTuss.get(c);
+                if (!e || this.selectedExams.some(x => x.name === e.name && (x.tuss || '') === e.tuss)) continue;
+                this.selectedExams.push({ name: e.name, tuss: e.tuss, sus: e.sus || '', susNome: e.susNome || '', category: e.category, observation: '', isCustom: false });
+                novos++;
+            }
+            this._refreshSelectedList();
+            Toast.success(novos ? `Pacote "${pk.n}": ${novos} exame(s) adicionado(s).` : `Pacote "${pk.n}": os exames já estavam na lista.`);
         };
 
         window._labRemoveSelected = (idx) => {

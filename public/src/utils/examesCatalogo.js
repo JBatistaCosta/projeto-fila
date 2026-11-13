@@ -6,6 +6,9 @@ import {
     LAB_FREQUENTES_CFG, SUS_ESCOLHIDO, GRUPOS_LAB, GRUPOS_IMAGEM, EXCLUIR_IMAGEM,
 } from '../data/examesConfig.js';
 
+/** Nome "de balcão" dos mais pedidos (laboratório), por código TUSS. */
+const NOME_CFG = new Map(LAB_FREQUENTES_CFG.flatMap(([, l]) => l));
+
 const limpa = (s) => String(s ?? '').replace(/\s+/g, ' ').trim();
 const ehTuss = (s) => /^\d{8}$/.test(String(s ?? '').trim());
 const sigtap = (c) => { const s = String(c ?? '').trim(); return /^\d+$/.test(s) ? s.padStart(10, '0') : s; };
@@ -67,6 +70,17 @@ export function construirCatalogos(linhasTuss, linhasMapa, { susEscolhido = SUS_
     return { lab, imagem, avisos };
 }
 
+/** Nome com que o médico pede: o editado à mão (p), senão o dos "mais pedidos", senão o nome oficial do TUSS. */
+export function nomeDoPedido(i) { return i.p || NOME_CFG.get(i.t) || i.n; }
+
+/** Apelidos (nomes adicionais para a busca): texto "a, b; c" ou lista -> lista sem repetição, sem vazios. */
+export function normalizarApelidos(v) {
+    const lista = Array.isArray(v) ? v : String(v ?? '').split(/[,;\n]/);
+    const vistos = new Set(); const out = [];
+    for (const x of lista) { const t = limpa(x); const k = t.toLowerCase(); if (t && !vistos.has(k)) { vistos.add(k); out.push(t); } }
+    return out;
+}
+
 /** Itens da forma antiga (tuplas dos arquivos gerados) -> itens {t, n, s, sn, m?}. */
 export function tuplasParaItens(tuplas, { imagem = false } = {}) {
     return tuplas.map((x) => {
@@ -76,13 +90,16 @@ export function tuplasParaItens(tuplas, { imagem = false } = {}) {
     });
 }
 
-/** Laboratório (itens planos) -> forma usada na tela: categorias "mais pedidos" + resto (tuplas [t, nome, s, sn, nomeTuss?]). */
+/** Laboratório (itens planos) -> forma usada na tela: categorias "mais pedidos" + resto (tuplas [t, nome, s, sn, nomeTuss, apelidos?]). */
 export function montarLab(itens) {
     const porT = new Map(itens.map((i) => [i.t, i]));
     const usados = new Set();
     const tupla = (i, nomeExibido) => {
-        const t = [i.t, nomeExibido || i.n, i.s || '', i.sn || ''];
-        if (nomeExibido && nomeExibido !== i.n) t.push(i.n);
+        const nome = i.p || nomeExibido || i.n;
+        const t = [i.t, nome, i.s || '', i.sn || ''];
+        const ap = (i.a || []).join(' ; ');
+        if (nome !== i.n || ap) t.push(i.n);
+        if (ap) t.push(ap);
         return t;
     };
     const frequentes = LAB_FREQUENTES_CFG.map(([cat, lista]) => [cat, lista.filter(([c]) => porT.has(c)).map(([c, nome]) => {
@@ -92,17 +109,27 @@ export function montarLab(itens) {
     return { frequentes, resto };
 }
 
-/** Imagem (itens planos) -> tuplas [t, nome, s, sn, modalidade]. */
+/** Imagem (itens planos) -> tuplas [t, nome, s, sn, modalidade, apelidos?]. */
 export function montarImagem(itens) {
-    return itens.map((i) => [i.t, i.n, i.s || '', i.sn || '', i.m || 'OUTROS']);
+    return itens.map((i) => {
+        const t = [i.t, i.p || i.n, i.s || '', i.sn || '', i.m || 'OUTROS'];
+        const ap = (i.a || []).join(' ; ');
+        if (ap) t.push(ap);
+        return t;
+    });
 }
 
-/** Mantém no catálogo novo o SUS que alguém definiu à mão (marcado man) no catálogo em uso. */
+/** Mantém no catálogo novo o que alguém definiu à mão no catálogo em uso: SUS (man), nome do pedido (p) e apelidos (a). */
 export function preservarManuais(novos, atuais) {
-    const man = new Map((atuais || []).filter((i) => i.man).map((i) => [i.t, i]));
+    const por = new Map((atuais || []).map((i) => [i.t, i]));
     return novos.map((i) => {
-        const m = man.get(i.t);
-        return m ? { ...i, s: m.s, sn: m.sn, man: true } : i;
+        const m = por.get(i.t);
+        if (!m) return i;
+        const o = { ...i };
+        if (m.man) { o.s = m.s; o.sn = m.sn; o.man = true; }
+        if (m.p) o.p = m.p;
+        if (m.a?.length) o.a = m.a;
+        return o;
     });
 }
 
@@ -118,14 +145,16 @@ export function comparar(atuais, novos) {
 }
 
 /** Estatística simples. */
-export function resumo(itens) { return { total: itens.length, comSus: itens.filter((i) => i.s).length, manuais: itens.filter((i) => i.man).length }; }
+export function resumo(itens) {
+    return { total: itens.length, comSus: itens.filter((i) => i.s).length, manuais: itens.filter((i) => i.man).length, apelidos: itens.filter((i) => i.a?.length || i.p).length };
+}
 
-/** Busca por nome (sem acento), código TUSS ou código SUS; todas as palavras precisam aparecer. */
+/** Busca por nome oficial, nome do pedido, apelidos (sem acento), código TUSS ou código SUS; todas as palavras precisam aparecer. */
 export function buscar(itens, texto, limite = 50) {
     const norm = (t) => String(t || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
     const ps = norm(texto).split(/\s+/).filter(Boolean);
     if (!ps.length) return [];
-    return itens.filter((i) => { const k = `${norm(i.n)} ${i.t} ${i.s || ''}`; return ps.every((p) => k.includes(p)); }).slice(0, limite);
+    return itens.filter((i) => { const k = `${norm(i.n)} ${norm(nomeDoPedido(i))} ${norm((i.a || []).join(' '))} ${i.t} ${i.s || ''}`; return ps.every((p) => k.includes(p)); }).slice(0, limite);
 }
 
 /** Documento do Firestore (um campo de lista de objetos; Firestore não aceita lista dentro de lista). */
@@ -137,6 +166,8 @@ export function paraDocumento(itens, { fonte, versao, agoraMs = Date.now(), por 
             if (i.s) { o.s = i.s; o.sn = i.sn || ''; }
             if (i.m) o.m = i.m;
             if (i.man) o.man = true;
+            if (i.p) o.p = i.p;
+            if (i.a?.length) o.a = i.a;
             return o;
         }),
     };
@@ -153,6 +184,8 @@ export function deDocumento(doc) {
         const it = { t: x.t, n: x.n, s, sn: s ? (x.sn || '') : '' };
         if (x.m) it.m = x.m;
         if (x.man) it.man = true;
+        if (limpa(x.p)) it.p = limpa(x.p);
+        if (Array.isArray(x.a) && x.a.length) it.a = normalizarApelidos(x.a);
         itens.push(it);
     }
     return itens;
@@ -161,7 +194,46 @@ export function deDocumento(doc) {
 /** CSV (ponto e vírgula, com BOM para abrir certo no Excel). */
 export function paraCsv(itens) {
     const q = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
-    const linhas = [['tuss', 'nome', 'sus', 'nome_sus', 'modalidade', 'sus_manual'].map(q).join(';')];
-    for (const i of itens) linhas.push([i.t, i.n, i.s || '', i.sn || '', i.m || '', i.man ? 'sim' : ''].map(q).join(';'));
+    const linhas = [['tuss', 'nome_oficial', 'nome_do_pedido', 'apelidos', 'sus', 'nome_sus', 'modalidade', 'sus_manual'].map(q).join(';')];
+    for (const i of itens) linhas.push([i.t, i.n, nomeDoPedido(i), (i.a || []).join(' | '), i.s || '', i.sn || '', i.m || '', i.man ? 'sim' : ''].map(q).join(';'));
     return '﻿' + linhas.join('\r\n') + '\r\n';
+}
+
+// ── Pacotes: um nome de pedido que adiciona VÁRIOS exames de uma vez (ex.: Perfil lipídico) ─────────────────────────
+
+/** Confere um pacote contra os catálogos. @returns {string[]} erros (vazio = pode salvar) */
+export function validarPacote(p, { lab = [], imagem = [] } = {}) {
+    const erros = [];
+    if (!limpa(p?.n)) erros.push('Dê um nome ao pacote.');
+    if (p?.tp !== 'lab' && p?.tp !== 'imagem') erros.push('Escolha laboratório ou imagem.');
+    const t = Array.isArray(p?.t) ? p.t : [];
+    if (t.length < 2) erros.push('Um pacote precisa de pelo menos 2 exames (para 1 só, use o nome do pedido).');
+    if (new Set(t).size !== t.length) erros.push('Há exame repetido no pacote.');
+    const base = new Set((p?.tp === 'imagem' ? imagem : lab).map((i) => i.t));
+    const fora = t.filter((c) => !base.has(c));
+    if (fora.length) erros.push(`Código(s) que não estão no catálogo: ${fora.join(', ')}.`);
+    return erros;
+}
+
+export function novoIdPacote(agoraMs = Date.now(), aleatorio = Math.random()) { return 'pk_' + agoraMs.toString(36) + aleatorio.toString(36).slice(2, 6); }
+
+export function pacotesParaDocumento(pacotes, { agoraMs = Date.now(), por = null } = {}) {
+    return {
+        atualizado_em_ms: agoraMs, por, total: pacotes.length,
+        itens: pacotes.map((p) => ({ id: p.id, n: limpa(p.n), tp: p.tp, t: [...p.t], a: normalizarApelidos(p.a) })),
+    };
+}
+
+export function deDocumentoPacotes(doc) {
+    if (!doc || !Array.isArray(doc.itens)) return [];
+    return doc.itens.filter((p) => p && p.id && limpa(p.n) && (p.tp === 'lab' || p.tp === 'imagem') && Array.isArray(p.t) && p.t.length >= 1)
+        .map((p) => ({ id: String(p.id), n: limpa(p.n), tp: p.tp, t: p.t.map(String), a: normalizarApelidos(p.a) }));
+}
+
+/** Pacotes cujo nome ou apelidos casam com todas as palavras digitadas (sem acento). */
+export function buscarPacotes(pacotes, texto, tp = null) {
+    const norm = (t) => String(t || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+    const ps = norm(texto).split(/\s+/).filter(Boolean);
+    if (!ps.length) return [];
+    return (pacotes || []).filter((p) => (!tp || p.tp === tp) && ps.every((w) => `${norm(p.n)} ${norm((p.a || []).join(' '))}`.includes(w)));
 }

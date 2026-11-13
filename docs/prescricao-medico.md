@@ -130,3 +130,12 @@ No módulo Prescrição a receita deixou de ser uma janela e passou a ocupar a p
 - Nenhuma lista de pacientes aparece sem o mínimo digitado: **2 letras** do nome ou **3 números** de CPF/CNS/telefone (`buscaPacienteValida` em `utils/pacientesMedico.js`). Vale para a aba Pacientes, para os campos de paciente de **Exames** e **Atestado** (sugestões `ligarBuscaPaciente`, no lugar do antigo datalist que listava todos ao focar) e para o campo Nome da receita.
 - **Busca fuzzy** (`buscarPacientes`): sem acento, várias palavras em qualquer ordem, e tolerante a erro de digitação e grafia parecida (Rebeka/Rebeca, Dainele/Danielle, Rozyane/Rosiane), com a mesma lógica da busca de medicações (`medFuzzy.js`). Ordem: começa a palavra do nome, depois contém, depois parecidos.
 - Testes: `pacientesMedico.test.mjs`; navegador: `tests/browser/prescricaoMedico.e2e.mjs`.
+
+## Catálogo de exames: "como o médico pede", apelidos e pacotes (novembro/2026)
+- Super Admin › Exames TUSS/SUS, tabela de edição em **3 colunas**: **1) como o médico pede** (nome do pedido + apelidos de busca, editáveis), **2) TUSS** (código e nome oficial, só leitura), **3) SIGTAP/SUS** (10 dígitos, editável). Filtros: Todos, Sem SUS, Editados à mão.
+- **Nome do pedido** (`p` no item): é o que aparece na busca, no pedido e na impressão. Sem edição vale o nome dos "mais pedidos" (`examesConfig.js`) ou, na falta, o oficial do TUSS (`nomeDoPedido`). Nome em branco volta ao padrão.
+- **Apelidos** (`a`): nomes adicionais/sinônimos só para a busca (ex.: "TSH", "glicemia", "raio x"); vírgula separa, repetidos somem.
+- Nome, apelidos e SUS editados **sobrevivem à importação da planilha da ANS** (`preservarManuais`).
+- **Pacotes** (doc `exam_catalog/pacotes`): um nome que adiciona vários exames de uma vez (ex.: Perfil lipídico, Coagulograma completo). Criados no Super Admin (nome, tipo laboratório/imagem, apelidos, exames incluídos; mínimo 2). Na busca do pedido aparece "📦 nome"; escolher adiciona todos os exames (sem repetir) e o médico pode tirar o que não quiser. O conteúdo clínico de cada pacote é decisão do Super Admin; nenhum vem pronto.
+- Pendente (próxima etapa): lateralidade e incidências como **complemento** (lado, incidências, observação) com troca automática do TUSS quando houver código específico (regra cadastrada à mão por exame).
+- Testes: `utils/examesCatalogo.test.mjs`; navegador: `tests/browser/prescricaoMedico.e2e.mjs`.

@@ -10,6 +10,7 @@ import { Toast } from './toast.js';
 import { escapeHtml as esc } from '../utils/escapeHtml.js';
 import { IMAGEM_CATALOGO } from '../data/examesImagemTuss.js';
 import { catalogoParaTelas } from '../services/catalogoExamesService.js';
+import { buscarPacotes } from '../utils/examesCatalogo.js';
 import './examFormGlobals.js';   // funções globais do formulário (botões inline), as mesmas do main.js
 
 export class ExamModal {
@@ -26,6 +27,7 @@ export class ExamModal {
         try {   // catálogo publicado pelo Super Admin (se não houver ou falhar, fica o embutido)
             const c = await catalogoParaTelas();
             ExamModal._catalogo = c.imagem || null;
+            ExamModal._pacotes = (c.pacotes || []).filter(p => p.tp === 'imagem');
             ExamModal._indice = null;
         } catch (e) { console.warn('Catálogo de imagem embutido em uso:', e?.message); }
         try {
@@ -163,23 +165,45 @@ export class ExamModal {
         const list = this.container.querySelector('#modal-tuss-results');
         if (!input || !list) return;
         const norm = (t) => String(t || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
-        if (!ExamModal._indice) ExamModal._indice = (ExamModal._catalogo || IMAGEM_CATALOGO).map(e => ({ e, k: norm(e[1]) + ' ' + e[0] + ' ' + e[2] }));
+        if (!ExamModal._indice) ExamModal._indice = (ExamModal._catalogo || IMAGEM_CATALOGO).map(e => ({ e, k: norm(e[1]) + ' ' + norm(e[5] || '') + ' ' + e[0] + ' ' + e[2] }));
         const fechar = () => list.classList.add('hidden');
         input.addEventListener('input', () => {
             const palavras = norm(input.value).split(/\s+/).filter(Boolean);
             if (!palavras.length || norm(input.value).length < 2) return fechar();
             const todos = ExamModal._indice.filter(x => palavras.every(p => x.k.includes(p)));
             const achados = todos.slice(0, 60);
-            list.innerHTML = achados.length
+            const pacotes = buscarPacotes(ExamModal._pacotes || [], input.value, 'imagem');
+            list._pacotes = pacotes;
+            const htmlPacotes = pacotes.map((pk, i) => `<div class="px-3 py-1.5 hover:bg-amber-100 bg-amber-50 cursor-pointer border-b border-amber-200 text-xs" data-pk="${i}">
+                        <b>📦 ${esc(pk.n)}</b> <span class="text-gray-500">(${pk.t.length} exames — clique para adicionar todos)</span></div>`).join('');
+            list.innerHTML = htmlPacotes + (achados.length
                 ? achados.map((x, i) => `<div class="px-3 py-1.5 hover:bg-purple-50 cursor-pointer border-b border-gray-100 text-xs" data-i="${i}">
                         <span class="text-[10px] font-black px-1 rounded bg-purple-100 text-purple-800">${esc(x.e[4])}</span> ${esc(x.e[1])}
                         <span class="block text-[10px] text-gray-400 font-mono">TUSS ${x.e[0]}${x.e[2] ? ' · SUS ' + x.e[2] : ' · sem código SUS no mapeamento'}</span></div>`).join('')
                     + (todos.length > achados.length ? `<p class="px-3 py-1 text-[10px] text-gray-400 italic">Mostrando ${achados.length} de ${todos.length}. Digite mais para refinar.</p>` : '')
-                : '<p class="px-3 py-2 text-xs text-gray-400 italic">Nenhum exame no catálogo. Use o formulário abaixo.</p>';
+                : (pacotes.length ? '' : '<p class="px-3 py-2 text-xs text-gray-400 italic">Nenhum exame no catálogo. Use o formulário abaixo.</p>'));
             list.classList.remove('hidden');
             list._achados = achados;
         });
         list.addEventListener('mousedown', (ev) => {
+            const pk = ev.target.closest('[data-pk]');
+            if (pk) {   // pacote: adiciona todos os exames dele que existem no catálogo
+                ev.preventDefault();
+                const pacote = list._pacotes[Number(pk.dataset.pk)];
+                const porTuss = new Map((ExamModal._catalogo || IMAGEM_CATALOGO).map(e => [e[0], e]));
+                let novos = 0;
+                for (const c of pacote.t) {
+                    const e = porTuss.get(c);
+                    if (!e || this.pendingExams.some(x => x.tuss === c)) continue;
+                    this.pendingExams.push({ modality: e[4], bodyPart: e[1].replace(/^(RX|US|TC|RM)\s*-\s*/, ''), side: 'N/A', status: 'pendente', tuss: c, sus: e[2], susNome: e[3] });
+                    novos++;
+                }
+                this.refreshPendingList();
+                input.value = '';
+                fechar();
+                Toast.success(novos ? `Pacote "${pacote.n}": ${novos} exame(s) adicionado(s).` : `Pacote "${pacote.n}": os exames já estavam na lista.`);
+                return;
+            }
             const row = ev.target.closest('[data-i]');
             if (!row) return;
             ev.preventDefault();
