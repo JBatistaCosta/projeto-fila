@@ -159,3 +159,10 @@ test('pacotes: validação, documento e busca por nome/apelido', () => {
     assert.equal(buscarPacotes([ok], 'perfil', 'imagem').length, 0);
     assert.equal(buscarPacotes([ok], '').length, 0);
 });
+
+test('busca também pelo nome do procedimento SIGTAP', () => {
+    const itens = [{ t: '40105016', n: 'Determinação das pressões respiratórias máximas', s: '0211080012', sn: 'DETERMINACAO DE PRESSOES RESPIRATORIAS MAXIMAS' },
+        { t: '41101014', n: 'RM - Crânio', s: '0207010064', sn: 'RESSONANCIA MAGNETICA DE CRANIO' }];
+    assert.deepEqual(buscar(itens, 'ressonancia').map((i) => i.t), ['41101014']);   // só existe no nome SIGTAP
+    assert.deepEqual(buscar(itens, 'RESSONÂNCIA magnetica').map((i) => i.t), ['41101014']);
+});
