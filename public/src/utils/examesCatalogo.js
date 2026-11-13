@@ -149,12 +149,12 @@ export function resumo(itens) {
     return { total: itens.length, comSus: itens.filter((i) => i.s).length, manuais: itens.filter((i) => i.man).length, apelidos: itens.filter((i) => i.a?.length || i.p).length };
 }
 
-/** Busca por nome oficial, nome do pedido, apelidos (sem acento), código TUSS ou código SUS; todas as palavras precisam aparecer. */
+/** Busca por nome oficial, nome do pedido, apelidos, nome do procedimento SIGTAP (sem acento), código TUSS ou código SUS; todas as palavras precisam aparecer. */
 export function buscar(itens, texto, limite = 50) {
     const norm = (t) => String(t || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
     const ps = norm(texto).split(/\s+/).filter(Boolean);
     if (!ps.length) return [];
-    return itens.filter((i) => { const k = `${norm(i.n)} ${norm(nomeDoPedido(i))} ${norm((i.a || []).join(' '))} ${i.t} ${i.s || ''}`; return ps.every((p) => k.includes(p)); }).slice(0, limite);
+    return itens.filter((i) => { const k = `${norm(i.n)} ${norm(nomeDoPedido(i))} ${norm((i.a || []).join(' '))} ${norm(i.sn)} ${i.t} ${i.s || ''}`; return ps.every((p) => k.includes(p)); }).slice(0, limite);
 }
 
 /** Documento do Firestore (um campo de lista de objetos; Firestore não aceita lista dentro de lista). */

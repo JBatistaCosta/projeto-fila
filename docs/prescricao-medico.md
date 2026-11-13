@@ -139,3 +139,4 @@ No módulo Prescrição a receita deixou de ser uma janela e passou a ocupar a p
 - **Pacotes** (doc `exam_catalog/pacotes`): um nome que adiciona vários exames de uma vez (ex.: Perfil lipídico, Coagulograma completo). Criados no Super Admin (nome, tipo laboratório/imagem, apelidos, exames incluídos; mínimo 2). Na busca do pedido aparece "📦 nome"; escolher adiciona todos os exames (sem repetir) e o médico pode tirar o que não quiser. O conteúdo clínico de cada pacote é decisão do Super Admin; nenhum vem pronto.
 - Pendente (próxima etapa): lateralidade e incidências como **complemento** (lado, incidências, observação) com troca automática do TUSS quando houver código específico (regra cadastrada à mão por exame).
 - Testes: `utils/examesCatalogo.test.mjs`; navegador: `tests/browser/prescricaoMedico.e2e.mjs`.
+- A busca (Super Admin e pedidos de laboratório e imagem) também olha o **nome do procedimento SIGTAP** (ex.: "ressonância" acha o exame pelo nome SUS).

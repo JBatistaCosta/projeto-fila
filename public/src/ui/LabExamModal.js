@@ -30,7 +30,7 @@ function aplicarCatalogoLab(frequentes, resto, pacotes = []) {
     ALL_EXAMS_FLAT = [
         ...Object.values(LAB_EXAM_CATEGORIES).flat(),
         ...resto.map(_mk('Catálogo TUSS')),
-    ].map(e => ({ ...e, _search: _normalize(e.name + ' ' + e.nomeTuss + ' ' + e.apelidos) + ' ' + e.tuss + ' ' + (e.sus || '') }));
+    ].map(e => ({ ...e, _search: _normalize(e.name + ' ' + e.nomeTuss + ' ' + e.apelidos + ' ' + (e.susNome || '')) + ' ' + e.tuss + ' ' + (e.sus || '') }));
 }
 
 /** Normalize string for accent-insensitive search */

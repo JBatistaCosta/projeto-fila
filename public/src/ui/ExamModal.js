@@ -165,7 +165,7 @@ export class ExamModal {
         const list = this.container.querySelector('#modal-tuss-results');
         if (!input || !list) return;
         const norm = (t) => String(t || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
-        if (!ExamModal._indice) ExamModal._indice = (ExamModal._catalogo || IMAGEM_CATALOGO).map(e => ({ e, k: norm(e[1]) + ' ' + norm(e[5] || '') + ' ' + e[0] + ' ' + e[2] }));
+        if (!ExamModal._indice) ExamModal._indice = (ExamModal._catalogo || IMAGEM_CATALOGO).map(e => ({ e, k: norm(e[1]) + ' ' + norm(e[5] || '') + ' ' + norm(e[3]) + ' ' + e[0] + ' ' + e[2] }));
         const fechar = () => list.classList.add('hidden');
         input.addEventListener('input', () => {
             const palavras = norm(input.value).split(/\s+/).filter(Boolean);
