@@ -78,6 +78,20 @@ export function resolverUsoContinuo(lista = [], novo = {}, escolha = 'manter') {
     return atual.map((x) => (chaveMedicacao(x.name) === chaveMedicacao(novo.name) ? { name: txt(novo.name), usage: txt(novo.usage), total: txt(novo.total) } : x));
 }
 
+/**
+ * Edita uma medicação da lista de uso contínuo (nome, posologia e quantidade) na mesma posição.
+ * Nome vazio, ou igual ao de OUTRA medicação da lista, não é aceito: devolve `erro` e a lista como estava.
+ */
+export function editarUsoContinuo(lista = [], indice, campos = {}) {
+    const atual = normalizarUsoContinuo(lista);
+    if (!Number.isInteger(indice) || indice < 0 || indice >= atual.length) return { lista: atual, erro: 'Medicação não encontrada na lista.' };
+    const novo = { name: txt(campos.name ?? atual[indice].name), usage: txt(campos.usage ?? atual[indice].usage), total: txt(campos.total ?? atual[indice].total) };
+    if (!novo.name) return { lista: atual, erro: 'Informe o nome da medicação.' };
+    const repetido = atual.some((x, n) => n !== indice && chaveMedicacao(x.name) === chaveMedicacao(novo.name));
+    if (repetido) return { lista: atual, erro: `"${novo.name}" já está no uso contínuo.` };
+    return { lista: atual.map((x, n) => (n === indice ? novo : x)), erro: '' };
+}
+
 /** Lista de problemas (vazia = pode salvar). Só o nome é obrigatório; CPF e CNS, se informados, precisam estar certos. */
 export function validarPaciente(p) {
     const n = normalizarPaciente(p);
