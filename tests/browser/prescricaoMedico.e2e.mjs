@@ -611,6 +611,18 @@ await pg.waitForFunction(() => [...globalThis.__fs.values()].some(v => v.name ==
 assert.equal(await pg.evaluate(() => [...globalThis.__fs.values()].find(v => v.name === 'José da Conceição').usoContinuo.length), 1);
 step('uso contínuo: guarda a medicação e, com nome igual, o médico escolhe qual posologia vale');
 
+// editar a posologia na própria lista do uso contínuo
+await pg.locator('[data-editar-uc="0"]').click();
+await pg.fill('#uc-usage', 'Posologia editada 6/6 h'); await pg.fill('#uc-total', '40 cápsulas');
+await pg.click('[data-salvar-uc="0"]');
+await pg.waitForFunction(() => [...globalThis.__fs.values()].some(v => v.name === 'José da Conceição' && v.usoContinuo?.[0]?.usage === 'Posologia editada 6/6 h' && v.usoContinuo[0].total === '40 cápsulas'));
+assert.match(await pg.locator('section.card').last().textContent(), /Posologia editada 6\/6 h — 40 cápsulas/);
+await pg.locator('[data-editar-uc="0"]').click(); await pg.fill('#uc-name', ''); await pg.click('[data-salvar-uc="0"]');
+assert.ok(await pg.locator('[data-uc-form="0"]').isVisible());   // nome vazio: recusa e o formulário continua aberto
+await pg.click('[data-cancelar-uc]');
+assert.equal(await pg.locator('[data-uc-form]').count(), 0);
+step('uso contínuo: editar nome, posologia e quantidade na lista (recusa nome vazio)');
+
 await aba('Pacientes'); await abrirPac('José');
 await pg.click('#btn-excluir-pac');
 await pg.waitForFunction(() => ![...globalThis.__fs.values()].some(v => v.pacienteNome === 'José da Conceição'));

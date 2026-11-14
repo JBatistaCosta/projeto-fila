@@ -17,7 +17,7 @@ import {
 } from './services/medicoSoloService.js';
 import { validarLocal, validarProfissional, localParaConfig, escolherLocal, normalizarLocal, dadosParaReceita } from './utils/locaisMedico.js';
 import { validarImagem, reduzirImagem } from './utils/imagemLogo.js';
-import { validarPaciente, normalizarPaciente, buscarPacientes, buscaPacienteValida, acharPorNome, idadeTexto, dataBR, registroReceita, registroAtestado, registroExame, nomesDosExames, resumoItens, incluirUsoContinuo, resolverUsoContinuo } from './utils/pacientesMedico.js';
+import { validarPaciente, normalizarPaciente, buscarPacientes, buscaPacienteValida, acharPorNome, idadeTexto, dataBR, registroReceita, registroAtestado, registroExame, nomesDosExames, resumoItens, incluirUsoContinuo, resolverUsoContinuo, editarUsoContinuo } from './utils/pacientesMedico.js';
 import { paginar } from './utils/paginacao.js';
 
 const CHAVE_LOCAL = 'prescricao_local_id';
@@ -30,7 +30,7 @@ const imgForm = () => ({ esquerda: { file: null, remover: false }, direita: { fi
 const LIMITE_HISTORICO = 500;   // receitas carregadas por vez; a tela mostra 10 por página
 const app = {
     user: null, profissional: {}, locais: [], localId: '', editandoId: null,
-    aba: 'receita', imgForm: imgForm(), pacientes: [], busca: '', pacienteSel: null, historico: [], recentes: [], pag: { recentes: 1, historico: 1, atestados: 1, atestadosPac: 1, exames: 1, examesPac: 1 },
+    aba: 'receita', imgForm: imgForm(), pacientes: [], busca: '', pacienteSel: null, ucEditando: null, historico: [], recentes: [], pag: { recentes: 1, historico: 1, atestados: 1, atestadosPac: 1, exames: 1, examesPac: 1 },
     atestados: [], atestadosPac: [], exames: [], examesPac: [],
 };
 window.__prescricao = app;   // alça de depuração e de teste; não é usada pela página
@@ -263,9 +263,15 @@ function htmlListaPacientes() {
 function htmlUsoContinuo(p) {
     const lista = p.usoContinuo || [];
     return `<h2 style="margin-top:18px">Medicações de uso contínuo</h2>
-        <p class="ajuda">Para guardar uma, abra uma receita emitida abaixo e use "＋ Uso contínuo". Se o nome já estiver na lista, você escolhe qual posologia continua valendo.</p>
-        ${lista.length ? lista.map((i, n) => `<div class="local"><div><b>${esc(i.name)}</b><span>${esc(i.usage)}${i.total ? ' — ' + esc(i.total) : ''}</span></div>
-            <button class="btn perigo" data-remover-uc="${n}">Remover</button></div>`).join('') : '<p class="ajuda">Nenhuma medicação de uso contínuo guardada.</p>'}
+        <p class="ajuda">Para guardar uma, abra uma receita emitida abaixo e use "＋ Uso contínuo". Se o nome já estiver na lista, você escolhe qual posologia continua valendo. Use "Editar" para corrigir nome, posologia ou quantidade.</p>
+        ${lista.length ? lista.map((i, n) => (app.ucEditando === n
+            ? `<div class="local" data-uc-form="${n}"><div style="flex:1;display:grid;gap:6px">
+                <input id="uc-name" value="${esc(i.name)}" placeholder="Medicação">
+                <input id="uc-usage" value="${esc(i.usage)}" placeholder="Posologia (ex.: 1 comprimido de 12 em 12 horas)">
+                <input id="uc-total" value="${esc(i.total)}" placeholder="Quantidade (ex.: 60 comprimidos)"></div>
+                <div class="linhas"><button class="btn prim" data-salvar-uc="${n}">Salvar</button><button class="btn" data-cancelar-uc>Cancelar</button></div></div>`
+            : `<div class="local"><div><b>${esc(i.name)}</b><span>${esc(i.usage)}${i.total ? ' — ' + esc(i.total) : ''}</span></div>
+            <div class="linhas"><button class="btn" data-editar-uc="${n}">Editar</button><button class="btn perigo" data-remover-uc="${n}">Remover</button></div></div>`)).join('') : '<p class="ajuda">Nenhuma medicação de uso contínuo guardada.</p>'}
         ${lista.length ? `<div class="linhas"><button class="btn prim" id="btn-receita-uc" ${prontoParaReceita() ? '' : 'disabled'}>Nova receita com o uso contínuo</button></div>` : ''}`;
 }
 
@@ -332,7 +338,7 @@ async function abrirAba(aba) {
 }
 
 async function abrirPaciente(id) {
-    app.pacienteSel = id;
+    app.pacienteSel = id; app.ucEditando = null;
     app.historico = [];
     app.atestadosPac = [];
     app.examesPac = [];
@@ -495,6 +501,17 @@ function ligar() {
         } catch (e) { console.error(e); Toast.error('Não foi possível excluir.'); }
     });
     document.querySelectorAll('[data-uso-continuo]').forEach(b => b.addEventListener('click', () => guardarUsoContinuo(b.dataset.usoContinuo)));
+    document.querySelectorAll('[data-editar-uc]').forEach(b => b.addEventListener('click', () => { app.ucEditando = Number(b.dataset.editarUc); desenhar(); }));
+    document.querySelectorAll('[data-cancelar-uc]').forEach(b => b.addEventListener('click', () => { app.ucEditando = null; desenhar(); }));
+    document.querySelectorAll('[data-salvar-uc]').forEach(b => b.addEventListener('click', async () => {
+        const p = app.pacientes.find(x => x.id === app.pacienteSel);
+        if (!p) return;
+        const r = editarUsoContinuo(p.usoContinuo, Number(b.dataset.salvarUc), { name: el('uc-name').value, usage: el('uc-usage').value, total: el('uc-total').value });
+        if (r.erro) return Toast.error(r.erro);
+        app.ucEditando = null;
+        await gravarUsoContinuo(p, r.lista);
+        Toast.success('Uso contínuo atualizado.');
+    }));
     document.querySelectorAll('[data-remover-uc]').forEach(b => b.addEventListener('click', async () => {
         const p = app.pacientes.find(x => x.id === app.pacienteSel);
         if (!p) return;

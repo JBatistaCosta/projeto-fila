@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { buscaPacienteValida, cpfValido, normalizarPaciente, validarPaciente, buscarPacientes, idadeTexto, dataBR, registroReceita, resumoItens, acharPorNome, incluirUsoContinuo, resolverUsoContinuo, normalizarUsoContinuo } from './pacientesMedico.js';
+import { buscaPacienteValida, cpfValido, normalizarPaciente, validarPaciente, buscarPacientes, idadeTexto, dataBR, registroReceita, resumoItens, acharPorNome, incluirUsoContinuo, resolverUsoContinuo, normalizarUsoContinuo, editarUsoContinuo } from './pacientesMedico.js';
 
 test('cpfValido confere os dígitos verificadores', () => {
     assert.equal(cpfValido('529.982.247-25'), true);
@@ -136,4 +136,17 @@ test('buscaPacienteValida: 2 letras ou 3 dígitos', () => {
     assert.equal(buscaPacienteValida('jo'), true);
     assert.equal(buscaPacienteValida('12'), false);
     assert.equal(buscaPacienteValida('123'), true);
+});
+
+test('editarUsoContinuo: muda posologia e quantidade na mesma posição; recusa nome vazio ou repetido', () => {
+    const lista = [{ name: 'Losartana 50 mg', usage: '1 cp 1x/dia', total: '30 cp' }, { name: 'Metformina 850 mg', usage: '1 cp 2x/dia', total: '' }];
+    const ok = editarUsoContinuo(lista, 1, { usage: '1 cp 3x/dia', total: '90 cp' });
+    assert.equal(ok.erro, '');
+    assert.deepEqual(ok.lista[1], { name: 'Metformina 850 mg', usage: '1 cp 3x/dia', total: '90 cp' });
+    assert.deepEqual(ok.lista[0], lista[0]);
+    assert.equal(editarUsoContinuo(lista, 0, { name: '  ' }).erro, 'Informe o nome da medicação.');
+    assert.match(editarUsoContinuo(lista, 0, { name: 'METFORMINA 850 MG' }).erro, /já está no uso contínuo/);   // sem acento/maiúscula
+    assert.equal(editarUsoContinuo(lista, 0, { name: 'Losartana 50 mg', usage: 'x' }).erro, '');   // manter o próprio nome é permitido
+    assert.match(editarUsoContinuo(lista, 7, {}).erro, /não encontrada/);
+    assert.deepEqual(lista[1], { name: 'Metformina 850 mg', usage: '1 cp 2x/dia', total: '' });   // não altera a lista original
 });
