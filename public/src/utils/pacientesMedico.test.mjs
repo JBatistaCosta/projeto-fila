@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { buscaPacienteValida, cpfValido, normalizarPaciente, validarPaciente, buscarPacientes, idadeTexto, dataBR, registroReceita, resumoItens, acharPorNome, incluirUsoContinuo, resolverUsoContinuo, normalizarUsoContinuo, editarUsoContinuo } from './pacientesMedico.js';
+import { buscaPacienteValida, cpfValido, normalizarPaciente, validarPaciente, buscarPacientes, idadeTexto, dataBR, registroReceita, resumoItens, acharPorNome, incluirUsoContinuo, resolverUsoContinuo, normalizarUsoContinuo, editarUsoContinuo, mascaraCpf, mascaraCns, mascaraTelefone, acharDuplicatas, pacientesRecentes } from './pacientesMedico.js';
 
 test('cpfValido confere os dígitos verificadores', () => {
     assert.equal(cpfValido('529.982.247-25'), true);
@@ -149,4 +149,38 @@ test('editarUsoContinuo: muda posologia e quantidade na mesma posição; recusa 
     assert.equal(editarUsoContinuo(lista, 0, { name: 'Losartana 50 mg', usage: 'x' }).erro, '');   // manter o próprio nome é permitido
     assert.match(editarUsoContinuo(lista, 7, {}).erro, /não encontrada/);
     assert.deepEqual(lista[1], { name: 'Metformina 850 mg', usage: '1 cp 2x/dia', total: '' });   // não altera a lista original
+});
+
+test('máscaras de CPF, CNS e telefone', () => {
+    assert.equal(mascaraCpf('52998224725'), '529.982.247-25');
+    assert.equal(mascaraCpf('5299'), '529.9');
+    assert.equal(mascaraCpf('529.982.247-25'), '529.982.247-25');
+    assert.equal(mascaraCns('700000000000001'), '700 0000 0000 0001');
+    assert.equal(mascaraTelefone('85999998888'), '(85) 99999-8888');
+    assert.equal(mascaraTelefone('8532221234'), '(85) 3222-1234');
+    assert.equal(mascaraTelefone('8'), '(8');
+    assert.equal(mascaraTelefone(''), '');
+});
+
+test('acharDuplicatas: CPF, CNS, nome+nascimento; ignora o próprio e avisa de arquivados', () => {
+    const lista = [
+        { id: 'a', name: 'Maria da Silva', birthdate: '1990-01-01', cpf: '529.982.247-25' },
+        { id: 'b', name: 'José Souza', birthdate: '', cns: '700000000000001', arquivado: true },
+        { id: 'c', name: 'Ana Lima', birthdate: '2015-05-05' },
+    ];
+    assert.equal(acharDuplicatas(lista, { name: 'Outra', cpf: '52998224725' })[0].motivo, 'mesmo CPF');
+    assert.equal(acharDuplicatas(lista, { name: 'X', cns: '700 0000 0000 0001' })[0].p.id, 'b');
+    assert.equal(acharDuplicatas(lista, { name: 'maria da silva', birthdate: '1990-01-01' })[0].motivo, 'mesmo nome e nascimento');
+    assert.equal(acharDuplicatas(lista, { name: 'Maria da Silva', birthdate: '1985-03-03' }).length, 0);   // homônimo com outro nascimento
+    assert.equal(acharDuplicatas(lista, { name: 'Ana Lima' })[0].motivo, 'mesmo nome');
+    assert.equal(acharDuplicatas(lista, { name: 'Ana Lima' }, 'c').length, 0);
+});
+
+test('arquivados não aparecem na busca (só quando pedido) nem nos recentes', () => {
+    const lista = [{ id: 'a', name: 'Carlos Alberto', atualizadoMs: 1 }, { id: 'b', name: 'Carlos Eduardo', arquivado: true, atualizadoMs: 9 }, { id: 'c', name: 'Carla', atualizadoMs: 5 }];
+    assert.deepEqual(buscarPacientes(lista, 'eduardo').map((p) => p.id), []);
+    assert.deepEqual(buscarPacientes(lista, 'eduardo', { arquivados: true }).map((p) => p.id), ['b']);
+    assert.deepEqual(pacientesRecentes(lista, 8).map((p) => p.id), ['c', 'a']);
+    assert.equal(normalizarPaciente({ name: 'A', nomeMae: ' Rita ', arquivado: true }).nomeMae, 'Rita');
+    assert.equal(normalizarPaciente({ name: 'A', arquivado: 'sim' }).arquivado, false);
 });

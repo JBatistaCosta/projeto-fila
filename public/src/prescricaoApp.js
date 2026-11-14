@@ -17,7 +17,8 @@ import {
 } from './services/medicoSoloService.js';
 import { validarLocal, validarProfissional, localParaConfig, escolherLocal, normalizarLocal, dadosParaReceita } from './utils/locaisMedico.js';
 import { validarImagem, reduzirImagem } from './utils/imagemLogo.js';
-import { validarPaciente, normalizarPaciente, buscarPacientes, buscaPacienteValida, acharPorNome, idadeTexto, dataBR, registroReceita, registroAtestado, registroExame, nomesDosExames, resumoItens, incluirUsoContinuo, resolverUsoContinuo, editarUsoContinuo } from './utils/pacientesMedico.js';
+import { ligarBuscaAlergia } from './ui/AlergiaPicker.js';
+import { validarPaciente, normalizarPaciente, buscarPacientes, buscaPacienteValida, acharPorNome, idadeTexto, dataBR, registroReceita, registroAtestado, registroExame, nomesDosExames, resumoItens, incluirUsoContinuo, resolverUsoContinuo, editarUsoContinuo, acharDuplicatas, pacientesRecentes, mascaraCpf, mascaraCns, mascaraTelefone } from './utils/pacientesMedico.js';
 import { paginar } from './utils/paginacao.js';
 
 const CHAVE_LOCAL = 'prescricao_local_id';
@@ -30,7 +31,7 @@ const imgForm = () => ({ esquerda: { file: null, remover: false }, direita: { fi
 const LIMITE_HISTORICO = 500;   // receitas carregadas por vez; a tela mostra 10 por página
 const app = {
     user: null, profissional: {}, locais: [], localId: '', editandoId: null,
-    aba: 'receita', imgForm: imgForm(), pacientes: [], busca: '', pacienteSel: null, ucEditando: null, historico: [], recentes: [], pag: { recentes: 1, historico: 1, atestados: 1, atestadosPac: 1, exames: 1, examesPac: 1 },
+    aba: 'receita', imgForm: imgForm(), pacientes: [], busca: '', verArquivados: false, pacienteSel: null, ucEditando: null, historico: [], recentes: [], pag: { recentes: 1, historico: 1, atestados: 1, atestadosPac: 1, exames: 1, examesPac: 1 },
     atestados: [], atestadosPac: [], exames: [], examesPac: [],
 };
 window.__prescricao = app;   // alça de depuração e de teste; não é usada pela página
@@ -238,7 +239,7 @@ function ligarBuscaPaciente(idCampo) {
         const achados = buscarPacientes(app.pacientes, input.value).slice(0, 8);
         if (!achados.length) return fechar();
         caixa.innerHTML = achados.map(p => `<div class="ac-item" data-nome="${esc(p.name)}"><b>${esc(p.name)}</b>
-            <span>${[idadeTexto(p.birthdate), p.gender, p.cpf ? 'CPF ' + p.cpf : ''].filter(Boolean).map(esc).join(' · ')}</span></div>`).join('');
+            <span>${[idadeTexto(p.birthdate), p.gender, p.nomeMae ? 'mãe: ' + p.nomeMae : '', p.cpf ? 'CPF ' + p.cpf : ''].filter(Boolean).map(esc).join(' · ')}</span></div>`).join('');
         caixa.hidden = false;
         caixa.querySelectorAll('.ac-item').forEach(it => it.addEventListener('mousedown', (ev) => { ev.preventDefault(); input.value = it.dataset.nome; fechar(); }));
     };
@@ -247,16 +248,22 @@ function ligarBuscaPaciente(idCampo) {
     input.addEventListener('keydown', (ev) => { if (ev.key === 'Escape') fechar(); });
 }
 
+const linhaPaciente = (p) => `
+        <div class="local ${p.id === app.pacienteSel ? 'ativo' : ''}" data-abrir-pac="${esc(p.id)}" style="cursor:pointer">
+            <div><b>${esc(p.name)}</b>${p.arquivado ? ' <span class="ajuda">(arquivado)</span>' : ''}
+                <span>${[idadeTexto(p.birthdate), p.gender, p.nomeMae ? 'mãe: ' + p.nomeMae : '', p.cpf ? 'CPF ' + p.cpf : ''].filter(Boolean).map(esc).join(' · ')}</span></div>
+        </div>`;
+
 function htmlListaPacientes() {
     if (!app.pacientes.length) return '<p class="ajuda">Nenhum paciente cadastrado ainda.</p>';
-    if (!buscaPacienteValida(app.busca)) return '<p class="ajuda">Digite ao menos 2 letras do nome (ou 3 números de CPF, CNS ou telefone) para listar pacientes. A busca encontra nomes parecidos.</p>';
-    const achados = buscarPacientes(app.pacientes, app.busca);
-    if (!achados.length) return '<p class="ajuda">Nenhum paciente encontrado para essa busca.</p>';
-    return achados.slice(0, 100).map(p => `
-        <div class="local ${p.id === app.pacienteSel ? 'ativo' : ''}" data-abrir-pac="${esc(p.id)}" style="cursor:pointer">
-            <div><b>${esc(p.name)}</b>
-                <span>${[idadeTexto(p.birthdate), p.gender, p.cpf ? 'CPF ' + p.cpf : ''].filter(Boolean).map(esc).join(' · ')}</span></div>
-        </div>`).join('') + (achados.length > 100 ? '<p class="ajuda">Mostrando 100. Refine a busca.</p>' : '');
+    if (!buscaPacienteValida(app.busca)) {
+        const rec = app.verArquivados ? [] : pacientesRecentes(app.pacientes, 8);
+        return '<p class="ajuda">Digite ao menos 2 letras do nome (ou 3 números de CPF, CNS ou telefone) para buscar. A busca encontra nomes parecidos.</p>'
+            + (rec.length ? '<p class="ajuda" style="margin-top:8px"><b>Últimos pacientes mexidos</b></p>' + rec.map(linhaPaciente).join('') : '');
+    }
+    const achados = buscarPacientes(app.pacientes, app.busca, { arquivados: app.verArquivados });
+    if (!achados.length) return '<p class="ajuda">Nenhum paciente encontrado para essa busca.' + (app.verArquivados ? '' : ' Arquivados só aparecem com "Mostrar arquivados".') + '</p>';
+    return achados.slice(0, 100).map(linhaPaciente).join('') + (achados.length > 100 ? '<p class="ajuda">Mostrando 100. Refine a busca.</p>' : '');
 }
 
 /** Lista de medicações de uso contínuo do paciente (alimentada pelo histórico de receitas). */
@@ -284,19 +291,24 @@ function htmlPacientes() {
             <div class="largo">${campo('pc-name', 'Nome completo *', sel.name)}</div>
             <label class="campo">Nascimento<input id="pc-birth" type="date" value="${esc(sel.birthdate || '')}"></label>
             <label class="campo">Sexo<select id="pc-gender">${['', 'Masculino', 'Feminino', 'Indeterminado'].map(g => `<option value="${g}" ${sel.gender === g ? 'selected' : ''}>${g || 'Selecione'}</option>`).join('')}</select></label>
-            ${campo('pc-cpf', 'CPF', sel.cpf)}
-            ${campo('pc-cns', 'CNS (cartão SUS)', sel.cns)}
+            <div class="largo">${campo('pc-mae', 'Nome da mãe (ajuda a separar homônimos)', sel.nomeMae)}</div>
+            ${campo('pc-cpf', 'CPF', sel.cpf, 'inputmode="numeric" placeholder="000.000.000-00"')}
+            ${campo('pc-cns', 'CNS (cartão SUS)', sel.cns, 'inputmode="numeric"')}
+            ${campo('pc-passaporte', 'Passaporte (estrangeiro)', sel.passaporte)}
+            ${campo('pc-passaporte-pais', 'País do passaporte', sel.passaportePais)}
             ${campo('pc-weight', 'Peso (kg)', sel.weight)}
             ${campo('pc-height', 'Altura (cm)', sel.height)}
             <div class="largo">${campo('pc-allergies', 'Alergias', sel.allergies, 'placeholder="Ex.: dipirona, penicilina"')}</div>
             <div class="largo">${campo('pc-address', 'Endereço', sel.address)}</div>
-            ${campo('pc-tel', 'Telefone', sel.telefone, 'type="tel"')}
+            ${campo('pc-tel', 'Telefone', sel.telefone, 'type="tel" placeholder="(00) 00000-0000"')}
         </div>
         <div class="linhas">
             <button class="btn prim" id="btn-salvar-pac">Salvar paciente</button>
             ${app.pacienteSel === 'novo' ? '' : `<button class="btn prim" id="btn-receita-pac" ${prontoParaReceita() ? '' : 'disabled'}>Nova receita para este paciente</button>`}
             <button class="btn" id="btn-fechar-pac">Fechar</button>
-            ${app.pacienteSel === 'novo' ? '' : '<button class="btn perigo" id="btn-excluir-pac">Excluir</button>'}
+            ${app.pacienteSel === 'novo' ? '' : (sel.arquivado
+                ? '<button class="btn" id="btn-arquivar-pac" data-arq="0">Reativar</button><button class="btn perigo" id="btn-excluir-pac">Excluir de vez</button>'
+                : '<button class="btn" id="btn-arquivar-pac" data-arq="1">Arquivar</button>')}
         </div>
         ${app.pacienteSel === 'novo' ? '' : htmlUsoContinuo(sel)}
         ${app.pacienteSel === 'novo' ? '' : `<h2 style="margin-top:18px">Receitas emitidas</h2>${htmlHistorico(app.historico, false, 'historico')}<h2 style="margin-top:18px">Atestados emitidos</h2>${htmlHistoricoAtestados(app.atestadosPac, false, 'atestadosPac')}<h2 style="margin-top:18px">Pedidos de exames</h2>${htmlHistoricoExames(app.examesPac, false, 'examesPac')}`}
@@ -305,6 +317,7 @@ function htmlPacientes() {
         <h2>Pacientes</h2>
         <p class="ajuda">Só você vê estes pacientes. Eles não estão ligados a nenhuma unidade.</p>
         <div class="linhas" style="margin:0 0 8px"><input id="busca-pac" class="busca" placeholder="Buscar por nome, CPF, CNS ou telefone" value="${esc(app.busca)}"><button class="btn" id="btn-novo-pac">+ Novo paciente</button></div>
+        <label class="ajuda"><input type="checkbox" id="ver-arquivados" ${app.verArquivados ? 'checked' : ''}> Mostrar arquivados</label>
         <div id="lista-pac">${htmlListaPacientes()}</div>
     </section>${form}`;
 }
@@ -360,6 +373,8 @@ function lerPaciente() {
         name: el('pc-name').value, birthdate: el('pc-birth').value, gender: el('pc-gender').value, cpf: el('pc-cpf').value,
         cns: el('pc-cns').value, weight: el('pc-weight').value, height: el('pc-height').value, allergies: el('pc-allergies').value,
         address: el('pc-address').value, telefone: el('pc-tel').value,
+        nomeMae: el('pc-mae').value, passaporte: el('pc-passaporte').value, passaportePais: el('pc-passaporte-pais').value,
+        arquivado: app.pacientes.find(x => x.id === app.pacienteSel)?.arquivado === true,
         usoContinuo: app.pacientes.find(x => x.id === app.pacienteSel)?.usoContinuo,   // não vem do formulário: preserva
     });
 }
@@ -467,6 +482,7 @@ function ligar() {
         const nome = el('ex-paciente').value.trim();
         novoExame({ tipo: t === 'img' ? 'imagem' : 'lab', cadastrado: acharPorNome(app.pacientes, nome), nome });
     }));
+    ligarBuscaAlergia(el('pc-allergies'));
     ligarBuscaPaciente('ex-paciente');
     ligarBuscaPaciente('at-paciente');
     el('btn-novo-atestado')?.addEventListener('click', () => {
@@ -482,6 +498,11 @@ function ligar() {
         const dados = lerPaciente();
         const problemas = validarPaciente(dados);
         if (problemas.length) return Toast.error(problemas[0]);
+        const iguais = acharDuplicatas(app.pacientes, dados, app.pacienteSel === 'novo' ? '' : app.pacienteSel);
+        if (iguais.length) {
+            const lista = iguais.slice(0, 3).map(({ p, motivo }) => `• ${p.name}${p.arquivado ? ' (arquivado)' : ''}${p.birthdate ? ', nasc. ' + dataBR(p.birthdate) : ''}${p.nomeMae ? ', mãe ' + p.nomeMae : ''} (${motivo})`).join('\n');
+            if (!confirm(`Já existe paciente que pode ser a mesma pessoa:\n${lista}\n\nSalvar mesmo assim, como outro paciente?`)) return;
+        }
         try {
             const novo = app.pacienteSel === 'novo';
             const id = await salvarPaciente(app.user.uid, dados, novo ? null : app.pacienteSel);
@@ -489,6 +510,21 @@ function ligar() {
             Toast.success('Paciente salvo.');
             await abrirPaciente(id);
         } catch (e) { console.error(e); Toast.error('Não foi possível salvar o paciente.'); }
+    });
+    el('ver-arquivados')?.addEventListener('change', (ev) => { app.verArquivados = ev.target.checked; el('lista-pac').innerHTML = htmlListaPacientes(); ligarListaPacientes(); });
+    [['pc-cpf', mascaraCpf], ['pc-cns', mascaraCns], ['pc-tel', mascaraTelefone]].forEach(([id, fn]) => el(id)?.addEventListener('input', (ev) => { ev.target.value = fn(ev.target.value); }));
+    el('btn-arquivar-pac')?.addEventListener('click', async (ev) => {
+        const p = app.pacientes.find(x => x.id === app.pacienteSel);
+        if (!p) return;
+        const arquivar = ev.currentTarget.dataset.arq === '1';
+        if (arquivar && !confirm(`Arquivar "${p.name}"? Ele some da busca e das sugestões, mas as receitas, atestados e exames ficam guardados. Você pode reativar depois.`)) return;
+        try {
+            await salvarPaciente(app.user.uid, { ...p, arquivado: arquivar }, p.id);
+            app.pacientes = await listarPacientes(app.user.uid);
+            Toast.success(arquivar ? 'Paciente arquivado.' : 'Paciente reativado.');
+            if (arquivar && !app.verArquivados) app.pacienteSel = null;
+            desenhar();
+        } catch (e) { console.error(e); Toast.error('Não foi possível arquivar.'); }
     });
     el('btn-excluir-pac')?.addEventListener('click', async () => {
         const p = app.pacientes.find(x => x.id === app.pacienteSel);

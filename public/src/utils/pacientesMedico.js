@@ -30,6 +30,7 @@ export function normalizarPaciente(p = {}) {
         gender: GENEROS.includes(p.gender) ? p.gender : '',
         cpf: txt(p.cpf),
         cns: digitos(p.cns),
+        nomeMae: txt(p.nomeMae),
         passaporte: txt(p.passaporte),
         passaportePais: txt(p.passaportePais),
         weight: txt(p.weight),
@@ -38,7 +39,55 @@ export function normalizarPaciente(p = {}) {
         address: txt(p.address),
         telefone: txt(p.telefone),
         usoContinuo: normalizarUsoContinuo(p.usoContinuo),
+        arquivado: p.arquivado === true,
     };
+}
+
+/** Máscaras de digitação (só formato; quem valida é `validarPaciente`). Aceitam texto já formatado. */
+export function mascaraCpf(v) {
+    const d = digitos(v).slice(0, 11);
+    return d.replace(/^(\d{3})(\d)/, '$1.$2').replace(/^(\d{3})\.(\d{3})(\d)/, '$1.$2.$3').replace(/\.(\d{3})(\d)/, '.$1-$2');
+}
+export function mascaraCns(v) {
+    const d = digitos(v).slice(0, 15);
+    return [d.slice(0, 3), d.slice(3, 7), d.slice(7, 11), d.slice(11, 15)].filter(Boolean).join(' ');
+}
+export function mascaraTelefone(v) {
+    const d = digitos(v).slice(0, 11);
+    if (d.length <= 2) return d.length ? `(${d}` : '';
+    const ddd = `(${d.slice(0, 2)}) `;
+    return d.length <= 10 ? ddd + d.slice(2).replace(/^(\d{4})(\d)/, '$1-$2') : ddd + d.slice(2).replace(/^(\d{5})(\d)/, '$1-$2');
+}
+
+const chaveNome = (n) => semAcento(txt(n)).replace(/\s+/g, ' ');
+
+/**
+ * Pacientes que podem ser a MESMA pessoa de `dados` (para avisar antes de cadastrar de novo).
+ * Motivos: CPF igual, CNS igual, ou nome igual com o mesmo nascimento (ou sem nascimento em um dos lados).
+ * Ignora o próprio paciente (`ignorarId`). Inclui arquivados, marcados em `p.arquivado`.
+ */
+export function acharDuplicatas(lista = [], dados = {}, ignorarId = '') {
+    const d = normalizarPaciente(dados);
+    const cpf = digitos(d.cpf);
+    const nome = chaveNome(d.name);
+    const saida = [];
+    for (const p of lista) {
+        if (ignorarId && p.id === ignorarId) continue;
+        let motivo = '';
+        if (cpf.length === 11 && digitos(p.cpf) === cpf) motivo = 'mesmo CPF';
+        else if (d.cns.length === 15 && digitos(p.cns) === d.cns) motivo = 'mesmo CNS';
+        else if (nome && chaveNome(p.name) === nome) {
+            if (!d.birthdate || !p.birthdate) motivo = 'mesmo nome';
+            else if (d.birthdate === p.birthdate) motivo = 'mesmo nome e nascimento';
+        }
+        if (motivo) saida.push({ p, motivo });
+    }
+    return saida;
+}
+
+/** Os `n` pacientes mexidos mais recentemente (campo `atualizadoMs`), sem arquivados. */
+export function pacientesRecentes(lista = [], n = 8) {
+    return lista.filter((p) => !p.arquivado).sort((a, b) => (b.atualizadoMs || 0) - (a.atualizadoMs || 0)).slice(0, n);
 }
 
 /** Chave para comparar nomes de medicação: sem acento, maiúscula e espaço a mais. */
@@ -119,9 +168,10 @@ export function buscaPacienteValida(termo = '') {
  * Mara/Maria; mesma lógica da busca de medicações, medFuzzy.js). Quem começa com as palavras digitadas vem primeiro, depois quem as contém, depois os parecidos.
  * CPF/CNS/telefone/passaporte: por dígitos (3 ou mais, em qualquer parte).
  */
-export function buscarPacientes(lista = [], termo = '') {
+export function buscarPacientes(lista = [], termo = '', { arquivados = false } = {}) {
     const t = txt(termo);
     if (!buscaPacienteValida(t)) return [];
+    if (!arquivados) lista = lista.filter((p) => !p.arquivado);
     const palavras = semAcento(t).split(/\s+/).filter(Boolean);
     const consulta = tokenize(t);
     const nums = digitos(t);

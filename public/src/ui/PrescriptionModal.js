@@ -23,6 +23,7 @@ import {
     searchGenericPresentations,
 } from '../services/medicationSearchService.js';
 import { matchCatalog } from '../utils/genericSearch.js';
+import { ligarBuscaAlergia } from './AlergiaPicker.js';
 import { escapeHtml as esc } from '../utils/escapeHtml.js';
 import { isStandardizedForInstitution } from '../utils/standardization.js';
 import { inferPrescUnit, composeTotalString, parseTotalString } from '../utils/prescUnits.js';
@@ -869,6 +870,7 @@ export class PrescriptionModal {
     }
 
     bindEvents() {
+        ligarBuscaAlergia(document.getElementById('presc-allergies'));
         const close = () => {
             if (this._outsideClickListener) {
                 document.removeEventListener('click', this._outsideClickListener);

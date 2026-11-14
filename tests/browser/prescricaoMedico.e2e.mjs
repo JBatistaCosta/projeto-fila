@@ -194,13 +194,47 @@ assert.deepEqual(await pg.locator('#lista-pac .local b').allTextContents(), ['Jo
 await pg.fill('#busca-pac', 'zzz');
 assert.match(await pg.locator('#lista-pac').textContent(), /Nenhum paciente encontrado/);
 await pg.fill('#busca-pac', '');
-assert.equal(await pg.locator('#lista-pac .local').count(), 0);   // sem digitar, nenhum paciente aparece
-assert.match(await pg.locator('#lista-pac').textContent(), /Digite ao menos 2 letras/);
+assert.match(await pg.locator('#lista-pac').textContent(), /Digite ao menos 2 letras/);   // sem digitar, só os recentes (sem busca)
+assert.match(await pg.locator('#lista-pac').textContent(), /Últimos pacientes mexidos/);
 await pg.fill('#busca-pac', 'j');
-assert.equal(await pg.locator('#lista-pac .local').count(), 0);
+assert.match(await pg.locator('#lista-pac').textContent(), /Digite ao menos 2 letras/);
 await pg.fill('#busca-pac', 'jose conceisao');   // erro de digitação: acha mesmo assim
 assert.deepEqual(await pg.locator('#lista-pac .local b').allTextContents(), ['José da Conceição']);
 step('busca por nome sem acento, por CPF e sem resultado');
+
+// Parte A: máscara, nome da mãe, duplicata e arquivar
+await pg.fill('#busca-pac', ''); await pg.click('#btn-novo-pac');
+await pg.fill('#pc-name', 'Jose da Conceicao'); await pg.fill('#pc-birth', '2020-02-10'); await pg.fill('#pc-mae', 'Rita'); await pg.fill('#pc-cpf', '529.982.247-25');
+await pg.locator('#pc-tel').pressSequentially('85999998888');
+assert.equal(await pg.inputValue('#pc-tel'), '(85) 99999-8888');
+let avisou = '';
+pg.removeAllListeners('dialog'); pg.on('dialog', d => { avisou = d.message(); d.dismiss(); });
+await pg.click('#btn-salvar-pac'); await pg.waitForTimeout(300);
+assert.match(avisou, /mesma pessoa/); assert.match(avisou, /mesmo CPF/);
+assert.equal((await fs_('user_profiles/u1/pacientes/')).length, 2);   // recusou: nada novo
+pg.removeAllListeners('dialog'); pg.on('dialog', d => d.accept());
+step('duplicata avisa e, se o médico recusa, não grava');
+await pg.click('#btn-fechar-pac');
+await pg.fill('#busca-pac', 'jose conceicao'); await pg.locator('#lista-pac .local', { hasText: 'José' }).click(); await pg.click('#btn-arquivar-pac');
+await pg.fill('#busca-pac', 'jose conceicao');
+assert.match(await pg.locator('#lista-pac').textContent(), /Nenhum paciente encontrado/);
+await pg.check('#ver-arquivados');
+assert.match(await pg.locator('#lista-pac').textContent(), /arquivado/);
+await pg.locator('#lista-pac .local', { hasText: 'José' }).click(); await pg.click('#btn-arquivar-pac');   // reativar
+await pg.uncheck('#ver-arquivados');
+assert.deepEqual(await pg.locator('#lista-pac .local b').allTextContents(), ['José da Conceição']);
+step('arquivar tira da busca, "mostrar arquivados" e reativar devolvem');
+
+// Parte B: alergia por substância
+await pg.evaluate(() => { globalThis.__fs.set('active_catalog/a_dipirona', { kind: 'ativo', nome: 'Dipirona' }); globalThis.__fs.set('active_catalog/a_penicilina_g', { kind: 'ativo', nome: 'Penicilina G' }); });
+await pg.click('#btn-novo-pac');
+await pg.locator('input[placeholder^="🔎 Buscar substância"]').fill('dipir');
+await pg.locator('[data-nome="Dipirona"]').click();
+await pg.locator('input[placeholder^="🔎 Buscar substância"]').fill('penicilin');
+await pg.locator('[data-nome="Penicilinas"]').click();
+assert.equal(await pg.inputValue('#pc-allergies'), 'Dipirona, Penicilinas');
+await pg.click('#btn-fechar-pac');
+step('alergia por substância: busca no catálogo e soma ao campo (sem repetir)');
 
 await abrirPac('José');
 await pg.click('#btn-receita-pac');
@@ -624,7 +658,8 @@ assert.equal(await pg.locator('[data-uc-form]').count(), 0);
 step('uso contínuo: editar nome, posologia e quantidade na lista (recusa nome vazio)');
 
 await aba('Pacientes'); await abrirPac('José');
-await pg.click('#btn-excluir-pac');
+assert.equal(await pg.locator('#btn-excluir-pac').count(), 0);   // só arquivado pode ser excluído de vez
+await pg.click('#btn-arquivar-pac'); await pg.check('#ver-arquivados'); await pg.fill('#busca-pac', 'jose'); await pg.locator('#lista-pac .local', { hasText: 'José' }).click(); await pg.click('#btn-excluir-pac');
 await pg.waitForFunction(() => ![...globalThis.__fs.values()].some(v => v.pacienteNome === 'José da Conceição'));
 assert.ok((await fs_('user_profiles/u1/receitas_emitidas/')).length >= 1);   // a receita do outro paciente fica
 assert.equal((await fs_('user_profiles/u1/pacientes/')).length, 2);
