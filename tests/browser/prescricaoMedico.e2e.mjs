@@ -674,6 +674,23 @@ await pg.waitForFunction(() => globalThis.__fs.get('exam_catalog/pacotes')?.iten
 assert.deepEqual(await pg.evaluate(() => { const x = globalThis.__fs.get('exam_catalog/pacotes').itens[0]; return [x.n, x.tp, x.t, x.a]; }), ['Pacote teste', 'lab', ['40300001', '40300002'], ['combo']]);
 step('super admin: cria pacote com vários exames (mínimo 2) e apelido');
 
+// modelos de protocolo (JSON gerado por IA): importa, recusa TUSS inexistente, entra "a conferir" e preenche justificativa/CID no pedido
+await pg.evaluate(() => { globalThis.__fs.set('official_cid10_catalog/E11.9', { code: 'E11.9' }); });   // Z13.1 não existe no catálogo: é removido com aviso
+await pg.locator('#md-arquivo').setInputFiles({ name: 'modelos.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify([
+    { nome: 'Rastreio teste', tipo: 'lab', apelidos: ['rastreio'], indicacao: 'Rastreio de teste', cid10: ['E11.9', 'Z13.1'], fonte: 'Fonte X', exames: ['40300001', '40300002'] },
+    { nome: 'Modelo com TUSS falso', tipo: 'lab', exames: ['40300001', '99999999'] },
+])) });
+await pg.locator('[data-md-previa]').waitFor();
+assert.equal(await pg.locator('[data-md-erro]').count(), 1);
+assert.equal(await pg.locator('[data-md-aviso]').count(), 1);
+await pg.click('#md-publicar');
+await pg.waitForFunction(() => globalThis.__fs.get('exam_catalog/pacotes')?.itens?.length === 2);
+assert.deepEqual(await pg.evaluate(() => { const x = globalThis.__fs.get('exam_catalog/pacotes').itens.find(i => i.k === 'modelo'); return [x.n, x.rev === true, x.d, x.fonte]; }), ['Rastreio teste', false, 'Rastreio de teste', 'Fonte X']);
+step('super admin: importa modelos de protocolo (recusa TUSS inexistente; entram a conferir)');
+await pg.click('[data-pk-rev]');
+await pg.waitForFunction(() => globalThis.__fs.get('exam_catalog/pacotes').itens.find(i => i.k === 'modelo').rev === true);
+step('super admin: marca o modelo como revisado');
+
 await pg.evaluate(async () => { await window.__saSvc.carregarCatalogoExames({ recarregar: true }); });
 await aba('Exames');
 await pg.fill('#ex-paciente', 'José da Conceição');
@@ -689,6 +706,10 @@ await pg.locator('#lab-search-results [data-pacote] button').click();
 assert.deepEqual(await pg.evaluate(() => window.__prescricao.examModal.selectedExams.map(x => x.tuss).filter(t => t.startsWith('4030000'))), ['40300001', '40300002']);
 await pg.locator('#lab-search-results [data-pacote] button').click();   // de novo não duplica
 assert.equal(await pg.evaluate(() => window.__prescricao.examModal.selectedExams.filter(x => x.tuss.startsWith('4030000')).length), 2);
+await pg.fill('#lab-exam-search', 'rastreio');
+await pg.locator('#lab-search-results [data-pacote]').first().waitFor();
+await pg.locator('#lab-search-results [data-pacote] button').click();
+assert.match(await pg.inputValue('#lab-justification'), /Rastreio de teste \(CID-10: E11\.9/);
 await pg.click('#btn-cancel-lab');
 step('o pedido de exames passa a usar o catálogo publicado pelo Super Admin (nome, apelido e pacote)');
 // pacote de imagem (catálogo embutido): escolher o pacote adiciona todos os exames dele

@@ -212,22 +212,98 @@ export function validarPacote(p, { lab = [], imagem = [] } = {}) {
     const base = new Set((p?.tp === 'imagem' ? imagem : lab).map((i) => i.t));
     const fora = t.filter((c) => !base.has(c));
     if (fora.length) erros.push(`Código(s) que não estão no catálogo: ${fora.join(', ')}.`);
+    const cidRuim = normCids(p?.cid).filter((c) => !ehCid(c));
+    if (cidRuim.length) erros.push(`CID-10 em formato inválido: ${cidRuim.join(', ')}.`);
     return erros;
 }
 
 export function novoIdPacote(agoraMs = Date.now(), aleatorio = Math.random()) { return 'pk_' + agoraMs.toString(36) + aleatorio.toString(36).slice(2, 6); }
 
+const ehCid = (c) => /^[A-TV-Z]\d{2}(\.\d{1,2})?$/.test(c);
+const normCids = (v) => { const l = Array.isArray(v) ? v : String(v ?? '').split(/[,;\s]+/); return [...new Set(l.map((x) => String(x).trim().toUpperCase()).filter(Boolean))]; };
+
+/** Campos extras de um pacote que é MODELO de protocolo: k, cid (CID-10), d (indicação), fonte, rev (revisado pelo médico), falt (exames sem código). */
+function extrasPacote(p) {
+    const o = {};
+    if (p.k === 'modelo') o.k = 'modelo';
+    const cid = normCids(p.cid).filter(ehCid); if (cid.length) o.cid = cid;
+    if (limpa(p.d)) o.d = limpa(p.d);
+    if (limpa(p.fonte)) o.fonte = limpa(p.fonte);
+    if (p.rev) o.rev = true;
+    const falt = (Array.isArray(p.falt) ? p.falt : []).map(limpa).filter(Boolean); if (falt.length) o.falt = falt;
+    return o;
+}
+
 export function pacotesParaDocumento(pacotes, { agoraMs = Date.now(), por = null } = {}) {
     return {
         atualizado_em_ms: agoraMs, por, total: pacotes.length,
-        itens: pacotes.map((p) => ({ id: p.id, n: limpa(p.n), tp: p.tp, t: [...p.t], a: normalizarApelidos(p.a) })),
+        itens: pacotes.map((p) => ({ id: p.id, n: limpa(p.n), tp: p.tp, t: [...p.t], a: normalizarApelidos(p.a), ...extrasPacote(p) })),
     };
 }
 
 export function deDocumentoPacotes(doc) {
     if (!doc || !Array.isArray(doc.itens)) return [];
     return doc.itens.filter((p) => p && p.id && limpa(p.n) && (p.tp === 'lab' || p.tp === 'imagem') && Array.isArray(p.t) && p.t.length >= 1)
-        .map((p) => ({ id: String(p.id), n: limpa(p.n), tp: p.tp, t: p.t.map(String), a: normalizarApelidos(p.a) }));
+        .map((p) => ({ id: String(p.id), n: limpa(p.n), tp: p.tp, t: p.t.map(String), a: normalizarApelidos(p.a), ...extrasPacote(p) }));
+}
+
+/** Texto para a justificativa do pedido: "indicação (CID-10: A, B)". */
+export function textoIndicacao(p) {
+    return [p.d, p.cid?.length ? `(CID-10: ${p.cid.join(', ')})` : ''].filter(Boolean).join(' ');
+}
+
+const slug = (t) => String(t).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+
+/**
+ * Modelos de protocolo gerados por IA (arquivo JSON, ver /mnt/project-files/exames-indicacoes/modelos) -> pacotes do tipo modelo.
+ * Nada é inventado: TUSS que não existe no catálogo derruba o modelo; CID fora do catálogo oficial é removido (e avisado).
+ * @param {object[]} lista  modelos do arquivo
+ * @param {{lab: object[], imagem: object[]}} base  catálogos (itens {t})
+ * @param {Set<string>|null} cidOk  códigos CID-10 conferidos no catálogo oficial (null = não conferiu: só o formato)
+ * @returns {{modelos: object[], erros: string[], avisos: string[]}}
+ */
+export function importarModelos(lista, base, cidOk = null) {
+    const erros = []; const avisos = []; const modelos = [];
+    if (!Array.isArray(lista)) return { modelos, erros: ['O arquivo deve ser uma lista de modelos.'], avisos };
+    const ids = new Set();
+    lista.forEach((m, n) => {
+        const nome = limpa(m?.nome);
+        const onde = `Modelo ${n + 1}${nome ? ' "' + nome + '"' : ''}`;
+        const tp = m?.tipo;
+        if (nome.length < 4) return erros.push(`${onde}: nome ausente ou curto.`);
+        if (tp !== 'lab' && tp !== 'imagem') return erros.push(`${onde}: tipo deve ser "lab" ou "imagem".`);
+        const ex = Array.isArray(m.exames) ? m.exames.map(String) : [];
+        const catalogo = new Set((base[tp] || []).map((i) => i.t));
+        const fora = ex.filter((c) => !catalogo.has(c));
+        if (fora.length) return erros.push(`${onde}: TUSS fora do catálogo (${fora.join(', ')}). Modelo não importado.`);
+        if (ex.length < 2) return erros.push(`${onde}: precisa de pelo menos 2 exames.`);
+        if (new Set(ex).size !== ex.length) return erros.push(`${onde}: exame repetido.`);
+        const id = `md_${slug(nome)}_${tp}`;
+        if (ids.has(id)) return erros.push(`${onde}: nome repetido no arquivo.`);
+        ids.add(id);
+        const todos = normCids(m.cid10);
+        const mal = todos.filter((c) => !ehCid(c));
+        const semCat = cidOk ? todos.filter((c) => ehCid(c) && !cidOk.has(c)) : [];
+        if (mal.length) avisos.push(`${onde}: CID-10 em formato inválido removido (${mal.join(', ')}).`);
+        if (semCat.length) avisos.push(`${onde}: CID-10 que não está no catálogo oficial removido (${semCat.join(', ')}).`);
+        const cid = todos.filter((c) => ehCid(c) && (!cidOk || cidOk.has(c)));
+        modelos.push({
+            id, n: nome, tp, t: ex, a: normalizarApelidos(m.apelidos), k: 'modelo', cid, d: limpa(m.indicacao), fonte: limpa(m.fonte),
+            falt: Array.isArray(m.faltando) ? m.faltando.map(limpa).filter(Boolean) : [], rev: false,
+        });
+    });
+    return { modelos, erros, avisos };
+}
+
+/** Junta os modelos importados à lista atual: mesmo id substitui; se o conteúdo não mudou, mantém o "revisado". */
+export function mesclarModelos(atuais, novos) {
+    const por = new Map(atuais.map((p) => [p.id, p]));
+    for (const m of novos) {
+        const velho = por.get(m.id);
+        const igual = velho && JSON.stringify([velho.t, velho.cid || [], velho.d || '']) === JSON.stringify([m.t, m.cid || [], m.d || '']);
+        por.set(m.id, igual && velho.rev ? { ...m, rev: true } : m);
+    }
+    return [...por.values()];
 }
 
 /** Pacotes cujo nome ou apelidos casam com todas as palavras digitadas (sem acento). */

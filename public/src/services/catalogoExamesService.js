@@ -3,7 +3,7 @@
 // Sem documento (ou documento inválido/erro de leitura), cada tela usa o catálogo embutido (public/src/data/exames*Tuss.js).
 
 import { db, auth } from '../config/firebase.js';
-import { doc, getDoc, setDoc, deleteDoc } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+import { doc, getDoc, setDoc, deleteDoc, collection, getDocs, query, where, limit } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
 import { LAB_FREQUENTES, LAB_CATALOGO } from '../data/examesLabTuss.js';
 import { IMAGEM_CATALOGO } from '../data/examesImagemTuss.js';
 import { deDocumento, paraDocumento, tuplasParaItens, montarLab, montarImagem, deDocumentoPacotes, pacotesParaDocumento } from '../utils/examesCatalogo.js';
@@ -73,4 +73,24 @@ export async function restaurarEmbutido(tipo) {
 export async function publicarPacotes(pacotes) {
     await setDoc(doc(db, 'exam_catalog', 'pacotes'), pacotesParaDocumento(pacotes, { por: auth.currentUser?.uid || null }));
     cache = null;
+}
+
+/**
+ * Quais destes códigos CID-10 existem no catálogo oficial (official_cid10_catalog)? Código completo (E11.9) ou categoria
+ * (E11: vale se houver algum código que comece com ela). Devolve o conjunto dos que existem.
+ */
+export async function conferirCid10(codigos) {
+    const lista = [...new Set(codigos)];
+    const ok = new Set();
+    const ref = collection(db, 'official_cid10_catalog');
+    for (let i = 0; i < lista.length; i += 30) {
+        const lote = lista.slice(i, i + 30);
+        const snap = await getDocs(query(ref, where('code', 'in', lote)));
+        snap.docs.forEach((d) => ok.add(d.data().code));
+    }
+    for (const c of lista.filter((x) => !ok.has(x))) {   // categoria de 3 caracteres: basta existir um código que comece com ela
+        const snap = await getDocs(query(ref, where('code', '>=', c), where('code', '<', c + '\uf8ff'), limit(1)));
+        if (!snap.empty) ok.add(c);
+    }
+    return ok;
 }

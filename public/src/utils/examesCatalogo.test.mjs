@@ -4,6 +4,7 @@ import {
     construirCatalogos, tuplasParaItens, montarLab, montarImagem, preservarManuais, comparar, resumo, buscar,
     paraDocumento, deDocumento, paraCsv, susValido,
     nomeDoPedido, normalizarApelidos, validarPacote, pacotesParaDocumento, deDocumentoPacotes, buscarPacotes,
+    importarModelos, mesclarModelos, textoIndicacao,
 } from './examesCatalogo.js';
 import { LAB_FREQUENTES, LAB_CATALOGO } from '../data/examesLabTuss.js';
 import { IMAGEM_CATALOGO } from '../data/examesImagemTuss.js';
@@ -165,4 +166,42 @@ test('busca também pelo nome do procedimento SIGTAP', () => {
         { t: '41101014', n: 'RM - Crânio', s: '0207010064', sn: 'RESSONANCIA MAGNETICA DE CRANIO' }];
     assert.deepEqual(buscar(itens, 'ressonancia').map((i) => i.t), ['41101014']);   // só existe no nome SIGTAP
     assert.deepEqual(buscar(itens, 'RESSONÂNCIA magnetica').map((i) => i.t), ['41101014']);
+});
+
+test('modelos de protocolo: importa, descarta TUSS inexistente e CID fora do catálogo', () => {
+    const lab = labItens();
+    const [a, b, c] = lab.slice(0, 3).map((i) => i.t);
+    const base = { lab, imagem: [] };
+    const r = importarModelos([
+        { nome: 'Rastreio de diabetes', tipo: 'lab', apelidos: ['dm'], indicacao: 'Rastreio', cid10: ['e11.9', 'Z99.9', 'xx'], fonte: 'SBD', exames: [a, b, c] },
+        { nome: 'Modelo com código falso', tipo: 'lab', exames: [a, '99999999'] },
+        { nome: 'Curto', tipo: 'lab', exames: [a] },
+    ], base, new Set(['E11.9']));
+    assert.equal(r.modelos.length, 1);
+    assert.equal(r.erros.length, 2);
+    const m = r.modelos[0];
+    assert.deepEqual(m.cid, ['E11.9']);
+    assert.equal(m.k, 'modelo'); assert.equal(m.rev, false);
+    assert.equal(r.avisos.length, 2);   // formato inválido + fora do catálogo
+    assert.equal(textoIndicacao(m), 'Rastreio (CID-10: E11.9)');
+});
+
+test('modelos: ida e volta no documento e mesclagem mantém "revisado" se nada mudou', () => {
+    const lab = labItens();
+    const t = lab.slice(0, 3).map((i) => i.t);
+    const novo = importarModelos([{ nome: 'Rastreio de diabetes', tipo: 'lab', indicacao: 'Rastreio', cid10: ['E11.9'], exames: t }], { lab, imagem: [] }).modelos;
+    const doc = pacotesParaDocumento(novo);
+    const volta = deDocumentoPacotes(doc);
+    assert.equal(volta[0].k, 'modelo'); assert.deepEqual(volta[0].cid, ['E11.9']);
+    const revisado = [{ ...volta[0], rev: true }];
+    assert.equal(mesclarModelos(revisado, novo)[0].rev, true);
+    const mudou = importarModelos([{ nome: 'Rastreio de diabetes', tipo: 'lab', indicacao: 'Outro texto', cid10: ['E11.9'], exames: t }], { lab, imagem: [] }).modelos;
+    assert.equal(mesclarModelos(revisado, mudou)[0].rev, false);
+});
+
+test('validarPacote recusa CID em formato inválido', () => {
+    const lab = labItens();
+    const t = lab.slice(0, 2).map((i) => i.t);
+    assert.ok(validarPacote({ n: 'X', tp: 'lab', t, cid: ['abc'] }, { lab, imagem: [] }).some((e) => /CID-10/.test(e)));
+    assert.equal(validarPacote({ n: 'X', tp: 'lab', t, cid: ['E11.9'] }, { lab, imagem: [] }).length, 0);
 });
