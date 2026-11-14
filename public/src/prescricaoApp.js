@@ -18,7 +18,7 @@ import {
 import { validarLocal, validarProfissional, localParaConfig, escolherLocal, normalizarLocal, dadosParaReceita } from './utils/locaisMedico.js';
 import { validarImagem, reduzirImagem } from './utils/imagemLogo.js';
 import { ligarBuscaAlergia } from './ui/AlergiaPicker.js';
-import { validarPaciente, normalizarPaciente, buscarPacientes, buscaPacienteValida, acharPorNome, idadeTexto, dataBR, registroReceita, registroAtestado, registroExame, nomesDosExames, resumoItens, incluirUsoContinuo, resolverUsoContinuo, editarUsoContinuo, acharDuplicatas, pacientesRecentes, mascaraCpf, mascaraCns, mascaraTelefone } from './utils/pacientesMedico.js';
+import { validarPaciente, normalizarPaciente, buscarPacientes, buscaPacienteValida, acharPorNome, idadeTexto, dataBR, registroReceita, registroAtestado, registroExame, nomesDosExames, resumoItens, incluirUsoContinuo, resolverUsoContinuo, editarUsoContinuo, acharDuplicatas, pacientesRecentes, atualizarDatasMedidas, avisoPesoAntigo, mascaraCpf, mascaraCns, mascaraTelefone } from './utils/pacientesMedico.js';
 import { paginar } from './utils/paginacao.js';
 
 const CHAVE_LOCAL = 'prescricao_local_id';
@@ -239,7 +239,7 @@ function ligarBuscaPaciente(idCampo) {
         const achados = buscarPacientes(app.pacientes, input.value).slice(0, 8);
         if (!achados.length) return fechar();
         caixa.innerHTML = achados.map(p => `<div class="ac-item" data-nome="${esc(p.name)}"><b>${esc(p.name)}</b>
-            <span>${[idadeTexto(p.birthdate), p.gender, p.nomeMae ? 'mãe: ' + p.nomeMae : '', p.cpf ? 'CPF ' + p.cpf : ''].filter(Boolean).map(esc).join(' · ')}</span></div>`).join('');
+            <span>${[idadeTexto(p.birthdate), p.gender, p.nomeMae ? 'mãe: ' + p.nomeMae : '', p.cpf ? 'CPF ' + p.cpf : ''].filter(Boolean).map(esc).join(' · ')}</span>${p.allergies ? `<span style="color:#b91c1c;font-weight:600">⚠ ${esc(p.allergies)}</span>` : ''}</div>`).join('');
         caixa.hidden = false;
         caixa.querySelectorAll('.ac-item').forEach(it => it.addEventListener('mousedown', (ev) => { ev.preventDefault(); input.value = it.dataset.nome; fechar(); }));
     };
@@ -251,7 +251,8 @@ function ligarBuscaPaciente(idCampo) {
 const linhaPaciente = (p) => `
         <div class="local ${p.id === app.pacienteSel ? 'ativo' : ''}" data-abrir-pac="${esc(p.id)}" style="cursor:pointer">
             <div><b>${esc(p.name)}</b>${p.arquivado ? ' <span class="ajuda">(arquivado)</span>' : ''}
-                <span>${[idadeTexto(p.birthdate), p.gender, p.nomeMae ? 'mãe: ' + p.nomeMae : '', p.cpf ? 'CPF ' + p.cpf : ''].filter(Boolean).map(esc).join(' · ')}</span></div>
+                <span>${[idadeTexto(p.birthdate), p.gender, p.nomeMae ? 'mãe: ' + p.nomeMae : '', p.cpf ? 'CPF ' + p.cpf : ''].filter(Boolean).map(esc).join(' · ')}</span>
+                ${p.allergies ? `<span style="color:#b91c1c;font-weight:600">⚠ Alergia: ${esc(p.allergies)}</span>` : ''}</div>
         </div>`;
 
 function htmlListaPacientes() {
@@ -298,7 +299,9 @@ function htmlPacientes() {
             ${campo('pc-passaporte-pais', 'País do passaporte', sel.passaportePais)}
             ${campo('pc-weight', 'Peso (kg)', sel.weight)}
             ${campo('pc-height', 'Altura (cm)', sel.height)}
-            <div class="largo">${campo('pc-allergies', 'Alergias', sel.allergies, 'placeholder="Ex.: dipirona, penicilina"')}</div>
+            <div class="largo">${[sel.pesoData && sel.weight ? `Peso de ${dataBR(sel.pesoData)}` : '', sel.alturaData && sel.height ? `altura de ${dataBR(sel.alturaData)}` : ''].filter(Boolean).length ? `<p class="ajuda">${[sel.pesoData && sel.weight ? `Peso de ${dataBR(sel.pesoData)}` : '', sel.alturaData && sel.height ? `altura de ${dataBR(sel.alturaData)}` : ''].filter(Boolean).join(' · ')}.</p>` : ''}
+                ${avisoPesoAntigo(sel) ? `<div class="aviso">⚠ ${esc(avisoPesoAntigo(sel))}</div>` : ''}</div>
+            <div class="largo">${campo('pc-allergies', 'Alergias', sel.allergies, 'placeholder="Ex.: dipirona, penicilina" style="color:#b91c1c;font-weight:600"')}</div>
             <div class="largo">${campo('pc-address', 'Endereço', sel.address)}</div>
             ${campo('pc-tel', 'Telefone', sel.telefone, 'type="tel" placeholder="(00) 00000-0000"')}
         </div>
@@ -375,6 +378,7 @@ function lerPaciente() {
         address: el('pc-address').value, telefone: el('pc-tel').value,
         nomeMae: el('pc-mae').value, passaporte: el('pc-passaporte').value, passaportePais: el('pc-passaporte-pais').value,
         arquivado: app.pacientes.find(x => x.id === app.pacienteSel)?.arquivado === true,
+        pesoData: app.pacientes.find(x => x.id === app.pacienteSel)?.pesoData, alturaData: app.pacientes.find(x => x.id === app.pacienteSel)?.alturaData,
         usoContinuo: app.pacientes.find(x => x.id === app.pacienteSel)?.usoContinuo,   // não vem do formulário: preserva
     });
 }
@@ -411,7 +415,7 @@ async function aoEmitir({ acao, prescricaoId, items, paciente, tipos }) {
     if (cadastrado) {
         const novo = { ...cadastrado, weight: paciente.weight, height: paciente.height, allergies: paciente.allergies };
         if (['weight', 'height', 'allergies'].some(k => novo[k] !== cadastrado[k])) {
-            const dados = normalizarPaciente(novo);
+            const dados = normalizarPaciente({ ...novo, ...atualizarDatasMedidas(cadastrado, novo) });
             await salvarPaciente(uid, dados, cadastrado.id);
             Object.assign(cadastrado, dados);
         }
@@ -496,6 +500,7 @@ function ligar() {
     el('btn-fechar-pac')?.addEventListener('click', () => { app.pacienteSel = null; desenhar(); });
     el('btn-salvar-pac')?.addEventListener('click', async () => {
         const dados = lerPaciente();
+        Object.assign(dados, atualizarDatasMedidas(app.pacientes.find(x => x.id === app.pacienteSel) || {}, dados));
         const problemas = validarPaciente(dados);
         if (problemas.length) return Toast.error(problemas[0]);
         const iguais = acharDuplicatas(app.pacientes, dados, app.pacienteSel === 'novo' ? '' : app.pacienteSel);
@@ -783,14 +788,14 @@ async function novaReceita(paciente = null, itensIniciais = null, opcoes = {}) {
     modal.onIssued = aoEmitir;
     modal.onOpenCertificate = (snapshot) => novoAtestado({ snapshot });   // botão Atestado da receita
     modal.patientSearch = (termo) => buscarPacientes(app.pacientes, termo).slice(0, 8).map(p => ({
-        paciente: p,
+        paciente: { ...p, weightNote: avisoPesoAntigo(p) },
         detalhe: [idadeTexto(p.birthdate), p.gender, p.cpf ? 'CPF ' + p.cpf : ''].filter(Boolean).join(' · '),
     }));
     app.modal = modal;   // guardado para o teste de navegador (tests/browser/prescricaoMedico.e2e.mjs)
     try {
         await modal.init();
         modal.open(paciente
-            ? { ...paciente, id: paciente.id }
+            ? { ...paciente, id: paciente.id, weightNote: avisoPesoAntigo(paciente) }
             : { id: 'novo', name: '', gender: '', cpf: '', weight: '', height: '', allergies: '', birthdate: '' });
         if (itensIniciais?.length) {
             modal.items = opcoes.reimpressao ? itensIniciais : itensIniciais.map(i => ({ name: i.name, usage: i.usage, total: i.total }));

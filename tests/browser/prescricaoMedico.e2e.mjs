@@ -236,6 +236,22 @@ assert.equal(await pg.inputValue('#pc-allergies'), 'Dipirona, Penicilinas');
 await pg.click('#btn-fechar-pac');
 step('alergia por substância: busca no catálogo e soma ao campo (sem repetir)');
 
+// Parte C: data do peso e aviso de peso antigo
+await pg.click('#btn-novo-pac'); await pg.fill('#pc-name', 'Bebê Teste'); await pg.fill('#pc-weight', '8,5'); await pg.click('#btn-salvar-pac');
+await pg.locator('#btn-receita-pac').waitFor();
+assert.match(await pg.locator('#conteudo').textContent(), /Peso de \d{2}\/\d{2}\/\d{4}/);
+assert.equal(await pg.locator('#conteudo .aviso').count(), 0);   // peso de hoje: sem aviso
+await pg.evaluate(() => { const p = window.__prescricao.pacientes.find(x => x.name === 'Bebê Teste'); p.pesoData = '2025-01-10'; });
+await pg.click('#btn-fechar-pac'); await abrirPac('Bebê');
+assert.match(await pg.locator('#conteudo .aviso').first().textContent(), /Peso medido em 10\/01\/2025/);
+await pg.click('#btn-receita-pac');
+assert.match(await pg.locator('#presc-weight-note').textContent(), /Peso medido em 10\/01\/2025/);
+await pg.fill('#presc-weight', '9');
+assert.equal(await pg.locator('#presc-weight-note').count(), 0);
+await pg.click('#btn-cancel');
+await pg.evaluate(() => { for (const k of [...globalThis.__fs.keys()]) if (k.includes('/pacientes/') && globalThis.__fs.get(k).name === 'Bebê Teste') globalThis.__fs.delete(k); window.__prescricao.pacientes = window.__prescricao.pacientes.filter(x => x.name !== 'Bebê Teste'); });   // limpa para os testes seguintes
+step('peso com data: aviso na ficha e na receita quando passa de 6 meses; some ao digitar outro peso');
+
 await abrirPac('José');
 await pg.click('#btn-receita-pac');
 await pg.locator('#presc-name').waitFor();

@@ -34,13 +34,39 @@ export function normalizarPaciente(p = {}) {
         passaporte: txt(p.passaporte),
         passaportePais: txt(p.passaportePais),
         weight: txt(p.weight),
+        pesoData: /^\d{4}-\d{2}-\d{2}$/.test(txt(p.pesoData)) ? txt(p.pesoData) : '',
         height: txt(p.height),
+        alturaData: /^\d{4}-\d{2}-\d{2}$/.test(txt(p.alturaData)) ? txt(p.alturaData) : '',
         allergies: txt(p.allergies),
         address: txt(p.address),
         telefone: txt(p.telefone),
         usoContinuo: normalizarUsoContinuo(p.usoContinuo),
         arquivado: p.arquivado === true,
     };
+}
+
+export const MESES_PESO_ANTIGO = 6;
+const hojeISO = (d = new Date()) => d.toLocaleDateString('en-CA', { timeZone: 'America/Sao_Paulo' });
+
+/** Datas de medição: peso/altura que mudaram (ou apareceram) ganham a data de hoje; os que não mudaram mantêm a data. */
+export function atualizarDatasMedidas(antigo = {}, novo = {}, hoje = hojeISO()) {
+    const mudou = (k) => txt(novo[k]) !== txt(antigo[k]);
+    return {
+        pesoData: txt(novo.weight) ? (mudou('weight') ? hoje : (antigo.pesoData || novo.pesoData || '')) : '',
+        alturaData: txt(novo.height) ? (mudou('height') ? hoje : (antigo.alturaData || novo.alturaData || '')) : '',
+    };
+}
+
+/** Texto de aviso se o peso é antigo (6 meses ou mais) ou não tem data; vazio se está em dia ou sem peso. */
+export function avisoPesoAntigo(p = {}, hoje = new Date(), meses = MESES_PESO_ANTIGO) {
+    if (!txt(p.weight)) return '';
+    const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(txt(p.pesoData));
+    if (!m) return 'Peso sem data de medição: confira se ainda vale.';
+    const ref = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
+    let dif = (hoje.getFullYear() - ref.getFullYear()) * 12 + hoje.getMonth() - ref.getMonth();
+    if (hoje.getDate() < ref.getDate()) dif -= 1;
+    if (dif < meses) return '';
+    return `Peso medido em ${m[3]}/${m[2]}/${m[1]} (há ${dif} meses): confira antes de calcular doses.`;
 }
 
 /** Máscaras de digitação (só formato; quem valida é `validarPaciente`). Aceitam texto já formatado. */
