@@ -20,7 +20,7 @@ Página própria: `public/prescricao.html` (código em `public/src/prescricaoApp
 - **Histórico**: cada receita **impressa** vira um registro (data, ação, tipo, local, itens e o texto de prontuário). **"Copiar texto" não grava nada no histórico** (desde 28/10/2026), nem cadastra paciente avulso; só imprimir faz isso. Reimprimir a mesma receita atualiza o mesmo registro (id = id da receita + ação). Aparece no paciente e em "Últimas receitas" (aba Receita). Receita sem paciente cadastrado também entra em "Últimas receitas".
 - **Campo Nome é de busca**: ao digitar 2 letras ou mais na receita, aparecem os pacientes cadastrados (nome, idade, sexo, CPF). Escolher um preenche sexo, CPF, peso, altura, alergias, endereço e idade e liga a receita a ele. Se mudar o nome depois, o vínculo se desfaz e os dados do paciente anterior são limpos.
 - **Paciente avulso**: na aba Receita (ou em qualquer receita) dá para digitar só um nome, sem cadastro. Ao imprimir ou copiar, o sistema pergunta uma vez por receita se quer cadastrar esse paciente **só com o nome**; os dados se completam depois na aba Pacientes. Se já existe paciente com o mesmo nome, não pergunta (evita duplicar nem ligar a homônimo). As exigências da receita (CPF para controlados etc.) continuam as mesmas, cadastrado ou não.
-- Excluir o paciente apaga as receitas dele do histórico.
+- **Arquivar** (novembro/2026): o paciente some da busca e das sugestões, mas receitas, atestados e exames ficam. "Mostrar arquivados" na aba Pacientes os traz de volta; lá há **Reativar** e **Excluir de vez** (só para arquivado; apaga o histórico dele).
 - Lógica testável em `public/src/utils/pacientesMedico.js` (+ `.test.mjs`); gravação em `medicoSoloService.js`; teste de navegador com Firebase simulado em `tests/browser/prescricaoMedico.e2e.mjs`.
 - Ainda não existe: repetir/duplicar uma receita antiga dentro da tela (hoje dá para copiar o texto), nem importar pacientes de outra lista.
 
@@ -155,3 +155,12 @@ No módulo Prescrição a receita deixou de ser uma janela e passou a ocupar a p
 - Ao trocar o tipo, o texto é trocado pelo modelo do tipo; se o texto já foi editado, o app **pergunta antes** de substituir. Voltar para Atestado devolve o texto padrão do atestado.
 - Impressão, histórico (`atestados_emitidos`), Reimprimir, Copiar texto e modelos pessoais são os mesmos do atestado (o título impresso é o do tipo).
 - Código: `public/src/utils/documentosMedico.js` (textos e tipos; teste `documentosMedico.test.mjs`) e `CertificateModal` (`trocarTextoDoTipo`). Teste de navegador: `tests/browser/prescricaoMedico.e2e.mjs`.
+
+## Cadastro de pacientes, parte A (novembro/2026)
+- **Aviso de duplicata** ao salvar (`acharDuplicatas`, `utils/pacientesMedico.js`): mesmo CPF, mesmo CNS, ou mesmo nome com o mesmo nascimento (ou sem nascimento em um dos lados). Mostra quem é (nascimento, nome da mãe) e o médico escolhe salvar mesmo assim ou não. Nome igual com nascimento diferente não avisa (homônimos).
+- **Nome da mãe** (campo `nomeMae`, opcional) e **passaporte/país** (os campos já existiam no código, agora aparecem na tela). Nome da mãe aparece na lista e nas sugestões para separar homônimos.
+- **Máscaras** ao digitar CPF, CNS e telefone (`mascaraCpf`, `mascaraCns`, `mascaraTelefone`).
+- **Últimos pacientes mexidos** (8) aparecem na aba Pacientes enquanto a busca está vazia; as sugestões nos campos de receita, exames e atestado continuam só depois de digitar.
+- **Arquivar** no lugar de excluir (campo `arquivado`; ver acima). Arquivados não entram em `buscarPacientes` a menos que `{ arquivados: true }`.
+- Testes: `pacientesMedico.test.mjs` e `tests/browser/prescricaoMedico.e2e.mjs`. Sem mudança em regras do Firestore.
+- Próximas partes combinadas: alergia por substância com busca; peso/altura com data e aviso de peso antigo (6 meses); carregamento aos poucos se a lista crescer.

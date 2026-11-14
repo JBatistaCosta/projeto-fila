@@ -71,7 +71,7 @@ const receitasRef = (uid) => collection(db, 'user_profiles', uid, 'receitas_emit
 
 export async function listarPacientes(uid) {
     const snap = await getDocs(pacientesRef(uid));
-    return snap.docs.map(d => ({ id: d.id, ...normalizarPaciente(d.data()) }));
+    return snap.docs.map(d => ({ id: d.id, ...normalizarPaciente(d.data()), atualizadoMs: d.data().atualizado_em?.toMillis?.() || 0 }));
 }
 
 /** Cria (sem id) ou atualiza (com id) um paciente. Devolve o id. */
