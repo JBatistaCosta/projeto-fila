@@ -7,6 +7,7 @@ import { CertificateView } from './CertificateView.js';
 import { Toast } from './toast.js';
 import { institutionNow } from '../utils/helpers.js';
 import { diasPorExtenso } from '../utils/numeroExtenso.js';
+import { textoInicialDoTipo, TIPOS_EXTRAS } from '../utils/documentosMedico.js';
 import { escapeHtml as esc } from '../utils/escapeHtml.js';
 import { idadeParaTexto } from '../utils/idade.js';
 import { caminhoModelosAtestado, montarExportacaoAtestado, lerImportacaoAtestado, juntarCid } from '../utils/modelosAtestado.js';
@@ -125,6 +126,8 @@ export class CertificateModal {
         const body = header?.nextElementSibling;
         if (!card || !header || !footer || !body) return;
         card.id = 'cert-card';
+        const preset = this.container.querySelector('#cert-title-preset');
+        if (preset) for (const t of TIPOS_EXTRAS) { const o = document.createElement('option'); o.value = t.titulo; o.textContent = t.rotulo; preset.appendChild(o); }
         document.body.classList.add('cert-page-on');
         this._scrollAntes = window.scrollY;
         window.scrollTo(0, 0);
@@ -350,11 +353,26 @@ export class CertificateModal {
         this.quill.insertText(0, text);
     }
 
+    /** Médico sem unidade: ao escolher o tipo do documento, troca o texto inicial (pergunta antes se o texto já foi editado). */
+    trocarTextoDoTipo() {
+        if (!this.soloMode) return;
+        const titulo = this.container.querySelector('#cert-title-text')?.value;
+        if (this.isManuallyEdited) {
+            if (!window.confirm('Trocar o texto pelo modelo deste tipo de documento? O texto atual será perdido.')) return;
+            this.isManuallyEdited = false;
+        }
+        this.generateDefaultText();
+        // o atestado volta ao texto padrão; os outros tipos trazem lacunas ____ para o médico preencher
+        if (textoInicialDoTipo(titulo)) Toast.info('Texto inicial colocado: preencha as lacunas (____).');
+    }
+
     // ── Default text ─────────────────────────────────────────────────
     generateDefaultText() {
         if (this.isManuallyEdited) return;
 
-        const text = `ATESTO PARA FINS DE JUSTIFICATIVA DE FALTA QUE @{Nome do paciente} NECESSITA DE @{Dias de afastamento} DE AFASTAMENTO DE SUAS ATIVIDADES LABORAIS/ EDUCACIONAIS POR MOTIVO DE DOENÇA A CONTAR DO DIA @{Dia de início do afastamento}.`;
+        // Médico sem unidade: declaração, encaminhamento, laudo e relatório têm texto inicial próprio (utils/documentosMedico.js)
+        const proprio = this.soloMode ? textoInicialDoTipo(this.container?.querySelector('#cert-title-text')?.value) : null;
+        const text = proprio || `ATESTO PARA FINS DE JUSTIFICATIVA DE FALTA QUE @{Nome do paciente} NECESSITA DE @{Dias de afastamento} DE AFASTAMENTO DE SUAS ATIVIDADES LABORAIS/ EDUCACIONAIS POR MOTIVO DE DOENÇA A CONTAR DO DIA @{Dia de início do afastamento}.`;
         this.setEditorText(text);
         // Resetar flag — o setEditorText dispara text-change
         this.isManuallyEdited = false;
@@ -437,6 +455,7 @@ export class CertificateModal {
         if (titlePreset && titleText) {
             titlePreset.addEventListener('change', () => {
                 titleText.value = titlePreset.value;
+                this.trocarTextoDoTipo();
                 this.updatePreviewIfActive();
             });
             titleText.addEventListener('input', () => this.updatePreviewIfActive());

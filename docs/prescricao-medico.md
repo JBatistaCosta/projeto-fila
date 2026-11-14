@@ -148,3 +148,10 @@ No módulo Prescrição a receita deixou de ser uma janela e passou a ocupar a p
 - Todo modelo importado entra **"a conferir"**. Só você marca "Revisado" (botão na lista). Reimportar o mesmo modelo mantém o "revisado" se exames, CID e indicação não mudaram.
 - No pedido de exames (laboratório e imagem), o modelo aparece com 📋 (e "(a conferir)"). Ao adicionar, a justificativa e o CID são preenchidos **só se estiverem vazios**; o médico edita à vontade.
 - Testes: `examesCatalogo.test.mjs` (importar, mesclar, ida e volta) e `tests/browser/prescricaoMedico.e2e.mjs`.
+
+## Declaração de comparecimento e encaminhamento (novembro/2026)
+- No editor do atestado do médico (aba Atestado ou botão 📄 na receita), o menu **Tipo de Documento** ganhou **Declaração de comparecimento** e **Encaminhamento** (além de Atestado, Declaração, Laudo e Relatório, que já existiam). Só no módulo do médico; a unidade não mudou.
+- Cada tipo traz um **texto inicial** com as variáveis `@{...}` e lacunas `____` para o médico preencher (destino/especialidade, motivo, resumo clínico, horário...). É só estrutura: nenhum conteúdo clínico pronto. O CID-10 do encaminhamento vem de `@{CID10}` (campo CID do editor).
+- Ao trocar o tipo, o texto é trocado pelo modelo do tipo; se o texto já foi editado, o app **pergunta antes** de substituir. Voltar para Atestado devolve o texto padrão do atestado.
+- Impressão, histórico (`atestados_emitidos`), Reimprimir, Copiar texto e modelos pessoais são os mesmos do atestado (o título impresso é o do tipo).
+- Código: `public/src/utils/documentosMedico.js` (textos e tipos; teste `documentosMedico.test.mjs`) e `CertificateModal` (`trocarTextoDoTipo`). Teste de navegador: `tests/browser/prescricaoMedico.e2e.mjs`.
