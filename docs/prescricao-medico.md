@@ -170,3 +170,9 @@ No módulo Prescrição a receita deixou de ser uma janela e passou a ocupar a p
 - O campo continua **texto livre** e é a fonte de verdade ("Dipirona, Penicilinas"): receita, atestado e as regras clínicas (`parseAllergies`/`hasAllergy`) leem o mesmo texto, então nada mudou nelas.
 - Código: `utils/alergias.js` (`buscarAlergias`, `adicionarAlergia`, `listaAlergias`; testes `alergias.test.mjs`) e `ui/AlergiaPicker.js`. Sem mudança em regras do banco.
 - Ainda não existe: aviso ao prescrever um medicamento cujo ativo está nas alergias do paciente.
+
+## Peso e altura com data, aviso de peso antigo e alergia em vermelho (novembro/2026, parte C)
+- O paciente guarda `pesoData` e `alturaData` (AAAA-MM-DD). A data vira a de **hoje** quando peso/altura mudam, tanto ao salvar na aba Pacientes quanto ao imprimir/copiar uma receita com valor novo (`atualizarDatasMedidas`, `utils/pacientesMedico.js`). Valor igual mantém a data antiga. Pacientes antigos não têm data até o peso mudar.
+- **Aviso de peso antigo** (`avisoPesoAntigo`): peso medido há **6 meses ou mais** (`MESES_PESO_ANTIGO`) ou **sem data** gera um aviso amarelo na ficha do paciente e abaixo do campo Peso da receita (`showWeightNote`, `PrescriptionModal`), ao escolher o paciente ou abrir a receita já com ele. Só avisa, nunca bloqueia; some ao digitar outro peso.
+- **Alergia em vermelho**: campo Alergias da ficha, lista de pacientes e sugestões de paciente (receita, atestado, exames) mostram "⚠ Alergia: ..." em vermelho. A receita e o atestado já mostravam em vermelho.
+- Testes: `pacientesMedico.test.mjs` e `tests/browser/prescricaoMedico.e2e.mjs`. Sem mudança em regras do Firestore.

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { buscaPacienteValida, cpfValido, normalizarPaciente, validarPaciente, buscarPacientes, idadeTexto, dataBR, registroReceita, resumoItens, acharPorNome, incluirUsoContinuo, resolverUsoContinuo, normalizarUsoContinuo, editarUsoContinuo, mascaraCpf, mascaraCns, mascaraTelefone, acharDuplicatas, pacientesRecentes } from './pacientesMedico.js';
+import { buscaPacienteValida, cpfValido, normalizarPaciente, validarPaciente, buscarPacientes, idadeTexto, dataBR, registroReceita, resumoItens, acharPorNome, incluirUsoContinuo, resolverUsoContinuo, normalizarUsoContinuo, editarUsoContinuo, mascaraCpf, mascaraCns, mascaraTelefone, acharDuplicatas, pacientesRecentes, atualizarDatasMedidas, avisoPesoAntigo } from './pacientesMedico.js';
 
 test('cpfValido confere os dígitos verificadores', () => {
     assert.equal(cpfValido('529.982.247-25'), true);
@@ -183,4 +183,20 @@ test('arquivados não aparecem na busca (só quando pedido) nem nos recentes', (
     assert.deepEqual(pacientesRecentes(lista, 8).map((p) => p.id), ['c', 'a']);
     assert.equal(normalizarPaciente({ name: 'A', nomeMae: ' Rita ', arquivado: true }).nomeMae, 'Rita');
     assert.equal(normalizarPaciente({ name: 'A', arquivado: 'sim' }).arquivado, false);
+});
+
+test('datas de medição: peso/altura que mudam ganham a data de hoje; os iguais mantêm a antiga', () => {
+    const antigo = { weight: '70', pesoData: '2026-01-10', height: '170', alturaData: '2025-05-05' };
+    assert.deepEqual(atualizarDatasMedidas(antigo, { weight: '70', height: '171' }, '2026-11-14'), { pesoData: '2026-01-10', alturaData: '2026-11-14' });
+    assert.deepEqual(atualizarDatasMedidas({}, { weight: '8,5', height: '' }, '2026-11-14'), { pesoData: '2026-11-14', alturaData: '' });
+    assert.equal(atualizarDatasMedidas(antigo, { weight: '', height: '170' }, '2026-11-14').pesoData, '');
+});
+
+test('avisoPesoAntigo: 6 meses ou mais, ou sem data; em dia ou sem peso = vazio', () => {
+    const hoje = new Date(2026, 10, 14);   // 14/11/2026
+    assert.equal(avisoPesoAntigo({ weight: '70', pesoData: '2026-05-15' }, hoje), '');              // 5 meses e 30 dias
+    assert.match(avisoPesoAntigo({ weight: '70', pesoData: '2026-05-14' }, hoje), /14\/05\/2026 \(há 6 meses\)/);
+    assert.match(avisoPesoAntigo({ weight: '8', pesoData: '2025-03-01' }, hoje), /há 20 meses/);
+    assert.match(avisoPesoAntigo({ weight: '70' }, hoje), /sem data/);
+    assert.equal(avisoPesoAntigo({ weight: '', pesoData: '2020-01-01' }, hoje), '');
 });

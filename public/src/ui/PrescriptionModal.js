@@ -318,8 +318,19 @@ export class PrescriptionModal {
         input.addEventListener('keydown', (ev) => { if (ev.key === 'Escape') hide(); });
     }
 
+    /** Aviso embaixo do peso (ex.: peso medido há mais de 6 meses). Vazio remove. Só informa; não bloqueia. */
+    showWeightNote(text) {
+        const w = document.getElementById('presc-weight');
+        if (!w) return;
+        let n = document.getElementById('presc-weight-note');
+        if (!text) { n?.remove(); return; }
+        if (!n) { n = document.createElement('div'); n.id = 'presc-weight-note'; n.style.cssText = 'font-size:11px;color:#92400e;background:#fef3c7;border-radius:4px;padding:2px 6px;margin-top:2px'; w.parentElement.appendChild(n); }
+        n.textContent = '⚠ ' + text;
+    }
+
     /** Limpa os campos do paciente (menos o nome) ao trocar de paciente. */
     clearPatientFields() {
+        this.showWeightNote('');
         ['presc-gender', 'presc-cpf', 'presc-weight', 'presc-height', 'presc-allergies', 'presc-address', 'presc-passaporte', 'presc-passaporte-pais', 'presc-nocpf-mode'].forEach(id => {
             const el = document.getElementById(id);
             if (el && el.value) { el.value = ''; el.dispatchEvent(new Event('input', { bubbles: true })); el.dispatchEvent(new Event('change', { bubbles: true })); }
@@ -336,6 +347,7 @@ export class PrescriptionModal {
         set('presc-gender', p.gender);
         set('presc-cpf', p.cpf);
         set('presc-weight', p.weight);
+        this.showWeightNote(p.weightNote);
         set('presc-height', p.height);
         set('presc-allergies', p.allergies);
         set('presc-address', p.address);
@@ -871,6 +883,8 @@ export class PrescriptionModal {
 
     bindEvents() {
         ligarBuscaAlergia(document.getElementById('presc-allergies'));
+        this.showWeightNote(this.patientData?.weightNote);
+        document.getElementById('presc-weight')?.addEventListener('input', () => this.showWeightNote(''));   // digitou outro peso: o aviso deixa de valer
         const close = () => {
             if (this._outsideClickListener) {
                 document.removeEventListener('click', this._outsideClickListener);
