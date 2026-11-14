@@ -164,3 +164,9 @@ No módulo Prescrição a receita deixou de ser uma janela e passou a ocupar a p
 - **Arquivar** no lugar de excluir (campo `arquivado`; ver acima). Arquivados não entram em `buscarPacientes` a menos que `{ arquivados: true }`.
 - Testes: `pacientesMedico.test.mjs` e `tests/browser/prescricaoMedico.e2e.mjs`. Sem mudança em regras do Firestore.
 - Próximas partes combinadas: alergia por substância com busca; peso/altura com data e aviso de peso antigo (6 meses); carregamento aos poucos se a lista crescer.
+
+## Alergia por substância (novembro/2026, parte B)
+- Abaixo do campo **Alergias** (aba Pacientes e identificação da receita, módulo do médico e da unidade) há a caixa "🔎 Buscar substância". Digitando 2 letras aparecem **ativos do catálogo** (`active_catalog`, só ativos, sem associações) e algumas **classes comuns** (penicilinas, cefalosporinas, sulfa, AINEs, látex, contraste iodado...; lista curta `ALERGIAS_COMUNS` em `utils/alergias.js`, ajustável). Clicar soma o nome ao campo, sem repetir; "Nega" some ao incluir uma alergia.
+- O campo continua **texto livre** e é a fonte de verdade ("Dipirona, Penicilinas"): receita, atestado e as regras clínicas (`parseAllergies`/`hasAllergy`) leem o mesmo texto, então nada mudou nelas.
+- Código: `utils/alergias.js` (`buscarAlergias`, `adicionarAlergia`, `listaAlergias`; testes `alergias.test.mjs`) e `ui/AlergiaPicker.js`. Sem mudança em regras do banco.
+- Ainda não existe: aviso ao prescrever um medicamento cujo ativo está nas alergias do paciente.

@@ -225,6 +225,17 @@ await pg.uncheck('#ver-arquivados');
 assert.deepEqual(await pg.locator('#lista-pac .local b').allTextContents(), ['José da Conceição']);
 step('arquivar tira da busca, "mostrar arquivados" e reativar devolvem');
 
+// Parte B: alergia por substância
+await pg.evaluate(() => { globalThis.__fs.set('active_catalog/a_dipirona', { kind: 'ativo', nome: 'Dipirona' }); globalThis.__fs.set('active_catalog/a_penicilina_g', { kind: 'ativo', nome: 'Penicilina G' }); });
+await pg.click('#btn-novo-pac');
+await pg.locator('input[placeholder^="🔎 Buscar substância"]').fill('dipir');
+await pg.locator('[data-nome="Dipirona"]').click();
+await pg.locator('input[placeholder^="🔎 Buscar substância"]').fill('penicilin');
+await pg.locator('[data-nome="Penicilinas"]').click();
+assert.equal(await pg.inputValue('#pc-allergies'), 'Dipirona, Penicilinas');
+await pg.click('#btn-fechar-pac');
+step('alergia por substância: busca no catálogo e soma ao campo (sem repetir)');
+
 await abrirPac('José');
 await pg.click('#btn-receita-pac');
 await pg.locator('#presc-name').waitFor();

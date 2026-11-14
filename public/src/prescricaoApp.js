@@ -17,6 +17,7 @@ import {
 } from './services/medicoSoloService.js';
 import { validarLocal, validarProfissional, localParaConfig, escolherLocal, normalizarLocal, dadosParaReceita } from './utils/locaisMedico.js';
 import { validarImagem, reduzirImagem } from './utils/imagemLogo.js';
+import { ligarBuscaAlergia } from './ui/AlergiaPicker.js';
 import { validarPaciente, normalizarPaciente, buscarPacientes, buscaPacienteValida, acharPorNome, idadeTexto, dataBR, registroReceita, registroAtestado, registroExame, nomesDosExames, resumoItens, incluirUsoContinuo, resolverUsoContinuo, editarUsoContinuo, acharDuplicatas, pacientesRecentes, mascaraCpf, mascaraCns, mascaraTelefone } from './utils/pacientesMedico.js';
 import { paginar } from './utils/paginacao.js';
 
@@ -481,6 +482,7 @@ function ligar() {
         const nome = el('ex-paciente').value.trim();
         novoExame({ tipo: t === 'img' ? 'imagem' : 'lab', cadastrado: acharPorNome(app.pacientes, nome), nome });
     }));
+    ligarBuscaAlergia(el('pc-allergies'));
     ligarBuscaPaciente('ex-paciente');
     ligarBuscaPaciente('at-paciente');
     el('btn-novo-atestado')?.addEventListener('click', () => {
