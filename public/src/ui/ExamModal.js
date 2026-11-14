@@ -175,7 +175,7 @@ export class ExamModal {
             const pacotes = buscarPacotes(ExamModal._pacotes || [], input.value, 'imagem');
             list._pacotes = pacotes;
             const htmlPacotes = pacotes.map((pk, i) => `<div class="px-3 py-1.5 hover:bg-amber-100 bg-amber-50 cursor-pointer border-b border-amber-200 text-xs" data-pk="${i}">
-                        <b>📦 ${esc(pk.n)}</b> <span class="text-gray-500">(${pk.t.length} exames — clique para adicionar todos)</span></div>`).join('');
+                        <b>${pk.k === 'modelo' ? '📋' : '📦'} ${esc(pk.n)}</b>${pk.k === 'modelo' && !pk.rev ? ' <span class="text-amber-700">(a conferir)</span>' : ''} <span class="text-gray-500">(${pk.t.length} exames — clique para adicionar todos)</span></div>`).join('');
             list.innerHTML = htmlPacotes + (achados.length
                 ? achados.map((x, i) => `<div class="px-3 py-1.5 hover:bg-purple-50 cursor-pointer border-b border-gray-100 text-xs" data-i="${i}">
                         <span class="text-[10px] font-black px-1 rounded bg-purple-100 text-purple-800">${esc(x.e[4])}</span> ${esc(x.e[1])}
@@ -199,6 +199,12 @@ export class ExamModal {
                     novos++;
                 }
                 this.refreshPendingList();
+                if (pacote.k === 'modelo') {   // modelo de protocolo: preenche CID e justificativa se estiverem vazios (o médico pode editar)
+                    const cidEl = this.container.querySelector('#exam-modal-cid');
+                    const justEl = this.container.querySelector('#exam-modal-justification');
+                    if (cidEl && !cidEl.value.trim() && pacote.cid?.length) cidEl.value = pacote.cid.join(', ');
+                    if (justEl && !justEl.value.trim() && pacote.d) justEl.value = pacote.d;
+                }
                 input.value = '';
                 fechar();
                 Toast.success(novos ? `Pacote "${pacote.n}": ${novos} exame(s) adicionado(s).` : `Pacote "${pacote.n}": os exames já estavam na lista.`);

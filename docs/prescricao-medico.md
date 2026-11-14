@@ -140,3 +140,11 @@ No módulo Prescrição a receita deixou de ser uma janela e passou a ocupar a p
 - Pendente (próxima etapa): lateralidade e incidências como **complemento** (lado, incidências, observação) com troca automática do TUSS quando houver código específico (regra cadastrada à mão por exame).
 - Testes: `utils/examesCatalogo.test.mjs`; navegador: `tests/browser/prescricaoMedico.e2e.mjs`.
 - A busca (Super Admin e pedidos de laboratório e imagem) também olha o **nome do procedimento SIGTAP** (ex.: "ressonância" acha o exame pelo nome SUS).
+
+## Modelos de protocolo de exames (conjuntos com indicação e CID-10)
+- Um **modelo** é um pacote de exames (ver "Pacotes") com campos a mais: `k:'modelo'`, `d` (indicação), `cid` (CID-10), `fonte`, `falt` (exames do protocolo sem código no catálogo) e `rev` (revisado por você). Fica em `exam_catalog/pacotes`.
+- Os modelos são **gerados por IA em outra conversa** (especificação, validador e exemplo em `/mnt/project-files/exames-indicacoes/modelos/`) e importados em Super Admin › Catálogo › Exames TUSS/SUS › "Importar modelos de protocolo (.json)".
+- Na importação (`importarModelos` em `utils/examesCatalogo.js`): TUSS que não existe no catálogo **recusa o modelo**; CID-10 em formato errado ou que não está no catálogo oficial (`official_cid10_catalog`, conferido por `conferirCid10`) é **removido com aviso**; mínimo de 2 exames. Nada vai ao banco sem clicar em Publicar.
+- Todo modelo importado entra **"a conferir"**. Só você marca "Revisado" (botão na lista). Reimportar o mesmo modelo mantém o "revisado" se exames, CID e indicação não mudaram.
+- No pedido de exames (laboratório e imagem), o modelo aparece com 📋 (e "(a conferir)"). Ao adicionar, a justificativa e o CID são preenchidos **só se estiverem vazios**; o médico edita à vontade.
+- Testes: `examesCatalogo.test.mjs` (importar, mesclar, ida e volta) e `tests/browser/prescricaoMedico.e2e.mjs`.

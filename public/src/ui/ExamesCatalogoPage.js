@@ -9,7 +9,7 @@
 
 import {
     construirCatalogos, comparar, resumo, buscar, preservarManuais, susValido, paraCsv,
-    nomeDoPedido, normalizarApelidos, validarPacote, novoIdPacote,
+    nomeDoPedido, normalizarApelidos, validarPacote, novoIdPacote, importarModelos, mesclarModelos,
 } from '../utils/examesCatalogo.js';
 
 const esc = (s) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
@@ -28,7 +28,8 @@ export class ExamesCatalogoPage {
         this.erro = '';
         this.busca = { tipo: 'lab', texto: '', filtro: 'todos' };
         this.pacotes = [];
-        this.pacForm = null;   // pacote em edição: { id, n, a, tp, t: [] }
+        this.pacForm = null;   // pacote em edição: { id, n, a, tp, t: [], k, d, cid, fonte, rev, falt }
+        this.previaModelos = null;   // { modelos, erros, avisos } aguardando Publicar
     }
 
     async servicos() {
@@ -36,7 +37,7 @@ export class ExamesCatalogoPage {
             const s = await import('../services/catalogoExamesService.js');
             this.servicosInjetados = {
                 carregar: () => s.carregarCatalogoExames({ recarregar: true }),
-                publicar: s.publicarCatalogo, publicarPacotes: s.publicarPacotes, restaurar: s.restaurarEmbutido, embutido: s.embutido,
+                publicar: s.publicarCatalogo, publicarPacotes: s.publicarPacotes, conferirCid10: s.conferirCid10, restaurar: s.restaurarEmbutido, embutido: s.embutido,
             };
         }
         return this.servicosInjetados;
@@ -124,10 +125,12 @@ export class ExamesCatalogoPage {
     htmlPacotes() {
         const lista = this.pacotes.length
             ? this.pacotes.map((p) => `<div class="flex items-center gap-2 text-xs py-1 border-t border-slate-700" data-pacote="${esc(p.id)}">
-                <span class="flex-1"><b class="text-white">📦 ${esc(p.n)}</b> <span class="text-slate-400">${p.tp === 'lab' ? 'laboratório' : 'imagem'} · ${p.t.length} exames${p.a.length ? ' · apelidos: ' + esc(p.a.join(', ')) : ''}</span></span>
+                <span class="flex-1"><b class="text-white">${p.k === 'modelo' ? '📋' : '📦'} ${esc(p.n)}</b> <span class="text-slate-400">${p.tp === 'lab' ? 'laboratório' : 'imagem'} · ${p.t.length} exames${p.a.length ? ' · apelidos: ' + esc(p.a.join(', ')) : ''}${p.cid?.length ? ' · CID-10: ' + esc(p.cid.join(', ')) : ''}</span>
+                    ${p.k === 'modelo' ? `<span data-rev="${esc(p.id)}" class="ml-1 px-1.5 rounded ${p.rev ? 'bg-emerald-700 text-white' : 'bg-amber-600 text-white'}">${p.rev ? 'revisado' : 'a conferir'}</span>` : ''}</span>
+                ${p.k === 'modelo' ? `<button data-pk-rev="${esc(p.id)}" class="px-2 py-0.5 rounded bg-slate-700 hover:bg-slate-600 text-white">${p.rev ? 'Desmarcar revisão' : 'Marcar revisado'}</button>` : ''}
                 <button data-pk-editar="${esc(p.id)}" class="px-2 py-0.5 rounded bg-slate-700 hover:bg-slate-600 text-white">Editar</button>
                 <button data-pk-excluir="${esc(p.id)}" class="px-2 py-0.5 rounded bg-rose-700 hover:bg-rose-600 text-white">Excluir</button></div>`).join('')
-            : '<div class="text-xs text-slate-500">Nenhum pacote ainda.</div>';
+            : '<div class="text-xs text-slate-500">Nenhum pacote ou modelo ainda.</div>';
         const f = this.pacForm;
         const form = f ? `<div class="mt-2 p-3 rounded-lg bg-slate-900/60 border border-slate-600 space-y-2" data-pk-form>
                 <div class="flex flex-wrap gap-2 text-sm">
@@ -135,15 +138,20 @@ export class ExamesCatalogoPage {
                     <select id="pk-tipo" ${f.t.length ? 'disabled' : ''} class="px-2 py-1 rounded bg-slate-900 border border-slate-600 text-white">
                         <option value="lab"${f.tp === 'lab' ? ' selected' : ''}>Laboratório</option><option value="imagem"${f.tp === 'imagem' ? ' selected' : ''}>Imagem</option></select></div>
                 <input id="pk-apel" value="${esc(f.a)}" placeholder="apelidos de busca, separados por vírgula" class="w-full px-2 py-1 rounded bg-slate-900 border border-slate-600 text-slate-200 text-sm">
+                <input id="pk-ind" value="${esc(f.d || '')}" placeholder="Indicação (texto que vai na justificativa do pedido)" class="w-full px-2 py-1 rounded bg-slate-900 border border-slate-600 text-slate-200 text-sm">
+                <input id="pk-cid" value="${esc((f.cid || []).join(', '))}" placeholder="CID-10 do modelo, separados por vírgula (ex.: E11.9, I10)" class="w-full px-2 py-1 rounded bg-slate-900 border border-slate-600 text-slate-200 text-sm">
                 <input id="pk-busca" placeholder="Buscar exame para incluir (nome, apelido, TUSS ou SUS)" class="w-full px-2 py-1 rounded bg-slate-900 border border-slate-600 text-white text-sm">
                 <div id="pk-resultados"></div>
                 <div id="pk-incluidos">${this.htmlIncluidos()}</div>
                 <div class="flex gap-2 text-sm"><button id="pk-salvar" class="px-3 py-1.5 rounded bg-emerald-600 hover:bg-emerald-500 text-white">Salvar pacote</button>
                     <button id="pk-cancelar" class="px-3 py-1.5 rounded bg-slate-700 hover:bg-slate-600 text-white">Cancelar</button></div></div>`
-            : '<button id="pk-novo" class="mt-2 px-3 py-1.5 rounded bg-sky-600 hover:bg-sky-500 text-white text-sm">+ Novo pacote</button>';
+            : `<div class="mt-2 flex flex-wrap gap-2 items-center"><button id="pk-novo" class="px-3 py-1.5 rounded bg-sky-600 hover:bg-sky-500 text-white text-sm">+ Novo pacote</button>
+                <label class="px-3 py-1.5 rounded bg-slate-700 hover:bg-slate-600 text-white text-sm cursor-pointer">Importar modelos de protocolo (.json)…
+                    <input id="md-arquivo" type="file" accept=".json,application/json" style="display:none"></label></div>${this.htmlPreviaModelos()}'`;
         return `<div class="rounded-xl border border-slate-700 bg-slate-800/60 p-4 space-y-1" data-pacotes>
             <div class="font-bold text-white">Pacotes de pedido</div>
-            <div class="text-xs text-slate-500">Um nome que adiciona vários exames de uma vez (ex.: Perfil lipídico, Coagulograma completo). O médico pode tirar o que não quiser depois.</div>
+            <div class="text-xs text-slate-500">Um nome que adiciona vários exames de uma vez (ex.: Perfil lipídico, Coagulograma completo). O médico pode tirar o que não quiser depois.
+                <b>📋 Modelos de protocolo</b> são pacotes com indicação e CID-10 (gerados por IA, entram "a conferir" até você marcar como revisado); ao usá-los, a justificativa e o CID do pedido são preenchidos se estiverem vazios.</div>
             ${lista}${form}</div>`;
     }
 
@@ -162,16 +170,59 @@ export class ExamesCatalogoPage {
         if (v('#pk-nome') != null) f.n = v('#pk-nome');
         if (v('#pk-apel') != null) f.a = v('#pk-apel');
         if (v('#pk-tipo') != null) f.tp = v('#pk-tipo');
+        if (v('#pk-ind') != null) f.d = v('#pk-ind');
+        if (v('#pk-cid') != null) f.cid = v('#pk-cid');
+    }
+
+    htmlPreviaModelos() {
+        const m = this.previaModelos;
+        if (!m) return '';
+        return `<div class="mt-2 p-3 rounded-lg bg-slate-900/60 border border-slate-600 text-xs space-y-1" data-md-previa>
+            <div class="text-slate-200"><b>${m.modelos.length}</b> modelo(s) prontos para importar · ${m.erros.length} recusado(s) · ${m.avisos.length} aviso(s)</div>
+            ${m.erros.map((e) => `<div class="text-rose-300" data-md-erro>✗ ${esc(e)}</div>`).join('')}
+            ${m.avisos.map((e) => `<div class="text-amber-300" data-md-aviso>! ${esc(e)}</div>`).join('')}
+            ${m.modelos.map((x) => `<div class="text-slate-300">📋 ${esc(x.n)} (${x.tp === 'lab' ? 'lab' : 'imagem'}, ${x.t.length} exames${x.cid.length ? ', CID-10: ' + esc(x.cid.join(', ')) : ''})</div>`).join('')}
+            <div class="flex gap-2 text-sm pt-1">${m.modelos.length ? '<button id="md-publicar" class="px-3 py-1.5 rounded bg-emerald-600 hover:bg-emerald-500 text-white">Publicar modelos (a conferir)</button>' : ''}
+                <button id="md-cancelar" class="px-3 py-1.5 rounded bg-slate-700 hover:bg-slate-600 text-white">Cancelar</button></div></div>`;
+    }
+
+    async importarModelosArquivo(arquivo) {
+        if (!arquivo) return;
+        this.erro = ''; this.mensagem = '';
+        try {
+            const lista = JSON.parse(await arquivo.text());
+            const sv = await this.servicos();
+            const cids = [...new Set((Array.isArray(lista) ? lista : []).flatMap((m) => (Array.isArray(m?.cid10) ? m.cid10 : []).map((c) => String(c).trim().toUpperCase())))];
+            let cidOk = null;
+            if (sv.conferirCid10 && cids.length) { try { cidOk = await sv.conferirCid10(cids); } catch (e) { this.erro = 'Não consegui conferir os CID-10 no catálogo oficial (' + (e?.message || e) + '). Só o formato foi conferido.'; } }
+            this.previaModelos = importarModelos(lista, { lab: this.estado.lab.itens, imagem: this.estado.imagem.itens }, cidOk);
+        } catch (e) { this.previaModelos = null; this.erro = 'Arquivo inválido: ' + (e?.message || e); }
+        this.desenhar();
+    }
+
+    async publicarModelos() {
+        const m = this.previaModelos;
+        if (!m?.modelos.length) return;
+        const lista = mesclarModelos(this.pacotes, m.modelos);
+        this.previaModelos = null;
+        await this.gravarPacotes(lista, `${m.modelos.length} modelo(s) publicado(s), a conferir.`);
     }
 
     ligarPacotes() {
         const q = (s) => this.el.querySelector(s);
         q('#pk-novo')?.addEventListener('click', () => { this.pacForm = { id: novoIdPacote(), n: '', a: '', tp: 'lab', t: [] }; this.desenhar(); });
+        q('#md-arquivo')?.addEventListener('change', (ev) => this.importarModelosArquivo(ev.target.files?.[0]));
+        q('#md-publicar')?.addEventListener('click', () => this.publicarModelos());
+        q('#md-cancelar')?.addEventListener('click', () => { this.previaModelos = null; this.desenhar(); });
+        this.el.querySelectorAll('[data-pk-rev]').forEach((b) => b.addEventListener('click', () => {
+            const id = b.dataset.pkRev;
+            this.gravarPacotes(this.pacotes.map((p) => (p.id === id ? { ...p, rev: !p.rev } : p)), 'Revisão atualizada.');
+        }));
         q('#pk-cancelar')?.addEventListener('click', () => { this.pacForm = null; this.desenhar(); });
         q('#pk-salvar')?.addEventListener('click', () => this.salvarPacote());
         this.el.querySelectorAll('[data-pk-editar]').forEach((b) => b.addEventListener('click', () => {
             const p = this.pacotes.find((x) => x.id === b.dataset.pkEditar);
-            if (p) { this.pacForm = { id: p.id, n: p.n, a: p.a.join(', '), tp: p.tp, t: [...p.t] }; this.desenhar(); }
+            if (p) { this.pacForm = { id: p.id, n: p.n, a: p.a.join(', '), tp: p.tp, t: [...p.t], k: p.k, d: p.d || '', cid: (p.cid || []).join(', '), fonte: p.fonte, rev: p.rev, falt: p.falt }; this.desenhar(); }
         }));
         this.el.querySelectorAll('[data-pk-excluir]').forEach((b) => b.addEventListener('click', () => this.excluirPacote(b.dataset.pkExcluir)));
         q('#pk-busca')?.addEventListener('input', (ev) => {
@@ -201,7 +252,8 @@ export class ExamesCatalogoPage {
     async salvarPacote() {
         this.lerFormPacote();
         const f = this.pacForm;
-        const pacote = { id: f.id, n: f.n.trim(), tp: f.tp, t: f.t, a: normalizarApelidos(f.a) };
+        const pacote = { id: f.id, n: f.n.trim(), tp: f.tp, t: f.t, a: normalizarApelidos(f.a), k: f.k, d: f.d, cid: f.cid, fonte: f.fonte, rev: f.rev, falt: f.falt };
+        if (!pacote.k && (String(pacote.d || '').trim() || String(pacote.cid || '').trim())) pacote.k = 'modelo';
         const erros = validarPacote(pacote, { lab: this.estado.lab.itens, imagem: this.estado.imagem.itens });
         if (erros.length) { this.erro = erros.join(' '); return this.desenhar(); }
         const lista = this.pacotes.some((p) => p.id === pacote.id) ? this.pacotes.map((p) => (p.id === pacote.id ? pacote : p)) : [...this.pacotes, pacote];

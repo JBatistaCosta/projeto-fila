@@ -11,7 +11,7 @@ import { Toast } from './toast.js';
 import { escapeHtml as esc } from '../utils/escapeHtml.js';
 import { LAB_FREQUENTES, LAB_CATALOGO } from '../data/examesLabTuss.js';
 import { catalogoParaTelas } from '../services/catalogoExamesService.js';
-import { buscarPacotes } from '../utils/examesCatalogo.js';
+import { buscarPacotes, textoIndicacao } from '../utils/examesCatalogo.js';
 
 // ─── Catálogo de exames com código TUSS (ANS) e SUS (SIGTAP) ────────────────
 // Dados gerados da tabela oficial por scripts/gerarExamesTuss.py (public/src/data/examesLabTuss.js).
@@ -572,7 +572,7 @@ export class LabExamModal {
             const porTuss = new Map(ALL_EXAMS_FLAT.map(e => [e.tuss, e]));
             const htmlPacotes = pacotes.map(pk => `
                 <div class="flex items-center gap-2 text-xs py-1.5 px-2 bg-amber-50 border border-amber-200 rounded mb-1" data-pacote="${esc(pk.id)}">
-                    <span class="flex-1"><b>📦 ${esc(pk.n)}</b> <span class="text-gray-500">(${pk.t.length} exames: ${esc(pk.t.map(c => porTuss.get(c)?.name || c).join(', '))})</span></span>
+                    <span class="flex-1"><b>${pk.k === 'modelo' ? '📋' : '📦'} ${esc(pk.n)}</b>${pk.k === 'modelo' && !pk.rev ? ' <span class="text-amber-700">(a conferir)</span>' : ''} <span class="text-gray-500">(${pk.t.length} exames: ${esc(pk.t.map(c => porTuss.get(c)?.name || c).join(', '))})</span></span>
                     <button type="button" class="px-2 py-0.5 rounded bg-amber-500 hover:bg-amber-600 text-white font-bold" onclick="window._labAddPacote('${esc(pk.id)}')">Adicionar todos</button>
                 </div>`).join('');
             if (!results.length && !pacotes.length) {
@@ -600,6 +600,11 @@ export class LabExamModal {
                 novos++;
             }
             this._refreshSelectedList();
+            if (pk.k === 'modelo') {   // modelo de protocolo: preenche a justificativa/CID se estiver vazia (o médico pode editar)
+                const j = this.container.querySelector('#lab-justification');
+                const txt = textoIndicacao(pk);
+                if (j && !j.value.trim() && txt) j.value = txt;
+            }
             Toast.success(novos ? `Pacote "${pk.n}": ${novos} exame(s) adicionado(s).` : `Pacote "${pk.n}": os exames já estavam na lista.`);
         };
 
