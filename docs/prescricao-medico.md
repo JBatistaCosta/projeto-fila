@@ -176,3 +176,8 @@ No módulo Prescrição a receita deixou de ser uma janela e passou a ocupar a p
 - **Aviso de peso antigo** (`avisoPesoAntigo`): peso medido há **6 meses ou mais** (`MESES_PESO_ANTIGO`) ou **sem data** gera um aviso amarelo na ficha do paciente e abaixo do campo Peso da receita (`showWeightNote`, `PrescriptionModal`), ao escolher o paciente ou abrir a receita já com ele. Só avisa, nunca bloqueia; some ao digitar outro peso.
 - **Alergia em vermelho**: campo Alergias da ficha, lista de pacientes e sugestões de paciente (receita, atestado, exames) mostram "⚠ Alergia: ..." em vermelho. A receita e o atestado já mostravam em vermelho.
 - Testes: `pacientesMedico.test.mjs` e `tests/browser/prescricaoMedico.e2e.mjs`. Sem mudança em regras do Firestore.
+
+## Aviso de alergia ao prescrever (novembro/2026)
+- Ao adicionar um medicamento, e ao imprimir/copiar, a receita confere o item com as alergias do paciente (`alergiasDoItem`, `utils/alergias.js`; `_avisarAlergia` em `PrescriptionModal`). Bate se o **ativo** é o mesmo (nome ou `ativos_ids` do catálogo) ou se é de uma **classe** citada na alergia (penicilinas, cefalosporinas, sulfa, AINEs, macrolídeos, quinolonas: radicais em `RADICAIS_CLASSE`).
+- **Só avisa** (mensagem laranja "Paciente com alergia a X: confira ..."), nunca bloqueia. Observações e texto "Nega" não geram aviso.
+- `RADICAIS_CLASSE` é uma lista curta e **a conferir** pelo médico responsável; alergia cruzada real é mais ampla, e medicamento sem ativo no catálogo (texto livre) só é pego pelo nome digitado. Vale também na receita da unidade.

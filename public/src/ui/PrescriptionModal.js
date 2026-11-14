@@ -24,6 +24,7 @@ import {
 } from '../services/medicationSearchService.js';
 import { matchCatalog } from '../utils/genericSearch.js';
 import { ligarBuscaAlergia } from './AlergiaPicker.js';
+import { alergiasDoItem } from '../utils/alergias.js';
 import { escapeHtml as esc } from '../utils/escapeHtml.js';
 import { isStandardizedForInstitution } from '../utils/standardization.js';
 import { inferPrescUnit, composeTotalString, parseTotalString } from '../utils/prescUnits.js';
@@ -270,6 +271,7 @@ export class PrescriptionModal {
         this.updateRequirementsNote();
         const r = this.checkRequirements();
         if (!r.ok) { Toast.error(r.problems[0]); return false; }
+        (this.items || []).forEach(i => this._avisarAlergia(i));   // receita aberta do histórico/uso contínuo não passa por _insertItem
         return true;
     }
 
@@ -512,6 +514,13 @@ export class PrescriptionModal {
         } else {
             this.items.push(item);
         }
+        this._avisarAlergia(item);
+    }
+
+    /** Só avisa (nunca bloqueia): o medicamento tem o mesmo ativo, ou ativo da classe, de uma alergia do paciente. */
+    _avisarAlergia(item) {
+        const achadas = alergiasDoItem(item, document.getElementById('presc-allergies')?.value || '');
+        if (achadas.length) Toast.warning(`⚠ Paciente com alergia a ${achadas.join(', ')}: confira "${item.name}" antes de prescrever.`);
     }
 
     /** Mostra só a busca (recolhido) ou o painel inteiro, conforme o modo e o que já foi escolhido. */
