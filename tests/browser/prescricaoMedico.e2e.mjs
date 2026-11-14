@@ -506,6 +506,18 @@ assert.equal((await fs_('user_profiles/u1/atestados_emitidos/')).length, 1);
 await pg.click('#btn-cancel-cert');
 step('atestado sem nome é bloqueado; com modo teste imprime e não grava nada');
 
+// declaração e encaminhamento: tipos do mesmo editor, com texto inicial próprio e lacunas
+await pg.fill('#at-paciente', ''); await pg.click('#btn-novo-atestado');
+await pg.locator('#cert-patient-name').waitFor();
+assert.deepEqual(await pg.locator('#cert-title-preset option').allTextContents(), ['Atestado (Padrão)', 'Declaração', 'Laudo', 'Relatório', 'Declaração de comparecimento', 'Encaminhamento']);
+await pg.selectOption('#cert-title-preset', 'ENCAMINHAMENTO MÉDICO');
+assert.equal(await pg.inputValue('#cert-title-text'), 'ENCAMINHAMENTO MÉDICO');
+await pg.waitForFunction(() => /ENCAMINHO @\{Nome do paciente\}/.test(document.querySelector('#cert-quill-editor').textContent));
+await pg.selectOption('#cert-title-preset', 'ATESTADO MÉDICO');
+await pg.waitForFunction(() => /ATESTO PARA FINS/.test(document.querySelector('#cert-quill-editor').textContent));
+await pg.click('#btn-cancel-cert');
+step('atestado: tipos Declaração de comparecimento e Encaminhamento trazem texto inicial próprio (e voltam ao atestado)');
+
 // Pedido de exames do médico: laboratório e imagem, histórico, reimprimir; nome obrigatório
 await aba('Exames');
 await pg.focus('#ex-paciente');
