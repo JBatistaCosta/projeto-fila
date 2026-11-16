@@ -689,17 +689,33 @@ function exportarPaciente(p) {
     setTimeout(() => URL.revokeObjectURL(a.href), 1000);
 }
 
-/** Privacidade: parado por 10 minutos, a busca e a ficha aberta somem da tela. */
-const MINUTOS_INATIVO = 10;
+/** Privacidade: parado por 10 minutos, a busca e a ficha aberta somem da tela. Um minuto antes aparece um aviso; qualquer toque cancela. */
+app.inativoMs = 10 * 60 * 1000;
+app.avisoInativoMs = 60 * 1000;   // quanto tempo antes de fechar o aviso aparece (o teste de navegador encurta os dois)
 let _tempoInativo = null;
+let _tempoAviso = null;
+const haAlgoAberto = () => !!(app.buscaAplicada || app.busca || app.pacienteSel);
+function tirarAvisoInatividade() { document.getElementById('aviso-inatividade')?.remove(); }
 function reiniciarInatividade() {
-    clearTimeout(_tempoInativo);
+    clearTimeout(_tempoInativo); clearTimeout(_tempoAviso);
+    tirarAvisoInatividade();
+    _tempoAviso = setTimeout(() => {
+        if (!haAlgoAberto() || app.aba !== 'pacientes') return;
+        const caixa = document.createElement('div');
+        caixa.id = 'aviso-inatividade';
+        caixa.setAttribute('role', 'alert');
+        caixa.style.cssText = 'position:fixed;left:50%;bottom:20px;transform:translateX(-50%);z-index:9999;background:#fef3c7;border:1px solid #f59e0b;color:#92400e;border-radius:10px;padding:10px 14px;box-shadow:0 6px 18px rgba(0,0,0,.2);font-size:14px;max-width:92vw';
+        caixa.innerHTML = `⏳ Esta tela fecha em ${Math.round(app.avisoInativoMs / 1000)} segundos por inatividade, para proteger os dados dos pacientes. Alterações não salvas se perdem. <button class="btn prim" type="button" id="btn-continuar-inativo" style="margin-left:8px">Continuar</button>`;
+        document.body.appendChild(caixa);
+    }, Math.max(0, app.inativoMs - app.avisoInativoMs));
     _tempoInativo = setTimeout(() => {
-        if (!app.buscaAplicada && !app.busca && !app.pacienteSel) return;
+        tirarAvisoInatividade();
+        if (!haAlgoAberto()) return;
         app.busca = ''; app.buscaAplicada = ''; app.pacienteSel = null; app.historico = []; app.atestadosPac = []; app.examesPac = [];
         if (app.aba === 'pacientes') { desenhar(); Toast.info('Busca encerrada por inatividade, para proteger os dados dos pacientes.', 6000); }
-    }, MINUTOS_INATIVO * 60 * 1000);
+    }, app.inativoMs);
 }
+app.reiniciarInatividade = reiniciarInatividade;   // alça de teste
 ['pointerdown', 'keydown', 'scroll'].forEach(ev => document.addEventListener(ev, reiniciarInatividade, { passive: true, capture: true }));
 reiniciarInatividade();
 

@@ -223,6 +223,19 @@ await pg.evaluate(() => { window.__prescricao.pacientes = window.__prescricao.pa
 await buscar('');
 step('busca explícita: nome da mãe, nascimento, paginação de 10 e CPF antigo formatado');
 
+// inatividade: avisa antes de fechar; tocar cancela; parado, a busca e a ficha somem
+await pg.evaluate(() => { const a = window.__prescricao; a.inativoMs = 1600; a.avisoInativoMs = 900; a.reiniciarInatividade(); });
+await buscar('jose conceicao');   // (a digitação também reinicia o relógio)
+await pg.locator('#aviso-inatividade').waitFor({ timeout: 3000 });
+await pg.click('#btn-continuar-inativo');
+assert.equal(await pg.locator('#aviso-inatividade').count(), 0);
+assert.equal(await pg.locator('#lista-pac .local').count(), 1);   // tocar em Continuar mantém a busca
+await pg.locator('#aviso-inatividade').waitFor({ timeout: 3000 });   // parado de novo: avisa
+await pg.waitForFunction(() => !document.querySelector('#aviso-inatividade') && !document.querySelector('#lista-pac .local'), null, { timeout: 4000 });
+assert.match(await pg.locator('#lista-pac').textContent(), /Digite ao menos 3 letras/);
+await pg.evaluate(() => { const a = window.__prescricao; a.inativoMs = 600000; a.avisoInativoMs = 60000; a.reiniciarInatividade(); });
+step('inatividade: aviso antes de fechar, Continuar mantém a busca, parado fecha');
+
 // Parte A: máscara, nome da mãe, duplicata e arquivar
 await buscar(''); await pg.click('#btn-novo-pac');
 await pg.fill('#pc-name', 'Jose da Conceicao'); await pg.fill('#pc-birth', '2020-02-10'); await pg.fill('#pc-mae', 'Rita'); await pg.fill('#pc-cpf', '529.982.247-25');
