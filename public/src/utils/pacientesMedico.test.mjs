@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { buscaPacienteValida, cpfValido, normalizarPaciente, validarPaciente, buscarPacientes, idadeTexto, dataBR, registroReceita, resumoItens, acharPorNome, incluirUsoContinuo, resolverUsoContinuo, normalizarUsoContinuo, editarUsoContinuo, mascaraCpf, mascaraCns, mascaraTelefone, acharDuplicatas, pacientesRecentes, atualizarDatasMedidas, avisoPesoAntigo } from './pacientesMedico.js';
+import { buscaPacienteValida, cpfValido, normalizarPaciente, validarPaciente, buscarPacientes, idadeTexto, dataBR, registroReceita, resumoItens, acharPorNome, incluirUsoContinuo, resolverUsoContinuo, normalizarUsoContinuo, editarUsoContinuo, mascaraCpf, mascaraCns, mascaraTelefone, acharDuplicatas, pacientesRecentes, atualizarDatasMedidas, avisoPesoAntigo, MINIMOS_ABA, nascimentoDoTermo, cpfParaExibir, detalhePaciente } from './pacientesMedico.js';
 
 test('cpfValido confere os dígitos verificadores', () => {
     assert.equal(cpfValido('529.982.247-25'), true);
@@ -199,4 +199,28 @@ test('avisoPesoAntigo: 6 meses ou mais, ou sem data; em dia ou sem peso = vazio'
     assert.match(avisoPesoAntigo({ weight: '8', pesoData: '2025-03-01' }, hoje), /há 20 meses/);
     assert.match(avisoPesoAntigo({ weight: '70' }, hoje), /sem data/);
     assert.equal(avisoPesoAntigo({ weight: '', pesoData: '2020-01-01' }, hoje), '');
+});
+
+test('busca da aba: 3 letras ou 6 dígitos; acha pelo nome da mãe e pelo nascimento completo', () => {
+    const lista = [
+        { id: 'a', name: 'Lucas Pereira', nomeMae: 'Genoveva Raimunda', birthdate: '2015-03-12', cpf: '52998224725' },
+        { id: 'b', name: 'Ana Souza', birthdate: '1990-01-01', telefone: '(85) 99999-8888' },
+    ];
+    assert.deepEqual(buscarPacientes(lista, 'lu', MINIMOS_ABA), []);                    // curto demais
+    assert.deepEqual(buscarPacientes(lista, '529', MINIMOS_ABA), []);                   // 3 dígitos não bastam na aba
+    assert.deepEqual(buscarPacientes(lista, '529982', MINIMOS_ABA).map((p) => p.id), ['a']);
+    assert.deepEqual(buscarPacientes(lista, 'genoveva', MINIMOS_ABA).map((p) => p.id), ['a']);
+    assert.deepEqual(buscarPacientes(lista, '12/03/2015', MINIMOS_ABA).map((p) => p.id), ['a']);
+    assert.deepEqual(buscarPacientes(lista, '12032015', MINIMOS_ABA).map((p) => p.id), ['a']);
+    assert.deepEqual(buscarPacientes(lista, '99999-8888', MINIMOS_ABA).map((p) => p.id), ['b']);
+    assert.equal(nascimentoDoTermo('12/03/2015'), '2015-03-12');
+    assert.equal(nascimentoDoTermo('abc'), '');
+});
+
+test('detalhePaciente e cpfParaExibir: ajudam a achar o paciente certo', () => {
+    assert.equal(cpfParaExibir('52998224725'), '529.982.247-25');
+    assert.equal(cpfParaExibir('123'), '123');
+    const d = detalhePaciente({ birthdate: '2015-03-12', gender: 'Masculino', nomeMae: 'Rita', cpf: '52998224725', address: 'Rua A, 1' }, new Date(2026, 10, 16));
+    assert.match(d, /\(12\/03\/2015\)/); assert.match(d, /mãe: Rita/); assert.match(d, /CPF 529\.982\.247-25/); assert.match(d, /Rua A, 1/);
+    assert.ok(detalhePaciente({ address: 'x'.repeat(80) }).length < 50);
 });

@@ -183,9 +183,18 @@ export const MIN_LETRAS_BUSCA = 2;
 export const MIN_DIGITOS_BUSCA = 3;
 
 /** O termo já é suficiente para mostrar pacientes? (A lista nunca aparece sem que o nome seja minimamente digitado.) */
-export function buscaPacienteValida(termo = '') {
+export function buscaPacienteValida(termo = '', { minLetras = MIN_LETRAS_BUSCA, minDigitos = MIN_DIGITOS_BUSCA } = {}) {
     const t = txt(termo);
-    return semAcento(t).replace(/[^a-z]/g, '').length >= MIN_LETRAS_BUSCA || digitos(t).length >= MIN_DIGITOS_BUSCA;
+    return semAcento(t).replace(/[^a-z]/g, '').length >= minLetras || digitos(t).length >= minDigitos;
+}
+
+/** Mínimos da busca explícita da aba Pacientes (LGPD): 3 letras de nome ou 6 dígitos de CPF/CNS/telefone/nascimento. */
+export const MINIMOS_ABA = { minLetras: 3, minDigitos: 6 };
+
+/** "12/03/1990" ou "12031990" → "1990-03-12" (vazio se não for uma data). */
+export function nascimentoDoTermo(termo = '') {
+    const m = /^(\d{2})\/?(\d{2})\/?(\d{4})$/.exec(txt(termo));
+    return m ? `${m[3]}-${m[2]}-${m[1]}` : '';
 }
 
 /**
@@ -194,13 +203,14 @@ export function buscaPacienteValida(termo = '') {
  * Mara/Maria; mesma lógica da busca de medicações, medFuzzy.js). Quem começa com as palavras digitadas vem primeiro, depois quem as contém, depois os parecidos.
  * CPF/CNS/telefone/passaporte: por dígitos (3 ou mais, em qualquer parte).
  */
-export function buscarPacientes(lista = [], termo = '', { arquivados = false } = {}) {
+export function buscarPacientes(lista = [], termo = '', { arquivados = false, minLetras = MIN_LETRAS_BUSCA, minDigitos = MIN_DIGITOS_BUSCA } = {}) {
     const t = txt(termo);
-    if (!buscaPacienteValida(t)) return [];
+    if (!buscaPacienteValida(t, { minLetras, minDigitos })) return [];
     if (!arquivados) lista = lista.filter((p) => !p.arquivado);
     const palavras = semAcento(t).split(/\s+/).filter(Boolean);
     const consulta = tokenize(t);
     const nums = digitos(t);
+    const nasc = nascimentoDoTermo(t);
     const achados = [];
     for (const p of lista) {
         const nome = semAcento(p.name);
@@ -208,7 +218,9 @@ export function buscarPacientes(lista = [], termo = '', { arquivados = false } =
         let nota = 0;
         if (palavras.every((w) => inicios.some((n) => n.startsWith(w)))) nota = 100;       // começa a palavra do nome
         else if (palavras.every((w) => (w.length >= 3 ? nome.includes(w) : inicios.some((n) => n.startsWith(w))))) nota = 95;   // trecho no meio
-        else if (nums.length >= MIN_DIGITOS_BUSCA && [p.cpf, p.cns, p.telefone, p.passaporte].some((x) => digitos(x).includes(nums))) nota = 100;
+        else if (nasc && p.birthdate === nasc) nota = 100;                                  // data de nascimento completa
+        else if (nums.length >= minDigitos && [p.cpf, p.cns, p.telefone, p.passaporte].some((x) => digitos(x).includes(nums))) nota = 100;
+        else if (p.nomeMae && palavras.every((w) => semAcento(p.nomeMae).split(/\s+/).some((n) => n.startsWith(w)))) nota = 90;   // nome da mãe
         else if (consulta.length) nota = scoreFields(consulta, [{ text: p.name, weight: 1 }]);
         if (nota >= 50) achados.push({ p, nota });
     }
@@ -331,4 +343,21 @@ export function registroExame({ tipo = 'lab', request = {}, paciente = {}, local
         localNome: txt(local?.nome),
         emitida_em_ms: agora,
     };
+}
+
+/** CPF para mostrar: com pontos e traço quando tem 11 dígitos (os cadastrados antigos vieram só com números). */
+export const cpfParaExibir = (cpf) => (digitos(cpf).length === 11 ? mascaraCpf(cpf) : txt(cpf));
+
+/** Linha que ajuda a achar o paciente certo: idade e nascimento, nome da mãe, CPF e endereço (cortado). */
+export function detalhePaciente(p = {}, hoje = new Date()) {
+    const idade = idadeTexto(p.birthdate, hoje);
+    const nasc = dataBR(p.birthdate);
+    const end = txt(p.address);
+    return [
+        idade && nasc ? `${idade} (${nasc})` : (idade || nasc),
+        p.gender,
+        p.nomeMae ? 'mãe: ' + p.nomeMae : '',
+        p.cpf ? 'CPF ' + cpfParaExibir(p.cpf) : '',
+        end ? (end.length > 45 ? end.slice(0, 45) + '…' : end) : '',
+    ].filter(Boolean).join(' · ');
 }
