@@ -160,7 +160,7 @@ No módulo Prescrição a receita deixou de ser uma janela e passou a ocupar a p
 - **Aviso de duplicata** ao salvar (`acharDuplicatas`, `utils/pacientesMedico.js`): mesmo CPF, mesmo CNS, ou mesmo nome com o mesmo nascimento (ou sem nascimento em um dos lados). Mostra quem é (nascimento, nome da mãe) e o médico escolhe salvar mesmo assim ou não. Nome igual com nascimento diferente não avisa (homônimos).
 - **Nome da mãe** (campo `nomeMae`, opcional) e **passaporte/país** (os campos já existiam no código, agora aparecem na tela). Nome da mãe aparece na lista e nas sugestões para separar homônimos.
 - **Máscaras** ao digitar CPF, CNS e telefone (`mascaraCpf`, `mascaraCns`, `mascaraTelefone`).
-- **Últimos pacientes mexidos** (8) aparecem na aba Pacientes enquanto a busca está vazia; as sugestões nos campos de receita, exames e atestado continuam só depois de digitar.
+- ~~Últimos pacientes mexidos~~ (retirado em 16/11/2026: a lista só aparece após busca explícita, ver "Busca explícita" abaixo).
 - **Arquivar** no lugar de excluir (campo `arquivado`; ver acima). Arquivados não entram em `buscarPacientes` a menos que `{ arquivados: true }`.
 - Testes: `pacientesMedico.test.mjs` e `tests/browser/prescricaoMedico.e2e.mjs`. Sem mudança em regras do Firestore.
 - Próximas partes combinadas: alergia por substância com busca; peso/altura com data e aviso de peso antigo (6 meses); carregamento aos poucos se a lista crescer.
@@ -181,3 +181,11 @@ No módulo Prescrição a receita deixou de ser uma janela e passou a ocupar a p
 - Ao adicionar um medicamento, e ao imprimir/copiar, a receita confere o item com as alergias do paciente (`alergiasDoItem`, `utils/alergias.js`; `_avisarAlergia` em `PrescriptionModal`). Bate se o **ativo** é o mesmo (nome ou `ativos_ids` do catálogo) ou se é de uma **classe** citada na alergia (penicilinas, cefalosporinas, sulfa, AINEs, macrolídeos, quinolonas: radicais em `RADICAIS_CLASSE`).
 - **Só avisa** (mensagem laranja "Paciente com alergia a X: confira ..."), nunca bloqueia. Observações e texto "Nega" não geram aviso.
 - `RADICAIS_CLASSE` é uma lista curta e **a conferir** pelo médico responsável; alergia cruzada real é mais ampla, e medicamento sem ativo no catálogo (texto livre) só é pego pelo nome digitado. Vale também na receita da unidade.
+
+## Aba Pacientes: telas separadas e busca explícita (novembro/2026, LGPD)
+- **Duas telas**: a **busca** e a **ficha**. Abrir um paciente (ou "+ Novo paciente") troca a busca pela ficha, com "← Voltar à busca" no topo; o resultado da busca continua ao voltar.
+- **Busca explícita**: a aba abre sem nenhum paciente. A lista só aparece ao apertar **Enter ou "Buscar"** (não a cada letra). Mínimos (`MINIMOS_ABA`): **3 letras** de nome ou **6 dígitos** de CPF, CNS, telefone ou nascimento. Busca por nome (com nomes parecidos), **nome da mãe**, **nascimento completo** (12/03/2015 ou 12032015), CPF, CNS, telefone e passaporte. Resultado em páginas de **10**, com o total.
+- **Linha de cada paciente** (e das sugestões): idade com nascimento, sexo, nome da mãe, **CPF formatado** (os antigos, gravados só com números, passam a aparecer com pontos e traço), endereço (cortado) e alergia em vermelho (`detalhePaciente`).
+- **Privacidade**: parado por **10 minutos**, a busca e a ficha aberta somem da tela (ficha com alteração não salva se perde); a aba mostra um aviso. **Exportar dados** na ficha baixa um JSON com a ficha e o histórico (receitas, atestados e exames) do paciente, para o direito de acesso do titular. Continua valendo: só o médico dono lê (regras do Firestore), "Excluir de vez" só para arquivado. Isto é orientação técnica, não parecer jurídico.
+- As **sugestões** do campo de paciente em receita, exames e atestado seguem a cada letra (2 letras ou 3 dígitos), agora com o detalhe acima.
+- Testes: `pacientesMedico.test.mjs` e `tests/browser/prescricaoMedico.e2e.mjs`. O encerramento por inatividade não tem teste de navegador. Sem mudança em regras do Firestore.

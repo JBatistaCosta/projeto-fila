@@ -89,7 +89,8 @@ const errors = []; pg.on('pageerror', e => errors.push(e.message));
 pg.on('dialog', d => d.accept());
 pg.setDefaultTimeout(6000);
 let n = 0; const step = (t) => console.log(`ok ${++n} - ${t}`);
-const abrirPac = async (nome) => { await pg.fill('#busca-pac', nome); await pg.locator('#lista-pac .local', { hasText: nome }).click(); };   // a lista só aparece depois de digitar
+const buscar = async (t) => { if (await pg.locator('#btn-fechar-pac').count()) await pg.click('#btn-fechar-pac'); await pg.fill('#busca-pac', t); await pg.press('#busca-pac', 'Enter'); };   // a lista só aparece com Enter/Buscar
+const abrirPac = async (nome) => { await buscar(nome); await pg.locator('#lista-pac .local', { hasText: nome }).click(); };   // a lista só aparece depois de digitar
 const aba = (nome) => pg.locator('button.aba', { hasText: nome }).click();
 const fs_ = (p) => pg.evaluate((p) => [...globalThis.__fs.keys()].filter(k => k.startsWith(p)), p);
 
@@ -185,25 +186,45 @@ await pg.locator('#btn-receita-pac').waitFor();
 assert.equal((await fs_('user_profiles/u1/pacientes/')).length, 1);
 step('paciente salvo; aparece o botão de nova receita e o histórico vazio');
 
-await pg.click('#btn-novo-pac'); await pg.fill('#pc-name', 'Maria Aparecida'); await pg.click('#btn-salvar-pac');
+await pg.click('#btn-fechar-pac'); await pg.click('#btn-novo-pac'); await pg.fill('#pc-name', 'Maria Aparecida'); await pg.click('#btn-salvar-pac');
 await pg.locator('#btn-receita-pac').waitFor();
-await pg.fill('#busca-pac', 'jose conceicao');
+await pg.click('#btn-fechar-pac');   // telas separadas: Voltar à busca
+await buscar('jose conceicao');
 assert.deepEqual(await pg.locator('#lista-pac .local b').allTextContents(), ['José da Conceição']);
-await pg.fill('#busca-pac', '52998224');
+await buscar('52998224');
 assert.deepEqual(await pg.locator('#lista-pac .local b').allTextContents(), ['José da Conceição']);
-await pg.fill('#busca-pac', 'zzz');
+await buscar('zzz');
 assert.match(await pg.locator('#lista-pac').textContent(), /Nenhum paciente encontrado/);
-await pg.fill('#busca-pac', '');
-assert.match(await pg.locator('#lista-pac').textContent(), /Digite ao menos 2 letras/);   // sem digitar, só os recentes (sem busca)
-assert.match(await pg.locator('#lista-pac').textContent(), /Últimos pacientes mexidos/);
-await pg.fill('#busca-pac', 'j');
-assert.match(await pg.locator('#lista-pac').textContent(), /Digite ao menos 2 letras/);
-await pg.fill('#busca-pac', 'jose conceisao');   // erro de digitação: acha mesmo assim
+await buscar('');
+assert.equal(await pg.locator('#lista-pac .local').count(), 0);   // sem pesquisa explícita, nenhum paciente aparece
+assert.match(await pg.locator('#lista-pac').textContent(), /Digite ao menos 3 letras/);
+await buscar('jo');
+assert.match(await pg.locator('#lista-pac').textContent(), /curta demais/);
+await buscar('1234');
+assert.match(await pg.locator('#lista-pac').textContent(), /curta demais/);   // menos de 6 dígitos
+await buscar('jose conceisao');   // erro de digitação: acha mesmo assim
 assert.deepEqual(await pg.locator('#lista-pac .local b').allTextContents(), ['José da Conceição']);
 step('busca por nome sem acento, por CPF e sem resultado');
 
+// busca explícita: nome da mãe, nascimento, paginação e detalhe com CPF formatado
+await pg.evaluate(() => { const P = window.__prescricao.pacientes; for (let i = 1; i <= 12; i++) P.push({ id: 'pg' + i, name: 'Paginacao Teste ' + String(i).padStart(2, '0'), birthdate: '1980-05-0' + (i % 9 + 1), nomeMae: i === 3 ? 'Genoveva Raimunda' : '', cpf: i === 1 ? '52998224725' : '', address: 'Rua das Flores, 100' }); });
+await buscar('paginacao');
+assert.equal(await pg.locator('#lista-pac .local').count(), 10);
+assert.match(await pg.locator('#lista-pac').textContent(), /12 encontrados/);
+assert.match(await pg.locator('#lista-pac').textContent(), /CPF 529\.982\.247-25/);   // CPF antigo (só números) aparece formatado
+assert.match(await pg.locator('#lista-pac').textContent(), /\(0\d\/05\/1980\)/);        // idade com nascimento
+await pg.click('[data-pag="pacientes:2"]');
+assert.equal(await pg.locator('#lista-pac .local').count(), 2);
+await buscar('genoveva');
+assert.deepEqual(await pg.locator('#lista-pac .local b').allTextContents(), ['Paginacao Teste 03']);   // pelo nome da mãe
+await buscar('03/05/1980');
+assert.ok((await pg.locator('#lista-pac .local').count()) >= 1);   // pela data de nascimento
+await pg.evaluate(() => { window.__prescricao.pacientes = window.__prescricao.pacientes.filter(p => !String(p.id).startsWith('pg')); });
+await buscar('');
+step('busca explícita: nome da mãe, nascimento, paginação de 10 e CPF antigo formatado');
+
 // Parte A: máscara, nome da mãe, duplicata e arquivar
-await pg.fill('#busca-pac', ''); await pg.click('#btn-novo-pac');
+await buscar(''); await pg.click('#btn-novo-pac');
 await pg.fill('#pc-name', 'Jose da Conceicao'); await pg.fill('#pc-birth', '2020-02-10'); await pg.fill('#pc-mae', 'Rita'); await pg.fill('#pc-cpf', '529.982.247-25');
 await pg.locator('#pc-tel').pressSequentially('85999998888');
 assert.equal(await pg.inputValue('#pc-tel'), '(85) 99999-8888');
@@ -215,12 +236,13 @@ assert.equal((await fs_('user_profiles/u1/pacientes/')).length, 2);   // recusou
 pg.removeAllListeners('dialog'); pg.on('dialog', d => d.accept());
 step('duplicata avisa e, se o médico recusa, não grava');
 await pg.click('#btn-fechar-pac');
-await pg.fill('#busca-pac', 'jose conceicao'); await pg.locator('#lista-pac .local', { hasText: 'José' }).click(); await pg.click('#btn-arquivar-pac');
-await pg.fill('#busca-pac', 'jose conceicao');
+await buscar('jose conceicao'); await pg.locator('#lista-pac .local', { hasText: 'José' }).click(); await pg.click('#btn-arquivar-pac');
+await buscar('jose conceicao');
 assert.match(await pg.locator('#lista-pac').textContent(), /Nenhum paciente encontrado/);
 await pg.check('#ver-arquivados');
 assert.match(await pg.locator('#lista-pac').textContent(), /arquivado/);
 await pg.locator('#lista-pac .local', { hasText: 'José' }).click(); await pg.click('#btn-arquivar-pac');   // reativar
+await pg.click('#btn-fechar-pac');
 await pg.uncheck('#ver-arquivados');
 assert.deepEqual(await pg.locator('#lista-pac .local b').allTextContents(), ['José da Conceição']);
 step('arquivar tira da busca, "mostrar arquivados" e reativar devolvem');
@@ -244,6 +266,8 @@ assert.equal(await pg.locator('#conteudo .aviso').count(), 0);   // peso de hoje
 await pg.evaluate(() => { const p = window.__prescricao.pacientes.find(x => x.name === 'Bebê Teste'); p.pesoData = '2025-01-10'; });
 await pg.click('#btn-fechar-pac'); await abrirPac('Bebê');
 assert.match(await pg.locator('#conteudo .aviso').first().textContent(), /Peso medido em 10\/01\/2025/);
+const [baixadoPac] = await Promise.all([pg.waitForEvent('download'), pg.click('#btn-exportar-pac')]);   // LGPD: exportar os dados do paciente
+assert.equal(baixadoPac.suggestedFilename(), 'paciente-bebe-teste.json');
 await pg.click('#btn-receita-pac');
 assert.match(await pg.locator('#presc-weight-note').textContent(), /Peso medido em 10\/01\/2025/);
 await pg.fill('#presc-weight', '9');
@@ -684,7 +708,7 @@ step('uso contínuo: editar nome, posologia e quantidade na lista (recusa nome v
 
 await aba('Pacientes'); await abrirPac('José');
 assert.equal(await pg.locator('#btn-excluir-pac').count(), 0);   // só arquivado pode ser excluído de vez
-await pg.click('#btn-arquivar-pac'); await pg.check('#ver-arquivados'); await pg.fill('#busca-pac', 'jose'); await pg.locator('#lista-pac .local', { hasText: 'José' }).click(); await pg.click('#btn-excluir-pac');
+await pg.click('#btn-arquivar-pac'); await pg.check('#ver-arquivados'); await buscar('jose'); await pg.locator('#lista-pac .local', { hasText: 'José' }).click(); await pg.click('#btn-excluir-pac');
 await pg.waitForFunction(() => ![...globalThis.__fs.values()].some(v => v.pacienteNome === 'José da Conceição'));
 assert.ok((await fs_('user_profiles/u1/receitas_emitidas/')).length >= 1);   // a receita do outro paciente fica
 assert.equal((await fs_('user_profiles/u1/pacientes/')).length, 2);
