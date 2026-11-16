@@ -248,9 +248,18 @@ await pg.click('#btn-receita-pac');
 assert.match(await pg.locator('#presc-weight-note').textContent(), /Peso medido em 10\/01\/2025/);
 await pg.fill('#presc-weight', '9');
 assert.equal(await pg.locator('#presc-weight-note').count(), 0);
+// aviso de alergia ao adicionar medicamento com o mesmo ativo (só avisa; o item entra)
+const avisosAlergia = []; const ouvir = (m) => { if (/alergia a/.test(m.text())) avisosAlergia.push(m.text()); }; pg.on('console', ouvir);
+await pg.fill('#presc-allergies', 'Xarope caseiro');
+await pg.fill('#input-med-name', 'Xarope caseiro'); await pg.press('#input-med-name', 'Enter');
+await pg.locator('#input-med-usage').waitFor();
+await pg.fill('#input-med-usage', 'Tomar 5 mL de 8/8 h'); await pg.press('#input-med-usage', 'Control+Enter');
+await pg.waitForTimeout(300);
+assert.equal(avisosAlergia.length, 1); assert.match(avisosAlergia[0], /Xarope caseiro/);
+pg.off('console', ouvir);
 await pg.click('#btn-cancel');
 await pg.evaluate(() => { for (const k of [...globalThis.__fs.keys()]) if (k.includes('/pacientes/') && globalThis.__fs.get(k).name === 'Bebê Teste') globalThis.__fs.delete(k); window.__prescricao.pacientes = window.__prescricao.pacientes.filter(x => x.name !== 'Bebê Teste'); });   // limpa para os testes seguintes
-step('peso com data: aviso na ficha e na receita quando passa de 6 meses; some ao digitar outro peso');
+step('peso com data: aviso na ficha e na receita quando passa de 6 meses; some ao digitar outro peso; aviso de alergia ao adicionar');
 
 await abrirPac('José');
 await pg.click('#btn-receita-pac');

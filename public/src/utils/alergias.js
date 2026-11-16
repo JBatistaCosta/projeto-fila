@@ -34,3 +34,34 @@ export function adicionarAlergia(texto = '', nome = '') {
     if (!n || atual.some((i) => normalizeText(i) === normalizeText(n))) return atual.join(', ');
     return [...atual, n].join(', ');
 }
+
+/**
+ * Radicais de ativos de cada classe comum (para "alergia a penicilinas" avisar com amoxicilina). Lista curta, só para AVISAR;
+ * conferir com o médico responsável pelo conteúdo clínico. Não substitui o julgamento: alergia cruzada real é mais ampla.
+ */
+export const RADICAIS_CLASSE = {
+    'Penicilinas': ['penicilina', 'amoxicilina', 'ampicilina', 'oxacilina', 'piperacilina'],
+    'Cefalosporinas': ['cefalexina', 'cefazolina', 'cefuroxima', 'ceftriaxona', 'cefepima', 'ceftazidima', 'cefoxitina', 'cefadroxila'],
+    'Sulfonamidas (sulfa)': ['sulfametoxazol', 'sulfadiazina'],
+    'Anti-inflamatórios (AINEs)': ['ibuprofeno', 'diclofenaco', 'cetoprofeno', 'naproxeno', 'nimesulida', 'piroxicam', 'meloxicam', 'cetorolaco', 'acido acetilsalicilico'],
+    'Macrolídeos': ['azitromicina', 'claritromicina', 'eritromicina'],
+    'Quinolonas': ['ciprofloxacino', 'levofloxacino', 'norfloxacino', 'moxifloxacino'],
+};
+
+/**
+ * Alergias do paciente que batem com o medicamento do item: mesmo ativo (ids do catálogo ou nome) ou ativo de uma classe citada.
+ * Devolve a lista de alergias citadas (texto do paciente); vazia = sem aviso. Observações não são conferidas.
+ */
+export function alergiasDoItem(item = {}, textoAlergias = '') {
+    if (item.isObs) return [];
+    const alergias = listaAlergias(textoAlergias);
+    if (!alergias.length) return [];
+    const nomes = [item.name, item.display?.name, ...(item.catalog?.ativos_ids || []).map((i) => String(i).replace(/^a_/, '').replace(/_/g, ' '))].map(normalizeText).filter(Boolean);
+    const tem = (termo) => nomes.some((n) => n.includes(termo));
+    return alergias.filter((a) => {
+        const k = normalizeText(a);
+        if (k.length >= 4 && tem(k)) return true;
+        const classe = Object.keys(RADICAIS_CLASSE).find((c) => normalizeText(c) === k || normalizeText(c).split(' ')[0] === k);
+        return classe ? RADICAIS_CLASSE[classe].some((r) => tem(r)) : false;
+    });
+}
