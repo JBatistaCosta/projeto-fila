@@ -864,6 +864,19 @@ await pg.click('#btn-cancel-exam');
 step('pacote de imagem adiciona todos os exames de uma vez');
 await pg.evaluate(async () => { globalThis.__fs.delete('exam_catalog/pacotes'); await window.__saSvc.carregarCatalogoExames({ recarregar: true }); });
 
+// Buscar duplicados
+await aba('Pacientes');
+if (await pg.locator('#btn-fechar-pac').count()) await pg.click('#btn-fechar-pac');
+await pg.evaluate(() => { for (const [id, name] of [['dupA', 'Dulce Teste Ramos'], ['dupB', 'Dulce Teste Ramos']]) globalThis.__fs.set('user_profiles/u1/pacientes/' + id, { name, birthdate: '1980-05-05' }); });
+await pg.evaluate(async () => { window.__prescricao.pacientes.push(...['dupA', 'dupB'].map(id => ({ id, name: 'Dulce Teste Ramos', birthdate: '1980-05-05', cpf: '', cns: '', nomeMae: '', telefone: '', passaporte: '' }))); });
+await pg.click('#btn-duplicados');
+await pg.locator('text=Possíveis duplicados').waitFor();
+assert.ok((await pg.locator('[data-abrir-pac="dupA"]').count()) === 1 && (await pg.locator('[data-abrir-pac="dupB"]').count()) === 1);
+step('Buscar duplicados lista o grupo');
+await pg.uncheck('[data-dup-motivo="nomeNasc"]');
+await pg.waitForFunction(() => !document.querySelector('[data-abrir-pac="dupA"]'));
+await pg.click('#btn-fechar-dup');
+
 assert.deepEqual(errors, []);
 await browser.close(); srv.close();
 console.log(`${n} verificações ok`);

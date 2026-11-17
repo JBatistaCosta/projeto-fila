@@ -117,6 +117,16 @@ export async function listarReceitasRecentes(uid, quantas = 10) {
 const atestadosRef = (uid) => collection(db, 'user_profiles', uid, 'atestados_emitidos');
 const examesRef = (uid) => collection(db, 'user_profiles', uid, 'exames_emitidos');
 
+/** Ids dos pacientes que têm receita, atestado ou exame emitido (lê as três coleções; usar só sob demanda). */
+export async function idsPacientesComHistorico(uid) {
+    const ids = new Set();
+    for (const ref of [receitasRef(uid), atestadosRef(uid), examesRef(uid)]) {
+        const snap = await getDocs(ref);
+        snap.docs.forEach(d => { const id = d.data().pacienteId; if (id) ids.add(id); });
+    }
+    return ids;
+}
+
 /** Grava um atestado emitido (impresso). */
 export async function registrarAtestado(uid, registro, id) {
     await setDoc(doc(atestadosRef(uid), id), { ...registro, criado_em: serverTimestamp() }, { merge: true });

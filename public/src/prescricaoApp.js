@@ -13,13 +13,13 @@ import {
     carregarProfissional, salvarProfissional, listarLocais, salvarLocal, excluirLocal,
     listarPacientes, salvarPaciente, excluirPaciente, registrarReceita, listarReceitasDoPaciente, listarReceitasRecentes,
     enviarImagemLocal, apagarImagem, registrarAtestado, listarAtestadosDoPaciente, listarAtestadosRecentes,
-    registrarExame, listarExamesDoPaciente, listarExamesRecentes,
+    registrarExame, listarExamesDoPaciente, listarExamesRecentes, idsPacientesComHistorico,
 } from './services/medicoSoloService.js';
 import { validarLocal, validarProfissional, localParaConfig, escolherLocal, normalizarLocal, dadosParaReceita } from './utils/locaisMedico.js';
 import { validarImagem, reduzirImagem } from './utils/imagemLogo.js';
 import { ligarBuscaAlergia } from './ui/AlergiaPicker.js';
 import { botaoOlho } from './ui/olhoRevelar.js';
-import { validarPaciente, normalizarPaciente, buscarPacientes, buscaPacienteValida, acharPorNome, idadeTexto, dataBR, registroReceita, registroAtestado, registroExame, nomesDosExames, resumoItens, incluirUsoContinuo, resolverUsoContinuo, editarUsoContinuo, acharDuplicatas, atualizarDatasMedidas, avisoPesoAntigo, MINIMOS_ABA, detalhePaciente, cpfParaExibir, formatarNomePessoa, modoNomeImpressao, mascaraCpf, mascaraCns, mascaraTelefone } from './utils/pacientesMedico.js';
+import { validarPaciente, normalizarPaciente, buscarPacientes, buscaPacienteValida, acharPorNome, idadeTexto, dataBR, registroReceita, registroAtestado, registroExame, nomesDosExames, resumoItens, incluirUsoContinuo, resolverUsoContinuo, editarUsoContinuo, acharDuplicatas, buscarGruposDuplicatas, MOTIVOS_DUPLICATA, atualizarDatasMedidas, avisoPesoAntigo, MINIMOS_ABA, detalhePaciente, cpfParaExibir, formatarNomePessoa, modoNomeImpressao, mascaraCpf, mascaraCns, mascaraTelefone } from './utils/pacientesMedico.js';
 import { paginar } from './utils/paginacao.js';
 
 const CHAVE_LOCAL = 'prescricao_local_id';
@@ -32,7 +32,7 @@ const imgForm = () => ({ esquerda: { file: null, remover: false }, direita: { fi
 const LIMITE_HISTORICO = 500;   // receitas carregadas por vez; a tela mostra 10 por página
 const app = {
     user: null, profissional: {}, locais: [], localId: '', editandoId: null,
-    aba: 'receita', imgForm: imgForm(), pacientes: [], busca: '', buscaAplicada: '', revelar: false, verArquivados: false, pacienteSel: null, ucEditando: null, historico: [], recentes: [], pag: { pacientes: 1, recentes: 1, historico: 1, atestados: 1, atestadosPac: 1, exames: 1, examesPac: 1 },
+    aba: 'receita', imgForm: imgForm(), pacientes: [], busca: '', buscaAplicada: '', revelar: false, verArquivados: false, dup: null, pacienteSel: null, ucEditando: null, historico: [], recentes: [], pag: { pacientes: 1, recentes: 1, historico: 1, atestados: 1, atestadosPac: 1, exames: 1, examesPac: 1 },
     atestados: [], atestadosPac: [], exames: [], examesPac: [],
 };
 window.__prescricao = app;   // alça de depuração e de teste; não é usada pela página
@@ -276,6 +276,34 @@ function htmlListaPacientes() {
     return `<div class="linhas" style="margin:0 0 6px;justify-content:space-between"><span class="ajuda" style="margin:0">${pg.total} encontrado${pg.total > 1 ? 's' : ''}${pg.paginas > 1 ? ` · mostrando ${pg.de}–${pg.ate}` : ''}</span>${botaoOlho(app.revelar, 'id="btn-olho-lista"')}</div>` + pg.itens.map(linhaPaciente).join('') + nav;
 }
 
+/** Painel "Buscar duplicados": filtros + grupos de cadastros que podem ser a mesma pessoa (só lista e abre; não junta). */
+function htmlDuplicados() {
+    const d = app.dup;
+    const filtros = Object.entries(MOTIVOS_DUPLICATA).map(([k, rotulo]) => `<label class="ajuda" style="margin:0 10px 0 0"><input type="checkbox" data-dup-motivo="${k}" ${d.motivos.includes(k) ? 'checked' : ''}> ${esc(rotulo)}</label>`).join('');
+    const lista = d.grupos.length
+        ? d.grupos.map((g) => `<div class="local" style="display:block"><div class="ajuda" style="margin:0 0 4px">${esc(g.motivos.join(' · '))}</div>${g.pacientes.map(linhaPaciente).join('')}</div>`).join('')
+        : '<p class="ajuda">Nenhum cadastro duplicado com esses filtros.</p>';
+    return `<div class="card" style="margin:8px 0">
+        <div class="linhas" style="justify-content:space-between;margin:0 0 6px"><b>Possíveis duplicados</b><button class="btn" id="btn-fechar-dup">Fechar</button></div>
+        <p class="ajuda">Só aponta: abra cada ficha para conferir e apagar ou arquivar a repetida. Nada é junto automaticamente.</p>
+        <div class="linhas" style="flex-wrap:wrap;margin:0 0 4px">${filtros}</div>
+        <div class="linhas" style="flex-wrap:wrap;margin:0 0 8px">
+            <label class="ajuda" style="margin:0 10px 0 0"><input type="checkbox" id="dup-arquivados" ${d.arquivados ? 'checked' : ''}> Incluir arquivados</label>
+            <label class="ajuda" style="margin:0"><input type="checkbox" id="dup-historico" ${d.soComHistorico ? 'checked' : ''}> Só com receita, atestado ou exame emitido</label>
+        </div>
+        <p class="ajuda" style="margin:0 0 6px">${d.grupos.length} grupo${d.grupos.length === 1 ? '' : 's'} encontrado${d.grupos.length === 1 ? '' : 's'}.</p>
+        ${lista}</div>`;
+}
+
+async function recalcularDuplicados() {
+    const d = app.dup;
+    if (d.soComHistorico && !d.idsHist) {
+        try { d.idsHist = await idsPacientesComHistorico(app.user.uid); } catch (e) { console.error(e); Toast.error('Não foi possível ler o histórico.'); d.soComHistorico = false; d.idsHist = new Set(); }
+    }
+    d.grupos = buscarGruposDuplicatas(app.pacientes, { arquivados: d.arquivados, motivos: d.motivos, soComHistorico: d.soComHistorico, idsComHistorico: d.idsHist || new Set() });
+    desenhar();
+}
+
 /** Lista de medicações de uso contínuo do paciente (alimentada pelo histórico de receitas). */
 function htmlUsoContinuo(p) {
     const lista = p.usoContinuo || [];
@@ -330,7 +358,8 @@ function htmlPacientes() {
     return `<section class="card">
         <h2>Pacientes</h2>
         <p class="ajuda">Só você vê estes pacientes. Eles não estão ligados a nenhuma unidade. A lista só aparece depois de uma busca.</p>
-        <form id="form-busca" class="linhas" style="margin:0 0 8px"><input id="busca-pac" class="busca" placeholder="Nome, nome da mãe, nascimento, CPF, CNS ou telefone" value="${esc(app.busca)}" autocomplete="off"><button class="btn prim" type="submit" id="btn-buscar-pac">Buscar</button><button class="btn" type="button" id="btn-novo-pac">+ Novo paciente</button></form>
+        <form id="form-busca" class="linhas" style="margin:0 0 8px"><input id="busca-pac" class="busca" placeholder="Nome, nome da mãe, nascimento, CPF, CNS ou telefone" value="${esc(app.busca)}" autocomplete="off"><button class="btn prim" type="submit" id="btn-buscar-pac">Buscar</button><button class="btn" type="button" id="btn-novo-pac">+ Novo paciente</button><button class="btn" type="button" id="btn-duplicados" title="Procura cadastros que podem ser da mesma pessoa">Buscar duplicados</button></form>
+        ${app.dup ? htmlDuplicados() : ''}
         <label class="ajuda"><input type="checkbox" id="ver-arquivados" ${app.verArquivados ? 'checked' : ''}> Mostrar arquivados</label>
         <div id="lista-pac">${htmlListaPacientes()}</div>
     </section>`;
@@ -515,6 +544,15 @@ function ligar() {
         el('busca-pac')?.focus();
     });
     ligarListaPacientes();
+    el('btn-duplicados')?.addEventListener('click', () => { app.dup = { motivos: Object.keys(MOTIVOS_DUPLICATA), arquivados: false, soComHistorico: false, idsHist: null, grupos: [] }; recalcularDuplicados(); });
+    el('btn-fechar-dup')?.addEventListener('click', () => { app.dup = null; desenhar(); });
+    document.querySelectorAll('[data-dup-motivo]').forEach(c => c.addEventListener('change', () => {
+        app.dup.motivos = [...document.querySelectorAll('[data-dup-motivo]')].filter(x => x.checked).map(x => x.dataset.dupMotivo);
+        if (!app.dup.motivos.length) app.dup.motivos = Object.keys(MOTIVOS_DUPLICATA);
+        recalcularDuplicados();
+    }));
+    el('dup-arquivados')?.addEventListener('change', (ev) => { app.dup.arquivados = ev.target.checked; recalcularDuplicados(); });
+    el('dup-historico')?.addEventListener('change', (ev) => { app.dup.soComHistorico = ev.target.checked; recalcularDuplicados(); });
     el('btn-novo-pac')?.addEventListener('click', () => abrirPaciente('novo'));
     el('btn-fechar-pac')?.addEventListener('click', () => { app.pacienteSel = null; desenhar(); });
     el('btn-salvar-pac')?.addEventListener('click', async () => {
@@ -717,7 +755,7 @@ function reiniciarInatividade() {
     _tempoInativo = setTimeout(() => {
         tirarAvisoInatividade();
         if (!haAlgoAberto()) return;
-        app.busca = ''; app.buscaAplicada = ''; app.revelar = false; app.pacienteSel = null; app.historico = []; app.atestadosPac = []; app.examesPac = [];
+        app.busca = ''; app.buscaAplicada = ''; app.dup = null; app.revelar = false; app.pacienteSel = null; app.historico = []; app.atestadosPac = []; app.examesPac = [];
         if (app.aba === 'pacientes') { desenhar(); Toast.info('Busca encerrada por inatividade, para proteger os dados dos pacientes.', 6000); }
     }, app.inativoMs);
 }
