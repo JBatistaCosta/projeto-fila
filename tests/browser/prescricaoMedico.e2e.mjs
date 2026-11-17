@@ -614,6 +614,17 @@ assert.equal((await fs_('user_profiles/u1/atestados_emitidos/')).length, 1);
 await pg.click('#btn-cancel-cert');
 step('atestado sem nome é bloqueado; com modo teste imprime e não grava nada');
 
+// campo Nome do atestado também pesquisa pacientes cadastrados
+await pg.fill('#at-paciente', ''); await pg.click('#btn-novo-atestado');
+await pg.locator('#cert-patient-name').waitFor();
+await pg.locator('#cert-patient-name').pressSequentially('concei');
+await pg.locator('#cert-patient-lookup [data-i]').first().waitFor();
+await pg.locator('#cert-patient-lookup [data-i]').first().dispatchEvent('mousedown');
+assert.match(await pg.inputValue('#cert-patient-name'), /Concei/);
+assert.notEqual(await pg.evaluate(() => window.__prescricao.certModal.patientData.id), 'novo');
+await pg.click('#btn-cancel-cert');
+step('atestado: digitar o nome pesquisa e preenche o paciente cadastrado');
+
 // declaração e encaminhamento: tipos do mesmo editor, com texto inicial próprio e lacunas
 await pg.fill('#at-paciente', ''); await pg.click('#btn-novo-atestado');
 await pg.locator('#cert-patient-name').waitFor();

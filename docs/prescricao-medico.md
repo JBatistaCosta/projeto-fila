@@ -208,3 +208,6 @@ A página **não lê mais todos os pacientes** ao abrir. `app.pacientes` é só 
 - Pacientes antigos: ao abrir a página, `garantirIndicePacientes` preenche o índice uma vez (marca `pacientesIndiceV` em `user_profiles/{uid}`); depois `salvarPaciente` sempre grava as chaves. Mudar a regra das chaves = subir `VERSAO_INDICE` (refaz o preenchimento).
 - Leitura inteira só sob pedido explícito: botão "Buscar duplicados". Ao salvar, os possíveis duplicados vêm de consultas por nome, CPF e CNS.
 - Sugestões na receita/exames/atestado consultam o servidor (espera 200 ms depois de parar de digitar). Sem mudança nas regras do Firestore. Testes: `indiceBusca.test.mjs`, `prescricaoMedico.e2e.mjs`.
+
+## Nome do atestado pesquisa pacientes
+O campo Nome da janela "Emitir Atestado Médico" (`CertificateModal.bindPatientLookup`) agora mostra os pacientes cadastrados ao digitar (mesmo `patientSearch` e olho da receita, via `ligarBuscaNoModal` em `prescricaoApp.js`); escolher preenche nascimento, CPF, CNS, peso, altura e alergias e vincula o cadastro; mudar o nome solta o vínculo. Antes só a receita tinha essa busca. Pedidos de exames escolhem o paciente antes de abrir a janela (aba Exames).

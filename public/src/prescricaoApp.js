@@ -266,6 +266,17 @@ async function atualizarPacienteCache(id, { forcar = true } = {}) {
     return p;
 }
 
+/** Dá ao modal (receita, atestado) a busca de pacientes no campo Nome e o olho de revelar dados. */
+function ligarBuscaNoModal(modal) {
+    modal.patientSearch = async (termo) => (await pesquisarPacientes(termo)).achados.slice(0, 8).map(p => ({
+        paciente: { ...p, weightNote: avisoPesoAntigo(p) },
+        detalhe: detalhePaciente(p),
+        detalheCompleto: detalhePaciente(p, new Date(), { revelar: true }),
+    }));
+    modal.revealSensitive = app.revelar;
+    modal.onRevealChange = (v) => { app.revelar = v; };
+}
+
 /** Campo de paciente com sugestões: só lista depois de digitar o mínimo, e acha nomes parecidos (erro de digitação). */
 function ligarBuscaPaciente(idCampo) {
     const input = el(idCampo);
@@ -871,6 +882,7 @@ async function novoAtestado({ cadastrado = null, nome = '', initial = null, snap
     const modal = new CertificateModal(app.user.uid);
     modal.soloMode = true;
     modal.printNameMode = modoNomeImpressao(app.profissional);
+    ligarBuscaNoModal(modal);
     modal.initial = initial;
     modal.onIssued = aoEmitirAtestado;
     modal.onClose = () => { if (!document.body.classList.contains('presc-page-on')) desenhar(); };   // volta à lista; com receita por trás, só ela reaparece
@@ -953,13 +965,7 @@ async function novaReceita(paciente = null, itensIniciais = null, opcoes = {}) {
     modal.institutionOverride = config;
     modal.onIssued = aoEmitir;
     modal.onOpenCertificate = (snapshot) => novoAtestado({ snapshot });   // botão Atestado da receita
-    modal.patientSearch = async (termo) => (await pesquisarPacientes(termo)).achados.slice(0, 8).map(p => ({
-        paciente: { ...p, weightNote: avisoPesoAntigo(p) },
-        detalhe: detalhePaciente(p),
-        detalheCompleto: detalhePaciente(p, new Date(), { revelar: true }),
-    }));
-    modal.revealSensitive = app.revelar;
-    modal.onRevealChange = (v) => { app.revelar = v; };
+    ligarBuscaNoModal(modal);
     app.modal = modal;   // guardado para o teste de navegador (tests/browser/prescricaoMedico.e2e.mjs)
     try {
         await modal.init();
