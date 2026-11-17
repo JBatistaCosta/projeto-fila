@@ -211,8 +211,14 @@ await pg.evaluate(() => { const P = window.__prescricao.pacientes; for (let i = 
 await buscar('paginacao');
 assert.equal(await pg.locator('#lista-pac .local').count(), 10);
 assert.match(await pg.locator('#lista-pac').textContent(), /12 encontrados/);
+assert.doesNotMatch(await pg.locator('#lista-pac').textContent(), /CPF|Rua das Flores/);   // dados pessoais escondidos por padrão
+assert.match(await pg.locator('#lista-pac').textContent(), /Paginacao Teste/);
+await pg.click('#btn-olho-lista');   // olho: mostra os dados pessoais
 assert.match(await pg.locator('#lista-pac').textContent(), /CPF 529\.982\.247-25/);   // CPF antigo (só números) aparece formatado
 assert.match(await pg.locator('#lista-pac').textContent(), /\(0\d\/05\/1980\)/);        // idade com nascimento
+assert.match(await pg.locator('#lista-pac').textContent(), /Rua das Flores/);
+await pg.click('#btn-olho-lista');   // olho fechado: esconde de novo
+assert.doesNotMatch(await pg.locator('#lista-pac').textContent(), /CPF|Rua das Flores/);
 await pg.click('[data-pag="pacientes:2"]');
 assert.equal(await pg.locator('#lista-pac .local').count(), 2);
 await buscar('genoveva');
@@ -428,6 +434,9 @@ await pg.locator('#presc-name').waitFor();
 assert.equal(await pg.inputValue('#presc-name'), '');
 await pg.type('#presc-name', 'jose conc');
 await pg.locator('#presc-patient-lookup [data-i]').first().waitFor();
+assert.match(await pg.locator('#presc-patient-lookup').textContent(), /José da Conceição/);
+assert.doesNotMatch(await pg.locator('#presc-patient-lookup').textContent(), /CPF/);   // escondido por padrão
+await pg.locator('#presc-patient-lookup [data-olho]').dispatchEvent('mousedown');       // olho: mostra os dados pessoais
 assert.match(await pg.locator('#presc-patient-lookup').textContent(), /José da Conceição[\s\S]*CPF 529\.982\.247-25/);
 await pg.locator('#presc-patient-lookup [data-i]').first().dispatchEvent('mousedown');
 assert.equal(await pg.inputValue('#presc-name'), 'José da Conceição');

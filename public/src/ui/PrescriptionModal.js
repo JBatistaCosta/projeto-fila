@@ -24,6 +24,8 @@ import {
 } from '../services/medicationSearchService.js';
 import { matchCatalog } from '../utils/genericSearch.js';
 import { ligarBuscaAlergia } from './AlergiaPicker.js';
+import { botaoOlho } from './olhoRevelar.js';
+import { formatarNomePessoa } from '../utils/pacientesMedico.js';
 import { alergiasDoItem } from '../utils/alergias.js';
 import { escapeHtml as esc } from '../utils/escapeHtml.js';
 import { isStandardizedForInstitution } from '../utils/standardization.js';
@@ -299,8 +301,11 @@ export class PrescriptionModal {
             if (term.length < 2) return hide();
             const found = this.patientSearch(term) || [];
             if (!found.length) return hide();
-            list.innerHTML = found.map((f, i) => `<div data-i="${i}" style="padding:7px 10px;cursor:pointer;font-size:13px;border-bottom:1px solid #f1f5f9">
-                <b>${esc(f.paciente.name)}</b><span style="display:block;font-size:11px;color:#64748b">${esc(f.detalhe || '')}</span></div>`).join('');
+            const aberto = this.revealSensitive === true;
+            list.innerHTML = `<div style="padding:4px 8px;border-bottom:1px solid #f1f5f9;text-align:right">${botaoOlho(aberto)}</div>`
+                + found.map((f, i) => `<div data-i="${i}" style="padding:7px 10px;cursor:pointer;font-size:13px;border-bottom:1px solid #f1f5f9">
+                <b>${esc(formatarNomePessoa(f.paciente.name))}</b><span style="display:block;font-size:11px;color:#64748b">${esc((aberto && f.detalheCompleto) || f.detalhe || '')}</span></div>`).join('');
+            list.querySelector('[data-olho]').addEventListener('mousedown', (ev) => { ev.preventDefault(); this.revealSensitive = !aberto; if (typeof this.onRevealChange === 'function') this.onRevealChange(this.revealSensitive); show(); });
             list.classList.remove('hidden');
             list.querySelectorAll('[data-i]').forEach(row => {
                 row.addEventListener('mousedown', (ev) => { ev.preventDefault(); this.applyPatient(found[Number(row.dataset.i)].paciente); hide(); });

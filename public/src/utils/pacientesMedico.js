@@ -348,15 +348,38 @@ export function registroExame({ tipo = 'lab', request = {}, paciente = {}, local
 /** CPF para mostrar: com pontos e traço quando tem 11 dígitos (os cadastrados antigos vieram só com números). */
 export const cpfParaExibir = (cpf) => (digitos(cpf).length === 11 ? mascaraCpf(cpf) : txt(cpf));
 
-/** Linha que ajuda a achar o paciente certo: idade e nascimento, nome da mãe, CPF e endereço (cortado). */
-export function detalhePaciente(p = {}, hoje = new Date()) {
+const PARTICULAS = new Set(['de', 'da', 'do', 'das', 'dos', 'e', 'di', 'du']);
+const ROMANO = /^(i{1,3}|iv|v|vi{1,3}|ix|x)$/i;
+
+/**
+ * Nome de pessoa para EXIBIR (nunca para gravar): "MARIA DA SILVA" → "Maria da Silva". Só mexe em nome todo em maiúsculas ou todo
+ * em minúsculas; nome já com letras mistas ("McDonald", "Maria da Silva") fica como está. De/da/do/das/dos/e em minúsculas, numeral romano em maiúsculas.
+ */
+export function formatarNomePessoa(nome) {
+    const t = txt(nome);
+    if (!t) return '';
+    if (t !== t.toUpperCase() && t !== t.toLowerCase()) return t;
+    const cap = (w) => w.charAt(0).toUpperCase() + w.slice(1).toLowerCase();
+    return t.toLowerCase().split(/\s+/).map((w, i) => {
+        if (i > 0 && PARTICULAS.has(w)) return w;
+        if (i > 0 && ROMANO.test(w)) return w.toUpperCase();
+        return w.split(/(['’-])/).map((p) => (/^['’-]$/.test(p) ? p : cap(p))).join('');
+    }).join(' ');
+}
+
+/**
+ * Linha que ajuda a achar o paciente certo. Com `revelar` falso (padrão) mostra só idade e sexo; com `revelar` verdadeiro soma
+ * nascimento, nome da mãe, CPF e endereço (cortado): são os dados pessoais que o botão do olho mostra e esconde.
+ */
+export function detalhePaciente(p = {}, hoje = new Date(), { revelar = false } = {}) {
     const idade = idadeTexto(p.birthdate, hoje);
     const nasc = dataBR(p.birthdate);
     const end = txt(p.address);
+    if (!revelar) return [idade, p.gender].filter(Boolean).join(' · ');
     return [
         idade && nasc ? `${idade} (${nasc})` : (idade || nasc),
         p.gender,
-        p.nomeMae ? 'mãe: ' + p.nomeMae : '',
+        p.nomeMae ? 'mãe: ' + formatarNomePessoa(p.nomeMae) : '',
         p.cpf ? 'CPF ' + cpfParaExibir(p.cpf) : '',
         end ? (end.length > 45 ? end.slice(0, 45) + '…' : end) : '',
     ].filter(Boolean).join(' · ');
