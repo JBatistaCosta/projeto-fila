@@ -7,7 +7,8 @@ import {
     collection, doc, getDoc, getDocs, setDoc, addDoc, deleteDoc, serverTimestamp, query, where, orderBy, limit, writeBatch,
 } from 'https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js';
 import { normalizarLocal } from '../utils/locaisMedico.js';
-import { normalizarPaciente } from '../utils/pacientesMedico.js';
+import { normalizarPaciente, nascimentoDoTermo } from '../utils/pacientesMedico.js';
+import { chavesIndice, chavesConsulta, VERSAO_INDICE, MAX_CANDIDATOS } from '../utils/indiceBusca.js';
 
 const locaisRef = (uid) => collection(db, 'user_profiles', uid, 'locais_atendimento');
 
@@ -70,14 +71,59 @@ export async function apagarImagem(path) {
 const pacientesRef = (uid) => collection(db, 'user_profiles', uid, 'pacientes');
 const receitasRef = (uid) => collection(db, 'user_profiles', uid, 'receitas_emitidas');
 
+const paraPaciente = (d) => ({ id: d.id, ...normalizarPaciente(d.data()), atualizadoMs: d.data().atualizado_em?.toMillis?.() || 0 });
+
+/** TODOS os pacientes (leitura inteira). Usar só sob demanda explícita (ex.: Buscar duplicados) e no preenchimento do índice. */
 export async function listarPacientes(uid) {
     const snap = await getDocs(pacientesRef(uid));
-    return snap.docs.map(d => ({ id: d.id, ...normalizarPaciente(d.data()), atualizadoMs: d.data().atualizado_em?.toMillis?.() || 0 }));
+    return snap.docs.map(paraPaciente);
+}
+
+/** Um paciente pelo id (null se não existir). */
+export async function carregarPaciente(uid, id) {
+    const snap = await getDoc(doc(pacientesRef(uid), id));
+    return snap.exists() ? paraPaciente(snap) : null;
+}
+
+/**
+ * Candidatos de uma busca, pelo índice `buscaChaves` (não lê todos os pacientes). Devolve até MAX_CANDIDATOS;
+ * `truncado` avisa que havia mais (o médico deve refinar a busca). A classificação fina fica em `buscarPacientes`.
+ */
+export async function buscarCandidatosPacientes(uid, termo) {
+    const chaves = chavesConsulta(termo, nascimentoDoTermo(termo));
+    if (!chaves.length) return { pacientes: [], truncado: false };
+    const snap = await getDocs(query(pacientesRef(uid), where('buscaChaves', 'array-contains-any', chaves), limit(MAX_CANDIDATOS + 1)));
+    const docs = snap.docs.slice(0, MAX_CANDIDATOS);
+    return { pacientes: docs.map(paraPaciente), truncado: snap.docs.length > MAX_CANDIDATOS };
+}
+
+/**
+ * Garante o índice de busca em todos os pacientes (uma vez por versão do índice; marca em user_profiles/{uid}.pacientesIndiceV).
+ * Pacientes salvos depois já nascem com as chaves (salvarPaciente). Devolve quantos foram atualizados.
+ */
+export async function garantirIndicePacientes(uid) {
+    const perfilRef = doc(db, 'user_profiles', uid);
+    const perfil = await getDoc(perfilRef);
+    if ((perfil.exists() ? perfil.data().pacientesIndiceV : 0) >= VERSAO_INDICE) return 0;
+    const snap = await getDocs(pacientesRef(uid));
+    let feitos = 0;
+    let lote = writeBatch(db);
+    let noLote = 0;
+    for (const d of snap.docs) {
+        const chaves = chavesIndice(normalizarPaciente(d.data()));
+        lote.set(d.ref, { buscaChaves: chaves }, { merge: true });
+        feitos++;
+        if (++noLote >= 400) { await lote.commit(); lote = writeBatch(db); noLote = 0; }
+    }
+    if (noLote) await lote.commit();
+    await setDoc(perfilRef, { pacientesIndiceV: VERSAO_INDICE }, { merge: true });
+    return feitos;
 }
 
 /** Cria (sem id) ou atualiza (com id) um paciente. Devolve o id. */
 export async function salvarPaciente(uid, paciente, id = null) {
-    const dados = { ...normalizarPaciente(paciente), atualizado_em: serverTimestamp() };
+    const limpo = normalizarPaciente(paciente);
+    const dados = { ...limpo, buscaChaves: chavesIndice(limpo), atualizado_em: serverTimestamp() };
     if (id) { await setDoc(doc(pacientesRef(uid), id), dados, { merge: true }); return id; }
     const ref = await addDoc(pacientesRef(uid), { ...dados, criado_em: serverTimestamp() });
     return ref.id;

@@ -277,3 +277,9 @@ test('buscarGruposDuplicatas: agrupa por CPF, CNS, nome+nascimento e nome+mãe, 
     assert.equal(buscarGruposDuplicatas(lista, { motivos: ['cns'] }).length, 0);
     assert.equal(buscarGruposDuplicatas(lista, { arquivados: true, soComHistorico: true, idsComHistorico: new Set(['4']) }).length, 1);
 });
+
+test('nascimentoDoTermo: só data válida (8 dígitos de CPF/telefone não viram data)', () => {
+    assert.equal(nascimentoDoTermo('12/03/1990'), '1990-03-12');
+    assert.equal(nascimentoDoTermo('12031990'), '1990-03-12');
+    assert.equal(nascimentoDoTermo('52998224'), '');
+});
