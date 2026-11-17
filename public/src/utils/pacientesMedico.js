@@ -1,7 +1,7 @@
 // Pacientes do médico (módulo Prescrição, sem unidade): cadastro, busca e registro do histórico de receitas.
 // Tudo que não depende do Firebase fica aqui para ter teste (pacientesMedico.test.mjs).
 import { receitaParaTexto } from './receitaTexto.js';
-import { tokenize, scoreFields } from './medFuzzy.js';
+import { tokenize, scoreFields, phoneticKey, editDistance, maxEdits } from './medFuzzy.js';
 
 const txt = (v) => String(v ?? '').trim();
 const digitos = (v) => String(v ?? '').replace(/\D/g, '');
@@ -109,6 +109,79 @@ export function acharDuplicatas(lista = [], dados = {}, ignorarId = '') {
         if (motivo) saida.push({ p, motivo });
     }
     return saida;
+}
+
+const palavrasNome = (n) => semAcento(txt(n)).split(/\s+/).filter((w) => w.length > 0);
+const palavraParecida = (a, b) => a === b || phoneticKey(a) === phoneticKey(b) || editDistance(a, b, maxEdits(Math.min(a.length, b.length))) <= maxEdits(Math.min(a.length, b.length));
+
+/** Dois nomes parecem ser da mesma pessoa: primeira palavra parecida e todas as palavras do nome mais curto têm par no outro. */
+export function nomesParecidos(a, b) {
+    const x = palavrasNome(a);
+    const y = palavrasNome(b);
+    if (!x.length || !y.length || !palavraParecida(x[0], y[0])) return false;
+    const [curto, longo] = x.length <= y.length ? [x, y] : [y, x];
+    if (curto.length < 2 && longo.length > 1) return false;
+    return curto.every((w) => longo.some((v) => palavraParecida(w, v)));
+}
+
+export const MOTIVOS_DUPLICATA = { cpf: 'mesmo CPF', cns: 'mesmo CNS', nomeNasc: 'nome parecido e mesmo nascimento', nomeMae: 'nome parecido e mesma mãe' };
+
+/**
+ * Procura, em TODA a lista, grupos de cadastros que podem ser a mesma pessoa (só aponta; não junta nada).
+ * Motivos: CPF igual, CNS igual, nome parecido + mesmo nascimento, nome parecido + nome da mãe parecido.
+ * Opções: `arquivados` (inclui arquivados), `motivos` (lista de chaves de MOTIVOS_DUPLICATA; vazio = todos),
+ * `idsComHistorico` (Set; com `soComHistorico` só entram grupos em que algum paciente tem receita/atestado/exame).
+ * Devolve [{ pacientes: [...], motivos: ['mesmo CPF', ...] }], maiores grupos primeiro.
+ */
+export function buscarGruposDuplicatas(lista = [], { arquivados = false, motivos = [], soComHistorico = false, idsComHistorico = new Set() } = {}) {
+    const base = lista.filter((p) => arquivados || !p.arquivado);
+    const ativos = new Set(motivos.length ? motivos : Object.keys(MOTIVOS_DUPLICATA));
+    const pai = new Map(base.map((p) => [p.id, p.id]));
+    const raiz = (i) => { while (pai.get(i) !== i) { pai.set(i, pai.get(pai.get(i))); i = pai.get(i); } return i; };
+    const razoes = new Map();   // id -> Set(chaves)
+    const ligar = (a, b, chave) => {
+        pai.set(raiz(a.id), raiz(b.id));
+        for (const x of [a.id, b.id]) { if (!razoes.has(x)) razoes.set(x, new Set()); razoes.get(x).add(chave); }
+    };
+    const porChave = (chave, getKey) => {
+        const m = new Map();
+        for (const p of base) { const k = getKey(p); if (k) m.set(k, [...(m.get(k) || []), p]); }
+        for (const g of m.values()) for (let i = 1; i < g.length; i++) ligar(g[0], g[i], chave);
+    };
+    if (ativos.has('cpf')) porChave('cpf', (p) => (digitos(p.cpf).length === 11 ? digitos(p.cpf) : ''));
+    if (ativos.has('cns')) porChave('cns', (p) => (digitos(p.cns).length === 15 ? digitos(p.cns) : ''));
+    if (ativos.has('nomeNasc') || ativos.has('nomeMae')) {
+        // blocos pela chave fonética da primeira palavra, para não comparar todos com todos
+        const blocos = new Map();
+        for (const p of base) {
+            const w = palavrasNome(p.name)[0];
+            if (!w) continue;
+            const k = phoneticKey(w);
+            blocos.set(k, [...(blocos.get(k) || []), p]);
+        }
+        for (const g of blocos.values()) {
+            for (let i = 0; i < g.length; i++) for (let j = i + 1; j < g.length; j++) {
+                const a = g[i];
+                const b = g[j];
+                if (!nomesParecidos(a.name, b.name)) continue;
+                if (ativos.has('nomeNasc') && a.birthdate && a.birthdate === b.birthdate) ligar(a, b, 'nomeNasc');
+                else if (ativos.has('nomeMae') && a.nomeMae && b.nomeMae && nomesParecidos(a.nomeMae, b.nomeMae)) ligar(a, b, 'nomeMae');
+            }
+        }
+    }
+    const grupos = new Map();
+    for (const p of base) {
+        if (!razoes.has(p.id)) continue;
+        const r = raiz(p.id);
+        if (!grupos.has(r)) grupos.set(r, { pacientes: [], chaves: new Set() });
+        const g = grupos.get(r);
+        g.pacientes.push(p);
+        razoes.get(p.id).forEach((c) => g.chaves.add(c));
+    }
+    return [...grupos.values()]
+        .filter((g) => g.pacientes.length > 1 && (!soComHistorico || g.pacientes.some((p) => idsComHistorico.has(p.id))))
+        .map((g) => ({ pacientes: g.pacientes.sort((a, b) => String(a.name).localeCompare(String(b.name), 'pt-BR')), motivos: [...g.chaves].map((c) => MOTIVOS_DUPLICATA[c]) }))
+        .sort((a, b) => b.pacientes.length - a.pacientes.length || String(a.pacientes[0].name).localeCompare(String(b.pacientes[0].name), 'pt-BR'));
 }
 
 /** Os `n` pacientes mexidos mais recentemente (campo `atualizadoMs`), sem arquivados. */

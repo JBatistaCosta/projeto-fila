@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { buscaPacienteValida, cpfValido, normalizarPaciente, validarPaciente, buscarPacientes, idadeTexto, dataBR, registroReceita, resumoItens, acharPorNome, incluirUsoContinuo, resolverUsoContinuo, normalizarUsoContinuo, editarUsoContinuo, mascaraCpf, mascaraCns, mascaraTelefone, acharDuplicatas, pacientesRecentes, atualizarDatasMedidas, avisoPesoAntigo, MINIMOS_ABA, nascimentoDoTermo, cpfParaExibir, detalhePaciente, formatarNomePessoa, nomeParaImpressao, modoNomeImpressao } from './pacientesMedico.js';
+import { buscaPacienteValida, cpfValido, normalizarPaciente, validarPaciente, buscarPacientes, idadeTexto, dataBR, registroReceita, resumoItens, acharPorNome, incluirUsoContinuo, resolverUsoContinuo, normalizarUsoContinuo, editarUsoContinuo, mascaraCpf, mascaraCns, mascaraTelefone, acharDuplicatas, pacientesRecentes, atualizarDatasMedidas, avisoPesoAntigo, MINIMOS_ABA, nascimentoDoTermo, cpfParaExibir, detalhePaciente, formatarNomePessoa, nomeParaImpressao, modoNomeImpressao, nomesParecidos, buscarGruposDuplicatas } from './pacientesMedico.js';
 
 test('cpfValido confere os dígitos verificadores', () => {
     assert.equal(cpfValido('529.982.247-25'), true);
@@ -250,4 +250,30 @@ test('nome na impressão: maiúsculas (padrão), capitalizado ou como digitado; 
     assert.equal(modoNomeImpressao({}), 'maiusculas');
     assert.equal(modoNomeImpressao({ nomeImpressao: 'digitado' }), 'digitado');
     assert.equal(modoNomeImpressao({ nomeImpressao: 'xyz' }), 'maiusculas');
+});
+
+test('nomesParecidos: erro de digitação e nome abreviado no meio; nomes diferentes não', () => {
+    assert.ok(nomesParecidos('Maria da Silva', 'MARIA SILVA'));
+    assert.ok(nomesParecidos('Jhonatan Souza', 'Jonathan Souza'));
+    assert.ok(!nomesParecidos('Maria Silva', 'Marta Oliveira'));
+    assert.ok(!nomesParecidos('João', 'João Pedro Lima'));
+});
+
+test('buscarGruposDuplicatas: agrupa por CPF, CNS, nome+nascimento e nome+mãe, com filtros', () => {
+    const lista = [
+        { id: '1', name: 'Ana Souza', birthdate: '1990-01-01', cpf: '529.982.247-25' },
+        { id: '2', name: 'Ana de Souza', birthdate: '1990-01-01' },
+        { id: '3', name: 'Beto Lima', cpf: '52998224725' },
+        { id: '4', name: 'Carlos Dias', nomeMae: 'Rita Dias' },
+        { id: '5', name: 'Karlos Dias', nomeMae: 'Rita Dias', arquivado: true },
+        { id: '6', name: 'Zélia Prado', birthdate: '2000-02-02' },
+    ];
+    const todos = buscarGruposDuplicatas(lista);
+    assert.equal(todos.length, 1);
+    assert.deepEqual(todos[0].pacientes.map((p) => p.id).sort(), ['1', '2', '3']);
+    const com = buscarGruposDuplicatas(lista, { arquivados: true });
+    assert.equal(com.length, 2);
+    assert.ok(com.some((g) => g.motivos.includes('nome parecido e mesma mãe')));
+    assert.equal(buscarGruposDuplicatas(lista, { motivos: ['cns'] }).length, 0);
+    assert.equal(buscarGruposDuplicatas(lista, { arquivados: true, soComHistorico: true, idsComHistorico: new Set(['4']) }).length, 1);
 });
