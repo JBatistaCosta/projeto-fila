@@ -1,7 +1,7 @@
 // src/ui/CertificateModal.js
 
-import { nomeParaImpressao, formatarNomePessoa } from '../utils/pacientesMedico.js';
-import { botaoOlho } from './olhoRevelar.js';
+import { nomeParaImpressao } from '../utils/pacientesMedico.js';
+import { ligarBuscaPacienteNoCampo } from './PacienteLookup.js';
 import { db } from '../config/firebase.js';
 import { collection, getDocs, doc, setDoc, updateDoc, deleteDoc } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
 import { getInstitutionData } from '../services/prescriptionService.js';
@@ -687,57 +687,28 @@ export class CertificateModal {
     }
 
     // ── Draft (rascunho) ──────────────────────────────────────────────
-    /**
-     * Campo Nome também é de busca (só quando quem abriu definiu `patientSearch(termo)`): digitar mostra os pacientes
-     * cadastrados e escolher um preenche a identificação. Mudar o nome depois solta o vínculo com o cadastro.
-     */
+    /** Campo Nome também é de busca (mesmo componente da receita: ui/PacienteLookup.js). Só se `patientSearch` foi definido. */
     bindPatientLookup(ident, atualizar) {
         if (typeof this.patientSearch !== 'function') return;
         const input = ident.querySelector('#cert-patient-name');
         if (!input) return;
-        const holder = input.parentElement;
-        holder.style.position = 'relative';
         const p = this.patientData;
-        let nomeEscolhido = p.id && p.id !== 'novo' ? String(p.name || '').trim() : null;
-        const list = document.createElement('div');
-        list.id = 'cert-patient-lookup';
-        list.hidden = true;
-        list.style.cssText = 'position:absolute;left:0;right:0;top:100%;z-index:50;background:#fff;border:1px solid #cbd5e1;border-radius:8px;box-shadow:0 6px 18px rgba(0,0,0,.15);max-height:240px;overflow:auto';
-        holder.appendChild(list);
-        const hide = () => { list.hidden = true; list.innerHTML = ''; };
-        let pedido = 0;
-        const show = async () => {
-            const term = input.value.trim();
-            if (term.length < 2) return hide();
-            const meu = ++pedido;
-            let found = [];
-            try { found = (await this.patientSearch(term)) || []; } catch (e) { console.warn('[Atestado] busca de paciente:', e); }
-            if (meu !== pedido || !found.length) return meu === pedido ? hide() : undefined;
-            const aberto = this.revealSensitive === true;
-            list.innerHTML = `<div style="padding:4px 8px;border-bottom:1px solid #f1f5f9;text-align:right">${botaoOlho(aberto)}</div>`
-                + found.map((f, i) => `<div data-i="${i}" style="padding:7px 10px;cursor:pointer;font-size:13px;border-bottom:1px solid #f1f5f9">
-                <b>${esc(formatarNomePessoa(f.paciente.name))}</b><span style="display:block;font-size:11px;color:#64748b">${esc((aberto && f.detalheCompleto) || f.detalhe || '')}</span></div>`).join('');
-            list.querySelector('[data-olho]').addEventListener('mousedown', (ev) => { ev.preventDefault(); this.revealSensitive = !aberto; if (typeof this.onRevealChange === 'function') this.onRevealChange(this.revealSensitive); show(); });
-            list.hidden = false;
-            list.querySelectorAll('[data-i]').forEach(row => row.addEventListener('mousedown', (ev) => {
-                ev.preventDefault();
-                const c = found[Number(row.dataset.i)].paciente;
+        ligarBuscaPacienteNoCampo({
+            input,
+            idLista: 'cert-patient-lookup',
+            buscar: (t) => this.patientSearch(t),
+            aoEscolher: (c) => {
                 const set = (id, v) => { const el = ident.querySelector('#' + id); if (el) el.value = v ?? ''; };
                 set('cert-patient-name', c.name); set('cert-patient-dob', c.birthdate); set('cert-patient-cpf', c.cpf); set('cert-patient-cns', c.cns);
                 set('cert-patient-weight', c.weight); set('cert-patient-height', c.height); set('cert-patient-allergies', c.allergies);
                 p.id = c.id;
-                nomeEscolhido = String(c.name || '').trim();
                 atualizar();
-                hide();
-            }));
-        };
-        input.addEventListener('input', () => {
-            if (nomeEscolhido && input.value.trim() !== nomeEscolhido) { nomeEscolhido = null; p.id = 'novo'; }   // mudou o nome: já não é o paciente escolhido
-            clearTimeout(this._lookupTimer);
-            this._lookupTimer = setTimeout(show, 200);
+            },
+            aoSoltar: () => { p.id = 'novo'; },
+            revelado: () => this.revealSensitive === true,
+            definirRevelado: (v) => { this.revealSensitive = v; if (typeof this.onRevealChange === 'function') this.onRevealChange(v); },
+            vinculadoA: p.id && p.id !== 'novo' ? String(p.name || '').trim() : null,
         });
-        input.addEventListener('blur', () => setTimeout(hide, 150));
-        input.addEventListener('keydown', (ev) => { if (ev.key === 'Escape') hide(); });
     }
 
     _draftKey() { return `draft_cert_${this.patientData?.id || 'unknown'}`; }

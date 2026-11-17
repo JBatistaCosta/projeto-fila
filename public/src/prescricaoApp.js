@@ -19,6 +19,7 @@ import { validarLocal, validarProfissional, localParaConfig, escolherLocal, norm
 import { validarImagem, reduzirImagem } from './utils/imagemLogo.js';
 import { ligarBuscaAlergia } from './ui/AlergiaPicker.js';
 import { botaoOlho } from './ui/olhoRevelar.js';
+import { ligarBuscaPacienteNoCampo } from './ui/PacienteLookup.js';
 import { validarPaciente, normalizarPaciente, buscarPacientes, buscaPacienteValida, acharPorNome, idadeTexto, dataBR, registroReceita, registroAtestado, registroExame, nomesDosExames, resumoItens, incluirUsoContinuo, resolverUsoContinuo, editarUsoContinuo, acharDuplicatas, buscarGruposDuplicatas, MOTIVOS_DUPLICATA, atualizarDatasMedidas, avisoPesoAntigo, MINIMOS_ABA, detalhePaciente, cpfParaExibir, formatarNomePessoa, modoNomeImpressao, mascaraCpf, mascaraCns, mascaraTelefone } from './utils/pacientesMedico.js';
 import { paginar } from './utils/paginacao.js';
 
@@ -266,43 +267,33 @@ async function atualizarPacienteCache(id, { forcar = true } = {}) {
     return p;
 }
 
-/** Dá ao modal (receita, atestado) a busca de pacientes no campo Nome e o olho de revelar dados. */
-function ligarBuscaNoModal(modal) {
-    modal.patientSearch = async (termo) => (await pesquisarPacientes(termo)).achados.slice(0, 8).map(p => ({
+/** Resultado da busca no formato das sugestões (nome, detalhe escondido/completo, alergia), igual em todos os campos de paciente. */
+async function buscarParaLista(termo) {
+    return (await pesquisarPacientes(termo)).achados.slice(0, 8).map(p => ({
         paciente: { ...p, weightNote: avisoPesoAntigo(p) },
         detalhe: detalhePaciente(p),
         detalheCompleto: detalhePaciente(p, new Date(), { revelar: true }),
     }));
+}
+
+/** Dá ao modal (receita, atestado) a busca de pacientes no campo Nome e o olho de revelar dados. */
+function ligarBuscaNoModal(modal) {
+    modal.patientSearch = buscarParaLista;
     modal.revealSensitive = app.revelar;
     modal.onRevealChange = (v) => { app.revelar = v; };
 }
 
-/** Campo de paciente com sugestões: só lista depois de digitar o mínimo, e acha nomes parecidos (erro de digitação). */
+/** Campo de paciente das abas Atestado e Exames: o mesmo componente da receita (ui/PacienteLookup.js); escolher preenche o nome. */
 function ligarBuscaPaciente(idCampo) {
     const input = el(idCampo);
     if (!input) return;
-    const caixa = document.createElement('div');
-    caixa.className = 'ac-lista';
-    caixa.hidden = true;
-    input.parentElement.appendChild(caixa);
-    const fechar = () => { caixa.hidden = true; caixa.innerHTML = ''; };
-    let pedido = 0;
-    const mostrar = async () => {
-        const meu = ++pedido;
-        let achados = [];
-        try { achados = (await pesquisarPacientes(input.value)).achados.slice(0, 8); } catch (e) { console.warn('[Prescrição] busca de paciente:', e); }
-        if (meu !== pedido) return;   // chegou resposta de uma digitação mais antiga
-        if (!achados.length) return fechar();
-        caixa.innerHTML = `<div style="padding:4px 8px;border-bottom:1px solid #f1f5f9;text-align:right">${botaoOlho(app.revelar)}</div>`
-            + achados.map(p => `<div class="ac-item" data-nome="${esc(p.name)}"><b>${esc(formatarNomePessoa(p.name))}</b>
-            <span>${esc(detalhePaciente(p, new Date(), { revelar: app.revelar }))}</span>${p.allergies ? `<span style="color:#b91c1c;font-weight:600">⚠ ${esc(p.allergies)}</span>` : ''}</div>`).join('');
-        caixa.querySelector('[data-olho]').addEventListener('mousedown', (ev) => { ev.preventDefault(); app.revelar = !app.revelar; mostrar(); });
-        caixa.hidden = false;
-        caixa.querySelectorAll('.ac-item').forEach(it => it.addEventListener('mousedown', (ev) => { ev.preventDefault(); input.value = it.dataset.nome; fechar(); }));
-    };
-    input.addEventListener('input', () => { pedido++; if (buscaPacienteValida(input.value)) setTimeout(() => mostrar(), 250); else fechar(); });
-    input.addEventListener('blur', () => setTimeout(fechar, 150));
-    input.addEventListener('keydown', (ev) => { if (ev.key === 'Escape') fechar(); });
+    ligarBuscaPacienteNoCampo({
+        input,
+        buscar: (t) => (app.user ? buscarParaLista(t) : []),
+        aoEscolher: (p) => { input.value = p.name; },
+        revelado: () => app.revelar,
+        definirRevelado: (v) => { app.revelar = v; },
+    });
 }
 
 const linhaPaciente = (p) => `

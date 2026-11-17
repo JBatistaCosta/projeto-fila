@@ -625,6 +625,34 @@ assert.notEqual(await pg.evaluate(() => window.__prescricao.certModal.patientDat
 await pg.click('#btn-cancel-cert');
 step('atestado: digitar o nome pesquisa e preenche o paciente cadastrado');
 
+// Campo de paciente IGUAL em todos os lugares: mesmo mínimo, mesmas sugestões (nome parecido, olho) e Esc fecha
+const checarCampoPaciente = async (campo, lista, nome) => {
+  await pg.evaluate(() => { window.__prescricao.revelar = false; if (window.__prescricao.certModal) window.__prescricao.certModal.revealSensitive = false; if (window.__prescricao.modal) window.__prescricao.modal.revealSensitive = false; });
+  await pg.fill(campo, 'jo');
+  await pg.waitForTimeout(450);
+  assert.equal(await pg.locator(lista + ' .ac-item').count(), 0, nome + ': 2 letras é pouco');
+  await pg.fill(campo, 'jose conceisao');
+  await pg.locator(lista + ' .ac-item', { hasText: 'José da Conceição' }).waitFor();
+  assert.equal(await pg.locator(lista + ' [data-olho]').count(), 1, nome + ': tem o olho');
+  assert.doesNotMatch(await pg.locator(lista).textContent(), /CPF/, nome + ': dados escondidos por padrão');
+  await pg.press(campo, 'Escape');
+  assert.equal(await pg.locator(lista + ' .ac-item').count(), 0, nome + ': Esc fecha');
+};
+await pg.evaluate(() => { window.__prescricao.revelar = false; });
+await aba('Receita'); await pg.click('#btn-nova-receita');
+await pg.locator('#presc-name').waitFor();
+await checarCampoPaciente('#presc-name', '#presc-patient-lookup', 'janela da receita');
+await pg.click('#btn-cancel');
+await pg.evaluate(() => { window.__prescricao.revelar = false; });
+await aba('Atestado'); await checarCampoPaciente('#at-paciente', '.ac-lista', 'aba Atestado');
+await aba('Exames'); await checarCampoPaciente('#ex-paciente', '.ac-lista', 'aba Exames');
+await pg.evaluate(() => { window.__prescricao.revelar = false; });
+await aba('Atestado'); await pg.fill('#at-paciente', ''); await pg.click('#btn-novo-atestado');
+await pg.locator('#cert-patient-name').waitFor();
+await checarCampoPaciente('#cert-patient-name', '#cert-patient-lookup', 'janela do atestado');
+await pg.click('#btn-cancel-cert');
+step('campo de paciente igual na receita, no atestado e nas abas Atestado e Exames');
+
 // declaração e encaminhamento: tipos do mesmo editor, com texto inicial próprio e lacunas
 await pg.fill('#at-paciente', ''); await pg.click('#btn-novo-atestado');
 await pg.locator('#cert-patient-name').waitFor();
