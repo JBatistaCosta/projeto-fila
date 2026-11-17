@@ -11,7 +11,7 @@ import { ExamModal } from './ui/ExamModal.js';
 import { LabExamModal } from './ui/LabExamModal.js';
 import {
     carregarProfissional, salvarProfissional, listarLocais, salvarLocal, excluirLocal,
-    listarPacientes, salvarPaciente, excluirPaciente, registrarReceita, listarReceitasDoPaciente, listarReceitasRecentes,
+    listarPacientes, carregarPaciente, buscarCandidatosPacientes, garantirIndicePacientes, salvarPaciente, excluirPaciente, registrarReceita, listarReceitasDoPaciente, listarReceitasRecentes,
     enviarImagemLocal, apagarImagem, registrarAtestado, listarAtestadosDoPaciente, listarAtestadosRecentes,
     registrarExame, listarExamesDoPaciente, listarExamesRecentes, idsPacientesComHistorico,
 } from './services/medicoSoloService.js';
@@ -32,7 +32,7 @@ const imgForm = () => ({ esquerda: { file: null, remover: false }, direita: { fi
 const LIMITE_HISTORICO = 500;   // receitas carregadas por vez; a tela mostra 10 por página
 const app = {
     user: null, profissional: {}, locais: [], localId: '', editandoId: null,
-    aba: 'receita', imgForm: imgForm(), pacientes: [], busca: '', buscaAplicada: '', revelar: false, verArquivados: false, dup: null, pacienteSel: null, ucEditando: null, historico: [], recentes: [], pag: { pacientes: 1, recentes: 1, historico: 1, atestados: 1, atestadosPac: 1, exames: 1, examesPac: 1 },
+    aba: 'receita', imgForm: imgForm(), pacientes: [], busca: '', buscaAplicada: '', revelar: false, verArquivados: false, dup: null, resultados: null, buscando: false, pacienteSel: null, ucEditando: null, historico: [], recentes: [], pag: { pacientes: 1, recentes: 1, historico: 1, atestados: 1, atestadosPac: 1, exames: 1, examesPac: 1 },
     atestados: [], atestadosPac: [], exames: [], examesPac: [],
 };
 window.__prescricao = app;   // alça de depuração e de teste; não é usada pela página
@@ -229,6 +229,43 @@ function htmlAbas() {
     return `<nav class="abas">${ABAS.map(([k, n]) => `<button class="aba ${app.aba === k ? 'ativa' : ''}" data-aba="${k}">${n}</button>`).join('')}</nav>`;
 }
 
+/**
+ * Pacientes NÃO são mais lidos todos de uma vez: `app.pacientes` é só um cache dos que já apareceram
+ * (busca, ficha aberta, receita). A busca consulta o índice no servidor (`buscaChaves`) e o resultado cai no cache.
+ */
+function mesclarNoCache(lista) {
+    for (const p of lista) {
+        const i = app.pacientes.findIndex(x => x.id === p.id);
+        if (i >= 0) app.pacientes[i] = p; else app.pacientes.push(p);
+    }
+}
+
+/** Candidatos do servidor para um termo + classificação no navegador. */
+async function pesquisarPacientes(termo, opcoes = {}) {
+    const { pacientes, truncado } = await buscarCandidatosPacientes(app.user.uid, termo);
+    mesclarNoCache(pacientes);
+    return { achados: buscarPacientes(pacientes, termo, opcoes), truncado };
+}
+
+/** Paciente cadastrado com exatamente esse nome (cache primeiro, depois servidor). */
+async function acharCadastrado(nome) {
+    const local = acharPorNome(app.pacientes, nome);
+    if (local || !String(nome || '').trim()) return local;
+    try { const { pacientes } = await buscarCandidatosPacientes(app.user.uid, nome); mesclarNoCache(pacientes); } catch (e) { console.warn('[Prescrição] busca de paciente:', e); }
+    return acharPorNome(app.pacientes, nome);
+}
+
+/** Traz o paciente para o cache (se ainda não estiver) ou atualiza o que está; `null` se foi apagado. */
+async function atualizarPacienteCache(id, { forcar = true } = {}) {
+    if (!id) return null;
+    if (!forcar && app.pacientes.some(p => p.id === id)) return app.pacientes.find(p => p.id === id);
+    const p = await carregarPaciente(app.user.uid, id);
+    app.pacientes = app.pacientes.filter(x => x.id !== id);
+    if (p) app.pacientes.push(p);
+    if (app.resultados) app.resultados.pacientes = app.resultados.pacientes.filter(x => x.id !== id).concat(p ? [p] : []);
+    return p;
+}
+
 /** Campo de paciente com sugestões: só lista depois de digitar o mínimo, e acha nomes parecidos (erro de digitação). */
 function ligarBuscaPaciente(idCampo) {
     const input = el(idCampo);
@@ -238,8 +275,12 @@ function ligarBuscaPaciente(idCampo) {
     caixa.hidden = true;
     input.parentElement.appendChild(caixa);
     const fechar = () => { caixa.hidden = true; caixa.innerHTML = ''; };
-    const mostrar = () => {
-        const achados = buscarPacientes(app.pacientes, input.value).slice(0, 8);
+    let pedido = 0;
+    const mostrar = async () => {
+        const meu = ++pedido;
+        let achados = [];
+        try { achados = (await pesquisarPacientes(input.value)).achados.slice(0, 8); } catch (e) { console.warn('[Prescrição] busca de paciente:', e); }
+        if (meu !== pedido) return;   // chegou resposta de uma digitação mais antiga
         if (!achados.length) return fechar();
         caixa.innerHTML = `<div style="padding:4px 8px;border-bottom:1px solid #f1f5f9;text-align:right">${botaoOlho(app.revelar)}</div>`
             + achados.map(p => `<div class="ac-item" data-nome="${esc(p.name)}"><b>${esc(formatarNomePessoa(p.name))}</b>
@@ -248,7 +289,7 @@ function ligarBuscaPaciente(idCampo) {
         caixa.hidden = false;
         caixa.querySelectorAll('.ac-item').forEach(it => it.addEventListener('mousedown', (ev) => { ev.preventDefault(); input.value = it.dataset.nome; fechar(); }));
     };
-    input.addEventListener('input', mostrar);
+    input.addEventListener('input', () => { pedido++; if (buscaPacienteValida(input.value)) setTimeout(() => mostrar(), 250); else fechar(); });
     input.addEventListener('blur', () => setTimeout(fechar, 150));
     input.addEventListener('keydown', (ev) => { if (ev.key === 'Escape') fechar(); });
 }
@@ -262,18 +303,19 @@ const linhaPaciente = (p) => `
 
 /** Resultado da busca explícita (só existe depois de Enter/Buscar), 10 por página. */
 function htmlListaPacientes() {
-    if (!app.pacientes.length) return '<p class="ajuda">Nenhum paciente cadastrado ainda.</p>';
     if (!app.buscaAplicada) return '<p class="ajuda">Digite ao menos 3 letras do nome (ou 6 números de CPF, CNS, telefone ou nascimento) e aperte Enter ou "Buscar". Dá para buscar também pelo nome da mãe. A busca encontra nomes parecidos.</p>';
     if (!buscaPacienteValida(app.buscaAplicada, MINIMOS_ABA)) return '<p class="ajuda">Busca curta demais: use ao menos 3 letras do nome ou 6 números.</p>';
-    const achados = buscarPacientes(app.pacientes, app.buscaAplicada, { arquivados: app.verArquivados, ...MINIMOS_ABA });
+    if (app.buscando || !app.resultados) return '<p class="ajuda">Buscando…</p>';
+    const achados = buscarPacientes(app.resultados.pacientes, app.buscaAplicada, { arquivados: app.verArquivados, ...MINIMOS_ABA });
     if (!achados.length) return '<p class="ajuda">Nenhum paciente encontrado para essa busca.' + (app.verArquivados ? '' : ' Arquivados só aparecem com "Mostrar arquivados".') + '</p>';
     const pg = paginar(achados, app.pag.pacientes);
+    const aviso = app.resultados.truncado ? '<div class="aviso">Muitos cadastros parecidos com essa busca. Refine: digite o nome completo, o nome da mãe ou outro dado.</div>' : '';
     const nav = pg.paginas > 1 ? `<div class="linhas" data-pager="pacientes">
             <button class="btn" data-pag="pacientes:${pg.pagina - 1}" ${pg.pagina <= 1 ? 'disabled' : ''}>‹ Anterior</button>
             <span style="font-size:12px;color:#475569">página ${pg.pagina}/${pg.paginas}</span>
             <button class="btn" data-pag="pacientes:${pg.pagina + 1}" ${pg.pagina >= pg.paginas ? 'disabled' : ''}>Próxima ›</button>
         </div>` : '';
-    return `<div class="linhas" style="margin:0 0 6px;justify-content:space-between"><span class="ajuda" style="margin:0">${pg.total} encontrado${pg.total > 1 ? 's' : ''}${pg.paginas > 1 ? ` · mostrando ${pg.de}–${pg.ate}` : ''}</span>${botaoOlho(app.revelar, 'id="btn-olho-lista"')}</div>` + pg.itens.map(linhaPaciente).join('') + nav;
+    return aviso + `<div class="linhas" style="margin:0 0 6px;justify-content:space-between"><span class="ajuda" style="margin:0">${pg.total} encontrado${pg.total > 1 ? 's' : ''}${pg.paginas > 1 ? ` · mostrando ${pg.de}–${pg.ate}` : ''}</span>${botaoOlho(app.revelar, 'id="btn-olho-lista"')}</div>` + pg.itens.map(linhaPaciente).join('') + nav;
 }
 
 /** Painel "Buscar duplicados": filtros + grupos de cadastros que podem ser a mesma pessoa (só lista e abre; não junta). */
@@ -429,12 +471,12 @@ const perguntados = new Set();   // receitas em que já se perguntou "cadastrar 
 /** Receita para nome avulso: oferece criar o cadastro só com o nome (o resto se completa na aba Pacientes). Uma vez por receita. */
 async function oferecerCadastro(prescricaoId, nome) {
     const limpo = String(nome || '').trim();
-    if (!limpo || perguntados.has(prescricaoId) || acharPorNome(app.pacientes, limpo)) return null;
+    if (!limpo || perguntados.has(prescricaoId) || await acharCadastrado(limpo)) return null;
     perguntados.add(prescricaoId);
     await new Promise(r => setTimeout(r, 700));   // deixa a janela de impressão abrir antes da pergunta
     if (!confirm(`Cadastrar "${limpo}" como paciente? Fica só com o nome; você completa os dados depois na aba Pacientes.`)) return null;
     const id = await salvarPaciente(app.user.uid, { name: limpo });
-    app.pacientes = await listarPacientes(app.user.uid);
+    await atualizarPacienteCache(id);
     vinculos.set(prescricaoId, id);
     Toast.success('Paciente cadastrado só com o nome.');
     return id;
@@ -518,33 +560,48 @@ function ligar() {
         try { await navigator.clipboard.writeText(linhas.join('\n')); Toast.success('Pedido copiado em texto.'); }
         catch { Toast.error('Não foi possível copiar. Selecione o texto e copie à mão.'); }
     }));
-    document.querySelectorAll('[data-reimprimir-exame]').forEach(b => b.addEventListener('click', () => {
+    document.querySelectorAll('[data-reimprimir-exame]').forEach(b => b.addEventListener('click', async () => {
         const r = [...app.exames, ...app.examesPac].find(x => x.id === b.dataset.reimprimirExame);
-        if (r) novoExame({ tipo: r.tipo, cadastrado: app.pacientes.find(p => p.id === r.pacienteId) || null, nome: r.pacienteNome || '', pedido: r.pedido });
+        if (r) novoExame({ tipo: r.tipo, cadastrado: await atualizarPacienteCache(r.pacienteId, { forcar: false }).catch(() => null), nome: r.pacienteNome || '', pedido: r.pedido });
     }));
-    ['lab', 'img'].forEach(t => el('btn-novo-exame-' + t)?.addEventListener('click', () => {
+    ['lab', 'img'].forEach(t => el('btn-novo-exame-' + t)?.addEventListener('click', async () => {
         const nome = el('ex-paciente').value.trim();
-        novoExame({ tipo: t === 'img' ? 'imagem' : 'lab', cadastrado: acharPorNome(app.pacientes, nome), nome });
+        novoExame({ tipo: t === 'img' ? 'imagem' : 'lab', cadastrado: await acharCadastrado(nome), nome });
     }));
     ligarBuscaAlergia(el('pc-allergies'));
     ligarBuscaPaciente('ex-paciente');
     ligarBuscaPaciente('at-paciente');
-    el('btn-novo-atestado')?.addEventListener('click', () => {
+    el('btn-novo-atestado')?.addEventListener('click', async () => {
         const nome = el('at-paciente').value.trim();
-        novoAtestado({ cadastrado: acharPorNome(app.pacientes, nome), nome });
+        novoAtestado({ cadastrado: await acharCadastrado(nome), nome });
     });
     // Pacientes
     el('busca-pac')?.addEventListener('input', (ev) => { app.busca = ev.target.value; });
-    el('form-busca')?.addEventListener('submit', (ev) => {
+    el('form-busca')?.addEventListener('submit', async (ev) => {
         ev.preventDefault();
         app.busca = el('busca-pac').value;
         app.buscaAplicada = app.busca.trim();
         app.pag.pacientes = 1;
+        app.resultados = null;
+        const termo = app.buscaAplicada;
+        if (buscaPacienteValida(termo, MINIMOS_ABA)) {
+            app.buscando = true;
+            desenhar();
+            try {
+                const r = await buscarCandidatosPacientes(app.user.uid, termo);
+                mesclarNoCache(r.pacientes);
+                if (app.buscaAplicada === termo) app.resultados = r;
+            } catch (e) { console.error(e); Toast.error('Não foi possível buscar os pacientes.'); app.resultados = { pacientes: [], truncado: false }; }
+            app.buscando = false;
+        }
         desenhar();
         el('busca-pac')?.focus();
     });
     ligarListaPacientes();
-    el('btn-duplicados')?.addEventListener('click', () => { app.dup = { motivos: Object.keys(MOTIVOS_DUPLICATA), arquivados: false, soComHistorico: false, idsHist: null, grupos: [] }; recalcularDuplicados(); });
+    el('btn-duplicados')?.addEventListener('click', async () => { app.dup = { motivos: Object.keys(MOTIVOS_DUPLICATA), arquivados: false, soComHistorico: false, idsHist: null, grupos: [] };
+        try { app.pacientes = await listarPacientes(app.user.uid); } catch (e) { console.error(e); Toast.error('Não foi possível ler os pacientes.'); app.dup = null; return desenhar(); }   // leitura inteira, só sob pedido explícito
+        recalcularDuplicados();
+    });
     el('btn-fechar-dup')?.addEventListener('click', () => { app.dup = null; desenhar(); });
     document.querySelectorAll('[data-dup-motivo]').forEach(c => c.addEventListener('change', () => {
         app.dup.motivos = [...document.querySelectorAll('[data-dup-motivo]')].filter(x => x.checked).map(x => x.dataset.dupMotivo);
@@ -560,6 +617,9 @@ function ligar() {
         Object.assign(dados, atualizarDatasMedidas(app.pacientes.find(x => x.id === app.pacienteSel) || {}, dados));
         const problemas = validarPaciente(dados);
         if (problemas.length) return Toast.error(problemas[0]);
+        try {   // traz do servidor só os candidatos (nome, CPF, CNS), sem ler todos os pacientes
+            for (const t of [dados.name, dados.cpf, dados.cns]) if (String(t || '').trim()) mesclarNoCache((await buscarCandidatosPacientes(app.user.uid, t)).pacientes);
+        } catch (e) { console.warn('[Prescrição] conferência de duplicados:', e); }
         const iguais = acharDuplicatas(app.pacientes, dados, app.pacienteSel === 'novo' ? '' : app.pacienteSel);
         if (iguais.length) {
             const lista = iguais.slice(0, 3).map(({ p, motivo }) => `• ${p.name}${p.arquivado ? ' (arquivado)' : ''}${p.birthdate ? ', nasc. ' + dataBR(p.birthdate) : ''}${p.nomeMae ? ', mãe ' + p.nomeMae : ''} (${motivo})`).join('\n');
@@ -568,7 +628,7 @@ function ligar() {
         try {
             const novo = app.pacienteSel === 'novo';
             const id = await salvarPaciente(app.user.uid, dados, novo ? null : app.pacienteSel);
-            app.pacientes = await listarPacientes(app.user.uid);
+            await atualizarPacienteCache(id);
             Toast.success('Paciente salvo.');
             await abrirPaciente(id);
         } catch (e) { console.error(e); Toast.error('Não foi possível salvar o paciente.'); }
@@ -587,7 +647,7 @@ function ligar() {
         if (arquivar && !confirm(`Arquivar "${p.name}"? Ele some da busca e das sugestões, mas as receitas, atestados e exames ficam guardados. Você pode reativar depois.`)) return;
         try {
             await salvarPaciente(app.user.uid, { ...p, arquivado: arquivar }, p.id);
-            app.pacientes = await listarPacientes(app.user.uid);
+            await atualizarPacienteCache(p.id);
             Toast.success(arquivar ? 'Paciente arquivado.' : 'Paciente reativado.');
             if (arquivar && !app.verArquivados) app.pacienteSel = null;
             desenhar();
@@ -598,7 +658,7 @@ function ligar() {
         if (!p || !confirm(`Excluir "${p.name}" e todas as receitas dele do histórico? Não dá para desfazer.`)) return;
         try {
             await excluirPaciente(app.user.uid, p.id);
-            app.pacientes = await listarPacientes(app.user.uid);
+            await atualizarPacienteCache(p.id);
             app.pacienteSel = null;
             desenhar();
         } catch (e) { console.error(e); Toast.error('Não foi possível excluir.'); }
@@ -755,7 +815,7 @@ function reiniciarInatividade() {
     _tempoInativo = setTimeout(() => {
         tirarAvisoInatividade();
         if (!haAlgoAberto()) return;
-        app.busca = ''; app.buscaAplicada = ''; app.dup = null; app.revelar = false; app.pacienteSel = null; app.historico = []; app.atestadosPac = []; app.examesPac = [];
+        app.busca = ''; app.buscaAplicada = ''; app.resultados = null; app.dup = null; app.revelar = false; app.pacienteSel = null; app.historico = []; app.atestadosPac = []; app.examesPac = [];
         if (app.aba === 'pacientes') { desenhar(); Toast.info('Busca encerrada por inatividade, para proteger os dados dos pacientes.', 6000); }
     }, app.inativoMs);
 }
@@ -768,8 +828,8 @@ function ligarListaPacientes() {
 }
 
 /** Reimprimir: abre a receita já emitida, pronta para imprimir (e editar, se precisar), com a data de hoje. */
-function reimprimirReceita(r) {
-    const cadastrado = app.pacientes.find(p => p.id === r.pacienteId);
+async function reimprimirReceita(r) {
+    const cadastrado = await atualizarPacienteCache(r.pacienteId, { forcar: false }).catch(() => null) || undefined;
     const paciente = cadastrado || { id: 'novo', name: r.pacienteNome || '', gender: '', cpf: '', weight: '', height: '', allergies: '', birthdate: '' };
     const itens = (r.itens || []).map(i => ({ ...i, originalUsage: i.usage, originalTotal: i.total }));
     novaReceita(paciente, itens, { reimpressao: true, antiga: !(r.itens || []).some(i => i.catalog) });
@@ -790,7 +850,7 @@ function prepararEmitente() {
 
 /** Cada atestado impresso vira uma linha no histórico (modo teste não grava). */
 async function aoEmitirAtestado({ paciente, cert }) {
-    const cadastrado = app.pacientes.find(p => p.id === paciente.id) || acharPorNome(app.pacientes, paciente.name);
+    const cadastrado = app.pacientes.find(p => p.id === paciente.id) || await acharCadastrado(paciente.name);
     const registro = registroAtestado({
         paciente: { id: cadastrado ? cadastrado.id : '', name: paciente.name }, cert, local: escolherLocal(app.locais, app.localId),
     });
@@ -815,7 +875,7 @@ async function novoAtestado({ cadastrado = null, nome = '', initial = null, snap
     modal.onIssued = aoEmitirAtestado;
     modal.onClose = () => { if (!document.body.classList.contains('presc-page-on')) desenhar(); };   // volta à lista; com receita por trás, só ela reaparece
     app.certModal = modal;   // guardado para o teste de navegador
-    const c = snapshot ? (app.pacientes.find(p => p.id === snapshot.id) || acharPorNome(app.pacientes, snapshot.name)) : cadastrado;
+    const c = snapshot ? (app.pacientes.find(p => p.id === snapshot.id) || await acharCadastrado(snapshot.name)) : cadastrado;
     const s = snapshot || {};
     const paciente = {
         id: c ? c.id : 'novo',
@@ -833,7 +893,7 @@ async function novoAtestado({ cadastrado = null, nome = '', initial = null, snap
 
 /** Cada pedido de exames salvo vira uma linha no histórico (o mesmo id enquanto a janela estiver aberta: salvar duas vezes não duplica). */
 async function aoSalvarExame(tipo, request, paciente, idLinha) {
-    const cadastrado = app.pacientes.find(p => p.id === paciente.id) || acharPorNome(app.pacientes, paciente.name);
+    const cadastrado = app.pacientes.find(p => p.id === paciente.id) || await acharCadastrado(paciente.name);
     const registro = registroExame({
         tipo, request, paciente: { id: cadastrado ? cadastrado.id : '', name: paciente.name }, local: escolherLocal(app.locais, app.localId),
     });
@@ -871,8 +931,8 @@ async function novoExame({ tipo = 'lab', cadastrado = null, nome = '', pedido = 
 }
 
 /** Reimprimir atestado: reabre o texto do editor (com as variáveis) e os parâmetros; sai com a data de hoje. */
-function reimprimirAtestado(r) {
-    const cadastrado = app.pacientes.find(p => p.id === r.pacienteId) || null;
+async function reimprimirAtestado(r) {
+    const cadastrado = await atualizarPacienteCache(r.pacienteId, { forcar: false }).catch(() => null);
     novoAtestado({
         cadastrado, nome: r.pacienteNome || '',
         initial: { html: r.html, cid: r.cid, days: r.dias, date: r.inicio, companion: r.acompanhante, title: r.titulo },
@@ -893,7 +953,7 @@ async function novaReceita(paciente = null, itensIniciais = null, opcoes = {}) {
     modal.institutionOverride = config;
     modal.onIssued = aoEmitir;
     modal.onOpenCertificate = (snapshot) => novoAtestado({ snapshot });   // botão Atestado da receita
-    modal.patientSearch = (termo) => buscarPacientes(app.pacientes, termo).slice(0, 8).map(p => ({
+    modal.patientSearch = async (termo) => (await pesquisarPacientes(termo)).achados.slice(0, 8).map(p => ({
         paciente: { ...p, weightNote: avisoPesoAntigo(p) },
         detalhe: detalhePaciente(p),
         detalheCompleto: detalhePaciente(p, new Date(), { revelar: true }),
@@ -924,12 +984,12 @@ onAuthStateChanged(auth, async (user) => {
     el('usuario').textContent = user.displayName || user.email || '';
     try {
         const [prof, locais, pacientes, recentes] = await Promise.all([
-            carregarProfissional(user.uid), listarLocais(user.uid), listarPacientes(user.uid),
+            carregarProfissional(user.uid), listarLocais(user.uid), garantirIndicePacientes(user.uid).then(() => [], (e) => { console.warn('[Prescrição] índice de busca:', e); return []; }),
             listarReceitasRecentes(user.uid, LIMITE_HISTORICO).catch(() => []),   // histórico é complemento: não impede abrir a página
         ]);
         app.profissional = prof;
         app.locais = locais;
-        app.pacientes = pacientes;
+        app.pacientes = [];   // cache: só os que aparecem em busca/ficha
         app.recentes = recentes;
         app.localId = escolherLocal(locais, lerStorage(CHAVE_LOCAL))?.id || '';
         if (validarProfissional(prof).length === 0) sincronizarDoctorSettings(prof);

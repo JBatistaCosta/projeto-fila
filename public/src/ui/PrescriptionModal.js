@@ -296,10 +296,14 @@ export class PrescriptionModal {
         holder.appendChild(list);
 
         const hide = () => { list.classList.add('hidden'); list.innerHTML = ''; };
-        const show = () => {
+        let pedido = 0;
+        const show = async () => {
             const term = input.value.trim();
             if (term.length < 2) return hide();
-            const found = this.patientSearch(term) || [];
+            const meu = ++pedido;
+            let found = [];
+            try { found = (await this.patientSearch(term)) || []; } catch (e) { console.warn('[Receita] busca de paciente:', e); }
+            if (meu !== pedido) return;   // resposta de uma digitação mais antiga
             if (!found.length) return hide();
             const aberto = this.revealSensitive === true;
             list.innerHTML = `<div style="padding:4px 8px;border-bottom:1px solid #f1f5f9;text-align:right">${botaoOlho(aberto)}</div>`
@@ -319,7 +323,8 @@ export class PrescriptionModal {
                 this.patientData = { ...this.patientData, id: 'novo' };
                 this.clearPatientFields();   // não deixa dados do paciente escolhido sob outro nome
             }
-            show();
+            clearTimeout(this._lookupTimer);
+            this._lookupTimer = setTimeout(show, 200);   // espera parar de digitar: cada busca vai ao servidor
         });
         input.addEventListener('blur', () => setTimeout(hide, 150));
         input.addEventListener('keydown', (ev) => { if (ev.key === 'Escape') hide(); });

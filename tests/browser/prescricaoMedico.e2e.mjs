@@ -31,12 +31,12 @@ export const query = (c, ...cons) => ({ kind: 'q', col: c, cons });
 export const getDocs = async (q) => {
   const col = q.kind === 'q' ? q.col : q; const cons = q.kind === 'q' ? q.cons : [];
   let rows = [...db.keys()].filter(p => p.startsWith(col.path + '/') && !p.slice(col.path.length + 1).includes('/')).map(snap);
-  for (const c of cons) if (c.k === 'where') rows = rows.filter(r => { const x = r.data()[c.f]; return c.op === '>=' ? x >= c.v : c.op === '<' ? x < c.v : c.op === 'array-contains' ? (x || []).includes(c.v) : x === c.v; });
+  for (const c of cons) if (c.k === 'where') rows = rows.filter(r => { const x = r.data()[c.f]; return c.op === '>=' ? x >= c.v : c.op === '<' ? x < c.v : c.op === 'array-contains' ? (x || []).includes(c.v) : c.op === 'array-contains-any' ? (x || []).some(k => c.v.includes(k)) : x === c.v; });
   const o = cons.find(c => c.k === 'order'); if (o) rows.sort((a, b) => (a.data()[o.f] - b.data()[o.f]) * (o.d === 'desc' ? -1 : 1));
   const l = cons.find(c => c.k === 'limit'); if (l) rows = rows.slice(0, l.v);
   return { docs: rows, empty: !rows.length, size: rows.length, forEach: (f) => rows.forEach(f) };
 };
-export const writeBatch = () => { const ops = []; return { delete: (r) => ops.push(r.path), commit: async () => ops.forEach(p => db.delete(p)) }; };
+export const writeBatch = () => { const ops = []; return { delete: (r) => ops.push(() => db.delete(r.path)), set: (r, data, o) => ops.push(() => db.set(r.path, o && o.merge ? { ...(db.get(r.path) || {}), ...data } : { ...data })), commit: async () => ops.forEach(f => f()) }; };
 export const Timestamp = { now: () => ({}), fromDate: () => ({}) };
 export const [addDocX, arrayRemove, arrayUnion, collectionGroup, deleteField, endAt, endBefore, getCountFromServer, increment, limitToLast, onSnapshot, runTransaction, startAfter, startAt, updateDoc] = Array(15).fill(noop);
 `;
@@ -89,7 +89,7 @@ const errors = []; pg.on('pageerror', e => errors.push(e.message));
 pg.on('dialog', d => d.accept());
 pg.setDefaultTimeout(6000);
 let n = 0; const step = (t) => console.log(`ok ${++n} - ${t}`);
-const buscar = async (t) => { if (await pg.locator('#btn-fechar-pac').count()) await pg.click('#btn-fechar-pac'); await pg.fill('#busca-pac', t); await pg.press('#busca-pac', 'Enter'); };   // a lista só aparece com Enter/Buscar
+const buscar = async (t) => { if (await pg.locator('#btn-fechar-pac').count()) await pg.click('#btn-fechar-pac'); await pg.fill('#busca-pac', t); await pg.press('#busca-pac', 'Enter'); await pg.waitForFunction(() => !document.querySelector('#lista-pac')?.textContent.includes('Buscando')); };   // a lista só aparece com Enter/Buscar
 const abrirPac = async (nome) => { await buscar(nome); await pg.locator('#lista-pac .local', { hasText: nome }).click(); };   // a lista só aparece depois de digitar
 const aba = (nome) => pg.locator('button.aba', { hasText: nome }).click();
 const fs_ = (p) => pg.evaluate((p) => [...globalThis.__fs.keys()].filter(k => k.startsWith(p)), p);
@@ -209,7 +209,7 @@ assert.deepEqual(await pg.locator('#lista-pac .local b').allTextContents(), ['Jo
 step('busca por nome sem acento, por CPF e sem resultado');
 
 // busca explícita: nome da mãe, nascimento, paginação e detalhe com CPF formatado
-await pg.evaluate(() => { const P = window.__prescricao.pacientes; for (let i = 1; i <= 12; i++) P.push({ id: 'pg' + i, name: 'Paginacao Teste ' + String(i).padStart(2, '0'), birthdate: '1980-05-0' + (i % 9 + 1), nomeMae: i === 3 ? 'Genoveva Raimunda' : '', cpf: i === 1 ? '52998224725' : '', address: 'Rua das Flores, 100' }); });
+await pg.evaluate(async () => { const { chavesIndice } = await import('./src/utils/indiceBusca.js'); for (let i = 1; i <= 12; i++) { const p = { name: 'Paginacao Teste ' + String(i).padStart(2, '0'), birthdate: '1980-05-0' + (i % 9 + 1), nomeMae: i === 3 ? 'Genoveva Raimunda' : '', cpf: i === 1 ? '52998224725' : '', address: 'Rua das Flores, 100' }; globalThis.__fs.set('user_profiles/u1/pacientes/pg' + i, { ...p, buscaChaves: chavesIndice(p) }); } });
 await buscar('paginacao');
 assert.equal(await pg.locator('#lista-pac .local').count(), 10);
 assert.match(await pg.locator('#lista-pac').textContent(), /12 encontrados/);
@@ -253,7 +253,7 @@ let avisou = '';
 pg.removeAllListeners('dialog'); pg.on('dialog', d => { avisou = d.message(); d.dismiss(); });
 await pg.click('#btn-salvar-pac'); await pg.waitForTimeout(300);
 assert.match(avisou, /mesma pessoa/); assert.match(avisou, /mesmo CPF/);
-assert.equal((await fs_('user_profiles/u1/pacientes/')).length, 2);   // recusou: nada novo
+assert.equal((await fs_('user_profiles/u1/pacientes/')).length, 14);   // recusou: nada novo (12 do teste de paginação)
 pg.removeAllListeners('dialog'); pg.on('dialog', d => d.accept());
 step('duplicata avisa e, se o médico recusa, não grava');
 await pg.click('#btn-fechar-pac');
@@ -284,7 +284,7 @@ await pg.click('#btn-novo-pac'); await pg.fill('#pc-name', 'Bebê Teste'); await
 await pg.locator('#btn-receita-pac').waitFor();
 assert.match(await pg.locator('#conteudo').textContent(), /Peso de \d{2}\/\d{2}\/\d{4}/);
 assert.equal(await pg.locator('#conteudo .aviso').count(), 0);   // peso de hoje: sem aviso
-await pg.evaluate(() => { const p = window.__prescricao.pacientes.find(x => x.name === 'Bebê Teste'); p.pesoData = '2025-01-10'; });
+await pg.evaluate(() => { const k = [...globalThis.__fs.keys()].find(x => globalThis.__fs.get(x).name === 'Bebê Teste'); globalThis.__fs.get(k).pesoData = '2025-01-10'; });
 await pg.click('#btn-fechar-pac'); await abrirPac('Bebê');
 assert.match(await pg.locator('#conteudo .aviso').first().textContent(), /Peso medido em 10\/01\/2025/);
 const [baixadoPac] = await Promise.all([pg.waitForEvent('download'), pg.click('#btn-exportar-pac')]);   // LGPD: exportar os dados do paciente
@@ -460,7 +460,7 @@ await pg.waitForFunction((id) => [...globalThis.__fs.values()].some(v => v.pacie
 step('receita com nome avulso: ao confirmar, cadastra o paciente só com o nome e liga o histórico a ele');
 await pg.evaluate(() => window.__prescricao.modal.notifyIssued('impressa', { tipos: [] }));
 await pg.waitForTimeout(1200);
-assert.equal((await fs_('user_profiles/u1/pacientes/')).length, 3);
+assert.equal((await fs_('user_profiles/u1/pacientes/')).length, 15);
 step('mesma receita de novo não pergunta nem cadastra outra vez');
 await pg.click('#btn-close-modal');
 await aba('Pacientes'); await abrirPac('Paciente Avulso');
@@ -737,7 +737,7 @@ assert.equal(await pg.locator('#btn-excluir-pac').count(), 0);   // só arquivad
 await pg.click('#btn-arquivar-pac'); await pg.check('#ver-arquivados'); await buscar('jose'); await pg.locator('#lista-pac .local', { hasText: 'José' }).click(); await pg.click('#btn-excluir-pac');
 await pg.waitForFunction(() => ![...globalThis.__fs.values()].some(v => v.pacienteNome === 'José da Conceição'));
 assert.ok((await fs_('user_profiles/u1/receitas_emitidas/')).length >= 1);   // a receita do outro paciente fica
-assert.equal((await fs_('user_profiles/u1/pacientes/')).length, 2);
+assert.equal((await fs_('user_profiles/u1/pacientes/')).length, 14);
 step('excluir paciente apaga também as receitas e os atestados dele');
 
 
@@ -868,7 +868,6 @@ await pg.evaluate(async () => { globalThis.__fs.delete('exam_catalog/pacotes'); 
 await aba('Pacientes');
 if (await pg.locator('#btn-fechar-pac').count()) await pg.click('#btn-fechar-pac');
 await pg.evaluate(() => { for (const [id, name] of [['dupA', 'Dulce Teste Ramos'], ['dupB', 'Dulce Teste Ramos']]) globalThis.__fs.set('user_profiles/u1/pacientes/' + id, { name, birthdate: '1980-05-05' }); });
-await pg.evaluate(async () => { window.__prescricao.pacientes.push(...['dupA', 'dupB'].map(id => ({ id, name: 'Dulce Teste Ramos', birthdate: '1980-05-05', cpf: '', cns: '', nomeMae: '', telefone: '', passaporte: '' }))); });
 await pg.click('#btn-duplicados');
 await pg.locator('text=Possíveis duplicados').waitFor();
 assert.ok((await pg.locator('[data-abrir-pac="dupA"]').count()) === 1 && (await pg.locator('[data-abrir-pac="dupB"]').count()) === 1);
@@ -876,6 +875,21 @@ step('Buscar duplicados lista o grupo');
 await pg.uncheck('[data-dup-motivo="nomeNasc"]');
 await pg.waitForFunction(() => !document.querySelector('[data-abrir-pac="dupA"]'));
 await pg.click('#btn-fechar-dup');
+
+// Índice de busca: paciente antigo (sem chaves) ganha o índice uma vez e passa a ser achado sem ler todos
+await pg.evaluate(() => { globalThis.__fs.set('user_profiles/u1/pacientes/legado1', { name: 'Zacarias Antigo Pereira', nomeMae: 'Olinda', birthdate: '1950-03-04' }); const perfil = globalThis.__fs.get('user_profiles/u1') || {}; delete perfil.pacientesIndiceV; globalThis.__fs.set('user_profiles/u1', perfil); });
+const feitos = await pg.evaluate(async () => (await import('./src/services/medicoSoloService.js')).garantirIndicePacientes('u1'));
+assert.ok(feitos >= 1);
+assert.ok((await pg.evaluate(() => globalThis.__fs.get('user_profiles/u1/pacientes/legado1').buscaChaves)).includes('b:1950-03-04'));
+assert.equal(await pg.evaluate(async () => (await import('./src/services/medicoSoloService.js')).garantirIndicePacientes('u1')), 0);   // segunda vez não refaz
+if (await pg.locator('#btn-fechar-pac').count()) await pg.click('#btn-fechar-pac');
+await buscar('zakarias');   // som parecido (z/k)
+assert.deepEqual(await pg.locator('#lista-pac .local b').allTextContents(), ['Zacarias Antigo Pereira']);
+await buscar('olinda');   // nome da mãe
+assert.deepEqual(await pg.locator('#lista-pac .local b').allTextContents(), ['Zacarias Antigo Pereira']);
+await buscar('04/03/1950');
+assert.deepEqual(await pg.locator('#lista-pac .local b').allTextContents(), ['Zacarias Antigo Pereira']);
+step('índice de busca: preenche uma vez e acha por nome parecido, mãe e nascimento');
 
 assert.deepEqual(errors, []);
 await browser.close(); srv.close();

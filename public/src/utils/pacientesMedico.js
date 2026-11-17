@@ -267,7 +267,8 @@ export const MINIMOS_ABA = { minLetras: 3, minDigitos: 6 };
 /** "12/03/1990" ou "12031990" → "1990-03-12" (vazio se não for uma data). */
 export function nascimentoDoTermo(termo = '') {
     const m = /^(\d{2})\/?(\d{2})\/?(\d{4})$/.exec(txt(termo));
-    return m ? `${m[3]}-${m[2]}-${m[1]}` : '';
+    if (!m || Number(m[2]) < 1 || Number(m[2]) > 12 || Number(m[1]) < 1 || Number(m[1]) > 31 || Number(m[3]) < 1900) return '';   // 8 dígitos de CPF/telefone não são data
+    return `${m[3]}-${m[2]}-${m[1]}`;
 }
 
 /**
