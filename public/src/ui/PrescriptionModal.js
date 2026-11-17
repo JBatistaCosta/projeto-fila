@@ -25,7 +25,7 @@ import {
 import { matchCatalog } from '../utils/genericSearch.js';
 import { ligarBuscaAlergia } from './AlergiaPicker.js';
 import { botaoOlho } from './olhoRevelar.js';
-import { formatarNomePessoa } from '../utils/pacientesMedico.js';
+import { formatarNomePessoa, nomeParaImpressao } from '../utils/pacientesMedico.js';
 import { alergiasDoItem } from '../utils/alergias.js';
 import { escapeHtml as esc } from '../utils/escapeHtml.js';
 import { isStandardizedForInstitution } from '../utils/standardization.js';
@@ -2532,7 +2532,7 @@ export class PrescriptionModal {
         const globalUser = (window.state && window.state.user) ? window.state.user : { uid: this.userId };
 
         const pData = {
-            name: document.getElementById('presc-name')?.value || (this.isTestMode() ? 'TESTE (sem paciente)' : ''),
+            name: nomeParaImpressao(document.getElementById('presc-name')?.value || (this.isTestMode() ? 'TESTE (sem paciente)' : ''), this.printNameMode),   // modo do médico (módulo Prescrição); sem modo = como digitado
             gender: document.getElementById('presc-gender')?.value || '',
             cpf: document.getElementById('presc-cpf')?.value || '',
             weight: document.getElementById('presc-weight')?.value || '',

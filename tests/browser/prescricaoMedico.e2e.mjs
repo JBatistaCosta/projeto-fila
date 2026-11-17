@@ -108,6 +108,8 @@ await pg.waitForFunction(() => globalThis.__fs.has('user_profiles/u1'));
 const ds = await pg.evaluate(() => localStorage.getItem('doctorSettings'));
 assert.ok(!ds.includes('medico@exemplo.com') && !ds.includes('90000'));
 step('cadastro do médico salvo; e-mail e telefone pessoal não vão para os dados da receita');
+assert.equal(await pg.inputValue('#p-nome-impressao'), 'maiusculas');   // padrão: nome do paciente em MAIÚSCULAS na impressão
+assert.equal((await pg.evaluate(() => globalThis.__fs.get('user_profiles/u1'))).profissional.nomeImpressao, 'maiusculas');
 
 await aba('Locais'); await pg.click('#btn-novo-local');
 await pg.fill('#l-nome', 'Consultório Centro'); await pg.fill('#l-endereco', 'Rua A, 10'); await pg.fill('#l-contato1', '(11) 3000-0000');
@@ -591,6 +593,7 @@ const atest = await fs_('user_profiles/u1/atestados_emitidos/');
 assert.equal(atest.length, 1);
 const reg = await pg.evaluate((k) => globalThis.__fs.get(k), atest[0]);
 assert.equal(reg.pacienteNome, 'José da Conceição'); assert.match(reg.texto, /3 \(TRÊS\) DIAS/); assert.match(reg.html, /@\{Dias de afastamento\}/);
+assert.match(await pg.evaluate(() => window.__ultimoHtml), /JOSÉ DA CONCEIÇÃO/);   // impressão: nome em MAIÚSCULAS (padrão do médico); o histórico guarda como digitado
 step('atestado: imprime com o período por extenso e grava no histórico com o paciente');
 
 await pg.click('#btn-cancel-cert');
@@ -665,6 +668,7 @@ await pg.evaluate(() => { window.__ultimoHtml = ''; });
 await pg.click('#btn-save-print-lab');
 await pg.waitForFunction(() => /SUS 0202010694/.test(window.__ultimoHtml || ''));
 assert.match(await pg.evaluate(() => window.__ultimoHtml), /TUSS \/ SUS/);
+assert.match(await pg.evaluate(() => window.__ultimoHtml), /JOSÉ DA CONCEIÇÃO/);   // pedido de exames impresso: nome em MAIÚSCULAS
 await pg.click('#btn-cancel-lab');
 step('exames de laboratório: salva com o paciente, sem modelos da unidade; salvar duas vezes não duplica');
 

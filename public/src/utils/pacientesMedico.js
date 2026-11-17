@@ -348,6 +348,18 @@ export function registroExame({ tipo = 'lab', request = {}, paciente = {}, local
 /** CPF para mostrar: com pontos e traço quando tem 11 dígitos (os cadastrados antigos vieram só com números). */
 export const cpfParaExibir = (cpf) => (digitos(cpf).length === 11 ? mascaraCpf(cpf) : txt(cpf));
 
+/** Como o nome do paciente sai NA IMPRESSÃO (escolha do médico em Meu cadastro). Padrão: maiúsculas. */
+export const MODOS_NOME_IMPRESSAO = ['maiusculas', 'digitado', 'capitalizado'];
+export const modoNomeImpressao = (profissional) => (MODOS_NOME_IMPRESSAO.includes(profissional?.nomeImpressao) ? profissional.nomeImpressao : 'maiusculas');
+
+/** Aplica o modo ao nome. Sem modo (receita da unidade) ou 'digitado': como foi digitado. Só a impressão usa isto; o banco guarda o digitado. */
+export function nomeParaImpressao(nome, modo) {
+    const t = txt(nome);
+    if (modo === 'maiusculas') return t.toLocaleUpperCase('pt-BR');
+    if (modo === 'capitalizado') return formatarNomePessoa(t);
+    return t;
+}
+
 const PARTICULAS = new Set(['de', 'da', 'do', 'das', 'dos', 'e', 'di', 'du']);
 const ROMANO = /^(i{1,3}|iv|v|vi{1,3}|ix|x)$/i;
 

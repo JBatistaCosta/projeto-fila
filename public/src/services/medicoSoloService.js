@@ -23,6 +23,7 @@ export async function salvarProfissional(uid, p) {
         crm: String(p.crm || '').trim(),
         uf: String(p.uf || '').trim().toUpperCase(),
         councilCustomAcronym: String(p.councilCustomAcronym || '').trim(),
+        nomeImpressao: ['maiusculas', 'digitado', 'capitalizado'].includes(p.nomeImpressao) ? p.nomeImpressao : 'maiusculas',
         cpf: String(p.cpf || '').trim(),
         // Contato do próprio médico com o sistema: NUNCA vai para a receita (a receita usa o telefone do local)
         email: String(p.email || '').trim(),

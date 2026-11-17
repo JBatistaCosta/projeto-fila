@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { buscaPacienteValida, cpfValido, normalizarPaciente, validarPaciente, buscarPacientes, idadeTexto, dataBR, registroReceita, resumoItens, acharPorNome, incluirUsoContinuo, resolverUsoContinuo, normalizarUsoContinuo, editarUsoContinuo, mascaraCpf, mascaraCns, mascaraTelefone, acharDuplicatas, pacientesRecentes, atualizarDatasMedidas, avisoPesoAntigo, MINIMOS_ABA, nascimentoDoTermo, cpfParaExibir, detalhePaciente, formatarNomePessoa } from './pacientesMedico.js';
+import { buscaPacienteValida, cpfValido, normalizarPaciente, validarPaciente, buscarPacientes, idadeTexto, dataBR, registroReceita, resumoItens, acharPorNome, incluirUsoContinuo, resolverUsoContinuo, normalizarUsoContinuo, editarUsoContinuo, mascaraCpf, mascaraCns, mascaraTelefone, acharDuplicatas, pacientesRecentes, atualizarDatasMedidas, avisoPesoAntigo, MINIMOS_ABA, nascimentoDoTermo, cpfParaExibir, detalhePaciente, formatarNomePessoa, nomeParaImpressao, modoNomeImpressao } from './pacientesMedico.js';
 
 test('cpfValido confere os dígitos verificadores', () => {
     assert.equal(cpfValido('529.982.247-25'), true);
@@ -239,4 +239,15 @@ test('formatarNomePessoa: só mexe em nome todo maiúsculo ou todo minúsculo', 
     assert.equal(formatarNomePessoa('Maria McDonald'), 'Maria McDonald');   // já tem maiúsculas e minúsculas: não mexe
     assert.equal(formatarNomePessoa('DE LA CRUZ'), 'De La Cruz');            // partícula só em minúsculas depois da primeira palavra
     assert.equal(formatarNomePessoa(''), '');
+});
+
+test('nome na impressão: maiúsculas (padrão), capitalizado ou como digitado; sem modo, como digitado', () => {
+    assert.equal(nomeParaImpressao('José da Conceição', 'maiusculas'), 'JOSÉ DA CONCEIÇÃO');
+    assert.equal(nomeParaImpressao('MARIA DA SILVA', 'capitalizado'), 'Maria da Silva');
+    assert.equal(nomeParaImpressao('maria da silva', 'digitado'), 'maria da silva');
+    assert.equal(nomeParaImpressao('Maria da Silva', undefined), 'Maria da Silva');   // receita da unidade não muda
+    assert.equal(nomeParaImpressao('', 'maiusculas'), '');
+    assert.equal(modoNomeImpressao({}), 'maiusculas');
+    assert.equal(modoNomeImpressao({ nomeImpressao: 'digitado' }), 'digitado');
+    assert.equal(modoNomeImpressao({ nomeImpressao: 'xyz' }), 'maiusculas');
 });

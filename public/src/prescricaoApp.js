@@ -19,7 +19,7 @@ import { validarLocal, validarProfissional, localParaConfig, escolherLocal, norm
 import { validarImagem, reduzirImagem } from './utils/imagemLogo.js';
 import { ligarBuscaAlergia } from './ui/AlergiaPicker.js';
 import { botaoOlho } from './ui/olhoRevelar.js';
-import { validarPaciente, normalizarPaciente, buscarPacientes, buscaPacienteValida, acharPorNome, idadeTexto, dataBR, registroReceita, registroAtestado, registroExame, nomesDosExames, resumoItens, incluirUsoContinuo, resolverUsoContinuo, editarUsoContinuo, acharDuplicatas, atualizarDatasMedidas, avisoPesoAntigo, MINIMOS_ABA, detalhePaciente, cpfParaExibir, formatarNomePessoa, mascaraCpf, mascaraCns, mascaraTelefone } from './utils/pacientesMedico.js';
+import { validarPaciente, normalizarPaciente, buscarPacientes, buscaPacienteValida, acharPorNome, idadeTexto, dataBR, registroReceita, registroAtestado, registroExame, nomesDosExames, resumoItens, incluirUsoContinuo, resolverUsoContinuo, editarUsoContinuo, acharDuplicatas, atualizarDatasMedidas, avisoPesoAntigo, MINIMOS_ABA, detalhePaciente, cpfParaExibir, formatarNomePessoa, modoNomeImpressao, mascaraCpf, mascaraCns, mascaraTelefone } from './utils/pacientesMedico.js';
 import { paginar } from './utils/paginacao.js';
 
 const CHAVE_LOCAL = 'prescricao_local_id';
@@ -62,7 +62,9 @@ function htmlProfissional() {
             ${campo('p-cpf', 'CPF (opcional)', p.cpf)}
             ${campo('p-email', 'E-mail de contato', p.email, 'type="email"')}
             ${campo('p-tel', 'Telefone pessoal (não vai na receita)', p.telefone_contato, 'type="tel"')}
+            <label class="campo">Nome do paciente na impressão<select id="p-nome-impressao">${[['maiusculas', 'MAIÚSCULAS (MARIA DA SILVA)'], ['capitalizado', 'Capitalizado (Maria da Silva)'], ['digitado', 'Como digitado']].map(([v, r]) => `<option value="${v}" ${modoNomeImpressao(p) === v ? 'selected' : ''}>${r}</option>`).join('')}</select></label>
         </div>
+        <p class="ajuda">Vale para receita, atestado e pedidos de exames impressos. O sistema guarda o nome como foi digitado, e "Copiar texto" também sai como digitado.</p>
         <div class="linhas"><button class="btn prim" id="btn-salvar-prof">Salvar dados</button></div>
     </section>`;
 }
@@ -590,7 +592,7 @@ function ligar() {
     });
     el('btn-nova-receita')?.addEventListener('click', () => novaReceita());
     el('btn-salvar-prof')?.addEventListener('click', async () => {
-        const dados = { name: el('p-name').value, crm: el('p-crm').value, uf: el('p-uf').value, councilCustomAcronym: el('p-council').value, cpf: el('p-cpf').value, email: el('p-email').value, telefone_contato: el('p-tel').value };
+        const dados = { name: el('p-name').value, crm: el('p-crm').value, uf: el('p-uf').value, councilCustomAcronym: el('p-council').value, cpf: el('p-cpf').value, email: el('p-email').value, telefone_contato: el('p-tel').value, nomeImpressao: el('p-nome-impressao').value };
         const problemas = validarProfissional(dados);
         if (problemas.length) return Toast.error(problemas[0]);
         try {
@@ -770,6 +772,7 @@ async function novoAtestado({ cadastrado = null, nome = '', initial = null, snap
     if (!prepararEmitente()) return;
     const modal = new CertificateModal(app.user.uid);
     modal.soloMode = true;
+    modal.printNameMode = modoNomeImpressao(app.profissional);
     modal.initial = initial;
     modal.onIssued = aoEmitirAtestado;
     modal.onClose = () => { if (!document.body.classList.contains('presc-page-on')) desenhar(); };   // volta à lista; com receita por trás, só ela reaparece
@@ -819,6 +822,7 @@ async function novoExame({ tipo = 'lab', cadastrado = null, nome = '', pedido = 
     const idLinha = `ex_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
     const modal = tipo === 'imagem' ? new ExamModal(app.user.uid) : new LabExamModal(app.user.uid);
     modal.soloMode = true;
+    modal.printNameMode = modoNomeImpressao(app.profissional);
     modal.onSave = (request) => aoSalvarExame(tipo, request, paciente, idLinha)
         .catch(e => { console.error(e); Toast.error('Salvei o pedido, mas não consegui gravar no histórico.'); });
     app.examModal = modal;   // guardado para o teste de navegador
@@ -844,6 +848,7 @@ async function novaReceita(paciente = null, itensIniciais = null, opcoes = {}) {
     const { config } = emitente;
 
     const modal = new PrescriptionModal(app.user.uid);
+    modal.printNameMode = modoNomeImpressao(app.profissional);
     modal.soloMode = true;
     modal.pageMode = true;   // receita em página inteira (barra fina ao rolar), não em janela
     modal.onClose = () => desenhar();   // ao voltar, a lista de receitas e pacientes é redesenhada
