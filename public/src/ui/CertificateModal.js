@@ -1,5 +1,6 @@
 // src/ui/CertificateModal.js
 
+import { nomeParaImpressao } from '../utils/pacientesMedico.js';
 import { db } from '../config/firebase.js';
 import { collection, getDocs, doc, setDoc, updateDoc, deleteDoc } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
 import { getInstitutionData } from '../services/prescriptionService.js';
@@ -396,7 +397,7 @@ export class CertificateModal {
         const dateInput = document.getElementById('cert-start-date').value;
         const companionInput = document.getElementById('cert-companion') ? document.getElementById('cert-companion').value.trim() : '';
 
-        const patientName = this.patientData.name ? this.patientData.name.toUpperCase() : '__________________';
+        const patientName = this.patientData.name ? (this.printNameMode ? nomeParaImpressao(this.patientData.name, this.printNameMode) : this.patientData.name.toUpperCase()) : '__________________';
         const patientAge = this.patientData.birthdate ? this.calculateDisplayAge(this.patientData.birthdate) : '____ anos';
 
         let days = '____ DIAS';
@@ -828,7 +829,7 @@ export class CertificateModal {
         const globalUser = (window.state && window.state.user) ? window.state.user : { uid: this.userId };
         const globalConfig = (window.state && window.state.config) ? window.state.config : this.institutionData;
         const certData = {
-            patientName: this.patientData.name || (teste ? 'TESTE (sem paciente)' : 'Paciente'),
+            patientName: nomeParaImpressao(this.patientData.name || (teste ? 'TESTE (sem paciente)' : 'Paciente'), this.printNameMode),
             text: renderedHTML,
             cid: cid,
             title: title,

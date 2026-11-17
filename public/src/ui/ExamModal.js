@@ -2,6 +2,7 @@
 // Modal class for creating/editing imaging exam requests
 // Follows the PrescriptionModal pattern: constructor → open → render → bindEvents
 
+import { nomeParaImpressao } from '../utils/pacientesMedico.js';
 import { getInstitutionData } from '../services/prescriptionService.js';
 import { idadeParaTexto } from '../utils/idade.js';
 import { ExamView } from './ExamView.js';
@@ -271,7 +272,7 @@ export class ExamModal {
     printRequest(request) {
         // usa state.config (contém logo1_url/logo2_url de configurations/main)
         const config = window.state?.config || this.institutionData;
-        const printHTML = ExamView.getPrintHTML(request, config, window.state?.user || {});
+        const printHTML = ExamView.getPrintHTML(this.printNameMode ? { ...request, patient: { ...request.patient, name: nomeParaImpressao(request.patient?.name, this.printNameMode) } } : request, config, window.state?.user || {});
         import('./PrintUtils.js').then(({ PrintUtils }) => PrintUtils.openPrintWindow(printHTML));
     }
 

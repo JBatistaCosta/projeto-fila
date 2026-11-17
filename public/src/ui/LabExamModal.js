@@ -2,6 +2,7 @@
 // Modal for requesting laboratory exams — Full Edition + TUSS/TISS
 // Features: TUSS-coded catalog, search by name/code, custom exams, edit/reorder, templates
 
+import { nomeParaImpressao } from '../utils/pacientesMedico.js';
 import { db, state } from '../core/firebaseConfig.js';
 import {
     collection, getDocs, doc, updateDoc, setDoc, deleteDoc,
@@ -850,7 +851,7 @@ export class LabExamModal {
                 import('./LabExamView.js'),
                 import('./PrintUtils.js')
             ]).then(([{ LabExamView }, { PrintUtils }]) => {
-                const html = LabExamView.getPrintHTML(request, config, window.state?.user || {});
+                const html = LabExamView.getPrintHTML(this.printNameMode ? { ...request, patient: { ...request.patient, name: nomeParaImpressao(request.patient?.name, this.printNameMode) } } : request, config, window.state?.user || {});
                 PrintUtils.openPrintWindow(html);
             }).catch(() => {});
         }

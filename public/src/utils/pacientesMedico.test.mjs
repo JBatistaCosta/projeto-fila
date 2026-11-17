@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { buscaPacienteValida, cpfValido, normalizarPaciente, validarPaciente, buscarPacientes, idadeTexto, dataBR, registroReceita, resumoItens, acharPorNome, incluirUsoContinuo, resolverUsoContinuo, normalizarUsoContinuo, editarUsoContinuo, mascaraCpf, mascaraCns, mascaraTelefone, acharDuplicatas, pacientesRecentes, atualizarDatasMedidas, avisoPesoAntigo, MINIMOS_ABA, nascimentoDoTermo, cpfParaExibir, detalhePaciente } from './pacientesMedico.js';
+import { buscaPacienteValida, cpfValido, normalizarPaciente, validarPaciente, buscarPacientes, idadeTexto, dataBR, registroReceita, resumoItens, acharPorNome, incluirUsoContinuo, resolverUsoContinuo, normalizarUsoContinuo, editarUsoContinuo, mascaraCpf, mascaraCns, mascaraTelefone, acharDuplicatas, pacientesRecentes, atualizarDatasMedidas, avisoPesoAntigo, MINIMOS_ABA, nascimentoDoTermo, cpfParaExibir, detalhePaciente, formatarNomePessoa, nomeParaImpressao, modoNomeImpressao } from './pacientesMedico.js';
 
 test('cpfValido confere os dígitos verificadores', () => {
     assert.equal(cpfValido('529.982.247-25'), true);
@@ -217,10 +217,37 @@ test('busca da aba: 3 letras ou 6 dígitos; acha pelo nome da mãe e pelo nascim
     assert.equal(nascimentoDoTermo('abc'), '');
 });
 
-test('detalhePaciente e cpfParaExibir: ajudam a achar o paciente certo', () => {
+test('detalhePaciente: escondido mostra só idade e sexo; revelado soma nascimento, mãe, CPF e endereço', () => {
     assert.equal(cpfParaExibir('52998224725'), '529.982.247-25');
     assert.equal(cpfParaExibir('123'), '123');
-    const d = detalhePaciente({ birthdate: '2015-03-12', gender: 'Masculino', nomeMae: 'Rita', cpf: '52998224725', address: 'Rua A, 1' }, new Date(2026, 10, 16));
-    assert.match(d, /\(12\/03\/2015\)/); assert.match(d, /mãe: Rita/); assert.match(d, /CPF 529\.982\.247-25/); assert.match(d, /Rua A, 1/);
-    assert.ok(detalhePaciente({ address: 'x'.repeat(80) }).length < 50);
+    const p = { birthdate: '2015-03-12', gender: 'Masculino', nomeMae: 'RITA DE CASSIA', cpf: '52998224725', address: 'Rua A, 1' };
+    const hoje = new Date(2026, 10, 16);
+    const esc = detalhePaciente(p, hoje);
+    assert.match(esc, /Masculino/);
+    assert.doesNotMatch(esc, /CPF|mãe|Rua|12\/03/);
+    const d = detalhePaciente(p, hoje, { revelar: true });
+    assert.match(d, /\(12\/03\/2015\)/); assert.match(d, /mãe: Rita de Cassia/); assert.match(d, /CPF 529\.982\.247-25/); assert.match(d, /Rua A, 1/);
+    assert.ok(detalhePaciente({ address: 'x'.repeat(80) }, hoje, { revelar: true }).length < 50);
+});
+
+test('formatarNomePessoa: só mexe em nome todo maiúsculo ou todo minúsculo', () => {
+    assert.equal(formatarNomePessoa('MARIA YASMIN GOMES OLIVEIRA PARENTE'), 'Maria Yasmin Gomes Oliveira Parente');
+    assert.equal(formatarNomePessoa('LOUISE COSTA AGUIAR DE MATOS'), 'Louise Costa Aguiar de Matos');
+    assert.equal(formatarNomePessoa('joao dos santos e silva'), 'Joao dos Santos e Silva');
+    assert.equal(formatarNomePessoa("ANA D'AVILA PEREIRA-LIMA"), "Ana D'Avila Pereira-Lima");
+    assert.equal(formatarNomePessoa('JOSE MARIA II'), 'Jose Maria II');
+    assert.equal(formatarNomePessoa('Maria McDonald'), 'Maria McDonald');   // já tem maiúsculas e minúsculas: não mexe
+    assert.equal(formatarNomePessoa('DE LA CRUZ'), 'De La Cruz');            // partícula só em minúsculas depois da primeira palavra
+    assert.equal(formatarNomePessoa(''), '');
+});
+
+test('nome na impressão: maiúsculas (padrão), capitalizado ou como digitado; sem modo, como digitado', () => {
+    assert.equal(nomeParaImpressao('José da Conceição', 'maiusculas'), 'JOSÉ DA CONCEIÇÃO');
+    assert.equal(nomeParaImpressao('MARIA DA SILVA', 'capitalizado'), 'Maria da Silva');
+    assert.equal(nomeParaImpressao('maria da silva', 'digitado'), 'maria da silva');
+    assert.equal(nomeParaImpressao('Maria da Silva', undefined), 'Maria da Silva');   // receita da unidade não muda
+    assert.equal(nomeParaImpressao('', 'maiusculas'), '');
+    assert.equal(modoNomeImpressao({}), 'maiusculas');
+    assert.equal(modoNomeImpressao({ nomeImpressao: 'digitado' }), 'digitado');
+    assert.equal(modoNomeImpressao({ nomeImpressao: 'xyz' }), 'maiusculas');
 });

@@ -18,7 +18,8 @@ import {
 import { validarLocal, validarProfissional, localParaConfig, escolherLocal, normalizarLocal, dadosParaReceita } from './utils/locaisMedico.js';
 import { validarImagem, reduzirImagem } from './utils/imagemLogo.js';
 import { ligarBuscaAlergia } from './ui/AlergiaPicker.js';
-import { validarPaciente, normalizarPaciente, buscarPacientes, buscaPacienteValida, acharPorNome, idadeTexto, dataBR, registroReceita, registroAtestado, registroExame, nomesDosExames, resumoItens, incluirUsoContinuo, resolverUsoContinuo, editarUsoContinuo, acharDuplicatas, atualizarDatasMedidas, avisoPesoAntigo, MINIMOS_ABA, detalhePaciente, cpfParaExibir, mascaraCpf, mascaraCns, mascaraTelefone } from './utils/pacientesMedico.js';
+import { botaoOlho } from './ui/olhoRevelar.js';
+import { validarPaciente, normalizarPaciente, buscarPacientes, buscaPacienteValida, acharPorNome, idadeTexto, dataBR, registroReceita, registroAtestado, registroExame, nomesDosExames, resumoItens, incluirUsoContinuo, resolverUsoContinuo, editarUsoContinuo, acharDuplicatas, atualizarDatasMedidas, avisoPesoAntigo, MINIMOS_ABA, detalhePaciente, cpfParaExibir, formatarNomePessoa, modoNomeImpressao, mascaraCpf, mascaraCns, mascaraTelefone } from './utils/pacientesMedico.js';
 import { paginar } from './utils/paginacao.js';
 
 const CHAVE_LOCAL = 'prescricao_local_id';
@@ -31,7 +32,7 @@ const imgForm = () => ({ esquerda: { file: null, remover: false }, direita: { fi
 const LIMITE_HISTORICO = 500;   // receitas carregadas por vez; a tela mostra 10 por página
 const app = {
     user: null, profissional: {}, locais: [], localId: '', editandoId: null,
-    aba: 'receita', imgForm: imgForm(), pacientes: [], busca: '', buscaAplicada: '', verArquivados: false, pacienteSel: null, ucEditando: null, historico: [], recentes: [], pag: { pacientes: 1, recentes: 1, historico: 1, atestados: 1, atestadosPac: 1, exames: 1, examesPac: 1 },
+    aba: 'receita', imgForm: imgForm(), pacientes: [], busca: '', buscaAplicada: '', revelar: false, verArquivados: false, pacienteSel: null, ucEditando: null, historico: [], recentes: [], pag: { pacientes: 1, recentes: 1, historico: 1, atestados: 1, atestadosPac: 1, exames: 1, examesPac: 1 },
     atestados: [], atestadosPac: [], exames: [], examesPac: [],
 };
 window.__prescricao = app;   // alça de depuração e de teste; não é usada pela página
@@ -61,7 +62,9 @@ function htmlProfissional() {
             ${campo('p-cpf', 'CPF (opcional)', p.cpf)}
             ${campo('p-email', 'E-mail de contato', p.email, 'type="email"')}
             ${campo('p-tel', 'Telefone pessoal (não vai na receita)', p.telefone_contato, 'type="tel"')}
+            <label class="campo">Nome do paciente na impressão<select id="p-nome-impressao">${[['maiusculas', 'MAIÚSCULAS (MARIA DA SILVA)'], ['capitalizado', 'Capitalizado (Maria da Silva)'], ['digitado', 'Como digitado']].map(([v, r]) => `<option value="${v}" ${modoNomeImpressao(p) === v ? 'selected' : ''}>${r}</option>`).join('')}</select></label>
         </div>
+        <p class="ajuda">Vale para receita, atestado e pedidos de exames impressos. O sistema guarda o nome como foi digitado, e "Copiar texto" também sai como digitado.</p>
         <div class="linhas"><button class="btn prim" id="btn-salvar-prof">Salvar dados</button></div>
     </section>`;
 }
@@ -238,8 +241,10 @@ function ligarBuscaPaciente(idCampo) {
     const mostrar = () => {
         const achados = buscarPacientes(app.pacientes, input.value).slice(0, 8);
         if (!achados.length) return fechar();
-        caixa.innerHTML = achados.map(p => `<div class="ac-item" data-nome="${esc(p.name)}"><b>${esc(p.name)}</b>
-            <span>${esc(detalhePaciente(p))}</span>${p.allergies ? `<span style="color:#b91c1c;font-weight:600">⚠ ${esc(p.allergies)}</span>` : ''}</div>`).join('');
+        caixa.innerHTML = `<div style="padding:4px 8px;border-bottom:1px solid #f1f5f9;text-align:right">${botaoOlho(app.revelar)}</div>`
+            + achados.map(p => `<div class="ac-item" data-nome="${esc(p.name)}"><b>${esc(formatarNomePessoa(p.name))}</b>
+            <span>${esc(detalhePaciente(p, new Date(), { revelar: app.revelar }))}</span>${p.allergies ? `<span style="color:#b91c1c;font-weight:600">⚠ ${esc(p.allergies)}</span>` : ''}</div>`).join('');
+        caixa.querySelector('[data-olho]').addEventListener('mousedown', (ev) => { ev.preventDefault(); app.revelar = !app.revelar; mostrar(); });
         caixa.hidden = false;
         caixa.querySelectorAll('.ac-item').forEach(it => it.addEventListener('mousedown', (ev) => { ev.preventDefault(); input.value = it.dataset.nome; fechar(); }));
     };
@@ -250,8 +255,8 @@ function ligarBuscaPaciente(idCampo) {
 
 const linhaPaciente = (p) => `
         <div class="local" data-abrir-pac="${esc(p.id)}" style="cursor:pointer">
-            <div><b>${esc(p.name)}</b>${p.arquivado ? ' <span class="ajuda">(arquivado)</span>' : ''}
-                <span>${esc(detalhePaciente(p))}</span>
+            <div><b>${esc(formatarNomePessoa(p.name))}</b>${p.arquivado ? ' <span class="ajuda">(arquivado)</span>' : ''}
+                <span>${esc(detalhePaciente(p, new Date(), { revelar: app.revelar }))}</span>
                 ${p.allergies ? `<span style="color:#b91c1c;font-weight:600">⚠ Alergia: ${esc(p.allergies)}</span>` : ''}</div>
         </div>`;
 
@@ -268,7 +273,7 @@ function htmlListaPacientes() {
             <span style="font-size:12px;color:#475569">página ${pg.pagina}/${pg.paginas}</span>
             <button class="btn" data-pag="pacientes:${pg.pagina + 1}" ${pg.pagina >= pg.paginas ? 'disabled' : ''}>Próxima ›</button>
         </div>` : '';
-    return `<p class="ajuda">${pg.total} encontrado${pg.total > 1 ? 's' : ''}${pg.paginas > 1 ? ` · mostrando ${pg.de}–${pg.ate}` : ''}</p>` + pg.itens.map(linhaPaciente).join('') + nav;
+    return `<div class="linhas" style="margin:0 0 6px;justify-content:space-between"><span class="ajuda" style="margin:0">${pg.total} encontrado${pg.total > 1 ? 's' : ''}${pg.paginas > 1 ? ` · mostrando ${pg.de}–${pg.ate}` : ''}</span>${botaoOlho(app.revelar, 'id="btn-olho-lista"')}</div>` + pg.itens.map(linhaPaciente).join('') + nav;
 }
 
 /** Lista de medicações de uso contínuo do paciente (alimentada pelo histórico de receitas). */
@@ -291,7 +296,7 @@ function htmlPacientes() {
     const sel = app.pacienteSel === 'novo' ? {} : app.pacientes.find(p => p.id === app.pacienteSel);
     const form = sel ? `<section class="card">
         <div class="linhas" style="margin:0 0 8px"><button class="btn" id="btn-fechar-pac">← Voltar à busca</button></div>
-        <h2>${app.pacienteSel === 'novo' ? 'Novo paciente' : esc(sel.name)}</h2>
+        <h2>${app.pacienteSel === 'novo' ? 'Novo paciente' : esc(formatarNomePessoa(sel.name))}</h2>
         ${app.pacienteSel === 'novo' ? '' : `<p class="ajuda">${[idadeTexto(sel.birthdate), dataBR(sel.birthdate) && 'nasc. ' + dataBR(sel.birthdate)].filter(Boolean).map(esc).join(' · ')}</p>`}
         <div class="grade">
             <div class="largo">${campo('pc-name', 'Nome completo *', sel.name)}</div>
@@ -530,6 +535,7 @@ function ligar() {
             await abrirPaciente(id);
         } catch (e) { console.error(e); Toast.error('Não foi possível salvar o paciente.'); }
     });
+    el('btn-olho-lista')?.addEventListener('click', () => { app.revelar = !app.revelar; desenhar(); });
     el('ver-arquivados')?.addEventListener('change', (ev) => { app.verArquivados = ev.target.checked; app.pag.pacientes = 1; desenhar(); });
     el('btn-exportar-pac')?.addEventListener('click', () => {
         const p = app.pacientes.find(x => x.id === app.pacienteSel);
@@ -586,7 +592,7 @@ function ligar() {
     });
     el('btn-nova-receita')?.addEventListener('click', () => novaReceita());
     el('btn-salvar-prof')?.addEventListener('click', async () => {
-        const dados = { name: el('p-name').value, crm: el('p-crm').value, uf: el('p-uf').value, councilCustomAcronym: el('p-council').value, cpf: el('p-cpf').value, email: el('p-email').value, telefone_contato: el('p-tel').value };
+        const dados = { name: el('p-name').value, crm: el('p-crm').value, uf: el('p-uf').value, councilCustomAcronym: el('p-council').value, cpf: el('p-cpf').value, email: el('p-email').value, telefone_contato: el('p-tel').value, nomeImpressao: el('p-nome-impressao').value };
         const problemas = validarProfissional(dados);
         if (problemas.length) return Toast.error(problemas[0]);
         try {
@@ -711,7 +717,7 @@ function reiniciarInatividade() {
     _tempoInativo = setTimeout(() => {
         tirarAvisoInatividade();
         if (!haAlgoAberto()) return;
-        app.busca = ''; app.buscaAplicada = ''; app.pacienteSel = null; app.historico = []; app.atestadosPac = []; app.examesPac = [];
+        app.busca = ''; app.buscaAplicada = ''; app.revelar = false; app.pacienteSel = null; app.historico = []; app.atestadosPac = []; app.examesPac = [];
         if (app.aba === 'pacientes') { desenhar(); Toast.info('Busca encerrada por inatividade, para proteger os dados dos pacientes.', 6000); }
     }, app.inativoMs);
 }
@@ -766,6 +772,7 @@ async function novoAtestado({ cadastrado = null, nome = '', initial = null, snap
     if (!prepararEmitente()) return;
     const modal = new CertificateModal(app.user.uid);
     modal.soloMode = true;
+    modal.printNameMode = modoNomeImpressao(app.profissional);
     modal.initial = initial;
     modal.onIssued = aoEmitirAtestado;
     modal.onClose = () => { if (!document.body.classList.contains('presc-page-on')) desenhar(); };   // volta à lista; com receita por trás, só ela reaparece
@@ -815,6 +822,7 @@ async function novoExame({ tipo = 'lab', cadastrado = null, nome = '', pedido = 
     const idLinha = `ex_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
     const modal = tipo === 'imagem' ? new ExamModal(app.user.uid) : new LabExamModal(app.user.uid);
     modal.soloMode = true;
+    modal.printNameMode = modoNomeImpressao(app.profissional);
     modal.onSave = (request) => aoSalvarExame(tipo, request, paciente, idLinha)
         .catch(e => { console.error(e); Toast.error('Salvei o pedido, mas não consegui gravar no histórico.'); });
     app.examModal = modal;   // guardado para o teste de navegador
@@ -840,6 +848,7 @@ async function novaReceita(paciente = null, itensIniciais = null, opcoes = {}) {
     const { config } = emitente;
 
     const modal = new PrescriptionModal(app.user.uid);
+    modal.printNameMode = modoNomeImpressao(app.profissional);
     modal.soloMode = true;
     modal.pageMode = true;   // receita em página inteira (barra fina ao rolar), não em janela
     modal.onClose = () => desenhar();   // ao voltar, a lista de receitas e pacientes é redesenhada
@@ -849,7 +858,10 @@ async function novaReceita(paciente = null, itensIniciais = null, opcoes = {}) {
     modal.patientSearch = (termo) => buscarPacientes(app.pacientes, termo).slice(0, 8).map(p => ({
         paciente: { ...p, weightNote: avisoPesoAntigo(p) },
         detalhe: detalhePaciente(p),
+        detalheCompleto: detalhePaciente(p, new Date(), { revelar: true }),
     }));
+    modal.revealSensitive = app.revelar;
+    modal.onRevealChange = (v) => { app.revelar = v; };
     app.modal = modal;   // guardado para o teste de navegador (tests/browser/prescricaoMedico.e2e.mjs)
     try {
         await modal.init();
