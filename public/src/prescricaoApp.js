@@ -22,7 +22,8 @@ import { botaoOlho } from './ui/olhoRevelar.js';
 import { ligarBuscaPacienteNoCampo } from './ui/PacienteLookup.js';
 import { abrirPainelPaciente } from './ui/PainelPaciente.js';
 import { aprimorarCampoData, primeiraDataInvalida } from './ui/CampoData.js';
-import { validarPaciente, normalizarPaciente, buscarPacientes, buscaPacienteValida, acharPorNome, idadeTexto, dataBR, registroReceita, registroAtestado, registroExame, nomesDosExames, resumoItens, incluirUsoContinuo, resolverUsoContinuo, editarUsoContinuo, acharDuplicatas, buscarGruposDuplicatas, MOTIVOS_DUPLICATA, atualizarDatasMedidas, avisoPesoAntigo, MINIMOS_ABA, detalhePaciente, cpfParaExibir, formatarNomePessoa, modoNomeImpressao, mascaraCpf, mascaraCns, mascaraTelefone } from './utils/pacientesMedico.js';
+import { validarPaciente, normalizarPaciente, buscarPacientes, buscaPacienteValida, acharPorNome, idadeTexto, dataBR, registroReceita, registroAtestado, registroExame, nomesDosExames, resumoItens, incluirUsoContinuo, resolverUsoContinuo, editarUsoContinuo, acharDuplicatas, buscarGruposDuplicatas, MOTIVOS_DUPLICATA, atualizarDatasMedidas, avisoPesoAntigo, MINIMOS_ABA, detalhePaciente, cpfParaExibir, formatarNomePessoa, modoNomeImpressao } from './utils/pacientesMedico.js';
+import { ligarMascara } from './ui/MascaraCampo.js';
 import { paginar } from './utils/paginacao.js';
 
 const CHAVE_LOCAL = 'prescricao_local_id';
@@ -675,7 +676,7 @@ function ligar() {
         const p = app.pacientes.find(x => x.id === app.pacienteSel);
         if (p) exportarPaciente(p);
     });
-    [['pc-cpf', mascaraCpf], ['pc-cns', mascaraCns], ['pc-tel', mascaraTelefone]].forEach(([id, fn]) => el(id)?.addEventListener('input', (ev) => { ev.target.value = fn(ev.target.value); }));
+    [['pc-cpf', 'cpf'], ['pc-cns', 'cns'], ['pc-tel', 'telefone']].forEach(([id, tipo]) => ligarMascara(el(id), tipo));
     el('btn-arquivar-pac')?.addEventListener('click', async (ev) => {
         const p = app.pacientes.find(x => x.id === app.pacienteSel);
         if (!p) return;

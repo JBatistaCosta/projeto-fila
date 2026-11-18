@@ -2,6 +2,7 @@
 // View module for imaging exam requests — Modal HTML, List HTML, Print HTML
 // Follows the PrescriptionView pattern
 
+import { cpfParaExibir, cnsParaExibir } from '../utils/pacientesMedico.js';
 import { BODY_PARTS, SIDES, RX_INCIDENCES, CONTRAST_TYPES } from './ExamRequestForm.js';
 import { PrintUtils } from './PrintUtils.js';
 
@@ -45,7 +46,7 @@ export const ExamView = {
                         </div>
                         <div class="md:col-span-3">
                             <label class="text-xs text-gray-500">CNS / CPF</label>
-                            <div class="text-gray-700 py-1 text-sm">${patient.cns || patient.cpf || '-'}</div>
+                            <div class="text-gray-700 py-1 text-sm">${patient.cns ? cnsParaExibir(patient.cns) : (patient.cpf ? cpfParaExibir(patient.cpf) : '-')}</div>
                         </div>
                     </fieldset>
 
@@ -325,8 +326,8 @@ export const ExamView = {
                         <div style="margin-bottom: 3px;">
                             <strong>Nascimento:</strong> ${PrintUtils.formatBirthdate(patient.birthdate)} ${patient.age ? `(${patient.age})` : ''}
                             ${patient.gender ? ` &nbsp;|&nbsp; <strong>Sexo:</strong> ${patient.gender}` : ''}
-                            ${patient.cpf ? ` &nbsp;|&nbsp; <strong>CPF:</strong> ${patient.cpf}` : ''}
-                            ${patient.cns ? ` &nbsp;|&nbsp; <strong>CNS:</strong> ${patient.cns}` : ''}
+                            ${patient.cpf ? ` &nbsp;|&nbsp; <strong>CPF:</strong> ${cpfParaExibir(patient.cpf)}` : ''}
+                            ${patient.cns ? ` &nbsp;|&nbsp; <strong>CNS:</strong> ${cnsParaExibir(patient.cns)}` : ''}
                         </div>
                         ${patient.address ? `<div><strong>Endereço:</strong> ${patient.address}</div>` : ''}
                     </div>

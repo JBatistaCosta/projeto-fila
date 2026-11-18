@@ -1,8 +1,9 @@
 // src/ui/CertificateModal.js
 
-import { nomeParaImpressao } from '../utils/pacientesMedico.js';
+import { nomeParaImpressao, cpfParaExibir, cnsParaExibir } from '../utils/pacientesMedico.js';
 import { ligarBuscaPacienteNoCampo } from './PacienteLookup.js';
 import { aprimorarCampoData, primeiraDataInvalida } from './CampoData.js';
+import { ligarMascara } from './MascaraCampo.js';
 import { db } from '../config/firebase.js';
 import { collection, getDocs, doc, setDoc, updateDoc, deleteDoc } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
 import { getInstitutionData } from '../services/prescriptionService.js';
@@ -176,6 +177,8 @@ export class CertificateModal {
             ${campo('cert-patient-allergies', 'Alergias', p.allergies, 'placeholder="Ex.: dipirona"', 2)}`;
         sticky.after(ident);
         aprimorarCampoData(ident.querySelector('#cert-patient-dob'), { nascimento: true });
+        ligarMascara(ident.querySelector('#cert-patient-cpf'), 'cpf');
+        ligarMascara(ident.querySelector('#cert-patient-cns'), 'cns');
 
         const val = (id) => (this.container.querySelector('#' + id)?.value || '').trim();
         const chip = (txt, cls = '') => `<span class="pb-chip ${cls}">${esc(txt)}</span>`;
@@ -424,8 +427,8 @@ export class CertificateModal {
         let text = rawHTML;
         text = text.replace(/@\{Nome do paciente\}/gi, patientName);
         text = text.replace(/@\{Idade\}/gi, patientAge);
-        text = text.replace(/@\{CPF\}/gi, this.patientData.cpf || '__________________');
-        text = text.replace(/@\{CNS\}/gi, this.patientData.cns || '__________________');
+        text = text.replace(/@\{CPF\}/gi, cpfParaExibir(this.patientData.cpf) || '__________________');
+        text = text.replace(/@\{CNS\}/gi, cnsParaExibir(this.patientData.cns) || '__________________');
         text = text.replace(/@\{Dias de afastamento\}/gi, days);
         text = text.replace(/@\{Dia de início do afastamento\}/gi, formattedDate);
         text = text.replace(/@\{CID10\}/gi, cid || '______');
@@ -701,7 +704,7 @@ export class CertificateModal {
             idLista: 'cert-patient-lookup',
             buscar: (t) => this.patientSearch(t),
             aoEscolher: (c) => {
-                const set = (id, v) => { const el = ident.querySelector('#' + id); if (el) el.value = v ?? ''; };
+                const set = (id, v) => { const el = ident.querySelector('#' + id); if (el) { el.value = v ?? ''; el.dispatchEvent(new Event('input', { bubbles: true })); } };
                 set('cert-patient-name', c.name); set('cert-patient-dob', c.birthdate); set('cert-patient-cpf', c.cpf); set('cert-patient-cns', c.cns);
                 set('cert-patient-weight', c.weight); set('cert-patient-height', c.height); set('cert-patient-allergies', c.allergies);
                 p.id = c.id;

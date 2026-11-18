@@ -5,7 +5,8 @@ import { escapeHtml as esc } from '../utils/escapeHtml.js';
 import { Toast } from './toast.js';
 import { ligarBuscaAlergia } from './AlergiaPicker.js';
 import { aprimorarCampoData, primeiraDataInvalida } from './CampoData.js';
-import { mascaraCpf, mascaraCns, mascaraTelefone, validarPaciente } from '../utils/pacientesMedico.js';
+import { validarPaciente } from '../utils/pacientesMedico.js';
+import { ligarMascara } from './MascaraCampo.js';
 
 const ID = 'painel-paciente';
 
@@ -58,7 +59,7 @@ export function abrirPainelPaciente({ nome = '', salvar, aoSalvar, aoFechar = ()
     const q = (id) => painel.querySelector('#pp-' + id);
     ligarBuscaAlergia(q('allergies'));
     aprimorarCampoData(q('birth'), { nascimento: true, mostrarIdade: true });
-    [['cpf', mascaraCpf], ['cns', mascaraCns], ['tel', mascaraTelefone]].forEach(([id, fn]) => q(id).addEventListener('input', (ev) => { ev.target.value = fn(ev.target.value); }));
+    [['cpf', 'cpf'], ['cns', 'cns'], ['tel', 'telefone']].forEach(([id, tipo]) => ligarMascara(q(id), tipo));
     let salvo = false;
     const fechar = () => { document.removeEventListener('keydown', aoTecla, true); fecharPainelPaciente(); if (!salvo) aoFechar(); };
     const aoTecla = (ev) => { if (ev.key === 'Escape') { ev.stopPropagation(); fechar(); } };

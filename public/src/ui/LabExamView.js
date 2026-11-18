@@ -2,6 +2,7 @@
 // View module for laboratory exam requests — Print HTML
 // Supports TUSS codes, custom exams (isCustom), and per-exam observations
 
+import { cpfParaExibir, cnsParaExibir } from '../utils/pacientesMedico.js';
 import { PrintUtils } from './PrintUtils.js';
 
 export const LabExamView = {
@@ -100,8 +101,8 @@ export const LabExamView = {
             <div style="margin-bottom: 3px;">
                 <strong>Nascimento:</strong> ${PrintUtils.formatBirthdate(patient.birthdate)} ${patient.age ? `(${patient.age})` : ''}
                 ${patient.gender ? ` &nbsp;|&nbsp; <strong>Sexo:</strong> ${patient.gender}` : ''}
-                ${patient.cpf ? ` &nbsp;|&nbsp; <strong>CPF:</strong> ${patient.cpf}` : ''}
-                ${patient.cns ? ` &nbsp;|&nbsp; <strong>CNS:</strong> ${patient.cns}` : ''}
+                ${patient.cpf ? ` &nbsp;|&nbsp; <strong>CPF:</strong> ${cpfParaExibir(patient.cpf)}` : ''}
+                ${patient.cns ? ` &nbsp;|&nbsp; <strong>CNS:</strong> ${cnsParaExibir(patient.cns)}` : ''}
             </div>
             ${patient.address ? `<div><strong>Endereço:</strong> ${patient.address}</div>` : ''}
         </div>

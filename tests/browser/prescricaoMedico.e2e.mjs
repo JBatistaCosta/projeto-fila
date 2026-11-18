@@ -1045,6 +1045,26 @@ assert.equal(await pg.inputValue('#cert-patient-dob'), '');                     
 await pg.click('#btn-cancel-cert');
 step('campo de data: digita e cola dd/mm/aaaa; recusa data impossível; futuro só fora do nascimento');
 
+// máscaras de CPF/CNS: digitar, colar, aviso de dígito errado, igual em todos os campos
+{
+  const msg = (id) => pg.locator('#' + id).evaluate(e => (e.nextElementSibling?.tagName === 'SMALL' ? e.nextElementSibling.textContent : ''));
+  await aba('Atestado'); await pg.fill('#at-paciente', ''); await pg.click('#btn-novo-atestado');
+  await pg.locator('#cert-patient-cpf').waitFor();
+  await pg.fill('#cert-patient-cpf', '52998224725'); assert.equal(await pg.inputValue('#cert-patient-cpf'), '529.982.247-25');
+  assert.equal(await msg('cert-patient-cpf'), '');
+  await pg.fill('#cert-patient-cpf', '12345678900'); assert.match(await msg('cert-patient-cpf'), /CPF inválido/);
+  await pg.fill('#cert-patient-cpf', 'abc529.982x'); assert.equal(await pg.inputValue('#cert-patient-cpf'), '529.982');
+  await pg.fill('#cert-patient-cns', '898001251900007'); assert.equal(await pg.inputValue('#cert-patient-cns'), '898 0012 5190 0007');
+  await pg.fill('#cert-patient-cns', '123456789012345'); assert.equal(await pg.inputValue('#cert-patient-cns'), '123 4567 8901 2345');
+  await pg.click('#btn-cancel-cert');
+  await aba('Receita'); await pg.click('#btn-nova-receita');
+  await pg.locator('#presc-cpf').waitFor();
+  await pg.fill('#presc-cpf', '123132131231'); assert.equal(await pg.inputValue('#presc-cpf'), '123.132.131-23');
+  await pg.fill('#presc-cpf', '52998224725'); assert.equal(await pg.inputValue('#presc-cpf'), '529.982.247-25');
+  await pg.keyboard.press('Escape');
+}
+step('máscara de CPF/CNS na receita e no atestado');
+
 assert.deepEqual(errors, []);
 await browser.close(); srv.close();
 console.log(`${n} verificações ok`);
