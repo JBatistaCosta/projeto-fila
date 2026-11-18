@@ -230,3 +230,9 @@ Usado em: ficha do paciente, painel lateral de cadastro, nascimento da receita e
 
 ### X dentro do campo de nome
 O campo de paciente (`PacienteLookup.js`) tem um **✕ dentro da caixa** (aparece quando há texto, `data-limpar-paciente`). Clicar limpa o nome e solta o paciente escolhido: na receita e no atestado os dados que ele tinha preenchido (sexo, CPF, peso, altura, alergias, nascimento...) saem junto; nas abas Atestado e Exames só o nome. É o mesmo que apagar o nome à mão. Teste: "X no campo de nome" em `prescricaoMedico.e2e.mjs`.
+
+## Máscaras de CPF, CNS e telefone (nov/2026)
+- Componente único `ui/MascaraCampo.js` (`ligarMascara(input, 'cpf'|'cns'|'telefone')`): formata ao digitar e ao colar, mantém o cursor, aceita só números e mostra aviso vermelho se o dígito verificador não bate (CPF; CNS via `cnsValido`, definitivo 1/2 e provisório 7/8/9). O aviso não impede salvar.
+- Usado na receita (`presc-cpf`), no atestado (CPF e CNS), no painel lateral e na ficha do paciente. Novo campo de CPF/CNS/telefone deve usar `ligarMascara`.
+- Impressão e telas de leitura (receita, atestado `@{CPF}`/`@{CNS}`, pedidos de exame e laboratório) usam `cpfParaExibir`/`cnsParaExibir`: só formatam quando há 11/15 dígitos. O CNS é guardado só com dígitos.
+- A janela de pedido de exames não tem campos de paciente editáveis (vem da aba); só exibe e imprime formatado.

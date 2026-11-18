@@ -1,5 +1,6 @@
 // src/ui/PrescriptionView.js
 
+import { cpfParaExibir } from '../utils/pacientesMedico.js';
 import { PrintUtils } from './PrintUtils.js';
 import { escapeHtml as esc } from '../utils/escapeHtml.js';
 import { PRESC_UNITS } from '../utils/prescUnits.js';
@@ -703,7 +704,7 @@ ${PRINT_CSS}
                     <div style="margin-bottom: 3px;">
                         <strong>Nascimento:</strong> ${esc(PrintUtils.formatBirthdate(data.birthdate))} ${data.age ? `(${esc(data.age)})` : ''}
                         ${data.gender ? ` &nbsp;|&nbsp; <strong>Sexo:</strong> ${esc(data.gender)}` : ''}
-                        ${data.cpf ? ` &nbsp;|&nbsp; <strong>CPF:</strong> ${esc(data.cpf)}` : (data.passaporte ? ` &nbsp;|&nbsp; <strong>Passaporte:</strong> ${esc(data.passaporte)}${data.passaportePais ? ` (${esc(data.passaportePais)})` : ''}` : (data.justificativaSemCpf ? ` &nbsp;|&nbsp; <strong>CPF não informado:</strong> ${esc(data.justificativaSemCpf)}` : ''))}
+                        ${data.cpf ? ` &nbsp;|&nbsp; <strong>CPF:</strong> ${esc(cpfParaExibir(data.cpf))}` : (data.passaporte ? ` &nbsp;|&nbsp; <strong>Passaporte:</strong> ${esc(data.passaporte)}${data.passaportePais ? ` (${esc(data.passaportePais)})` : ''}` : (data.justificativaSemCpf ? ` &nbsp;|&nbsp; <strong>CPF não informado:</strong> ${esc(data.justificativaSemCpf)}` : ''))}
                         ${data.cns ? ` &nbsp;|&nbsp; <strong>CNS:</strong> ${esc(data.cns)}` : ''}
                     </div>
                     ${data.cid ? `<div style="margin-bottom: 3px;"><strong>CID-10:</strong> ${esc(String(data.cid).toUpperCase())}</div>` : ''}

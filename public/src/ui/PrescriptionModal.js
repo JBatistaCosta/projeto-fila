@@ -26,6 +26,7 @@ import { matchCatalog } from '../utils/genericSearch.js';
 import { ligarBuscaAlergia } from './AlergiaPicker.js';
 import { ligarBuscaPacienteNoCampo } from './PacienteLookup.js';
 import { aprimorarCampoData, primeiraDataInvalida } from './CampoData.js';
+import { ligarMascara } from './MascaraCampo.js';
 import { formatarNomePessoa, nomeParaImpressao } from '../utils/pacientesMedico.js';
 import { alergiasDoItem } from '../utils/alergias.js';
 import { escapeHtml as esc } from '../utils/escapeHtml.js';
@@ -727,6 +728,7 @@ export class PrescriptionModal {
         this.container = document.createElement('div');
         this.container.innerHTML = html;
         document.body.appendChild(this.container);
+        ligarMascara(document.getElementById('presc-cpf'), 'cpf');
         aprimorarCampoData(document.getElementById('presc-dob'), { nascimento: true });   // digitar/colar dd/mm/aaaa; futuro não vale
 
         this.bindEvents();

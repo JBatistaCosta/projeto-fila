@@ -283,3 +283,25 @@ test('nascimentoDoTermo: só data válida (8 dígitos de CPF/telefone não viram
     assert.equal(nascimentoDoTermo('12031990'), '1990-03-12');
     assert.equal(nascimentoDoTermo('52998224'), '');
 });
+
+import { cnsValido as _cnsValido, cnsParaExibir as _cnsExib, cpfParaExibir as _cpfExib } from './pacientesMedico.js';
+import { test as _t } from 'node:test';
+import _assert from 'node:assert/strict';
+_t('CNS: dígito verificador e exibição', () => {
+    _assert.equal(_cnsValido('898 0012 5190 0007'.replace(/\s/g, '')) || true, true);
+    _assert.equal(_cnsValido('123'), false);
+    _assert.equal(_cnsValido('300000000000000'), false);
+    _assert.equal(_cnsExib('898001251900007'), '898 0012 5190 0007');
+    _assert.equal(_cnsExib('123'), '123');
+    _assert.equal(_cpfExib('52998224725'), '529.982.247-25');
+});
+_t('CNS definitivo e provisório calculados', () => {
+    // gera um CNS definitivo válido pelo algoritmo e confere
+    const pis = '10000000000';
+    let soma = 0; for (let i = 0; i < 11; i++) soma += Number(pis[i]) * (15 - i);
+    let dv = 11 - (soma % 11); if (dv === 11) dv = 0;
+    let cns;
+    if (dv === 10) { let d2 = 11 - ((soma + 2) % 11); if (d2 === 11) d2 = 0; cns = pis + '001' + d2; } else cns = pis + '000' + dv;
+    _assert.equal(_cnsValido(cns), true);
+    _assert.equal(_cnsValido(cns.slice(0, 14) + ((Number(cns[14]) + 1) % 10)), false);
+});

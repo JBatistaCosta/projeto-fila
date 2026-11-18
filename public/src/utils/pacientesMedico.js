@@ -85,6 +85,32 @@ export function mascaraTelefone(v) {
     return d.length <= 10 ? ddd + d.slice(2).replace(/^(\d{4})(\d)/, '$1-$2') : ddd + d.slice(2).replace(/^(\d{5})(\d)/, '$1-$2');
 }
 
+/**
+ * CNS (cartão SUS) com dígito verificador. Definitivo (começa com 1 ou 2): pelos 11 primeiros dígitos (soma ponderada, módulo 11);
+ * provisório (7, 8 ou 9): soma ponderada dos 15 dígitos divisível por 11. Vazio/outro tamanho = falso.
+ */
+export function cnsValido(cns) {
+    const d = digitos(cns);
+    if (d.length !== 15) return false;
+    if (/^[12]/.test(d)) {
+        const pis = d.slice(0, 11);
+        let soma = 0;
+        for (let i = 0; i < 11; i++) soma += Number(pis[i]) * (15 - i);
+        let dv = 11 - (soma % 11);
+        if (dv === 11) dv = 0;
+        const resultado = dv === 10
+            ? pis + '001' + (11 - ((soma + 2) % 11) === 11 ? 0 : 11 - ((soma + 2) % 11))
+            : pis + '000' + dv;
+        return resultado === d;
+    }
+    if (/^[789]/.test(d)) {
+        let soma = 0;
+        for (let i = 0; i < 15; i++) soma += Number(d[i]) * (15 - i);
+        return soma % 11 === 0;
+    }
+    return false;
+}
+
 const chaveNome = (n) => semAcento(txt(n)).replace(/\s+/g, ' ');
 
 /**
@@ -420,6 +446,7 @@ export function registroExame({ tipo = 'lab', request = {}, paciente = {}, local
 }
 
 /** CPF para mostrar: com pontos e traço quando tem 11 dígitos (os cadastrados antigos vieram só com números). */
+export const cnsParaExibir = (cns) => (digitos(cns).length === 15 ? mascaraCns(cns) : txt(cns));
 export const cpfParaExibir = (cpf) => (digitos(cpf).length === 11 ? mascaraCpf(cpf) : txt(cpf));
 
 /** Como o nome do paciente sai NA IMPRESSÃO (escolha do médico em Meu cadastro). Padrão: maiúsculas. */
