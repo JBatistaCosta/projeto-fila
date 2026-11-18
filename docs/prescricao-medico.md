@@ -227,3 +227,6 @@ O `<input type="date">` do navegador tem máscara fixa por partes (dia, mês, an
 - Idade ao lado (`mostrarIdade`) na ficha e no painel lateral; botão 📅 abre o calendário nativo.
 - Salvar/imprimir é bloqueado enquanto houver data digitada inválida (`primeiraDataInvalida`), para não virar "sem data" em silêncio.
 Usado em: ficha do paciente, painel lateral de cadastro, nascimento da receita e do atestado e data de início do atestado. Novo campo de data nesses módulos deve usar o mesmo componente. Teste de navegador: bloco "Campo de data digitável" em `prescricaoMedico.e2e.mjs`.
+
+### X dentro do campo de nome
+O campo de paciente (`PacienteLookup.js`) tem um **✕ dentro da caixa** (aparece quando há texto, `data-limpar-paciente`). Clicar limpa o nome e solta o paciente escolhido: na receita e no atestado os dados que ele tinha preenchido (sexo, CPF, peso, altura, alergias, nascimento...) saem junto; nas abas Atestado e Exames só o nome. É o mesmo que apagar o nome à mão. Teste: "X no campo de nome" em `prescricaoMedico.e2e.mjs`.

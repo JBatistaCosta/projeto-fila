@@ -28,6 +28,30 @@ export function ligarBuscaPacienteNoCampo({ input, buscar, aoEscolher, aoSoltar 
     lista.hidden = true;
     holder.appendChild(lista);
     let vinculo = vinculadoA ? String(vinculadoA).trim() : null;
+
+    // X dentro do campo: limpa o nome e solta o paciente escolhido (o mesmo que apagar o nome à mão)
+    const limpar = document.createElement('button');
+    limpar.type = 'button';
+    limpar.textContent = '✕';
+    limpar.title = 'Limpar o nome e soltar o paciente';
+    limpar.setAttribute('aria-label', 'Limpar o nome do paciente');
+    limpar.dataset.limparPaciente = '1';
+    limpar.hidden = true;
+    limpar.style.cssText = 'position:absolute;z-index:2;width:22px;height:22px;padding:0;border:0;border-radius:50%;background:#e2e8f0;color:#475569;font-size:12px;line-height:22px;cursor:pointer;text-align:center';
+    holder.appendChild(limpar);
+    input.style.paddingRight = '30px';
+    const atualizarX = () => {
+        limpar.hidden = !input.value;
+        limpar.style.right = '6px';
+        limpar.style.top = `${input.offsetTop + Math.max(0, (input.offsetHeight - 22) / 2)}px`;
+    };
+    limpar.addEventListener('mousedown', (ev) => ev.preventDefault());   // não tira o foco do campo
+    limpar.addEventListener('click', () => {
+        input.value = '';
+        input.dispatchEvent(new Event('input', { bubbles: true }));   // solta o vínculo e limpa o que ele preencheu
+        fechar();
+        input.focus();
+    });
     let pedido = 0;
     let timer = null;
     const fechar = () => { pedido++; lista.hidden = true; lista.innerHTML = ''; };
@@ -63,17 +87,22 @@ export function ligarBuscaPacienteNoCampo({ input, buscar, aoEscolher, aoSoltar 
             vinculo = String(paciente.name || '').trim();   // antes de preencher: o preenchimento dispara 'input' e não pode soltar o vínculo
             aoEscolher(paciente);
             fechar();
+            atualizarX();
         }));
     };
 
     input.addEventListener('input', () => {
+        atualizarX();
         if (vinculo && input.value.trim() !== vinculo) { vinculo = null; aoSoltar(); }   // mudou o nome: já não é o paciente escolhido
         clearTimeout(timer);
         pedido++;
         if (!buscaPacienteValida(input.value, MINIMOS_ABA)) return fechar();
         timer = setTimeout(mostrar, 200);   // espera parar de digitar: cada busca vai ao servidor
     });
+    input.addEventListener('focus', atualizarX);
+    holder.addEventListener('mouseenter', atualizarX);   // valor posto por código (ex.: Limpar da receita) também atualiza o X
     input.addEventListener('blur', () => setTimeout(fechar, 150));
     input.addEventListener('keydown', (ev) => { if (ev.key === 'Escape') fechar(); });
+    atualizarX();
     return { definirVinculo: (nome) => { vinculo = nome ? String(nome).trim() : null; } };
 }
