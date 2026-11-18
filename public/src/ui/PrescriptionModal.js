@@ -24,7 +24,7 @@ import {
 } from '../services/medicationSearchService.js';
 import { matchCatalog } from '../utils/genericSearch.js';
 import { ligarBuscaAlergia } from './AlergiaPicker.js';
-import { botaoOlho } from './olhoRevelar.js';
+import { ligarBuscaPacienteNoCampo } from './PacienteLookup.js';
 import { formatarNomePessoa, nomeParaImpressao } from '../utils/pacientesMedico.js';
 import { alergiasDoItem } from '../utils/alergias.js';
 import { escapeHtml as esc } from '../utils/escapeHtml.js';
@@ -285,49 +285,21 @@ export class PrescriptionModal {
         if (typeof this.patientSearch !== 'function') return;
         const input = this.container.querySelector('#presc-name');
         if (!input) return;
-        const holder = input.parentElement;
-        holder.style.position = 'relative';
         const idAtual = this.patientData?.id;
-        this._lookupName = idAtual && idAtual !== 'novo' ? input.value.trim() : null;   // receita aberta já com paciente escolhido
-        const list = document.createElement('div');
-        list.id = 'presc-patient-lookup';
-        list.className = 'hidden';
-        list.style.cssText = 'position:absolute;left:0;right:0;top:100%;z-index:50;background:#fff;border:1px solid #cbd5e1;border-radius:8px;box-shadow:0 6px 18px rgba(0,0,0,.15);max-height:240px;overflow:auto';
-        holder.appendChild(list);
-
-        const hide = () => { list.classList.add('hidden'); list.innerHTML = ''; };
-        let pedido = 0;
-        const show = async () => {
-            const term = input.value.trim();
-            if (term.length < 2) return hide();
-            const meu = ++pedido;
-            let found = [];
-            try { found = (await this.patientSearch(term)) || []; } catch (e) { console.warn('[Receita] busca de paciente:', e); }
-            if (meu !== pedido) return;   // resposta de uma digitação mais antiga
-            if (!found.length) return hide();
-            const aberto = this.revealSensitive === true;
-            list.innerHTML = `<div style="padding:4px 8px;border-bottom:1px solid #f1f5f9;text-align:right">${botaoOlho(aberto)}</div>`
-                + found.map((f, i) => `<div data-i="${i}" style="padding:7px 10px;cursor:pointer;font-size:13px;border-bottom:1px solid #f1f5f9">
-                <b>${esc(formatarNomePessoa(f.paciente.name))}</b><span style="display:block;font-size:11px;color:#64748b">${esc((aberto && f.detalheCompleto) || f.detalhe || '')}</span></div>`).join('');
-            list.querySelector('[data-olho]').addEventListener('mousedown', (ev) => { ev.preventDefault(); this.revealSensitive = !aberto; if (typeof this.onRevealChange === 'function') this.onRevealChange(this.revealSensitive); show(); });
-            list.classList.remove('hidden');
-            list.querySelectorAll('[data-i]').forEach(row => {
-                row.addEventListener('mousedown', (ev) => { ev.preventDefault(); this.applyPatient(found[Number(row.dataset.i)].paciente); hide(); });
-                row.addEventListener('mouseover', () => { row.style.background = '#eff6ff'; });
-                row.addEventListener('mouseout', () => { row.style.background = ''; });
-            });
-        };
-        input.addEventListener('input', () => {
-            if (this._lookupName && input.value.trim() !== this._lookupName) {   // mudou o nome: já não é o paciente escolhido
-                this._lookupName = null;
+        this._lookup = ligarBuscaPacienteNoCampo({
+            input,
+            idLista: 'presc-patient-lookup',
+            buscar: (t) => this.patientSearch(t),
+            aoEscolher: (c) => this.applyPatient(c),
+            aoCadastrar: typeof this.patientCreate === 'function' ? (n) => this.patientCreate(n) : null,
+            aoSoltar: () => {
                 this.patientData = { ...this.patientData, id: 'novo' };
                 this.clearPatientFields();   // não deixa dados do paciente escolhido sob outro nome
-            }
-            clearTimeout(this._lookupTimer);
-            this._lookupTimer = setTimeout(show, 200);   // espera parar de digitar: cada busca vai ao servidor
+            },
+            revelado: () => this.revealSensitive === true,
+            definirRevelado: (v) => { this.revealSensitive = v; if (typeof this.onRevealChange === 'function') this.onRevealChange(v); },
+            vinculadoA: idAtual && idAtual !== 'novo' ? input.value.trim() : null,   // receita aberta já com paciente escolhido
         });
-        input.addEventListener('blur', () => setTimeout(hide, 150));
-        input.addEventListener('keydown', (ev) => { if (ev.key === 'Escape') hide(); });
     }
 
     /** Aviso embaixo do peso (ex.: peso medido há mais de 6 meses). Vazio remove. Só informa; não bloqueia. */
@@ -375,7 +347,7 @@ export class PrescriptionModal {
             set('presc-passaporte-pais', p.passaportePais);
         }
         this.patientData = { ...this.patientData, id: p.id };
-        this._lookupName = String(p.name || '').trim();
+        this._lookup?.definirVinculo(p.name);
         this.updateRequirementsNote?.();
         Toast.success(`Dados de ${p.name} carregados.`);
     }

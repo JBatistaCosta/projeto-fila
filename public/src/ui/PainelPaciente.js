@@ -1,0 +1,84 @@
+// Painel lateral (à direita) para cadastrar um paciente sem sair da receita, do atestado ou das abas.
+// Aberto pelo botão "Cadastrar paciente" do campo de paciente (ui/PacienteLookup.js).
+// Quem chama entrega `salvar(dados)` (grava, confere duplicados) e recebe o paciente salvo em `aoSalvar`.
+import { escapeHtml as esc } from '../utils/escapeHtml.js';
+import { Toast } from './toast.js';
+import { ligarBuscaAlergia } from './AlergiaPicker.js';
+import { mascaraCpf, mascaraCns, mascaraTelefone, validarPaciente } from '../utils/pacientesMedico.js';
+
+const ID = 'painel-paciente';
+
+export function fecharPainelPaciente() { document.getElementById(ID)?.remove(); document.getElementById(ID + '-fundo')?.remove(); }
+
+/**
+ * @param {object} o
+ * @param {string} [o.nome] nome já digitado no campo
+ * @param {(dados:object)=>Promise<object|null>} o.salvar devolve o paciente salvo, ou null se o médico desistiu (ex.: duplicado)
+ * @param {(paciente:object)=>void} o.aoSalvar
+ * @param {()=>void} [o.aoFechar] fechou sem salvar (✕, Cancelar, Esc ou clique fora)
+ */
+export function abrirPainelPaciente({ nome = '', salvar, aoSalvar, aoFechar = () => {} }) {
+    fecharPainelPaciente();
+    const fundo = document.createElement('div');
+    fundo.id = ID + '-fundo';
+    fundo.style.cssText = 'position:fixed;inset:0;background:rgba(15,23,42,.35);z-index:100000';
+    const painel = document.createElement('aside');
+    painel.id = ID;
+    painel.setAttribute('role', 'dialog');
+    painel.setAttribute('aria-label', 'Cadastrar paciente');
+    painel.style.cssText = 'position:fixed;top:0;right:0;bottom:0;width:min(440px,100vw);background:#fff;z-index:100001;box-shadow:-8px 0 24px rgba(0,0,0,.2);display:flex;flex-direction:column;font-family:inherit';
+    const campo = (id, rotulo, valor = '', extra = '') => `<label class="campo">${rotulo}<input id="pp-${id}" value="${esc(valor)}" autocomplete="off" ${extra}></label>`;
+    painel.innerHTML = `
+        <div style="display:flex;justify-content:space-between;align-items:center;padding:12px 16px;border-bottom:1px solid #e2e8f0">
+            <b style="font-size:15px">Cadastrar paciente</b>
+            <button type="button" class="btn" id="pp-fechar" aria-label="Fechar">✕</button>
+        </div>
+        <div style="padding:14px 16px;overflow:auto;flex:1">
+            <div class="grade">
+                <div class="largo">${campo('name', 'Nome completo *', nome)}</div>
+                <label class="campo">Nascimento<input id="pp-birth" type="date"></label>
+                <label class="campo">Sexo<select id="pp-gender">${['', 'Masculino', 'Feminino', 'Indeterminado'].map(g => `<option value="${g}">${g || 'Selecione'}</option>`).join('')}</select></label>
+                <div class="largo">${campo('mae', 'Nome da mãe (ajuda a separar homônimos)')}</div>
+                ${campo('cpf', 'CPF', '', 'inputmode="numeric" placeholder="000.000.000-00"')}
+                ${campo('cns', 'CNS (cartão SUS)', '', 'inputmode="numeric"')}
+                ${campo('tel', 'Telefone', '', 'type="tel" placeholder="(00) 00000-0000"')}
+                ${campo('weight', 'Peso (kg)')}
+                ${campo('height', 'Altura (cm)')}
+                <div class="largo">${campo('allergies', 'Alergias', '', 'placeholder="Ex.: dipirona, penicilina" style="color:#b91c1c;font-weight:600"')}</div>
+                <div class="largo">${campo('address', 'Endereço')}</div>
+            </div>
+            <p class="ajuda">Só o nome é obrigatório. Dá para completar depois na aba Pacientes.</p>
+        </div>
+        <div style="display:flex;gap:8px;padding:12px 16px;border-top:1px solid #e2e8f0">
+            <button type="button" class="btn prim" id="pp-salvar">Salvar e usar</button>
+            <button type="button" class="btn" id="pp-cancelar">Cancelar</button>
+        </div>`;
+    document.body.append(fundo, painel);
+    const q = (id) => painel.querySelector('#pp-' + id);
+    ligarBuscaAlergia(q('allergies'));
+    [['cpf', mascaraCpf], ['cns', mascaraCns], ['tel', mascaraTelefone]].forEach(([id, fn]) => q(id).addEventListener('input', (ev) => { ev.target.value = fn(ev.target.value); }));
+    let salvo = false;
+    const fechar = () => { document.removeEventListener('keydown', aoTecla, true); fecharPainelPaciente(); if (!salvo) aoFechar(); };
+    const aoTecla = (ev) => { if (ev.key === 'Escape') { ev.stopPropagation(); fechar(); } };
+    document.addEventListener('keydown', aoTecla, true);
+    q('fechar').onclick = fechar; q('cancelar').onclick = fechar; fundo.onclick = fechar;
+    q('salvar').onclick = async () => {
+        const dados = {
+            name: q('name').value, birthdate: q('birth').value, gender: q('gender').value, nomeMae: q('mae').value, cpf: q('cpf').value, cns: q('cns').value,
+            telefone: q('tel').value, weight: q('weight').value, height: q('height').value, allergies: q('allergies').value, address: q('address').value,
+        };
+        const problemas = validarPaciente(dados);
+        if (problemas.length) { q('name').focus(); return Toast.error(problemas[0]); }
+        const botao = q('salvar');
+        botao.disabled = true;
+        try {
+            const paciente = await salvar(dados);
+            if (!paciente) { botao.disabled = false; return; }
+            salvo = true;
+            fechar();
+            aoSalvar(paciente);
+        } catch (e) { console.error(e); botao.disabled = false; Toast.error('Não foi possível salvar o paciente.'); }
+    };
+    q('name').focus();
+    q('name').setSelectionRange(q('name').value.length, q('name').value.length);
+}
