@@ -21,6 +21,7 @@ import { ligarBuscaAlergia } from './ui/AlergiaPicker.js';
 import { botaoOlho } from './ui/olhoRevelar.js';
 import { ligarBuscaPacienteNoCampo } from './ui/PacienteLookup.js';
 import { abrirPainelPaciente } from './ui/PainelPaciente.js';
+import { aprimorarCampoData, primeiraDataInvalida } from './ui/CampoData.js';
 import { validarPaciente, normalizarPaciente, buscarPacientes, buscaPacienteValida, acharPorNome, idadeTexto, dataBR, registroReceita, registroAtestado, registroExame, nomesDosExames, resumoItens, incluirUsoContinuo, resolverUsoContinuo, editarUsoContinuo, acharDuplicatas, buscarGruposDuplicatas, MOTIVOS_DUPLICATA, atualizarDatasMedidas, avisoPesoAntigo, MINIMOS_ABA, detalhePaciente, cpfParaExibir, formatarNomePessoa, modoNomeImpressao, mascaraCpf, mascaraCns, mascaraTelefone } from './utils/pacientesMedico.js';
 import { paginar } from './utils/paginacao.js';
 
@@ -608,6 +609,7 @@ function ligar() {
         novoExame({ tipo: t === 'img' ? 'imagem' : 'lab', cadastrado: await acharCadastrado(nome), nome });
     }));
     ligarBuscaAlergia(el('pc-allergies'));
+    aprimorarCampoData(el('pc-birth'), { nascimento: true, mostrarIdade: true });
     ligarBuscaPaciente('ex-paciente');
     ligarBuscaPaciente('at-paciente');
     el('btn-novo-atestado')?.addEventListener('click', async () => {
@@ -652,6 +654,8 @@ function ligar() {
     el('btn-novo-pac')?.addEventListener('click', () => abrirPaciente('novo'));
     el('btn-fechar-pac')?.addEventListener('click', () => { app.pacienteSel = null; desenhar(); });
     el('btn-salvar-pac')?.addEventListener('click', async () => {
+        const dataRuim = primeiraDataInvalida(el('conteudo'));
+        if (dataRuim) return Toast.error(dataRuim);
         const dados = lerPaciente();
         Object.assign(dados, atualizarDatasMedidas(app.pacientes.find(x => x.id === app.pacienteSel) || {}, dados));
         const problemas = validarPaciente(dados);

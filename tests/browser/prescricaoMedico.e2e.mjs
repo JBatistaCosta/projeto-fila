@@ -445,7 +445,8 @@ assert.equal(await pg.inputValue('#presc-name'), 'José da Conceição');
 assert.equal(await pg.inputValue('#presc-cpf'), '529.982.247-25');
 assert.equal(await pg.inputValue('#presc-weight'), '19');
 assert.equal(await pg.inputValue('#presc-gender'), 'Masculino');
-assert.match(await pg.locator('#presc-dob').evaluate(e => e.previousElementSibling.textContent), /anos/);
+assert.match(await pg.locator('#presc-age').textContent(), /anos/);
+assert.equal(await pg.inputValue('#presc-dob-txt'), '10/02/2020');   // o campo digitável acompanha o escolhido
 assert.notEqual(await pg.evaluate(() => window.__prescricao.modal.patientData.id), 'novo');
 step('campo Nome busca pacientes cadastrados e preenche os dados ao escolher');
 await pg.fill('#presc-name', 'Paciente Avulso');
@@ -972,6 +973,43 @@ assert.deepEqual(await pg.locator('#lista-pac .local b').allTextContents(), ['Za
 await buscar('04/03/1950');
 assert.deepEqual(await pg.locator('#lista-pac .local b').allTextContents(), ['Zacarias Antigo Pereira']);
 step('índice de busca: preenche uma vez e acha por nome parecido, mãe e nascimento');
+
+// Campo de data digitável/colável (dd/mm/aaaa): digitar, colar, data impossível, futuro só fora do nascimento
+await aba('Pacientes');
+if (await pg.locator('#btn-fechar-pac').count()) await pg.click('#btn-fechar-pac');
+await pg.click('#btn-novo-pac');
+const colar = (sel, texto) => pg.evaluate(([s, t]) => { const dt = new DataTransfer(); dt.setData('text', t); document.querySelector(s).dispatchEvent(new ClipboardEvent('paste', { clipboardData: dt, bubbles: true, cancelable: true })); }, [sel, texto]);
+await pg.locator('#pc-birth-txt').pressSequentially('22091985');
+assert.equal(await pg.inputValue('#pc-birth-txt'), '22/09/1985');   // barras entram sozinhas
+assert.equal(await pg.inputValue('#pc-birth'), '1985-09-22');
+assert.match(await pg.locator('#pc-birth-txt').evaluate(e => e.parentElement.textContent), /anos/);   // idade ao lado
+for (const [colado, esperado] of [['22-09-1990', '1990-09-22'], ['22091991', '1991-09-22'], ['1992-03-04', '1992-03-04'], ['2/9/1993', '1993-09-02'], ['22/09/94', '1994-09-22']]) {
+  await colar('#pc-birth-txt', colado);
+  assert.equal(await pg.inputValue('#pc-birth'), esperado, 'colar ' + colado);
+}
+for (const [ruim, trecho] of [['02/13/2014', /Mês 13/], ['30/02/1986', /não tem dia 30/], ['29/02/2023', /não tem dia 29/], ['19/11/2099', /futuro/]]) {
+  await colar('#pc-birth-txt', ruim);
+  assert.equal(await pg.inputValue('#pc-birth'), '', 'recusa ' + ruim);               // valor vazio, nunca data impossível
+  assert.match(await pg.locator('#pc-birth-txt').evaluate(e => e.parentElement.parentElement.querySelector('small').textContent), trecho);
+}
+await pg.fill('#pc-name', 'Teste Data Ruim');
+await pg.click('#btn-salvar-pac');                                                     // com data inválida digitada: não salva em silêncio
+assert.equal(await pg.locator('#btn-receita-pac').count(), 0);
+await pg.fill('#pc-birth', '2015-05-05');                                              // vindo de fora (calendário/código): campo visível acompanha
+assert.equal(await pg.inputValue('#pc-birth-txt'), '05/05/2015');
+assert.equal(await pg.locator('#pc-birth-txt').getAttribute('aria-invalid'), 'false');
+await pg.click('#btn-fechar-pac');
+// outras datas aceitam futuro (data de início do atestado), mas nunca data impossível
+await aba('Atestado'); await pg.fill('#at-paciente', ''); await pg.click('#btn-novo-atestado');
+await pg.locator('#cert-start-date-txt').waitFor();
+await colar('#cert-start-date-txt', '01/01/2030');
+assert.equal(await pg.inputValue('#cert-start-date'), '2030-01-01');
+await colar('#cert-start-date-txt', '31/04/2030');
+assert.equal(await pg.inputValue('#cert-start-date'), '');
+await colar('#cert-patient-dob-txt', '19/11/2099');
+assert.equal(await pg.inputValue('#cert-patient-dob'), '');                            // nascimento não aceita futuro
+await pg.click('#btn-cancel-cert');
+step('campo de data: digita e cola dd/mm/aaaa; recusa data impossível; futuro só fora do nascimento');
 
 assert.deepEqual(errors, []);
 await browser.close(); srv.close();

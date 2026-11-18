@@ -4,6 +4,7 @@
 import { escapeHtml as esc } from '../utils/escapeHtml.js';
 import { Toast } from './toast.js';
 import { ligarBuscaAlergia } from './AlergiaPicker.js';
+import { aprimorarCampoData, primeiraDataInvalida } from './CampoData.js';
 import { mascaraCpf, mascaraCns, mascaraTelefone, validarPaciente } from '../utils/pacientesMedico.js';
 
 const ID = 'painel-paciente';
@@ -56,6 +57,7 @@ export function abrirPainelPaciente({ nome = '', salvar, aoSalvar, aoFechar = ()
     document.body.append(fundo, painel);
     const q = (id) => painel.querySelector('#pp-' + id);
     ligarBuscaAlergia(q('allergies'));
+    aprimorarCampoData(q('birth'), { nascimento: true, mostrarIdade: true });
     [['cpf', mascaraCpf], ['cns', mascaraCns], ['tel', mascaraTelefone]].forEach(([id, fn]) => q(id).addEventListener('input', (ev) => { ev.target.value = fn(ev.target.value); }));
     let salvo = false;
     const fechar = () => { document.removeEventListener('keydown', aoTecla, true); fecharPainelPaciente(); if (!salvo) aoFechar(); };
@@ -67,6 +69,8 @@ export function abrirPainelPaciente({ nome = '', salvar, aoSalvar, aoFechar = ()
             name: q('name').value, birthdate: q('birth').value, gender: q('gender').value, nomeMae: q('mae').value, cpf: q('cpf').value, cns: q('cns').value,
             telefone: q('tel').value, weight: q('weight').value, height: q('height').value, allergies: q('allergies').value, address: q('address').value,
         };
+        const dataRuim = primeiraDataInvalida(painel);
+        if (dataRuim) return Toast.error(dataRuim);
         const problemas = validarPaciente(dados);
         if (problemas.length) { q('name').focus(); return Toast.error(problemas[0]); }
         const botao = q('salvar');
