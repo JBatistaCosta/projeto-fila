@@ -705,6 +705,7 @@ export class CertificateModal {
                 atualizar();
             },
             aoSoltar: () => { p.id = 'novo'; },
+            aoCadastrar: typeof this.patientCreate === 'function' ? (n) => this.patientCreate(n) : null,
             revelado: () => this.revealSensitive === true,
             definirRevelado: (v) => { this.revealSensitive = v; if (typeof this.onRevealChange === 'function') this.onRevealChange(v); },
             vinculadoA: p.id && p.id !== 'novo' ? String(p.name || '').trim() : null,

@@ -16,8 +16,10 @@ import { buscaPacienteValida, MINIMOS_ABA, formatarNomePessoa } from '../utils/p
  * @param {(v:boolean)=>void} o.definirRevelado
  * @param {string|null} [o.vinculadoA] nome do paciente já escolhido ao abrir
  * @param {string} [o.idLista]
+ * @param {(nome:string)=>Promise<object|null|undefined>} [o.aoCadastrar] se definido, quando nada é achado aparece o botão "Cadastrar paciente" dentro da caixa;
+ *        devolve o paciente cadastrado (tratado como se tivesse sido escolhido na lista)
  */
-export function ligarBuscaPacienteNoCampo({ input, buscar, aoEscolher, aoSoltar = () => {}, revelado, definirRevelado, vinculadoA = null, idLista = '' }) {
+export function ligarBuscaPacienteNoCampo({ input, buscar, aoEscolher, aoSoltar = () => {}, revelado, definirRevelado, vinculadoA = null, idLista = '', aoCadastrar = null }) {
     const holder = input.parentElement;
     holder.style.position = 'relative';
     const lista = document.createElement('div');
@@ -37,7 +39,19 @@ export function ligarBuscaPacienteNoCampo({ input, buscar, aoEscolher, aoSoltar 
         let achados = [];
         try { achados = (await buscar(termo)) || []; } catch (e) { console.warn('[Paciente] busca:', e); }
         if (meu !== pedido) return;   // chegou resposta de uma digitação mais antiga
-        if (!achados.length) { lista.hidden = true; lista.innerHTML = ''; return; }
+        if (!achados.length) {
+            if (!aoCadastrar) { lista.hidden = true; lista.innerHTML = ''; return; }
+            lista.innerHTML = `<div class="ac-vazio" style="padding:8px 10px;font-size:13px;color:#475569">Nenhum paciente encontrado para "${esc(termo)}".
+                <button type="button" class="btn prim" data-cadastrar style="display:block;margin-top:6px">+ Cadastrar paciente</button></div>`;
+            lista.hidden = false;
+            lista.querySelector('[data-cadastrar]').addEventListener('mousedown', async (ev) => {
+                ev.preventDefault();
+                fechar();
+                const novo = await aoCadastrar(termo);
+                if (novo) { vinculo = String(novo.name || '').trim(); aoEscolher(novo); }
+            });
+            return;
+        }
         const aberto = revelado();
         lista.innerHTML = `<div style="padding:4px 8px;border-bottom:1px solid #f1f5f9;text-align:right">${botaoOlho(aberto)}</div>`
             + achados.map((f, i) => `<div class="ac-item" data-i="${i}"><b>${esc(formatarNomePessoa(f.paciente.name))}</b>

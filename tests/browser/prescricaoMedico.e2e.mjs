@@ -653,6 +653,48 @@ await checarCampoPaciente('#cert-patient-name', '#cert-patient-lookup', 'janela 
 await pg.click('#btn-cancel-cert');
 step('campo de paciente igual na receita, no atestado e nas abas Atestado e Exames');
 
+// Não achou: botão dentro da caixa abre o painel lateral de cadastro; salvar já usa o paciente no campo
+const cadastrarPeloCampo = async (campo, lista, nome, nomeNovo) => {
+  await pg.fill(campo, nomeNovo);
+  await pg.locator(lista + ' .ac-vazio [data-cadastrar]').waitFor();
+  assert.equal(await pg.locator(lista + ' .ac-item').count(), 0, nome + ': sem resultado, só o botão');
+  await pg.locator(lista + ' [data-cadastrar]').dispatchEvent('mousedown');
+  await pg.locator('#painel-paciente').waitFor();
+  assert.equal(await pg.inputValue('#pp-name'), nomeNovo, nome + ': nome digitado já vem no painel');
+};
+const antesPac = (await fs_('user_profiles/u1/pacientes/')).length;
+await aba('Exames');
+await cadastrarPeloCampo('#ex-paciente', '.ac-lista', 'aba Exames', 'Xavier Inexistente');
+await pg.click('#pp-cancelar');
+assert.equal(await pg.locator('#painel-paciente').count(), 0);
+assert.equal((await fs_('user_profiles/u1/pacientes/')).length, antesPac);   // cancelar não cadastra
+await cadastrarPeloCampo('#ex-paciente', '.ac-lista', 'aba Exames', 'Xavier Inexistente');
+await pg.fill('#pp-birth', '2001-04-05'); await pg.fill('#pp-mae', 'Helena Inexistente'); await pg.locator('#pp-cpf').pressSequentially('11144477735');
+await pg.click('#pp-salvar');
+await pg.waitForFunction(() => !document.getElementById('painel-paciente'));
+assert.equal((await fs_('user_profiles/u1/pacientes/')).length, antesPac + 1);
+assert.equal(await pg.inputValue('#ex-paciente'), 'Xavier Inexistente');
+assert.ok((await pg.evaluate(() => [...globalThis.__fs.values()].find(v => v.name === 'Xavier Inexistente').buscaChaves)).includes('b:2001-04-05'));
+await aba('Atestado'); await pg.fill('#at-paciente', ''); await pg.click('#btn-novo-atestado');
+await pg.locator('#cert-patient-name').waitFor();
+await cadastrarPeloCampo('#cert-patient-name', '#cert-patient-lookup', 'janela do atestado', 'Yara Sem Cadastro');
+await pg.fill('#pp-weight', '60'); await pg.click('#pp-salvar');
+await pg.waitForFunction(() => !document.getElementById('painel-paciente'));
+assert.equal(await pg.inputValue('#cert-patient-weight'), '60');
+assert.notEqual(await pg.evaluate(() => window.__prescricao.certModal.patientData.id), 'novo');
+await pg.click('#btn-cancel-cert');
+step('não achou: botão na caixa abre painel lateral, cadastra e já usa o paciente (aba e janela)');
+await aba('Receita'); await pg.click('#btn-nova-receita');
+await pg.locator('#presc-name').waitFor();
+await cadastrarPeloCampo('#presc-name', '#presc-patient-lookup', 'janela da receita', 'Zenaide Sem Cadastro');
+await pg.click('#pp-salvar');
+await pg.waitForFunction(() => !document.getElementById('painel-paciente'));
+assert.equal(await pg.inputValue('#presc-name'), 'Zenaide Sem Cadastro');
+assert.notEqual(await pg.evaluate(() => window.__prescricao.modal.patientData.id), 'novo');
+await pg.click('#btn-cancel');
+step('receita: o mesmo botão cadastra pelo painel lateral e vincula o paciente');
+await aba('Atestado');
+
 // declaração e encaminhamento: tipos do mesmo editor, com texto inicial próprio e lacunas
 await pg.fill('#at-paciente', ''); await pg.click('#btn-novo-atestado');
 await pg.locator('#cert-patient-name').waitFor();
@@ -776,7 +818,7 @@ assert.equal(await pg.locator('#btn-excluir-pac').count(), 0);   // só arquivad
 await pg.click('#btn-arquivar-pac'); await pg.check('#ver-arquivados'); await buscar('jose'); await pg.locator('#lista-pac .local', { hasText: 'José' }).click(); await pg.click('#btn-excluir-pac');
 await pg.waitForFunction(() => ![...globalThis.__fs.values()].some(v => v.pacienteNome === 'José da Conceição'));
 assert.ok((await fs_('user_profiles/u1/receitas_emitidas/')).length >= 1);   // a receita do outro paciente fica
-assert.equal((await fs_('user_profiles/u1/pacientes/')).length, 14);
+assert.equal((await fs_('user_profiles/u1/pacientes/')).length, 17);
 step('excluir paciente apaga também as receitas e os atestados dele');
 
 

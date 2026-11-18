@@ -20,6 +20,7 @@ import { validarImagem, reduzirImagem } from './utils/imagemLogo.js';
 import { ligarBuscaAlergia } from './ui/AlergiaPicker.js';
 import { botaoOlho } from './ui/olhoRevelar.js';
 import { ligarBuscaPacienteNoCampo } from './ui/PacienteLookup.js';
+import { abrirPainelPaciente } from './ui/PainelPaciente.js';
 import { validarPaciente, normalizarPaciente, buscarPacientes, buscaPacienteValida, acharPorNome, idadeTexto, dataBR, registroReceita, registroAtestado, registroExame, nomesDosExames, resumoItens, incluirUsoContinuo, resolverUsoContinuo, editarUsoContinuo, acharDuplicatas, buscarGruposDuplicatas, MOTIVOS_DUPLICATA, atualizarDatasMedidas, avisoPesoAntigo, MINIMOS_ABA, detalhePaciente, cpfParaExibir, formatarNomePessoa, modoNomeImpressao, mascaraCpf, mascaraCns, mascaraTelefone } from './utils/pacientesMedico.js';
 import { paginar } from './utils/paginacao.js';
 
@@ -267,6 +268,40 @@ async function atualizarPacienteCache(id, { forcar = true } = {}) {
     return p;
 }
 
+/** Pacientes que podem ser a mesma pessoa de `dados` (traz do servidor só os candidatos por nome, CPF e CNS). */
+async function pacientesParecidos(dados, ignorarId = '') {
+    try {
+        for (const t of [dados.name, dados.cpf, dados.cns]) if (String(t || '').trim()) mesclarNoCache((await buscarCandidatosPacientes(app.user.uid, t)).pacientes);
+    } catch (e) { console.warn('[Prescrição] conferência de duplicados:', e); }
+    return acharDuplicatas(app.pacientes, dados, ignorarId);
+}
+
+/** Pergunta se salva mesmo havendo paciente parecido. `true` = pode salvar. */
+function confirmarSeDuplicado(iguais) {
+    if (!iguais.length) return true;
+    const lista = iguais.slice(0, 3).map(({ p, motivo }) => `• ${p.name}${p.arquivado ? ' (arquivado)' : ''}${p.birthdate ? ', nasc. ' + dataBR(p.birthdate) : ''}${p.nomeMae ? ', mãe ' + p.nomeMae : ''} (${motivo})`).join('\n');
+    return confirm(`Já existe paciente que pode ser a mesma pessoa:\n${lista}\n\nSalvar mesmo assim, como outro paciente?`);
+}
+
+/** Painel lateral de cadastro rápido (botão "Cadastrar paciente" do campo de paciente). Devolve o paciente salvo ou null se fechou. */
+function cadastrarPacienteRapido(nome) {
+    return new Promise((resolve) => {
+        abrirPainelPaciente({
+            nome: String(nome || '').trim(),
+            salvar: async (dados) => {
+                Object.assign(dados, atualizarDatasMedidas({}, dados));
+                if (!confirmarSeDuplicado(await pacientesParecidos(dados))) return null;
+                const id = await salvarPaciente(app.user.uid, dados, null);
+                const salvo = await atualizarPacienteCache(id);
+                Toast.success('Paciente cadastrado.');
+                return salvo ? { ...salvo, weightNote: avisoPesoAntigo(salvo) } : null;
+            },
+            aoSalvar: (p) => resolve(p),
+            aoFechar: () => resolve(null),
+        });
+    });
+}
+
 /** Resultado da busca no formato das sugestões (nome, detalhe escondido/completo, alergia), igual em todos os campos de paciente. */
 async function buscarParaLista(termo) {
     return (await pesquisarPacientes(termo)).achados.slice(0, 8).map(p => ({
@@ -279,6 +314,7 @@ async function buscarParaLista(termo) {
 /** Dá ao modal (receita, atestado) a busca de pacientes no campo Nome e o olho de revelar dados. */
 function ligarBuscaNoModal(modal) {
     modal.patientSearch = buscarParaLista;
+    modal.patientCreate = cadastrarPacienteRapido;
     modal.revealSensitive = app.revelar;
     modal.onRevealChange = (v) => { app.revelar = v; };
 }
@@ -291,6 +327,7 @@ function ligarBuscaPaciente(idCampo) {
         input,
         buscar: (t) => (app.user ? buscarParaLista(t) : []),
         aoEscolher: (p) => { input.value = p.name; },
+        aoCadastrar: cadastrarPacienteRapido,
         revelado: () => app.revelar,
         definirRevelado: (v) => { app.revelar = v; },
     });
@@ -619,14 +656,7 @@ function ligar() {
         Object.assign(dados, atualizarDatasMedidas(app.pacientes.find(x => x.id === app.pacienteSel) || {}, dados));
         const problemas = validarPaciente(dados);
         if (problemas.length) return Toast.error(problemas[0]);
-        try {   // traz do servidor só os candidatos (nome, CPF, CNS), sem ler todos os pacientes
-            for (const t of [dados.name, dados.cpf, dados.cns]) if (String(t || '').trim()) mesclarNoCache((await buscarCandidatosPacientes(app.user.uid, t)).pacientes);
-        } catch (e) { console.warn('[Prescrição] conferência de duplicados:', e); }
-        const iguais = acharDuplicatas(app.pacientes, dados, app.pacienteSel === 'novo' ? '' : app.pacienteSel);
-        if (iguais.length) {
-            const lista = iguais.slice(0, 3).map(({ p, motivo }) => `• ${p.name}${p.arquivado ? ' (arquivado)' : ''}${p.birthdate ? ', nasc. ' + dataBR(p.birthdate) : ''}${p.nomeMae ? ', mãe ' + p.nomeMae : ''} (${motivo})`).join('\n');
-            if (!confirm(`Já existe paciente que pode ser a mesma pessoa:\n${lista}\n\nSalvar mesmo assim, como outro paciente?`)) return;
-        }
+        if (!confirmarSeDuplicado(await pacientesParecidos(dados, app.pacienteSel === 'novo' ? '' : app.pacienteSel))) return;
         try {
             const novo = app.pacienteSel === 'novo';
             const id = await salvarPaciente(app.user.uid, dados, novo ? null : app.pacienteSel);

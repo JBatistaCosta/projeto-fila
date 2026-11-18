@@ -291,6 +291,7 @@ export class PrescriptionModal {
             idLista: 'presc-patient-lookup',
             buscar: (t) => this.patientSearch(t),
             aoEscolher: (c) => this.applyPatient(c),
+            aoCadastrar: typeof this.patientCreate === 'function' ? (n) => this.patientCreate(n) : null,
             aoSoltar: () => {
                 this.patientData = { ...this.patientData, id: 'novo' };
                 this.clearPatientFields();   // não deixa dados do paciente escolhido sob outro nome
