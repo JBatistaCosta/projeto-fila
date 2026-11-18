@@ -634,6 +634,7 @@ const checarCampoPaciente = async (campo, lista, nome) => {
   await pg.fill(campo, 'jose conceisao');
   await pg.locator(lista + ' .ac-item', { hasText: 'José da Conceição' }).waitFor();
   assert.equal(await pg.locator(lista + ' [data-olho]').count(), 1, nome + ': tem o olho');
+  assert.equal(await pg.locator(lista + ' [data-cadastrar]').count(), 1, nome + ': o botão Cadastrar paciente aparece também com resultados');
   assert.doesNotMatch(await pg.locator(lista).textContent(), /CPF/, nome + ': dados escondidos por padrão');
   await pg.press(campo, 'Escape');
   assert.equal(await pg.locator(lista + ' .ac-item').count(), 0, nome + ': Esc fecha');
@@ -656,7 +657,7 @@ step('campo de paciente igual na receita, no atestado e nas abas Atestado e Exam
 // Não achou: botão dentro da caixa abre o painel lateral de cadastro; salvar já usa o paciente no campo
 const cadastrarPeloCampo = async (campo, lista, nome, nomeNovo) => {
   await pg.fill(campo, nomeNovo);
-  await pg.locator(lista + ' .ac-vazio [data-cadastrar]').waitFor();
+  await pg.locator(lista + ' .ac-rodape [data-cadastrar]').waitFor();
   assert.equal(await pg.locator(lista + ' .ac-item').count(), 0, nome + ': sem resultado, só o botão');
   await pg.locator(lista + ' [data-cadastrar]').dispatchEvent('mousedown');
   await pg.locator('#painel-paciente').waitFor();

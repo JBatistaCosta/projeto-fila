@@ -16,7 +16,7 @@ import { buscaPacienteValida, MINIMOS_ABA, formatarNomePessoa } from '../utils/p
  * @param {(v:boolean)=>void} o.definirRevelado
  * @param {string|null} [o.vinculadoA] nome do paciente já escolhido ao abrir
  * @param {string} [o.idLista]
- * @param {(nome:string)=>Promise<object|null|undefined>} [o.aoCadastrar] se definido, quando nada é achado aparece o botão "Cadastrar paciente" dentro da caixa;
+ * @param {(nome:string)=>Promise<object|null|undefined>} [o.aoCadastrar] se definido, o botão "Cadastrar paciente" aparece SEMPRE no fim da caixa (com ou sem resultados);
  *        devolve o paciente cadastrado (tratado como se tivesse sido escolhido na lista)
  */
 export function ligarBuscaPacienteNoCampo({ input, buscar, aoEscolher, aoSoltar = () => {}, revelado, definirRevelado, vinculadoA = null, idLista = '', aoCadastrar = null }) {
@@ -39,24 +39,23 @@ export function ligarBuscaPacienteNoCampo({ input, buscar, aoEscolher, aoSoltar 
         let achados = [];
         try { achados = (await buscar(termo)) || []; } catch (e) { console.warn('[Paciente] busca:', e); }
         if (meu !== pedido) return;   // chegou resposta de uma digitação mais antiga
-        if (!achados.length) {
-            if (!aoCadastrar) { lista.hidden = true; lista.innerHTML = ''; return; }
-            lista.innerHTML = `<div class="ac-vazio" style="padding:8px 10px;font-size:13px;color:#475569">Nenhum paciente encontrado para "${esc(termo)}".
-                <button type="button" class="btn prim" data-cadastrar style="display:block;margin-top:6px">+ Cadastrar paciente</button></div>`;
-            lista.hidden = false;
-            lista.querySelector('[data-cadastrar]').addEventListener('mousedown', async (ev) => {
-                ev.preventDefault();
-                fechar();
-                const novo = await aoCadastrar(termo);
-                if (novo) { vinculo = String(novo.name || '').trim(); aoEscolher(novo); }
-            });
-            return;
-        }
+        const rodape = aoCadastrar
+            ? `<div class="ac-rodape" style="padding:8px 10px;${achados.length ? 'border-top:1px solid #e2e8f0;' : ''}font-size:12px;color:#475569">${achados.length ? 'Não é nenhum deles?' : `Nenhum paciente encontrado para "${esc(termo)}".`}
+                <button type="button" class="btn prim" data-cadastrar style="display:block;margin-top:6px">+ Cadastrar paciente</button></div>`
+            : '';
+        if (!achados.length && !aoCadastrar) { lista.hidden = true; lista.innerHTML = ''; return; }
         const aberto = revelado();
-        lista.innerHTML = `<div style="padding:4px 8px;border-bottom:1px solid #f1f5f9;text-align:right">${botaoOlho(aberto)}</div>`
+        lista.innerHTML = (achados.length ? `<div style="padding:4px 8px;border-bottom:1px solid #f1f5f9;text-align:right">${botaoOlho(aberto)}</div>`
             + achados.map((f, i) => `<div class="ac-item" data-i="${i}"><b>${esc(formatarNomePessoa(f.paciente.name))}</b>
-                <span>${esc((aberto && f.detalheCompleto) || f.detalhe || '')}</span>${f.paciente.allergies ? `<span style="color:#b91c1c;font-weight:600">⚠ Alergia: ${esc(f.paciente.allergies)}</span>` : ''}</div>`).join('');
-        lista.querySelector('[data-olho]').addEventListener('mousedown', (ev) => { ev.preventDefault(); definirRevelado(!aberto); mostrar(); });
+                <span>${esc((aberto && f.detalheCompleto) || f.detalhe || '')}</span>${f.paciente.allergies ? `<span style="color:#b91c1c;font-weight:600">⚠ Alergia: ${esc(f.paciente.allergies)}</span>` : ''}</div>`).join('') : '')
+            + rodape;
+        lista.querySelector('[data-olho]')?.addEventListener('mousedown', (ev) => { ev.preventDefault(); definirRevelado(!aberto); mostrar(); });
+        lista.querySelector('[data-cadastrar]')?.addEventListener('mousedown', async (ev) => {
+            ev.preventDefault();
+            fechar();
+            const novo = await aoCadastrar(termo);
+            if (novo) { vinculo = String(novo.name || '').trim(); aoEscolher(novo); }
+        });
         lista.hidden = false;
         lista.querySelectorAll('.ac-item').forEach((it) => it.addEventListener('mousedown', (ev) => {
             ev.preventDefault();
