@@ -655,6 +655,40 @@ await checarCampoPaciente('#cert-patient-name', '#cert-patient-lookup', 'janela 
 await pg.click('#btn-cancel-cert');
 step('campo de paciente igual na receita, no atestado e nas abas Atestado e Exames');
 
+// X dentro do campo: limpa o nome e solta o paciente escolhido (receita, atestado, abas)
+await pg.evaluate(() => { window.__prescricao.revelar = false; });
+await aba('Exames');
+await pg.fill('#ex-paciente', '');
+assert.equal(await pg.locator('#ex-paciente ~ [data-limpar-paciente]:visible').count(), 0);   // sem texto, sem X
+await pg.fill('#ex-paciente', 'jose conceisao');
+await pg.locator('#ex-paciente ~ [data-limpar-paciente]').click();
+assert.equal(await pg.inputValue('#ex-paciente'), '');
+assert.equal(await pg.locator('.ac-lista .ac-item').count(), 0);
+await aba('Atestado'); await pg.fill('#at-paciente', ''); await pg.click('#btn-novo-atestado');
+await pg.locator('#cert-patient-name').waitFor();
+await pg.locator('#cert-patient-name').pressSequentially('jose conceisao');
+await pg.locator('#cert-patient-lookup .ac-item').first().waitFor();
+await pg.locator('#cert-patient-lookup .ac-item').first().dispatchEvent('mousedown');
+assert.notEqual(await pg.evaluate(() => window.__prescricao.certModal.patientData.id), 'novo');
+assert.equal(await pg.inputValue('#cert-patient-weight'), '19');
+await pg.locator('#cert-patient-name ~ [data-limpar-paciente]').click();
+assert.equal(await pg.inputValue('#cert-patient-name'), '');
+assert.equal(await pg.evaluate(() => window.__prescricao.certModal.patientData.id), 'novo');
+await pg.click('#btn-cancel-cert');
+await aba('Receita'); await pg.click('#btn-nova-receita');
+await pg.locator('#presc-name').waitFor();
+await pg.locator('#presc-name').pressSequentially('jose conceisao');
+await pg.locator('#presc-patient-lookup .ac-item').first().waitFor();
+await pg.locator('#presc-patient-lookup .ac-item').first().dispatchEvent('mousedown');
+assert.equal(await pg.inputValue('#presc-weight'), '19');
+await pg.locator('#presc-name ~ [data-limpar-paciente]').click();
+assert.equal(await pg.inputValue('#presc-name'), '');
+assert.equal(await pg.inputValue('#presc-weight'), '');                                      // dados do paciente solto saem junto
+assert.equal(await pg.evaluate(() => window.__prescricao.modal.patientData.id), 'novo');
+await pg.click('#btn-cancel');
+await aba('Atestado');
+step('X no campo de nome: limpa o nome e solta o paciente na receita, no atestado e nas abas');
+
 // Não achou: botão dentro da caixa abre o painel lateral de cadastro; salvar já usa o paciente no campo
 const cadastrarPeloCampo = async (campo, lista, nome, nomeNovo) => {
   await pg.fill(campo, nomeNovo);
