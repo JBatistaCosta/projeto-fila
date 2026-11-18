@@ -25,6 +25,7 @@ import {
 import { matchCatalog } from '../utils/genericSearch.js';
 import { ligarBuscaAlergia } from './AlergiaPicker.js';
 import { ligarBuscaPacienteNoCampo } from './PacienteLookup.js';
+import { aprimorarCampoData, primeiraDataInvalida } from './CampoData.js';
 import { formatarNomePessoa, nomeParaImpressao } from '../utils/pacientesMedico.js';
 import { alergiasDoItem } from '../utils/alergias.js';
 import { escapeHtml as esc } from '../utils/escapeHtml.js';
@@ -265,6 +266,8 @@ export class PrescriptionModal {
 
     /** Bloqueia salvar/imprimir enquanto faltar dado obrigatório. */
     ensureRequirements() {
+        const dataRuim = primeiraDataInvalida(this.container);
+        if (dataRuim) { Toast.error(dataRuim); return false; }
         if (!this.isTestMode() && !(document.getElementById('presc-name')?.value || '').trim()) {
             document.getElementById('presc-name')?.classList.add('border-red-400');
             Toast.error("Informe o nome do paciente.");
@@ -724,6 +727,7 @@ export class PrescriptionModal {
         this.container = document.createElement('div');
         this.container.innerHTML = html;
         document.body.appendChild(this.container);
+        aprimorarCampoData(document.getElementById('presc-dob'), { nascimento: true });   // digitar/colar dd/mm/aaaa; futuro não vale
 
         this.bindEvents();
         this.refreshList();

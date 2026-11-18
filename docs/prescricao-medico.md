@@ -217,3 +217,13 @@ Um único componente, `public/src/ui/PacienteLookup.js` (`ligarBuscaPacienteNoCa
 
 ### Cadastrar pelo campo de paciente (painel lateral)
 O botão **+ Cadastrar paciente** aparece SEMPRE no fim da caixa de resultados (com resultados: "Não é nenhum deles?"; sem resultados: "Nenhum paciente encontrado"), porque a busca pode trazer nomes que não são o paciente procurado (`aoCadastrar` em `PacienteLookup.js`). Ele abre um painel à direita (`ui/PainelPaciente.js`) com o nome digitado já preenchido e os demais dados do cadastro (nascimento, sexo, mãe, CPF, CNS, telefone, peso, altura, alergias, endereço; só o nome é obrigatório). Salvar confere duplicados (mesmo aviso da aba Pacientes, `pacientesParecidos`/`confirmarSeDuplicado`), grava com o índice de busca e **usa o paciente no campo** (receita e atestado preenchem os dados e vinculam; abas preenchem o nome). Cancelar, ✕, Esc ou clicar fora fecham sem cadastrar. Funciona na janela da receita, na janela do atestado e nas abas Atestado e Exames (`cadastrarPacienteRapido` em `prescricaoApp.js`).
+
+## Campo de data digitável (nascimento e outras datas)
+O `<input type="date">` do navegador tem máscara fixa por partes (dia, mês, ano) e não aceita colar a data inteira. `public/src/ui/CampoData.js` (`aprimorarCampoData`) põe no lugar um campo de texto `dd/mm/aaaa` e **mantém o `<input type="date">` original escondido** (mesmo id, mesmo valor AAAA-MM-DD), então todo código que lê/grava `.value` ou escuta `change` segue igual; o campo visível tem o id `<id>-txt`. Regras (`utils/campoData.js`, testes `campoData.test.mjs`):
+- Digitar `22091985` vira `22/09/1985`; barras digitadas são respeitadas (`2/9/1985`).
+- Colar aceita `22/09/1985`, `22-09-1985`, `22.09.1985`, `22091985`, `1985-09-22`; ano de 2 dígitos só ao colar/sair do campo (nascimento escolhe o século que não cai no futuro).
+- **Data impossível nunca é aceita** (mês 13, 30/02, 29/02 em ano comum): borda vermelha, mensagem e valor vazio.
+- `nascimento: true` recusa data futura e antes de 1900; **as outras datas aceitam futuro** (ex.: data de início do atestado).
+- Idade ao lado (`mostrarIdade`) na ficha e no painel lateral; botão 📅 abre o calendário nativo.
+- Salvar/imprimir é bloqueado enquanto houver data digitada inválida (`primeiraDataInvalida`), para não virar "sem data" em silêncio.
+Usado em: ficha do paciente, painel lateral de cadastro, nascimento da receita e do atestado e data de início do atestado. Novo campo de data nesses módulos deve usar o mesmo componente. Teste de navegador: bloco "Campo de data digitável" em `prescricaoMedico.e2e.mjs`.

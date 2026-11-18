@@ -2,6 +2,7 @@
 
 import { nomeParaImpressao } from '../utils/pacientesMedico.js';
 import { ligarBuscaPacienteNoCampo } from './PacienteLookup.js';
+import { aprimorarCampoData, primeiraDataInvalida } from './CampoData.js';
 import { db } from '../config/firebase.js';
 import { collection, getDocs, doc, setDoc, updateDoc, deleteDoc } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
 import { getInstitutionData } from '../services/prescriptionService.js';
@@ -75,6 +76,7 @@ export class CertificateModal {
         this.container = document.createElement('div');
         this.container.innerHTML = html;
         document.body.appendChild(this.container);
+        aprimorarCampoData(this.container.querySelector('#cert-start-date'));   // data de início: futuro vale
 
         if (!this.soloMode) document.body.classList.add('modal-open');   // médico solo: página inteira, a página precisa rolar
 
@@ -173,6 +175,7 @@ export class CertificateModal {
             ${campo('cert-patient-height', 'Altura (cm)', p.height)}
             ${campo('cert-patient-allergies', 'Alergias', p.allergies, 'placeholder="Ex.: dipirona"', 2)}`;
         sticky.after(ident);
+        aprimorarCampoData(ident.querySelector('#cert-patient-dob'), { nascimento: true });
 
         const val = (id) => (this.container.querySelector('#' + id)?.value || '').trim();
         const chip = (txt, cls = '') => `<span class="pb-chip ${cls}">${esc(txt)}</span>`;
@@ -844,6 +847,8 @@ export class CertificateModal {
         const plainText = this.getEditorText();
 
         if (!plainText) return Toast.error("O texto do atestado não pode estar vazio.");
+        const dataRuim = primeiraDataInvalida(this.container);
+        if (dataRuim) return Toast.error(dataRuim);
         const teste = this.soloMode && this.isTestMode();
         if (this.soloMode && !teste && !(this.patientData.name || '').trim()) {
             this.container.querySelector('#cert-patient-name')?.focus();
