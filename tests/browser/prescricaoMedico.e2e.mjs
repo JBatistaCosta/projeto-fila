@@ -662,8 +662,13 @@ const checarCampoPaciente = async (campo, lista, nome) => {
   assert.equal(await pg.locator(lista + ' [data-cadastrar]').count(), 0, nome + ': rodapé também some');
 };
 await pg.evaluate(() => { window.__prescricao.revelar = false; });
-await aba('Receita'); await pg.click('#btn-nova-receita');
+await aba('Receita');
+await pg.evaluate(() => { const b = document.getElementById('btn-nova-receita'); b.click(); b.click(); b.click(); });   // cliques repetidos enquanto carrega
 await pg.locator('#presc-name').waitFor();
+assert.equal(await pg.locator('#presc-test-mode').count(), 1, 'só uma receita abre');
+{ const msgs = []; const f = (m) => { if (m.text().includes('Modo teste ligado')) msgs.push(1); }; pg.on('console', f);
+  await pg.locator('#presc-test-mode').click(); await pg.waitForTimeout(300); await pg.locator('#presc-test-mode').click();
+  pg.off('console', f); assert.equal(msgs.length, 1, 'Modo teste: um único aviso'); }
 await checarCampoPaciente('#presc-name', '#presc-patient-lookup', 'janela da receita');
 await pg.click('#btn-cancel');
 await pg.evaluate(() => { window.__prescricao.revelar = false; });

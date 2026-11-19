@@ -240,3 +240,5 @@ O campo de paciente (`PacienteLookup.js`) tem um **✕ dentro da caixa** (aparec
 - Escolher o paciente fecha a caixa de resultados e ela não reabre sozinha (o preenchimento da receita dispara `input` no nome; se o nome já é o do paciente escolhido, o campo não busca de novo).
 
 - Local de atendimento em uso: gravado na conta (`user_profiles/{uid}.prescricao_local_ativo`, `carregarLocalAtivo`/`salvarLocalAtivo`) e, por garantia, no navegador. Ao abrir, vale o da conta; se o local foi excluído, volta ao primeiro.
+
+- Só uma janela (receita, atestado, pedido de exames) abre por vez (`semAbrirDuas`): cliques repetidos em "Nova receita" enquanto carregava empilhavam várias receitas, e o Modo teste mostrava o aviso uma vez por receita.

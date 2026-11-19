@@ -904,11 +904,20 @@ async function aoEmitirAtestado({ paciente, cert }) {
     if (app.aba === 'atestado' || app.aba === 'pacientes') desenhar();   // a lista aparece atrás da janela
 }
 
+// Clicar de novo enquanto a janela ainda carrega abria outra por cima (3 cliques = 3 receitas empilhadas, com ids repetidos e avisos em dobro): só uma abertura por vez
+let _abrindoJanela = false;
+async function semAbrirDuas(abrir) {
+    if (_abrindoJanela) return;
+    _abrindoJanela = true;
+    try { await abrir(); } finally { _abrindoJanela = false; }
+}
+
 /**
  * Abre o atestado em página inteira, com o cabeçalho do local escolhido. `initial` reabre um atestado já emitido.
  * `snapshot` vem da receita aberta (paciente atendido, modo teste): a receita fica guardada por trás e volta ao fechar.
  */
-async function novoAtestado({ cadastrado = null, nome = '', initial = null, snapshot = null } = {}) {
+function novoAtestado(...args) { return semAbrirDuas(() => novoAtestadoImpl(...args)); }
+async function novoAtestadoImpl({ cadastrado = null, nome = '', initial = null, snapshot = null } = {}) {
     if (!prepararEmitente()) return;
     const modal = new CertificateModal(app.user.uid);
     modal.soloMode = true;
@@ -951,7 +960,8 @@ async function aoSalvarExame(tipo, request, paciente, idLinha) {
  * Abre o pedido de exames (laboratório ou imagem) com o cabeçalho do local escolhido. `pedido` reabre um já emitido.
  * Os editores são os mesmos da unidade (`LabExamModal`, `ExamModal`), sem modelos da unidade.
  */
-async function novoExame({ tipo = 'lab', cadastrado = null, nome = '', pedido = null } = {}) {
+function novoExame(...args) { return semAbrirDuas(() => novoExameImpl(...args)); }
+async function novoExameImpl({ tipo = 'lab', cadastrado = null, nome = '', pedido = null } = {}) {
     if (!prepararEmitente()) return;
     const nomePac = (cadastrado ? cadastrado.name : nome).trim();
     if (!nomePac) { Toast.error('Informe o nome do paciente para pedir exames.'); return; }
@@ -983,7 +993,8 @@ async function reimprimirAtestado(r) {
 }
 
 /** Abre a receita com o cabeçalho do local escolhido, sem unidade (state.establishmentId = null). */
-async function novaReceita(paciente = null, itensIniciais = null, opcoes = {}) {
+function novaReceita(...args) { return semAbrirDuas(() => novaReceitaImpl(...args)); }
+async function novaReceitaImpl(paciente = null, itensIniciais = null, opcoes = {}) {
     const emitente = prepararEmitente();
     if (!emitente) return;
     const { config } = emitente;
