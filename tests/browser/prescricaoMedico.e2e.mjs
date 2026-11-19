@@ -639,6 +639,11 @@ const checarCampoPaciente = async (campo, lista, nome) => {
   assert.doesNotMatch(await pg.locator(lista).textContent(), /CPF/, nome + ': dados escondidos por padrão');
   await pg.press(campo, 'Escape');
   assert.equal(await pg.locator(lista + ' .ac-item').count(), 0, nome + ': Esc fecha');
+  await pg.fill(campo, 'jose conceisao');
+  await pg.locator(lista + ' .ac-item', { hasText: 'José da Conceição' }).first().dispatchEvent('mousedown');
+  await pg.waitForTimeout(600);                                                         // a caixa não pode reabrir sozinha depois de escolher
+  assert.equal(await pg.locator(lista + ' .ac-item').count(), 0, nome + ': escolher fecha a caixa e ela não volta');
+  assert.equal(await pg.locator(lista + ' [data-cadastrar]').count(), 0, nome + ': rodapé também some');
 };
 await pg.evaluate(() => { window.__prescricao.revelar = false; });
 await aba('Receita'); await pg.click('#btn-nova-receita');

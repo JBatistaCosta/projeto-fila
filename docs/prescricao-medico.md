@@ -236,3 +236,5 @@ O campo de paciente (`PacienteLookup.js`) tem um **✕ dentro da caixa** (aparec
 - Usado na receita (`presc-cpf`), no atestado (CPF e CNS), no painel lateral e na ficha do paciente. Novo campo de CPF/CNS/telefone deve usar `ligarMascara`.
 - Impressão e telas de leitura (receita, atestado `@{CPF}`/`@{CNS}`, pedidos de exame e laboratório) usam `cpfParaExibir`/`cnsParaExibir`: só formatam quando há 11/15 dígitos. O CNS é guardado só com dígitos.
 - A janela de pedido de exames não tem campos de paciente editáveis (vem da aba); só exibe e imprime formatado.
+
+- Escolher o paciente fecha a caixa de resultados e ela não reabre sozinha (o preenchimento da receita dispara `input` no nome; se o nome já é o do paciente escolhido, o campo não busca de novo).
