@@ -92,7 +92,7 @@ export const ExamView = {
                         </div>
 
                         <!-- Exam adder -->
-                        <div class="bg-white rounded-lg p-3 border border-gray-200 shadow-sm">
+                        <div id="exam-modal-manual" class="bg-white rounded-lg p-3 border border-gray-200 shadow-sm">
                             <!-- Modality tabs -->
                             <div class="flex gap-1.5 mb-3 flex-wrap">
                                 ${['RX', 'TC', 'RNM', 'USG', 'ECG'].map(m => {
@@ -160,7 +160,7 @@ export const ExamView = {
                     </div>
 
                     <!-- STEP 3: Type -->
-                    <div class="bg-teal-50/50 border-2 border-teal-200 rounded-xl p-4">
+                    <div id="exam-modal-destino" class="bg-teal-50/50 border-2 border-teal-200 rounded-xl p-4">
                         <div class="flex items-center gap-2 mb-3">
                             <span class="w-6 h-6 bg-teal-600 text-white rounded-full text-xs font-black flex items-center justify-center">3</span>
                             <span class="text-sm font-bold text-teal-800 uppercase">Destino da Solicitação</span>

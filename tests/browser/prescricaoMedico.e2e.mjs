@@ -86,7 +86,8 @@ await pg.route(/quill\.js/, (route) => route.fulfill({ contentType: 'text/javasc
   on() {} getText() { return this.root.textContent + '\\n'; } setText(t) { this.root.textContent = t; } insertText(i, t) { this.root.textContent += t; } getSelection() { return null; } getModule() { return {}; } focus() {}
   static import() { throw new Error('sem parchment'); } static register() {} };` }));
 const errors = []; pg.on('pageerror', e => errors.push(e.message));
-pg.on('dialog', d => d.accept());
+globalThis.__recusar = 0; globalThis.__perguntou = 0;   // o teste pode pedir para recusar a próxima pergunta do navegador
+pg.on('dialog', d => { globalThis.__perguntou++; if (globalThis.__recusar > 0) { globalThis.__recusar--; return d.dismiss(); } return d.accept(); });
 pg.setDefaultTimeout(6000);
 let n = 0; const step = (t) => console.log(`ok ${++n} - ${t}`);
 const buscar = async (t) => { if (await pg.locator('#btn-fechar-pac').count()) await pg.click('#btn-fechar-pac'); await pg.fill('#busca-pac', t); await pg.press('#busca-pac', 'Enter'); await pg.waitForFunction(() => !document.querySelector('#lista-pac')?.textContent.includes('Buscando')); };   // a lista só aparece com Enter/Buscar
@@ -270,7 +271,7 @@ pg.removeAllListeners('dialog'); pg.on('dialog', d => { avisou = d.message(); d.
 await pg.click('#btn-salvar-pac'); await pg.waitForTimeout(300);
 assert.match(avisou, /mesma pessoa/); assert.match(avisou, /mesmo CPF/);
 assert.equal((await fs_('user_profiles/u1/pacientes/')).length, 14);   // recusou: nada novo (12 do teste de paginação)
-pg.removeAllListeners('dialog'); pg.on('dialog', d => d.accept());
+pg.removeAllListeners('dialog'); pg.on('dialog', d => { globalThis.__perguntou++; if (globalThis.__recusar > 0) { globalThis.__recusar--; return d.dismiss(); } return d.accept(); });
 step('duplicata avisa e, se o médico recusa, não grava');
 await pg.click('#btn-fechar-pac');
 await buscar('jose conceicao'); await pg.locator('#lista-pac .local', { hasText: 'José' }).click(); await pg.click('#btn-arquivar-pac');
@@ -834,6 +835,52 @@ const regImg = await pg.evaluate(() => [...globalThis.__fs.values()].find(v => v
 assert.match(regImg.resumo, /^RX Tórax - 2 incidências, TC /); assert.equal(regImg.pedido.justification, 'Tosse persistente');
 await pg.click('#btn-cancel-exam');
 step('exames de imagem: justificativa obrigatória; grava o pedido no histórico');
+
+// pedido de imagem do médico: CID-10 com busca, sem Externo/Interno, catálogo primeiro, complementos editáveis
+await pg.evaluate(() => { globalThis.__fs.set('official_cid10_catalog/J189', { code: 'J18.9', name: 'Pneumonia não especificada', search_terms: ['pneumonia', 'nao', 'especificada'] }); });
+await pg.fill('#ex-paciente', 'José da Conceição');
+await pg.click('#btn-novo-exame-img');
+await pg.locator('#exam-modal-overlay').waitFor();
+assert.ok(await pg.locator('#exam-modal-destino').isHidden(), 'sem Externo/Interno');
+assert.ok(await pg.locator('#exam-modal-manual').isHidden(), 'formulário manual recolhido');
+await pg.fill('#exam-modal-cid', 'pneumonia');
+await pg.locator('#exam-modal-cid-lista [data-i]').first().click();
+assert.equal(await pg.inputValue('#exam-modal-cid'), 'J18.9 - Pneumonia não especificada');
+assert.equal(await pg.inputValue('#exam-modal-justification'), 'Investigação de pneumonia não especificada');
+await pg.fill('#exam-modal-justification', 'Tosse há 3 semanas');
+await pg.fill('#exam-modal-justification', 'Tosse há 3 semanas'); await pg.fill('#exam-modal-cid', 'J18.9 - Pneumonia não especificada');
+await pg.fill('#modal-tuss-search', 'torax 2 incid'); await pg.locator('#modal-tuss-results [data-i]', { hasText: '40805026' }).click();
+await pg.fill('#modal-tuss-search', 'tc cranio'); await pg.locator('#modal-tuss-results [data-i]').first().click();
+assert.equal(await pg.locator('.toastify').count(), 0);   // sem aviso verde a cada exame
+const linhas = pg.locator('.pending-exam-item');
+assert.equal(await linhas.count(), 2);
+await linhas.nth(0).locator('[data-lado="Direito"]').click();                            // complementos: lado e incidências no RX
+await linhas.nth(0).locator('[data-inc="PA"]').click(); await linhas.nth(0).locator('[data-inc="Perfil"]').click();
+assert.equal(await linhas.nth(0).locator('[data-contraste]').count(), 0, 'RX não tem contraste');
+assert.equal(await linhas.nth(1).locator('[data-tipo-contraste]').count(), 0, 'sem contraste, sem tipo');
+await linhas.nth(1).locator('[data-contraste="com"]').click();
+await linhas.nth(1).locator('[data-tipo-contraste]').selectOption('Iodado EV');
+let ex = await pg.evaluate(() => window.__prescricao.examModal.pendingExams.map(e => ({ side: e.side, inc: e.incidences, c: e.contrast, t: e.contrastType })));
+assert.deepEqual(ex[0], { side: 'Direito', inc: ['PA', 'Perfil'], c: undefined, t: undefined });
+assert.deepEqual(ex[1], { side: 'N/A', inc: undefined, c: 'com', t: 'Iodado EV' });
+await linhas.nth(1).locator('[data-contraste="sem"]').click();                              // voltar a "sem" apaga o tipo
+assert.equal(await pg.evaluate(() => window.__prescricao.examModal.pendingExams[1].contrastType), '');
+await linhas.nth(0).locator('[data-lado="Direito"]').click();                              // clicar de novo desmarca
+assert.equal(await pg.evaluate(() => window.__prescricao.examModal.pendingExams[0].side), 'N/A');
+await pg.locator('.pending-exam-item').nth(1).locator('.btn-up').click();                  // reordenar
+assert.match(await pg.evaluate(() => window.__prescricao.examModal.pendingExams[0].bodyPart), /Crânio/);
+await pg.click('#btn-manual-exam');                                                         // formulário manual com parte do corpo em lista fechada
+assert.ok(await pg.locator('#exam-modal-manual').isVisible());
+assert.equal(await pg.evaluate(() => document.getElementById('modal-exam-body').tagName), 'SELECT');
+await pg.selectOption('#modal-exam-body', 'Joelho'); await pg.click('#btn-add-exam-to-pending');
+assert.equal(await pg.locator('.pending-exam-item').count(), 3);
+globalThis.__recusar = 1; globalThis.__perguntou = 0;
+await pg.click('#btn-cancel-exam');                                                          // "Cancelar" na pergunta: continua com o pedido
+await pg.waitForTimeout(200);
+assert.equal(globalThis.__perguntou, 1); assert.equal(await pg.locator('#exam-modal-overlay').count(), 1);
+await pg.click('#btn-cancel-exam');                                                          // pergunta antes de descartar (o teste aceita a pergunta)
+assert.equal(await pg.locator('#exam-modal-overlay').count(), 0);
+step('pedido de imagem do médico: CID com busca, sem Externo/Interno, catálogo primeiro, complementos editáveis, reordenar, confirma ao cancelar');
 
 await pg.locator('details.hist', { hasText: 'Laboratório' }).first().locator('summary').click();
 assert.match(await pg.locator('details.hist[open] pre').first().textContent(), /1\. Hemograma Completo/);

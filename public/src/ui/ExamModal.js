@@ -12,6 +12,8 @@ import { escapeHtml as esc } from '../utils/escapeHtml.js';
 import { IMAGEM_CATALOGO } from '../data/examesImagemTuss.js';
 import { catalogoParaTelas } from '../services/catalogoExamesService.js';
 import { buscarPacotes } from '../utils/examesCatalogo.js';
+import { searchCid10 } from '../services/cid10SearchService.js';
+import { termoAtual, aplicarCid, sugerirJustificativa } from '../utils/cidPedido.js';
 import './examFormGlobals.js';   // funções globais do formulário (botões inline), as mesmas do main.js
 
 export class ExamModal {
@@ -122,6 +124,7 @@ export class ExamModal {
 
         this.bindEvents();
         this.setupIncidenceInput();
+        if (this.soloMode) this.prepararModoMedico();
 
         // Set default modality
         window._examModality = window._examModality || {};
@@ -129,7 +132,12 @@ export class ExamModal {
     }
 
     bindEvents() {
-        const close = () => this.container.remove();
+        const fechar = () => this.container.remove();
+        // Médico sem unidade: não perde o pedido por um clique sem querer (fora da janela, X ou Cancelar)
+        const close = () => {
+            if (this.soloMode && !this._isViewOnly && this.temAlgoPreenchido() && !window.confirm('Descartar este pedido? O que foi preenchido será perdido.')) return;
+            fechar();
+        };
 
         this.container.querySelector('#btn-close-exam-modal').onclick = close;
         this.container.querySelector('#btn-cancel-exam').onclick = close;
@@ -146,7 +154,7 @@ export class ExamModal {
             this.pendingExams.push(result.exam);
             this.refreshPendingList();
             this.clearExamFields();
-            Toast.success(`${result.exam.modality} ${result.exam.bodyPart} adicionado.`);
+            if (!this.soloMode) Toast.success(`${result.exam.modality} ${result.exam.bodyPart} adicionado.`);
         };
 
         // Save
@@ -182,7 +190,7 @@ export class ExamModal {
                         <span class="text-[10px] font-black px-1 rounded bg-purple-100 text-purple-800">${esc(x.e[4])}</span> ${esc(x.e[1])}
                         <span class="block text-[10px] text-gray-400 font-mono">TUSS ${x.e[0]}${x.e[2] ? ' · SUS ' + x.e[2] : ' · sem código SUS no mapeamento'}</span></div>`).join('')
                     + (todos.length > achados.length ? `<p class="px-3 py-1 text-[10px] text-gray-400 italic">Mostrando ${achados.length} de ${todos.length}. Digite mais para refinar.</p>` : '')
-                : (pacotes.length ? '' : '<p class="px-3 py-2 text-xs text-gray-400 italic">Nenhum exame no catálogo. Use o formulário abaixo.</p>'));
+                : (pacotes.length ? '' : `<p class="px-3 py-2 text-xs text-gray-400 italic">Nenhum exame no catálogo. ${this.soloMode ? 'Use "Não achei o exame: montar à mão".' : 'Use o formulário abaixo.'}</p>`));
             list.classList.remove('hidden');
             list._achados = achados;
         });
@@ -221,9 +229,112 @@ export class ExamModal {
             this.refreshPendingList();
             input.value = '';
             fechar();
-            Toast.success(`${nome} adicionado.`);
+            if (!this.soloMode) Toast.success(`${nome} adicionado.`);
         });
         input.addEventListener('blur', () => setTimeout(fechar, 150));
+    }
+
+    temAlgoPreenchido() {
+        const v = (id) => (this.container.querySelector(id)?.value || '').trim();
+        return this.pendingExams.length > 0 || !!v('#exam-modal-cid') || !!v('#exam-modal-justification');
+    }
+
+    /** Ajustes só do médico sem unidade: sem "Externo/Interno", catálogo como caminho principal, CID-10 com busca. */
+    prepararModoMedico() {
+        this.container.querySelector('#exam-modal-destino')?.classList.add('hidden');   // não existe Radiologia local: o pedido é sempre externo
+
+        // Exame pelo catálogo; o formulário manual só abre se o médico não achar
+        const manual = this.container.querySelector('#exam-modal-manual');
+        if (manual) {
+            manual.classList.add('hidden');
+            const botao = document.createElement('button');
+            botao.type = 'button';
+            botao.id = 'btn-manual-exam';
+            botao.className = 'text-xs font-bold text-blue-700 hover:underline';
+            const rotulo = (aberto) => (aberto ? '▾ Fechar o formulário manual' : '▸ Não achei o exame: montar à mão');
+            botao.textContent = rotulo(false);
+            botao.onclick = () => { const abre = manual.classList.toggle('hidden') === false; botao.textContent = rotulo(abre); };
+            manual.parentElement.insertBefore(botao, manual);
+        }
+
+        // Parte do corpo em lista fechada (texto livre criava exames que não casam com nenhum código)
+        const corpo = this.container.querySelector('#modal-exam-body');
+        if (corpo) {
+            const sel = document.createElement('select');
+            sel.id = 'modal-exam-body';
+            sel.className = corpo.className;
+            sel.innerHTML = '<option value="">Escolha...</option>' + BODY_PARTS.map(b => `<option value="${esc(b)}">${esc(b)}</option>`).join('');
+            corpo.replaceWith(sel);
+            this.container.querySelector('#modal-bp-list')?.remove();
+        }
+
+        this.ligarCid();
+    }
+
+    /** CID-10 com busca no catálogo oficial (aceita vários, separados por vírgula); escolher sugere a justificativa se estiver vazia. */
+    ligarCid() {
+        const input = this.container.querySelector('#exam-modal-cid');
+        if (!input) return;
+        input.placeholder = 'Digite o código ou o nome (ex.: J18 ou pneumonia)';
+        input.setAttribute('autocomplete', 'off');
+        const holder = input.parentElement;
+        holder.style.position = 'relative';
+        const lista = document.createElement('div');
+        lista.id = 'exam-modal-cid-lista';
+        lista.className = 'hidden absolute left-0 right-0 z-20 mt-1 max-h-52 overflow-y-auto border border-gray-200 rounded-lg bg-white shadow';
+        holder.appendChild(lista);
+        let timer = null; let seq = 0;
+        const fechar = () => { seq++; lista.classList.add('hidden'); };
+        input.addEventListener('input', () => {
+            clearTimeout(timer);
+            const termo = termoAtual(input.value);
+            if (termo.length < 3) return fechar();
+            const meu = ++seq;
+            timer = setTimeout(async () => {
+                let achados = [];
+                try { achados = await searchCid10(termo); } catch (e) { console.warn('[Exame] CID-10:', e); }
+                if (meu !== seq) return;   // resposta de uma digitação mais antiga
+                lista.innerHTML = achados.length
+                    ? achados.map((c, i) => `<div class="px-3 py-1.5 hover:bg-purple-50 cursor-pointer border-b border-gray-100 text-xs" data-i="${i}"><b class="font-mono text-purple-700">${esc(c.code)}</b> ${esc(c.name)}</div>`).join('')
+                    : '<p class="px-3 py-2 text-xs text-gray-400 italic">Nenhum CID encontrado. Pode deixar o texto como digitou.</p>';
+                lista._achados = achados;
+                lista.classList.remove('hidden');
+            }, 250);
+        });
+        lista.addEventListener('mousedown', (ev) => {
+            const linha = ev.target.closest('[data-i]');
+            if (!linha) return;
+            ev.preventDefault();
+            const cid = lista._achados[Number(linha.dataset.i)];
+            input.value = aplicarCid(input.value, cid);
+            const just = this.container.querySelector('#exam-modal-justification');
+            if (just && !just.value.trim()) just.value = sugerirJustificativa(cid);   // sugestão: o médico edita
+            fechar();
+        });
+        input.addEventListener('blur', () => setTimeout(fechar, 150));
+        input.addEventListener('keydown', (ev) => { if (ev.key === 'Escape') fechar(); });
+    }
+
+    /** Linha de complementos de um exame (médico sem unidade): lado, incidências (RX) e contraste (TC/RNM), editáveis a qualquer momento. */
+    linhaComplementos(ex) {
+        const chip = (ativo, texto, attrs) => `<button type="button" ${attrs} class="px-2 py-0.5 rounded-full border text-[11px] font-bold ${ativo ? 'bg-purple-600 border-purple-600 text-white' : 'bg-white border-gray-300 text-gray-600 hover:border-purple-300'}">${esc(texto)}</button>`;
+        const mod = ex.modality;
+        const comLado = ['RX', 'TC', 'RNM', 'USG', 'MMG'].includes(mod);
+        let html = '';
+        if (comLado) {
+            html += `<span class="text-[10px] font-bold text-gray-500">Lado</span>` + ['Direito', 'Esquerdo', 'Bilateral'].map(l => chip(ex.side === l, l, `data-lado="${l}"`)).join('');
+        }
+        if (mod === 'RX') {
+            html += `<span class="text-[10px] font-bold text-gray-500 ml-2">Incidências</span>` + ['PA', 'Perfil', 'AP', 'Oblíqua', 'Lateral', 'Axial'].map(i => chip((ex.incidences || []).includes(i), i, `data-inc="${i}"`)).join('');
+        }
+        if (mod === 'TC' || mod === 'RNM') {
+            const c = ex.contrast || 'sem';
+            html += `<span class="text-[10px] font-bold text-gray-500 ml-2">Contraste</span>` + [['sem', 'Sem'], ['com', 'Com'], ['com-sem', 'Com e sem']].map(([v, t]) => chip(c === v, t, `data-contraste="${v}"`)).join('');
+            if (c !== 'sem') {
+                html += `<select data-tipo-contraste class="text-[11px] border border-gray-300 rounded px-1 py-0.5"><option value="">Tipo...</option>${CONTRAST_TYPES.map(t => `<option value="${esc(t)}" ${ex.contrastType === t ? 'selected' : ''}>${esc(t)}</option>`).join('')}</select>`;
+            }
+        }
+        return html;
     }
 
     handleSave(andPrint) {
@@ -294,22 +405,49 @@ export class ExamModal {
                 const modColors = { RX: 'bg-purple-200 text-purple-800', TC: 'bg-blue-200 text-blue-800', RNM: 'bg-blue-200 text-blue-800', USG: 'bg-teal-200 text-teal-800', ECG: 'bg-green-200 text-green-800' };
 
                 const div = document.createElement('div');
-                div.className = 'pending-exam-item flex items-center justify-between bg-blue-50 border border-blue-100 rounded-lg px-3 py-2 group';
+                div.className = 'pending-exam-item bg-blue-50 border border-blue-100 rounded-lg px-3 py-2 group';
+                const mover = this.soloMode
+                    ? `<button type="button" class="btn-up p-1 text-gray-400 hover:text-purple-700 text-xs" title="Subir" ${i === 0 ? 'disabled' : ''}>▲</button><button type="button" class="btn-down p-1 text-gray-400 hover:text-purple-700 text-xs" title="Descer" ${i === this.pendingExams.length - 1 ? 'disabled' : ''}>▼</button>`
+                    : '';
                 div.innerHTML = `
+                    <div class="flex items-center justify-between">
                     <div class="flex items-center gap-2 min-w-0">
                         <span class="w-5 h-5 bg-blue-200 text-blue-800 rounded-full text-[10px] font-bold flex items-center justify-center shrink-0">${i + 1}</span>
                         <span class="text-[10px] font-black px-1.5 py-0.5 rounded ${modColors[ex.modality] || 'bg-gray-200 text-gray-800'}">${ex.modality}</span>
                         <span class="text-sm font-medium text-gray-800 truncate" title="${esc(ex.bodyPart)}">${esc(ex.bodyPart)}${side}</span>
                         ${ex.tuss ? `<span class="text-[9px] font-mono text-gray-400">TUSS ${esc(ex.tuss)}${ex.sus ? ' · SUS ' + esc(ex.sus) : ''}</span>` : ''}
-                        ${inc ? `<span class="text-[10px] text-purple-500">📐 ${inc}</span>` : ''}
-                        ${contrast ? `<span class="text-[10px] text-blue-500">${contrast}</span>` : ''}
+                        ${!this.soloMode && inc ? `<span class="text-[10px] text-purple-500">📐 ${inc}</span>` : ''}
+                        ${!this.soloMode && contrast ? `<span class="text-[10px] text-blue-500">${contrast}</span>` : ''}
                     </div>
-                    <button type="button" class="btn-remove-pending opacity-0 group-hover:opacity-100 p-1 text-red-400 hover:text-red-600 rounded text-xs transition" data-idx="${i}" title="Remover">✕</button>
+                    <div class="flex items-center shrink-0">${mover}<button type="button" class="btn-remove-pending ${this.soloMode ? '' : 'opacity-0 group-hover:opacity-100'} p-1 text-red-400 hover:text-red-600 rounded text-xs transition" data-idx="${i}" title="Remover">✕</button></div>
+                    </div>
+                    ${this.soloMode ? `<div class="flex flex-wrap items-center gap-1 mt-1.5 pl-7" data-complementos>${this.linhaComplementos(ex)}</div>` : ''}
                 `;
                 div.querySelector('.btn-remove-pending').onclick = () => {
                     this.pendingExams.splice(i, 1);
                     this.refreshPendingList();
                 };
+                if (this.soloMode) {
+                    const troca = (de, para) => { const [x] = this.pendingExams.splice(de, 1); this.pendingExams.splice(para, 0, x); this.refreshPendingList(); };
+                    div.querySelector('.btn-up').onclick = () => { if (i > 0) troca(i, i - 1); };
+                    div.querySelector('.btn-down').onclick = () => { if (i < this.pendingExams.length - 1) troca(i, i + 1); };
+                    const comp = div.querySelector('[data-complementos]');
+                    comp.addEventListener('click', (ev) => {
+                        const b = ev.target.closest('button');
+                        if (!b) return;
+                        if (b.dataset.lado) ex.side = ex.side === b.dataset.lado ? 'N/A' : b.dataset.lado;   // clicar de novo desmarca
+                        else if (b.dataset.inc) {
+                            const lista = new Set(ex.incidences || []);
+                            if (!lista.delete(b.dataset.inc)) lista.add(b.dataset.inc);
+                            ex.incidences = [...lista];
+                        } else if (b.dataset.contraste) {
+                            ex.contrast = b.dataset.contraste;
+                            if (ex.contrast === 'sem') ex.contrastType = '';   // tipo de contraste só existe com contraste
+                        } else return;
+                        this.refreshPendingList();
+                    });
+                    comp.addEventListener('change', (ev) => { if (ev.target.matches('[data-tipo-contraste]')) ex.contrastType = ev.target.value; });
+                }
                 container.appendChild(div);
             });
         }
