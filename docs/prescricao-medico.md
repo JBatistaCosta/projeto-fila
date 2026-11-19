@@ -242,3 +242,12 @@ O campo de paciente (`PacienteLookup.js`) tem um **✕ dentro da caixa** (aparec
 - Local de atendimento em uso: gravado na conta (`user_profiles/{uid}.prescricao_local_ativo`, `carregarLocalAtivo`/`salvarLocalAtivo`) e, por garantia, no navegador. Ao abrir, vale o da conta; se o local foi excluído, volta ao primeiro.
 
 - Só uma janela (receita, atestado, pedido de exames) abre por vez (`semAbrirDuas`): cliques repetidos em "Nova receita" enquanto carregava empilhavam várias receitas, e o Modo teste mostrava o aviso uma vez por receita.
+
+## Pedido de exame de imagem do médico (nov/2026, etapa 1)
+Só no módulo do médico sem unidade (`soloMode` em `ui/ExamModal.js`); a unidade continua como era.
+- **CID-10 com busca** no catálogo oficial (aceita vários, separados por vírgula; `utils/cidPedido.js`). Escolher sugere a justificativa se estiver vazia; o médico edita.
+- **Sem "Externo/Interno"**: não há Radiologia local, o pedido é sempre externo.
+- **Catálogo TUSS/SUS é o caminho principal.** O formulário manual fica recolhido atrás de "Não achei o exame: montar à mão"; a parte do corpo é lista fechada.
+- **Complementos por exame** (editáveis na própria linha): lado (RX, TC, RNM, USG, MMG), incidências (RX) e contraste (TC, RNM; o tipo só existe com contraste). Também dá para reordenar e remover.
+- Sem aviso verde a cada exame adicionado; cancelar, X ou clicar fora perguntam antes de descartar se há algo preenchido.
+- Fica para a etapa 2: troca de código TUSS por regra conferida (ex.: RX tórax 1 a 4 incidências), alerta de alergia a contraste, urgência e observação geral, página inteira.
