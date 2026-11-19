@@ -1,5 +1,6 @@
 // src/prescricaoApp.js — página prescricao.html: módulo de prescrição exclusivo do médico, sem vínculo de unidade.
 // Os "locais de atendimento" cadastrados aqui só personalizam o cabeçalho da receita (nome, endereço, telefone).
+import { extrasDoPedido } from './utils/examesImagemRegras.js';
 import { auth } from './config/firebase.js';
 import { onAuthStateChanged, signOut } from 'https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js';
 import { state } from './core/firebaseConfig.js';
@@ -207,7 +208,7 @@ function htmlHistoricoExames(lista, mostrarPaciente, chave) {
         <details class="hist">
             <summary><b>${esc(dataHora(r.emitida_em_ms))}</b> · ${r.tipo === 'imagem' ? '🩻 Imagem' : '🧪 Laboratório'}${mostrarPaciente ? ' · ' + esc(r.pacienteNome || 'Sem paciente') : ''} · ${esc(r.quantidade || 0)} exame(s)
                 <span>${esc(String(r.resumo || '').slice(0, 140))}${r.localNome ? ' — ' + esc(r.localNome) : ''}</span></summary>
-            <pre>${esc(nomesDosExames(r.tipo, r.pedido).map((n, i) => `${i + 1}. ${n}`).join('\n'))}${r.pedido?.justification ? '\nJustificativa: ' + esc(r.pedido.justification) : ''}</pre>
+            <pre>${esc(nomesDosExames(r.tipo, r.pedido).map((n, i) => `${i + 1}. ${n}`).join('\n'))}${r.pedido?.justification ? '\nJustificativa: ' + esc(r.pedido.justification) : ''}${extrasDoPedido(r.pedido).map(l => '\n' + esc(l)).join('')}</pre>
             <div class="linhas" style="margin:6px 0 0"><button class="btn" data-copiar-exame="${esc(r.id)}">Copiar texto</button>
                 <button class="btn prim" data-reimprimir-exame="${esc(r.id)}" title="Abre este pedido pronto para conferir e imprimir de novo" ${prontoParaReceita() ? '' : 'disabled'}>🖨 Reimprimir</button></div>
         </details>`).join('');
@@ -603,6 +604,7 @@ function ligar() {
         const r = [...app.exames, ...app.examesPac].find(x => x.id === b.dataset.copiarExame);
         const linhas = nomesDosExames(r?.tipo, r?.pedido).map((n, i) => `${i + 1}. ${n}`);
         if (r?.pedido?.justification) linhas.push(`Justificativa: ${r.pedido.justification}`);
+        linhas.push(...extrasDoPedido(r?.pedido));
         try { await navigator.clipboard.writeText(linhas.join('\n')); Toast.success('Pedido copiado em texto.'); }
         catch { Toast.error('Não foi possível copiar. Selecione o texto e copie à mão.'); }
     }));
@@ -968,7 +970,7 @@ async function novoExameImpl({ tipo = 'lab', cadastrado = null, nome = '', pedid
     const paciente = {
         id: cadastrado ? cadastrado.id : 'novo', name: nomePac,
         birthdate: cadastrado?.birthdate || '', gender: cadastrado?.gender || '', cpf: cadastrado?.cpf || '',
-        cns: cadastrado?.cns || '', address: cadastrado?.address || '',
+        cns: cadastrado?.cns || '', address: cadastrado?.address || '', allergies: cadastrado?.allergies || '',   // alergias: só para o aviso de contraste
     };
     const idLinha = `ex_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
     const modal = tipo === 'imagem' ? new ExamModal(app.user.uid) : new LabExamModal(app.user.uid);

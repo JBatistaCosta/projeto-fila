@@ -251,3 +251,11 @@ Só no módulo do médico sem unidade (`soloMode` em `ui/ExamModal.js`); a unida
 - **Complementos por exame** (editáveis na própria linha): lado (RX, TC, RNM, USG, MMG), incidências (RX) e contraste (TC, RNM; o tipo só existe com contraste). Também dá para reordenar e remover.
 - Sem aviso verde a cada exame adicionado; cancelar, X ou clicar fora perguntam antes de descartar se há algo preenchido.
 - Fica para a etapa 2: troca de código TUSS por regra conferida (ex.: RX tórax 1 a 4 incidências), alerta de alergia a contraste, urgência e observação geral, página inteira.
+
+### Pedido de exame de imagem do médico, etapa 2 (nov/2026)
+Regras em `utils/examesImagemRegras.js` (testes em `examesImagemRegras.test.mjs`); só avisam ou ajustam o que o médico marcou, nunca bloqueiam.
+- **Código TUSS por número de incidências.** O catálogo tem RX por número de incidências em: tórax (1 a 4), crânio (2 a 4), coluna cervical (3 e 5), dorsal (2 e 4), lombo-sacra (3 e 5). Ao marcar as incidências do RX, o código passa a ser o do mesmo número (nome, TUSS e SUS acompanham). Sem código para o número marcado: mantém o atual e avisa em amarelo com os números que existem. Nenhuma incidência marcada: não mexe. Conteúdo "a conferir" pelo médico.
+- **Alerta de alergia a contraste** (vermelho, sob o exame): usa o texto de alergias do cadastro. Iodo/contraste iodado avisa se o tipo é iodado ou ainda não escolhido; gadolínio idem; "contraste" genérico avisa sempre. Frutos do mar não contam (não aumentam o risco com contraste iodado). Só aparece se o paciente é cadastrado e tem alergia registrada.
+- **Urgência** (rotina ou urgente) e **observações do pedido**: ficam no pedido (`urgencia`, `observacaoGeral`), saem na impressão ("— URGENTE" no título e bloco Observações), no histórico e no Copiar texto (`extrasDoPedido`).
+- **Página inteira** (`body.exam-page-on` em prescricao.html): esconde o módulo por trás, cabeçalho e rodapé do pedido ficam presos ao rolar; ao fechar, o módulo volta.
+- Pedido de laboratório (`LabExamModal`) não foi revisado nesta etapa.

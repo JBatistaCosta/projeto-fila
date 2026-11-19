@@ -882,6 +882,46 @@ await pg.click('#btn-cancel-exam');                                             
 assert.equal(await pg.locator('#exam-modal-overlay').count(), 0);
 step('pedido de imagem do médico: CID com busca, sem Externo/Interno, catálogo primeiro, complementos editáveis, reordenar, confirma ao cancelar');
 
+// etapa 2: página inteira, código por incidências, alerta de contraste, urgência e observação
+await pg.fill('#ex-paciente', 'José da Conceição');
+await pg.click('#btn-novo-exame-img');
+await pg.locator('#exam-modal-overlay').waitFor();
+assert.ok(await pg.evaluate(() => document.body.classList.contains('exam-page-on') && getComputedStyle(document.querySelector('main#conteudo')).display === 'none'), 'página inteira');
+await pg.evaluate(() => { window.__prescricao.examModal.patientData.allergies = 'Dipirona, Contraste iodado, Frutos do mar'; });
+await pg.fill('#modal-tuss-search', 'tc cranio'); await pg.locator('#modal-tuss-results [data-i]').first().click();
+const l0 = pg.locator('.pending-exam-item').nth(0);
+await l0.locator('[data-contraste="com"]').click();
+assert.equal(await pg.locator('[data-aviso-alergia]').count(), 1, 'contraste sem tipo, com alergia a iodo: avisa');
+await pg.locator('.pending-exam-item').nth(0).locator('[data-tipo-contraste]').selectOption('Iodado EV');
+assert.match(await pg.locator('[data-aviso-alergia]').textContent(), /iodo/);
+await pg.locator('.pending-exam-item').nth(0).locator('[data-tipo-contraste]').selectOption('Gadolínio EV');
+assert.equal(await pg.locator('[data-aviso-alergia]').count(), 0, 'gadolínio: sem alergia a gadolínio, sem aviso');
+await pg.fill('#modal-tuss-search', 'torax 2 incid'); await pg.locator('#modal-tuss-results [data-i]', { hasText: '40805026' }).click();
+const rx = () => pg.locator('.pending-exam-item').nth(1);
+for (const i of ['PA', 'Perfil', 'Oblíqua']) await rx().locator(`[data-inc="${i}"]`).click();
+let rxEx = await pg.evaluate(() => window.__prescricao.examModal.pendingExams[1]);
+assert.equal(rxEx.tuss, '40805034'); assert.equal(rxEx.bodyPart, 'Tórax - 3 incidências');   // o código acompanha as 3 incidências marcadas
+await rx().locator('[data-inc="Axial"]').click();
+assert.equal(await pg.evaluate(() => window.__prescricao.examModal.pendingExams[1].tuss), '40805042');
+await rx().locator('[data-inc="AP"]').click();                                                 // 5 incidências: não existe código; mantém e avisa
+assert.equal(await pg.evaluate(() => window.__prescricao.examModal.pendingExams[1].tuss), '40805042');
+assert.match(await pg.locator('[data-aviso-incidencias]').textContent(), /5 incidências.*existem: 1, 2, 3, 4/);
+await rx().locator('[data-inc="AP"]').click();
+await pg.selectOption('#exam-modal-urgencia', 'urgente'); await pg.fill('#exam-modal-obs-geral', 'Jejum de 4 h');
+await pg.fill('#exam-modal-cid', 'J18.9'); await pg.fill('#exam-modal-justification', 'Tosse há 3 semanas');
+await pg.evaluate(() => { window.__ultimoHtml = ''; });
+await pg.click('#btn-save-print-exam');
+await pg.waitForFunction(() => /URGENTE/.test(window.__ultimoHtml || ''));
+assert.match(await pg.evaluate(() => window.__ultimoHtml), /Jejum de 4 h/);
+const regUrg = await pg.evaluate(() => [...globalThis.__fs.values()].find(v => v.tipo === 'imagem' && v.pedido?.urgencia === 'urgente'));
+assert.equal(regUrg.pedido.observacaoGeral, 'Jejum de 4 h');
+await pg.click('#btn-cancel-exam');
+assert.ok(await pg.evaluate(() => !document.body.classList.contains('exam-page-on') && getComputedStyle(document.querySelector('main#conteudo')).display !== 'none'), 'voltar restaura o módulo');
+await pg.locator('details.hist', { hasText: 'Imagem' }).first().locator('summary').click();
+assert.match(await pg.locator('details.hist[open] pre').first().textContent(), /URGENTE/);
+await pg.locator('details.hist', { hasText: 'Imagem' }).first().locator('summary').click();   // fecha de novo
+step('pedido de imagem: página inteira, código por incidências, alerta de contraste, urgência e observação');
+
 await pg.locator('details.hist', { hasText: 'Laboratório' }).first().locator('summary').click();
 assert.match(await pg.locator('details.hist[open] pre').first().textContent(), /1\. Hemograma Completo/);
 await pg.locator('[data-reimprimir-exame]').last().click();
