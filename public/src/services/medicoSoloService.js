@@ -18,6 +18,16 @@ export async function carregarProfissional(uid) {
     return snap.exists() ? (snap.data().profissional || {}) : {};
 }
 
+/** Local de atendimento em uso, guardado na conta (vale em qualquer navegador e não some ao limpar o navegador); '' se ainda não escolheu. */
+export async function carregarLocalAtivo(uid) {
+    const snap = await getDoc(doc(db, 'user_profiles', uid));
+    return snap.exists() ? String(snap.data().prescricao_local_ativo || '') : '';
+}
+
+export async function salvarLocalAtivo(uid, localId) {
+    await setDoc(doc(db, 'user_profiles', uid), { prescricao_local_ativo: String(localId || '') }, { merge: true });
+}
+
 export async function salvarProfissional(uid, p) {
     const limpo = {
         name: String(p.name || '').trim(),

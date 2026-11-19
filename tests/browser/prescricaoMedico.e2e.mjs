@@ -117,6 +117,22 @@ await pg.click('#btn-salvar-local');
 await pg.locator('.local', { hasText: 'Consultório Centro' }).waitFor();
 step('local de atendimento cadastrado');
 
+// o local em uso fica guardado na conta (não só no navegador)
+await pg.click('#btn-novo-local');
+await pg.fill('#l-nome', 'Local B'); await pg.fill('#l-endereco', 'Rua B, 20'); await pg.fill('#l-contato1', '(11) 3111-1111');
+await pg.click('#btn-salvar-local');
+await pg.locator('.local', { hasText: 'Local B' }).waitFor();
+const idLocal = (nome) => pg.evaluate((nome) => [...globalThis.__fs.entries()].find(([k, v]) => k.includes('/locais_atendimento/') && v.nome === nome)[0].split('/').pop(), nome);
+await pg.locator('.local', { hasText: 'Local B' }).locator('[data-usar]').click();
+await pg.waitForFunction(() => globalThis.__fs.get('user_profiles/u1').prescricao_local_ativo);
+assert.equal((await pg.evaluate(() => globalThis.__fs.get('user_profiles/u1'))).prescricao_local_ativo, await idLocal('Local B'));
+await pg.evaluate(() => localStorage.clear());                                           // mesmo sem nada no navegador, a conta lembra
+await pg.locator('.local', { hasText: 'Consultório Centro' }).locator('[data-usar]').click();
+await pg.waitForFunction(async () => globalThis.__fs.get('user_profiles/u1').prescricao_local_ativo === [...globalThis.__fs.entries()].find(([k, v]) => k.includes('/locais_atendimento/') && v.nome === 'Consultório Centro')[0].split('/').pop());
+await pg.locator('.local', { hasText: 'Local B' }).locator('[data-excluir]').click();
+await pg.locator('.local', { hasText: 'Local B' }).waitFor({ state: 'detached' });
+step('local em uso é gravado na conta');
+
 // --- Imagens do cabeçalho do local (até 2, uma em cada canto) ---
 const gerarImagem = (tipo, w, h) => pg.evaluate(async ([tipo, w, h]) => {
   const c = document.createElement('canvas'); c.width = w; c.height = h;

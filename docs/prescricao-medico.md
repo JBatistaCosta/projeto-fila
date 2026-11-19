@@ -238,3 +238,5 @@ O campo de paciente (`PacienteLookup.js`) tem um **✕ dentro da caixa** (aparec
 - A janela de pedido de exames não tem campos de paciente editáveis (vem da aba); só exibe e imprime formatado.
 
 - Escolher o paciente fecha a caixa de resultados e ela não reabre sozinha (o preenchimento da receita dispara `input` no nome; se o nome já é o do paciente escolhido, o campo não busca de novo).
+
+- Local de atendimento em uso: gravado na conta (`user_profiles/{uid}.prescricao_local_ativo`, `carregarLocalAtivo`/`salvarLocalAtivo`) e, por garantia, no navegador. Ao abrir, vale o da conta; se o local foi excluído, volta ao primeiro.
