@@ -85,6 +85,7 @@ export function ligarBuscaPacienteNoCampo({ input, buscar, aoEscolher, aoSoltar 
             ev.preventDefault();
             const paciente = achados[Number(it.dataset.i)].paciente;
             vinculo = String(paciente.name || '').trim();   // antes de preencher: o preenchimento dispara 'input' e não pode soltar o vínculo
+            clearTimeout(timer);   // busca ainda agendada não pode reabrir a caixa
             aoEscolher(paciente);
             fechar();
             atualizarX();
@@ -96,6 +97,7 @@ export function ligarBuscaPacienteNoCampo({ input, buscar, aoEscolher, aoSoltar 
         if (vinculo && input.value.trim() !== vinculo) { vinculo = null; aoSoltar(); }   // mudou o nome: já não é o paciente escolhido
         clearTimeout(timer);
         pedido++;
+        if (vinculo && input.value.trim() === vinculo) return fechar();   // já é o paciente escolhido (preenchimento por código também dispara 'input'): não reabre a caixa
         if (!buscaPacienteValida(input.value, MINIMOS_ABA)) return fechar();
         timer = setTimeout(mostrar, 200);   // espera parar de digitar: cada busca vai ao servidor
     });

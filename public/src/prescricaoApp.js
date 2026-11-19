@@ -10,7 +10,7 @@ import { CertificateModal } from './ui/CertificateModal.js';
 import { ExamModal } from './ui/ExamModal.js';
 import { LabExamModal } from './ui/LabExamModal.js';
 import {
-    carregarProfissional, salvarProfissional, listarLocais, salvarLocal, excluirLocal,
+    carregarProfissional, salvarProfissional, carregarLocalAtivo, salvarLocalAtivo, listarLocais, salvarLocal, excluirLocal,
     listarPacientes, carregarPaciente, buscarCandidatosPacientes, garantirIndicePacientes, salvarPaciente, excluirPaciente, registrarReceita, listarReceitasDoPaciente, listarReceitasRecentes,
     enviarImagemLocal, apagarImagem, registrarAtestado, listarAtestadosDoPaciente, listarAtestadosRecentes,
     registrarExame, listarExamesDoPaciente, listarExamesRecentes, idsPacientesComHistorico,
@@ -29,6 +29,11 @@ import { paginar } from './utils/paginacao.js';
 const CHAVE_LOCAL = 'prescricao_local_id';
 const el = (id) => document.getElementById(id);
 const lerStorage = (k) => { try { return localStorage.getItem(k) || ''; } catch { return ''; } };
+// O local em uso fica na conta (Firestore) e, por garantia, neste navegador: assim não some ao limpar o navegador nem ao trocar de computador
+const lembrarLocal = () => {
+    gravarStorage(CHAVE_LOCAL, app.localId);
+    if (app.user) salvarLocalAtivo(app.user.uid, app.localId).catch((e) => console.warn('[Prescrição] local em uso não gravado:', e));
+};
 const gravarStorage = (k, v) => { try { localStorage.setItem(k, v); } catch { /* sem armazenamento: segue sem lembrar */ } };
 
 const LADOS = [['esquerda', 'logoEsquerda', 'Canto esquerdo'], ['direita', 'logoDireita', 'Canto direito']];
@@ -756,7 +761,7 @@ function ligar() {
         mostrarPrevia(lado, '');
     }));
     el('btn-salvar-local')?.addEventListener('click', salvarLocalDoForm);
-    document.querySelectorAll('[data-usar]').forEach(b => b.addEventListener('click', () => { app.localId = b.dataset.usar; gravarStorage(CHAVE_LOCAL, app.localId); desenhar(); }));
+    document.querySelectorAll('[data-usar]').forEach(b => b.addEventListener('click', () => { app.localId = b.dataset.usar; lembrarLocal(); desenhar(); }));
     document.querySelectorAll('[data-editar]').forEach(b => b.addEventListener('click', () => { app.editandoId = b.dataset.editar; app.imgForm = imgForm(); desenhar(); }));
     document.querySelectorAll('[data-excluir]').forEach(b => b.addEventListener('click', async () => {
         const l = app.locais.find(x => x.id === b.dataset.excluir);
@@ -764,7 +769,7 @@ function ligar() {
         try {
             await excluirLocal(app.user.uid, l.id, [l.logoEsquerdaPath, l.logoDireitaPath]);
             app.locais = await listarLocais(app.user.uid);
-            if (app.localId === l.id) { app.localId = escolherLocal(app.locais)?.id || ''; gravarStorage(CHAVE_LOCAL, app.localId); }
+            if (app.localId === l.id) { app.localId = escolherLocal(app.locais)?.id || ''; lembrarLocal(); }
             desenhar();
         } catch (e) { console.error(e); Toast.error('Não foi possível excluir.'); }
     }));
@@ -811,7 +816,7 @@ async function salvarLocalDoForm() {
         }
         if (mudou) await salvarLocal(uid, { ...dados, ...imagens }, id);
         app.locais = await listarLocais(uid);
-        if (!app.localId) { app.localId = id; gravarStorage(CHAVE_LOCAL, id); }
+        if (!app.localId) { app.localId = id; lembrarLocal(); }
         app.editandoId = null; app.imgForm = imgForm();
         if (falhas.length) Toast.warning('Local salvo, mas não foi possível enviar a imagem do canto ' + falhas.join(' e ') + '. Tente de novo.', 7000);
         else Toast.success('Local salvo.');
@@ -1015,15 +1020,16 @@ onAuthStateChanged(auth, async (user) => {
     app.user = user;
     el('usuario').textContent = user.displayName || user.email || '';
     try {
-        const [prof, locais, pacientes, recentes] = await Promise.all([
+        const [prof, locais, pacientes, recentes, localSalvo] = await Promise.all([
             carregarProfissional(user.uid), listarLocais(user.uid), garantirIndicePacientes(user.uid).then(() => [], (e) => { console.warn('[Prescrição] índice de busca:', e); return []; }),
             listarReceitasRecentes(user.uid, LIMITE_HISTORICO).catch(() => []),   // histórico é complemento: não impede abrir a página
+            carregarLocalAtivo(user.uid).catch(() => ''),
         ]);
         app.profissional = prof;
         app.locais = locais;
         app.pacientes = [];   // cache: só os que aparecem em busca/ficha
         app.recentes = recentes;
-        app.localId = escolherLocal(locais, lerStorage(CHAVE_LOCAL))?.id || '';
+        app.localId = escolherLocal(locais, localSalvo || lerStorage(CHAVE_LOCAL))?.id || '';
         if (validarProfissional(prof).length === 0) sincronizarDoctorSettings(prof);
         desenhar();
     } catch (e) {
