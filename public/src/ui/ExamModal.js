@@ -14,6 +14,7 @@ import { catalogoParaTelas } from '../services/catalogoExamesService.js';
 import { buscarPacotes } from '../utils/examesCatalogo.js';
 import { searchCid10 } from '../services/cid10SearchService.js';
 import { termoAtual, aplicarCid, sugerirJustificativa } from '../utils/cidPedido.js';
+import { gruposDeIncidencias, ajustarCodigoPorIncidencias, alertaContraste } from '../utils/examesImagemRegras.js';
 import './examFormGlobals.js';   // funções globais do formulário (botões inline), as mesmas do main.js
 
 export class ExamModal {
@@ -62,6 +63,10 @@ export class ExamModal {
             const justEl = this.container.querySelector('#exam-modal-justification');
             if (cidEl) cidEl.value = editRequest.cid || '';
             if (justEl) justEl.value = editRequest.justification || '';
+            const urgEl = this.container.querySelector('#exam-modal-urgencia');
+            const obsGeralEl = this.container.querySelector('#exam-modal-obs-geral');
+            if (urgEl) urgEl.value = editRequest.urgencia === 'urgente' ? 'urgente' : 'rotina';
+            if (obsGeralEl) obsGeralEl.value = editRequest.observacaoGeral || '';
 
             // Set type radio
             if (editRequest.type) {
@@ -132,7 +137,7 @@ export class ExamModal {
     }
 
     bindEvents() {
-        const fechar = () => this.container.remove();
+        const fechar = () => { document.body.classList.remove('exam-page-on'); this.container.remove(); };
         // Médico sem unidade: não perde o pedido por um clique sem querer (fora da janela, X ou Cancelar)
         const close = () => {
             if (this.soloMode && !this._isViewOnly && this.temAlgoPreenchido() && !window.confirm('Descartar este pedido? O que foi preenchido será perdido.')) return;
@@ -236,7 +241,7 @@ export class ExamModal {
 
     temAlgoPreenchido() {
         const v = (id) => (this.container.querySelector(id)?.value || '').trim();
-        return this.pendingExams.length > 0 || !!v('#exam-modal-cid') || !!v('#exam-modal-justification');
+        return this.pendingExams.length > 0 || !!v('#exam-modal-cid') || !!v('#exam-modal-justification') || !!v('#exam-modal-obs-geral');
     }
 
     /** Ajustes só do médico sem unidade: sem "Externo/Interno", catálogo como caminho principal, CID-10 com busca. */
@@ -269,6 +274,24 @@ export class ExamModal {
         }
 
         this.ligarCid();
+
+        // Urgência e observação geral do pedido (impressas e guardadas no histórico)
+        const justificativa = this.container.querySelector('#exam-modal-justification');
+        const grade = justificativa?.closest('.grid');
+        if (grade) {
+            grade.insertAdjacentHTML('beforeend', `
+                <div>
+                    <label class="text-[10px] font-bold text-gray-500 uppercase block mb-1">Urgência</label>
+                    <select id="exam-modal-urgencia" class="w-full text-sm border border-gray-300 rounded-lg px-3 py-2 outline-none"><option value="rotina">Rotina</option><option value="urgente">Urgente</option></select>
+                </div>
+                <div>
+                    <label class="text-[10px] font-bold text-gray-500 uppercase block mb-1">Observações do pedido <span class="font-normal normal-case text-gray-400">(opcional)</span></label>
+                    <input type="text" id="exam-modal-obs-geral" class="w-full text-sm border border-gray-300 rounded-lg px-3 py-2 outline-none" placeholder="Ex.: jejum de 4 h, trazer exames anteriores">
+                </div>`);
+        }
+        // Página inteira, como a receita e o atestado: esconde o módulo por trás (CSS em prescricao.html) e volta ao fechar
+        document.body.classList.add('exam-page-on');
+        window.scrollTo(0, 0);
     }
 
     /** CID-10 com busca no catálogo oficial (aceita vários, separados por vírgula); escolher sugere a justificativa se estiver vazia. */
@@ -315,6 +338,19 @@ export class ExamModal {
         input.addEventListener('keydown', (ev) => { if (ev.key === 'Escape') fechar(); });
     }
 
+    gruposIncidencias() {
+        if (!this._grupos) this._grupos = gruposDeIncidencias(ExamModal._catalogo || IMAGEM_CATALOGO);
+        return this._grupos;
+    }
+
+    /** Avisos sob o exame (só avisam, nunca bloqueiam): alergia a contraste no cadastro e número de incidências sem código. */
+    avisosDoExame(ex) {
+        const alergia = alertaContraste(this.patientData?.allergies, ex);
+        const incid = ajustarCodigoPorIncidencias(ex, this.gruposIncidencias()).aviso;
+        return (alergia ? `<div class="text-[11px] font-bold text-red-700 mt-1 pl-7" data-aviso-alergia>${esc(alergia)}</div>` : '')
+            + (incid ? `<div class="text-[11px] font-bold text-amber-700 mt-1 pl-7" data-aviso-incidencias>${esc(incid)}</div>` : '');
+    }
+
     /** Linha de complementos de um exame (médico sem unidade): lado, incidências (RX) e contraste (TC/RNM), editáveis a qualquer momento. */
     linhaComplementos(ex) {
         const chip = (ativo, texto, attrs) => `<button type="button" ${attrs} class="px-2 py-0.5 rounded-full border text-[11px] font-bold ${ativo ? 'bg-purple-600 border-purple-600 text-white' : 'bg-white border-gray-300 text-gray-600 hover:border-purple-300'}">${esc(texto)}</button>`;
@@ -346,9 +382,13 @@ export class ExamModal {
         if (!justification) { Toast.error('A justificativa é obrigatória.'); return; }
         if (this.pendingExams.length === 0) { Toast.error('Adicione pelo menos um exame.'); return; }
 
+        const urgencia = this.container.querySelector('#exam-modal-urgencia')?.value === 'urgente' ? 'urgente' : '';
+        const observacaoGeral = this.container.querySelector('#exam-modal-obs-geral')?.value?.trim() || '';
         const request = {
             cid,
             justification,
+            ...(urgencia ? { urgencia } : {}),
+            ...(observacaoGeral ? { observacaoGeral } : {}),
             type,
             exams: [...this.pendingExams],
             createdAt: new Date().toISOString(),
@@ -421,7 +461,7 @@ export class ExamModal {
                     </div>
                     <div class="flex items-center shrink-0">${mover}<button type="button" class="btn-remove-pending ${this.soloMode ? '' : 'opacity-0 group-hover:opacity-100'} p-1 text-red-400 hover:text-red-600 rounded text-xs transition" data-idx="${i}" title="Remover">✕</button></div>
                     </div>
-                    ${this.soloMode ? `<div class="flex flex-wrap items-center gap-1 mt-1.5 pl-7" data-complementos>${this.linhaComplementos(ex)}</div>` : ''}
+                    ${this.soloMode ? `<div class="flex flex-wrap items-center gap-1 mt-1.5 pl-7" data-complementos>${this.linhaComplementos(ex)}</div>${this.avisosDoExame(ex)}` : ''}
                 `;
                 div.querySelector('.btn-remove-pending').onclick = () => {
                     this.pendingExams.splice(i, 1);
@@ -440,13 +480,15 @@ export class ExamModal {
                             const lista = new Set(ex.incidences || []);
                             if (!lista.delete(b.dataset.inc)) lista.add(b.dataset.inc);
                             ex.incidences = [...lista];
+                            const r = ajustarCodigoPorIncidencias(ex, this.gruposIncidencias());   // o código TUSS acompanha o número de incidências marcado
+                            if (r.trocou) Object.assign(ex, r.exame);
                         } else if (b.dataset.contraste) {
                             ex.contrast = b.dataset.contraste;
                             if (ex.contrast === 'sem') ex.contrastType = '';   // tipo de contraste só existe com contraste
                         } else return;
                         this.refreshPendingList();
                     });
-                    comp.addEventListener('change', (ev) => { if (ev.target.matches('[data-tipo-contraste]')) ex.contrastType = ev.target.value; });
+                    comp.addEventListener('change', (ev) => { if (ev.target.matches('[data-tipo-contraste]')) { ex.contrastType = ev.target.value; this.refreshPendingList(); } });   // refaz a linha: o aviso de alergia depende do tipo
                 }
                 container.appendChild(div);
             });

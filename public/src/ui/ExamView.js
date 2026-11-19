@@ -18,7 +18,7 @@ export const ExamView = {
                 <div class="bg-white w-11/12 max-w-4xl h-[90vh] rounded-xl shadow-2xl flex flex-col animate-fade-in-up border border-purple-200">
                   
                   <!-- HEADER -->
-                  <div class="flex-none flex justify-between items-center border-b p-4 bg-gradient-to-r from-purple-50 to-blue-50 rounded-t-xl">
+                  <div id="exam-modal-header" class="flex-none flex justify-between items-center border-b p-4 bg-gradient-to-r from-purple-50 to-blue-50 rounded-t-xl">
                     <h2 class="text-xl font-bold text-gray-800 flex items-center gap-2">
                         <span class="w-8 h-8 bg-purple-600 text-white rounded-lg flex items-center justify-center text-sm">🔬</span>
                         Solicitação de Exame de Imagem
@@ -188,7 +188,7 @@ export const ExamView = {
                   </div>
 
                   <!-- FOOTER -->
-                  <div class="flex-none bg-gray-100 p-4 rounded-b-xl border-t flex justify-between items-center gap-4">
+                  <div id="exam-modal-footer" class="flex-none bg-gray-100 p-4 rounded-b-xl border-t flex justify-between items-center gap-4">
                      <button id="btn-cancel-exam" class="px-4 py-2 text-gray-600 hover:bg-gray-200 rounded-lg font-medium transition">Cancelar</button>
                      <div class="flex gap-3">
                         <button id="btn-save-exam-request" class="px-5 py-2.5 bg-purple-600 text-white font-bold rounded-lg shadow hover:bg-purple-700 flex items-center gap-2 transition hover:-translate-y-0.5">
@@ -315,7 +315,7 @@ export const ExamView = {
                 <div class="sheet">
                     ${PrintUtils.getSharedHeader(inst)}
 
-                    <div class="doc-title">SOLICITAÇÃO DE EXAME DE IMAGEM</div>
+                    <div class="doc-title">SOLICITAÇÃO DE EXAME DE IMAGEM${request.urgencia === 'urgente' ? ' — URGENTE' : ''}</div>
 
                     ${PrintUtils.getDoctorBlock(localSettings, inst, authUser)}
 
@@ -338,6 +338,7 @@ export const ExamView = {
                         <div style="margin-top:3px;">${request.cid || '---'}</div>
                         <div class="clinical-label" style="margin-top:6px;">Justificativa</div>
                         <div style="margin-top:3px;">${request.justification || '---'}</div>
+                        ${request.observacaoGeral ? `<div class="clinical-label" style="margin-top:6px;">Observações</div><div style="margin-top:3px;">${request.observacaoGeral}</div>` : ''}
                     </div>
 
                     <!-- Exams -->

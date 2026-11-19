@@ -73,6 +73,13 @@
         #presc-thin-bar .pb-allergy { border-color: #dc2626; background: #fef2f2; color: #b91c1c; font-weight: 700; }
         #presc-thin-bar .pb-edit { margin-left: auto; border: 1px solid #cbd5e1; background: #fff; border-radius: 6px; padding: 1px 10px; font-size: 12px; font-weight: 700; color: #1d4ed8; cursor: pointer; }
         #presc-sticky-bottom { position: sticky; bottom: 0; z-index: 40; border-radius: 0 !important; box-shadow: 0 -2px 8px rgba(15, 23, 42, .1); }
+        /* Pedido de exame de imagem em página inteira (médico solo): esconde o módulo por trás; cabeçalho e rodapé do pedido ficam presos ao rolar */
+        body.exam-page-on header.top, body.exam-page-on main#conteudo { display: none !important; }
+        body.exam-page-on #exam-modal-overlay { position: static !important; display: block !important; background: none !important; backdrop-filter: none !important; padding: 0 !important; }
+        body.exam-page-on #exam-modal-overlay > div { width: 100% !important; max-width: 1100px !important; height: auto !important; min-height: 100vh; margin: 0 auto !important; border-radius: 0 !important; box-shadow: 0 0 0 1px #e2e8f0 !important; display: flex !important; flex-direction: column; animation: none !important; }
+        body.exam-page-on #exam-modal-overlay .custom-scrollbar { overflow: visible !important; flex: 1 0 auto; }
+        body.exam-page-on #exam-modal-header { position: sticky; top: 0; z-index: 30; border-radius: 0 !important; }
+        body.exam-page-on #exam-modal-footer { position: sticky; bottom: 0; z-index: 30; border-radius: 0 !important; }
         /* Atestado em página inteira (médico solo): esconde a receita por trás (sem destruí-la) e mostra o atestado */
         body.cert-page-on header.top, body.cert-page-on main#conteudo, body.cert-page-on #presc-modal-overlay { display: none !important; }
         body.cert-page-on #cert-modal-overlay { position: static !important; display: block !important; background: none !important; backdrop-filter: none !important; padding: 0 !important; }
