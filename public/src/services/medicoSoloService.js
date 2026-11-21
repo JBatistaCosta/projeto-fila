@@ -179,6 +179,12 @@ export async function registrarEnvioDocumento(uid, registro) {
     await addDoc(enviosRef(uid), { ...registro, criado_em: serverTimestamp() });
 }
 
+/** Marca como revogados os registros de envio que usam esse link. */
+export async function marcarEnvioRevogado(uid, linkId) {
+    const snap = await getDocs(query(enviosRef(uid), where('linkId', '==', linkId)));
+    await Promise.all(snap.docs.map(d => setDoc(d.ref, { revogado: true }, { merge: true })));
+}
+
 /** Envios de documentos feitos para um paciente, do mais recente para o mais antigo. */
 export async function listarEnviosDoPaciente(uid, pacienteId) {
     const snap = await getDocs(query(enviosRef(uid), where('pacienteId', '==', pacienteId)));

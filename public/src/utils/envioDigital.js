@@ -1,6 +1,6 @@
-// Envio digital de documentos ao paciente (módulo Prescrição do médico), etapa 1:
-// o sistema só prepara o PDF e abre o compartilhar do aparelho, o WhatsApp (wa.me) ou o e-mail (mailto).
-// Nada é enviado pelo servidor. Funções puras (testes em envioDigital.test.mjs).
+// Envio digital de documentos ao paciente (módulo Prescrição do médico): o PDF vai para o servidor, que devolve um LINK seguro
+// com validade e código de acesso; o link segue por e-mail (enviado pelo servidor) ou WhatsApp (mensagem pronta com o link,
+// sem anexo). Funções puras (testes em envioDigital.test.mjs). Servidor: functions/envioLinks.js.
 
 const txt = (v) => String(v ?? '').trim();
 const digitos = (v) => String(v ?? '').replace(/\D/g, '');
@@ -39,6 +39,29 @@ export function mensagemPadrao({ tipo = 'receita', paciente = '', medico = '' } 
     return `Olá${nome ? ', ' + nome : ''}! Segue ${t.artigo} em PDF (arquivo anexo).${quem}`;
 }
 
+const dataCurta = (ms) => new Date(ms).toLocaleDateString('pt-BR', { timeZone: 'America/Sao_Paulo' });
+
+/** Mensagem do WhatsApp com o LINK (nunca o PDF, o código nem dado clínico). */
+export function mensagemLink({ tipo = 'receita', paciente = '', medico = '', link = '', expiraEm_ms = 0 } = {}) {
+    const t = TIPOS_DOCUMENTO[tipo] || TIPOS_DOCUMENTO.receita;
+    const nome = txt(paciente).split(/\s+/)[0] || '';
+    const quem = txt(medico) ? ` Atenciosamente, ${txt(medico)}.` : '';
+    const ate = expiraEm_ms ? ` (válido até ${dataCurta(expiraEm_ms)})` : '';
+    return `Olá${nome ? ', ' + nome : ''}! ${t.artigo[0].toUpperCase() + t.artigo.slice(1)} está disponível neste link seguro${ate}: ${link} — para abrir, use o código de acesso que combinamos.${quem}`;
+}
+
+/** Código de acesso sugerido: data de nascimento do cadastro (AAAA-MM-DD) como DDMMAAAA; vazio se não houver. */
+export function codigoSugerido(nascimentoISO) {
+    const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(txt(nascimentoISO));
+    return m ? `${m[3]}${m[2]}${m[1]}` : '';
+}
+export const codigoAcessoValido = (c) => /^\d{4,12}$/.test(digitos(c));
+export const codigoAleatorio = () => {
+    const a = new Uint32Array(1);
+    (globalThis.crypto || {}).getRandomValues?.(a);
+    return String((a[0] || Math.floor(Math.random() * 1e6)) % 1000000).padStart(6, '0');
+};
+
 export function assuntoEmail({ tipo = 'receita' } = {}) {
     return `Seu documento: ${(TIPOS_DOCUMENTO[tipo] || TIPOS_DOCUMENTO.receita).rotulo}`;
 }
@@ -65,21 +88,23 @@ export function contatoMascarado(canal, valor) {
     return d.length >= 4 ? `(**) *****-${d.slice(-4)}` : '';
 }
 
-export const CANAIS = ['compartilhar', 'whatsapp', 'email'];
+export const CANAIS = ['email', 'whatsapp', 'link'];
 
 /** Registro do histórico de envios: quando, para quem, por qual canal. Nunca guarda o conteúdo do documento. */
-export function registroEnvio({ paciente = {}, tipo = 'receita', canal = 'compartilhar', contato = '', agora = Date.now() } = {}) {
+export function registroEnvio({ paciente = {}, tipo = 'receita', canal = 'link', contato = '', linkId = '', expiraEm_ms = 0, agora = Date.now() } = {}) {
     return {
         pacienteId: txt(paciente.id),
         pacienteNome: txt(paciente.name),
         tipo: TIPOS_DOCUMENTO[tipo] ? tipo : 'receita',
-        canal: CANAIS.includes(canal) ? canal : 'compartilhar',
+        canal: CANAIS.includes(canal) ? canal : 'link',
         contato: contatoMascarado(canal, contato),
+        linkId: /^[0-9a-f]{64}$/.test(txt(linkId)) ? txt(linkId) : '',
+        expiraEm_ms: Number(expiraEm_ms) > 0 ? Number(expiraEm_ms) : 0,
         enviado_em_ms: agora,
     };
 }
 
-export const rotuloCanal = (c) => ({ compartilhar: 'Compartilhar do aparelho', whatsapp: 'WhatsApp', email: 'E-mail' }[c] || c);
+export const rotuloCanal = (c) => ({ whatsapp: 'WhatsApp (link)', email: 'E-mail (link)', link: 'Link copiado' }[c] || c);
 
 const semAcento = (s) => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '');
 

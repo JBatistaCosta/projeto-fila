@@ -26,6 +26,15 @@ const srv = http.createServer((req, res) => {
 const browser = await chromium.launch(process.env.PW_CHROMIUM ? { executablePath: process.env.PW_CHROMIUM } : {});
 const page = await browser.newPage();
 try {
+    // O serviço que chama o servidor é trocado por um falso (sem Firebase): confere o que o médico enviaria
+    await page.route('**/src/services/envioLinkService.js', (route) => route.fulfill({
+        contentType: 'text/javascript',
+        body: `export async function criarLinkDocumento(a) {
+            (window.__calls ||= []).push({ tipo: a.tipo, codigo: a.codigo, dias: a.dias, email: a.email, pdf: a.pdfBlob.size > 1000, pacienteNome: a.pacienteNome });
+            return { ok: true, id: 'a'.repeat(64), link: 'https://sistema.exemplo/d/TOKEN', expiraEm_ms: Date.now() + 7 * 86400000, email: { enviado: !!a.email } };
+        }
+        export async function revogarLinkDocumento(id) { (window.__revogados ||= []).push(id); return { ok: true }; }`,
+    }));
     await page.goto(`http://localhost:${PORT}/t.html`);
     await page.evaluate(async () => {
         const { abrirEnvioDigital } = await import('/src/ui/EnviarDocumentoDialog.js');
@@ -33,29 +42,34 @@ try {
         window.__env = [];
         window.__opened = [];
         window.open = (u) => { window.__opened.push(u); return null; };
-        const html = `<!doctype html><html><head><style>${PrintUtils.getSharedPrintStyles()}</style></head><body><div class="sheet"><h2>Receita</h2><p>Item</p></div></body></html>`;
-        abrirEnvioDigital({ html, tipo: 'receita', paciente: { id: 'p1', name: 'Maria da Silva', telefone: '(11) 98765-4321', email: '' }, medico: 'Dr. Teste', controleEspecial: true, onEnviado: (r) => window.__env.push(r) });
+        window.confirm = () => true;
+        const html = `<!doctype html><html><head><style>${PrintUtils.getSharedPrintStyles()}</style></head><body><div class="sheet"><h2>Receita</h2><p>Dipirona</p></div></body></html>`;
+        abrirEnvioDigital({ html, tipo: 'receita', paciente: { id: 'p1', name: 'Maria da Silva', telefone: '(11) 98765-4321', email: 'maria@exemplo.com', birthdate: '1990-01-31' }, medico: 'Dr. Teste', controleEspecial: true, onEnviado: (r) => window.__env.push(r) });
     });
     await page.waitForFunction(() => /PDF pronto/.test(document.querySelector('#ed-status')?.textContent || ''), null, { timeout: 30000 });
-    // sem confirmar o contato, nada é liberado
-    assert.equal(await page.isDisabled('#ed-zap'), true);
-    assert.equal(await page.isDisabled('#ed-mail'), true);
+    assert.equal(await page.inputValue('#ed-codigo'), '31011990', 'sugere a data de nascimento como código');
+    assert.equal(await page.isDisabled('#ed-criar'), true, 'sem confirmar o contato nada é liberado');
     assert.match(await page.textContent('.ed-aviso.forte'), /Portaria 344/);
     await page.check('#ed-ok');
-    assert.equal(await page.isDisabled('#ed-zap'), false);
-    assert.equal(await page.isDisabled('#ed-mail'), true, 'sem e-mail válido o botão de e-mail fica travado');
-    await page.fill('#ed-email', 'maria@exemplo.com');
-    assert.equal(await page.isDisabled('#ed-mail'), false);
-    await page.fill('#ed-tel', '123');
-    assert.equal(await page.isDisabled('#ed-zap'), true, 'telefone inválido trava o WhatsApp');
-    await page.fill('#ed-tel', '(11) 98765-4321');
-    const download = page.waitForEvent('download');
+    await page.fill('#ed-codigo', '12');
+    assert.equal(await page.isDisabled('#ed-criar'), true, 'código curto trava');
+    await page.fill('#ed-codigo', '31011990');
+    assert.equal(await page.isDisabled('#ed-criar'), false);
+    await page.click('#ed-criar');
+    await page.waitForSelector('#ed-passo2:not([hidden])');
+    const c = await page.evaluate(() => window.__calls[0]);
+    assert.deepEqual(c, { tipo: 'receita', codigo: '31011990', dias: 7, email: 'maria@exemplo.com', pdf: true, pacienteNome: 'Maria da Silva' });
+    assert.match(await page.textContent('#ed-resultado'), /E-mail enviado/);
+    assert.equal(await page.inputValue('#ed-link'), 'https://sistema.exemplo/d/TOKEN');
+    const msg = await page.inputValue('#ed-msg');
+    assert.match(msg, /https:\/\/sistema\.exemplo\/d\/TOKEN/);
+    assert.ok(!msg.includes('31011990') && !msg.includes('Dipirona'), 'mensagem sem código nem dado clínico');
     await page.click('#ed-zap');
-    assert.match((await download).suggestedFilename(), /^receita-maria-da-silva-\d{4}-\d{2}-\d{2}\.pdf$/);
     const r = await page.evaluate(() => ({ env: window.__env, opened: window.__opened }));
-    assert.equal(r.opened.length, 1);
     assert.match(r.opened[0], /^https:\/\/wa\.me\/5511987654321\?text=/);
-    assert.equal(r.env[0].canal, 'whatsapp');
-    assert.ok(!decodeURIComponent(r.opened[0]).includes('Dipirona'), 'a mensagem não leva dados clínicos');
+    assert.deepEqual(r.env.map(e => e.canal), ['email', 'whatsapp']);
+    assert.equal(r.env[0].linkId, 'a'.repeat(64));
+    await page.click('#ed-revogar');
+    await page.waitForFunction(() => (window.__revogados || []).length === 1);
     console.log('envioDigital.e2e: ok');
 } finally { await browser.close(); srv.close(); }

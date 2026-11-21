@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-    normalizarEmail, telefoneWhatsApp, mensagemPadrao, linkWhatsApp, linkEmail, contatoMascarado, registroEnvio, nomeArquivoPdf, avisoValidade,
+    normalizarEmail, telefoneWhatsApp, mensagemPadrao, mensagemLink, codigoSugerido, codigoAcessoValido, codigoAleatorio, linkWhatsApp, linkEmail, contatoMascarado, registroEnvio, nomeArquivoPdf, avisoValidade,
 } from './envioDigital.js';
 
 test('e-mail: normaliza e recusa inválidos', () => {
@@ -40,14 +40,27 @@ test('links', () => {
 test('histórico guarda só contato mascarado e nunca o conteúdo', () => {
     assert.equal(contatoMascarado('whatsapp', '(11) 98765-4321'), '(**) *****-4321');
     assert.equal(contatoMascarado('email', 'maria@exemplo.com'), 'ma***@exemplo.com');
-    const r = registroEnvio({ paciente: { id: 'p1', name: 'Maria' }, tipo: 'receita', canal: 'whatsapp', contato: '11987654321', agora: 5 });
-    assert.deepEqual(r, { pacienteId: 'p1', pacienteNome: 'Maria', tipo: 'receita', canal: 'whatsapp', contato: '(**) *****-4321', enviado_em_ms: 5 });
+    const id = 'a'.repeat(64);
+    const r = registroEnvio({ paciente: { id: 'p1', name: 'Maria' }, tipo: 'receita', canal: 'whatsapp', contato: '11987654321', linkId: id, expiraEm_ms: 9, agora: 5 });
+    assert.deepEqual(r, { pacienteId: 'p1', pacienteNome: 'Maria', tipo: 'receita', canal: 'whatsapp', contato: '(**) *****-4321', linkId: id, expiraEm_ms: 9, enviado_em_ms: 5 });
     assert.equal(registroEnvio({ tipo: 'xx', canal: 'yy' }).tipo, 'receita');
-    assert.equal(registroEnvio({ canal: 'compartilhar' }).contato, '');
+    assert.equal(registroEnvio({ canal: 'link' }).contato, '');
+    assert.equal(registroEnvio({ linkId: 'x' }).linkId, '');
 });
 
 test('nome do arquivo e aviso de validade', () => {
     assert.equal(nomeArquivoPdf({ tipo: 'exame', paciente: 'José Ângelo D’Ávila', data: new Date('2026-11-20T15:00:00Z') }), 'pedido-exames-jose-angelo-d-avila-2026-11-20.pdf');
     assert.match(avisoValidade({ tipo: 'receita', controleEspecial: true }), /Portaria 344/);
     assert.match(avisoValidade({ tipo: 'atestado' }), /cópia/);
+});
+
+test('mensagem do link e código de acesso', () => {
+    const m = mensagemLink({ tipo: 'exame', paciente: 'JOSÉ SOUZA', medico: 'Dra. Ana', link: 'https://x/d/abc', expiraEm_ms: Date.UTC(2026, 10, 28, 15) });
+    assert.match(m, /^Olá, JOSÉ! Seu pedido de exames está disponível neste link seguro \(válido até 28\/11\/2026\): https:\/\/x\/d\/abc/);
+    assert.match(m, /código de acesso que combinamos/);
+    assert.equal(codigoSugerido('2015-03-12'), '12032015');
+    assert.equal(codigoSugerido(''), '');
+    assert.equal(codigoAcessoValido('123'), false);
+    assert.equal(codigoAcessoValido('12/03/2015'), true);
+    assert.match(codigoAleatorio(), /^\d{6}$/);
 });

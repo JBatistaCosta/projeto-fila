@@ -9,6 +9,7 @@ import { Toast } from './ui/toast.js';
 import { PrintUtils } from './ui/PrintUtils.js';
 import { abrirEnvioDigital } from './ui/EnviarDocumentoDialog.js';
 import { registroEnvio, rotuloCanal, normalizarEmail } from './utils/envioDigital.js';
+import { revogarLinkDocumento } from './services/envioLinkService.js';
 import { PrescriptionModal } from './ui/PrescriptionModal.js';
 import { CertificateModal } from './ui/CertificateModal.js';
 import { ExamModal } from './ui/ExamModal.js';
@@ -17,7 +18,7 @@ import {
     carregarProfissional, salvarProfissional, carregarLocalAtivo, salvarLocalAtivo, listarLocais, salvarLocal, excluirLocal,
     listarPacientes, carregarPaciente, buscarCandidatosPacientes, garantirIndicePacientes, salvarPaciente, excluirPaciente, registrarReceita, listarReceitasDoPaciente, listarReceitasRecentes,
     enviarImagemLocal, apagarImagem, registrarAtestado, listarAtestadosDoPaciente, listarAtestadosRecentes,
-    registrarExame, listarExamesDoPaciente, listarExamesRecentes, idsPacientesComHistorico, registrarEnvioDocumento, listarEnviosDoPaciente,
+    registrarExame, listarExamesDoPaciente, listarExamesRecentes, idsPacientesComHistorico, registrarEnvioDocumento, listarEnviosDoPaciente, marcarEnvioRevogado,
 } from './services/medicoSoloService.js';
 import { validarLocal, validarProfissional, localParaConfig, escolherLocal, normalizarLocal, dadosParaReceita } from './utils/locaisMedico.js';
 import { validarImagem, reduzirImagem } from './utils/imagemLogo.js';
@@ -175,7 +176,7 @@ const rotuloTipoEnvio = (t) => ({ receita: 'Receita', atestado: 'Atestado/declar
 function htmlEnvios(lista) {
     if (!lista.length) return '';
     return `<h2 style="margin-top:18px">Envios ao paciente</h2><p class="ajuda">Registro de que o médico abriu o envio (o sistema não sabe se a mensagem foi entregue ou lida).</p>`
-        + lista.slice(0, 20).map(e => `<div class="hist" style="padding:6px 0;font-size:13px"><b>${esc(dataHora(e.enviado_em_ms))}</b> · ${esc(rotuloTipoEnvio(e.tipo))} · ${esc(rotuloCanal(e.canal))}${e.contato ? ' · ' + esc(e.contato) : ''}</div>`).join('');
+        + lista.slice(0, 20).map(e => `<div class="hist" style="padding:6px 0;font-size:13px"><b>${esc(dataHora(e.enviado_em_ms))}</b> · ${esc(rotuloTipoEnvio(e.tipo))} · ${esc(rotuloCanal(e.canal))}${e.contato ? ' · ' + esc(e.contato) : ''}${e.revogado ? ' · <i>link cancelado</i>' : (e.linkId && e.expiraEm_ms > Date.now() ? ` · vale até ${esc(new Date(e.expiraEm_ms).toLocaleDateString('pt-BR'))} <button class="btn" data-revogar-envio="${esc(e.id)}" style="padding:2px 8px">Revogar link</button>` : '')}</div>`).join('');
 }
 
 /** Atestados emitidos (todos ou de um paciente), 10 por página. */
@@ -601,6 +602,16 @@ function ligar() {
         const r = [...app.recentes, ...app.historico].find(x => x.id === b.dataset.copiarHist);
         try { await navigator.clipboard.writeText(r?.texto || ''); Toast.success('Receita copiada em texto.'); }
         catch { Toast.error('Não foi possível copiar. Selecione o texto e copie à mão.'); }
+    }));
+    document.querySelectorAll('[data-revogar-envio]').forEach(b => b.addEventListener('click', async () => {
+        const e = app.enviosPac.find(x => x.id === b.dataset.revogarEnvio);
+        if (!e?.linkId || !confirm('Cancelar este link? O paciente não conseguirá mais abrir o documento e o PDF será apagado do servidor.')) return;
+        const r = await revogarLinkDocumento(e.linkId);
+        if (!r.ok) return Toast.error('Não foi possível revogar: ' + r.error);
+        await marcarEnvioRevogado(app.user.uid, e.linkId).catch(() => {});
+        app.enviosPac.filter(x => x.linkId === e.linkId).forEach(x => { x.revogado = true; });
+        Toast.success('Link cancelado e PDF apagado.');
+        desenhar();
     }));
     document.querySelectorAll('[data-reimprimir]').forEach(b => b.addEventListener('click', () => {
         const r = [...app.recentes, ...app.historico].find(x => x.id === b.dataset.reimprimir);
@@ -1045,13 +1056,13 @@ async function novaReceitaImpl(paciente = null, itensIniciais = null, opcoes = {
 PrintUtils.envioHandler = async (html, ctx) => {
     const nome = String(ctx.paciente?.name || '').trim();
     let cad = app.pacientes.find(p => p.id === ctx.paciente?.id) || (nome ? await acharCadastrado(nome) : null);
-    const paciente = { id: cad?.id || '', name: nome || cad?.name || '', telefone: cad?.telefone || '', email: cad?.email || '' };
+    const paciente = { id: cad?.id || '', name: nome || cad?.name || '', telefone: cad?.telefone || '', email: cad?.email || '', birthdate: cad?.birthdate || '' };
     let ds = {};
     try { ds = JSON.parse(localStorage.getItem('doctorSettings') || '{}'); } catch { /* sem nome do médico na mensagem */ }
     abrirEnvioDigital({
         html, tipo: ctx.tipo, paciente, medico: ds.name || '', controleEspecial: !!ctx.controleEspecial,
-        onEnviado: async ({ canal, contato, telefone, email, salvarContato }) => {
-            await registrarEnvioDocumento(app.user.uid, registroEnvio({ paciente, tipo: ctx.tipo, canal, contato }));
+        onEnviado: async ({ canal, contato, telefone, email, salvarContato, linkId, expiraEm_ms }) => {
+            await registrarEnvioDocumento(app.user.uid, registroEnvio({ paciente, tipo: ctx.tipo, canal, contato, linkId, expiraEm_ms }));
             if (salvarContato && cad) {
                 const dados = normalizarPaciente({ ...cad, telefone: telefone || cad.telefone, email: normalizarEmail(email) || cad.email });
                 await salvarPaciente(app.user.uid, dados, cad.id);

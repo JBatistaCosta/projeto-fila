@@ -1,33 +1,37 @@
-# Envio digital de receita, documentos e exames (etapa 1)
+# Envio digital de receita, documentos e exames (link seguro + e-mail automático)
 
-Módulo Prescrição do médico (sem unidade). Decisão do João em 2026-11-21: **compartilhar do aparelho**, sem custo e sem guardar o documento no servidor.
+Módulo Prescrição do médico (sem unidade). Decisões do João: 2026-11-21, primeiro "compartilhar do aparelho" (PR #189, abandonado porque o médico tinha de anexar o PDF à mão); depois **link seguro com validade + e-mail automático**, WhatsApp com mensagem pronta contendo o link.
 
 ## O que o médico vê
-1. Imprime normalmente (receita, atestado/declaração, pedido de exames de laboratório ou de imagem). Na janela de impressão aparece o botão **📤 Enviar ao paciente (PDF)** (não sai no papel; se o diálogo de impressão abrir primeiro, é só cancelá-lo).
-2. Abre a janela **Enviar ao paciente**: telefone e e-mail do cadastro do paciente (editáveis), mensagem padrão (editável, **sem dados clínicos**) e avisos.
-3. O PDF é gerado no navegador. Os botões só liberam depois de marcar **"Conferi que este contato é do paciente (ou do responsável)"**:
-   - **📲 Compartilhar PDF**: abre o compartilhar do aparelho (Web Share com arquivo; celular e alguns navegadores). Fica desligado onde o navegador não compartilha arquivos.
-   - **WhatsApp**: baixa o PDF e abre `wa.me/55…?text=…`. O WhatsApp **não aceita anexo por link**: o médico anexa o PDF baixado (clipe).
-   - **E-mail**: baixa o PDF e abre o `mailto:` com assunto e texto. Também precisa anexar o arquivo.
-   - **⬇ Só baixar PDF**.
-4. Opção "Guardar este telefone/e-mail no cadastro do paciente".
+1. Imprime normalmente (receita, atestado/declaração, pedido de exames de laboratório ou imagem). Na janela de impressão aparece **📤 Enviar ao paciente (PDF)** (não sai no papel; se o diálogo de impressão abrir primeiro, é só cancelar).
+2. Na janela **Enviar ao paciente**: telefone, e-mail (do cadastro, editáveis), **código de acesso** (sugestão: nascimento DDMMAAAA; sem nascimento, 6 dígitos aleatórios), validade (3, 7, 14 ou 30 dias; padrão 7) e confirmação "conferi que este contato é do paciente".
+3. **🔒 Criar link seguro**: o PDF vai ao servidor e volta um link. Se "enviar por e-mail agora" estiver marcado e houver e-mail válido, o **servidor envia o e-mail** (só o link; o código **não** vai).
+4. Depois: **WhatsApp** (abre `wa.me` com a mensagem pronta e o link, sem anexo; o médico só aperta enviar), **Copiar link**, **Revogar link**. O código é mostrado ao médico para combinar com o paciente (por voz/consulta).
+5. Na ficha do paciente, "Envios ao paciente" lista os envios e permite **Revogar link** enquanto vale.
 
-## Histórico e LGPD (orientação técnica, não parecer jurídico)
-- Cada envio grava em `user_profiles/{uid}/envios_documentos`: paciente, tipo (receita/atestado/exame), canal, **contato mascarado** (`(**) *****-4321`, `ma***@dominio`) e `enviado_em_ms`. **Nunca grava o conteúdo do documento nem o contato inteiro.** Aparece na ficha do paciente em "Envios ao paciente". Registra que o médico **abriu o envio**; o sistema não sabe se foi entregue ou lido.
-- Regras do Firestore (`firestore.rules`): só o próprio médico lê e escreve. Excluir o paciente apaga também os envios dele.
-- O PDF passa pelo aparelho do médico e pelo WhatsApp/e-mail escolhido. Dado de saúde é sensível: por isso a confirmação do contato é obrigatória e a mensagem não cita medicamento nem diagnóstico.
-- **Novo campo `email` do paciente** (opcional, validado): ficha, painel lateral "+ Cadastrar paciente". Não vai para a receita.
+## O que o paciente vê
+`https://sistema.regexmed.com.br/d/{token}` (`public/d.html`): pede o código; com o código certo mostra e baixa o PDF. Mensagens claras para link expirado, cancelado, bloqueado ou inexistente. Sem login.
 
-## Validade (não prometemos mais do que já existe)
-- O PDF é a **mesma folha da impressão** (inclui QR de verificação se o médico imprimiu com QR). Sem assinatura digital ICP-Brasil, é **cópia** para o paciente consultar.
-- Receita de **controle especial** (Portaria 344/98): aviso em vermelho, a farmácia exige a via original assinada ou assinatura digital ICP-Brasil.
+## Segurança e LGPD (orientação técnica, não parecer jurídico)
+- Dado de saúde é sensível. O servidor passa a guardar o PDF **só até o link vencer ou ser revogado** (limpeza diária `limparLinksVencidos`, 03:30 de Brasília; o registro do link some 30 dias depois do vencimento).
+- Token aleatório de 256 bits; no banco só o **hash** do token (`envio_links/{sha256}`): quem lê o banco não monta o link. O código de acesso fica só como hash com sal (scrypt). **5 erros bloqueiam o link**; limite por IP (20/min) e por médico (10 links/min).
+- PDF em `envios/{uid}/{id}.pdf` no Storage **sem regra de leitura** (só o servidor lê). `envio_links` e `envio_limites` não têm regra de cliente (somente Admin SDK).
+- O e-mail não leva PDF, código, medicamento nem diagnóstico; só o primeiro nome do paciente e o tipo do documento. A mensagem do WhatsApp também não.
+- Histórico `user_profiles/{uid}/envios_documentos` (regra: só o médico): quando, paciente, tipo, canal, **contato mascarado**, `linkId`, validade. Nunca o conteúdo. Registra que o envio foi **aberto**; o sistema não sabe se foi entregue, lido ou aberto (só o servidor conta `acessos` no link). Excluir o paciente apaga os registros de envio dele (os links vencem sozinhos).
+- Campo **e-mail** do paciente (opcional, validado): ficha e painel "+ Cadastrar paciente". Não vai para a receita.
+- Resend (já usado pelo sistema, segredo `RESEND_API_KEY`, remetente `noreply@send.mail.regexmed.com.br`) é o provedor do e-mail: ele processa o e-mail do paciente, um operador de dados a incluir na política de privacidade.
+
+## Validade
+- O PDF é a **mesma folha da impressão** (inclui QR de verificação se impressa com QR). Sem assinatura digital ICP-Brasil, é **cópia** para o paciente consultar. Receita de **controle especial** (Portaria 344/98): aviso em vermelho; a farmácia exige a via original assinada ou assinatura digital.
 
 ## Como funciona por dentro
-- `utils/envioDigital.js` (+ `envioDigital.test.mjs`): e-mail e telefone (`telefoneWhatsApp` → `55DDDNÚMERO`), mensagem, links `wa.me`/`mailto`, máscara de contato, `registroEnvio`, nome do arquivo, avisos.
-- `ui/EnviarDocumentoDialog.js`: janela e `htmlParaPdf` (jsPDF 2.5.1 + html2canvas 1.4.1 por CDN em `prescricao.html`; cada `.sheet` A4 vira uma página, imagem JPEG). **Limite:** o texto do PDF é imagem (não dá para selecionar/copiar).
-- `ui/PrintUtils.js`: `openPrintWindow(html, ctx)` só mostra o botão se `PrintUtils.envioHandler` estiver definido (só `prescricaoApp.js` define) **e** o chamador passar `ctx`. A unidade (hospital/clínica) não muda.
-- Chamadores com `ctx`: `PrescriptionModal.printPrescription`, `CertificateModal`, `ExamModal.printRequest`, `LabExamModal` (só em `soloMode`; modo teste não envia).
-- Teste de navegador: `tests/browser/envioDigital.e2e.mjs` (precisa de internet para as bibliotecas de PDF).
+- Servidor (`functions/index.js`, região `southamerica-east1`): `criarLinkDocumento` (callable; valida, grava PDF e link, envia e-mail), `revogarLinkDocumento` (callable; só o dono), `abrirDocumento` (HTTP público; `GET ?token=` situação, `POST {token, codigo}` PDF), `limparLinksVencidos` (agendada). Lógica pura e testes: `functions/envioLinks.js` / `envioLinks.test.js` (`node --test functions/envioLinks.test.js`).
+- Hosting (`firebase.json`): `/d/**` → `d.html`; `/api/abrirDocumento` → função.
+- Navegador: `utils/envioDigital.js` (+ teste), `services/envioLinkService.js`, `ui/EnviarDocumentoDialog.js` (gera o PDF com jsPDF 2.5.1 + html2canvas 1.4.1 por CDN em `prescricao.html`; cada `.sheet` A4 vira uma página JPEG; **o texto do PDF é imagem**, não selecionável), `ui/PrintUtils.js` (`openPrintWindow(html, ctx)` mostra o botão só se `PrintUtils.envioHandler` existir, definido apenas por `prescricaoApp.js`). Chamadores com `ctx`: `PrescriptionModal.printPrescription`, `CertificateModal`, `ExamModal.printRequest`, `LabExamModal` (só módulo do médico; modo teste não envia). A unidade não muda.
+- Teste de navegador: `tests/browser/envioDigital.e2e.mjs` (serviço do servidor trocado por um falso; precisa de internet para as bibliotecas de PDF).
 
-## Etapa 2 (só se o João quiser)
-Link seguro com validade guardado pelo servidor (Functions + Storage) ou API oficial de WhatsApp/e-mail. Exige decisão de custo, política de retenção e consentimento do paciente.
+## Para publicar
+`firebase deploy --only hosting,firestore:rules,functions` (regra nova `envios_documentos`; funções novas). Confirmar que o domínio do remetente do Resend está verificado (já usado nos convites). Depois testar: criar link, abrir em janela anônima com o código certo e errado, revogar, e conferir o e-mail recebido.
+
+## Fora desta etapa
+WhatsApp automático (API oficial da Meta: cobra por mensagem, exige conta verificada e modelos aprovados); assinatura digital do PDF enviado; aviso de leitura ao médico.

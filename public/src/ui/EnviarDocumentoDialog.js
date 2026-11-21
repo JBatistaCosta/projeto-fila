@@ -1,9 +1,11 @@
-// Janela "Enviar ao paciente" (módulo Prescrição do médico). Etapa 1: o PDF é gerado no navegador e entregue pelo
-// compartilhar do aparelho, WhatsApp (wa.me) ou e-mail (mailto). Nada passa pelo servidor. Ver docs/envio-digital-documentos.md.
+// Janela "Enviar ao paciente" (módulo Prescrição do médico). O PDF é gerado no navegador, vai ao servidor e vira um LINK seguro
+// (validade + código de acesso). O link segue por e-mail (o servidor envia) ou WhatsApp (mensagem pronta com o link, sem anexo).
+// Ver docs/envio-digital-documentos.md.
 import { escapeHtml as esc } from '../utils/escapeHtml.js';
 import {
-    normalizarEmail, telefoneWhatsApp, mensagemPadrao, assuntoEmail, linkWhatsApp, linkEmail, nomeArquivoPdf, avisoValidade, TIPOS_DOCUMENTO,
+    normalizarEmail, telefoneWhatsApp, mensagemLink, linkWhatsApp, nomeArquivoPdf, avisoValidade, TIPOS_DOCUMENTO, codigoSugerido, codigoAcessoValido, codigoAleatorio,
 } from '../utils/envioDigital.js';
+import { criarLinkDocumento, revogarLinkDocumento } from '../services/envioLinkService.js';
 import { Toast } from './toast.js';
 
 const STYLE_ID = 'envio-digital-style';
@@ -72,10 +74,10 @@ function baixar(blob, nome) {
  * @param {object} o
  * @param {string} o.html  documento pronto para imprimir (o mesmo que vai para a impressora)
  * @param {'receita'|'atestado'|'exame'} o.tipo
- * @param {{id?:string,name?:string,telefone?:string,email?:string}} o.paciente  contato cadastrado (pode estar vazio)
+ * @param {{id?:string,name?:string,telefone?:string,email?:string,birthdate?:string}} o.paciente  contato cadastrado (pode estar vazio)
  * @param {string} [o.medico]
  * @param {boolean} [o.controleEspecial]
- * @param {(r:{canal:string,contato:string,telefone:string,email:string,salvarContato:boolean})=>any} [o.onEnviado]
+ * @param {(r:{canal:string,contato:string,telefone:string,email:string,salvarContato:boolean,linkId:string,expiraEm_ms:number})=>any} [o.onEnviado]
  */
 export function abrirEnvioDigital(o) {
     ensureStyles();
@@ -83,6 +85,7 @@ export function abrirEnvioDigital(o) {
     const p = o.paciente || {};
     const arquivo = nomeArquivoPdf({ tipo, paciente: p.name });
     let blob = null;
+    let criado = null;   // { id, link, expiraEm_ms }
     const root = document.createElement('div');
     root.className = 'ed-overlay';
     root.setAttribute('role', 'dialog');
@@ -90,19 +93,34 @@ export function abrirEnvioDigital(o) {
     root.innerHTML = `<div class="ed-card">
         <h3>📤 Enviar ${esc(TIPOS_DOCUMENTO[tipo].rotulo)} ao paciente</h3>
         <div style="font-size:13px;color:#475569">${esc(p.name || 'Paciente')}</div>
+        <div id="ed-passo1">
         <label for="ed-tel">Telefone (WhatsApp)</label><input id="ed-tel" type="tel" value="${esc(p.telefone || '')}" placeholder="(00) 00000-0000" autocomplete="off">
         <label for="ed-email">E-mail</label><input id="ed-email" type="email" value="${esc(p.email || '')}" placeholder="paciente@exemplo.com" autocomplete="off">
-        <label for="ed-msg">Mensagem (sem dados clínicos)</label><textarea id="ed-msg">${esc(mensagemPadrao({ tipo, paciente: p.name, medico: o.medico }))}</textarea>
+        <label for="ed-codigo">Código de acesso do paciente (4 a 12 números)</label>
+        <input id="ed-codigo" type="text" inputmode="numeric" value="${esc(codigoSugerido(p.birthdate) || codigoAleatorio())}" autocomplete="off">
+        <div style="font-size:12px;color:#475569;margin-top:3px">${p.birthdate ? 'Sugestão: a data de nascimento (DDMMAAAA).' : 'Código aleatório: avise o paciente por outro meio (voz, consulta).'} <b>O código não vai no e-mail nem na mensagem.</b></div>
+        <label for="ed-dias">O link vale por</label>
+        <select id="ed-dias" style="border:1px solid #cbd5e1;border-radius:8px;padding:8px 10px;font-size:14px"><option value="3">3 dias</option><option value="7" selected>7 dias</option><option value="14">14 dias</option><option value="30">30 dias</option></select>
         <div class="ed-aviso${o.controleEspecial ? ' forte' : ''}">${esc(avisoValidade({ tipo, controleEspecial: !!o.controleEspecial }))}</div>
-        <div class="ed-aviso">O PDF contém dados de saúde. Envie só para o paciente ou o responsável, e confira o número ou o e-mail antes.</div>
+        <div class="ed-aviso">O PDF fica guardado no servidor até o link vencer (ou até você revogar) e só abre com o código. Envie só para o paciente ou o responsável.</div>
         <label class="ed-chk"><input type="checkbox" id="ed-ok"> Conferi que este contato é do paciente (ou do responsável).</label>
         ${p.id ? '<label class="ed-chk"><input type="checkbox" id="ed-salvar"> Guardar este telefone/e-mail no cadastro do paciente</label>' : ''}
-        <div class="ed-btns">
-            <button type="button" class="ed-btn prim" id="ed-share" disabled>📲 Compartilhar PDF</button>
-            <button type="button" class="ed-btn zap" id="ed-zap" disabled>WhatsApp</button>
-            <button type="button" class="ed-btn" id="ed-mail" disabled>✉ E-mail</button>
+        <label class="ed-chk"><input type="checkbox" id="ed-mandar-email" checked> Enviar o link por e-mail agora (se houver e-mail válido)</label>
+        <div class="ed-btns"><button type="button" class="ed-btn prim" id="ed-criar" disabled>🔒 Criar link seguro</button>
             <button type="button" class="ed-btn" id="ed-baixar" disabled>⬇ Só baixar PDF</button>
-            <button type="button" class="ed-btn" id="ed-fechar">Fechar</button>
+            <button type="button" class="ed-btn" id="ed-fechar">Fechar</button></div>
+        </div>
+        <div id="ed-passo2" hidden>
+            <div class="ed-aviso" style="background:#ecfdf5;border-color:#a7f3d0;color:#065f46" id="ed-resultado"></div>
+            <label>Link</label><input id="ed-link" type="text" readonly>
+            <div class="ed-aviso">Código de acesso: <b id="ed-codigo-mostra" style="font-size:16px;letter-spacing:.1em"></b> — combine com o paciente.</div>
+            <label for="ed-msg">Mensagem do WhatsApp (sem dados clínicos)</label><textarea id="ed-msg"></textarea>
+            <div class="ed-btns">
+                <button type="button" class="ed-btn zap" id="ed-zap">WhatsApp</button>
+                <button type="button" class="ed-btn" id="ed-copiar">📋 Copiar link</button>
+                <button type="button" class="ed-btn" id="ed-revogar" style="color:#b91c1c">Revogar link</button>
+                <button type="button" class="ed-btn" id="ed-fechar2">Fechar</button>
+            </div>
         </div>
         <div class="ed-status" id="ed-status">Preparando o PDF…</div>
     </div>`;
@@ -111,54 +129,65 @@ export function abrirEnvioDigital(o) {
     const fechar = () => { root.remove(); document.removeEventListener('keydown', aoTecla, true); };
     const aoTecla = (e) => { if (e.key === 'Escape') { e.stopPropagation(); fechar(); } };
     document.addEventListener('keydown', aoTecla, true);
-    q('ed-fechar').onclick = fechar;
+    q('ed-fechar').onclick = fechar; q('ed-fechar2').onclick = fechar;
     root.onclick = (e) => { if (e.target === root) fechar(); };
 
-    const pode = () => !!blob && q('ed-ok').checked;
     const atualizar = () => {
-        const ok = pode();
-        const file = blob ? new File([blob], arquivo, { type: 'application/pdf' }) : null;
-        const compart = ok && file && navigator.canShare?.({ files: [file] });
-        q('ed-share').disabled = !compart;
-        q('ed-share').title = compart ? '' : (navigator.canShare ? 'Marque a confirmação do contato.' : 'Este aparelho/navegador não compartilha arquivos: use WhatsApp ou e-mail.');
-        q('ed-zap').disabled = !(ok && telefoneWhatsApp(q('ed-tel').value));
-        q('ed-mail').disabled = !(ok && normalizarEmail(q('ed-email').value));
+        q('ed-criar').disabled = !(blob && q('ed-ok').checked && codigoAcessoValido(q('ed-codigo').value));
         q('ed-baixar').disabled = !blob;
     };
-    ['ed-ok', 'ed-tel', 'ed-email'].forEach((id) => { q(id).addEventListener('input', atualizar); q(id).addEventListener('change', atualizar); });
-
-    const concluir = async (canal) => {
+    ['ed-ok', 'ed-codigo'].forEach((id) => { q(id).addEventListener('input', atualizar); q(id).addEventListener('change', atualizar); });
+    const mailOk = () => !!normalizarEmail(q('ed-email').value);
+    const registrar = async (canal, contato) => {
         const tel = q('ed-tel').value, email = q('ed-email').value;
-        const contato = canal === 'email' ? email : tel;
-        try { await o.onEnviado?.({ canal, contato, telefone: tel, email, salvarContato: !!q('ed-salvar')?.checked }); }
+        try { await o.onEnviado?.({ canal, contato, telefone: tel, email, salvarContato: !!q('ed-salvar')?.checked, linkId: criado.id, expiraEm_ms: criado.expiraEm_ms }); }
         catch (e) { console.warn('[Envio] histórico não gravado:', e); }
     };
 
-    q('ed-share').onclick = async () => {
-        try {
-            await navigator.share({ files: [new File([blob], arquivo, { type: 'application/pdf' })], text: q('ed-msg').value });
-            await concluir('compartilhar');
-            Toast.success('Documento compartilhado.');
-            fechar();
-        } catch (e) { if (e?.name !== 'AbortError') Toast.error('Não foi possível compartilhar. Use WhatsApp ou e-mail.'); }
+    q('ed-baixar').onclick = () => baixar(blob, arquivo);
+    q('ed-criar').onclick = async () => {
+        const email = mailOk() && q('ed-mandar-email').checked ? normalizarEmail(q('ed-email').value) : '';
+        q('ed-criar').disabled = true;
+        q('ed-status').textContent = 'Criando o link seguro…';
+        const r = await criarLinkDocumento({
+            pdfBlob: blob, tipo, codigo: q('ed-codigo').value, dias: Number(q('ed-dias').value), email,
+            pacienteId: p.id || '', pacienteNome: p.name || '', medicoNome: o.medico || '',
+        });
+        if (!r.ok) { q('ed-status').textContent = 'Não foi possível criar o link: ' + r.error; q('ed-criar').disabled = false; return; }
+        criado = r;
+        q('ed-passo1').hidden = true; q('ed-passo2').hidden = false;
+        q('ed-link').value = r.link;
+        q('ed-codigo-mostra').textContent = q('ed-codigo').value.replace(/\D/g, '');
+        q('ed-msg').value = mensagemLink({ tipo, paciente: p.name, medico: o.medico, link: r.link, expiraEm_ms: r.expiraEm_ms });
+        q('ed-zap').disabled = !telefoneWhatsApp(q('ed-tel').value);
+        q('ed-zap').title = q('ed-zap').disabled ? 'Informe um telefone válido (com DDD) para abrir o WhatsApp.' : '';
+        let txt = `Link criado, válido até ${new Date(r.expiraEm_ms).toLocaleDateString('pt-BR')}.`;
+        if (email) {
+            if (r.email?.enviado) { txt += ' E-mail enviado ao paciente.'; await registrar('email', email); }
+            else txt += ` ${r.email?.erro || 'O e-mail não foi enviado.'} Use o WhatsApp ou copie o link.`;
+        }
+        q('ed-resultado').textContent = txt;
+        q('ed-status').textContent = '';
+        if (!(email && r.email?.enviado)) await registrar('link', '');   // criar o link já fica no histórico (e permite revogar depois)
     };
     q('ed-zap').onclick = async () => {
-        baixar(blob, arquivo);
         window.open(linkWhatsApp(q('ed-tel').value, q('ed-msg').value), '_blank', 'noopener');
-        await concluir('whatsapp');
-        q('ed-status').textContent = `O PDF foi baixado (${arquivo}). No WhatsApp, anexe esse arquivo (clipe) e envie.`;
+        await registrar('whatsapp', q('ed-tel').value);
+        q('ed-status').textContent = 'WhatsApp aberto com a mensagem pronta: é só enviar.';
     };
-    q('ed-mail').onclick = async () => {
-        baixar(blob, arquivo);
-        window.location.href = linkEmail(q('ed-email').value, assuntoEmail({ tipo }), q('ed-msg').value);
-        await concluir('email');
-        q('ed-status').textContent = `O PDF foi baixado (${arquivo}). No e-mail, anexe esse arquivo e envie.`;
+    q('ed-copiar').onclick = async () => {
+        try { await navigator.clipboard.writeText(criado.link); Toast.success('Link copiado.'); }
+        catch { q('ed-link').select(); Toast.info('Selecione e copie o link.'); }
     };
-    q('ed-baixar').onclick = () => baixar(blob, arquivo);
+    q('ed-revogar').onclick = async () => {
+        if (!window.confirm('Cancelar este link? O paciente não conseguirá mais abrir o documento.')) return;
+        const r = await revogarLinkDocumento(criado.id);
+        if (r.ok) { Toast.success('Link cancelado e PDF apagado.'); fechar(); } else Toast.error('Não foi possível revogar: ' + r.error);
+    };
 
     htmlParaPdf(o.html).then((b) => {
         blob = b;
-        q('ed-status').textContent = `PDF pronto (${Math.max(1, Math.round(b.size / 1024))} KB). Marque a confirmação do contato para liberar o envio.`;
+        q('ed-status').textContent = `PDF pronto (${Math.max(1, Math.round(b.size / 1024))} KB). Marque a confirmação do contato para liberar.`;
         atualizar();
     }).catch((e) => {
         console.warn('[Envio] PDF não gerado:', e);

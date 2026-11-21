@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="robots" content="noindex, nofollow">
+    <meta name="referrer" content="no-referrer">
+    <title>Seu documento</title>
+    <style>
+        :root { --bg: #f4f6f8; --card: #fff; --text: #17202a; --muted: #5d6b79; --line: #d9e0e6; --btn: #2563eb; --bad: #a11d1d; --bad-bg: #fde6e6; }
+        @media (prefers-color-scheme: dark) { :root { --bg: #12181e; --card: #1b232b; --text: #e8edf2; --muted: #9aa8b5; --line: #2e3b47; --bad: #ff9b9b; --bad-bg: #3d1717; } }
+        * { box-sizing: border-box; }
+        body { margin: 0; background: var(--bg); color: var(--text); font-family: system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif; line-height: 1.45; }
+        main { max-width: 560px; margin: 0 auto; padding: 20px 16px 40px; }
+        h1 { font-size: 1.1rem; margin: 0 0 14px; color: var(--muted); font-weight: 600; }
+        .card { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 18px; }
+        label { display: block; font-weight: 700; margin-bottom: 6px; }
+        input { width: 100%; font-size: 1.2rem; padding: 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--bg); color: var(--text); letter-spacing: .12em; }
+        button, .btn { display: inline-block; margin-top: 12px; padding: 12px 18px; border: 0; border-radius: 10px; background: var(--btn); color: #fff; font-size: 1rem; font-weight: 700; cursor: pointer; text-decoration: none; }
+        button:disabled { opacity: .5; }
+        .msg { margin-top: 12px; padding: 10px 12px; border-radius: 10px; background: var(--bad-bg); color: var(--bad); font-weight: 600; }
+        .muted { color: var(--muted); font-size: .88rem; margin-top: 12px; }
+        iframe { width: 100%; height: 70vh; border: 1px solid var(--line); border-radius: 10px; margin-top: 12px; background: #fff; }
+        [hidden] { display: none !important; }
+    </style>
+</head>
+<body>
+<main>
+    <h1>Documento de saúde</h1>
+    <div class="card" id="card">
+        <div id="carregando">Verificando o link…</div>
+        <form id="form" hidden autocomplete="off">
+            <p id="intro" style="margin-top:0"></p>
+            <label for="codigo">Código de acesso</label>
+            <input id="codigo" inputmode="numeric" pattern="[0-9/ .-]*" autocomplete="off" placeholder="Ex.: data de nascimento 01011990" required>
+            <p class="muted">É o código combinado com o seu médico (muitas vezes a sua data de nascimento, só números).</p>
+            <button type="submit" id="abrir">Abrir documento</button>
+        </form>
+        <div id="aberto" hidden>
+            <a id="baixar" class="btn" download="documento.pdf">⬇ Baixar PDF</a>
+            <iframe id="pdf" title="Documento"></iframe>
+        </div>
+        <div class="msg" id="erro" hidden></div>
+        <p class="muted" id="rodape" hidden>Este documento contém dados de saúde: não compartilhe o link nem o código.</p>
+    </div>
+</main>
+<script>
+(function () {
+    var token = location.pathname.replace(/^\/d\//, '').split('/')[0];
+    var $ = function (id) { return document.getElementById(id); };
+    var URL_API = '/api/abrirDocumento';
+    var TEXTOS = {
+        expirado: 'Este link expirou. Peça um novo ao seu médico.',
+        revogado: 'Este link foi cancelado pelo seu médico. Peça um novo.',
+        bloqueado: 'Muitas tentativas erradas. Este link foi bloqueado: peça um novo ao seu médico.',
+        inexistente: 'Link não encontrado. Confira o endereço ou peça um novo ao seu médico.'
+    };
+    function erro(t) { $('erro').textContent = t; $('erro').hidden = false; }
+    function mostrarFim(sit) { $('carregando').hidden = true; $('form').hidden = true; erro(TEXTOS[sit] || 'Não foi possível abrir este link.'); }
+
+    fetch(URL_API + '?token=' + encodeURIComponent(token), { cache: 'no-store' })
+        .then(function (r) { return r.json(); })
+        .then(function (v) {
+            $('carregando').hidden = true;
+            if (v.situacao !== 'ok') return mostrarFim(v.situacao);
+            $('intro').textContent = 'Seu médico enviou: ' + (v.rotulo || 'documento') + '. Válido até ' + new Date(v.expiraEm_ms).toLocaleDateString('pt-BR') + '.';
+            $('form').hidden = false; $('rodape').hidden = false; $('codigo').focus();
+        })
+        .catch(function () { $('carregando').hidden = true; erro('Sem conexão. Tente de novo.'); });
+
+    $('form').addEventListener('submit', function (e) {
+        e.preventDefault();
+        $('erro').hidden = true; $('abrir').disabled = true;
+        fetch(URL_API, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ token: token, codigo: $('codigo').value }) })
+            .then(function (r) {
+                if (r.ok) return r.blob().then(function (b) {
+                    var url = URL.createObjectURL(new Blob([b], { type: 'application/pdf' }));
+                    $('baixar').href = url; $('pdf').src = url;
+                    $('form').hidden = true; $('aberto').hidden = false;
+                });
+                return r.json().then(function (v) {
+                    if (v.situacao === 'codigo-errado') erro('Código incorreto. Restam ' + v.restantes + ' tentativa(s).');
+                    else if (v.situacao) mostrarFim(v.situacao);
+                    else erro(v.erro || 'Não foi possível abrir agora.');
+                });
+            })
+            .catch(function () { erro('Sem conexão. Tente de novo.'); })
+            .then(function () { $('abrir').disabled = false; });
+    });
+})();
+</script>
+</body>
+</html>
