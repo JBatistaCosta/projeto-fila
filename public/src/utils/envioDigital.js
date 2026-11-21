@@ -41,26 +41,14 @@ export function mensagemPadrao({ tipo = 'receita', paciente = '', medico = '' } 
 
 const dataCurta = (ms) => new Date(ms).toLocaleDateString('pt-BR', { timeZone: 'America/Sao_Paulo' });
 
-/** Mensagem do WhatsApp com o LINK (nunca o PDF, o código nem dado clínico). */
-export function mensagemLink({ tipo = 'receita', paciente = '', medico = '', link = '', expiraEm_ms = 0 } = {}) {
+/** Mensagem do WhatsApp com o LINK e a senha de 4 caracteres (nunca o PDF nem dado clínico). */
+export function mensagemLink({ tipo = 'receita', paciente = '', medico = '', link = '', senha = '', expiraEm_ms = 0 } = {}) {
     const t = TIPOS_DOCUMENTO[tipo] || TIPOS_DOCUMENTO.receita;
     const nome = txt(paciente).split(/\s+/)[0] || '';
     const quem = txt(medico) ? ` Atenciosamente, ${txt(medico)}.` : '';
     const ate = expiraEm_ms ? ` (válido até ${dataCurta(expiraEm_ms)})` : '';
-    return `Olá${nome ? ', ' + nome : ''}! ${t.artigo[0].toUpperCase() + t.artigo.slice(1)} está disponível neste link seguro${ate}: ${link} — para abrir, use o código de acesso que combinamos.${quem}`;
+    return `Olá${nome ? ', ' + nome : ''}! ${t.artigo[0].toUpperCase() + t.artigo.slice(1)} está disponível neste link seguro${ate}: ${link}\nSenha para abrir: ${txt(senha)}${quem}`;
 }
-
-/** Código de acesso sugerido: data de nascimento do cadastro (AAAA-MM-DD) como DDMMAAAA; vazio se não houver. */
-export function codigoSugerido(nascimentoISO) {
-    const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(txt(nascimentoISO));
-    return m ? `${m[3]}${m[2]}${m[1]}` : '';
-}
-export const codigoAcessoValido = (c) => /^\d{4,12}$/.test(digitos(c));
-export const codigoAleatorio = () => {
-    const a = new Uint32Array(1);
-    (globalThis.crypto || {}).getRandomValues?.(a);
-    return String((a[0] || Math.floor(Math.random() * 1e6)) % 1000000).padStart(6, '0');
-};
 
 export function assuntoEmail({ tipo = 'receita' } = {}) {
     return `Seu documento: ${(TIPOS_DOCUMENTO[tipo] || TIPOS_DOCUMENTO.receita).rotulo}`;

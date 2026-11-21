@@ -30,8 +30,8 @@ try {
     await page.route('**/src/services/envioLinkService.js', (route) => route.fulfill({
         contentType: 'text/javascript',
         body: `export async function criarLinkDocumento(a) {
-            (window.__calls ||= []).push({ tipo: a.tipo, codigo: a.codigo, dias: a.dias, email: a.email, pdf: a.pdfBlob.size > 1000, pacienteNome: a.pacienteNome });
-            return { ok: true, id: 'a'.repeat(64), link: 'https://sistema.exemplo/d/TOKEN', expiraEm_ms: Date.now() + 7 * 86400000, email: { enviado: !!a.email } };
+            (window.__calls ||= []).push({ tipo: a.tipo, dias: a.dias, email: a.email, pdf: a.pdfBlob.size > 1000, pacienteNome: a.pacienteNome });
+            return { ok: true, id: 'a'.repeat(64), senha: 'K7M4', link: 'https://sistema.exemplo/d/TOKEN', expiraEm_ms: Date.now() + 7 * 86400000, email: { enviado: !!a.email } };
         }
         export async function revogarLinkDocumento(id) { (window.__revogados ||= []).push(id); return { ok: true }; }`,
     }));
@@ -47,23 +47,22 @@ try {
         abrirEnvioDigital({ html, tipo: 'receita', paciente: { id: 'p1', name: 'Maria da Silva', telefone: '(11) 98765-4321', email: 'maria@exemplo.com', birthdate: '1990-01-31' }, medico: 'Dr. Teste', controleEspecial: true, onEnviado: (r) => window.__env.push(r) });
     });
     await page.waitForFunction(() => /PDF pronto/.test(document.querySelector('#ed-status')?.textContent || ''), null, { timeout: 30000 });
-    assert.equal(await page.inputValue('#ed-codigo'), '31011990', 'sugere a data de nascimento como código');
+    assert.equal(await page.locator('#ed-codigo').count(), 0, 'não há campo de código: a senha é gerada pelo sistema');
     assert.equal(await page.isDisabled('#ed-criar'), true, 'sem confirmar o contato nada é liberado');
     assert.match(await page.textContent('.ed-aviso.forte'), /Portaria 344/);
     await page.check('#ed-ok');
-    await page.fill('#ed-codigo', '12');
-    assert.equal(await page.isDisabled('#ed-criar'), true, 'código curto trava');
-    await page.fill('#ed-codigo', '31011990');
     assert.equal(await page.isDisabled('#ed-criar'), false);
     await page.click('#ed-criar');
     await page.waitForSelector('#ed-passo2:not([hidden])');
     const c = await page.evaluate(() => window.__calls[0]);
-    assert.deepEqual(c, { tipo: 'receita', codigo: '31011990', dias: 7, email: 'maria@exemplo.com', pdf: true, pacienteNome: 'Maria da Silva' });
+    assert.deepEqual(c, { tipo: 'receita', dias: 7, email: 'maria@exemplo.com', pdf: true, pacienteNome: 'Maria da Silva' });
     assert.match(await page.textContent('#ed-resultado'), /E-mail enviado/);
     assert.equal(await page.inputValue('#ed-link'), 'https://sistema.exemplo/d/TOKEN');
     const msg = await page.inputValue('#ed-msg');
     assert.match(msg, /https:\/\/sistema\.exemplo\/d\/TOKEN/);
-    assert.ok(!msg.includes('31011990') && !msg.includes('Dipirona'), 'mensagem sem código nem dado clínico');
+    assert.match(msg, /Senha para abrir: K7M4/);
+    assert.equal(await page.textContent('#ed-senha-mostra'), 'K7M4');
+    assert.ok(!msg.includes('Dipirona'), 'mensagem sem dado clínico');
     await page.click('#ed-zap');
     const r = await page.evaluate(() => ({ env: window.__env, opened: window.__opened }));
     assert.match(r.opened[0], /^https:\/\/wa\.me\/5511987654321\?text=/);

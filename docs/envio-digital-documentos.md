@@ -4,19 +4,20 @@ Módulo Prescrição do médico (sem unidade). Decisões do João: 2026-11-21, p
 
 ## O que o médico vê
 1. Imprime normalmente (receita, atestado/declaração, pedido de exames de laboratório ou imagem). Na janela de impressão aparece **📤 Enviar ao paciente (PDF)** (não sai no papel; se o diálogo de impressão abrir primeiro, é só cancelar).
-2. Na janela **Enviar ao paciente**: telefone, e-mail (do cadastro, editáveis), **código de acesso** (sugestão: nascimento DDMMAAAA; sem nascimento, 6 dígitos aleatórios), validade (3, 7, 14 ou 30 dias; padrão 7) e confirmação "conferi que este contato é do paciente".
-3. **🔒 Criar link seguro**: o PDF vai ao servidor e volta um link. Se "enviar por e-mail agora" estiver marcado e houver e-mail válido, o **servidor envia o e-mail** (só o link; o código **não** vai).
-4. Depois: **WhatsApp** (abre `wa.me` com a mensagem pronta e o link, sem anexo; o médico só aperta enviar), **Copiar link**, **Revogar link**. O código é mostrado ao médico para combinar com o paciente (por voz/consulta).
+2. Na janela **Enviar ao paciente**: telefone, e-mail (do cadastro, editáveis), validade (3, 7, 14 ou 30 dias; padrão 7) e confirmação "conferi que este contato é do paciente".
+3. **🔒 Criar link seguro**: o PDF vai ao servidor e volta um link. Se "enviar por e-mail agora" estiver marcado e houver e-mail válido, o **servidor envia o e-mail** com o link e a **senha**.
+4. Depois: **WhatsApp** (abre `wa.me` com a mensagem pronta e o link, sem anexo; o médico só aperta enviar), **Copiar link**, **Revogar link**. A **senha** (4 caracteres, gerada pelo sistema) vai **junto do link**, no e-mail e na mensagem do WhatsApp, e aparece na tela do médico.
 5. Na ficha do paciente, "Envios ao paciente" lista os envios e permite **Revogar link** enquanto vale.
 
 ## O que o paciente vê
-`https://sistema.regexmed.com.br/d/{token}` (`public/d.html`): pede o código; com o código certo mostra e baixa o PDF. Mensagens claras para link expirado, cancelado, bloqueado ou inexistente. Sem login.
+`https://sistema.regexmed.com.br/d/{token}` (`public/d.html`): pede a senha; com a senha certa mostra e baixa o PDF. Mensagens claras para link expirado, cancelado, bloqueado ou inexistente. Sem login.
 
 ## Segurança e LGPD (orientação técnica, não parecer jurídico)
 - Dado de saúde é sensível. O servidor passa a guardar o PDF **só até o link vencer ou ser revogado** (limpeza diária `limparLinksVencidos`, 03:30 de Brasília; o registro do link some 30 dias depois do vencimento).
-- Token aleatório de 256 bits; no banco só o **hash** do token (`envio_links/{sha256}`): quem lê o banco não monta o link. O código de acesso fica só como hash com sal (scrypt). **5 erros bloqueiam o link**; limite por IP (20/min) e por médico (10 links/min).
+- Token aleatório de 256 bits; no banco só o **hash** do token (`envio_links/{sha256}`): quem lê o banco não monta o link. A **senha** (4 caracteres sem 0/O/1/I/L, ~920 mil combinações, sem diferenciar maiúsculas) é gerada pelo servidor e fica só como hash com sal (scrypt). **5 erros bloqueiam o link**; limite por IP (20/min) e por médico (10 links/min).
 - PDF em `envios/{uid}/{id}.pdf` no Storage **sem regra de leitura** (só o servidor lê). `envio_links` e `envio_limites` não têm regra de cliente (somente Admin SDK).
-- O e-mail não leva PDF, código, medicamento nem diagnóstico; só o primeiro nome do paciente e o tipo do documento. A mensagem do WhatsApp também não.
+- O e-mail leva o link e a senha, sem PDF, medicamento nem diagnóstico; só o primeiro nome do paciente e o tipo do documento. A mensagem do WhatsApp também.
+- **Limite assumido (pedido do João):** como a senha viaja junto do link, ela protege de quem acha o link isolado (link repassado sem a mensagem, robô de prévia), mas **não** de quem tem a mensagem inteira ou a caixa de e-mail/WhatsApp do paciente. Por isso o link expira, bloqueia após 5 erros e pode ser revogado.
 - Histórico `user_profiles/{uid}/envios_documentos` (regra: só o médico): quando, paciente, tipo, canal, **contato mascarado**, `linkId`, validade. Nunca o conteúdo. Registra que o envio foi **aberto**; o sistema não sabe se foi entregue, lido ou aberto (só o servidor conta `acessos` no link). Excluir o paciente apaga os registros de envio dele (os links vencem sozinhos).
 - Campo **e-mail** do paciente (opcional, validado): ficha e painel "+ Cadastrar paciente". Não vai para a receita.
 - Resend (já usado pelo sistema, segredo `RESEND_API_KEY`, remetente `noreply@send.mail.regexmed.com.br`) é o provedor do e-mail: ele processa o e-mail do paciente, um operador de dados a incluir na política de privacidade.
@@ -25,13 +26,13 @@ Módulo Prescrição do médico (sem unidade). Decisões do João: 2026-11-21, p
 - O PDF é a **mesma folha da impressão** (inclui QR de verificação se impressa com QR). Sem assinatura digital ICP-Brasil, é **cópia** para o paciente consultar. Receita de **controle especial** (Portaria 344/98): aviso em vermelho; a farmácia exige a via original assinada ou assinatura digital.
 
 ## Como funciona por dentro
-- Servidor (`functions/index.js`, região `southamerica-east1`): `criarLinkDocumento` (callable; valida, grava PDF e link, envia e-mail), `revogarLinkDocumento` (callable; só o dono), `abrirDocumento` (HTTP público; `GET ?token=` situação, `POST {token, codigo}` PDF), `limparLinksVencidos` (agendada). Lógica pura e testes: `functions/envioLinks.js` / `envioLinks.test.js` (`node --test functions/envioLinks.test.js`).
+- Servidor (`functions/index.js`, região `southamerica-east1`): `criarLinkDocumento` (callable; valida, grava PDF e link, envia e-mail), `revogarLinkDocumento` (callable; só o dono), `abrirDocumento` (HTTP público; `GET ?token=` situação, `POST {token, senha}` PDF), `limparLinksVencidos` (agendada). Lógica pura e testes: `functions/envioLinks.js` / `envioLinks.test.js` (`node --test functions/envioLinks.test.js`).
 - Hosting (`firebase.json`): `/d/**` → `d.html`; `/api/abrirDocumento` → função.
 - Navegador: `utils/envioDigital.js` (+ teste), `services/envioLinkService.js`, `ui/EnviarDocumentoDialog.js` (gera o PDF com jsPDF 2.5.1 + html2canvas 1.4.1 por CDN em `prescricao.html`; cada `.sheet` A4 vira uma página JPEG; **o texto do PDF é imagem**, não selecionável), `ui/PrintUtils.js` (`openPrintWindow(html, ctx)` mostra o botão só se `PrintUtils.envioHandler` existir, definido apenas por `prescricaoApp.js`). Chamadores com `ctx`: `PrescriptionModal.printPrescription`, `CertificateModal`, `ExamModal.printRequest`, `LabExamModal` (só módulo do médico; modo teste não envia). A unidade não muda.
 - Teste de navegador: `tests/browser/envioDigital.e2e.mjs` (serviço do servidor trocado por um falso; precisa de internet para as bibliotecas de PDF).
 
 ## Para publicar
-`firebase deploy --only hosting,firestore:rules,functions` (regra nova `envios_documentos`; funções novas). Confirmar que o domínio do remetente do Resend está verificado (já usado nos convites). Depois testar: criar link, abrir em janela anônima com o código certo e errado, revogar, e conferir o e-mail recebido.
+`firebase deploy --only hosting,firestore:rules,functions` (regra nova `envios_documentos`; funções novas). Confirmar que o domínio do remetente do Resend está verificado (já usado nos convites). Depois testar: criar link, abrir em janela anônima com a senha certa e errada, revogar, e conferir o e-mail recebido.
 
 ## Fora desta etapa
 WhatsApp automático (API oficial da Meta: cobra por mensagem, exige conta verificada e modelos aprovados); assinatura digital do PDF enviado; aviso de leitura ao médico.

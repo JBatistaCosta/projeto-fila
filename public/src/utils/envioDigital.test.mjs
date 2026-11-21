@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-    normalizarEmail, telefoneWhatsApp, mensagemPadrao, mensagemLink, codigoSugerido, codigoAcessoValido, codigoAleatorio, linkWhatsApp, linkEmail, contatoMascarado, registroEnvio, nomeArquivoPdf, avisoValidade,
+    normalizarEmail, telefoneWhatsApp, mensagemPadrao, mensagemLink, linkWhatsApp, linkEmail, contatoMascarado, registroEnvio, nomeArquivoPdf, avisoValidade,
 } from './envioDigital.js';
 
 test('e-mail: normaliza e recusa inválidos', () => {
@@ -54,13 +54,8 @@ test('nome do arquivo e aviso de validade', () => {
     assert.match(avisoValidade({ tipo: 'atestado' }), /cópia/);
 });
 
-test('mensagem do link e código de acesso', () => {
-    const m = mensagemLink({ tipo: 'exame', paciente: 'JOSÉ SOUZA', medico: 'Dra. Ana', link: 'https://x/d/abc', expiraEm_ms: Date.UTC(2026, 10, 28, 15) });
-    assert.match(m, /^Olá, JOSÉ! Seu pedido de exames está disponível neste link seguro \(válido até 28\/11\/2026\): https:\/\/x\/d\/abc/);
-    assert.match(m, /código de acesso que combinamos/);
-    assert.equal(codigoSugerido('2015-03-12'), '12032015');
-    assert.equal(codigoSugerido(''), '');
-    assert.equal(codigoAcessoValido('123'), false);
-    assert.equal(codigoAcessoValido('12/03/2015'), true);
-    assert.match(codigoAleatorio(), /^\d{6}$/);
+test('mensagem do link leva a senha, sem dado clínico', () => {
+    const m = mensagemLink({ tipo: 'exame', paciente: 'JOSÉ SOUZA', medico: 'Dra. Ana', link: 'https://x/d/abc', senha: 'K7M4', expiraEm_ms: Date.UTC(2026, 10, 28, 15) });
+    assert.match(m, /^Olá, JOSÉ! Seu pedido de exames está disponível neste link seguro \(válido até 28\/11\/2026\): https:\/\/x\/d\/abc\nSenha para abrir: K7M4/);
+    assert.match(m, /Dra\. Ana/);
 });

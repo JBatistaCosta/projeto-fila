@@ -1,7 +1,7 @@
 // functions/envioLinks.js
 // Lógica pura (sem Firebase) do envio de documentos ao paciente por link seguro com validade (módulo Prescrição do médico).
 // Ver docs/envio-digital-documentos.md. O PDF fica no Storage (só o servidor lê); o link tem um token aleatório de 256 bits
-// (guardado só como hash), expira e exige um código de acesso combinado com o paciente (guardado só como hash com sal).
+// (guardado só como hash), expira e exige uma senha de 4 caracteres, gerada pelo servidor e enviada junto do link (guardada só como hash com sal).
 const crypto = require('crypto');
 
 const BASE_URL = 'https://sistema.regexmed.com.br/d/';
@@ -24,18 +24,19 @@ const tokenValido = (t) => /^[A-Za-z0-9_-]{43}$/.test(String(t || ''));
 const idDoToken = (token) => sha256Hex('envio:' + token);
 const linkDoToken = (token, base = BASE_URL) => base + token;
 
-/** Código de acesso: 4 a 12 dígitos (data de nascimento DDMMAAAA ou PIN de 6 dígitos). */
-const normalizarCodigo = (c) => String(c ?? '').replace(/\D/g, '');
-const codigoValido = (c) => /^\d{4,12}$/.test(normalizarCodigo(c));
-const codigoAleatorio = () => String(crypto.randomInt(0, 1000000)).padStart(6, '0');
+/** Senha do link: 4 caracteres (letras e números sem os que se confundem: 0/O, 1/I/L), gerada pelo servidor, sem diferenciar maiúsculas. */
+const ALFABETO_SENHA = '23456789ABCDEFGHJKMNPQRSTUVWXYZ';
+const normalizarSenha = (c) => String(c ?? '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+const senhaValida = (c) => /^[A-Z0-9]{4}$/.test(normalizarSenha(c));
+const novaSenha = () => Array.from({ length: 4 }, () => ALFABETO_SENHA[crypto.randomInt(0, ALFABETO_SENHA.length)]).join('');
 
 function hashCodigo(codigo, salt = crypto.randomBytes(16).toString('hex')) {
-    const hash = crypto.scryptSync(normalizarCodigo(codigo), salt, 32).toString('hex');
+    const hash = crypto.scryptSync(normalizarSenha(codigo), salt, 32).toString('hex');
     return { salt, hash };
 }
 function conferirCodigo(codigo, { salt, hash }) {
-    if (!salt || !hash || !codigoValido(codigo)) return false;
-    const a = Buffer.from(crypto.scryptSync(normalizarCodigo(codigo), salt, 32));
+    if (!salt || !hash || !senhaValida(codigo)) return false;
+    const a = Buffer.from(crypto.scryptSync(normalizarSenha(codigo), salt, 32));
     const b = Buffer.from(hash, 'hex');
     return a.length === b.length && crypto.timingSafeEqual(a, b);
 }
@@ -47,7 +48,6 @@ const expiraEm = (dias, agora = Date.now()) => agora + diasValidos(dias) * 86400
 function validarCriacao(data = {}) {
     const p = [];
     if (!TIPOS.includes(data.tipo)) p.push('Tipo de documento inválido.');
-    if (!codigoValido(data.codigo)) p.push('Código de acesso: use de 4 a 12 números.');
     if (typeof data.pdfBase64 !== 'string' || !data.pdfBase64) p.push('PDF ausente.');
     else {
         const buf = Buffer.from(data.pdfBase64, 'base64');
@@ -69,8 +69,8 @@ function situacao(doc, agora = Date.now()) {
 
 const dataBR = (ms) => new Date(ms).toLocaleDateString('pt-BR', { timeZone: 'America/Sao_Paulo' });
 
-/** E-mail ao paciente: só o link e o aviso do código. Sem PDF anexo, sem medicamento, sem diagnóstico. */
-function montarEmail({ tipo, pacienteNome, medicoNome, link, expiraEm_ms }) {
+/** E-mail ao paciente: o link e a senha de 4 caracteres. Sem PDF anexo, sem medicamento, sem diagnóstico. */
+function montarEmail({ tipo, pacienteNome, medicoNome, link, senha, expiraEm_ms }) {
     const nome = clean(pacienteNome).split(' ')[0];
     const doc = ROTULO[tipo] || ROTULO.receita;
     const assunto = `Seu documento de saúde está disponível (${doc})`;
@@ -79,9 +79,9 @@ function montarEmail({ tipo, pacienteNome, medicoNome, link, expiraEm_ms }) {
 <p>Olá${nome ? ', ' + esc(nome) : ''}!</p>
 <p>${medico ? esc(medico) + ' enviou' : 'Foi enviado'} para você: <b>${esc(doc)}</b>.</p>
 <p><a href="${esc(link)}" style="display:inline-block;background:#2563eb;color:#fff;padding:11px 18px;border-radius:8px;text-decoration:none;font-weight:bold">Abrir documento</a></p>
-<p>Para abrir, use o <b>código de acesso</b> combinado com o seu médico (por exemplo, a sua data de nascimento). O código não vem neste e-mail.</p>
+<p>Senha para abrir: <b style="font-size:20px;letter-spacing:.15em">${esc(senha)}</b></p>
 <p style="color:#5d6b79;font-size:13px">O link vale até ${dataBR(expiraEm_ms)}. Documento com dados de saúde: não encaminhe este e-mail. Se não esperava por ele, ignore esta mensagem.</p></div>`;
-    const texto = `Olá${nome ? ', ' + nome : ''}! ${medico ? medico + ' enviou' : 'Foi enviado'} para você: ${doc}. Abra em ${link} (válido até ${dataBR(expiraEm_ms)}). Use o código de acesso combinado com o seu médico.`;
+    const texto = `Olá${nome ? ', ' + nome : ''}! ${medico ? medico + ' enviou' : 'Foi enviado'} para você: ${doc}. Abra em ${link} (válido até ${dataBR(expiraEm_ms)}). Senha para abrir: ${senha}.`;
     return { assunto, html, texto };
 }
 
@@ -92,6 +92,6 @@ function vistaPublica(doc, agora = Date.now()) {
 
 module.exports = {
     BASE_URL, MAX_PDF_BYTES, VALIDADE_PADRAO_DIAS, VALIDADE_MAX_DIAS, MAX_TENTATIVAS, TIPOS, RATE_LIMIT_PER_MINUTE,
-    novoToken, tokenValido, idDoToken, linkDoToken, normalizarCodigo, codigoValido, codigoAleatorio, hashCodigo, conferirCodigo,
+    novoToken, tokenValido, idDoToken, linkDoToken, ALFABETO_SENHA, normalizarSenha, senhaValida, novaSenha, hashCodigo, conferirCodigo,
     diasValidos, expiraEm, validarCriacao, situacao, montarEmail, vistaPublica,
 };

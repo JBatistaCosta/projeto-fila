@@ -13,16 +13,19 @@ test('token: 43 caracteres, único e id do banco é hash', () => {
     assert.equal(L.linkDoToken(a), L.BASE_URL + a);
 });
 
-test('código: normaliza, valida e confere sem guardar o texto', () => {
-    assert.equal(L.normalizarCodigo('12/03/2015'), '12032015');
-    assert.equal(L.codigoValido('123'), false);
-    assert.equal(L.codigoValido('12/03/2015'), true);
-    assert.match(L.codigoAleatorio(), /^\d{6}$/);
-    const h = L.hashCodigo('12/03/2015');
-    assert.equal(JSON.stringify(h).includes('12032015'), false);
-    assert.equal(L.conferirCodigo('12032015', h), true);
-    assert.equal(L.conferirCodigo('12/03/2015', h), true);
-    assert.equal(L.conferirCodigo('12032016', h), false);
+test('senha: 4 caracteres sem ambíguos, normaliza e confere sem guardar o texto', () => {
+    for (let i = 0; i < 200; i++) {
+        const x = L.novaSenha();
+        assert.match(x, /^[2-9A-HJKMNP-Z]{4}$/);
+        assert.ok(!/[01OIL]/.test(x));
+    }
+    assert.equal(L.normalizarSenha(' ab-c9 '), 'ABC9');
+    assert.equal(L.senhaValida('ab3'), false);
+    assert.equal(L.senhaValida('ab3k'), true);
+    const h = L.hashCodigo('K7M4');
+    assert.equal(JSON.stringify(h).includes('K7M4'), false);
+    assert.equal(L.conferirCodigo('k7m4', h), true);
+    assert.equal(L.conferirCodigo('K7M5', h), false);
     assert.equal(L.conferirCodigo('', h), false);
 });
 
@@ -34,12 +37,12 @@ test('validade: padrão 7 dias, máximo 30', () => {
 });
 
 test('validarCriacao: pedido bom e problemas', () => {
-    assert.deepEqual(L.validarCriacao({ tipo: 'receita', codigo: '123456', pdfBase64: pdf, email: 'a@b.com' }), []);
-    assert.ok(L.validarCriacao({ tipo: 'x', codigo: '1', pdfBase64: '' }).length >= 3);
-    assert.match(L.validarCriacao({ tipo: 'receita', codigo: '123456', pdfBase64: Buffer.from('not pdf').toString('base64') })[0], /não é um PDF/);
-    assert.match(L.validarCriacao({ tipo: 'receita', codigo: '123456', pdfBase64: pdf, email: 'ruim' })[0], /E-mail/);
+    assert.deepEqual(L.validarCriacao({ tipo: 'receita', pdfBase64: pdf, email: 'a@b.com' }), []);
+    assert.ok(L.validarCriacao({ tipo: 'x', pdfBase64: '' }).length >= 2);
+    assert.match(L.validarCriacao({ tipo: 'receita', pdfBase64: Buffer.from('not pdf').toString('base64') })[0], /não é um PDF/);
+    assert.match(L.validarCriacao({ tipo: 'receita', pdfBase64: pdf, email: 'ruim' })[0], /E-mail/);
     const grande = Buffer.concat([Buffer.from('%PDF-'), Buffer.alloc(L.MAX_PDF_BYTES)]).toString('base64');
-    assert.match(L.validarCriacao({ tipo: 'receita', codigo: '123456', pdfBase64: grande })[0], /grande/);
+    assert.match(L.validarCriacao({ tipo: 'receita', pdfBase64: grande })[0], /grande/);
 });
 
 test('situação do link', () => {
@@ -51,12 +54,13 @@ test('situação do link', () => {
     assert.equal(L.situacao(null), 'inexistente');
 });
 
-test('e-mail: só link e aviso; sem código, medicamento nem PDF', () => {
-    const m = L.montarEmail({ tipo: 'receita', pacienteNome: 'MARIA DA SILVA', medicoNome: 'Dr. <João>', link: 'https://x/d/abc', expiraEm_ms: Date.UTC(2026, 10, 28, 15) });
+test('e-mail: link e senha; sem medicamento nem PDF', () => {
+    const m = L.montarEmail({ tipo: 'receita', pacienteNome: 'MARIA DA SILVA', medicoNome: 'Dr. <João>', link: 'https://x/d/abc', senha: 'K7M4', expiraEm_ms: Date.UTC(2026, 10, 28, 15) });
     assert.match(m.assunto, /receita/);
     assert.match(m.html, /Olá, MARIA!/);
     assert.match(m.html, /&lt;João&gt;/);
     assert.match(m.html, /https:\/\/x\/d\/abc/);
     assert.match(m.html, /28\/11\/2026/);
+    assert.match(m.html, /K7M4/);
     assert.ok(!/Silva/i.test(m.html), 'só o primeiro nome');
 });

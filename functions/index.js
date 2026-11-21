@@ -3604,7 +3604,7 @@ exports.concluirAssinaturaNuvem = onCall({ region: 'southamerica-east1', cors: A
 
 // ─── ENVIO DE DOCUMENTOS AO PACIENTE POR LINK SEGURO (módulo Prescrição do médico) ───────────────────────────────────
 // O PDF fica em `envios/{uid}/{id}.pdf` (Storage, sem regra de leitura: só este servidor lê). O link leva um token de 256 bits
-// (no banco só o hash) e exige o código de acesso combinado com o paciente. Expira (7 dias por padrão), pode ser revogado e é apagado
+// (no banco só o hash) e exige uma senha de 4 caracteres (só o hash), enviada junto do link. Expira (7 dias por padrão), pode ser revogado e é apagado
 // por `limparLinksVencidos`. Ver docs/envio-digital-documentos.md.
 exports.criarLinkDocumento = onCall({ secrets: [resendKey], region: 'southamerica-east1', cors: ALLOWED_CORS_ORIGINS, memory: '512MiB' }, async (request) => {
     if (!request.auth) throw new HttpsError('unauthenticated', 'Autenticação obrigatória. Faça login novamente.');
@@ -3625,6 +3625,7 @@ exports.criarLinkDocumento = onCall({ secrets: [resendKey], region: 'southameric
     if (!allowed) throw new HttpsError('resource-exhausted', 'Muitos envios seguidos. Aguarde um minuto.');
 
     const token = envioLinks.novoToken();
+    const senha = envioLinks.novaSenha();
     const id = envioLinks.idDoToken(token);
     const agora = Date.now();
     const expira = envioLinks.expiraEm(data.dias, agora);
@@ -3632,7 +3633,7 @@ exports.criarLinkDocumento = onCall({ secrets: [resendKey], region: 'southameric
     await getStorage().bucket().file(storagePath).save(Buffer.from(data.pdfBase64, 'base64'), { contentType: 'application/pdf', resumable: false });
     await db.collection('envio_links').doc(id).set({
         uid, tipo: data.tipo, pacienteId: String(data.pacienteId || '').slice(0, 80), storagePath,
-        codigo: envioLinks.hashCodigo(data.codigo), criadoEm: FieldValue.serverTimestamp(), criadoEm_ms: agora, expiraEm_ms: expira,
+        senha: envioLinks.hashCodigo(senha), criadoEm: FieldValue.serverTimestamp(), criadoEm_ms: agora, expiraEm_ms: expira,
         tentativasErradas: 0, acessos: 0, revogado: false,
     });
     const link = envioLinks.linkDoToken(token);
@@ -3640,7 +3641,7 @@ exports.criarLinkDocumento = onCall({ secrets: [resendKey], region: 'southameric
     let email = { enviado: false };
     if (data.email) {
         try {
-            const m = envioLinks.montarEmail({ tipo: data.tipo, pacienteNome: data.pacienteNome, medicoNome: data.medicoNome, link, expiraEm_ms: expira });
+            const m = envioLinks.montarEmail({ tipo: data.tipo, pacienteNome: data.pacienteNome, medicoNome: data.medicoNome, link, senha, expiraEm_ms: expira });
             const r = await new Resend(getResendKey()).emails.send({ from: 'Sistema <noreply@send.mail.regexmed.com.br>', to: String(data.email).trim(), subject: m.assunto, html: m.html, text: m.texto });
             if (r.error) throw new Error(r.error.message);
             email = { enviado: true };
@@ -3649,7 +3650,7 @@ exports.criarLinkDocumento = onCall({ secrets: [resendKey], region: 'southameric
             email = { enviado: false, erro: 'Não foi possível enviar o e-mail agora. Use o link por outro meio.' };
         }
     }
-    return { id, link, expiraEm_ms: expira, email };
+    return { id, link, senha, expiraEm_ms: expira, email };
 });
 
 exports.revogarLinkDocumento = onCall({ region: 'southamerica-east1', cors: ALLOWED_CORS_ORIGINS }, async (request) => {
@@ -3665,7 +3666,7 @@ exports.revogarLinkDocumento = onCall({ region: 'southamerica-east1', cors: ALLO
     return { ok: true };
 });
 
-// Página pública do paciente (/d/{token}): GET ?token= → situação do link; POST {token, codigo} → o PDF, se o código confere.
+// Página pública do paciente (/d/{token}): GET ?token= → situação do link; POST {token, senha} → o PDF, se a senha confere.
 exports.abrirDocumento = onRequest({ region: 'southamerica-east1', invoker: 'public', cors: false }, async (req, res) => {
     res.set('Cache-Control', 'no-store');
     res.set('X-Content-Type-Options', 'nosniff');
@@ -3693,7 +3694,7 @@ exports.abrirDocumento = onRequest({ region: 'southamerica-east1', invoker: 'pub
 
         const sit = envioLinks.situacao(d);
         if (sit !== 'ok') { res.status(sit === 'inexistente' ? 404 : 410).json({ situacao: sit }); return; }
-        if (!envioLinks.conferirCodigo(body.codigo, d.codigo)) {
+        if (!envioLinks.conferirCodigo(body.senha, d.senha)) {
             const errou = await db.runTransaction(async (tx) => {
                 const cur = (await tx.get(ref)).data();
                 const n = (cur.tentativasErradas || 0) + 1;

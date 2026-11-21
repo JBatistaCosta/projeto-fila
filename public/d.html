@@ -31,9 +31,9 @@
         <div id="carregando">Verificando o link…</div>
         <form id="form" hidden autocomplete="off">
             <p id="intro" style="margin-top:0"></p>
-            <label for="codigo">Código de acesso</label>
-            <input id="codigo" inputmode="numeric" pattern="[0-9/ .-]*" autocomplete="off" placeholder="Ex.: data de nascimento 01011990" required>
-            <p class="muted">É o código combinado com o seu médico (muitas vezes a sua data de nascimento, só números).</p>
+            <label for="codigo">Senha</label>
+            <input id="codigo" maxlength="8" autocapitalize="characters" autocomplete="off" spellcheck="false" placeholder="4 caracteres" required>
+            <p class="muted">A senha de 4 letras e números veio junto do link, no e-mail ou na mensagem.</p>
             <button type="submit" id="abrir">Abrir documento</button>
         </form>
         <div id="aberto" hidden>
@@ -71,7 +71,7 @@
     $('form').addEventListener('submit', function (e) {
         e.preventDefault();
         $('erro').hidden = true; $('abrir').disabled = true;
-        fetch(URL_API, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ token: token, codigo: $('codigo').value }) })
+        fetch(URL_API, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ token: token, senha: $('codigo').value }) })
             .then(function (r) {
                 if (r.ok) return r.blob().then(function (b) {
                     var url = URL.createObjectURL(new Blob([b], { type: 'application/pdf' }));
@@ -79,7 +79,7 @@
                     $('form').hidden = true; $('aberto').hidden = false;
                 });
                 return r.json().then(function (v) {
-                    if (v.situacao === 'codigo-errado') erro('Código incorreto. Restam ' + v.restantes + ' tentativa(s).');
+                    if (v.situacao === 'codigo-errado') erro('Senha incorreta. Restam ' + v.restantes + ' tentativa(s).');
                     else if (v.situacao) mostrarFim(v.situacao);
                     else erro(v.erro || 'Não foi possível abrir agora.');
                 });

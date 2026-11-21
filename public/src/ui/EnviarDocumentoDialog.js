@@ -3,7 +3,7 @@
 // Ver docs/envio-digital-documentos.md.
 import { escapeHtml as esc } from '../utils/escapeHtml.js';
 import {
-    normalizarEmail, telefoneWhatsApp, mensagemLink, linkWhatsApp, nomeArquivoPdf, avisoValidade, TIPOS_DOCUMENTO, codigoSugerido, codigoAcessoValido, codigoAleatorio,
+    normalizarEmail, telefoneWhatsApp, mensagemLink, linkWhatsApp, nomeArquivoPdf, avisoValidade, TIPOS_DOCUMENTO,
 } from '../utils/envioDigital.js';
 import { criarLinkDocumento, revogarLinkDocumento } from '../services/envioLinkService.js';
 import { Toast } from './toast.js';
@@ -96,13 +96,11 @@ export function abrirEnvioDigital(o) {
         <div id="ed-passo1">
         <label for="ed-tel">Telefone (WhatsApp)</label><input id="ed-tel" type="tel" value="${esc(p.telefone || '')}" placeholder="(00) 00000-0000" autocomplete="off">
         <label for="ed-email">E-mail</label><input id="ed-email" type="email" value="${esc(p.email || '')}" placeholder="paciente@exemplo.com" autocomplete="off">
-        <label for="ed-codigo">Código de acesso do paciente (4 a 12 números)</label>
-        <input id="ed-codigo" type="text" inputmode="numeric" value="${esc(codigoSugerido(p.birthdate) || codigoAleatorio())}" autocomplete="off">
-        <div style="font-size:12px;color:#475569;margin-top:3px">${p.birthdate ? 'Sugestão: a data de nascimento (DDMMAAAA).' : 'Código aleatório: avise o paciente por outro meio (voz, consulta).'} <b>O código não vai no e-mail nem na mensagem.</b></div>
+        <div style="font-size:12px;color:#475569;margin-top:8px">O sistema gera uma <b>senha de 4 caracteres</b>. Ela vai junto do link, no e-mail e na mensagem do WhatsApp.</div>
         <label for="ed-dias">O link vale por</label>
         <select id="ed-dias" style="border:1px solid #cbd5e1;border-radius:8px;padding:8px 10px;font-size:14px"><option value="3">3 dias</option><option value="7" selected>7 dias</option><option value="14">14 dias</option><option value="30">30 dias</option></select>
         <div class="ed-aviso${o.controleEspecial ? ' forte' : ''}">${esc(avisoValidade({ tipo, controleEspecial: !!o.controleEspecial }))}</div>
-        <div class="ed-aviso">O PDF fica guardado no servidor até o link vencer (ou até você revogar) e só abre com o código. Envie só para o paciente ou o responsável.</div>
+        <div class="ed-aviso">O PDF fica guardado no servidor até o link vencer (ou até você revogar) e só abre com a senha. Envie só para o paciente ou o responsável.</div>
         <label class="ed-chk"><input type="checkbox" id="ed-ok"> Conferi que este contato é do paciente (ou do responsável).</label>
         ${p.id ? '<label class="ed-chk"><input type="checkbox" id="ed-salvar"> Guardar este telefone/e-mail no cadastro do paciente</label>' : ''}
         <label class="ed-chk"><input type="checkbox" id="ed-mandar-email" checked> Enviar o link por e-mail agora (se houver e-mail válido)</label>
@@ -113,7 +111,7 @@ export function abrirEnvioDigital(o) {
         <div id="ed-passo2" hidden>
             <div class="ed-aviso" style="background:#ecfdf5;border-color:#a7f3d0;color:#065f46" id="ed-resultado"></div>
             <label>Link</label><input id="ed-link" type="text" readonly>
-            <div class="ed-aviso">Código de acesso: <b id="ed-codigo-mostra" style="font-size:16px;letter-spacing:.1em"></b> — combine com o paciente.</div>
+            <div class="ed-aviso">Senha do paciente: <b id="ed-senha-mostra" style="font-size:18px;letter-spacing:.15em"></b></div>
             <label for="ed-msg">Mensagem do WhatsApp (sem dados clínicos)</label><textarea id="ed-msg"></textarea>
             <div class="ed-btns">
                 <button type="button" class="ed-btn zap" id="ed-zap">WhatsApp</button>
@@ -133,10 +131,10 @@ export function abrirEnvioDigital(o) {
     root.onclick = (e) => { if (e.target === root) fechar(); };
 
     const atualizar = () => {
-        q('ed-criar').disabled = !(blob && q('ed-ok').checked && codigoAcessoValido(q('ed-codigo').value));
+        q('ed-criar').disabled = !(blob && q('ed-ok').checked);
         q('ed-baixar').disabled = !blob;
     };
-    ['ed-ok', 'ed-codigo'].forEach((id) => { q(id).addEventListener('input', atualizar); q(id).addEventListener('change', atualizar); });
+    ['ed-ok'].forEach((id) => { q(id).addEventListener('input', atualizar); q(id).addEventListener('change', atualizar); });
     const mailOk = () => !!normalizarEmail(q('ed-email').value);
     const registrar = async (canal, contato) => {
         const tel = q('ed-tel').value, email = q('ed-email').value;
@@ -150,15 +148,15 @@ export function abrirEnvioDigital(o) {
         q('ed-criar').disabled = true;
         q('ed-status').textContent = 'Criando o link seguro…';
         const r = await criarLinkDocumento({
-            pdfBlob: blob, tipo, codigo: q('ed-codigo').value, dias: Number(q('ed-dias').value), email,
+            pdfBlob: blob, tipo, dias: Number(q('ed-dias').value), email,
             pacienteId: p.id || '', pacienteNome: p.name || '', medicoNome: o.medico || '',
         });
         if (!r.ok) { q('ed-status').textContent = 'Não foi possível criar o link: ' + r.error; q('ed-criar').disabled = false; return; }
         criado = r;
         q('ed-passo1').hidden = true; q('ed-passo2').hidden = false;
         q('ed-link').value = r.link;
-        q('ed-codigo-mostra').textContent = q('ed-codigo').value.replace(/\D/g, '');
-        q('ed-msg').value = mensagemLink({ tipo, paciente: p.name, medico: o.medico, link: r.link, expiraEm_ms: r.expiraEm_ms });
+        q('ed-senha-mostra').textContent = r.senha;
+        q('ed-msg').value = mensagemLink({ tipo, paciente: p.name, medico: o.medico, link: r.link, senha: r.senha, expiraEm_ms: r.expiraEm_ms });
         q('ed-zap').disabled = !telefoneWhatsApp(q('ed-tel').value);
         q('ed-zap').title = q('ed-zap').disabled ? 'Informe um telefone válido (com DDD) para abrir o WhatsApp.' : '';
         let txt = `Link criado, válido até ${new Date(r.expiraEm_ms).toLocaleDateString('pt-BR')}.`;
