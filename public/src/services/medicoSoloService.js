@@ -148,6 +148,8 @@ export async function excluirPaciente(uid, id) {
     atest.docs.forEach(d => lote.delete(d.ref));
     const exames = await getDocs(query(examesRef(uid), where('pacienteId', '==', id)));
     exames.docs.forEach(d => lote.delete(d.ref));
+    const envios = await getDocs(query(enviosRef(uid), where('pacienteId', '==', id)));
+    envios.docs.forEach(d => lote.delete(d.ref));
     lote.delete(doc(pacientesRef(uid), id));
     await lote.commit();
 }
@@ -170,6 +172,19 @@ export async function listarReceitasRecentes(uid, quantas = 10) {
 }
 
 // --- Atestados emitidos (user_profiles/{uid}/atestados_emitidos) ---
+const enviosRef = (uid) => collection(db, 'user_profiles', uid, 'envios_documentos');
+
+/** Registra um envio de documento ao paciente (quando, para quem, canal). Não guarda o conteúdo do documento. */
+export async function registrarEnvioDocumento(uid, registro) {
+    await addDoc(enviosRef(uid), { ...registro, criado_em: serverTimestamp() });
+}
+
+/** Envios de documentos feitos para um paciente, do mais recente para o mais antigo. */
+export async function listarEnviosDoPaciente(uid, pacienteId) {
+    const snap = await getDocs(query(enviosRef(uid), where('pacienteId', '==', pacienteId)));
+    return snap.docs.map(d => ({ id: d.id, ...d.data() })).sort((a, b) => (b.enviado_em_ms || 0) - (a.enviado_em_ms || 0));
+}
+
 const atestadosRef = (uid) => collection(db, 'user_profiles', uid, 'atestados_emitidos');
 const examesRef = (uid) => collection(db, 'user_profiles', uid, 'exames_emitidos');
 

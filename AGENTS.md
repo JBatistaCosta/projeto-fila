@@ -32,3 +32,6 @@ Visão geral em docs/ativos-e-eletrolitos.md (seções "Prescrição hospitalar"
 
 ## Importar receita de outros sistemas (PEC, Memed...)
 Ver docs/importar-receita.md. Botão IMPORTAR na receita; interpretador por formato em `public/src/utils/importReceita.js` (`FORMATOS`), vínculo com o catálogo em `importCatalogo.js`, janela `public/src/ui/ImportReceitaDialog.js`. Nunca importar em silêncio: formato desconhecido vira aviso, total só é calculado quando seguro, tudo passa pela pré-visualização editável. Trabalha só com texto colado (sem acessar sites). Testes: `node --test public/src/utils/*.test.mjs`; navegador: `tests/browser/importReceita.e2e.mjs`.
+
+## Envio digital de receita, atestado e exames (PDF por WhatsApp/e-mail)
+Ver docs/envio-digital-documentos.md. Etapa 1 (compartilhar do aparelho, sem servidor): botão "Enviar ao paciente" na janela de impressão do módulo do médico (`PrintUtils.envioHandler` + `ui/EnviarDocumentoDialog.js`, `utils/envioDigital.js`). Contato do paciente sempre conferido pelo médico; mensagem sem dado clínico; histórico `envios_documentos` só com quando/para quem/canal (contato mascarado); não prometer validade jurídica (PDF sem assinatura digital é cópia). Testes: `node --test public/src/utils/envioDigital.test.mjs`; navegador `tests/browser/envioDigital.e2e.mjs`.

@@ -60,6 +60,11 @@ service cloud.firestore {
         allow read, write: if request.auth != null && request.auth.uid == userId;
       }
 
+      // Envios de documentos ao paciente (quando, para quem, canal; sem conteúdo): só o próprio médico
+      match /envios_documentos/{envioId} {
+        allow read, write: if request.auth != null && request.auth.uid == userId;
+      }
+
       // Pedidos de exames (laboratório e imagem) emitidos pelo médico (módulo Prescrição): só o próprio médico
       match /exames_emitidos/{exameId} {
         allow read, write: if request.auth != null && request.auth.uid == userId;

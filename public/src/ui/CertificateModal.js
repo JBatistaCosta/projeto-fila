@@ -873,7 +873,8 @@ export class CertificateModal {
         };
 
         const html = CertificateView.getPrintHTML(certData, globalConfig, globalUser);
-        import('./PrintUtils.js').then(({ PrintUtils }) => PrintUtils.openPrintWindow(html));
+        const ctxEnvio = this.soloMode && !teste ? { tipo: 'atestado', paciente: { id: this.patientData?.id, name: this.patientData?.name || '' } } : null;
+        import('./PrintUtils.js').then(({ PrintUtils }) => PrintUtils.openPrintWindow(html, ctxEnvio));
 
         if (this.soloMode && !teste && typeof this.onIssued === 'function') {
             const val = (id) => this.container.querySelector('#' + id)?.value || '';

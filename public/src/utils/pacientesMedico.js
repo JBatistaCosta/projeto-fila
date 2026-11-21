@@ -1,6 +1,7 @@
 // Pacientes do médico (módulo Prescrição, sem unidade): cadastro, busca e registro do histórico de receitas.
 // Tudo que não depende do Firebase fica aqui para ter teste (pacientesMedico.test.mjs).
 import { receitaParaTexto } from './receitaTexto.js';
+import { normalizarEmail } from './envioDigital.js';
 import { tokenize, scoreFields, phoneticKey, editDistance, maxEdits } from './medFuzzy.js';
 
 const txt = (v) => String(v ?? '').trim();
@@ -40,6 +41,7 @@ export function normalizarPaciente(p = {}) {
         allergies: txt(p.allergies),
         address: txt(p.address),
         telefone: txt(p.telefone),
+        email: normalizarEmail(p.email),
         usoContinuo: normalizarUsoContinuo(p.usoContinuo),
         arquivado: p.arquivado === true,
     };
@@ -274,6 +276,7 @@ export function validarPaciente(p) {
     if (n.cpf && !cpfValido(n.cpf)) erros.push('CPF inválido. Confira os números ou deixe em branco.');
     if (n.cns && n.cns.length !== 15) erros.push('CNS deve ter 15 dígitos.');
     if (n.birthdate && !/^\d{4}-\d{2}-\d{2}$/.test(n.birthdate)) erros.push('Data de nascimento inválida.');
+    if (txt(p && p.email) && !n.email) erros.push('E-mail inválido. Confira ou deixe em branco.');
     return erros;
 }
 

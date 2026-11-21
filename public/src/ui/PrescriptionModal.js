@@ -2547,7 +2547,11 @@ export class PrescriptionModal {
             const html = documents
                 ? PrescriptionView.getPrintDocumentsHTML(pData, globalConfig, globalUser, documents)
                 : PrescriptionView.getPrintHTML(pData, globalConfig, globalUser, tipoReceitaPreDefinido);
-            import('./PrintUtils.js').then(({ PrintUtils }) => PrintUtils.openPrintWindow(html));
+            const ctxEnvio = this.soloMode && !this.isTestMode() ? {
+                tipo: 'receita', paciente: { id: this.patientData?.id, name: document.getElementById('presc-name')?.value || '' },
+                controleEspecial: (documents || []).some(d => String(d.printType || '').toUpperCase() === 'ESPECIAL') || String(tipoReceitaPreDefinido || '').toUpperCase() === 'ESPECIAL',
+            } : null;
+            import('./PrintUtils.js').then(({ PrintUtils }) => PrintUtils.openPrintWindow(html, ctxEnvio));
             this.notifyIssued('impressa', { tipos: (documents || []).map(d => d.printType) });
         } else {
             console.error("Classe PrescriptionView não encontrada!");

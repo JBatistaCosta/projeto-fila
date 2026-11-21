@@ -6,6 +6,9 @@ import { onAuthStateChanged, signOut } from 'https://www.gstatic.com/firebasejs/
 import { state } from './core/firebaseConfig.js';
 import { escapeHtml as esc } from './utils/escapeHtml.js';
 import { Toast } from './ui/toast.js';
+import { PrintUtils } from './ui/PrintUtils.js';
+import { abrirEnvioDigital } from './ui/EnviarDocumentoDialog.js';
+import { registroEnvio, rotuloCanal, normalizarEmail } from './utils/envioDigital.js';
 import { PrescriptionModal } from './ui/PrescriptionModal.js';
 import { CertificateModal } from './ui/CertificateModal.js';
 import { ExamModal } from './ui/ExamModal.js';
@@ -14,7 +17,7 @@ import {
     carregarProfissional, salvarProfissional, carregarLocalAtivo, salvarLocalAtivo, listarLocais, salvarLocal, excluirLocal,
     listarPacientes, carregarPaciente, buscarCandidatosPacientes, garantirIndicePacientes, salvarPaciente, excluirPaciente, registrarReceita, listarReceitasDoPaciente, listarReceitasRecentes,
     enviarImagemLocal, apagarImagem, registrarAtestado, listarAtestadosDoPaciente, listarAtestadosRecentes,
-    registrarExame, listarExamesDoPaciente, listarExamesRecentes, idsPacientesComHistorico,
+    registrarExame, listarExamesDoPaciente, listarExamesRecentes, idsPacientesComHistorico, registrarEnvioDocumento, listarEnviosDoPaciente,
 } from './services/medicoSoloService.js';
 import { validarLocal, validarProfissional, localParaConfig, escolherLocal, normalizarLocal, dadosParaReceita } from './utils/locaisMedico.js';
 import { validarImagem, reduzirImagem } from './utils/imagemLogo.js';
@@ -43,7 +46,7 @@ const LIMITE_HISTORICO = 500;   // receitas carregadas por vez; a tela mostra 10
 const app = {
     user: null, profissional: {}, locais: [], localId: '', editandoId: null,
     aba: 'receita', imgForm: imgForm(), pacientes: [], busca: '', buscaAplicada: '', revelar: false, verArquivados: false, dup: null, resultados: null, buscando: false, pacienteSel: null, ucEditando: null, historico: [], recentes: [], pag: { pacientes: 1, recentes: 1, historico: 1, atestados: 1, atestadosPac: 1, exames: 1, examesPac: 1 },
-    atestados: [], atestadosPac: [], exames: [], examesPac: [],
+    atestados: [], atestadosPac: [], exames: [], examesPac: [], enviosPac: [],
 };
 window.__prescricao = app;   // alça de depuração e de teste; não é usada pela página
 const ABAS = [['receita', 'Receita'], ['atestado', 'Atestado'], ['exames', 'Exames'], ['pacientes', 'Pacientes'], ['locais', 'Locais'], ['cadastro', 'Meu cadastro']];
@@ -165,6 +168,15 @@ function htmlHistorico(lista, mostrarPaciente, chave) {
 }
 
 const textoSimples = (html) => String(html || '').replace(/<[^>]+>/g, ' ').replace(/&nbsp;/g, ' ').replace(/\s+/g, ' ').trim();
+
+const rotuloTipoEnvio = (t) => ({ receita: 'Receita', atestado: 'Atestado/declaração', exame: 'Pedido de exames' }[t] || t);
+
+/** Envios de documentos ao paciente (só quando, tipo, canal e contato mascarado; nunca o conteúdo). */
+function htmlEnvios(lista) {
+    if (!lista.length) return '';
+    return `<h2 style="margin-top:18px">Envios ao paciente</h2><p class="ajuda">Registro de que o médico abriu o envio (o sistema não sabe se a mensagem foi entregue ou lida).</p>`
+        + lista.slice(0, 20).map(e => `<div class="hist" style="padding:6px 0;font-size:13px"><b>${esc(dataHora(e.enviado_em_ms))}</b> · ${esc(rotuloTipoEnvio(e.tipo))} · ${esc(rotuloCanal(e.canal))}${e.contato ? ' · ' + esc(e.contato) : ''}</div>`).join('');
+}
 
 /** Atestados emitidos (todos ou de um paciente), 10 por página. */
 function htmlHistoricoAtestados(lista, mostrarPaciente, chave) {
@@ -431,6 +443,7 @@ function htmlPacientes() {
             <div class="largo">${campo('pc-allergies', 'Alergias', sel.allergies, 'placeholder="Ex.: dipirona, penicilina" style="color:#b91c1c;font-weight:600"')}</div>
             <div class="largo">${campo('pc-address', 'Endereço', sel.address)}</div>
             ${campo('pc-tel', 'Telefone', sel.telefone, 'type="tel" placeholder="(00) 00000-0000"')}
+            ${campo('pc-email', 'E-mail (para enviar documentos)', sel.email, 'type="email" placeholder="paciente@exemplo.com" autocomplete="off"')}
         </div>
         <div class="linhas">
             <button class="btn prim" id="btn-salvar-pac">Salvar paciente</button>
@@ -441,7 +454,7 @@ function htmlPacientes() {
                 : '<button class="btn" id="btn-arquivar-pac" data-arq="1">Arquivar</button>')}
         </div>
         ${app.pacienteSel === 'novo' ? '' : htmlUsoContinuo(sel)}
-        ${app.pacienteSel === 'novo' ? '' : `<h2 style="margin-top:18px">Receitas emitidas</h2>${htmlHistorico(app.historico, false, 'historico')}<h2 style="margin-top:18px">Atestados emitidos</h2>${htmlHistoricoAtestados(app.atestadosPac, false, 'atestadosPac')}<h2 style="margin-top:18px">Pedidos de exames</h2>${htmlHistoricoExames(app.examesPac, false, 'examesPac')}`}
+        ${app.pacienteSel === 'novo' ? '' : `<h2 style="margin-top:18px">Receitas emitidas</h2>${htmlHistorico(app.historico, false, 'historico')}<h2 style="margin-top:18px">Atestados emitidos</h2>${htmlHistoricoAtestados(app.atestadosPac, false, 'atestadosPac')}<h2 style="margin-top:18px">Pedidos de exames</h2>${htmlHistoricoExames(app.examesPac, false, 'examesPac')}${htmlEnvios(app.enviosPac)}`}
     </section>` : '';
     if (form) return form;   // telas separadas: com a ficha aberta, a busca some
     return `<section class="card">
@@ -487,6 +500,7 @@ async function abrirPaciente(id) {
     app.historico = [];
     app.atestadosPac = [];
     app.examesPac = [];
+    app.enviosPac = [];
     app.pag.historico = 1;
     app.pag.atestadosPac = 1;
     app.pag.examesPac = 1;
@@ -496,6 +510,7 @@ async function abrirPaciente(id) {
         app.historico = await listarReceitasDoPaciente(app.user.uid, id);
         app.atestadosPac = await listarAtestadosDoPaciente(app.user.uid, id);
         app.examesPac = await listarExamesDoPaciente(app.user.uid, id);
+        app.enviosPac = await listarEnviosDoPaciente(app.user.uid, id).catch(() => []);   // complemento: não impede abrir a ficha
         if (app.pacienteSel === id) desenhar();
     } catch (e) { console.warn('[Prescrição] histórico não carregado:', e); Toast.error('Não foi possível carregar as receitas deste paciente.'); }
 }
@@ -504,7 +519,7 @@ function lerPaciente() {
     return normalizarPaciente({
         name: el('pc-name').value, birthdate: el('pc-birth').value, gender: el('pc-gender').value, cpf: el('pc-cpf').value,
         cns: el('pc-cns').value, weight: el('pc-weight').value, height: el('pc-height').value, allergies: el('pc-allergies').value,
-        address: el('pc-address').value, telefone: el('pc-tel').value,
+        address: el('pc-address').value, telefone: el('pc-tel').value, email: el('pc-email').value,
         nomeMae: el('pc-mae').value, passaporte: el('pc-passaporte').value, passaportePais: el('pc-passaporte-pais').value,
         arquivado: app.pacientes.find(x => x.id === app.pacienteSel)?.arquivado === true,
         pesoData: app.pacientes.find(x => x.id === app.pacienteSel)?.pesoData, alturaData: app.pacientes.find(x => x.id === app.pacienteSel)?.alturaData,
@@ -859,7 +874,7 @@ function reiniciarInatividade() {
     _tempoInativo = setTimeout(() => {
         tirarAvisoInatividade();
         if (!haAlgoAberto()) return;
-        app.busca = ''; app.buscaAplicada = ''; app.resultados = null; app.dup = null; app.revelar = false; app.pacienteSel = null; app.historico = []; app.atestadosPac = []; app.examesPac = [];
+        app.busca = ''; app.buscaAplicada = ''; app.resultados = null; app.dup = null; app.revelar = false; app.pacienteSel = null; app.historico = []; app.atestadosPac = []; app.examesPac = []; app.enviosPac = [];
         if (app.aba === 'pacientes') { desenhar(); Toast.info('Busca encerrada por inatividade, para proteger os dados dos pacientes.', 6000); }
     }, app.inativoMs);
 }
@@ -1025,6 +1040,26 @@ async function novaReceitaImpl(paciente = null, itensIniciais = null, opcoes = {
         }
     } catch (e) { console.error(e); Toast.error('Não foi possível abrir a receita.'); }
 }
+
+/** "📤 Enviar ao paciente" na janela de impressão: PDF + compartilhar/WhatsApp/e-mail. Etapa 1: nada passa pelo servidor. */
+PrintUtils.envioHandler = async (html, ctx) => {
+    const nome = String(ctx.paciente?.name || '').trim();
+    let cad = app.pacientes.find(p => p.id === ctx.paciente?.id) || (nome ? await acharCadastrado(nome) : null);
+    const paciente = { id: cad?.id || '', name: nome || cad?.name || '', telefone: cad?.telefone || '', email: cad?.email || '' };
+    let ds = {};
+    try { ds = JSON.parse(localStorage.getItem('doctorSettings') || '{}'); } catch { /* sem nome do médico na mensagem */ }
+    abrirEnvioDigital({
+        html, tipo: ctx.tipo, paciente, medico: ds.name || '', controleEspecial: !!ctx.controleEspecial,
+        onEnviado: async ({ canal, contato, telefone, email, salvarContato }) => {
+            await registrarEnvioDocumento(app.user.uid, registroEnvio({ paciente, tipo: ctx.tipo, canal, contato }));
+            if (salvarContato && cad) {
+                const dados = normalizarPaciente({ ...cad, telefone: telefone || cad.telefone, email: normalizarEmail(email) || cad.email });
+                await salvarPaciente(app.user.uid, dados, cad.id);
+                Object.assign(cad, dados);
+            }
+        },
+    });
+};
 
 el('btn-sair').addEventListener('click', async () => { await signOut(auth); window.location.href = 'index.html'; });
 
