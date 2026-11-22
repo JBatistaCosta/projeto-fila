@@ -15,7 +15,6 @@ const { onBulaUpload, extractBulaFromBulasMed } = require("./bulaPipeline.js");
 const { reparseCmedPresentations, markUnknownTokenResolved } = require("./cmedReparse.js");
 const { fetchBulaAnvisa } = require("./fetchBulaAnvisa.js");
 const crypto = require('crypto');
-const { onSchedule } = require("firebase-functions/v2/scheduler");
 const envioLinks = require("./envioLinks.js");
 const { Resend } = require("resend");
 const { defineSecret } = require("firebase-functions/params");
@@ -3605,7 +3604,24 @@ exports.concluirAssinaturaNuvem = onCall({ region: 'southamerica-east1', cors: A
 // ─── ENVIO DE DOCUMENTOS AO PACIENTE POR LINK SEGURO (módulo Prescrição do médico) ───────────────────────────────────
 // O PDF fica em `envios/{uid}/{id}.pdf` (Storage, sem regra de leitura: só este servidor lê). O link leva um token de 256 bits
 // (no banco só o hash) e exige uma senha de 4 caracteres (só o hash), enviada junto do link. Expira (7 dias por padrão), pode ser revogado e é apagado
-// por `limparLinksVencidos`. Ver docs/envio-digital-documentos.md.
+// pela limpeza de links vencidos. Ver docs/envio-digital-documentos.md.
+/** Apaga o PDF de links vencidos (de qualquer médico) e o registro dos vencidos há mais de 30 dias. Roda a cada link criado:
+ *  não usa o Cloud Scheduler (a conta de deploy não tem permissão para criá-lo). Falha aqui nunca atrapalha o envio. */
+async function limparLinksVencidos(db, limite = 50) {
+    try {
+        const agora = Date.now();
+        const vencidos = await db.collection('envio_links').where('expiraEm_ms', '<', agora).limit(limite).get();
+        for (const docSnap of vencidos.docs) {
+            const d = docSnap.data();
+            if (d.expiraEm_ms < agora - 30 * 86400000) { await docSnap.ref.delete(); continue; }
+            if (d.storagePath) {
+                await getStorage().bucket().file(d.storagePath).delete({ ignoreNotFound: true }).catch(() => {});
+                await docSnap.ref.update({ arquivoApagado: true, storagePath: FieldValue.delete() });
+            }
+        }
+    } catch (e) { logger.warn('limpeza_links_falhou', { message: e.message }); }
+}
+
 exports.criarLinkDocumento = onCall({ secrets: [resendKey], region: 'southamerica-east1', cors: ALLOWED_CORS_ORIGINS, memory: '512MiB' }, async (request) => {
     if (!request.auth) throw new HttpsError('unauthenticated', 'Autenticação obrigatória. Faça login novamente.');
     const data = request.data || {};
@@ -3650,6 +3666,7 @@ exports.criarLinkDocumento = onCall({ secrets: [resendKey], region: 'southameric
             email = { enviado: false, erro: 'Não foi possível enviar o e-mail agora. Use o link por outro meio.' };
         }
     }
+    await limparLinksVencidos(db);
     return { id, link, senha, expiraEm_ms: expira, email };
 });
 
@@ -3693,7 +3710,13 @@ exports.abrirDocumento = onRequest({ region: 'southamerica-east1', invoker: 'pub
         if (req.method !== 'POST') { res.status(405).json({ erro: 'Método não permitido.' }); return; }
 
         const sit = envioLinks.situacao(d);
-        if (sit !== 'ok') { res.status(sit === 'inexistente' ? 404 : 410).json({ situacao: sit }); return; }
+        if (sit !== 'ok') {
+            if (sit === 'expirado' && d.storagePath) {   // vencido: apaga o PDF já na primeira visita
+                await getStorage().bucket().file(d.storagePath).delete({ ignoreNotFound: true }).catch(() => {});
+                await ref.update({ arquivoApagado: true, storagePath: FieldValue.delete() }).catch(() => {});
+            }
+            res.status(sit === 'inexistente' ? 404 : 410).json({ situacao: sit }); return;
+        }
         if (!envioLinks.conferirCodigo(body.senha, d.senha)) {
             const errou = await db.runTransaction(async (tx) => {
                 const cur = (await tx.get(ref)).data();
@@ -3714,22 +3737,4 @@ exports.abrirDocumento = onRequest({ region: 'southamerica-east1', invoker: 'pub
         logger.error('abrirDocumento falhou', { message: err.message });
         res.status(500).json({ erro: 'Não foi possível abrir agora. Tente novamente.' });
     }
-});
-
-// Todo dia: apaga o PDF dos links vencidos e, 30 dias depois do vencimento, o registro do link.
-exports.limparLinksVencidos = onSchedule({ schedule: 'every day 03:30', timeZone: 'America/Sao_Paulo', region: 'southamerica-east1' }, async () => {
-    const db = getFirestore();
-    const agora = Date.now();
-    const vencidos = await db.collection('envio_links').where('expiraEm_ms', '<', agora).limit(400).get();
-    let arquivos = 0, registros = 0;
-    for (const docSnap of vencidos.docs) {
-        const d = docSnap.data();
-        if (d.expiraEm_ms < agora - 30 * 86400000) { await docSnap.ref.delete(); registros++; continue; }
-        if (d.storagePath) {
-            await getStorage().bucket().file(d.storagePath).delete({ ignoreNotFound: true }).catch(() => {});
-            await docSnap.ref.update({ arquivoApagado: true, storagePath: FieldValue.delete() });
-            arquivos++;
-        }
-    }
-    logger.info('limparLinksVencidos', { arquivos, registros });
 });
