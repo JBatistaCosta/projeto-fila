@@ -44,6 +44,7 @@ export function abrirPainelPaciente({ nome = '', salvar, aoSalvar, aoFechar = ()
                 ${campo('cpf', 'CPF', '', 'inputmode="numeric" placeholder="000.000.000-00"')}
                 ${campo('cns', 'CNS (cartão SUS)', '', 'inputmode="numeric"')}
                 ${campo('tel', 'Telefone', '', 'type="tel" placeholder="(00) 00000-0000"')}
+                ${campo('email', 'E-mail (para enviar documentos)', '', 'type="email" placeholder="paciente@exemplo.com" autocomplete="off"')}
                 ${campo('weight', 'Peso (kg)')}
                 ${campo('height', 'Altura (cm)')}
                 <div class="largo">${campo('allergies', 'Alergias', '', 'placeholder="Ex.: dipirona, penicilina" style="color:#b91c1c;font-weight:600"')}</div>
@@ -68,7 +69,7 @@ export function abrirPainelPaciente({ nome = '', salvar, aoSalvar, aoFechar = ()
     q('salvar').onclick = async () => {
         const dados = {
             name: q('name').value, birthdate: q('birth').value, gender: q('gender').value, nomeMae: q('mae').value, cpf: q('cpf').value, cns: q('cns').value,
-            telefone: q('tel').value, weight: q('weight').value, height: q('height').value, allergies: q('allergies').value, address: q('address').value,
+            telefone: q('tel').value, email: q('email').value, weight: q('weight').value, height: q('height').value, allergies: q('allergies').value, address: q('address').value,
         };
         const dataRuim = primeiraDataInvalida(painel);
         if (dataRuim) return Toast.error(dataRuim);

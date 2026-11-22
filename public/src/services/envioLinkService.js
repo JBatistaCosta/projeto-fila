@@ -1,0 +1,37 @@
+// Chamadas ao servidor do envio por link seguro (functions/envioLinks.js, criarLinkDocumento / revogarLinkDocumento).
+// Ver docs/envio-digital-documentos.md.
+
+async function chamar(nome, payload, timeout) {
+    const [{ functions }, { httpsCallable }] = await Promise.all([
+        import('../config/firebase.js'),
+        import('https://www.gstatic.com/firebasejs/11.6.1/firebase-functions.js'),
+    ]);
+    return (await httpsCallable(functions, nome, { timeout })(payload)).data;
+}
+
+export function blobParaBase64(blob) {
+    return new Promise((ok, erro) => {
+        const r = new FileReader();
+        r.onload = () => ok(String(r.result).split(',')[1] || '');
+        r.onerror = () => erro(new Error('Não foi possível ler o PDF.'));
+        r.readAsDataURL(blob);
+    });
+}
+
+const traduz = (e) => (e?.message || 'Falha na comunicação com o servidor.').replace(/^.*?:\s*/, '');
+
+/** Envia o PDF ao servidor e recebe o link. Nunca lança: `{ ok:true, id, link, expiraEm_ms, email }` ou `{ ok:false, error }`. */
+export async function criarLinkDocumento({ pdfBlob, tipo, dias = 7, email = '', pacienteId = '', pacienteNome = '', medicoNome = '' }) {
+    try {
+        if (typeof navigator !== 'undefined' && navigator.onLine === false) return { ok: false, error: 'Sem internet.' };
+        const pdfBase64 = await blobParaBase64(pdfBlob);
+        const d = await chamar('criarLinkDocumento', { pdfBase64, tipo, dias, email, pacienteId, pacienteNome, medicoNome }, 60000);
+        if (!d?.link) return { ok: false, error: 'Resposta inválida do servidor.' };
+        return { ok: true, ...d };
+    } catch (e) { return { ok: false, error: traduz(e) }; }
+}
+
+export async function revogarLinkDocumento(id) {
+    try { await chamar('revogarLinkDocumento', { id }, 20000); return { ok: true }; }
+    catch (e) { return { ok: false, error: traduz(e) }; }
+}

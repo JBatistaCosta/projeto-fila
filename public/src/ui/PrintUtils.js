@@ -159,11 +159,26 @@ export const PrintUtils = {
      * Abre janela de impressão aguardando o carregamento completo das imagens
      * (logotipos) antes de disparar window.print().
      */
-    openPrintWindow(html) {
+    /**
+     * Quem quiser oferecer "Enviar ao paciente" (módulo Prescrição do médico) define `PrintUtils.envioHandler = (html, ctx) => ...`.
+     * Só quando há handler E quem imprime passou `ctx` ({ tipo, paciente, ... }), a janela de impressão ganha uma barra
+     * (que não sai no papel) com o botão. A unidade não define o handler e nada muda para ela.
+     */
+    envioHandler: null,
+
+    openPrintWindow(html, ctx = null) {
         const w = window.open('', '_blank', 'width=950,height=800');
         if (!w) return;
         w.document.write(html);
         w.document.close();
+        if (ctx && typeof PrintUtils.envioHandler === 'function') {
+            const barra = w.document.createElement('div');
+            barra.id = 'rx-envio-barra';
+            barra.style.cssText = 'position:fixed;top:8px;right:8px;z-index:99999;font:13px sans-serif';
+            barra.innerHTML = '<style>@media print{#rx-envio-barra{display:none!important}}</style><button type="button" id="rx-envio-btn" style="padding:8px 14px;border-radius:8px;border:0;background:#2563eb;color:#fff;font-weight:700;cursor:pointer">📤 Enviar ao paciente (PDF)</button>';
+            w.document.body.appendChild(barra);
+            barra.querySelector('#rx-envio-btn').onclick = () => { try { window.focus(); PrintUtils.envioHandler(html, ctx); } catch (e) { console.warn('[Envio]', e); } };
+        }
         w.onload = () => {
             const imgs = Array.from(w.document.images);
             if (!imgs.length) { w.focus(); w.print(); return; }

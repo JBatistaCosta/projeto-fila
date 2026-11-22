@@ -15,6 +15,8 @@ const { onBulaUpload, extractBulaFromBulasMed } = require("./bulaPipeline.js");
 const { reparseCmedPresentations, markUnknownTokenResolved } = require("./cmedReparse.js");
 const { fetchBulaAnvisa } = require("./fetchBulaAnvisa.js");
 const crypto = require('crypto');
+const { onSchedule } = require("firebase-functions/v2/scheduler");
+const envioLinks = require("./envioLinks.js");
 const { Resend } = require("resend");
 const { defineSecret } = require("firebase-functions/params");
 const cors = require('cors');
@@ -3598,4 +3600,136 @@ exports.concluirAssinaturaNuvem = onCall({ region: 'southamerica-east1', cors: A
         throw new HttpsError('failed-precondition', r.reason || 'Assinatura não verificada.');
     }
     return saveSignedResult({ ...ctx, pdf: r.pdf, verification: r });
+});
+
+// ─── ENVIO DE DOCUMENTOS AO PACIENTE POR LINK SEGURO (módulo Prescrição do médico) ───────────────────────────────────
+// O PDF fica em `envios/{uid}/{id}.pdf` (Storage, sem regra de leitura: só este servidor lê). O link leva um token de 256 bits
+// (no banco só o hash) e exige uma senha de 4 caracteres (só o hash), enviada junto do link. Expira (7 dias por padrão), pode ser revogado e é apagado
+// por `limparLinksVencidos`. Ver docs/envio-digital-documentos.md.
+exports.criarLinkDocumento = onCall({ secrets: [resendKey], region: 'southamerica-east1', cors: ALLOWED_CORS_ORIGINS, memory: '512MiB' }, async (request) => {
+    if (!request.auth) throw new HttpsError('unauthenticated', 'Autenticação obrigatória. Faça login novamente.');
+    const data = request.data || {};
+    const problems = envioLinks.validarCriacao(data);
+    if (problems.length) throw new HttpsError('invalid-argument', problems[0]);
+    const db = getFirestore();
+    const uid = request.auth.uid;
+
+    // No máximo 10 links por minuto por médico
+    const bucketRef = db.collection('envio_limites').doc(`${uid}_${receitaDocs.minuteBucket()}`);
+    const allowed = await db.runTransaction(async (tx) => {
+        const snap = await tx.get(bucketRef);
+        const n = (snap.exists ? snap.data().n : 0) + 1;
+        tx.set(bucketRef, { n, ate: new Date(Date.now() + 10 * 60 * 1000) });
+        return n <= 10;
+    });
+    if (!allowed) throw new HttpsError('resource-exhausted', 'Muitos envios seguidos. Aguarde um minuto.');
+
+    const token = envioLinks.novoToken();
+    const senha = envioLinks.novaSenha();
+    const id = envioLinks.idDoToken(token);
+    const agora = Date.now();
+    const expira = envioLinks.expiraEm(data.dias, agora);
+    const storagePath = `envios/${uid}/${id}.pdf`;
+    await getStorage().bucket().file(storagePath).save(Buffer.from(data.pdfBase64, 'base64'), { contentType: 'application/pdf', resumable: false });
+    await db.collection('envio_links').doc(id).set({
+        uid, tipo: data.tipo, pacienteId: String(data.pacienteId || '').slice(0, 80), storagePath,
+        senha: envioLinks.hashCodigo(senha), criadoEm: FieldValue.serverTimestamp(), criadoEm_ms: agora, expiraEm_ms: expira,
+        tentativasErradas: 0, acessos: 0, revogado: false,
+    });
+    const link = envioLinks.linkDoToken(token);
+
+    let email = { enviado: false };
+    if (data.email) {
+        try {
+            const m = envioLinks.montarEmail({ tipo: data.tipo, pacienteNome: data.pacienteNome, medicoNome: data.medicoNome, link, senha, expiraEm_ms: expira });
+            const r = await new Resend(getResendKey()).emails.send({ from: 'Sistema <noreply@send.mail.regexmed.com.br>', to: String(data.email).trim(), subject: m.assunto, html: m.html, text: m.texto });
+            if (r.error) throw new Error(r.error.message);
+            email = { enviado: true };
+        } catch (e) {
+            logger.warn('envio_email_falhou', { uid, message: e.message });
+            email = { enviado: false, erro: 'Não foi possível enviar o e-mail agora. Use o link por outro meio.' };
+        }
+    }
+    return { id, link, senha, expiraEm_ms: expira, email };
+});
+
+exports.revogarLinkDocumento = onCall({ region: 'southamerica-east1', cors: ALLOWED_CORS_ORIGINS }, async (request) => {
+    if (!request.auth) throw new HttpsError('unauthenticated', 'Autenticação obrigatória. Faça login novamente.');
+    const id = String(request.data?.id || '');
+    if (!/^[0-9a-f]{64}$/.test(id)) throw new HttpsError('invalid-argument', 'Link inválido.');
+    const ref = getFirestore().collection('envio_links').doc(id);
+    const snap = await ref.get();
+    if (!snap.exists || snap.data().uid !== request.auth.uid) throw new HttpsError('not-found', 'Link não encontrado.');
+    const d = snap.data();
+    if (d.storagePath) await getStorage().bucket().file(d.storagePath).delete({ ignoreNotFound: true }).catch(() => {});
+    await ref.update({ revogado: true, arquivoApagado: true, storagePath: FieldValue.delete(), revogadoEm: FieldValue.serverTimestamp() });
+    return { ok: true };
+});
+
+// Página pública do paciente (/d/{token}): GET ?token= → situação do link; POST {token, senha} → o PDF, se a senha confere.
+exports.abrirDocumento = onRequest({ region: 'southamerica-east1', invoker: 'public', cors: false }, async (req, res) => {
+    res.set('Cache-Control', 'no-store');
+    res.set('X-Content-Type-Options', 'nosniff');
+    res.set('Referrer-Policy', 'no-referrer');
+    const db = getFirestore();
+    try {
+        const ipHash = receitaDocs.sha256Hex(receitaDocs.clientIp(req)).slice(0, 24);
+        const bucketRef = db.collection('receita_consultas_ip').doc(`env_${ipHash}_${receitaDocs.minuteBucket()}`);
+        const allowed = await db.runTransaction(async (tx) => {
+            const snap = await tx.get(bucketRef);
+            const n = (snap.exists ? snap.data().n : 0) + 1;
+            tx.set(bucketRef, { n, ate: new Date(Date.now() + 10 * 60 * 1000) });
+            return n <= envioLinks.RATE_LIMIT_PER_MINUTE;
+        });
+        if (!allowed) { res.status(429).json({ erro: 'Muitas tentativas. Aguarde um minuto.' }); return; }
+
+        const body = req.method === 'POST' ? (typeof req.body === 'object' && req.body ? req.body : {}) : {};
+        const token = String(req.method === 'POST' ? body.token : req.query.token || '');
+        if (!envioLinks.tokenValido(token)) { res.status(404).json({ situacao: 'inexistente' }); return; }
+        const ref = db.collection('envio_links').doc(envioLinks.idDoToken(token));
+        const snap = await ref.get();
+        const d = snap.exists ? snap.data() : null;
+        if (req.method === 'GET') { res.status(d ? 200 : 404).json(envioLinks.vistaPublica(d)); return; }
+        if (req.method !== 'POST') { res.status(405).json({ erro: 'Método não permitido.' }); return; }
+
+        const sit = envioLinks.situacao(d);
+        if (sit !== 'ok') { res.status(sit === 'inexistente' ? 404 : 410).json({ situacao: sit }); return; }
+        if (!envioLinks.conferirCodigo(body.senha, d.senha)) {
+            const errou = await db.runTransaction(async (tx) => {
+                const cur = (await tx.get(ref)).data();
+                const n = (cur.tentativasErradas || 0) + 1;
+                tx.update(ref, { tentativasErradas: n });
+                return n;
+            });
+            const restantes = Math.max(0, envioLinks.MAX_TENTATIVAS - errou);
+            res.status(403).json({ situacao: restantes ? 'codigo-errado' : 'bloqueado', restantes });
+            return;
+        }
+        const [buf] = await getStorage().bucket().file(d.storagePath).download();
+        await ref.update({ acessos: FieldValue.increment(1), ultimoAcessoEm: FieldValue.serverTimestamp(), tentativasErradas: 0 }).catch(() => {});
+        res.set('Content-Type', 'application/pdf');
+        res.set('Content-Disposition', 'inline; filename="documento.pdf"');
+        res.status(200).send(buf);
+    } catch (err) {
+        logger.error('abrirDocumento falhou', { message: err.message });
+        res.status(500).json({ erro: 'Não foi possível abrir agora. Tente novamente.' });
+    }
+});
+
+// Todo dia: apaga o PDF dos links vencidos e, 30 dias depois do vencimento, o registro do link.
+exports.limparLinksVencidos = onSchedule({ schedule: 'every day 03:30', timeZone: 'America/Sao_Paulo', region: 'southamerica-east1' }, async () => {
+    const db = getFirestore();
+    const agora = Date.now();
+    const vencidos = await db.collection('envio_links').where('expiraEm_ms', '<', agora).limit(400).get();
+    let arquivos = 0, registros = 0;
+    for (const docSnap of vencidos.docs) {
+        const d = docSnap.data();
+        if (d.expiraEm_ms < agora - 30 * 86400000) { await docSnap.ref.delete(); registros++; continue; }
+        if (d.storagePath) {
+            await getStorage().bucket().file(d.storagePath).delete({ ignoreNotFound: true }).catch(() => {});
+            await docSnap.ref.update({ arquivoApagado: true, storagePath: FieldValue.delete() });
+            arquivos++;
+        }
+    }
+    logger.info('limparLinksVencidos', { arquivos, registros });
 });

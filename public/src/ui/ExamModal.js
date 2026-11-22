@@ -424,7 +424,8 @@ export class ExamModal {
         // usa state.config (contém logo1_url/logo2_url de configurations/main)
         const config = window.state?.config || this.institutionData;
         const printHTML = ExamView.getPrintHTML(this.printNameMode ? { ...request, patient: { ...request.patient, name: nomeParaImpressao(request.patient?.name, this.printNameMode) } } : request, config, window.state?.user || {});
-        import('./PrintUtils.js').then(({ PrintUtils }) => PrintUtils.openPrintWindow(printHTML));
+        const ctxEnvio = this.soloMode ? { tipo: 'exame', paciente: { id: this.patientData?.id, name: request.patient?.name || this.patientData?.name || '' } } : null;
+        import('./PrintUtils.js').then(({ PrintUtils }) => PrintUtils.openPrintWindow(printHTML, ctxEnvio));
     }
 
     refreshPendingList() {

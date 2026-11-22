@@ -23,7 +23,9 @@
     "rewrites": [
       { "source": "/api/verificarReceita", "function": { "functionId": "verificarReceita", "region": "southamerica-east1" } },
       { "source": "/api/conferirPdfReceita", "function": { "functionId": "conferirPdfReceita", "region": "southamerica-east1" } },
-      { "source": "/v/**", "destination": "/verificar.html" }
+      { "source": "/api/abrirDocumento", "function": { "functionId": "abrirDocumento", "region": "southamerica-east1" } },
+      { "source": "/v/**", "destination": "/verificar.html" },
+      { "source": "/d/**", "destination": "/d.html" }
     ]
   },
   "firestore": {

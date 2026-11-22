@@ -852,7 +852,8 @@ export class LabExamModal {
                 import('./PrintUtils.js')
             ]).then(([{ LabExamView }, { PrintUtils }]) => {
                 const html = LabExamView.getPrintHTML(this.printNameMode ? { ...request, patient: { ...request.patient, name: nomeParaImpressao(request.patient?.name, this.printNameMode) } } : request, config, window.state?.user || {});
-                PrintUtils.openPrintWindow(html);
+                const ctxEnvio = this.soloMode ? { tipo: 'exame', paciente: { id: this.patientData?.id, name: request.patient?.name || this.patientData?.name || '' } } : null;
+                PrintUtils.openPrintWindow(html, ctxEnvio);
             }).catch(() => {});
         }
     }
