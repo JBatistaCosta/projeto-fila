@@ -353,6 +353,20 @@ await pg.fill('#presc-weight', '18');
 await pg.evaluate(() => { const m = window.__prescricao.modal; m.items = []; m.refreshList(); });
 step('receita em página inteira: barra fina ao rolar (nome, idade, peso, altura, alergia), rodapé fixo e "editar" volta ao topo');
 
+// Botão ENVIAR ao lado de IMPRIMIR (envio digital): existe no módulo do médico e abre a janela de envio sem abrir a impressão
+assert.equal(await pg.locator('#btn-print').locator('xpath=preceding-sibling::button[@data-rx-enviar]').count(), 1);
+const envio = await pg.evaluate(async () => {
+    const { PrintUtils } = await import('/src/ui/PrintUtils.js');
+    const antes = PrintUtils.envioHandler; const abrir = window.open;
+    let chamadas = 0, janelas = 0;
+    PrintUtils.envioHandler = () => { chamadas++; }; window.open = () => { janelas++; return null; };
+    PrintUtils.openPrintWindow('<p>x</p>', { tipo: 'receita', enviarDireto: true });
+    PrintUtils.envioHandler = antes; window.open = abrir;
+    return { chamadas, janelas };
+});
+assert.deepEqual(envio, { chamadas: 1, janelas: 0 });
+step('botão ENVIAR na receita (módulo do médico) abre o envio sem abrir a impressão');
+
 // Entrada guiada: só a busca até escolher; item sobe e a caixa volta para o fim; editar no próprio lugar
 const itens = () => pg.evaluate(() => window.__prescricao.modal.items.map(i => i.name + '|' + i.usage));
 const caixaAbaixo = () => pg.evaluate(() => { const p = document.getElementById('presc-add-panel'), l = document.getElementById('medication-list'); return !l.contains(p) && !!(l.compareDocumentPosition(p) & Node.DOCUMENT_POSITION_FOLLOWING); });

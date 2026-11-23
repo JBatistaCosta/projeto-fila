@@ -904,6 +904,8 @@ export class PrescriptionModal {
             await this.printPrescription();
         };
 
+        if (this.soloMode) import('./PrintUtils.js').then(({ PrintUtils }) => PrintUtils.inserirBotaoEnviar(this.container.querySelector('#btn-print'), () => this.printPrescription(null, { enviar: true })));
+
         this.container.querySelector('#btn-copy-text').onclick = () => this.copyPrescriptionText();
         this.container.querySelector('#btn-import-receita').onclick = () => this.openImportDialog();
         this.container.querySelector('#btn-recalc-doses').onclick = () => this.recalcDoses();
@@ -2498,7 +2500,8 @@ export class PrescriptionModal {
         });
     }
 
-    async printPrescription(tipoReceitaPreDefinido = null) {
+    async printPrescription(tipoReceitaPreDefinido = null, { enviar = false } = {}) {
+        if (enviar && this.isTestMode()) return Toast.error('Modo teste: a receita de teste não é enviada ao paciente.');
         if (!this.ensureRequirements()) return;
         // Uma prescrição, vários documentos: a tela agrupa os itens por tipo de receita (e deixa ajustar) antes de imprimir.
         // `tipoReceitaPreDefinido` ('comum'/'especial'): imprime tudo num documento só, sem a tela (uso programático).
@@ -2549,10 +2552,11 @@ export class PrescriptionModal {
                 : PrescriptionView.getPrintHTML(pData, globalConfig, globalUser, tipoReceitaPreDefinido);
             const ctxEnvio = this.soloMode && !this.isTestMode() ? {
                 tipo: 'receita', paciente: { id: this.patientData?.id, name: document.getElementById('presc-name')?.value || '' },
+                enviarDireto: enviar,
                 controleEspecial: (documents || []).some(d => String(d.printType || '').toUpperCase() === 'ESPECIAL') || String(tipoReceitaPreDefinido || '').toUpperCase() === 'ESPECIAL',
             } : null;
             import('./PrintUtils.js').then(({ PrintUtils }) => PrintUtils.openPrintWindow(html, ctxEnvio));
-            this.notifyIssued('impressa', { tipos: (documents || []).map(d => d.printType) });
+            this.notifyIssued(enviar ? 'enviada' : 'impressa', { tipos: (documents || []).map(d => d.printType) });
         } else {
             console.error("Classe PrescriptionView não encontrada!");
             alert("Erro interno: Visualizador de impressão não configurado.");

@@ -3,7 +3,7 @@
 Módulo Prescrição do médico (sem unidade). Decisões do João: 2026-11-21, primeiro "compartilhar do aparelho" (PR #189, abandonado porque o médico tinha de anexar o PDF à mão); depois **link seguro com validade + e-mail automático**, WhatsApp com mensagem pronta contendo o link.
 
 ## O que o médico vê
-1. Imprime normalmente (receita, atestado/declaração, pedido de exames de laboratório ou imagem). Na janela de impressão aparece **📤 Enviar ao paciente (PDF)** (não sai no papel; se o diálogo de impressão abrir primeiro, é só cancelar).
+1. Na receita, no atestado/declaração e no pedido de exames (laboratório e imagem), ao lado do botão de imprimir há o botão verde **📤 ENVIAR** (só no módulo do médico; `PrintUtils.inserirBotaoEnviar`). Ele segue o mesmo caminho da impressão (receita com QR, tipos de receita, histórico), mas abre a janela de envio **em vez da impressão**. No histórico a receita fica como "Enviada ao paciente" (`acao: 'enviada'`). Modo teste não envia. Quem imprimir também vê o botão **📤 Enviar ao paciente (PDF)** na janela de impressão.
 2. Na janela **Enviar ao paciente**: telefone, e-mail (do cadastro, editáveis), validade (3, 7, 14 ou 30 dias; padrão 7) e confirmação "conferi que este contato é do paciente".
 3. **🔒 Criar link seguro**: o PDF vai ao servidor e volta um link. Se "enviar por e-mail agora" estiver marcado e houver e-mail válido, o **servidor envia o e-mail** com o link e a **senha**.
 4. Depois: **WhatsApp** (abre `wa.me` com a mensagem pronta e o link, sem anexo; o médico só aperta enviar), **Copiar link**, **Revogar link**. A **senha** (4 caracteres, gerada pelo sistema) vai **junto do link**, no e-mail e na mensagem do WhatsApp, e aparece na tela do médico.

@@ -709,6 +709,7 @@ export class LabExamModal {
         // Save buttons
         this.container.querySelector('#btn-save-lab').onclick = () => this._handleSave(false, close);
         this.container.querySelector('#btn-save-print-lab').onclick = () => this._handleSave(true, close);
+        if (this.soloMode) import('./PrintUtils.js').then(({ PrintUtils }) => PrintUtils.inserirBotaoEnviar(this.container.querySelector('#btn-save-print-lab'), () => this._handleSave(true, close, true)));
 
         // Custom exam with optional TUSS
         const customInput = this.container.querySelector('#lab-custom-exam-input');
@@ -809,7 +810,7 @@ export class LabExamModal {
     // SAVE — persists { name, tuss, category, observation, isCustom }
     // ─────────────────────────────────────────────────────────────────
 
-    _handleSave(andPrint, close) {
+    _handleSave(andPrint, close, enviar = false) {
         if (!this.selectedExams.length) { Toast.error('Selecione pelo menos um exame.'); return; }
 
         const justification = this.container.querySelector('#lab-justification')?.value.trim() || '';
@@ -852,7 +853,7 @@ export class LabExamModal {
                 import('./PrintUtils.js')
             ]).then(([{ LabExamView }, { PrintUtils }]) => {
                 const html = LabExamView.getPrintHTML(this.printNameMode ? { ...request, patient: { ...request.patient, name: nomeParaImpressao(request.patient?.name, this.printNameMode) } } : request, config, window.state?.user || {});
-                const ctxEnvio = this.soloMode ? { tipo: 'exame', paciente: { id: this.patientData?.id, name: request.patient?.name || this.patientData?.name || '' } } : null;
+                const ctxEnvio = this.soloMode ? { tipo: 'exame', enviarDireto: enviar, paciente: { id: this.patientData?.id, name: request.patient?.name || this.patientData?.name || '' } } : null;
                 PrintUtils.openPrintWindow(html, ctxEnvio);
             }).catch(() => {});
         }

@@ -166,7 +166,29 @@ export const PrintUtils = {
      */
     envioHandler: null,
 
+    /**
+     * Botão "ENVIAR" ao lado do botão de imprimir (só onde há `envioHandler`, ou seja, no módulo do médico). Devolve o botão ou null.
+     * O clique chama o mesmo fluxo da impressão, com `{ enviar: true }`: em vez de abrir a impressão, abre a janela de envio.
+     */
+    inserirBotaoEnviar(botaoImprimir, aoClicar) {
+        if (!botaoImprimir || typeof PrintUtils.envioHandler !== 'function' || botaoImprimir.parentElement?.querySelector('[data-rx-enviar]')) return null;
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.setAttribute('data-rx-enviar', '1');
+        b.className = botaoImprimir.className;
+        b.style.cssText = 'background:#16a34a;color:#fff';
+        b.title = 'Enviar ao paciente por e-mail ou WhatsApp (link seguro com senha)';
+        b.innerHTML = '<span>📤</span> ENVIAR';
+        b.onclick = aoClicar;
+        botaoImprimir.before(b);
+        return b;
+    },
+
     openPrintWindow(html, ctx = null) {
+        if (ctx?.enviarDireto && typeof PrintUtils.envioHandler === 'function') {   // botão ENVIAR: sem janela de impressão
+            try { PrintUtils.envioHandler(html, ctx); } catch (e) { console.warn('[Envio]', e); }
+            return;
+        }
         const w = window.open('', '_blank', 'width=950,height=800');
         if (!w) return;
         w.document.write(html);

@@ -455,6 +455,7 @@ export class CertificateModal {
         overlay.onclick = (e) => { if (e.target === overlay && !this.soloMode) close(); };
 
         this.container.querySelector('#btn-print-cert').onclick = () => this.printCertificate();
+        if (this.soloMode) import('./PrintUtils.js').then(({ PrintUtils }) => PrintUtils.inserirBotaoEnviar(this.container.querySelector('#btn-print-cert'), () => this.printCertificate({ enviar: true })));
 
         // --- TIPO DE DOCUMENTO (Atestado/Declaração/Laudo/Relatório) ---
         // O select é só um atalho de preenchimento — o campo de texto ao lado
@@ -845,7 +846,7 @@ export class CertificateModal {
     }
 
     // ── Print ─────────────────────────────────────────────────────────
-    printCertificate() {
+    printCertificate({ enviar = false } = {}) {
         const rawHTML = this.getEditorHTML();
         const plainText = this.getEditorText();
 
@@ -873,7 +874,8 @@ export class CertificateModal {
         };
 
         const html = CertificateView.getPrintHTML(certData, globalConfig, globalUser);
-        const ctxEnvio = this.soloMode && !teste ? { tipo: 'atestado', paciente: { id: this.patientData?.id, name: this.patientData?.name || '' } } : null;
+        const ctxEnvio = this.soloMode && !teste ? { tipo: 'atestado', enviarDireto: enviar, paciente: { id: this.patientData?.id, name: this.patientData?.name || '' } } : null;
+        if (enviar && !ctxEnvio) return Toast.error('Modo teste: o documento de teste não é enviado ao paciente.');
         import('./PrintUtils.js').then(({ PrintUtils }) => PrintUtils.openPrintWindow(html, ctxEnvio));
 
         if (this.soloMode && !teste && typeof this.onIssued === 'function') {

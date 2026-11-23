@@ -378,7 +378,7 @@ export function registroReceita({ paciente = {}, items = [], local = null, tipos
     return {
         pacienteId: txt(paciente.id),
         pacienteNome: txt(paciente.name),
-        acao: acao === 'copiada' ? 'copiada' : 'impressa',
+        acao: acao === 'copiada' || acao === 'enviada' ? acao : 'impressa',
         tipos: [...new Set(tipos.map((t) => txt(t).toLowerCase()).filter(Boolean))],
         localNome: txt(local?.nome),
         itens: items.map(itemParaHistorico),
