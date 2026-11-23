@@ -145,7 +145,7 @@ function htmlReceita() {
 }
 
 const dataHora = (ms) => (ms ? new Date(ms).toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo', dateStyle: 'short', timeStyle: 'short' }) : '');
-const rotuloAcao = (a) => (a === 'copiada' ? 'Copiada em texto' : 'Impressa');
+const rotuloAcao = (a) => (a === 'copiada' ? 'Copiada em texto' : a === 'enviada' ? 'Enviada ao paciente' : 'Impressa');
 
 /** Lista de receitas emitidas (histórico do paciente ou todas), 10 por página. */
 function htmlHistorico(lista, mostrarPaciente, chave) {

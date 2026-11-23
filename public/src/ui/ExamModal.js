@@ -168,6 +168,7 @@ export class ExamModal {
         };
 
         // Save & Print
+        if (this.soloMode) import('./PrintUtils.js').then(({ PrintUtils }) => PrintUtils.inserirBotaoEnviar(this.container.querySelector('#btn-save-print-exam'), () => this.handleSave(true, true)));
         this.container.querySelector('#btn-save-print-exam').onclick = () => {
             this.handleSave(true);
         };
@@ -373,7 +374,7 @@ export class ExamModal {
         return html;
     }
 
-    handleSave(andPrint) {
+    handleSave(andPrint, enviar = false) {
         const cid = this.container.querySelector('#exam-modal-cid')?.value?.trim() || '';
         const justification = this.container.querySelector('#exam-modal-justification')?.value?.trim() || '';
         const typeEl = this.container.querySelector('input[name="exam-type"]:checked');
@@ -413,18 +414,18 @@ export class ExamModal {
         Toast.success('Solicitação de imagem salva! ✅');
 
         if (andPrint) {
-            this.printRequest(request);
+            this.printRequest(request, enviar);
         }
     }
 
     /**
      * Print a single request
      */
-    printRequest(request) {
+    printRequest(request, enviar = false) {
         // usa state.config (contém logo1_url/logo2_url de configurations/main)
         const config = window.state?.config || this.institutionData;
         const printHTML = ExamView.getPrintHTML(this.printNameMode ? { ...request, patient: { ...request.patient, name: nomeParaImpressao(request.patient?.name, this.printNameMode) } } : request, config, window.state?.user || {});
-        const ctxEnvio = this.soloMode ? { tipo: 'exame', paciente: { id: this.patientData?.id, name: request.patient?.name || this.patientData?.name || '' } } : null;
+        const ctxEnvio = this.soloMode ? { tipo: 'exame', enviarDireto: enviar, paciente: { id: this.patientData?.id, name: request.patient?.name || this.patientData?.name || '' } } : null;
         import('./PrintUtils.js').then(({ PrintUtils }) => PrintUtils.openPrintWindow(printHTML, ctxEnvio));
     }
 
