@@ -9,6 +9,8 @@ test('token: 43 caracteres, único e id do banco é hash', () => {
     assert.ok(L.tokenValido(a)); assert.notEqual(a, b);
     assert.equal(L.idDoToken(a).length, 64);
     assert.ok(!L.idDoToken(a).includes(a));
+    assert.equal(a.length, 10);
+    assert.ok(L.tokenValido('A'.repeat(43)), 'link antigo continua valendo');
     assert.equal(L.tokenValido('curto'), false);
     assert.equal(L.linkDoToken(a), L.BASE_URL + a);
 });
