@@ -16,3 +16,10 @@ export async function avisarErro(titulo, texto) {
     if (!window.Swal) { window.alert(`${titulo}\n\n${texto}`); return; }
     await RegexUI.error(titulo, texto);
 }
+
+/** Pede um texto curto (ex.: nome do modelo). Devolve o texto ou `null` se cancelar. */
+export async function pedirTexto(titulo, valorInicial = '', { confirmar = 'Salvar', placeholder = '' } = {}) {
+    if (!window.Swal) { const v = window.prompt(titulo, valorInicial); return v === null ? null : v; }
+    const r = await window.Swal.fire({ ...RegexUI.defaults, title: titulo, input: 'text', inputValue: valorInicial, inputPlaceholder: placeholder, showCancelButton: true, confirmButtonText: confirmar, cancelButtonText: 'Cancelar' });
+    return r.isConfirmed ? String(r.value ?? '') : null;
+}

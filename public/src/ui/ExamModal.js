@@ -17,6 +17,8 @@ import { termoAtual, aplicarCid, sugerirJustificativa } from '../utils/cidPedido
 import { gruposDeIncidencias, ajustarCodigoPorIncidencias, alertaContraste } from '../utils/examesImagemRegras.js';
 import './examFormGlobals.js';   // funções globais do formulário (botões inline), as mesmas do main.js
 import { perguntar, avisarErro } from './dialogos.js';
+import { abrirModelosExame } from './ModelosExameDialog.js';
+import { juntarItens } from '../utils/modelosExames.js';
 
 export class ExamModal {
     constructor(firebaseUserId) {
@@ -131,10 +133,37 @@ export class ExamModal {
         this.bindEvents();
         this.setupIncidenceInput();
         if (this.soloMode) this.prepararModoMedico();
+        if (this.soloMode) this._ligarModelosPessoais();
 
         // Set default modality
         window._examModality = window._examModality || {};
         window._examModality['modal'] = 'RX';
+    }
+
+    /** Médico sem unidade: botão "Modelos" ao lado do contador de exames (modelos pessoais: salvar, usar, renomear, excluir). */
+    _ligarModelosPessoais() {
+        const cont = this.container.querySelector('#exam-modal-pending-count');
+        if (!cont || this.container.querySelector('#btn-modelos-exame')) return;
+        const b = document.createElement('button');
+        b.type = 'button'; b.id = 'btn-modelos-exame';
+        b.className = 'ml-2 text-[11px] bg-purple-600 hover:bg-purple-700 text-white px-2 py-0.5 rounded-full font-bold';
+        b.textContent = '📑 Modelos';
+        cont.insertAdjacentElement('afterend', b);
+        const v = (s) => this.container.querySelector(s)?.value.trim() || '';
+        b.addEventListener('click', () => abrirModelosExame({
+            uid: this.userId, tipo: 'imagem',
+            obterEstado: () => ({ itens: this.pendingExams, cid: v('#exam-modal-cid'), justification: v('#exam-modal-justification') }),
+            aplicar: (m) => {
+                const r = juntarItens(this.pendingExams, (m.itens || []).map(i => ({ ...i, status: 'pendente' })));
+                this.pendingExams.splice(0, this.pendingExams.length, ...r.lista);
+                const cidEl = this.container.querySelector('#exam-modal-cid');
+                const justEl = this.container.querySelector('#exam-modal-justification');
+                if (cidEl && !cidEl.value.trim() && m.cid) cidEl.value = m.cid;
+                if (justEl && !justEl.value.trim() && m.justification) justEl.value = m.justification;
+                this.refreshPendingList();
+                Toast.success(`Modelo "${m.name}": +${r.adicionados} exame(s)${r.repetidos ? ` (${r.repetidos} já estavam no pedido)` : ''}.`);
+            },
+        }));
     }
 
     bindEvents() {

@@ -80,7 +80,7 @@ await pg.route('https://www.gstatic.com/firebasejs/**', (route) => {
 await pg.route(/mathjs/, (route) => route.fulfill({ contentType: 'text/javascript', body: 'export const create = () => ({ evaluate: () => 0, import() {}, parse: () => ({ compile: () => ({ evaluate: () => 0 }) }) }); export const all = {};' }));
 await pg.route(/^https:\/\/(cdn\.jsdelivr\.net\/npm\/(?!mathjs)|cdnjs\.cloudflare\.com|fonts\.)/, (route) => route.abort());
 // SweetAlert2 (avisos de erro) também vem de CDN: substituto que só registra a chamada
-await pg.route(/sweetalert2/, (route) => route.fulfill({ contentType: 'text/javascript', body: `window.Swal = { fire: async (o) => { (window.__swal ||= []).push(o); if (!o.showCancelButton) return { isConfirmed: true }; return { isConfirmed: await window.__swalDecide((o.title || '') + ' | ' + String(o.html || o.text || '').replace(/<[^>]+>/g, '')) }; } };` }));
+await pg.route(/sweetalert2/, (route) => route.fulfill({ contentType: 'text/javascript', body: `window.Swal = { fire: async (o) => { (window.__swal ||= []).push(o); if (!o.showCancelButton) return { isConfirmed: true }; return { isConfirmed: await window.__swalDecide((o.title || '') + ' | ' + String(o.html || o.text || '').replace(/<[^>]+>/g, '')), value: window.__swalValor }; } };` }));
 // Quill (editor do atestado) também vem de CDN: substituto mínimo, só com o que o editor usa
 await pg.route(/quill\.js/, (route) => route.fulfill({ contentType: 'text/javascript', body: `window.Quill = class { constructor(el) { this.root = document.createElement('div'); el.appendChild(this.root); }
   on() {} getText() { return this.root.textContent + '\\n'; } setText(t) { this.root.textContent = t; } insertText(i, t) { this.root.textContent += t; } getSelection() { return null; } getModule() { return {}; } focus() {}
@@ -804,7 +804,7 @@ step('exames: sem nome do paciente a janela não abre');
 await pg.fill('#ex-paciente', 'José da Conceição');
 await pg.click('#btn-novo-exame-lab');
 await pg.locator('#lab-exam-modal-overlay').waitFor();
-assert.ok(await pg.locator('#lab-btn-open-templates').isHidden() && await pg.locator('#lab-btn-save-template').isHidden());
+assert.ok(await pg.locator('#lab-btn-open-templates').isVisible() && await pg.locator('#lab-btn-save-template').isHidden());   // "Modelos" abre os modelos pessoais do médico
 await pg.evaluate(() => { const m = window.__prescricao.examModal; m.selectedExams.push({ name: 'Hemograma Completo', tuss: '40304361', category: 'Hematologia', observation: '', isCustom: false }); m._refreshSelectedList(); });
 // busca no catálogo grande: por nome e por código TUSS; mostra o SUS e guarda os dois códigos
 await pg.fill('#lab-exam-search', 'tireoestimulante');
@@ -1231,6 +1231,71 @@ step('máscara de CPF/CNS na receita e no atestado');
   await aba('Receita');
 }
 step('aba Envios: lista, situação (ativo/expirado), filtros, busca por paciente e revogar');
+
+// Modelos pessoais de pedido de exames (laboratório): salvar, usar, buscar, paginar, renomear e excluir
+{
+  await aba('Exames'); await pg.fill('#ex-paciente', 'José da Conceição'); await pg.click('#btn-novo-exame-lab');
+  await pg.locator('#lab-exam-modal-overlay').waitFor();
+  await pg.evaluate(() => { const m = window.__prescricao.examModal; m.selectedExams.push({ name: 'Hemograma Completo', tuss: '40304361', category: 'Hematologia', observation: '', isCustom: false }, { name: 'Glicose', tuss: '40302040', category: 'Bioquímica', observation: '', isCustom: false }); m._refreshSelectedList(); });
+  await pg.fill('#lab-justification', 'Rotina anual');
+  await pg.click('#lab-btn-open-templates'); await pg.locator('#md-nome').waitFor();
+  await pg.click('#md-salvar'); await pg.waitForTimeout(100);
+  assert.equal(await pg.locator('.md-item').count(), 0, 'sem nome não salva');
+  await pg.fill('#md-nome', 'Check-up anual'); await pg.click('#md-salvar');
+  await pg.locator('.md-item:has-text("Check-up anual")').waitFor();
+  assert.match(await pg.locator('.md-item').first().textContent(), /2 exames: Hemograma Completo, Glicose/);
+  const salvo = await pg.evaluate(() => [...globalThis.__fs.entries()].filter(([k]) => k.startsWith('user_profiles/u1/modelos_exames/')).map(([, v]) => v));
+  assert.equal(salvo.length, 1); assert.equal(salvo[0].tipo, 'lab'); assert.equal(salvo[0].justification, 'Rotina anual'); assert.equal(salvo[0].itens.length, 2);
+  // paginação (10 por página) e busca
+  await pg.evaluate(() => { for (let i = 1; i <= 11; i++) globalThis.__fs.set('user_profiles/u1/modelos_exames/seed' + i, { tipo: 'lab', name: 'Modelo ' + String(i).padStart(2, '0'), itens: [{ name: 'Exame ' + i, tuss: '9000' + i }] }); });
+  await pg.click('#md-fechar'); await pg.click('#lab-btn-open-templates');
+  await pg.locator('.md-item').first().waitFor();
+  assert.equal(await pg.locator('.md-item').count(), 10);
+  assert.match(await pg.locator('.md-overlay').textContent(), /1–10 de 12 · página 1\/2/);
+  await pg.click('[data-md-pag="2"]');
+  assert.equal(await pg.locator('.md-item').count(), 2);
+  await pg.fill('#md-busca', 'check'); await pg.press('#md-busca', 'Enter');
+  assert.equal(await pg.locator('.md-item').count(), 1);
+  // renomear
+  await pg.evaluate(() => { window.__swalValor = 'Check-up 2026'; });
+  await pg.click('[data-md-renomear]');
+  await pg.locator('.md-item:has-text("Check-up 2026")').waitFor();
+  // usar em um pedido novo: soma os exames e preenche a justificativa; o que já estava não repete
+  await pg.click('#md-fechar'); await pg.click('#btn-cancel-lab');
+  await pg.locator('#lab-exam-modal-overlay').waitFor({ state: 'detached' });
+  await pg.click('#btn-novo-exame-lab'); await pg.locator('#lab-exam-modal-overlay').waitFor();
+  await pg.click('#lab-btn-open-templates'); await pg.fill('#md-busca', '2026'); await pg.press('#md-busca', 'Enter');
+  await pg.click('[data-md-usar]');
+  assert.deepEqual(await pg.evaluate(() => window.__prescricao.examModal.selectedExams.map(e => e.name)), ['Hemograma Completo', 'Glicose']);
+  assert.equal(await pg.inputValue('#lab-justification'), 'Rotina anual');
+  assert.equal(await pg.locator('.md-overlay').count(), 0, 'a janela de modelos fecha depois de usar');
+  // excluir
+  await pg.click('#lab-btn-open-templates'); await pg.fill('#md-busca', '2026'); await pg.press('#md-busca', 'Enter');
+  await pg.click('[data-md-excluir]');
+  await pg.locator('.md-item').waitFor({ state: 'detached' });
+  assert.equal((await pg.evaluate(() => [...globalThis.__fs.keys()].filter(k => k.startsWith('user_profiles/u1/modelos_exames/') && !k.includes('seed')))).length, 0);
+  await pg.click('#md-fechar'); await pg.click('#btn-cancel-lab');
+}
+step('exames de laboratório: modelos pessoais (salvar, usar sem repetir, buscar, paginar, renomear, excluir)');
+
+// Modelos pessoais de pedido de exames (imagem): o botão fica ao lado do contador; salva com CID e justificativa e volta a usar sem repetir
+{
+  await aba('Exames'); await pg.fill('#ex-paciente', 'José da Conceição'); await pg.click('#btn-novo-exame-img');
+  await pg.locator('#exam-modal-pending-count').waitFor();
+  await pg.evaluate(() => { const m = window.__prescricao.examModal; m.pendingExams.push({ modality: 'RX', bodyPart: 'Tórax PA e perfil', side: 'N/A', status: 'pendente', tuss: '40808033', sus: '', susNome: '' }); m.refreshPendingList(); });
+  await pg.fill('#exam-modal-cid', 'J18.9'); await pg.fill('#exam-modal-justification', 'Tosse persistente');
+  await pg.click('#btn-modelos-exame'); await pg.locator('#md-nome').waitFor();
+  await pg.fill('#md-nome', 'RX de tórax'); await pg.click('#md-salvar');
+  await pg.locator('.md-item:has-text("RX de tórax")').waitFor();
+  const m = await pg.evaluate(() => [...globalThis.__fs.entries()].filter(([k]) => k.startsWith('user_profiles/u1/modelos_exames/') && !k.includes('seed')).map(([, v]) => v));
+  assert.equal(m.length, 1); assert.equal(m[0].tipo, 'imagem'); assert.equal(m[0].cid, 'J18.9'); assert.equal(m[0].itens[0].tuss, '40808033');
+  assert.equal(await pg.locator('.md-item').count(), 1, 'só aparecem os modelos de imagem (os de laboratório não)');
+  await pg.click('[data-md-usar]');   // o exame já está no pedido: não repete
+  assert.equal(await pg.evaluate(() => window.__prescricao.examModal.pendingExams.length), 1);
+  await pg.click('#btn-cancel-exam');
+  await pg.click('[data-md-excluir]').catch(() => {});
+}
+step('exames de imagem: modelos pessoais (salvar com CID e justificativa, só os de imagem aparecem, usar sem repetir)');
 
 assert.deepEqual(errors, []);
 await browser.close(); srv.close();
