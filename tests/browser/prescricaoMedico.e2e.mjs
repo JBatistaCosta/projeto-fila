@@ -804,6 +804,8 @@ step('exames: sem nome do paciente a janela não abre');
 await pg.fill('#ex-paciente', 'José da Conceição');
 await pg.click('#btn-novo-exame-lab');
 await pg.locator('#lab-exam-modal-overlay').waitFor();
+assert.ok(await pg.evaluate(() => document.body.classList.contains('lab-page-on')));   // página inteira
+assert.ok(await pg.locator('#lab-mais-pedidos-box').isHidden());   // ainda sem histórico: sem "mais pedidos"
 assert.ok(await pg.locator('#lab-btn-open-templates').isVisible() && await pg.locator('#lab-btn-save-template').isHidden());   // "Modelos" abre os modelos pessoais do médico
 await pg.evaluate(() => { const m = window.__prescricao.examModal; m.selectedExams.push({ name: 'Hemograma Completo', tuss: '40304361', category: 'Hematologia', observation: '', isCustom: false }); m._refreshSelectedList(); });
 // busca no catálogo grande: por nome e por código TUSS; mostra o SUS e guarda os dois códigos
@@ -831,6 +833,33 @@ assert.match(await pg.evaluate(() => window.__ultimoHtml), /TUSS \/ SUS/);
 assert.match(await pg.evaluate(() => window.__ultimoHtml), /JOSÉ DA CONCEIÇÃO/);   // pedido de exames impresso: nome em MAIÚSCULAS
 await pg.click('#btn-cancel-lab');
 step('exames de laboratório: salva com o paciente, sem modelos da unidade; salvar duas vezes não duplica');
+assert.ok(await pg.evaluate(() => !document.body.classList.contains('lab-page-on')));   // fechar devolve o módulo
+
+// Página inteira, "meus mais pedidos", Enter na busca, sigla, erro de digitação e CID-10
+await pg.fill('#ex-paciente', 'José da Conceição');
+await pg.click('#btn-novo-exame-lab');
+await pg.locator('#lab-exam-modal-overlay').waitFor();
+await pg.locator('#lab-mais-pedidos button', { hasText: 'Hemograma Completo' }).waitFor();   // veio do histórico salvo acima
+await pg.locator('#lab-mais-pedidos button', { hasText: 'Hemograma Completo' }).click();
+assert.equal(await pg.evaluate(() => window.__prescricao.examModal.selectedExams.length), 1);
+await pg.locator('#lab-mais-pedidos button', { hasText: 'Hemograma Completo' }).click();   // de novo: não repete
+assert.equal(await pg.evaluate(() => window.__prescricao.examModal.selectedExams.length), 1);
+await pg.click('#lab-exam-search'); await pg.keyboard.type('EAS'); await pg.keyboard.press('Enter');
+assert.match(await pg.evaluate(() => window.__prescricao.examModal.selectedExams.at(-1).name), /urina rotina/i);   // sigla: Enter adiciona o primeiro
+assert.equal(await pg.inputValue('#lab-exam-search'), '');
+assert.equal(await pg.evaluate(() => document.activeElement?.id), 'lab-exam-search');   // o cursor continua na busca
+await pg.fill('#lab-exam-search', 'hemogrma');
+await pg.locator('#lab-search-results', { hasText: 'Mostrando resultados para' }).waitFor();   // erro de digitação
+await pg.evaluate(() => { globalThis.__fs.set('official_cid10_catalog/J189', { code: 'J18.9', name: 'Pneumonia não especificada', search_terms: ['pneumonia', 'nao', 'especificada'] }); });
+await pg.fill('#lab-cid-busca', 'pneumonia');
+await pg.locator('#lab-cid-lista [data-i]', { hasText: 'J18.9' }).waitFor();
+await pg.locator('#lab-cid-lista [data-i]', { hasText: 'J18.9' }).dispatchEvent('mousedown');
+assert.match(await pg.inputValue('#lab-justification'), /CID-10 J18\.9/);
+assert.ok(await pg.locator('#lab-justification').isVisible() && await pg.locator('#lab-obs').isVisible());   // sempre à vista
+await pg.mouse.click(2, 300);   // clicar fora do cartão não fecha nem perde o pedido
+assert.equal(await pg.locator('#lab-exam-modal-overlay').count(), 1);
+await pg.click('#btn-cancel-lab');
+step('exames de laboratório: página inteira, mais pedidos, Enter, sigla, erro de digitação e CID-10');
 
 await pg.fill('#ex-paciente', 'José da Conceição');   // a lista foi redesenhada ao salvar: o campo voltou vazio
 await pg.click('#btn-novo-exame-img');
@@ -1076,7 +1105,7 @@ await aba('Exames');
 await pg.fill('#ex-paciente', 'José da Conceição');
 await pg.click('#btn-novo-exame-lab');
 await pg.locator('#lab-exam-modal-overlay').waitFor();
-await pg.fill('#lab-exam-search', 'exame de teste 2');
+await pg.fill('#lab-exam-search', '40300002');
 await pg.locator('#lab-search-results label', { hasText: 'SUS 0202019999' }).first().waitFor();
 await pg.fill('#lab-exam-search', 'segundo');   // apelido acha o exame
 await pg.locator('#lab-search-results label', { hasText: 'Exame dois' }).first().waitFor();

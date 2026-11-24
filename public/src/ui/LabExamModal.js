@@ -13,9 +13,12 @@ import { escapeHtml as esc } from '../utils/escapeHtml.js';
 import { LAB_FREQUENTES, LAB_CATALOGO } from '../data/examesLabTuss.js';
 import { catalogoParaTelas } from '../services/catalogoExamesService.js';
 import { buscarPacotes, textoIndicacao } from '../utils/examesCatalogo.js';
-import { perguntar, avisarErro } from './dialogos.js';
+import { perguntar, avisarErro, pedirTexto } from './dialogos.js';
 import { abrirModelosExame } from './ModelosExameDialog.js';
 import { juntarItens } from '../utils/modelosExames.js';
+import { buscarExames, montarVocabulario, maisPedidos } from '../utils/buscaExames.js';
+import { searchCid10 } from '../services/cid10SearchService.js';
+import { inserirCidNaJustificativa } from '../utils/cidPedido.js';
 
 // ─── Catálogo de exames com código TUSS (ANS) e SUS (SIGTAP) ────────────────
 // Dados gerados da tabela oficial por scripts/gerarExamesTuss.py (public/src/data/examesLabTuss.js).
@@ -24,6 +27,7 @@ const _mk = (category) => ([tuss, name, sus, susNome, nomeTuss, apelidos]) => ({
 let LAB_EXAM_CATEGORIES = {};
 let LAB_RESTO = [];
 let LAB_PACOTES = [];      // pacotes do Super Admin (um nome que adiciona vários exames)
+let VOCAB = new Map();     // palavras do catálogo (para corrigir erro de digitação na busca)
 let ALL_EXAMS_FLAT = [];   // lista plana (frequentes primeiro) com termos de busca normalizados: nome, código TUSS e código SUS
 
 /** Troca o catálogo em uso (embutido ou o publicado pelo Super Admin em exam_catalog/lab). */
@@ -35,6 +39,7 @@ function aplicarCatalogoLab(frequentes, resto, pacotes = []) {
         ...Object.values(LAB_EXAM_CATEGORIES).flat(),
         ...resto.map(_mk('Catálogo TUSS')),
     ].map(e => ({ ...e, _search: _normalize(e.name + ' ' + e.nomeTuss + ' ' + e.apelidos + ' ' + (e.susNome || '')) + ' ' + e.tuss + ' ' + (e.sus || '') }));
+    VOCAB = montarVocabulario(ALL_EXAMS_FLAT);
 }
 
 /** Normalize string for accent-insensitive search */
@@ -395,9 +400,9 @@ export class LabExamModal {
 
         const html = `
         <div id="lab-exam-modal-overlay" class="fixed inset-0 bg-black bg-opacity-50 flex justify-center items-center z-[75] backdrop-blur-sm">
-            <div class="bg-white rounded-xl shadow-2xl w-full max-w-4xl max-h-[92vh] flex flex-col overflow-hidden border border-gray-200 relative">
+            <div id="lab-exam-card" class="bg-white rounded-xl shadow-2xl w-full max-w-4xl max-h-[92vh] flex flex-col overflow-hidden border border-gray-200 relative">
                 <!-- Header -->
-                <div class="bg-teal-600 text-white p-4 flex justify-between items-center flex-shrink-0">
+                <div id="lab-exam-header" class="bg-teal-600 text-white p-4 flex justify-between items-center flex-shrink-0">
                     <div>
                         <h2 class="text-lg font-bold">🔬 Solicitação de Exames Laboratoriais</h2>
                         <p class="text-sm opacity-90 text-teal-100">Paciente: <strong>${this.patientData?.name || 'N/D'}</strong></p>
@@ -408,15 +413,19 @@ export class LabExamModal {
                     </div>
                 </div>
 
-                <div class="flex-1 overflow-y-auto p-4 grid grid-cols-1 lg:grid-cols-2 gap-4 bg-gray-50">
+                <div id="lab-exam-body" class="flex-1 overflow-y-auto p-4 grid grid-cols-1 lg:grid-cols-2 gap-4 bg-gray-50">
 
                     <!-- LEFT: Exam Picker -->
                     <div class="flex flex-col gap-3">
+                        <div id="lab-mais-pedidos-box" class="hidden bg-white rounded-lg border border-gray-200 p-3">
+                            <h3 class="text-xs font-bold text-gray-600 uppercase mb-2">⭐ Meus mais pedidos <span class="font-normal normal-case text-gray-400">(clique para adicionar)</span></h3>
+                            <div id="lab-mais-pedidos" class="flex flex-wrap gap-1.5"></div>
+                        </div>
                         <!-- Search by name or TUSS code -->
                         <div class="bg-white rounded-lg border border-gray-200 p-3">
                             <h3 class="text-xs font-bold text-gray-600 uppercase mb-2">Busca por Nome, Código TUSS ou SUS</h3>
                             <input type="text" id="lab-exam-search" oninput="window._labModalSearch(this.value)"
-                                placeholder="Ex: hemograma, 40304361, 0202020380, tireoide..."
+                                placeholder="Ex: hemograma, TSH, EAS, 40304361, tireoide… (Enter adiciona o primeiro)" autocomplete="off"
                                 class="w-full border border-gray-300 rounded-lg p-2 text-sm focus:ring-2 focus:ring-teal-500 outline-none">
                             <p class="text-[10px] text-gray-400 mt-1">Catálogo TUSS (ANS) com ${LAB_RESTO.length + Object.values(LAB_EXAM_CATEGORIES).flat().length} exames e código SUS (SIGTAP) quando há correspondência segura.</p>
                             <div id="lab-search-results" class="mt-2 max-h-56 overflow-y-auto space-y-1"></div>
@@ -448,7 +457,7 @@ export class LabExamModal {
                     </div>
 
                     <!-- RIGHT: Selected List + Options -->
-                    <div class="flex flex-col gap-3">
+                    <div id="lab-coluna-direita" class="flex flex-col gap-3">
                         <!-- Selected exams -->
                         <div class="bg-white rounded-lg border border-gray-200 p-3 flex-1">
                             <div class="flex justify-between items-center mb-2">
@@ -470,6 +479,11 @@ export class LabExamModal {
                                 <input type="text" id="lab-justification"
                                     class="w-full border border-gray-300 rounded-lg p-2 text-sm focus:ring-2 focus:ring-teal-500 outline-none"
                                     placeholder="Ex: Investigação diagnóstica / J18.9">
+                                <div class="relative mt-1">
+                                    <input type="text" id="lab-cid-busca" autocomplete="off" placeholder="🔎 Buscar CID-10 (código ou nome) e inserir na justificativa"
+                                        class="w-full border border-gray-200 rounded-lg p-1.5 text-xs focus:ring-2 focus:ring-teal-500 outline-none">
+                                    <div id="lab-cid-lista" class="hidden absolute left-0 right-0 z-20 mt-1 max-h-52 overflow-y-auto border border-gray-200 rounded-lg bg-white shadow"></div>
+                                </div>
                             </div>
                             <div>
                                 <label class="text-xs font-bold text-gray-600 block mb-1">Destino</label>
@@ -495,7 +509,7 @@ export class LabExamModal {
                 </div>
 
                 <!-- Footer -->
-                <div class="bg-white border-t border-gray-200 p-4 flex justify-end gap-3 flex-shrink-0">
+                <div id="lab-exam-footer" class="bg-white border-t border-gray-200 p-4 flex justify-end gap-3 flex-shrink-0">
                     <button id="btn-cancel-lab" class="px-4 py-2 text-sm font-bold text-gray-600 hover:bg-gray-100 rounded transition">Cancelar</button>
                     <button id="btn-save-print-lab" class="px-5 py-2 bg-teal-600 hover:bg-teal-700 text-white text-sm font-bold rounded shadow transition flex items-center gap-2">
                         🖨️ Salvar e Imprimir
@@ -537,6 +551,10 @@ export class LabExamModal {
                 obterEstado: () => ({ itens: this.selectedExams, justification: this.container.querySelector('#lab-justification')?.value.trim() || '', obs: this.container.querySelector('#lab-obs')?.value.trim() || '' }),
                 aplicar: (m) => this._aplicarModeloPessoal(m),
             }));
+            // Página inteira, como a receita, o atestado e o pedido de imagem (CSS em prescricao.html); volta ao fechar
+            document.body.classList.add('lab-page-on');
+            window.scrollTo(0, 0);
+            this._carregarMaisPedidos();
             // Sem unidade não há laboratório "interno": o pedido sai sempre como externo (o bloco Destino some)
             const ext = this.container.querySelector('input[name="lab-destination"][value="externo"]');
             if (ext) { ext.checked = true; ext.closest('label')?.parentElement?.parentElement?.classList.add('hidden'); }
@@ -572,11 +590,9 @@ export class LabExamModal {
             if (!container) return;
             if (!term.trim()) { container.innerHTML = ''; return; }
 
-            const normalizedTerm = _normalize(term);
-            const palavras = normalizedTerm.split(/\s+/).filter(Boolean);
-            const todos = ALL_EXAMS_FLAT.filter(e => palavras.every(p => e._search.includes(p)));
-            const results = todos.slice(0, 60);
-
+            const { achados: results, total, corrigidoPara } = buscarExames(ALL_EXAMS_FLAT, term, { vocab: VOCAB, limite: 60 });
+            const todos = { length: total };
+            this._ultimosAchados = results;
             const pacotes = buscarPacotes(LAB_PACOTES, term);
             const porTuss = new Map(ALL_EXAMS_FLAT.map(e => [e.tuss, e]));
             const htmlPacotes = pacotes.map(pk => `
@@ -588,8 +604,9 @@ export class LabExamModal {
                 container.innerHTML = '<p class="text-xs text-gray-400 italic">Nenhum resultado no catálogo.</p>';
                 return;
             }
-            container.innerHTML = htmlPacotes + results.map(e => `
-                <label class="flex items-center gap-2 cursor-pointer text-xs text-gray-700 py-1.5 px-2 hover:bg-teal-50 rounded group">
+            const aviso = corrigidoPara ? `<p class="text-[10px] text-amber-700 px-2 py-1">Nada com "${esc(term)}". Mostrando resultados para <b>${esc(corrigidoPara)}</b>.</p>` : '';
+            container.innerHTML = aviso + htmlPacotes + results.map((e, i) => `
+                <label class="flex items-center gap-2 cursor-pointer text-xs text-gray-700 py-1.5 px-2 hover:bg-teal-50 rounded group${i === 0 ? ' bg-teal-50/60' : ''}" ${i === 0 ? 'data-primeiro' : ''}>
                     <input type="checkbox" value="${esc(e.name)}" data-cat="${esc(e.category)}" data-tuss="${e.tuss || ''}" data-sus="${e.sus || ''}" data-susnome="${esc(e.susNome || '')}" onchange="window._labModalToggle(this)" ${this.selectedExams.some(s => s.name === e.name && (s.tuss || '') === e.tuss) ? 'checked' : ''}>
                     <span class="flex-1" title="${esc(e.nomeTuss || '')}">${esc(e.name)}</span>
                     <span class="text-[9px] text-gray-400 font-mono group-hover:text-teal-600" title="${e.sus ? 'SUS (SIGTAP): ' + esc(e.susNome) : 'Sem código SUS no mapeamento'}">${e.tuss || ''}${e.sus ? ' · SUS ' + e.sus : ''}</span>
@@ -635,12 +652,12 @@ export class LabExamModal {
             this._refreshSelectedList();
         };
 
-        window._labEditObs = (idx) => {
+        window._labEditObs = async (idx) => {
             const item = this.selectedExams[idx];
             if (!item) return;
-            const obs = prompt('Observação para este exame:', item.observation || '');
-            if (obs !== null) {
-                item.observation = obs;
+            const obs = await pedirTexto('Observação para este exame', item.observation || '', { placeholder: 'Ex.: em jejum de 12 h' });
+            if (obs !== null && obs !== undefined) {
+                item.observation = String(obs).trim();
                 this._refreshSelectedList();
             }
         };
@@ -700,6 +717,88 @@ export class LabExamModal {
     }
 
     // ─────────────────────────────────────────────────────────────────
+    // MAIS PEDIDOS, ENTER NA BUSCA E CID-10
+    // ─────────────────────────────────────────────────────────────────
+
+    /** Exames que o médico mais pediu (do histórico de pedidos de laboratório), em botões de um clique. */
+    async _carregarMaisPedidos() {
+        try {
+            const { listarExamesRecentes } = await import('../services/medicoSoloService.js');
+            const registros = await listarExamesRecentes(this.userId, 200);
+            if (!this.container?.isConnected) return;
+            const lista = maisPedidos(registros, 8);
+            if (!lista.length) return;
+            this._maisPedidos = lista;
+            const box = this.container.querySelector('#lab-mais-pedidos-box');
+            this.container.querySelector('#lab-mais-pedidos').innerHTML = lista.map((e, i) =>
+                `<button type="button" data-mais="${i}" onclick="window._labMaisPedido(${i})" class="px-2.5 py-1 rounded-full border text-xs font-bold bg-teal-50 border-teal-200 text-teal-800 hover:bg-teal-600 hover:text-white transition" title="Pedido ${e.vezes}× · ${esc(e.name)}">${esc(e.name.length > 38 ? e.name.slice(0, 36) + '…' : e.name)}</button>`).join('');
+            box.classList.remove('hidden');
+            window._labMaisPedido = (i) => {
+                const e = this._maisPedidos?.[i];
+                if (!e) return;
+                if (this.selectedExams.some(x => x.name === e.name && (x.tuss || '') === e.tuss)) return Toast.info('Esse exame já está no pedido.');
+                this.selectedExams.push({ name: e.name, tuss: e.tuss, sus: e.sus, susNome: e.susNome, category: e.category, observation: '', isCustom: false });
+                this._refreshSelectedList();
+            };
+        } catch (e) { console.warn('[Exame] mais pedidos:', e?.message); }
+    }
+
+    /** Enter na busca adiciona o primeiro exame achado, limpa o campo e mantém o cursor nele (para digitar o próximo). */
+    _ligarBuscaEnter() {
+        const input = this.container.querySelector('#lab-exam-search');
+        if (!input) return;
+        input.addEventListener('keydown', (ev) => {
+            if (ev.key !== 'Enter') return;
+            ev.preventDefault();
+            const e = (this._ultimosAchados || [])[0];
+            if (!e) return;
+            if (this.selectedExams.some(x => x.name === e.name && (x.tuss || '') === (e.tuss || ''))) { Toast.info('Esse exame já está no pedido.'); return; }
+            this.selectedExams.push({ name: e.name, tuss: e.tuss || '', sus: e.sus || '', susNome: e.susNome || '', category: e.category, observation: '', isCustom: false });
+            this._refreshSelectedList();
+            input.value = ''; this._ultimosAchados = [];
+            const res = this.container.querySelector('#lab-search-results'); if (res) res.innerHTML = '';
+            input.focus();
+        });
+    }
+
+    /** Busca CID-10 no catálogo oficial; escolher insere o código na justificativa (o médico edita). */
+    _ligarCid() {
+        const input = this.container.querySelector('#lab-cid-busca');
+        const lista = this.container.querySelector('#lab-cid-lista');
+        if (!input || !lista) return;
+        let timer = null; let seq = 0;
+        const fechar = () => { seq++; lista.classList.add('hidden'); };
+        input.addEventListener('input', () => {
+            clearTimeout(timer);
+            const termo = input.value.trim();
+            if (termo.length < 3) return fechar();
+            const meu = ++seq;
+            timer = setTimeout(async () => {
+                let achados = [];
+                try { achados = await searchCid10(termo); } catch (e) { console.warn('[Exame] CID-10:', e); }
+                if (meu !== seq) return;
+                lista.innerHTML = achados.length
+                    ? achados.map((c, i) => `<div class="px-3 py-1.5 hover:bg-teal-50 cursor-pointer border-b border-gray-100 text-xs" data-i="${i}"><b class="font-mono text-teal-700">${esc(c.code)}</b> ${esc(c.name)}</div>`).join('')
+                    : '<p class="px-3 py-2 text-xs text-gray-400 italic">Nenhum CID encontrado.</p>';
+                lista._achados = achados;
+                lista.classList.remove('hidden');
+            }, 250);
+        });
+        lista.addEventListener('mousedown', (ev) => {
+            const linha = ev.target.closest('[data-i]');
+            if (!linha) return;
+            ev.preventDefault();
+            const cid = lista._achados[Number(linha.dataset.i)];
+            const just = this.container.querySelector('#lab-justification');
+            if (just) just.value = inserirCidNaJustificativa(just.value, cid);
+            input.value = '';
+            fechar();
+        });
+        input.addEventListener('blur', () => setTimeout(fechar, 150));
+        input.addEventListener('keydown', (ev) => { if (ev.key === 'Escape') fechar(); });
+    }
+
+    // ─────────────────────────────────────────────────────────────────
     // EVENT BINDINGS
     // ─────────────────────────────────────────────────────────────────
 
@@ -707,17 +806,21 @@ export class LabExamModal {
         const close = () => {
             delete window._labModalToggle; delete window._labModalSearch;
             delete window._labRemoveSelected; delete window._labMoveItem;
-            delete window._labEditObs; delete window._labDragStart; delete window._labDrop;
+            delete window._labEditObs; delete window._labDragStart; delete window._labDrop; delete window._labMaisPedido;
+            document.body.classList.remove('lab-page-on');
             this.container.remove();
         };
         this.container.querySelector('#btn-close-lab-modal').onclick = close;
         this.container.querySelector('#btn-cancel-lab').onclick = close;
-        this.container.querySelector('#lab-exam-modal-overlay').onclick = (e) => { if (e.target.id === 'lab-exam-modal-overlay') close(); };
+        this.container.querySelector('#lab-exam-modal-overlay').onclick = (e) => { if (e.target.id === 'lab-exam-modal-overlay' && !this.soloMode) close(); };   // em página inteira, clicar ao lado não pode perder o pedido
 
         // Save buttons
         this.container.querySelector('#btn-save-lab').onclick = () => this._handleSave(false, close);
         this.container.querySelector('#btn-save-print-lab').onclick = () => this._handleSave(true, close);
         if (this.soloMode) import('./PrintUtils.js').then(({ PrintUtils }) => PrintUtils.inserirBotaoEnviar(this.container.querySelector('#btn-save-print-lab'), () => this._handleSave(true, close, true)));
+
+        this._ligarBuscaEnter();
+        this._ligarCid();
 
         // Custom exam with optional TUSS
         const customInput = this.container.querySelector('#lab-custom-exam-input');
