@@ -277,3 +277,6 @@ Só no módulo do médico (`LabExamModal` com `soloMode`; a unidade continua com
 - A observação de cada exame agora usa SweetAlert2 (`pedirTexto`), não `prompt()`.
 - Ainda **não** feito (precisa de decisão clínica do João): usar pedido anterior como base, aviso de exame pedido há pouco tempo, rascunho automático, orientações de preparo/jejum, sugestão de exames pelo CID, urgência.
 Testes: `node --test public/src/utils/buscaExames.test.mjs`; navegador: passo "página inteira, mais pedidos, Enter, sigla, erro de digitação e CID-10" em `tests/browser/prescricaoMedico.e2e.mjs`. Só **hosting**.
+
+## Impressão que passa de uma folha: margem em toda página (novembro/2026)
+Pedidos de exames (laboratório e imagem) e prescrição hospitalar usam `PrintUtils.getSharedPrintStyles()`. Antes a margem era `padding` da `.sheet` (só na 1ª e na última página): ao passar de uma folha, o conteúdo encostava na borda e a assinatura caía sozinha no topo da 2ª página. Agora a margem (15 mm × 20 mm) vem do `@page` e vale em **todas** as páginas; na impressão a `.sheet` vira bloco simples; o cabeçalho da tabela se repete a cada página, linhas, caixas, assinatura e rodapé não são cortados no meio, e títulos ficam com o que vem depois. Conferido gerando PDF com 14, 40 e 90 exames. A receita (2 vias, paisagem) tem paginação própria (`printPagination.js`) e não mudou.
