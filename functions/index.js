@@ -3640,18 +3640,33 @@ exports.criarLinkDocumento = onCall({ secrets: [resendKey], region: 'southameric
     });
     if (!allowed) throw new HttpsError('resource-exhausted', 'Muitos envios seguidos. Aguarde um minuto.');
 
-    const token = envioLinks.novoToken();
     const senha = envioLinks.novaSenha();
-    const id = envioLinks.idDoToken(token);
     const agora = Date.now();
     const expira = envioLinks.expiraEm(data.dias, agora);
-    const storagePath = `envios/${uid}/${id}.pdf`;
-    await getStorage().bucket().file(storagePath).save(Buffer.from(data.pdfBase64, 'base64'), { contentType: 'application/pdf', resumable: false });
-    await db.collection('envio_links').doc(id).set({
-        uid, tipo: data.tipo, pacienteId: String(data.pacienteId || '').slice(0, 80), storagePath,
-        senha: envioLinks.hashCodigo(senha), criadoEm: FieldValue.serverTimestamp(), criadoEm_ms: agora, expiraEm_ms: expira,
-        tentativasErradas: 0, acessos: 0, revogado: false,
-    });
+    // create() falha se o id já existir: com token curto, uma colisão (muito rara) nunca sobrescreve outro link.
+    let token, id, storagePath, reservado = false;
+    for (let i = 0; i < 5 && !reservado; i++) {
+        token = envioLinks.novoToken();
+        id = envioLinks.idDoToken(token);
+        storagePath = `envios/${uid}/${id}.pdf`;
+        try {
+            await db.collection('envio_links').doc(id).create({
+                uid, tipo: data.tipo, pacienteId: String(data.pacienteId || '').slice(0, 80), storagePath,
+                senha: envioLinks.hashCodigo(senha), criadoEm: FieldValue.serverTimestamp(), criadoEm_ms: agora, expiraEm_ms: expira,
+                tentativasErradas: 0, acessos: 0, revogado: false,
+            });
+            reservado = true;
+        } catch (e) {
+            if (e.code !== 6 && !/already exists/i.test(String(e.message))) throw e;
+        }
+    }
+    if (!reservado) throw new HttpsError('internal', 'Não foi possível criar o link. Tente novamente.');
+    try {
+        await getStorage().bucket().file(storagePath).save(Buffer.from(data.pdfBase64, 'base64'), { contentType: 'application/pdf', resumable: false });
+    } catch (e) {
+        await db.collection('envio_links').doc(id).delete().catch(() => {});
+        throw e;
+    }
     const link = envioLinks.linkDoToken(token);
 
     let email = { enviado: false };

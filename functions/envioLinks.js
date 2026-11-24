@@ -17,9 +17,10 @@ const clean = (s) => String(s ?? '').replace(/\s+/g, ' ').trim();
 const sha256Hex = (s) => crypto.createHash('sha256').update(s).digest('hex');
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
-/** Token do link: 256 bits, base64url (43 caracteres). */
-const novoToken = () => crypto.randomBytes(32).toString('base64url');
-const tokenValido = (t) => /^[A-Za-z0-9_-]{43}$/.test(String(t || ''));
+/** Token do link: 10 letras/números (~59 bits), sem caracteres parecidos. Chutar um token exigiria bilhões de tentativas e o servidor limita por IP; além disso o PDF só abre com a senha. Links antigos (43 caracteres) continuam valendo. */
+const ALFABETO_TOKEN = 'abcdefghijkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+const novoToken = () => Array.from({ length: 10 }, () => ALFABETO_TOKEN[crypto.randomInt(ALFABETO_TOKEN.length)]).join('');
+const tokenValido = (t) => /^[A-Za-z0-9]{10}$/.test(String(t || '')) || /^[A-Za-z0-9_-]{43}$/.test(String(t || ''));
 /** O id do documento no banco é o hash do token: quem lê o banco não consegue montar o link. */
 const idDoToken = (token) => sha256Hex('envio:' + token);
 const linkDoToken = (token, base = BASE_URL) => base + token;
