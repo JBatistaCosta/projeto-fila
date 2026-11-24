@@ -80,7 +80,7 @@ await pg.route('https://www.gstatic.com/firebasejs/**', (route) => {
 await pg.route(/mathjs/, (route) => route.fulfill({ contentType: 'text/javascript', body: 'export const create = () => ({ evaluate: () => 0, import() {}, parse: () => ({ compile: () => ({ evaluate: () => 0 }) }) }); export const all = {};' }));
 await pg.route(/^https:\/\/(cdn\.jsdelivr\.net\/npm\/(?!mathjs)|cdnjs\.cloudflare\.com|fonts\.)/, (route) => route.abort());
 // SweetAlert2 (avisos de erro) também vem de CDN: substituto que só registra a chamada
-await pg.route(/sweetalert2/, (route) => route.fulfill({ contentType: 'text/javascript', body: 'window.Swal = { fire: (o) => { (window.__swal ||= []).push(o); return Promise.resolve({}); } };' }));
+await pg.route(/sweetalert2/, (route) => route.fulfill({ contentType: 'text/javascript', body: `window.Swal = { fire: async (o) => { (window.__swal ||= []).push(o); if (!o.showCancelButton) return { isConfirmed: true }; return { isConfirmed: await window.__swalDecide((o.title || '') + ' | ' + String(o.html || o.text || '').replace(/<[^>]+>/g, '')) }; } };` }));
 // Quill (editor do atestado) também vem de CDN: substituto mínimo, só com o que o editor usa
 await pg.route(/quill\.js/, (route) => route.fulfill({ contentType: 'text/javascript', body: `window.Quill = class { constructor(el) { this.root = document.createElement('div'); el.appendChild(this.root); }
   on() {} getText() { return this.root.textContent + '\\n'; } setText(t) { this.root.textContent = t; } insertText(i, t) { this.root.textContent += t; } getSelection() { return null; } getModule() { return {}; } focus() {}
@@ -88,6 +88,8 @@ await pg.route(/quill\.js/, (route) => route.fulfill({ contentType: 'text/javasc
 const errors = []; pg.on('pageerror', e => errors.push(e.message));
 globalThis.__recusar = 0; globalThis.__perguntou = 0;   // o teste pode pedir para recusar a próxima pergunta do navegador
 pg.on('dialog', d => { globalThis.__perguntou++; if (globalThis.__recusar > 0) { globalThis.__recusar--; return d.dismiss(); } return d.accept(); });
+globalThis.__ultimaPergunta = ''; globalThis.__responder = null;   // as perguntas agora são do SweetAlert2: o teste decide a resposta aqui
+await pg.exposeFunction('__swalDecide', (msg) => { globalThis.__ultimaPergunta = msg; globalThis.__perguntou++; if (globalThis.__responder) return globalThis.__responder(msg); if (globalThis.__recusar > 0) { globalThis.__recusar--; return false; } return true; });
 pg.setDefaultTimeout(6000);
 let n = 0; const step = (t) => console.log(`ok ${++n} - ${t}`);
 const buscar = async (t) => { if (await pg.locator('#btn-fechar-pac').count()) await pg.click('#btn-fechar-pac'); await pg.fill('#busca-pac', t); await pg.press('#busca-pac', 'Enter'); await pg.waitForFunction(() => !document.querySelector('#lista-pac')?.textContent.includes('Buscando')); };   // a lista só aparece com Enter/Buscar
@@ -267,11 +269,11 @@ await pg.fill('#pc-name', 'Jose da Conceicao'); await pg.fill('#pc-birth', '2020
 await pg.locator('#pc-tel').pressSequentially('85999998888');
 assert.equal(await pg.inputValue('#pc-tel'), '(85) 99999-8888');
 let avisou = '';
-pg.removeAllListeners('dialog'); pg.on('dialog', d => { avisou = d.message(); d.dismiss(); });
+globalThis.__responder = (m) => { avisou = m; return false; };
 await pg.click('#btn-salvar-pac'); await pg.waitForTimeout(300);
 assert.match(avisou, /mesma pessoa/); assert.match(avisou, /mesmo CPF/);
 assert.equal((await fs_('user_profiles/u1/pacientes/')).length, 14);   // recusou: nada novo (12 do teste de paginação)
-pg.removeAllListeners('dialog'); pg.on('dialog', d => { globalThis.__perguntou++; if (globalThis.__recusar > 0) { globalThis.__recusar--; return d.dismiss(); } return d.accept(); });
+globalThis.__responder = null;
 step('duplicata avisa e, se o médico recusa, não grava');
 await pg.click('#btn-fechar-pac');
 await buscar('jose conceicao'); await pg.locator('#lista-pac .local', { hasText: 'José' }).click(); await pg.click('#btn-arquivar-pac');
@@ -1116,6 +1118,17 @@ await pg.click('#btn-duplicados');
 await pg.locator('text=Possíveis duplicados').waitFor();
 assert.ok((await pg.locator('[data-abrir-pac="dupA"]').count()) === 1 && (await pg.locator('[data-abrir-pac="dupB"]').count()) === 1);
 step('Buscar duplicados lista o grupo');
+
+// Paginação em todas as listas: "Envios ao paciente" na ficha passa de 10 por página
+await pg.evaluate(() => { for (let i = 0; i < 12; i++) globalThis.__fs.set('user_profiles/u1/envios_documentos/pg' + i, { pacienteId: 'dupA', pacienteNome: 'Dulce Teste Ramos', tipo: 'receita', canal: 'link', contato: '', linkId: '', expiraEm_ms: 0, enviado_em_ms: 1700000000000 + i * 1000 }); });
+await pg.click('[data-abrir-pac="dupA"]');
+await pg.locator('[data-pager="enviosPac"]').waitFor();
+assert.equal(await pg.locator('h2:has-text("Envios ao paciente") ~ .hist').count(), 10);
+assert.match(await pg.locator('[data-pager="enviosPac"]').textContent(), /1–10 de 12 · página 1\/2/);
+await pg.click('[data-pag="enviosPac:2"]');
+assert.equal(await pg.locator('h2:has-text("Envios ao paciente") ~ .hist').count(), 2);
+step('paginação: envios da ficha do paciente (10 por página)');
+await pg.click('#btn-fechar-pac').catch(() => {});
 await pg.uncheck('[data-dup-motivo="nomeNasc"]');
 await pg.waitForFunction(() => !document.querySelector('[data-abrir-pac="dupA"]'));
 await pg.click('#btn-fechar-dup');

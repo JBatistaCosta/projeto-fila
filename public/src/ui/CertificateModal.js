@@ -17,6 +17,7 @@ import { idadeParaTexto } from '../utils/idade.js';
 import { caminhoModelosAtestado, montarExportacaoAtestado, lerImportacaoAtestado, juntarCid } from '../utils/modelosAtestado.js';
 import { nomeLivre } from '../utils/modelosReceita.js';
 import { searchCid10 } from '../services/cid10SearchService.js';
+import { perguntar, avisarErro } from './dialogos.js';
 
 // ── Format customizado de espaçamento entre linhas ──────────────────────────
 // Quill não tem "line-height" nativo. Registra um StyleAttributor de bloco uma
@@ -363,11 +364,11 @@ export class CertificateModal {
     }
 
     /** Médico sem unidade: ao escolher o tipo do documento, troca o texto inicial (pergunta antes se o texto já foi editado). */
-    trocarTextoDoTipo() {
+    async trocarTextoDoTipo() {
         if (!this.soloMode) return;
         const titulo = this.container.querySelector('#cert-title-text')?.value;
         if (this.isManuallyEdited) {
-            if (!window.confirm('Trocar o texto pelo modelo deste tipo de documento? O texto atual será perdido.')) return;
+            if (!(await perguntar('Trocar o texto?', 'Trocar o texto pelo modelo deste tipo de documento? O texto atual será perdido.', { confirmar: 'Trocar', perigo: true }))) return;
             this.isManuallyEdited = false;
         }
         this.generateDefaultText();
@@ -463,9 +464,9 @@ export class CertificateModal {
         const titlePreset = this.container.querySelector('#cert-title-preset');
         const titleText = this.container.querySelector('#cert-title-text');
         if (titlePreset && titleText) {
-            titlePreset.addEventListener('change', () => {
+            titlePreset.addEventListener('change', async () => {
                 titleText.value = titlePreset.value;
-                this.trocarTextoDoTipo();
+                await this.trocarTextoDoTipo();
                 this.updatePreviewIfActive();
             });
             titleText.addEventListener('input', () => this.updatePreviewIfActive());

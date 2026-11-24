@@ -77,6 +77,7 @@ import { bindCidSearch } from './CidSearch.js';
 import { searchCid10 } from '../services/cid10SearchService.js';
 import { openPrintDocumentsDialog } from './PrintDocumentsDialog.js';
 import { buildEmissionPayload, attachCodes, emitirDocumentos, qrDataUrl, mergeDocumentos } from '../services/receitaEmissionService.js';
+import { perguntar, avisarErro } from './dialogos.js';
 
 export class PrescriptionModal {
     constructor(firebaseUserId) {
@@ -659,10 +660,10 @@ export class PrescriptionModal {
     }
 
     /** Esvazia a receita em montagem (itens e rascunho); dados do paciente ficam. Pede confirmação. */
-    clearPrescription() {
+    async clearPrescription() {
         if (!this.items.length) return Toast.info('A receita já está vazia.');
         const n = this.items.length;
-        if (!confirm(`Limpar a receita? Os ${n} ${n === 1 ? 'item será removido' : 'itens serão removidos'}. Os dados do paciente continuam. Não dá para desfazer.`)) return;
+        if (!(await perguntar('Limpar a receita?', `Os ${n} ${n === 1 ? 'item será removido' : 'itens serão removidos'}. Os dados do paciente continuam. Não dá para desfazer.`, { confirmar: 'Sim, limpar', perigo: true }))) return;
         this.items = [];
         this.refreshList();
         Toast.success('Receita limpa.');
@@ -2058,7 +2059,7 @@ export class PrescriptionModal {
         if (!this._posology) return;
         const confirmFn = async () => window.RegexUI?.confirm
             ? window.RegexUI.confirm('Substituir posologia', 'O campo de posologia já tem texto. Substituir pelo texto gerado?', { confirmText: 'Substituir' })
-            : window.confirm('O campo de posologia já tem texto. Substituir pelo texto gerado?');
+            : perguntar('Substituir posologia', 'O campo de posologia já tem texto. Substituir pelo texto gerado?', { confirmar: 'Substituir' });
         const r = await this._posology.regenerate(confirmFn);
         if (!r.ok && r.message) Toast.info(r.message);
     }
@@ -2559,7 +2560,7 @@ export class PrescriptionModal {
             this.notifyIssued(enviar ? 'enviada' : 'impressa', { tipos: (documents || []).map(d => d.printType) });
         } else {
             console.error("Classe PrescriptionView não encontrada!");
-            alert("Erro interno: Visualizador de impressão não configurado.");
+            avisarErro('Erro interno', 'Visualizador de impressão não configurado.');
         }
     }
 

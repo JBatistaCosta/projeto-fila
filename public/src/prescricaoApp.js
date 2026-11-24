@@ -30,6 +30,7 @@ import { aprimorarCampoData, primeiraDataInvalida } from './ui/CampoData.js';
 import { validarPaciente, normalizarPaciente, buscarPacientes, buscaPacienteValida, acharPorNome, idadeTexto, dataBR, registroReceita, registroAtestado, registroExame, nomesDosExames, resumoItens, incluirUsoContinuo, resolverUsoContinuo, editarUsoContinuo, acharDuplicatas, buscarGruposDuplicatas, MOTIVOS_DUPLICATA, atualizarDatasMedidas, avisoPesoAntigo, MINIMOS_ABA, detalhePaciente, cpfParaExibir, formatarNomePessoa, modoNomeImpressao } from './utils/pacientesMedico.js';
 import { ligarMascara } from './ui/MascaraCampo.js';
 import { paginar } from './utils/paginacao.js';
+import { perguntar } from './ui/dialogos.js';
 
 const CHAVE_LOCAL = 'prescricao_local_id';
 const el = (id) => document.getElementById(id);
@@ -46,7 +47,7 @@ const imgForm = () => ({ esquerda: { file: null, remover: false }, direita: { fi
 const LIMITE_HISTORICO = 500;   // receitas carregadas por vez; a tela mostra 10 por página
 const app = {
     user: null, profissional: {}, locais: [], localId: '', editandoId: null,
-    aba: 'receita', imgForm: imgForm(), pacientes: [], busca: '', buscaAplicada: '', revelar: false, verArquivados: false, dup: null, resultados: null, buscando: false, pacienteSel: null, ucEditando: null, historico: [], recentes: [], pag: { pacientes: 1, recentes: 1, historico: 1, atestados: 1, atestadosPac: 1, exames: 1, examesPac: 1, envios: 1 },
+    aba: 'receita', imgForm: imgForm(), pacientes: [], busca: '', buscaAplicada: '', revelar: false, verArquivados: false, dup: null, resultados: null, buscando: false, pacienteSel: null, ucEditando: null, historico: [], recentes: [], pag: { pacientes: 1, recentes: 1, historico: 1, atestados: 1, atestadosPac: 1, exames: 1, examesPac: 1, envios: 1, enviosPac: 1, locais: 1, uc: 1, dup: 1 },
     atestados: [], atestadosPac: [], exames: [], examesPac: [], enviosPac: [], envios: [], envStatus: {}, envFiltro: 'todos', envBusca: '', envCarregando: false,
 };
 window.__prescricao = app;   // alça de depuração e de teste; não é usada pela página
@@ -84,7 +85,8 @@ function htmlProfissional() {
 }
 
 function htmlLocais() {
-    const lista = app.locais.map(l => `
+    const pgLocais = paginar(app.locais, app.pag.locais);
+    const lista = pgLocais.itens.map(l => `
         <div class="local ${l.id === app.localId ? 'ativo' : ''}">
             <div><b>${esc(l.nome)}</b>
                 <span>${esc(l.endereco)}${l.cidade ? ' — ' + esc(l.cidade) : ''}${l.uf ? '/' + esc(l.uf) : ''}</span>
@@ -127,6 +129,7 @@ function htmlLocais() {
         <h2>Meus locais de atendimento</h2>
         <p class="ajuda">Servem só para personalizar o cabeçalho da receita (nome, endereço e telefone). Não dão acesso a nenhuma unidade.</p>
         ${lista || '<p class="ajuda">Nenhum local cadastrado ainda.</p>'}
+        ${navPaginas('locais', pgLocais)}
         ${form}
     </section>`;
 }
@@ -143,6 +146,13 @@ function htmlReceita() {
         ${htmlHistorico(app.recentes, true, 'recentes')}
     </section>`;
 }
+
+/** Navegação "‹ Anterior · de–até de total · Próxima ›" de uma lista paginada (os botões `data-pag="chave:página"` são tratados em ligar()). */
+const navPaginas = (chave, pg) => (pg.paginas > 1 ? `<div class="linhas" data-pager="${chave}">
+        <button class="btn" data-pag="${chave}:${pg.pagina - 1}" ${pg.pagina <= 1 ? 'disabled' : ''}>‹ Anterior</button>
+        <span style="font-size:12px;color:#475569">${pg.de}–${pg.ate} de ${pg.total} · página ${pg.pagina}/${pg.paginas}</span>
+        <button class="btn" data-pag="${chave}:${pg.pagina + 1}" ${pg.pagina >= pg.paginas ? 'disabled' : ''}>Próxima ›</button>
+    </div>` : '');
 
 const dataHora = (ms) => (ms ? new Date(ms).toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo', dateStyle: 'short', timeStyle: 'short' }) : '');
 const rotuloAcao = (a) => (a === 'copiada' ? 'Copiada em texto' : a === 'enviada' ? 'Enviada ao paciente' : 'Impressa');
@@ -176,7 +186,7 @@ const rotuloTipoEnvio = (t) => ({ receita: 'Receita', atestado: 'Atestado/declar
 function htmlEnvios(lista) {
     if (!lista.length) return '';
     return `<h2 style="margin-top:18px">Envios ao paciente</h2><p class="ajuda">Registro de que o médico abriu o envio (o sistema não sabe se a mensagem foi entregue ou lida).</p>`
-        + lista.slice(0, 20).map(e => `<div class="hist" style="padding:6px 0;font-size:13px"><b>${esc(dataHora(e.enviado_em_ms))}</b> · ${esc(rotuloTipoEnvio(e.tipo))} · ${esc(rotuloCanal(e.canal))}${e.contato ? ' · ' + esc(e.contato) : ''}${e.revogado ? ' · <i>link cancelado</i>' : (e.linkId && e.expiraEm_ms > Date.now() ? ` · vale até ${esc(new Date(e.expiraEm_ms).toLocaleDateString('pt-BR'))} <button class="btn" data-revogar-envio="${esc(e.id)}" style="padding:2px 8px">Revogar link</button>` : '')}</div>`).join('');
+        + paginar(lista, app.pag.enviosPac).itens.map(e => `<div class="hist" style="padding:6px 0;font-size:13px"><b>${esc(dataHora(e.enviado_em_ms))}</b> · ${esc(rotuloTipoEnvio(e.tipo))} · ${esc(rotuloCanal(e.canal))}${e.contato ? ' · ' + esc(e.contato) : ''}${e.revogado ? ' · <i>link cancelado</i>' : (e.linkId && e.expiraEm_ms > Date.now() ? ` · vale até ${esc(new Date(e.expiraEm_ms).toLocaleDateString('pt-BR'))} <button class="btn" data-revogar-envio="${esc(e.id)}" style="padding:2px 8px">Revogar link</button>` : '')}</div>`).join('') + navPaginas('enviosPac', paginar(lista, app.pag.enviosPac));
 }
 
 /** Atestados emitidos (todos ou de um paciente), 10 por página. */
@@ -292,7 +302,7 @@ async function carregarEnvios() {
 
 /** Revoga o link de um registro de envio (aba Envios ou ficha do paciente). */
 async function revogarEnvio(e) {
-    if (!e?.linkId || !confirm('Cancelar este link? O paciente não conseguirá mais abrir o documento e o PDF será apagado do servidor.')) return false;
+    if (!e?.linkId || !(await perguntar('Cancelar este link?', 'O paciente não conseguirá mais abrir o documento e o PDF será apagado do servidor.', { confirmar: 'Sim, cancelar link', perigo: true }))) return false;
     const r = await revogarLinkDocumento(e.linkId);
     if (!r.ok) { Toast.error('Não foi possível revogar: ' + r.error); return false; }
     await marcarEnvioRevogado(app.user.uid, e.linkId).catch(() => {});
@@ -351,10 +361,10 @@ async function pacientesParecidos(dados, ignorarId = '') {
 }
 
 /** Pergunta se salva mesmo havendo paciente parecido. `true` = pode salvar. */
-function confirmarSeDuplicado(iguais) {
+async function confirmarSeDuplicado(iguais) {
     if (!iguais.length) return true;
     const lista = iguais.slice(0, 3).map(({ p, motivo }) => `• ${p.name}${p.arquivado ? ' (arquivado)' : ''}${p.birthdate ? ', nasc. ' + dataBR(p.birthdate) : ''}${p.nomeMae ? ', mãe ' + p.nomeMae : ''} (${motivo})`).join('\n');
-    return confirm(`Já existe paciente que pode ser a mesma pessoa:\n${lista}\n\nSalvar mesmo assim, como outro paciente?`);
+    return perguntar('Já existe paciente parecido', `Pode ser a mesma pessoa:\n${lista}\n\nSalvar mesmo assim, como outro paciente?`, { confirmar: 'Salvar mesmo assim' });
 }
 
 /** Painel lateral de cadastro rápido (botão "Cadastrar paciente" do campo de paciente). Devolve o paciente salvo ou null se fechou. */
@@ -364,7 +374,7 @@ function cadastrarPacienteRapido(nome) {
             nome: String(nome || '').trim(),
             salvar: async (dados) => {
                 Object.assign(dados, atualizarDatasMedidas({}, dados));
-                if (!confirmarSeDuplicado(await pacientesParecidos(dados))) return null;
+                if (!(await confirmarSeDuplicado(await pacientesParecidos(dados)))) return null;
                 const id = await salvarPaciente(app.user.uid, dados, null);
                 const salvo = await atualizarPacienteCache(id);
                 Toast.success('Paciente cadastrado.');
@@ -435,8 +445,9 @@ function htmlListaPacientes() {
 function htmlDuplicados() {
     const d = app.dup;
     const filtros = Object.entries(MOTIVOS_DUPLICATA).map(([k, rotulo]) => `<label class="ajuda" style="margin:0 10px 0 0"><input type="checkbox" data-dup-motivo="${k}" ${d.motivos.includes(k) ? 'checked' : ''}> ${esc(rotulo)}</label>`).join('');
+    const pgDup = paginar(d.grupos, app.pag.dup);
     const lista = d.grupos.length
-        ? d.grupos.map((g) => `<div class="local" style="display:block"><div class="ajuda" style="margin:0 0 4px">${esc(g.motivos.join(' · '))}</div>${g.pacientes.map(linhaPaciente).join('')}</div>`).join('')
+        ? pgDup.itens.map((g) => `<div class="local" style="display:block"><div class="ajuda" style="margin:0 0 4px">${esc(g.motivos.join(' · '))}</div>${g.pacientes.map(linhaPaciente).join('')}</div>`).join('') + navPaginas('dup', pgDup)
         : '<p class="ajuda">Nenhum cadastro duplicado com esses filtros.</p>';
     return `<div class="card" style="margin:8px 0">
         <div class="linhas" style="justify-content:space-between;margin:0 0 6px"><b>Possíveis duplicados</b><button class="btn" id="btn-fechar-dup">Fechar</button></div>
@@ -462,16 +473,17 @@ async function recalcularDuplicados() {
 /** Lista de medicações de uso contínuo do paciente (alimentada pelo histórico de receitas). */
 function htmlUsoContinuo(p) {
     const lista = p.usoContinuo || [];
+    const pgUc = paginar(lista.map((item, n) => ({ item, n })), app.pag.uc);
     return `<h2 style="margin-top:18px">Medicações de uso contínuo</h2>
         <p class="ajuda">Para guardar uma, abra uma receita emitida abaixo e use "＋ Uso contínuo". Se o nome já estiver na lista, você escolhe qual posologia continua valendo. Use "Editar" para corrigir nome, posologia ou quantidade.</p>
-        ${lista.length ? lista.map((i, n) => (app.ucEditando === n
+        ${lista.length ? pgUc.itens.map(({ item: i, n }) => (app.ucEditando === n
             ? `<div class="local" data-uc-form="${n}"><div style="flex:1;display:grid;gap:6px">
                 <input id="uc-name" value="${esc(i.name)}" placeholder="Medicação">
                 <input id="uc-usage" value="${esc(i.usage)}" placeholder="Posologia (ex.: 1 comprimido de 12 em 12 horas)">
                 <input id="uc-total" value="${esc(i.total)}" placeholder="Quantidade (ex.: 60 comprimidos)"></div>
                 <div class="linhas"><button class="btn prim" data-salvar-uc="${n}">Salvar</button><button class="btn" data-cancelar-uc>Cancelar</button></div></div>`
             : `<div class="local"><div><b>${esc(i.name)}</b><span>${esc(i.usage)}${i.total ? ' — ' + esc(i.total) : ''}</span></div>
-            <div class="linhas"><button class="btn" data-editar-uc="${n}">Editar</button><button class="btn perigo" data-remover-uc="${n}">Remover</button></div></div>`)).join('') : '<p class="ajuda">Nenhuma medicação de uso contínuo guardada.</p>'}
+            <div class="linhas"><button class="btn" data-editar-uc="${n}">Editar</button><button class="btn perigo" data-remover-uc="${n}">Remover</button></div></div>`)).join('') + navPaginas('uc', pgUc) : '<p class="ajuda">Nenhuma medicação de uso contínuo guardada.</p>'}
         ${lista.length ? `<div class="linhas"><button class="btn prim" id="btn-receita-uc" ${prontoParaReceita() ? '' : 'disabled'}>Nova receita com o uso contínuo</button></div>` : ''}`;
 }
 
@@ -593,7 +605,7 @@ async function oferecerCadastro(prescricaoId, nome) {
     if (!limpo || perguntados.has(prescricaoId) || await acharCadastrado(limpo)) return null;
     perguntados.add(prescricaoId);
     await new Promise(r => setTimeout(r, 700));   // deixa a janela de impressão abrir antes da pergunta
-    if (!confirm(`Cadastrar "${limpo}" como paciente? Fica só com o nome; você completa os dados depois na aba Pacientes.`)) return null;
+    if (!(await perguntar('Cadastrar paciente?', `Cadastrar "${limpo}" como paciente? Fica só com o nome; você completa os dados depois na aba Pacientes.`, { confirmar: 'Cadastrar' }))) return null;
     const id = await salvarPaciente(app.user.uid, { name: limpo });
     await atualizarPacienteCache(id);
     vinculos.set(prescricaoId, id);
@@ -642,7 +654,7 @@ async function guardarUsoContinuo(ref) {
     if (!r.conflito) { await gravarUsoContinuo(paciente, r.lista); return Toast.success('Guardado como uso contínuo.'); }
     const iguais = r.conflito.usage === r.novo.usage && r.conflito.total === r.novo.total;
     if (iguais) return Toast.info('Essa medicação já está no uso contínuo, com a mesma posologia.');
-    const trocar = confirm(`"${r.novo.name}" já está no uso contínuo.\n\nNA LISTA: ${r.conflito.usage || '(sem posologia)'}${r.conflito.total ? ' — ' + r.conflito.total : ''}\nNOVA: ${r.novo.usage || '(sem posologia)'}${r.novo.total ? ' — ' + r.novo.total : ''}\n\nOK = passar a valer a NOVA. Cancelar = manter a que está na lista.`);
+    const trocar = await perguntar('Já está no uso contínuo', `"${r.novo.name}" já está no uso contínuo.\n\nNA LISTA: ${r.conflito.usage || '(sem posologia)'}${r.conflito.total ? ' — ' + r.conflito.total : ''}\nNOVA: ${r.novo.usage || '(sem posologia)'}${r.novo.total ? ' — ' + r.novo.total : ''}\n\nQual posologia deve continuar valendo?`, { confirmar: 'Usar a NOVA', cancelar: 'Manter a da lista' });
     await gravarUsoContinuo(paciente, resolverUsoContinuo(paciente.usoContinuo, r.novo, trocar ? 'substituir' : 'manter'));
     Toast.success(trocar ? 'Posologia atualizada para a nova.' : 'Mantida a posologia da lista.');
 }
@@ -749,7 +761,7 @@ function ligar() {
         Object.assign(dados, atualizarDatasMedidas(app.pacientes.find(x => x.id === app.pacienteSel) || {}, dados));
         const problemas = validarPaciente(dados);
         if (problemas.length) return Toast.error(problemas[0]);
-        if (!confirmarSeDuplicado(await pacientesParecidos(dados, app.pacienteSel === 'novo' ? '' : app.pacienteSel))) return;
+        if (!(await confirmarSeDuplicado(await pacientesParecidos(dados, app.pacienteSel === 'novo' ? '' : app.pacienteSel)))) return;
         try {
             const novo = app.pacienteSel === 'novo';
             const id = await salvarPaciente(app.user.uid, dados, novo ? null : app.pacienteSel);
@@ -769,7 +781,7 @@ function ligar() {
         const p = app.pacientes.find(x => x.id === app.pacienteSel);
         if (!p) return;
         const arquivar = ev.currentTarget.dataset.arq === '1';
-        if (arquivar && !confirm(`Arquivar "${p.name}"? Ele some da busca e das sugestões, mas as receitas, atestados e exames ficam guardados. Você pode reativar depois.`)) return;
+        if (arquivar && !(await perguntar('Arquivar paciente?', `Arquivar "${p.name}"? Ele some da busca e das sugestões, mas as receitas, atestados e exames ficam guardados. Você pode reativar depois.`, { confirmar: 'Arquivar' }))) return;
         try {
             await salvarPaciente(app.user.uid, { ...p, arquivado: arquivar }, p.id);
             await atualizarPacienteCache(p.id);
@@ -780,7 +792,7 @@ function ligar() {
     });
     el('btn-excluir-pac')?.addEventListener('click', async () => {
         const p = app.pacientes.find(x => x.id === app.pacienteSel);
-        if (!p || !confirm(`Excluir "${p.name}" e todas as receitas dele do histórico? Não dá para desfazer.`)) return;
+        if (!p || !(await perguntar('Excluir paciente?', `Excluir "${p.name}" e todas as receitas dele do histórico? Não dá para desfazer.`, { confirmar: 'Sim, excluir', perigo: true }))) return;
         try {
             await excluirPaciente(app.user.uid, p.id);
             await atualizarPacienteCache(p.id);
@@ -848,7 +860,7 @@ function ligar() {
     document.querySelectorAll('[data-editar]').forEach(b => b.addEventListener('click', () => { app.editandoId = b.dataset.editar; app.imgForm = imgForm(); desenhar(); }));
     document.querySelectorAll('[data-excluir]').forEach(b => b.addEventListener('click', async () => {
         const l = app.locais.find(x => x.id === b.dataset.excluir);
-        if (!l || !confirm(`Excluir o local "${l.nome}"?`)) return;
+        if (!l || !(await perguntar('Excluir local?', `Excluir o local "${l.nome}"?`, { confirmar: 'Sim, excluir', perigo: true }))) return;
         try {
             await excluirLocal(app.user.uid, l.id, [l.logoEsquerdaPath, l.logoDireitaPath]);
             app.locais = await listarLocais(app.user.uid);

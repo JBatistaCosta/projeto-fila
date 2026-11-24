@@ -13,6 +13,7 @@ import { escapeHtml as esc } from '../utils/escapeHtml.js';
 import { LAB_FREQUENTES, LAB_CATALOGO } from '../data/examesLabTuss.js';
 import { catalogoParaTelas } from '../services/catalogoExamesService.js';
 import { buscarPacotes, textoIndicacao } from '../utils/examesCatalogo.js';
+import { perguntar, avisarErro } from './dialogos.js';
 
 // ─── Catálogo de exames com código TUSS (ANS) e SUS (SIGTAP) ────────────────
 // Dados gerados da tabela oficial por scripts/gerarExamesTuss.py (public/src/data/examesLabTuss.js).
@@ -187,7 +188,7 @@ export class LabExamModal {
             const existingTpl = this.templates.find(t =>
                 ((t.name || '').toLowerCase() === name.toLowerCase()) && t.scope === scope
             );
-            if (existingTpl && !confirm(`Já existe um modelo "${name}" neste escopo. Atualizar?`)) return;
+            if (existingTpl && !(await perguntar('Atualizar modelo?', `Já existe um modelo "${name}" neste escopo. Atualizar?`, { confirmar: 'Atualizar' }))) return;
 
             inputName.disabled = true;
             document.getElementById('lab-btn-inline-confirm').innerText = 'Salvando...';
@@ -313,7 +314,7 @@ export class LabExamModal {
             }
 
             if (e.target.closest('.lab-btn-delete-tpl')) {
-                if (confirm(`Excluir o modelo "${t.name}" permanentemente?`)) {
+                if (await perguntar('Excluir modelo?', `Excluir o modelo "${t.name}" permanentemente?`, { confirmar: 'Sim, excluir', perigo: true })) {
                     try {
                         await deleteDoc(doc(db, t.dbPath, t.id));
                         this.templates.splice(index, 1);
