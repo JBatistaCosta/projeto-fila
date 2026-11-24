@@ -20,7 +20,7 @@ Módulo Prescrição do médico (sem unidade). Decisões do João: 2026-11-21, p
 - **Limite assumido (pedido do João):** como a senha viaja junto do link, ela protege de quem acha o link isolado (link repassado sem a mensagem, robô de prévia), mas **não** de quem tem a mensagem inteira ou a caixa de e-mail/WhatsApp do paciente. Por isso o link expira, bloqueia após 5 erros e pode ser revogado.
 - Histórico `user_profiles/{uid}/envios_documentos` (regra: só o médico): quando, paciente, tipo, canal, **contato mascarado**, `linkId`, validade. Nunca o conteúdo. Registra que o envio foi **aberto**; o sistema não sabe se foi entregue, lido ou aberto (só o servidor conta `acessos` no link). Excluir o paciente apaga os registros de envio dele (os links vencem sozinhos).
 - Campo **e-mail** do paciente (opcional, validado): ficha e painel "+ Cadastrar paciente". Não vai para a receita.
-- Resend (já usado pelo sistema, segredo `RESEND_API_KEY`, remetente `noreply@send.mail.regexmed.com.br`) é o provedor do e-mail: ele processa o e-mail do paciente, um operador de dados a incluir na política de privacidade.
+- Resend (já usado pelo sistema, segredo `RESEND_API_KEY`, remetente do envio de documentos `noreply@mail.regexmed.com.br` (o domínio `send.mail` não é autorizado para essa chave)) é o provedor do e-mail: ele processa o e-mail do paciente, um operador de dados a incluir na política de privacidade.
 
 ## Validade
 - O PDF é a **mesma folha da impressão** (inclui QR de verificação se impressa com QR). Sem assinatura digital ICP-Brasil, é **cópia** para o paciente consultar. Receita de **controle especial** (Portaria 344/98): aviso em vermelho; a farmácia exige a via original assinada ou assinatura digital.
