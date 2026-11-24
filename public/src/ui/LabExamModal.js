@@ -14,6 +14,8 @@ import { LAB_FREQUENTES, LAB_CATALOGO } from '../data/examesLabTuss.js';
 import { catalogoParaTelas } from '../services/catalogoExamesService.js';
 import { buscarPacotes, textoIndicacao } from '../utils/examesCatalogo.js';
 import { perguntar, avisarErro } from './dialogos.js';
+import { abrirModelosExame } from './ModelosExameDialog.js';
+import { juntarItens } from '../utils/modelosExames.js';
 
 // ─── Catálogo de exames com código TUSS (ANS) e SUS (SIGTAP) ────────────────
 // Dados gerados da tabela oficial por scripts/gerarExamesTuss.py (public/src/data/examesLabTuss.js).
@@ -529,7 +531,12 @@ export class LabExamModal {
         this._bindGlobals();
         this._bindEvents();
         if (this.soloMode) {
-            ['lab-btn-open-templates', 'lab-btn-save-template'].forEach(id => this.container.querySelector('#' + id)?.classList.add('hidden'));
+            this.container.querySelector('#lab-btn-save-template')?.classList.add('hidden');   // o botão "Modelos" do topo abre os modelos pessoais do médico (ModelosExameDialog)
+            this.container.querySelector('#lab-btn-open-templates')?.addEventListener('click', () => abrirModelosExame({
+                uid: this.userId, tipo: 'lab',
+                obterEstado: () => ({ itens: this.selectedExams, justification: this.container.querySelector('#lab-justification')?.value.trim() || '', obs: this.container.querySelector('#lab-obs')?.value.trim() || '' }),
+                aplicar: (m) => this._aplicarModeloPessoal(m),
+            }));
             // Sem unidade não há laboratório "interno": o pedido sai sempre como externo (o bloco Destino some)
             const ext = this.container.querySelector('input[name="lab-destination"][value="externo"]');
             if (ext) { ext.checked = true; ext.closest('label')?.parentElement?.parentElement?.classList.add('hidden'); }
@@ -748,7 +755,7 @@ export class LabExamModal {
             if (backdrop) backdrop.classList.add('hidden');
         };
 
-        this.container.querySelector('#lab-btn-open-templates')?.addEventListener('click', openSidebar);
+        if (!this.soloMode) this.container.querySelector('#lab-btn-open-templates')?.addEventListener('click', openSidebar);
         this.container.querySelector('#lab-btn-close-templates')?.addEventListener('click', closeSidebar);
         backdrop?.addEventListener('click', closeSidebar);
 
@@ -810,6 +817,19 @@ export class LabExamModal {
     // ─────────────────────────────────────────────────────────────────
     // SAVE — persists { name, tuss, category, observation, isCustom }
     // ─────────────────────────────────────────────────────────────────
+
+    /** Médico sem unidade: usa um modelo pessoal (soma os exames sem repetir; preenche justificativa e observações se estiverem vazias). */
+    _aplicarModeloPessoal(m) {
+        const novos = (m.itens || []).map(i => ({ name: i.name || '', tuss: i.tuss || '', sus: i.sus || '', susNome: i.susNome || '', category: i.category || 'Modelo', observation: i.observation || '', isCustom: !!i.isCustom }));
+        const r = juntarItens(this.selectedExams, novos);
+        this.selectedExams.splice(0, this.selectedExams.length, ...r.lista);
+        const just = this.container.querySelector('#lab-justification');
+        const obs = this.container.querySelector('#lab-obs');
+        if (just && !just.value.trim() && m.justification) just.value = m.justification;
+        if (obs && !obs.value.trim() && m.obs) obs.value = m.obs;
+        this._refreshSelectedList();
+        Toast.success(`Modelo "${m.name}": +${r.adicionados} exame(s)${r.repetidos ? ` (${r.repetidos} já estavam no pedido)` : ''}.`);
+    }
 
     _handleSave(andPrint, close, enviar = false) {
         if (!this.selectedExams.length) { Toast.error('Selecione pelo menos um exame.'); return; }

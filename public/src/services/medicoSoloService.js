@@ -197,6 +197,26 @@ export async function listarEnviosRecentes(uid, max = 200) {
     return snap.docs.map(d => ({ id: d.id, ...d.data() }));
 }
 
+// --- Modelos pessoais de pedido de exames (user_profiles/{uid}/modelos_exames) ---
+const modelosExamesRef = (uid) => collection(db, 'user_profiles', uid, 'modelos_exames');
+
+/** Modelos pessoais de um tipo ('lab' | 'imagem'). */
+export async function listarModelosExames(uid, tipo) {
+    const snap = await getDocs(query(modelosExamesRef(uid), where('tipo', '==', tipo)));
+    return snap.docs.map(d => ({ id: d.id, ...d.data() }));
+}
+
+/** Grava um modelo novo (devolve o id) ou, com `id`, substitui o existente. */
+export async function salvarModeloExame(uid, modelo, id = null) {
+    if (id) { await setDoc(doc(db, 'user_profiles', uid, 'modelos_exames', id), { ...modelo, atualizado_em: serverTimestamp() }, { merge: true }); return id; }
+    const r = await addDoc(modelosExamesRef(uid), { ...modelo, criado_em: serverTimestamp() });
+    return r.id;
+}
+
+export async function excluirModeloExame(uid, id) {
+    await deleteDoc(doc(db, 'user_profiles', uid, 'modelos_exames', id));
+}
+
 const atestadosRef = (uid) => collection(db, 'user_profiles', uid, 'atestados_emitidos');
 const examesRef = (uid) => collection(db, 'user_profiles', uid, 'exames_emitidos');
 
