@@ -168,7 +168,7 @@ export function abrirEnvioDigital(o) {
         let txt = `Link criado, válido até ${new Date(r.expiraEm_ms).toLocaleDateString('pt-BR')}.`;
         if (email) {
             if (r.email?.enviado) { txt += ' E-mail enviado ao paciente.'; await registrar('email', email); }
-            else txt += ` ${r.email?.erro || 'O e-mail não foi enviado.'} Use o WhatsApp ou copie o link.`;
+            else txt += ` ${r.email?.erro || 'O e-mail não foi enviado.'}${r.email?.motivo ? ` (Motivo: ${r.email.motivo})` : ''} Use o WhatsApp ou copie o link.`;
         }
         q('ed-resultado').textContent = txt;
         q('ed-status').textContent = '';
