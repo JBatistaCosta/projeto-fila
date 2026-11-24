@@ -3662,7 +3662,7 @@ async function enviarEmailDoLink(uid, { email, tipo, pacienteNome, medicoNome, l
     if (!email) return { enviado: false };
     try {
         const m = envioLinks.montarEmail({ tipo, pacienteNome, medicoNome, link, senha, expiraEm_ms: expira });
-        const r = await new Resend(getResendKey()).emails.send({ from: 'Sistema <noreply@send.mail.regexmed.com.br>', to: String(email).trim(), subject: m.assunto, html: m.html, text: m.texto });
+        const r = await new Resend(getResendKey()).emails.send({ from: 'RegexMed <noreply@mail.regexmed.com.br>', to: String(email).trim(), subject: m.assunto, html: m.html, text: m.texto });
         if (r.error) throw new Error(`${r.error.name ? r.error.name + ': ' : ''}${r.error.message}`);
         return { enviado: true };
     } catch (e) {
