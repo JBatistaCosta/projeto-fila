@@ -186,7 +186,7 @@ const rotuloTipoEnvio = (t) => ({ receita: 'Receita', atestado: 'Atestado/declar
 function htmlEnvios(lista) {
     if (!lista.length) return '';
     return `<h2 style="margin-top:18px">Envios ao paciente</h2><p class="ajuda">Registro de que o médico abriu o envio (o sistema não sabe se a mensagem foi entregue ou lida).</p>`
-        + paginar(lista, app.pag.enviosPac).itens.map(e => `<div class="hist" style="padding:6px 0;font-size:13px"><b>${esc(dataHora(e.enviado_em_ms))}</b> · ${esc(rotuloTipoEnvio(e.tipo))} · ${esc(rotuloCanal(e.canal))}${e.contato ? ' · ' + esc(e.contato) : ''}${e.revogado ? ' · <i>link cancelado</i>' : (e.linkId && e.expiraEm_ms > Date.now() ? ` · vale até ${esc(new Date(e.expiraEm_ms).toLocaleDateString('pt-BR'))} <button class="btn" data-revogar-envio="${esc(e.id)}" style="padding:2px 8px">Revogar link</button>` : '')}</div>`).join('') + navPaginas('enviosPac', paginar(lista, app.pag.enviosPac));
+        + paginar(lista, app.pag.enviosPac).itens.map(e => `<div class="hist" style="padding:6px 0;font-size:13px"><b>${esc(dataHora(e.enviado_em_ms))}</b> · ${esc(rotuloTipoEnvio(e.tipo))} · ${esc(rotuloCanal(e.canal))}${e.contato ? ' · ' + esc(e.contato) : ''}${e.revogado ? ' · <i>link cancelado</i>' : (e.linkId && e.expiraEm_ms > Date.now() ? ` · vale até ${esc(new Date(e.expiraEm_ms).toLocaleDateString('pt-BR'))} <button class="btn" data-reenviar-envio="${esc(e.id)}" style="padding:2px 8px" title="Cria um link novo (com nova senha) a partir do mesmo PDF e envia de novo">🔁 Reenviar</button> <button class="btn" data-revogar-envio="${esc(e.id)}" style="padding:2px 8px">Revogar link</button>` : '')}</div>`).join('') + navPaginas('enviosPac', paginar(lista, app.pag.enviosPac));
 }
 
 /** Atestados emitidos (todos ou de um paciente), 10 por página. */
@@ -269,7 +269,7 @@ function htmlAbaEnvios() {
         const abertura = st ? (st.acessos ? `aberto ${st.acessos}× (último: ${esc(dataHora(st.ultimoAcesso_ms))})` : 'ainda não aberto') : '';
         return `<div class="hist" style="padding:8px 0;font-size:13px"><b>${esc(dataHora(e.enviado_em_ms))}</b> · ${esc(e.pacienteNome || 'Sem paciente')} · ${esc(rotuloTipoEnvio(e.tipo))} · ${esc(rotuloCanal(e.canal))}${e.contato ? ' · ' + esc(e.contato) : ''}
             <br><span style="color:${cor};font-weight:700">${esc(rotuloSituacaoEnvio(sit))}</span>${e.expiraEm_ms ? ` · vale até ${esc(new Date(e.expiraEm_ms).toLocaleDateString('pt-BR'))}` : ''}${abertura ? ' · ' + abertura : ''}
-            ${sit === 'ativo' || sit === 'bloqueado' ? `<button class="btn" data-revogar-envio-aba="${esc(e.id)}" style="padding:2px 8px;margin-left:6px">Revogar link</button>` : ''}</div>`;
+            ${sit === 'ativo' || sit === 'bloqueado' ? `<button class="btn" data-reenviar-envio="${esc(e.id)}" style="padding:2px 8px;margin-left:6px" title="Cria um link novo (com nova senha) a partir do mesmo PDF e envia de novo">🔁 Reenviar</button> <button class="btn" data-revogar-envio-aba="${esc(e.id)}" style="padding:2px 8px">Revogar link</button>` : ''}</div>`;
     }).join('');
     const nav = pg.paginas > 1 ? `<div class="linhas" data-pager="envios">
             <button class="btn" data-pag="envios:${pg.pagina - 1}" ${pg.pagina <= 1 ? 'disabled' : ''}>‹ Anterior</button>
@@ -309,6 +309,30 @@ async function revogarEnvio(e) {
     [...app.enviosPac, ...app.envios].filter(x => x.linkId === e.linkId).forEach(x => { x.revogado = true; });
     Toast.success('Link cancelado e PDF apagado.');
     return true;
+}
+
+/** Reenvia um link ainda válido: abre o diálogo de envio em modo reenvio (o servidor reaproveita o PDF e cria link e senha novos). */
+async function reenviarEnvio(e) {
+    if (!e?.linkId) return;
+    const nome = String(e.pacienteNome || '').trim();
+    const cad = app.pacientes.find(p => p.id === e.pacienteId) || (nome ? await acharCadastrado(nome) : null);
+    const paciente = { id: cad?.id || e.pacienteId || '', name: nome || cad?.name || '', telefone: cad?.telefone || '', email: cad?.email || '', birthdate: cad?.birthdate || '' };
+    let ds = {};
+    try { ds = JSON.parse(localStorage.getItem('doctorSettings') || '{}'); } catch { /* sem nome do médico na mensagem */ }
+    abrirEnvioDigital({
+        tipo: e.tipo, paciente, medico: ds.name || '', reenvioDe: e.linkId,
+        onEnviado: async ({ canal, contato, telefone, email, salvarContato, linkId, expiraEm_ms, cancelouAntigo }) => {
+            await registrarEnvioDocumento(app.user.uid, registroEnvio({ paciente, tipo: e.tipo, canal, contato, linkId, expiraEm_ms }));
+            if (cancelouAntigo) await marcarEnvioRevogado(app.user.uid, e.linkId).catch(() => {});
+            if (salvarContato && cad) {
+                const dados = normalizarPaciente({ ...cad, telefone: telefone || cad.telefone, email: normalizarEmail(email) || cad.email });
+                await salvarPaciente(app.user.uid, dados, cad.id);
+                Object.assign(cad, dados);
+            }
+            if (app.aba === 'envios') await carregarEnvios();
+            else if (app.pacienteSel) { app.enviosPac = await listarEnviosDoPaciente(app.user.uid, app.pacienteSel).catch(() => app.enviosPac); desenhar(); }
+        },
+    });
 }
 
 function htmlAbas() {
@@ -674,6 +698,7 @@ function ligar() {
     document.querySelectorAll('[data-revogar-envio]').forEach(b => b.addEventListener('click', async () => {
         if (await revogarEnvio(app.enviosPac.find(x => x.id === b.dataset.revogarEnvio))) desenhar();
     }));
+    document.querySelectorAll('[data-reenviar-envio]').forEach(b => b.addEventListener('click', () => reenviarEnvio([...app.envios, ...app.enviosPac].find(x => x.id === b.dataset.reenviarEnvio))));
     document.querySelectorAll('[data-revogar-envio-aba]').forEach(b => b.addEventListener('click', async () => {
         if (await revogarEnvio(app.envios.find(x => x.id === b.dataset.revogarEnvioAba))) desenhar();
     }));

@@ -5,7 +5,7 @@ import { escapeHtml as esc } from '../utils/escapeHtml.js';
 import {
     normalizarEmail, telefoneWhatsApp, mensagemLink, linkWhatsApp, nomeArquivoPdf, avisoValidade, TIPOS_DOCUMENTO,
 } from '../utils/envioDigital.js';
-import { criarLinkDocumento, revogarLinkDocumento } from '../services/envioLinkService.js';
+import { criarLinkDocumento, reenviarLinkDocumento, revogarLinkDocumento } from '../services/envioLinkService.js';
 import { Toast } from './toast.js';
 import { perguntar, avisarErro } from './dialogos.js';
 
@@ -77,6 +77,7 @@ function baixar(blob, nome) {
  * @param {'receita'|'atestado'|'exame'} o.tipo
  * @param {{id?:string,name?:string,telefone?:string,email?:string,birthdate?:string}} o.paciente  contato cadastrado (pode estar vazio)
  * @param {string} [o.medico]
+ * @param {string} [o.reenvioDe]  id do link já existente: reenvia o PDF que está no servidor (cria link e senha novos), sem gerar o PDF de novo
  * @param {boolean} [o.controleEspecial]
  * @param {(r:{canal:string,contato:string,telefone:string,email:string,salvarContato:boolean,linkId:string,expiraEm_ms:number})=>any} [o.onEnviado]
  */
@@ -85,6 +86,7 @@ export function abrirEnvioDigital(o) {
     const tipo = TIPOS_DOCUMENTO[o.tipo] ? o.tipo : 'receita';
     const p = o.paciente || {};
     const arquivo = nomeArquivoPdf({ tipo, paciente: p.name });
+    const reenvio = !!o.reenvioDe;
     let blob = null;
     let criado = null;   // { id, link, expiraEm_ms }
     const root = document.createElement('div');
@@ -92,7 +94,7 @@ export function abrirEnvioDigital(o) {
     root.setAttribute('role', 'dialog');
     root.setAttribute('aria-label', 'Enviar ao paciente');
     root.innerHTML = `<div class="ed-card">
-        <h3>📤 Enviar ${esc(TIPOS_DOCUMENTO[tipo].rotulo)} ao paciente</h3>
+        <h3>${reenvio ? '🔁 Reenviar' : '📤 Enviar'} ${esc(TIPOS_DOCUMENTO[tipo].rotulo)} ao paciente</h3>
         <div style="font-size:13px;color:#475569">${esc(p.name || 'Paciente')}</div>
         <div id="ed-passo1">
         <label for="ed-tel">Telefone (WhatsApp)</label><input id="ed-tel" type="tel" value="${esc(p.telefone || '')}" placeholder="(00) 00000-0000" autocomplete="off">
@@ -103,10 +105,11 @@ export function abrirEnvioDigital(o) {
         <div class="ed-aviso${o.controleEspecial ? ' forte' : ''}">${esc(avisoValidade({ tipo, controleEspecial: !!o.controleEspecial }))}</div>
         <div class="ed-aviso">O PDF fica guardado no servidor até o link vencer (ou até você revogar) e só abre com a senha. Envie só para o paciente ou o responsável.</div>
         <label class="ed-chk"><input type="checkbox" id="ed-ok"> Conferi que este contato é do paciente (ou do responsável).</label>
+        ${reenvio ? '<label class="ed-chk"><input type="checkbox" id="ed-cancelar-antigo" checked> Cancelar o link anterior (o paciente só poderá abrir o novo).</label>' : ''}
         ${p.id ? '<label class="ed-chk"><input type="checkbox" id="ed-salvar"> Guardar este telefone/e-mail no cadastro do paciente</label>' : ''}
         <label class="ed-chk"><input type="checkbox" id="ed-mandar-email" checked> Enviar o link por e-mail agora (se houver e-mail válido)</label>
-        <div class="ed-btns"><button type="button" class="ed-btn prim" id="ed-criar" disabled>🔒 Criar link seguro</button>
-            <button type="button" class="ed-btn" id="ed-baixar" disabled>⬇ Só baixar PDF</button>
+        <div class="ed-btns"><button type="button" class="ed-btn prim" id="ed-criar" disabled>${reenvio ? '🔁 Gerar novo link' : '🔒 Criar link seguro'}</button>
+            ${reenvio ? '' : '<button type="button" class="ed-btn" id="ed-baixar" disabled>⬇ Só baixar PDF</button>'}
             <button type="button" class="ed-btn" id="ed-fechar">Fechar</button></div>
         </div>
         <div id="ed-passo2" hidden>
@@ -132,26 +135,28 @@ export function abrirEnvioDigital(o) {
     root.onclick = (e) => { if (e.target === root) fechar(); };
 
     const atualizar = () => {
-        q('ed-criar').disabled = !(blob && q('ed-ok').checked);
-        q('ed-baixar').disabled = !blob;
+        q('ed-criar').disabled = !((blob || reenvio) && q('ed-ok').checked);
+        if (q('ed-baixar')) q('ed-baixar').disabled = !blob;
     };
     ['ed-ok'].forEach((id) => { q(id).addEventListener('input', atualizar); q(id).addEventListener('change', atualizar); });
     const mailOk = () => !!normalizarEmail(q('ed-email').value);
     const registrar = async (canal, contato) => {
         const tel = q('ed-tel').value, email = q('ed-email').value;
-        try { await o.onEnviado?.({ canal, contato, telefone: tel, email, salvarContato: !!q('ed-salvar')?.checked, linkId: criado.id, expiraEm_ms: criado.expiraEm_ms }); }
+        try { await o.onEnviado?.({ canal, contato, telefone: tel, email, salvarContato: !!q('ed-salvar')?.checked, linkId: criado.id, expiraEm_ms: criado.expiraEm_ms, cancelouAntigo: reenvio && !!q('ed-cancelar-antigo')?.checked }); }
         catch (e) { console.warn('[Envio] histórico não gravado:', e); }
     };
 
-    q('ed-baixar').onclick = () => baixar(blob, arquivo);
+    if (q('ed-baixar')) q('ed-baixar').onclick = () => baixar(blob, arquivo);
     q('ed-criar').onclick = async () => {
         const email = mailOk() && q('ed-mandar-email').checked ? normalizarEmail(q('ed-email').value) : '';
         q('ed-criar').disabled = true;
         q('ed-status').textContent = 'Criando o link seguro…';
-        const r = await criarLinkDocumento({
-            pdfBlob: blob, tipo, dias: Number(q('ed-dias').value), email,
-            pacienteId: p.id || '', pacienteNome: p.name || '', medicoNome: o.medico || '',
-        });
+        const r = reenvio
+            ? await reenviarLinkDocumento({ id: o.reenvioDe, dias: Number(q('ed-dias').value), email, pacienteNome: p.name || '', medicoNome: o.medico || '', cancelarAntigo: !!q('ed-cancelar-antigo')?.checked })
+            : await criarLinkDocumento({
+                pdfBlob: blob, tipo, dias: Number(q('ed-dias').value), email,
+                pacienteId: p.id || '', pacienteNome: p.name || '', medicoNome: o.medico || '',
+            });
         if (!r.ok) { q('ed-status').textContent = 'Não foi possível criar o link: ' + r.error; q('ed-criar').disabled = false; return; }
         criado = r;
         q('ed-passo1').hidden = true; q('ed-passo2').hidden = false;
@@ -184,6 +189,11 @@ export function abrirEnvioDigital(o) {
         if (r.ok) { Toast.success('Link cancelado e PDF apagado.'); fechar(); } else Toast.error('Não foi possível revogar: ' + r.error);
     };
 
+    if (reenvio) {
+        q('ed-status').textContent = 'O documento já está guardado no servidor: marque a confirmação do contato e gere o novo link.';
+        atualizar();
+        return { fechar };
+    }
     htmlParaPdf(o.html).then((b) => {
         blob = b;
         q('ed-status').textContent = `PDF pronto (${Math.max(1, Math.round(b.size / 1024))} KB). Marque a confirmação do contato para liberar.`;

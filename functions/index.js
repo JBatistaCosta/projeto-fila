@@ -3622,15 +3622,8 @@ async function limparLinksVencidos(db, limite = 50) {
     } catch (e) { logger.warn('limpeza_links_falhou', { message: e.message }); }
 }
 
-exports.criarLinkDocumento = onCall({ secrets: [resendKey], region: 'southamerica-east1', cors: ALLOWED_CORS_ORIGINS, memory: '512MiB' }, async (request) => {
-    if (!request.auth) throw new HttpsError('unauthenticated', 'Autenticação obrigatória. Faça login novamente.');
-    const data = request.data || {};
-    const problems = envioLinks.validarCriacao(data);
-    if (problems.length) throw new HttpsError('invalid-argument', problems[0]);
-    const db = getFirestore();
-    const uid = request.auth.uid;
-
-    // No máximo 10 links por minuto por médico
+/** No máximo 10 links criados (ou reenviados) por minuto por médico. */
+async function limiteEnvios(db, uid) {
     const bucketRef = db.collection('envio_limites').doc(`${uid}_${receitaDocs.minuteBucket()}`);
     const allowed = await db.runTransaction(async (tx) => {
         const snap = await tx.get(bucketRef);
@@ -3639,28 +3632,55 @@ exports.criarLinkDocumento = onCall({ secrets: [resendKey], region: 'southameric
         return n <= 10;
     });
     if (!allowed) throw new HttpsError('resource-exhausted', 'Muitos envios seguidos. Aguarde um minuto.');
+}
 
+/** Reserva um token novo e grava o registro do link. create() falha se o id já existir: com token curto, uma colisão (muito rara) nunca sobrescreve outro link. */
+async function reservarLink(db, uid, { tipo, pacienteId, dias }) {
     const senha = envioLinks.novaSenha();
     const agora = Date.now();
-    const expira = envioLinks.expiraEm(data.dias, agora);
-    // create() falha se o id já existir: com token curto, uma colisão (muito rara) nunca sobrescreve outro link.
-    let token, id, storagePath, reservado = false;
-    for (let i = 0; i < 5 && !reservado; i++) {
-        token = envioLinks.novoToken();
-        id = envioLinks.idDoToken(token);
-        storagePath = `envios/${uid}/${id}.pdf`;
+    const expira = envioLinks.expiraEm(dias, agora);
+    for (let i = 0; i < 5; i++) {
+        const token = envioLinks.novoToken();
+        const id = envioLinks.idDoToken(token);
+        const storagePath = `envios/${uid}/${id}.pdf`;
         try {
             await db.collection('envio_links').doc(id).create({
-                uid, tipo: data.tipo, pacienteId: String(data.pacienteId || '').slice(0, 80), storagePath,
+                uid, tipo, pacienteId: String(pacienteId || '').slice(0, 80), storagePath,
                 senha: envioLinks.hashCodigo(senha), criadoEm: FieldValue.serverTimestamp(), criadoEm_ms: agora, expiraEm_ms: expira,
                 tentativasErradas: 0, acessos: 0, revogado: false,
             });
-            reservado = true;
+            return { token, id, storagePath, senha, expira };
         } catch (e) {
             if (e.code !== 6 && !/already exists/i.test(String(e.message))) throw e;
         }
     }
-    if (!reservado) throw new HttpsError('internal', 'Não foi possível criar o link. Tente novamente.');
+    throw new HttpsError('internal', 'Não foi possível criar o link. Tente novamente.');
+}
+
+/** Envia o link e a senha por e-mail (Resend). Nunca lança: devolve `{ enviado }` ou `{ enviado:false, erro }`. */
+async function enviarEmailDoLink(uid, { email, tipo, pacienteNome, medicoNome, link, senha, expira }) {
+    if (!email) return { enviado: false };
+    try {
+        const m = envioLinks.montarEmail({ tipo, pacienteNome, medicoNome, link, senha, expiraEm_ms: expira });
+        const r = await new Resend(getResendKey()).emails.send({ from: 'Sistema <noreply@send.mail.regexmed.com.br>', to: String(email).trim(), subject: m.assunto, html: m.html, text: m.texto });
+        if (r.error) throw new Error(r.error.message);
+        return { enviado: true };
+    } catch (e) {
+        logger.warn('envio_email_falhou', { uid, message: e.message });
+        return { enviado: false, erro: 'Não foi possível enviar o e-mail agora. Use o link por outro meio.' };
+    }
+}
+
+exports.criarLinkDocumento = onCall({ secrets: [resendKey], region: 'southamerica-east1', cors: ALLOWED_CORS_ORIGINS, memory: '512MiB' }, async (request) => {
+    if (!request.auth) throw new HttpsError('unauthenticated', 'Autenticação obrigatória. Faça login novamente.');
+    const data = request.data || {};
+    const problems = envioLinks.validarCriacao(data);
+    if (problems.length) throw new HttpsError('invalid-argument', problems[0]);
+    const db = getFirestore();
+    const uid = request.auth.uid;
+    await limiteEnvios(db, uid);
+
+    const { token, id, storagePath, senha, expira } = await reservarLink(db, uid, data);
     try {
         await getStorage().bucket().file(storagePath).save(Buffer.from(data.pdfBase64, 'base64'), { contentType: 'application/pdf', resumable: false });
     } catch (e) {
@@ -3668,21 +3688,45 @@ exports.criarLinkDocumento = onCall({ secrets: [resendKey], region: 'southameric
         throw e;
     }
     const link = envioLinks.linkDoToken(token);
-
-    let email = { enviado: false };
-    if (data.email) {
-        try {
-            const m = envioLinks.montarEmail({ tipo: data.tipo, pacienteNome: data.pacienteNome, medicoNome: data.medicoNome, link, senha, expiraEm_ms: expira });
-            const r = await new Resend(getResendKey()).emails.send({ from: 'Sistema <noreply@send.mail.regexmed.com.br>', to: String(data.email).trim(), subject: m.assunto, html: m.html, text: m.texto });
-            if (r.error) throw new Error(r.error.message);
-            email = { enviado: true };
-        } catch (e) {
-            logger.warn('envio_email_falhou', { uid, message: e.message });
-            email = { enviado: false, erro: 'Não foi possível enviar o e-mail agora. Use o link por outro meio.' };
-        }
-    }
+    const email = await enviarEmailDoLink(uid, { email: data.email, tipo: data.tipo, pacienteNome: data.pacienteNome, medicoNome: data.medicoNome, link, senha, expira });
     await limparLinksVencidos(db);
     return { id, link, senha, expiraEm_ms: expira, email };
+});
+
+// Reenvio: a partir de um link ainda válido, cria um link NOVO (token e senha novos) com o mesmo PDF guardado no servidor, sem o médico gerar o PDF de novo.
+// O token antigo não é guardado (só o hash), por isso o reenvio é um link novo; por padrão o antigo é cancelado.
+exports.reenviarLinkDocumento = onCall({ secrets: [resendKey], region: 'southamerica-east1', cors: ALLOWED_CORS_ORIGINS, memory: '512MiB' }, async (request) => {
+    if (!request.auth) throw new HttpsError('unauthenticated', 'Autenticação obrigatória. Faça login novamente.');
+    const data = request.data || {};
+    const antigoId = String(data.id || '');
+    if (!/^[0-9a-f]{64}$/.test(antigoId)) throw new HttpsError('invalid-argument', 'Link inválido.');
+    if (data.email && !/^[^@\s,;]+@[^@\s,;]+\.[^@\s,;]{2,}$/.test(String(data.email).trim())) throw new HttpsError('invalid-argument', 'E-mail inválido.');
+    const db = getFirestore();
+    const uid = request.auth.uid;
+    const antigoRef = db.collection('envio_links').doc(antigoId);
+    const snap = await antigoRef.get();
+    if (!snap.exists || snap.data().uid !== uid) throw new HttpsError('not-found', 'Link não encontrado.');
+    const antigo = snap.data();
+    const sit = envioLinks.situacao(antigo);
+    if ((sit !== 'ok' && sit !== 'bloqueado') || !antigo.storagePath) {
+        throw new HttpsError('failed-precondition', 'Este link já venceu ou foi cancelado e o PDF não está mais no servidor. Reenvie pelo histórico do documento (Reimprimir › Enviar).');
+    }
+    await limiteEnvios(db, uid);
+
+    const { token, id, storagePath, senha, expira } = await reservarLink(db, uid, { tipo: antigo.tipo, pacienteId: antigo.pacienteId, dias: data.dias });
+    try {
+        await getStorage().bucket().file(antigo.storagePath).copy(getStorage().bucket().file(storagePath));
+    } catch (e) {
+        await db.collection('envio_links').doc(id).delete().catch(() => {});
+        throw new HttpsError('failed-precondition', 'O PDF deste link não foi encontrado no servidor.');
+    }
+    const link = envioLinks.linkDoToken(token);
+    const email = await enviarEmailDoLink(uid, { email: data.email, tipo: antigo.tipo, pacienteNome: data.pacienteNome, medicoNome: data.medicoNome, link, senha, expira });
+    if (data.cancelarAntigo !== false) {
+        await getStorage().bucket().file(antigo.storagePath).delete({ ignoreNotFound: true }).catch(() => {});
+        await antigoRef.update({ revogado: true, arquivoApagado: true, storagePath: FieldValue.delete(), revogadoEm: FieldValue.serverTimestamp() });
+    }
+    return { id, link, senha, expiraEm_ms: expira, email, tipo: antigo.tipo, pacienteId: antigo.pacienteId || '' };
 });
 
 exports.revogarLinkDocumento = onCall({ region: 'southamerica-east1', cors: ALLOWED_CORS_ORIGINS }, async (request) => {
