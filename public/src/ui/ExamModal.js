@@ -14,6 +14,7 @@ import { catalogoParaTelas } from '../services/catalogoExamesService.js';
 import { buscarPacotes } from '../utils/examesCatalogo.js';
 import { searchCid10 } from '../services/cid10SearchService.js';
 import { termoAtual, aplicarCid, sugerirJustificativa } from '../utils/cidPedido.js';
+import { resumoDeExames } from '../utils/resumoDocumento.js';
 import { gruposDeIncidencias, ajustarCodigoPorIncidencias, alertaContraste } from '../utils/examesImagemRegras.js';
 import './examFormGlobals.js';   // funções globais do formulário (botões inline), as mesmas do main.js
 import { perguntar, avisarErro } from './dialogos.js';
@@ -455,7 +456,7 @@ export class ExamModal {
         // usa state.config (contém logo1_url/logo2_url de configurations/main)
         const config = window.state?.config || this.institutionData;
         const printHTML = ExamView.getPrintHTML(this.printNameMode ? { ...request, patient: { ...request.patient, name: nomeParaImpressao(request.patient?.name, this.printNameMode) } } : request, config, window.state?.user || {});
-        const ctxEnvio = this.soloMode ? { tipo: 'exame', enviarDireto: enviar, paciente: { id: this.patientData?.id, name: request.patient?.name || this.patientData?.name || '' } } : null;
+        const ctxEnvio = this.soloMode ? { tipo: 'exame', resumo: resumoDeExames('imagem', request), enviarDireto: enviar, paciente: { id: this.patientData?.id, name: request.patient?.name || this.patientData?.name || '' } } : null;
         import('./PrintUtils.js').then(({ PrintUtils }) => PrintUtils.openPrintWindow(printHTML, ctxEnvio));
     }
 

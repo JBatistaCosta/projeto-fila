@@ -50,3 +50,10 @@ Botão **🔁 Reenviar** (aba Envios e ficha do paciente), só para links **ativ
 
 ## Falha no envio de e-mail (novembro/2026)
 Quando o Resend recusa o e-mail, o servidor devolve `email.motivo` (texto do erro do provedor, até 200 caracteres, sem dados do paciente nem a chave) e a janela de envio mostra "(Motivo: …)". O link e a senha continuam válidos para copiar ou mandar pelo WhatsApp. O servidor também registra `envio_email_falhou` nos logs das Functions.
+
+## Lista estruturada na página do link (novembro/2026)
+Além do PDF, a página do paciente (`public/d.html`) mostra uma **lista em texto** do que foi pedido: medicamentos (nome, posologia, quantidade), exames de laboratório ou de imagem (com lado, incidências, contraste), e notas (indicação clínica, CID-10, observações, urgência). Atestado e declaração não têm lista (só o PDF).
+- O navegador do médico monta o resumo (`utils/resumoDocumento.js`: `resumoDeExames`, `resumoDeReceita`) e o envia junto do PDF em `criarLinkDocumento` (campo `resumo`). O servidor valida de novo (`validarResumo`: só texto, até 120 itens, tamanhos limitados) e guarda em `envio_links/{id}.resumo`.
+- **É conteúdo clínico guardado no servidor** (antes só o PDF). Regras: só sai com a senha certa (POST com `resumo: true` devolve `{ pdf (base64), resumo }`, contando um único acesso); é apagado junto com o PDF quando o link vence, é cancelado ou é reenviado com cancelamento; o **reenvio** copia o resumo para o link novo. O e-mail e a mensagem de WhatsApp continuam sem dado clínico. O histórico `envios_documentos` continua sem conteúdo.
+- O PDF segue sendo o documento; a lista é uma cópia para leitura fácil no celular. A página usa `textContent` (nunca HTML) para mostrar o resumo.
+- Testes: `node --test public/src/utils/resumoDocumento.test.mjs functions/envioLinks.test.js`; navegador: `tests/browser/paginaLink.e2e.mjs`. Requer publicar **hosting e functions**. Links criados antes não têm lista (só PDF).

@@ -3616,7 +3616,7 @@ async function limparLinksVencidos(db, limite = 50) {
             if (d.expiraEm_ms < agora - 30 * 86400000) { await docSnap.ref.delete(); continue; }
             if (d.storagePath) {
                 await getStorage().bucket().file(d.storagePath).delete({ ignoreNotFound: true }).catch(() => {});
-                await docSnap.ref.update({ arquivoApagado: true, storagePath: FieldValue.delete() });
+                await docSnap.ref.update({ arquivoApagado: true, storagePath: FieldValue.delete(), resumo: FieldValue.delete() });
             }
         }
     } catch (e) { logger.warn('limpeza_links_falhou', { message: e.message }); }
@@ -3635,7 +3635,7 @@ async function limiteEnvios(db, uid) {
 }
 
 /** Reserva um token novo e grava o registro do link. create() falha se o id já existir: com token curto, uma colisão (muito rara) nunca sobrescreve outro link. */
-async function reservarLink(db, uid, { tipo, pacienteId, dias }) {
+async function reservarLink(db, uid, { tipo, pacienteId, dias, resumo = null }) {
     const senha = envioLinks.novaSenha();
     const agora = Date.now();
     const expira = envioLinks.expiraEm(dias, agora);
@@ -3648,6 +3648,7 @@ async function reservarLink(db, uid, { tipo, pacienteId, dias }) {
                 uid, tipo, pacienteId: String(pacienteId || '').slice(0, 80), storagePath,
                 senha: envioLinks.hashCodigo(senha), criadoEm: FieldValue.serverTimestamp(), criadoEm_ms: agora, expiraEm_ms: expira,
                 tentativasErradas: 0, acessos: 0, revogado: false,
+                ...(resumo ? { resumo } : {}),
             });
             return { token, id, storagePath, senha, expira };
         } catch (e) {
@@ -3681,7 +3682,7 @@ exports.criarLinkDocumento = onCall({ secrets: [resendKey], region: 'southameric
     const uid = request.auth.uid;
     await limiteEnvios(db, uid);
 
-    const { token, id, storagePath, senha, expira } = await reservarLink(db, uid, data);
+    const { token, id, storagePath, senha, expira } = await reservarLink(db, uid, { ...data, resumo: envioLinks.validarResumo(data.resumo) });
     try {
         await getStorage().bucket().file(storagePath).save(Buffer.from(data.pdfBase64, 'base64'), { contentType: 'application/pdf', resumable: false });
     } catch (e) {
@@ -3714,7 +3715,7 @@ exports.reenviarLinkDocumento = onCall({ secrets: [resendKey], region: 'southame
     }
     await limiteEnvios(db, uid);
 
-    const { token, id, storagePath, senha, expira } = await reservarLink(db, uid, { tipo: antigo.tipo, pacienteId: antigo.pacienteId, dias: data.dias });
+    const { token, id, storagePath, senha, expira } = await reservarLink(db, uid, { tipo: antigo.tipo, pacienteId: antigo.pacienteId, dias: data.dias, resumo: antigo.resumo || null });
     try {
         await getStorage().bucket().file(antigo.storagePath).copy(getStorage().bucket().file(storagePath));
     } catch (e) {
@@ -3725,7 +3726,7 @@ exports.reenviarLinkDocumento = onCall({ secrets: [resendKey], region: 'southame
     const email = await enviarEmailDoLink(uid, { email: data.email, tipo: antigo.tipo, pacienteNome: data.pacienteNome, medicoNome: data.medicoNome, link, senha, expira });
     if (data.cancelarAntigo !== false) {
         await getStorage().bucket().file(antigo.storagePath).delete({ ignoreNotFound: true }).catch(() => {});
-        await antigoRef.update({ revogado: true, arquivoApagado: true, storagePath: FieldValue.delete(), revogadoEm: FieldValue.serverTimestamp() });
+        await antigoRef.update({ revogado: true, arquivoApagado: true, storagePath: FieldValue.delete(), resumo: FieldValue.delete(), revogadoEm: FieldValue.serverTimestamp() });
     }
     return { id, link, senha, expiraEm_ms: expira, email, tipo: antigo.tipo, pacienteId: antigo.pacienteId || '' };
 });
@@ -3739,7 +3740,7 @@ exports.revogarLinkDocumento = onCall({ region: 'southamerica-east1', cors: ALLO
     if (!snap.exists || snap.data().uid !== request.auth.uid) throw new HttpsError('not-found', 'Link não encontrado.');
     const d = snap.data();
     if (d.storagePath) await getStorage().bucket().file(d.storagePath).delete({ ignoreNotFound: true }).catch(() => {});
-    await ref.update({ revogado: true, arquivoApagado: true, storagePath: FieldValue.delete(), revogadoEm: FieldValue.serverTimestamp() });
+    await ref.update({ revogado: true, arquivoApagado: true, storagePath: FieldValue.delete(), resumo: FieldValue.delete(), revogadoEm: FieldValue.serverTimestamp() });
     return { ok: true };
 });
 
@@ -3793,7 +3794,7 @@ exports.abrirDocumento = onRequest({ region: 'southamerica-east1', invoker: 'pub
         if (sit !== 'ok') {
             if (sit === 'expirado' && d.storagePath) {   // vencido: apaga o PDF já na primeira visita
                 await getStorage().bucket().file(d.storagePath).delete({ ignoreNotFound: true }).catch(() => {});
-                await ref.update({ arquivoApagado: true, storagePath: FieldValue.delete() }).catch(() => {});
+                await ref.update({ arquivoApagado: true, storagePath: FieldValue.delete(), resumo: FieldValue.delete() }).catch(() => {});
             }
             res.status(sit === 'inexistente' ? 404 : 410).json({ situacao: sit }); return;
         }
@@ -3810,6 +3811,10 @@ exports.abrirDocumento = onRequest({ region: 'southamerica-east1', invoker: 'pub
         }
         const [buf] = await getStorage().bucket().file(d.storagePath).download();
         await ref.update({ acessos: FieldValue.increment(1), ultimoAcessoEm: FieldValue.serverTimestamp(), tentativasErradas: 0 }).catch(() => {});
+        if (body.resumo === true) {   // página nova: PDF (base64) + lista estruturada na mesma resposta (um só acesso contado)
+            res.status(200).json({ pdf: buf.toString('base64'), resumo: d.resumo || null });
+            return;
+        }
         res.set('Content-Type', 'application/pdf');
         res.set('Content-Disposition', 'inline; filename="documento.pdf"');
         res.status(200).send(buf);

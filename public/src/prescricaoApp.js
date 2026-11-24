@@ -1152,7 +1152,7 @@ PrintUtils.envioHandler = async (html, ctx) => {
     let ds = {};
     try { ds = JSON.parse(localStorage.getItem('doctorSettings') || '{}'); } catch { /* sem nome do médico na mensagem */ }
     abrirEnvioDigital({
-        html, tipo: ctx.tipo, paciente, medico: ds.name || '', controleEspecial: !!ctx.controleEspecial,
+        html, tipo: ctx.tipo, paciente, medico: ds.name || '', controleEspecial: !!ctx.controleEspecial, resumo: ctx.resumo || null,
         onEnviado: async ({ canal, contato, telefone, email, salvarContato, linkId, expiraEm_ms }) => {
             await registrarEnvioDocumento(app.user.uid, registroEnvio({ paciente, tipo: ctx.tipo, canal, contato, linkId, expiraEm_ms }));
             if (salvarContato && cad) {
