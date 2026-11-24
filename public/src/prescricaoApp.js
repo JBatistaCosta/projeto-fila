@@ -8,8 +8,8 @@ import { escapeHtml as esc } from './utils/escapeHtml.js';
 import { Toast } from './ui/toast.js';
 import { PrintUtils } from './ui/PrintUtils.js';
 import { abrirEnvioDigital } from './ui/EnviarDocumentoDialog.js';
-import { registroEnvio, rotuloCanal, normalizarEmail } from './utils/envioDigital.js';
-import { revogarLinkDocumento } from './services/envioLinkService.js';
+import { registroEnvio, rotuloCanal, normalizarEmail, situacaoEnvio, rotuloSituacaoEnvio, filtrarEnvios } from './utils/envioDigital.js';
+import { revogarLinkDocumento, statusLinksDocumento } from './services/envioLinkService.js';
 import { PrescriptionModal } from './ui/PrescriptionModal.js';
 import { CertificateModal } from './ui/CertificateModal.js';
 import { ExamModal } from './ui/ExamModal.js';
@@ -18,7 +18,7 @@ import {
     carregarProfissional, salvarProfissional, carregarLocalAtivo, salvarLocalAtivo, listarLocais, salvarLocal, excluirLocal,
     listarPacientes, carregarPaciente, buscarCandidatosPacientes, garantirIndicePacientes, salvarPaciente, excluirPaciente, registrarReceita, listarReceitasDoPaciente, listarReceitasRecentes,
     enviarImagemLocal, apagarImagem, registrarAtestado, listarAtestadosDoPaciente, listarAtestadosRecentes,
-    registrarExame, listarExamesDoPaciente, listarExamesRecentes, idsPacientesComHistorico, registrarEnvioDocumento, listarEnviosDoPaciente, marcarEnvioRevogado,
+    registrarExame, listarExamesDoPaciente, listarExamesRecentes, idsPacientesComHistorico, registrarEnvioDocumento, listarEnviosDoPaciente, listarEnviosRecentes, marcarEnvioRevogado,
 } from './services/medicoSoloService.js';
 import { validarLocal, validarProfissional, localParaConfig, escolherLocal, normalizarLocal, dadosParaReceita } from './utils/locaisMedico.js';
 import { validarImagem, reduzirImagem } from './utils/imagemLogo.js';
@@ -46,11 +46,11 @@ const imgForm = () => ({ esquerda: { file: null, remover: false }, direita: { fi
 const LIMITE_HISTORICO = 500;   // receitas carregadas por vez; a tela mostra 10 por página
 const app = {
     user: null, profissional: {}, locais: [], localId: '', editandoId: null,
-    aba: 'receita', imgForm: imgForm(), pacientes: [], busca: '', buscaAplicada: '', revelar: false, verArquivados: false, dup: null, resultados: null, buscando: false, pacienteSel: null, ucEditando: null, historico: [], recentes: [], pag: { pacientes: 1, recentes: 1, historico: 1, atestados: 1, atestadosPac: 1, exames: 1, examesPac: 1 },
-    atestados: [], atestadosPac: [], exames: [], examesPac: [], enviosPac: [],
+    aba: 'receita', imgForm: imgForm(), pacientes: [], busca: '', buscaAplicada: '', revelar: false, verArquivados: false, dup: null, resultados: null, buscando: false, pacienteSel: null, ucEditando: null, historico: [], recentes: [], pag: { pacientes: 1, recentes: 1, historico: 1, atestados: 1, atestadosPac: 1, exames: 1, examesPac: 1, envios: 1 },
+    atestados: [], atestadosPac: [], exames: [], examesPac: [], enviosPac: [], envios: [], envStatus: {}, envFiltro: 'todos', envBusca: '', envCarregando: false,
 };
 window.__prescricao = app;   // alça de depuração e de teste; não é usada pela página
-const ABAS = [['receita', 'Receita'], ['atestado', 'Atestado'], ['exames', 'Exames'], ['pacientes', 'Pacientes'], ['locais', 'Locais'], ['cadastro', 'Meu cadastro']];
+const ABAS = [['receita', 'Receita'], ['atestado', 'Atestado'], ['exames', 'Exames'], ['envios', 'Envios'], ['pacientes', 'Pacientes'], ['locais', 'Locais'], ['cadastro', 'Meu cadastro']];
 
 /** O motor de receita lê o profissional de "doctorSettings"; aqui ele vem do perfil do médico (vale em qualquer computador). */
 function sincronizarDoctorSettings(p) {
@@ -246,6 +246,59 @@ function htmlExames() {
         <h2 style="margin-top:18px">Últimos pedidos</h2>
         ${htmlHistoricoExames(app.exames, true, 'exames')}
     </section>`;
+}
+
+/** Aba "Envios": todos os links enviados pelo médico, com situação (ativo, expirado, cancelado, bloqueado), aberturas e revogação. */
+function htmlAbaEnvios() {
+    const FILTROS = [['todos', 'Todos'], ['ativo', 'Ativos'], ['expirado', 'Expirados'], ['revogado', 'Cancelados'], ['bloqueado', 'Bloqueados']];
+    const lista = filtrarEnvios(app.envios, { situacao: app.envFiltro, busca: app.envBusca, status: app.envStatus });
+    const pg = paginar(lista, app.pag.envios);
+    const linhas = pg.itens.map(e => {
+        const st = app.envStatus[e.linkId], sit = situacaoEnvio(e, st);
+        const cor = { ativo: '#15803d', expirado: '#64748b', revogado: '#b45309', bloqueado: '#b91c1c' }[sit] || '#64748b';
+        const abertura = st ? (st.acessos ? `aberto ${st.acessos}× (último: ${esc(dataHora(st.ultimoAcesso_ms))})` : 'ainda não aberto') : '';
+        return `<div class="hist" style="padding:8px 0;font-size:13px"><b>${esc(dataHora(e.enviado_em_ms))}</b> · ${esc(e.pacienteNome || 'Sem paciente')} · ${esc(rotuloTipoEnvio(e.tipo))} · ${esc(rotuloCanal(e.canal))}${e.contato ? ' · ' + esc(e.contato) : ''}
+            <br><span style="color:${cor};font-weight:700">${esc(rotuloSituacaoEnvio(sit))}</span>${e.expiraEm_ms ? ` · vale até ${esc(new Date(e.expiraEm_ms).toLocaleDateString('pt-BR'))}` : ''}${abertura ? ' · ' + abertura : ''}
+            ${sit === 'ativo' || sit === 'bloqueado' ? `<button class="btn" data-revogar-envio-aba="${esc(e.id)}" style="padding:2px 8px;margin-left:6px">Revogar link</button>` : ''}</div>`;
+    }).join('');
+    const nav = pg.paginas > 1 ? `<div class="linhas" data-pager="envios">
+            <button class="btn" data-pag="envios:${pg.pagina - 1}" ${pg.pagina <= 1 ? 'disabled' : ''}>‹ Anterior</button>
+            <span style="font-size:12px;color:#475569">${pg.de}–${pg.ate} de ${pg.total} · página ${pg.pagina}/${pg.paginas}</span>
+            <button class="btn" data-pag="envios:${pg.pagina + 1}" ${pg.pagina >= pg.paginas ? 'disabled' : ''}>Próxima ›</button>
+        </div>` : '';
+    return `<section class="card">
+        <h2>Envios ao paciente</h2>
+        <p class="ajuda">Links de receita, atestado e exames que você enviou. Mostra se o link ainda vale, se o paciente já abriu e permite cancelar. O sistema não sabe se a mensagem foi entregue ou lida, só se o link foi aberto. Nunca guardamos o conteúdo do documento aqui.</p>
+        <div class="linhas">${FILTROS.map(([k, n]) => `<button class="btn ${app.envFiltro === k ? 'prim' : ''}" data-env-filtro="${k}">${n}</button>`).join('')}
+            <input id="env-busca" class="busca" placeholder="Buscar por paciente (Enter)" value="${esc(app.envBusca)}" style="max-width:260px">
+            <button class="btn" id="env-atualizar" ${app.envCarregando ? 'disabled' : ''}>↻ Atualizar</button></div>
+        ${app.envCarregando ? '<p class="ajuda">Carregando…</p>' : (lista.length ? linhas + nav : '<p class="ajuda">Nenhum envio encontrado.</p>')}
+    </section>`;
+}
+
+/** Carrega os envios recentes e a situação dos links no servidor (aberturas, bloqueio). */
+async function carregarEnvios() {
+    app.envCarregando = true; desenhar();
+    try {
+        app.envios = await listarEnviosRecentes(app.user.uid, 200);
+        const ids = [...new Set(app.envios.filter(e => e.linkId && !e.revogado).map(e => e.linkId))].slice(0, 100);
+        const r = ids.length ? await statusLinksDocumento(ids) : { ok: true, status: {} };
+        app.envStatus = r.status || {};
+        if (!r.ok) Toast.error('Não foi possível ler a situação dos links agora: ' + r.error);
+    } catch (e) { console.warn('[Prescrição] envios não carregados:', e); Toast.error('Não foi possível carregar os envios.'); }
+    app.envCarregando = false;
+    if (app.aba === 'envios') desenhar();
+}
+
+/** Revoga o link de um registro de envio (aba Envios ou ficha do paciente). */
+async function revogarEnvio(e) {
+    if (!e?.linkId || !confirm('Cancelar este link? O paciente não conseguirá mais abrir o documento e o PDF será apagado do servidor.')) return false;
+    const r = await revogarLinkDocumento(e.linkId);
+    if (!r.ok) { Toast.error('Não foi possível revogar: ' + r.error); return false; }
+    await marcarEnvioRevogado(app.user.uid, e.linkId).catch(() => {});
+    [...app.enviosPac, ...app.envios].filter(x => x.linkId === e.linkId).forEach(x => { x.revogado = true; });
+    Toast.success('Link cancelado e PDF apagado.');
+    return true;
 }
 
 function htmlAbas() {
@@ -475,6 +528,7 @@ function desenhar() {
         receita: htmlReceita,
         atestado: htmlAtestado,
         exames: htmlExames,
+        envios: htmlAbaEnvios,
         pacientes: htmlPacientes,
         locais: htmlLocais,
         cadastro: htmlProfissional,
@@ -488,10 +542,12 @@ async function abrirAba(aba) {
     app.pag.recentes = 1;
     app.pag.atestados = 1;
     app.pag.exames = 1;
+    app.pag.envios = 1;
     desenhar();
     try {
         if (aba === 'atestado') { app.atestados = await listarAtestadosRecentes(app.user.uid, LIMITE_HISTORICO); if (app.aba === 'atestado') desenhar(); }
         if (aba === 'exames') { app.exames = await listarExamesRecentes(app.user.uid, LIMITE_HISTORICO); if (app.aba === 'exames') desenhar(); }
+        if (aba === 'envios') { await carregarEnvios(); }
         if (aba === 'receita') { app.recentes = await listarReceitasRecentes(app.user.uid, LIMITE_HISTORICO); if (app.aba === 'receita') desenhar(); }
     } catch (e) { console.warn('[Prescrição] histórico não carregado:', e); }
 }
@@ -604,15 +660,14 @@ function ligar() {
         catch { Toast.error('Não foi possível copiar. Selecione o texto e copie à mão.'); }
     }));
     document.querySelectorAll('[data-revogar-envio]').forEach(b => b.addEventListener('click', async () => {
-        const e = app.enviosPac.find(x => x.id === b.dataset.revogarEnvio);
-        if (!e?.linkId || !confirm('Cancelar este link? O paciente não conseguirá mais abrir o documento e o PDF será apagado do servidor.')) return;
-        const r = await revogarLinkDocumento(e.linkId);
-        if (!r.ok) return Toast.error('Não foi possível revogar: ' + r.error);
-        await marcarEnvioRevogado(app.user.uid, e.linkId).catch(() => {});
-        app.enviosPac.filter(x => x.linkId === e.linkId).forEach(x => { x.revogado = true; });
-        Toast.success('Link cancelado e PDF apagado.');
-        desenhar();
+        if (await revogarEnvio(app.enviosPac.find(x => x.id === b.dataset.revogarEnvio))) desenhar();
     }));
+    document.querySelectorAll('[data-revogar-envio-aba]').forEach(b => b.addEventListener('click', async () => {
+        if (await revogarEnvio(app.envios.find(x => x.id === b.dataset.revogarEnvioAba))) desenhar();
+    }));
+    document.querySelectorAll('[data-env-filtro]').forEach(b => b.addEventListener('click', () => { app.envFiltro = b.dataset.envFiltro; app.pag.envios = 1; desenhar(); }));
+    el('env-atualizar')?.addEventListener('click', carregarEnvios);
+    el('env-busca')?.addEventListener('keydown', (ev) => { if (ev.key === 'Enter') { app.envBusca = ev.target.value; app.pag.envios = 1; desenhar(); } });
     document.querySelectorAll('[data-reimprimir]').forEach(b => b.addEventListener('click', () => {
         const r = [...app.recentes, ...app.historico].find(x => x.id === b.dataset.reimprimir);
         if (r) reimprimirReceita(r);
@@ -885,7 +940,7 @@ function reiniciarInatividade() {
     _tempoInativo = setTimeout(() => {
         tirarAvisoInatividade();
         if (!haAlgoAberto()) return;
-        app.busca = ''; app.buscaAplicada = ''; app.resultados = null; app.dup = null; app.revelar = false; app.pacienteSel = null; app.historico = []; app.atestadosPac = []; app.examesPac = []; app.enviosPac = [];
+        app.busca = ''; app.buscaAplicada = ''; app.resultados = null; app.dup = null; app.revelar = false; app.pacienteSel = null; app.historico = []; app.atestadosPac = []; app.examesPac = []; app.enviosPac = []; app.envios = []; app.envStatus = {};
         if (app.aba === 'pacientes') { desenhar(); Toast.info('Busca encerrada por inatividade, para proteger os dados dos pacientes.', 6000); }
     }, app.inativoMs);
 }

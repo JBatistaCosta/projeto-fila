@@ -3698,6 +3698,26 @@ exports.revogarLinkDocumento = onCall({ region: 'southamerica-east1', cors: ALLO
     return { ok: true };
 });
 
+// Situação dos links do médico (aba "Envios"): só dos links dele; devolve estado, aberturas e último acesso. Nunca devolve token, senha nem conteúdo.
+exports.statusLinksDocumento = onCall({ region: 'southamerica-east1', cors: ALLOWED_CORS_ORIGINS }, async (request) => {
+    if (!request.auth) throw new HttpsError('unauthenticated', 'Autenticação obrigatória. Faça login novamente.');
+    const ids = (Array.isArray(request.data?.ids) ? request.data.ids : []).map(String).filter((i) => /^[0-9a-f]{64}$/.test(i)).slice(0, 100);
+    const db = getFirestore();
+    const snaps = ids.length ? await db.getAll(...ids.map((i) => db.collection('envio_links').doc(i))) : [];
+    const status = {};
+    snaps.forEach((sn) => {
+        if (!sn.exists || sn.data().uid !== request.auth.uid) return;
+        const d = sn.data();
+        status[sn.id] = {
+            situacao: envioLinks.situacao(d),
+            acessos: d.acessos || 0,
+            tentativasErradas: d.tentativasErradas || 0,
+            ultimoAcesso_ms: d.ultimoAcessoEm?.toMillis ? d.ultimoAcessoEm.toMillis() : 0,
+        };
+    });
+    return { status };
+});
+
 // Página pública do paciente (/d/{token}): GET ?token= → situação do link; POST {token, senha} → o PDF, se a senha confere.
 exports.abrirDocumento = onRequest({ region: 'southamerica-east1', invoker: 'public', cors: false }, async (req, res) => {
     res.set('Cache-Control', 'no-store');

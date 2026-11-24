@@ -35,3 +35,9 @@ export async function revogarLinkDocumento(id) {
     try { await chamar('revogarLinkDocumento', { id }, 20000); return { ok: true }; }
     catch (e) { return { ok: false, error: traduz(e) }; }
 }
+
+/** Situação dos links (ids = linkId dos registros): `{ ok:true, status:{ [id]:{ situacao, acessos, tentativasErradas, ultimoAcesso_ms } } }`. Nunca lança. */
+export async function statusLinksDocumento(ids = []) {
+    try { const d = await chamar('statusLinksDocumento', { ids }, 20000); return { ok: true, status: d?.status || {} }; }
+    catch (e) { return { ok: false, error: traduz(e), status: {} }; }
+}

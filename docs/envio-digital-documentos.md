@@ -36,3 +36,11 @@ Módulo Prescrição do médico (sem unidade). Decisões do João: 2026-11-21, p
 
 ## Fora desta etapa
 WhatsApp automático (API oficial da Meta: cobra por mensagem, exige conta verificada e modelos aprovados); assinatura digital do PDF enviado; aviso de leitura ao médico.
+
+
+## Aba "Envios" (gerenciamento dos links)
+Aba **Envios** no módulo do médico (`htmlAbaEnvios` em `public/src/prescricaoApp.js`): lista os últimos 200 envios de todos os pacientes (`listarEnviosRecentes`, coleção `user_profiles/{uid}/envios_documentos`) com data, paciente, tipo, canal, contato mascarado e **situação**: Ativo, Expirado, Cancelado ou Bloqueado (5 erros de senha). Filtros por situação, busca por nome do paciente (Enter), "Atualizar" e **Revogar link** (só para ativo/bloqueado; apaga o PDF).
+- A situação e as aberturas ("aberto N×, último acesso…" ou "ainda não aberto") vêm da função `statusLinksDocumento` (callable; só responde sobre links do próprio médico; devolve situação, nº de aberturas, tentativas erradas e último acesso, nunca token, senha ou conteúdo). O navegador não lê `envio_links` (sem regra de cliente).
+- Regras puras e testes: `situacaoEnvio`, `filtrarEnvios`, `rotuloSituacaoEnvio` em `public/src/utils/envioDigital.js` (`envioDigital.test.mjs`); navegador: `tests/browser/prescricaoMedico.e2e.mjs` (passo "aba Envios").
+- Limites: o sistema só sabe se o link foi aberto, não se a mensagem foi entregue ou lida; 200 envios por vez; status consultado para até 100 links.
+- Requer publicar **functions** (nova função) e **hosting**.
