@@ -47,3 +47,6 @@ Aba **Envios** no módulo do médico (`htmlAbaEnvios` em `public/src/prescricaoA
 
 ## Reenvio de link
 Botão **🔁 Reenviar** (aba Envios e ficha do paciente), só para links **ativos ou bloqueados** (o PDF ainda está no servidor). Abre a mesma janela de envio em modo reenvio (`abrirEnvioDigital({ reenvioDe })`): o médico confere o contato (e-mail/WhatsApp), escolhe a validade e, por padrão, **cancela o link anterior**. O servidor (`reenviarLinkDocumento`) copia o PDF guardado para um **link novo, com token e senha novos**, e envia o e-mail; nada de gerar o PDF de novo. O token antigo não é guardado (só o hash), por isso não dá para reenviar o mesmo endereço: é sempre um link novo. Link vencido ou cancelado já não tem PDF: reenviar pelo histórico do documento (Reimprimir › Enviar). Mesmo limite de 10 links por minuto por médico. Testes: `tests/browser/envioDigital.e2e.mjs` (reenvio) e `prescricaoMedico.e2e.mjs`. Requer publicar **functions** e **hosting**.
+
+## Falha no envio de e-mail (novembro/2026)
+Quando o Resend recusa o e-mail, o servidor devolve `email.motivo` (texto do erro do provedor, até 200 caracteres, sem dados do paciente nem a chave) e a janela de envio mostra "(Motivo: …)". O link e a senha continuam válidos para copiar ou mandar pelo WhatsApp. O servidor também registra `envio_email_falhou` nos logs das Functions.

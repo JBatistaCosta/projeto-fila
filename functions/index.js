@@ -3663,11 +3663,12 @@ async function enviarEmailDoLink(uid, { email, tipo, pacienteNome, medicoNome, l
     try {
         const m = envioLinks.montarEmail({ tipo, pacienteNome, medicoNome, link, senha, expiraEm_ms: expira });
         const r = await new Resend(getResendKey()).emails.send({ from: 'Sistema <noreply@send.mail.regexmed.com.br>', to: String(email).trim(), subject: m.assunto, html: m.html, text: m.texto });
-        if (r.error) throw new Error(r.error.message);
+        if (r.error) throw new Error(`${r.error.name ? r.error.name + ': ' : ''}${r.error.message}`);
         return { enviado: true };
     } catch (e) {
         logger.warn('envio_email_falhou', { uid, message: e.message });
-        return { enviado: false, erro: 'Não foi possível enviar o e-mail agora. Use o link por outro meio.' };
+        // O motivo do provedor (ex.: chave inválida, domínio não verificado) ajuda o médico e o suporte; não contém dados do paciente nem a chave.
+        return { enviado: false, erro: 'Não foi possível enviar o e-mail agora. Use o link por outro meio.', motivo: String(e.message || '').slice(0, 200) };
     }
 }
 
