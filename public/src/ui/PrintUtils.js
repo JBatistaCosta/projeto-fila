@@ -9,13 +9,20 @@ export const PrintUtils = {
      */
     getSharedPrintStyles() {
         return `
-            @page { size: A4 portrait; margin: 0; }
+            /* A margem da folha vem do @page (vale em TODA página impressa). Antes era padding da .sheet: só a 1ª e a última página tinham margem e o conteúdo que passava da folha encostava na borda (assinatura sozinha no topo da 2ª página). */
+            @page { size: A4 portrait; margin: 15mm 20mm; }
             * { box-sizing: border-box; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
             body { margin: 0; padding: 0; background-color: #eee; font-family: "Helvetica Neue", Helvetica, Arial, sans-serif; font-size: 11pt; color: #000; }
 
             /* Sheet Layout */
             .sheet { background: white; width: 210mm; min-height: 297mm; display: flex; flex-direction: column; padding: 15mm 20mm; position: relative; margin: 0 auto; box-shadow: 0 0 10px rgba(0,0,0,0.1); }
-            @media print { body { background: none; margin: 0; } .sheet { margin: 0; box-shadow: none; page-break-after: always; } }
+            @media print {
+                body { background: none; margin: 0; }
+                .sheet { display: block; width: auto; min-height: 0; padding: 0; margin: 0; box-shadow: none; }
+                thead { display: table-header-group; }   /* o cabeçalho da tabela se repete em cada página */
+                tr, .patient-box, .clinical-box, .tiss-notice, .signature-area, .system-footer { break-inside: avoid; page-break-inside: avoid; }
+                .section-label, .doc-title { break-after: avoid; page-break-after: avoid; }
+            }
 
             /* Header */
             .header-container { display: flex; flex-direction: column; border-bottom: 2px solid #000; padding-bottom: 5px; margin-bottom: 8px; }
