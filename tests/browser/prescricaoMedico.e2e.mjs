@@ -97,7 +97,7 @@ const fs_ = (p) => pg.evaluate((p) => [...globalThis.__fs.keys()].filter(k => k.
 
 await pg.goto(`http://localhost:${PORT}/prescricao.html`);
 await pg.locator('nav.abas').waitFor();
-assert.deepEqual(await pg.locator('button.aba').allTextContents(), ['Receita', 'Atestado', 'Exames', 'Pacientes', 'Locais', 'Meu cadastro']);
+assert.deepEqual(await pg.locator('button.aba').allTextContents(), ['Receita', 'Atestado', 'Exames', 'Envios', 'Pacientes', 'Locais', 'Meu cadastro']);
 assert.ok(await pg.locator('#btn-nova-receita').isDisabled());
 step('abre sem cadastro: 4 abas e "Nova receita" bloqueada');
 
@@ -1191,6 +1191,32 @@ step('campo de data: digita e cola dd/mm/aaaa; recusa data impossível; futuro s
   await pg.keyboard.press('Escape');
 }
 step('máscara de CPF/CNS na receita e no atestado');
+
+// Aba "Envios": lista os links enviados (todos os pacientes) com situação e filtros; revogar atualiza o registro
+{
+  const A = 'a'.repeat(64), B = 'b'.repeat(64), agora = Date.now();
+  await pg.evaluate(async ({ A, B, agora }) => {
+    const { registrarEnvioDocumento } = await import('/src/services/medicoSoloService.js');
+    await registrarEnvioDocumento('u1', { pacienteId: 'p1', pacienteNome: 'JOSÉ ENVIO', tipo: 'receita', canal: 'email', contato: 'j***@x.com', linkId: A, expiraEm_ms: agora + 5 * 86400000, enviado_em_ms: agora });
+    await registrarEnvioDocumento('u1', { pacienteId: 'p2', pacienteNome: 'MARIA VELHA', tipo: 'exame', canal: 'whatsapp', contato: '(11) *****-1234', linkId: B, expiraEm_ms: agora - 86400000, enviado_em_ms: agora - 8 * 86400000 });
+  }, { A, B, agora });
+  await pg.click('#btn-cancel');
+  await aba('Envios');
+  await pg.locator('#env-atualizar:not([disabled])').waitFor();
+  assert.equal(await pg.locator('[data-revogar-envio-aba]').count(), 1);   // só o ativo tem "Revogar link"
+  assert.match(await pg.locator('#conteudo').textContent(), /JOSÉ ENVIO[\s\S]*Ativo[\s\S]*MARIA VELHA[\s\S]*Expirado/);
+  await pg.click('[data-env-filtro="expirado"]');
+  assert.doesNotMatch(await pg.locator('#conteudo').textContent(), /JOSÉ ENVIO/);
+  await pg.click('[data-env-filtro="todos"]');
+  await pg.fill('#env-busca', 'jose'); await pg.press('#env-busca', 'Enter');
+  assert.doesNotMatch(await pg.locator('#conteudo').textContent(), /MARIA VELHA/);
+  await pg.click('[data-revogar-envio-aba]');
+  await pg.locator('[data-revogar-envio-aba]').waitFor({ state: 'detached' });
+  assert.match(await pg.locator('#conteudo').textContent(), /JOSÉ ENVIO[\s\S]*Cancelado/);
+  assert.equal(await pg.locator('[data-revogar-envio-aba]').count(), 0);
+  await aba('Receita');
+}
+step('aba Envios: lista, situação (ativo/expirado), filtros, busca por paciente e revogar');
 
 assert.deepEqual(errors, []);
 await browser.close(); srv.close();

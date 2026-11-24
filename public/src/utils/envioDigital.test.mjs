@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-    normalizarEmail, telefoneWhatsApp, mensagemPadrao, mensagemLink, linkWhatsApp, linkEmail, contatoMascarado, registroEnvio, nomeArquivoPdf, avisoValidade,
+    normalizarEmail, telefoneWhatsApp, mensagemPadrao, mensagemLink, linkWhatsApp, linkEmail, contatoMascarado, registroEnvio, nomeArquivoPdf, avisoValidade, situacaoEnvio, filtrarEnvios, rotuloSituacaoEnvio,
 } from './envioDigital.js';
 
 test('e-mail: normaliza e recusa inválidos', () => {
@@ -58,4 +58,28 @@ test('mensagem do link leva a senha, sem dado clínico', () => {
     const m = mensagemLink({ tipo: 'exame', paciente: 'JOSÉ SOUZA', medico: 'Dra. Ana', link: 'https://x/d/abc', senha: 'K7M4', expiraEm_ms: Date.UTC(2026, 10, 28, 15) });
     assert.match(m, /^Olá, JOSÉ! Seu pedido de exames está disponível neste link seguro \(válido até 28\/11\/2026\): https:\/\/x\/d\/abc\nSenha para abrir: K7M4/);
     assert.match(m, /Dra\. Ana/);
+});
+
+test('situação do envio: revogado, bloqueado, expirado e ativo', () => {
+    const id = 'a'.repeat(64), agora = 1000;
+    assert.equal(situacaoEnvio({ linkId: '' }, null, agora), 'sem-link');
+    assert.equal(situacaoEnvio({ linkId: id, expiraEm_ms: 2000 }, null, agora), 'ativo');
+    assert.equal(situacaoEnvio({ linkId: id, expiraEm_ms: 500 }, null, agora), 'expirado');
+    assert.equal(situacaoEnvio({ linkId: id, expiraEm_ms: 2000, revogado: true }, null, agora), 'revogado');
+    assert.equal(situacaoEnvio({ linkId: id, expiraEm_ms: 2000 }, { situacao: 'bloqueado' }, agora), 'bloqueado');
+    assert.equal(situacaoEnvio({ linkId: id, expiraEm_ms: 2000 }, { situacao: 'revogado' }, agora), 'revogado');
+    assert.equal(rotuloSituacaoEnvio('revogado'), 'Cancelado');
+});
+
+test('filtrar envios por situação e por nome (sem acento)', () => {
+    const a = 'a'.repeat(64), b = 'b'.repeat(64);
+    const lista = [
+        { id: '1', linkId: a, pacienteNome: 'JOSÉ da Silva', expiraEm_ms: 5000 },
+        { id: '2', linkId: b, pacienteNome: 'Maria', expiraEm_ms: 100 },
+    ];
+    assert.equal(filtrarEnvios(lista, { agora: 1000 }).length, 2);
+    assert.deepEqual(filtrarEnvios(lista, { situacao: 'ativo', agora: 1000 }).map(e => e.id), ['1']);
+    assert.deepEqual(filtrarEnvios(lista, { situacao: 'expirado', agora: 1000 }).map(e => e.id), ['2']);
+    assert.deepEqual(filtrarEnvios(lista, { busca: 'jose', agora: 1000 }).map(e => e.id), ['1']);
+    assert.deepEqual(filtrarEnvios(lista, { situacao: 'ativo', status: { [a]: { situacao: 'bloqueado' } }, agora: 1000 }), []);
 });

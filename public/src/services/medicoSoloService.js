@@ -191,6 +191,12 @@ export async function listarEnviosDoPaciente(uid, pacienteId) {
     return snap.docs.map(d => ({ id: d.id, ...d.data() })).sort((a, b) => (b.enviado_em_ms || 0) - (a.enviado_em_ms || 0));
 }
 
+/** Últimos envios do médico (todos os pacientes), do mais recente para o mais antigo. */
+export async function listarEnviosRecentes(uid, max = 200) {
+    const snap = await getDocs(query(enviosRef(uid), orderBy('enviado_em_ms', 'desc'), limit(max)));
+    return snap.docs.map(d => ({ id: d.id, ...d.data() }));
+}
+
 const atestadosRef = (uid) => collection(db, 'user_profiles', uid, 'atestados_emitidos');
 const examesRef = (uid) => collection(db, 'user_profiles', uid, 'exames_emitidos');
 

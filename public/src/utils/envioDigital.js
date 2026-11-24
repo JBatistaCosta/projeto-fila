@@ -112,3 +112,23 @@ export function avisoValidade({ tipo = 'receita', controleEspecial = false } = {
     if (tipo === 'receita') return 'Sem assinatura digital ICP-Brasil, o PDF é uma cópia para o paciente consultar; a farmácia pode exigir a via assinada.';
     return 'Sem assinatura digital ICP-Brasil, o PDF é uma cópia; quem exigir o documento original pode não aceitar.';
 }
+
+/** Situação de um envio na aba "Envios": 'ativo' | 'expirado' | 'revogado' | 'bloqueado' | 'sem-link'.
+ *  `st` é a resposta do servidor para o link (se já chegou); sem ela, usa só o que o registro sabe. */
+export function situacaoEnvio(reg = {}, st = null, agora = Date.now()) {
+    if (!reg.linkId) return 'sem-link';
+    if (reg.revogado || st?.situacao === 'revogado') return 'revogado';
+    if (st?.situacao === 'bloqueado') return 'bloqueado';
+    if (st?.situacao === 'expirado' || (reg.expiraEm_ms > 0 && agora >= reg.expiraEm_ms)) return 'expirado';
+    return 'ativo';
+}
+
+export const rotuloSituacaoEnvio = (s) => ({ ativo: 'Ativo', expirado: 'Expirado', revogado: 'Cancelado', bloqueado: 'Bloqueado (5 erros de senha)', 'sem-link': 'Sem link' }[s] || s);
+
+/** Filtra a lista de envios por situação ('todos' | 'ativo' | 'expirado' | 'revogado' | 'bloqueado') e por trecho do nome do paciente. */
+export function filtrarEnvios(lista = [], { situacao = 'todos', busca = '', status = {}, agora = Date.now() } = {}) {
+    const norm = (t) => String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+    const q = norm(busca).trim();
+    return lista.filter((e) => (situacao === 'todos' || situacaoEnvio(e, status[e.linkId], agora) === situacao)
+        && (!q || norm(e.pacienteNome).includes(q)));
+}

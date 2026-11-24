@@ -194,12 +194,14 @@ export const PrintUtils = {
         w.document.write(html);
         w.document.close();
         if (ctx && typeof PrintUtils.envioHandler === 'function') {
-            const barra = w.document.createElement('div');
-            barra.id = 'rx-envio-barra';
-            barra.style.cssText = 'position:fixed;top:8px;right:8px;z-index:99999;font:13px sans-serif';
-            barra.innerHTML = '<style>@media print{#rx-envio-barra{display:none!important}}</style><button type="button" id="rx-envio-btn" style="padding:8px 14px;border-radius:8px;border:0;background:#2563eb;color:#fff;font-weight:700;cursor:pointer">📤 Enviar ao paciente (PDF)</button>';
-            w.document.body.appendChild(barra);
-            barra.querySelector('#rx-envio-btn').onclick = () => { try { window.focus(); PrintUtils.envioHandler(html, ctx); } catch (e) { console.warn('[Envio]', e); } };
+            try {
+                const barra = w.document.createElement('div');
+                barra.id = 'rx-envio-barra';
+                barra.style.cssText = 'position:fixed;top:8px;right:8px;z-index:99999;font:13px sans-serif';
+                barra.innerHTML = '<style>@media print{#rx-envio-barra{display:none!important}}</style><button type="button" id="rx-envio-btn" style="padding:8px 14px;border-radius:8px;border:0;background:#2563eb;color:#fff;font-weight:700;cursor:pointer">📤 Enviar ao paciente (PDF)</button>';
+                w.document.body.appendChild(barra);
+                barra.querySelector('#rx-envio-btn').onclick = () => { try { window.focus(); PrintUtils.envioHandler(html, ctx); } catch (e) { console.warn('[Envio]', e); } };
+            } catch (e) { console.warn('[Envio] botão não adicionado à janela de impressão:', e); }
         }
         w.onload = () => {
             const imgs = Array.from(w.document.images);
