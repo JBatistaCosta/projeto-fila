@@ -1,5 +1,6 @@
 // src/ui/PrescriptionModal.js
 
+import { resumoDeReceita } from '../utils/resumoDocumento.js';
 import { db, auth } from '../config/firebase.js';
 import { caminhoModelosPessoais, montarExportacao, lerImportacao, nomeLivre } from '../utils/modelosReceita.js';
 import {
@@ -2554,6 +2555,7 @@ export class PrescriptionModal {
             const ctxEnvio = this.soloMode && !this.isTestMode() ? {
                 tipo: 'receita', paciente: { id: this.patientData?.id, name: document.getElementById('presc-name')?.value || '' },
                 enviarDireto: enviar,
+                resumo: resumoDeReceita(this.items),
                 controleEspecial: (documents || []).some(d => String(d.printType || '').toUpperCase() === 'ESPECIAL') || String(tipoReceitaPreDefinido || '').toUpperCase() === 'ESPECIAL',
             } : null;
             import('./PrintUtils.js').then(({ PrintUtils }) => PrintUtils.openPrintWindow(html, ctxEnvio));

@@ -59,6 +59,23 @@ function validarCriacao(data = {}) {
     return p;
 }
 
+/**
+ * Resumo estruturado do documento (lista de medicamentos/exames em texto) que a página do link mostra além do PDF.
+ * Aceita só texto simples e com limites; devolve `null` se não houver nada aproveitável. É conteúdo clínico: só é entregue com a senha
+ * certa e é apagado junto com o PDF (vencimento ou cancelamento).
+ */
+const RESUMO_MAX_ITENS = 120;
+function validarResumo(r) {
+    if (!r || typeof r !== 'object') return null;
+    const t = (v, n) => clean(v).slice(0, n);
+    const itens = (Array.isArray(r.itens) ? r.itens : []).slice(0, RESUMO_MAX_ITENS)
+        .map((i) => ({ t: t(i?.t, 200), d: t(i?.d, 400), q: t(i?.q, 60) })).filter((i) => i.t);
+    const notas = (Array.isArray(r.notas) ? r.notas : []).slice(0, 10)
+        .map((n) => ({ r: t(n?.r, 60), v: t(n?.v, 400) })).filter((n) => n.v);
+    if (!itens.length && !notas.length) return null;
+    return { titulo: t(r.titulo, 80), itens, notas };
+}
+
 /** Estado do link para quem abre: 'ok' | 'expirado' | 'revogado' | 'bloqueado'. */
 function situacao(doc, agora = Date.now()) {
     if (!doc) return 'inexistente';
@@ -94,5 +111,5 @@ function vistaPublica(doc, agora = Date.now()) {
 module.exports = {
     BASE_URL, MAX_PDF_BYTES, VALIDADE_PADRAO_DIAS, VALIDADE_MAX_DIAS, MAX_TENTATIVAS, TIPOS, RATE_LIMIT_PER_MINUTE,
     novoToken, tokenValido, idDoToken, linkDoToken, ALFABETO_SENHA, normalizarSenha, senhaValida, novaSenha, hashCodigo, conferirCodigo,
-    diasValidos, expiraEm, validarCriacao, situacao, montarEmail, vistaPublica,
+    diasValidos, expiraEm, validarCriacao, validarResumo, situacao, montarEmail, vistaPublica,
 };

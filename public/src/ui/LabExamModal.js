@@ -19,6 +19,7 @@ import { juntarItens } from '../utils/modelosExames.js';
 import { buscarExames, montarVocabulario, maisPedidos } from '../utils/buscaExames.js';
 import { searchCid10 } from '../services/cid10SearchService.js';
 import { inserirCidNaJustificativa } from '../utils/cidPedido.js';
+import { resumoDeExames } from '../utils/resumoDocumento.js';
 
 // ─── Catálogo de exames com código TUSS (ANS) e SUS (SIGTAP) ────────────────
 // Dados gerados da tabela oficial por scripts/gerarExamesTuss.py (public/src/data/examesLabTuss.js).
@@ -977,7 +978,7 @@ export class LabExamModal {
                 import('./PrintUtils.js')
             ]).then(([{ LabExamView }, { PrintUtils }]) => {
                 const html = LabExamView.getPrintHTML(this.printNameMode ? { ...request, patient: { ...request.patient, name: nomeParaImpressao(request.patient?.name, this.printNameMode) } } : request, config, window.state?.user || {});
-                const ctxEnvio = this.soloMode ? { tipo: 'exame', enviarDireto: enviar, paciente: { id: this.patientData?.id, name: request.patient?.name || this.patientData?.name || '' } } : null;
+                const ctxEnvio = this.soloMode ? { tipo: 'exame', resumo: resumoDeExames('lab', request), enviarDireto: enviar, paciente: { id: this.patientData?.id, name: request.patient?.name || this.patientData?.name || '' } } : null;
                 PrintUtils.openPrintWindow(html, ctxEnvio);
             }).catch(() => {});
         }

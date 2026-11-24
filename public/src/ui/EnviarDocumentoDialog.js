@@ -155,7 +155,7 @@ export function abrirEnvioDigital(o) {
             ? await reenviarLinkDocumento({ id: o.reenvioDe, dias: Number(q('ed-dias').value), email, pacienteNome: p.name || '', medicoNome: o.medico || '', cancelarAntigo: !!q('ed-cancelar-antigo')?.checked })
             : await criarLinkDocumento({
                 pdfBlob: blob, tipo, dias: Number(q('ed-dias').value), email,
-                pacienteId: p.id || '', pacienteNome: p.name || '', medicoNome: o.medico || '',
+                pacienteId: p.id || '', pacienteNome: p.name || '', medicoNome: o.medico || '', resumo: o.resumo || null,
             });
         if (!r.ok) { q('ed-status').textContent = 'Não foi possível criar o link: ' + r.error; q('ed-criar').disabled = false; return; }
         criado = r;

@@ -66,3 +66,15 @@ test('e-mail: link e senha; sem medicamento nem PDF', () => {
     assert.match(m.html, /K7M4/);
     assert.ok(!/Silva/i.test(m.html), 'só o primeiro nome');
 });
+
+test('validarResumo: só texto simples, com limites; vazio vira null', () => {
+    assert.equal(L.validarResumo(null), null);
+    assert.equal(L.validarResumo({ itens: [], notas: [] }), null);
+    assert.equal(L.validarResumo('texto'), null);
+    const r = L.validarResumo({ titulo: 'Exames', itens: [{ t: '  Hemograma ', d: 'jejum', extra: 'x' }, { t: '' }, { t: 'a'.repeat(500) }], notas: [{ r: 'CID', v: 'J18.9' }, { r: 'x', v: '' }] });
+    assert.deepEqual(r.itens[0], { t: 'Hemograma', d: 'jejum', q: '' });
+    assert.equal(r.itens.length, 2);
+    assert.equal(r.itens[1].t.length, 200);
+    assert.deepEqual(r.notas, [{ r: 'CID', v: 'J18.9' }]);
+    assert.equal(L.validarResumo({ itens: Array.from({ length: 300 }, () => ({ t: 'x' })) }).itens.length, 120);
+});
