@@ -33,6 +33,10 @@ try {
             (window.__calls ||= []).push({ tipo: a.tipo, dias: a.dias, email: a.email, pdf: a.pdfBlob.size > 1000, pacienteNome: a.pacienteNome });
             return { ok: true, id: 'a'.repeat(64), senha: 'K7M4', link: 'https://sistema.exemplo/d/TOKEN', expiraEm_ms: Date.now() + 7 * 86400000, email: { enviado: !!a.email } };
         }
+        export async function reenviarLinkDocumento(a) {
+            (window.__reenvios ||= []).push({ id: a.id, dias: a.dias, email: a.email, cancelarAntigo: a.cancelarAntigo, pacienteNome: a.pacienteNome });
+            return { ok: true, id: 'c'.repeat(64), senha: 'Z9X8', link: 'https://sistema.exemplo/d/NOVO', expiraEm_ms: Date.now() + 7 * 86400000, email: { enviado: !!a.email }, tipo: 'receita' };
+        }
         export async function revogarLinkDocumento(id) { (window.__revogados ||= []).push(id); return { ok: true }; }`,
     }));
     await page.goto(`http://localhost:${PORT}/t.html`);
@@ -70,5 +74,23 @@ try {
     assert.equal(r.env[0].linkId, 'a'.repeat(64));
     await page.click('#ed-revogar');
     await page.waitForFunction(() => (window.__revogados || []).length === 1);
+    // Reenvio: sem gerar PDF de novo; cria link e senha novos a partir do link antigo e cancela o anterior
+    await page.evaluate(async () => {
+        const { abrirEnvioDigital } = await import('/src/ui/EnviarDocumentoDialog.js');
+        window.__env = [];
+        abrirEnvioDigital({ reenvioDe: 'a'.repeat(64), tipo: 'receita', paciente: { id: 'p1', name: 'Maria da Silva', telefone: '(11) 98765-4321', email: 'maria@exemplo.com' }, medico: 'Dr. Teste', onEnviado: async (x) => { window.__env.push(x); } });
+    });
+    assert.match(await page.textContent('.ed-card h3'), /Reenviar/);
+    assert.equal(await page.isDisabled('#ed-criar'), true, 'sem confirmar o contato nada é liberado');
+    assert.equal(await page.locator('#ed-baixar').count(), 0, 'no reenvio não há PDF para baixar');
+    await page.check('#ed-ok');
+    assert.equal(await page.isDisabled('#ed-criar'), false, 'não espera gerar PDF');
+    await page.click('#ed-criar');
+    await page.waitForSelector('#ed-passo2:not([hidden])');
+    assert.deepEqual(await page.evaluate(() => window.__reenvios[0]), { id: 'a'.repeat(64), dias: 7, email: 'maria@exemplo.com', cancelarAntigo: true, pacienteNome: 'Maria da Silva' });
+    assert.equal(await page.inputValue('#ed-link'), 'https://sistema.exemplo/d/NOVO');
+    assert.equal(await page.textContent('#ed-senha-mostra'), 'Z9X8');
+    const env = await page.evaluate(() => window.__env);
+    assert.equal(env[0].canal, 'email'); assert.equal(env[0].linkId, 'c'.repeat(64)); assert.equal(env[0].cancelouAntigo, true);
     console.log('envioDigital.e2e: ok');
 } finally { await browser.close(); srv.close(); }

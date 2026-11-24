@@ -41,3 +41,13 @@ export async function statusLinksDocumento(ids = []) {
     try { const d = await chamar('statusLinksDocumento', { ids }, 20000); return { ok: true, status: d?.status || {} }; }
     catch (e) { return { ok: false, error: traduz(e), status: {} }; }
 }
+
+/** Reenvio: cria um link novo a partir do PDF já guardado no servidor (só vale para link ativo). Nunca lança: `{ ok:true, id, link, senha, expiraEm_ms, email, tipo }` ou `{ ok:false, error }`. */
+export async function reenviarLinkDocumento({ id, dias = 7, email = '', pacienteNome = '', medicoNome = '', cancelarAntigo = true }) {
+    try {
+        if (typeof navigator !== 'undefined' && navigator.onLine === false) return { ok: false, error: 'Sem internet.' };
+        const d = await chamar('reenviarLinkDocumento', { id, dias, email, pacienteNome, medicoNome, cancelarAntigo }, 60000);
+        if (!d?.link) return { ok: false, error: 'Resposta inválida do servidor.' };
+        return { ok: true, ...d };
+    } catch (e) { return { ok: false, error: traduz(e) }; }
+}

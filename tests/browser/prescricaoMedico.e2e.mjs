@@ -1217,6 +1217,7 @@ step('máscara de CPF/CNS na receita e no atestado');
   await aba('Envios');
   await pg.locator('#env-atualizar:not([disabled])').waitFor();
   assert.equal(await pg.locator('[data-revogar-envio-aba]').count(), 1);   // só o ativo tem "Revogar link"
+  assert.equal(await pg.locator('[data-reenviar-envio]').count(), 1);   // e "Reenviar" (link novo a partir do PDF guardado)
   assert.match(await pg.locator('#conteudo').textContent(), /JOSÉ ENVIO[\s\S]*Ativo[\s\S]*MARIA VELHA[\s\S]*Expirado/);
   await pg.click('[data-env-filtro="expirado"]');
   assert.doesNotMatch(await pg.locator('#conteudo').textContent(), /JOSÉ ENVIO/);
