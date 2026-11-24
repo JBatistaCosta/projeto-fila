@@ -16,6 +16,7 @@ import { searchCid10 } from '../services/cid10SearchService.js';
 import { termoAtual, aplicarCid, sugerirJustificativa } from '../utils/cidPedido.js';
 import { gruposDeIncidencias, ajustarCodigoPorIncidencias, alertaContraste } from '../utils/examesImagemRegras.js';
 import './examFormGlobals.js';   // funções globais do formulário (botões inline), as mesmas do main.js
+import { perguntar, avisarErro } from './dialogos.js';
 
 export class ExamModal {
     constructor(firebaseUserId) {
@@ -139,8 +140,8 @@ export class ExamModal {
     bindEvents() {
         const fechar = () => { document.body.classList.remove('exam-page-on'); this.container.remove(); };
         // Médico sem unidade: não perde o pedido por um clique sem querer (fora da janela, X ou Cancelar)
-        const close = () => {
-            if (this.soloMode && !this._isViewOnly && this.temAlgoPreenchido() && !window.confirm('Descartar este pedido? O que foi preenchido será perdido.')) return;
+        const close = async () => {
+            if (this.soloMode && !this._isViewOnly && this.temAlgoPreenchido() && !(await perguntar('Descartar este pedido?', 'O que foi preenchido será perdido.', { confirmar: 'Sim, descartar', perigo: true }))) return;
             fechar();
         };
 

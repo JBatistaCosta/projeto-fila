@@ -7,6 +7,7 @@ import {
 } from '../utils/envioDigital.js';
 import { criarLinkDocumento, revogarLinkDocumento } from '../services/envioLinkService.js';
 import { Toast } from './toast.js';
+import { perguntar, avisarErro } from './dialogos.js';
 
 const STYLE_ID = 'envio-digital-style';
 const STYLES = `
@@ -178,7 +179,7 @@ export function abrirEnvioDigital(o) {
         catch { q('ed-link').select(); Toast.info('Selecione e copie o link.'); }
     };
     q('ed-revogar').onclick = async () => {
-        if (!window.confirm('Cancelar este link? O paciente não conseguirá mais abrir o documento.')) return;
+        if (!(await perguntar('Cancelar este link?', 'O paciente não conseguirá mais abrir o documento.', { confirmar: 'Sim, cancelar link', perigo: true }))) return;
         const r = await revogarLinkDocumento(criado.id);
         if (r.ok) { Toast.success('Link cancelado e PDF apagado.'); fechar(); } else Toast.error('Não foi possível revogar: ' + r.error);
     };

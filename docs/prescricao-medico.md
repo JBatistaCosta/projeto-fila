@@ -259,3 +259,8 @@ Regras em `utils/examesImagemRegras.js` (testes em `examesImagemRegras.test.mjs`
 - **Urgência** (rotina ou urgente) e **observações do pedido**: ficam no pedido (`urgencia`, `observacaoGeral`), saem na impressão ("— URGENTE" no título e bloco Observações), no histórico e no Copiar texto (`extrasDoPedido`).
 - **Página inteira** (`body.exam-page-on` em prescricao.html): esconde o módulo por trás, cabeçalho e rodapé do pedido ficam presos ao rolar; ao fechar, o módulo volta.
 - Pedido de laboratório (`LabExamModal`) não foi revisado nesta etapa.
+
+
+## Perguntas com SweetAlert2 e paginação (novembro/2026)
+- Confirmações e avisos do módulo do médico usam **SweetAlert2** (`public/src/ui/dialogos.js`: `perguntar(titulo, texto, { confirmar, cancelar, perigo })` e `avisarErro`), nunca `confirm()`/`alert()` do navegador. Sem SweetAlert2 carregado, cai no `confirm()` simples. Nos testes de navegador o SweetAlert2 é simulado (`__swalDecide`; `globalThis.__responder` / `__recusar` decidem a resposta).
+- **Toda lista é paginada** (10 por página, `utils/paginacao.js`; navegação `navPaginas` em `prescricaoApp.js`): pacientes, receitas, atestados e exames emitidos, envios (aba e ficha), locais, uso contínuo e grupos de duplicados. Lista nova precisa de paginação.
