@@ -21,7 +21,7 @@ export const ExamView = {
                   <div id="exam-modal-header" class="flex-none flex justify-between items-center border-b p-4 bg-gradient-to-r from-purple-50 to-blue-50 rounded-t-xl">
                     <h2 class="text-xl font-bold text-gray-800 flex items-center gap-2">
                         <span class="w-8 h-8 bg-purple-600 text-white rounded-lg flex items-center justify-center text-sm">🔬</span>
-                        Solicitação de Exame de Imagem
+                        Solicitação de Exames <span class="text-xs font-semibold text-purple-700 bg-purple-100 px-2 py-0.5 rounded-full">Imagem e métodos diagnósticos</span>
                     </h2>
                     <button id="btn-close-exam-modal" class="text-gray-400 hover:text-red-500 transition text-2xl font-bold p-1 rounded-full hover:bg-red-50">&times;</button>
                   </div>
@@ -296,7 +296,7 @@ export const ExamView = {
             <html lang="pt-BR">
             <head>
                 <meta charset="UTF-8">
-                <title>Solicitação de Exame - ${patient.name || ''}</title>
+                <title>Solicitação de Exames - ${patient.name || ''}</title>
                 <style>
                     ${PrintUtils.getSharedPrintStyles()}
                     .doc-title { font-size: 12pt; font-weight: bold; text-transform: uppercase; border-left: 4px solid #6B21A8; padding-left: 8px; margin-bottom: 12px; color: #6B21A8; }
@@ -315,7 +315,7 @@ export const ExamView = {
                 <div class="sheet">
                     ${PrintUtils.getSharedHeader(inst)}
 
-                    <div class="doc-title">SOLICITAÇÃO DE EXAME DE IMAGEM${request.urgencia === 'urgente' ? ' — URGENTE' : ''}</div>
+                    <div class="doc-title">SOLICITAÇÃO DE EXAMES${request.urgencia === 'urgente' ? ' — URGENTE' : ''}</div>
 
                     ${PrintUtils.getDoctorBlock(localSettings, inst, authUser)}
 

@@ -864,6 +864,9 @@ step('exames de laboratório: página inteira, mais pedidos, Enter, sigla, erro 
 await pg.fill('#ex-paciente', 'José da Conceição');   // a lista foi redesenhada ao salvar: o campo voltou vazio
 await pg.click('#btn-novo-exame-img');
 await pg.locator('#exam-modal-overlay').waitFor();
+await pg.fill('#modal-tuss-search', 'ecg');   // ECG e outros métodos diagnósticos estão neste pedido (título do documento: "Solicitação de exames")
+await pg.locator('#modal-tuss-results [data-i]', { hasText: '40101010' }).waitFor();
+assert.match(await pg.textContent('#exam-modal-header'), /Solicitação de Exames/);
 await pg.fill('#modal-tuss-search', 'torax 2 incid');
 await pg.locator('#modal-tuss-results [data-i]', { hasText: '40805026' }).click();
 assert.equal(await pg.evaluate(() => window.__prescricao.examModal.pendingExams[0].sus), '0204030153');   // RX de tórax: único SIGTAP mapeado pela ANS

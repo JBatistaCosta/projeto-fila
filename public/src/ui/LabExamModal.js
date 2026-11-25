@@ -405,7 +405,7 @@ export class LabExamModal {
                 <!-- Header -->
                 <div id="lab-exam-header" class="bg-teal-600 text-white p-4 flex justify-between items-center flex-shrink-0">
                     <div>
-                        <h2 class="text-lg font-bold">🔬 Solicitação de Exames Laboratoriais</h2>
+                        <h2 class="text-lg font-bold">🔬 Solicitação de Exames <span class="text-xs font-semibold bg-teal-700 px-2 py-0.5 rounded-full align-middle">Laboratório</span></h2>
                         <p class="text-sm opacity-90 text-teal-100">Paciente: <strong>${this.patientData?.name || 'N/D'}</strong></p>
                     </div>
                     <div class="flex items-center gap-2">

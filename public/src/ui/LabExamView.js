@@ -75,7 +75,7 @@ export const LabExamView = {
 <html lang="pt-BR">
 <head>
     <meta charset="UTF-8">
-    <title>Solicitação de Exames Laboratoriais - ${patient.name || ''}</title>
+    <title>Solicitação de Exames - ${patient.name || ''}</title>
     <style>
         ${PrintUtils.getSharedPrintStyles()}
         .doc-title { font-size: 11pt; font-weight: bold; text-transform: uppercase; border-left: 4px solid #0d9488; padding-left: 8px; margin: 6px 0 10px 0; color: #0d9488; }
@@ -91,7 +91,7 @@ export const LabExamView = {
     <div class="sheet">
         ${PrintUtils.getSharedHeader(config)}
 
-        <div class="doc-title">SOLICITAÇÃO DE EXAMES LABORATORIAIS</div>
+        <div class="doc-title">SOLICITAÇÃO DE EXAMES</div>
 
         ${PrintUtils.getDoctorBlock(localSettings, config, authUser)}
 
