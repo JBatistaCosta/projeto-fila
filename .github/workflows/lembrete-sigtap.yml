@@ -1,0 +1,24 @@
+name: Lembrete mensal do SIGTAP
+
+# O site do DATASUS bloqueia download automático (403), então a rotina é só um LEMBRETE: abre uma tarefa (issue)
+# todo dia 5 com o passo a passo. Quem baixa o .zip é uma pessoa. Ver docs/sigtap-atualizacao-mensal.md.
+on:
+  schedule:
+    - cron: '0 12 5 * *'
+  workflow_dispatch:
+
+permissions:
+  issues: write
+
+jobs:
+  lembrete:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Abrir a tarefa do mês
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          mes=$(date +%Y-%m)
+          gh issue create --repo "${{ github.repository }}" \
+            --title "Atualizar tabela SIGTAP ($mes)" \
+            --body "Baixe a tabela do mês e peça ao Claude para importar. Passo a passo: docs/sigtap-atualizacao-mensal.md"
