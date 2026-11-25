@@ -1,64 +1,121 @@
-// Laudo APAC (folha 1) para impressão: mesma ordem e numeração dos campos do formulário do SUS.
+// Laudo APAC (folha 1) para impressão: o formulário oficial do SUS entra como imagem de fundo
+// (public/img/apac-fls1.png) e cada dado é posicionado em cima, campo a campo (1–55).
+// As medidas abaixo são em pixels da imagem a 150 dpi (1240 x 1754 = A4); PX converte para mm.
 import { escapeHtml as esc } from '../utils/escapeHtml.js';
 
-const caixas = (valor, n) => {
-    const v = String(valor || '').split('');
-    return `<span class="cx">${Array.from({ length: n }, (_, i) => `<i>${esc(v[i] || '')}</i>`).join('')}</span>`;
+const PX = 25.4 / 150;
+const mm = (n) => `${(n * PX).toFixed(2)}mm`;
+
+// Divisórias verticais das caixinhas de dígitos (medidas na imagem do formulário)
+const BORDAS = {
+    cnes: [949, 979, 1009, 1039, 1069, 1099, 1129, 1160],
+    cns: [70, 105, 142, 178, 215, 251, 287, 324, 360, 397, 433, 470, 506, 543, 579, 617],
+    cod: [70, 107, 144, 181, 218, 255, 292, 329, 366, 403, 438],
+    uf: [900, 934, 969],
+    cep: [969, 993, 1016, 1039, 1063, 1086, 1110, 1133, 1158],
+    ddd: [834, 867, 899],
+    fone: [899, 931, 964, 996, 1029, 1061, 1093, 1126, 1158],
+    doc: [302, 335, 367, 399, 432, 464, 496, 529, 561, 593, 625, 658, 690, 722, 754, 788],
 };
-const dataBR = (iso) => /^\d{4}-\d{2}-\d{2}/.test(iso || '') ? iso.slice(0, 10).split('-').reverse().join('/') : esc(iso || '');
-const campo = (num, rotulo, conteudo, estilo = '') => `<div class="f" style="${estilo}"><div class="r">${num} - ${rotulo}</div><div class="v">${conteudo || '&nbsp;'}</div></div>`;
-const barra = (t) => `<div class="bar">${t}</div>`;
+const TAM = 9;   // um tamanho de letra só em todo o formulário
+// reduz a letra para o texto caber em uma linha (largura em px da imagem; Arial maiúscula ≈ 0,68 em por letra)
+const tamanhoLinha = (texto, largura) => Math.max(6, Math.min(TAM, Math.floor(((largura * PX) / (String(texto || '').length * 0.68 * 0.3528)) * 10) / 10));
+const DIA_SEC = 54.4;   // distância entre as linhas dos procedimentos secundários
+
+const dataPartes = (iso) => {
+    const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(iso || '');
+    if (m) return [m[3], m[2], m[1]];
+    const b = /^(\d{2})\/(\d{2})\/(\d{4})/.exec(iso || '');
+    return b ? [b[1], b[2], b[3]] : null;
+};
 
 export const ApacView = {
-    getPrintHTML(a) {
+    /** `opcoes.fundo` (padrão sim): imprime a imagem do formulário; sem fundo só saem os dados (para formulário já impresso). */
+    getPrintHTML(a, opcoes = {}) {
+        const comFundo = opcoes.fundo !== false;
+        const origem = (typeof location !== 'undefined' && /^https?:/.test(location.origin || '')) ? location.origin : '';
         const p = a.paciente;
-        const sec = Array.from({ length: 5 }, (_, i) => a.secundarios[i] || null);
-        const proc = (n1, n2, n3, rot, item) => `<div class="lin"><div style="width:50mm">${campo(n1, 'CÓD. DO ' + rot.replace('PROCEDIMENTO ','PROC. '), item ? caixas(item.codigo, 10) : caixas('', 10))}</div><div style="flex:1">${campo(n2, 'NOME DO ' + rot, esc(item?.nome))}</div><div style="width:16mm">${campo(n3, 'QTDE.', item ? esc(String(item.qtde)) : '')}</div></div>`;
+        const partes = [];
+        // caixa de texto: (x1,y1)-(x2,y2) em px da imagem
+        const caixa = (x1, y1, x2, y2, texto, o = {}) => {
+            if (texto === '' || texto == null) return;
+            const alinha = o.alinha === 'c' ? 'center' : 'flex-start';
+            const vert = o.topo ? 'flex-start' : 'center';
+            partes.push(`<div class="t" style="left:${mm(x1)};top:${mm(y1)};width:${mm(x2 - x1)};height:${mm(y2 - y1)};align-items:${vert};justify-content:${alinha};font-size:${o.size || TAM}pt;${o.baixo ? 'align-items:flex-end;' : ''}${o.pre ? 'white-space:pre-line;' : ''}">${esc(String(texto))}</div>`);
+        };
+        // uma letra/dígito por caixinha
+        const cx = (bordas, y1, y2, valor) => {
+            const v = String(valor || '');
+            for (let i = 0; i < bordas.length - 1 && i < v.length; i++) caixa(bordas[i], y1, bordas[i + 1], y2, v[i], { alinha: 'c' });
+        };
+        const data = (iso, xs, y1, y2) => {
+            const d = dataPartes(iso);
+            if (!d) { caixa(xs[0], y1, xs[2], y2, iso || '', { alinha: 'c' }); return; }
+            d.forEach((txt, i) => caixa(xs[i][0], y1, xs[i][1], y2, txt, { alinha: 'c' }));
+        };
+        const marca = (x, y) => caixa(x - 14, y - 12, x + 14, y + 12, 'X', { alinha: 'c' });
+
+        // 1–2 estabelecimento solicitante
+        caixa(74, 199, 934, 221, a.estabelecimento.nome);
+        cx(BORDAS.cnes, 196, 221, a.estabelecimento.cnes);
+        // 3–17 paciente
+        caixa(74, 280, 970, 305, p.nome);
+        caixa(986, 280, 1156, 305, p.prontuario);
+        cx(BORDAS.cns, 328, 354, p.cns);
+        data(p.nascimento, [[638, 680], [688, 728], [738, 810]], 330, 352);
+        if (p.sexo === 'M') marca(878, 334); else if (p.sexo === 'F') marca(996, 334);
+        caixa(1033, 326, 1156, 349, p.raca);
+        caixa(74, 376, 822, 402, p.mae);
+        telefone(p.telefone, 380, 401);
+        caixa(74, 424, 822, 452, p.responsavel);
+        telefone(p.telefoneResp, 431, 452);
+        caixa(74, 468, 1156, 497, p.endereco);
+        caixa(74, 519, 734, 546, p.municipio);
+        caixa(740, 519, 896, 546, p.ibge, { alinha: 'c' });
+        cx(BORDAS.uf, 526, 546, p.uf);
+        cx(BORDAS.cep, 526, 546, p.cep);
+        function telefone(tel, y1, y2) {
+            const t = String(tel || '').trim();
+            if (!t) return;
+            // o formulário tem DDD + 8 caixinhas; com 9 dígitos não cabe: cobre as caixinhas de branco e escreve o número corrido
+            const dig = t.replace(/\D/g, '');
+            const fmt = dig.length >= 10 ? `(${dig.slice(0, 2)}) ${dig.slice(2, dig.length - 4)}-${dig.slice(-4)}` : t;
+            partes.push(`<div class="t" style="left:${mm(837)};top:${mm(y1)};width:${mm(320)};height:${mm(y2 - y1 - 2)};background:#fff;align-items:center;justify-content:center;font-size:${TAM}pt">${esc(fmt)}</div>`);
+        }
+        // 18–35 procedimentos
+        const proc = (item, y1, y2) => {
+            if (!item) return;
+            cx(BORDAS.cod, y1, y2, item.codigo);
+            caixa(452, y1, 1050, y2, item.nome, { size: tamanhoLinha(item.nome, 598) });
+            caixa(1062, y1, 1138, y2, String(item.qtde), { alinha: 'c' });
+        };
+        proc(a.principal, 606, 635);
+        for (let i = 0; i < 5; i++) proc(a.secundarios[i], 696 + i * DIA_SEC, 725 + i * DIA_SEC);
+        // 36–40 justificativa
+        caixa(74, 1002, 692, 1040, a.diagnostico, { size: tamanhoLinha(a.diagnostico, 612) });
+        caixa(698, 1004, 820, 1040, a.cidPrincipal, { alinha: 'c' });
+        caixa(825, 1004, 962, 1040, a.cidSecundario, { alinha: 'c' });
+        caixa(967, 1004, 1156, 1040, a.cidAssociadas, { alinha: 'c' });
+        caixa(76, 1066, 1155, 1226, a.observacoes, { topo: true, pre: true });
+        // 41–45 solicitante
+        caixa(74, 1292, 614, 1320, a.solicitante.nome);
+        data(a.solicitante.data, [[628, 668], [676, 714], [726, 786]], 1296, 1320);
+        marca(a.solicitante.documento === 'CNS' ? 118 : 224, 1354);
+        cx(BORDAS.doc, 1340, 1368, a.solicitante.numero);
+        caixa(800, 1330, 1156, 1366, a.solicitante.conselho, { baixo: true, alinha: 'c' });
+
         return `<!DOCTYPE html><html lang="pt-BR"><head><meta charset="UTF-8"><title>Laudo APAC - ${esc(p.nome)}</title>
 <style>
-@page { size: A4 portrait; margin: 8mm; }
+@page { size: A4 portrait; margin: 0; }
 * { box-sizing: border-box; }
-body { font-family: Arial, Helvetica, sans-serif; font-size: 8pt; color: #000; margin: 0; }
-.topo { display: flex; align-items: center; border: 1px solid #000; padding: 2mm 3mm; gap: 4mm; }
-.topo .sus { font-weight: 900; font-size: 15pt; border-right: 1px solid #000; padding-right: 4mm; }
-.topo .tit { flex: 1; text-align: center; font-weight: 800; font-size: 11pt; font-style: italic; }
-.topo .fls { font-weight: 800; font-style: italic; font-size: 11pt; }
-.bar { background: #000; color: #fff; text-align: center; font-weight: 800; font-size: 8pt; padding: 0.6mm 0; margin-top: 1.2mm; text-transform: uppercase; }
-.lin { display: flex; }
-.f { border: 1px solid #000; margin: -1px 0 0 -1px; padding: 0.5mm 1.5mm 1mm; min-height: 8mm; position: relative; flex: 1; }
-.lin > div { display: flex; }
-.lin > div > .f { flex: 1; }
-.r { font-size: 5.8pt; color: #222; text-transform: uppercase; }
-.v { font-size: 9pt; min-height: 4mm; word-break: break-word; }
-.cx { display: inline-flex; } .cx i { font-style: normal; width: 4mm; height: 4.6mm; border-left: 1px solid #000; text-align: center; line-height: 4.6mm; font-size: 9pt; } .cx i:first-child { border-left: 0; }
-.alto { min-height: 36mm; } .med { min-height: 16mm; }
-.sx { display: inline-block; width: 4mm; height: 4mm; border: 1px solid #000; text-align: center; line-height: 3.6mm; font-weight: 800; vertical-align: middle; margin: 0 2mm 0 1mm; }
-.cinza { color: #666; }
-@media print { body { -webkit-print-color-adjust: exact; print-color-adjust: exact; } }
+html, body { margin: 0; padding: 0; background: #fff; }
+body { font-family: Arial, Helvetica, sans-serif; color: #000; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+.pg { position: relative; width: 210mm; height: 296mm; overflow: hidden; margin: 0 auto; }
+.pg > img { position: absolute; left: 0; top: 0; width: 210mm; height: 297mm; }
+.t { position: absolute; display: flex; white-space: nowrap; line-height: 1.08; overflow: hidden; word-break: break-word; }
+@media screen { body { background: #e5e7eb; } .pg { background: #fff; box-shadow: 0 0 6px #0004; margin-top: 4mm; } }
 </style></head><body>
-<div class="topo"><div class="sus">SUS</div><div class="tit">LAUDO PARA SOLICITAÇÃO/AUTORIZAÇÃO DE<br>PROCEDIMENTO AMBULATORIAL</div><div class="fls">fls.1/2</div></div>
-${barra('Identificação do estabelecimento de saúde (solicitante)')}
-<div class="lin"><div style="flex:1">${campo(1, 'NOME DO ESTABELECIMENTO DE SAÚDE SOLICITANTE', esc(a.estabelecimento.nome))}</div><div style="width:50mm">${campo(2, 'CNES', caixas(a.estabelecimento.cnes, 7))}</div></div>
-${barra('Identificação do paciente')}
-<div class="lin"><div style="flex:1">${campo(3, 'NOME DO PACIENTE', esc(p.nome))}</div><div style="width:42mm">${campo(4, 'Nº DO PRONTUÁRIO', esc(p.prontuario))}</div></div>
-<div class="lin"><div style="width:76mm">${campo(5, 'CARTÃO NACIONAL DE SAÚDE (CNS)', caixas(p.cns, 15))}</div><div style="width:34mm">${campo(6, 'DATA DE NASCIMENTO', dataBR(p.nascimento))}</div><div style="width:40mm">${campo(7, 'SEXO', `Masc.<span class="sx">${p.sexo === 'M' ? 'X' : ''}</span> Fem.<span class="sx">${p.sexo === 'F' ? 'X' : ''}</span>`)}</div><div style="flex:1">${campo(8, 'RAÇA/COR', esc(p.raca))}</div></div>
-<div class="lin"><div style="flex:1">${campo(9, 'NOME DA MÃE', esc(p.mae))}</div><div style="width:58mm">${campo(10, 'TELEFONE DE CONTATO (DDD + Nº)', esc(p.telefone))}</div></div>
-<div class="lin"><div style="flex:1">${campo(11, 'NOME DO RESPONSÁVEL', esc(p.responsavel))}</div><div style="width:58mm">${campo(12, 'TELEFONE DE CONTATO (DDD + Nº)', esc(p.telefoneResp))}</div></div>
-<div class="lin"><div style="flex:1">${campo(13, 'ENDEREÇO (RUA, Nº, BAIRRO)', esc(p.endereco))}</div></div>
-<div class="lin"><div style="flex:1">${campo(14, 'MUNICÍPIO DE RESIDÊNCIA', esc(p.municipio))}</div><div style="width:34mm">${campo(15, 'CÓD. IBGE MUNICÍPIO', caixas(p.ibge, 7))}</div><div style="width:14mm">${campo(16, 'UF', esc(p.uf))}</div><div style="width:40mm">${campo(17, 'CEP', caixas(p.cep, 8))}</div></div>
-${barra('Procedimento solicitado')}
-${proc(18, 19, 20, 'PROCEDIMENTO PRINCIPAL', a.principal)}
-${barra('Procedimento(s) secundário(s)')}
-${sec.map((s, i) => proc(21 + i * 3, 22 + i * 3, 23 + i * 3, 'PROCEDIMENTO SECUNDÁRIO', s)).join('')}
-${barra('Justificativa do(s) procedimento(s) solicitado(s)')}
-<div class="lin"><div style="flex:1">${campo(36, 'DESCRIÇÃO DO DIAGNÓSTICO', esc(a.diagnostico))}</div><div style="width:24mm">${campo(37, 'CID10 PRINCIPAL', esc(a.cidPrincipal))}</div><div style="width:24mm">${campo(38, 'CID10 SECUNDÁRIO', esc(a.cidSecundario))}</div><div style="width:26mm">${campo(39, 'CID10 CAUSAS ASSOCIADAS', esc(a.cidAssociadas))}</div></div>
-<div class="lin"><div style="flex:1">${campo(40, 'OBSERVAÇÕES', `<span style="white-space:pre-line">${esc(a.observacoes)}</span>`, 'min-height:30mm')}</div></div>
-${barra('Solicitação')}
-<div class="lin"><div style="flex:1;flex-direction:column"><div class="lin"><div style="flex:1">${campo(41, 'NOME DO PROFISSIONAL SOLICITANTE', esc(a.solicitante.nome))}</div><div style="width:34mm">${campo(42, 'DATA DA SOLICITAÇÃO', dataBR(a.solicitante.data))}</div></div><div class="lin"><div style="flex:1">${campo(43, 'DOCUMENTO', `(${a.solicitante.documento === 'CNS' ? 'X' : '&nbsp;'}) CNS &nbsp; (${a.solicitante.documento === 'CPF' ? 'X' : '&nbsp;'}) CPF`)}</div><div style="flex:2">${campo(44, 'Nº DOCUMENTO (CNS/CPF) DO PROFISSIONAL SOLICITANTE', esc(a.solicitante.numero))}</div></div></div><div style="width:72mm">${campo(45, 'ASSINATURA E CARIMBO (Nº REGISTRO DO CONSELHO)', `<div style="height:10mm"></div><div class="cinza" style="font-size:7pt">${esc(a.solicitante.conselho)}</div>`, 'min-height:100%')}</div></div>
-${barra('Autorização')}
-<div class="lin"><div style="flex:1;flex-direction:column"><div class="lin"><div style="flex:2">${campo(46, 'NOME DO PROFISSIONAL AUTORIZADOR', '')}</div><div style="flex:1">${campo(47, 'CÓD. ÓRGÃO EMISSOR', '')}</div></div><div class="lin"><div style="flex:1">${campo(48, 'DOCUMENTO', '(&nbsp;&nbsp;) CNS &nbsp; (&nbsp;&nbsp;) CPF')}</div><div style="flex:2">${campo(49, 'Nº DOCUMENTO (CNS/CPF) DO PROFISSIONAL AUTORIZADOR', '')}</div></div><div class="lin"><div style="flex:1">${campo(50, 'DATA DA AUTORIZAÇÃO', '&nbsp;&nbsp;&nbsp;/&nbsp;&nbsp;&nbsp;/')}</div><div style="flex:2">${campo(51, 'ASSINATURA E CARIMBO (Nº DO REGISTRO DO CONSELHO)', '<div style="height:8mm"></div>')}</div></div></div><div style="width:72mm;flex-direction:column"><div class="lin" style="flex:1">${campo(52, 'Nº DA AUTORIZAÇÃO (APAC)', '', 'min-height:18mm')}</div><div class="lin">${campo(53, 'PERÍODO DE VALIDADE DA APAC', '&nbsp;&nbsp;&nbsp;/&nbsp;&nbsp;&nbsp;/&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;a&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;/&nbsp;&nbsp;&nbsp;/')}</div></div></div>
-${barra('Identificação do estabelecimento de saúde (executante)')}
-<div class="lin"><div style="flex:1">${campo(54, 'NOME FANTASIA DO ESTABELECIMENTO DE SAÚDE EXECUTANTE', '')}</div><div style="width:50mm">${campo(55, 'CNES', caixas('', 7))}</div></div>
+<div class="pg">${comFundo ? `<img src="${origem}/img/apac-fls1.png" alt="">` : ''}${partes.join('')}</div>
 </body></html>`;
     },
 };

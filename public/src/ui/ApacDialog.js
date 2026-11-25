@@ -74,7 +74,8 @@ export function abrirApacDialog(ctx = {}) {
           </section>
           <div class="text-[11px] text-gray-400">Campos de autorização (46 a 53) e estabelecimento executante (54 e 55) ficam em branco: são preenchidos pelo autorizador do SUS. Nada disso é gravado; o laudo só é impresso.</div>
         </div>
-        <div class="flex justify-end gap-2 border-t px-4 py-3 bg-gray-50 rounded-b-xl">
+        <div class="flex items-center justify-end gap-3 border-t px-4 py-3 bg-gray-50 rounded-b-xl">
+          <label class="mr-auto text-xs text-gray-600 flex items-center gap-1.5" title="Desmarque para imprimir só os dados, em formulário APAC já impresso"><input type="checkbox" id="apac-fundo" checked> Imprimir com o formulário de fundo</label>
           <button type="button" id="apac-cancel" class="px-4 py-2 text-gray-600 hover:bg-gray-200 rounded-lg font-medium">Cancelar</button>
           <button type="button" id="apac-print" class="px-5 py-2 bg-emerald-700 text-white font-bold rounded-lg shadow hover:bg-emerald-800 flex items-center gap-2" ${todos.length ? '' : 'disabled style="opacity:.5"'}>🖨️ IMPRIMIR LAUDO APAC</button>
         </div>
@@ -105,7 +106,7 @@ export function abrirApacDialog(ctx = {}) {
             extras: { prontuario: q('apac-prontuario').value, raca: q('apac-raca').value, telefone: q('apac-tel').value, responsavel: q('apac-resp').value, telefoneResp: q('apac-telresp').value, endereco: q('apac-end').value, municipio: q('apac-mun').value, ibge: q('apac-ibge').value, uf: q('apac-uf').value, cep: q('apac-cep').value, cidPrincipal: q('apac-cid1').value, cidSecundario: q('apac-cid2').value, cidAssociadas: q('apac-cid3').value },
         });
         if (resto.length > MAX_SECUNDARIOS) alert_(`O formulário comporta ${MAX_SECUNDARIOS} procedimentos secundários; os demais ficaram de fora. Emita outro laudo para eles.`);
-        PrintUtils.openPrintWindow(ApacView.getPrintHTML(apac));
+        PrintUtils.openPrintWindow(ApacView.getPrintHTML(apac, { fundo: q('apac-fundo').checked }));
     };
     function alert_(msg) { import('./toast.js').then(({ Toast }) => Toast.error(msg)).catch(() => {}); }
     return fechar;
