@@ -104,7 +104,7 @@ export const ApacView = {
         cx(BORDAS.doc, 1340, 1368, a.solicitante.numero);
         // 45: carimbo de identificação (opcional): linha de assinatura, nome, "Médico" e conselho, em letra pequena para sobrar espaço de assinatura
         if (a.solicitante.carimbo) {
-            partes.push(`<div class="t" style="left:${mm(860)};top:${mm(1313)};width:${mm(236)};height:${mm(53)};flex-direction:column;align-items:center;justify-content:flex-start;font-size:6.5pt;line-height:1.1;border-top:0.2mm solid #000;padding-top:0.4mm;text-align:center"><b>${esc(a.solicitante.nome)}</b><span>Médico</span><span>${esc(a.solicitante.conselho)}</span></div>`);
+            partes.push(`<div class="t" style="left:${mm(860)};top:${mm(1326)};width:${mm(236)};height:${mm(40)};flex-direction:column;align-items:center;justify-content:flex-start;font-size:6pt;line-height:1.05;border-top:0.2mm solid #000;padding-top:0.3mm;text-align:center"><b>${esc(a.solicitante.nome)}</b><span>Médico</span><span>${esc(a.solicitante.conselho)}</span></div>`);
         }
 
         return `<!DOCTYPE html><html lang="pt-BR"><head><meta charset="UTF-8"><title>Laudo APAC - ${esc(p.nome)}</title>
