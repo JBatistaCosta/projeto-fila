@@ -201,6 +201,10 @@ export class ExamModal {
 
         // Save & Print
         if (this.soloMode) import('./PrintUtils.js').then(({ PrintUtils }) => PrintUtils.inserirBotaoEnviar(this.container.querySelector('#btn-save-print-exam'), () => this.handleSave(true, true)));
+        if (this.soloMode) {   // laudo APAC (SUS): só no módulo do médico; já vem preenchido com o pedido
+            const btn = this.container.querySelector('#btn-apac-exam');
+            if (btn) { btn.classList.remove('hidden'); btn.classList.add('flex'); btn.onclick = () => this.abrirApac(); }
+        }
         this.container.querySelector('#btn-save-print-exam').onclick = () => {
             this.handleSave(true);
         };
@@ -453,6 +457,23 @@ export class ExamModal {
     /**
      * Print a single request
      */
+    /** Abre a janela de conferência do laudo APAC com os dados do pedido (nada é gravado). */
+    async abrirApac() {
+        const [{ abrirApacDialog }, { PrintUtils }] = await Promise.all([import('./ApacDialog.js'), import('./PrintUtils.js')]);
+        const pd = this.patientData || {};
+        const info = PrintUtils.resolveDoctorInfo(window.state?.user || {});
+        const ls = info.localSettings || {};
+        abrirApacDialog({
+            paciente: { nome: pd.name || '', cns: pd.cns || '', sexo: pd.gender || '', nascimento: pd.birthdate || '', mae: pd.nomeMae || '', telefone: pd.telefone || '', endereco: pd.address || '' },
+            exames: [...this.pendingExams],
+            cid: this.container.querySelector('#exam-modal-cid')?.value?.trim() || '',
+            justificativa: this.container.querySelector('#exam-modal-justification')?.value?.trim() || '',
+            observacaoGeral: this.container.querySelector('#exam-modal-obs-geral')?.value?.trim() || '',
+            config: window.state?.config || this.institutionData || {},
+            medico: { nome: info.doctorName, cpf: ls.cpf || '', conselho: `${info.councilDisplay} ${info.doctorCRM}` },
+        });
+    }
+
     printRequest(request, enviar = false) {
         // usa state.config (contém logo1_url/logo2_url de configurations/main)
         const config = window.state?.config || this.institutionData;

@@ -924,6 +924,22 @@ assert.equal(await linhas.nth(0).locator('[data-obs-exame]').inputValue(), '');
 const htmlImg = await pg.evaluate(async () => { const { ExamView } = await import('/src/ui/ExamView.js'); const ex = window.__prescricao.examModal.pendingExams; return ExamView.getPrintHTML({ patient: { name: 'X' }, cid: '', justification: 'j', exams: ex }, window.state.config, { uid: 'u1' }); });
 assert.equal((htmlImg.match(/Obs: /g) || []).length, 1, 'a observação só sai na impressão do exame em que foi preenchida');
 assert.match(htmlImg, /Obs: Comparar com exame anterior/);
+// laudo APAC (SUS): botão só no módulo do médico; abre conferência preenchida; imprime com código SIGTAP, CID e campos do formulário
+assert.ok(await pg.locator('#btn-apac-exam').isVisible());
+await pg.evaluate(() => { window.__ultimoHtml = ''; });   // o stub de window.open (acima) guarda o último HTML impresso
+await pg.click('#btn-apac-exam');
+await pg.locator('#apac-overlay').waitFor();
+assert.match(await pg.inputValue('#apac-cid1'), /^J18\.9$/);
+assert.ok(await pg.locator('#apac-procs [data-inc]').count() >= 1, 'lista os exames com código SUS');
+await pg.fill('#apac-prontuario', '12345'); await pg.selectOption('#apac-raca', 'Parda'); await pg.fill('#apac-cep', '62170-000');
+await pg.click('#apac-print');
+await pg.waitForFunction(() => /LAUDO PARA/.test(window.__ultimoHtml || ''));
+const htmlApac = await pg.evaluate(() => window.__ultimoHtml);
+assert.match(htmlApac, /LAUDO PARA SOLICITAÇÃO\/AUTORIZAÇÃO DE/); assert.match(htmlApac, /12345/); assert.match(htmlApac, /Parda/);
+assert.match(htmlApac, /18 - CÓD\. DO PROC\. PRINCIPAL/); assert.match(htmlApac, />6</);
+await pg.keyboard.press('Escape'); await pg.waitForTimeout(100);
+assert.equal(await pg.locator('#apac-overlay').count(), 0, 'Esc fecha só a janela do APAC');
+assert.ok(await pg.locator('#exam-modal-overlay').isVisible(), 'o pedido de exames continua aberto');
 await pg.locator('.pending-exam-item').nth(1).locator('.btn-up').click();                  // reordenar
 assert.match(await pg.evaluate(() => window.__prescricao.examModal.pendingExams[0].bodyPart), /Crânio/);
 await pg.click('#btn-manual-exam');                                                         // formulário manual com parte do corpo em lista fechada
