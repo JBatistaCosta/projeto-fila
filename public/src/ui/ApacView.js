@@ -17,6 +17,7 @@ const BORDAS = {
     fone: [899, 931, 964, 996, 1029, 1061, 1093, 1126, 1158],
     doc: [302, 335, 367, 399, 432, 464, 496, 529, 561, 593, 625, 658, 690, 722, 754, 788],
 };
+const TAM = 9;   // um tamanho de letra só em todo o formulário
 const DIA_SEC = 54.4;   // distância entre as linhas dos procedimentos secundários
 
 const dataPartes = (iso) => {
@@ -38,19 +39,19 @@ export const ApacView = {
             if (texto === '' || texto == null) return;
             const alinha = o.alinha === 'c' ? 'center' : 'flex-start';
             const vert = o.topo ? 'flex-start' : 'center';
-            partes.push(`<div class="t" style="left:${mm(x1)};top:${mm(y1)};width:${mm(x2 - x1)};height:${mm(y2 - y1)};align-items:${vert};justify-content:${alinha};font-size:${o.size || 9.5}pt;${o.baixo ? 'align-items:flex-end;' : ''}${o.pre ? 'white-space:pre-line;' : ''}">${esc(String(texto))}</div>`);
+            partes.push(`<div class="t" style="left:${mm(x1)};top:${mm(y1)};width:${mm(x2 - x1)};height:${mm(y2 - y1)};align-items:${vert};justify-content:${alinha};font-size:${o.size || TAM}pt;${o.baixo ? 'align-items:flex-end;' : ''}${o.pre ? 'white-space:pre-line;' : ''}">${esc(String(texto))}</div>`);
         };
         // uma letra/dígito por caixinha
         const cx = (bordas, y1, y2, valor) => {
             const v = String(valor || '');
-            for (let i = 0; i < bordas.length - 1 && i < v.length; i++) caixa(bordas[i], y1, bordas[i + 1], y2, v[i], { alinha: 'c', size: 10.5 });
+            for (let i = 0; i < bordas.length - 1 && i < v.length; i++) caixa(bordas[i], y1, bordas[i + 1], y2, v[i], { alinha: 'c' });
         };
         const data = (iso, xs, y1, y2) => {
             const d = dataPartes(iso);
             if (!d) { caixa(xs[0], y1, xs[2], y2, iso || '', { alinha: 'c' }); return; }
             d.forEach((txt, i) => caixa(xs[i][0], y1, xs[i][1], y2, txt, { alinha: 'c' }));
         };
-        const marca = (x, y) => caixa(x - 14, y - 14, x + 14, y + 14, 'X', { alinha: 'c', size: 11 });
+        const marca = (x, y) => caixa(x - 14, y - 12, x + 14, y + 12, 'X', { alinha: 'c' });
 
         // 1–2 estabelecimento solicitante
         caixa(74, 199, 934, 221, a.estabelecimento.nome);
@@ -80,29 +81,29 @@ export const ApacView = {
             cx(BORDAS.ddd, y1, y2, ddd);
             const dig = num.replace(/\D/g, '');
             if (dig.length && dig.length <= 8) cx(BORDAS.fone, y1, y2, dig);
-            else if (dig.length) partes.push(`<div class="t" style="left:${mm(902)};top:${mm(y1)};width:${mm(254)};height:${mm(y2 - y1)};align-items:center;justify-content:center;font-size:9.5pt"><span style="background:#fff;padding:0 1mm">${esc(num)}</span></div>`);   // 9 dígitos não cabem nas 8 caixinhas: texto corrido sobre a linha
+            else if (dig.length) partes.push(`<div class="t" style="left:${mm(902)};top:${mm(y1)};width:${mm(254)};height:${mm(y2 - y1)};align-items:center;justify-content:center;font-size:${TAM}pt"><span style="background:#fff;padding:0 1mm">${esc(num)}</span></div>`);   // 9 dígitos não cabem nas 8 caixinhas: texto corrido sobre a linha
         }
         // 18–35 procedimentos
         const proc = (item, y1, y2) => {
             if (!item) return;
             cx(BORDAS.cod, y1, y2, item.codigo);
-            caixa(452, y1 - 6, 1050, y2 + 6, item.nome, { size: 8.5 });
+            caixa(452, y1 - 6, 1050, y2 + 6, item.nome, { size: TAM });
             caixa(1062, y1, 1138, y2, String(item.qtde), { alinha: 'c' });
         };
         proc(a.principal, 606, 635);
         for (let i = 0; i < 5; i++) proc(a.secundarios[i], 696 + i * DIA_SEC, 725 + i * DIA_SEC);
         // 36–40 justificativa
-        caixa(74, 1002, 692, 1040, a.diagnostico, { size: 9 });
+        caixa(74, 1002, 692, 1040, a.diagnostico);
         caixa(698, 1004, 820, 1040, a.cidPrincipal, { alinha: 'c' });
         caixa(825, 1004, 962, 1040, a.cidSecundario, { alinha: 'c' });
         caixa(967, 1004, 1156, 1040, a.cidAssociadas, { alinha: 'c' });
-        caixa(76, 1066, 1155, 1226, a.observacoes, { topo: true, pre: true, size: 9 });
+        caixa(76, 1066, 1155, 1226, a.observacoes, { topo: true, pre: true });
         // 41–45 solicitante
         caixa(74, 1292, 614, 1320, a.solicitante.nome);
         data(a.solicitante.data, [[628, 668], [676, 714], [726, 786]], 1296, 1320);
-        marca(a.solicitante.documento === 'CNS' ? 117 : 223, 1351);
+        marca(a.solicitante.documento === 'CNS' ? 118 : 224, 1354);
         cx(BORDAS.doc, 1340, 1368, a.solicitante.numero);
-        caixa(800, 1330, 1156, 1366, a.solicitante.conselho, { baixo: true, alinha: 'c', size: 8 });
+        caixa(800, 1330, 1156, 1366, a.solicitante.conselho, { baixo: true, alinha: 'c' });
 
         return `<!DOCTYPE html><html lang="pt-BR"><head><meta charset="UTF-8"><title>Laudo APAC - ${esc(p.nome)}</title>
 <style>
@@ -112,7 +113,7 @@ html, body { margin: 0; padding: 0; background: #fff; }
 body { font-family: Arial, Helvetica, sans-serif; color: #000; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
 .pg { position: relative; width: 210mm; height: 296mm; overflow: hidden; margin: 0 auto; }
 .pg > img { position: absolute; left: 0; top: 0; width: 210mm; height: 297mm; }
-.t { position: absolute; display: flex; line-height: 1.15; overflow: hidden; word-break: break-word; }
+.t { position: absolute; display: flex; line-height: 1.08; overflow: hidden; word-break: break-word; }
 @media screen { body { background: #e5e7eb; } .pg { background: #fff; box-shadow: 0 0 6px #0004; margin-top: 4mm; } }
 </style></head><body>
 <div class="pg">${comFundo ? `<img src="${origem}/img/apac-fls1.png" alt="">` : ''}${partes.join('')}</div>
