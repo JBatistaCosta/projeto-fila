@@ -52,3 +52,13 @@ test('procedimentos: mesmo código SUS em dois itens soma a quantidade', () => {
   assert.equal(r.principal.qtde, 2);
   assert.equal(r.secundarios.length, 1);
 });
+
+test('APAC: TC/RM levam o contraste no nome do procedimento; códigos iguais só somam com o mesmo contraste', () => {
+  const ex = (o) => ({ sus: '0207010064', susNome: 'RESSONANCIA MAGNETICA DE CRANIO', modality: 'RNM', ...o });
+  const r = escolherProcedimentos([ex({ tuss: 'a' }), ex({ tuss: 'b', contrast: 'com' }), ex({ tuss: 'c' })]);
+  assert.equal(r.principal.nome, 'RESSONANCIA MAGNETICA DE CRANIO - SEM CONTRASTE');
+  assert.equal(r.principal.qtde, 2);
+  assert.equal(r.secundarios[0].nome, 'RESSONANCIA MAGNETICA DE CRANIO - COM CONTRASTE');
+  const rx = escolherProcedimentos([{ sus: '0204010010', susNome: 'RADIOGRAFIA DE TORAX', modality: 'RX' }]);
+  assert.equal(rx.principal.nome, 'RADIOGRAFIA DE TORAX');
+});

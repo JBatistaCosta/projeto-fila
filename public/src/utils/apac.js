@@ -1,6 +1,8 @@
 // Laudo para Solicitação/Autorização de Procedimento Ambulatorial (APAC), folha 1 do formulário do SUS.
 // Aqui só a lógica (sem tela): escolher procedimentos, separar CID, montar os dados do laudo.
 
+import { textoContraste } from './nomeExame.js';
+
 export const MAX_SECUNDARIOS = 5;   // o formulário tem 1 procedimento principal e 5 secundários
 export const RACAS_COR = ['', 'Branca', 'Preta', 'Parda', 'Amarela', 'Indígena'];
 
@@ -36,8 +38,10 @@ export function escolherProcedimentos(exames = [], { principalTuss = '' } = {}) 
     for (const e of exames || []) {
         const cod = codigoSigtap(e?.sus);
         if (cod) {
-            const igual = comCodigo.find((p) => p.codigo === cod);   // mesmo código SUS em itens diferentes (ex.: crânio e órbitas): um procedimento só, com a quantidade somada
-            if (igual) igual.qtde += 1; else comCodigo.push({ codigo: cod, nome: txt(e.susNome || e.bodyPart || e.name), tuss: txt(e.tuss), qtde: 1 });
+            const contraste = textoContraste(e).toUpperCase();   // TC/RM: o nome do SIGTAP não diz se é com ou sem contraste
+            const nome = txt(e.susNome || e.bodyPart || e.name) + (contraste ? ` - ${contraste}` : '');
+            const igual = comCodigo.find((p) => p.codigo === cod && p.nome === nome);   // mesmo código e mesmo contraste (ex.: crânio e órbitas): um procedimento só, com a quantidade somada
+            if (igual) igual.qtde += 1; else comCodigo.push({ codigo: cod, nome, tuss: txt(e.tuss), qtde: 1 });
         }
         else semCodigo.push(e);
     }

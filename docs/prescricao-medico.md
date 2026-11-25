@@ -310,3 +310,5 @@ O laudo APAC (folha 1) passou a usar a **imagem do formulário oficial** como fu
 
 
 **Carimbo e documento do médico no APAC (2026-11-25).** Campo 45: opção "Imprimir carimbo de identificação" (marcada por padrão) imprime linha de assinatura + nome + "Médico" + conselho/número em letra pequena (6,5 pt), deixando espaço para assinar; desmarcada, o campo fica vazio para o carimbo físico. Campo 44: CPF e CNS do médico têm cada um o seu número; ao trocar o tipo o número troca junto. O CNS do médico digitado fica só neste aparelho (`localStorage` `apacMedicoCns`).
+
+**Contraste no APAC (2026-11-25).** O nome do procedimento no SIGTAP não diz se é com ou sem contraste; em TC e ressonância o laudo acrescenta " - SEM CONTRASTE" / " - COM CONTRASTE" / " - COM E SEM CONTRASTE" ao nome (campos 19/22/25/…), como no pedido. Mesmo código com contrastes diferentes vira procedimentos separados.
