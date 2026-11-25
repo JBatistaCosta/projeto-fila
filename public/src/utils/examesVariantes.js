@@ -8,10 +8,10 @@ const NAO_DIVIDIR = /ou mais|ou igual|ou fra|com ou sem|ou inferior|ou superior|
 
 // palavras que o médico usa para a mesma modalidade (entram só na busca)
 const SINONIMOS = {
-    RX: 'rx raio x raio-x radiografia',
-    USG: 'us usg ultrassom ultrassonografia ultra-sonografia eco',
-    TC: 'tc tomografia computadorizada tomografia computadorizada',
-    RNM: 'rm rnm rmn ressonancia magnetica',
+    RX: 'rx raio x raio-x raiox radiografia radiologia',
+    USG: 'usg us ultrassom ultrassonografia ultra-sonografia ultra-som ultrasom ecografia eco',
+    TC: 'tc tomografia computadorizada tomo',
+    RNM: 'rnm rm rmn ressonancia ressonancia magnetica nuclear magnetica',
     MMG: 'mamografia mmg',
     ECG: 'ecg eletrocardiograma',
     MN: 'medicina nuclear cintilografia',

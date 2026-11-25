@@ -48,3 +48,13 @@ test('catálogo real: cada TUSS mantém o código SUS e há alternativas novas',
   const cranio = novo.filter((e) => e[0] === '41001010').map((e) => e[1]);
   assert.deepEqual(cranio, ['TC - Crânio', 'TC - Sela túrcica', 'TC - Órbitas']);
 });
+
+test('sinônimos da modalidade no catálogo real: RNM/RM/ressonância, USG/ultrassonografia, RX/raio x/radiografia', () => {
+  const idx = expandirImagem(IMAGEM_CATALOGO).map((e) => ({ e, k: chaveBusca(e) }));
+  const acha = (q) => idx.filter((x) => q.split(' ').every((p) => x.k.includes(p))).map((x) => x.e);
+  const mesmos = (qs, filtro) => { const lis = qs.map((q) => acha(q).filter(filtro).map((e) => e[1] + '|' + e[0]).sort().join(';')); assert.ok(lis[0].length > 0, qs[0]); lis.forEach((l) => assert.equal(l, lis[0], qs.join(' / '))); };
+  mesmos(['ressonancia cranio', 'rnm cranio', 'rm cranio', 'ressonancia magnetica cranio'], (e) => e[4] === 'RNM');
+  mesmos(['ultrassonografia abdome', 'usg abdome', 'us abdome', 'ultrassom abdome'], (e) => e[4] === 'USG');
+  mesmos(['radiografia torax', 'rx torax', 'raio x torax', 'raio-x torax'], (e) => e[4] === 'RX');
+  mesmos(['tomografia cranio', 'tc cranio'], (e) => e[4] === 'TC');
+});
