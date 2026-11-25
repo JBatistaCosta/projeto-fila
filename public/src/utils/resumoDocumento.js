@@ -13,7 +13,7 @@ export function resumoDeExames(tipo, request = {}) {   // mesmo título para lab
         const lado = e.side && e.side !== 'N/A' ? e.side : '';
         const inc = (e.incidences || []).length ? `Incidências: ${e.incidences.join(', ')}` : '';
         const contraste = textoContraste(e);
-        return { t: [e.modality === 'TC' || e.modality === 'RNM' || e.modality === 'RX' || e.modality === 'USG' ? '' : e.modality, nomeCompletoExame(e)].filter(Boolean).map(limpa).join(' '), d: [lado, inc, contraste].filter(Boolean).join(' · ') };
+        return { t: [e.modality === 'TC' || e.modality === 'RNM' || e.modality === 'RX' || e.modality === 'USG' ? '' : e.modality, nomeCompletoExame(e)].filter(Boolean).map(limpa).join(' '), d: [lado, inc, contraste, limpa(e.observation)].filter(Boolean).join(' · ') };
     }).filter((i) => i.t);
     const notas = [
         request.urgencia === 'urgente' ? { r: 'Urgência', v: 'Urgente' } : null,

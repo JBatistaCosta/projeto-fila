@@ -278,7 +278,7 @@ export const ExamView = {
             const inc = (ex.incidences || []).length > 0 ? `<br><span style="font-size:9pt;font-weight:normal;color:#333;margin-left:25px;">Incidências: ${ex.incidences.join(', ')}</span>` : '';
             const textoCtr = textoContraste(ex);
             const contrast = textoCtr ? `<br><span style="font-size:9pt;font-weight:normal;color:#333;margin-left:25px;">${textoCtr}${ex.contrast && ex.contrast !== 'sem' && ex.contrastType ? ' (' + ex.contrastType + ')' : ''}</span>` : '';
-            const obs = ex.observation ? `<br><span style="font-size:9pt;font-weight:normal;color:#333;margin-left:25px;">Obs: ${ex.observation}</span>` : '';
+            const obs = ex.observation ? `<br><span style="font-size:9pt;font-weight:normal;color:#333;margin-left:25px;">Obs: ${String(ex.observation).replace(/&/g, '&amp;').replace(/</g, '&lt;')}</span>` : '';
 
             return `
                 <div class="exam-item">

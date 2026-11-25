@@ -12,10 +12,10 @@ test('exames de laboratório: itens e notas', () => {
 test('exames de imagem: lado, incidências, contraste, CID e urgência', () => {
     const r = resumoDeExames('imagem', { urgencia: 'urgente', cid: 'J18.9', justification: 'Tosse', exams: [
         { modality: 'RX', bodyPart: 'Tórax', side: 'N/A', incidences: ['PA', 'Perfil'] },
-        { modality: 'TC', bodyPart: 'Crânio', side: 'Bilateral', contrast: 'com' },
+        { modality: 'TC', bodyPart: 'Crânio', side: 'Bilateral', contrast: 'com', observation: 'Comparar com anterior' },
     ] });
     assert.deepEqual(r.itens[0], { t: 'Radiografia de tórax', d: 'Incidências: PA, Perfil' });
-    assert.deepEqual(r.itens[1], { t: 'Tomografia computadorizada de crânio', d: 'Bilateral · Com contraste' });
+    assert.deepEqual(r.itens[1], { t: 'Tomografia computadorizada de crânio', d: 'Bilateral · Com contraste · Comparar com anterior' });
     assert.equal(r.notas[0].v, 'Urgente');
     assert.ok(r.notas.some((n) => n.r === 'CID-10' && n.v === 'J18.9'));
 });

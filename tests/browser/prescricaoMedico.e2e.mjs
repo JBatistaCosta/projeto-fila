@@ -918,6 +918,12 @@ await linhas.nth(1).locator('[data-contraste="sem"]').click();                  
 assert.equal(await pg.evaluate(() => window.__prescricao.examModal.pendingExams[1].contrastType), '');
 await linhas.nth(0).locator('[data-lado="Direito"]').click();                              // clicar de novo desmarca
 assert.equal(await pg.evaluate(() => window.__prescricao.examModal.pendingExams[0].side), 'N/A');
+await linhas.nth(1).locator('[data-obs-exame]').fill('Comparar com exame anterior');         // observação por exame: fica no item, sem refazer a lista
+assert.equal(await pg.evaluate(() => window.__prescricao.examModal.pendingExams[1].observation), 'Comparar com exame anterior');
+assert.equal(await linhas.nth(0).locator('[data-obs-exame]').inputValue(), '');
+const htmlImg = await pg.evaluate(async () => { const { ExamView } = await import('/src/ui/ExamView.js'); const ex = window.__prescricao.examModal.pendingExams; return ExamView.getPrintHTML({ patient: { name: 'X' }, cid: '', justification: 'j', exams: ex }, window.state.config, { uid: 'u1' }); });
+assert.equal((htmlImg.match(/Obs: /g) || []).length, 1, 'a observação só sai na impressão do exame em que foi preenchida');
+assert.match(htmlImg, /Obs: Comparar com exame anterior/);
 await pg.locator('.pending-exam-item').nth(1).locator('.btn-up').click();                  // reordenar
 assert.match(await pg.evaluate(() => window.__prescricao.examModal.pendingExams[0].bodyPart), /Crânio/);
 await pg.click('#btn-manual-exam');                                                         // formulário manual com parte do corpo em lista fechada
