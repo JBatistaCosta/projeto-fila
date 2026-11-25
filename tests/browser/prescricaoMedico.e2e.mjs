@@ -867,6 +867,9 @@ await pg.locator('#exam-modal-overlay').waitFor();
 await pg.fill('#modal-tuss-search', 'ecg');   // ECG e outros métodos diagnósticos estão neste pedido (título do documento: "Solicitação de exames")
 await pg.locator('#modal-tuss-results [data-i]', { hasText: '40101010' }).waitFor();
 assert.match(await pg.textContent('#exam-modal-header'), /Solicitação de Exames/);
+const ys = await pg.evaluate(() => ({ exames: document.querySelector('#exam-modal-pending-count').getBoundingClientRect().top, cid: document.querySelector('#exam-modal-cid').getBoundingClientRect().top, just: document.querySelector('#exam-modal-justification').getBoundingClientRect(), tag: document.querySelector('#exam-modal-justification').tagName }));
+assert.ok(ys.exames < ys.cid, 'exames solicitados vêm antes da indicação clínica');
+assert.equal(ys.tag, 'TEXTAREA'); assert.ok(ys.just.height >= 70, 'justificativa com mais espaço');
 await pg.fill('#modal-tuss-search', 'torax 2 incid');
 await pg.locator('#modal-tuss-results [data-i]', { hasText: '40805026' }).click();
 assert.equal(await pg.evaluate(() => window.__prescricao.examModal.pendingExams[0].sus), '0204030153');   // RX de tórax: único SIGTAP mapeado pela ANS

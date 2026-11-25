@@ -2,6 +2,7 @@
 // View module for imaging exam requests — Modal HTML, List HTML, Print HTML
 // Follows the PrescriptionView pattern
 
+import { nomeCompletoExame, textoContraste } from '../utils/nomeExame.js';
 import { cpfParaExibir, cnsParaExibir } from '../utils/pacientesMedico.js';
 import { BODY_PARTS, SIDES, RX_INCIDENCES, CONTRAST_TYPES } from './ExamRequestForm.js';
 import { PrintUtils } from './PrintUtils.js';
@@ -50,29 +51,11 @@ export const ExamView = {
                         </div>
                     </fieldset>
 
-                    <!-- STEP 1: Clinical Indication -->
-                    <div class="bg-purple-50/50 border-2 border-purple-200 rounded-xl p-4">
-                        <div class="flex items-center gap-2 mb-3">
-                            <span class="w-6 h-6 bg-purple-600 text-white rounded-full text-xs font-black flex items-center justify-center">1</span>
-                            <span class="text-sm font-bold text-purple-800 uppercase">Indicação Clínica</span>
-                        </div>
-                        <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
-                            <div>
-                                <label class="text-[10px] font-bold text-gray-500 uppercase block mb-1">HD / CID-10</label>
-                                <input type="text" id="exam-modal-cid" class="w-full text-sm border border-gray-300 rounded-lg px-3 py-2 focus:ring-2 focus:ring-purple-300 outline-none" placeholder="Ex: J18.9 - Pneumonia">
-                            </div>
-                            <div>
-                                <label class="text-[10px] font-bold text-gray-500 uppercase block mb-1">Justificativa <span class="text-red-500">* obrigatório</span></label>
-                                <input type="text" id="exam-modal-justification" class="w-full text-sm border border-gray-300 rounded-lg px-3 py-2 focus:ring-2 focus:ring-red-200 outline-none border-red-200" placeholder="Investigação diagnóstica...">
-                            </div>
-                        </div>
-                    </div>
-
-                    <!-- STEP 2: Exams list -->
+                    <!-- STEP 1: Exams list (primeiro) -->
                     <div class="bg-blue-50/50 border-2 border-blue-200 rounded-xl p-4">
                         <div class="flex items-center justify-between mb-3">
                             <div class="flex items-center gap-2">
-                                <span class="w-6 h-6 bg-blue-600 text-white rounded-full text-xs font-black flex items-center justify-center">2</span>
+                                <span class="w-6 h-6 bg-blue-600 text-white rounded-full text-xs font-black flex items-center justify-center">1</span>
                                 <span class="text-sm font-bold text-blue-800 uppercase">Exames desta Solicitação</span>
                             </div>
                             <span id="exam-modal-pending-count" class="text-[10px] bg-blue-100 text-blue-700 px-2 py-0.5 rounded-full font-bold">0 exame(s)</span>
@@ -159,6 +142,24 @@ export const ExamView = {
                         </div>
                     </div>
 
+                    <!-- STEP 2: Clinical Indication (depois dos exames) -->
+                    <div class="bg-purple-50/50 border-2 border-purple-200 rounded-xl p-4">
+                        <div class="flex items-center gap-2 mb-3">
+                            <span class="w-6 h-6 bg-purple-600 text-white rounded-full text-xs font-black flex items-center justify-center">2</span>
+                            <span class="text-sm font-bold text-purple-800 uppercase">Indicação Clínica</span>
+                        </div>
+                        <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
+                            <div class="order-1">
+                                <label class="text-[10px] font-bold text-gray-500 uppercase block mb-1">HD / CID-10</label>
+                                <input type="text" id="exam-modal-cid" class="w-full text-sm border border-gray-300 rounded-lg px-3 py-2 focus:ring-2 focus:ring-purple-300 outline-none" placeholder="Ex: J18.9 - Pneumonia">
+                            </div>
+                            <div class="md:col-span-2 order-3">
+                                <label class="text-[10px] font-bold text-gray-500 uppercase block mb-1">Justificativa <span class="text-red-500">* obrigatório</span></label>
+                                <textarea id="exam-modal-justification" rows="4" class="w-full text-sm border border-gray-300 rounded-lg px-3 py-2 focus:ring-2 focus:ring-red-200 outline-none border-red-200 resize-y" placeholder="Investigação diagnóstica..."></textarea>
+                            </div>
+                        </div>
+                    </div>
+
                     <!-- STEP 3: Type -->
                     <div id="exam-modal-destino" class="bg-teal-50/50 border-2 border-teal-200 rounded-xl p-4">
                         <div class="flex items-center gap-2 mb-3">
@@ -225,11 +226,11 @@ export const ExamView = {
             const examsList = exams.map(ex => {
                 const side = ex.side && ex.side !== 'N/A' ? ` (${ex.side})` : '';
                 const inc = (ex.incidences || []).join(' + ');
-                const contrast = ex.contrast === 'com' ? ' c/ contraste' : ex.contrast === 'com-sem' ? ' c/s contraste' : '';
+                const ctr = textoContraste(ex); const contrast = ctr ? ' · ' + ctr.toLowerCase() : '';
                 const modColors = { RX: 'bg-purple-100 text-purple-800', TC: 'bg-blue-100 text-blue-800', RNM: 'bg-blue-100 text-blue-800', USG: 'bg-teal-100 text-teal-800', ECG: 'bg-green-100 text-green-800' };
                 return `<span class="inline-flex items-center gap-1 text-xs">
                     <span class="text-[10px] font-black px-1 py-0.5 rounded ${modColors[ex.modality] || 'bg-gray-100'}">${ex.modality}</span>
-                    ${ex.bodyPart}${side}${inc ? ' [' + inc + ']' : ''}${contrast}
+                    ${nomeCompletoExame(ex)}${side}${inc ? ' [' + inc + ']' : ''}${contrast}
                 </span>`;
             }).join(' <span class="text-gray-300">|</span> ');
 
@@ -275,7 +276,8 @@ export const ExamView = {
         const examsHtml = exams.map((ex, i) => {
             const side = ex.side && ex.side !== 'N/A' ? ` — ${ex.side}` : '';
             const inc = (ex.incidences || []).length > 0 ? `<br><span style="font-size:9pt;font-weight:normal;color:#333;margin-left:25px;">Incidências: ${ex.incidences.join(', ')}</span>` : '';
-            const contrast = ex.contrast && ex.contrast !== 'sem' ? `<br><span style="font-size:9pt;font-weight:normal;color:#333;margin-left:25px;">Contraste: ${ex.contrast === 'com' ? 'Com contraste' : 'Com e sem contraste'}${ex.contrastType ? ' (' + ex.contrastType + ')' : ''}</span>` : '';
+            const textoCtr = textoContraste(ex);
+            const contrast = textoCtr ? `<br><span style="font-size:9pt;font-weight:normal;color:#333;margin-left:25px;">${textoCtr}${ex.contrast && ex.contrast !== 'sem' && ex.contrastType ? ' (' + ex.contrastType + ')' : ''}</span>` : '';
             const obs = ex.observation ? `<br><span style="font-size:9pt;font-weight:normal;color:#333;margin-left:25px;">Obs: ${ex.observation}</span>` : '';
 
             return `
@@ -283,7 +285,7 @@ export const ExamView = {
                     <div class="exam-line">
                         <span class="exam-num">${i + 1}.</span>
                         <span class="exam-modality">${ex.modality}</span>
-                        <span class="exam-desc">${ex.bodyPart}${side}</span>
+                        <span class="exam-desc">${nomeCompletoExame(ex)}${side}</span>
                     </div>
                     ${ex.tuss ? `<div style="font-size:8pt;font-weight:normal;color:#555;margin-left:25px;font-family:monospace;">TUSS ${ex.tuss}${ex.sus ? ` &nbsp;|&nbsp; SUS ${ex.sus}` : ''}</div>` : ''}
                     ${inc}${contrast}${obs}
@@ -337,7 +339,7 @@ export const ExamView = {
                         <div class="clinical-label">Indicação Clínica / CID-10</div>
                         <div style="margin-top:3px;">${request.cid || '---'}</div>
                         <div class="clinical-label" style="margin-top:6px;">Justificativa</div>
-                        <div style="margin-top:3px;">${request.justification || '---'}</div>
+                        <div style="margin-top:3px; white-space:pre-line;">${request.justification || '---'}</div>
                         ${request.observacaoGeral ? `<div class="clinical-label" style="margin-top:6px;">Observações</div><div style="margin-top:3px;">${request.observacaoGeral}</div>` : ''}
                     </div>
 

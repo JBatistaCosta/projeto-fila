@@ -1,5 +1,6 @@
 // Resumo estruturado de um documento enviado por link (lista em texto, mostrada na página do paciente além do PDF).
 // Funções puras; o servidor valida de novo (functions/envioLinks.js, validarResumo). Testes: resumoDocumento.test.mjs.
+import { nomeCompletoExame, textoContraste } from './nomeExame.js';
 import { medDisplayLines, NOME_RECEITA } from './medDisplay.js';
 
 const limpa = (s) => String(s ?? '').replace(/\s+/g, ' ').trim();
@@ -11,8 +12,8 @@ export function resumoDeExames(tipo, request = {}) {   // mesmo título para lab
         if (!imagem) return { t: limpa(e.name), d: limpa(e.observation) };
         const lado = e.side && e.side !== 'N/A' ? e.side : '';
         const inc = (e.incidences || []).length ? `Incidências: ${e.incidences.join(', ')}` : '';
-        const contraste = e.contrast && e.contrast !== 'sem' ? `Contraste: ${e.contrast}` : '';
-        return { t: [e.modality, e.bodyPart].filter(Boolean).map(limpa).join(' '), d: [lado, inc, contraste].filter(Boolean).join(' · ') };
+        const contraste = textoContraste(e);
+        return { t: [e.modality === 'TC' || e.modality === 'RNM' || e.modality === 'RX' || e.modality === 'USG' ? '' : e.modality, nomeCompletoExame(e)].filter(Boolean).map(limpa).join(' '), d: [lado, inc, contraste].filter(Boolean).join(' · ') };
     }).filter((i) => i.t);
     const notas = [
         request.urgencia === 'urgente' ? { r: 'Urgência', v: 'Urgente' } : null,

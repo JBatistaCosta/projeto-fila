@@ -6,9 +6,20 @@ export function termoAtual(valor = '') {
     return String(valor).split(/[,;]/).pop().trim();
 }
 
+/** Nome do CID em caixa de frase: se vier todo em MAIÚSCULAS, passa para minúsculas (primeira letra maiúscula). */
+export function nomeCidSuave(nome = '') {
+    const n = String(nome || '').trim();
+    const letras = n.replace(/[^A-Za-zÀ-ÿ]/g, '');
+    if (!letras) return n;
+    const maiusc = letras.replace(/[^A-ZÀ-ÖØ-Þ]/g, '').length;
+    if (maiusc / letras.length < 0.7) return n;
+    const baixo = n.toLowerCase();
+    return baixo.charAt(0).toUpperCase() + baixo.slice(1);
+}
+
 /** Coloca o CID escolhido no lugar do trecho digitado, mantendo os CIDs anteriores. */
 export function aplicarCid(valor = '', cid = {}) {
-    const texto = [cid.code, cid.name].filter(Boolean).join(' - ');
+    const texto = [cid.code, nomeCidSuave(cid.name)].filter(Boolean).join(' - ');
     const partes = String(valor).split(/[,;]/).map(s => s.trim());
     partes.pop();
     return [...partes.filter(Boolean), texto].join(', ');
@@ -16,7 +27,7 @@ export function aplicarCid(valor = '', cid = {}) {
 
 /** Justificativa sugerida a partir do nome do CID (o médico edita). */
 export function sugerirJustificativa(cid = {}) {
-    const nome = String(cid.name || '').trim();
+    const nome = nomeCidSuave(cid.name);
     if (!nome) return '';
     return `Investigação de ${nome.charAt(0).toLowerCase()}${nome.slice(1)}`;
 }
@@ -28,5 +39,5 @@ export function inserirCidNaJustificativa(valor = '', cid = {}) {
     if (!code) return atual;
     if (atual.toUpperCase().includes(code.toUpperCase())) return atual;
     if (!atual) return `${sugerirJustificativa(cid) || 'Investigação diagnóstica'} (CID-10 ${code})`;
-    return `${atual.replace(/[\s/;,]+$/, '')} / CID-10 ${code}${cid.name ? ' - ' + cid.name : ''}`;
+    return `${atual.replace(/[\s/;,]+$/, '')} / CID-10 ${code}${cid.name ? ' - ' + nomeCidSuave(cid.name) : ''}`;
 }
