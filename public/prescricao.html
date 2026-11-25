@@ -82,6 +82,8 @@
         body.exam-page-on #exam-modal-overlay .custom-scrollbar { overflow: visible !important; flex: 1 0 auto; }
         body.exam-page-on #exam-modal-header { position: sticky; top: 0; z-index: 30; border-radius: 0 !important; }
         body.exam-page-on #exam-modal-footer { position: sticky; bottom: 0; z-index: 30; border-radius: 0 !important; }
+        /* A página inteira não pode encolher/crescer conforme o conteúdo (lista de busca): a caixa que envolve o pedido ocupa sempre a largura toda */
+        body.exam-page-on > div:has(> #exam-modal-overlay), body.lab-page-on > div:has(> #lab-exam-modal-overlay), body.cert-page-on > div:has(> #cert-modal-overlay), body.presc-page-on > div:has(> #presc-modal-overlay) { width: 100% !important; flex: 1 1 100% !important; min-width: 0 !important; }
         /* Atestado em página inteira (médico solo): esconde a receita por trás (sem destruí-la) e mostra o atestado */
         /* Pedido de exames laboratoriais em página inteira (médico sem unidade): colunas lado a lado; a direita (lista + justificativa/observações) acompanha a rolagem */
         body.lab-page-on header.top, body.lab-page-on main#conteudo, body.lab-page-on #presc-modal-overlay { display: none !important; }
