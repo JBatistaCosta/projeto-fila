@@ -119,6 +119,7 @@ GRUPOS = ('401', '407', '408', '409', '410', '411', '413', '414', '415')
 
 def modalidade(tuss, nome):
     n = unicodedata.normalize('NFD', nome).encode('ascii', 'ignore').decode().lower()
+    if n.startswith('rx - tomografia'): return 'TC'   # ex.: 40807070, que a TUSS põe no grupo de radiologia
     if n.startswith('rx'): return 'RX'
     if n.startswith('us'): return 'USG'
     if n.startswith('tc'): return 'TC'
