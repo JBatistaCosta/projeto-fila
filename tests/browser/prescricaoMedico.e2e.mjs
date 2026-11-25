@@ -889,6 +889,23 @@ step('exames de imagem: justificativa obrigatória; grava o pedido no histórico
 
 // pedido de imagem do médico: CID-10 com busca, sem Externo/Interno, catálogo primeiro, complementos editáveis
 await pg.fill('#ex-paciente', 'José da Conceição'); await pg.click('#btn-novo-exame-img'); await pg.locator('#exam-modal-overlay').waitFor();
+{   // nomes com "ou" viram itens distintos com o mesmo código; a busca acha pelo nome completo
+    await pg.fill('#modal-tuss-search', 'tomografia computadorizada de sela turcica');
+    await pg.locator('#modal-tuss-results [data-i]').first().waitFor();
+    const txt = await pg.locator('#modal-tuss-results [data-i]').first().textContent();
+    assert.match(txt, /TC - Sela túrcica/); assert.match(txt, /41001010/);
+    await pg.locator('#modal-tuss-results [data-i]').first().click();
+    await pg.fill('#modal-tuss-search', 'tc orbitas'); await pg.locator('#modal-tuss-results [data-i]', { hasText: 'TC - Órbitas' }).first().click();
+    const lst = await pg.evaluate(() => window.__prescricao.examModal.pendingExams.map(e => [e.tuss, e.bodyPart]));
+    assert.deepEqual(lst, [['41001010', 'Sela túrcica'], ['41001010', 'Órbitas']]);   // mesmo código, dois itens
+    assert.match(await pg.locator('.pending-exam-item').first().textContent(), /Tomografia computadorizada de sela túrcica/);
+    await pg.fill('#modal-tuss-search', 'tc orbitas'); await pg.locator('#modal-tuss-results [data-i]', { hasText: 'TC - Órbitas' }).first().click();
+    assert.equal(await pg.evaluate(() => window.__prescricao.examModal.pendingExams.length), 2, 'o mesmo item não entra duas vezes');
+    await pg.click('#btn-cancel-exam'); await pg.waitForTimeout(150);
+    const dlg = pg.locator('.swal2-confirm'); if (await dlg.count()) await dlg.click();
+    await pg.waitForTimeout(150);
+}
+await pg.click('#btn-novo-exame-img'); await pg.locator('#exam-modal-overlay').waitFor();
 {   // a largura da página do pedido não muda com o conteúdo da lista de busca
     const larg = () => pg.evaluate(() => Math.round(document.querySelector('#exam-modal-overlay > div').getBoundingClientRect().width));
     const w0 = await larg();

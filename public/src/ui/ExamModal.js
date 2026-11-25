@@ -16,6 +16,7 @@ import { buscarPacotes } from '../utils/examesCatalogo.js';
 import { searchCid10 } from '../services/cid10SearchService.js';
 import { termoAtual, aplicarCid, sugerirJustificativa } from '../utils/cidPedido.js';
 import { resumoDeExames } from '../utils/resumoDocumento.js';
+import { expandirImagem, chaveBusca } from '../utils/examesVariantes.js';
 import { gruposDeIncidencias, ajustarCodigoPorIncidencias, alertaContraste } from '../utils/examesImagemRegras.js';
 import './examFormGlobals.js';   // funções globais do formulário (botões inline), as mesmas do main.js
 import { perguntar, avisarErro } from './dialogos.js';
@@ -216,12 +217,13 @@ export class ExamModal {
         const list = this.container.querySelector('#modal-tuss-results');
         if (!input || !list) return;
         const norm = (t) => String(t || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
-        if (!ExamModal._indice) ExamModal._indice = (ExamModal._catalogo || IMAGEM_CATALOGO).map(e => ({ e, k: norm(e[1]) + ' ' + norm(e[5] || '') + ' ' + norm(e[3]) + ' ' + e[0] + ' ' + e[2] }));
+        if (!ExamModal._indice) ExamModal._indice = expandirImagem(ExamModal._catalogo || IMAGEM_CATALOGO).map(e => ({ e, k: chaveBusca(e), kn: norm(e[1]) + ' ' + norm(nomeCompletoExame({ modality: e[4], bodyPart: String(e[1]).replace(/^(RX|US|TC|RM)\s*-\s*/, '') })) }));   // alternativas do nome viram itens com o mesmo código; a busca acha pelo nome completo
         const fechar = () => list.classList.add('hidden');
         input.addEventListener('input', () => {
             const palavras = norm(input.value).split(/\s+/).filter(Boolean);
             if (!palavras.length || norm(input.value).length < 2) return fechar();
-            const todos = ExamModal._indice.filter(x => palavras.every(p => x.k.includes(p)));
+            const pontos = (x) => palavras.filter(p => x.kn.includes(p)).length;   // o item cujo próprio nome tem mais das palavras vem primeiro (sela túrcica antes de crânio)
+            const todos = ExamModal._indice.filter(x => palavras.every(p => x.k.includes(p))).map((x, i) => [x, pontos(x), i]).sort((a, b) => b[1] - a[1] || a[2] - b[2]).map(a => a[0]);
             const achados = todos.slice(0, 60);
             const pacotes = buscarPacotes(ExamModal._pacotes || [], input.value, 'imagem');
             list._pacotes = pacotes;
@@ -265,8 +267,8 @@ export class ExamModal {
             if (!row) return;
             ev.preventDefault();
             const [tuss, nome, sus, susNome, modalidade] = list._achados[Number(row.dataset.i)].e;
-            if (this.pendingExams.some(x => x.tuss === tuss)) { Toast.info('Esse exame já está na lista.'); return; }
             const regiao = nome.replace(/^(RX|US|TC|RM)\s*-\s*/, '');   // a modalidade já aparece na etiqueta
+            if (this.pendingExams.some(x => x.tuss === tuss && x.bodyPart === regiao)) { Toast.info('Esse exame já está na lista.'); return; }   // mesmo código com nomes diferentes (ex.: crânio e órbitas) pode repetir
             this.pendingExams.push({ modality: modalidade, bodyPart: regiao, side: 'N/A', status: 'pendente', tuss, sus, susNome });
             this.refreshPendingList();
             input.value = '';
