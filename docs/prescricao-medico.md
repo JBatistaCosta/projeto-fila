@@ -289,3 +289,5 @@ Na janela do pedido de imagem os **exames desta solicitação** vêm primeiro (p
 
 ## Pedido de imagem: nome completo e contraste (2026-11-25)
 `utils/nomeExame.js`: a lista, a impressão e o resumo do link mostram o nome completo ("Tomografia computadorizada de tórax", "Ressonância magnética de crânio…", "Radiografia de…", "Ultrassonografia de…"); nomes que já são completos (angiotomografia, eco…) ficam como estão. Em **TC e RM** o contraste sempre aparece (Sem / Com / Com e sem contraste); nos outros só quando há contraste. O nome do CID em MAIÚSCULAS vira caixa de frase no texto automático (`nomeCidSuave` em `cidPedido.js`).
+
+Impressão do pedido de imagem (2026-11-25): a ordem é Paciente → **Exames solicitados** → Indicação clínica/CID-10, Justificativa e Observações (a justificativa vem abaixo da lista, como na tela).
