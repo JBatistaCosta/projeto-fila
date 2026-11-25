@@ -496,6 +496,7 @@ export class ExamModal {
                     <div class="flex items-center shrink-0">${mover}<button type="button" class="btn-remove-pending ${this.soloMode ? '' : 'opacity-0 group-hover:opacity-100'} p-1 text-red-400 hover:text-red-600 rounded text-xs transition" data-idx="${i}" title="Remover">✕</button></div>
                     </div>
                     ${this.soloMode ? `<div class="flex flex-wrap items-center gap-1 mt-1.5 pl-7" data-complementos>${this.linhaComplementos(ex)}</div>${this.avisosDoExame(ex)}` : ''}
+                    ${this.soloMode ? `<div class="mt-1.5 pl-7"><input type="text" data-obs-exame maxlength="300" value="${esc(ex.observation || '')}" placeholder="Observação deste exame (opcional; só sai na impressão se preenchida)" class="w-full text-xs border border-gray-300 rounded px-2 py-1 bg-white focus:ring-2 focus:ring-purple-200 outline-none"></div>` : ''}
                 `;
                 div.querySelector('.btn-remove-pending').onclick = () => {
                     this.pendingExams.splice(i, 1);
@@ -522,6 +523,7 @@ export class ExamModal {
                         } else return;
                         this.refreshPendingList();
                     });
+                    div.querySelector('[data-obs-exame]')?.addEventListener('input', (ev) => { ex.observation = ev.target.value.trim().slice(0, 300); });   // sem refazer a lista: o campo não perde o foco
                     comp.addEventListener('change', (ev) => { if (ev.target.matches('[data-tipo-contraste]')) { ex.contrastType = ev.target.value; this.refreshPendingList(); } });   // refaz a linha: o aviso de alergia depende do tipo
                 }
                 container.appendChild(div);

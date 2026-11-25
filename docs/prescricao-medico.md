@@ -294,3 +294,5 @@ Impressão do pedido de imagem (2026-11-25): a ordem é Paciente → **Exames so
 Correção (2026-11-25): o TUSS 40807070 "Tomografia renal sem contraste" vinha como RX (a TUSS o põe no grupo 408 de radiologia); agora é TC (regra em `scripts/gerarExamesTuss.py` e dado em `examesImagemTuss.js`). Biópsias/punções guiadas por TC, RM ou US no grupo 408 continuam como RX (são procedimentos, não o exame de imagem em si).
 
 Biópsias, punções, mamotomias, marcações pré-cirúrgicas, drenagens e marcador de local (guiados por RX/US/TC/RM) agora formam o grupo **PROC** (procedimentos guiados por imagem), não mais RX/USG (24 itens); broncografia e Artro-RM continuam como exame. Regra igual em `scripts/gerarExamesTuss.py` e `utils/examesCatalogo.js` (importação do Super Admin).
+
+Observação por exame (pedido de imagem, 2026-11-25): cada exame da lista tem um campo "Observação deste exame"; na impressão (e no resumo do link) a linha "Obs: …" só aparece nos exames em que foi preenchida. Entra nos modelos pessoais. No pedido de laboratório a observação por exame já existia (botão no exame).
