@@ -119,6 +119,8 @@ GRUPOS = ('401', '407', '408', '409', '410', '411', '413', '414', '415')
 
 def modalidade(tuss, nome):
     n = unicodedata.normalize('NFD', nome).encode('ascii', 'ignore').decode().lower()
+    if re.search(r'biopsia|puncao|mamotomia|marcacao pre-cir|drenagem|marcador de local', n) and 'broncografia' not in n and not n.startswith('artro'): return 'PROC'   # procedimentos guiados por imagem, não o exame
+    if n.startswith('rx - tomografia'): return 'TC'   # ex.: 40807070, que a TUSS põe no grupo de radiologia
     if n.startswith('rx'): return 'RX'
     if n.startswith('us'): return 'USG'
     if n.startswith('tc'): return 'TC'
