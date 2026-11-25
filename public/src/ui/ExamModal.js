@@ -312,11 +312,11 @@ export class ExamModal {
         const grade = justificativa?.closest('.grid');
         if (grade) {
             grade.insertAdjacentHTML('beforeend', `
-                <div>
+                <div class="order-2">
                     <label class="text-[10px] font-bold text-gray-500 uppercase block mb-1">Urgência</label>
                     <select id="exam-modal-urgencia" class="w-full text-sm border border-gray-300 rounded-lg px-3 py-2 outline-none"><option value="rotina">Rotina</option><option value="urgente">Urgente</option></select>
                 </div>
-                <div>
+                <div class="md:col-span-2 order-4">
                     <label class="text-[10px] font-bold text-gray-500 uppercase block mb-1">Observações do pedido <span class="font-normal normal-case text-gray-400">(opcional)</span></label>
                     <input type="text" id="exam-modal-obs-geral" class="w-full text-sm border border-gray-300 rounded-lg px-3 py-2 outline-none" placeholder="Ex.: jejum de 4 h, trazer exames anteriores">
                 </div>`);

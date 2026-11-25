@@ -283,3 +283,6 @@ Pedidos de exames (laboratório e imagem) e prescrição hospitalar usam `PrintU
 
 ## Título "Solicitação de exames" (novembro/2026)
 Os dois pedidos impressos (laboratório e imagem) têm o mesmo título, **"SOLICITAÇÃO DE EXAMES"**, e o resumo do link também ("Exames solicitados"): o conteúdo mostra o que foi pedido. Na tela, o título traz uma etiqueta do tipo ("Laboratório" ou "Imagem e métodos diagnósticos"). O pedido de **imagem** já inclui **ECG, EEG, espirometria e teste ergométrico** (catálogo TUSS "Exames de imagem e métodos diagnósticos", modalidade ECG etc.; ECG convencional = TUSS 40101010, SUS 0211020036). O botão passou a se chamar "Imagem e outros métodos". Uma janela única com abas (Laboratório | Imagem | Outros) gerando um só documento ficou como possível etapa futura.
+
+## Pedido de imagem: exames antes da indicação (novembro/2026)
+Na janela do pedido de imagem os **exames desta solicitação** vêm primeiro (passo 1) e a **indicação clínica** depois (passo 2). Nela, CID-10 e urgência ficam lado a lado e a **justificativa** ocupa a largura toda, num campo de várias linhas (`textarea`, 4 linhas, redimensionável); as observações do pedido vêm logo abaixo. A justificativa impressa respeita as quebras de linha. Os ids dos campos não mudaram; o teste de navegador confere a ordem e o tamanho.

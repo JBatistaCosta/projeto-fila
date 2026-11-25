@@ -50,29 +50,11 @@ export const ExamView = {
                         </div>
                     </fieldset>
 
-                    <!-- STEP 1: Clinical Indication -->
-                    <div class="bg-purple-50/50 border-2 border-purple-200 rounded-xl p-4">
-                        <div class="flex items-center gap-2 mb-3">
-                            <span class="w-6 h-6 bg-purple-600 text-white rounded-full text-xs font-black flex items-center justify-center">1</span>
-                            <span class="text-sm font-bold text-purple-800 uppercase">Indicação Clínica</span>
-                        </div>
-                        <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
-                            <div>
-                                <label class="text-[10px] font-bold text-gray-500 uppercase block mb-1">HD / CID-10</label>
-                                <input type="text" id="exam-modal-cid" class="w-full text-sm border border-gray-300 rounded-lg px-3 py-2 focus:ring-2 focus:ring-purple-300 outline-none" placeholder="Ex: J18.9 - Pneumonia">
-                            </div>
-                            <div>
-                                <label class="text-[10px] font-bold text-gray-500 uppercase block mb-1">Justificativa <span class="text-red-500">* obrigatório</span></label>
-                                <input type="text" id="exam-modal-justification" class="w-full text-sm border border-gray-300 rounded-lg px-3 py-2 focus:ring-2 focus:ring-red-200 outline-none border-red-200" placeholder="Investigação diagnóstica...">
-                            </div>
-                        </div>
-                    </div>
-
-                    <!-- STEP 2: Exams list -->
+                    <!-- STEP 1: Exams list (primeiro) -->
                     <div class="bg-blue-50/50 border-2 border-blue-200 rounded-xl p-4">
                         <div class="flex items-center justify-between mb-3">
                             <div class="flex items-center gap-2">
-                                <span class="w-6 h-6 bg-blue-600 text-white rounded-full text-xs font-black flex items-center justify-center">2</span>
+                                <span class="w-6 h-6 bg-blue-600 text-white rounded-full text-xs font-black flex items-center justify-center">1</span>
                                 <span class="text-sm font-bold text-blue-800 uppercase">Exames desta Solicitação</span>
                             </div>
                             <span id="exam-modal-pending-count" class="text-[10px] bg-blue-100 text-blue-700 px-2 py-0.5 rounded-full font-bold">0 exame(s)</span>
@@ -156,6 +138,24 @@ export const ExamView = {
                                 class="w-full py-2 bg-blue-500 text-white rounded-lg hover:bg-blue-600 text-sm font-bold transition shadow-sm flex items-center justify-center gap-2">
                                 <span class="text-base">+</span> Adicionar Exame à Lista
                             </button>
+                        </div>
+                    </div>
+
+                    <!-- STEP 2: Clinical Indication (depois dos exames) -->
+                    <div class="bg-purple-50/50 border-2 border-purple-200 rounded-xl p-4">
+                        <div class="flex items-center gap-2 mb-3">
+                            <span class="w-6 h-6 bg-purple-600 text-white rounded-full text-xs font-black flex items-center justify-center">2</span>
+                            <span class="text-sm font-bold text-purple-800 uppercase">Indicação Clínica</span>
+                        </div>
+                        <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
+                            <div class="order-1">
+                                <label class="text-[10px] font-bold text-gray-500 uppercase block mb-1">HD / CID-10</label>
+                                <input type="text" id="exam-modal-cid" class="w-full text-sm border border-gray-300 rounded-lg px-3 py-2 focus:ring-2 focus:ring-purple-300 outline-none" placeholder="Ex: J18.9 - Pneumonia">
+                            </div>
+                            <div class="md:col-span-2 order-3">
+                                <label class="text-[10px] font-bold text-gray-500 uppercase block mb-1">Justificativa <span class="text-red-500">* obrigatório</span></label>
+                                <textarea id="exam-modal-justification" rows="4" class="w-full text-sm border border-gray-300 rounded-lg px-3 py-2 focus:ring-2 focus:ring-red-200 outline-none border-red-200 resize-y" placeholder="Investigação diagnóstica..."></textarea>
+                            </div>
                         </div>
                     </div>
 
@@ -337,7 +337,7 @@ export const ExamView = {
                         <div class="clinical-label">Indicação Clínica / CID-10</div>
                         <div style="margin-top:3px;">${request.cid || '---'}</div>
                         <div class="clinical-label" style="margin-top:6px;">Justificativa</div>
-                        <div style="margin-top:3px;">${request.justification || '---'}</div>
+                        <div style="margin-top:3px; white-space:pre-line;">${request.justification || '---'}</div>
                         ${request.observacaoGeral ? `<div class="clinical-label" style="margin-top:6px;">Observações</div><div style="margin-top:3px;">${request.observacaoGeral}</div>` : ''}
                     </div>
 
