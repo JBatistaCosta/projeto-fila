@@ -14,8 +14,8 @@ test('exames de imagem: lado, incidências, contraste, CID e urgência', () => {
         { modality: 'RX', bodyPart: 'Tórax', side: 'N/A', incidences: ['PA', 'Perfil'] },
         { modality: 'TC', bodyPart: 'Crânio', side: 'Bilateral', contrast: 'com' },
     ] });
-    assert.deepEqual(r.itens[0], { t: 'RX Tórax', d: 'Incidências: PA, Perfil' });
-    assert.deepEqual(r.itens[1], { t: 'TC Crânio', d: 'Bilateral · Contraste: com' });
+    assert.deepEqual(r.itens[0], { t: 'Radiografia de tórax', d: 'Incidências: PA, Perfil' });
+    assert.deepEqual(r.itens[1], { t: 'Tomografia computadorizada de crânio', d: 'Bilateral · Com contraste' });
     assert.equal(r.notas[0].v, 'Urgente');
     assert.ok(r.notas.some((n) => n.r === 'CID-10' && n.v === 'J18.9'));
 });

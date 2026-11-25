@@ -2,6 +2,7 @@
 // View module for imaging exam requests — Modal HTML, List HTML, Print HTML
 // Follows the PrescriptionView pattern
 
+import { nomeCompletoExame, textoContraste } from '../utils/nomeExame.js';
 import { cpfParaExibir, cnsParaExibir } from '../utils/pacientesMedico.js';
 import { BODY_PARTS, SIDES, RX_INCIDENCES, CONTRAST_TYPES } from './ExamRequestForm.js';
 import { PrintUtils } from './PrintUtils.js';
@@ -225,11 +226,11 @@ export const ExamView = {
             const examsList = exams.map(ex => {
                 const side = ex.side && ex.side !== 'N/A' ? ` (${ex.side})` : '';
                 const inc = (ex.incidences || []).join(' + ');
-                const contrast = ex.contrast === 'com' ? ' c/ contraste' : ex.contrast === 'com-sem' ? ' c/s contraste' : '';
+                const ctr = textoContraste(ex); const contrast = ctr ? ' · ' + ctr.toLowerCase() : '';
                 const modColors = { RX: 'bg-purple-100 text-purple-800', TC: 'bg-blue-100 text-blue-800', RNM: 'bg-blue-100 text-blue-800', USG: 'bg-teal-100 text-teal-800', ECG: 'bg-green-100 text-green-800' };
                 return `<span class="inline-flex items-center gap-1 text-xs">
                     <span class="text-[10px] font-black px-1 py-0.5 rounded ${modColors[ex.modality] || 'bg-gray-100'}">${ex.modality}</span>
-                    ${ex.bodyPart}${side}${inc ? ' [' + inc + ']' : ''}${contrast}
+                    ${nomeCompletoExame(ex)}${side}${inc ? ' [' + inc + ']' : ''}${contrast}
                 </span>`;
             }).join(' <span class="text-gray-300">|</span> ');
 
@@ -275,7 +276,8 @@ export const ExamView = {
         const examsHtml = exams.map((ex, i) => {
             const side = ex.side && ex.side !== 'N/A' ? ` — ${ex.side}` : '';
             const inc = (ex.incidences || []).length > 0 ? `<br><span style="font-size:9pt;font-weight:normal;color:#333;margin-left:25px;">Incidências: ${ex.incidences.join(', ')}</span>` : '';
-            const contrast = ex.contrast && ex.contrast !== 'sem' ? `<br><span style="font-size:9pt;font-weight:normal;color:#333;margin-left:25px;">Contraste: ${ex.contrast === 'com' ? 'Com contraste' : 'Com e sem contraste'}${ex.contrastType ? ' (' + ex.contrastType + ')' : ''}</span>` : '';
+            const textoCtr = textoContraste(ex);
+            const contrast = textoCtr ? `<br><span style="font-size:9pt;font-weight:normal;color:#333;margin-left:25px;">${textoCtr}${ex.contrast && ex.contrast !== 'sem' && ex.contrastType ? ' (' + ex.contrastType + ')' : ''}</span>` : '';
             const obs = ex.observation ? `<br><span style="font-size:9pt;font-weight:normal;color:#333;margin-left:25px;">Obs: ${ex.observation}</span>` : '';
 
             return `
@@ -283,7 +285,7 @@ export const ExamView = {
                     <div class="exam-line">
                         <span class="exam-num">${i + 1}.</span>
                         <span class="exam-modality">${ex.modality}</span>
-                        <span class="exam-desc">${ex.bodyPart}${side}</span>
+                        <span class="exam-desc">${nomeCompletoExame(ex)}${side}</span>
                     </div>
                     ${ex.tuss ? `<div style="font-size:8pt;font-weight:normal;color:#555;margin-left:25px;font-family:monospace;">TUSS ${ex.tuss}${ex.sus ? ` &nbsp;|&nbsp; SUS ${ex.sus}` : ''}</div>` : ''}
                     ${inc}${contrast}${obs}

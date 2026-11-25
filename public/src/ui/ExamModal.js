@@ -2,6 +2,7 @@
 // Modal class for creating/editing imaging exam requests
 // Follows the PrescriptionModal pattern: constructor → open → render → bindEvents
 
+import { nomeCompletoExame, textoContraste } from '../utils/nomeExame.js';
 import { nomeParaImpressao } from '../utils/pacientesMedico.js';
 import { getInstitutionData } from '../services/prescriptionService.js';
 import { idadeParaTexto } from '../utils/idade.js';
@@ -474,7 +475,7 @@ export class ExamModal {
             this.pendingExams.forEach((ex, i) => {
                 const side = ex.side && ex.side !== 'N/A' ? ` (${ex.side})` : '';
                 const inc = (ex.incidences || []).join(' + ');
-                const contrast = ex.contrast === 'com' ? '💉 c/ contr.' : ex.contrast === 'com-sem' ? '💉 c/s contr.' : '';
+                const contrast = textoContraste(ex) ? '💉 ' + textoContraste(ex).toLowerCase() : '';
                 const modColors = { RX: 'bg-purple-200 text-purple-800', TC: 'bg-blue-200 text-blue-800', RNM: 'bg-blue-200 text-blue-800', USG: 'bg-teal-200 text-teal-800', ECG: 'bg-green-200 text-green-800' };
 
                 const div = document.createElement('div');
@@ -487,7 +488,7 @@ export class ExamModal {
                     <div class="flex items-center gap-2 min-w-0">
                         <span class="w-5 h-5 bg-blue-200 text-blue-800 rounded-full text-[10px] font-bold flex items-center justify-center shrink-0">${i + 1}</span>
                         <span class="text-[10px] font-black px-1.5 py-0.5 rounded ${modColors[ex.modality] || 'bg-gray-200 text-gray-800'}">${ex.modality}</span>
-                        <span class="text-sm font-medium text-gray-800 truncate" title="${esc(ex.bodyPart)}">${esc(ex.bodyPart)}${side}</span>
+                        <span class="text-sm font-medium text-gray-800" title="${esc(nomeCompletoExame(ex))}">${esc(nomeCompletoExame(ex))}${side}${this.soloMode && textoContraste(ex) ? ` <span class="text-[11px] font-bold text-blue-600">· ${esc(textoContraste(ex).toLowerCase())}</span>` : ''}</span>
                         ${ex.tuss ? `<span class="text-[9px] font-mono text-gray-400">TUSS ${esc(ex.tuss)}${ex.sus ? ' · SUS ' + esc(ex.sus) : ''}</span>` : ''}
                         ${!this.soloMode && inc ? `<span class="text-[10px] text-purple-500">📐 ${inc}</span>` : ''}
                         ${!this.soloMode && contrast ? `<span class="text-[10px] text-blue-500">${contrast}</span>` : ''}
