@@ -889,6 +889,7 @@ step('exames de imagem: justificativa obrigatória; grava o pedido no histórico
 
 // pedido de imagem do médico: CID-10 com busca, sem Externo/Interno, catálogo primeiro, complementos editáveis
 await pg.fill('#ex-paciente', 'José da Conceição'); await pg.click('#btn-novo-exame-img'); await pg.locator('#exam-modal-overlay').waitFor();
+<<<<<<< HEAD
 {   // nomes com "ou" viram itens distintos com o mesmo código; a busca acha pelo nome completo
     await pg.fill('#modal-tuss-search', 'tomografia computadorizada de sela turcica');
     await pg.locator('#modal-tuss-results [data-i]').first().waitFor();
@@ -904,6 +905,15 @@ await pg.fill('#ex-paciente', 'José da Conceição'); await pg.click('#btn-novo
     await pg.click('#btn-cancel-exam'); await pg.waitForTimeout(150);
     const dlg = pg.locator('.swal2-confirm'); if (await dlg.count()) await dlg.click();
     await pg.waitForTimeout(150);
+=======
+{   // a largura da página do pedido não muda com o conteúdo da lista de busca
+    const larg = () => pg.evaluate(() => Math.round(document.querySelector('#exam-modal-overlay > div').getBoundingClientRect().width));
+    const w0 = await larg();
+    await pg.fill('#modal-tuss-search', 'tc de'); await pg.waitForTimeout(250); assert.equal(await larg(), w0, 'com lista aberta');
+    await pg.fill('#modal-tuss-search', 'zzzzqq'); await pg.waitForTimeout(250); assert.equal(await larg(), w0, 'sem resultado');
+    await pg.fill('#modal-tuss-search', '');
+    await pg.click('#btn-cancel-exam'); await pg.waitForTimeout(200);
+>>>>>>> origin/main
 }
 await pg.evaluate(() => { globalThis.__fs.set('official_cid10_catalog/J189', { code: 'J18.9', name: 'Pneumonia não especificada', search_terms: ['pneumonia', 'nao', 'especificada'] }); });
 await pg.fill('#ex-paciente', 'José da Conceição');
