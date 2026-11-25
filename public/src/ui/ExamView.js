@@ -334,15 +334,6 @@ export const ExamView = {
                         ${patient.address ? `<div><strong>Endereço:</strong> ${patient.address}</div>` : ''}
                     </div>
 
-                    <!-- Clinical Indication -->
-                    <div class="clinical-box">
-                        <div class="clinical-label">Indicação Clínica / CID-10</div>
-                        <div style="margin-top:3px;">${request.cid || '---'}</div>
-                        <div class="clinical-label" style="margin-top:6px;">Justificativa</div>
-                        <div style="margin-top:3px; white-space:pre-line;">${request.justification || '---'}</div>
-                        ${request.observacaoGeral ? `<div class="clinical-label" style="margin-top:6px;">Observações</div><div style="margin-top:3px;">${request.observacaoGeral}</div>` : ''}
-                    </div>
-
                     <!-- Exams -->
                     <div class="exam-list-wrapper">
                         <div class="section-label">EXAMES SOLICITADOS (${exams.length})</div>
@@ -350,6 +341,15 @@ export const ExamView = {
                             ${examsHtml}
                             ${exams.length === 0 ? '<div style="text-align:center; padding:10px; color:#ccc;">--- Espaço Reservado ---</div>' : ''}
                         </div>
+                    </div>
+
+                    <!-- Clinical Indication -->
+                    <div class="clinical-box">
+                        <div class="clinical-label">Indicação Clínica / CID-10</div>
+                        <div style="margin-top:3px;">${request.cid || '---'}</div>
+                        <div class="clinical-label" style="margin-top:6px;">Justificativa</div>
+                        <div style="margin-top:3px; white-space:pre-line;">${request.justification || '---'}</div>
+                        ${request.observacaoGeral ? `<div class="clinical-label" style="margin-top:6px;">Observações</div><div style="margin-top:3px;">${request.observacaoGeral}</div>` : ''}
                     </div>
 
                     ${PrintUtils.getSignatureArea(doctorName, inst.cidade, inst.uf, dateString)}
