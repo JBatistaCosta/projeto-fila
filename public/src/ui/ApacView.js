@@ -18,6 +18,8 @@ const BORDAS = {
     doc: [302, 335, 367, 399, 432, 464, 496, 529, 561, 593, 625, 658, 690, 722, 754, 788],
 };
 const TAM = 9;   // um tamanho de letra só em todo o formulário
+// reduz a letra para o texto caber em uma linha (largura em px da imagem; Arial maiúscula ≈ 0,68 em por letra)
+const tamanhoLinha = (texto, largura) => Math.max(6, Math.min(TAM, Math.floor(((largura * PX) / (String(texto || '').length * 0.68 * 0.3528)) * 10) / 10));
 const DIA_SEC = 54.4;   // distância entre as linhas dos procedimentos secundários
 
 const dataPartes = (iso) => {
@@ -64,9 +66,9 @@ export const ApacView = {
         if (p.sexo === 'M') marca(878, 334); else if (p.sexo === 'F') marca(996, 334);
         caixa(1033, 326, 1156, 349, p.raca);
         caixa(74, 376, 822, 402, p.mae);
-        telefone(p.telefone, 381, 400);
+        telefone(p.telefone, 380, 401);
         caixa(74, 424, 822, 452, p.responsavel);
-        telefone(p.telefoneResp, 433, 452);
+        telefone(p.telefoneResp, 431, 452);
         caixa(74, 468, 1156, 497, p.endereco);
         caixa(74, 519, 734, 546, p.municipio);
         caixa(740, 519, 896, 546, p.ibge, { alinha: 'c' });
@@ -75,25 +77,22 @@ export const ApacView = {
         function telefone(tel, y1, y2) {
             const t = String(tel || '').trim();
             if (!t) return;
-            const m = /^\(?\s*(\d{2})\s*\)?[\s-]*(.*)$/.exec(t);
-            const ddd = m ? m[1] : '';
-            const num = m ? m[2] : t;
-            cx(BORDAS.ddd, y1, y2, ddd);
-            const dig = num.replace(/\D/g, '');
-            if (dig.length && dig.length <= 8) cx(BORDAS.fone, y1, y2, dig);
-            else if (dig.length) partes.push(`<div class="t" style="left:${mm(902)};top:${mm(y1)};width:${mm(254)};height:${mm(y2 - y1)};align-items:center;justify-content:center;font-size:${TAM}pt"><span style="background:#fff;padding:0 1mm">${esc(num)}</span></div>`);   // 9 dígitos não cabem nas 8 caixinhas: texto corrido sobre a linha
+            // o formulário tem DDD + 8 caixinhas; com 9 dígitos não cabe: cobre as caixinhas de branco e escreve o número corrido
+            const dig = t.replace(/\D/g, '');
+            const fmt = dig.length >= 10 ? `(${dig.slice(0, 2)}) ${dig.slice(2, dig.length - 4)}-${dig.slice(-4)}` : t;
+            partes.push(`<div class="t" style="left:${mm(837)};top:${mm(y1)};width:${mm(320)};height:${mm(y2 - y1 - 2)};background:#fff;align-items:center;justify-content:center;font-size:${TAM}pt">${esc(fmt)}</div>`);
         }
         // 18–35 procedimentos
         const proc = (item, y1, y2) => {
             if (!item) return;
             cx(BORDAS.cod, y1, y2, item.codigo);
-            caixa(452, y1 - 6, 1050, y2 + 6, item.nome, { size: TAM });
+            caixa(452, y1, 1050, y2, item.nome, { size: tamanhoLinha(item.nome, 598) });
             caixa(1062, y1, 1138, y2, String(item.qtde), { alinha: 'c' });
         };
         proc(a.principal, 606, 635);
         for (let i = 0; i < 5; i++) proc(a.secundarios[i], 696 + i * DIA_SEC, 725 + i * DIA_SEC);
         // 36–40 justificativa
-        caixa(74, 1002, 692, 1040, a.diagnostico);
+        caixa(74, 1002, 692, 1040, a.diagnostico, { size: tamanhoLinha(a.diagnostico, 612) });
         caixa(698, 1004, 820, 1040, a.cidPrincipal, { alinha: 'c' });
         caixa(825, 1004, 962, 1040, a.cidSecundario, { alinha: 'c' });
         caixa(967, 1004, 1156, 1040, a.cidAssociadas, { alinha: 'c' });
@@ -113,7 +112,7 @@ html, body { margin: 0; padding: 0; background: #fff; }
 body { font-family: Arial, Helvetica, sans-serif; color: #000; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
 .pg { position: relative; width: 210mm; height: 296mm; overflow: hidden; margin: 0 auto; }
 .pg > img { position: absolute; left: 0; top: 0; width: 210mm; height: 297mm; }
-.t { position: absolute; display: flex; line-height: 1.08; overflow: hidden; word-break: break-word; }
+.t { position: absolute; display: flex; white-space: nowrap; line-height: 1.08; overflow: hidden; word-break: break-word; }
 @media screen { body { background: #e5e7eb; } .pg { background: #fff; box-shadow: 0 0 6px #0004; margin-top: 4mm; } }
 </style></head><body>
 <div class="pg">${comFundo ? `<img src="${origem}/img/apac-fls1.png" alt="">` : ''}${partes.join('')}</div>
