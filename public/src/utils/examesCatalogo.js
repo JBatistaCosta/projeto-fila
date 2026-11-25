@@ -18,6 +18,8 @@ export function susValido(s) { return s === '' || /^\d{10}$/.test(String(s ?? ''
 
 function modalidade(tuss, nome) {
     const n = String(nome).normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
+    if (/biopsia|puncao|mamotomia|marcacao pre-cir|drenagem|marcador de local/.test(n) && !n.includes('broncografia') && !n.startsWith('artro')) return 'PROC';   // procedimentos guiados por imagem, não o exame
+    if (n.startsWith('rx - tomografia')) return 'TC';
     if (n.startsWith('rx')) return 'RX';
     if (n.startsWith('us')) return 'USG';
     if (n.startsWith('tc')) return 'TC';

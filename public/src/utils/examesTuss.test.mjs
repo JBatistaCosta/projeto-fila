@@ -29,8 +29,17 @@ test('exames comuns têm o código oficial da tabela TUSS 22 e o SUS conferido',
 });
 
 test('imagem: cada item tem modalidade e o RX de tórax existe', () => {
-    for (const e of IMAGEM_CATALOGO) assert.ok(['RX', 'USG', 'TC', 'RNM', 'ECG', 'MMG', 'MN', 'OUTROS'].includes(e[4]), e.join('|'));
+    for (const e of IMAGEM_CATALOGO) assert.ok(['RX', 'USG', 'TC', 'RNM', 'ECG', 'MMG', 'MN', 'PROC', 'OUTROS'].includes(e[4]), e.join('|'));
     const torax = IMAGEM_CATALOGO.find(e => e[0] === '40805026');
     assert.match(torax[1], /Tórax - 2 incidências/);
     assert.equal(torax[4], 'RX');
+});
+
+test('imagem: biópsias e punções são PROC (procedimento), tomografia renal é TC', () => {
+    const por = Object.fromEntries(IMAGEM_CATALOGO.map(e => [e[0], e]));
+    assert.equal(por['40807070'][4], 'TC');
+    assert.equal(por['40809161'][4], 'PROC');   // punção/biópsia orientada por US
+    assert.equal(por['40808300'][4], 'PROC');   // mamotomia por RM
+    assert.equal(por['40809110'][4], 'RX');     // broncografia é exame
+    for (const e of IMAGEM_CATALOGO) if (/bi[óo]psia|pun[çc][ãa]o/i.test(e[1]) && !/broncografia|artro-rm/i.test(e[1])) assert.equal(e[4], 'PROC', e.join('|'));
 });
