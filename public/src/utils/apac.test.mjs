@@ -46,3 +46,9 @@ test('montarApac: sexo, CNS e CID principal/secundário', () => {
   assert.equal(a.diagnostico, 'Achados anormais');
   assert.equal(a.principal.qtde, 1);
 });
+
+test('procedimentos: mesmo código SUS em dois itens soma a quantidade', () => {
+  const r = escolherProcedimentos([{ sus: '0206010079', susNome: 'TC CRANIO', tuss: 'a' }, { sus: '0206010079', susNome: 'TC CRANIO', tuss: 'a' }, { sus: '0204030153', tuss: 'b' }]);
+  assert.equal(r.principal.qtde, 2);
+  assert.equal(r.secundarios.length, 1);
+});

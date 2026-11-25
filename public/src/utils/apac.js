@@ -35,7 +35,10 @@ export function escolherProcedimentos(exames = [], { principalTuss = '' } = {}) 
     const semCodigo = [];
     for (const e of exames || []) {
         const cod = codigoSigtap(e?.sus);
-        if (cod) comCodigo.push({ codigo: cod, nome: txt(e.susNome || e.bodyPart || e.name), tuss: txt(e.tuss), qtde: 1 });
+        if (cod) {
+            const igual = comCodigo.find((p) => p.codigo === cod);   // mesmo código SUS em itens diferentes (ex.: crânio e órbitas): um procedimento só, com a quantidade somada
+            if (igual) igual.qtde += 1; else comCodigo.push({ codigo: cod, nome: txt(e.susNome || e.bodyPart || e.name), tuss: txt(e.tuss), qtde: 1 });
+        }
         else semCodigo.push(e);
     }
     let i = principalTuss ? comCodigo.findIndex((p) => p.tuss === principalTuss) : 0;

@@ -13,7 +13,7 @@ const semAcento = (t) => String(t || '').normalize('NFD').replace(/[̀-ͯ]/g, ''
 
 /** Chave para saber se dois itens são o mesmo exame: o código TUSS; sem código, nome/modalidade/região/lado. */
 export function chaveItem(it = {}) {
-    if (it.tuss) return 't:' + String(it.tuss).trim();
+    if (it.tuss) return 't:' + String(it.tuss).trim() + (it.bodyPart ? '|' + semAcento(it.bodyPart) : '');   // exames de imagem com o mesmo código e nomes diferentes são itens distintos
     return 'n:' + [it.name, it.modality, it.bodyPart, it.side].map(semAcento).join('|');
 }
 
