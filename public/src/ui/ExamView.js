@@ -192,6 +192,7 @@ export const ExamView = {
                   <div id="exam-modal-footer" class="flex-none bg-gray-100 p-4 rounded-b-xl border-t flex justify-between items-center gap-4">
                      <button id="btn-cancel-exam" class="px-4 py-2 text-gray-600 hover:bg-gray-200 rounded-lg font-medium transition">Cancelar</button>
                      <div class="flex gap-3">
+                        <button id="btn-apac-exam" type="button" class="hidden px-4 py-2.5 bg-emerald-700 text-white font-bold rounded-lg shadow hover:bg-emerald-800 items-center gap-2 transition" title="Laudo para solicitação/autorização de procedimento ambulatorial (APAC)"><span>📄</span> APAC</button>
                         <button id="btn-save-exam-request" class="px-5 py-2.5 bg-purple-600 text-white font-bold rounded-lg shadow hover:bg-purple-700 flex items-center gap-2 transition hover:-translate-y-0.5">
                             <span>💾</span> SALVAR
                         </button>
