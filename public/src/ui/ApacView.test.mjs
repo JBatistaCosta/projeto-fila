@@ -20,3 +20,10 @@ test('laudo APAC: dados escapados, um dígito por caixinha e data em partes', ()
     assert.ok((h.match(/>8</g) || []).length >= 1);
     assert.ok(h.includes('>17<') && h.includes('>05<') && h.includes('>1980<'));
 });
+
+test('laudo APAC: carimbo de identificação só quando pedido', () => {
+    const com = montarApac({ ...{ paciente: { nome: 'M' } }, procedimentos: { principal: null, secundarios: [] }, solicitante: { nome: 'Dr. Fulano', conselho: 'CREMEC 999', carimbo: true } });
+    const sem = montarApac({ paciente: { nome: 'M' }, procedimentos: { principal: null, secundarios: [] }, solicitante: { nome: 'Dr. Fulano', conselho: 'CREMEC 999' } });
+    assert.ok(ApacView.getPrintHTML(com).includes('Médico') && ApacView.getPrintHTML(com).includes('CREMEC 999'));
+    assert.ok(!ApacView.getPrintHTML(sem).includes('CREMEC 999'));
+});

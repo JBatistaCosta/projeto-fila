@@ -66,6 +66,6 @@ export function montarApac({ paciente = {}, solicitante = {}, estabelecimento = 
         diagnostico: txt(diagnostico || cids[0]?.name),
         cidPrincipal: txt(extras.cidPrincipal ?? cids[0]?.code), cidSecundario: txt(extras.cidSecundario ?? cids[1]?.code), cidAssociadas: txt(extras.cidAssociadas),
         observacoes: String(observacoes || '').trim(),
-        solicitante: { nome: txt(solicitante.nome), data: txt(solicitante.data), documento: solicitante.documento === 'CNS' ? 'CNS' : 'CPF', numero: soDigitos(solicitante.numero), conselho: txt(solicitante.conselho) },
+        solicitante: { nome: txt(solicitante.nome), data: txt(solicitante.data), documento: solicitante.documento === 'CNS' ? 'CNS' : 'CPF', numero: soDigitos(solicitante.numero), conselho: txt(solicitante.conselho), carimbo: solicitante.carimbo === true },
     };
 }

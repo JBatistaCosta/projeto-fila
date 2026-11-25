@@ -70,7 +70,7 @@ export function abrirApacDialog(ctx = {}) {
             ${inp('apac-medico', '41 - Profissional solicitante', med.nome || '')}
             <label class="block"><span class="block text-[10px] font-bold text-gray-500 uppercase mb-0.5">43 - Documento</span><select id="apac-doctipo" class="w-full text-sm border border-gray-300 rounded px-2 py-1.5"><option>CPF</option><option>CNS</option></select></label>
             ${inp('apac-docnum', '44 - Nº do documento do profissional', med.cpf || '', 'inputmode="numeric"')}
-            <div class="sm:col-span-3">${inp('apac-conselho', '45 - Registro no conselho (aparece no carimbo)', med.conselho || '')}</div>
+            <div class="sm:col-span-3">${inp('apac-conselho', '45 - Conselho e número (usado no carimbo de identificação)', med.conselho || '')}<label class="mt-1 text-xs text-gray-600 flex items-center gap-1.5"><input type="checkbox" id="apac-carimbo" checked> Imprimir carimbo de identificação no campo 45 (linha de assinatura, nome, Médico e conselho, em letra pequena). Desmarque se usar carimbo físico.</label></div>
           </section>
           <div class="text-[11px] text-gray-400">Campos de autorização (46 a 53) e estabelecimento executante (54 e 55) ficam em branco: são preenchidos pelo autorizador do SUS. Nada disso é gravado; o laudo só é impresso.</div>
         </div>
@@ -91,6 +91,16 @@ export function abrirApacDialog(ctx = {}) {
     const base = montarApac({ cid: ctx.cid || '' });
     q('apac-diag').value = base.diagnostico; q('apac-cid1').value = base.cidPrincipal; q('apac-cid2').value = base.cidSecundario;
 
+    // CPF e CNS do médico: cada tipo guarda o seu número (o CNS digitado fica neste aparelho)
+    const docs = { CPF: q('apac-docnum').value, CNS: med.cns || (() => { try { return localStorage.getItem('apacMedicoCns') || ''; } catch { return ''; } })() };
+    let tipoAtual = q('apac-doctipo').value;
+    q('apac-doctipo').onchange = () => {
+        docs[tipoAtual] = q('apac-docnum').value;
+        tipoAtual = q('apac-doctipo').value;
+        q('apac-docnum').value = docs[tipoAtual] || '';
+    };
+    q('apac-docnum').oninput = () => { docs[tipoAtual] = q('apac-docnum').value; if (tipoAtual === 'CNS') { try { localStorage.setItem('apacMedicoCns', soDigitos(q('apac-docnum').value)); } catch {} } };
+
     q('apac-print').onclick = () => {
         const marcados = todos.map((p, i) => ({ ...p, qtde: Number(ov.querySelector(`[data-qtde="${i}"]`)?.value) || 1, _i: i })).filter((p) => ov.querySelector(`[data-inc="${p._i}"]`)?.checked);
         if (!marcados.length) { alert_('Marque pelo menos um procedimento.'); return; }
@@ -102,7 +112,7 @@ export function abrirApacDialog(ctx = {}) {
             paciente: { nome: pac.nome, cns: pac.cns, sexo: pac.sexo, nascimento: pac.nascimento, mae: q('apac-mae').value },
             procedimentos: { principal, secundarios: resto.slice(0, MAX_SECUNDARIOS) },
             diagnostico: q('apac-diag').value, observacoes: q('apac-obs').value,
-            solicitante: { nome: q('apac-medico').value, data: q('apac-data').value, documento: q('apac-doctipo').value, numero: soDigitos(q('apac-docnum').value), conselho: q('apac-conselho').value },
+            solicitante: { nome: q('apac-medico').value, data: q('apac-data').value, documento: q('apac-doctipo').value, numero: soDigitos(q('apac-docnum').value), conselho: q('apac-conselho').value, carimbo: q('apac-carimbo').checked },
             extras: { prontuario: q('apac-prontuario').value, raca: q('apac-raca').value, telefone: q('apac-tel').value, responsavel: q('apac-resp').value, telefoneResp: q('apac-telresp').value, endereco: q('apac-end').value, municipio: q('apac-mun').value, ibge: q('apac-ibge').value, uf: q('apac-uf').value, cep: q('apac-cep').value, cidPrincipal: q('apac-cid1').value, cidSecundario: q('apac-cid2').value, cidAssociadas: q('apac-cid3').value },
         });
         if (resto.length > MAX_SECUNDARIOS) alert_(`O formulário comporta ${MAX_SECUNDARIOS} procedimentos secundários; os demais ficaram de fora. Emita outro laudo para eles.`);
