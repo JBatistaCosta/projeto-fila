@@ -247,10 +247,10 @@ function htmlExames() {
     const pronto = prontoParaReceita();
     return `<section class="card">
         <h2>Pedido de exames</h2>
-        <p class="ajuda">Exames de laboratório (catálogo com código TUSS) ou de imagem (RX, tomografia, ressonância, USG, ECG), com o cabeçalho do seu local de atendimento.</p>
+        <p class="ajuda">Exames de laboratório (catálogo com código TUSS) ou de imagem e outros métodos diagnósticos (RX, tomografia, ressonância, USG, ECG, EEG, espirometria, teste ergométrico), com o cabeçalho do seu local de atendimento.</p>
         <div class="linhas"><div class="ac-wrap"><input id="ex-paciente" class="busca" autocomplete="off" placeholder="Paciente (digite o nome; aparecem os parecidos)"></div>
             <button class="btn prim" id="btn-novo-exame-lab" ${pronto ? '' : 'disabled'}>🧪 Exames de laboratório</button>
-            <button class="btn prim" id="btn-novo-exame-img" ${pronto ? '' : 'disabled'}>🩻 Exames de imagem</button></div>
+            <button class="btn prim" id="btn-novo-exame-img" ${pronto ? '' : 'disabled'}>🩻 Imagem e outros métodos</button></div>
         ${pronto ? '' : '<div class="aviso">Para emitir, preencha seus dados profissionais e cadastre ao menos um local de atendimento.</div>'}
         <div class="aviso">Sem unidade não há QR de verificação nem vínculo com prontuário: o pedido sai para assinatura manuscrita. O nome do paciente é obrigatório (e, nos exames de imagem, a justificativa).</div>
         <h2 style="margin-top:18px">Últimos pedidos</h2>

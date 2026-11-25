@@ -5,7 +5,7 @@ import { medDisplayLines, NOME_RECEITA } from './medDisplay.js';
 const limpa = (s) => String(s ?? '').replace(/\s+/g, ' ').trim();
 
 /** Exames de laboratório ou de imagem: um item por exame; indicação, CID e observações viram notas. */
-export function resumoDeExames(tipo, request = {}) {
+export function resumoDeExames(tipo, request = {}) {   // mesmo título para laboratório e imagem: o documento é "Solicitação de exames"
     const imagem = tipo === 'imagem';
     const itens = (request.exams || []).map((e) => {
         if (!imagem) return { t: limpa(e.name), d: limpa(e.observation) };
@@ -21,7 +21,7 @@ export function resumoDeExames(tipo, request = {}) {
         request.obs ? { r: 'Observações de coleta', v: limpa(request.obs) } : null,
         request.observacaoGeral ? { r: 'Observações', v: limpa(request.observacaoGeral) } : null,
     ].filter(Boolean);
-    return { titulo: imagem ? 'Exames de imagem solicitados' : 'Exames solicitados', itens, notas };
+    return { titulo: 'Exames solicitados', itens, notas };
 }
 
 /** Receita: um item por medicamento (nome, posologia, quantidade); observações viram itens sem quantidade. */
