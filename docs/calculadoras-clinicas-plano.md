@@ -1,6 +1,6 @@
-# Módulo de calculadoras clínicas: plano de desenho (rascunho para discussão)
+# Módulo de calculadoras clínicas: plano de desenho e andamento
 
-Data: 26/11/2026. **Nada foi programado.** Este documento só organiza o desenho para o João decidir. Todo conteúdo clínico (itens, pontos, faixas, referências) é decisão dele e entra como **"a conferir"** até ele revisar com a fonte original.
+Data: 26/11/2026. **Etapa 1 feita** (ver seção 10); o restante segue como plano. Este documento organiza o desenho e as decisões do João. Todo conteúdo clínico (itens, pontos, faixas, referências) é decisão dele e entra como **"a conferir"** até ele revisar com a fonte original.
 
 ## 1. Para que serve
 Ajudar o médico a **organizar o raciocínio diagnóstico e de risco** com escores e fórmulas conhecidos (ex.: Alvarado para apendicite, critérios ACR/EULAR para gota). A calculadora **apoia, nunca decide**: o resultado não é diagnóstico.
@@ -151,3 +151,12 @@ João gosta da abordagem do MDCalc. Vale **a ideia de organização**, não o co
 - **Como garantir:** cada texto vem do artigo/diretriz citado em `fontes`; não abrir o MDCalc para redigir; revisão do João antes de "revisado".
 - **Estrutura de cada página de calculadora (proposta):** 1) Para que serve e quando não usar; 2) Campos (com "do cadastro" quando vier do paciente); 3) Resultado + interpretação (sem conduta); 4) Como foi calculado (itens marcados); 5) Cuidados; 6) Fontes, versão e "a conferir"; 7) Copiar texto / levar à justificativa.
 - **Extras que combinam com o estilo (opcionais, para depois):** busca por nome/sigla/especialidade e favoritos do médico (guardados no perfil dele, sem dado de paciente).
+
+## 10. Etapa 1 feita (26/11/2026)
+- **Aba "Calculadoras"** no módulo do médico (`prescricaoApp.js`: `htmlAbaCalculadoras`, `ligarCalculadoras`; tela em `ui/CalculadorasView.js`). Lista com busca (nome, finalidade, especialidade) e paginação; cada calculadora abre com finalidade, população, campos, resultado ao vivo, cuidados, fontes (link de busca no PubMed), versão e aviso.
+- **Motor** `utils/calculadoras.js` (soma de pontos e fórmula, campos numéricos vazios deixam o resultado "incompleto", valor fora do esperado vira erro, avisos de população, `textoResultado`, `validarCalculadora`). Testes: `calculadoras.test.mjs`, `ui/CalculadorasView.test.mjs`; navegador: bloco "calculadoras" em `tests/browser/prescricaoMedico.e2e.mjs`.
+- **Dados** em `public/src/data/calculadoras/` (um arquivo por calculadora + `index.js`): `alvarado.js`, `curb65.js`, `ckdepi2021.js`, todos `status: 'a_conferir'` (só o João muda para `revisado`) com casos de teste. O teste automático recusa arquivo sem fonte com link, sem aviso, com pontuação máxima errada ou faixas com buraco.
+- **Paciente (opcional):** escolher um paciente preenche só idade e sexo (e peso/altura, onde a calculadora pedir), marcados "do cadastro" e editáveis. **Nada é gravado** (nem no paciente, nem no banco); ao reabrir a aba tudo começa limpo.
+- **Copiar texto para o prontuário:** resultado, itens que pontuaram, fonte, versão e aviso. **Sem nome ou dado do paciente.**
+- **Ainda não feito:** levar o resultado para a justificativa do pedido de exames/atestado, sugestão de CID, as outras 7 calculadoras da primeira leva, favoritos.
+- **Pontos para o João conferir nas 3 calculadoras:** (1) Alvarado: temperatura "acima de 37,3 °C" e faixas 0-4 / 5-6 / 7-10; (2) CURB-65: limite de ureia (7 mmol/L, escrito como cerca de 42 mg/dL de ureia ou nitrogênio ureico acima de 19 mg/dL) e faixas 0-1 / 2 / 3-5 (sem percentuais de mortalidade, de propósito); (3) CKD-EPI 2021: estágios KDIGO G1-G5 (a classificação só vale com marcador de lesão por mais de 3 meses nos estágios G1 e G2).

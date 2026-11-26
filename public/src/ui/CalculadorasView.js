@@ -1,0 +1,86 @@
+// Aba "Calculadoras" do módulo do médico: só monta o HTML (a ligação com a página fica em prescricaoApp.js).
+// Plano e decisões: docs/calculadoras-clinicas-plano.md. Apoio à decisão: nada é gravado, nem no paciente.
+import { escapeHtml as esc } from '../utils/escapeHtml.js';
+import { CALCULADORAS, ESPECIALIDADES } from '../data/calculadoras/index.js';
+import { calcular } from '../utils/calculadoras.js';
+import { paginar } from '../utils/paginacao.js';
+
+const semAcento = (s) => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
+
+/** Estado limpo da aba (cada vez que a aba abre, nada de paciente ou valor anterior fica). */
+export const estadoCalcInicial = () => ({ id: null, busca: '', valores: {}, doCadastro: [], paciente: null, nomePaciente: '' });
+
+/** Calculadoras que combinam com a busca (nome, finalidade ou especialidade, sem acento). */
+export function filtrarCalculadoras(busca = '', lista = CALCULADORAS) {
+    const t = semAcento(busca).trim();
+    if (!t) return lista;
+    return lista.filter(c => semAcento([c.nome, c.finalidade, c.id, ...(c.especialidades || []).map(e => ESPECIALIDADES[e] || e)].join(' ')).includes(t));
+}
+
+export function htmlListaCalculadoras({ busca = '', pagina = 1 } = {}) {
+    const achadas = filtrarCalculadoras(busca);
+    const pg = paginar(achadas, pagina);
+    const linhas = pg.itens.map(c => `<div class="local" data-calc-abrir="${esc(c.id)}" style="cursor:pointer">
+            <div><b>${esc(c.nome)}</b>${c.status === 'a_conferir' ? ' <span class="ajuda" style="display:inline;margin:0">· a conferir</span>' : ''}
+                <span>${esc(c.finalidade)}</span>
+                <span>${esc((c.especialidades || []).map(e => ESPECIALIDADES[e] || e).join(' · '))}</span></div>
+            <button class="btn prim" type="button">Abrir</button></div>`).join('');
+    const nav = pg.paginas > 1 ? `<div class="linhas" data-pager="calc">
+            <button class="btn" data-pag="calc:${pg.pagina - 1}" ${pg.pagina <= 1 ? 'disabled' : ''}>‹ Anterior</button>
+            <span style="font-size:12px;color:#475569">${pg.de}–${pg.ate} de ${pg.total} · página ${pg.pagina}/${pg.paginas}</span>
+            <button class="btn" data-pag="calc:${pg.pagina + 1}" ${pg.pagina >= pg.paginas ? 'disabled' : ''}>Próxima ›</button>
+        </div>` : '';
+    return `<section class="card">
+        <h2>Calculadoras clínicas</h2>
+        <p class="ajuda">Escores e fórmulas para apoiar o raciocínio clínico. O resultado é <b>apoio à decisão</b>: não substitui o julgamento do médico, nada fica gravado e o conteúdo está <b>a conferir</b>.</p>
+        <input id="calc-busca" class="busca" placeholder="Buscar por nome ou especialidade (ex.: apendicite, rim, pneumonia)" value="${esc(busca)}" autocomplete="off">
+        ${achadas.length ? linhas + nav : '<p class="ajuda" style="margin-top:10px">Nenhuma calculadora encontrada.</p>'}
+    </section>`;
+}
+
+function htmlCampo(c, estado) {
+    const v = estado.valores[c.id];
+    const cad = estado.doCadastro.includes(c.id) ? ' <span class="calc-cad">do cadastro</span>' : '';
+    if (c.tipo === 'sim_nao') {
+        return `<label class="calc-item"><input type="checkbox" data-calc-campo="${esc(c.id)}" ${v === true ? 'checked' : ''}> <span>${esc(c.rotulo)}</span> <em>+${c.pontos}</em></label>`;
+    }
+    if (c.tipo === 'numero') {
+        return `<label class="campo">${esc(c.rotulo)}${c.unidade ? ` (${esc(c.unidade)})` : ''}${cad}
+            <input inputmode="decimal" autocomplete="off" data-calc-campo="${esc(c.id)}" value="${esc(v ?? '')}">${c.dica ? `<small>${esc(c.dica)}</small>` : ''}</label>`;
+    }
+    return `<label class="campo">${esc(c.rotulo)}${cad}
+        <select data-calc-campo="${esc(c.id)}"><option value="">Escolha…</option>${c.opcoes.map(o => `<option value="${esc(o.valor)}" ${v === o.valor ? 'selected' : ''}>${esc(o.rotulo)}</option>`).join('')}</select></label>`;
+}
+
+/** Resultado (refeito a cada mudança nos campos). */
+export function htmlResultado(calc, r) {
+    const aviso = `<p class="ajuda" style="margin:10px 0 0">${esc(calc.aviso)}</p>`;
+    if (r.erros.length) return `<div class="aviso">${r.erros.map(esc).join('<br>')}</div>${aviso}`;
+    if (!r.completo) return `<p class="ajuda">Para calcular, preencha: ${r.faltando.map(esc).join('; ')}.</p>${aviso}`;
+    const grande = calc.tipo === 'formula' ? esc(r.valorTexto) : `${r.total} <small>de ${calc.pontuacaoMaxima}</small>`;
+    return `<div class="calc-res">
+            <div class="calc-valor">${grande}</div>
+            ${r.faixa ? `<div class="calc-faixa">${esc(r.faixa.rotulo)}</div><p>${esc(r.faixa.interpretacao)}</p>` : ''}
+            ${r.avisos.map(a => `<div class="aviso">⚠ ${esc(a)}</div>`).join('')}
+            ${r.marcados.length ? `<details><summary>Como foi calculado</summary><ul>${r.marcados.map(m => `<li>${esc(m.rotulo)} <b>+${m.pontos}</b></li>`).join('')}</ul></details>` : ''}
+            <div class="linhas"><button class="btn prim" type="button" id="calc-copiar">Copiar texto para o prontuário</button></div>
+        </div>${aviso}`;
+}
+
+export function htmlCalculadora(calc, estado) {
+    const r = calcular(calc, estado.valores);
+    return `<section class="card">
+        <div class="linhas" style="margin:0 0 8px"><button class="btn" type="button" id="calc-voltar">← Voltar</button></div>
+        <h2>${esc(calc.nome)}</h2>
+        <p class="ajuda">${esc(calc.finalidade)}<br><b>Para quem:</b> ${esc(calc.populacao)}</p>
+        <label class="campo" style="margin-bottom:10px">Paciente (opcional: só preenche idade, sexo, peso e altura; nada é gravado)
+            <span style="position:relative;display:block"><input id="calc-paciente" class="busca" placeholder="Buscar paciente cadastrado" autocomplete="off" value="${esc(estado.nomePaciente || '')}"></span></label>
+        <div class="grade" id="calc-campos">${calc.campos.map(c => htmlCampo(c, estado)).join('')}</div>
+        <div id="calc-resultado" style="margin-top:12px">${htmlResultado(calc, r)}</div>
+        <h3 class="calc-h">Cuidados</h3>
+        <ul class="calc-lista">${(calc.naoUsarSe || []).map(t => `<li>${esc(t)}</li>`).join('')}</ul>
+        <h3 class="calc-h">Fontes</h3>
+        <ul class="calc-lista">${calc.fontes.map(f => `<li>${esc(f.citacao)} <a href="${esc(f.link)}" target="_blank" rel="noopener noreferrer">Buscar no PubMed</a></li>`).join('')}</ul>
+        <p class="ajuda">Versão ${esc(calc.versao)} · atualizada em ${esc(calc.atualizadoEm)} · ${calc.status === 'a_conferir' ? 'a conferir (ainda não revisada)' : 'revisada'}</p>
+    </section>`;
+}

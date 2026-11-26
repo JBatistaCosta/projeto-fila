@@ -33,6 +33,9 @@ import { ligarMascara } from './ui/MascaraCampo.js';
 import { mascaraCep } from './utils/enderecoMedico.js';
 import { paginar } from './utils/paginacao.js';
 import { perguntar } from './ui/dialogos.js';
+import { htmlListaCalculadoras, htmlCalculadora, htmlResultado, estadoCalcInicial } from './ui/CalculadorasView.js';
+import { calculadoraPorId } from './data/calculadoras/index.js';
+import { calcular as calcularCalc, valoresDoPaciente, textoResultado as textoCalc } from './utils/calculadoras.js';
 
 const CHAVE_LOCAL = 'prescricao_local_id';
 const el = (id) => document.getElementById(id);
@@ -49,11 +52,12 @@ const imgForm = () => ({ esquerda: { file: null, remover: false }, direita: { fi
 const LIMITE_HISTORICO = 500;   // receitas carregadas por vez; a tela mostra 10 por página
 const app = {
     user: null, profissional: {}, locais: [], localId: '', editandoId: null,
-    aba: 'receita', imgForm: imgForm(), pacientes: [], busca: '', buscaAplicada: '', revelar: false, verArquivados: false, dup: null, resultados: null, buscando: false, pacienteSel: null, ucEditando: null, historico: [], recentes: [], pag: { pacientes: 1, recentes: 1, historico: 1, atestados: 1, atestadosPac: 1, exames: 1, examesPac: 1, envios: 1, enviosPac: 1, locais: 1, uc: 1, dup: 1 },
+    aba: 'receita', imgForm: imgForm(), pacientes: [], busca: '', buscaAplicada: '', revelar: false, verArquivados: false, dup: null, resultados: null, buscando: false, pacienteSel: null, ucEditando: null, historico: [], recentes: [], pag: { pacientes: 1, recentes: 1, historico: 1, atestados: 1, atestadosPac: 1, exames: 1, examesPac: 1, envios: 1, enviosPac: 1, calc: 1, locais: 1, uc: 1, dup: 1 },
     atestados: [], atestadosPac: [], exames: [], examesPac: [], enviosPac: [], envios: [], envStatus: {}, envFiltro: 'todos', envBusca: '', envCarregando: false,
+    calc: estadoCalcInicial(),   // aba Calculadoras: só na memória, nada é gravado
 };
 window.__prescricao = app;   // alça de depuração e de teste; não é usada pela página
-const ABAS = [['receita', 'Receita'], ['atestado', 'Atestado'], ['exames', 'Exames'], ['envios', 'Envios'], ['pacientes', 'Pacientes'], ['locais', 'Locais'], ['cadastro', 'Meu cadastro']];
+const ABAS = [['receita', 'Receita'], ['atestado', 'Atestado'], ['exames', 'Exames'], ['calculadoras', 'Calculadoras'], ['envios', 'Envios'], ['pacientes', 'Pacientes'], ['locais', 'Locais'], ['cadastro', 'Meu cadastro']];
 
 /** O motor de receita lê o profissional de "doctorSettings"; aqui ele vem do perfil do médico (vale em qualquer computador). */
 function sincronizarDoctorSettings(p) {
@@ -337,6 +341,71 @@ async function reenviarEnvio(e) {
     });
 }
 
+/** Aba "Calculadoras": lista ou a calculadora aberta (apoio à decisão; nada é gravado). */
+function htmlAbaCalculadoras() {
+    const calc = app.calc.id && calculadoraPorId(app.calc.id);
+    return calc ? htmlCalculadora(calc, app.calc) : htmlListaCalculadoras({ busca: app.calc.busca, pagina: app.pag.calc });
+}
+
+/** Liga a aba Calculadoras. Digitar atualiza só o resultado (o foco não se perde). */
+function ligarCalculadoras() {
+    if (app.aba !== 'calculadoras') return;
+    document.querySelectorAll('[data-calc-abrir]').forEach(b => b.addEventListener('click', () => {
+        app.calc = { ...estadoCalcInicial(), id: b.dataset.calcAbrir };
+        desenhar();
+        window.scrollTo(0, 0);
+    }));
+    const busca = el('calc-busca');
+    busca?.addEventListener('input', () => {
+        app.calc.busca = busca.value; app.pag.calc = 1;
+        desenhar();
+        const novo = el('calc-busca');
+        novo.focus(); novo.setSelectionRange(novo.value.length, novo.value.length);
+    });
+    const calc = app.calc.id && calculadoraPorId(app.calc.id);
+    if (!calc) return;
+    el('calc-voltar')?.addEventListener('click', () => { app.calc = estadoCalcInicial(); desenhar(); });
+    const atualizar = () => {
+        const r = calcularCalc(calc, app.calc.valores);
+        el('calc-resultado').innerHTML = htmlResultado(calc, r);
+        el('calc-copiar')?.addEventListener('click', async () => {
+            try { await navigator.clipboard.writeText(textoCalc(calc, r)); Toast.success('Resultado copiado em texto.'); }
+            catch { Toast.error('Não foi possível copiar. Selecione o texto e copie à mão.'); }
+        });
+    };
+    el('calc-copiar')?.addEventListener('click', async () => {
+        const r = calcularCalc(calc, app.calc.valores);
+        try { await navigator.clipboard.writeText(textoCalc(calc, r)); Toast.success('Resultado copiado em texto.'); }
+        catch { Toast.error('Não foi possível copiar. Selecione o texto e copie à mão.'); }
+    });
+    document.querySelectorAll('[data-calc-campo]').forEach(inp => {
+        const id = inp.dataset.calcCampo;
+        inp.addEventListener(inp.type === 'checkbox' || inp.tagName === 'SELECT' ? 'change' : 'input', () => {
+            app.calc.valores[id] = inp.type === 'checkbox' ? inp.checked : inp.value;
+            app.calc.doCadastro = app.calc.doCadastro.filter(x => x !== id);   // o médico mexeu: deixa de ser "do cadastro"
+            inp.closest('label')?.querySelector('.calc-cad')?.remove();
+            atualizar();
+        });
+    });
+    const campoPac = el('calc-paciente');
+    if (campoPac) ligarBuscaPacienteNoCampo({
+        input: campoPac,
+        buscar: (t) => (app.user ? buscarParaLista(t) : []),
+        aoEscolher: (p) => {
+            const doPac = valoresDoPaciente(calc, p);
+            app.calc.valores = { ...app.calc.valores, ...doPac };
+            app.calc.doCadastro = Object.keys(doPac);
+            app.calc.paciente = p; app.calc.nomePaciente = p.name;
+            desenhar();
+        },
+        aoSoltar: () => { app.calc.paciente = null; app.calc.nomePaciente = ''; app.calc.doCadastro = []; document.querySelectorAll('.calc-cad').forEach(x => x.remove()); },
+        aoCadastrar: cadastrarPacienteRapido,
+        vinculadoA: app.calc.nomePaciente || null,
+        revelado: () => app.revelar,
+        definirRevelado: (v) => { app.revelar = v; },
+    });
+}
+
 function htmlAbas() {
     return `<nav class="abas">${ABAS.map(([k, n]) => `<button class="aba ${app.aba === k ? 'ativa' : ''}" data-aba="${k}">${n}</button>`).join('')}</nav>`;
 }
@@ -567,6 +636,7 @@ function desenhar() {
         receita: htmlReceita,
         atestado: htmlAtestado,
         exames: htmlExames,
+        calculadoras: htmlAbaCalculadoras,
         envios: htmlAbaEnvios,
         pacientes: htmlPacientes,
         locais: htmlLocais,
@@ -582,6 +652,8 @@ async function abrirAba(aba) {
     app.pag.atestados = 1;
     app.pag.exames = 1;
     app.pag.envios = 1;
+    app.pag.calc = 1;
+    app.calc = estadoCalcInicial();   // cada abertura começa limpa: nenhum paciente ou valor anterior fica
     desenhar();
     try {
         if (aba === 'atestado') { app.atestados = await listarAtestadosRecentes(app.user.uid, LIMITE_HISTORICO); if (app.aba === 'atestado') desenhar(); }
@@ -687,6 +759,7 @@ async function guardarUsoContinuo(ref) {
 }
 
 function ligar() {
+    ligarCalculadoras();
     document.querySelectorAll('[data-aba]').forEach(b => b.addEventListener('click', () => abrirAba(b.dataset.aba)));
     document.querySelectorAll('[data-pag]').forEach(b => b.addEventListener('click', () => {
         const [chave, n] = b.dataset.pag.split(':');

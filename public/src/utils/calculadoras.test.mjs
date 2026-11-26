@@ -1,0 +1,103 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { parseNumero, idadeEmAnos, valoresDoPaciente, calcular, textoResultado, validarCalculadora, pontuacaoMaximaDosCampos } from './calculadoras.js';
+import { CALCULADORAS, calculadoraPorId } from '../data/calculadoras/index.js';
+
+const hoje = { year: 2026, month: 11, day: 26 };
+
+test('parseNumero aceita vírgula e recusa texto', () => {
+    assert.equal(parseNumero('1,25'), 1.25);
+    assert.equal(parseNumero(' 3 '), 3);
+    assert.equal(parseNumero(''), null);
+    assert.equal(parseNumero('abc'), null);
+    assert.equal(parseNumero(undefined), null);
+});
+
+test('idadeEmAnos conta anos completos', () => {
+    assert.equal(idadeEmAnos('1960-11-26', hoje), 66);
+    assert.equal(idadeEmAnos('1960-11-27', hoje), 65);
+    assert.equal(idadeEmAnos('2026-11-27', hoje), null);
+    assert.equal(idadeEmAnos('', hoje), null);
+});
+
+test('valoresDoPaciente só preenche campos que pedem e ignora sexo indeterminado', () => {
+    const curb = calculadoraPorId('curb65');
+    assert.deepEqual(valoresDoPaciente(curb, { birthdate: '1950-01-01', gender: 'Feminino' }, hoje), { idade: '76' });
+    const ckd = calculadoraPorId('ckdepi2021');
+    assert.deepEqual(valoresDoPaciente(ckd, { birthdate: '1950-01-01', gender: 'Feminino' }, hoje), { idade: '76', sexo: 'F' });
+    assert.deepEqual(valoresDoPaciente(ckd, { birthdate: '1950-01-01', gender: 'Indeterminado' }, hoje), { idade: '76' });
+    assert.deepEqual(valoresDoPaciente(ckd, null, hoje), {});
+});
+
+test('todo arquivo de dados está completo e coerente', () => {
+    for (const c of CALCULADORAS) assert.deepEqual(validarCalculadora(c), [], c.id);
+    assert.deepEqual(CALCULADORAS.map(c => c.id), ['alvarado', 'curb65', 'ckdepi2021']);
+    assert.equal(new Set(CALCULADORAS.map(c => c.id)).size, CALCULADORAS.length);
+});
+
+test('casos de teste de cada calculadora', () => {
+    for (const c of CALCULADORAS) {
+        for (const caso of c.casosTeste) {
+            const r = calcular(c, caso.valores);
+            const nome = `${c.id} ${JSON.stringify(caso.valores)}`;
+            if (caso.faltando) { assert.equal(r.completo, false, nome); assert.deepEqual(r.faltando, caso.faltando, nome); continue; }
+            assert.equal(r.completo, true, nome);
+            if (caso.total !== undefined) assert.equal(r.total, caso.total, nome);
+            if (caso.valor !== undefined) assert.equal(r.valor, caso.valor, nome);
+            if (caso.faixa) assert.equal(r.faixa?.rotulo, caso.faixa, nome);
+            if (caso.avisos !== undefined) assert.equal(r.avisos.length, caso.avisos, nome);
+        }
+    }
+});
+
+test('Alvarado: máximo 10 e nada marcado dá 0', () => {
+    const a = calculadoraPorId('alvarado');
+    assert.equal(pontuacaoMaximaDosCampos(a), 10);
+    const r = calcular(a, {});
+    assert.equal(r.completo, true);
+    assert.equal(r.total, 0);
+    assert.equal(r.faixa.rotulo, 'Baixa probabilidade de apendicite');
+});
+
+test('CURB-65: campo numérico em branco deixa incompleto, nunca zero; limite da regra', () => {
+    const c = calculadoraPorId('curb65');
+    assert.equal(calcular(c, { confusao: true, idade: '70' }).completo, false);
+    assert.equal(calcular(c, { fr: '29', idade: '64' }).total, 0);
+    assert.equal(calcular(c, { fr: '30', idade: '65' }).total, 2);
+    const fora = calcular(c, { fr: '500', idade: '70' });
+    assert.equal(fora.completo, false);
+    assert.equal(fora.erros.length, 1);
+});
+
+test('CKD-EPI 2021: valores conferidos fora do código e limites das faixas', () => {
+    const c = calculadoraPorId('ckdepi2021');
+    assert.ok(Math.abs(calcular(c, { creatinina: '1.0', idade: '50', sexo: 'M' }).valor - 92) < 0.5);
+    assert.equal(calcular(c, { creatinina: '1.0', idade: '50' }).completo, false);   // sem sexo
+    assert.equal(calcular(c, { creatinina: '0', idade: '50', sexo: 'M' }).completo, false);   // creatinina fora do esperado
+    // faixas sem buraco: valor entre 89 e 90 não pode ficar sem estágio
+    const r = calcular(c, { creatinina: '1.04', idade: '50', sexo: 'M' });
+    assert.ok(r.faixa);
+    const baixa = calcular(c, { creatinina: '15', idade: '80', sexo: 'M' });
+    assert.equal(baixa.faixa.rotulo, 'Estágio G5 (falência renal)');
+});
+
+test('textoResultado: com fonte, versão e aviso; sem nome do paciente; vazio se incompleto', () => {
+    const a = calculadoraPorId('alvarado');
+    const t = textoResultado(a, calcular(a, { migracao: true, dor_fid: true, leucocitose: true }));
+    assert.match(t, /Escore de Alvarado: 5\/10 — Probabilidade intermediária\./);
+    assert.match(t, /Itens que pontuaram: .*\(\+2\)/);
+    assert.match(t, /Fonte: Alvarado A\./);
+    assert.match(t, /versão 1/);
+    assert.match(t, /Apoio à decisão clínica\. Não substitui o julgamento do médico\. Conteúdo a conferir\./);
+    assert.equal(textoResultado(calculadoraPorId('curb65'), calcular(calculadoraPorId('curb65'), {})), '');
+    const k = calculadoraPorId('ckdepi2021');
+    assert.match(textoResultado(k, calcular(k, { creatinina: '1,0', idade: '50', sexo: 'M' })), /TFG estimada \(CKD-EPI 2021\): 92 mL\/min\/1,73 m²/);
+});
+
+test('validarCalculadora acusa dado incompleto', () => {
+    const ruim = { id: 'x', tipo: 'escore', campos: [{ id: 'a', rotulo: 'A', tipo: 'sim_nao', pontos: 1 }], pontuacaoMaxima: 2, faixas: [{ de: 0, ate: 1, rotulo: 'r' }], fontes: [{ citacao: 'c' }], status: 'a_conferir', aviso: 'x' };
+    const p = validarCalculadora(ruim);
+    assert.ok(p.some(s => /fonte precisa/.test(s)));
+    assert.ok(p.some(s => /pontuação máxima/.test(s)));
+    assert.ok(p.some(s => /falta casosTeste/.test(s)));
+});
