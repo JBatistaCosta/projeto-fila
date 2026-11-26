@@ -175,3 +175,16 @@ Recursos novos do motor (`utils/calculadoras.js`), todos testados: pontos **nega
 6. **IMC:** pontos de corte da OMS (18,5; 25; 30; 35; 40). **Superfície corporal:** Mosteller (raiz de peso × altura / 3600); altura em cm, como no cadastro do paciente.
 7. **Centor/McIsaac:** idade 3-14 = +1, 15-44 = 0, ≥45 = -1; faixas (-1 a 1 / 2-3 / ≥4) são rótulos qualitativos meus, sem percentuais; aviso para menor de 3 anos.
 Pendente (conferir quando cada uma for revisada): os links são buscas no PubMed pelo título; trocar por DOI/PMID quando o João confirmar.
+
+## 12. Pedido do João (26/11/2026): Wells para TVP e critérios de classificação reumatológicos
+Pesquisa feita nas fontes abertas (resumos e texto de artigos). **Verificado diretamente em texto de artigo:** LES 2019 (pesos de todos os itens, 51 pontos, corte 10) e Wells TVP (tabela dos itens e das faixas). **Confirmado só por resumos de buscas (várias fontes concordando):** AR 2010 (pesos, corte 6) e Behçet ICBD 2014 (pesos 2/2/2/1/1/1 e patergia 1, corte 4). **Não consegui abrir o texto completo** dos artigos de AR 2010 e ICBD 2014 (o site bloqueia robôs; não contornei): os detalhes de definição (limites de "positivo baixo/alto" na AR; exemplos de lesões no Behçet) vêm de memória e de resumos, por isso estão marcados "a conferir". Para fechar com certeza, o João pode baixar os PDFs à mão.
+
+Calculadoras novas (agora 16): `wells-tvp.js`, `ar-2010.js`, `behcet-icbd.js`, `behcet-isg.js` (critério clássico de 1990: úlcera oral obrigatória + 2 de 4) e `les-2019.js`. Motor: `desvios` passam a receber os pontos por campo e o total (usado no LES: 10 pontos sem nenhum critério clínico não classifica).
+
+**Pontos para o João conferir:**
+1. **Wells TVP:** usei os 10 itens da versão de 2003 (inclui "TVP já documentada"; a de 1997 tinha 9) e faixas ≤0 / 1-2 / ≥3. A versão em dois níveis (provável/improvável) **não foi encontrada** nas fontes e não está incluída.
+2. **AR 2010:** pontos das articulações (1 grande = 0; 2-10 grandes = 1; 1-3 pequenas = 2; 4-10 pequenas = 3; >10 com ≥1 pequena = 5), sorologia (0/2/3; alto = mais de 3x o limite superior), provas inflamatórias (0/1), duração ≥6 semanas (1), corte 6; critério de entrada (sinovite) e a regra da doença erosiva típica classificando sem somar.
+3. **Behçet ICBD 2014:** pesos e corte 4; patergia opcional. **ISG 1990:** úlcera oral recorrente (≥3 vezes em 12 meses) obrigatória mais 2 de 4.
+4. **LES 2019:** pesos de todos os domínios (somam 51), FAN ≥1:80 como entrada e corte 10. **Atenção:** a exigência de "pelo menos 1 critério clínico" é a minha lembrança do quadro oficial; a leitura automática do artigo não mostrou essa frase. Conferir no PDF.
+
+**Outras doenças reumatológicas (proposta, ainda não feitas):** SLICC 2012 (LES, alternativa), Sjögren ACR/EULAR 2016, esclerose sistêmica ACR/EULAR 2013, artrite psoriásica CASPAR 2006, espondiloartrite axial ASAS 2009, polimialgia reumática EULAR/ACR 2012, arterite de células gigantes ACR/EULAR 2022, miopatias inflamatórias EULAR/ACR 2017, síndrome antifosfolípide ACR/EULAR 2023, vasculites ANCA ACR/EULAR 2022, fibromialgia ACR 2016, SAPHO/Kawasaki fora por ora. Cada uma exige pesquisar a fonte e conferir; o João escolhe quais primeiro.

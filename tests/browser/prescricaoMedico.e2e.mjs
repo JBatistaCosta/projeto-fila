@@ -1480,7 +1480,7 @@ step('exames de imagem: modelos pessoais (salvar com CID e justificativa, só os
   await aba('Calculadoras');
   assert.equal(await pg.locator('[data-calc-abrir]').count(), 10, 'primeira página: 10 por página');
   await pg.click('[data-pag="calc:2"]');
-  assert.equal(await pg.locator('[data-calc-abrir]').count(), 1);
+  assert.equal(await pg.locator('[data-calc-abrir]').count(), 6);
   await aba('Receita'); await aba('Calculadoras');
   await pg.fill('#calc-busca', 'pneumonia');
   assert.equal(await pg.locator('[data-calc-abrir]').count(), 1);
@@ -1516,6 +1516,15 @@ step('exames de imagem: modelos pessoais (salvar com CID e justificativa, só os
   // Wells: meio ponto aparece com vírgula
   await pg.click('#calc-voltar'); await pg.fill('#calc-busca', 'wells'); await pg.click('[data-calc-abrir="wells-tep"]'); await pg.check('[data-calc-campo="fc"]');
   assert.match(await pg.locator('#calc-resultado').innerText(), /1,5\s*de 12,5/);
+  // LES 2019: domínio com "o mais alto presente" (escolha) e exigência de FAN; AR 2010 pede os campos de escolha
+  await pg.click('#calc-voltar'); await pg.fill('#calc-busca', 'lupus'); await pg.click('[data-calc-abrir="les-2019"]');
+  assert.match(await pg.locator('#calc-resultado').innerText(), /Critério de entrada não atendido/);
+  await pg.check('[data-calc-campo="ana"]'); await pg.selectOption('[data-calc-campo="mucocutaneo"]', 'agudo'); await pg.check('[data-calc-campo="especificos"]');
+  const les = await pg.locator('#calc-resultado').innerText();
+  assert.match(les, /12\s*de 51/); assert.match(les, /Classificado como LES/);
+  await pg.click('#calc-voltar'); await pg.fill('#calc-busca', 'artrite reumatoide'); await pg.click('[data-calc-abrir="ar-2010"]');
+  await pg.check('[data-calc-campo="sinovite"]');
+  assert.match(await pg.locator('#calc-resultado').innerText(), /Para calcular, preencha: Articulações acometidas/);
   await aba('Receita'); await aba('Calculadoras');
   assert.equal(await pg.evaluate(() => [...globalThis.__fs.keys()].length), antes, 'nada foi gravado no banco');
 }

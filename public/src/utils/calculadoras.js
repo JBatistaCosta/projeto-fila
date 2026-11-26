@@ -116,18 +116,20 @@ export function calcular(calc, valores = {}) {
     }
 
     let total = 0;
+    const ptsPorCampo = {};
     for (const c of calc.campos) {
         let pts = 0;
         if (c.tipo === 'sim_nao' && lidos[c.id]) pts = c.pontos || 0;
         else if (c.tipo === 'numero') pts = (regrasDoCampo(c).find(g => comparar(g.cmp, lidos[c.id], g.valor)) || {}).pontos || 0;
         else if (c.tipo === 'escolha') pts = (c.opcoes.find(o => o.valor === lidos[c.id]) || {}).pontos || 0;
         if (pts) r.marcados.push({ rotulo: c.rotulo, pontos: pts });
+        ptsPorCampo[c.id] = pts;
         total += pts;
     }
     r.total = total;
     r.faixa = acharFaixa(calc, total);
     // Critérios de entrada ou suficientes (ex.: gota): decidem a classificação antes ou além da soma
-    const desvio = (calc.desvios || []).find(d => d.quando(lidos));
+    const desvio = (calc.desvios || []).find(d => d.quando(lidos, ptsPorCampo, total));
     if (desvio) { r.faixa = desvio.faixa; if (desvio.ocultarTotal) r.semTotal = true; }
     return r;
 }

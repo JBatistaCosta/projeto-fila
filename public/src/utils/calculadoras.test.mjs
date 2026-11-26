@@ -31,7 +31,7 @@ test('valoresDoPaciente só preenche campos que pedem e ignora sexo indeterminad
 
 test('todo arquivo de dados está completo e coerente', () => {
     for (const c of CALCULADORAS) assert.deepEqual(validarCalculadora(c), [], c.id);
-    assert.deepEqual(CALCULADORAS.map(c => c.id), ['alvarado', 'curb65', 'ckdepi2021', 'gota', 'wells-tep', 'chads-vasc', 'qsofa', 'glasgow', 'imc', 'superficie-corporal', 'centor-mcisaac']);
+    assert.deepEqual(CALCULADORAS.map(c => c.id), ['alvarado', 'curb65', 'ckdepi2021', 'gota', 'wells-tep', 'chads-vasc', 'qsofa', 'glasgow', 'imc', 'superficie-corporal', 'centor-mcisaac', 'wells-tvp', 'ar-2010', 'behcet-icbd', 'behcet-isg', 'les-2019']);
     assert.equal(new Set(CALCULADORAS.map(c => c.id)).size, CALCULADORAS.length);
 });
 
