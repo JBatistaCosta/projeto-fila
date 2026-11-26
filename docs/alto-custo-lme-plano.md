@@ -36,3 +36,9 @@ Ver a mensagem da thread (perguntas 1-6).
 
 ## 5. Etapas sugeridas (cada uma = um PR, só mescla com "sim")
 A) Tabela de medicamentos/CID/PCDT (dados) + marcador no catálogo. B) LME (formulário) com janela de conferência. C) TER + relatório. D) Pacote de exames por PCDT. E) Aviso na receita e checklist.
+
+## 6. Atualização (2026-11-26): modelo LME de 6 meses enviado pelo João
+- Arquivo: "LME - Atualizado - 6 meses.pdf" (1 página, **PDF com campos editáveis**, 86 campos de formulário, Sistema Único de Saúde / CEAF, suporte ceaf.daf@saude.gov.br; é o modelo do Espírito Santo "Farmácia Cidadã", mesma estrutura do modelo do Ministério).
+- Campos numerados: 1 CNES*, 2 estabelecimento, 3 paciente*, 4 mãe*, 5 peso*, 6 altura*, 7 medicamentos (até 6 linhas) com 8 quantidade solicitada por mês (1º ao 6º mês)*, 9 CID-10*, 10 diagnóstico, 11 anamnese*, 12 tratamento prévio (não/sim, relatar)*, 13 atestado de capacidade (incapaz? nome do responsável)*, 14 médico*, 15 CNS do médico*, 16 data*, 17 assinatura e carimbo*, 18 preenchido por (paciente/mãe/responsável/médico/outro + CPF), 19 raça/cor/etnia*, 20 telefones, 21 documento (CPF ou CNS), 22 e-mail, 23 assinatura do responsável*.
+- Decisão técnica provável: seguir o caminho do APAC (imagem de fundo + dados por cima), pois assim a impressão não depende de leitor de PDF; preencher o PDF direto (pdf-lib) é alternativa. A decidir com João.
+- A consulta por medicamento da SES-SP (relação estadual) estava com erro 503 quando tentei ler (2026-11-26); tentar de novo ou João cola o conteúdo. Conferir termos de uso antes de qualquer cópia automática.
