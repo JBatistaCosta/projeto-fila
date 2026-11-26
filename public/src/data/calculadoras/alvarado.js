@@ -1,0 +1,40 @@
+// Escore de Alvarado (apendicite aguda). Texto próprio, a partir do artigo original. Status: a conferir (só o João marca "revisado").
+export default {
+    id: 'alvarado',
+    nome: 'Escore de Alvarado',
+    tipo: 'escore',
+    especialidades: ['urgencia', 'cirurgia'],
+    finalidade: 'Estimar a probabilidade de apendicite aguda em quem chega com dor abdominal.',
+    populacao: 'Adultos e crianças com dor abdominal aguda e suspeita de apendicite.',
+    naoUsarSe: ['Não confirma nem exclui o diagnóstico sozinho: o exame clínico e, quando indicado, a imagem continuam necessários.', 'Gestantes, imunossuprimidos e idosos podem ter quadro atípico (o escore perde desempenho).'],
+    campos: [
+        { id: 'migracao', rotulo: 'Dor que começou no meio do abdome e migrou para a fossa ilíaca direita', tipo: 'sim_nao', pontos: 1 },
+        { id: 'anorexia', rotulo: 'Perda de apetite (anorexia)', tipo: 'sim_nao', pontos: 1 },
+        { id: 'nausea', rotulo: 'Náusea ou vômito', tipo: 'sim_nao', pontos: 1 },
+        { id: 'dor_fid', rotulo: 'Dor à palpação da fossa ilíaca direita', tipo: 'sim_nao', pontos: 2 },
+        { id: 'blumberg', rotulo: 'Dor à descompressão brusca (sinal de Blumberg)', tipo: 'sim_nao', pontos: 1 },
+        { id: 'febre', rotulo: 'Temperatura acima de 37,3 °C', tipo: 'sim_nao', pontos: 1 },
+        { id: 'leucocitose', rotulo: 'Leucócitos acima de 10.000/mm³', tipo: 'sim_nao', pontos: 2 },
+        { id: 'desvio', rotulo: 'Desvio à esquerda (neutrófilos acima de 75%)', tipo: 'sim_nao', pontos: 1 },
+    ],
+    pontuacaoMaxima: 10,
+    faixas: [
+        { de: 0, ate: 4, rotulo: 'Baixa probabilidade de apendicite', interpretacao: 'Pontuação de 0 a 4: apendicite pouco provável pelo escore.' },
+        { de: 5, ate: 6, rotulo: 'Probabilidade intermediária', interpretacao: 'Pontuação de 5 a 6: o quadro é compatível com apendicite; o escore não decide sozinho.' },
+        { de: 7, ate: 10, rotulo: 'Alta probabilidade de apendicite', interpretacao: 'Pontuação de 7 a 10: apendicite provável pelo escore.' },
+    ],
+    cid10Sugeridos: ['K35'],
+    fontes: [
+        { citacao: 'Alvarado A. A practical score for the early diagnosis of acute appendicitis. Ann Emerg Med 1986;15(5):557-564.', link: 'https://pubmed.ncbi.nlm.nih.gov/?term=Alvarado+practical+score+early+diagnosis+acute+appendicitis+1986' },
+    ],
+    versao: '1', atualizadoEm: '2026-11-26',
+    aviso: 'Apoio à decisão clínica. Não substitui o julgamento do médico. Conteúdo a conferir.',
+    licenca: 'Critérios publicados no artigo original; rótulos e textos escritos com palavras próprias, sem copiar sites ou aplicativos.',
+    status: 'a_conferir',
+    casosTeste: [
+        { valores: { migracao: true, leucocitose: true }, total: 3, faixa: 'Baixa probabilidade de apendicite' },
+        { valores: { migracao: true, anorexia: true, nausea: true, dor_fid: true, leucocitose: true }, total: 7, faixa: 'Alta probabilidade de apendicite' },
+        { valores: { migracao: true, anorexia: true, nausea: true, dor_fid: true, blumberg: true, febre: true, leucocitose: true, desvio: true }, total: 10, faixa: 'Alta probabilidade de apendicite' },
+        { valores: { dor_fid: true, leucocitose: true, febre: true }, total: 5, faixa: 'Probabilidade intermediária' },
+    ],
+};

@@ -1,0 +1,162 @@
+# Módulo de calculadoras clínicas: plano de desenho e andamento
+
+Data: 26/11/2026. **Etapa 1 feita** (ver seção 10); o restante segue como plano. Este documento organiza o desenho e as decisões do João. Todo conteúdo clínico (itens, pontos, faixas, referências) é decisão dele e entra como **"a conferir"** até ele revisar com a fonte original.
+
+## 1. Para que serve
+Ajudar o médico a **organizar o raciocínio diagnóstico e de risco** com escores e fórmulas conhecidos (ex.: Alvarado para apendicite, critérios ACR/EULAR para gota). A calculadora **apoia, nunca decide**: o resultado não é diagnóstico.
+
+## 2. Onde se encaixa no app (o que já existe)
+- O módulo do médico (`public/prescricao.html` + `public/src/prescricaoApp.js`) tem as abas `ABAS`: Receita, Atestado, Exames, Envios, Pacientes, Locais, Meu cadastro.
+- **Proposta: nova aba "Calculadoras"** (entre Exames e Envios). Mesmo padrão das outras abas (`htmlAbas`, `abrirAba`).
+- Reaproveitar o que já existe, sem criar nada paralelo:
+  - Paciente: `ui/PacienteLookup.js` (busca), `ui/PainelPaciente.js` (cadastro lateral), `utils/pacientesMedico.js` (nascimento, sexo, peso com data, altura, alergias), `utils/idade.js` (idade em anos/meses/dias).
+  - Data: `ui/CampoData.js`. Avisos/confirmações: só SweetAlert2 (`ui/dialogos.js`). Listas: sempre paginadas (`paginacao.js`).
+  - CID-10: `ui/CidSearch.js` / `utils/cidPedido.js` (`inserirCidNaJustificativa`) para levar o resultado à hipótese diagnóstica.
+- Regra do app: **calculadora funciona com ou sem paciente** (digitando os valores à mão). Escolher paciente só **preenche** idade, sexo, peso, altura (o médico confere e pode alterar).
+
+### Integração com paciente (preenchimento automático)
+| Dado do cadastro | Uso na calculadora |
+|---|---|
+| Nascimento → idade | escores com faixa etária (Wells, CURB-65, CHA2DS2-VASc, HEART), pediatria |
+| Sexo | CKD-EPI, Cockcroft-Gault, Child, CHA2DS2-VASc, FIB-4 (não usa) |
+| Peso (com data) | Cockcroft-Gault, IMC; aviso se peso tem 6 meses ou mais (já existe a regra) |
+| Altura | IMC, superfície corporal |
+| Alergias | **não entram** em cálculo; só ficam visíveis (vermelho) como em todo o módulo |
+
+Campo preenchido automaticamente fica marcado ("do cadastro") e editável.
+
+### Integração com receita, atestado e pedido de exames
+Botões ao final do resultado (todos opcionais, sempre com pré-visualização editável):
+1. **Copiar texto do resultado** (ex.: "Escore de Alvarado: 7/10 (risco alto). Itens: ... Fonte: Alvarado, 1986. Apoio à decisão."): para colar no prontuário. Não grava nada.
+2. **Usar na justificativa/hipótese do pedido de exames** (reaproveita `inserirCidNaJustificativa`): ex.: "Suspeita de apendicite aguda (Alvarado 7)".
+3. **Sugerir CID-10** relacionado (campo opcional do cadastro da calculadora, ex.: K35; é sugestão, o médico escolhe).
+4. Fase posterior: levar para o **atestado** (campo de observação) e para a receita (não prevista de início, para não misturar com a prescrição).
+
+## 3. Estrutura de dados padronizada (cada calculadora = 1 arquivo de dados)
+Pasta nova `public/src/data/calculadoras/` (um arquivo por calculadora + `index.js`), no mesmo espírito de `doseMaxima.js`/`regrasClinicas.js`: dado separado do código, cada linha com fonte e `status: 'a_conferir'`.
+
+```js
+{
+  id: 'alvarado',                 // slug estável
+  nome: 'Escore de Alvarado',
+  tipo: 'escore',                 // 'escore' (soma de pontos) | 'formula' | 'criterios' (classificação sim/não)
+  especialidades: ['urgencia', 'cirurgia'],
+  finalidade: 'Estimar a probabilidade de apendicite aguda em dor abdominal.',
+  populacao: 'Adultos e crianças com dor abdominal suspeita de apendicite.',   // quando NÃO usar também
+  naoUsarSe: ['Gestante (menos validado)'],
+  itens: [
+    { id: 'migracao', rotulo: 'Dor que migra para a fossa ilíaca direita', tipo: 'sim_nao', pontos: 1 },
+    { id: 'leuco',    rotulo: 'Leucocitose (>10.000/mm³)', tipo: 'sim_nao', pontos: 2 },
+    // tipos de item: sim_nao | escolha (opções com pontos) | numero (com unidade e faixas) | do_paciente (idade, sexo, peso, altura)
+  ],
+  faixas: [                       // interpretação do total
+    { de: 0, ate: 4, rotulo: 'Baixa probabilidade', conduta: 'texto curto a conferir' },
+    { de: 5, ate: 6, rotulo: 'Intermediária', conduta: '...' },
+    { de: 7, ate: 10, rotulo: 'Alta probabilidade', conduta: '...' },
+  ],
+  resultadoMax: 10,
+  cid10Sugeridos: ['K35'],
+  fontes: [{ citacao: 'Alvarado A. Ann Emerg Med 1986;15:557-64', link: 'https://pubmed.ncbi.nlm.nih.gov/?term=...' }],
+  versao: '1', atualizadoEm: '2026-11-26',
+  aviso: 'Apoio à decisão. Não substitui o julgamento clínico. A conferir.',
+  licenca: 'Escore publicado; fórmula livre. Texto próprio, sem copiar site/app comercial.',
+  status: 'a_conferir',          // só João muda para 'revisado'
+  casosTeste: [                   // exemplos que o código confere sozinho
+    { entrada: { migracao: true, leuco: true }, total: 3 },
+  ],
+}
+```
+- **Fórmulas** (ex.: CKD-EPI, Cockcroft-Gault, IMC): mesmo cabeçalho, mas em vez de `itens/faixas` têm `entradas` (com unidade e limites plausíveis), `calcular(valores)` e `faixas` opcionais. Sempre com `casosTeste` (exemplos publicados no artigo).
+- Código: motor puro em `public/src/utils/calculadoras.js` (soma, faixas, validação de limites; testes `calculadoras.test.mjs`), tela em `public/src/ui/CalculadoraView.js`. Um teste automático confere que **todo arquivo de dados tem fonte, versão, aviso e casos de teste**, e que os pontos somam o máximo declarado.
+- Boas regras de tela: unidade sempre visível, faltou item = resultado "incompleto" (não chuta zero), valor fora do plausível = aviso, resultado sempre mostra **itens marcados + fonte + versão + "a conferir"**.
+
+## 4. Lista inicial sugerida (por especialidade)
+Referências em formato de citação; quando a calculadora for implementada, cada link será conferido contra a fonte. Para localizar: `https://pubmed.ncbi.nlm.nih.gov/?term=` + título.
+**Primeira leva (10, sugerida):** Alvarado, ACR/EULAR gota, CURB-65, Wells (TEP), CHA2DS2-VASc, qSOFA, Glasgow, CKD-EPI 2021, IMC/superfície corporal, Centor/McIsaac.
+
+| Especialidade | Calculadora | Tipo | Referência original |
+|---|---|---|---|
+| Urgência/cirurgia | **Alvarado** (apendicite) | escore | Alvarado A. Ann Emerg Med 1986;15:557 |
+| Urgência/cirurgia | RIPASA ou AIR (apendicite, alternativas) | escore | Chong 2010 (RIPASA); Andersson 2008 (AIR) |
+| Urgência | **qSOFA** (suspeita de sepse) | escore | Singer, JAMA 2016;315:801 (Sepsis-3) |
+| Urgência | **Glasgow** (consciência) | escore | Teasdale & Jennett, Lancet 1974;2:81 |
+| Urgência | HEART (dor torácica) | escore | Six, Neth Heart J 2008;16:191 |
+| Urgência | Ottawa tornozelo/joelho | regra | Stiell, Ann Emerg Med 1992 / JAMA 1996 |
+| Urgência | Canadian CT Head | regra | Stiell, Lancet 2001;357:1391 |
+| Clínica médica | **CURB-65** (pneumonia) | escore | Lim, Thorax 2003;58:377 |
+| Clínica médica | **Wells TEP**; Wells TVP; PERC | escore | Wells, Thromb Haemost 2000;83:416; Wells, NEJM 2003;349:1227; Kline, J Thromb Haemost 2008;6:772 |
+| Clínica médica | **CHA2DS2-VASc**; HAS-BLED | escore | Lip, Chest 2010;137:263; Pisters, Chest 2010;138:1093 |
+| Clínica médica | **CKD-EPI 2021** (TFG); Cockcroft-Gault | fórmula | Inker, NEJM 2021;385:1737; Cockcroft & Gault, Nephron 1976;16:31 |
+| Clínica médica | FIB-4 (fibrose hepática); Child-Pugh; MELD-Na | escore/fórmula | Sterling, Hepatology 2006;43:1317; Pugh 1973; Kim, NEJM 2008;359:1018 |
+| Clínica médica | Risco cardiovascular global (diretriz brasileira SBC) | fórmula | Diretriz de Dislipidemias da SBC (a conferir edição vigente) |
+| Clínica médica | Correção de cálcio, ânion gap, Na corrigido, osmolaridade, LDL (Friedewald/Martin) | fórmula | Livros-texto; Martin, JAMA 2013;310:2061 |
+| Reumatologia | **Critérios ACR/EULAR 2015 de gota**; AR 2010 (ACR/EULAR); fibromialgia ACR 2016 | critérios | Neogi, Arthritis Rheumatol 2015;67:2557; Aletaha, Arthritis Rheum 2010;62:2569; Wolfe, Semin Arthritis Rheum 2016;46:319 |
+| Garganta/ORL | **Centor/McIsaac** (amigdalite estreptocócica) | escore | Centor, Med Decis Making 1981;1:239; McIsaac, CMAJ 1998;158:75 |
+| Pediatria | IMC e peso/estatura por idade (curvas OMS) | fórmula+tabela | OMS (tabelas LMS; precisam ser importadas e conferidas) |
+| Pediatria | Apgar; Silverman-Andersen; Glasgow pediátrico; PECARN (TCE) | escore/regra | Apgar 1953; Silverman 1956; Kuppermann, Lancet 2009;374:1160 |
+| Ginecologia/obstetrícia | Idade gestacional e DPP (regra de Naegele); Bishop | fórmula/escore | Livros-texto; Bishop, Obstet Gynecol 1964;24:266 |
+| Cardiologia (pré-op) | RCRI (Lee) | escore | Lee, Circulation 1999;100:1043 |
+| Psiquiatria | PHQ-9, GAD-7, AUDIT (OMS) | questionário | Kroenke 2001 (PHQ-9); Spitzer 2006 (GAD-7); OMS/AUDIT 2001 |
+| Neurologia | NIHSS; ABCD2 | escore | Brott, Stroke 1989;20:864; Johnston, Lancet 2007;369:283 |
+
+## 5. Cuidados
+**Clínicos**
+- Aviso fixo em toda calculadora: "Apoio à decisão clínica. Não substitui o julgamento do médico. Conteúdo a conferir."
+- Mostrar **população e quando não usar**; escore aplicado fora da população validada vira aviso.
+- Mostrar a **versão e a data** da regra (diretrizes mudam: ex.: CKD-EPI 2009 → 2021).
+- Não dar conduta terapêutica nem dose a partir do resultado (isso é da prescrição, já com dose máxima e regras próprias). Texto de "conduta" por faixa só se João decidir e com a fonte.
+- Nunca gravar `diagnóstico` a partir do resultado: só texto sugerido, editável.
+
+**Direitos autorais e licença**
+- Fórmulas e critérios publicados em artigos não são "copiáveis" como texto, mas **o texto, as telas e as tabelas de sites/apps** (MDCalc, UpToDate etc.) são protegidos: escrever rótulos **com palavras próprias** e citar o artigo original; nunca copiar de sites comerciais.
+- **Instrumentos com licença**: não incluir sem autorização: **MMSE** (direitos da PAR), **MoCA** (licença para uso clínico/treinamento), **Epworth** (licenciado pela Mapi), escalas de dor/qualidade de vida de editoras. PHQ-9/GAD-7 são de uso livre (Pfizer renunciou aos direitos), mas conferir a nota de uso vigente. Antes de cada escala: verificar a licença e registrar no campo `licenca`.
+- Tabelas da OMS e diretrizes de sociedades (SBC, ACR/EULAR): citar a fonte; conferir termos de uso/atribuição.
+- Mesma postura do restante do app: sem contornar bloqueios de site, só fontes que permitem; PDFs baixados à mão pelo João.
+
+**LGPD (orientação técnica, não parecer jurídico)**
+- Resultado com paciente identificado é **dado de saúde (sensível)**. Padrão proposto: **não gravar nada** (calcula, mostra, copia). Gravar só se o médico clicar "Salvar no prontuário do paciente".
+- Se gravar: em `user_profiles/{uid}/pacientes/{id}/calculos/{id}` (só o dono lê, como o resto), com data, calculadora+versão, itens marcados e total; sem enviar a serviço externo; aparecer no histórico paginado com o "olho" de dados sensíveis; entra na **Exportar dados** e na exclusão do paciente.
+- Sem rastreamento de uso por paciente em nenhum serviço de análise.
+
+## 6. Etapas sugeridas (depois da aprovação do João)
+1. Motor + tela + 3 calculadoras de exemplo (Alvarado, CURB-65, CKD-EPI) com testes e casos publicados.
+2. Preenchimento pelo cadastro do paciente, copiar texto, levar para justificativa do pedido de exames.
+3. Primeira leva (10) com revisão do João item por item.
+4. Salvar no histórico do paciente (se ele quiser), mais especialidades.
+5. Tela Super Admin para ver/revisar o catálogo (marcar "revisado"), como já existe para outros catálogos.
+
+## 7. Decisões que dependem do João
+1. Aba **"Calculadoras"** no módulo do médico: de acordo? (Alternativa: botão dentro da receita/pedido de exames.)
+2. A primeira leva de 10 está boa? O que entra/sai? Quais especialidades vêm primeiro?
+3. Mostrar **"conduta sugerida"** por faixa ou só o resultado e a interpretação? (Sugestão: só interpretação, sem conduta.)
+4. **Gravar resultado** no paciente? (Sugestão: começar sem gravar; só "Copiar texto" e levar à justificativa.)
+5. Quem revisa o conteúdo clínico e como marcar "revisado" (só João)?
+6. Também no módulo de unidade (hospital/clínica) ou só no módulo do médico no início?
+7. Pediatria: aceita importar as tabelas da OMS (curvas) numa etapa própria?
+8. Aceita a regra "sem licença confirmada, não entra" (MMSE, MoCA, Epworth ficam de fora)?
+
+## 8. Decisões do João (26/11/2026)
+1. Aba "Calculadoras" no módulo do médico: **aprovado**.
+2. Primeira leva de 10 (Alvarado, gota ACR/EULAR 2015, CURB-65, Wells TEP, CHA2DS2-VASc, qSOFA, Glasgow, CKD-EPI 2021, IMC/superfície corporal, Centor/McIsaac): **aprovada**.
+3. Mostrar só **resultado e interpretação**, sem "conduta sugerida".
+4. **Não gravar** o resultado no paciente (só copiar texto e levar à justificativa). Assim a etapa 4 do plano (salvar no histórico) fica **fora do escopo**.
+5. **Somente no módulo do médico** (não no da unidade).
+Pendentes (não respondidos): quem revisa e marca "revisado" (assumido: só João), importar tabelas da OMS na pediatria, regra "sem licença confirmada não entra".
+Próximo passo quando João pedir: etapa 1 (motor + tela + Alvarado, CURB-65 e CKD-EPI com testes).
+
+## 9. Inspiração no estilo do MDCalc, sem copiar (decisão do João, 26/11/2026)
+João gosta da abordagem do MDCalc. Vale **a ideia de organização**, não o conteúdo nem o visual:
+- **Pode inspirar (ideias não são protegidas):** formulário simples com resultado visível já na mesma tela; blocos "Quando usar", "Como interpretar", "Cuidados/limitações", "Fórmula ou critérios" e "Referências"; resultado com a faixa destacada e a pontuação item a item; busca e favoritos.
+- **Não pode copiar:** textos, rótulos, dicas, tabelas, imagens, ícones, layout/identidade visual e a lista curada de calculadoras do MDCalc. Escrever tudo com palavras próprias a partir do **artigo original**, no visual do próprio app (mesmos componentes e cores do módulo do médico).
+- **Como garantir:** cada texto vem do artigo/diretriz citado em `fontes`; não abrir o MDCalc para redigir; revisão do João antes de "revisado".
+- **Estrutura de cada página de calculadora (proposta):** 1) Para que serve e quando não usar; 2) Campos (com "do cadastro" quando vier do paciente); 3) Resultado + interpretação (sem conduta); 4) Como foi calculado (itens marcados); 5) Cuidados; 6) Fontes, versão e "a conferir"; 7) Copiar texto / levar à justificativa.
+- **Extras que combinam com o estilo (opcionais, para depois):** busca por nome/sigla/especialidade e favoritos do médico (guardados no perfil dele, sem dado de paciente).
+
+## 10. Etapa 1 feita (26/11/2026)
+- **Aba "Calculadoras"** no módulo do médico (`prescricaoApp.js`: `htmlAbaCalculadoras`, `ligarCalculadoras`; tela em `ui/CalculadorasView.js`). Lista com busca (nome, finalidade, especialidade) e paginação; cada calculadora abre com finalidade, população, campos, resultado ao vivo, cuidados, fontes (link de busca no PubMed), versão e aviso.
+- **Motor** `utils/calculadoras.js` (soma de pontos e fórmula, campos numéricos vazios deixam o resultado "incompleto", valor fora do esperado vira erro, avisos de população, `textoResultado`, `validarCalculadora`). Testes: `calculadoras.test.mjs`, `ui/CalculadorasView.test.mjs`; navegador: bloco "calculadoras" em `tests/browser/prescricaoMedico.e2e.mjs`.
+- **Dados** em `public/src/data/calculadoras/` (um arquivo por calculadora + `index.js`): `alvarado.js`, `curb65.js`, `ckdepi2021.js`, todos `status: 'a_conferir'` (só o João muda para `revisado`) com casos de teste. O teste automático recusa arquivo sem fonte com link, sem aviso, com pontuação máxima errada ou faixas com buraco.
+- **Paciente (opcional):** escolher um paciente preenche só idade e sexo (e peso/altura, onde a calculadora pedir), marcados "do cadastro" e editáveis. **Nada é gravado** (nem no paciente, nem no banco); ao reabrir a aba tudo começa limpo.
+- **Copiar texto para o prontuário:** resultado, itens que pontuaram, fonte, versão e aviso. **Sem nome ou dado do paciente.**
+- **Ainda não feito:** levar o resultado para a justificativa do pedido de exames/atestado, sugestão de CID, as outras 7 calculadoras da primeira leva, favoritos.
+- **Pontos para o João conferir nas 3 calculadoras:** (1) Alvarado: temperatura "acima de 37,3 °C" e faixas 0-4 / 5-6 / 7-10; (2) CURB-65: limite de ureia (7 mmol/L, escrito como cerca de 42 mg/dL de ureia ou nitrogênio ureico acima de 19 mg/dL) e faixas 0-1 / 2 / 3-5 (sem percentuais de mortalidade, de propósito); (3) CKD-EPI 2021: estágios KDIGO G1-G5 (a classificação só vale com marcador de lesão por mais de 3 meses nos estágios G1 e G2).

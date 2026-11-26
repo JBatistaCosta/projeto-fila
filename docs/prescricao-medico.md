@@ -322,3 +322,7 @@ O laudo APAC (folha 1) passou a usar a **imagem do formulário oficial** como fu
 - Testes: `enderecoMedico.test.mjs`, `cabecalhoLocal.test.mjs`, `locaisMedico.test.mjs`, `pacientesMedico.test.mjs`; navegador `prescricaoMedico.e2e.mjs`.
 
 **Clique fora não fecha (2026-11-26).** Na receita e no pedido de imagem em página inteira, clicar na área cinza ao lado do cartão não fecha mais o módulo (como já era no laboratório e no atestado). Só os botões Voltar/Cancelar/X fecham.
+
+
+## Calculadoras clínicas (nov/2026)
+Aba **Calculadoras** (entre Exames e Envios): escores e fórmulas como apoio à decisão (Alvarado, CURB-65, CKD-EPI 2021 na 1ª etapa). Nada é gravado; copiar texto sai sem dados do paciente. Detalhes e plano: docs/calculadoras-clinicas-plano.md.

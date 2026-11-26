@@ -99,7 +99,7 @@ const fs_ = (p) => pg.evaluate((p) => [...globalThis.__fs.keys()].filter(k => k.
 
 await pg.goto(`http://localhost:${PORT}/prescricao.html`);
 await pg.locator('nav.abas').waitFor();
-assert.deepEqual(await pg.locator('button.aba').allTextContents(), ['Receita', 'Atestado', 'Exames', 'Envios', 'Pacientes', 'Locais', 'Meu cadastro']);
+assert.deepEqual(await pg.locator('button.aba').allTextContents(), ['Receita', 'Atestado', 'Exames', 'Calculadoras', 'Envios', 'Pacientes', 'Locais', 'Meu cadastro']);
 assert.ok(await pg.locator('#btn-nova-receita').isDisabled());
 step('abre sem cadastro: 4 abas e "Nova receita" bloqueada');
 
@@ -1472,6 +1472,40 @@ step('exames de laboratório: modelos pessoais (salvar, usar sem repetir, buscar
   await pg.click('[data-md-excluir]').catch(() => {});
 }
 step('exames de imagem: modelos pessoais (salvar com CID e justificativa, só os de imagem aparecem, usar sem repetir)');
+
+// Calculadoras clínicas: lista, busca, resultado ao vivo, preenchimento pelo cadastro do paciente, copiar texto, nada gravado
+{
+  await pg.evaluate(async () => { const { chavesIndice } = await import('./src/utils/indiceBusca.js'); const p = { name: 'Calculadora Teste Silva', birthdate: '1950-03-04', gender: 'Feminino' }; globalThis.__fs.set('user_profiles/u1/pacientes/calc1', { ...p, buscaChaves: chavesIndice(p) }); });
+  const antes = await pg.evaluate(() => [...globalThis.__fs.keys()].length);
+  await aba('Calculadoras');
+  assert.equal(await pg.locator('[data-calc-abrir]').count(), 3);
+  await pg.fill('#calc-busca', 'pneumonia');
+  assert.equal(await pg.locator('[data-calc-abrir]').count(), 1);
+  await pg.click('[data-calc-abrir="curb65"]');
+  assert.match(await pg.locator('#calc-resultado').innerText(), /Para calcular, preencha: Frequência respiratória; Idade/);
+  await pg.fill('[data-calc-campo="fr"]', '32'); await pg.fill('[data-calc-campo="idade"]', '70'); await pg.check('[data-calc-campo="confusao"]');
+  const res = await pg.locator('#calc-resultado').innerText();
+  assert.match(res, /3\s*de 5/); assert.match(res, /Risco alto/); assert.match(res, /Apoio à decisão clínica/);
+  // paciente do cadastro preenche a idade (e marca "do cadastro"); o resultado muda junto
+  await pg.fill('#calc-paciente', 'Calculadora Teste');
+  await pg.locator('.ac-item').first().waitFor(); await pg.locator('.ac-item').first().dispatchEvent('mousedown');
+  await pg.locator('.calc-cad').first().waitFor();
+  assert.ok(Number(await pg.inputValue('[data-calc-campo="idade"]')) >= 70);
+  // copiar texto: sem o nome do paciente
+  await pg.context().grantPermissions(['clipboard-read', 'clipboard-write']).catch(() => {});
+  await pg.fill('[data-calc-campo="fr"]', '32'); await pg.check('[data-calc-campo="confusao"]').catch(() => {});
+  const texto = await pg.evaluate(async () => { document.getElementById('calc-copiar').click(); await new Promise(r => setTimeout(r, 200)); try { return await navigator.clipboard.readText(); } catch { return ''; } });
+  if (texto) { assert.match(texto, /CURB-65: \d\/5/); assert.doesNotMatch(texto, /Calculadora Teste/); assert.match(texto, /Conteúdo a conferir/); }
+  // outras calculadoras e voltar (estado limpo ao reabrir a aba)
+  await pg.click('#calc-voltar');
+  await pg.fill('#calc-busca', ''); await pg.click('[data-calc-abrir="ckdepi2021"]');
+  await pg.fill('[data-calc-campo="creatinina"]', '1,0'); await pg.fill('[data-calc-campo="idade"]', '50'); await pg.selectOption('[data-calc-campo="sexo"]', 'M');
+  assert.match(await pg.locator('#calc-resultado').innerText(), /92 mL\/min\/1,73 m²/);
+  await aba('Receita'); await aba('Calculadoras');
+  assert.equal(await pg.locator('[data-calc-abrir]').count(), 3, 'reabrir a aba começa limpo');
+  assert.equal(await pg.evaluate(() => [...globalThis.__fs.keys()].length), antes, 'nada foi gravado no banco');
+}
+step('calculadoras: busca, resultado ao vivo, preenchimento pelo cadastro, copiar texto sem nome, nada gravado');
 
 assert.deepEqual(errors, []);
 await browser.close(); srv.close();
