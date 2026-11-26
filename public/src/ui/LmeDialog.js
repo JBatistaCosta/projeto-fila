@@ -91,6 +91,7 @@ export function abrirLmeDialog(ctx = {}) {
             ${col(8, inp('lme-medico', '14 - Nome do médico', med.nome || ''))}
             ${col(4, inp('lme-medcns', '15 - CNS do médico', med.cns || (() => { try { return localStorage.getItem('apacMedicoCns') || ''; } catch { return ''; } })(), 'inputmode="numeric" maxlength="15"'))}
             ${col(4, inp('lme-data', '16 - Data da solicitação', hojeISO(), 'type="date"'))}
+            ${col(12, `${inp('lme-conselho', '17 - Conselho e número (usado no carimbo de identificação)', med.conselho || '')}<label class="mt-1 text-xs text-gray-600 flex items-center gap-2"><input type="checkbox" class="sw" id="lme-carimbo" checked> Imprimir carimbo de identificação no campo 17 (nome, Médico, conselho e CNS, em letra pequena). Desligue se usar carimbo físico.</label>`)}
             ${col(8, sel('lme-por', '18 - Campos do paciente preenchidos por', PREENCHIDO_POR))}
             ${col(8, inp('lme-pornome', '18 - Outro: nome'), 'id="lme-por-wrap" hidden')}
             ${col(4, inp('lme-porcpf', '18 - Outro: CPF', '', 'inputmode="numeric" maxlength="11"'), 'id="lme-porcpf-wrap" hidden')}
@@ -203,7 +204,7 @@ export function abrirLmeDialog(ctx = {}) {
         cid: q('lme-cid').value, diagnostico: q('lme-diag').value, anamnese: q('lme-anam').value,
         tratamentoPrevio: { resposta: q('lme-trat').value, relato: q('lme-trat-rel').value },
         incapaz: { resposta: q('lme-inc').value, responsavel: q('lme-resp').value },
-        medico: { nome: q('lme-medico').value, cns: q('lme-medcns').value, data: dataBR(q('lme-data').value) },
+        medico: { nome: q('lme-medico').value, cns: q('lme-medcns').value, data: dataBR(q('lme-data').value), conselho: q('lme-conselho').value, carimbo: q('lme-carimbo').checked },
         preenchidoPor: { tipo: q('lme-por').value, nome: q('lme-pornome').value, cpf: q('lme-porcpf').value },
         extras: { raca: q('lme-raca').value, etnia: q('lme-etnia').value, telefone1: q('lme-tel1').value, telefone2: q('lme-tel2').value, documentoTipo: q('lme-doctipo').value, documentoNumero: q('lme-docnum').value, email: q('lme-email').value },
     });

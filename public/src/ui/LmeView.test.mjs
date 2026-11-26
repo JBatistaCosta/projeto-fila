@@ -28,3 +28,12 @@ test('LME: caixas dentro da página A4 (pontos) e marcas cobrem as opções do f
     for (const c of Object.values(CAIXAS)) assert.ok(c[0] >= 0 && c[2] <= 595.4 && c[1] >= 0 && c[3] <= 841.92 && c[0] < c[2] && c[1] < c[3]);
     for (const k of ['Paciente', 'Mãe do paciente', 'Responsável', 'Médico solicitante', 'Outro', 'Branca', 'Preta', 'Parda', 'Amarela', 'Indígena', 'Sem informação', 'CPF', 'CNS']) assert.ok(MARCAS[k], k);
 });
+
+test('carimbo do médico no campo 17 só quando ligado', async () => {
+    const { montarLme } = await import('../utils/lme.js');
+    const base = { medico: { nome: 'Dra. Ana', cns: '123456789012345', data: '26/11/2026', conselho: 'CRM 1234 SP' } };
+    const com = LmeView.getPrintHTML(montarLme({ ...base, medico: { ...base.medico, carimbo: true } }), { fundo: false });
+    assert.ok(com.includes('Médico - CRM 1234 SP') && com.includes('CNS 123456789012345'));
+    const sem = LmeView.getPrintHTML(montarLme(base), { fundo: false });
+    assert.ok(!sem.includes('Médico - CRM'));
+});
