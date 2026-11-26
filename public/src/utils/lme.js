@@ -22,11 +22,11 @@ export function dataBR(v) {
  * Medicamentos do receituário que são do CEAF viram linhas do LME: { nome, qtdes: [6 textos] }.
  * `eLme(item)` diz se o item tem o selo LME (ver utils/altoCusto.js). Itens de observação são ignorados.
  */
-export function linhasDeMedicamentos(itens = [], eLme = () => true) {
+export function linhasDeMedicamentos(itens = [], eLme = () => true, ativoDe = () => '') {
     return (itens || [])
         .filter((i) => i && !i.isObs && txt(i.name) && eLme(i))
         .slice(0, MAX_MEDICAMENTOS)
-        .map((i) => ({ nome: txt(i.name), qtdes: Array(MESES).fill('') }));
+        .map((i) => ({ nome: txt(i.name), ativo: txt(ativoDe(i)), qtdes: Array(MESES).fill('') }));
 }
 
 /** Dados prontos para imprimir. Tudo é texto simples; o que não vier fica em branco (o médico completa na janela). */
