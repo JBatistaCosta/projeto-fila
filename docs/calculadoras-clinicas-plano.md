@@ -134,3 +134,12 @@ Referências em formato de citação; quando a calculadora for implementada, cad
 6. Também no módulo de unidade (hospital/clínica) ou só no módulo do médico no início?
 7. Pediatria: aceita importar as tabelas da OMS (curvas) numa etapa própria?
 8. Aceita a regra "sem licença confirmada, não entra" (MMSE, MoCA, Epworth ficam de fora)?
+
+## 8. Decisões do João (26/11/2026)
+1. Aba "Calculadoras" no módulo do médico: **aprovado**.
+2. Primeira leva de 10 (Alvarado, gota ACR/EULAR 2015, CURB-65, Wells TEP, CHA2DS2-VASc, qSOFA, Glasgow, CKD-EPI 2021, IMC/superfície corporal, Centor/McIsaac): **aprovada**.
+3. Mostrar só **resultado e interpretação**, sem "conduta sugerida".
+4. **Não gravar** o resultado no paciente (só copiar texto e levar à justificativa). Assim a etapa 4 do plano (salvar no histórico) fica **fora do escopo**.
+5. **Somente no módulo do médico** (não no da unidade).
+Pendentes (não respondidos): quem revisa e marca "revisado" (assumido: só João), importar tabelas da OMS na pediatria, regra "sem licença confirmada não entra".
+Próximo passo quando João pedir: etapa 1 (motor + tela + Alvarado, CURB-65 e CKD-EPI com testes).
