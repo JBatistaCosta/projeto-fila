@@ -910,7 +910,7 @@ export class PrescriptionModal {
 
         this.container.querySelector('#btn-close-modal').onclick = close;
         this.container.querySelector('#btn-cancel').onclick = close;
-        this.container.querySelector('#presc-modal-overlay').onclick = (e) => { if (e.target.id === 'presc-modal-overlay') close(); };
+        this.container.querySelector('#presc-modal-overlay').onclick = (e) => { if (e.target.id === 'presc-modal-overlay' && !this.soloMode) close(); };   // em página inteira, clicar ao lado não pode perder a receita
 
         this.container.querySelector('#btn-show-help').onclick = (e) => { e.preventDefault(); showFormulaHelp(); };
 

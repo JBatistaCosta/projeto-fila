@@ -460,6 +460,8 @@ assert.equal(await pg.inputValue('#cert-patient-name'), 'José da Conceição');
 assert.equal(await pg.inputValue('#cert-patient-weight'), '18');
 assert.equal(await pg.inputValue('#cert-patient-allergies'), 'dipirona');
 assert.ok(await pg.evaluate(() => document.body.classList.contains('cert-page-on') && getComputedStyle(document.getElementById('presc-modal-overlay')).display === 'none'));
+await pg.evaluate(() => document.getElementById('presc-modal-overlay').click()); await pg.waitForTimeout(100);
+assert.equal(await pg.locator('#presc-modal-overlay').count(), 1, 'clique fora não fecha a receita em página inteira');
 assert.ok(await pg.locator('#cert-thin-bar').isHidden());
 await pg.setViewportSize({ width: 1100, height: 520 });   // janela baixa: a página rola e a identificação sai de vista
 await pg.waitForTimeout(150);
@@ -939,6 +941,10 @@ step('exames de laboratório: página inteira, mais pedidos, Enter, sigla, erro 
 await pg.fill('#ex-paciente', 'José da Conceição');   // a lista foi redesenhada ao salvar: o campo voltou vazio
 await pg.click('#btn-novo-exame-img');
 await pg.locator('#exam-modal-overlay').waitFor();
+// clicar na área cinza (fora do cartão) não pode fechar o módulo nem perder o pedido
+await pg.evaluate(() => { document.getElementById('exam-modal-overlay').click(); });
+await pg.waitForTimeout(150);
+assert.equal(await pg.locator('#exam-modal-overlay').count(), 1, 'clique fora não fecha o pedido de imagem');
 await pg.fill('#modal-tuss-search', 'ecg');   // ECG e outros métodos diagnósticos estão neste pedido (título do documento: "Solicitação de exames")
 await pg.locator('#modal-tuss-results [data-i]', { hasText: '40101010' }).waitFor();
 assert.match(await pg.textContent('#exam-modal-header'), /Solicitação de Exames/);

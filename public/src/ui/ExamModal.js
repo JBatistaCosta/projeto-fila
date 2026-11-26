@@ -180,7 +180,7 @@ export class ExamModal {
         this.container.querySelector('#btn-close-exam-modal').onclick = close;
         this.container.querySelector('#btn-cancel-exam').onclick = close;
         this.container.querySelector('#exam-modal-overlay').onclick = (e) => {
-            if (e.target.id === 'exam-modal-overlay') close();
+            if (e.target.id === 'exam-modal-overlay' && !this.soloMode) close();   // em página inteira, clicar ao lado não pode perder o pedido
         };
 
         this.setupCatalogSearch();
