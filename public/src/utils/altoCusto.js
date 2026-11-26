@@ -2,7 +2,7 @@
 // Só lógica de casamento de nomes; a lista está em data/altoCustoLme.js (a conferir). Nunca bloqueia nada.
 
 import { normalizeText } from './medFuzzy.js';
-import { ALTO_CUSTO_LME } from '../data/altoCustoLme.js';
+import { ALTO_CUSTO_LME, ALTO_CUSTO_NOTAS } from '../data/altoCustoLme.js';
 
 const SAIS_PREFIXO = /^(brometo|furoato|trifenato|cloridrato|sulfato|fumarato|acetato|mesilato|besilato|maleato|tartarato|fosfato|citrato) de /;
 const SAIS_SUFIXO = / (sodica|sodico|olamina|hidratada|hidratado|anidra|anidro|potassica|potassico)$/;
@@ -39,4 +39,10 @@ export function altoCustoLme(med) {
         if (hit) return hit;
     }
     return null;
+}
+
+/** Observação do ativo (idade mínima, SIGTAP...) ou ''. */
+export function altoCustoNota(med) {
+    const n = altoCustoLme(med);
+    return (n && ALTO_CUSTO_NOTAS[n]) || '';
 }

@@ -45,7 +45,7 @@ A) Tabela de medicamentos/CID/PCDT (dados) + marcador no catálogo. B) LME (form
 
 ## 7. Etapa 1 pronta (2026-11-26): selo "LME" por princípio ativo
 Decisões do João: selo ÚNICO ("LME"); modelo nacional do LME, versão de 6 meses; TERs ficam para depois.
-- Lista: `public/src/data/altoCustoLme.js` (≈230 itens copiados à mão pelo João da relação estadual da SES-SP, 2026-11-25; **a conferir**; é lista estadual). Classes ("Insulina análoga de ação prolongada/rápida", complemento para fenilcetonúria) ficam em `ALTO_CUSTO_GRUPOS` sem selo automático até o João listar os ativos; "selegilina" (descontinuada) sem selo.
+- Lista: `public/src/data/altoCustoLme.js` (≈230 itens copiados à mão pelo João da relação estadual da SES-SP, 2026-11-25; **a conferir**; é lista estadual). Insulinas (NT CAF nº 01/2025, informada pelo João): selo para glargina, degludeca, lispro e asparte com nota de idade e SIGTAP (`ALTO_CUSTO_NOTAS`); glulisina sem selo (não distribuída). O complemento para fenilcetonúria fica em `ALTO_CUSTO_GRUPOS` sem selo automático; "selegilina" (descontinuada) sem selo.
 - Casamento: `public/src/utils/altoCusto.js` (`altoCustoLme(med)`): ignora acento/caixa e sal ("enoxaparina sódica"), associação em qualquer ordem, ativo sozinho não casa com associação (tiotrópio ≠ tiotrópio + olodaterol). Usa `regexmed.ativos` quando existe, senão o nome genérico. Testes: `altoCusto.test.mjs`.
 - Tela: selo verde "LME" na linha do resultado da busca de medicação (`PrescriptionModal.js`), com dica de que é lista da SES-SP a conferir. Só informa, nunca bloqueia.
 - Próximas: janela "Documentos de alto custo" + LME 6 meses (etapa B).

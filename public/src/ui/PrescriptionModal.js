@@ -69,7 +69,7 @@ import { formatBrandName } from '../utils/medicalName.js';
 import { receitaParaTexto } from '../utils/receitaTexto.js';
 import { ImportReceitaDialog } from './ImportReceitaDialog.js';
 import { candidatosDoCatalogo, nomesAlternativos } from '../utils/importCatalogo.js';
-import { altoCustoLme } from '../utils/altoCusto.js';
+import { altoCustoLme, altoCustoNota } from '../utils/altoCusto.js';
 import { bodySurfaceArea } from '../utils/bodySurface.js';
 import { parseAllergies, describeCondition, ASPECTS } from '../utils/caseLogic.js';
 import { applyCasesToItem, buildCaseResult } from '../utils/caseItem.js';
@@ -1142,7 +1142,7 @@ export class PrescriptionModal {
                                 ? `<span class="bg-rose-100 text-rose-700 px-1 py-0.5 rounded text-[9px] font-bold">ALTO RISCO</span>`
                                 : '';
                             const lmeSelo = altoCustoLme(v)
-                                ? `<span class="bg-teal-100 text-teal-800 px-1 py-0.5 rounded text-[9px] font-bold" title="Medicamento do Componente Especializado (alto custo SUS): costuma exigir LME. Lista da SES-SP, a conferir.">LME</span>`
+                                ? `<span class="bg-teal-100 text-teal-800 px-1 py-0.5 rounded text-[9px] font-bold" title="Medicamento do Componente Especializado (alto custo SUS): costuma exigir LME. Lista da SES-SP, a conferir.${altoCustoNota(v) ? ' ' + esc(altoCustoNota(v)) : ''}">LME</span>`
                                 : '';
                             const isFav = source === 'personal';
                             const favBtn = isFav

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { altoCustoLme, chaveAtivos } from './altoCusto.js';
+import { altoCustoLme, altoCustoNota, chaveAtivos } from './altoCusto.js';
 import { ALTO_CUSTO_LME } from '../data/altoCustoLme.js';
 
 test('ativo simples, com acento e caixa diferentes', () => {
@@ -35,4 +35,13 @@ test('objeto do catálogo: usa regexmed.ativos, senão name', () => {
 test('lista sem duplicados de chave', () => {
     const k = ALTO_CUSTO_LME.map((n) => chaveAtivos(n).join('|'));
     assert.equal(new Set(k).size, k.length);
+});
+test('insulinas: glargina, degludeca, lispro, asparte ganham selo e nota; glulisina e classe genérica não', () => {
+    for (const n of ['insulina glargina', 'insulina degludeca', 'insulina lispro', 'insulina asparte']) {
+        assert.ok(altoCustoLme(n), n);
+        assert.ok(altoCustoNota(n), n);
+    }
+    assert.equal(altoCustoLme('insulina glulisina'), null);
+    assert.equal(altoCustoLme('insulina nph'), null);
+    assert.equal(altoCustoNota('dipirona'), '');
 });

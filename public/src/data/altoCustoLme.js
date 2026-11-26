@@ -2,7 +2,8 @@
 // Fonte: SES-SP, "Relação estadual de medicamentos do CEAF - Consulta por medicamento", copiada à mão pelo João em 2026-11-25.
 // STATUS: a conferir. É a lista ESTADUAL de SP; o Ministério (gov.br/saude/.../ceaf) é a fonte nacional.
 // Para atualizar: editar a lista abaixo e rodar `node --test public/src/utils/altoCusto.test.mjs`.
-// `grupo`: itens que são classes (não dá para casar com um ativo só); ficam listados, sem selo automático até o João escolher os ativos.
+// `ALTO_CUSTO_GRUPOS`: itens que são classes (não dá para casar com um ativo só); ficam listados, sem selo automático.
+// Insulinas (Nota Técnica CAF nº 01, de 21/01/2025, informada pelo João): ver ALTO_CUSTO_NOTAS.
 // `descontinuado`: aparece na lista da SES-SP como descontinuado; sem selo.
 
 export const ALTO_CUSTO_FONTE = {
@@ -29,6 +30,7 @@ export const ALTO_CUSTO_LME = [
     'gabapentina', 'galantamina', 'galsulfase', 'genfibrozila', 'glatiramer', 'golimumabe', 'gosserrelina',
     'hidroxicloroquina', 'hidroxiuréia',
     'idursulfase alfa', 'iloprosta', 'imiglucerase', 'imunoglobulina humana', 'infliximabe', 'isotretinoína',
+    'insulina glargina', 'insulina degludeca', 'insulina lispro', 'insulina asparte',
     'ivacaftor', 'ivacaftor + elexacaftor + tezacaftor',
     'lamotrigina', 'lanreotida', 'laronidase', 'latanoprosta', 'leflunomida', 'leuprorrelina', 'levetiracetam',
     'memantina', 'mesalazina', 'mepolizumabe', 'metadona', 'metilprednisolona', 'metotrexato', 'micofenolato de mofetila',
@@ -49,9 +51,16 @@ export const ALTO_CUSTO_LME = [
 ];
 
 export const ALTO_CUSTO_GRUPOS = [
-    'Insulina Análoga de Ação Prolongada',
-    'Insulina Análoga de Ação Rápida',
     'Complemento alimentar para paciente fenilcetonúrico (fórmula de aminoácidos isenta de fenilalanina)',
 ];
 
 export const ALTO_CUSTO_DESCONTINUADOS = ['selegilina'];
+
+// Observações por ativo (chave = nome em minúsculas, igual à lista). Mostradas na dica do selo. A conferir.
+export const ALTO_CUSTO_NOTAS = {
+    'insulina glargina': 'IAAP distribuída no CEAF: glargina 100 UI/mL, idade mínima 2 anos. SIGTAP 06.04.78.005-2. Grupo 1A.',
+    'insulina degludeca': 'Para menores de 2 anos (idade mínima 1 ano). SIGTAP 06.04.78.006-0. Grupo 1B.',
+    'insulina lispro': 'IAAR distribuída no CEAF: lispro 100 UI/mL (caneta reutilizável HumaPen Ergo II). SIGTAP 06.04.78.001-0.',
+    'insulina asparte': 'Para menores de 3 anos (idade mínima 1 ano). SIGTAP 06.04.78.003-6. Grupo 1B.',
+};
+// Glulisina: a nota diz que é "passível de aquisição" pelo Ministério, mas não é distribuída; sem selo até o João decidir.
