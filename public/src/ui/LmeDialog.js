@@ -4,6 +4,7 @@ import { escapeHtml as esc } from '../utils/escapeHtml.js';
 import { RACAS_LME, PREENCHIDO_POR, MAX_MEDICAMENTOS, MESES, montarLme, faltandoObrigatorios, dataBR, soDigitos } from '../utils/lme.js';
 import { LmeView } from './LmeView.js';
 import { PrintUtils } from './PrintUtils.js';
+import { searchCid10 } from '../services/cid10SearchService.js';
 import { perguntar } from './dialogos.js';
 import { fichasDoMedicamento, fichaPorCid, rotuloFicha } from '../utils/ceafFichas.js';
 import { gruposDaLista, cidsDaLista } from '../utils/ceafLista.js';
@@ -20,6 +21,10 @@ export function abrirLmeDialog(ctx = {}) {
     const cfg = ctx.config || {};
     const med = ctx.medico || {};
     const meds = ctx.medicamentos || [];
+    const cidBruto = String(ctx.cid || '').trim();
+    const cidAchado = cidBruto.match(/[A-Za-z]\d{2}(?:\.\d{1,2})?/);
+    const cidCodigo = cidAchado ? cidAchado[0].toUpperCase() : '';
+    const cidTexto = cidAchado ? '' : cidBruto; // texto livre do pedido vira hipótese diagnóstica
 
     const ov = document.createElement('div');
     ov.id = 'lme-overlay';
@@ -66,9 +71,14 @@ export function abrirLmeDialog(ctx = {}) {
           <section id="lme-fichas" class="border border-teal-200 rounded-lg p-3 bg-teal-50/40"></section>
           <section class="grid grid-cols-1 sm:grid-cols-3 gap-2">
             <div class="sm:col-span-3 text-xs font-black text-teal-700 uppercase">Diagnóstico e história (9 a 12)</div>
-            ${inp('lme-cid', '9 - CID-10', ctx.cid || '', 'maxlength="12"')}
-            <div class="sm:col-span-2">${inp('lme-diag', '10 - Diagnóstico', ctx.diagnostico || '')}</div>
-            <label class="block sm:col-span-3"><span class="block text-[10px] font-bold text-gray-500 uppercase mb-0.5">11 - Anamnese</span><textarea id="lme-anam" rows="5" class="w-full text-sm border border-gray-300 rounded px-2 py-1.5 resize-y"></textarea></label>
+            <div class="sm:col-span-3 grid grid-cols-1 sm:grid-cols-3 gap-2 items-end">
+              <div class="sm:col-span-2 relative"><span class="block text-[10px] font-bold text-gray-500 uppercase mb-0.5">9 - CID-10 (pesquise por código ou nome; só o código vai no LME)</span>
+                <input id="lme-cid-busca" autocomplete="off" placeholder="🔍 Buscar CID-10 (código ou nome)" class="w-full text-sm border border-gray-300 rounded px-2 py-1.5 focus:ring-2 focus:ring-teal-200 outline-none">
+                <div id="lme-cid-lista" class="hidden absolute left-0 right-0 top-full z-50 bg-white border border-gray-200 rounded-lg shadow-lg max-h-60 overflow-auto"></div></div>
+              ${inp('lme-cid', 'CID-10 escolhido (código)', cidCodigo, 'maxlength="12"')}
+            </div>
+            <div class="sm:col-span-3">${inp('lme-diag', '10 - Hipótese diagnóstica (editável)', ctx.diagnostico || cidTexto)}</div>
+            <label class="block sm:col-span-3"><span class="block text-[10px] font-bold text-gray-500 uppercase mb-0.5">11 - Resumo clínico / justificativa (anamnese)</span><textarea id="lme-anam" rows="10" class="w-full text-sm border border-gray-300 rounded px-3 py-2 resize-y min-h-[12rem]" placeholder="Quadro clínico, evolução, exames, tratamentos anteriores e motivo da solicitação"></textarea></label>
             ${sel('lme-trat', '12 - Tratamento prévio ou em tratamento?', [{ v: '', t: '(escolha)' }, { v: 'NAO', t: 'Não' }, { v: 'SIM', t: 'Sim, relatar' }])}
             <div class="sm:col-span-2" id="lme-trat-wrap" hidden>${inp('lme-trat-rel', '12 - Relato do tratamento')}</div>
             ${sel('lme-inc', '13 - Paciente considerado incapaz (Código Civil, arts. 3º e 4º)?', [{ v: '', t: '(escolha)' }, { v: 'NAO', t: 'Não' }, { v: 'SIM', t: 'Sim, indicar responsável' }])}
@@ -144,6 +154,38 @@ export function abrirLmeDialog(ctx = {}) {
         box.querySelector('#lme-lista-imp').onclick = () => PrintUtils.openPrintWindow(listaImpressaHtml(f, quando, { paciente: q('lme-nome').value }));
         box.querySelectorAll('[data-cid]').forEach((b) => { b.onclick = () => { q('lme-cid').value = b.dataset.cid; if (!q('lme-diag').value.trim()) q('lme-diag').value = f.condicao; }; });
     };
+    // Busca de CID-10 (padrão do site): escolher na lista põe o código no LME e a descrição na hipótese diagnóstica (se estiver vazia)
+    {
+        const busca = q('lme-cid-busca'); const lista = q('lme-cid-lista'); let timer = null; let seq = 0;
+        const fechar = () => lista.classList.add('hidden');
+        busca.addEventListener('input', () => {
+            clearTimeout(timer); const termo = busca.value.trim();
+            if (termo.length < 2) return fechar();
+            timer = setTimeout(async () => {
+                const mine = ++seq;
+                try {
+                    const rows = await searchCid10(termo); if (mine !== seq) return;
+                    lista.innerHTML = rows.length ? '' : '<div class="px-3 py-2 text-gray-400 text-xs">Nenhum resultado. Digite o código no campo ao lado.</div>';
+                    rows.forEach((r) => {
+                        const el = document.createElement('div');
+                        el.className = 'px-3 py-2 hover:bg-teal-50 cursor-pointer border-b border-gray-100 text-xs';
+                        el.innerHTML = `<span class="font-mono font-bold text-teal-700">${esc(r.code)}</span> <span class="ml-1 text-gray-700">${esc(r.name)}</span>`;
+                        el.onmousedown = (e) => {
+                            e.preventDefault();
+                            q('lme-cid').value = String(r.code).toUpperCase();
+                            if (!q('lme-diag').value.trim()) q('lme-diag').value = r.name || '';
+                            q('lme-cid').dispatchEvent(new Event('input'));
+                            busca.value = ''; fechar();
+                        };
+                        lista.appendChild(el);
+                    });
+                    lista.classList.remove('hidden');
+                } catch { lista.innerHTML = '<div class="px-3 py-2 text-red-500 text-xs">Não foi possível buscar agora. Digite o código ao lado.</div>'; lista.classList.remove('hidden'); }
+            }, 300);
+        });
+        busca.addEventListener('blur', () => setTimeout(fechar, 150));
+        busca.addEventListener('keydown', (e) => { if (e.key === 'Escape') { e.stopPropagation(); fechar(); } });
+    }
     for (let i = 0; i < MAX_MEDICAMENTOS; i++) q(`lme-med-${i}`).addEventListener('input', () => desenharFichas());
     q('lme-cid').addEventListener('input', () => { const f = fichaPorCid(fichasAtuais(), q('lme-cid').value); if (f && f.id !== fichaId) { fichaId = f.id; desenharFichas(); } });
     desenharFichas(true);
