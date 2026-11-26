@@ -21,11 +21,12 @@ export default {
     ],
     pontuacaoMaxima: 12.5,
     faixas: [
-        { de: 0, rotulo: 'Probabilidade baixa', interpretacao: 'Pontuação abaixo de 2: probabilidade clínica baixa de embolia pulmonar.' },
-        { de: 2, rotulo: 'Probabilidade intermediária', interpretacao: 'Pontuação de 2 a 6: probabilidade clínica intermediária.' },
-        { de: 6.5, rotulo: 'Probabilidade alta', interpretacao: 'Pontuação acima de 6: probabilidade clínica alta.' },
+        { de: 0, rotulo: 'Probabilidade baixa', recomendacao: 'Pode-se pedir D-dímero: se negativo, afasta embolia pulmonar.', interpretacao: 'Pontuação abaixo de 2: probabilidade clínica baixa de embolia pulmonar.' },
+        { de: 2, rotulo: 'Probabilidade intermediária', recomendacao: 'D-dímero de alta sensibilidade ou exame de imagem (angiotomografia de tórax), conforme o serviço.', interpretacao: 'Pontuação de 2 a 6: probabilidade clínica intermediária.' },
+        { de: 6.5, rotulo: 'Probabilidade alta', recomendacao: 'Exame de imagem direto (angiotomografia de tórax); D-dímero não afasta o diagnóstico. Considerar anticoagulação enquanto aguarda, se não houver contraindicação.', interpretacao: 'Pontuação acima de 6: probabilidade clínica alta.' },
     ],
     notas: ['No modelo de dois níveis do mesmo escore, 4 pontos ou menos = embolia "improvável" e acima de 4 = "provável".'],
+    recomendacoesFonte: 'Konstantinides SV et al. 2019 ESC Guidelines for the diagnosis and management of acute pulmonary embolism. Eur Heart J 2020;41(4):543-603.',
     cid10Sugeridos: ['I26'],
     fontes: [
         { citacao: 'Wells PS et al. Derivation of a simple clinical model to categorize patients probability of pulmonary embolism: increasing the models utility with the SimpliRED D-dimer. Thromb Haemost 2000;83(3):416-420.', link: 'https://pubmed.ncbi.nlm.nih.gov/?term=Derivation+simple+clinical+model+categorize+patients+probability+pulmonary+embolism+SimpliRED+D-dimer' },

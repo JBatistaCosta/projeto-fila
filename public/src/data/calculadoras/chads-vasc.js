@@ -21,11 +21,12 @@ export default {
     ],
     pontuacaoMaxima: 9,
     faixas: [
-        { de: 0, rotulo: 'Risco baixo', interpretacao: 'Pontuação 0: risco tromboembólico baixo pelo escore.' },
-        { de: 1, rotulo: 'Risco intermediário', interpretacao: 'Pontuação 1: risco intermediário. Em mulher, o ponto do sexo feminino sozinho não é considerado fator de risco nas diretrizes mais recentes (a conferir).' },
-        { de: 2, rotulo: 'Risco alto', interpretacao: 'Pontuação 2 ou mais: risco tromboembólico alto pelo escore.' },
+        { de: 0, rotulo: 'Risco baixo', recomendacao: 'Em geral, sem indicação de anticoagulação oral pelo escore (conferir a diretriz vigente).', interpretacao: 'Pontuação 0: risco tromboembólico baixo pelo escore.' },
+        { de: 1, rotulo: 'Risco intermediário', recomendacao: 'Considerar anticoagulação oral, ponderando risco de sangramento e preferência do paciente.', interpretacao: 'Pontuação 1: risco intermediário. Em mulher, o ponto do sexo feminino sozinho não é considerado fator de risco nas diretrizes mais recentes (a conferir).' },
+        { de: 2, rotulo: 'Risco alto', recomendacao: 'Anticoagulação oral costuma ser recomendada, ponderando o risco de sangramento.', interpretacao: 'Pontuação 2 ou mais: risco tromboembólico alto pelo escore.' },
     ],
     notas: ['As diretrizes recentes tratam o escore de forma diferente para homens e mulheres (o ponto do sexo feminino só conta como modificador). Conferir a diretriz vigente.'],
+    recomendacoesFonte: 'Hindricks G et al. 2020 ESC Guidelines for the diagnosis and management of atrial fibrillation. Eur Heart J 2021;42(5):373-498.',
     cid10Sugeridos: ['I48'],
     fontes: [
         { citacao: 'Lip GYH et al. Refining clinical risk stratification for predicting stroke and thromboembolism in atrial fibrillation using a novel risk factor-based approach: the Euro Heart Survey on Atrial Fibrillation. Chest 2010;137(2):263-272.', link: 'https://pubmed.ncbi.nlm.nih.gov/?term=Refining+clinical+risk+stratification+predicting+stroke+thromboembolism+atrial+fibrillation+Euro+Heart+Survey' },

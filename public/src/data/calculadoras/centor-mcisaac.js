@@ -24,10 +24,11 @@ export default {
     pontuacaoMinima: -1,
     pontuacaoMaxima: 5,
     faixas: [
-        { de: -1, rotulo: 'Probabilidade baixa', interpretacao: 'Pontuação de -1 a 1: probabilidade baixa de estreptococo do grupo A.' },
-        { de: 2, rotulo: 'Probabilidade intermediária', interpretacao: 'Pontuação de 2 a 3: probabilidade intermediária.' },
-        { de: 4, rotulo: 'Probabilidade alta', interpretacao: 'Pontuação de 4 ou mais: probabilidade alta.' },
+        { de: -1, rotulo: 'Probabilidade baixa', recomendacao: 'Em geral, sem teste e sem antibiótico.', interpretacao: 'Pontuação de -1 a 1: probabilidade baixa de estreptococo do grupo A.' },
+        { de: 2, rotulo: 'Probabilidade intermediária', recomendacao: 'Teste rápido ou cultura de orofaringe; tratar se positivo.', interpretacao: 'Pontuação de 2 a 3: probabilidade intermediária.' },
+        { de: 4, rotulo: 'Probabilidade alta', recomendacao: 'Teste rápido ou cultura; tratamento empírico pode ser considerado, conforme o contexto.', interpretacao: 'Pontuação de 4 ou mais: probabilidade alta.' },
     ],
+    recomendacoesFonte: 'McIsaac WJ et al. A clinical score to reduce unnecessary antibiotic use in patients with sore throat. CMAJ 1998;158(1):75-83.',
     cid10Sugeridos: ['J03'],
     fontes: [
         { citacao: 'Centor RM et al. The diagnosis of strep throat in adults in the emergency room. Med Decis Making 1981;1(3):239-246.', link: 'https://pubmed.ncbi.nlm.nih.gov/?term=The+diagnosis+of+strep+throat+in+adults+in+the+emergency+room+Centor' },

@@ -19,6 +19,7 @@ import { DcbUpdatePage } from '../ui/DcbUpdatePage.js';
 import { BulaLinksPage } from '../ui/BulaLinksPage.js';
 import { BulaAnvisaImportPage } from '../ui/BulaAnvisaImportPage.js';
 import { ExamesCatalogoPage } from '../ui/ExamesCatalogoPage.js';
+import { GerenciadorClinicoPage } from '../ui/GerenciadorClinicoPage.js';
 import { listPendingReview } from '../services/medicationProfileService.js';
 
 // ─── Estrutura de navegação em grupos ────────────────────────────────────────
@@ -45,6 +46,7 @@ const NAV_GROUPS = [
         tabs: [
             { key: 'high_alert_rules',    label: 'Regras Alto Risco',   icon: 'alert-triangle' },
             { key: 'high_alert_profiles', label: 'Meds Alto Risco',     icon: 'shield-x' },
+            { key: 'gerenciador_clinico', label: 'Gerenciador clínico', icon: 'stethoscope' },
         ],
     },
     {
@@ -304,6 +306,9 @@ function switchTab(tabKey) {
         currentPage.render();
     } else if (tabKey === 'exames_tuss') {
         currentPage = new ExamesCatalogoPage(main);
+        currentPage.render();
+    } else if (tabKey === 'gerenciador_clinico') {
+        currentPage = new GerenciadorClinicoPage(main);
         currentPage.render();
     } else if (tabKey === 'dcb_update') {
         currentPage = new DcbUpdatePage(main);

@@ -16,10 +16,11 @@ export default {
     ],
     pontuacaoMaxima: 5,
     faixas: [
-        { de: 0, ate: 1, rotulo: 'Risco baixo', interpretacao: 'Pontuação de 0 a 1: risco baixo de morte pelo escore.' },
-        { de: 2, ate: 2, rotulo: 'Risco intermediário', interpretacao: 'Pontuação 2: risco intermediário pelo escore.' },
-        { de: 3, ate: 5, rotulo: 'Risco alto', interpretacao: 'Pontuação de 3 a 5: risco alto de morte pelo escore.' },
+        { de: 0, ate: 1, rotulo: 'Risco baixo', recomendacao: 'Em geral, tratamento ambulatorial pode ser considerado, conforme o quadro clínico e o contexto social do paciente.', interpretacao: 'Pontuação de 0 a 1: risco baixo de morte pelo escore.' },
+        { de: 2, ate: 2, rotulo: 'Risco intermediário', recomendacao: 'Considerar internação hospitalar (observação ou tratamento internado de curta duração).', interpretacao: 'Pontuação 2: risco intermediário pelo escore.' },
+        { de: 3, ate: 5, rotulo: 'Risco alto', recomendacao: 'Tratar como pneumonia grave: internação e avaliação de UTI, sobretudo com 4 ou 5 pontos.', interpretacao: 'Pontuação de 3 a 5: risco alto de morte pelo escore.' },
     ],
+    recomendacoesFonte: 'Lim WS et al. Defining community acquired pneumonia severity on presentation to hospital: an international derivation and validation study. Thorax 2003;58(5):377-382; British Thoracic Society, Thorax 2009;64(Suppl 3).',
     cid10Sugeridos: ['J18'],
     fontes: [
         { citacao: 'Lim WS et al. Defining community acquired pneumonia severity on presentation to hospital: an international derivation and validation study. Thorax 2003;58(5):377-382.', link: 'https://pubmed.ncbi.nlm.nih.gov/?term=Defining+community+acquired+pneumonia+severity+on+presentation+to+hospital+Lim+Thorax+2003' },

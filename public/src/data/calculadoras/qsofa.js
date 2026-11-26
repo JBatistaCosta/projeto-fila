@@ -17,9 +17,10 @@ export default {
     ],
     pontuacaoMaxima: 3,
     faixas: [
-        { de: 0, rotulo: 'Menos de 2 critérios', interpretacao: 'Pontuação 0 ou 1: não atinge o alerta do qSOFA, o que não afasta sepse.' },
-        { de: 2, rotulo: 'Dois ou mais critérios: maior risco', interpretacao: 'Pontuação 2 ou 3: maior risco de evolução ruim; indica avaliar disfunção de órgãos.' },
+        { de: 0, rotulo: 'Menos de 2 critérios', recomendacao: 'Reavaliar periodicamente; o resultado não afasta sepse.', interpretacao: 'Pontuação 0 ou 1: não atinge o alerta do qSOFA, o que não afasta sepse.' },
+        { de: 2, rotulo: 'Dois ou mais critérios: maior risco', recomendacao: 'Avaliar disfunção de órgãos (SOFA, lactato) e acionar o protocolo de sepse do serviço.', interpretacao: 'Pontuação 2 ou 3: maior risco de evolução ruim; indica avaliar disfunção de órgãos.' },
     ],
+    recomendacoesFonte: 'Singer M et al. The Third International Consensus Definitions for Sepsis and Septic Shock (Sepsis-3). JAMA 2016;315(8):801-810.',
     cid10Sugeridos: ['A41'],
     fontes: [
         { citacao: 'Singer M et al. The Third International Consensus Definitions for Sepsis and Septic Shock (Sepsis-3). JAMA 2016;315(8):801-810.', link: 'https://pubmed.ncbi.nlm.nih.gov/?term=Third+International+Consensus+Definitions+Sepsis+Septic+Shock+Sepsis-3' },
